@@ -1,12 +1,19 @@
 # W5 — entire-OS stock-systemd lane (QEMU)
 
-Status: **FULL-OS WITNESS PASS for the default no-display lane (2026-11-24
-21:45).** Stock systemd 204 owns the boot, `multi-user.target` is active, the
-real stock system bus is in use, and NSM, UIFwk master, HMIInternalApplication
-and the other stock providers are live with **0 failed units**. The
-`--with-display` pixel lane (Xvfb + Mesa) and the W2-W4 mock units are the next
-steps. `vehicle_tested=false`, `installable=false`,
-`installability_verified=false`.
+Status: **two lanes, one clear result each (2026-11-24).**
+* **Default no-display lane: FULL-OS WITNESS PASS** — stock systemd 204 owns
+  the boot, `multi-user.target` active, real stock bus, NSM/master/HMI/SystemApp
+  live, 0 failed units.
+* **`--with-display` lane: the real stock HMI carousel frame is captured**
+  (1920x720 RGB24, 130,864 non-black pixels,
+  `evidence/m5-20261124-225331/frame-1920x720-nonblack-seq0.png`), Xvfb :0
+  ready, display-manager process running, and the W2 vehicle mock is
+  active/ready. The display stack is **PARTIAL** for three exact reasons:
+  `SurfaceManager` SIGSEGV, `com.contiautomotive.DisplayManager` /
+  `DisplayConfigurationService` names not owned, and the HMI unit stays
+  `activating` (stock Type=notify READY not observed) even though the process
+  and frame are live.
+`vehicle_tested=false`, `installable=false`, `installability_verified=false`.
 No firmware/NAND/SWL/bootloader/OCOTP write. The SD rootfs is opened
 `snapshot=on`, the stock rootfs mount is read-only, and every W5 change is a
 RAM-only overlay that disappears with the QEMU snapshot.
@@ -99,15 +106,19 @@ QEMU environment; `nac-report.service` prints every one as
 | `ovip-sys-hmi-start-luc.service` | stock `luc-nsc.sh HMI` LUC request | active (script may exit 0 with “LUC file not found”; RAM `/Data` has no stored LUC) |
 | `ovip-core-ssw-application-framework.service` | ApplicationFwkCore / AFW / AEC | active/starting; AEC DB may land in `/tmp/aec.db.sqlite` |
 | `ovip-core-ssw-display-config.service` | `DisplayConfigurationService` | active |
-| `ovip-core-ssw-display-manager.service` | `DispMgrDaemon` → `com.contiautomotive.DisplayManager` | condition-skipped without `/tmp/.X11-unix/X0`; **inactive/dead in the PASS**; active with `--with-display` |
-| `ovip-sys-hmi-uifwksurfacemanager.service` | `SurfaceManager` | condition-skipped without Xvfb; **inactive/dead in the PASS**; active with `--with-display` |
+| `ovip-core-ssw-display-manager.service` | `DispMgrDaemon` → `com.contiautomotive.DisplayManager` | condition-skipped without `/tmp/.X11-unix/X0`; **active/running with `--with-display`, but the bus name is not owned** (22:53) |
+| `ovip-sys-hmi-uifwksurfacemanager.service` | `SurfaceManager` | condition-skipped without Xvfb; with `--with-display` it **SIGSEGVs** (signal 11; exact pc/lr in §5.4) |
 | `ovip-sys-hmi-uifwkmasterprocess.service` | `UIFwkMasterProcess` (`org.ovip.uifwk`) | active; **`-platform offscreen`** |
-| `ovip-sys-hmi-uifwkappprocess.service` | `HMIInternalApplication` | **active/running in the PASS** (offscreen; process alive + `internalApplicationService` owned); pixels need Xvfb+Mesa (`--with-display`) |
+| `ovip-sys-hmi-uifwkappprocess.service` | `HMIInternalApplication` | **active/running in the no-display PASS**; with `--with-display` the process/frame are live but the unit stays **activating** (stock Type=notify READY not observed) |
 | `ovip-sys-hmi-systemapp.service` | `HMISystemApplication` (HmiAfwk interfaces) | active/starting; **`-platform offscreen`** |
 | `ovip-core-ssw-carinfo.service` | `CarInfo` (`com.contiautomotive.carinfo`) | active; status-line data provider |
 | `date-and-time.service` | `com.contiautomotive.InfrastructureServices.DateAndTime` | active (D-Bus activated, in the initial transaction) |
 | `dlt.service` | GENIVI DLT daemon | active; `StandardOutput=tty` |
 | `nac-report.service` / `.timer` (new) | unit matrix + D-Bus owners | **active**, `NAC_FULLOS_REPORT_DONE` |
+| `nac-net.service` (new) | eth0 10.0.2.15 / slirp gateway | **active**, `NAC_FULLOS_NET_READY` |
+| `nac-xvfb.service` (new) | Xvfb :0 + Mesa | **active**, `NAC_FULLOS_XVFB_READY` (`--with-display`) |
+| `nac-mock-vehicle.service` (new) | W2 vehicle/sensor mock | **active**, `NAC_MOCK_VEHICLE_READY`; sensor names owned |
+| `nac-mock-radio/nav/net.service` (new) | W3/W4 hooks | active (W3 disabled by default; W4 worker) |
 
 Not started in the first boot (W3/W4 own them): `media-audiomanager.service`,
 `pulseaudio.service`, `ovip-core-cea-{service,clients}.service`, `navkit`,
@@ -171,6 +182,8 @@ emulator-rt/guest/stock-overlay/stage.sh             # /nac-full/stage.sh
 emulator-rt/guest/stock-overlay/prepare.sh           # /run/nac-full/prepare.sh
 emulator-rt/guest/stock-overlay/report.sh            # /run/nac-full/report.sh
 emulator-rt/guest/stock-overlay/xvfb.sh              # /run/nac-full/xvfb.sh (--with-display)
+emulator-rt/guest/stock-overlay/net.sh               # /run/nac-full/net.sh (eth0/slirp)
+emulator-rt/guest/stock-overlay/helpers/             # W2-W4 .so + patched Xvfb
 emulator-rt/guest/stock-overlay/mask.list            # /nac-full/mask.list
 emulator-rt/guest/stock-overlay/run/systemd/system/  # W5 units/drop-ins
 emulator-rt/guest/stock-overlay/scripts/mocks/       # W2-W4 hook contract
@@ -352,9 +365,79 @@ condition-skipped by design. `failed-units.txt` is empty.
 multi-user is active; the unit table and D-Bus owners are authoritative and the
 host accepts `unknown` with multi-user active.
 
+
+### 5.4 Display / stream lane (22:53) — real stock frame, display-stack partial
+
+Evidence: `evidence/m5-20261124-225331/` (latest strict run; the earlier
+`m5-20261124-224130/` has the same frame and a host PASS without the strict
+display gate). Run:
+`sh tools/qemu_gate.sh python3 tools/stock_full_boot.py --with-display --timeout 1800`.
+
+The image uses the diagnostic `board-rt.dtb` (the stock lane's
+`board-headless.dtb` has the FEC node `status = "disabled"`; with it eth0 never
+appears and the NACF stream cannot connect).
+
+| Check | Result |
+|---|---|
+| Xvfb :0 | **PASS** `NAC_FULLOS_XVFB_READY display=:0 waited=1s`, unit active/exited |
+| eth0 / slirp | **PASS** `NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2` |
+| HMI bridge | **PASS** `NAC_RT_PBUFFER_CREATED=1920x720`, `NAC_RT_STREAM_CONNECTED=10.0.2.2:5555` |
+| stock carousel activation | **PASS** `NAC_HMI_TRACE schedule stock carousel` → `activate stock carousel` (documented `NAC_RT_CAROUSEL_TEST=1` stock `openCarousel`/`setRunupComplete`/`closeWelcomePanel` path) |
+| real frame | **PASS** 2 NACF frames, 1920x720 RGB24, **130,864 non-black pixels** (9.5%), PNG below |
+| W2 mock | **PASS** `nac-mock-vehicle.service` active, `NAC_MOCK_VEHICLE_READY` on console, `com.contiautomotive.sensor` + `.sensorserver` owner=1 |
+| CarInfo / date-time | **PASS** both owners=1 |
+| display-manager process | active/running (`DispMgrDaemon` pid 1208) |
+| `com.contiautomotive.DisplayConfigurationService` | **FAIL** owner=0; process running (`DisplayConfigur`), `hrtimer_nanosleep` 250 ms loop |
+| `com.contiautomotive.DisplayManager` | **FAIL** owner=0; `DispMgrDaemon` running, same `hrtimer_nanosleep`/250 ms loop |
+| SurfaceManager | **FAIL** SIGSEGV signal 11, `pc=360f3be4 lr=37674f30`; crash report `/tmp/crash_reports/tmp/crash.SurfaceManager-11.00h00m55s390-full.tar`; unit `failed` |
+| HMI Type=notify READY | **FAIL / gap** unit `activating/start`; process live (`HMIInternalAppl`, `poll_schedule_timeout`); `NotifyAccess=all` did not change it |
+
+Frame (the visual is the stock WHD carousel, not emulator-drawn UI):
+`evidence/m5-20261124-225331/frame-1920x720-nonblack-seq0.png`
+(PPM alongside; 1920x720, 130,864 non-black pixels, bbox x=0..1279 y=0..614).
+
+The `NAC_FULLOS_HMI_STREAM` guest line still says `connected=0 line=-`: the
+journal is `Storage=volatile` with `RuntimeMaxUse=2M` and the i2c/kernel flood
+evicts the HMI/mock lines. The bridge stderr is now also routed to the serial
+console (`StandardError=tty` + `TTYPath=/dev/console`), and the host listener is
+the authoritative `NAC_RT_STREAM_CONNECTED`/frame proof. The mock helper is
+routed to the console the same way; `NAC_MOCK_VEHICLE_READY` is present there.
+
+Exact display-stack failure: the HMI carousel and bridge are real, but
+`DisplayConfigurationService` and `DispMgrDaemon` stay in a 250 ms
+`hrtimer_nanosleep` loop without owning their bus names, and `SurfaceManager`
+dereferences a bad pointer at `pc=360f3be4`/`lr=37674f30` (signal 11) before
+the display-manager names exist. The crash is recorded, not masked. The HMI's
+stock `sd_notify` READY did not arrive even with `NotifyAccess=all`; the process
+and frame are live, so this is a readiness/runup gap, not a rendering gap.
+
+The W2 mock instruction was exercised in this same boot: the stock units now
+`source` the diagnostic hooks inside a foreground `sh -c '. hook; exec sleep
+86400'` wrapper, so the helper background processes stay in the unit cgroup and
+the unit is `active` (not exited/failed). Hooks are copied to
+`stock-overlay/scripts/mocks/`; helper `.so` files are packed to
+`/tmp/nac` in both lanes; W3 is still disabled by default (`NAC_RT_RADIO_AUDIO`
+knob); W4 starts its worker; W2 is the verified one.
+
 ---
 
 ## 6. W2-W4 interface (mock services under systemd)
+
+The hooks are written for the diagnostic **sourced** loader: they background
+their helpers and `return`. The stock units therefore do not exec the hook
+directly. Each unit is `Type=simple` with a foreground wrapper:
+
+```
+ExecStart=/bin/sh -c '. /run/nac-full/mocks/<hook>; exec /bin/busybox sleep 86400'
+```
+
+so the hook is sourced, its helper background processes stay in the unit
+cgroup, and the unit remains `active` (not exited/failed). The hooks are copied
+1:1 into `stock-overlay/scripts/mocks/`; their helper `.so` files are packed
+into `nac-full/helpers/` and staged to `/tmp/nac` in both lanes. W2 is verified
+in the 22:53 boot (`NAC_MOCK_VEHICLE_READY`, sensor names owned, CarInfo/date
+owners intact); W3 remains disabled by default (`NAC_RT_RADIO_AUDIO`); W4 starts
+its worker.
 
 The full-OS lane does not run `rt-start.sh`'s service-hook loop. Mocks are
 systemd units:
@@ -420,29 +503,44 @@ documented offscreen substitute.
 6. **Persistence.** `/Data`, `/var` and `/media` are tmpfs; AEC/persistence
    data is disposable. AEC recovery DB may appear at `/tmp/aec.db.sqlite`; the
    W2-W4 data mocks must not assume durable storage.
-7. **Host viewer.** The full-OS lane is serial-first (`--with-display` renders
-   into Xvfb but does not yet stream to `rt_viewer.py`). W6 can add the
-   `libNacStreamBridge.so` preload + listener after the `--with-display` HMI
-   check.
+7. **Host viewer.** The full-OS lane is serial-first. The `--with-display`
+   boot now has a working NACF stream (the host listener saved the stock
+   carousel frame); W6 can reuse that listener/stream path in `rt_viewer.py`
+   instead of adding another bridge.
+8. **Display-stack names / SurfaceManager / HMI READY.** In the 22:53 boot,
+   `DisplayConfigurationService` and `DispMgrDaemon` run but stay in a 250 ms
+   `hrtimer_nanosleep` loop without owning their bus names;
+   `SurfaceManager` SIGSEGVs at `pc=360f3be4 lr=37674f30`; the HMI unit stays
+   `activating` (stock Type=notify READY not observed) although the process and
+   the stock carousel frame are live. Exact evidence:
+   `evidence/m5-20261124-225331/README.md` and `crashes.tsv`. This is the
+   remaining display-manager/readiness work, not a frame/rendering blocker.
 
 ---
 
 ## 8. Next integration step (exact)
 
-Boot 3 is the PASS for the **default no-display** full-OS lane. Next:
+The first goal is met: `evidence/m5-20261124-225331/` contains the stock HMI
+carousel frame (1920x720, non-black) from the stock-systemd lane, and
+`nac-mock-vehicle.service` is active/ready. The display stack is the only
+remaining gap:
 
-1. Run `python3 tools/stock_full_boot.py --with-display --timeout 1800` once.
-   Confirm:
-   * `nac-xvfb.service` active and `/tmp/.X11-unix/X0` present;
-   * `ovip-core-ssw-display-manager.service` and
-     `ovip-sys-hmi-uifwksurfacemanager.service` active
-     (`com.contiautomotive.DisplayManager` owner=1);
-   * `HMIInternalApplication` still alive on Xvfb :0.
-2. If (1) is green, add the stream bridge to the HMI unit's environment:
-   `LD_PRELOAD=/tmp/nac/libNacStreamBridge.so`,
-   `NAC_RT_STREAM=10.0.2.2:5555`, and hand the lane to W6. If DispMgr/Surface
-   still crash on Xvfb, keep them condition-skipped and record the crash as a
-   display-stack blocker.
+1. Fix the display-manager chain, in this order:
+   * `DisplayConfigurationService` and `DispMgrDaemon` run but stay in a 250 ms
+     `hrtimer_nanosleep` loop without owning their bus names. Capture
+     `/proc/<pid>/syscall` (already in `NAC_FULLOS_PROCSTATE`) and their DLT
+     logs; likely a missing NSM/display-config handshake. Do not mask the
+     processes.
+   * `SurfaceManager` SIGSEGV `pc=360f3be4 lr=37674f30`; inspect
+     `/tmp/crash_reports/tmp/crash.SurfaceManager-11.*-full.tar` in the guest
+     and the same `NAC_FULLOS_PROCSTATE`/journal path.
+   * HMI unit `activating`: the stock `sd_notify` READY does not arrive even
+     with `NotifyAccess=all`; find the runup/LUC condition that gates it. The
+     process and frame are already live, so this is readiness, not rendering.
+2. Once those are green, hand the lane to W6 (host viewer) with the already
+   working bridge env: `LD_PRELOAD=/tmp/nac/libNacStreamBridge.so`,
+   `NAC_RT_STREAM=10.0.2.2:5555`, `NAC_RT_W/H=1920/720`, `NAC_RT_SCREEN=all`,
+   `NAC_RT_CAROUSEL_TEST=1` (the documented stock carousel activation).
 3. Shared-file integration (lead/W0, one line each):
    * `run-emu-stock.sh`: add `--full-os` mapping to
      `/usr/bin/python3 -u tools/stock_full_boot.py`.
@@ -457,8 +555,12 @@ Boot 3 is the PASS for the **default no-display** full-OS lane. Next:
 
 * The static inventory is complete; the runtime section is only as good as the
   console log it cites.
-* No stock pixel is claimed from the default boot. The offscreen HMI is a
-  platform substitution, not a rendered screen.
+* The default no-display boot claims no pixels. The `--with-display` frame is
+  the stock HMI carousel through Xvfb+Mesa (a documented platform substitution
+  for the Vivante compositor), not the stock wayland compositor.
+* `DisplayConfigurationService`/`DisplayManager` names, SurfaceManager
+  liveness and the HMI Type=notify READY are **not** claimed; §5.4 lists the
+  exact signals/syscalls and the captured crash report path.
 * The `--with-display` Mesa/Xvfb path is the diagnostic lane's renderer; it is
   a documented host/guest substitution for the Vivante compositor, not the
   stock compositor.

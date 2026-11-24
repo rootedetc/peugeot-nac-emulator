@@ -975,6 +975,32 @@ def run_boot(args) -> int:
         ''.join(f'{r.get("pattern", "?")}\t{r.get("pid", "0")}\t{r.get("comm", "-")}\n'
                 for r in procs))
 
+    crashes = re.findall(
+        r'Exception: Crash in ([^<]+)<(\d+)>.*?signal (\d+), pc ([0-9a-fx]+), lr ([0-9a-fx]+)',
+        text)
+    crashes = list(dict.fromkeys(crashes))
+    (out_dir / 'crashes.tsv').write_text(
+        ''.join(f'{name}\tpid={pid}\tsignal={sig}\tpc={pc}\tlr={lr}\n'
+                for name, pid, sig, pc, lr in crashes))
+    unit_state = {row[0]: (row[1], row[2]) for row in rows}
+    if args.with_display:
+        hmi_state = unit_state.get('ovip-sys-hmi-uifwkappprocess.service', ('?', '?'))
+        surface_state = unit_state.get('ovip-sys-hmi-uifwksurfacemanager.service', ('?', '?'))
+        display_mgr = next((r.get('owner') for r in names
+                            if r.get('name') == 'com.contiautomotive.DisplayManager'), '0')
+        if hmi_state[0] != 'active':
+            result = 'PARTIAL'
+            problems.append(f'HMIInternalApplication unit not READY: {hmi_state}')
+        if surface_state[0] != 'active':
+            result = 'PARTIAL'
+            problems.append(f'SurfaceManager unit not active: {surface_state}')
+        if display_mgr != '1':
+            result = 'PARTIAL'
+            problems.append('com.contiautomotive.DisplayManager not owned')
+        for name, pid, sig, pc, lr in crashes:
+            if name in ('SurfaceManager', 'DispMgrDaemon'):
+                problems.append(f'{name} crash pid={pid} signal={sig} pc={pc} lr={lr}')
+
     elapsed = int(time.monotonic() - started)
     report = [
         f'# W5 full-OS boot {stamp}',
@@ -991,6 +1017,7 @@ def run_boot(args) -> int:
         f'- failed units: {len(failed)}',
         f'- mock vehicle ready: {mock_vehicle_ready}',
         f'- HMI stream connected marker: {hmi_stream_connected}',
+        f'- crashes: {len(crashes)}',
         f'- names: ' + ', '.join(f'{r.get("name")}={r.get("owner")}' for r in names),
         '',
         '## Failed units',
@@ -1011,6 +1038,10 @@ def run_boot(args) -> int:
             f'- non-black 1920x720 PPM: `{stream["nonblack_1920x720_ppm"]}`',
             f'- non-black 1920x720 PNG: `{stream["nonblack_1920x720_png"]}`',
         ]
+    if crashes:
+        report += ['', '## Crashes', ''] + [
+            f'- `{name}` pid={pid} signal={sig} pc={pc} lr={lr}'
+            for name, pid, sig, pc, lr in crashes]
     if warnings:
         report += ['', '## Warnings', ''] + [f'- {w}' for w in warnings]
     if problems:
