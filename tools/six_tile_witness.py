@@ -240,6 +240,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             frame = frames.get(tile)
             px = nonblack(frame)
             rec['pixels'] = max(rec['pixels'], px)
+            rec['queued'] = rec['queued'] or any(
+                line.strip().startswith(f'NAC_TILE_ROUTER_QUEUED tile={tile}')
+                for line in con.splitlines())
+            rec['launched'] = rec['launched'] or (
+                f'NAC_TILE_APP_LAUNCH tile={tile}' in con)
             if (not st.get('resent') and not rec['launched']
                     and now - st['t0'] > 20 and
                     f'NAC_TILE_APP_LAUNCH tile={tile}' not in con):
@@ -268,12 +273,6 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['errors'].append('app died before bus ownership')
                 st['stage'] = 6
                 st['t0'] = now
-            if frame is not None and px > 0:
-                rec['queued'] = rec['queued'] or any(
-                    line.strip().startswith(f'NAC_TILE_ROUTER_QUEUED tile={tile}')
-                    for line in con.splitlines())
-                rec['launched'] = rec['launched'] or (
-                    f'NAC_TILE_APP_LAUNCH tile={tile}' in con)
             if frame is not None and px >= rec['threshold'] and now - st['t0'] > 8:
                 server.set_focus(tile)
                 time.sleep(1.5)

@@ -35,7 +35,8 @@ in one place.
 | 1 | Reproduce r24 / Media tile | **PASS (fresh boot)** | `evidence/r25-media-smoke/01-media-open.png`, 10,712 app pixels, `NAC_TILE_HOME via=sidebar`; see `RUNTIME-2026-11-24.md` |
 | 1 | Six-tile witness + corrected paths | Runtime harness + verified paths | `tools/six_tile_witness.py`; launcher now uses `/ODriveHMIService`, `/OPhoneHMIService`, the real Internet/nav buses and Wave2/HLS envs |
 | 1 | Phone tile | **PASS (fresh boot)** | `evidence/r32/01-phone-open.png`, 11,904 app pixels, real “Bluetooth search / No phone connected”, HOME |
-| 1 | Settings / drive / nav / apps | Partly blocked | Settings and Drive exit after EGL surface creation, before swap (`evidence/r31`); nav/Internet have no domain show method |
+| 1 | Settings / drive | Blocked before bus | Both apps start and create an EGL surface/pbuffer but never own their bus or swap (`evidence/r31`, `r33`); app-side service stack, not the show path |
+| 1 | Apps / nav | No domain show; master path unproven | Internet owns its bus but produced no frame after a direct HMI re-click (`evidence/r34`); nav additionally needs NavKit/GenKit/map |
 | 2 | FOM popup native injection | **PASS (executed in guest)** | `evidence/r27`/`r28`: `requestShow FORGE_0007SkinLogic.qml`, popup visible over the real carousel; no QML/binary patch |
 | 1 | Vehicle test | Not done | `vehicle_tested=false` |
 
