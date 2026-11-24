@@ -14,3 +14,4 @@ Scope: goal 1 first; vehicle_tested=false, installable=false. Guest boots requir
 Next: independently review T0 and run host tests; retry a boot only after assets and a QEMU binary are available. Preserve witness stdout alongside console and PNG for every new boot.
 
 For a future boot, capture the host witness output with `tee` into the evidence directory in addition to the guest console and PNG; the current scripts print PASS but do not persist their stdout automatically.
+| 1 | Host compositor performance probe | lead | No change retained | Synthetic 1920x720 compose benchmark varied (~4.5–6.4 ms/frame across runs); a memoryview row-copy experiment was not repeatably faster and was reverted. Guest click-to-frame/stream-stall measurements remain blocked on boot assets. |
