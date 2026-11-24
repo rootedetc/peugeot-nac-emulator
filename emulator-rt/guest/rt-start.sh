@@ -613,6 +613,7 @@ fi
 
 . /tmp/nac/hmi-start.sh
 stage_hmi_visual_assets
+start_service_hooks
 
 # The master's black-panel logic waits on NSM *and* the DisplayManager
 # (com.contiautomotive.DisplayManager from DispMgrDaemon) before it shows the
