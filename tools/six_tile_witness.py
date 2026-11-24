@@ -249,6 +249,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 send_cmd(f'sh /tmp/nac/nac-tile-apps.sh start {tile} '
                          f'2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log')
                 print(f'SIX {tile} re-issued launch after missing marker', flush=True)
+            if (os.environ.get('SIX_HMI_RECLICK') and rec['launched']
+                    and not st.get('reclicked') and now - st['t0'] > 25
+                    and f'NAC_TILE_APP_SHOW_SENT tile={tile}' in con):
+                # Nav/Internet have no domain show method. Re-deliver the stock
+                # carousel click to the HMI stream after the app registered, so
+                # the real master can issue its LUC requestShow.
+                x, y = whd_center(tile)
+                ok = getattr(server, 'queue_click_burst_stream', lambda *a, **k: False)(
+                    'hmi', x, y)
+                st['reclicked'] = True
+                print(f'SIX {tile} HMI re-click queued={ok}', flush=True)
             if (f'NAC_TILE_APP_DIED tile={tile}' in con and now - st['t0'] > 8):
                 send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
                          f'echo SIX_LOG_END_{tile}')

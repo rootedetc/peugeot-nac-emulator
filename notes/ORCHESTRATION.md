@@ -34,7 +34,8 @@ in one place.
 | 1 | Release-asset tooling | Retained | Restored/verified from `b43a289`; not deleted by the merge |
 | 1 | Reproduce r24 / Media tile | **PASS (fresh boot)** | `evidence/r25-media-smoke/01-media-open.png`, 10,712 app pixels, `NAC_TILE_HOME via=sidebar`; see `RUNTIME-2026-11-24.md` |
 | 1 | Six-tile witness + corrected paths | Runtime harness + verified paths | `tools/six_tile_witness.py`; launcher now uses `/ODriveHMIService`, `/OPhoneHMIService`, the real Internet/nav buses and Wave2/HLS envs |
-| 1 | Settings / drive / phone / nav / apps | Partly blocked | Settings exits after EGL surface creation, before swap (`NAC_TILE_APP_DIED`); nav/Internet have no show method; drive/phone need a clean rerun |
+| 1 | Phone tile | **PASS (fresh boot)** | `evidence/r32/01-phone-open.png`, 11,904 app pixels, real “Bluetooth search / No phone connected”, HOME |
+| 1 | Settings / drive / nav / apps | Partly blocked | Settings and Drive exit after EGL surface creation, before swap (`evidence/r31`); nav/Internet have no domain show method |
 | 2 | FOM popup native injection | **PASS (executed in guest)** | `evidence/r27`/`r28`: `requestShow FORGE_0007SkinLogic.qml`, popup visible over the real carousel; no QML/binary patch |
 | 1 | Vehicle test | Not done | `vehicle_tested=false` |
 
