@@ -39,12 +39,18 @@ self-tests; do not require firmware for T0. Then make combined_witness.py and
 tile_router_witness.py use it on non-darwin.
 
 Firmware/assets: they are NOT in git (proprietary + 13 GB) and the remote runner
-may not have them. Do not block: do repo-only work (headless runner, viewer,
+may not have them. The firmware is publicly available from the NAC & RCC Wave 4
+page (https://sites.google.com/view/nac-rcc/system/nac/wave-4); the owner
+confirms it is fine to download it for this private project. The official tar
+is an update package; the emulator needs the owner's decrypted/unpacked trees
+(or the ~300 MB minimal boot bundle in ASSETS.md). Do not attempt to decrypt or
+bypass the update packaging yourself; ask the owner for the decrypted tree or
+the bundle. Do not block: do repo-only work (headless runner, viewer,
 performance, tests, docs, static analysis, patch planning) and, for boot-
 dependent tasks, prepare exact commands plus an evidence checklist for the
 owner to run locally. Never fabricate frames or claim a boot you did not run.
-If a minimal boot bundle is provided (ASSETS.md, ~300 MB private release), fetch
-it with tools/fetch_boot_bundle.sh and run the same commands.
+If the minimal boot bundle is provided, fetch it with tools/fetch_boot_bundle.sh
+and run the same commands.
 
 Rules: QEMU snapshot=on; one QEMU at a time; no NAND/eMMC/SWL/bootloader/OCP/HAB
 writes; no firmware edits; vehicle_tested=false, installable=false. Every claim
@@ -131,6 +137,12 @@ reports what is missing. See `ASSETS.md`; `REPOS.md` lists clone URLs/pins.
 ### Mode A — repo-only (works with no firmware)
 
 This is the expected default for a remote runner without the owner's assets.
+The owner confirms the public firmware download
+(<https://sites.google.com/view/nac-rcc/system/nac/wave-4>) is fine, but the
+official tar is an update package: you still need the owner's decrypted
+`extract/`/`unpacked/` trees or the minimal bundle to boot it. Do not attempt
+to decrypt or bypass the packaging yourself.
+
 Do:
 - T0 headless runner and its tests using **synthetic NACF frames**; the existing
   `tools/nac_multistream.py` already has frame builders and a 50-assertion

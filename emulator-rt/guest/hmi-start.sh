@@ -165,9 +165,9 @@ else
     echo "NAC_RT_GROUP_PLUGINS=${NAC_RT_GROUP_PLUGINS:-all} (stock directory)"
 fi
 
-[ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && [ -n "$NAC_RT_LOGGER" ] && mount --bind /tmp/nac/logger /usr/lib/ovip/OVIPLogger/backends
+[ -n "$NAC_RT_LOGGER" ] && mount --bind /tmp/nac/logger /usr/lib/ovip/OVIPLogger/backends
 dbus-daemon --session --fork --address="$DBUS_SYSTEM_BUS_ADDRESS"
-[ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && [ -x /tmp/nac/qt-probe ] && /tmp/nac/qt-probe -platform offscreen
+[ -x /tmp/nac/qt-probe ] && /tmp/nac/qt-probe -platform offscreen
 echo HMI_QT_PROBE_STATUS=$?
 # Optional: arm the forged-reply helper here (before the app lane) instead of
 # in rt-start.sh. The guard file keeps it to exactly one arm per boot.

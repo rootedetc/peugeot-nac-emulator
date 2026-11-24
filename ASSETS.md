@@ -19,6 +19,21 @@ python3 tools/check_assets.py --repos  # also the optional third-party clones
 
 ## 1. Required firmware (target `44.07.33.32_NAC-r0`, NAC Wave 4)
 
+**Public source (owner-confirmed):**
+[NAC & RCC Updates — NAC Wave 4](https://sites.google.com/view/nac-rcc/system/nac/wave-4).
+The exact update is the official 6,312,212,480-byte tar linked there:
+`https://ds4emloty3shq.cloudfront.net/CONTINENTAL/NAC_EU/ovip-int-firmware-version/PSA_ovip-int-firmware-version_44-07-33-32_NAC-r0_NAC_EUR_WAVE4.tar`
+(SHA-256 `5bb9de22b431c0cc1f2a74020ae3251d47ec30cc394baa2ff8cb19877c6e3d3c`).
+The owner confirms this public firmware download is fine for this private
+project.
+
+> **Important:** the public tar is the official **update package**. The emulator
+> runs the owner's already **decrypted/unpacked** trees
+> (`extract/SWL/…/Firmware/AUTO` and `unpacked/rootfs-nand/ubifs-root`), or the
+> minimal boot bundle below. The repo does not include decryption/DRM-bypass
+> tooling; ask the owner for the decrypted tree or the minimal bundle rather
+> than trying to unpack the official update yourself.
+
 All paths are relative to the repo root. The reviewed local sizes are shown;
 `tools/check_assets.py` enforces minimum sizes only, so a different exact
 firmware revision may need the pins in `notes/FINDINGS.md` re-checked.
@@ -52,6 +67,21 @@ extracted QML/UI) and `firmware/w4-44.07.33.32/unpacked/rwdata/` (18 MiB).
   runner's persistent volume). Do not add it to git.
 - For a remote Codex environment, mount/upload it at the same path; the prompt
   in `CODEX-REMOTE-PROMPT.md` tells the agent to run `check_assets.py` first.
+
+### Is the public firmware download the only missing piece?
+
+* **To boot with the minimal bundle:** yes — the ~259 MB bundle (or the owner's
+  decrypted/unpacked trees) is the only external input. No mount, no 13 GB tree.
+* **To build from the public tar alone:** no. The official tar is the **update
+  package**; a from-scratch build also needs the decrypted `extract/SWL/…` tree,
+  the unpacked UBIFS rootfs (`unpacked/rootfs-nand/ubifs-root`), and the image
+  preparation (`tools/qemu_prep.py` + `repos/psa_NAC-emulator/tools/dtb.py` +
+  the `dissect` Python package), plus Zig/QEMU and the guest libs/busybox.
+  The repo does not include decryption/DRM-bypass tooling; ask the owner for
+  the decrypted tree or the bundle.
+* **For full remote work:** also the host toolchain and a headless viewer
+  (`tools/headless_witness.py`, task T0); boot-dependent tasks need the bundle
+  or an owner-run loop.
 
 ## 2. Debian packages (these ARE in git)
 

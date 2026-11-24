@@ -391,16 +391,21 @@ def copy_payload():
         dst = GUEST / name
         if not dst.exists():
             shutil.copy(REPO / "guest" / name, dst)
-    # qt-probe is a repo-built diagnostic we don't ship; make it optional
+    # qt-probe is a repo-built diagnostic we don't ship; make it optional.
+    # The regex collapses any previously grown guard chains, so repeated
+    # prepare_rt.py runs are idempotent (the old str.replace appended one
+    # "[ -x ] &&" per build).
     p = GUEST / "hmi-start.sh"
-    p.write_text(p.read_text().replace(
-        '/tmp/nac/qt-probe -platform offscreen',
-        '[ -x /tmp/nac/qt-probe ] && /tmp/nac/qt-probe -platform offscreen'))
-    # make the OVIPLogger console-backend bind optional (NAC_RT_LOGGER=1 in the
-    # guest env); default keeps the OEM backends dir (bind fails harmlessly)
-    p.write_text(p.read_text().replace(
-        'mount --bind /tmp/nac/logger /usr/lib/ovip/OVIPLogger/backends',
-        '[ -n "$NAC_RT_LOGGER" ] && mount --bind /tmp/nac/logger /usr/lib/ovip/OVIPLogger/backends'))
+    text = p.read_text()
+    text = re.sub(
+        r'(?:\[ -x /tmp/nac/qt-probe \] && )+/tmp/nac/qt-probe -platform offscreen',
+        '[ -x /tmp/nac/qt-probe ] && /tmp/nac/qt-probe -platform offscreen', text)
+    # Optional OVIPLogger console-backend bind (NAC_RT_LOGGER=1); the default
+    # keeps the OEM backends dir (the bind fails harmlessly).
+    text = re.sub(
+        r'(?:\[ -n "\$NAC_RT_LOGGER" \] && )+mount --bind /tmp/nac/logger /usr/lib/ovip/OVIPLogger/backends',
+        '[ -n "$NAC_RT_LOGGER" ] && mount --bind /tmp/nac/logger /usr/lib/ovip/OVIPLogger/backends', text)
+    p.write_text(text)
     shutil.copy(EMU / "guest/enter-guest-rt.sh", GUEST / "enter-guest.sh")
     # rt-start.sh lives next to this payload's guest dir already
     print("payload copied")
