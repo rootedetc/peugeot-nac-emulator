@@ -1,0 +1,1071 @@
+/* nac_mock_vehicle.c - mock vehicle/sensor provider for the NAC Wave 4 QEMU lane.
+ *
+ * This is NOT UI and NOT a patch: it owns the real D-Bus names the shipped
+ * stack expects and speaks the shipped sensor-framework interface, so the real
+ * CarInfo / UIFwkMasterProcess / Drive / Climate processes receive mock vehicle
+ * values through their normal service path.
+ *
+ * Interfaces implemented (from the shipped binaries / QSF DB):
+ *   system bus names : com.contiautomotive.sensor
+ *                      com.contiautomotive.sensorserver
+ *   objects          : /com/contiautomotive/sensor
+ *                      /com/contiautomotive/sensorserver
+ *   iface            : com.contiautomotive.sensor.ISensorServer
+ *                      (getSignals/setSignals/getHistory/registerFor/
+ *                       unRegisterFor/getSensorInfo/getSensorList/
+ *                       getDrivingState/getCanVersion/getControllerList,
+ *                       signals newSignalNotification/sensorStateChanged/
+ *                       drivingStateChanged)
+ *   iface            : com.contiautomotive.sensor.ISensorConnection
+ *                      (getSockAddress/getGNSSockAddress/getSNSSockAddress)
+ *   peer bus         : unix:path=/tmp/nac-sensor-bus (DBusServer)
+ *                      CarInfo and libAfwSensorFwService call getSockAddress and
+ *                      then QDBusConnection::connectToPeer(); the peer server
+ *                      serves registerFor + newSignalNotification.
+ *
+ * It also kicks the real CarInfo DateTime service (SetTime) so the HMI clock
+ * has a valid, advancing wall clock even without an RTC/CAN date-time frame.
+ *
+ * Values are injected as shipped sensor signal ids:
+ *   405 external temperature (tenths degC, 185 = 18.5)  -> master status line
+ *   571..577 units/language/ambiance, 734..740 clock fields
+ * A function-local signal table (below) is the single place to change values.
+ *
+ * Built -nostdlib as an LD_PRELOAD .so (same ABI pattern as libNacRegReply.so),
+ * preloaded into /bin/busybox sleep; the constructor runs the server and never
+ * returns. No guest file is modified. Env:
+ *   NAC_MOCK_VEHICLE_SECS      lifetime (default 36000)
+ *   NAC_MOCK_VEHICLE_SIGNALS   extra "id=value,id=value" 1-byte overrides
+ *   NAC_MOCK_VEHICLE_CLOCK     0 disables CarInfo SetTime kick (default 1)
+ *   NAC_MOCK_VEHICLE_VERBOSE   1 logs every handled call (default 0)
+ *
+ * Markers: NAC_MOCK_VEHICLE_* and NAC_MOCK_STATUSLINE_*.
+ */
+extern int fprintf(void *, const char *, ...);
+extern int printf(const char *, ...);
+typedef struct _IO_FILE FILE;
+extern FILE *stderr;
+extern char *getenv(const char *);
+extern void *memset(void *, int, unsigned int);
+extern int strcmp(const char *, const char *);
+extern long strtol(const char *, char **, int);
+extern long time(long *);
+struct tm { int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst; long tm_gmtoff; const char *tm_zone; };
+extern struct tm *localtime_r(const long *, struct tm *);
+extern int poll(void *, unsigned long, int);
+extern void _exit(int);
+
+typedef unsigned char uint8_t;
+typedef unsigned short uint16_t;
+typedef int int32_t;
+typedef unsigned int uint32_t;
+typedef long long int64_t;
+typedef unsigned long long uint64_t;
+typedef void *pointer;
+
+/* ---- libdbus-1.so.3 (1.8.13) ABI, no headers in the cross sysroot --------- */
+#define DBUS_BUS_SYSTEM 1
+#define DBUS_MESSAGE_TYPE_METHOD_CALL 1
+#define DBUS_MESSAGE_TYPE_METHOD_RETURN 2
+#define DBUS_MESSAGE_TYPE_ERROR 3
+#define DBUS_MESSAGE_TYPE_SIGNAL 4
+#define DBUS_TYPE_BYTE ((int)'y')
+#define DBUS_TYPE_BOOLEAN ((int)'b')
+#define DBUS_TYPE_INT32 ((int)'i')
+#define DBUS_TYPE_UINT16 ((int)'q')
+#define DBUS_TYPE_UINT32 ((int)'u')
+#define DBUS_TYPE_UINT64 ((int)'t')
+#define DBUS_TYPE_INT64 ((int)'x')
+#define DBUS_TYPE_STRING ((int)'s')
+#define DBUS_TYPE_OBJECT_PATH ((int)'o')
+#define DBUS_TYPE_STRUCT ((int)'r')
+#define DBUS_TYPE_ARRAY ((int)'a')
+#define DBUS_TYPE_VARIANT ((int)'v')
+#define DBUS_WATCH_READABLE 1
+
+extern pointer dbus_bus_get(int, void *);
+extern int dbus_bus_request_name(pointer, const char *, unsigned int, void *);
+extern void dbus_error_init(void *);
+extern int dbus_error_is_set(const void *);
+extern void dbus_error_free(void *);
+extern int dbus_connection_read_write(pointer, int);
+extern pointer dbus_connection_pop_message(pointer);
+extern pointer dbus_connection_send_with_reply_and_block(pointer, pointer, int, void *);
+extern int dbus_message_set_no_reply(pointer, int);
+extern int dbus_connection_send(pointer, pointer, uint32_t *);
+extern void dbus_connection_flush(pointer);
+extern void dbus_message_unref(pointer);
+extern pointer dbus_message_new_method_return(pointer);
+extern pointer dbus_message_new_method_call(const char *, const char *, const char *, const char *);
+extern pointer dbus_message_new_signal(const char *, const char *, const char *);
+extern void dbus_message_iter_init_append(pointer, void *);
+extern int dbus_message_iter_init(pointer, void *);
+extern int dbus_message_iter_append_basic(void *, int, const void *);
+extern int dbus_message_iter_open_container(void *, int, const char *, void *);
+extern int dbus_message_iter_close_container(void *, void *);
+extern int dbus_message_iter_get_arg_type(void *);
+extern void dbus_message_iter_recurse(void *, void *);
+extern int dbus_message_iter_next(void *);
+extern void dbus_message_iter_get_basic(void *, void *);
+extern int dbus_message_get_type(pointer);
+extern const char *dbus_message_get_member(pointer);
+extern const char *dbus_message_get_interface(pointer);
+extern const char *dbus_message_get_path(pointer);
+extern const char *dbus_message_get_signature(pointer);
+extern int dbus_connection_get_unix_fd(pointer, int *);
+extern pointer dbus_server_listen(const char *, void *);
+extern void dbus_server_disconnect(pointer);
+extern void dbus_server_unref(pointer);
+extern const char *dbus_server_get_address(pointer);
+extern int dbus_server_set_new_connection_function(pointer, void *, void *, void *);
+extern int dbus_server_set_watch_functions(pointer, void *, void *, void *, void *, void *);
+extern int dbus_watch_get_enabled(pointer);
+extern int dbus_watch_get_unix_fd(pointer);
+extern int dbus_watch_handle(pointer, unsigned int);
+extern pointer dbus_connection_ref(pointer);
+extern void dbus_connection_unref(pointer);
+extern int dbus_connection_get_is_connected(pointer);
+extern int dbus_connection_set_route_peer_messages(pointer, int);
+
+/* Opaque DBusMessageIter is <= 64 bytes; DBusError <= 32 bytes. */
+typedef union { void *align[32]; unsigned char raw[256]; } nac_slot;
+struct nac_error_head { const char *name; const char *message; };
+
+#define MAX_CONNS 16
+#define MAX_IDS 1024
+#define MAX_WATCHES 16
+#define MAX_EXTRA 32
+#define SENSOR_BUS_ADDR "unix:path=/tmp/nac-sensor-bus"
+#define SENSOR_OBJECT "/com/contiautomotive/sensor"
+#define SENSOR_SERVER_OBJECT "/com/contiautomotive/sensorserver"
+#define SENSOR_IFACE "com.contiautomotive.sensor.ISensorServer"
+#define SENSOR_CONN_IFACE "com.contiautomotive.sensor.ISensorConnection"
+#define CARINFO_DEST "com.contiautomotive.carinfo"
+#define CARINFO_DATETIME_PATH "/com/contiautomotive/carinfo/DateTime"
+#define CARINFO_DATETIME_IFACE "com.contiautomotive.carinfo.DateTime"
+
+/* Mock clock: fixed, advancing base (2026-11-24 09:41:00 local). */
+#define CLOCK_BASE_EPOCH 1795513260L /* 2026-11-24 09:41:00 UTC */
+
+struct extra_sig { int id; unsigned char value; };
+struct watch_slot { pointer watch; };
+struct peer_conn {
+    pointer conn;
+    int used;
+    int is_peer;
+    unsigned char registered[MAX_IDS];
+    int nreg;
+};
+
+static pointer g_sys_conn;
+static pointer g_server;
+static struct watch_slot g_watches[MAX_WATCHES];
+static int g_nwatches;
+static struct peer_conn g_conns[MAX_CONNS];
+static struct extra_sig g_extra[MAX_EXTRA];
+static int g_nextra;
+static long long g_t0_ms;
+static long long g_last_notify_ms;
+static long long g_last_clock_ms;
+static long long g_last_broker_ms;
+static int g_broker_enabled = 1;
+static int g_broker_rounds;
+static int g_broker_max_rounds = 1;
+static int g_broker_gate_attempts;
+static int g_broker_gate_last_state = -1;
+static int g_broker_traffic_sent;
+static int g_verbose;
+static int g_clock_enabled = 1;
+
+struct timespec { long tv_sec; long tv_nsec; };
+extern int clock_gettime(int, struct timespec *);
+#define CLOCK_MONOTONIC 1
+
+static long long mono_ms(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (long long)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000L;
+}
+
+static long mock_epoch(void)
+{
+    long long elapsed = g_t0_ms ? (mono_ms() - g_t0_ms) : 0;
+    if (elapsed < 0) elapsed = 0;
+    return CLOCK_BASE_EPOCH + (long)(elapsed / 1000LL);
+}
+
+/* ---------------------------------------------------------------- helpers */
+static int cstreq(const char *a, const char *b)
+{
+    if (!a || !b) return 0;
+    while (*a && *a == *b) { a++; b++; }
+    return *a == *b;
+}
+
+static int watch_add(void *watch, void *data)
+{
+    (void)data;
+    if (g_nwatches < MAX_WATCHES) {
+        g_watches[g_nwatches++].watch = watch;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_WATCH_ADD fd=%d\n",
+                dbus_watch_get_unix_fd(watch));
+    }
+    return 1;
+}
+
+static void watch_remove(void *watch, void *data)
+{
+    int i;
+    (void)data;
+    for (i = 0; i < g_nwatches; i++) {
+        if (g_watches[i].watch == watch) {
+            g_watches[i] = g_watches[--g_nwatches];
+            return;
+        }
+    }
+}
+
+static void watch_toggle(void *watch, void *data) { (void)watch; (void)data; }
+
+/* ------------------------------------------------------------- signal data */
+static unsigned char signal_value(int id)
+{
+    static int clock_ready;
+    int i;
+    for (i = 0; i < g_nextra; i++)
+        if (g_extra[i].id == id) return g_extra[i].value;
+    switch (id) {
+    case 405: return 185;      /* outside temperature: tenths of degC (18.5) */
+    case 571: return 0x1f;     /* units/language availability bits          */
+    case 572: return 0;        /* vehicle language (0)                      */
+    case 573: return 0;        /* distance unit (km)                        */
+    case 574: return 0;        /* consumption unit                          */
+    case 575: return 0;        /* volume unit                               */
+    case 576: return 0;        /* temperature unit: 0 = Celsius             */
+    case 577: return 0;        /* ambiance level                            */
+    case 474: return 0;        /* back panel / dark mode                    */
+    case 555: return 0;        /* privacy mode config                       */
+    case 668: return 0;        /* privacy mode value                        */
+    case 734: return 0;        /* time format: 24h                          */
+    case 735: case 737: case 738: case 739: case 740: {
+        struct tm tm;
+        long base = mock_epoch();
+        localtime_r(&base, &tm);
+        clock_ready = 1;
+        switch (id) {
+        case 735: return (unsigned char)(tm.tm_year + 1900 - 2000);
+        case 737: return (unsigned char)(tm.tm_mon + 1);
+        case 738: return (unsigned char)tm.tm_mday;
+        case 739: return (unsigned char)tm.tm_hour;
+        default:  return (unsigned char)tm.tm_min;
+        }
+    }
+    case 736: return 0;        /* clock display type                        */
+    default: break;
+    }
+    (void)clock_ready;
+    return 0;
+}
+
+/* ------------------------------------------------------------- broker */
+#define BROKER_DEST "org.ovip.uifwk"
+#define BROKER_PATH "/Public/Broker"
+#define BROKER_IFACE "org.ovip.uifwk.clientbroker"
+#define HMI_APP_ID "HMIInternalApplication"
+#define HMI_INT_SERVICE "com.ovip.uifwk.internalApplicationService"
+#define HMI_INT_PATH "/com/ovip/uifwk/internalApplicationService"
+#define HMI_INT_IFACE "com.ovip.uifwk.internalApplicationService"
+
+static pointer broker_msg(const char *member)
+{
+    pointer msg = dbus_message_new_method_call(BROKER_DEST, BROKER_PATH,
+                                               BROKER_IFACE, member);
+    if (msg) dbus_message_set_no_reply(msg, 1);
+    return msg;
+}
+
+static void broker_send(pointer msg)
+{
+    if (!msg) return;
+    dbus_connection_send(g_sys_conn, msg, 0);
+    dbus_connection_flush(g_sys_conn);
+    dbus_message_unref(msg);
+}
+
+static void broker_v_s(const char *member, const char *value, const char *tag)
+{
+    pointer msg = broker_msg(member);
+    nac_slot it, var;
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, &it);
+    if (dbus_message_iter_open_container(&it, DBUS_TYPE_VARIANT, "s", &var)) {
+        dbus_message_iter_append_basic(&var, DBUS_TYPE_STRING, &value);
+        dbus_message_iter_close_container(&it, &var);
+    }
+    broker_send(msg);
+    fprintf(stderr, "NAC_MOCK_BROKER_%s\n", tag);
+}
+
+static void broker_start_session(void)
+{
+    pointer msg = broker_msg("sltStartSession");
+    nac_slot it, var;
+    const char *app = HMI_APP_ID;
+    const char *name = "HmiSessionState";
+    const char *base = "HmiSessionState";
+    uint32_t is_internal = 1; /* dbus_bool_t */
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, &it);
+    if (dbus_message_iter_open_container(&it, DBUS_TYPE_VARIANT, "s", &var)) {
+        dbus_message_iter_append_basic(&var, DBUS_TYPE_STRING, &app);
+        dbus_message_iter_close_container(&it, &var);
+    }
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_STRING, &name);
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_STRING, &base);
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_BOOLEAN, &is_internal);
+    broker_send(msg);
+    fprintf(stderr, "NAC_MOCK_BROKER_STARTSESSION name=HmiSessionState base=HmiSessionState\n");
+}
+
+static void broker_group(int group, const char *qml)
+{
+    pointer msg = broker_msg("sltAddStatusLineGroup");
+    nac_slot it, var;
+    const char *app = HMI_APP_ID;
+    int32_t g = group;
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, &it);
+    if (dbus_message_iter_open_container(&it, DBUS_TYPE_VARIANT, "s", &var)) {
+        dbus_message_iter_append_basic(&var, DBUS_TYPE_STRING, &app);
+        dbus_message_iter_close_container(&it, &var);
+    }
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_INT32, &g);
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_STRING, &qml);
+    broker_send(msg);
+    fprintf(stderr, "NAC_MOCK_BROKER_GROUP group=%d\n", group);
+}
+
+static void internal_group(int group)
+{
+    pointer msg = dbus_message_new_method_call(HMI_INT_SERVICE, HMI_INT_PATH,
+                                               HMI_INT_IFACE,
+                                               "sltAddStatusLineGroup");
+    nac_slot it;
+    int32_t g = group;
+    if (!msg) return;
+    dbus_message_set_no_reply(msg, 1);
+    dbus_message_iter_init_append(msg, &it);
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_INT32, &g);
+    broker_send(msg);
+    fprintf(stderr, "NAC_MOCK_GROUP_INTERNAL group=%d\n", group);
+}
+
+/* Drive the stock ClientBroker registration for the HMI internal client and
+ * re-deliver the time/temperature status-line groups.  The master only
+ * publishes /com/ovip/afw/HmiAfwk/* after this internal-app registration
+ * (notes/RE-STATUSLINE.md, notes/RE-HMIAFKW.md), so this is the visibility
+ * link, not a UI substitute. */
+static int name_has_owner(const char *name)
+{
+    pointer msg, ret;
+    nac_slot err, it, data;
+    const char *iface = "org.freedesktop.DBus";
+    const char *path = "/org/freedesktop/DBus";
+    const char *member = "NameHasOwner";
+    int owned = 0;
+    dbus_error_init(&err);
+    msg = dbus_message_new_method_call(iface, path, iface, member);
+    if (!msg) return 0;
+    dbus_message_iter_init_append(msg, &it);
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_STRING, &name);
+    ret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 500, &err);
+    dbus_message_unref(msg);
+    if (ret) {
+        if (dbus_message_get_type(ret) != DBUS_MESSAGE_TYPE_ERROR &&
+            dbus_message_iter_init(ret, &data) &&
+            dbus_message_iter_get_arg_type(&data) == DBUS_TYPE_BOOLEAN) {
+            int32_t v = 0;
+            dbus_message_iter_get_basic(&data, &v);
+            owned = v != 0;
+        }
+        dbus_message_unref(ret);
+    }
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    return owned;
+}
+
+static int object_introspectable(const char *dest, const char *path)
+{
+    pointer msg, ret;
+    nac_slot err;
+    int ok = 0;
+    dbus_error_init(&err);
+    msg = dbus_message_new_method_call(dest, path,
+                                       "org.freedesktop.DBus.Introspectable",
+                                       "Introspect");
+    if (!msg) return 0;
+    ret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 500, &err);
+    dbus_message_unref(msg);
+    if (ret) {
+        if (dbus_message_get_type(ret) != DBUS_MESSAGE_TYPE_ERROR) ok = 1;
+        dbus_message_unref(ret);
+    }
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    return ok;
+}
+
+/* Gate: only send ClientBroker traffic after the real master owns its name,
+ * serves /Public/Broker, and the HMI internal-application service is up.  The
+ * HMI's own broker allocation must not be pre-empted by this mock. */
+static int broker_gate(int *master, int *broker, int *hmi)
+{
+    *master = name_has_owner(BROKER_DEST);
+    *broker = *master && object_introspectable(BROKER_DEST, BROKER_PATH);
+    *hmi = name_has_owner(HMI_INT_SERVICE);
+    return *master && *broker && *hmi;
+}
+
+static int read_pid_file(const char *path)
+{
+    int fd, n = 0, value = 0;
+    char buf[32];
+    extern int open(const char *, int, ...);
+    extern int close(int);
+    extern long read(int, void *, unsigned long);
+    fd = open(path, 0);
+    if (fd < 0) return 0;
+    n = (int)read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    buf[n] = '\0';
+    {
+        int i = 0;
+        while (buf[i] >= '0' && buf[i] <= '9') { value = value * 10 + (buf[i] - '0'); i++; }
+    }
+    return value;
+}
+
+static void kick_broker(void)
+{
+    const char *time_qml = "qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml";
+    const char *temp_qml = "qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml";
+    int master_pid = read_pid_file("/tmp/nac-hmi-master.pid");
+    g_broker_rounds++;
+    g_broker_traffic_sent = 1;
+    fprintf(stderr, "NAC_MOCK_BROKER_ROUND n=%d master_pid=%d\n",
+            g_broker_rounds, master_pid);
+    /* Internal-app broker sequence per RE-HMIAFKW §6:
+     * allocate -> sltStartSession(..., HmiSessionState, b:1) ->
+     * sltInitializationDone -> setHMIInternalAppId (key trigger) -> groups.
+     * sltApplicationIdAvailable is intentionally not sent for the internal
+     * app; it belongs to the AFW-registered application path. */
+    broker_v_s("allocateBroker", HMI_APP_ID, "ALLOC");
+    broker_start_session();
+    broker_v_s("sltInitializationDone", HMI_APP_ID, "INITDONE");
+    broker_v_s("setHMIInternalAppId", HMI_APP_ID, "SETID");
+    broker_group(0, time_qml);
+    broker_group(1, temp_qml);
+    /* The stock 1-arg internal method is a deprecated log-only stub in this
+     * build (disasm @0x3791ac54); still deliver once after HMI is up, but do
+     * not rely on it for the QML path. */
+    internal_group(0);
+    internal_group(1);
+    fprintf(stderr, "NAC_MOCK_BROKER_DONE n=%d master_pid=%d\n",
+            g_broker_rounds, master_pid);
+}
+
+/* -------------------------------------------------------- D-Bus plumbing */
+static int send_reply_empty(pointer conn, pointer call)
+{
+    pointer ret = dbus_message_new_method_return(call);
+    if (!ret) return 0;
+    if (!dbus_connection_send(conn, ret, 0)) { dbus_message_unref(ret); return 0; }
+    dbus_connection_flush(conn);
+    dbus_message_unref(ret);
+    return 1;
+}
+
+static int send_reply_string(pointer conn, pointer call, const char *value)
+{
+    nac_slot it;
+    pointer ret = dbus_message_new_method_return(call);
+    if (!ret) return 0;
+    dbus_message_iter_init_append(ret, &it);
+    if (!dbus_message_iter_append_basic(&it, DBUS_TYPE_STRING, &value)) {
+        dbus_message_unref(ret); return 0;
+    }
+    dbus_connection_send(conn, ret, 0);
+    dbus_connection_flush(conn);
+    dbus_message_unref(ret);
+    return 1;
+}
+
+/* Append one (iiay) struct.  Values are 1-byte sensor payloads, which is the
+ * shape every signal id in the shipped switch consumes (see notes/W2-*.md). */
+static int append_signal_struct(nac_slot *iter, int id, unsigned char value)
+{
+    nac_slot st, arr;
+    int32_t sid = id, zero = 0;
+    uint8_t byte = value;
+    if (!dbus_message_iter_open_container(iter, DBUS_TYPE_STRUCT, 0, &st)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &sid)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &zero)) return 0;
+    if (!dbus_message_iter_open_container(&st, DBUS_TYPE_ARRAY, "y", &arr)) return 0;
+    if (!dbus_message_iter_append_basic(&arr, DBUS_TYPE_BYTE, &byte)) return 0;
+    if (!dbus_message_iter_close_container(&st, &arr)) return 0;
+    if (!dbus_message_iter_close_container(iter, &st)) return 0;
+    return 1;
+}
+
+static int append_variant_struct_clock(nac_slot *iter)
+{
+    struct tm tm;
+    nac_slot var, st;
+    uint16_t year;
+    uint8_t mon, day, hour, min, sec;
+    long base = mock_epoch();
+    localtime_r(&base, &tm);
+    year = (uint16_t)(tm.tm_year + 1900);
+    mon = (uint8_t)(tm.tm_mon + 1);
+    day = (uint8_t)tm.tm_mday;
+    hour = (uint8_t)tm.tm_hour;
+    min = (uint8_t)tm.tm_min;
+    sec = (uint8_t)tm.tm_sec;
+    if (!dbus_message_iter_open_container(iter, DBUS_TYPE_VARIANT, "(qyyyyy)", &var)) return 0;
+    if (!dbus_message_iter_open_container(&var, DBUS_TYPE_STRUCT, 0, &st)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_UINT16, &year)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &mon)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &day)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &hour)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &min)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &sec)) return 0;
+    if (!dbus_message_iter_close_container(&var, &st)) return 0;
+    if (!dbus_message_iter_close_container(iter, &var)) return 0;
+    return 1;
+}
+
+/* Parse an incoming 'ai' into ids[]. Returns count. */
+static int parse_int_array(pointer call, int *ids, int max)
+{
+    nac_slot it, sub;
+    int n = 0;
+    if (!dbus_message_iter_init(call, &it)) return 0;
+    if (dbus_message_iter_get_arg_type(&it) != DBUS_TYPE_ARRAY) return 0;
+    dbus_message_iter_recurse(&it, &sub);
+    while (dbus_message_iter_get_arg_type(&sub) == DBUS_TYPE_INT32 && n < max) {
+        int32_t v = 0;
+        dbus_message_iter_get_basic(&sub, &v);
+        ids[n++] = (int)v;
+        if (!dbus_message_iter_next(&sub)) break;
+    }
+    return n;
+}
+
+static struct peer_conn *conn_for(pointer conn)
+{
+    int i;
+    for (i = 0; i < MAX_CONNS; i++)
+        if (g_conns[i].used && g_conns[i].conn == conn) return &g_conns[i];
+    return 0;
+}
+
+static struct peer_conn *conn_add(pointer conn, int is_peer)
+{
+    int i;
+    for (i = 0; i < MAX_CONNS; i++) {
+        if (!g_conns[i].used) {
+            memset(&g_conns[i], 0, sizeof(g_conns[i]));
+            g_conns[i].used = 1;
+            g_conns[i].conn = conn;
+            g_conns[i].is_peer = is_peer;
+            dbus_connection_ref(conn);
+            return &g_conns[i];
+        }
+    }
+    return 0;
+}
+
+static void conn_remove(pointer conn)
+{
+    int i;
+    for (i = 0; i < MAX_CONNS; i++) {
+        if (g_conns[i].used && g_conns[i].conn == conn) {
+            dbus_connection_unref(conn);
+            g_conns[i].used = 0;
+            return;
+        }
+    }
+}
+
+static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        int id = ids[i];
+        if (id < 0 || id >= MAX_IDS) continue;
+        if (on && !pc->registered[id]) { pc->registered[id] = 1; pc->nreg++; }
+        if (!on && pc->registered[id]) { pc->registered[id] = 0; pc->nreg--; }
+    }
+    fprintf(stderr, "NAC_MOCK_VEHICLE_REGISTER peer=%d on=%d n=%d total=%d ids=",
+            pc->is_peer, on, n, pc->nreg);
+    for (i = 0; i < n && i < 24; i++) fprintf(stderr, "%s%d", i ? "," : "", ids[i]);
+    fprintf(stderr, "\n");
+}
+
+/* ------------------------------------------------------------- handlers */
+static int handle_method(pointer conn, pointer msg)
+{
+    const char *iface = dbus_message_get_interface(msg);
+    const char *member = dbus_message_get_member(msg);
+    const char *path = dbus_message_get_path(msg);
+    struct peer_conn *pc = conn_for(conn);
+    int ids[256];
+    int n;
+
+    if (g_verbose)
+        fprintf(stderr, "NAC_MOCK_VEHICLE_CALL conn=%s path=%s iface=%s member=%s\n",
+                pc && pc->is_peer ? "peer" : "sys",
+                path ? path : "?", iface ? iface : "?", member ? member : "?");
+
+    if (!member) return 0;
+
+    /* ---- ISensorConnection socket-address methods (system bus) --------- */
+    if (cstreq(member, "getSockAddress")) {
+        fprintf(stderr, "NAC_MOCK_VEHICLE_SOCKADDR addr=%s\n",
+                dbus_server_get_address(g_server));
+        return send_reply_string(conn, msg, dbus_server_get_address(g_server));
+    }
+    if (cstreq(member, "getGNSSockAddress") || cstreq(member, "getSNSSockAddress")) {
+        /* (@(ss)): a variant containing a struct of two strings. */
+        nac_slot it, var, st;
+        const char *a = "";
+        const char *b = "";
+        pointer ret = dbus_message_new_method_return(msg);
+        if (!ret) return 0;
+        dbus_message_iter_init_append(ret, &it);
+        if (!dbus_message_iter_open_container(&it, DBUS_TYPE_VARIANT, "(ss)", &var) ||
+            !dbus_message_iter_open_container(&var, DBUS_TYPE_STRUCT, 0, &st) ||
+            !dbus_message_iter_append_basic(&st, DBUS_TYPE_STRING, &a) ||
+            !dbus_message_iter_append_basic(&st, DBUS_TYPE_STRING, &b) ||
+            !dbus_message_iter_close_container(&var, &st) ||
+            !dbus_message_iter_close_container(&it, &var)) {
+            dbus_message_unref(ret);
+            return 0;
+        }
+        dbus_connection_send(conn, ret, 0);
+        dbus_connection_flush(conn);
+        dbus_message_unref(ret);
+        return 1;
+    }
+
+    /* ---- ISensorServer methods ---------------------------------------- */
+    if (cstreq(member, "registerFor") || cstreq(member, "unRegisterFor")) {
+        n = parse_int_array(msg, ids, 256);
+        if (pc) register_ids(pc, ids, n, cstreq(member, "registerFor"));
+        return send_reply_empty(conn, msg);
+    }
+    if (cstreq(member, "getSignals")) {
+        nac_slot it, arr;
+        pointer ret = dbus_message_new_method_return(msg);
+        int i;
+        if (!ret) return 0;
+        dbus_message_iter_init_append(ret, &it);
+        if (!dbus_message_iter_open_container(&it, DBUS_TYPE_ARRAY, "(iiay)", &arr)) {
+            dbus_message_unref(ret);
+            return 0;
+        }
+        n = parse_int_array(msg, ids, 256);
+        if (n > 0) {
+            for (i = 0; i < n; i++)
+                append_signal_struct(&arr, ids[i], signal_value(ids[i]));
+        } else if (pc) {
+            for (i = 0; i < MAX_IDS; i++)
+                if (pc->registered[i])
+                    append_signal_struct(&arr, i, signal_value(i));
+        }
+        dbus_message_iter_close_container(&it, &arr);
+        dbus_connection_send(conn, ret, 0);
+        dbus_connection_flush(conn);
+        dbus_message_unref(ret);
+        return 1;
+    }
+    if (cstreq(member, "getHistory")) {
+        nac_slot it, arr;
+        pointer ret = dbus_message_new_method_return(msg);
+        if (!ret) return 0;
+        dbus_message_iter_init_append(ret, &it);
+        dbus_message_iter_open_container(&it, DBUS_TYPE_ARRAY, "(iiay)", &arr);
+        dbus_message_iter_close_container(&it, &arr);
+        dbus_connection_send(conn, ret, 0);
+        dbus_connection_flush(conn);
+        dbus_message_unref(ret);
+        return 1;
+    }
+    if (cstreq(member, "getSensorInfo")) {
+        nac_slot it, st;
+        int32_t a = 0, b = 0, c = 0, d = 0;
+        uint16_t q = 0;
+        int32_t e = 0;
+        pointer ret = dbus_message_new_method_return(msg);
+        if (!ret) return 0;
+        dbus_message_iter_init_append(ret, &it);
+        dbus_message_iter_open_container(&it, DBUS_TYPE_STRUCT, 0, &st);
+        dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &a);
+        dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &b);
+        dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &c);
+        dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &d);
+        dbus_message_iter_append_basic(&st, DBUS_TYPE_UINT16, &q);
+        dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &e);
+        dbus_message_iter_close_container(&it, &st);
+        dbus_connection_send(conn, ret, 0);
+        dbus_connection_flush(conn);
+        dbus_message_unref(ret);
+        return 1;
+    }
+    if (cstreq(member, "getSensorList") || cstreq(member, "getControllerList")) {
+        nac_slot it, arr;
+        pointer ret = dbus_message_new_method_return(msg);
+        if (!ret) return 0;
+        dbus_message_iter_init_append(ret, &it);
+        dbus_message_iter_open_container(&it, DBUS_TYPE_ARRAY, "i", &arr);
+        if (cstreq(member, "getSensorList")) {
+            static const int32_t known[] = { 405, 571, 572, 573, 574, 575, 576,
+                577, 734, 735, 736, 737, 738, 739, 740 };
+            int i;
+            for (i = 0; i < (int)(sizeof(known) / sizeof(known[0])); i++)
+                dbus_message_iter_append_basic(&arr, DBUS_TYPE_INT32, &known[i]);
+        }
+        dbus_message_iter_close_container(&it, &arr);
+        dbus_connection_send(conn, ret, 0);
+        dbus_connection_flush(conn);
+        dbus_message_unref(ret);
+        return 1;
+    }
+    if (cstreq(member, "getDrivingState")) {
+        nac_slot it;
+        uint8_t state = 1;
+        pointer ret = dbus_message_new_method_return(msg);
+        if (!ret) return 0;
+        dbus_message_iter_init_append(ret, &it);
+        dbus_message_iter_append_basic(&it, DBUS_TYPE_BYTE, &state);
+        dbus_connection_send(conn, ret, 0);
+        dbus_connection_flush(conn);
+        dbus_message_unref(ret);
+        return 1;
+    }
+    if (cstreq(member, "getCanVersion")) {
+        nac_slot it;
+        uint32_t v = 0x04350000u;
+        pointer ret = dbus_message_new_method_return(msg);
+        if (!ret) return 0;
+        dbus_message_iter_init_append(ret, &it);
+        dbus_message_iter_append_basic(&it, DBUS_TYPE_UINT32, &v);
+        dbus_connection_send(conn, ret, 0);
+        dbus_connection_flush(conn);
+        dbus_message_unref(ret);
+        return 1;
+    }
+
+    /* QtDBus introspection / properties are harmless empty replies. */
+    if (cstreq(member, "GetAll") || cstreq(member, "Introspect"))
+        return send_reply_empty(conn, msg);
+
+    if (g_verbose)
+        fprintf(stderr, "NAC_MOCK_VEHICLE_UNHANDLED member=%s\n", member);
+    return send_reply_empty(conn, msg);
+}
+
+static void drain_conn(pointer conn)
+{
+    pointer msg;
+    while ((msg = dbus_connection_pop_message(conn)) != 0) {
+        if (dbus_message_get_type(msg) == DBUS_MESSAGE_TYPE_METHOD_CALL)
+            handle_method(conn, msg);
+        dbus_message_unref(msg);
+    }
+}
+
+/* Send newSignalNotification to one connection for its registered ids.
+ * Emits on both shipped object paths because the two client families use
+ * /com/contiautomotive/sensor and /com/contiautomotive/sensorserver. */
+static void notify_conn(pointer conn, struct peer_conn *pc)
+{
+    static const char *paths[2] = { SENSOR_OBJECT, SENSOR_SERVER_OBJECT };
+    int p, i;
+    if (!pc || pc->nreg == 0) return;
+    for (p = 0; p < 2; p++) {
+        nac_slot it, arr;
+        pointer sig = dbus_message_new_signal(paths[p], SENSOR_IFACE,
+                                             "newSignalNotification");
+        if (!sig) continue;
+        dbus_message_iter_init_append(sig, &it);
+        if (!dbus_message_iter_open_container(&it, DBUS_TYPE_ARRAY, "(iiay)", &arr)) {
+            dbus_message_unref(sig);
+            continue;
+        }
+        for (i = 0; i < MAX_IDS; i++) {
+            if (!pc->registered[i]) continue;
+            append_signal_struct(&arr, i, signal_value(i));
+        }
+        dbus_message_iter_close_container(&it, &arr);
+        dbus_connection_send(conn, sig, 0);
+        dbus_connection_flush(conn);
+        dbus_message_unref(sig);
+    }
+}
+
+static void notify_all(void)
+{
+    int i;
+    for (i = 0; i < MAX_CONNS; i++)
+        if (g_conns[i].used) notify_conn(g_conns[i].conn, &g_conns[i]);
+}
+
+/* Call real CarInfo SetTime (variant struct (qyyyyy)). */
+static void kick_carinfo_clock(void)
+{
+    pointer msg, ret;
+    nac_slot it, err;
+    struct tm tm;
+    long base = mock_epoch();
+    struct peer_conn *pc = conn_for(g_sys_conn);
+    (void)pc;
+    localtime_r(&base, &tm);
+    msg = dbus_message_new_method_call(CARINFO_DEST, CARINFO_DATETIME_PATH,
+                                       CARINFO_DATETIME_IFACE, "SetTime");
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, &it);
+    if (append_variant_struct_clock(&it)) {
+        dbus_connection_send(g_sys_conn, msg, 0);
+        dbus_connection_flush(g_sys_conn);
+        fprintf(stderr,
+                "NAC_MOCK_STATUSLINE_CLOCK_SET y=%04d-%02d-%02d %02d:%02d:%02d\n",
+                tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                tm.tm_hour, tm.tm_min, tm.tm_sec);
+    }
+    dbus_message_unref(msg);
+
+    /* Ask the real service what status it now reports. */
+    dbus_error_init(&err);
+    msg = dbus_message_new_method_call(CARINFO_DEST, CARINFO_DATETIME_PATH,
+                                       CARINFO_DATETIME_IFACE, "GetDateTimeStatus");
+    if (!msg) return;
+    ret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 1500, &err);
+    dbus_message_unref(msg);
+    if (ret) {
+        nac_slot rit;
+        if (dbus_message_iter_init(ret, &rit) &&
+            dbus_message_iter_get_arg_type(&rit) == DBUS_TYPE_BYTE) {
+            uint8_t st = 0;
+            dbus_message_iter_get_basic(&rit, &st);
+            fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=%u\n", st);
+        } else {
+            fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=unparsed sig=%s\n",
+                    dbus_message_get_signature(ret) ? dbus_message_get_signature(ret) : "?");
+        }
+        dbus_message_unref(ret);
+    } else {
+        struct nac_error_head *eh = (struct nac_error_head *)&err;
+        fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS error=%s\n",
+                eh->name ? eh->name : "(none)");
+    }
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+}
+
+/* --------------------------------------------------------- peer server */
+static void new_peer_connection(pointer server, pointer conn, void *data)
+{
+    (void)server; (void)data;
+    dbus_connection_set_route_peer_messages(conn, 1);
+    if (conn_add(conn, 1)) {
+        fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_CONNECT\n");
+    }
+}
+
+/* --------------------------------------------------------------- ctor */
+__attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
+{
+    const char *secs_env = getenv("NAC_MOCK_VEHICLE_SECS");
+    const char *clock_env = getenv("NAC_MOCK_VEHICLE_CLOCK");
+    const char *broker_env = getenv("NAC_MOCK_BROKER");
+    const char *rounds_env = getenv("NAC_MOCK_BROKER_ROUNDS");
+    const char *verbose_env = getenv("NAC_MOCK_VEHICLE_VERBOSE");
+    const char *extra_env = getenv("NAC_MOCK_VEHICLE_SIGNALS");
+    long secs = secs_env ? strtol(secs_env, 0, 10) : 36000;
+    nac_slot err, it;
+    const char *ename;
+    long start;
+    (void)it;
+    if (secs <= 0) return;
+    g_verbose = verbose_env && verbose_env[0] == '1';
+    if (clock_env && clock_env[0] == '0') g_clock_enabled = 0;
+    if (broker_env && broker_env[0] == '0') g_broker_enabled = 0;
+    if (rounds_env) g_broker_max_rounds = (int)strtol(rounds_env, 0, 10);
+    if (g_broker_max_rounds < 0) g_broker_max_rounds = 0;
+    if (g_broker_max_rounds > 5) g_broker_max_rounds = 5;
+    g_t0_ms = mono_ms();
+
+    if (extra_env) {
+        const char *p = extra_env;
+        while (*p && g_nextra < MAX_EXTRA) {
+            long id = strtol(p, (char **)&p, 10);
+            long val;
+            while (*p == ' ' || *p == ',') p++;
+            if (*p == '=') p++;
+            val = strtol(p, (char **)&p, 10);
+            if (id > 0 && id < MAX_IDS) {
+                g_extra[g_nextra].id = (int)id;
+                g_extra[g_nextra].value = (unsigned char)(val & 0xff);
+                g_nextra++;
+                fprintf(stderr, "NAC_MOCK_VEHICLE_EXTRA id=%ld value=%ld\n", id, val);
+            }
+            while (*p && *p != ',') p++;
+            if (*p == ',') p++;
+        }
+    }
+
+    /* Peer D-Bus server first: getSockAddress must return a live address. */
+    dbus_error_init(&err);
+    g_server = dbus_server_listen(SENSOR_BUS_ADDR, &err);
+    if (!g_server || dbus_error_is_set(&err)) {
+        ename = ((struct nac_error_head *)&err)->name;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_LISTEN_FAIL err=%s\n",
+                ename ? ename : "(null)");
+        if (dbus_error_is_set(&err)) dbus_error_free(&err);
+        return;
+    }
+    dbus_server_set_new_connection_function(g_server, (void *)new_peer_connection, 0, 0);
+    dbus_server_set_watch_functions(g_server, (void *)watch_add, (void *)watch_remove,
+                                    (void *)watch_toggle, 0, 0);
+    fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_READY addr=%s\n",
+            dbus_server_get_address(g_server));
+
+    dbus_error_init(&err);
+    g_sys_conn = dbus_bus_get(DBUS_BUS_SYSTEM, &err);
+    if (!g_sys_conn || dbus_error_is_set(&err)) {
+        ename = ((struct nac_error_head *)&err)->name;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_NO_BUS err=%s\n", ename ? ename : "(null)");
+        if (dbus_error_is_set(&err)) dbus_error_free(&err);
+        return;
+    }
+    dbus_error_free(&err);
+    conn_add(g_sys_conn, 0);
+
+    dbus_error_init(&err);
+    if (dbus_bus_request_name(g_sys_conn, "com.contiautomotive.sensor", 0, &err) == 1) {
+        fprintf(stderr, "NAC_MOCK_VEHICLE_NAME sensor rc=1\n");
+    } else {
+        fprintf(stderr, "NAC_MOCK_VEHICLE_NAME_FAIL name=com.contiautomotive.sensor\n");
+    }
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    dbus_error_init(&err);
+    if (dbus_bus_request_name(g_sys_conn, "com.contiautomotive.sensorserver", 0, &err) == 1) {
+        fprintf(stderr, "NAC_MOCK_VEHICLE_NAME sensorserver rc=1\n");
+    } else {
+        fprintf(stderr, "NAC_MOCK_VEHICLE_NAME_FAIL name=com.contiautomotive.sensorserver\n");
+    }
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+
+    fprintf(stderr,
+            "NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection "
+            "names=com.contiautomotive.sensor,com.contiautomotive.sensorserver "
+            "peer=%s\n", dbus_server_get_address(g_server));
+    fprintf(stderr,
+            "NAC_MOCK_VEHICLE_VALUES published=ext_temp:18.5C(temp_id405),"
+            "temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),"
+            "driving_state:run intended=speed:0->60km/h,fuel:62%%,range:380km,"
+            "odometer:42123km,coolant:90C,doors:closed,climate:21C\n");
+
+    start = mono_ms();
+    g_last_clock_ms = 0;
+    g_last_notify_ms = 0;
+    kick_carinfo_clock();
+    g_last_clock_ms = mono_ms();
+
+    while ((mono_ms() - start) < (long long)secs * 1000LL) {
+        struct pollfd {
+            int fd;
+            short events;
+            short revents;
+        } fds[64];
+        int map[64];
+        int nfds = 0, i, rc;
+        long long now, elapsed;
+
+        for (i = 0; i < g_nwatches && nfds < 64; i++) {
+            if (!dbus_watch_get_enabled(g_watches[i].watch)) continue;
+            fds[nfds].fd = dbus_watch_get_unix_fd(g_watches[i].watch);
+            fds[nfds].events = 1; /* POLLIN */
+            fds[nfds].revents = 0;
+            map[nfds++] = -1 - i;
+        }
+        for (i = 0; i < MAX_CONNS; i++) {
+            int fd = -1;
+            if (!g_conns[i].used || nfds >= 64) continue;
+            if (!dbus_connection_get_unix_fd(g_conns[i].conn, &fd) || fd < 0) continue;
+            fds[nfds].fd = fd;
+            fds[nfds].events = 1;
+            fds[nfds].revents = 0;
+            map[nfds++] = i;
+        }
+        rc = poll(fds, (unsigned long)nfds, 200);
+        if (rc > 0) {
+            for (i = 0; i < nfds; i++) {
+                if (!fds[i].revents) continue;
+                if (map[i] < 0) {
+                    dbus_watch_handle(g_watches[-1 - map[i]].watch, DBUS_WATCH_READABLE);
+                } else {
+                    struct peer_conn *pc = &g_conns[map[i]];
+                    dbus_connection_read_write(pc->conn, 0);
+                    drain_conn(pc->conn);
+                }
+            }
+        }
+        /* pump system bus even when poll did not flag it (queued msgs) */
+        dbus_connection_read_write(g_sys_conn, 0);
+        drain_conn(g_sys_conn);
+        /* Peer connections: dispatch unconditionally.  A peer fd may not be
+         * reported by poll before the first auth/data exchange; this keeps
+         * CarInfo/master registrations from being missed. */
+        for (i = 0; i < MAX_CONNS; i++) {
+            if (!g_conns[i].used || !g_conns[i].is_peer) continue;
+            dbus_connection_read_write(g_conns[i].conn, 0);
+            drain_conn(g_conns[i].conn);
+        }
+
+        now = mono_ms();
+        elapsed = now - g_last_notify_ms;
+        if (elapsed >= 2000) {
+            notify_all();
+            g_last_notify_ms = now;
+        }
+        if (now - g_last_clock_ms >= 30000) {
+            g_last_clock_ms = now;
+            if (g_clock_enabled) kick_carinfo_clock();
+        }
+        if (g_broker_enabled && g_broker_rounds < g_broker_max_rounds &&
+            g_broker_gate_attempts < 40 && now - g_last_broker_ms >= 30000) {
+            int m = 0, b = 0, h = 0;
+            int state;
+            g_last_broker_ms = now;
+            g_broker_gate_attempts++;
+            if (broker_gate(&m, &b, &h)) {
+                kick_broker();
+            } else {
+                state = (m ? 1 : 0) | (b ? 2 : 0) | (h ? 4 : 0);
+                if (state != g_broker_gate_last_state) {
+                    fprintf(stderr,
+                            "NAC_MOCK_BROKER_GATE master=%d broker=%d hmi=%d "
+                            "attempt=%d traffic=0\n",
+                            m, b, h, g_broker_gate_attempts);
+                    g_broker_gate_last_state = state;
+                }
+                if (g_broker_gate_attempts >= 40)
+                    fprintf(stderr, "NAC_MOCK_BROKER_GATE_GIVEUP\n");
+            }
+        }
+    }
+    fprintf(stderr, "NAC_MOCK_VEHICLE_DONE\n");
+    dbus_server_disconnect(g_server);
+}

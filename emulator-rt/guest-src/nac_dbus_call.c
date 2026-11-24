@@ -56,6 +56,7 @@ extern void dbus_message_unref(pointer);
 #define TYPE_BYTE 'y'
 #define TYPE_OBJPATH 'o'
 #define TYPE_VARIANT 'v'
+#define TYPE_STRUCT 'r'
 #define BUS_SYSTEM 1
 
 static int append_one(void *iter, const char *sig, const char *value)
@@ -146,7 +147,20 @@ __attribute__((constructor)) static void nac_dbus_call_ctor(void)
     while ((spec = split_field(&cursor)) != 0) {
         const char *c1 = strchr(spec, ':');
         if (!c1) { fprintf(stderr, "nac-dbus-call: bad spec\n"); _exit(1); }
-        if ((unsigned long)(c1 - spec) == 1 && spec[0] == TYPE_VARIANT) {
+        if (spec[0] == 'V' && (unsigned long)(c1 - spec) == 1) {
+            /* V:<string> = variant containing the ClientId wire form (s):
+             * a structure with one QString (ClientIdentification::ClientId). */
+            memset(subbuf, 0, sizeof(subbuf));
+            if (!dbus_message_iter_open_container(iterbuf, TYPE_VARIANT, "(s)", subbuf)) _exit(1);
+            {
+                union { void *align[8]; unsigned char raw[128]; } structbuf;
+                memset(&structbuf, 0, sizeof(structbuf));
+                if (!dbus_message_iter_open_container(subbuf, TYPE_STRUCT, 0, &structbuf)) _exit(1);
+                if (!append_one(&structbuf, "s", c1 + 1)) _exit(1);
+                if (!dbus_message_iter_close_container(subbuf, &structbuf)) _exit(1);
+            }
+            if (!dbus_message_iter_close_container(iterbuf, subbuf)) _exit(1);
+        } else if ((unsigned long)(c1 - spec) == 1 && spec[0] == TYPE_VARIANT) {
             const char *c2 = strchr(c1 + 1, ':');
             if (!c2 || (unsigned long)(c2 - c1 - 1) != 1) { _exit(1); }
             char sig[2] = { c1[1], 0 };
