@@ -73,7 +73,48 @@ them into `emulator-rt/guest/mesa/` at build time.
 - **macOS only:** Xcode command-line tools (`swiftc` for the AppKit viewer).
   Linux/remote uses a headless runner (see `CODEX-REMOTE-PROMPT.md`).
 
-## 4. Third-party clones (not in git)
+## 4. Remote environment without the firmware (no mount needed)
+
+A remote runner can work in two modes:
+
+**Mode A — repo-only (default).** The agent does host-side engineering with
+synthetic NACF frames and the host self-tests; boot-dependent tasks are prepared
+as exact commands for the owner to run locally. This needs **no firmware**.
+The headless runner, viewer, performance work, static analysis, docs and patch
+plans all live here.
+
+**Mode B — minimal boot bundle.** If you want the remote agent to run the real
+emulator, build a ~300 MB bundle on the Mac and upload it once as a **private
+GitHub release asset**; the agent downloads it with `gh` — no mount/volume:
+
+```sh
+./tools/make_boot_bundle.sh              # -> dist/nac-boot-bundle.tar.zst (~300 MB)
+# owner decision: proprietary firmware, private repo only
+gh release create boot-assets dist/nac-boot-bundle.tar.zst \
+  -R rootedetc/peugeot-nac-emulator --title "Minimal boot assets (private)" \
+  --notes "Owner-provided firmware subset; private only."
+```
+
+Remote side (authenticated `gh`):
+
+```sh
+./tools/fetch_boot_bundle.sh             # downloads/unpacks at the repo root
+NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
+python3 tools/check_assets.py --staged
+```
+
+The bundle contains only: `rootfs-sd.img`, `zImage`, `board-rt.dtb`,
+`board-headless.dtb`, the stock initramfs, the small `readwrite-data`/app-data
+tars, the pre-extracted Pixel/Pixel_hd assets, `busybox`, `libc`, `libdl` and
+`libdbus`. It deliberately excludes the 13 GB source tree and the 800 MB
+universe tars. `NAC_RT_ASSETS_STAGED=1` tells `prepare_rt.py` to use the
+pre-extracted assets instead of the universe tars.
+
+> Uploading Peugeot firmware to a private GitHub release is the owner's call
+> (proprietary bytes; private repo only, never public). If that is not
+> acceptable, use Mode A and run the boots on the Mac.
+
+## 5. Third-party clones (not in git)
 
 See `REPOS.md` for URLs/pins. The boot/build does **not** need most of them:
 

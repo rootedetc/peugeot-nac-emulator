@@ -35,6 +35,28 @@ REQUIRED = (
     (AUTO / "Universes/ui-pixel-hd.tar.gz", 100 * 1024 * 1024, "Pixel_hd WHD sidebar assets"),
     (ROOT / "tools/zig/zig", 10 * 1024 * 1024, "Zig 0.14.1 toolchain (external)"),
 )
+# Minimal boot bundle (tools/make_boot_bundle.sh): no full unpacked rootfs, no
+# 800 MB universe tars — only the runtime libs, busybox, small tars and the
+# pre-extracted Pixel/Pixel_hd art under emulator-rt/guest/assets.
+STAGED = (
+    (FW / "emulator/images/rootfs-sd.img", 900 * 1024 * 1024, "boot SD rootfs"),
+    (FW / "emulator/images/zImage", 1 * 1024 * 1024, "kernel"),
+    (FW / "emulator/images/board-rt.dtb", 30 * 1024, "diagnostic DT"),
+    (FW / "emulator/images/earlyaudio-dynamic-emmc.cpio", 3 * 1024 * 1024, "stock initramfs"),
+    (AUTO / "1010110/NAC_B2/OVIP/readwrite-data.tar.gz", 300 * 1024, "RW data tar"),
+    (AUTO / "Universes/ui-app-data-resource.tar.gz", 3 * 1024 * 1024, "app data"),
+    (FW / "unpacked/rootfs-nand/ubifs-root/bin/busybox", 200 * 1024, "busybox"),
+    (FW / "unpacked/rootfs-nand/ubifs-root/lib/libc-2.18.so", 500 * 1024, "guest libc"),
+    (FW / "unpacked/rootfs-nand/ubifs-root/lib/libdl-2.18.so", 10 * 1024, "guest libdl"),
+    (FW / "unpacked/rootfs-nand/ubifs-root/usr/lib/libdbus-1.so.3", 100 * 1024, "guest libdbus"),
+    (ROOT / "emulator-rt/guest/assets/readwrite-data.tar.gz", 300 * 1024, "staged RW tar"),
+    (ROOT / "emulator-rt/guest/assets/ui-app-data-resource.tar.gz", 3 * 1024 * 1024, "staged app data"),
+    (ROOT / "emulator-rt/guest/assets/factory-welcome.png", 10 * 1024, "staged GM welcome"),
+    (ROOT / "emulator-rt/guest/assets/factory-peugeot-welcome.png", 10 * 1024, "staged Peugeot welcome"),
+    (ROOT / "emulator-rt/guest/assets/pixel-ambiance/FOND_Utilitaires.png", 1024, "staged Pixel art"),
+    (ROOT / "emulator-rt/guest/assets/pixel-whd/FOND_trame_whd.png", 1024, "staged Pixel_hd art"),
+    (ROOT / "tools/zig/zig", 10 * 1024 * 1024, "Zig 0.14.1 toolchain (external)"),
+)
 DEBS = ROOT / "emulator-rt" / "debs"
 OPTIONAL_REPOS = (
     ("psa_NAC-emulator", "https://github.com/mxtpasontop/psa_NAC-emulator.git", "472cb17"),
@@ -61,10 +83,14 @@ def size(path: Path) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repos", action="store_true", help="also check optional repos/")
+    ap.add_argument("--staged", action="store_true",
+                    help="check the minimal boot bundle layout (tools/fetch_boot_bundle.sh)")
     args = ap.parse_args()
+    required = STAGED if args.staged else REQUIRED
+    label = "STAGED BOOT BUNDLE" if args.staged else "REQUIRED ASSETS"
     missing = []
-    print("REQUIRED ASSETS")
-    for path, minimum, note in REQUIRED:
+    print(label)
+    for path, minimum, note in required:
         present = path.exists()
         actual = size(path) if present else 0
         ok = present and actual >= minimum

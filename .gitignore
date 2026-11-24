@@ -35,3 +35,6 @@ evidence/**/*.ppm
 *.key
 id_rsa*
 .env
+
+# Local boot bundles (tools/make_boot_bundle.sh; upload privately, never commit)
+dist/

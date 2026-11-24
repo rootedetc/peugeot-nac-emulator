@@ -56,7 +56,8 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 |---|---|
 | `run-real.sh` | one-command real-OS lane (combined HMI + on-demand apps) |
 | `run-*.sh` | earlier witnesses (carousel, WHD, nav, payload, shell) |
-| `tools/` | host Python/Swift tools: QEMU driver, viewer, multistream, tile router, witnesses, asset checker |
+| `tools/` | host Python/Swift tools: QEMU driver, viewer, multistream, tile router, witnesses, asset checker, boot-bundle scripts |
+| `ASSETS.md` | what is out-of-band, sizes, and the remote bundle/no-mount options |
 | `emulator-rt/` | guest lane: `guest-src/` (C/Zig ARM bridge + helpers), `guest/` (scripts/assets), `debs/` (pinned Mesa/Xvfb debs), `build/` |
 | `firmware/` | **not in git** — the real firmware/images (see `ASSETS.md`) |
 | `repos/` | **not in git** — third-party clones (see `REPOS.md`) |

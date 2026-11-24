@@ -1,240 +1,265 @@
-# CODEX REMOTE HANDOVER — Peugeot NAC Wave 4 emulator + payload project
+# CODEX REMOTE HANDOVER — Peugeot NAC Wave 4 automotive infotainment emulator
 
-You are taking over a **private** repository and continuing it as the permanent
-maintainer. Work in small, verified increments; commit/push each coherent step;
-never claim something is proven without evidence in the repo.
+> **Paste the block in §0 into Codex; the rest is the detailed brief it should
+> read from the repo.** This repo is private and belongs to the vehicle owner.
 
-**Repo:** `https://github.com/rootedetc/peugeot-nac-emulator` (private)
-Clone it with an authenticated `gh` (`gh auth login` → `gh repo clone rootedetc/peugeot-nac-emulator`)
-or an SSH key that belongs to the `rootedetc` account. The remote runner must
-have persistent storage for the out-of-band firmware assets (§5).
-**Local reference workspace (owner's Mac):** `/Users/marko/Documents/peugeot`
-**Owner:** `rootedetc` — owns the car and the project; the work is for their own
-vehicle/research.
+## 0. Paste-ready prompt
+
+```text
+You are taking over a private, owner-authorized automotive infotainment
+preservation project: https://github.com/rootedetc/peugeot-nac-emulator
+(private; clone with gh auth or an SSH key for rootedetc).
+
+Context: the owner owns the Peugeot/Citroën NAC Wave 4 head unit being studied.
+The project emulates the unit's real firmware in QEMU on the owner's machine so
+the owner can preserve it, study how it works, test UI/app compatibility, and
+prepare owner-authorized customizations without risking the car. It is not a
+service that targets other people's devices or networks.
+
+Your scope is software engineering on the emulator and tooling, not offensive
+security. Read first: notes/PROJECT-GOALS-2026-11-24.md, CODEX-REMOTE-PROMPT.md,
+notes/EMULATION-GUIDE.md, notes/COMBINED-LANE-FIX.md, README.md, ASSETS.md.
+The repo also contains the owner's historical security-research notes (for their
+own unit); treat those as documentation and DO NOT execute, extend, or weaponize
+them. If a task would require exploit development, network scanning, or touching
+a vehicle, stop and write a plan for the owner instead, then continue with the
+emulator/tooling part.
+
+Current proven state: the real WHD HMI carousel + stock sidebars + the real
+Media app run; a mouse click on a tile starts the shipped app on demand
+(evidence/r24/02-media-open.png; T21 DONE pass=True). Do not redo the r18/r19
+investigation, the AEC handshake, or the r20-r24 fixes.
+
+First task (T0): the current viewer/witnesses are macOS/AppKit-specific. Add a
+headless Linux runner (tools/headless_witness.py or --headless in
+tools/run_visible_emu.py) that drives ViewerServer + qemu_rt3.py, polls frames,
+runs a witness step callback and saves PNG/log evidence with no display. Test
+it with synthetic NACF frames (tools/nac_multistream.py primitives) and the host
+self-tests; do not require firmware for T0. Then make combined_witness.py and
+tile_router_witness.py use it on non-darwin.
+
+Firmware/assets: they are NOT in git (proprietary + 13 GB) and the remote runner
+may not have them. Do not block: do repo-only work (headless runner, viewer,
+performance, tests, docs, static analysis, patch planning) and, for boot-
+dependent tasks, prepare exact commands plus an evidence checklist for the
+owner to run locally. Never fabricate frames or claim a boot you did not run.
+If a minimal boot bundle is provided (ASSETS.md, ~300 MB private release), fetch
+it with tools/fetch_boot_bundle.sh and run the same commands.
+
+Rules: QEMU snapshot=on; one QEMU at a time; no NAND/eMMC/SWL/bootloader/OCP/HAB
+writes; no firmware edits; vehicle_tested=false, installable=false. Every claim
+needs a marker + a PNG + a witness PASS; commit evidence under evidence/rNN.
+Work in small branches/PRs, keep notes current, and report what is proven, what
+failed, and the exact next step.
+```
 
 ---
 
-## 1. Read first (in this order)
+## 1. What this project is
 
-1. `notes/PROJECT-GOALS-2026-11-24.md` — the six owner goals, status per goal,
-   what is missing, ordered plan, safety.
-2. `notes/EMULATION-GUIDE.md` — how to run/click, tile map, real-vs-debug.
-3. `notes/COMBINED-LANE-FIX.md` — r20–r24 fixes + exact markers.
-4. `notes/EXPLOIT-AND-PAYLOADS.md` — hardware entry point + native UI injection.
-5. `notes/PHASE2.md` — reversible on-car mods, CarPlay BT evidence.
-6. `notes/RE-APPSHOW.md`, `notes/RE-STATUSLINE.md`, `notes/RE-HMIAFKW.md`,
-   `notes/RE-VIV-SHIM.md`, `notes/BOOT-LANE.md`, `notes/REAL-APPS.md`.
-7. `notes/README.md` — full index.
-8. `README.md`, `ASSETS.md`, `REPOS.md`.
+The owner's Peugeot/Citroën NAC Wave 4 head unit runs ARM i.MX6 firmware
+(`44.07.33.32_NAC-r0`, Qt 5.5.0, eglibc 2.18). The project boots that exact
+firmware in `qemu-system-arm -M sabrelite` on the owner's macOS machine (a Linux
+TCG path is being added), streams the real Qt/GL frames to a viewer, and injects
+host mouse events as genuine Qt touch events. The goal is **preservation,
+interoperability, owner-authorized customization, and testing on the owner's own
+unit before touching the car** — not attacking third-party devices.
 
-## 2. The owner's goals (verbatim; do not re-scope)
+The real UI is never re-drawn by the emulator: the shipped HMI/app binaries
+render every pixel; the host supplies only the missing display/compositor and
+input transport. A few backend services that cannot run in RAM-only QEMU are
+replaced by documented debug stand-ins (the AEC registration service; a RAM-only
+filtered status-line group-plugin directory). The owner explicitly allows
+debug/mock data for missing car hardware (radio antenna, car bus) while
+requiring the actual OS/UI to be real.
 
-1. Proper end-to-end emulation of the complete infotainment OS at a reasonable
-   performance/speed, with working touch emulation (mouse clicking on the
-   end-user side).
-2. Test exploits + payloads inside the emulation — see what works, what does
-   not, implement custom stuff, and inject custom stuff into the native UI.
-3. Create an entry point for the infotainment hardware — the easiest and
-   cheapest way to inject payloads.
-4. Confirm full widescreen CarPlay works.
-5. Confirm wireless CarPlay works.
-6. Find other hidden/debug/developer stuff in the infotainment that may be used
-   on the real hardware.
+## 2. Repo map (start here)
 
-Inspiration: BMW iDrive 7/8 community work — an end-user-simplified root exploit
-(`cauliflowermossgrape/idrive7-8-ssh-root`) and a homebrew store
-(`robertnisipeanu/mgu-store`). The Peugeot equivalent should become an
-end-user-friendly **root + payload manager + homebrew surface**, not just a lab.
+| Path | What |
+|---|---|
+| `README.md`, `ASSETS.md`, `REPOS.md` | repo overview + out-of-band assets/clones |
+| `CODEX-REMOTE-PROMPT.md` | this brief |
+| `notes/PROJECT-GOALS-2026-11-24.md` | **goals, status per goal, what is left** |
+| `notes/EMULATION-GUIDE.md` | how to run/click, tile map, real-vs-debug |
+| `notes/COMBINED-LANE-FIX.md` | r20–r24 fixes, exact markers |
+| `notes/EXPLOIT-AND-PAYLOADS.md` | owner's hardware/native-UI research notes |
+| `notes/PHASE2.md` | reversible on-car plan, CarPlay BT evidence |
+| `notes/STATUS-2026-11-23.md` | historical handover (r18/r19) |
+| `run-real.sh` | one-command lane (macOS/AppKit viewer) |
+| `tools/` | QEMU driver, viewer, multistream, tile router, witnesses |
+| `emulator-rt/` | guest C sources, scripts, pinned Mesa/Xvfb debs, AA build |
+| `decomp/`, `patched/`, `payload-menu/` | RE output, patch research, payload lane |
+| `evidence/` | PNG/log evidence per boot (r12…r24); PPMs excluded |
 
-## 3. Current state (2026-11-24) — do not redo
+## 3. Remote agent scope — what to do and not do
 
-The two r19 blockers are fixed, and the end-to-end lane works:
+**Do:**
+- Emulator/tooling engineering: headless Linux runner, viewer/compositor,
+  performance (dirty-rect updates, faster compositing), QEMU argv, CI/tests,
+  packaging, docs, reproducible build scripts.
+- Real-app integration and test harnesses: tile→app launch, per-tile witnesses,
+  synthetic-frame tests, screenshot comparison, marker parsing.
+- Static analysis for **compatibility** (e.g. CarPlay/AA layout geometry) using
+  the decompiled code already in `decomp/`, and patch/plan documents for the
+  owner to test.
+- Owner-authorized UI customization: QML themes, native popup content, a
+  homebrew-style payload manager UI (list/apply/revert/hash verify) built on
+  the existing agent, with clear reversibility.
+- Documentation: turn every finding into a tested note under `notes/`.
 
-* Real WHD HMI carousel + real stock sidebars render.
-* A real click on a carousel tile starts the **shipped** app binary on demand
-  (`nac-tile-apps.sh`), its stream takes the centre, and a sidebar click returns
-  HOME.
-* **Latest proof:** `evidence/r24/02-media-open.png` (real sidebars + real Media
-  QML; 335,891 sidebar px + 10,712 app px) and `T21 DONE pass=True` in
-  `evidence/r24/console-final.log`.
-* Earlier: `evidence/r22/03-app-open.png` (combined lane with sidebars + app),
-  `evidence/r18/app-live.png` (first real app frame).
-* One command: `./run-real.sh` (macOS/AppKit viewer).
+**Do not:**
+- Do not execute, extend, or weaponize the exploit/payload research in
+  `notes/EXPLOIT-AND-PAYLOADS.md`, `repos/psa-nac-usbserial-overflow`, or
+  anything that targets a device, network, or vehicle. Those steps are
+  owner-only and hardware-gated.
+- Do not scan networks, interact with a car, flash firmware, or run any
+  USB/SWL/bootloader operation.
+- Do not fabricate emulator frames/markers. If the firmware/assets are absent,
+  say so and use host-only tests.
+- Do not claim `vehicle_tested` or `installable`.
 
-What is **not** proven / still open (details in the goals note):
-* Settings/Drive/Phone/Nav/Apps tile launches (only Media is witnessed).
-* Status-line clock/temperature text; audio/CAN/climate data.
-* Winston/Wayland compositor (host compositor substitutes).
-* Native FOM popup execution in the emulator; exploit hardware entry point.
-* CarPlay fullscreen and wireless CarPlay.
-* Hidden/debug inventory.
-* Performance and a **headless Linux runner** (critical for remote work).
+If a task is inseparable from offensive security or vehicle interaction, stop,
+write a clear plan/checklist for the owner, and continue with the engineering
+part. That boundary keeps the remote work productive and within policy.
 
-Do **not** redo: the r18/r19 root-cause investigation, the AEC registration
-handshake, the external AA-fullscreen lab re-stage, or the group-plugin /
-fontconfig / asset-staging fixes. They are documented and working.
+## 4. Firmware/assets — the remote may not have them
 
-## 4. Remote environment — first task is the headless port
+The firmware (13 GB), third-party clones, toolchains and raw PPM evidence are
+deliberately not in git (size + proprietary). `python3 tools/check_assets.py`
+reports what is missing. See `ASSETS.md`; `REPOS.md` lists clone URLs/pins.
 
-The current viewers/witnesses are macOS/AppKit-specific:
-`run_visible_emu.py` builds a Swift AppKit binary on darwin and otherwise falls
-back to a Tk viewer, and the witness scripts monkeypatch `run_native_viewer`.
-A remote Linux environment may have **no display**. Before anything else:
+### Mode A — repo-only (works with no firmware)
 
-**T0. Add a headless runner** (acceptance: runs on Linux without X11/Qt/AppKit):
-* Add `tools/headless_witness.py` (or a `--headless` mode in
-  `run_visible_emu.py`) that: creates `ViewerServer` (rt_viewer.py), starts
-  `tools/qemu_rt3.py` with the run dir, polls `server.poll()`, calls a witness
-  step callback, and saves PNG/PPM + console logs. No `run_native_viewer`.
-* Make `tools/combined_witness.py` and `tools/tile_router_witness.py` use it on
-  non-darwin (keep the macOS path unchanged).
-* Add a small `make test-host` / CI script: `py_compile`, `sh -n`,
-  `tools/nac_multistream.py`, `tools/nac_tile_router.py`, `tools/check_assets.py`.
-* Acceptance: on a headless Linux box with QEMU + firmware, a combined-lane
-  witness produces the same markers (`NAC_RT_STREAM_CONNECTED`,
-  `NAC_RT_STATUSBAR_ATTACH`, `NAC_TILE_APP_*`) and a non-black frame.
+This is the expected default for a remote runner without the owner's assets.
+Do:
+- T0 headless runner and its tests using **synthetic NACF frames**; the existing
+  `tools/nac_multistream.py` already has frame builders and a 50-assertion
+  self-test.
+- Viewer/compositor/performance code with unit tests (`nac_multistream.py`,
+  `nac_tile_router.py`), Qt-independent.
+- Static analysis and patch/test plans from `decomp/`.
+- Documentation, CI, packaging, asset checker, bundle scripts.
+- Prepare exact owner-run commands for any boot-dependent task, with the
+  evidence files/markers to commit back.
 
-Environment:
-* Ubuntu/Debian: `apt install qemu-system-arm python3` (plus `python3-pil`
-  optional). macOS reference: `brew install qemu` + Xcode `swiftc`.
-* **Zig 0.14.1** at `tools/zig/zig` (download from ziglang.org).
-* `NAC_QEMU=/path/to/qemu-system-arm` if not on `PATH`.
-* One QEMU at a time (`emulator-rt/images/.qemu-rt.lock`); boots are 10–20 min
-  under TCG; use `--skip-build`/`NAC_RT_SKIP_BUILD=1` after one build.
+Never state that a boot/witness passed unless the owner ran it and the evidence
+is in the repo.
 
-## 5. Assets are NOT in git (proprietary + huge)
+### Mode B — a minimal boot bundle is provided
 
-The firmware (13 GB) and third-party clones are deliberately excluded. See
-`ASSETS.md` / `REPOS.md`. Ask the owner to mount/upload:
-`firmware/w4-44.07.33.32/…` exactly as listed, including `rootfs-sd.img`,
-`zImage`, `board-rt.dtb`, `earlyaudio-dynamic-emmc.cpio`, the unpacked rootfs and
-the `extract/.../Firmware/AUTO/Universes/ui-*.tar.gz` files.
+If the owner uploads a ~300 MB private release asset (see `ASSETS.md` and
+`tools/make_boot_bundle.sh`), the remote can fetch it with
+`tools/fetch_boot_bundle.sh` (no mount needed), run
+`python3 tools/check_assets.py --staged`, build with
+`NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py` and boot. The bundle
+contains only the minimum: `rootfs-sd.img`, `zImage`, `board-rt.dtb`, the stock
+initramfs, the small `readwrite-data`/app-data tars, the pre-extracted
+Pixel/Pixel_hd assets, `busybox`, `libc`, `libdl`, `libdbus`. It does **not**
+contain the 13 GB source tree or the 800 MB universe tars.
 
-Run `python3 tools/check_assets.py` first. If the assets are missing:
-* do host-only work (headless runner, tests, docs, static RE, code review);
-* do **not** fabricate frames or claim emulator runs;
-* ask the owner for the missing files; never commit them.
+Uploading proprietary firmware to a private GitHub release is the owner's
+decision; do not do it autonomously, and never commit it to git or a public
+release.
 
-## 6. Safety invariants (non-negotiable)
+## 5. Environment
 
-* QEMU always `snapshot=on`; the SD rootfs image is a read-only input.
-* Guest writes only to the initramfs overlay (`/tmp/nac/…`), tmpfs (`/var`,
-  `/Data`, `/media`, `/dev/shm`, `/run`) and bind mounts.
-* **No** NAND/eMMC writes, **no** SWL/USB flashing, **no** bootloader/OCOTP/HAB
-  changes, no firmware edits, no unionfs-over-`/usr`, no root remount.
-* Never link guest binaries `-z now`; never interpose `QMetaType::type` or
-  `QOpenGLContext::swapBuffers`.
-* On-car work: bench first, stationary, 12 V, backup telecoding and
-  `/home/root/cfg`, restore stock after; never while driving.
-* `vehicle_tested=false`, `installable=false` in every claim/document.
-* The AEC registration service in `app`/`combined` is the documented DEBUG
-  stand-in; all UI pixels are real.
+- Linux: `apt install qemu-system-arm python3` (+ `python3-pil` optional).
+  macOS reference: `brew install qemu` + Xcode `swiftc` (AppKit viewer).
+- **Zig 0.14.1** at `tools/zig/zig` (download from ziglang.org).
+- `NAC_QEMU=/path/to/qemu-system-arm` if not on `PATH`.
+- One QEMU at a time (`emulator-rt/images/.qemu-rt.lock`); TCG boots are
+  10–20 min; use `NAC_RT_SKIP_BUILD=1` after the first build.
+- Host tests (no QEMU/firmware):
+  `python3 tools/nac_multistream.py`, `python3 tools/nac_tile_router.py`,
+  `python3 -m py_compile tools/*.py`,
+  `sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh`.
 
-## 7. First tasks (in order, each with evidence)
+## 6. First tasks (ordered)
 
-**T0 — headless runner** (above). Commit it; run the host tests on Linux.
+**T0 — headless runner (repo-only, no firmware).**
+Add `tools/headless_witness.py` (or `--headless`): create `ViewerServer`, start
+`tools/qemu_rt3.py` with a run dir, poll, call a witness step callback, save
+PNG/log evidence, no AppKit/Tk/display. Add a synthetic test that feeds NACF
+frames/NACI through it and asserts the witness phases. Make
+`combined_witness.py`/`tile_router_witness.py` use it on non-darwin. Acceptance:
+runs on Linux without X11; synthetic test passes; macOS path unchanged.
 
-**T1 — reproduce the current lane** with the owner's assets:
-```sh
-python3 tools/check_assets.py
-NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
-python3 -u tools/headless_witness.py   # after T0; combined lane
-```
-Capture `01-whd-carousel`, `02-media-open`, `03-home-carousel`, `console-final`,
-and verify: both streams connected, sidebars non-black, app non-black, no
-`Aborted`/`Segmentation fault`, tile click → app.
+**T1 — host tests + CI.**
+`py_compile`, `sh -n`, `nac_multistream.py`, `nac_tile_router.py`,
+`check_assets.py` (non-fatal when assets are absent). Acceptance: one command
+runs all host tests on Linux.
 
-**T2 — all six tile launches.** Add one witness per tile (Media, Settings,
-Phone, Navigation, Apps/Internet, Drive). Media is proven; Settings/Drive have
-verified show methods; Phone/Nav/Apps need their service stacks and may stay
-empty — record that honestly. Acceptance: `NAC_TILE_APP_*` + a non-black real
-app frame per tile, or a documented "not renderable without X".
+**T2 — performance design + implementation (repo-only until a boot).**
+Dirty-rect/partial-frame protocol in `emulator-rt/guest-src/nac_stream_bridge.c`
+(only changed regions), faster host compositing (numpy/C), optional downscale
+for interaction. Acceptance: unit tests for the protocol; owner-run boot shows
+reduced click→frame latency and no `NAC_RT_STREAM_LOST` under normal use.
 
-**T3 — native UI injection.** Run the FOM popup in the guest:
-```
-dbus-send --system --dest=com.ovip.uifwk.internalApplicationService \
- /com/ovip/uifwk/internalApplicationService \
- com.ovip.uifwk.internalApplicationService.sltRequestShowFOMPopup \
- string:"TITLE" string:"MESSAGE" string:"/path/image.png" int32:1
-```
-Capture the frame. Then build the custom QML payload manager / homebrew store
-UX (list, apply, revert, hash verify) on top of the existing `payload-menu/`
-agent + `notes/EXPLOIT-AND-PAYLOADS.md §4.5–§6`.
+**T3 — per-tile app launch evidence (owner-run if no assets).**
+Add one witness per tile (Media, Settings, Phone, Navigation, Apps, Drive) and a
+table of expected markers/empty-service cases. Acceptance: Media remains
+proven; the other tiles are either proven or documented as needing a missing
+service stack.
 
-**T4 — performance.** Implement dirty-rect/partial frame updates in
-`emulator-rt/guest-src/nac_stream_bridge.c` and/or faster host compositing
-(numpy/C). Measure click→frame latency and boot time; remove the
-`NAC_RT_STREAM_LOST` stalls under normal use.
+**T4 — native UI customization / payload manager (owner-authorized).**
+Test the stock FOM popup (`sltRequestShowFOMPopup`) in the guest via `extra.cmd`;
+build a QML/native list with apply/revert/hash-verify on top of the existing
+agent. Acceptance: custom title/message/image appears in the real UI; every
+change is reversible.
 
-**T5 — hardware entry point (goal 3).** Package the Raspberry Pi Zero 2 W
-image/script using `repos/psa-nac-usbserial-overflow/exploit/nac_pwn.py` and
-`lab/gen_blob.py` (26 descriptor overflow; telnet root; FOM popup). Bench-test
-`car-reboot` and `car-telnet` first. Document cable/port/power and a restore
-path. Never flash a modified SWL.
+**T5 — CarPlay/AA layout compatibility (static + owner-run).**
+Use `decomp/libCarPlayAL.c` and the AA patch pattern to plan a CarPlay
+visible-area/geometry patch; test geometry in QEMU if assets are present, then
+on the owner's car with an iPhone. Acceptance: a documented, reversible patch
+plan with exact functions/offsets and a test checklist.
 
-**T6 — CarPlay fullscreen + wireless (goals 4/5).** RE the CarPlay
-visible-area/geometry path (same pattern as the AA patches), build a reversible
-patch/QML/`ScreenAreas.ini` change, test geometry in QEMU, then on-car with an
-iPhone. For wireless: zone 2108 ON, BT pairing, trust store
-`ERG_OVIP_CARPLAY_TRUSTED_DEVICE_LIST`, WiFi AP/`conn_WLAN`; capture the
-`CCarPlayConnectionManager` state. Document that the emulator cannot prove the
-phone session without hardware.
+**T6 — docs/hidden-surface inventory (static + owner-run).**
+D-Bus/QML/systemd/telecoding audit; table of surfaces with evidence and
+reversibility. Owner runs the vehicle steps; the remote prepares the commands.
 
-**T7 — hidden/debug inventory (goal 6).** D-Bus/QML/systemd/telecoding audit;
-verify each surface in the emulator then on the car; table with evidence and
-reversibility.
+## 7. Verification / reporting
 
-## 8. Verification protocol (what counts as proof)
+- Every claim: (a) a console marker or host test, (b) a PNG frame with the
+  relevant pixels, (c) a witness PASS line. Put evidence under `evidence/rNN/`
+  (PNG + `console-final.log`); PPMs are not committed.
+- Keep `notes/PROJECT-GOALS-2026-11-24.md`, `notes/STATUS-2026-11-23.md` and the
+  relevant note current; append, do not rewrite history.
+- Commit messages `rNN: <what> — <evidence>`; push a branch/PR; merge when the
+  witness passes.
+- Report honestly: proven / failed / unknown / needs-owner-run.
 
-* Every claim needs: (a) a console marker or a host self-test, (b) a frame
-  (PNG) with the relevant pixels, and (c) an automated witness PASS line.
-* Put evidence under `evidence/rNN/` (PNG + `console-final.log` + a short
-  `README`/note); PPMs are not committed.
-* Keep `notes/PROJECT-GOALS-2026-11-24.md`, `notes/STATUS-2026-11-23.md` and the
-  relevant note updated when state changes; append, don't rewrite history.
-* Commit messages: `rNN: <what> — <evidence>`. Push to a branch; open a PR or
-  merge to `main` when the witness passes.
-* If something fails, record the failure and the exact markers; do not "fix" by
-  hiding it. The owner explicitly dislikes unproven claims.
+## 8. Known pitfalls (already paid for)
 
-## 9. Known pitfalls (already paid for)
-
-* App children must clear `NAC_RT_CAROUSEL_TEST`/`NAC_RT_PEUGEOT_WELCOME` (and
-  the other HMI-only knobs); otherwise `capture_this_window` drops all app
-  frames before `stream_connect()`.
-* Fontconfig 1.9.2: the HMI must not share its first `FcConfigBuildFonts` with
-  an app; `font-prewarm` + HMI-first serialisation + per-process
-  `XDG_CACHE_HOME` is the fix.
-* The stock `InternetHMIGroupPlugin` SIGSEGVs without its
-  `SystemConfigurationService`; keep the RAM-only filtered `GroupsPlugins` bind
-  (`NAC_RT_GROUP_PLUGINS=internal`, the default). Do not `mv` files out of
-  `/usr` (that is a rootfs write).
-* The combined lane must stage the stock visual assets
-  (`NAC_RT_WHD_ASSETS_STAGED` / `NAC_RT_PIXEL_AMBIANCE_STAGED`); otherwise the
-  sidebars/tile art are black.
-* `NAC_RT_COMPOSE`/`NAC_RT_STATUSBAR_SHOW` are independent of
+- App children must clear HMI-only gates (`NAC_RT_CAROUSEL_TEST`,
+  `NAC_RT_PEUGEOT_WELCOME`, …); otherwise `capture_this_window` drops frames
+  before `stream_connect()`.
+- Fontconfig 1.9.2: HMI must not share its first `FcConfigBuildFonts` with an
+  app; `font-prewarm` + HMI-first serialisation + per-process `XDG_CACHE_HOME`.
+- The stock `InternetHMIGroupPlugin` SIGSEGVs without its
+  `SystemConfigurationService`; keep the RAM-only filtered `GroupsPlugins` bind.
+  Do not `mv` files out of `/usr`.
+- The combined lane must stage `NAC_RT_WHD_ASSETS_STAGED` /
+  `NAC_RT_PIXEL_AMBIANCE_STAGED`; otherwise the sidebars/tile art are black.
+- `NAC_RT_COMPOSE`/`NAC_RT_STATUSBAR_SHOW` are independent of
   `NAC_RT_PAYLOAD_MENU` since r20.
-* The `whole-console` string checks for "Aborted"/"Segmentation" can match the
-  echoed grep command; inspect the dumped log sections.
-* The host viewer's full-frame app crop is `x=0..1280` placed at
-  `[320,1600)`; click transform is `lx = px-320`.
-* `/tmp` is wiped; durable evidence belongs in `evidence/` and `notes/`.
-* One QEMU at a time; stale locks are removable only when no QEMU runs.
+- Whole-console "Aborted"/"Segmentation" checks can match the echoed grep
+  command; inspect the dumped log sections.
+- Host viewer: full-frame app crop `x=0..1280` placed at `[320,1600)`;
+  centre click transform `lx = px-320`.
+- `/tmp` is wiped; durable evidence belongs in `evidence/` and `notes/`.
 
-## 10. Definition of done (per owner goal)
+## 9. Definition of done (per owner goal)
 
 1. **Emulator:** one command boots the real WHD OS; all six tiles open their
-   real app (or a documented "service missing" screen); mouse touch works;
-   boot ≤ a few minutes and interaction latency acceptable; no fake UI.
-2. **Payloads:** a reproducible in-emulator test matrix; native FOM popup
-   injection; a homebrew-style list with apply/revert/hash; all reversible.
-3. **Hardware:** a documented, cheap, bench-tested entry point (Pi Zero 2 W or
-   better) that yields a root shell and can drive the payload manager; restore
-   path; no NAND/SWL writes.
+   real app (or a documented missing-service screen); mouse touch works;
+   boot/interaction speed acceptable; no fake UI.
+2. **Payloads:** reproducible in-emulator test matrix; native popup injection;
+   homebrew-style list with apply/revert/hash; everything reversible.
+3. **Hardware:** owner-run, bench-tested cheap entry point; root shell; payload
+   manager; restore path; no NAND/SWL writes. (Remote: documentation/plan only.)
 4. **CarPlay fullscreen:** 1920×720, correct touch, reversible, on-car proof.
-5. **Wireless CarPlay:** iPhone connects over BT+WLAN, renders, touch works,
-   reversible, on-car proof.
-6. **Hidden/debug:** a table of discovered surfaces, what they do, how to use
-   them safely, and which are verified on the car.
+5. **Wireless CarPlay:** iPhone BT+WLAN, renders, touch, reversible, on-car.
+6. **Hidden/debug:** table of surfaces, use, safety, on-car verification.
 
-Start with T0, then T1. Report back with the evidence paths and exact markers.
+Start with T0 (headless runner, synthetic test) and T1 (host tests). Report the
+evidence paths and exact markers; do not claim anything you did not run.

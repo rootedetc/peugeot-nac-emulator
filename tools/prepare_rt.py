@@ -270,27 +270,118 @@ def copy_payload():
     assets = GUEST / "assets"
     assets.mkdir(exist_ok=True)
     stage_aa_candidate()
-    fw = FW / "extract/SWL/001315031692686757/Firmware/AUTO"
-    shutil.copy(fw / "1010110/NAC_B2/OVIP/readwrite-data.tar.gz", assets / "readwrite-data.tar.gz")
-    shutil.copy(fw / "Universes/ui-app-data-resource.tar.gz", assets / "ui-app-data-resource.tar.gz")
-    # The stock /opt welcome symlink points into a separate universe archive.
-    # Copy the exact regular member, not the archive's unrelated trees/links.
-    prefix = './media/datastore/ui/HMIResources/Universes/'
-    for archive_name, relative, output in (
-        ('ui-gm-wvga.tar.gz', 'GM/assets/images/animation/Opel/Welcome_Screen.png', 'factory-welcome.png'),
-        ('ui-pixel-wvga.tar.gz', 'Pixel/assets/images/animation/Starting.png', 'factory-peugeot-welcome.png'),
-    ):
-        welcome = prefix + relative
-        with tarfile.open(fw / 'Universes' / archive_name, 'r|gz') as archive:
+    staged = os.environ.get("NAC_RT_ASSETS_STAGED") == "1"
+    if staged:
+        # Minimal-boot-bundle mode (ASSETS.md / tools/make_boot_bundle.sh):
+        # the small runtime tars and the pre-extracted Pixel/Pixel_hd art are
+        # already in guest/assets, so the 800 MB universe tars are not needed.
+        required = [
+            assets / "readwrite-data.tar.gz",
+            assets / "ui-app-data-resource.tar.gz",
+            assets / "factory-welcome.png",
+            assets / "factory-peugeot-welcome.png",
+            assets / "pixel-ambiance" / "FOND_Utilitaires.png",
+            assets / "pixel-whd" / "FOND_trame_whd.png",
+        ]
+        missing = [str(path.relative_to(ROOT)) for path in required if not path.exists()]
+        if missing:
+            raise SystemExit("NAC_RT_ASSETS_STAGED=1 but staged assets are missing: " + ", ".join(missing))
+        print("assets: pre-extracted staged set (NAC_RT_ASSETS_STAGED=1)")
+    else:
+        fw = FW / "extract/SWL/001315031692686757/Firmware/AUTO"
+        shutil.copy(fw / "1010110/NAC_B2/OVIP/readwrite-data.tar.gz", assets / "readwrite-data.tar.gz")
+        shutil.copy(fw / "Universes/ui-app-data-resource.tar.gz", assets / "ui-app-data-resource.tar.gz")
+        # The stock /opt welcome symlink points into a separate universe archive.
+        # Copy the exact regular member, not the archive's unrelated trees/links.
+        prefix = './media/datastore/ui/HMIResources/Universes/'
+        for archive_name, relative, output in (
+            ('ui-gm-wvga.tar.gz', 'GM/assets/images/animation/Opel/Welcome_Screen.png', 'factory-welcome.png'),
+            ('ui-pixel-wvga.tar.gz', 'Pixel/assets/images/animation/Starting.png', 'factory-peugeot-welcome.png'),
+        ):
+            welcome = prefix + relative
+            with tarfile.open(fw / 'Universes' / archive_name, 'r|gz') as archive:
+                for member in archive:
+                    if member.name == welcome and member.isfile() and member.size <= 1024 * 1024:
+                        image = archive.extractfile(member).read()
+                        if not image.startswith(b'\x89PNG\r\n\x1a\n'):
+                            raise ValueError(f'Not a PNG: {welcome}')
+                        (assets / output).write_bytes(image)
+                        break
+                else:
+                    raise ValueError(f'Missing regular file: {welcome}')
+        # Selective Pixel-universe staging for the opt-in carousel diagnostic. The
+        # generic HMI asset archive ships no Universes tree at all, so the stock
+        # MenuPopup_GeneralMenuLogic tiles and its trameAbiance background have no
+        # source. Extract only the members the carousel references, as regular
+        # files (tar hardlinks resolved from their common_util target); the
+        # original archive is never touched.
+        ambiance = GUEST / "assets/pixel-ambiance"
+        ambiance.mkdir(exist_ok=True)
+        prefix = './media/datastore/ui/HMIResources/Universes/Pixel/assets/images/ambiance_1/'
+        keep = {prefix + 'common_util/FOND_Utilitaires.png': 'FOND_Utilitaires.png'}
+        for name in ("Media", "Nav", "Climate", "Settings", "Phone", "Apps", "Drive",
+                     "androidAuto", "carplay"):
+            for variant in ("", "_click"):
+                keep[f'{prefix}PP_secondary/COMMON_{name}{variant}.png'] = f'COMMON_{name}{variant}.png'
+        found = set()
+        with tarfile.open(fw / 'Universes' / 'ui-pixel-wvga.tar.gz', 'r|gz') as archive:
             for member in archive:
-                if member.name == welcome and member.isfile() and member.size <= 1024 * 1024:
-                    image = archive.extractfile(member).read()
-                    if not image.startswith(b'\x89PNG\r\n\x1a\n'):
-                        raise ValueError(f'Not a PNG: {welcome}')
-                    (assets / output).write_bytes(image)
-                    break
-            else:
-                raise ValueError(f'Missing regular file: {welcome}')
+                if member.name in keep and member.isfile() and member.size <= 1024 * 1024:
+                    (ambiance / keep[member.name]).write_bytes(archive.extractfile(member).read())
+                    found.add(member.name)
+        missing = set(keep) - found
+        if missing:
+            raise ValueError(f'Pixel universe members missing: {sorted(missing)}')
+        print(f"pixel ambiance staged: {len(found)} files")
+        # WHD universe art for the REAL status sidebars (NAC_RT_STATUSBAR_SHOW=1).
+        # The HMI's own LWHDScreenUILogicZ5/RWHDScreenUILogicZ5 QML plus the
+        # HMI_2121 background request image://ambiance/FOND_trame_whd; the generic
+        # asset archive ships no Universes tree, so stage the exact members the
+        # WHD frame + sidebars reference from the Pixel_hd universe archive. These
+        # are the real stock pixels (not generated art).
+        whd = GUEST / "assets/pixel-whd"
+        if whd.exists():
+            shutil.rmtree(whd)
+        (whd / "PICTOS_tactile").mkdir(parents=True)
+        whd_keep = {
+            'ambiance_1/FOND_trame_whd.png': 'FOND_trame_whd.png',
+            'ambiance_1/statusbar_WHD_1_click.png': 'statusbar_WHD_1_click.png',
+            'ambiance_1/statusbar_WHD_2_click.png': 'statusbar_WHD_2_click.png',
+            'ambiance_1/statusbar_WHD_3_click.png': 'statusbar_WHD_3_click.png',
+            'ambiance_1/statusbar_WHD_4_click.png': 'statusbar_WHD_4_click.png',
+            'ambiance_1/statusbar_WHD_5_click.png': 'statusbar_WHD_5_click.png',
+            'ambiance_1/1305_Snow.png': '1305_Snow.png',
+            'ambiance_1/FOND_SLIDER_Z5_CLIMATE.png': 'FOND_SLIDER_Z5_CLIMATE.png',
+            'ambiance_1/PICTOS_tactile/0865_OnMap_Tiny.png': '0865_OnMap_Tiny.png',
+            'ambiance_1/PICTOS_tactile/0038_Setting_little.png': 'PICTOS_tactile/0038_Setting_little.png',
+            'ambiance_1/PICTOS_tactile/0917_Notification_Tiny.png': 'PICTOS_tactile/0917_Notification_Tiny.png',
+            'ambiance_1/PICTOS_tactile/0917_Notification_Tiny_WhiteBg_vert.png':
+                'PICTOS_tactile/0917_Notification_Tiny_WhiteBg_vert.png',
+        }
+        whd_prefix = './media/datastore/ui/HMIResources/Universes/Pixel_hd/assets/images/'
+        whd_found = set()
+        with tarfile.open(fw / 'Universes' / 'ui-pixel-hd.tar.gz', 'r|gz') as archive:
+            for member in archive:
+                if not member.isfile() or member.size > 4 * 1024 * 1024:
+                    continue
+                name = member.name
+                if not name.startswith(whd_prefix):
+                    continue
+                relative = name[len(whd_prefix):]
+                if relative not in whd_keep:
+                    continue
+                data = archive.extractfile(member).read()
+                if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+                    raise ValueError(f'Not a PNG: {name}')
+                (whd / whd_keep[relative]).write_bytes(data)
+                whd_found.add(relative)
+        # Optional (only some universes carry it at this path; the geoloc group
+        # stays hidden when its art is absent, which is stock behaviour).
+        whd_optional = {'ambiance_1/PICTOS_tactile/0865_OnMap_Tiny.png'}
+        whd_missing = set(whd_keep) - whd_found - whd_optional
+        if whd_missing:
+            raise ValueError(f'Pixel_hd universe members missing: {sorted(whd_missing)}')
+        print(f"whd universe art staged: {len(whd_found)} files")
     # Keep locally-owned overrides of the two guest launcher scripts. The
     # reference checkout in repos/psa_NAC-emulator is READ-ONLY source material;
     # this workspace's copies carry necessary emulator changes (D-Bus tracing
@@ -300,79 +391,6 @@ def copy_payload():
         dst = GUEST / name
         if not dst.exists():
             shutil.copy(REPO / "guest" / name, dst)
-    # Selective Pixel-universe staging for the opt-in carousel diagnostic. The
-    # generic HMI asset archive ships no Universes tree at all, so the stock
-    # MenuPopup_GeneralMenuLogic tiles and its trameAbiance background have no
-    # source. Extract only the members the carousel references, as regular
-    # files (tar hardlinks resolved from their common_util target); the
-    # original archive is never touched.
-    ambiance = GUEST / "assets/pixel-ambiance"
-    ambiance.mkdir(exist_ok=True)
-    prefix = './media/datastore/ui/HMIResources/Universes/Pixel/assets/images/ambiance_1/'
-    keep = {prefix + 'common_util/FOND_Utilitaires.png': 'FOND_Utilitaires.png'}
-    for name in ("Media", "Nav", "Climate", "Settings", "Phone", "Apps", "Drive",
-                 "androidAuto", "carplay"):
-        for variant in ("", "_click"):
-            keep[f'{prefix}PP_secondary/COMMON_{name}{variant}.png'] = f'COMMON_{name}{variant}.png'
-    found = set()
-    with tarfile.open(fw / 'Universes' / 'ui-pixel-wvga.tar.gz', 'r|gz') as archive:
-        for member in archive:
-            if member.name in keep and member.isfile() and member.size <= 1024 * 1024:
-                (ambiance / keep[member.name]).write_bytes(archive.extractfile(member).read())
-                found.add(member.name)
-    missing = set(keep) - found
-    if missing:
-        raise ValueError(f'Pixel universe members missing: {sorted(missing)}')
-    print(f"pixel ambiance staged: {len(found)} files")
-    # WHD universe art for the REAL status sidebars (NAC_RT_STATUSBAR_SHOW=1).
-    # The HMI's own LWHDScreenUILogicZ5/RWHDScreenUILogicZ5 QML plus the
-    # HMI_2121 background request image://ambiance/FOND_trame_whd; the generic
-    # asset archive ships no Universes tree, so stage the exact members the
-    # WHD frame + sidebars reference from the Pixel_hd universe archive. These
-    # are the real stock pixels (not generated art).
-    whd = GUEST / "assets/pixel-whd"
-    if whd.exists():
-        shutil.rmtree(whd)
-    (whd / "PICTOS_tactile").mkdir(parents=True)
-    whd_keep = {
-        'ambiance_1/FOND_trame_whd.png': 'FOND_trame_whd.png',
-        'ambiance_1/statusbar_WHD_1_click.png': 'statusbar_WHD_1_click.png',
-        'ambiance_1/statusbar_WHD_2_click.png': 'statusbar_WHD_2_click.png',
-        'ambiance_1/statusbar_WHD_3_click.png': 'statusbar_WHD_3_click.png',
-        'ambiance_1/statusbar_WHD_4_click.png': 'statusbar_WHD_4_click.png',
-        'ambiance_1/statusbar_WHD_5_click.png': 'statusbar_WHD_5_click.png',
-        'ambiance_1/1305_Snow.png': '1305_Snow.png',
-        'ambiance_1/FOND_SLIDER_Z5_CLIMATE.png': 'FOND_SLIDER_Z5_CLIMATE.png',
-        'ambiance_1/PICTOS_tactile/0865_OnMap_Tiny.png': '0865_OnMap_Tiny.png',
-        'ambiance_1/PICTOS_tactile/0038_Setting_little.png': 'PICTOS_tactile/0038_Setting_little.png',
-        'ambiance_1/PICTOS_tactile/0917_Notification_Tiny.png': 'PICTOS_tactile/0917_Notification_Tiny.png',
-        'ambiance_1/PICTOS_tactile/0917_Notification_Tiny_WhiteBg_vert.png':
-            'PICTOS_tactile/0917_Notification_Tiny_WhiteBg_vert.png',
-    }
-    whd_prefix = './media/datastore/ui/HMIResources/Universes/Pixel_hd/assets/images/'
-    whd_found = set()
-    with tarfile.open(fw / 'Universes' / 'ui-pixel-hd.tar.gz', 'r|gz') as archive:
-        for member in archive:
-            if not member.isfile() or member.size > 4 * 1024 * 1024:
-                continue
-            name = member.name
-            if not name.startswith(whd_prefix):
-                continue
-            relative = name[len(whd_prefix):]
-            if relative not in whd_keep:
-                continue
-            data = archive.extractfile(member).read()
-            if not data.startswith(b'\x89PNG\r\n\x1a\n'):
-                raise ValueError(f'Not a PNG: {name}')
-            (whd / whd_keep[relative]).write_bytes(data)
-            whd_found.add(relative)
-    # Optional (only some universes carry it at this path; the geoloc group
-    # stays hidden when its art is absent, which is stock behaviour).
-    whd_optional = {'ambiance_1/PICTOS_tactile/0865_OnMap_Tiny.png'}
-    whd_missing = set(whd_keep) - whd_found - whd_optional
-    if whd_missing:
-        raise ValueError(f'Pixel_hd universe members missing: {sorted(whd_missing)}')
-    print(f"whd universe art staged: {len(whd_found)} files")
     # qt-probe is a repo-built diagnostic we don't ship; make it optional
     p = GUEST / "hmi-start.sh"
     p.write_text(p.read_text().replace(
