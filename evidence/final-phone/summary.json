@@ -1,0 +1,22 @@
+{
+  "tiles": [
+    "phone"
+  ],
+  "pass": true,
+  "detail": {
+    "phone": {
+      "open": true,
+      "home": true,
+      "pixels": 11904,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "errors": []
+    }
+  },
+  "evidence": "evidence/final-phone",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-24T23:05:04"
+}

@@ -1,0 +1,9 @@
+{
+  "tile": "drive",
+  "ok": true,
+  "evidence": "evidence/w1-lab-app-drive2",
+  "run_dir": "/tmp/nac-visible-byzdrk3m",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-24T22:53:28"
+}
