@@ -41,7 +41,7 @@ for the bundle; do not fake firmware evidence.
 
 ---
 
-## 2. Current state (checkpoint `f5b55ea`, 2026-11-25)
+## 2. Current state (checkpoint `c0b3304`, 2026-11-25)
 
 ### Working, with evidence
 - Real combined HMI lane: carousel, sidebars, touch/NACI, Media and Phone.
@@ -53,7 +53,8 @@ for the bundle; do not fake firmware evidence.
   carousel (`evidence/r28`).
 - **Stock-systemd entire-OS lane PASS** — systemd multi-user, 0 failed units,
   real HMI carousel + real L/R WHD sidebars/status art, NACF stream
-  (`evidence/m5-20261125-004600`, `m5-20261124-233616`).
+  (`evidence/m5-20261125-004600`, `m5-20261124-233616`). The status-line
+  group 0/1 SHM paths are written, but clock/temp text still does not paint.
 - Mock vehicle/CarInfo: sensor names, advancing clock, outside temp 18.5 C,
   master registration of 18 signal ids (`evidence/m2-vehicle`).
 - Real RadioApp frame (20,978 px) and mock tuner protocol
