@@ -1,0 +1,251 @@
+unit	type	exec_present	masked	multi_user	w5	watchdog	hardware
+-.mount		1	0	1	0		
+Data-mnt-wt.service	oneshot	1	1	1	0		
+Data-mnt\x2dwt-public-efs.mount		1	1	0	0		
+Data-mnt\x2dwt-public-efs.service	oneshot	1	1	1	0		
+Data-mnt\x2dwt.mount		1	1	0	0		NAND persistence partition (absent)
+ati.service		1	0	0	0		
+basic.target		1	0	1	0		
+block_panel_caching.service	oneshot	1	0	1	0		
+bluetooth.service		1	0	0	0	20	kernel module (hardware)
+bluetooth_restart.path		1	0	0	0		
+bluetooth_restart.service	oneshot	1	0	0	0		
+brs-amfmcore.service	notify	1	0	0	0		
+conn-mqtt-healthy-monitor.service	simple	1	0	0	0		
+conn_recovery@.service	oneshot	1	0	0	0		
+connman-wait-online.service	oneshot	1	0	0	0		
+connman.service	dbus	1	0	0	0		Wi-Fi (absent)
+csr_powerdown.path		1	0	0	0		
+csr_powerdown.service	oneshot	1	0	0	0		
+csr_powerup.service	oneshot	1	0	0	0		
+date-and-time.service		1	0	0	1		
+dbus.service	forking	1	0	1	1		
+dbus.socket		1	0	1	0		
+default-cgroup.service		1	0	0	0		
+dev-hugepages.mount		1	0	1	0		
+dev-mqueue.mount		1	0	1	0		
+diag-svc-plf-coding-daemon.service		1	0	0	0		
+dlt-system.service		1	0	0	0	20	
+dlt.service	notify	1	0	0	1	30	
+dlt.socket		1	0	0	0		
+early_init_partitions.service	oneshot	1	1	1	0		
+emmc-mount-rw.service	oneshot	1	1	0	0		
+emmc-mount.service	oneshot	1	1	0	0		
+extend-tcp-conn-limit.service	oneshot	1	0	0	0		
+focussed.target		1	0	0	0		
+ft3_dlt2uart.service		1	0	0	0		
+gdpr_logs.service	oneshot	1	0	0	0		
+genkit.service	notify	1	0	0	0	120s	
+getty.target		1	0	1	0		
+getty@.service	idle	0	0	0	0		
+hfc.service		1	0	0	0		
+iio-starter.service	notify	1	1	0	0		
+iptables.service	oneshot	1	0	0	0		
+keyprovider.service	notify	1	0	0	0		
+lazy.target		1	0	0	0		
+local-fs-pre.target		1	0	0	0		
+local-fs.target		1	0	1	0		
+luc-manager.service		1	0	0	0		
+luc@.service		1	0	0	0		
+mdnsd.service	forking	1	1	1	0		
+media-audiomanager.service	dbus	1	0	0	0	15	
+media-datastore-rw.service	oneshot	1	1	1	0		
+media-datastore.service	oneshot	1	1	1	0		
+media-nav.automount		1	1	1	0		
+media.automount		1	1	1	0		
+media.mount		1	0	0	0		
+mms-device-monitor.service	simple	1	1	1	0		
+mms.service		1	0	0	0	40	
+mosquitto.service		1	0	0	0		
+multi-user.target		1	0	1	1		
+navapp.service	notify	1	0	0	0	260	
+navkit.service	simple	1	0	0	0		
+node-health-monitor.service		1	0	0	0	30s	
+node-startup-controller.service	notify	1	0	0	1	5	
+node-state-manager.service	notify	1	0	0	1	20	
+nrm.service		1	0	0	0	15	
+oip-cpi-fullUserMode.target		1	0	0	0		
+oip-cpi-mandatory.target		1	0	0	0		
+oip-media-ipod-bluetooth-link.service	simple	1	0	0	0		
+oip-pi-androidauto.service	dbus	1	0	0	0	10	
+oip-pi-contactbook.service		1	0	0	0	10	
+oip-pi-dipo.service		1	0	0	0	10	
+oip-pi-dynamicfirewall.service	dbus	1	0	0	0		
+oip-pi-messaging.service		1	0	0	0	10	
+oip-pi-mirrorlink.service	dbus	1	0	0	0	120s	
+oip-pi-phoneplugin0.service		1	0	0	0		
+oip-pi-telephonyservice-health-client.service	oneshot	1	0	0	0		
+oip-pi-telephonyservice.service		1	0	0	0	10	
+oip-pi-wb-0-0.service	simple	1	0	0	0		
+oip-pi-wbf.service		1	0	0	0		kernel module (hardware)
+oip-ssw-nand-patrol.service	notify	1	1	0	0	80	
+oip-ssw-unique-machine-id.service	oneshot	1	1	1	0		
+oip_not_used_user-profile-mgr.service		1	0	0	0		
+opt-oip-speech.automount		1	0	0	0		
+opt-oip-speech.mount		1	0	0	0		
+ovip-core-audio-pulse-monitor.service		1	0	0	0		
+ovip-core-audio-shm-updater.service	notify	1	0	0	0		
+ovip-core-audio-system-adapter-tsw.service		1	0	0	0		
+ovip-core-audio-system-adapter.service	notify	1	0	0	0	30	
+ovip-core-cea-clients.service	notify	1	0	0	0	60	
+ovip-core-cea-service.service	notify	1	0	0	0	60	
+ovip-core-conn-connman-authagent.service	notify	1	0	0	0	120s	
+ovip-core-conn-tbm.service	notify	1	0	0	0	120s	
+ovip-core-conn-tsm-mdw.service	notify	1	0	0	0	20	
+ovip-core-external-amp-delegate.service	notify	1	0	0	0		
+ovip-core-media-cdcandriver.service		1	0	0	0		
+ovip-core-media-cdcandriver.timer		1	0	0	0		
+ovip-core-nav-diag-navigation.service		1	0	0	0		
+ovip-core-nav-gposlog-navigation.service	notify	1	0	0	0	0	
+ovip-core-sound-generator.service	notify	1	0	0	0		
+ovip-core-soundgen-auto-waitmsg.service	dbus	1	0	0	0		
+ovip-core-soundgen-beep.service	dbus	1	0	0	0		
+ovip-core-soundgen-ringtone.service	dbus	1	0	0	0		
+ovip-core-soundgen-waitmsg.service	dbus	1	0	0	0		
+ovip-core-ssw-application-framework.service	notify	1	0	0	1		
+ovip-core-ssw-carinfo.service	notify	1	0	0	1	0s	
+ovip-core-ssw-diag-calibration.service		1	0	0	0		
+ovip-core-ssw-diag-telecoding.service		1	0	0	0		
+ovip-core-ssw-diagnosis-rdbi.service		1	0	0	0		
+ovip-core-ssw-diagnosis-tsw.service	dbus	1	0	0	0	5	
+ovip-core-ssw-diagnosis.service		1	0	0	0		
+ovip-core-ssw-display-config.service	notify	1	0	0	1		
+ovip-core-ssw-display-manager.service	notify	1	0	0	1	9	
+ovip-core-ssw-export-controller.service	notify	1	0	0	0	0ms	
+ovip-core-ssw-export-protocol.service	notify	1	0	0	0	0ms	
+ovip-core-ssw-lvds-tracer.service	simple	1	1	0	0		
+ovip-core-ssw-rtprouter.service		1	0	0	0	60	
+ovip-core-ssw-security-efsv.service		1	0	0	0		
+ovip-core-ssw-security-habi.service		1	0	0	0		
+ovip-core-ssw-security-pkim.service	dbus	1	0	0	0		
+ovip-core-ssw-security-sdat.service	notify	1	0	0	0	30	
+ovip-core-ssw-semdaemon.service	notify	1	0	0	0	45	
+ovip-core-ssw-sensorframework.service	notify	1	1	0	0	15s	IMU (absent)
+ovip-core-ssw-spy-engineering-mode-hmi-monitor.service		1	0	0	0		
+ovip-core-ssw-swl-utils.service		1	0	0	0		
+ovip-core-ssw-swloading.service	notify	1	0	0	0	15	
+ovip-core-ssw-window-manager.service	notify	1	1	0	0	10	
+ovip-disable-unionfs.service	simple	1	0	0	0		
+ovip-enable-unionfs.service	simple	1	0	0	0		
+ovip-parking-aid.service	notify	1	0	0	0	13	
+ovip-pi-wb-0-0.service		1	0	0	0		
+ovip-pi-wb-0-1.service		1	0	0	0		
+ovip-sys-audio-app.service	notify	1	0	0	0	120s	
+ovip-sys-brw-urlback.service	notify	1	0	0	0	120s	
+ovip-sys-brw-webbrowser.service	notify	1	0	0	0	120s	
+ovip-sys-conn-addressbook-app.service	notify	1	0	0	0	120s	
+ovip-sys-conn-bluetooth-app.service	notify	1	0	0	0	120s	
+ovip-sys-conn-carplayapplication.service	notify	1	0	0	0	120s	
+ovip-sys-conn-connectionmgr-app.service	notify	1	0	0	0	120s	
+ovip-sys-conn-counter-agent.service	notify	1	0	0	0	120s	
+ovip-sys-conn-internet-app.service	notify	1	0	0	0	120s	
+ovip-sys-conn-messaging-app.service	notify	1	0	0	0	120s	
+ovip-sys-conn-onstarmgr-app.service	notify	1	0	0	0	120s	
+ovip-sys-conn-phone-app.service	notify	1	0	0	0	120s	
+ovip-sys-conn-tbmmanager-app.service	notify	1	0	0	0	120	
+ovip-sys-conn-tsm-app.service	notify	1	0	0	0	120s	
+ovip-sys-conn-usbmanager-app.service	notify	1	0	0	0	120s	
+ovip-sys-connsrv-androidauto.service	notify	1	0	0	0	60	
+ovip-sys-debug.target		1	0	0	0		
+ovip-sys-debug.timer		1	0	0	0		
+ovip-sys-diskfree-statistic.service		1	0	0	0		
+ovip-sys-ensuring-cgroup-cpushares.service	simple	1	0	0	0		
+ovip-sys-ensuring-cgroup-cpushares.timer		1	0	0	0		
+ovip-sys-finish-swl-without_HWINFO.service		1	0	0	0		
+ovip-sys-finish-swl.service		1	0	0	0		
+ovip-sys-gmem-info-advanced.service		1	0	0	0		
+ovip-sys-gmem-info.service		1	0	0	0		
+ovip-sys-hmi-settings.service	notify	1	0	0	0	120s	
+ovip-sys-hmi-start-luc.service		1	0	0	1		
+ovip-sys-hmi-systemapp.service	notify	1	0	0	1	120s	
+ovip-sys-hmi-uifwk-runup-complete.path		1	0	0	0		
+ovip-sys-hmi-uifwkappprocess.service	notify	1	0	0	1	100s	
+ovip-sys-hmi-uifwklinker.service	oneshot	1	0	0	0		
+ovip-sys-hmi-uifwkmasterprocess.service	notify	1	0	0	1		
+ovip-sys-hmi-uifwksurfacemanager.service	notify	1	0	0	1		
+ovip-sys-mandatory-delayed.service		1	0	0	0		
+ovip-sys-mandatory-delayed.target		1	0	0	0		
+ovip-sys-mandatory-delayed.timer		1	0	0	0		
+ovip-sys-media-app.service	notify	1	0	0	0	120s	
+ovip-sys-mirrorlink.service	notify	1	0	0	0	120s	
+ovip-sys-mqttcontroller-app.service	notify	1	0	0	0	120s	
+ovip-sys-radio-adaptor-app.service	notify	0	0	0	0	75	
+ovip-sys-radio-app.service	notify	1	0	0	0	120s	
+ovip-sys-radio-tsw-app.service	simple	0	0	0	0	120s	
+ovip-sys-speech-app.service	notify	1	0	0	0	120s	
+ovip-sys-spy-semapplication.path		1	0	0	0		
+ovip-sys-spy-semapplication.service	notify	1	0	0	0	120s	
+ovip-sys-start-focussed.service		1	0	0	0		
+ovip-sys-start-fullUser-backup.timer		1	0	0	0		
+ovip-sys-start-fullUserMode.service		1	0	0	0		
+ovip-sys-start-unfocussed-staged.service		1	0	0	0		
+ovip-sys-startup-diagram.service	oneshot	1	0	0	0		
+ovip-sys-startup-diagram.timer		1	0	0	0		
+ovip-sys-swl-app-installer.service	notify	1	0	0	0	10s	
+ovip-sys-swl-swlapplication.service	notify	1	0	0	0	120s	
+ovip-sys-veh-alarm.service	notify	1	0	0	0	120s	
+ovip-sys-veh-climate.service	notify	1	0	0	0	120s	
+ovip-sys-veh-drive-app.service	notify	1	0	0	0	120s	
+ovip-sys-veh-polysensorial-app.service	notify	1	0	0	0	120s	
+ovip-sys-zram-swap.service		1	0	0	0		
+ovip-vrarbitrator.service	simple	1	0	0	0	60s	
+pas-daemon.service		1	0	0	0	60	
+paths.target		1	0	1	0		
+phm-fsuc.service	simple	1	0	0	0		
+phm_detect_db_corruption.service	simple	1	0	0	0		
+positioning-app.service	simple	1	0	0	0	30	
+printOIPBuildInfo.service	oneshot	1	0	0	0		
+printOIPBuildInfo.timer		1	0	0	0		
+printSystemStatus.service	simple	1	0	0	0		
+proc-sys-fs-binfmt_misc.automount		1	0	1	0		
+proc-sys-fs-binfmt_misc.mount		1	0	0	0		
+pulseaudio.service	notify	1	0	0	0		
+recovery@.service	notify	1	1	0	0		
+restore-system-time.service	simple	1	1	1	0		
+rngd.service	simple	1	1	1	0		
+rvc.service		1	0	0	0		
+serial-getty@.service	idle	1	0	0	0		
+shutdown.target		1	0	0	0		
+sockets.target		1	0	1	0		
+ssw-persistence-cache.service	notify	1	0	0	0		
+ssw-persistence-early.service	notify	1	0	0	0	36	
+ssw-persistence-hwi.service	notify	1	0	0	0	36	
+ssw-persistence-nba.service	simple	1	0	0	0		
+ssw-persistence-secured.service	notify	1	0	0	0	36	
+ssw_efsck.service	oneshot	1	0	0	0		
+swl-manager.service		1	0	0	0	300	
+sysinit.target		1	0	1	0		
+syslog.socket		1	0	0	0		
+systemd-journal-flush.service	oneshot	1	0	1	0		
+systemd-journald.service	notify	1	0	1	0		
+systemd-journald.socket		1	0	1	0		
+systemd-sysctl.service	oneshot	1	0	1	0		
+systemd-tmpfiles-bt-efs-setup.service	oneshot	1	0	0	0		
+systemd-tmpfiles-setup-dev.service	oneshot	1	0	1	0		
+systemd-tmpfiles-setup.service	oneshot	1	0	1	0		
+systemd-udev-settle.service	oneshot	1	0	0	0		
+systemd-udev-trigger.service	oneshot	1	0	1	0		
+systemd-udevd-control.socket		1	0	1	0		
+systemd-udevd-kernel.socket		1	0	1	0		
+systemd-udevd.service	notify	1	0	1	0		
+timers.target		1	0	1	0		
+tmp.mount		1	0	1	0		
+top.service	simple	1	0	0	0		
+topmem.service	simple	1	0	0	0		
+ubifs-load.service	oneshot	1	0	0	0		kernel module (hardware)
+umount.target		1	0	0	0		
+unfocussed.target		1	0	0	0		
+usbmgr.service		1	0	0	0	20	kernel module (hardware)
+vlow-check-flush-issues.service	simple	1	0	0	0		
+vlow-container-svc-daemon.service	notify	1	0	0	0		
+vlow-svc-recovery.service	oneshot	1	0	0	0		
+wayland.service	notify	1	1	0	0	10	Vivante wayland compositor (absent)
+wd_trigger@.service	notify	1	0	0	0		
+wifi.service		1	0	0	0	40	
+wifi_restart.path		1	0	0	0		
+wifi_restart.service	oneshot	1	0	0	0		
+wpa_supplicant-nl80211@.service	simple	1	0	0	0		Wi-Fi (absent)
+wpa_supplicant-wired@.service	simple	1	0	0	0		Wi-Fi (absent)
+wpa_supplicant.service	dbus	1	0	0	0		Wi-Fi (absent)
+wpa_supplicant@.service	simple	1	0	0	0		Wi-Fi (absent)
+x2dwt-public-dot-efs.service	oneshot	1	1	1	0		

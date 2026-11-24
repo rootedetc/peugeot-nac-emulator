@@ -67,18 +67,30 @@ static void crash_handler(int sig, void *si, void *uc) {
     (void)si;
     unsigned long *u = (unsigned long *)uc;
     unsigned long pc = u[23];        /* uc_mcontext.arm_pc  (offset 92) */
+    unsigned long lr = u[22];        /* uc_mcontext.arm_lr  (offset 88) */
+    unsigned long sp = u[21];        /* uc_mcontext.arm_sp  (offset 84) */
     unsigned long fa = u[25];        /* uc_mcontext.fault_address (offset 100) */
     struct Dl_info info;
-    char buf[512];
-    int n = snprintf(buf, sizeof(buf), "NAC_RT_CRASH sig=%d pc=%08lx fault=%08lx", sig, pc, fa);
+    char buf[640];
+    int n = snprintf(buf, sizeof(buf),
+                     "NAC_RT_CRASH sig=%d pc=%08lx lr=%08lx sp=%08lx fault=%08lx",
+                     sig, pc, lr, sp, fa);
     if (n > 0 && dladdr((void *)pc, &info)) {
         if (info.dli_sname)
-            n += snprintf(buf + n, sizeof(buf) - n, " %s+0x%lx in %s\n", info.dli_sname,
+            n += snprintf(buf + n, sizeof(buf) - n, " pc_sym=%s+0x%lx in %s\n", info.dli_sname,
                           pc - (unsigned long)info.dli_saddr, info.dli_fname);
         else if (info.dli_fname)
             n += snprintf(buf + n, sizeof(buf) - n, " pc in %s (base %p)\n", info.dli_fname, info.dli_fbase);
     } else {
-        n += snprintf(buf + n, sizeof(buf) - n, "\n");
+        n += snprintf(buf + n, sizeof(buf) - n, " pc_sym=unknown\n");
+    }
+    if (n > 0 && dladdr((void *)lr, &info)) {
+        if (info.dli_sname)
+            n += snprintf(buf + n, sizeof(buf) - n, "NAC_RT_CRASH_LR sym=%s+0x%lx in %s\n",
+                          info.dli_sname, lr - (unsigned long)info.dli_saddr, info.dli_fname);
+        else if (info.dli_fname)
+            n += snprintf(buf + n, sizeof(buf) - n, "NAC_RT_CRASH_LR in %s (base %p)\n",
+                          info.dli_fname, info.dli_fbase);
     }
     if (n > 0) write(2, buf, (unsigned)n);
     _exit(128 + sig);
