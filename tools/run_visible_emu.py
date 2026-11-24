@@ -19,6 +19,7 @@ import sys
 import tempfile
 
 from rt_viewer import ViewerServer, run_viewer
+from headless_witness import run_headless_viewer
 from rt_viewer_mac import build_native_viewer, run_native_viewer
 from nac_multistream import (CLICK_TRANSFORMS, VIEW_MODES, combined_app_count,
                              combined_default_ports, env_ports,
@@ -42,6 +43,7 @@ def main():
                     help='viewer subsampling factor (2 halves the window; this is the '
                          'default so the WHD 1920x720 stream fits on screen). Set 1 for '
                          'a pixel-exact SD 800x480 window.')
+    ap.add_argument('--headless', action='store_true', help='poll streams without a display')
     ap.add_argument('--tk', action='store_true', help='use the legacy Tk frontend instead of native AppKit')
     ap.add_argument('--skip-build', action='store_true', default=os.environ.get('NAC_RT_SKIP_BUILD') == '1', help='reuse an already built initrd (env NAC_RT_SKIP_BUILD=1)')
     ap.add_argument('--console-commands', action='store_true', help='enable local extra.cmd guest diagnostics')
@@ -103,7 +105,7 @@ def main():
             # Keep the legacy loader rules; no constructors needed in smoke mode.
             subprocess.run([sys.executable, str(ROOT / 'tools/prepare_rt.py')], cwd=ROOT,
                            env=dict(os.environ, NAC_RT_MINIMAL='1'), check=True)
-        native = build_native_viewer(run_dir) if sys.platform == 'darwin' and not args.tk else None
+        native = build_native_viewer(run_dir) if sys.platform == 'darwin' and not args.tk and not args.headless else None
         viewer_kwargs = dict(view_mode=args.view_mode, click_transform=args.click_transform)
         if ports is not None:
             server_cm = ViewerServer(ports=ports, names=names, **viewer_kwargs)
@@ -159,7 +161,12 @@ def main():
             child = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True)
             try:
                 options = dict(scale=args.scale, snapshot_path=args.snapshot, poll_child=child.poll)
-                result = run_native_viewer(server, native, **options) if native else run_viewer(server, **options)
+                if args.headless:
+                    result = run_headless_viewer(server, None, **options)
+                elif native:
+                    result = run_native_viewer(server, native, **options)
+                else:
+                    result = run_viewer(server, **options)
                 if result is not None:
                     print(f'Guest launcher exited ({result}); logs in {run_dir}', file=sys.stderr)
                     # 0 is a legitimate clean exit (the automated witnesses use

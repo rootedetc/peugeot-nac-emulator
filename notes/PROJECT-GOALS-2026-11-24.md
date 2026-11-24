@@ -422,3 +422,9 @@ environment (Linux), add a **headless runner**:
   `RE-VIV-SHIM.md`, `RE-REGDONE.md`, `REAL-APPS.md`, `BOOT-LANE.md`.
 - `notes/STATUS-2026-11-23.md` — historical handover (r18/r19).
 - `HANDOFF.md`, `REPORT.md` — earlier scope/context.
+
+### Remote session update — 2026-11-24
+
+Goal 1 remains open. The current remote checkout lacks the staged boot bundle and prebuilt initrd. `sh tools/fetch_boot_bundle.sh` returned GitHub API `Forbidden`; `sh tools/setup_remote.sh` installed Python dependencies in a workspace-local home but its Zig download failed with `curl: (56) CONNECT tunnel failed, response 403`. Host-only baseline checks passed (multistream 50 assertions, tile router 42 assertions, Python compilation and shell syntax). No new guest boot or vehicle test occurred. See `notes/ORCHESTRATION.md` for the active task board. `vehicle_tested=false`, `installable=false`.
+
+Follow-up: QEMU 10.0.13 is available locally at `/workspace/qemu-local/root/usr/bin/qemu-system-arm` with `LD_LIBRARY_PATH=/workspace/qemu-local/root/usr/lib/x86_64-linux-gnu`. `sh tools/check_host.sh` passes its host checks; the asset checker still reports 11 missing inputs. Synthetic headless tests do not prove the real witness phases or a guest boot.
