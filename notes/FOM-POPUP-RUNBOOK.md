@@ -2,10 +2,16 @@
 
 **Status:** static-analysis runbook, prepared 2026-11-24 against the shipped
 `44.07.33.32_NAC-r0` rootfs and the live-emulator guest scripts.
-`runtime_proven=false` at authoring: the command below has **not** been run in
-the guest yet. The static facts (bus name, path, interface, signature, QML
-binding, close behaviour) were verified from the shipped binaries, the QSF
-database, and `FORGE_0007SkinLogic.qml`; the runtime proof is the test itself.
+**Runtime-proven later the same day:** `tools/fom_popup_witness.py` booted the
+combined HMI lane, got `NameHasOwner=true` + the introspection method, sent the
+NoReply call, and captured `NAC_HMI_TRACE requestShow name=FORGE_0007SkinLogic.qml`,
+`NAC_HMI_TRACE popup_capture_window=…`, and a visible **FOM TEST / “Hello from
+the guest payload lane”** popup over the real carousel. Evidence:
+`evidence/r27/` (first visual) and `evidence/r28/` (clean automated PASS).
+The image path used in the proof was the staged
+`/media/datastore/ui/HMIResources/Universes/Pixel_hd/assets/images/ambiance_1/FOND_trame_whd.png`;
+the `/opt/ovip/Vehicle/alert_hd.png` example below is illustrative and is not
+staged by the current lane.
 
 **Scope:** this only opens a stock popup in the HMI process. It writes no NAND,
 no QML, no binary, no persistent state. Reboot restores everything.

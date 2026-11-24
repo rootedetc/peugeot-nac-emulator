@@ -1,0 +1,23 @@
+{
+  "pass": true,
+  "owner": true,
+  "method": true,
+  "sent": true,
+  "hmi_log": true,
+  "diff": 163978,
+  "before": {
+    "nonblack": 349122,
+    "w": 1920,
+    "h": 720
+  },
+  "after": {
+    "nonblack": 490293,
+    "w": 1920,
+    "h": 720
+  },
+  "image": "/media/datastore/ui/HMIResources/Universes/Pixel_hd/assets/images/ambiance_1/FOND_trame_whd.png",
+  "evidence": "evidence/r28",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-24T19:45:30"
+}

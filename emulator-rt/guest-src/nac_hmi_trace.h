@@ -16,6 +16,7 @@ static int hmi_carousel_test_enabled(void) {
 }
 
 static void *hmi_welcome_id, *hmi_carousel_id, *hmi_requested_id, *hmi_welcome_window, *hmi_carousel_window;
+static void *hmi_popup_id, *hmi_popup_window;
 static void *hmi_carousel_item;
 /* Real uifwk ScreenManager instance (first argument of registerScreen) and the
  * ScreenIDs the HMI registered for the two WHD status bars. The bridge uses
@@ -339,6 +340,18 @@ static int hmi_suppress_onoff_popup(void) {
     return cached;
 }
 
+static int hmi_screen_name_contains(const void *id, const char *needle) {
+    void (*get_name)(void *, const void *) = dlsym((void *)0, "_ZNK5uifwk7screens8ScreenID7getNameEv");
+    void (*dispose_name)(void *) = dlsym((void *)0, "_ZN7QStringD1Ev");
+    char label[65] = {0};
+    if (!id || !get_name || !dispose_name) return 0;
+    void *name = 0;
+    get_name(&name, id);
+    hmi_trace_label(&name, label);
+    dispose_name(&name);
+    return strstr(label, needle) != 0;
+}
+
 static int hmi_is_onoff_popup(const void *id) {
     void (*get_name)(void *, const void *) = dlsym((void *)0, "_ZNK5uifwk7screens8ScreenID7getNameEv");
     void (*dispose_name)(void *) = dlsym((void *)0, "_ZN7QStringD1Ev");
@@ -356,6 +369,7 @@ void _ZN5uifwk7screens13ScreenManager11requestShowEPNS0_8ScreenIDE(void *manager
     if (!real) return;
     hmi_trace_request_show(id);
     hmi_trace_show(id);
+    if (hmi_screen_name_contains(id, "FORGE_")) hmi_popup_id = id;
     if (hmi_suppress_onoff_popup() && hmi_is_onoff_popup(id)) {
         fprintf(stderr, "NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)\n");
         return;
@@ -371,6 +385,7 @@ void _ZN5uifwk7screens13ScreenManager11requestShowEPNS0_8ScreenIDEj(void *manage
     if (!real) return;
     hmi_trace_request_show(id);
     hmi_trace_show(id);
+    if (hmi_screen_name_contains(id, "FORGE_")) hmi_popup_id = id;
     if (hmi_suppress_onoff_popup() && hmi_is_onoff_popup(id)) {
         fprintf(stderr, "NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)\n");
         return;
@@ -556,6 +571,10 @@ unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectang
     if (hmi_welcome_capture_enabled() && hmi_welcome_id && hmi_requested_id == hmi_welcome_id) {
         hmi_welcome_window = window;
         fprintf(stderr, "NAC_HMI_TRACE welcome_capture_window=%p\n", window);
+    }
+    if (hmi_popup_id && hmi_requested_id == hmi_popup_id) {
+        hmi_popup_window = window;
+        fprintf(stderr, "NAC_HMI_TRACE popup_capture_window=%p id=%p\n", window, hmi_popup_id);
     }
     if (hmi_carousel_test_enabled() && hmi_carousel_id && hmi_requested_id == hmi_carousel_id) {
         hmi_carousel_window = window;

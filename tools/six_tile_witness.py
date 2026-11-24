@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""Six-tile runtime witness for the combined NAC lane.
+
+One QEMU boot; every tile is clicked through the real NACI path, the real
+shipped app is started by the host tile router, its real stream is captured,
+then a sidebar click returns HOME and the app is killed before the next tile.
+
+Evidence (default evidence/r25): 00-carousel.png, NN-<tile>-open.png,
+NN-<tile>-home.png, per-tile app logs, console logs, summary.json.
+
+This is a witness, not a screenshot generator: PASS requires the router
+marker, a real app-stream frame above a tile threshold, the app log's
+NAC_RT_STREAM_CONNECTED, and a HOME return. Visual review of the PNGs is still
+required before claiming a screen is correct.
+
+vehicle_tested=false, installable=false.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import run_visible_emu  # noqa: E402
+from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
+from nac_tile_router import PORTS, whd_center  # noqa: E402
+
+TILES = ('media', 'nav', 'settings', 'phone', 'apps', 'drive')
+SELECTED = tuple(t for t in os.environ.get('SIX_TILES', ','.join(TILES)).split(',') if t)
+BAD = [t for t in SELECTED if t not in TILES]
+if BAD:
+    raise SystemExit(f'six-tile-witness: unknown tile(s) {BAD}; choose from {TILES}')
+
+EV = Path(os.environ.get('SIX_EVIDENCE', ROOT / 'evidence' / 'r25'))
+EV.mkdir(parents=True, exist_ok=True)
+STATE: dict = {}
+REAL_POPEN = run_visible_emu.subprocess.Popen
+DEADLINE = float(os.environ.get('SIX_DEADLINE', '1800'))
+APP_WAIT = float(os.environ.get('SIX_APP_WAIT', '260'))
+SETTLE = float(os.environ.get('SIX_SETTLE', '5'))
+THRESHOLD = {
+    'media': 8000, 'nav': 3000, 'settings': 3000,
+    'phone': 2000, 'apps': 2000, 'drive': 3000,
+}
+
+
+def console() -> str:
+    d = STATE.get('run_dir')
+    try:
+        return (Path(d) / 'console.log').read_text(errors='replace') if d else ''
+    except OSError:
+        return ''
+
+
+def send_cmd(text: str) -> None:
+    d = STATE.get('run_dir')
+    if d:
+        target = Path(d) / 'extra.cmd'
+        staged = Path(d) / ('extra.cmd.new.%d' % os.getpid())
+        staged.write_text(text + '\n')
+        os.replace(staged, target)
+
+
+def dump_console(tag: str) -> None:
+    d = STATE.get('run_dir')
+    if d:
+        try:
+            shutil.copy(Path(d) / 'console.log', EV / f'console-{tag}.log')
+        except OSError:
+            pass
+
+
+def nonblack(frame) -> int:
+    if frame is None:
+        return 0
+    p = frame.pixels
+    return sum(1 for i in range(0, len(p), 3) if p[i:i + 3] != b'\x00\x00\x00')
+
+
+def region_nonblack(frame, x0: int, x1: int) -> int:
+    if frame is None:
+        return 0
+    p, w = frame.pixels, frame.width
+    n = 0
+    for y in range(frame.height):
+        row = y * w * 3
+        for x in range(x0, x1):
+            i = row + x * 3
+            if p[i] or p[i + 1] or p[i + 2]:
+                n += 1
+    return n
+
+
+def save(server, name: str) -> dict:
+    f = server.latest_frame
+    if f is None:
+        return {'nonblack': 0}
+    server.save_png(EV / f'{name}.png')
+    (EV / f'{name}.ppm').write_bytes(f.ppm())
+    return {'nonblack': nonblack(f), 'w': f.width, 'h': f.height,
+            'left': region_nonblack(f, 0, 320),
+            'right': region_nonblack(f, 1600, 1920)}
+
+
+def click(server, x: int, y: int) -> bool:
+    ok = True
+    for kind in (0, 1, 2):
+        ok = server.queue_input(kind, x, y) and ok
+        time.sleep(0.06)
+    return ok
+
+
+def witness(server, binary, *, scale, snapshot_path, poll_child):
+    del binary, scale, snapshot_path
+    st = {
+        'start': None, 'stage': 0, 't0': 0.0, 'idx': 0,
+        'tiles': {t: {'attempted': False, 'clicked': False, 'open': False,
+                      'home': False, 'pixels': 0, 'threshold': THRESHOLD[t],
+                      'queued': False, 'launched': False, 'connected': False,
+                      'app_log': '', 'errors': []} for t in SELECTED},
+        'pass': False,
+    }
+    total = len(SELECTED)
+
+    def current():
+        return SELECTED[st['idx']] if st['idx'] < total else None
+
+    def finish(tag: str, ok: bool) -> int:
+        st['pass'] = bool(ok)
+        dump_console(tag)
+        save(server, 'zz-final')
+        send_cmd('echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.log; '
+                 'echo SIX_LIST; sh /tmp/nac/nac-tile-apps.sh list; '
+                 'echo SIX_PS; ps 2>/dev/null | grep -aE "HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb" | head -20; '
+                 'echo SIX_DONE')
+        time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '12')))
+        dump_console(tag + '-end')
+        summary = {'tiles': SELECTED, 'pass': ok,
+                   'detail': {t: {k: st['tiles'][t][k] for k in (
+                       'open', 'home', 'pixels', 'threshold', 'queued',
+                       'launched', 'connected', 'errors')} for t in SELECTED},
+                   'evidence': str(EV), 'vehicle_tested': False,
+                   'installable': False,
+                   'finished': time.strftime('%Y-%m-%dT%H:%M:%S')}
+        (EV / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+        print('SIX SUMMARY ' + json.dumps(summary['detail'], sort_keys=True), flush=True)
+        print(f'SIX DONE pass={ok}', flush=True)
+        return 0 if ok else 1
+
+    def app_log_tail(tile: str) -> str:
+        con = console()
+        marker = f'SIX_LOG_{tile}'
+        if marker not in con:
+            return ''
+        return con.rsplit(marker, 1)[-1].split(f'SIX_LOG_END_{tile}')[0]
+
+    def check_tile(tile: str) -> None:
+        rec = st['tiles'][tile]
+        con = console()
+        rec['queued'] = any(line.strip().startswith(f'NAC_TILE_ROUTER_QUEUED tile={tile}')
+                            for line in con.splitlines())
+        rec['launched'] = any(f'NAC_TILE_APP_LAUNCH tile={tile}' in line
+                              for line in con.splitlines())
+        log = app_log_tail(tile) or rec['app_log']
+        rec['app_log'] = log[-4000:]
+        rec['launched'] = rec['launched'] or (f'NAC_TILE_APP_LAUNCH tile={tile}' in log)
+        rec['connected'] = 'NAC_RT_STREAM_CONNECTED' in log
+        for bad in ('Aborted', 'Segmentation fault', 'NAC_TILE_APP_START_FAIL',
+                    'NAC_TILE_APP_TIMEOUT', 'NAC_TILE_APP_NO_BUS'):
+            if bad in log:
+                rec['errors'].append(bad)
+        if f'NAC_TILE_APP_TIMEOUT tile={tile}' in con:
+            rec['errors'].append('launcher timeout')
+        if not rec['connected']:
+            rec['errors'].append('no stream connect marker')
+
+    def step(now: float, con: str):
+        if st['start'] is None:
+            st['start'] = now
+        elapsed = now - st['start']
+        frames = getattr(server, 'stream_frames', {}) or {}
+        tile = current()
+
+        if st['stage'] == 0:
+            if frames.get('hmi') is not None and 'NAC_RT_COMBINED_CAROUSEL_READY' in con:
+                print('SIX carousel ready', flush=True)
+                st['idx'] = 0
+                st['stage'] = 1
+                st['t0'] = now
+            elif elapsed > DEADLINE:
+                print('SIX TIMEOUT before carousel', flush=True)
+                return finish('timeout-carousel', False)
+
+        elif st['stage'] == 1:
+            tile = current()
+            if tile is None:
+                return finish('final', all(
+                    r['open'] and r['home'] and r['queued'] and r['launched']
+                    and r['connected'] and not r['errors']
+                    for r in st['tiles'].values()))
+            if st['t0'] == 0.0:
+                if st['idx'] == 0:
+                    info = save(server, '00-carousel')
+                    print(f'SIX 00-carousel {info}', flush=True)
+                st['t0'] = now
+            elif now - st['t0'] >= SETTLE:
+                rec = st['tiles'][tile]
+                rec['attempted'] = True
+                x, y = whd_center(tile)
+                ok = click(server, x, y)
+                rec['clicked'] = ok
+                print(f'SIX {tile} click=({x},{y}) queued={ok}', flush=True)
+                if not ok:
+                    rec['errors'].append('NACI click rejected')
+                st['stage'] = 2
+                st['t0'] = now
+
+        elif st['stage'] == 2:
+            tile = current()
+            rec = st['tiles'][tile]
+            if (os.environ.get('SIX_DIAG') and not st.get('diag_sent')
+                    and now - st['t0'] > float(os.environ.get('SIX_DIAG_AT', '25'))):
+                st['diag_sent'] = True
+                send_cmd('echo SIX_DIAG; for p in $(/bin/busybox pidof SettingsApp '
+                         'NavigationApp PhoneApplication InternetApplication DriveApplication 2>/dev/null); '
+                         'do echo PID=$p; cat /proc/$p/wchan 2>/dev/null; echo; '
+                         'cat /proc/$p/stack 2>/dev/null; ls -l /proc/$p/fd 2>/dev/null | tail -12; done; '
+                         'DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket '
+                         '/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 '
+                         '--dest=org.freedesktop.DBus /org/freedesktop/DBus '
+                         'org.freedesktop.DBus.ListNames 2>/dev/null | /bin/busybox grep -aE '
+                         '"ovip|tomtom|genivi|Settings|Audio|Profile" | head -30; echo SIX_DIAG_END')
+            frame = frames.get(tile)
+            px = nonblack(frame)
+            rec['pixels'] = max(rec['pixels'], px)
+            if frame is not None and px > 0:
+                rec['queued'] = rec['queued'] or any(
+                    line.strip().startswith(f'NAC_TILE_ROUTER_QUEUED tile={tile}')
+                    for line in con.splitlines())
+                rec['launched'] = rec['launched'] or (
+                    f'NAC_TILE_APP_LAUNCH tile={tile}' in con)
+            if frame is not None and px >= rec['threshold'] and now - st['t0'] > 8:
+                server.set_focus(tile)
+                time.sleep(1.5)
+                send_cmd(f'echo SIX_LOG_{tile}; tail -80 /tmp/nac-tile-apps/{tile}.log; '
+                         f'echo SIX_LOG_END_{tile}')
+                info = save(server, f'{st["idx"] + 1:02d}-{tile}-open')
+                print(f'SIX {tile} open pixels={px} {info} focus={server.focus}', flush=True)
+                st['stage'] = 3
+                st['t0'] = now
+            elif now - st['t0'] > APP_WAIT:
+                send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
+                         f'echo SIX_LOG_END_{tile}')
+                info = save(server, f'{st["idx"] + 1:02d}-{tile}-timeout')
+                print(f'SIX {tile} APP TIMEOUT pixels={px} {info}', flush=True)
+                rec['errors'].append(f'app timeout pixels={px}')
+                st['stage'] = 6
+                st['t0'] = now
+
+        elif st['stage'] == 3:
+            # Give the console command from stage 2 time to echo the app log,
+            # then click the left sidebar: HOME while an app is focused.
+            tile = current()
+            if now - st['t0'] < 4:
+                return None
+            if f'SIX_LOG_{tile}' not in console() and now - st['t0'] < 14:
+                return None
+            rec = st['tiles'][tile]
+            ok = click(server, 120, 360)
+            print(f'SIX {tile} HOME click queued={ok} focus={server.focus}', flush=True)
+            st['stage'] = 4
+            st['t0'] = now
+            st['home_clicked_at'] = now
+
+        elif st['stage'] == 6 and now - st['t0'] > 10:
+            # Timeout: collect the launcher/app log, then HOME + next tile.
+            st['stage'] = 4
+
+        elif st['stage'] == 4:
+            tile = current()
+            rec = st['tiles'][tile]
+            if now - st['t0'] < 5:
+                return None
+            check_tile(tile)
+            info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
+            rec['home'] = getattr(server, 'focus', None) in (None, 'hmi')
+            rec['open'] = rec['pixels'] >= rec['threshold']
+            print(f'SIX {tile} home={rec["home"]} open={rec["open"]} '
+                  f'errors={rec["errors"]} {info}', flush=True)
+            send_cmd(f'sh /tmp/nac/nac-tile-apps.sh kill {tile} 2>/dev/null; echo SIX_KILLED_{tile}')
+            st['idx'] += 1
+            st['stage'] = 5
+            st['t0'] = now
+
+        elif st['stage'] == 5:
+            # Let the killed app disconnect, then settle before the next tile.
+            if now - st['t0'] < 6:
+                return None
+            st['t0'] = 0.0
+            st['stage'] = 1
+
+        if elapsed > DEADLINE:
+            print(f'SIX TIMEOUT stage={st["stage"]} tile={current()}', flush=True)
+            return finish('timeout', False)
+        return None
+
+    def observe():
+        try:
+            v = step(time.monotonic(), console())
+        except Exception as exc:  # noqa: BLE001 - never leave QEMU orphaned
+            print(f'SIX witness exception: {exc!r}', flush=True)
+            return finish('exception', False)
+        return v if v is not None else poll_child()
+
+    rc = HEADLESS_LOOP(
+        server, None, scale=1, snapshot_path=None, poll_child=observe)
+    return 0 if rc == 0 else (rc or 1)
+
+
+def spy(cmd, *a, **k):
+    try:
+        STATE['run_dir'] = cmd[cmd.index('--run-dir') + 1]
+    except (ValueError, TypeError):
+        pass
+    return REAL_POPEN(cmd, *a, **k)
+
+
+def main() -> int:
+    os.environ.update({
+        'NAC_RT_W': '1920', 'NAC_RT_H': '720',
+        'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
+        'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',
+        'NAC_RT_SUPPRESS_ONOFF': '1', 'NAC_RT_PEUGEOT_WELCOME': '1',
+        'NAC_RT_TRACE_HMI': '1', 'NAC_RT_SCREEN_DEBUG': '1',
+        'NAC_RT_DBUS_TRACE': '1', 'NAC_RT_AEC_DEBUG': '1',
+        'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
+        'NAC_RT_GROUP_PLUGINS': 'internal',
+        'NAC_TILE_MAX_APPS': '2',
+    })
+    # Skip the Swift/AppKit build; the witness below replaces the viewer loop.
+    run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
+    run_visible_emu.run_native_viewer = witness
+    run_visible_emu.subprocess.Popen = spy
+    sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
+                '--console-commands', '--tile-router', '--ports', '5555-5561',
+                '--stream-names',
+                '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
+                '--scale', '1']
+    return run_visible_emu.main()
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

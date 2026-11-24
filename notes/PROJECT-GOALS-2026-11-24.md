@@ -9,6 +9,13 @@ missing, what is left, what are the goals".
 > `installability_verified=false`. Everything below runs in a disposable QEMU
 > guest or is static analysis of the shipped firmware. Nothing has been flashed
 > to a car or proven on a car unless explicitly labelled.
+>
+> **Runtime update 2026-11-24:** a local macOS arm64 checkout with the full
+> firmware tree booted the real lane. Media is proven again on a fresh boot,
+> the stock FOM popup was injected visually, and the six-tile launcher now uses
+> the verified D-Bus paths. Settings exits before its first swap; drive/phone
+> await a clean rerun, and nav/Internet need the master `requestShow` path.
+> Exact evidence and blockers: `notes/RUNTIME-2026-11-24.md`.
 
 ---
 
@@ -39,8 +46,8 @@ manager + homebrew surface**, not just a research lab.
 
 | # | Goal | Status | What exists / what is missing |
 |---|---|---|---|
-| 1 | End-to-end OS emulation + touch | **🟡 Mostly working for HMI + Media** | Real firmware HMI (WHD carousel + real `LWHDScreenUILogicZ5`/`RWHDScreenUILogicZ5` sidebars), real `MediaApp` on demand, mouse clicks injected as genuine Qt mouse/NACI events. One command: `./run-real.sh`. Missing: all six tile apps proven, status-line data text, audio/CAN/climate, winston/Wayland, speed (TCG boots are 10–20 min). See §2. |
-| 2 | Exploits + payloads in emulation, native-UI injection | **🟡 Payload lane proven; exploit lane static** | 9-row payload menu (bridge tooling) with real AA-fullscreen candidate + revert (`PAYLOAD WITNESS PASS (real)`); native FOM popup path (`sltRequestShowFOMPopup`) is fully static-analysed but **not yet executed in the emulator**; the USB-serial overflow itself is **not emulated**. See §3. |
+| 1 | End-to-end OS emulation + touch | **🟡 HMI + Media proven on a fresh boot** | Real firmware HMI (WHD carousel + real `LWHDScreenUILogicZ5`/`RWHDScreenUILogicZ5` sidebars), real `MediaApp` on demand, mouse clicks injected as genuine Qt mouse/NACI events, sidebar HOME. New six-tile witness. Missing: settings (exits before swap), drive/phone runtime, nav/Internet master show, status-line data text, audio/CAN/climate, winston/Wayland, speed. See §2 and `RUNTIME-2026-11-24.md`. |
+| 2 | Exploits + payloads in emulation, native-UI injection | **🟢 FOM popup executed in the guest** | 9-row payload menu (bridge tooling) with real AA-fullscreen candidate + revert (`PAYLOAD WITNESS PASS (real)`); the stock `sltRequestShowFOMPopup` was executed in the real HMI and captured visibly (`evidence/r27`, `r28`); the USB-serial overflow itself is still **not emulated**. See §3 and `RUNTIME-2026-11-24.md`. |
 | 3 | Hardware entry point, cheapest | **❌ Plan ready, not executed** | Raspberry Pi Zero 2 W (~€25–35) + existing `nac_pwn.py` (26 endpoint descriptors) → root telnet shell on the car's Wi-Fi → payloads. Alternatives (RP2040/ESP32) are cheap but unproven. Must be bench-tested first; no NAND writes. See §4. |
 | 4 | Widescreen CarPlay | **❌ Not proven** | Wired CarPlay stack is in the firmware; the *AA* fullscreen patch is proven (different stack). CarPlay fullscreen needs its own visible-area/QML work + a phone session/car test. See §5. |
 | 5 | Wireless CarPlay | **❌ Not proven** | Firmware contains BT/WLAN CarPlay (`conn_WLAN`), HomeKit pairing, WiFi AP; gate is telecoding zone 2108 (`ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000`); trust store `ERG_OVIP_CARPLAY_TRUSTED_DEVICE_LIST`. Needs a real iPhone + car test. See §6. |
@@ -93,12 +100,14 @@ opt-in payload menu (`NAC_RT_PAYLOAD_MENU=1`), which is diagnostic tooling.
 
 ### 2.4 What is missing / next for Goal 1
 
-1. **All six tile apps proven.** Media is proven end-to-end (r24). Settings and
-   Drive have verified show methods (`sltRequestShowSettingsPrimaryPanel`,
-   `sltShowDriveScreen(0)`); Phone/Nav/Apps are best-effort (their service
-   stacks are not started). Add one witness per tile; capture `NAC_TILE_APP_*`
-   and a non-black app frame. Settings needs `NAC_RT_SIDEBAR_SETTINGS_APP=0`
-   (already set in the tile lane) so the visible app owns the bus name.
+1. **All six tile apps proven.** Media is proven end-to-end (r24, r25).
+   `SIX-TILE-SHOW-PATHS.md` verifies the real D-Bus paths; the launcher now
+   uses Drive `/ODriveHMIService`, Phone `com.ovip.hmi.PhoneService`
+   `/OPhoneHMIService`, and the real Internet/nav bus names. Runtime 2026-11-24
+   found Settings exits after its EGL surface but before its first swap; nav
+   and Internet have **no domain show method** (master `requestShow`/shm-id
+   needed). Capture one `NAC_TILE_APP_*` + PNG per tile; do not infer a show
+   from a launch command.
 2. **Status-line clock/temperature text.** The frame art and group QML are
    real; the data path needs the real status-line group visibility + CarInfo/
    Settings signals. See `notes/RE-STATUSLINE.md`, `notes/RE-HMIAFKW.md`.
@@ -150,12 +159,12 @@ opt-in payload menu (`NAC_RT_PAYLOAD_MENU=1`), which is diagnostic tooling.
 
 ### 3.2 What is missing / next
 
-1. **Run the FOM popup in the emulator** (cheapest proof): with the real HMI
-   up, `dbus-send --system --dest=com.ovip.uifwk.internalApplicationService
-   /com/ovip/uifwk/internalApplicationService
-   com.ovip.uifwk.internalApplicationService.sltRequestShowFOMPopup
-   string:"…" string:"…" string:"…" int32:1` from `extra.cmd`; capture the
-   streamed frame. This proves native-UI injection end-to-end before the car.
+1. **FOM popup (done 2026-11-24)**: `tools/fom_popup_witness.py` sends the
+   stock NoReply method from the guest, captures `requestShow
+   FORGE_0007SkinLogic.qml` + `popup_capture_window`, and the composite frame
+   shows the popup over the real carousel (`evidence/r27`, clean rerun `r28`).
+   The bridge now assigns the FOM window compositor role 5 so the host stream
+   shows it. This proves native-UI injection end-to-end before the car.
 2. **Custom QML / native payload manager**: bind-mount a custom QML screen over
    the FOM popup, drive a local HTTP agent (the existing browser/agent manager
    in `payload-menu/` is the robust path). Phase 2 in

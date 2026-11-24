@@ -730,6 +730,7 @@ static int comp_role_of(void *window) {
     if (window && window == hmi_welcome_window) return 1;
     if (window && window == hmi_sidebar_lw_window) return 3;
     if (window && window == hmi_sidebar_rw_window) return 4;
+    if (window && window == hmi_popup_window) return 5;
     return 0;   /* background / unknown popup */
 }
 

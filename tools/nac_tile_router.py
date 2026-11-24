@@ -19,6 +19,7 @@ Pure Python, no QEMU. Self-test: `python3 tools/nac_tile_router.py`.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 SD_W, SD_H = 800, 480
@@ -148,7 +149,8 @@ class TileRouter:
 
     def command_for(self, tile: str) -> str:
         self._seq += 1
-        return ('sh /tmp/nac/nac-tile-apps.sh start %s >>/tmp/nac-tile-apps.log 2>&1 & '
+        return ('sh /tmp/nac/nac-tile-apps.sh start %s 2>&1 | '
+                '/bin/busybox tee -a /tmp/nac-tile-apps.log & '
                 'echo NAC_TILE_ROUTER_QUEUED tile=%s seq=%d # router\n'
                 % (tile, tile, self._seq))
 
@@ -161,7 +163,10 @@ class TileRouter:
         self._last_launch[tile] = now
         cmd = self.command_for(tile)
         try:
-            (self.run_dir / 'extra.cmd').write_text(cmd)
+            target = self.run_dir / 'extra.cmd'
+            staged = self.run_dir / ('extra.cmd.new.%d' % os.getpid())
+            staged.write_text(cmd)
+            os.replace(staged, target)
         except OSError as exc:  # noqa: BLE001
             self.log(f'NAC_TILE_ROUTER_WRITE_FAIL tile={tile} err={exc}')
             return False

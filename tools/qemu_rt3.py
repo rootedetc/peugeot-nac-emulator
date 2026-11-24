@@ -234,10 +234,15 @@ def _watch_extra(proc, run_dir, chroot, delay):
         except FileNotFoundError:
             continue
         if observed != stamp:
+            try:
+                command = extra.read_text().strip()
+            except OSError:
+                continue
+            if not command:
+                # A writer may be mid-truncate; keep the old stamp and retry.
+                continue
             stamp = observed
-            command = extra.read_text().strip()
-            if command:
-                send(proc, _guest_command(command, chroot), delay)
+            send(proc, _guest_command(command, chroot), delay)
 
 
 def _shutdown(proc, reader):

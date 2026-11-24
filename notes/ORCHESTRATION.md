@@ -1,8 +1,9 @@
 # Orchestration — 2026-11-24 (owner macOS checkout)
 
-Scope: goal 1; `vehicle_tested=false`, `installable=false`. This session ran no
-QEMU guest boot and makes no boot claim. A boot owned by another track was
-already running during the session and was not touched.
+Scope: goals 1–2; `vehicle_tested=false`, `installable=false`. The host-repair
+track ran no QEMU; a separate runtime track booted the real lane after the host
+repair. Both are recorded here so the evidence and the remaining blockers stay
+in one place.
 
 ## Current environment (verified locally)
 
@@ -31,7 +32,10 @@ already running during the session and was not touched.
 | 1 | Linux headless runner and host checks | Host checks pass | `sh tools/check_host.sh`: 50 multistream + 42 tile-router assertions, 8 unit tests, `py_compile`, shell syntax, `ASSETS OK` |
 | 1 | Headless code review | Done, one snapshot fix | Signal/cleanup, snapshot, `poll_child`, macOS `--headless` and the `accepted` gate reviewed; two snapshot regression tests added |
 | 1 | Release-asset tooling | Retained | Restored/verified from `b43a289`; not deleted by the merge |
-| 1 | Reproduce r24 / six real apps | Not claimed here | Another track owns the QEMU boot evidence; no new witness PASS exists from this side |
+| 1 | Reproduce r24 / Media tile | **PASS (fresh boot)** | `evidence/r25-media-smoke/01-media-open.png`, 10,712 app pixels, `NAC_TILE_HOME via=sidebar`; see `RUNTIME-2026-11-24.md` |
+| 1 | Six-tile witness + corrected paths | Runtime harness + verified paths | `tools/six_tile_witness.py`; launcher now uses `/ODriveHMIService`, `/OPhoneHMIService`, the real Internet/nav buses and Wave2/HLS envs |
+| 1 | Settings / drive / phone / nav / apps | Partly blocked | Settings exits after EGL surface creation, before swap (`NAC_TILE_APP_DIED`); nav/Internet have no show method; drive/phone need a clean rerun |
+| 2 | FOM popup native injection | **PASS (executed in guest)** | `evidence/r27`/`r28`: `requestShow FORGE_0007SkinLogic.qml`, popup visible over the real carousel; no QML/binary patch |
 | 1 | Vehicle test | Not done | `vehicle_tested=false` |
 
 ## Host test result

@@ -53,17 +53,28 @@ field() {   # tile port|bin|name
 }
 
 app_pid() {
-    p=$(/bin/busybox pidof "${1##*/}" 2>/dev/null)
+    name=${1##*/}
+    p=$(/bin/busybox pidof "$name" 2>/dev/null)
+    if [ -z "$p" ]; then
+        # Linux comm is 15 chars; pidof can miss longer names. Fall back to ps.
+        p=$(ps 2>/dev/null | /bin/busybox grep -aF "$name" | /bin/busybox grep -v grep \
+            | /bin/busybox head -1 | /bin/busybox awk '{print $1}')
+    fi
     echo "${p%% *}"
 }
 
-wait_owner() {   # bus seconds
+wait_owner() {   # bus seconds [binary]
     i=0
     while [ "$i" -lt "$2" ]; do
         dbus-send --system --print-reply --reply-timeout=1000 \
             --dest=org.freedesktop.DBus /org/freedesktop/DBus \
             org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null \
             | grep -q 'boolean true' && return 0
+        # A binary that already exited cannot ever own the name; fail fast so
+        # the caller can report the app log instead of waiting the full timeout.
+        if [ "$i" -ge 3 ] && [ -n "$3" ] && [ -z "$(app_pid "$3")" ]; then
+            return 2
+        fi
         i=$((i+1))
         sleep 1
     done
@@ -81,6 +92,69 @@ broker() {   # bus appid
     dbus-send --system --dest="$1" --type=signal /Public/Broker \
         org.ovip.uifwk.clientbroker.sgnShowMainScreen "string:$2" uint32:0 2>/dev/null
     echo "NAC_TILE_APP_BROKER bus=$1 appid=$2"
+}
+
+call_app() {   # dest object_path interface.method [args...]
+    d=$1 p=$2 m=$3; shift 3
+    dbus-send --system --type=method_call --dest="$d" "$p" "$m" "$@" 2>/dev/null
+}
+
+show_domain() {   # tile dest object_path interface.method [args...]
+    t=$1 d=$2 p=$3 m=$4; shift 4
+    i=0
+    while [ "$i" -lt 10 ]; do
+        call_app "$d" "$p" "$m" "$@" && break
+        i=$((i+1)); sleep 1
+    done
+    echo "NAC_TILE_APP_SHOW tile=$t via=domain dest=$d path=$p method=$m"
+}
+
+# Nav/Internet have no shipped D-Bus show method; the stock path is the
+# master's ScreenManager requestShow after the app has registered its screen.
+# Until a shm-id helper exists, report the honest state instead of a fake show.
+show_master_or_reclick() {   # tile
+    echo "NAC_TILE_APP_RECLICK_REQUIRED tile=$1 reason=no_shm_helper"
+}
+
+start_nav_stack() {
+    [ "${NAC_TILE_NAV_STACK:-1}" = 1 ] || return 0
+    [ -x /usr/bin/NavKitApp ] || return 0
+    /bin/mkdir -p /media/datastore_rw/nav/navengine/etc /media/nav/map 2>/dev/null
+    /bin/cp -a /etc/navkit/. /media/datastore_rw/nav/navengine/etc/ 2>/dev/null
+    if [ -z "$(app_pid /usr/bin/NavKitApp)" ]; then
+        ( cd /media/datastore_rw/nav/navengine && \
+          /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+            NAVKIT_REFLECTION_PORT=uds:///run/navkit \
+            /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 & )
+        echo "NAC_TILE_NAV_STACK launch=NavKitApp"
+    fi
+    sleep 2
+    if [ -z "$(app_pid /usr/bin/GenKit)" ]; then
+        ( cd /media/datastore_rw/nav/navengine/etc && \
+          /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+            /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 & )
+        echo "NAC_TILE_NAV_STACK launch=GenKit"
+    fi
+    wait_owner org.genivi.navigationcore.MapMatchedPosition 20 \
+        && echo "NAC_TILE_NAV_STACK ready=MapMatchedPosition" \
+        || echo "NAC_TILE_NAV_STACK timeout=MapMatchedPosition"
+}
+
+start_phone_stack() {
+    [ "${NAC_TILE_PHONE_STACK:-1}" = 1 ] || return 0
+    if [ -x /usr/bin/hfc ] && [ -z "$(app_pid /usr/bin/hfc)" ]; then
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            LD_LIBRARY_PATH=/usr/lib/ /usr/bin/hfc 1 >"$work/hfc.log" 2>&1 & )
+        echo "NAC_TILE_PHONE_STACK launch=hfc"
+    fi
+    if [ -x /usr/bin/TelephonyService ] && [ -z "$(app_pid /usr/bin/TelephonyService)" ]; then
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp /usr/bin/TelephonyService >"$work/telephony.log" 2>&1 & )
+        echo "NAC_TILE_PHONE_STACK launch=TelephonyService"
+    fi
+    sleep 2
 }
 
 domain() {   # bus path iface.method
@@ -116,6 +190,17 @@ start_one() {   # tile
         echo "NAC_TILE_APP_ALREADY tile=$t pid=$(app_pid "$bin")"
         return 0
     fi
+    case "$t" in
+        nav) start_nav_stack ;;
+        phone) start_phone_stack ;;
+    esac
+    qml=/usr/lib/qt5/qml/Wave1:/usr/lib/qt5/qml
+    qtp=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework
+    case "$t" in
+        settings) qtp=/usr/lib/ovip/AppFwk/Domains/HLS:$qtp ;;
+        drive) qml=/usr/lib/qt5/qml/Wave2:/usr/lib/qt5/qml
+               qtp=$qtp:/usr/lib/qt5/plugins ;;
+    esac
     count=0
     [ -f "$reg" ] && count=$(/bin/busybox wc -l < "$reg")
     if [ "$count" -ge "$MAX_APPS" ]; then evict_one "$t"; fi
@@ -125,8 +210,8 @@ start_one() {   # tile
         /bin/busybox env -i \
             PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
             XDG_RUNTIME_DIR=/tmp XDG_CACHE_HOME=/tmp/nac-qtcache/apps/"$t" \
-            QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1 \
-            QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework \
+            QML2_IMPORT_PATH="$qml" \
+            QT_PLUGIN_PATH="$qtp" \
             QT_QPA_PLATFORM=minimalegl QSG_RENDER_LOOP=basic \
             OVIP_UIFWK_WELCOME_ANIMATION=0 OVIP_UIFWK_DUMP_QML_TREE=1 \
             DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
@@ -148,45 +233,65 @@ start_one() {   # tile
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$! port=$port bin=$bin"
 }
 
+owner_or_fail() {   # tile bus
+    owner_or_fail_rc=0
+    wait_owner "$2" "$WAIT_SECS" "$(field "$1" bin)" || owner_or_fail_rc=$?
+    if [ "$owner_or_fail_rc" = 0 ]; then return 0; fi
+    if [ "$owner_or_fail_rc" = 2 ]; then
+        echo "NAC_TILE_APP_DIED tile=$1 bus=$2"
+    else
+        echo "NAC_TILE_APP_TIMEOUT tile=$1 bus=$2"
+    fi
+    return 1
+}
+
 show_one() {   # tile
     t=$1
     case "$t" in
     media)
-        wait_owner $NB.MediaHMI "$WAIT_SECS" || { echo "NAC_TILE_APP_TIMEOUT tile=media bus=$NB.MediaHMI"; return 1; }
+        owner_or_fail media $NB.MediaHMI || return 1
         broker $NB.MediaHMI MediaApp
-        domain $NB.MediaHMI /com/ovip/interHMI/Communication/MediaHMI \
+        show_domain media $NB.MediaHMI /com/ovip/interHMI/Communication/MediaHMI \
             $NB.MediaHMI.sltOpenMediaScreen
         ;;
     settings)
-        wait_owner $NB.SettingsHMI "$WAIT_SECS" || { echo "NAC_TILE_APP_TIMEOUT tile=settings bus=$NB.SettingsHMI"; return 1; }
+        owner_or_fail settings $NB.SettingsHMI || return 1
         broker $NB.SettingsHMI SettingsApp
-        domain $NB.SettingsHMI /com/ovip/interHMI/Communication/SettingsHMI \
+        show_domain settings $NB.SettingsHMI /com/ovip/interHMI/Communication/SettingsHMI \
             $NB.SettingsHMI.sltRequestShowSettingsPrimaryPanel
         ;;
     drive)
-        wait_owner com.ovip.hmi.DriveService "$WAIT_SECS" || { echo "NAC_TILE_APP_TIMEOUT tile=drive bus=com.ovip.hmi.DriveService"; return 1; }
+        owner_or_fail drive com.ovip.hmi.DriveService || return 1
         broker com.ovip.hmi.DriveService DriveApp
-        domain com.ovip.hmi.DriveService /com/ovip/interHMI/Communication/DriveHMI \
+        show_domain drive com.ovip.hmi.DriveService /ODriveHMIService \
             com.ovip.hmi.DriveHMIService.sltShowDriveScreen int32:0
         ;;
     phone)
-        for b in org.conn.phone.app com.ovip.hmi.PhoneService; do
-            if wait_owner "$b" 5; then broker "$b" PhoneApplication; return 0; fi
-        done
-        echo NAC_TILE_APP_NO_BUS tile=phone
+        if owner_or_fail phone com.ovip.hmi.PhoneService; then
+            broker com.ovip.hmi.PhoneService PhoneApplication
+            show_domain phone com.ovip.hmi.PhoneService /OPhoneHMIService \
+                com.ovip.hmi.PhoneHMIService.sltShowPhoneScreen int32:0
+        else
+            return 1
+        fi
         ;;
     apps)
-        for b in com.ovip.hmi.InternetService com.ovip.hmi.internet.InternetDataService; do
-            if wait_owner "$b" 5; then broker "$b" InternetApplication; return 0; fi
-        done
-        echo NAC_TILE_APP_NO_BUS tile=apps
+        if owner_or_fail apps com.ovip.hmi.internet.InternetDataService; then
+            broker com.ovip.hmi.internet.InternetDataService InternetApplication
+            # The shipped Internet lib exports no show method (verified).
+            show_master_or_reclick apps
+        else
+            return 1
+        fi
         ;;
     nav)
-        for b in org.ovip.NavigationApplicationService.INavigation \
-                 com.ovip.NavigationApplicationService.INavigation; do
-            if wait_owner "$b" 5; then broker "$b" NavigationApp; return 0; fi
-        done
-        echo NAC_TILE_APP_NO_BUS tile=nav
+        if owner_or_fail nav com.ovip.NavigationApplicationService.INavigation; then
+            broker com.ovip.NavigationApplicationService.INavigation NavigationApp
+            # INavigation has no show method (verified); needs master requestShow.
+            show_master_or_reclick nav
+        else
+            return 1
+        fi
         ;;
     esac
     echo "NAC_TILE_APP_SHOW_SENT tile=$t"
