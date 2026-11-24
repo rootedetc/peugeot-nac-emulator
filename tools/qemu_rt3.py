@@ -595,6 +595,10 @@ def main():
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
                  'REGREPLY_SECS', 'SCREEN', 'SCREEN_DEBUG',
                  'SIDEBAR_SETTINGS_APP', 'GROUP_PLUGINS', 'COMBINED_HMI_WAIT', 'HMI_TAIL', 'DLT',
+                 'RADIO_AUDIO', 'RADIO_PORT', 'AUDIO_PORT',
+                 'MOCK_NAV_NET', 'MOCK_NAV_STACK', 'MOCK_NAV_AUTOSTART',
+                 'MOCK_NET_AUTOSTART', 'MOCK_NAV_NET_AUTOSHOW',
+                 'SERVICES_D',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT'):
         key = 'NAC_RT_' + name

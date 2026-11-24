@@ -17,6 +17,7 @@ for arg in "$@"; do
     [ "$arg" = "--no-build" ] && BUILD=0
 done
 if [ "$BUILD" = 1 ]; then
+    sh tools/build_mocks.sh
     NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
     # drop --build/--no-build from the argument list
     set -- $(for a in "$@"; do
