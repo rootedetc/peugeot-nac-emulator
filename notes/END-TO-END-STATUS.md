@@ -15,7 +15,8 @@ the W1–W6 workstreams and the stock-systemd lane work. `vehicle_tested=false`,
 | Phone tile | Real Bluetooth-search/no-phone UI, 11,904 px, HOME | `evidence/r32`, `evidence/final-phone` |
 | Settings tile | Real Settings primary panel (“Audio settings”, profiles), 33,786 px, SettingsHMI owner, HOME | `evidence/guard-settings` |
 | Drive tile | Real Drive panel (Flow/Statistics/Charge), 22,428 px, DriveService owner, HOME | `evidence/guard-drive` |
-| Stock sidebars/status art | Real LW/RW Pixel_hd sidebars + carousel, 466,755 px, 0 failed units | `evidence/m5-20261124-233616` |
+| Stock sidebars/status art | Real LW/RW Pixel_hd sidebars + carousel, 466,755 px, 0 failed units | `evidence/m5-20261124-233616`, `evidence/m5-20261125-004600` |
+| Status-line group registry | `NAC_STATUSLINE_SHM` group 0/1 records written with the stock Time/Temperature QRC paths | `evidence/m5-20261125-004600` |
 | Radio | Real RadioApp frame (Band/Options/Frequency/Presets/SOURCES), 20,978 px; mock tuner answers the real RadioMessageService protocol | `evidence/m3-radio-audio` |
 | FOM popup | Native `FORGE_0007SkinLogic.qml` popup visibly injected over the carousel | `evidence/r28` |
 | Mock vehicle/CarInfo | Real sensor names/peer bus; CarInfo clock + outside temperature data; master registers all sensor ids | `evidence/m2-vehicle` |
@@ -26,8 +27,8 @@ the W1–W6 workstreams and the stock-systemd lane work. `vehicle_tested=false`,
 | Area | Blocker |
 |---|---|
 | Settings/Drive SIGSEGV | **FIXED**: `libNacStrlenGuard.so` interposes `strlen`, which the stock OVIP logger called with address `0x1` (`pc=libc+0x79e00`, `lr=libOvipLogger+0x2dd4`). Both apps now render. |
-| Status line text | CarInfo clock data is live and stock sidebars/art render, but the HmiAfwk/client visibility path still keeps time/temperature text empty. |
-| Master HmiAfwk | QSF DB says these are remote `org.ovip.uifwk` objects. The corrected appId wire form is `V:s:HMIInternalApplication` (variant containing `(s)`); the earlier `v:s` probes were wrong. Testing this on the stock master is the current task. |
+| Status line text | CarInfo clock data is live, sidebars/art render, and group 0/1 SHM records are written, but the time/temperature QML still does not paint; HmiAfwk remote objects remain absent (`internal=0 settings=0 com=0`). |
+| Master HmiAfwk | QSF DB says these are remote `org.ovip.uifwk` objects. The corrected appId is `V:s:HMIInternalApplication` (variant containing `(s)`), but even that sequence does not create `/com/ovip/afw/HmiAfwk/*`. The profile mock can make the master own `org.ovip.uifwk`, yet the adaptors are still missing. |
 
 | Navigation / Internet | App bus can start, but no app frame yet; `requestShow` helper not proven in a stable-carousel boot. Nav also needs map data (stock `PSA.NKS` absent). |
 | Radio/Audio data | Radio screen renders; station/frequency/RDS parsing is incomplete. AudioApp frame not captured; AudioSystemAdapter/SoundGenerator names not owned. |

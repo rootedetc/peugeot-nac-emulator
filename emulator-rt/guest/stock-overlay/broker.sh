@@ -35,6 +35,7 @@ APP=HMIInternalApplication
 QML_TIME=qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
 QML_TEMP=qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
 CALL=/tmp/nac/libNacDbusCall.so
+SHM=/tmp/nac/libNacStatuslineShm.so
 IDEST=com.ovip.uifwk.internalApplicationService
 IPATH=/com/ovip/uifwk/internalApplicationService
 IIFACE=continental.services.IStatusLine
@@ -124,6 +125,15 @@ internal_add() {   # group qml -> the HMI-hosted IStatusLine path (writes SHM)
         done
 }
 
+statusline_shm() {   # read|write -> real StatusLineSharedMemory records
+    [ -r "$SHM" ] || return 0
+    NAC_STATUSLINE_MODE=$1 \
+    NAC_STATUSLINE_OWNER="$APP" \
+    NAC_STATUSLINE_TIME="$QML_TIME" \
+    NAC_STATUSLINE_TEMP="$QML_TEMP" \
+    LD_PRELOAD="$SHM" /bin/busybox true
+}
+
 internal_introspect() {
     echo "NAC_FULLOS_STATUSLINE_IFACE dest=$IDEST owner=$(owned "$IDEST" && echo 1 || echo 0)"
     /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
@@ -204,6 +214,13 @@ broker_call sltAddStatusLineGroup "V:s:$APP" "i:1" "s:$QML_TEMP"
 sleep 1
 echo "NAC_FULLOS_HMIAFKW_AFTER step=groups"
 hmi_afwk_state
+statusline_shm read
+# Fallback delivery: the master's QSF adaptor objects are absent under QEMU,
+# so the HMI's ClientBrokerProxy slot may never run. Write the same two records
+# (stock path, stock owner id) directly into StatusLineSharedMemory. The
+# status-bar QML and the group QML are the real stock resources.
+statusline_shm write
+statusline_shm read
 
 # Keep the group delivery fresh while the HMI creates/attaches the status-bar
 # screens. Bounded by SECS.
@@ -222,6 +239,7 @@ done
 
 echo "NAC_FULLOS_HMIAFKW_FINAL"
 hmi_afwk_state
+statusline_shm read
 hmi=$(proc_pid HMIInternalApplication)
 [ -n "${hmi:-}" ] && maps "$hmi" hmi
 echo "NAC_FULLOS_BROKER_DONE t=${n}s"

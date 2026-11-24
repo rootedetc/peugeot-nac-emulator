@@ -37,6 +37,8 @@ NAC_MOCK_NAV_AUTOSTART=${NAC_MOCK_NAV_AUTOSTART:-${NAC_RT_MOCK_NAV_AUTOSTART:-0}
 NAC_MOCK_NET_AUTOSTART=${NAC_MOCK_NET_AUTOSTART:-${NAC_RT_MOCK_NET_AUTOSTART:-0}}
 NAC_MOCK_NAV_NET_AUTOSHOW=${NAC_MOCK_NAV_NET_AUTOSHOW:-${NAC_RT_MOCK_NAV_NET_AUTOSHOW:-0}}
 NAC_MOCK_NET_CONNMAN=${NAC_MOCK_NET_CONNMAN:-1}
+NAC_MOCK_NET_WIFI_MOCK=${NAC_MOCK_NET_WIFI_MOCK:-1}
+NAC_MOCK_NET_WIFI_REAL=${NAC_MOCK_NET_WIFI_REAL:-0}
 # The host forwarder (tools/qemu_rt3.py) prefixes its whitelist with NAC_RT_;
 # accept both spellings so the documented NAC_MOCK_* host knobs work.
 if [ "$NAC_MOCK_NAV_NET" != "1" ]; then
@@ -156,7 +158,29 @@ nac_mock_w4_net_stack() {
             /usr/bin/ovip/Conn/ConnmanAuthAgent >"$NAC_MOCK_W4_DIR/connman-auth.log" 2>&1 & )
         echo "NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent"
     fi
-    if [ -x /usr/sbin/wifimgr ] && ! pidof wifimgr >/dev/null 2>&1; then
+    if [ "$NAC_MOCK_NET_WIFI_MOCK" = "1" ] && [ -e /tmp/nac/services.d/libNacWifiMock.so ]; then
+        if [ -f /tmp/nac-wifi-mock.pid ] &&
+           kill -0 "$(cat /tmp/nac-wifi-mock.pid 2>/dev/null)" 2>/dev/null; then
+            echo "NAC_MOCK_NET_WIFI_MOCK=already"
+        else
+            ( LD_PRELOAD=/tmp/nac/services.d/libNacWifiMock.so \
+                /bin/busybox sleep 86400 >"$NAC_MOCK_W4_DIR/wifi-mock.log" 2>&1 & \
+              echo $! >/tmp/nac-wifi-mock.pid )
+            echo "NAC_MOCK_NET_WIFI_MOCK launch=libNacWifiMock.so"
+        fi
+        n=0
+        while [ "$n" -lt 10 ]; do
+            if nac_mock_w4_owned com.contiautomotive.WIFI.MgrService; then
+                echo "NAC_MOCK_NET_WIFI_MOCK=ready wait=${n}s"
+                break
+            fi
+            n=$((n+1)); sleep 1
+        done
+        nac_mock_w4_owned com.contiautomotive.WIFI.MgrService \
+            || echo "NAC_MOCK_NET_WIFI_MOCK=fail"
+    fi
+    if [ "$NAC_MOCK_NET_WIFI_REAL" = "1" ] && [ -x /usr/sbin/wifimgr ] && \
+       ! pidof wifimgr >/dev/null 2>&1; then
         ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
             XDG_RUNTIME_DIR=/tmp \
             DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \

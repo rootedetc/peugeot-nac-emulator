@@ -506,6 +506,7 @@ def static_check() -> int:
                            'nac-full/helpers/libNacStreamBridge.so',
                            'nac-full/helpers/libNacHmiRegister.so',
                            'nac-full/helpers/libNacStrlenGuard.so',
+                           'nac-full/helpers/libNacStatuslineShm.so',
                            'nac-full/helpers/Xvfb',
                            'nac-full/helpers/services.d/libNacShmShow.so',
                            'nac-full/run/systemd/system/nac-full-os.target'):
