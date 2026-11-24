@@ -123,7 +123,7 @@ def main():
 
                 def routed_queue_input(kind, x, y, scale=1):
                     ok = base_queue_input(kind, x, y, scale=scale)
-                    router.on_event(kind, x, y, scale=scale)
+                    router.on_event(kind, x, y, scale=scale, accepted=ok)
                     return ok
 
                 server.queue_input = routed_queue_input
