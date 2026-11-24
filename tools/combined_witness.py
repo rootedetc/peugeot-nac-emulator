@@ -36,7 +36,8 @@ import run_visible_emu  # noqa: E402
 EV = Path(os.environ.get('NAC_WITNESS_EVIDENCE', ROOT / 'evidence' / 'r20'))
 EV.mkdir(parents=True, exist_ok=True)
 STATE: dict = {}
-ORIGINAL_RUNNER = run_visible_emu.run_native_viewer
+ORIGINAL_RUNNER = (run_visible_emu.run_native_viewer if sys.platform == 'darwin'
+                   else run_visible_emu.run_headless_viewer)
 REAL_POPEN = run_visible_emu.subprocess.Popen
 W, H = 1920, 720
 DEADLINE = float(os.environ.get('NAC_WITNESS_DEADLINE', '1500'))
@@ -306,11 +307,16 @@ def main() -> int:
         'NAC_RT_DBUS_TRACE': '1', 'NAC_RT_AEC_DEBUG': '1',
         'NAC_RT_APPS': '/usr/bin/ovip/Media/MediaApp',
     })
-    run_visible_emu.run_native_viewer = witness
+    if sys.platform == 'darwin':
+        run_visible_emu.run_native_viewer = witness
+    else:
+        run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     sys.argv = ['combined-witness', '--mode', 'combined', '--skip-build',
                 '--console-commands', '--snapshot', str(EV / 'live.ppm'),
                 '--scale', os.environ.get('NAC_WITNESS_SCALE', '2')]
+    if sys.platform != 'darwin':
+        sys.argv.append('--headless')
     return run_visible_emu.main()
 
 

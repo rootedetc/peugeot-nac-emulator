@@ -117,8 +117,11 @@ class TileRouter:
         return 'app%d' % (PORTS[tile] - 5556)
 
     # -- event handling -----------------------------------------------------
-    def on_event(self, kind: int, x: int, y: int, scale: int = 1) -> None:
+    def on_event(self, kind: int, x: int, y: int, scale: int = 1, *, accepted: bool = True) -> None:
         """Called AFTER the NACI record was queued by the viewer."""
+        if not accepted:
+            self._press = None
+            return
         fw, fh = _frame_dims(self.server)
         fx, fy = _map_input(x, y, fw, fh, scale)
         if kind == 1:
@@ -127,10 +130,9 @@ class TileRouter:
         if kind != 2:
             return
         if self._press is None:
-            press = (fx, fy, getattr(self.server, 'focus', None))
-        else:
-            press = self._press
-            self._press = None
+            return
+        press = self._press
+        self._press = None
         px, py, focus_before = press
         focus_before = focus_before or 'hmi'
         if focus_before != 'hmi':

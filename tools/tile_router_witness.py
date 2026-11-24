@@ -28,7 +28,8 @@ from nac_tile_router import tile_at_whd, whd_center  # noqa: E402
 EV = Path(os.environ.get('NAC_WITNESS_EVIDENCE', ROOT / 'evidence' / 'r23'))
 EV.mkdir(parents=True, exist_ok=True)
 STATE: dict = {}
-ORIGINAL_RUNNER = run_visible_emu.run_native_viewer
+ORIGINAL_RUNNER = (run_visible_emu.run_native_viewer if sys.platform == 'darwin'
+                   else run_visible_emu.run_headless_viewer)
 REAL_POPEN = run_visible_emu.subprocess.Popen
 DEADLINE = float(os.environ.get('NAC_WITNESS_DEADLINE', '1500'))
 APP_WAIT = float(os.environ.get('NAC_WITNESS_APP_WAIT', '260'))
@@ -233,12 +234,17 @@ def main() -> int:
         'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
         'NAC_RT_GROUP_PLUGINS': 'internal',
     })
-    run_visible_emu.run_native_viewer = witness
+    if sys.platform == 'darwin':
+        run_visible_emu.run_native_viewer = witness
+    else:
+        run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     sys.argv = ['tile-router-witness', '--mode', 'combined', '--skip-build',
                 '--console-commands', '--tile-router', '--ports', PORTS,
                 '--stream-names', NAMES, '--snapshot', str(EV / 'live.ppm'),
                 '--scale', os.environ.get('NAC_WITNESS_SCALE', '2')]
+    if sys.platform != 'darwin':
+        sys.argv.append('--headless')
     return run_visible_emu.main()
 
 
