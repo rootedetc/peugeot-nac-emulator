@@ -51,6 +51,11 @@ export NAC_RT_W=1920 NAC_RT_H=720
 export NAC_RT_AEC_DEBUG=1
 export NAC_RT_DBUS_TRACE="${NAC_RT_DBUS_TRACE:-1}"
 export NAC_RT_SCREEN_DEBUG="${NAC_RT_SCREEN_DEBUG:-1}"
+# Keep the interactive lane's serial input reliable: the daemonized DLT client
+# and the master log tail can flood the emulated UART and starve tile launches.
+# Set NAC_RT_DLT=1 / NAC_RT_HMI_TAIL=1 to restore the raw log streams.
+export NAC_RT_DLT="${NAC_RT_DLT:-0}"
+export NAC_RT_HMI_TAIL="${NAC_RT_HMI_TAIL:-0}"
 
 # ---- app lane: exactly the proven r18 lane ----------------------------------
 if [ "$MODE" = app ]; then
