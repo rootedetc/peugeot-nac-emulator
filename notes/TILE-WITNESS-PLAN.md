@@ -1,6 +1,6 @@
 # Six-tile witness plan — 2026-11-24
 
-This is a design, not a guest test. `vehicle_tested=false`, `installable=false`. The existing T21 witness covers Media only; its hard-coded click, stream, log and marker checks must not be interpreted as evidence for the other tiles. The remote boot bundle is currently unavailable.
+This is a design, not a guest test. `vehicle_tested=false`, `installable=false`. The existing T21 witness covers Media only; its hard-coded click, stream, log and marker checks must not be interpreted as evidence for the other tiles. The full firmware assets, prebuilt initrds and QEMU are present in the owner's local checkout, but this note claims no tile boot or PASS.
 
 ## Test matrix
 

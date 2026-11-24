@@ -423,14 +423,53 @@ environment (Linux), add a **headless runner**:
 - `notes/STATUS-2026-11-23.md` — historical handover (r18/r19).
 - `HANDOFF.md`, `REPORT.md` — earlier scope/context.
 
-### Remote session update — 2026-11-24
+### Remote session update — 2026-11-24 (remote Linux workspace)
 
-Goal 1 remains open. The current remote checkout lacks the staged boot bundle and prebuilt initrd. `sh tools/fetch_boot_bundle.sh` returned GitHub API `Forbidden`; `sh tools/setup_remote.sh` installed Python dependencies in a workspace-local home but its Zig download failed with `curl: (56) CONNECT tunnel failed, response 403`. Host-only baseline checks passed (multistream 50 assertions, tile router 42 assertions, Python compilation and shell syntax). No new guest boot or vehicle test occurred. See `notes/ORCHESTRATION.md` for the active task board. `vehicle_tested=false`, `installable=false`.
+This section records the earlier remote session, which ran in a restricted
+Linux workspace/checkout rather than in this repository. There the boot bundle
+and prebuilt initrds were absent, `sh tools/fetch_boot_bundle.sh` returned
+GitHub API `Forbidden`, and `sh tools/setup_remote.sh` installed Python
+dependencies in a workspace-local home but its Zig download failed with
+`curl: (56) CONNECT tunnel failed, response 403`. Host-only baseline checks
+passed there (multistream 50 assertions, tile router 42 assertions, Python
+compilation and shell syntax); the staged asset checker reported 11 missing
+inputs. No guest boot or vehicle test occurred in that workspace.
 
-Follow-up: QEMU 10.0.13 is available locally at `/workspace/qemu-local/root/usr/bin/qemu-system-arm` with `LD_LIBRARY_PATH=/workspace/qemu-local/root/usr/lib/x86_64-linux-gnu`. `sh tools/check_host.sh` passes its host checks; the asset checker still reports 11 missing inputs. Synthetic headless tests do not prove the real witness phases or a guest boot.
+Host-only performance probe (remote workspace): a synthetic 1920x720
+compositor benchmark varied between roughly 4.5 and 6.4 ms per frame across
+runs. A memoryview row-copy experiment did not show a repeatable improvement
+and was reverted. It does not establish guest interaction speed.
 
-Host-only performance probe: a synthetic 1920x720 compositor benchmark varied between roughly 4.5 and 6.4 ms per frame across runs. A memoryview row-copy experiment did not show a repeatable improvement and was reverted. This does not establish guest interaction speed; click-to-frame and stream-stall measurements still require a boot with the missing bundle.
+Host input delivery fix (merged from `work`): rejected viewer input could
+still cause the tile router to write a launch command. Rejected events now
+cancel the pending gesture and a release requires an accepted press. Queue
+acceptance alone is not proof of guest delivery or app launch.
 
-### Remote continuation — host input delivery
+### Local verification — 2026-11-24 (owner macOS checkout)
 
-The release API again returned `Forbidden` while Git could read `work`; staged boot assets remain incomplete (11 missing inputs). The QEMU path recorded in the prior environment is absent in this environment. No new boot was run. A host-only regression was fixed: rejected viewer input could still cause the tile router to write a launch command. Rejected events now cancel the pending gesture and a release requires an accepted press. Queue acceptance alone is not proof of guest delivery or app launch. See `notes/ORCHESTRATION.md` and `notes/TILE-WITNESS-PLAN.md` for the remaining evidence requirements. `vehicle_tested=false`, `installable=false`.
+This is the current state and supersedes the remote-workspace blockers above.
+
+- The full firmware tree is present locally: `firmware/w4-44.07.33.32`
+  (~12 GB). `python3 tools/check_assets.py --staged` reports **ASSETS OK**
+  (17/17 staged inputs), including `rootfs-sd.img`, `zImage`, `board-rt.dtb`
+  and the stock initramfs.
+- Prebuilt initrds are present: `emulator-rt/images/rt.cpio.gz` and
+  `rt-stock.cpio.gz`.
+- QEMU is installed at `/opt/homebrew/bin/qemu-system-arm` (Homebrew qemu
+  **11.1.3** per `--version`; the earlier handover said 10.x).
+- Release tooling is retained: `RELEASE-ASSETS.md`,
+  `tools/fetch_prebuilt_initrd.sh` and `tools/install_qemu_local.sh` (both
+  executable), plus the boot-bundle/setup scripts.
+- `sh tools/check_host.sh` passes: 50 multistream + 42 tile-router assertions,
+  8 unit tests, Python compilation, shell syntax and `ASSETS OK`.
+  `python3 -m unittest discover -s tests -p 'test_*.py' -v` → 8 tests, OK.
+- `origin/work` (`3dc37a1`) was merged into `main` at merge commit `ee2ebe6`
+  with no conflicts. The headless code was reviewed: signal handling/cleanup,
+  `poll_child`, macOS `--headless` and the router `accepted` gate have no
+  defects; headless snapshots now drain once on exit and retain the last frame
+  if a stream clears (two regression tests).
+- No guest boot was started by this session and no guest-boot success is
+  claimed from this side. Another track owns the QEMU/witness evidence; a boot
+  was already running during this session and was not touched.
+
+`vehicle_tested=false`, `installable=false`.

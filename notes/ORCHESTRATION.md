@@ -1,25 +1,65 @@
-# Orchestration — 2026-11-24
+# Orchestration — 2026-11-24 (owner macOS checkout)
 
-Scope: goal 1 first; vehicle_tested=false, installable=false. Guest boots require snapshot mode, one QEMU at a time; no firmware or persistent guest writes.
+Scope: goal 1; `vehicle_tested=false`, `installable=false`. This session ran no
+QEMU guest boot and makes no boot claim. A boot owned by another track was
+already running during the session and was not touched.
 
-| Goal | Task | Owner | Status | Evidence / blocker |
-|---|---|---|---|---|
-| 1 | T0 Linux headless runner and synthetic NACF/NACI test | T0 agent; lead review | Host checks passed | 3 headless tests, including non-Darwin selection; real witness phase machines and boot unverified |
-| 1 | Host test command | host-tests agent | Passed | `sh tools/check_host.sh`: multistream 50 assertions, tile router 42, 3 headless tests, py_compile and shell syntax; asset check nonfatal |
-| 1 | Setup and release bundle | lead | Blocked | `sh tools/setup_remote.sh`: Zig download `curl: (56) CONNECT tunnel failed, response 403`; `sh tools/fetch_boot_bundle.sh`: GitHub API Forbidden; staged checker reports 11 missing inputs |
-| 1 | Local QEMU | assets agent | Ready | `/workspace/qemu-local/root/usr/bin/qemu-system-arm --version`: QEMU 10.0.13; requires `LD_LIBRARY_PATH=/workspace/qemu-local/root/usr/lib/x86_64-linux-gnu`; data at `/workspace/qemu-local/root/usr/share/qemu` |
-| 1 | Reproduce r24 | lead | Blocked | Missing boot bundle and prebuilt initrd; prior r24 evidence is historical, not a new boot. Historical T21 PASS is documented in notes but no separate captured witness log was found. |
-| 1 | Six real apps, touch, status data, performance | lead | Blocked | Requires runnable real guest and per-tile console marker, PNG and captured witness PASS; no current claim of success |
+## Current environment (verified locally)
 
-Next: independently review T0 and run host tests; retry a boot only after assets and a QEMU binary are available. Preserve witness stdout alongside console and PNG for every new boot.
+- Host: macOS 27.0.1 arm64, repo `/Users/marko/Documents/peugeot`, branch `main`.
+- Firmware: the full `firmware/w4-44.07.33.32` tree is present (~12 GB).
+  `python3 tools/check_assets.py --staged` reports **ASSETS OK** (17/17 staged
+  inputs: `rootfs-sd.img`, `zImage`, `board-rt.dtb`, the stock initramfs, the
+  RW/app-data tars, busybox/libc/libdl/libdbus, the staged Pixel assets and the
+  Zig 0.14.1 toolchain).
+- Prebuilt initrds: `emulator-rt/images/rt.cpio.gz` (47 MB) and
+  `rt-stock.cpio.gz` (2.2 MB) are present; they were not modified.
+- QEMU: `/opt/homebrew/bin/qemu-system-arm` (Homebrew qemu **11.1.3**; the
+  earlier handover said 10.x, but this binary's `--version` reports 11.1.3).
+  No QEMU process was started by this session.
+- Release tooling is retained: `RELEASE-ASSETS.md`,
+  `tools/fetch_prebuilt_initrd.sh` (executable), `tools/install_qemu_local.sh`
+  (made executable here), plus `tools/fetch_boot_bundle.sh` and
+  `tools/setup_remote.sh`.
 
-For a future boot, capture the host witness output with `tee` into the evidence directory in addition to the guest console and PNG; the current scripts print PASS but do not persist their stdout automatically.
-| 1 | Host compositor performance probe | lead | No change retained | Synthetic 1920x720 compose benchmark varied (~4.5–6.4 ms/frame across runs); a memoryview row-copy experiment was not repeatably faster and was reverted. Guest click-to-frame/stream-stall measurements remain blocked on boot assets. |
+## Task board
 
-### Continuation — host input delivery
+| Goal | Task | Status | Evidence |
+|---|---|---|---|
+| 1 | Merge remote `work` branch | Done | `origin/work` (`3dc37a1`) merged into `main` with merge commit `ee2ebe6`; no conflicts |
+| 1 | Restore release files from `b43a289` | Done | `RELEASE-ASSETS.md`, `tools/fetch_prebuilt_initrd.sh`, `tools/install_qemu_local.sh`; both scripts `+x` |
+| 1 | Linux headless runner and host checks | Host checks pass | `sh tools/check_host.sh`: 50 multistream + 42 tile-router assertions, 8 unit tests, `py_compile`, shell syntax, `ASSETS OK` |
+| 1 | Headless code review | Done, one snapshot fix | Signal/cleanup, snapshot, `poll_child`, macOS `--headless` and the `accepted` gate reviewed; two snapshot regression tests added |
+| 1 | Release-asset tooling | Retained | Restored/verified from `b43a289`; not deleted by the merge |
+| 1 | Reproduce r24 / six real apps | Not claimed here | Another track owns the QEMU boot evidence; no new witness PASS exists from this side |
+| 1 | Vehicle test | Not done | `vehicle_tested=false` |
 
-- Git release listing via `gh api repos/rootedetc/peugeot-nac-emulator/releases` returned `Forbidden`; Git could read branch `work`. The original checkout's `.git` is read-only in this environment, so a fresh checkout was used. The previously recorded `/workspace/qemu-local/root/usr/bin/qemu-system-arm` is absent here. The staged asset check still reports 11 missing inputs. No guest was started.
-- Host investigation reproduced a disconnected viewer rejecting both NACI events while the wrapper nevertheless called the tile router, which wrote a launch command. The router now receives the queue result, clears incomplete gestures on rejection, and requires an accepted press before a release can launch. This only establishes that events were queued, not that the guest received or processed them. Host regression tests cover rejection and stale presses; real touch and app behavior still require a guest witness.
-- Continue with the six-tile plan after obtaining authorized access to the private boot bundle and a QEMU installation. Capture the guest console, relevant PNGs and witness stdout; do not infer an app opening from a launch command.
+## Host test result
 
+`python3 -m unittest discover -s tests -p 'test_*.py' -v` → **8 tests, OK**
+(5 headless-witness + 3 router-delivery).
+
+`sh tools/check_host.sh` → **HOST CHECKS PASS**, including
+`python3 tools/nac_multistream.py` (50 assertions),
+`python3 tools/nac_tile_router.py` (42 assertions), Python compilation and the
+guest shell syntax check. The staged asset checker reports `ASSETS OK`.
+
+## Headless review notes
+
+- **Signal handling / cleanup**: `tools/run_visible_emu.py` maps `SIGTERM` to
+  `KeyboardInterrupt`; the headless loop's `finally` writes the snapshot and
+  `run_visible_emu` terminates the guest launcher. No defect found.
+- **Snapshot saving**: fixed. The loop now drains once on exit and keeps the
+  last frame seen when a stream/focus change clears `latest_frame`, matching the
+  native/Tk "last displayed frame" behavior. Two tests cover the child-exit
+  race and the cleared-stream case.
+- **`poll_child` semantics**: returning a non-`None` status ends the loop, the
+  same as `run_native_viewer`; `None` continues. No defect found.
+- **`--headless` on macOS**: skips the AppKit build and runs the display-free
+  loop; verified with a fake guest launcher (no QEMU). No defect found.
+- **`accepted` gate** (`tools/nac_tile_router.py`): rejected NACI events clear
+  the pending press; a release launches only after an accepted press. Existing
+  router tests cover rejected press/release and stale gestures. No defect found.
+
+No guest boot, real witness phase, or screenshot-based PASS is claimed here.
 `vehicle_tested=false`, `installable=false`.
