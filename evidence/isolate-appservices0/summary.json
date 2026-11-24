@@ -1,0 +1,22 @@
+{
+  "tiles": [
+    "media"
+  ],
+  "pass": true,
+  "detail": {
+    "media": {
+      "open": true,
+      "home": true,
+      "pixels": 10712,
+      "threshold": 8000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "errors": []
+    }
+  },
+  "evidence": "evidence/isolate-appservices0",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-24T23:23:33"
+}

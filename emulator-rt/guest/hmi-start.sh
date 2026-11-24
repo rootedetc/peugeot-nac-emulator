@@ -267,7 +267,7 @@ fi
 # launched. Every one is optional: a failure only logs a NAC_RT_*_FAIL marker
 # and the boot continues (the combined lane's witnesses are unaffected).
 app_services() {
-    [ "${NAC_RT_APP_SERVICES:-1}" = "1" ] || { echo NAC_RT_APP_SERVICES_SKIPPED; return 0; }
+    [ "${NAC_RT_APP_SERVICES:-0}" = "1" ] || { echo NAC_RT_APP_SERVICES_SKIPPED; return 0; }
     # Vehicle/sensor mock (W2 hook) is idempotent (pid file) and the master and
     # CarInfo want its names while they initialise, not 300 s later. Source it
     # here so it is up before the master starts; start_service_hooks later sees
@@ -471,7 +471,7 @@ nsm_drive() {
     done
     echo "NAC_RT_NSM_DRIVE_TIMEOUT attempts=$i"
 }
-if [ "${NAC_RT_NSM_DRIVE:-1}" = "1" ]; then
+if [ "${NAC_RT_NSM_DRIVE:-0}" = "1" ]; then
     nsm_drive &
     echo NAC_RT_NSM_DRIVE_STARTED
 else
