@@ -13,6 +13,9 @@ the W1–W6 workstreams and the stock-systemd lane work. `vehicle_tested=false`,
 | Stock HMI frame | Genuine 1920×720 carousel rendered by shipped HMIInternalApplication; NACF stream on 5555 | `evidence/m5-20261124-225331/frame-1920x720-nonblack-seq0.png` |
 | Media tile | Real Media UI, 10,712 px, sidebar HOME | `evidence/r25`, `evidence/verify-media-hooks` |
 | Phone tile | Real Bluetooth-search/no-phone UI, 11,904 px, HOME | `evidence/r32`, `evidence/final-phone` |
+| Settings tile | Real Settings primary panel (“Audio settings”, profiles), 33,786 px, SettingsHMI owner, HOME | `evidence/guard-settings` |
+| Drive tile | Real Drive panel (Flow/Statistics/Charge), 22,428 px, DriveService owner, HOME | `evidence/guard-drive` |
+| Stock sidebars/status art | Real LW/RW Pixel_hd sidebars + carousel, 466,755 px, 0 failed units | `evidence/m5-20261124-233616` |
 | Radio | Real RadioApp frame (Band/Options/Frequency/Presets/SOURCES), 20,978 px; mock tuner answers the real RadioMessageService protocol | `evidence/m3-radio-audio` |
 | FOM popup | Native `FORGE_0007SkinLogic.qml` popup visibly injected over the carousel | `evidence/r28` |
 | Mock vehicle/CarInfo | Real sensor names/peer bus; CarInfo clock + outside temperature data; master registers all sensor ids | `evidence/m2-vehicle` |
@@ -22,10 +25,10 @@ the W1–W6 workstreams and the stock-systemd lane work. `vehicle_tested=false`,
 
 | Area | Blocker |
 |---|---|
-| Settings | `SettingsApp` SIGSEGVs (`rc=139`) after EGL surface/pbuffer, inside HMIApplicationMain construction; no PC/LR captured because stock `libGAL.so` replaces the handler. |
-| Drive | Same SIGSEGV, earlier (before pbuffer/D-Bus); never owns `com.ovip.hmi.DriveService`. |
-| Master HmiAfwk | The exact ClientBroker sequence (`allocateBroker`, `sltStartSession(HmiSessionState)`, `sltInitializationDone`, `setHMIInternalAppId`, LUC/groups) did not publish `/com/ovip/afw/HmiAfwk/*`; closer static analysis suggests the provider is a client-side QSF plugin/shared-memory path, not remote objects. |
-| Status line | CarInfo clock data is live, but time/temperature text never becomes visible; no verified clock/temp PNG. |
+| Settings/Drive SIGSEGV | **FIXED**: `libNacStrlenGuard.so` interposes `strlen`, which the stock OVIP logger called with address `0x1` (`pc=libc+0x79e00`, `lr=libOvipLogger+0x2dd4`). Both apps now render. |
+| Status line text | CarInfo clock data is live and stock sidebars/art render, but the HmiAfwk/client visibility path still keeps time/temperature text empty. |
+| Master HmiAfwk | QSF DB says these are remote `org.ovip.uifwk` objects. The corrected appId wire form is `V:s:HMIInternalApplication` (variant containing `(s)`); the earlier `v:s` probes were wrong. Testing this on the stock master is the current task. |
+
 | Navigation / Internet | App bus can start, but no app frame yet; `requestShow` helper not proven in a stable-carousel boot. Nav also needs map data (stock `PSA.NKS` absent). |
 | Radio/Audio data | Radio screen renders; station/frequency/RDS parsing is incomplete. AudioApp frame not captured; AudioSystemAdapter/SoundGenerator names not owned. |
 | Stock display stack | `DisplayConfigurationService`/`DisplayManager` do not own their bus names; `SurfaceManager` SIGSEGVs; HMI Type=notify READY not observed (process/frame live). Sidebars/status bar absent in stock-systemd frame. |
@@ -33,13 +36,11 @@ the W1–W6 workstreams and the stock-systemd lane work. `vehicle_tested=false`,
 
 ## Immediate next steps (ordered)
 
-1. **Settings/Drive crash:** run the apps under a small guest `ptrace` supervisor or enable core dumps, get PC/LR and the mapped library; inspect the first fault after `HMIApplicationMain` construction. The stock `libGAL.so` handler masking is why `libNacCrash` did not fire.
-2. **Client HmiAfwk:** trace QSF `loadInterface("HmiAfwkService", ...)` in the HMI/app process: does `libHmiAfwkService.so` load, does `HmiAfwkService::createInstance` return `InternalAppImpl`/`SettingsImpl`, and does `GenericServiceClient` use `/Public/Broker` + shared memory? Do not chase remote `/com/ovip/afw/HmiAfwk/*` until that trace says it is expected.
-3. **Carousel regression A/B:** with `15-app-services.sh` default-off, baseline/Media pass. Remaining suspects if it recurs: `NAC_RT_APP_SERVICES`, `NAC_RT_NSM_DRIVE`, `NAC_MOCK_BROKER`, `NAC_RT_PROFILE_MOCK`. Run one per boot.
-4. **Stock display:** fix `SurfaceManager` SIGSEGV (`pc=360f3be4 lr=37674f30`) and the DisplayManager/DisplayConfiguration 250 ms sleep loop; then the stock carousel should get sidebars/status bar.
-5. **Nav/Internet:** rerun the W4 `requestShow` test on a stable-carousel boot; stage a minimal mock `PSA.NKS`/GPS for nav.
-6. **Radio data:** finish the tunerTuneInformation/deserializeListMessages field layout and the `0xd1 0x04` poll payload.
-7. **Acceptance:** `./run-full.sh` and `tools/stock_full_boot.py --with-display`; only mark a tile PASS with a saved PNG + markers.
+1. **HmiAfwk/status line:** use `V:s:HMIInternalApplication` on the real stock master, verify `/com/ovip/afw/HmiAfwk/*`, and get a PNG with clock/temperature text. This is the current W5 task.
+2. **Nav/Internet:** rerun the W4 `requestShow` test on the stable carousel; stage a mock `PSA.NKS`/GPS for nav. Current W4 task.
+3. **Stock display:** sidebars/art now render; only clock/temp text and HMI Type=notify readiness remain.
+4. **Radio data:** finish the tunerTuneInformation/deserializeListMessages field layout and the `0xd1 0x04` poll payload.
+5. **Acceptance:** run all six tiles on the stable defaults (Media/Phone/Settings/Drive PASS, Apps/Nav pending), then the stock lane. Only mark a tile PASS with a saved PNG + markers.
 
 ## Repro
 
