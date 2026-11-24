@@ -329,6 +329,7 @@ start_one() {   # tile
     if [ "$count" -ge "$MAX_APPS" ]; then evict_one "$t"; fi
     echo "$t" >> "$reg"
     preload=/tmp/nac/libNacStreamBridge.so
+    [ -e /tmp/nac/libNacStrlenGuard.so ] && preload="/tmp/nac/libNacStrlenGuard.so:$preload"
     [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e /tmp/nac/libNacCrash.so ] &&
         preload="/tmp/nac/libNacCrash.so:$preload"
     (

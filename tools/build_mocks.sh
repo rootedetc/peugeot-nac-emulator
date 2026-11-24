@@ -6,3 +6,4 @@ cd -- "$(dirname "$0")/.."
 sh emulator-rt/guest-src/build_mock_vehicle.sh
 sh emulator-rt/guest-src/build_nac_radio_mock.sh
 sh emulator-rt/guest-src/build_nac_shm_show.sh
+sh emulator-rt/guest-src/build_strlen_guard.sh
