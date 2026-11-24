@@ -163,6 +163,12 @@ Read `notes/END-TO-END-STATUS.md` for the full matrix.
   null proxy (no winston/Vivante), not a fixable app bug.
 - `com.ovip.uifwk.internalApplicationService` is owner=1 in the latest stock run;
   HMI Type=notify READY is still not observed.
+- Status-line group 0/1 SHM records (`shared.hmicommon.syshmi.ovip`, 3213
+  bytes, 357-byte records) can be written/inspected with
+  `libNacStatuslineShm.so`; the QML text still does not load. A force helper
+  (`libNacStatuslineForce.so`) calls `StatusLineApi::sltTimeGroupVisible`/
+  `sltTemperatureGroupVisible`; its first boot was PARTIAL, so debug it next.
+- No QEMU is left running at handover; the cloud sandbox starts clean.
 
 ---
 
