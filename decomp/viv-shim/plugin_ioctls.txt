@@ -1,0 +1,10 @@
+IOCTL  @0x002684  .text                        cmd=0x40044620
+IOCTL  @0x0176fc  wlxs_viv_output_plugin_init  cmd=0x4606
+OPEN   @0x01863c  wlxs_fb_output_plugin_fini   path=?
+IOCTL  @0x01865c  wlxs_fb_output_plugin_fini   cmd=0x4600
+IOCTL  @0x018698  wlxs_fb_output_plugin_fini   cmd=0x4611
+IOCTL  @0x0186b0  wlxs_fb_output_plugin_fini   cmd=0x4602
+MMAP   @0x0186e0  wlxs_fb_output_plugin_fini  
+IOCTL  @0x018a04  wlxs_fb_output_plugin_fini   cmd=0x4602
+IOCTL  @0x018b8c  wlxs_fb_output_plugin_fini   cmd=0x4601
+IOCTL  @0x018bac  wlxs_fb_output_plugin_fini   cmd=0x4600

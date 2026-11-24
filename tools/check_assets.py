@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Check that the out-of-band assets needed by this project are present.
+
+The firmware, the firmware images and the third-party clones are intentionally
+NOT in git (size + proprietary bytes; see ASSETS.md / REPOS.md). This script
+reports exactly what is missing before a build/boot, without modifying anything.
+
+Usage:
+  python3 tools/check_assets.py            # required firmware + toolchain
+  python3 tools/check_assets.py --repos    # also check the optional repos/
+"""
+from __future__ import annotations
+
+import argparse
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FW = ROOT / "firmware" / "w4-44.07.33.32"
+AUTO = FW / "extract/SWL/001315031692686757/Firmware/AUTO"
+
+# (path, minimum size, note). Sizes are the reviewed local sizes; a different
+# exact firmware revision may differ, so only the minimum is enforced.
+REQUIRED = (
+    (FW / "emulator/images/rootfs-sd.img", 900 * 1024 * 1024, "boot SD rootfs (1.0 GiB)"),
+    (FW / "emulator/images/zImage", 1 * 1024 * 1024, "kernel"),
+    (FW / "emulator/images/board-rt.dtb", 30 * 1024, "diagnostic lane DTB"),
+    (FW / "emulator/images/board-headless.dtb", 30 * 1024, "stock lane DTB"),
+    (FW / "emulator/images/earlyaudio-dynamic-emmc.cpio", 3 * 1024 * 1024, "stock initramfs"),
+    (FW / "unpacked/rootfs-nand/ubifs-root", 100 * 1024 * 1024, "unpacked rootfs (libs/assets)"),
+    (AUTO / "1010110/NAC_B2/OVIP/readwrite-data.tar.gz", 300 * 1024, "RW data tar"),
+    (AUTO / "Universes/ui-app-data-resource.tar.gz", 3 * 1024 * 1024, "app data"),
+    (AUTO / "Universes/ui-gm-wvga.tar.gz", 30 * 1024 * 1024, "GM welcome asset"),
+    (AUTO / "Universes/ui-pixel-wvga.tar.gz", 100 * 1024 * 1024, "Pixel ambiance assets"),
+    (AUTO / "Universes/ui-pixel-hd.tar.gz", 100 * 1024 * 1024, "Pixel_hd WHD sidebar assets"),
+    (ROOT / "tools/zig/zig", 10 * 1024 * 1024, "Zig 0.14.1 toolchain (external)"),
+)
+DEBS = ROOT / "emulator-rt" / "debs"
+OPTIONAL_REPOS = (
+    ("psa_NAC-emulator", "https://github.com/mxtpasontop/psa_NAC-emulator.git", "472cb17"),
+    ("psa-nac-usbserial-overflow", "https://github.com/jcmfernandes/psa-nac-usbserial-overflow.git", "122112f"),
+    ("peugeot-nac-android-auto-fullscreen", "https://github.com/Steprant/peugeot-nac-android-auto-fullscreen.git", "e8945ba"),
+    ("arduino-psa-diag", "https://github.com/ludwig-v/arduino-psa-diag.git", "c1409e6"),
+    ("arduino-psa-nac_rcc_cirocco", "https://github.com/ludwig-v/arduino-psa-nac_rcc_cirocco.git", "d21cc90"),
+)
+
+
+def size(path: Path) -> int:
+    if path.is_file():
+        return path.stat().st_size
+    total = 0
+    for base, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += (Path(base) / name).stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--repos", action="store_true", help="also check optional repos/")
+    args = ap.parse_args()
+    missing = []
+    print("REQUIRED ASSETS")
+    for path, minimum, note in REQUIRED:
+        present = path.exists()
+        actual = size(path) if present else 0
+        ok = present and actual >= minimum
+        print(f"  {'OK  ' if ok else 'MISS'} {path.relative_to(ROOT)}  "
+              f"{actual/1024/1024:8.1f} MiB  ({note})")
+        if not ok:
+            missing.append(path)
+    debs = sorted(DEBS.glob("*.deb"))
+    print(f"\nDEBIAN PACKAGES: {len(debs)} in emulator-rt/debs "
+          f"(render-packages.json {'present' if (DEBS/'render-packages.json').is_file() else 'MISSING'})")
+    if len(debs) < 50:
+        print("  WARN: expected the 58 pinned jessie debs (see ASSETS.md)")
+    if args.repos:
+        print("\nOPTIONAL REPOS (repos/<name>)")
+        for name, url, pin in OPTIONAL_REPOS:
+            path = ROOT / "repos" / name
+            state = "OK" if (path / ".git").exists() else "MISS"
+            print(f"  {state} {name}  ({url} @ {pin})")
+    print("\n" + ("ASSETS OK" if not missing else f"MISSING {len(missing)} required asset(s)"))
+    return 0 if not missing else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

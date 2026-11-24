@@ -1,0 +1,98 @@
+
+===== 0x002760  .text  --> gco2D_Flush =====
+  002738: e08f1001   add	r1, pc, r1
+  00273c: ebfffec4   bl	0x2254 <npe_abort@plt>  @ imm = #-0x4f0
+  002740: 0001719c   muleq	r1, r12, r1
+  002744: 00017178   andeq	r7, r1, r8, ror r1
+  002748: e52de004   str	lr, [sp, #-0x4]!
+  00274c: e24dd01c   sub	sp, sp, #28
+  002750: e5903164   ldr	r3, [r0, #0x164]
+  002754: e3530000   cmp	r3, #0
+  002758: 0a000122   beq	0x2be8 <.text+0x724>    @ imm = #0x488
+  00275c: e5930034   ldr	r0, [r3, #0x34]
+  002760: ebfffec1   bl	0x226c <gco2D_Flush@plt> @ imm = #-0x4fc <<< CALL
+  002764: e3500000   cmp	r0, #0
+
+===== 0x003ed0  .text  --> gcoOS_DeviceControl =====
+  003ea8: e1a00005   mov	r0, r5
+  003eac: ebfff89d   bl	0x2128 <memset@plt>     @ imm = #-0x1d8c
+  003eb0: e1a03004   mov	r3, r4
+  003eb4: e58d5000   str	r5, [sp]
+  003eb8: e1a02005   mov	r2, r5
+  003ebc: e58d4004   str	r4, [sp, #0x4]
+  003ec0: e3a00000   mov	r0, #0
+  003ec4: e3071530   movw	r1, #0x7530
+  003ec8: e3a0c026   mov	r12, #38
+  003ecc: e58dc018   str	r12, [sp, #0x18]
+  003ed0: ebfff8ac   bl	0x2188 <gcoOS_DeviceControl@plt> @ imm = #-0x1d50 <<< CALL
+  003ed4: e2503000   subs	r3, r0, #0
+
+===== 0x004b20  .text  --> gcoHAL_Commit =====
+  004af8: ebfff9eb   bl	0x32ac <.text+0xde8>    @ imm = #-0x1854
+  004afc: e594003c   ldr	r0, [r4, #0x3c]
+  004b00: e3500000   cmp	r0, #0
+  004b04: 0a000000   beq	0x4b0c <.text+0x2648>   @ imm = #0x0
+  004b08: ebfff9e7   bl	0x32ac <.text+0xde8>    @ imm = #-0x1864
+  004b0c: e3a03000   mov	r3, #0
+  004b10: e3a01001   mov	r1, #1
+  004b14: e5843038   str	r3, [r4, #0x38]
+  004b18: e1a00003   mov	r0, r3
+  004b1c: e584303c   str	r3, [r4, #0x3c]
+  004b20: ebfff62e   bl	0x23e0 <gcoHAL_Commit@plt> @ imm = #-0x2748 <<< CALL
+  004b24: e2504000   subs	r4, r0, #0
+
+===== 0x0050fc  .text  --> gco2D_SetTarget =====
+  0050d4: e1a00005   mov	r0, r5
+  0050d8: e584503c   str	r5, [r4, #0x3c]
+  0050dc: ebfffcf9   bl	0x44c8 <.text+0x2004>   @ imm = #-0xc1c
+  0050e0: e594203c   ldr	r2, [r4, #0x3c]
+  0050e4: e3a0c000   mov	r12, #0
+  0050e8: e1a00006   mov	r0, r6
+  0050ec: e1a0300c   mov	r3, r12
+  0050f0: e592101c   ldr	r1, [r2, #0x1c]
+  0050f4: e592202c   ldr	r2, [r2, #0x2c]
+  0050f8: e58dc000   str	r12, [sp]
+  0050fc: ebfff442   bl	0x220c <gco2D_SetTarget@plt> @ imm = #-0x2ef8 <<< CALL
+  005100: e2503000   subs	r3, r0, #0
+
+===== 0x006a60  .text  --> gco2D_FilterBlitEx2 =====
+  006a38: e58d7030   str	r7, [sp, #0x30]
+  006a3c: e59e4024   ldr	r4, [lr, #0x24]
+  006a40: e58dc068   str	r12, [sp, #0x68]
+  006a44: e58dc06c   str	r12, [sp, #0x6c]
+  006a48: e28dc080   add	r12, sp, #128
+  006a4c: e58d4038   str	r4, [sp, #0x38]
+  006a50: e59ee028   ldr	lr, [lr, #0x28]
+  006a54: e58de03c   str	lr, [sp, #0x3c]
+  006a58: e58dc040   str	r12, [sp, #0x40]
+  006a5c: e58d8044   str	r8, [sp, #0x44]
+  006a60: ebffee46   bl	0x2380 <gco2D_FilterBlitEx2@plt> @ imm = #-0x46e8 <<< CALL
+  006a64: e2503000   subs	r3, r0, #0
+
+===== 0x0160c4  wlxs_viv_output_plugin_init  --> gcoOS_InitLocalDisplayInfo =====
+  01609c: ebffb054   bl	0x21f4 <access@plt>     @ imm = #-0x13eb0
+  0160a0: e2502000   subs	r2, r0, #0
+  0160a4: 1a00001f   bne	0x16128 <wlxs_viv_output_plugin_init+0xd4> @ imm = #0x7c
+  0160a8: e28d0020   add	r0, sp, #32
+  0160ac: e28d101c   add	r1, sp, #28
+  0160b0: e58d201c   str	r2, [sp, #0x1c]
+  0160b4: e305e926   movw	lr, #0x5926
+  0160b8: e58d6024   str	r6, [sp, #0x24]
+  0160bc: e343e141   movt	lr, #0x3141
+  0160c0: e58de020   str	lr, [sp, #0x20]
+  0160c4: ebffb06b   bl	0x2278 <gcoOS_InitLocalDisplayInfo@plt> @ imm = #-0x13e54 <<< CALL
+  0160c8: e2503000   subs	r3, r0, #0
+
+===== 0x016160  wlxs_viv_output_plugin_init  --> gcoHAL_Get2DEngine =====
+  016138: e59f5934   ldr	r5, [pc, #0x934]        @ 0x16a74 <wlxs_viv_output_plugin_init+0xa20>   ; LIT=0x00004c58
+  01613c: e3a00000   mov	r0, #0
+  016140: e08f1005   add	r1, pc, r5
+  016144: ebffb0ab   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x13d54
+  016148: e1a00004   mov	r0, r4
+  01614c: ebffb019   bl	0x21b8 <free@plt>       @ imm = #-0x13f9c
+  016150: e3a00000   mov	r0, #0
+  016154: e28dd02c   add	sp, sp, #44
+  016158: e8bd80f0   pop	{r4, r5, r6, r7, pc}
+  01615c: e2841034   add	r1, r4, #52
+  016160: ebffaf96   bl	0x1fc0 <gcoHAL_Get2DEngine@plt> @ imm = #-0x141a8 <<< CALL
+  016164: e2506000   subs	r6, r0, #0

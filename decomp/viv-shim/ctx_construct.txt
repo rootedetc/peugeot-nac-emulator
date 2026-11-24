@@ -1,0 +1,130 @@
+
+===== 0x00d24c  .text  --> gcoSURF_Construct =====
+  00d1f4: e2833f5a   add	r3, r3, #360
+  00d1f8: e08f1001   add	r1, pc, r1
+  00d1fc: ebffd3d8   bl	0x2164 <__assert_fail@plt> @ imm = #-0xb0a0
+  00d200: e92d41f0   push	{r4, r5, r6, r7, r8, lr}
+  00d204: e2508000   subs	r8, r0, #0
+  00d208: e24dd020   sub	sp, sp, #32
+  00d20c: e1a07001   mov	r7, r1
+  00d210: e1a06002   mov	r6, r2
+  00d214: e1a05003   mov	r5, r3
+  00d218: e59d4038   ldr	r4, [sp, #0x38]
+  00d21c: 0a000594   beq	0xe874 <.text+0xc3b0>   @ imm = #0x1650
+  00d220: e3a03006   mov	r3, #6
+  00d224: e3a020d3   mov	r2, #211
+  00d228: e58d3000   str	r3, [sp]
+  00d22c: e28dc01c   add	r12, sp, #28
+  00d230: e3a03008   mov	r3, #8
+  00d234: e1a01005   mov	r1, r5
+  00d238: e98d000c   stmib	sp, {r2, r3}
+  00d23c: e3a00000   mov	r0, #0
+  00d240: e58dc00c   str	r12, [sp, #0xc]
+  00d244: e1a02004   mov	r2, r4
+  00d248: e3a03001   mov	r3, #1
+  00d24c: ebffd3fa   bl	0x223c <gcoSURF_Construct@plt> @ imm = #-0xb018 <<< CALL
+  00d250: e2501000   subs	r1, r0, #0
+
+===== 0x00d2f8  .text  --> gcoSURF_MapUserSurface =====
+  00d2a0: da000231   ble	0xdb6c <.text+0xb6a8>   @ imm = #0x8c4
+  00d2a4: e59f7ff4   ldr	r7, [pc, #0xff4]        @ 0xe2a0 <.text+0xbddc>   ; LIT=0x0000c910
+  00d2a8: e08f5007   add	r5, pc, r7
+  00d2ac: ea0000dc   b	0xd624 <.text+0xb160>   @ imm = #0x370
+  00d2b0: e3510006   cmp	r1, #6
+  00d2b4: 0a000202   beq	0xdac4 <.text+0xb600>   @ imm = #0x808
+  00d2b8: ca000061   bgt	0xd444 <.text+0xaf80>   @ imm = #0x184
+  00d2bc: e3710002   cmn	r1, #2
+  00d2c0: 0a000232   beq	0xdb90 <.text+0xb6cc>   @ imm = #0x8c8
+  00d2c4: ca0000f7   bgt	0xd6a8 <.text+0xb1e4>   @ imm = #0x3dc
+  00d2c8: e3710006   cmn	r1, #6
+  00d2cc: 0a00022c   beq	0xdb84 <.text+0xb6c0>   @ imm = #0x8b0
+  00d2d0: da0001b3   ble	0xd9a4 <.text+0xb4e0>   @ imm = #0x6cc
+  00d2d4: e3710004   cmn	r1, #4
+  00d2d8: 0a000202   beq	0xdae8 <.text+0xb624>   @ imm = #0x808
+  00d2dc: da0001fe   ble	0xdadc <.text+0xb618>   @ imm = #0x7f8
+  00d2e0: e59fefbc   ldr	lr, [pc, #0xfbc]        @ 0xe2a4 <.text+0xbde0>
+  00d2e4: e08f500e   add	r5, pc, lr
+  00d2e8: ea0000cd   b	0xd624 <.text+0xb160>   @ imm = #0x334
+  00d2ec: e59d001c   ldr	r0, [sp, #0x1c]
+  00d2f0: e3e03000   mvn	r3, #0
+  00d2f4: e59d2040   ldr	r2, [sp, #0x40]
+  00d2f8: ebffd384   bl	0x2110 <gcoSURF_MapUserSurface@plt> @ imm = #-0xb1f0 <<< CALL
+  00d2fc: e250c000   subs	r12, r0, #0
+
+===== 0x00e8e8  .text  --> gcoSURF_Construct =====
+  00e890: e3a00001   mov	r0, #1
+  00e894: e24dd01c   sub	sp, sp, #28
+  00e898: e1a07001   mov	r7, r1
+  00e89c: e3a01034   mov	r1, #52
+  00e8a0: e1a04003   mov	r4, r3
+  00e8a4: e1a06002   mov	r6, r2
+  00e8a8: ebffce15   bl	0x2104 <calloc@plt>     @ imm = #-0xc7ac
+  00e8ac: e3540000   cmp	r4, #0
+  00e8b0: 03a050d4   moveq	r5, #212
+  00e8b4: 13a050d3   movne	r5, #211
+  00e8b8: e2504000   subs	r4, r0, #0
+  00e8bc: 0a00006f   beq	0xea80 <.text+0xc5bc>   @ imm = #0x1bc
+  00e8c0: e3a03001   mov	r3, #1
+  00e8c4: e3a01006   mov	r1, #6
+  00e8c8: e2842018   add	r2, r4, #24
+  00e8cc: e58d1000   str	r1, [sp]
+  00e8d0: e58d200c   str	r2, [sp, #0xc]
+  00e8d4: e1a01007   mov	r1, r7
+  00e8d8: e58d5004   str	r5, [sp, #0x4]
+  00e8dc: e3a00000   mov	r0, #0
+  00e8e0: e58d3008   str	r3, [sp, #0x8]
+  00e8e4: e1a02006   mov	r2, r6
+  00e8e8: ebffce53   bl	0x223c <gcoSURF_Construct@plt> @ imm = #-0xc6b4 <<< CALL
+  00e8ec: e2501000   subs	r1, r0, #0
+
+===== 0x00ff80  .text  --> gcoSURF_ConstructWrapper =====
+  00ff28: e1a05001   mov	r5, r1
+  00ff2c: e24dd018   sub	sp, sp, #24
+  00ff30: e3a01034   mov	r1, #52
+  00ff34: ebffc872   bl	0x2104 <calloc@plt>     @ imm = #-0xde38
+  00ff38: e595305c   ldr	r3, [r5, #0x5c]
+  00ff3c: e3530010   cmp	r3, #16
+  00ff40: e1a04000   mov	r4, r0
+  00ff44: 0a000032   beq	0x10014 <.text+0xdb50>  @ imm = #0xc8
+  00ff48: e3530018   cmp	r3, #24
+  00ff4c: 0a000024   beq	0xffe4 <.text+0xdb20>   @ imm = #0x90
+  00ff50: e595207c   ldr	r2, [r5, #0x7c]
+  00ff54: e242c008   sub	r12, r2, #8
+  00ff58: e35c0010   cmp	r12, #16
+  00ff5c: 83a060d4   movhi	r6, #212
+  00ff60: 959f6fdc   ldrls	r6, [pc, #0xfdc]        @ 0x10f44 <.text+0xea80>
+  00ff64: 908fe006   addls	lr, pc, r6
+  00ff68: 908e310c   addls	r3, lr, r12, lsl #2
+  00ff6c: 959361ec   ldrls	r6, [r3, #0x1ec]
+  00ff70: e3540000   cmp	r4, #0
+  00ff74: 0a000021   beq	0x10000 <.text+0xdb3c>  @ imm = #0x84
+  00ff78: e3a00000   mov	r0, #0
+  00ff7c: e2841018   add	r1, r4, #24
+  00ff80: ebffc92b   bl	0x2434 <gcoSURF_ConstructWrapper@plt> @ imm = #-0xdb54 <<< CALL
+  00ff84: e2503000   subs	r3, r0, #0
+
+===== 0x010068  .text  --> gcoSURF_SetBuffer =====
+  010010: e8bd8070   pop	{r4, r5, r6, pc}
+  010014: e5951074   ldr	r1, [r5, #0x74]
+  010018: e3510005   cmp	r1, #5
+  01001c: 0a0000c9   beq	0x10348 <.text+0xde84>  @ imm = #0x324
+  010020: e3510006   cmp	r1, #6
+  010024: 0a0000c1   beq	0x10330 <.text+0xde6c>  @ imm = #0x304
+  010028: e3510004   cmp	r1, #4
+  01002c: 1affffc7   bne	0xff50 <.text+0xda8c>   @ imm = #-0xe4
+  010030: e595607c   ldr	r6, [r5, #0x7c]
+  010034: e3000139   movw	r0, #0x139
+  010038: e356000c   cmp	r6, #12
+  01003c: 01a06000   moveq	r6, r0
+  010040: 13a06f4b   movne	r6, #300
+  010044: eaffffc9   b	0xff70 <.text+0xdaac>   @ imm = #-0xdc
+  010048: e595e0e8   ldr	lr, [r5, #0xe8]
+  01004c: e3a01006   mov	r1, #6
+  010050: e595c010   ldr	r12, [r5, #0x10]
+  010054: e1a02006   mov	r2, r6
+  010058: e595302c   ldr	r3, [r5, #0x2c]
+  01005c: e5940018   ldr	r0, [r4, #0x18]
+  010060: e58de000   str	lr, [sp]
+  010064: e58dc004   str	r12, [sp, #0x4]
+  010068: ebffc834   bl	0x2140 <gcoSURF_SetBuffer@plt> @ imm = #-0xdf30 <<< CALL
+  01006c: e2501000   subs	r1, r0, #0

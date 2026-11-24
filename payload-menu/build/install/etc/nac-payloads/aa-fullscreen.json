@@ -1,0 +1,8 @@
+{
+  "id": "aa-fullscreen",
+  "name": "Android Auto fullscreen",
+  "description": "Writes /home/root/cfg (read by libAndroidAutoAppLogic.so) so AA video fills the whole panel. Takes effect on next phone plug-in; no reboot.",
+  "apply": "/bin/sh /etc/nac-payloads/scripts/aa-fullscreen.sh apply",
+  "revert": "/bin/sh /etc/nac-payloads/scripts/aa-fullscreen.sh revert",
+  "needsHmiRestart": false
+}

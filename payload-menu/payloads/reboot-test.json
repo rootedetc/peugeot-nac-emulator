@@ -1,0 +1,8 @@
+{
+  "id": "reboot-test",
+  "name": "Reboot chain test",
+  "description": "Safe reboot: syncs and reboots the NAC. Use once with someone watching the unit (notes/PHASE2.md). Everything applied is RAM-only, so the unit comes back stock.",
+  "apply": "/bin/sh /etc/nac-payloads/scripts/reboot-test.sh apply",
+  "revert": "/bin/sh /etc/nac-payloads/scripts/reboot-test.sh revert",
+  "needsHmiRestart": false
+}

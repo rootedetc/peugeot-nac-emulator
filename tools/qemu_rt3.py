@@ -1,0 +1,682 @@
+#!/usr/bin/env python3
+"""Boot the NAC QEMU guest. Use run-visible-emu.sh to start a paired viewer.
+
+Two lanes, one at a time (the workspace lock is exclusive):
+
+* default: the diagnostic initramfs plus the /nac payload, an interactive
+  /bin/sh that runs the guest entry (rt-start.sh / diagnose.sh). Used by
+  run-emu.sh, run-carousel.sh, the witnesses and run-visible-emu.sh. Its QEMU
+  argv is unchanged by the stock-systemd lane.
+* --stock-init: the REAL firmware initramfs and stock /sbin/init, i.e. systemd
+  204 as PID 1, serial logging only (see notes/REALTIME-EMU.md, "Stock-systemd
+  lane"). --stock-initrd/--shell-init instead boot the stock-lane image
+  rt-stock.cpio.gz, which is the firmware initramfs plus /nac-stock/* (an /init
+  that execs the firmware /sbin/init, the sidecar, the systemd catch-up and the
+  opt-in NSM stub).
+* --diagnostics (stock modes only) enables an extra.cmd loop WITHOUT chroot, so
+  a command file can be dropped while the stock init runs.
+* --stock-sidecar (default ON for --stock-initrd/--shell-init) starts
+  /nac-stock/stock-sidecar.sh on the guest console after the initramfs hand-off;
+  --no-stock-sidecar disables it.
+* --serial-fifo keeps a run's console observable after a session whose serial
+  data was lost (see --serial-fifo-dir), so a second session can re-attach and
+  read the markers instead of booting again.
+
+No QEMU is started by importing this module; only main() boots.
+"""
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import stat
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+FW = ROOT / 'firmware/w4-44.07.33.32/emulator'
+IMG = FW / 'images'
+RT = ROOT / 'emulator-rt/images'
+
+# Guest console prompt of the diagnostic initramfs shell. Stock lanes never
+# reach it (systemd owns the console), so it is only waited for there.
+SHELL_PROMPT = rb'(?:^|\n)/ # '
+# The stock initramfs init writes this right before its switch_root + exec.
+STOCK_HANDOFF = re.compile(rb'Switching root \(init:/sbin/init\)')
+# Stock-lane sidecar contract (emulator-rt/guest/stock-sidecar.sh).
+STOCK_READY = re.compile(rb'^NAC_STOCK_SIDECAR_READY\r?$', re.M)
+STOCK_SUMMARY = re.compile(rb'^(NAC_STOCK_SUMMARY .*?)\r?$', re.M)
+STOCK_FAIL = re.compile(rb'^(NAC_STOCK_FAIL .*?)\r?$', re.M)
+STOCK_ALL_MARKERS = (STOCK_HANDOFF, STOCK_READY, STOCK_SUMMARY, STOCK_FAIL)
+
+SIDECAR_MARKERS = (
+    'NAC_STOCK_INITRD_HANDOFF',
+    'NAC_STOCK_GALCORE_POLICY',
+    'NAC_RT_GALCORE_POLICY=skip',
+    'NAC_STOCK_SIDECAR_STAGE',
+    'NAC_STOCK_DISPLAY ',
+    'NAC_STOCK_SIDECAR_READY',
+    'NAC_STOCK_SUMMARY',
+)
+# Order-insensitive check over a re-attached serial log. The sidecar prints the
+# on-disk markers below itself; only the summary and internal stages count.
+SIDECAR_STAGES = ('initrd', 'galcore', 'catchup', 'stack', 'display', 'hmi')
+
+
+def send(proc, command, delay=0.03):
+    # The emulated UART drops bursts. Keep stdio pipes and pace by character.
+    for byte in (command + '\n').encode('ascii'):
+        proc.stdin.write(bytes((byte,)))
+        proc.stdin.flush()
+        time.sleep(delay)
+
+
+KERNEL_ARGS = ('console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog '
+               'root=/dev/mmcblk3 rootwait')
+ROOTFS_SD = IMG / 'rootfs-sd.img'
+USBTABLET = ['-device', 'usb-tablet,bus=usb-bus.3']
+
+
+def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
+              rootfs_sd=None):
+    """The one QEMU argument list; the diagnostic lane passes only the first five.
+
+    Defaults reproduce the diagnostic lane exactly (user-mode NIC, USB tablet on
+    usb-bus.3, stdio serial, the SD rootfs opened snapshot=on). The stock lane
+    passes the same values: its sidecar streams frames over slirp, so it needs
+    the NIC, and it keeps the tablet reserved so a viewer can inject input.
+    """
+    nic = 'user,model=imx.enet' if nic is None else nic
+    sd = ROOTFS_SD if rootfs_sd is None else rootfs_sd
+    argv = [qemu, '-M', 'sabrelite', '-accel', 'tcg,thread=multi', '-smp', '1', '-m', '1G',
+            '-device', 'loader,addr=0x02098000,data=0x349,data-len=4',
+            '-display', 'none', '-monitor', 'none', '-nic', nic,
+            '-qmp', f'unix:{run_dir / "qmp.sock"},server=on,wait=off', '-serial', serial,
+            '-kernel', str(IMG / 'zImage'), '-dtb', str(dtb), '-initrd', str(initrd),
+            '-append', KERNEL_ARGS]
+    if sd is not False:
+        # The firmware SD image is only ever opened read-only + snapshot=on.
+        argv += ['-drive', f'file={sd},if=none,id=nacroot,format=raw,snapshot=on',
+                 '-device', 'sd-card,drive=nacroot,bus=sd-bus']
+    if tablet:
+        argv += USBTABLET
+    return argv
+
+
+def stock_argv(qemu, run_dir, image, init='init'):
+    """Stock mode, thinned variant (no rootfs-sd at all).
+
+    Not the default: kept for comparisons. Firmware images are read-only inputs
+    (the initrd is read, the rootfs image is not opened so nothing can be
+    written). Kept because the previous stock runs used them.
+    """
+    # 'none' is not a valid -nic value; that variant was never valid QEMU.
+    return qemu_argv(qemu, run_dir, image, IMG / 'board-headless.dtb', rootfs_sd=False)
+
+
+class SerialLog:
+    """Captures the console while it is connected and remembers the tail.
+
+    Used to wait for markers (initramfs prompt, the stock hand-off line) and to
+    produce a log of the boot even when the serial pipe drops. A second session
+    can call attach() on the saved tail (--serial-fifo) and re-read the markers
+    of the boot it produced.
+    """
+
+    TAIL = 1 << 18
+
+    def __init__(self, log=None, initial=b''):
+        self.log = log
+        self.tail = initial[-self.TAIL:]
+        self.pipe_down = False
+        self.lock = threading.Lock()
+
+    def feed(self, data):
+        with self.lock:
+            if self.log is not None:
+                self.log.write(data)
+                self.log.flush()
+            self.tail = (self.tail + data)[-self.TAIL:]
+
+    def attach(self, data):
+        """Continue from a saved console log (re-attach after a lost session)."""
+        with self.lock:
+            self.tail = (self.tail + data)[-self.TAIL:]
+
+    def contains(self, pattern):
+        with self.lock:
+            return re.search(pattern, self.tail) is not None
+
+    def matches(self, pattern):
+        with self.lock:
+            return [m.group(0) for m in re.finditer(pattern, self.tail)]
+
+    def wait(self, pattern, deadline, proc=None):
+        while time.monotonic() < deadline:
+            if self.contains(pattern):
+                return True
+            if proc is not None and proc.poll() is not None:
+                return self.contains(pattern)
+            time.sleep(0.25)
+        return False
+
+    def tail_text(self):
+        with self.lock:
+            return self.tail
+
+
+def make_fifo(path):
+    """Create a named pipe for --serial-fifo (idempotent, never clobbers)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        if not stat.S_ISFIFO(path.stat().st_mode):
+            raise RuntimeError(f'{path} exists and is not a FIFO')
+        return path
+    try:
+        os.mkfifo(path, 0o600)
+    except FileExistsError:
+        pass
+    return path
+
+
+def add_serial_fifo(argv, fifo):
+    """Add a second serial sink. QEMU drains a named pipe for every output
+    chardev, so the console keeps working for stdio AND the FIFO log."""
+    fifo = make_fifo(fifo)
+    at = argv.index('-serial')
+    return argv[:at + 1] + ['pipe:path=' + str(fifo)] + argv[at + 1:]
+
+
+def _copy_serial(proc, console, serial_log, first_marker, stop):
+    end = b''
+    while True:
+        try:
+            data = os.read(proc.stdout.fileno(), 65536)
+        except (OSError, ValueError):
+            data = b''
+        if not data:
+            # EOF: QEMU closed the console or was stopped by us.
+            serial_log.pipe_down = True
+            stop.set()
+            return
+        serial_log.feed(data)
+        if first_marker is not None and not stop.is_set():
+            end = (end + data)[-256:]
+            if re.search(first_marker, end):
+                stop.set()
+
+
+def _guest_command(command, chroot):
+    """Wrap a local command file line for the guest shell."""
+    if chroot:
+        return 'chroot /mnt/root /bin/sh -c ' + shlex.quote(command)
+    # Stock lanes: no chroot exists (nothing mounted /mnt/root); the stock
+    # systemd rootfs IS the live filesystem at this point.
+    return 'exec /bin/sh -c ' + shlex.quote(command)
+
+
+def _watch_extra(proc, run_dir, chroot, delay):
+    """Poll run_dir/extra.cmd and send every change to the guest shell."""
+    extra = run_dir / 'extra.cmd'
+    stamp = None
+    print(f'Optional guest command file: {extra}', flush=True)
+    while proc.poll() is None:
+        time.sleep(1)
+        try:
+            observed = extra.stat().st_mtime_ns
+        except FileNotFoundError:
+            continue
+        if observed != stamp:
+            stamp = observed
+            command = extra.read_text().strip()
+            if command:
+                send(proc, _guest_command(command, chroot), delay)
+
+
+def _shutdown(proc, reader):
+    """Terminate one QEMU owned by this call (and only then)."""
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    if reader is not None:
+        reader.join()
+    if proc.stdin is not None:
+        proc.stdin.close()
+    if proc.stdout is not None:
+        proc.stdout.close()
+
+
+def guest_entry_command(assignments):
+    """The exact line the diagnostic lane types into the initramfs shell."""
+    return ('export PATH=/bin:/sbin:/usr/bin:/usr/sbin; ' +
+            '[ -c /dev/null ] || /bin/mount -t devtmpfs devtmpfs /dev; ' +
+            ' '.join(f'{k}={shlex.quote(v)}' for k, v in assignments.items()) +
+            ' /bin/sh /nac/enter-guest.sh &')
+
+
+def send_guest_entry(proc, assignments):
+    """Send the diagnostic guest entry over the initramfs' stdio console."""
+    command = guest_entry_command(assignments)
+    if proc.stdin is None:
+        return
+    send(proc, command)
+
+
+def boot(qemu, run_dir, assignments, diagnostics, stock_init=False, *,
+         stock_image=None, serial_fifo=None, sidecar=False, chroot_cmd=True,
+         sidecar_timeout=1800, shell_init=False, stdout=None, stderr=None):
+    """Boot one guest; returns QEMU's exit status.
+
+    stock_image set:  the stock lane on emulator-rt/images/rt-stock.cpio.gz.
+    stock_init True:  the thin stock boot used before this lane (firmware
+                      initramfs, no SD image, serial logging only).
+    otherwise:        the diagnostic lane, argv and guest entry unchanged.
+
+    stdout/stderr default to the process' own; a test may pass StringIO to
+    inspect the messages without booting anything.
+    """
+    out = stdout or sys.stdout
+    qmp = run_dir / 'qmp.sock'
+    console = run_dir / 'console.log'
+    errors = run_dir / 'qemu-stderr.log'
+    if qmp.exists():
+        raise RuntimeError(f'{qmp} already exists; use a fresh run directory')
+    if stock_image is not None:
+        stock_image = Path(stock_image)
+        if not stock_image.is_file():
+            raise RuntimeError(f'{stock_image} is missing; build it first with '
+                               f'"python3 tools/prepare_rt.py" (pack_stock_initrd)')
+        # Same device model as the diagnostic lane: slirp NIC for the sidecar's
+        # frame/input stream, USB tablet reserved, SD rootfs snapshot=on.
+        cmd = qemu_argv(qemu, run_dir, stock_image, IMG / 'board-headless.dtb')
+        mode = 'stock-lane'
+        wait_marker = STOCK_HANDOFF
+    elif stock_init:
+        cmd = stock_argv(qemu, run_dir, IMG / 'earlyaudio-dynamic-emmc.cpio')
+        mode = 'thin-stock'
+        wait_marker = STOCK_HANDOFF
+    else:
+        cmd = qemu_argv(qemu, run_dir, RT / 'rt.cpio.gz', IMG / 'board-rt.dtb')
+        # Diagnostic lane only: the initramfs must drop to our busybox shell so
+        # enter-guest.sh can mount/chroot the SD rootfs. Stock lanes keep the
+        # firmware initramfs default (/sbin/init -> systemd).
+        cmd[cmd.index('-append') + 1] += ' rdinit=/bin/sh'
+        mode = 'diagnostic'
+        wait_marker = SHELL_PROMPT
+    if serial_fifo:
+        # Keep the console readable after this session: QEMU writes the same
+        # bytes to the FIFO as to stdio (both consumers must keep reading).
+        cmd = add_serial_fifo(cmd, serial_fifo)
+    env = dict(os.environ, TMPDIR=str(run_dir))
+    # Console opens are exclusive: never clobber a previous run's evidence.
+    log_fd = console.open('xb')
+    err = errors.open('xb')
+    serial_log = SerialLog(log_fd)
+    stop = threading.Event()
+    proc = None
+    reader = None
+    try:
+        # Diagnostic lane needs a writable stdin: send_guest_entry() types the
+        # guest entry there. Stock lanes have no shell, so they use DEVNULL.
+        proc = subprocess.Popen(cmd, cwd=FW, env=env,
+                                stdin=subprocess.PIPE if mode == 'diagnostic' else subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=err,
+                                start_new_session=True)
+        reader = threading.Thread(target=_copy_serial,
+                                  args=(proc, console, serial_log, wait_marker, stop),
+                                  daemon=True)
+        reader.start()
+        print(f'QEMU pid {proc.pid}; {mode} lane', file=out, flush=True)
+        print(f'Console: {console}\nQMP: {qmp}', file=out, flush=True)
+        if mode == 'diagnostic':
+            print('waiting for initramfs shell', file=out, flush=True)
+            deadline = time.monotonic() + 480
+            while not stop.wait(.5):
+                if proc.poll() is not None:
+                    raise RuntimeError(f'QEMU exited ({proc.returncode}); see {errors}')
+                if time.monotonic() > deadline:
+                    raise RuntimeError(f'initramfs shell timed out; see {console}')
+            send_guest_entry(proc, assignments)
+            print('Guest entry launched', file=out, flush=True)
+            if diagnostics:
+                _watch_extra(proc, run_dir, True, .015)
+            return proc.wait()
+        # Stock lanes: systemd owns the console; markers only.
+        handoff = serial_log.wait(wait_marker, time.monotonic() + 900, proc)
+        print(f'stock hand-off line {"seen" if handoff else "NOT seen"}',
+              file=out, flush=True)
+        if diagnostics:
+            # extra.cmd without chroot: a stock guest has no /mnt/root.
+            threading.Thread(target=_watch_extra,
+                             args=(proc, run_dir, False, .015),
+                             daemon=True).start()
+        return _wait_stock(proc, serial_log,
+                           expect_sidecar=bool(stock_image is not None and sidecar),
+                           timeout=sidecar_timeout, out=out, shell_init=shell_init)
+    finally:
+        if proc is not None:
+            # stdin may be a closed pipe in a stock lane; guard the close.
+            try:
+                _shutdown(proc, reader)
+            except OSError:
+                pass
+        elif reader is not None:
+            reader.join()
+        log_fd.close()
+        err.close()
+        print_stock_summary(console, out)
+
+
+def _run_sidecar(serial_log, timeout, out):
+    """Watch one stock-lane boot's markers while QEMU runs (no QMP needed)."""
+    deadline = time.monotonic() + timeout
+    ready = False
+    while time.monotonic() < deadline:
+        if serial_log.contains(STOCK_READY):
+            ready = True
+            break
+        time.sleep(1)
+    for line in serial_log.matches(STOCK_SUMMARY)[-1:]:
+        print(line.decode('utf-8', 'replace'), file=out, flush=True)
+    if not ready:
+        print(f'sidecar did not report NAC_STOCK_SIDECAR_READY within {timeout}s',
+              file=out, flush=True)
+    return ready
+
+
+def _wait_stock(proc, serial_log, expect_sidecar, timeout, out, shell_init):
+    """Keep QEMU alive (it is the lane) while the stock markers are printed."""
+    if shell_init and not expect_sidecar:
+        # S0: the init shim starts the sidecar before it execs the firmware
+        # initramfs init / systemd; its nearest console marker is the
+        # initramfs-init hand-off line.
+        serial_log.wait(STOCK_HANDOFF, time.monotonic() + timeout, proc)
+    if expect_sidecar:
+        if not _run_sidecar(serial_log, timeout, out):
+            print('the guest keeps running; re-read this boot later with: '
+                  'python3 tools/qemu_rt3.py --reattach --run-dir <dir>',
+                  file=out, flush=True)
+    return proc.wait()
+
+
+def print_stock_summary(console, out=None):
+    """Print the sidecar summary a finished/stopped stock boot left on disk."""
+    out = out or sys.stdout
+    console = Path(console)
+    if not console.is_file():
+        return None
+    summary = STOCK_SUMMARY.findall(console.read_bytes())
+    if not summary:
+        return None
+    line = summary[-1].decode('utf-8', 'replace')
+    print('sidecar summary: ' + line, file=out, flush=True)
+    return line
+
+
+# ------------------------------------------------------------------ re-attach
+def reattach(console, follow_seconds=0, out=None):
+    """Read a stock lane's markers out of a saved console log. No QEMU started.
+
+    A session whose serial data was lost leaves its console log behind; this
+    re-reads the boot's markers (initramfs hand-off, sidecar stages, summary)
+    instead of booting again. With follow_seconds > 0 a growing log (a boot
+    still running behind a --serial-fifo) is followed for that long first.
+    """
+    out = out or sys.stdout
+    console = Path(console)
+    if not console.is_file():
+        raise RuntimeError(f'{console} is missing; nothing to re-attach')
+    deadline = time.monotonic() + follow_seconds
+    seen = console.stat().st_size
+    while time.monotonic() < deadline:
+        time.sleep(2)
+        size = console.stat().st_size
+        if size == seen:
+            break
+        seen = size
+        data = console.read_bytes()
+        if STOCK_SUMMARY.search(data) or STOCK_READY.search(data):
+            break
+    return read_stock_markers(console, 're-attached console.log', out)
+
+
+def read_stock_markers(console, label, out=None):
+    """Order-insensitive contract check over a serial log on disk."""
+    out = out or sys.stdout
+    console = Path(console)
+    data = console.read_bytes() if console.is_file() else b''
+    if not data:
+        print(f'STOCK WITNESS FAIL ({label}): {console} is empty', file=out)
+        return 1
+    stages = set()
+    for line in data.split(b'\n'):
+        text = line.strip().decode('utf-8', 'replace')
+        if text.startswith('NAC_STOCK_SIDECAR_STAGE '):
+            for field in text.split():
+                if field.startswith('stage=') and field not in ('stage=',):
+                    stages.add(field[len('stage='):])
+    summary = STOCK_SUMMARY.findall(data)
+    ready = STOCK_READY.search(data) is not None
+    handoff = STOCK_HANDOFF.search(data) is not None
+    failures = [m.decode('utf-8', 'replace') for m in STOCK_FAIL.findall(data)]
+    missing = [name for name in SIDECAR_STAGES if name not in stages]
+    ok = bool(ready and summary and handoff)
+    print(('STOCK WITNESS PASS' if ok else 'STOCK WITNESS FAIL') +
+          f' ({label}): handoff={bool(handoff)} sidecar_ready={ready} '
+          f'summary={bool(summary)} stages={len(stages)}/{len(SIDECAR_STAGES)}',
+          file=out)
+    if missing:
+        print(f'  missing sidecar stages: {missing}', file=out)
+    for line in failures:
+        print(f'  {line}', file=out)
+    summary_text = summary[-1].decode('utf-8', 'replace') if summary else None
+    if summary_text:
+        print(f'  {summary_text}', file=out)
+    return 0 if ok else 1
+
+
+# ------------------------------------------------------------------ cli
+def mode_label(args):
+    if args.shell_init:
+        return 'stock-lane (S0 shell init)'
+    if args.stock_initrd:
+        return 'stock-lane'
+    if args.stock_init:
+        return 'thin stock'
+    return 'diagnostic'
+
+
+def _stock_image_for(args):
+    if args.shell_init:
+        return RT / 'rt-stock.cpio.gz'
+    if args.stock_initrd:
+        return RT / 'rt-stock.cpio.gz'
+    if args.stock_init:
+        return None
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--run-dir', type=Path, help='private run directory (defaults to a fresh /tmp directory)')
+    ap.add_argument('--console-commands', action='store_true', help='enable local extra.cmd guest diagnostics')
+    ap.add_argument('--stock-init', action='store_true',
+                    help='thin stock boot: firmware initramfs, no SD image, no sidecar (historical)')
+    ap.add_argument('--stock-initrd', action='store_true',
+                    help='stock-systemd lane: boot emulator-rt/images/rt-stock.cpio.gz')
+    ap.add_argument('--shell-init', action='store_true',
+                    help="stock lane with the S0 init shim (/nac-stock/init.sh) as /init")
+    ap.add_argument('--diagnostics', action='store_true',
+                    help='stock modes: extra.cmd loop WITHOUT chroot (diagnostic lane uses '
+                         '--console-commands)')
+    ap.add_argument('--no-stock-sidecar', action='store_true',
+                    help="don't start /nac-stock/stock-sidecar.sh (plain stock systemd boot)")
+    ap.add_argument('--sidecar-timeout', type=int, default=1800,
+                    help='seconds to wait for NAC_STOCK_SIDECAR_READY (default 1800)')
+    ap.add_argument('--serial-fifo', type=Path,
+                    help='also write the console to this FIFO, so a later session can '
+                         're-attach and read the boot markers (--reattach)')
+    ap.add_argument('--reattach', action='store_true',
+                    help='do NOT start QEMU: read the stock markers out of --run-dir/'
+                         'console.log (a boot that already ran)')
+    ap.add_argument('--reattach-timeout', type=int, default=300,
+                    help='seconds a re-attached session keeps following a growing log')
+    # Track the flags the caller actually passed, so validation can tell an
+    # explicit CLI flag from an argparse/env default.
+    explicit = {a for a in ('--diagnostics', '--console-commands', '--no-stock-sidecar',
+                            '--sidecar-timeout', '--stock-init', '--stock-initrd',
+                            '--shell-init', '--reattach', '--serial-fifo')
+                if a in sys.argv}
+    args = ap.parse_args()
+    if args.reattach and not args.run_dir:
+        ap.error('--reattach needs --run-dir')
+    stock_modes = sum(bool(x) for x in (args.stock_init, args.stock_initrd, args.shell_init))
+    if stock_modes > 1:
+        ap.error('--stock-init, --stock-initrd and --shell-init are exclusive')
+    stock_mode = stock_modes > 0
+    if stock_mode and '--console-commands' in explicit:
+        ap.error('--console-commands is only supported by the RT initramfs; '
+                 'use --diagnostics for a stock boot')
+    if not stock_mode and (explicit & {'--diagnostics', '--no-stock-sidecar',
+                                       '--sidecar-timeout', '--shell-init'}):
+        ap.error('--diagnostics/--no-stock-sidecar/--sidecar-timeout need a '
+                 'stock mode (--stock-init, --stock-initrd or --shell-init)')
+    if args.reattach:
+        return reattach(args.run_dir / 'console.log', args.reattach_timeout)
+    qemu = os.environ.get('NAC_QEMU') or shutil.which('qemu-system-arm') or '/opt/homebrew/bin/qemu-system-arm'
+    run_dir = args.run_dir or Path(tempfile.mkdtemp(prefix='nac-rt-', dir='/tmp'))
+    assignments = {'NAC_GUEST_ENTRY': os.environ.get('NAC_GUEST_ENTRY', 'rt-start.sh')}
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+\.sh', assignments['NAC_GUEST_ENTRY']):
+        ap.error('NAC_GUEST_ENTRY must be a .sh basename')
+    if os.environ.get('NAC_RT_MODE') not in (None, 'portal', 'probe', 'hmi', 'app', 'combined'):
+        ap.error('NAC_RT_MODE must be portal, probe, hmi, app, or combined')
+    for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU',
+                 'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
+                 'STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
+                 'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
+                 'REGREPLY_SECS', 'SCREEN', 'SCREEN_DEBUG',
+                 'SIDEBAR_SETTINGS_APP', 'GROUP_PLUGINS', 'COMBINED_HMI_WAIT',
+                 'TILE_MAX_APPS', 'TILE_WAIT_SECS',
+                 'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT'):
+        key = 'NAC_RT_' + name
+        if os.environ.get(key):
+            assignments[key] = os.environ[key]
+    # Host wall-clock epoch for the guest (the sabrelite RTC boots at 1970). The
+    # bridge sets the guest clock once at the first frame so the WHD shell clock
+    # and the guest logs carry real dates. Not a host env passthrough: always
+    # computed here.
+    assignments['NAC_RT_EPOCH'] = str(int(time.time()))
+    if assignments.get('NAC_RT_SCREEN') not in (None, 'primary', 'cluster', 'all'):
+        ap.error('NAC_RT_SCREEN must be primary, cluster, or all')
+    for name, limit in (('W', 4096), ('H', 2160), ('PORT', 65535), ('SWAPS', 10000),
+                        ('CLUSTER_W', 4096), ('CLUSTER_H', 2160)):
+        value = assignments.get('NAC_RT_' + name)
+        if value is not None and (not re.fullmatch(r'[0-9]{1,5}', value) or not 1 <= int(value) <= limit):
+            ap.error(f'NAC_RT_{name} must be between 1 and {limit}')
+    # Native tile navigation: opt-in switch plus its two pacing values. The
+    # pacing values are bounded exactly like the bridge's own env parser
+    # (10..1000 ms tick, 100..5000 ms request TTL) so a typo fails here rather
+    # than in the guest.
+    toggle = assignments.get('NAC_RT_NAVIGATE')
+    if toggle is not None and toggle not in ('0', '1'):
+        ap.error('NAC_RT_NAVIGATE must be 0 or 1')
+    for name, low, high in (('NAV_TICK_MS', 10, 1000), ('NAV_TTL_MS', 100, 15000)):
+        value = assignments.get('NAC_RT_' + name)
+        if value is not None and (not re.fullmatch(r'[0-9]{1,5}', value) or not low <= int(value) <= high):
+            ap.error(f'NAC_RT_{name} must be between {low} and {high}')
+    menu = assignments.get('NAC_RT_PAYLOAD_MENU')
+    if menu is not None and menu not in ('0', '1', '2'):
+        ap.error('NAC_RT_PAYLOAD_MENU must be 0, 1, or 2')
+    # WHD shell: composite the car's 1920x720 geometry + bridge sidebars.
+    shell = assignments.get('NAC_RT_WHDSHELL')
+    if shell is not None and shell not in ('0', '1'):
+        ap.error('NAC_RT_WHDSHELL must be 0 or 1')
+    app_path = assignments.get('NAC_RT_APP')
+    if app_path is not None and not re.fullmatch(r'/[A-Za-z0-9_./-]{1,120}', app_path):
+        ap.error('NAC_RT_APP must be an absolute path with safe characters')
+    for name in ('STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP'):
+        value = assignments.get('NAC_RT_' + name)
+        if value is not None and value not in ('0', '1'):
+            ap.error(f'NAC_RT_{name} must be 0 or 1')
+    groups = assignments.get('NAC_RT_GROUP_PLUGINS')
+    if groups is not None and groups not in ('internal', 'all'):
+        ap.error('NAC_RT_GROUP_PLUGINS must be internal or all')
+    # Payload-lane HMI supervision: opt-in, default off. rt-start.sh only starts
+    # its restart loop (and only then passes the variable into the HMI env) when
+    # this is exactly 1, so a typo fails here rather than silently enabling a
+    # restart lane in the guest.
+    restart = assignments.get('NAC_RT_PAYLOAD_RESTART')
+    if restart is not None and restart not in ('0', '1'):
+        ap.error('NAC_RT_PAYLOAD_RESTART must be 0 or 1')
+    # Stock lane: the only knobs, all opt-in / default off. GALCORE_POLICY
+    # defaults to observe (skip is the fast-fail policy the lane documents), and
+    # the two subsystem switches are only meaningful with the sidecar.
+    galcore = os.environ.get('NAC_RT_GALCORE_POLICY')
+    if galcore is not None and galcore not in ('observe', 'skip'):
+        ap.error('NAC_RT_GALCORE_POLICY must be observe or skip')
+    for name in ('SIDECAR_STOP_SYSTEMD', 'SIDECAR_STACK_MASTER', 'SIDECAR_STUB_NSM'):
+        value = os.environ.get(name)
+        if value is not None and value not in ('0', '1'):
+            ap.error(f'{name} must be 0 or 1')
+    if not stock_mode and any(os.environ.get(name) for name in
+                              ('SIDECAR_STOP_SYSTEMD', 'SIDECAR_STACK_MASTER',
+                               'SIDECAR_STUB_NSM', 'NAC_RT_GALCORE_POLICY')):
+        ap.error('SIDECAR_*/NAC_RT_GALCORE_POLICY only apply to the stock lane')
+    if stock_mode:
+        # The diagnostic switches describe rt-start.sh, which a stock boot never
+        # runs: make that explicit rather than silently ignoring them.
+        for name in ('NAC_RT_MODE', 'NAC_RT_TRACE_HMI', 'NAC_RT_PAYLOAD_MENU',
+                     'NAC_RT_NAVIGATE', 'NAC_RT_PAYLOAD_RESTART', 'NAC_RT_CAROUSEL_TEST'):
+            if os.environ.get(name):
+                print(f'note: {name} is not used by the {mode_label(args)} boot '
+                      '(rt-start.sh does not run; use the sidecar env instead)',
+                      flush=True)
+
+    def interrupt(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, interrupt)
+    stock_image = _stock_image_for(args)
+    sidecar = stock_image is not None and not args.no_stock_sidecar
+    try:
+        # Do not concurrently run two ARM/TCG sessions for this project.
+        with (RT / '.qemu-rt.lock').open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise RuntimeError('another qemu_rt3 session owns this workspace; close it first')
+            # --console-commands is the diagnostic-lane name for the same
+            # extra.cmd loop (the lane wraps commands with chroot /mnt/root);
+            # --diagnostics is the stock-lane name (no chroot). Both used to be
+            # read from args.diagnostics only, which silently disabled the
+            # diagnostic lane's guest verification commands (all automated
+            # witnesses pass --console-commands).
+            return boot(qemu, run_dir, assignments,
+                        args.console_commands or args.diagnostics,
+                        stock_init=args.stock_init and stock_image is None,
+                        stock_image=stock_image,
+                        serial_fifo=args.serial_fifo,
+                        sidecar=sidecar,
+                        chroot_cmd=False if args.shell_init else True,
+                        sidecar_timeout=args.sidecar_timeout,
+                        shell_init=args.shell_init)
+    except (RuntimeError, OSError) as exc:
+        ap.exit(1, f'{exc}\n')
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

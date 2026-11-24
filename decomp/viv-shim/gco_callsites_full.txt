@@ -1,0 +1,1120 @@
+
+===== 0x002760  .text  --> gco2D_Flush =====
+  002720: e8bd4010   pop	{r4, lr}
+  002724: eafffea3   b	0x21b8 <free@plt>       @ imm = #-0x574
+  002728: e59f0010   ldr	r0, [pc, #0x10]         @ 0x2740 <.text+0x27c>   ; LIT=0x0001719c
+  00272c: e3002149   movw	r2, #0x149
+  002730: e59f100c   ldr	r1, [pc, #0xc]          @ 0x2744 <.text+0x280>   ; LIT=0x00017178
+  002734: e08f0000   add	r0, pc, r0
+  002738: e08f1001   add	r1, pc, r1
+  00273c: ebfffec4   bl	0x2254 <npe_abort@plt>  @ imm = #-0x4f0
+  002740: 0001719c   muleq	r1, r12, r1
+  002744: 00017178   andeq	r7, r1, r8, ror r1
+  002748: e52de004   str	lr, [sp, #-0x4]!
+  00274c: e24dd01c   sub	sp, sp, #28
+  002750: e5903164   ldr	r3, [r0, #0x164]
+  002754: e3530000   cmp	r3, #0
+  002758: 0a000122   beq	0x2be8 <.text+0x724>    @ imm = #0x488
+  00275c: e5930034   ldr	r0, [r3, #0x34]
+  002760: ebfffec1   bl	0x226c <gco2D_Flush@plt> @ imm = #-0x4fc <<< CALL
+  002764: e3500000   cmp	r0, #0
+
+===== 0x002cf4  .text  --> gcoSURF_QueryFormat =====
+  002cb4: 00016dec   andeq	r6, r1, r12, ror #27
+  002cb8: 00016de8   andeq	r6, r1, r8, ror #27
+  002cbc: 00016eac   andeq	r6, r1, r12, lsr #29
+  002cc0: 00016e60   andeq	r6, r1, r0, ror #28
+  002cc4: 00016e84   andeq	r6, r1, r4, lsl #29
+  002cc8: 00016e68   andeq	r6, r1, r8, ror #28
+  002ccc: 00016f4c   andeq	r6, r1, r12, asr #30
+  002cd0: 00016f00   andeq	r6, r1, r0, lsl #30
+  002cd4: 00016f28   andeq	r6, r1, r8, lsr #30
+  002cd8: 00016f0c   andeq	r6, r1, r12, lsl #30
+  002cdc: e3500000   cmp	r0, #0
+  002ce0: e92d4010   push	{r4, lr}
+  002ce4: e24dd020   sub	sp, sp, #32
+  002ce8: 0a00012b   beq	0x319c <.text+0xcd8>    @ imm = #0x4ac
+  002cec: e5900030   ldr	r0, [r0, #0x30]
+  002cf0: e28d1018   add	r1, sp, #24
+  002cf4: ebfffd74   bl	0x22cc <gcoSURF_QueryFormat@plt> @ imm = #-0xa30 <<< CALL
+  002cf8: e2503000   subs	r3, r0, #0
+
+===== 0x0032e0  .text  --> gcoSURF_Unlock =====
+  0032a0: 00016958   andeq	r6, r1, r8, asr r9
+  0032a4: 00016720   andeq	r6, r1, r0, lsr #14
+  0032a8: 00016704   andeq	r6, r1, r4, lsl #14
+  0032ac: e92d4010   push	{r4, lr}
+  0032b0: e2504000   subs	r4, r0, #0
+  0032b4: e24dd018   sub	sp, sp, #24
+  0032b8: 0a000136   beq	0x3798 <.text+0x12d4>   @ imm = #0x4d8
+  0032bc: e5940018   ldr	r0, [r4, #0x18]
+  0032c0: e3500000   cmp	r0, #0
+  0032c4: 0a00012a   beq	0x3774 <.text+0x12b0>   @ imm = #0x4a8
+  0032c8: e5d43020   ldrb	r3, [r4, #0x20]
+  0032cc: e3530000   cmp	r3, #0
+  0032d0: 1a000001   bne	0x32dc <.text+0xe18>    @ imm = #0x4
+  0032d4: e28dd018   add	sp, sp, #24
+  0032d8: e8bd8010   pop	{r4, pc}
+  0032dc: e3a01000   mov	r1, #0
+  0032e0: ebfffc05   bl	0x22fc <gcoSURF_Unlock@plt> @ imm = #-0xfec <<< CALL
+  0032e4: e2503000   subs	r3, r0, #0
+
+===== 0x0038e8  .text  --> gcoSURF_Destroy =====
+  0038a8: 00016314   andeq	r6, r1, r4, lsl r3
+  0038ac: 00015e88   andeq	r5, r1, r8, lsl #29
+  0038b0: 00016514   andeq	r6, r1, r4, lsl r5
+  0038b4: 00016120   andeq	r6, r1, r0, lsr #2
+  0038b8: 00015e68   andeq	r5, r1, r8, ror #28
+  0038bc: 000164ec   andeq	r6, r1, r12, ror #9
+  0038c0: 000160fc   strdeq	r6, r7, [r1], -r12
+  0038c4: e92d4010   push	{r4, lr}
+  0038c8: e2504000   subs	r4, r0, #0
+  0038cc: e24dd018   sub	sp, sp, #24
+  0038d0: 0a00012a   beq	0x3d80 <.text+0x18bc>   @ imm = #0x4a8
+  0038d4: e5943018   ldr	r3, [r4, #0x18]
+  0038d8: e3530000   cmp	r3, #0
+  0038dc: 0a00003a   beq	0x39cc <.text+0x1508>   @ imm = #0xe8
+  0038e0: ebfffe71   bl	0x32ac <.text+0xde8>    @ imm = #-0x63c
+  0038e4: e5940018   ldr	r0, [r4, #0x18]
+  0038e8: ebfffa7a   bl	0x22d8 <gcoSURF_Destroy@plt> @ imm = #-0x1618 <<< CALL
+  0038ec: e2504000   subs	r4, r0, #0
+
+===== 0x003ed0  .text  --> gcoOS_DeviceControl =====
+  003e90: e92d4030   push	{r4, r5, lr}
+  003e94: e24ddf57   sub	sp, sp, #348
+  003e98: e28d5018   add	r5, sp, #24
+  003e9c: e3a04d05   mov	r4, #320
+  003ea0: e1a02004   mov	r2, r4
+  003ea4: e3a01000   mov	r1, #0
+  003ea8: e1a00005   mov	r0, r5
+  003eac: ebfff89d   bl	0x2128 <memset@plt>     @ imm = #-0x1d8c
+  003eb0: e1a03004   mov	r3, r4
+  003eb4: e58d5000   str	r5, [sp]
+  003eb8: e1a02005   mov	r2, r5
+  003ebc: e58d4004   str	r4, [sp, #0x4]
+  003ec0: e3a00000   mov	r0, #0
+  003ec4: e3071530   movw	r1, #0x7530
+  003ec8: e3a0c026   mov	r12, #38
+  003ecc: e58dc018   str	r12, [sp, #0x18]
+  003ed0: ebfff8ac   bl	0x2188 <gcoOS_DeviceControl@plt> @ imm = #-0x1d50 <<< CALL
+  003ed4: e2503000   subs	r3, r0, #0
+
+===== 0x004508  .text  --> gcoSURF_Lock =====
+  0044c8: e92d4010   push	{r4, lr}
+  0044cc: e1a04000   mov	r4, r0
+  0044d0: e5900018   ldr	r0, [r0, #0x18]
+  0044d4: e24dd028   sub	sp, sp, #40
+  0044d8: e3500000   cmp	r0, #0
+  0044dc: 0a000135   beq	0x49b8 <.text+0x24f4>   @ imm = #0x4d4
+  0044e0: e594301c   ldr	r3, [r4, #0x1c]
+  0044e4: e3530000   cmp	r3, #0
+  0044e8: 0a000001   beq	0x44f4 <.text+0x2030>   @ imm = #0x4
+  0044ec: e28dd028   add	sp, sp, #40
+  0044f0: e8bd8010   pop	{r4, pc}
+  0044f4: e1a02003   mov	r2, r3
+  0044f8: e28d101c   add	r1, sp, #28
+  0044fc: e58d301c   str	r3, [sp, #0x1c]
+  004500: e58d3020   str	r3, [sp, #0x20]
+  004504: e58d3024   str	r3, [sp, #0x24]
+  004508: ebfff7d5   bl	0x2464 <gcoSURF_Lock@plt> @ imm = #-0x20ac <<< CALL
+  00450c: e2503000   subs	r3, r0, #0
+
+===== 0x004b20  .text  --> gcoHAL_Commit =====
+  004ae0: e5904164   ldr	r4, [r0, #0x164]
+  004ae4: e3540000   cmp	r4, #0
+  004ae8: 0a00012f   beq	0x4fac <.text+0x2ae8>   @ imm = #0x4bc
+  004aec: e5940038   ldr	r0, [r4, #0x38]
+  004af0: e3500000   cmp	r0, #0
+  004af4: 0a000000   beq	0x4afc <.text+0x2638>   @ imm = #0x0
+  004af8: ebfff9eb   bl	0x32ac <.text+0xde8>    @ imm = #-0x1854
+  004afc: e594003c   ldr	r0, [r4, #0x3c]
+  004b00: e3500000   cmp	r0, #0
+  004b04: 0a000000   beq	0x4b0c <.text+0x2648>   @ imm = #0x0
+  004b08: ebfff9e7   bl	0x32ac <.text+0xde8>    @ imm = #-0x1864
+  004b0c: e3a03000   mov	r3, #0
+  004b10: e3a01001   mov	r1, #1
+  004b14: e5843038   str	r3, [r4, #0x38]
+  004b18: e1a00003   mov	r0, r3
+  004b1c: e584303c   str	r3, [r4, #0x3c]
+  004b20: ebfff62e   bl	0x23e0 <gcoHAL_Commit@plt> @ imm = #-0x2748 <<< CALL
+  004b24: e2504000   subs	r4, r0, #0
+
+===== 0x0050fc  .text  --> gco2D_SetTarget =====
+  0050bc: 0a000131   beq	0x5588 <.text+0x30c4>   @ imm = #0x4c4
+  0050c0: e594003c   ldr	r0, [r4, #0x3c]
+  0050c4: e5946034   ldr	r6, [r4, #0x34]
+  0050c8: e3500000   cmp	r0, #0
+  0050cc: 0a000000   beq	0x50d4 <.text+0x2c10>   @ imm = #0x0
+  0050d0: ebfff875   bl	0x32ac <.text+0xde8>    @ imm = #-0x1e2c
+  0050d4: e1a00005   mov	r0, r5
+  0050d8: e584503c   str	r5, [r4, #0x3c]
+  0050dc: ebfffcf9   bl	0x44c8 <.text+0x2004>   @ imm = #-0xc1c
+  0050e0: e594203c   ldr	r2, [r4, #0x3c]
+  0050e4: e3a0c000   mov	r12, #0
+  0050e8: e1a00006   mov	r0, r6
+  0050ec: e1a0300c   mov	r3, r12
+  0050f0: e592101c   ldr	r1, [r2, #0x1c]
+  0050f4: e592202c   ldr	r2, [r2, #0x2c]
+  0050f8: e58dc000   str	r12, [sp]
+  0050fc: ebfff442   bl	0x220c <gco2D_SetTarget@plt> @ imm = #-0x2ef8 <<< CALL
+  005100: e2503000   subs	r3, r0, #0
+
+===== 0x005718  .text  --> gco2D_SetClipping =====
+  0056d8: 0a0000c0   beq	0x59e0 <.text+0x351c>   @ imm = #0x300
+  0056dc: e28d7028   add	r7, sp, #40
+  0056e0: e1a00005   mov	r0, r5
+  0056e4: e089e00c   add	lr, r9, r12
+  0056e8: e58d3018   str	r3, [sp, #0x18]
+  0056ec: e1a01007   mov	r1, r7
+  0056f0: e0833009   add	r3, r3, r9
+  0056f4: e58d801c   str	r8, [sp, #0x1c]
+  0056f8: e0869002   add	r9, r6, r2
+  0056fc: e0888006   add	r8, r8, r6
+  005700: e58d3020   str	r3, [sp, #0x20]
+  005704: e58de030   str	lr, [sp, #0x30]
+  005708: e58d8024   str	r8, [sp, #0x24]
+  00570c: e58d9034   str	r9, [sp, #0x34]
+  005710: e58dc028   str	r12, [sp, #0x28]
+  005714: e58d202c   str	r2, [sp, #0x2c]
+  005718: ebfff30f   bl	0x235c <gco2D_SetClipping@plt> @ imm = #-0x33c4 <<< CALL
+  00571c: e2506000   subs	r6, r0, #0
+
+===== 0x005804  .text  --> gco2D_SetSource =====
+  0057c4: e58d800c   str	r8, [sp, #0xc]
+  0057c8: e08f1002   add	r1, pc, r2
+  0057cc: e59f8d14   ldr	r8, [pc, #0xd14]        @ 0x64e8 <.text+0x4024>   ; LIT=0x00014448
+  0057d0: e08f900e   add	r9, pc, lr
+  0057d4: e59f3d10   ldr	r3, [pc, #0xd10]        @ 0x64ec <.text+0x4028>   ; LIT=0x000140c0
+  0057d8: e28120dc   add	r2, r1, #220
+  0057dc: e58d6008   str	r6, [sp, #0x8]
+  0057e0: e08f1008   add	r1, pc, r8
+  0057e4: e3a06f5f   mov	r6, #380
+  0057e8: e58d9004   str	r9, [sp, #0x4]
+  0057ec: e58dc010   str	r12, [sp, #0x10]
+  0057f0: e08f3003   add	r3, pc, r3
+  0057f4: e58d6000   str	r6, [sp]
+  0057f8: ebfff2fe   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x3408
+  0057fc: e1a00005   mov	r0, r5
+  005800: e28d1018   add	r1, sp, #24
+  005804: ebfff226   bl	0x20a4 <gco2D_SetSource@plt> @ imm = #-0x3768 <<< CALL
+  005808: e2509000   subs	r9, r0, #0
+
+===== 0x0058fc  .text  --> gco2D_Blit =====
+  0058bc: e58d9008   str	r9, [sp, #0x8]
+  0058c0: e08f3006   add	r3, pc, r6
+  0058c4: e300917d   movw	r9, #0x17d
+  0058c8: e58dc004   str	r12, [sp, #0x4]
+  0058cc: e58de010   str	lr, [sp, #0x10]
+  0058d0: e08f1008   add	r1, pc, r8
+  0058d4: e58d9000   str	r9, [sp]
+  0058d8: ebfff2c6   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x34e8
+  0058dc: e3a030cc   mov	r3, #204
+  0058e0: e58d3000   str	r3, [sp]
+  0058e4: e594403c   ldr	r4, [r4, #0x3c]
+  0058e8: e1a00005   mov	r0, r5
+  0058ec: e1a02007   mov	r2, r7
+  0058f0: e3a01001   mov	r1, #1
+  0058f4: e5945030   ldr	r5, [r4, #0x30]
+  0058f8: e58d5004   str	r5, [sp, #0x4]
+  0058fc: ebfff2db   bl	0x2470 <gco2D_Blit@plt> @ imm = #-0x3494 <<< CALL
+  005900: e2507000   subs	r7, r0, #0
+
+===== 0x0068d0  .text  --> gcoSURF_GetTiling =====
+  006890: e59de0d8   ldr	lr, [sp, #0xd8]
+  006894: e59d90d0   ldr	r9, [sp, #0xd0]
+  006898: e59d30e0   ldr	r3, [sp, #0xe0]
+  00689c: e58d5098   str	r5, [sp, #0x98]
+  0068a0: e089500e   add	r5, r9, lr
+  0068a4: e58d6088   str	r6, [sp, #0x88]
+  0068a8: e58d508c   str	r5, [sp, #0x8c]
+  0068ac: e58db080   str	r11, [sp, #0x80]
+  0068b0: e58dc084   str	r12, [sp, #0x84]
+  0068b4: e0808fa0   add	r8, r0, r0, lsr #31
+  0068b8: e5970018   ldr	r0, [r7, #0x18]
+  0068bc: e1a070c8   asr	r7, r8, #1
+  0068c0: e0836007   add	r6, r3, r7
+  0068c4: e0672002   rsb	r2, r7, r2
+  0068c8: e58d6074   str	r6, [sp, #0x74]
+  0068cc: e58d207c   str	r2, [sp, #0x7c]
+  0068d0: ebffeeb6   bl	0x23b0 <gcoSURF_GetTiling@plt> @ imm = #-0x4528 <<< CALL
+  0068d4: e2509000   subs	r9, r0, #0
+
+===== 0x006a60  .text  --> gco2D_FilterBlitEx2 =====
+  006a20: e58d401c   str	r4, [sp, #0x1c]
+  006a24: e58db018   str	r11, [sp, #0x18]
+  006a28: e58d9024   str	r9, [sp, #0x24]
+  006a2c: e59e7030   ldr	r7, [lr, #0x30]
+  006a30: e58dc034   str	r12, [sp, #0x34]
+  006a34: e58dc060   str	r12, [sp, #0x60]
+  006a38: e58d7030   str	r7, [sp, #0x30]
+  006a3c: e59e4024   ldr	r4, [lr, #0x24]
+  006a40: e58dc068   str	r12, [sp, #0x68]
+  006a44: e58dc06c   str	r12, [sp, #0x6c]
+  006a48: e28dc080   add	r12, sp, #128
+  006a4c: e58d4038   str	r4, [sp, #0x38]
+  006a50: e59ee028   ldr	lr, [lr, #0x28]
+  006a54: e58de03c   str	lr, [sp, #0x3c]
+  006a58: e58dc040   str	r12, [sp, #0x40]
+  006a5c: e58d8044   str	r8, [sp, #0x44]
+  006a60: ebffee46   bl	0x2380 <gco2D_FilterBlitEx2@plt> @ imm = #-0x46e8 <<< CALL
+  006a64: e2503000   subs	r3, r0, #0
+
+===== 0x00755c  .text  --> gco2D_SetPixelMultiplyModeAdvanced =====
+  00751c: e1a01003   mov	r1, r3
+  007520: e58d3000   str	r3, [sp]
+  007524: e1a02003   mov	r2, r3
+  007528: e58d9018   str	r9, [sp, #0x18]
+  00752c: e1a00004   mov	r0, r4
+  007530: e0899008   add	r9, r9, r8
+  007534: e58d601c   str	r6, [sp, #0x1c]
+  007538: e088800e   add	r8, r8, lr
+  00753c: e58d9020   str	r9, [sp, #0x20]
+  007540: e0869007   add	r9, r6, r7
+  007544: e58d8030   str	r8, [sp, #0x30]
+  007548: e087700c   add	r7, r7, r12
+  00754c: e58d9024   str	r9, [sp, #0x24]
+  007550: e58d7034   str	r7, [sp, #0x34]
+  007554: e58de028   str	lr, [sp, #0x28]
+  007558: e58dc02c   str	r12, [sp, #0x2c]
+  00755c: ebffeb1b   bl	0x21d0 <gco2D_SetPixelMultiplyModeAdvanced@plt> @ imm = #-0x5394 <<< CALL
+  007560: e2503000   subs	r3, r0, #0
+
+===== 0x007638  .text  --> gco2D_DisableAlphaBlend =====
+  0075f8: e58de00c   str	lr, [sp, #0xc]
+  0075fc: e08f6000   add	r6, pc, r0
+  007600: e59fef9c   ldr	lr, [pc, #0xf9c]        @ 0x85a4 <.text+0x60e0>
+  007604: e08f7009   add	r7, pc, r9
+  007608: e59f8f98   ldr	r8, [pc, #0xf98]        @ 0x85a8 <.text+0x60e4>   ; LIT=0x00012284
+  00760c: e1a0000c   mov	r0, r12
+  007610: e58d3008   str	r3, [sp, #0x8]
+  007614: e2862f47   add	r2, r6, #284
+  007618: e3003163   movw	r3, #0x163
+  00761c: e58d7004   str	r7, [sp, #0x4]
+  007620: e58d3000   str	r3, [sp]
+  007624: e08f100e   add	r1, pc, lr
+  007628: e58dc010   str	r12, [sp, #0x10]
+  00762c: e08f3008   add	r3, pc, r8
+  007630: ebffeb70   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x5240
+  007634: e1a00004   mov	r0, r4
+  007638: ebffeaa5   bl	0x20d4 <gco2D_DisableAlphaBlend@plt> @ imm = #-0x556c <<< CALL
+  00763c: e2509000   subs	r9, r0, #0
+
+===== 0x00771c  .text  --> gco2D_SetClipping =====
+  0076dc: e08fc002   add	r12, pc, r2
+  0076e0: e59f7ed4   ldr	r7, [pc, #0xed4]        @ 0x85bc <.text+0x60f8>   ; LIT=0x00012524
+  0076e4: e08f800e   add	r8, pc, lr
+  0076e8: e59f6ed0   ldr	r6, [pc, #0xed0]        @ 0x85c0 <.text+0x60fc>   ; LIT=0x000121b4
+  0076ec: e28c2f47   add	r2, r12, #284
+  0076f0: e58d9008   str	r9, [sp, #0x8]
+  0076f4: e3a09f59   mov	r9, #356
+  0076f8: e58d1010   str	r1, [sp, #0x10]
+  0076fc: e08f3006   add	r3, pc, r6
+  007700: e58d8004   str	r8, [sp, #0x4]
+  007704: e08f1007   add	r1, pc, r7
+  007708: e58d9000   str	r9, [sp]
+  00770c: ebffeb39   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x531c
+  007710: e28d8028   add	r8, sp, #40
+  007714: e1a00004   mov	r0, r4
+  007718: e1a01008   mov	r1, r8
+  00771c: ebffeb0e   bl	0x235c <gco2D_SetClipping@plt> @ imm = #-0x53c8 <<< CALL
+  007720: e2503000   subs	r3, r0, #0
+
+===== 0x0077fc  .text  --> gco2D_SetSource =====
+  0077bc: e08fe000   add	lr, pc, r0
+  0077c0: e59f7e0c   ldr	r7, [pc, #0xe0c]        @ 0x85d4 <.text+0x6110>   ; LIT=0x00012444
+  0077c4: e08f6009   add	r6, pc, r9
+  0077c8: e59fce08   ldr	r12, [pc, #0xe08]       @ 0x85d8 <.text+0x6114>   ; LIT=0x000120c4
+  0077cc: e1a00001   mov	r0, r1
+  0077d0: e58d3008   str	r3, [sp, #0x8]
+  0077d4: e28e2f47   add	r2, lr, #284
+  0077d8: e3003166   movw	r3, #0x166
+  0077dc: e58d1010   str	r1, [sp, #0x10]
+  0077e0: e58d3000   str	r3, [sp]
+  0077e4: e08f1007   add	r1, pc, r7
+  0077e8: e58d6004   str	r6, [sp, #0x4]
+  0077ec: e08f300c   add	r3, pc, r12
+  0077f0: ebffeb00   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x5400
+  0077f4: e1a00004   mov	r0, r4
+  0077f8: e28d1018   add	r1, sp, #24
+  0077fc: ebffea28   bl	0x20a4 <gco2D_SetSource@plt> @ imm = #-0x5760 <<< CALL
+  007800: e2509000   subs	r9, r0, #0
+
+===== 0x0078f0  .text  --> gco2D_Blit =====
+  0078b0: e58d9008   str	r9, [sp, #0x8]
+  0078b4: e08f1007   add	r1, pc, r7
+  0078b8: e3009167   movw	r9, #0x167
+  0078bc: e58dc004   str	r12, [sp, #0x4]
+  0078c0: e58d6010   str	r6, [sp, #0x10]
+  0078c4: e08f300e   add	r3, pc, lr
+  0078c8: e58d9000   str	r9, [sp]
+  0078cc: ebffeac9   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x54dc
+  0078d0: e3a030cc   mov	r3, #204
+  0078d4: e58d3000   str	r3, [sp]
+  0078d8: e595503c   ldr	r5, [r5, #0x3c]
+  0078dc: e1a00004   mov	r0, r4
+  0078e0: e1a02008   mov	r2, r8
+  0078e4: e3a01001   mov	r1, #1
+  0078e8: e5954030   ldr	r4, [r5, #0x30]
+  0078ec: e58d4004   str	r4, [sp, #0x4]
+  0078f0: ebffeade   bl	0x2470 <gco2D_Blit@plt> @ imm = #-0x5488 <<< CALL
+  0078f4: e2508000   subs	r8, r0, #0
+
+===== 0x009164  .text  --> gcoSURF_Lock =====
+  009124: e08f0000   add	r0, pc, r0
+  009128: e08f1006   add	r1, pc, r6
+  00912c: ebffe448   bl	0x2254 <npe_abort@plt>  @ imm = #-0x6ee0
+  009130: e92d47f0   push	{r4, r5, r6, r7, r8, r9, r10, lr}
+  009134: e2505000   subs	r5, r0, #0
+  009138: e24dd030   sub	sp, sp, #48
+  00913c: e1a06001   mov	r6, r1
+  009140: e1a07002   mov	r7, r2
+  009144: 0a0003a7   beq	0x9fe8 <.text+0x7b24>   @ imm = #0xe9c
+  009148: e3a03000   mov	r3, #0
+  00914c: e5950018   ldr	r0, [r5, #0x18]
+  009150: e1a01003   mov	r1, r3
+  009154: e28d2024   add	r2, sp, #36
+  009158: e58d3024   str	r3, [sp, #0x24]
+  00915c: e58d3028   str	r3, [sp, #0x28]
+  009160: e58d302c   str	r3, [sp, #0x2c]
+  009164: ebffe4be   bl	0x2464 <gcoSURF_Lock@plt> @ imm = #-0x6d08 <<< CALL
+  009168: e2508000   subs	r8, r0, #0
+
+===== 0x00921c  .text  --> gcoSURF_QueryFormat =====
+  0091dc: ca0000d0   bgt	0x9524 <.text+0x7060>   @ imm = #0x340
+  0091e0: e3780006   cmn	r8, #6
+  0091e4: 0a0001de   beq	0x9964 <.text+0x74a0>   @ imm = #0x778
+  0091e8: da000152   ble	0x9738 <.text+0x7274>   @ imm = #0x548
+  0091ec: e3780004   cmn	r8, #4
+  0091f0: 0a0001f0   beq	0x99b8 <.text+0x74f4>   @ imm = #0x7c0
+  0091f4: da0001ec   ble	0x99ac <.text+0x74e8>   @ imm = #0x7b0
+  0091f8: e59fee04   ldr	lr, [pc, #0xe04]        @ 0xa004 <.text+0x7b40>
+  0091fc: e08fe00e   add	lr, pc, lr
+  009200: ea000091   b	0x944c <.text+0x6f88>   @ imm = #0x244
+  009204: e59d1024   ldr	r1, [sp, #0x24]
+  009208: e3510000   cmp	r1, #0
+  00920c: 03a044ff   moveq	r4, #-16777216
+  009210: 0a000039   beq	0x92fc <.text+0x6e38>   @ imm = #0xe4
+  009214: e5950030   ldr	r0, [r5, #0x30]
+  009218: e28d101c   add	r1, sp, #28
+  00921c: ebffe42a   bl	0x22cc <gcoSURF_QueryFormat@plt> @ imm = #-0x6f58 <<< CALL
+  009220: e2504000   subs	r4, r0, #0
+
+===== 0x009300  .text  --> gcoSURF_Unlock =====
+  0092c0: e08fc000   add	r12, pc, r0
+  0092c4: e59f8d4c   ldr	r8, [pc, #0xd4c]        @ 0xa018 <.text+0x7b54>   ; LIT=0x00010944
+  0092c8: e1a0000a   mov	r0, r10
+  0092cc: e59f3d48   ldr	r3, [pc, #0xd48]        @ 0xa01c <.text+0x7b58>   ; LIT=0x000105d0
+  0092d0: e08f9007   add	r9, pc, r7
+  0092d4: e58d4008   str	r4, [sp, #0x8]
+  0092d8: e28c2e13   add	r2, r12, #304
+  0092dc: e58d1000   str	r1, [sp]
+  0092e0: e08f3003   add	r3, pc, r3
+  0092e4: e08f1008   add	r1, pc, r8
+  0092e8: e58d9004   str	r9, [sp, #0x4]
+  0092ec: e58da010   str	r10, [sp, #0x10]
+  0092f0: e3a044ff   mov	r4, #-16777216
+  0092f4: ebffe43f   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x6f04
+  0092f8: e59d1024   ldr	r1, [sp, #0x24]
+  0092fc: e5950018   ldr	r0, [r5, #0x18]
+  009300: ebffe3fd   bl	0x22fc <gcoSURF_Unlock@plt> @ imm = #-0x700c <<< CALL
+  009304: e2505000   subs	r5, r0, #0
+
+===== 0x00a324  .text  --> gcoSURF_Lock =====
+  00a2e4: e1a0a001   mov	r10, r1
+  00a2e8: e1a04002   mov	r4, r2
+  00a2ec: e1a05003   mov	r5, r3
+  00a2f0: e59d705c   ldr	r7, [sp, #0x5c]
+  00a2f4: 0a000279   beq	0xace0 <.text+0x881c>   @ imm = #0x9e4
+  00a2f8: e28d8024   add	r8, sp, #36
+  00a2fc: e28d1018   add	r1, sp, #24
+  00a300: e5960018   ldr	r0, [r6, #0x18]
+  00a304: e3a0c000   mov	r12, #0
+  00a308: e1a02008   mov	r2, r8
+  00a30c: e58dc018   str	r12, [sp, #0x18]
+  00a310: e58dc01c   str	r12, [sp, #0x1c]
+  00a314: e58dc020   str	r12, [sp, #0x20]
+  00a318: e58dc024   str	r12, [sp, #0x24]
+  00a31c: e58dc028   str	r12, [sp, #0x28]
+  00a320: e58dc02c   str	r12, [sp, #0x2c]
+  00a324: ebffe04e   bl	0x2464 <gcoSURF_Lock@plt> @ imm = #-0x7ec8 <<< CALL
+  00a328: e2501000   subs	r1, r0, #0
+
+===== 0x00a4b4  .text  --> gcoSURF_Unlock =====
+  00a474: e1a09101   lsl	r9, r1, #2
+  00a478: e08e5002   add	r5, lr, r2
+  00a47c: ea000000   b	0xa484 <.text+0x7fc0>   @ imm = #0x0
+  00a480: e596302c   ldr	r3, [r6, #0x2c]
+  00a484: e023a493   mla	r3, r3, r4, r10
+  00a488: e59dc024   ldr	r12, [sp, #0x24]
+  00a48c: e1a01005   mov	r1, r5
+  00a490: e2844001   add	r4, r4, #1
+  00a494: e1a02009   mov	r2, r9
+  00a498: e0855007   add	r5, r5, r7
+  00a49c: e08c0003   add	r0, r12, r3
+  00a4a0: ebffdf7d   bl	0x229c <memcpy@plt>     @ imm = #-0x820c
+  00a4a4: e1540008   cmp	r4, r8
+  00a4a8: 1afffff4   bne	0xa480 <.text+0x7fbc>   @ imm = #-0x30
+  00a4ac: e5960018   ldr	r0, [r6, #0x18]
+  00a4b0: e59d1024   ldr	r1, [sp, #0x24]
+  00a4b4: ebffdf90   bl	0x22fc <gcoSURF_Unlock@plt> @ imm = #-0x81c0 <<< CALL
+  00a4b8: e2506000   subs	r6, r0, #0
+
+===== 0x00afc0  .text  --> gcoSURF_ReferenceSurface =====
+  00af80: e5952000   ldr	r2, [r5]
+  00af84: e7941003   ldr	r1, [r4, r3]
+  00af88: e1520001   cmp	r2, r1
+  00af8c: 0a000181   beq	0xb598 <.text+0x90d4>   @ imm = #0x604
+  00af90: e59fcfb4   ldr	r12, [pc, #0xfb4]       @ 0xbf4c <.text+0x9a88>   ; LIT=0x0000f484
+  00af94: e08f100c   add	r1, pc, r12
+  00af98: ebffdd16   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x8ba8
+  00af9c: e5956004   ldr	r6, [r5, #0x4]
+  00afa0: e3560000   cmp	r6, #0
+  00afa4: 0a00088c   beq	0xd1dc <.text+0xad18>   @ imm = #0x2230
+  00afa8: e3a00001   mov	r0, #1
+  00afac: e3a01034   mov	r1, #52
+  00afb0: ebffdc53   bl	0x2104 <calloc@plt>     @ imm = #-0x8eb4
+  00afb4: e2504000   subs	r4, r0, #0
+  00afb8: 0a000030   beq	0xb080 <.text+0x8bbc>   @ imm = #0xc0
+  00afbc: e1a00006   mov	r0, r6
+  00afc0: ebffdce8   bl	0x2368 <gcoSURF_ReferenceSurface@plt> @ imm = #-0x8c60 <<< CALL
+  00afc4: e2505000   subs	r5, r0, #0
+
+===== 0x00b0dc  .text  --> gcoSURF_SetColorType =====
+  00b09c: ca0000fe   bgt	0xb49c <.text+0x8fd8>   @ imm = #0x3f8
+  00b0a0: e3750002   cmn	r5, #2
+  00b0a4: 0a00059a   beq	0xc714 <.text+0xa250>   @ imm = #0x1668
+  00b0a8: ca0001a1   bgt	0xb734 <.text+0x9270>   @ imm = #0x684
+  00b0ac: e3750006   cmn	r5, #6
+  00b0b0: 0a0005dc   beq	0xc828 <.text+0xa364>   @ imm = #0x1770
+  00b0b4: da000290   ble	0xbafc <.text+0x9638>   @ imm = #0xa40
+  00b0b8: e3750004   cmn	r5, #4
+  00b0bc: 0a0005b5   beq	0xc798 <.text+0xa2d4>   @ imm = #0x16d4
+  00b0c0: da0005b1   ble	0xc78c <.text+0xa2c8>   @ imm = #0x16c4
+  00b0c4: e59f1e98   ldr	r1, [pc, #0xe98]        @ 0xbf64 <.text+0x9aa0>   ; LIT=0x0000e940
+  00b0c8: e08fe001   add	lr, pc, r1
+  00b0cc: eaffffd6   b	0xb02c <.text+0x8b68>   @ imm = #-0xa8
+  00b0d0: e5846018   str	r6, [r4, #0x18]
+  00b0d4: e1a00006   mov	r0, r6
+  00b0d8: e3a01002   mov	r1, #2
+  00b0dc: ebffdbc6   bl	0x1ffc <gcoSURF_SetColorType@plt> @ imm = #-0x90e8 <<< CALL
+  00b0e0: e2503000   subs	r3, r0, #0
+
+===== 0x00b14c  .text  --> gcoSURF_GetSize =====
+  00b10c: 0a000694   beq	0xcb64 <.text+0xa6a0>   @ imm = #0x1a50
+  00b110: ca0001d9   bgt	0xb87c <.text+0x93b8>   @ imm = #0x764
+  00b114: e30f6c12   movw	r6, #0xfc12
+  00b118: e34f6fff   movt	r6, #0xffff
+  00b11c: e1530006   cmp	r3, r6
+  00b120: 0a0002c3   beq	0xbc34 <.text+0x9770>   @ imm = #0xb0c
+  00b124: da000339   ble	0xbe10 <.text+0x994c>   @ imm = #0xce4
+  00b128: e3730ffb   cmn	r3, #1004
+  00b12c: 0a00069b   beq	0xcba0 <.text+0xa6dc>   @ imm = #0x1a6c
+  00b130: da0006a0   ble	0xcbb8 <.text+0xa6f4>   @ imm = #0x1a80
+  00b134: e59f5e2c   ldr	r5, [pc, #0xe2c]        @ 0xbf68 <.text+0x9aa4>   ; LIT=0x0000ea80
+  00b138: e08fe005   add	lr, pc, r5
+  00b13c: ea00005a   b	0xb2ac <.text+0x8de8>   @ imm = #0x168
+  00b140: e2841024   add	r1, r4, #36
+  00b144: e5940018   ldr	r0, [r4, #0x18]
+  00b148: e2842028   add	r2, r4, #40
+  00b14c: ebffdc34   bl	0x2224 <gcoSURF_GetSize@plt> @ imm = #-0x8f30 <<< CALL
+  00b150: e2501000   subs	r1, r0, #0
+
+===== 0x00b1c8  .text  --> gcoSURF_GetAlignedSize =====
+  00b188: e1510006   cmp	r1, r6
+  00b18c: ca0001e6   bgt	0xb92c <.text+0x9468>   @ imm = #0x798
+  00b190: e30fcc12   movw	r12, #0xfc12
+  00b194: e34fcfff   movt	r12, #0xffff
+  00b198: e151000c   cmp	r1, r12
+  00b19c: 0a0006b5   beq	0xcc78 <.text+0xa7b4>   @ imm = #0x1ad4
+  00b1a0: da000352   ble	0xbef0 <.text+0x9a2c>   @ imm = #0xd48
+  00b1a4: e3710ffb   cmn	r1, #1004
+  00b1a8: 0a0006b8   beq	0xcc90 <.text+0xa7cc>   @ imm = #0x1ae0
+  00b1ac: da0006b4   ble	0xcc84 <.text+0xa7c0>   @ imm = #0x1ad0
+  00b1b0: e59f0db4   ldr	r0, [pc, #0xdb4]        @ 0xbf6c <.text+0x9aa8>   ; LIT=0x0000ea04
+  00b1b4: e08fe000   add	lr, pc, r0
+  00b1b8: ea000089   b	0xb3e4 <.text+0x8f20>   @ imm = #0x224
+  00b1bc: e1a02001   mov	r2, r1
+  00b1c0: e5940018   ldr	r0, [r4, #0x18]
+  00b1c4: e284302c   add	r3, r4, #44
+  00b1c8: ebffdba6   bl	0x2068 <gcoSURF_GetAlignedSize@plt> @ imm = #-0x9168 <<< CALL
+  00b1cc: e2501000   subs	r1, r0, #0
+
+===== 0x00b300  .text  --> gcoSURF_Destroy =====
+  00b2c0: e59f5cc8   ldr	r5, [pc, #0xcc8]        @ 0xbf90 <.text+0x9acc>   ; LIT=0x0000e5c4
+  00b2c4: e08f2000   add	r2, pc, r0
+  00b2c8: e59fecc4   ldr	lr, [pc, #0xcc4]        @ 0xbf94 <.text+0x9ad0>
+  00b2cc: e1a0000c   mov	r0, r12
+  00b2d0: e58d3008   str	r3, [sp, #0x8]
+  00b2d4: e2822f5f   add	r2, r2, #380
+  00b2d8: e3003291   movw	r3, #0x291
+  00b2dc: e58d6004   str	r6, [sp, #0x4]
+  00b2e0: e58d3000   str	r3, [sp]
+  00b2e4: e08f100e   add	r1, pc, lr
+  00b2e8: e58dc010   str	r12, [sp, #0x10]
+  00b2ec: e08f3005   add	r3, pc, r5
+  00b2f0: ebffdc40   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x8f00
+  00b2f4: e5940018   ldr	r0, [r4, #0x18]
+  00b2f8: e3500000   cmp	r0, #0
+  00b2fc: 0affff5f   beq	0xb080 <.text+0x8bbc>   @ imm = #-0x284
+  00b300: ebffdbf4   bl	0x22d8 <gcoSURF_Destroy@plt> @ imm = #-0x9030 <<< CALL
+  00b304: e2506000   subs	r6, r0, #0
+
+===== 0x00b534  .text  --> gcoSURF_GetFormat =====
+  00b4f4: e08fe005   add	lr, pc, r5
+  00b4f8: eaffff6b   b	0xb2ac <.text+0x8de8>   @ imm = #-0x254
+  00b4fc: e353000d   cmp	r3, #13
+  00b500: 0a00057f   beq	0xcb04 <.text+0xa640>   @ imm = #0x15fc
+  00b504: ca0000e5   bgt	0xb8a0 <.text+0x93dc>   @ imm = #0x394
+  00b508: e3530009   cmp	r3, #9
+  00b50c: 0a0001c2   beq	0xbc1c <.text+0x9758>   @ imm = #0x708
+  00b510: da000252   ble	0xbe60 <.text+0x999c>   @ imm = #0x948
+  00b514: e353000b   cmp	r3, #11
+  00b518: 0a000567   beq	0xcabc <.text+0xa5f8>   @ imm = #0x159c
+  00b51c: da000569   ble	0xcac8 <.text+0xa604>   @ imm = #0x15a4
+  00b520: e59feaa8   ldr	lr, [pc, #0xaa8]        @ 0xbfd0 <.text+0x9b0c>
+  00b524: e08fe00e   add	lr, pc, lr
+  00b528: eaffff5f   b	0xb2ac <.text+0x8de8>   @ imm = #-0x284
+  00b52c: e5940018   ldr	r0, [r4, #0x18]
+  00b530: e2842030   add	r2, r4, #48
+  00b534: ebffdb5b   bl	0x22a8 <gcoSURF_GetFormat@plt> @ imm = #-0x9294 <<< CALL
+  00b538: e2503000   subs	r3, r0, #0
+
+===== 0x00d24c  .text  --> gcoSURF_Construct =====
+  00d20c: e1a07001   mov	r7, r1
+  00d210: e1a06002   mov	r6, r2
+  00d214: e1a05003   mov	r5, r3
+  00d218: e59d4038   ldr	r4, [sp, #0x38]
+  00d21c: 0a000594   beq	0xe874 <.text+0xc3b0>   @ imm = #0x1650
+  00d220: e3a03006   mov	r3, #6
+  00d224: e3a020d3   mov	r2, #211
+  00d228: e58d3000   str	r3, [sp]
+  00d22c: e28dc01c   add	r12, sp, #28
+  00d230: e3a03008   mov	r3, #8
+  00d234: e1a01005   mov	r1, r5
+  00d238: e98d000c   stmib	sp, {r2, r3}
+  00d23c: e3a00000   mov	r0, #0
+  00d240: e58dc00c   str	r12, [sp, #0xc]
+  00d244: e1a02004   mov	r2, r4
+  00d248: e3a03001   mov	r3, #1
+  00d24c: ebffd3fa   bl	0x223c <gcoSURF_Construct@plt> @ imm = #-0xb018 <<< CALL
+  00d250: e2501000   subs	r1, r0, #0
+
+===== 0x00d2f8  .text  --> gcoSURF_MapUserSurface =====
+  00d2b8: ca000061   bgt	0xd444 <.text+0xaf80>   @ imm = #0x184
+  00d2bc: e3710002   cmn	r1, #2
+  00d2c0: 0a000232   beq	0xdb90 <.text+0xb6cc>   @ imm = #0x8c8
+  00d2c4: ca0000f7   bgt	0xd6a8 <.text+0xb1e4>   @ imm = #0x3dc
+  00d2c8: e3710006   cmn	r1, #6
+  00d2cc: 0a00022c   beq	0xdb84 <.text+0xb6c0>   @ imm = #0x8b0
+  00d2d0: da0001b3   ble	0xd9a4 <.text+0xb4e0>   @ imm = #0x6cc
+  00d2d4: e3710004   cmn	r1, #4
+  00d2d8: 0a000202   beq	0xdae8 <.text+0xb624>   @ imm = #0x808
+  00d2dc: da0001fe   ble	0xdadc <.text+0xb618>   @ imm = #0x7f8
+  00d2e0: e59fefbc   ldr	lr, [pc, #0xfbc]        @ 0xe2a4 <.text+0xbde0>
+  00d2e4: e08f500e   add	r5, pc, lr
+  00d2e8: ea0000cd   b	0xd624 <.text+0xb160>   @ imm = #0x334
+  00d2ec: e59d001c   ldr	r0, [sp, #0x1c]
+  00d2f0: e3e03000   mvn	r3, #0
+  00d2f4: e59d2040   ldr	r2, [sp, #0x40]
+  00d2f8: ebffd384   bl	0x2110 <gcoSURF_MapUserSurface@plt> @ imm = #-0xb1f0 <<< CALL
+  00d2fc: e250c000   subs	r12, r0, #0
+
+===== 0x00d3b0  .text  --> gcoSURF_Destroy =====
+  00d370: e300713e   movw	r7, #0x13e
+  00d374: e58d600c   str	r6, [sp, #0xc]
+  00d378: e08f8001   add	r8, pc, r1
+  00d37c: e59f6f30   ldr	r6, [pc, #0xf30]        @ 0xe2b4 <.text+0xbdf0>   ; LIT=0x0000c890
+  00d380: e08fe000   add	lr, pc, r0
+  00d384: e59f4f2c   ldr	r4, [pc, #0xf2c]        @ 0xe2b8 <.text+0xbdf4>   ; LIT=0x0000c510
+  00d388: e1a00005   mov	r0, r5
+  00d38c: e58dc008   str	r12, [sp, #0x8]
+  00d390: e2882e19   add	r2, r8, #400
+  00d394: e58de004   str	lr, [sp, #0x4]
+  00d398: e08f1006   add	r1, pc, r6
+  00d39c: e58d5010   str	r5, [sp, #0x10]
+  00d3a0: e08f3004   add	r3, pc, r4
+  00d3a4: e58d7000   str	r7, [sp]
+  00d3a8: ebffd412   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xafb8
+  00d3ac: e59d001c   ldr	r0, [sp, #0x1c]
+  00d3b0: ebffd3c8   bl	0x22d8 <gcoSURF_Destroy@plt> @ imm = #-0xb0e0 <<< CALL
+  00d3b4: e2503000   subs	r3, r0, #0
+
+===== 0x00d4d0  .text  --> gcoSURF_CopyPixels =====
+  00d490: 0a0002eb   beq	0xe044 <.text+0xbb80>   @ imm = #0xbac
+  00d494: da000239   ble	0xdd80 <.text+0xb8bc>   @ imm = #0x8e4
+  00d498: e37c0004   cmn	r12, #4
+  00d49c: 0a0002ee   beq	0xe05c <.text+0xbb98>   @ imm = #0xbb8
+  00d4a0: da0002ea   ble	0xe050 <.text+0xbb8c>   @ imm = #0xba8
+  00d4a4: e59f6e1c   ldr	r6, [pc, #0xe1c]        @ 0xe2c8 <.text+0xbe04>   ; LIT=0x0000c560
+  00d4a8: e08f6006   add	r6, pc, r6
+  00d4ac: eaffffac   b	0xd364 <.text+0xaea0>   @ imm = #-0x150
+  00d4b0: e5980018   ldr	r0, [r8, #0x18]
+  00d4b4: e1a02007   mov	r2, r7
+  00d4b8: e59d101c   ldr	r1, [sp, #0x1c]
+  00d4bc: e1a03006   mov	r3, r6
+  00d4c0: e58dc000   str	r12, [sp]
+  00d4c4: e58dc004   str	r12, [sp, #0x4]
+  00d4c8: e58d5008   str	r5, [sp, #0x8]
+  00d4cc: e58d400c   str	r4, [sp, #0xc]
+  00d4d0: ebffd2f0   bl	0x2098 <gcoSURF_CopyPixels@plt> @ imm = #-0xb440 <<< CALL
+  00d4d4: e2508000   subs	r8, r0, #0
+
+===== 0x00e8e8  .text  --> gcoSURF_Construct =====
+  00e8a8: ebffce15   bl	0x2104 <calloc@plt>     @ imm = #-0xc7ac
+  00e8ac: e3540000   cmp	r4, #0
+  00e8b0: 03a050d4   moveq	r5, #212
+  00e8b4: 13a050d3   movne	r5, #211
+  00e8b8: e2504000   subs	r4, r0, #0
+  00e8bc: 0a00006f   beq	0xea80 <.text+0xc5bc>   @ imm = #0x1bc
+  00e8c0: e3a03001   mov	r3, #1
+  00e8c4: e3a01006   mov	r1, #6
+  00e8c8: e2842018   add	r2, r4, #24
+  00e8cc: e58d1000   str	r1, [sp]
+  00e8d0: e58d200c   str	r2, [sp, #0xc]
+  00e8d4: e1a01007   mov	r1, r7
+  00e8d8: e58d5004   str	r5, [sp, #0x4]
+  00e8dc: e3a00000   mov	r0, #0
+  00e8e0: e58d3008   str	r3, [sp, #0x8]
+  00e8e4: e1a02006   mov	r2, r6
+  00e8e8: ebffce53   bl	0x223c <gcoSURF_Construct@plt> @ imm = #-0xc6b4 <<< CALL
+  00e8ec: e2501000   subs	r1, r0, #0
+
+===== 0x00e9d8  .text  --> gcoSURF_Destroy =====
+  00e998: e59f5fa8   ldr	r5, [pc, #0xfa8]        @ 0xf948 <.text+0xd484>   ; LIT=0x0000b268
+  00e99c: e59f3fa8   ldr	r3, [pc, #0xfa8]        @ 0xf94c <.text+0xd488>   ; LIT=0x0000aef8
+  00e9a0: e08fc002   add	r12, pc, r2
+  00e9a4: e58d1008   str	r1, [sp, #0x8]
+  00e9a8: e28c2f6a   add	r2, r12, #424
+  00e9ac: e3a01fb5   mov	r1, #724
+  00e9b0: e58d600c   str	r6, [sp, #0xc]
+  00e9b4: e58d1000   str	r1, [sp]
+  00e9b8: e08f3003   add	r3, pc, r3
+  00e9bc: e58d7004   str	r7, [sp, #0x4]
+  00e9c0: e08f1005   add	r1, pc, r5
+  00e9c4: e58de010   str	lr, [sp, #0x10]
+  00e9c8: ebffce8a   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xc5d8
+  00e9cc: e5940018   ldr	r0, [r4, #0x18]
+  00e9d0: e3500000   cmp	r0, #0
+  00e9d4: 0a000029   beq	0xea80 <.text+0xc5bc>   @ imm = #0xa4
+  00e9d8: ebffce3e   bl	0x22d8 <gcoSURF_Destroy@plt> @ imm = #-0xc708 <<< CALL
+  00e9dc: e2507000   subs	r7, r0, #0
+
+===== 0x00eaa0  .text  --> gcoSURF_GetAlignedSize =====
+  00ea60: e58d7008   str	r7, [sp, #0x8]
+  00ea64: e08f3006   add	r3, pc, r6
+  00ea68: e3a07e2e   mov	r7, #736
+  00ea6c: e58de004   str	lr, [sp, #0x4]
+  00ea70: e58dc010   str	r12, [sp, #0x10]
+  00ea74: e08f1005   add	r1, pc, r5
+  00ea78: e58d7000   str	r7, [sp]
+  00ea7c: ebffce5d   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xc68c
+  00ea80: e1a00004   mov	r0, r4
+  00ea84: ebffcdcb   bl	0x21b8 <free@plt>       @ imm = #-0xc8d4
+  00ea88: e3a00000   mov	r0, #0
+  00ea8c: e28dd01c   add	sp, sp, #28
+  00ea90: e8bd80f0   pop	{r4, r5, r6, r7, pc}
+  00ea94: e284302c   add	r3, r4, #44
+  00ea98: e5940018   ldr	r0, [r4, #0x18]
+  00ea9c: e1a02001   mov	r2, r1
+  00eaa0: ebffcd70   bl	0x2068 <gcoSURF_GetAlignedSize@plt> @ imm = #-0xca40 <<< CALL
+  00eaa4: e2503000   subs	r3, r0, #0
+
+===== 0x00ebcc  .text  --> gcoSURF_SetColorType =====
+  00eb8c: 0a0001ca   beq	0xf2bc <.text+0xcdf8>   @ imm = #0x728
+  00eb90: ca00005d   bgt	0xed0c <.text+0xc848>   @ imm = #0x174
+  00eb94: e3710014   cmn	r1, #20
+  00eb98: 0a0001f4   beq	0xf370 <.text+0xceac>   @ imm = #0x7d0
+  00eb9c: da000117   ble	0xf000 <.text+0xcb3c>   @ imm = #0x45c
+  00eba0: e3710012   cmn	r1, #18
+  00eba4: 0a0001f7   beq	0xf388 <.text+0xcec4>   @ imm = #0x7dc
+  00eba8: da0001f3   ble	0xf37c <.text+0xceb8>   @ imm = #0x7cc
+  00ebac: e59f5dc8   ldr	r5, [pc, #0xdc8]        @ 0xf97c <.text+0xd4b8>   ; LIT=0x0000af2c
+  00ebb0: e08f6005   add	r6, pc, r5
+  00ebb4: eaffff72   b	0xe984 <.text+0xc4c0>   @ imm = #-0x238
+  00ebb8: e59dc030   ldr	r12, [sp, #0x30]
+  00ebbc: e5940018   ldr	r0, [r4, #0x18]
+  00ebc0: e35c0000   cmp	r12, #0
+  00ebc4: 03a01001   moveq	r1, #1
+  00ebc8: 13a01002   movne	r1, #2
+  00ebcc: ebffcd0a   bl	0x1ffc <gcoSURF_SetColorType@plt> @ imm = #-0xcbd8 <<< CALL
+  00ebd0: e2503000   subs	r3, r0, #0
+
+===== 0x00ff80  .text  --> gcoSURF_ConstructWrapper =====
+  00ff40: e1a04000   mov	r4, r0
+  00ff44: 0a000032   beq	0x10014 <.text+0xdb50>  @ imm = #0xc8
+  00ff48: e3530018   cmp	r3, #24
+  00ff4c: 0a000024   beq	0xffe4 <.text+0xdb20>   @ imm = #0x90
+  00ff50: e595207c   ldr	r2, [r5, #0x7c]
+  00ff54: e242c008   sub	r12, r2, #8
+  00ff58: e35c0010   cmp	r12, #16
+  00ff5c: 83a060d4   movhi	r6, #212
+  00ff60: 959f6fdc   ldrls	r6, [pc, #0xfdc]        @ 0x10f44 <.text+0xea80>
+  00ff64: 908fe006   addls	lr, pc, r6
+  00ff68: 908e310c   addls	r3, lr, r12, lsl #2
+  00ff6c: 959361ec   ldrls	r6, [r3, #0x1ec]
+  00ff70: e3540000   cmp	r4, #0
+  00ff74: 0a000021   beq	0x10000 <.text+0xdb3c>  @ imm = #0x84
+  00ff78: e3a00000   mov	r0, #0
+  00ff7c: e2841018   add	r1, r4, #24
+  00ff80: ebffc92b   bl	0x2434 <gcoSURF_ConstructWrapper@plt> @ imm = #-0xdb54 <<< CALL
+  00ff84: e2503000   subs	r3, r0, #0
+
+===== 0x010068  .text  --> gcoSURF_SetBuffer =====
+  010028: e3510004   cmp	r1, #4
+  01002c: 1affffc7   bne	0xff50 <.text+0xda8c>   @ imm = #-0xe4
+  010030: e595607c   ldr	r6, [r5, #0x7c]
+  010034: e3000139   movw	r0, #0x139
+  010038: e356000c   cmp	r6, #12
+  01003c: 01a06000   moveq	r6, r0
+  010040: 13a06f4b   movne	r6, #300
+  010044: eaffffc9   b	0xff70 <.text+0xdaac>   @ imm = #-0xdc
+  010048: e595e0e8   ldr	lr, [r5, #0xe8]
+  01004c: e3a01006   mov	r1, #6
+  010050: e595c010   ldr	r12, [r5, #0x10]
+  010054: e1a02006   mov	r2, r6
+  010058: e595302c   ldr	r3, [r5, #0x2c]
+  01005c: e5940018   ldr	r0, [r4, #0x18]
+  010060: e58de000   str	lr, [sp]
+  010064: e58dc004   str	r12, [sp, #0x4]
+  010068: ebffc834   bl	0x2140 <gcoSURF_SetBuffer@plt> @ imm = #-0xdf30 <<< CALL
+  01006c: e2501000   subs	r1, r0, #0
+
+===== 0x0101c4  .text  --> gcoSURF_Destroy =====
+  010184: e59f6dd8   ldr	r6, [pc, #0xdd8]        @ 0x10f64 <.text+0xeaa0>   ; LIT=0x00009a80
+  010188: e08fe001   add	lr, pc, r1
+  01018c: e59f5dd4   ldr	r5, [pc, #0xdd4]        @ 0x10f68 <.text+0xeaa4>   ; LIT=0x00009700
+  010190: e1a0000c   mov	r0, r12
+  010194: e58d3008   str	r3, [sp, #0x8]
+  010198: e2822e23   add	r2, r2, #560
+  01019c: e30032ad   movw	r3, #0x2ad
+  0101a0: e58de004   str	lr, [sp, #0x4]
+  0101a4: e58d3000   str	r3, [sp]
+  0101a8: e08f1006   add	r1, pc, r6
+  0101ac: e58dc010   str	r12, [sp, #0x10]
+  0101b0: e08f3005   add	r3, pc, r5
+  0101b4: ebffc88f   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xddc4
+  0101b8: e5940018   ldr	r0, [r4, #0x18]
+  0101bc: e3500000   cmp	r0, #0
+  0101c0: 0affff8e   beq	0x10000 <.text+0xdb3c>  @ imm = #-0x1c8
+  0101c4: ebffc843   bl	0x22d8 <gcoSURF_Destroy@plt> @ imm = #-0xdef4 <<< CALL
+  0101c8: e2503000   subs	r3, r0, #0
+
+===== 0x010284  .text  --> gcoSURF_SetWindow =====
+  010244: e59f6d30   ldr	r6, [pc, #0xd30]        @ 0x10f7c <.text+0xeab8>   ; LIT=0x000099d0
+  010248: e2822e23   add	r2, r2, #560
+  01024c: e58d3008   str	r3, [sp, #0x8]
+  010250: e3a03fad   mov	r3, #692
+  010254: e58d1010   str	r1, [sp, #0x10]
+  010258: e08f1006   add	r1, pc, r6
+  01025c: e58d3000   str	r3, [sp]
+  010260: e08f3005   add	r3, pc, r5
+  010264: e58de004   str	lr, [sp, #0x4]
+  010268: ebffc862   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xde78
+  01026c: eaffff63   b	0x10000 <.text+0xdb3c>  @ imm = #-0x274
+  010270: e595e050   ldr	lr, [r5, #0x50]
+  010274: e1a02001   mov	r2, r1
+  010278: e595304c   ldr	r3, [r5, #0x4c]
+  01027c: e5940018   ldr	r0, [r4, #0x18]
+  010280: e58de000   str	lr, [sp]
+  010284: ebffc7c5   bl	0x21a0 <gcoSURF_SetWindow@plt> @ imm = #-0xe0ec <<< CALL
+  010288: e2501000   subs	r1, r0, #0
+
+===== 0x0104f8  .text  --> gcoSURF_Lock =====
+  0104b8: e08f6006   add	r6, pc, r6
+  0104bc: eaffffb8   b	0x103a4 <.text+0xdee0>  @ imm = #-0x120
+  0104c0: e3710010   cmn	r1, #16
+  0104c4: 0a00043e   beq	0x115c4 <.text+0xf100>  @ imm = #0x10f8
+  0104c8: ca0000f3   bgt	0x1089c <.text+0xe3d8>  @ imm = #0x3cc
+  0104cc: e3710014   cmn	r1, #20
+  0104d0: 0a000435   beq	0x115ac <.text+0xf0e8>  @ imm = #0x10d4
+  0104d4: da000250   ble	0x10e1c <.text+0xe958>  @ imm = #0x940
+  0104d8: e3710012   cmn	r1, #18
+  0104dc: 0a000423   beq	0x11570 <.text+0xf0ac>  @ imm = #0x108c
+  0104e0: da00041f   ble	0x11564 <.text+0xf0a0>  @ imm = #0x107c
+  0104e4: e59f0ad8   ldr	r0, [pc, #0xad8]        @ 0x10fc4 <.text+0xeb00>   ; LIT=0x000095f4
+  0104e8: e08f6000   add	r6, pc, r0
+  0104ec: eaffffac   b	0x103a4 <.text+0xdee0>  @ imm = #-0x150
+  0104f0: e5940018   ldr	r0, [r4, #0x18]
+  0104f4: e1a02001   mov	r2, r1
+  0104f8: ebffc7d9   bl	0x2464 <gcoSURF_Lock@plt> @ imm = #-0xe09c <<< CALL
+  0104fc: e2503000   subs	r3, r0, #0
+
+===== 0x011ca8  .text  --> gcoSURF_QueryFormat =====
+  011c68: 0a000f56   beq	0x159c8 <.text+0x13504> @ imm = #0x3d58
+  011c6c: e3510000   cmp	r1, #0
+  011c70: 0a000f4e   beq	0x159b0 <.text+0x134ec> @ imm = #0x3d38
+  011c74: e5940038   ldr	r0, [r4, #0x38]
+  011c78: e3a03000   mov	r3, #0
+  011c7c: e3a01001   mov	r1, #1
+  011c80: e58d3024   str	r3, [sp, #0x24]
+  011c84: e1500003   cmp	r0, r3
+  011c88: e58d101c   str	r1, [sp, #0x1c]
+  011c8c: e58d3028   str	r3, [sp, #0x28]
+  011c90: e5947034   ldr	r7, [r4, #0x34]
+  011c94: 0a000000   beq	0x11c9c <.text+0xf7d8>  @ imm = #0x0
+  011c98: ebffc583   bl	0x32ac <.text+0xde8>    @ imm = #-0xe9f4
+  011c9c: e5845038   str	r5, [r4, #0x38]
+  011ca0: e28d1024   add	r1, sp, #36
+  011ca4: e5950030   ldr	r0, [r5, #0x30]
+  011ca8: ebffc187   bl	0x22cc <gcoSURF_QueryFormat@plt> @ imm = #-0xf9e4 <<< CALL
+  011cac: e2503000   subs	r3, r0, #0
+
+===== 0x011d50  .text  --> gcoSURF_GetTiling =====
+  011d10: 0a0005bb   beq	0x13404 <.text+0x10f40> @ imm = #0x16ec
+  011d14: ca000045   bgt	0x11e30 <.text+0xf96c>  @ imm = #0x114
+  011d18: e3730002   cmn	r3, #2
+  011d1c: 0a0005a6   beq	0x133bc <.text+0x10ef8> @ imm = #0x1698
+  011d20: ca0001f3   bgt	0x124f4 <.text+0x10030> @ imm = #0x7cc
+  011d24: e3730006   cmn	r3, #6
+  011d28: 0a00059d   beq	0x133a4 <.text+0x10ee0> @ imm = #0x1674
+  011d2c: da0002ed   ble	0x128e8 <.text+0x10424> @ imm = #0xbb4
+  011d30: e3730004   cmn	r3, #4
+  011d34: 0a0005be   beq	0x13434 <.text+0x10f70> @ imm = #0x16f8
+  011d38: da0005ba   ble	0x13428 <.text+0x10f64> @ imm = #0x16e8
+  011d3c: e59fcfa4   ldr	r12, [pc, #0xfa4]       @ 0x12ce8 <.text+0x10824>   ; LIT=0x00007cc8
+  011d40: e08f500c   add	r5, pc, r12
+  011d44: ea000025   b	0x11de0 <.text+0xf91c>  @ imm = #0x94
+  011d48: e5950018   ldr	r0, [r5, #0x18]
+  011d4c: e28d101c   add	r1, sp, #28
+  011d50: ebffc196   bl	0x23b0 <gcoSURF_GetTiling@plt> @ imm = #-0xf9a8 <<< CALL
+  011d54: e2503000   subs	r3, r0, #0
+
+===== 0x011f44  .text  --> gco2D_SetPixelMultiplyModeAdvanced =====
+  011f04: 05d28031   ldrbeq	r8, [r2, #0x31]
+  011f08: 11a08003   movne	r8, r3
+  011f0c: 01e08008   mvneq	r8, r8
+  011f10: 07e083d8   ubfxeq	r8, r8, #0x7, #0x1
+  011f14: e3560000   cmp	r6, #0
+  011f18: ba000102   blt	0x12328 <.text+0xfe64>  @ imm = #0x408
+  011f1c: e35600fe   cmp	r6, #254
+  011f20: c1a0e008   movgt	lr, r8
+  011f24: d388e001   orrle	lr, r8, #1
+  011f28: e31e00ff   tst	lr, #255
+  011f2c: 1a0000ce   bne	0x1226c <.text+0xfda8>  @ imm = #0x338
+  011f30: e3a03000   mov	r3, #0
+  011f34: e1a00007   mov	r0, r7
+  011f38: e1a01003   mov	r1, r3
+  011f3c: e58d3000   str	r3, [sp]
+  011f40: e1a02003   mov	r2, r3
+  011f44: ebffc0a1   bl	0x21d0 <gco2D_SetPixelMultiplyModeAdvanced@plt> @ imm = #-0xfd7c <<< CALL
+  011f48: e2508000   subs	r8, r0, #0
+
+===== 0x011ff4  .text  --> gco2D_SetSourceGlobalColorAdvanced =====
+  011fb4: e08f1000   add	r1, pc, r0
+  011fb8: e59f5d68   ldr	r5, [pc, #0xd68]        @ 0x12d28 <.text+0x10864>   ; LIT=0x00007c4c
+  011fbc: e08fe006   add	lr, pc, r6
+  011fc0: e59f3d64   ldr	r3, [pc, #0xd64]        @ 0x12d2c <.text+0x10868>   ; LIT=0x000078cc
+  011fc4: e2812f93   add	r2, r1, #588
+  011fc8: e58d8008   str	r8, [sp, #0x8]
+  011fcc: e1a0000c   mov	r0, r12
+  011fd0: e30081df   movw	r8, #0x1df
+  011fd4: e58de004   str	lr, [sp, #0x4]
+  011fd8: e58dc010   str	r12, [sp, #0x10]
+  011fdc: e08f1005   add	r1, pc, r5
+  011fe0: e58d8000   str	r8, [sp]
+  011fe4: e08f3003   add	r3, pc, r3
+  011fe8: ebffc102   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xfbf8
+  011fec: e1a00007   mov	r0, r7
+  011ff0: e3e01000   mvn	r1, #0
+  011ff4: ebffc05d   bl	0x2170 <gco2D_SetSourceGlobalColorAdvanced@plt> @ imm = #-0xfe8c <<< CALL
+  011ff8: e2506000   subs	r6, r0, #0
+
+===== 0x0120b8  .text  --> gco2D_EnableAlphaBlendAdvanced =====
+  012078: e2822f93   add	r2, r2, #588
+  01207c: e58d6008   str	r6, [sp, #0x8]
+  012080: e08f3008   add	r3, pc, r8
+  012084: e30061e1   movw	r6, #0x1e1
+  012088: e58dc004   str	r12, [sp, #0x4]
+  01208c: e58de010   str	lr, [sp, #0x10]
+  012090: e08f1005   add	r1, pc, r5
+  012094: e58d6000   str	r6, [sp]
+  012098: ebffc0d6   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xfca8
+  01209c: e3a02000   mov	r2, #0
+  0120a0: e3a03001   mov	r3, #1
+  0120a4: e1a01002   mov	r1, r2
+  0120a8: e58d3004   str	r3, [sp, #0x4]
+  0120ac: e58d2000   str	r2, [sp]
+  0120b0: e1a00007   mov	r0, r7
+  0120b4: e58d2008   str	r2, [sp, #0x8]
+  0120b8: ebffc0d7   bl	0x241c <gco2D_EnableAlphaBlendAdvanced@plt> @ imm = #-0xfca4 <<< CALL
+  0120bc: e2503000   subs	r3, r0, #0
+
+===== 0x0121bc  .text  --> gco2D_SetGenericSource =====
+  01217c: e3a0c000   mov	r12, #0
+  012180: e596502c   ldr	r5, [r6, #0x2c]
+  012184: e286101c   add	r1, r6, #28
+  012188: e58d4004   str	r4, [sp, #0x4]
+  01218c: e1a02008   mov	r2, r8
+  012190: e58d8000   str	r8, [sp]
+  012194: e5967030   ldr	r7, [r6, #0x30]
+  012198: e58dc00c   str	r12, [sp, #0xc]
+  01219c: e523500c   str	r5, [r3, #-0xc]!
+  0121a0: e58d7008   str	r7, [sp, #0x8]
+  0121a4: e596e024   ldr	lr, [r6, #0x24]
+  0121a8: e58dc030   str	r12, [sp, #0x30]
+  0121ac: e58dc034   str	r12, [sp, #0x34]
+  0121b0: e58de010   str	lr, [sp, #0x10]
+  0121b4: e5966028   ldr	r6, [r6, #0x28]
+  0121b8: e58d6014   str	r6, [sp, #0x14]
+  0121bc: ebffc05d   bl	0x2338 <gco2D_SetGenericSource@plt> @ imm = #-0xfe8c <<< CALL
+  0121c0: e2503000   subs	r3, r0, #0
+
+===== 0x012274  .text  --> gcoSURF_GetColorType =====
+  012234: e1a0000c   mov	r0, r12
+  012238: e59f7b28   ldr	r7, [pc, #0xb28]        @ 0x12d68 <.text+0x108a4>   ; LIT=0x00007654
+  01223c: e08f4001   add	r4, pc, r1
+  012240: e58d3008   str	r3, [sp, #0x8]
+  012244: e2852f93   add	r2, r5, #588
+  012248: e3a03f7d   mov	r3, #500
+  01224c: e58d4004   str	r4, [sp, #0x4]
+  012250: e58d3000   str	r3, [sp]
+  012254: e08f1008   add	r1, pc, r8
+  012258: e58dc010   str	r12, [sp, #0x10]
+  01225c: e08f3007   add	r3, pc, r7
+  012260: ebffc064   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xfe70
+  012264: e28dd038   add	sp, sp, #56
+  012268: e8bd81f0   pop	{r4, r5, r6, r7, r8, pc}
+  01226c: e5950018   ldr	r0, [r5, #0x18]
+  012270: e28d1020   add	r1, sp, #32
+  012274: ebffc044   bl	0x238c <gcoSURF_GetColorType@plt> @ imm = #-0xfef0 <<< CALL
+  012278: e2503000   subs	r3, r0, #0
+
+===== 0x012344  .text  --> gco2D_SetPixelMultiplyModeAdvanced =====
+  012304: e3a03f73   mov	r3, #460
+  012308: e58d200c   str	r2, [sp, #0xc]
+  01230c: e58d1010   str	r1, [sp, #0x10]
+  012310: e28e2f93   add	r2, lr, #588
+  012314: e58d3000   str	r3, [sp]
+  012318: e08f1005   add	r1, pc, r5
+  01231c: e58dc004   str	r12, [sp, #0x4]
+  012320: e08f3006   add	r3, pc, r6
+  012324: ebffc033   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xff34
+  012328: e3580000   cmp	r8, #0
+  01232c: 0afffeff   beq	0x11f30 <.text+0xfa6c>  @ imm = #-0x404
+  012330: e3a03000   mov	r3, #0
+  012334: e1a00007   mov	r0, r7
+  012338: e1a01003   mov	r1, r3
+  01233c: e58d3000   str	r3, [sp]
+  012340: e1a02003   mov	r2, r3
+  012344: ebffbfa1   bl	0x21d0 <gco2D_SetPixelMultiplyModeAdvanced@plt> @ imm = #-0x1017c <<< CALL
+  012348: e2508000   subs	r8, r0, #0
+
+===== 0x0123f0  .text  --> gco2D_DisableAlphaBlend =====
+  0123b0: e1a0000c   mov	r0, r12
+  0123b4: e58d500c   str	r5, [sp, #0xc]
+  0123b8: e08fe001   add	lr, pc, r1
+  0123bc: e59f59c8   ldr	r5, [pc, #0x9c8]        @ 0x12d8c <.text+0x108c8>   ; LIT=0x00007858
+  0123c0: e08f6002   add	r6, pc, r2
+  0123c4: e59f39c4   ldr	r3, [pc, #0x9c4]        @ 0x12d90 <.text+0x108cc>   ; LIT=0x000074d0
+  0123c8: e28e2f93   add	r2, lr, #588
+  0123cc: e58d8008   str	r8, [sp, #0x8]
+  0123d0: e08f1005   add	r1, pc, r5
+  0123d4: e30081ea   movw	r8, #0x1ea
+  0123d8: e58d6004   str	r6, [sp, #0x4]
+  0123dc: e58dc010   str	r12, [sp, #0x10]
+  0123e0: e08f3003   add	r3, pc, r3
+  0123e4: e58d8000   str	r8, [sp]
+  0123e8: ebffc002   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0xfff8
+  0123ec: e1a00007   mov	r0, r7
+  0123f0: ebffbf37   bl	0x20d4 <gco2D_DisableAlphaBlend@plt> @ imm = #-0x10324 <<< CALL
+  0123f4: e2506000   subs	r6, r0, #0
+
+===== 0x012964  .text  --> gco2D_EnableAlphaBlendAdvanced =====
+  012924: e08f5004   add	r5, pc, r4
+  012928: 0afffd2c   beq	0x11de0 <.text+0xf91c>  @ imm = #-0xb50
+  01292c: eafffeed   b	0x124e8 <.text+0x10024> @ imm = #-0x44c
+  012930: e3580000   cmp	r8, #0
+  012934: e59d5020   ldr	r5, [sp, #0x20]
+  012938: e1a01003   mov	r1, r3
+  01293c: e58d3000   str	r3, [sp]
+  012940: 03a03001   moveq	r3, #1
+  012944: 13a03002   movne	r3, #2
+  012948: e2558002   subs	r8, r5, #2
+  01294c: e3a00001   mov	r0, #1
+  012950: e3a0c003   mov	r12, #3
+  012954: e1a02001   mov	r2, r1
+  012958: e98d1001   stmib	sp, {r0, r12}
+  01295c: e1a00007   mov	r0, r7
+  012960: 13a08001   movne	r8, #1
+  012964: ebffbeac   bl	0x241c <gco2D_EnableAlphaBlendAdvanced@plt> @ imm = #-0x10550 <<< CALL
+  012968: e2503000   subs	r3, r0, #0
+
+===== 0x012a1c  .text  --> gco2D_SetSourceGlobalColorAdvanced =====
+  0129dc: e28e2f93   add	r2, lr, #588
+  0129e0: e58dc004   str	r12, [sp, #0x4]
+  0129e4: e3a03f75   mov	r3, #468
+  0129e8: e59fc454   ldr	r12, [pc, #0x454]       @ 0x12e44 <.text+0x10980>   ; LIT=0x00007230
+  0129ec: e1a00001   mov	r0, r1
+  0129f0: e59fe450   ldr	lr, [pc, #0x450]        @ 0x12e48 <.text+0x10984>
+  0129f4: e58d1010   str	r1, [sp, #0x10]
+  0129f8: e08f100c   add	r1, pc, r12
+  0129fc: e58d3000   str	r3, [sp]
+  012a00: e08f300e   add	r3, pc, lr
+  012a04: e58d500c   str	r5, [sp, #0xc]
+  012a08: ebffbe7a   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x10618
+  012a0c: e1a06c06   lsl	r6, r6, #24
+  012a10: e1a00007   mov	r0, r7
+  012a14: e1e02c26   mvn	r2, r6, lsr #24
+  012a18: e1e01c02   mvn	r1, r2, lsl #24
+  012a1c: ebffbdd3   bl	0x2170 <gco2D_SetSourceGlobalColorAdvanced@plt> @ imm = #-0x108b4 <<< CALL
+  012a20: e2503000   subs	r3, r0, #0
+
+===== 0x012ad8  .text  --> gco2D_SetPixelMultiplyModeAdvanced =====
+  012a98: e08fc002   add	r12, pc, r2
+  012a9c: e59f53b8   ldr	r5, [pc, #0x3b8]        @ 0x12e5c <.text+0x10998>   ; LIT=0x00006df8
+  012aa0: e28c2f93   add	r2, r12, #588
+  012aa4: e58d3008   str	r3, [sp, #0x8]
+  012aa8: e30031d6   movw	r3, #0x1d6
+  012aac: e58d1010   str	r1, [sp, #0x10]
+  012ab0: e08f100e   add	r1, pc, lr
+  012ab4: e58d3000   str	r3, [sp]
+  012ab8: e08f3005   add	r3, pc, r5
+  012abc: e58d600c   str	r6, [sp, #0xc]
+  012ac0: ebffbe4c   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x106d0
+  012ac4: e3a02000   mov	r2, #0
+  012ac8: e1a01008   mov	r1, r8
+  012acc: e58d2000   str	r2, [sp]
+  012ad0: e1a00007   mov	r0, r7
+  012ad4: e3a03001   mov	r3, #1
+  012ad8: ebffbdbc   bl	0x21d0 <gco2D_SetPixelMultiplyModeAdvanced@plt> @ imm = #-0x10910 <<< CALL
+  012adc: e2508000   subs	r8, r0, #0
+
+===== 0x0160c4  wlxs_viv_output_plugin_init  --> gcoOS_InitLocalDisplayInfo =====
+  016084: e5956000   ldr	r6, [r5]
+  016088: e08fc003   add	r12, pc, r3
+  01608c: e1a04000   mov	r4, r0
+  016090: e59f09d0   ldr	r0, [pc, #0x9d0]        @ 0x16a68 <wlxs_viv_output_plugin_init+0xa14>   ; LIT=0x00004c50
+  016094: e584c000   str	r12, [r4]
+  016098: e08f0000   add	r0, pc, r0
+  01609c: ebffb054   bl	0x21f4 <access@plt>     @ imm = #-0x13eb0
+  0160a0: e2502000   subs	r2, r0, #0
+  0160a4: 1a00001f   bne	0x16128 <wlxs_viv_output_plugin_init+0xd4> @ imm = #0x7c
+  0160a8: e28d0020   add	r0, sp, #32
+  0160ac: e28d101c   add	r1, sp, #28
+  0160b0: e58d201c   str	r2, [sp, #0x1c]
+  0160b4: e305e926   movw	lr, #0x5926
+  0160b8: e58d6024   str	r6, [sp, #0x24]
+  0160bc: e343e141   movt	lr, #0x3141
+  0160c0: e58de020   str	lr, [sp, #0x20]
+  0160c4: ebffb06b   bl	0x2278 <gcoOS_InitLocalDisplayInfo@plt> @ imm = #-0x13e54 <<< CALL
+  0160c8: e2503000   subs	r3, r0, #0
+
+===== 0x016160  wlxs_viv_output_plugin_init  --> gcoHAL_Get2DEngine =====
+  016120: e08f7007   add	r7, pc, r7
+  016124: ea000054   b	0x1627c <wlxs_viv_output_plugin_init+0x228> @ imm = #0x150
+  016128: e59fe940   ldr	lr, [pc, #0x940]        @ 0x16a70 <wlxs_viv_output_plugin_init+0xa1c>
+  01612c: e3a00000   mov	r0, #0
+  016130: e08f100e   add	r1, pc, lr
+  016134: ebffb0af   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x13d44
+  016138: e59f5934   ldr	r5, [pc, #0x934]        @ 0x16a74 <wlxs_viv_output_plugin_init+0xa20>   ; LIT=0x00004c58
+  01613c: e3a00000   mov	r0, #0
+  016140: e08f1005   add	r1, pc, r5
+  016144: ebffb0ab   bl	0x23f8 <wlxs_log@plt>   @ imm = #-0x13d54
+  016148: e1a00004   mov	r0, r4
+  01614c: ebffb019   bl	0x21b8 <free@plt>       @ imm = #-0x13f9c
+  016150: e3a00000   mov	r0, #0
+  016154: e28dd02c   add	sp, sp, #44
+  016158: e8bd80f0   pop	{r4, r5, r6, r7, pc}
+  01615c: e2841034   add	r1, r4, #52
+  016160: ebffaf96   bl	0x1fc0 <gcoHAL_Get2DEngine@plt> @ imm = #-0x141a8 <<< CALL
+  016164: e2506000   subs	r6, r0, #0

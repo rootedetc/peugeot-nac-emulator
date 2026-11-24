@@ -1,0 +1,40 @@
+
+===== 0x018d3c  wlxs_fb_output_plugin_fini  --> wlxs_buffer_load =====
+  018cfc: e59d2028   ldr	r2, [sp, #0x28]
+  018d00: e1a03006   mov	r3, r6
+  018d04: e58d6000   str	r6, [sp]
+  018d08: ebffa51b   bl	0x217c <wlxs_output_create_buffer@plt> @ imm = #-0x16b94
+  018d0c: e250b000   subs	r11, r0, #0
+  018d10: 0a00000a   beq	0x18d40 <wlxs_fb_output_plugin_fini+0x878> @ imm = #0x28
+  018d14: e59d9024   ldr	r9, [sp, #0x24]
+  018d18: e1a01006   mov	r1, r6
+  018d1c: e59de028   ldr	lr, [sp, #0x28]
+  018d20: e1a02006   mov	r2, r6
+  018d24: e59dc02c   ldr	r12, [sp, #0x2c]
+  018d28: e1a03006   mov	r3, r6
+  018d2c: e58d6000   str	r6, [sp]
+  018d30: e58d5010   str	r5, [sp, #0x10]
+  018d34: e98d4200   stmib	sp, {r9, lr}
+  018d38: e58dc00c   str	r12, [sp, #0xc]
+  018d3c: ebffa4c3   bl	0x2050 <wlxs_buffer_load@plt> @ imm = #-0x16cf4 <<< CALL
+  018d40: e1a00005   mov	r0, r5
+
+===== 0x018db8  wlxs_fb_output_plugin_fini  --> wlxs_buffer_load =====
+  018d78: e594a068   ldr	r10, [r4, #0x68]
+  018d7c: e1a02007   mov	r2, r7
+  018d80: ebffa4fd   bl	0x217c <wlxs_output_create_buffer@plt> @ imm = #-0x16c0c
+  018d84: e3500000   cmp	r0, #0
+  018d88: e1a03000   mov	r3, r0
+  018d8c: e5840150   str	r0, [r4, #0x150]
+  018d90: 0a00000a   beq	0x18dc0 <wlxs_fb_output_plugin_fini+0x8f8> @ imm = #0x28
+  018d94: e594e124   ldr	lr, [r4, #0x124]
+  018d98: e1a03006   mov	r3, r6
+  018d9c: e1a01006   mov	r1, r6
+  018da0: e58d6000   str	r6, [sp]
+  018da4: e1a02006   mov	r2, r6
+  018da8: e58d9004   str	r9, [sp, #0x4]
+  018dac: e58d7008   str	r7, [sp, #0x8]
+  018db0: e58da00c   str	r10, [sp, #0xc]
+  018db4: e58de010   str	lr, [sp, #0x10]
+  018db8: ebffa4a4   bl	0x2050 <wlxs_buffer_load@plt> @ imm = #-0x16d70 <<< CALL
+  018dbc: e5943150   ldr	r3, [r4, #0x150]

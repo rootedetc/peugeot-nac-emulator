@@ -1,0 +1,8 @@
+{
+  "id": "carplay-fullscreen",
+  "name": "CarPlay fullscreen",
+  "description": "Bind-mounts a modified ScreenAreas.ini ([WHD] FULLSCREEN=@Rect(0 0 1920 720)) over the stock one (RAM-only bind mount) and restarts HMIInternalApplication so SurfaceManager picks it up.",
+  "apply": "/bin/sh /etc/nac-payloads/scripts/carplay-fullscreen.sh apply",
+  "revert": "/bin/sh /etc/nac-payloads/scripts/carplay-fullscreen.sh revert",
+  "needsHmiRestart": true
+}

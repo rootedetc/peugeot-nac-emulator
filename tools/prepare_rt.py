@@ -1,0 +1,736 @@
+#!/usr/bin/env python3
+"""Build the real-time emulation payload:
+- extract the 58 pinned jessie debs into emulator-rt/guest/mesa (Mesa softpipe + Xvfb)
+- copy decrypted assets + guest scripts
+- cross-compile libNacStreamBridge.so with zig against the firmware's glibc 2.18 ABI
+- pack emulator-rt/images/rt.cpio.gz = earlyaudio initramfs + /nac overlay
+"""
+import io, json, os, re, shutil, stat, subprocess, sys, tarfile, hashlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+EMU = ROOT / "emulator-rt"
+REPO = ROOT / "repos/psa_NAC-emulator"
+FW = ROOT / "firmware/w4-44.07.33.32"
+DEBS = EMU / "debs"
+GUEST = EMU / "guest"
+IMG = EMU / "images"
+ZIG = ROOT / "tools/zig/zig"
+
+def data_archive(package: bytes):
+    if not package.startswith(b'!<arch>\n'):
+        raise ValueError('Invalid Debian ar archive')
+    pos = 8
+    while pos + 60 <= len(package):
+        header = package[pos:pos + 60]
+        size = int(header[48:58])
+        if header[58:60] != b'`\n' or size < 0:
+            raise ValueError('Invalid ar member header')
+        name = header[:16].decode().strip().rstrip('/')
+        if pos + 60 + size > len(package):
+            raise ValueError('Truncated ar member')
+        if name.startswith('data.tar'):
+            return tarfile.open(fileobj=io.BytesIO(package[pos + 60:pos + 60 + size]))
+        pos += 60 + size + (size % 2)
+    raise ValueError('No data archive')
+
+def extract_debs():
+    mesa = GUEST / "mesa"
+    if mesa.exists():
+        shutil.rmtree(mesa)
+    # The pinned package list is vendored in emulator-rt/debs so a checkout
+    # without repos/ can still build (repos/psa_NAC-emulator is the upstream
+    # source of this file).
+    packages_file = REPO / "tools/render-packages.json"
+    if not packages_file.is_file():
+        packages_file = DEBS / "render-packages.json"
+    packages = json.loads(packages_file.read_text())
+    entries = {}
+    for package in packages:
+        file = DEBS / Path(package["Filename"]).name
+        with data_archive(file.read_bytes()) as archive:
+            for member in archive:
+                name = member.name.removeprefix('./')
+                if name.startswith('/') or '..' in name.split('/'):
+                    raise ValueError(f'Unexpected path {name}')
+                if member.isfile() and (name in ('usr/bin/Xvfb', 'usr/bin/xkbcomp') or
+                                        name.startswith('usr/share/X11/xkb/')):
+                    target = mesa / name.removeprefix('usr/')
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(archive.extractfile(member).read())
+                if '.so' not in os.path.basename(name):
+                    continue
+                if member.isfile() or member.islnk():
+                    entries[name] = archive.extractfile(member).read()
+                elif member.issym():
+                    target = member.linkname
+                    entries[name] = (target.lstrip('/') if target.startswith('/') else
+                                     os.path.normpath(os.path.join(os.path.dirname(name), target)))
+    def resolve(name, seen=None):
+        seen = set() if seen is None else seen
+        if name in seen or name not in entries:
+            raise ValueError(f'Unresolved link {name}')
+        seen.add(name)
+        value = entries[name]
+        return value if isinstance(value, bytes) else resolve(value, seen)
+    count = 0
+    for name in entries:
+        filename = os.path.basename(name)
+        if filename.endswith('_dri.so') and filename != 'swrast_dri.so':
+            continue
+        directory = mesa / ('dri' if filename.endswith('_dri.so') else 'lib')
+        directory.mkdir(exist_ok=True)
+        (directory / filename).write_bytes(resolve(name))
+        count += 1
+    print(f"mesa: {count} library names")
+
+def build_hello():
+    """Tiny ARM executable linked against the firmware libc, for ld.so sanity tests."""
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    src = EMU / "guest-src/hello.c"
+    obj = EMU / "build/hello.o"
+    obj.parent.mkdir(exist_ok=True)
+    libdir = FW / "unpacked/rootfs-nand/ubifs-root/lib"
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-c",
+          "-o", str(obj), str(src)]
+    subprocess.run(cc, env=env, check=True, capture_output=True)
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "--entry", "_start",
+          "--dynamic-linker", "/lib/ld-linux-armhf.so.3", "--image-base", "0x10000",
+          "--allow-shlib-undefined",
+          "-o", str(GUEST / "hello"), str(obj),
+          str(libdir / "libc-2.18.so"), str(libdir / "libdl-2.18.so")]
+    subprocess.run(ld, env=env, check=True, capture_output=True)
+    print("hello built")
+
+def build_qt_helper(source, executable):
+    """Build a Qt helper with the firmware's custom _start, not a modern CRT."""
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    src = EMU / "guest-src" / source
+    obj = EMU / "build" / (executable + ".o")
+    obj.parent.mkdir(exist_ok=True)
+    libdir = FW / "unpacked/rootfs-nand/ubifs-root/lib"
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-c",
+          "-I", str(EMU / "guest-src"),
+          "-o", str(obj), str(src)]
+    subprocess.run(cc, env=env, check=True)
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "--entry", "_start",
+          "--dynamic-linker", "/lib/ld-linux-armhf.so.3", "--image-base", "0x10000",
+          "--allow-shlib-undefined",
+          "-o", str(GUEST / executable), str(obj),
+          str(libdir / "libc-2.18.so"), str(libdir / "libdl-2.18.so")]
+    subprocess.run(ld, env=env, check=True)
+    print(f"{executable} built")
+
+def build_min_test():
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    src = EMU / "guest-src/min_test.c"
+    obj = EMU / "build/min_test.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC", "-c",
+          "-o", str(obj), str(src)]
+    subprocess.run(cc, env=env, check=True, capture_output=True)
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(GUEST / "libMinTest.so"), str(obj)]
+    subprocess.run(ld, env=env, check=True, capture_output=True)
+    print("libMinTest built")
+
+def build_logger():
+    """Console logging backend so OVIP logger output (incl. Qt/QML warnings routed
+    through libModuleTracer's qInstallMessageHandler) reaches stderr/console.
+    Source is copied from the repo (read-only) into our payload."""
+    src_repo = REPO / "guest-src/console_logger.c"
+    src = EMU / "guest-src/console_logger.c"
+    if src_repo.exists() and (not src.exists() or src.read_bytes() != src_repo.read_bytes()):
+        shutil.copy(src_repo, src)
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/logger.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC", "-c",
+          "-o", str(obj), str(src)]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("logger compile failed")
+    outdir = GUEST / "logger"
+    if not os.environ.get("NAC_RT_LOGGER"):
+        # default: no console backend — the OEM backend dir stays bind-mounted
+        # over by nothing (bind fails harmlessly) and the master starts as before
+        if outdir.exists():
+            shutil.rmtree(outdir)
+        print("logger backend skipped (set NAC_RT_LOGGER=1 to include)")
+        return
+    outdir.mkdir(exist_ok=True)
+    out = outdir / "libConsoleBackend.so"
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("logger link failed")
+    print("logger backend built:", out)
+
+def stage_aa_candidate():
+    """Copy the *verified* AA fullscreen research candidate into the payload as
+    /nac/aa-candidate/<rev>/ (guest RAM/tmpfs only).
+
+    The bytes are read from the revision directory named in
+    `emulator-rt/build/aa-candidate/.prepare-rt` — the canonical `r3` link is
+    deliberately NOT followed, so a later re-stage cannot silently change what
+    gets packed. Each file is re-hashed against the reviewed pins before it is
+    copied (fail closed: a mismatch aborts the whole payload build), and the
+    guest-visible tree only ever contains the four products plus a scope
+    manifest. Nothing is unpacked/executed here; see tools/stage_aa_candidate.py.
+    """
+    stage_root = EMU / "build/aa-candidate"
+    marker = stage_root / ".prepare-rt"
+    if not marker.is_file():
+        rmtree_if_present(GUEST / "aa-candidate")
+        print("aa candidate: not staged (run tools/stage_aa_candidate.py); skipping")
+        return
+    values = dict(line.partition("=")[::2] for line in marker.read_text().splitlines()
+                  if "=" in line)
+    name, guest_path = values.get("revision", ""), values.get("guest_path", "")
+    if (not re.fullmatch(r"r[0-9]+(-[0-9]+)?", name or "")
+            or guest_path != "/nac/aa-candidate/" + name):
+        raise SystemExit(f"aa candidate: broken {marker}")
+    source = stage_root / name
+    if not source.is_dir() or source.is_symlink():
+        raise SystemExit(f"aa candidate: staged revision missing: {source}")
+    if os.path.realpath(source) == os.path.realpath(GUEST / "aa-candidate" / name):
+        raise SystemExit("aa candidate: prepare_rt must not stage in place")
+    pins = {
+        "aauto_geometry_and_crop.offline.so": (
+            518940, "416c25474ff3004dd3cbcf0487a44006c3a423c8dc4d2bb83e7142d7571ac42f"),
+        "sidebars_with_native_focus.offline.so": (
+            421304, "c206d418f8400df08b1781ece0f05619aa9f0421fd11d98e890b7467210e36cf"),
+        "AAutoScreen.candidate.qml": (
+            3237, "c12b2629b19e9f50df04c3f19612fb86da61cf4d971b282775349d506e0f5584"),
+    }
+    products = [(file, size, digest) for file, (size, digest) in pins.items()]
+    products.append(("cfg.candidate", None, None))     # verified against the plan cfg below
+    files = {}
+    for file, size, digest in products:
+        path = source / file
+        if not path.is_file() or path.is_symlink():
+            raise SystemExit(f"aa candidate: {file} missing from {source}")
+        data = path.read_bytes()
+        if size is not None and (len(data) != size or hashlib.sha256(data).hexdigest() != digest):
+            raise SystemExit(f"aa candidate: {file} does not match its reviewed pin")
+        files[file] = data
+    cfg = files["cfg.candidate"]
+    if (b"screenHeight=1080" not in cfg or b"heigthMargin=360" not in cfg
+            or b"readFromFile=true" not in cfg):
+        raise SystemExit("aa candidate: cfg.candidate is not the 1080p/360 margin plan profile")
+    emu_manifest = json.loads((source / "manifest.emu.json").read_text())
+    if (emu_manifest.get("no_vehicle_claim") is not True
+            or emu_manifest.get("vehicle_tested") is not False):
+        raise SystemExit("aa candidate: manifest.emu.json lost its no-vehicle claim")
+    files["bundle_manifest.json"] = (source / "bundle_manifest.json").read_bytes()
+    files["manifest.emu.json"] = (source / "manifest.emu.json").read_bytes()
+    out = GUEST / "aa-candidate" / name
+    rmtree_if_present(GUEST / "aa-candidate")
+    out.mkdir(parents=True)
+    for file, data in files.items():
+        (out / file).write_bytes(data)
+    print(f"aa candidate staged: {guest_path} ({len(files)} files, "
+          f"no_vehicle_claim=true, cfg=1080p/360-margin)")
+
+
+def rmtree_if_present(path: Path):
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.exists():
+        shutil.rmtree(path)
+
+
+def copy_payload():
+    GUEST.mkdir(parents=True, exist_ok=True)
+    assets = GUEST / "assets"
+    assets.mkdir(exist_ok=True)
+    stage_aa_candidate()
+    fw = FW / "extract/SWL/001315031692686757/Firmware/AUTO"
+    shutil.copy(fw / "1010110/NAC_B2/OVIP/readwrite-data.tar.gz", assets / "readwrite-data.tar.gz")
+    shutil.copy(fw / "Universes/ui-app-data-resource.tar.gz", assets / "ui-app-data-resource.tar.gz")
+    # The stock /opt welcome symlink points into a separate universe archive.
+    # Copy the exact regular member, not the archive's unrelated trees/links.
+    prefix = './media/datastore/ui/HMIResources/Universes/'
+    for archive_name, relative, output in (
+        ('ui-gm-wvga.tar.gz', 'GM/assets/images/animation/Opel/Welcome_Screen.png', 'factory-welcome.png'),
+        ('ui-pixel-wvga.tar.gz', 'Pixel/assets/images/animation/Starting.png', 'factory-peugeot-welcome.png'),
+    ):
+        welcome = prefix + relative
+        with tarfile.open(fw / 'Universes' / archive_name, 'r|gz') as archive:
+            for member in archive:
+                if member.name == welcome and member.isfile() and member.size <= 1024 * 1024:
+                    image = archive.extractfile(member).read()
+                    if not image.startswith(b'\x89PNG\r\n\x1a\n'):
+                        raise ValueError(f'Not a PNG: {welcome}')
+                    (assets / output).write_bytes(image)
+                    break
+            else:
+                raise ValueError(f'Missing regular file: {welcome}')
+    # Keep locally-owned overrides of the two guest launcher scripts. The
+    # reference checkout in repos/psa_NAC-emulator is READ-ONLY source material;
+    # this workspace's copies carry necessary emulator changes (D-Bus tracing
+    # preload, real sidebar data services). Only seed them when missing, then
+    # normalise below, so a rebuild cannot silently revert those changes.
+    for name in ("hmi-start.sh", "software-display.sh"):
+        dst = GUEST / name
+        if not dst.exists():
+            shutil.copy(REPO / "guest" / name, dst)
+    # Selective Pixel-universe staging for the opt-in carousel diagnostic. The
+    # generic HMI asset archive ships no Universes tree at all, so the stock
+    # MenuPopup_GeneralMenuLogic tiles and its trameAbiance background have no
+    # source. Extract only the members the carousel references, as regular
+    # files (tar hardlinks resolved from their common_util target); the
+    # original archive is never touched.
+    ambiance = GUEST / "assets/pixel-ambiance"
+    ambiance.mkdir(exist_ok=True)
+    prefix = './media/datastore/ui/HMIResources/Universes/Pixel/assets/images/ambiance_1/'
+    keep = {prefix + 'common_util/FOND_Utilitaires.png': 'FOND_Utilitaires.png'}
+    for name in ("Media", "Nav", "Climate", "Settings", "Phone", "Apps", "Drive",
+                 "androidAuto", "carplay"):
+        for variant in ("", "_click"):
+            keep[f'{prefix}PP_secondary/COMMON_{name}{variant}.png'] = f'COMMON_{name}{variant}.png'
+    found = set()
+    with tarfile.open(fw / 'Universes' / 'ui-pixel-wvga.tar.gz', 'r|gz') as archive:
+        for member in archive:
+            if member.name in keep and member.isfile() and member.size <= 1024 * 1024:
+                (ambiance / keep[member.name]).write_bytes(archive.extractfile(member).read())
+                found.add(member.name)
+    missing = set(keep) - found
+    if missing:
+        raise ValueError(f'Pixel universe members missing: {sorted(missing)}')
+    print(f"pixel ambiance staged: {len(found)} files")
+    # WHD universe art for the REAL status sidebars (NAC_RT_STATUSBAR_SHOW=1).
+    # The HMI's own LWHDScreenUILogicZ5/RWHDScreenUILogicZ5 QML plus the
+    # HMI_2121 background request image://ambiance/FOND_trame_whd; the generic
+    # asset archive ships no Universes tree, so stage the exact members the
+    # WHD frame + sidebars reference from the Pixel_hd universe archive. These
+    # are the real stock pixels (not generated art).
+    whd = GUEST / "assets/pixel-whd"
+    if whd.exists():
+        shutil.rmtree(whd)
+    (whd / "PICTOS_tactile").mkdir(parents=True)
+    whd_keep = {
+        'ambiance_1/FOND_trame_whd.png': 'FOND_trame_whd.png',
+        'ambiance_1/statusbar_WHD_1_click.png': 'statusbar_WHD_1_click.png',
+        'ambiance_1/statusbar_WHD_2_click.png': 'statusbar_WHD_2_click.png',
+        'ambiance_1/statusbar_WHD_3_click.png': 'statusbar_WHD_3_click.png',
+        'ambiance_1/statusbar_WHD_4_click.png': 'statusbar_WHD_4_click.png',
+        'ambiance_1/statusbar_WHD_5_click.png': 'statusbar_WHD_5_click.png',
+        'ambiance_1/1305_Snow.png': '1305_Snow.png',
+        'ambiance_1/FOND_SLIDER_Z5_CLIMATE.png': 'FOND_SLIDER_Z5_CLIMATE.png',
+        'ambiance_1/PICTOS_tactile/0865_OnMap_Tiny.png': '0865_OnMap_Tiny.png',
+        'ambiance_1/PICTOS_tactile/0038_Setting_little.png': 'PICTOS_tactile/0038_Setting_little.png',
+        'ambiance_1/PICTOS_tactile/0917_Notification_Tiny.png': 'PICTOS_tactile/0917_Notification_Tiny.png',
+        'ambiance_1/PICTOS_tactile/0917_Notification_Tiny_WhiteBg_vert.png':
+            'PICTOS_tactile/0917_Notification_Tiny_WhiteBg_vert.png',
+    }
+    whd_prefix = './media/datastore/ui/HMIResources/Universes/Pixel_hd/assets/images/'
+    whd_found = set()
+    with tarfile.open(fw / 'Universes' / 'ui-pixel-hd.tar.gz', 'r|gz') as archive:
+        for member in archive:
+            if not member.isfile() or member.size > 4 * 1024 * 1024:
+                continue
+            name = member.name
+            if not name.startswith(whd_prefix):
+                continue
+            relative = name[len(whd_prefix):]
+            if relative not in whd_keep:
+                continue
+            data = archive.extractfile(member).read()
+            if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+                raise ValueError(f'Not a PNG: {name}')
+            (whd / whd_keep[relative]).write_bytes(data)
+            whd_found.add(relative)
+    # Optional (only some universes carry it at this path; the geoloc group
+    # stays hidden when its art is absent, which is stock behaviour).
+    whd_optional = {'ambiance_1/PICTOS_tactile/0865_OnMap_Tiny.png'}
+    whd_missing = set(whd_keep) - whd_found - whd_optional
+    if whd_missing:
+        raise ValueError(f'Pixel_hd universe members missing: {sorted(whd_missing)}')
+    print(f"whd universe art staged: {len(whd_found)} files")
+    # qt-probe is a repo-built diagnostic we don't ship; make it optional
+    p = GUEST / "hmi-start.sh"
+    p.write_text(p.read_text().replace(
+        '/tmp/nac/qt-probe -platform offscreen',
+        '[ -x /tmp/nac/qt-probe ] && /tmp/nac/qt-probe -platform offscreen'))
+    # make the OVIPLogger console-backend bind optional (NAC_RT_LOGGER=1 in the
+    # guest env); default keeps the OEM backends dir (bind fails harmlessly)
+    p.write_text(p.read_text().replace(
+        'mount --bind /tmp/nac/logger /usr/lib/ovip/OVIPLogger/backends',
+        '[ -n "$NAC_RT_LOGGER" ] && mount --bind /tmp/nac/logger /usr/lib/ovip/OVIPLogger/backends'))
+    shutil.copy(EMU / "guest/enter-guest-rt.sh", GUEST / "enter-guest.sh")
+    # rt-start.sh lives next to this payload's guest dir already
+    print("payload copied")
+
+def build_bridge():
+    out = GUEST / "libNacStreamBridge.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/bridge.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+          "-fPIC"]
+    if os.environ.get("NAC_RT_MINIMAL"):
+        cc.append("-DNAC_RT_MINIMAL")
+    cc += ["-c", "-o", str(obj), str(EMU / "guest-src/nac_stream_bridge.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("bridge compile failed")
+    # link with raw lld, mimicking the repo's GNU arm-none-eabi-ld invocation
+    # NOTE: no -z now — lld's BIND_NOW output segfaults eglibc 2.18 ld.so during
+    # relocation processing (verified in-guest: -z now => SIGSEGV, lazy => OK)
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("bridge link failed")
+    print("bridge built:", out, out.stat().st_size, "bytes")
+
+def build_afw_init():
+    """Guest preload that runs the stock AFW extension qt_plugin_instance ctors
+    inside ApplicationFwkCore so CallerReference et al. get registered with
+    QtDBus (notes/RE-CALLERREF.md). -nostdlib .so linked against the guest's
+    real libc/libdl; NEVER linked -z now."""
+    out = GUEST / "libNacAfwInit.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/afw_init.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_afw_init.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-afw-init compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "lib/libdl.so.2", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-afw-init: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-afw-init link failed")
+    print("libNacAfwInit built:", out, out.stat().st_size, "bytes")
+
+
+def build_regreply():
+    """Guest helper that forges the AFW onRegisterApplication delayed reply
+    (notes/RE-REGDONE.md): -nostdlib .so linked against the guest's real
+    libdbus-1.so.3/libc, preloaded into a sacrificial busybox; the constructor
+    watches the system bus for NAC_REGREPLY_SECS and answers matching calls.
+    Same ABI pattern as libNacDbusCall.so; NEVER linked -z now."""
+    out = GUEST / "libNacRegReply.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/regreply.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_regreply.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-regreply compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "usr/lib/libdbus-1.so.3", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-regreply: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-regreply link failed")
+    print("libNacRegReply built:", out, out.stat().st_size, "bytes")
+
+
+def build_dbus_call():
+    """Guest helper that can send VARIANT-argument D-Bus methods (dbus-send 1.8
+    cannot). Built as a -nostdlib shared object linked against the guest's real
+    libdbus-1.so.3/libc and preloaded into busybox (constructor performs the call
+    from NAC_DBUS_CALL and exits). Same ABI pattern as libNacStreamBridge.so."""
+    out = GUEST / "libNacDbusCall.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/dbus_call.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_dbus_call.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-dbus-call compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "usr/lib/libdbus-1.so.3", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-dbus-call: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-dbus-call link failed")
+    print("libNacDbusCall built:", out, out.stat().st_size, "bytes")
+
+def record(name, data=b'', mode=stat.S_IFREG | 0o755, inode=1):
+    name = name.encode() + b'\0'
+    fields = [inode, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name), 0]
+    result = b'070701' + ''.join(f'{value:08x}' for value in fields).encode() + name
+    result += b'\0' * (-len(result) % 4)
+    result += data + b'\0' * (-len(data) % 4)
+    return result
+
+BUSYBOX = (FW / "unpacked/rootfs-nand/ubifs-root/bin/busybox").read_bytes()
+APPLETS = ["sh", "mount", "umount", "cp", "chroot", "modprobe", "insmod", "ls", "cat",
+           "test", "mkdir", "echo", "sleep", "grep", "sed", "awk", "dmesg", "ps", "kill", "head", "tail"]
+
+def pack_initrd():
+    import gzip
+    IMG.mkdir(parents=True, exist_ok=True)
+    original = (FW / "emulator/images/earlyaudio-dynamic-emmc.cpio").read_bytes()
+    # the kernel stops at the first TRAILER!!! record; cut it so our overlay is seen
+    ti = original.rfind(b'TRAILER!!!')
+    if ti >= 110:
+        original = original[:ti - 110]
+    overlay = bytearray(record('nac', mode=stat.S_IFDIR | 0o755))
+    # initramfs shell: the base cpio has no /bin; supply busybox + applet links
+    overlay.extend(record('bin', mode=stat.S_IFDIR | 0o755, inode=1000))
+    overlay.extend(record('bin/busybox', BUSYBOX, inode=1001))
+    for i, app in enumerate(APPLETS):
+        overlay.extend(record('bin/' + app, b'busybox',
+                              mode=stat.S_IFLNK | 0o777, inode=1002 + i))
+    for inode, path in enumerate(sorted(GUEST.rglob('*')), 2):
+        relative = path.relative_to(GUEST).as_posix()
+        if path.suffix in ('.idb', '.i64', '.id0', '.id1', '.id2', '.nam', '.til', '.o'):
+            continue
+        if path.is_symlink():
+            raise ValueError(f'Payload symlinks not supported: {path}')
+        name = 'nac/' + relative
+        if path.is_dir():
+            overlay.extend(record(name, mode=stat.S_IFDIR | 0o755, inode=inode))
+        else:
+            data = path.read_bytes()
+            if path.suffix in ('.sh', '.conf', '.xml'):
+                data = data.replace(b'\r\n', b'\n')
+            overlay.extend(record(name, data, inode=inode))
+    overlay.extend(record('TRAILER!!!', mode=0))
+    out = IMG / "rt.cpio.gz"
+    staged = IMG / 'rt.cpio.gz.building'
+    staged.write_bytes(gzip.compress(original + bytes(overlay), mtime=0))
+    staged.replace(out)
+    print(f"packed {out}: {out.stat().st_size:,} bytes")
+
+# ---------------------------------------------------------------- stock lane (S0)
+# The stock-systemd lane boots the REAL firmware initramfs (so the stock
+# /sbin/init, early-init and systemd 204 run) and overlays only our own
+# /nac-stock files on it. It is a separate image, emulator-rt/images/
+# rt-stock.cpio.gz; the diagnostic lane's rt.cpio.gz is untouched by this.
+STOCK_DIR = GUEST / "stock-initrd"
+# (guest path, source, is_owned_executable). /nac-stock/init is LAST on purpose:
+# the kernel unpacks in archive order, so the last member of a path owns it.
+STOCK_FILES = (
+    ("nac-stock/init.sh", STOCK_DIR / "init.sh", True),
+    ("nac-stock/stock-sidecar.sh", GUEST / "stock-sidecar.sh", True),
+    ("nac-stock/systemd-catchup.sh", GUEST / "systemd-catchup.sh", True),
+    ("nac-stock/stub-nsm-lifecycle.sh", GUEST / "stub-nsm-lifecycle.sh", True),
+    ("nac-stock/stock-sidecar.conf", GUEST / "stock-sidecar.conf", False),
+    ("nac-stock/init", STOCK_DIR / "init", True),
+)
+STOCK_SCRIPTS = ("init", "init.sh", "stock-sidecar.sh", "systemd-catchup.sh",
+                 "stub-nsm-lifecycle.sh", "stock-sidecar.conf")
+TRAILER = b"TRAILER!!!"
+
+
+def check_stock_scripts():
+    """Static smoke check of the lane's shell scripts (fail closed).
+
+    The guest may not exist while the emulator lock is held, so every guest
+    edit fails here instead of at boot. `sh -n` runs with PATH=/usr/bin:/bin
+    (macOS /bin/sh is bash, job-control messages otherwise leak into stderr)
+    plus dash and bash when present; the pure-busybox-ash rules are checked
+    textually: no `local`, no `source`, no arrays, no `[[`, files begin with
+    `#!/bin/sh` or `#!/bin/busybox ash`, and the tests here have no `test -a`/`-o`
+    which busybox would not evaluate as intended.
+    """
+    scripts = [(STOCK_DIR / name if name in ("init", "init.sh") else GUEST / name, name)
+               for name in STOCK_SCRIPTS]
+    scripts = [(path, name) for path, name in scripts if path.suffix != ".conf"]
+    errors = []
+    dash = "/bin/dash" if os.access("/bin/dash", os.X_OK) else None
+    shells = [sh for sh in [shutil.which("sh", path="/usr/bin:/bin"), dash,
+                            shutil.which("bash", path="/usr/bin:/bin")] if sh]
+    for path, name in scripts:
+        if not path.is_file():
+            errors.append(f"{name}: missing")
+            continue
+        text = path.read_text()
+        if not text.startswith(("#!/bin/sh", "#!/bin/busybox ash")):
+            errors.append(f"{name}: wrong shebang (need /bin/sh or /bin/busybox ash)")
+        for pattern, why in ((r"^\s*local\s", "no `local`"),
+                             (r"^\s*source\s", "no `source` (use .)"),
+                             (r"\[\[", "no `[[`"),
+                             (r"^\s*function\s", "no `function` keyword"),
+                             (r"test\s+.*\s-[ao]\s", "no test -a/-o")):
+            if re.search(pattern, text, re.M):
+                errors.append(f"{name}: busybox-ash rule violated: {why}")
+        for shell in shells:
+            run = subprocess.run([shell, "-n", str(path)], capture_output=True,
+                                 env=dict(os.environ, PATH="/usr/bin:/bin"), text=True)
+            if run.returncode != 0:
+                errors.append(f"{name}: `{shell} -n` failed: {run.stderr.strip()[:300]}")
+    conf = GUEST / "stock-sidecar.conf"
+    if conf.is_file() and shells:
+        # Sourcing the conf is what the guest does; it must define every name
+        # the guest scripts expand, and each list must be one line of words.
+        run = subprocess.run([shells[0], "-c", '. "$1" || exit 1; '
+                              'for v in "$NAC_STOCK_WATCH_UNITS" "$NAC_STOCK_STACK_UNITS" '
+                              '"$NAC_STOCK_IMPOSSIBLE_PATHS"; do '
+                              'case "$v" in *" ") : ;; esac; done; '
+                              'printf "%s\\n" "$NAC_STOCK_WATCH_IS_ACTIVE"',
+                              "sh", str(conf)], capture_output=True,
+                             env=dict(os.environ, PATH="/usr/bin:/bin"), text=True)
+        if run.returncode != 0:
+            errors.append(f"stock-sidecar.conf: sourcing failed: {run.stderr.strip()[:300]}")
+        if not run.stdout.strip():
+            errors.append("stock-sidecar.conf: NAC_STOCK_WATCH_IS_ACTIVE is empty")
+    if errors:
+        raise SystemExit("stock lane scripts: " + "; ".join(errors))
+    print(f"stock lane scripts: smoke check OK ({len(scripts)} scripts)")
+
+
+def pack_stock_initrd():
+    """Pack emulator-rt/images/rt-stock.cpio.gz for the stock-systemd lane.
+
+    Byte-for-byte the firmware initramfs, TRAILER included, followed by our
+    overlay; its sha256 is written next to the image (rt-stock.cpio.sha256) so a
+    container whose initramfs is no longer the one the docs describe is noticed.
+    tools/rt_stock_witness.py re-verifies the pinned sha256 and the record layout.
+
+    The firmware initramfs is used WHOLE: its last record (TRAILER!!!) is
+    asserted to be a real newc trailer but is NOT cut. Its trailing padding is
+    all NUL bytes, so unpacking it as a zero-size, mode-0 file member is the
+    same operation the kernel already does for that padding, and every record
+    after it (the overlay) is unpacked normally. The diagnostic lane's
+    pack_initrd() has to cut the trailer because it appends a full record
+    stream; this image does not.
+
+    Overlay: /nac-stock/init is placed LAST so the kernel applies it last and
+    /init is owned by this lane (the firmware initramfs' own /init is a busybox
+    shell script whose rescue path is `exec ash`); /sbin/init is not overlaid.
+    Firmware artifacts are READ ONLY here; nothing under firmware/ is written.
+
+    Firmware artifacts are READ ONLY here; nothing under firmware/ is written.
+    """
+    import gzip
+    import hashlib
+    check_stock_scripts()
+    IMG.mkdir(parents=True, exist_ok=True)
+    source = FW / "emulator/images/earlyaudio-dynamic-emmc.cpio"
+    original = source.read_bytes()
+    trailer = original.rfind(TRAILER)
+    if trailer < 110:
+        raise SystemExit("stock initramfs: no TRAILER!!! record found")
+    # A cpio newc header is "070701" + 13 eight-digit fields + a NUL-terminated
+    # name; assert the trailer really is the name of that last record and not a
+    # coincidence inside a file's data.
+    start = trailer - 110
+    if original[start:start + 6] != b"070701":
+        raise SystemExit("stock initramfs: TRAILER!!! is not preceded by a newc header")
+    sizes = [int(original[start + 6 + i * 8:start + 6 + (i + 1) * 8], 16) for i in range(13)]
+    if sizes[11] != len(TRAILER) + 1 or original[trailer:trailer + len(TRAILER) + 1] != TRAILER + b"\0":
+        raise SystemExit("stock initramfs: TRAILER!!! record is malformed")
+    digest = hashlib.sha256(original).hexdigest()
+    pin_file = IMG / "rt-stock.cpio.sha256"
+    pin_file.write_text(f"{digest}  {source.name}\n")
+    overlay = bytearray(record("nac-stock", mode=stat.S_IFDIR | 0o755, inode=4000))
+    inode = 4001
+    for guest_path, path, executable in STOCK_FILES:
+        if not path.is_file():
+            raise SystemExit(f"stock initramfs: missing {path}")
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        if executable:
+            data = data if data.startswith(b"#!") else b"#!/bin/sh\n" + data
+        mode = stat.S_IFREG | (0o755 if executable else 0o644)
+        overlay.extend(record(guest_path, data, mode=mode, inode=inode))
+        inode += 1
+    # Zero padding AFTER the original layers so the next record starts on a
+    # 4-byte boundary (it does anyway) and, more importantly, so no reader that
+    # scans past the trailer ever lands on the firmware's own padding bytes.
+    original_padded = original + b"\0" * ((-len(original)) % 4)
+    overlay.extend(record(TRAILER.decode(), mode=0, inode=inode))
+    out = IMG / "rt-stock.cpio.gz"
+    staged = IMG / "rt-stock.cpio.gz.building"
+    staged.write_bytes(gzip.compress(original_padded + bytes(overlay), mtime=0))
+    staged.replace(out)
+    print(f"stock initrd: {len(original):,} firmware bytes (sha256 {digest[:16]}...) + "
+          f"{len(overlay):,} overlay bytes -> {out} ({out.stat().st_size:,} bytes)")
+
+
+if __name__ == '__main__':
+    extract_debs()
+    copy_payload()
+    build_bridge()
+    build_dbus_call()
+    build_afw_init()
+    build_regreply()
+    build_logger()
+    build_hello()
+    build_qt_helper('qt_render_probe.c', 'qt-render-probe')
+    build_qt_helper('portal_render.c', 'portal-render')
+    # r20: one-shot fontconfig first-run serialiser for the combined lane.
+    build_qt_helper('font_prewarm.c', 'font-prewarm')
+    build_min_test()
+    pack_initrd()
+    pack_stock_initrd()
+    print("RT payload ready (diagnostic rt.cpio.gz + stock-lane rt-stock.cpio.gz)")

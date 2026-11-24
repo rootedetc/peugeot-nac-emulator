@@ -1,0 +1,96 @@
+
+===== 0x00af54  .text  --> wl_shm_buffer_get =====
+  00af24: 0000ebd8   ldrdeq	lr, pc, [r0], -r8
+  00af28: 0000ebc0   andeq	lr, r0, r0, asr #23
+  00af2c: 0000e908   andeq	lr, r0, r8, lsl #18
+  00af30: 0000f5cc   andeq	pc, r0, r12, asr #11
+  00af34: 0000eb9c   muleq	r0, r12, r11
+  00af38: 0000e8e0   andeq	lr, r0, r0, ror #17
+  00af3c: 0000f5c4   andeq	pc, r0, r4, asr #11
+  00af40: 0000eb78   andeq	lr, r0, r8, ror r11
+  00af44: e92d4070   push	{r4, r5, r6, lr}
+  00af48: e1a00001   mov	r0, r1
+  00af4c: e24dd018   sub	sp, sp, #24
+  00af50: e1a05001   mov	r5, r1
+  00af54: ebffdc7f   bl	0x2158 <wl_shm_buffer_get@plt> @ imm = #-0x8e04 <<< CALL
+  00af58: e59f4fe4   ldr	r4, [pc, #0xfe4]        @ 0xbf44 <.text+0x9a80>   ; LIT=0x00018bcc
+
+===== 0x016d88  wlxs_viv_output_plugin_init  --> wl_shm_buffer_get =====
+  016d58: e08f0001   add	r0, pc, r1
+  016d5c: e08f1005   add	r1, pc, r5
+  016d60: ebffad3b   bl	0x2254 <npe_abort@plt>  @ imm = #-0x14b14
+  016d64: 47c35000   strbmi	r5, [r3, r0]
+  016d68: 0000425c   andeq	r4, r0, r12, asr r2
+  016d6c: 000045cc   andeq	r4, r0, r12, asr #11
+  016d70: 000041dc   ldrdeq	r4, r5, [r0], -r12
+  016d74: e92d43f0   push	{r4, r5, r6, r7, r8, r9, lr}
+  016d78: e2505000   subs	r5, r0, #0
+  016d7c: e24dd014   sub	sp, sp, #20
+  016d80: 0a000027   beq	0x16e24 <wlxs_viv_output_plugin_init+0xdd0> @ imm = #0x9c
+  016d84: e1a00001   mov	r0, r1
+  016d88: ebffacf2   bl	0x2158 <wl_shm_buffer_get@plt> @ imm = #-0x14c38 <<< CALL
+  016d8c: e2504000   subs	r4, r0, #0
+
+===== 0x016dbc  wlxs_viv_output_plugin_init  --> wl_shm_buffer_get_width =====
+  016d8c: e2504000   subs	r4, r0, #0
+  016d90: 0a00001e   beq	0x16e10 <wlxs_viv_output_plugin_init+0xdbc> @ imm = #0x78
+  016d94: e5953084   ldr	r3, [r5, #0x84]
+  016d98: e595208c   ldr	r2, [r5, #0x8c]
+  016d9c: e1520083   cmp	r2, r3, lsl #1
+  016da0: 33a09000   movlo	r9, #0
+  016da4: 3a000003   blo	0x16db8 <wlxs_viv_output_plugin_init+0xd64> @ imm = #0xc
+  016da8: e5959094   ldr	r9, [r5, #0x94]
+  016dac: e3590000   cmp	r9, #0
+  016db0: 11a09003   movne	r9, r3
+  016db4: 03a09000   moveq	r9, #0
+  016db8: e1a00004   mov	r0, r4
+  016dbc: ebffac8b   bl	0x1ff0 <wl_shm_buffer_get_width@plt> @ imm = #-0x14dd4 <<< CALL
+  016dc0: e1a08000   mov	r8, r0
+
+===== 0x016dc8  wlxs_viv_output_plugin_init  --> wl_shm_buffer_get_height =====
+  016d98: e595208c   ldr	r2, [r5, #0x8c]
+  016d9c: e1520083   cmp	r2, r3, lsl #1
+  016da0: 33a09000   movlo	r9, #0
+  016da4: 3a000003   blo	0x16db8 <wlxs_viv_output_plugin_init+0xd64> @ imm = #0xc
+  016da8: e5959094   ldr	r9, [r5, #0x94]
+  016dac: e3590000   cmp	r9, #0
+  016db0: 11a09003   movne	r9, r3
+  016db4: 03a09000   moveq	r9, #0
+  016db8: e1a00004   mov	r0, r4
+  016dbc: ebffac8b   bl	0x1ff0 <wl_shm_buffer_get_width@plt> @ imm = #-0x14dd4
+  016dc0: e1a08000   mov	r8, r0
+  016dc4: e1a00004   mov	r0, r4
+  016dc8: ebffad3c   bl	0x22c0 <wl_shm_buffer_get_height@plt> @ imm = #-0x14b10 <<< CALL
+  016dcc: e1a07000   mov	r7, r0
+
+===== 0x016dd4  wlxs_viv_output_plugin_init  --> wl_shm_buffer_get_stride =====
+  016da4: 3a000003   blo	0x16db8 <wlxs_viv_output_plugin_init+0xd64> @ imm = #0xc
+  016da8: e5959094   ldr	r9, [r5, #0x94]
+  016dac: e3590000   cmp	r9, #0
+  016db0: 11a09003   movne	r9, r3
+  016db4: 03a09000   moveq	r9, #0
+  016db8: e1a00004   mov	r0, r4
+  016dbc: ebffac8b   bl	0x1ff0 <wl_shm_buffer_get_width@plt> @ imm = #-0x14dd4
+  016dc0: e1a08000   mov	r8, r0
+  016dc4: e1a00004   mov	r0, r4
+  016dc8: ebffad3c   bl	0x22c0 <wl_shm_buffer_get_height@plt> @ imm = #-0x14b10
+  016dcc: e1a07000   mov	r7, r0
+  016dd0: e1a00004   mov	r0, r4
+  016dd4: ebffadab   bl	0x2488 <wl_shm_buffer_get_stride@plt> @ imm = #-0x14954 <<< CALL
+  016dd8: e1a06000   mov	r6, r0
+
+===== 0x016de0  wlxs_viv_output_plugin_init  --> wl_shm_buffer_get_data =====
+  016db0: 11a09003   movne	r9, r3
+  016db4: 03a09000   moveq	r9, #0
+  016db8: e1a00004   mov	r0, r4
+  016dbc: ebffac8b   bl	0x1ff0 <wl_shm_buffer_get_width@plt> @ imm = #-0x14dd4
+  016dc0: e1a08000   mov	r8, r0
+  016dc4: e1a00004   mov	r0, r4
+  016dc8: ebffad3c   bl	0x22c0 <wl_shm_buffer_get_height@plt> @ imm = #-0x14b10
+  016dcc: e1a07000   mov	r7, r0
+  016dd0: e1a00004   mov	r0, r4
+  016dd4: ebffadab   bl	0x2488 <wl_shm_buffer_get_stride@plt> @ imm = #-0x14954
+  016dd8: e1a06000   mov	r6, r0
+  016ddc: e1a00004   mov	r0, r4
+  016de0: ebffac8e   bl	0x2020 <wl_shm_buffer_get_data@plt> @ imm = #-0x14dc8 <<< CALL
+  016de4: e595c158   ldr	r12, [r5, #0x158]

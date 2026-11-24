@@ -1,0 +1,2250 @@
+/* nac_stream_bridge.c — LD_PRELOAD bridge for real-time NAC HMI emulation.
+ *
+ * - minimalegl's null native window -> Mesa pbuffer of NAC_RT_W x NAC_RT_H (default 1920x720),
+ *   so QMinimalEglScreen::geometry() reports the real WHD size via eglQuerySurface.
+ * - eglSwapBuffers: glReadPixels the frame about to be presented and stream it to
+ *   NAC_RT_STREAM (default 10.0.2.2:5555) as a NACF packet: "NACF" u32 seq u32 w u32 h u32 len + RGB24 top-down.
+ * - a reader thread parses NACI packets from the same socket ("NACI" u8 type u32 x u32 y;
+ *   type 0=move 1=press 2=release of the left button) and only queues them.
+ *   Delivery happens on the Qt GUI thread (QSG_RENDER_LOOP=basic swaps here) through
+ *   QWindowSystemInterface::handleMouseEvent. The cached carousel window is validated
+ *   against QGuiApplication::topLevelWindows() before every use: handleMouseEvent
+ *   dereferences the QWindow via QtSharedPointer::getAndRef before queueing, so a
+ *   stale attach-time pointer segfaults (verified: /tmp/nac-visible-d08dkjn2
+ *   console.log:497-504). Entries of the returned QList are only compared by
+ *   address, never dereferenced, so a layout misread can only reject a candidate.
+ * - QPlatformNativeInterface fallback, ported from psa_NAC-emulator's egl_bridge.c
+ *   (fontconfig dereferences the QPA native interface; minimalegl returns null).
+ * Build: zig cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os
+ *        -fno-stack-protector -nostdlib -fPIC -shared -o libNacStreamBridge.so nac_stream_bridge.c
+ */
+extern void *dlsym(void *, const char *);
+extern void *dlopen(const char *, int);
+extern char *getenv(const char *);
+extern int atoi(const char *);
+extern void *calloc(__SIZE_TYPE__, __SIZE_TYPE__);
+extern void *malloc(__SIZE_TYPE__);
+extern void free(void *);
+extern int strncmp(const char *, const char *, __SIZE_TYPE__);
+extern int strcmp(const char *, const char *);
+extern char *strstr(const char *, const char *);
+extern __SIZE_TYPE__ strlen(const char *);
+extern void *memcpy(void *, const void *, __SIZE_TYPE__);
+extern void *memset(void *, int, __SIZE_TYPE__);
+typedef struct _IO_FILE FILE;
+extern FILE *stderr;
+extern int fprintf(FILE *, const char *, ...);
+extern int snprintf(char *, __SIZE_TYPE__, const char *, ...);
+/* Interactive payload menu (runs in the HMI process, guest-side). */
+extern int system(const char *);
+extern int access(const char *, int);
+extern FILE *fopen(const char *, const char *);
+extern char *fgets(char *, int, FILE *);
+extern int fclose(FILE *);
+extern int pthread_create(unsigned long *, const void *, void *(*)(void *), void *);
+extern int usleep(unsigned long);
+extern int socket(int, int, int);
+extern int connect(int, const void *, unsigned int);
+extern int send(int, const void *, __SIZE_TYPE__, int);
+extern int recv(int, void *, __SIZE_TYPE__, int);
+extern int close(int);
+extern int setsockopt(int, int, int, const void *, unsigned int);
+extern unsigned int inet_addr(const char *);
+extern unsigned short htons(unsigned short);
+extern long write(int, const void *, __SIZE_TYPE__);
+extern void _exit(int);
+struct Dl_info { const char *dli_fname; void *dli_fbase; const char *dli_sname; void *dli_saddr; };
+extern int dladdr(const void *, struct Dl_info *);
+struct sigaction_glibc { void *handler; unsigned long mask[32]; int flags; void *restorer; };
+struct timespec_glibc { long tv_sec; long tv_nsec; };
+extern int sigaction(int, const struct sigaction_glibc *, void *);
+struct stack_t_glibc { void *ss_sp; int ss_flags; __SIZE_TYPE__ ss_size; };
+extern int sigaltstack(const struct stack_t_glibc *, void *);
+
+#ifndef NAC_RT_MINIMAL
+/* crash reporter: print signal, pc and dladdr symbol to stderr */
+static void crash_handler(int sig, void *si, void *uc) {
+    (void)si;
+    unsigned long *u = (unsigned long *)uc;
+    unsigned long pc = u[23];        /* uc_mcontext.arm_pc  (offset 92) */
+    unsigned long fa = u[25];        /* uc_mcontext.fault_address (offset 100) */
+    struct Dl_info info;
+    char buf[512];
+    int n = snprintf(buf, sizeof(buf), "NAC_RT_CRASH sig=%d pc=%08lx fault=%08lx", sig, pc, fa);
+    if (n > 0 && dladdr((void *)pc, &info)) {
+        if (info.dli_sname)
+            n += snprintf(buf + n, sizeof(buf) - n, " %s+0x%lx in %s\n", info.dli_sname,
+                          pc - (unsigned long)info.dli_saddr, info.dli_fname);
+        else if (info.dli_fname)
+            n += snprintf(buf + n, sizeof(buf) - n, " pc in %s (base %p)\n", info.dli_fname, info.dli_fbase);
+    } else {
+        n += snprintf(buf + n, sizeof(buf) - n, "\n");
+    }
+    if (n > 0) write(2, buf, (unsigned)n);
+    _exit(128 + sig);
+}
+
+__attribute__((constructor)) static void init_crash_handler(void) {
+    fprintf(stderr, "NAC_RT_BRIDGE_LOADED\n");
+    static char altstack[65536];
+    struct stack_t_glibc st;
+    st.ss_sp = altstack; st.ss_flags = 0; st.ss_size = sizeof(altstack);
+    sigaltstack(&st, 0);
+    struct sigaction_glibc sa;
+    sa.handler = crash_handler;
+    for (int i = 0; i < 32; i++) sa.mask[i] = 0;
+    sa.flags = 4 /* SA_SIGINFO */ | 0x08000000 /* SA_ONSTACK */;
+    sa.restorer = 0;
+    sigaction(11 /* SIGSEGV */, &sa, 0);
+    sigaction(6 /* SIGABRT */, &sa, 0);
+    sigaction(7 /* SIGBUS */, &sa, 0);
+}
+#endif
+
+#define NEXT ((void *)-1)
+#include "nac_hmi_trace.h"
+#include "nac_rt_resolution.h"
+#include "nac_menu_font.h"
+#define NONE 0x3038
+#define AF_INET 2
+#define SOCK_STREAM 1
+#define MSG_NOSIGNAL 0x4000
+#define SOL_SOCKET 1
+#define SO_SNDTIMEO 21
+struct in_addr { unsigned int s_addr; };
+struct sockaddr_in { unsigned short sin_family; unsigned short sin_port; struct in_addr sin_addr; char sin_zero[8]; };
+struct timeval { long tv_sec; long tv_usec; };
+
+static const char *HANDLE_MOUSE =
+    "_ZN22QWindowSystemInterface16handleMouseEventEP7QWindowRK7QPointFS4_"
+    "6QFlagsIN2Qt11MouseButtonEES5_INS6_16KeyboardModifierEENS6_16MouseEventSourceE";
+static const char *SWAP_BUFFERS_SYM = "_ZN14QOpenGLContext11swapBuffersEP8QSurface";
+static const char *FOCUS_WINDOW_SYM = "_ZN15QGuiApplication11focusWindowEv";
+
+/* ---- QPlatformNativeInterface fallback (from psa_NAC-emulator egl_bridge.c) ---- */
+static void *native_interface_storage[16];
+static void *native_interface_fallback;
+static int native_interface_once;
+
+static void initialize_native_interface(void) {
+    void (*construct_qobject)(void *, void *) = dlsym(NEXT, "_ZN7QObjectC1EPS_");
+    void **vtable = dlsym(NEXT, "_ZTV24QPlatformNativeInterface");
+    void *screen_resource = dlsym(NEXT, "_ZN24QPlatformNativeInterface23nativeResourceForScreenERK10QByteArrayP7QScreen");
+    if (!construct_qobject || !vtable || !screen_resource || vtable[2 + 14] != screen_resource)
+        return;
+    construct_qobject(native_interface_storage, (void *)0);
+    native_interface_storage[0] = vtable + 2;
+    native_interface_fallback = native_interface_storage;
+    fprintf(stderr, "NAC_QT_NATIVE_INTERFACE_FALLBACK\n");
+}
+
+void *_ZN15QGuiApplication23platformNativeInterfaceEv(void) {
+    void *(*native_interface)(void) = dlsym(NEXT, "_ZN15QGuiApplication23platformNativeInterfaceEv");
+    void *result = native_interface ? native_interface() : (void *)0;
+    if (!result && getenv("NAC_QT_NATIVE_INTERFACE_FALLBACK")) {
+        int (*once)(int *, void (*)(void)) = dlsym(NEXT, "pthread_once");
+        if (once) once(&native_interface_once, initialize_native_interface);
+        result = native_interface_fallback;
+    }
+    return result;
+}
+
+/* ---- EGL adaptations ---- */
+unsigned eglChooseConfig(void *display, const int *attributes, void **configs,
+                         int size, int *count) {
+    unsigned (*choose)(void *, const int *, void **, int, int *) =
+        dlsym(NEXT, "eglChooseConfig");
+    int adapted[257];
+    int n = 0;
+    if (!choose) return 0;
+    if (attributes) {
+        while (attributes[n] != NONE) {
+            if (n >= 254) return 0;
+            adapted[n] = attributes[n];
+            adapted[n + 1] = attributes[n + 1];
+            if (adapted[n] == 0x3033 && (adapted[n + 1] & 4))
+                adapted[n + 1] = (adapted[n + 1] & ~4) | 1;
+            n += 2;
+        }
+        adapted[n] = NONE;
+    }
+    return choose(display, attributes ? adapted : attributes, configs, size, count);
+}
+
+/* Default geometry, env overrides and the per-logical-screen split live in
+ * nac_rt_resolution.h (shared with the menu renderer below). */
+static int rt_width(void) { return rt_primary_width(); }
+static int rt_height(void) { return rt_primary_height(); }
+
+static int surface_created;      /* surfaces created so far (ordinal source) */
+static int last_swap_geometry;   /* w<<16|h of the geometry NAC_RT_SCREEN_INFO described */
+static int screen_debug_cached = -1;
+
+/* Screen debug markers are on by default when the HMI trace is enabled. */
+static int screen_debug_enabled(void) {
+    if (screen_debug_cached < 0) {
+        const char *v = getenv("NAC_RT_SCREEN_DEBUG");
+        if (v && v[0] >= '0' && v[0] <= '9' && !v[1]) screen_debug_cached = v[0] != '0';
+        else screen_debug_cached = hmi_trace_enabled() ? 1 : 0;
+    }
+    return screen_debug_cached;
+}
+
+/* QScreen::geometry()/availableGeometry() return QRectByValue by sret on
+ * ARM32; the members are (x, y, width, height) as four ints.
+ * QList<QScreen*> uses the layout already pinned for topLevelWindows() (Data at
+ * the object, element range at Data+8..+12, array at Data+16); QScreen entries
+ * are only passed back to Qt, never dereferenced here. */
+static int qscreen_rect(void *screen, int available, int out[4]) {
+    void *(*geometry)(void *, void *) = dlsym((void *)0, "_ZN7QScreen8geometryEv");
+    void *(*available_geometry)(void *, void *) =
+        dlsym((void *)0, "_ZNK7QScreen17availableGeometryEv");
+    void *(*fn)(void *, void *) = available ? available_geometry : geometry;
+    if (!fn || !screen) return 0;
+    int rect[4] = {0, 0, 0, 0};
+    fn(rect, screen);
+    if (rect[2] <= 0 || rect[3] <= 0 || rect[2] > 16384 || rect[3] > 16384) return 0;
+    out[0] = rect[0]; out[1] = rect[1]; out[2] = rect[2]; out[3] = rect[3];
+    return 1;
+}
+
+static void log_screen_info_once(int w, int h) {
+    int geometry = (w << 16) | h;
+    if (!screen_debug_enabled() || geometry == last_swap_geometry) return;
+    last_swap_geometry = geometry;
+    void (*screens)(void *) = dlsym((void *)0, "_ZN15QGuiApplication7screensEv");
+    if (!screens) { fprintf(stderr, "NAC_RT_SCREEN_INFO_UNAVAILABLE\n"); return; }
+    void *storage[2] = {0, 0};
+    screens(storage);
+    char *data = (char *)((void **)storage)[0];
+    int begin = 0, end = 0;
+    if (data) {
+        begin = *(int *)(data + 8);
+        end = *(int *)(data + 12);
+        if (begin < 0 || end < begin || end - begin > 64) begin = end = 0;
+    }
+    char *array = data ? data + 16 : 0;
+    int logged = 0;
+    for (int i = begin; i < end && logged < 8; ++i) {
+        void *screen = *(void **)(array + (__SIZE_TYPE__)i * sizeof(void *));
+        int g[4], a[4];
+        if (!qscreen_rect(screen, 0, g)) continue;
+        if (!qscreen_rect(screen, 1, a)) { a[0] = g[0]; a[1] = g[1]; a[2] = g[2]; a[3] = g[3]; }
+        fprintf(stderr,
+                "NAC_RT_SCREEN_INFO screen=%d geometry=%dx%d available=%dx%d "
+                "pos=%d,%d available_pos=%d,%d\n",
+                logged, g[2], g[3], a[2], a[3], g[0], g[1], a[0], a[1]);
+        logged++;
+    }
+    if (!logged) fprintf(stderr, "NAC_RT_SCREEN_INFO screens=0 swap=%dx%d\n", w, h);
+}
+
+void *eglCreateWindowSurface(void *display, void *config, void *window, const int *attributes) {
+    (void)attributes;
+    if (window) return (void *)0; /* only minimalegl's absent native window is supported */
+    static int entered;
+    if (!entered) { entered = 1; fprintf(stderr, "NAC_RT_HOOK_eglCreateWindowSurface\n"); }
+    void *(*create)(void *, void *, const int *) = dlsym(NEXT, "eglCreatePbufferSurface");
+    if (!create) { fprintf(stderr, "NAC_RT_NO_PBUFFER_SYM\n"); return (void *)0; }
+    int w = 0, h = 0;
+    rt_surface_size(surface_created, &w, &h);
+    surface_created++;
+    const int size[] = {0x3057, w, 0x3056, h, NONE};
+    fprintf(stderr, "NAC_RT_PBUFFER_CALL=%dx%d screen=%d\n", w, h, surface_created - 1);
+    void *surface = create(display, config, size);
+    if (surface) fprintf(stderr, "NAC_RT_PBUFFER_CREATED=%dx%d screen=%d\n", w, h, surface_created - 1);
+    else fprintf(stderr, "NAC_RT_PBUFFER_FAILED\n");
+    return surface;
+}
+
+/* ---- frame streaming + input injection ---- */
+static int stream_sock = -1;
+static unsigned int frame_seq;
+static int buttons_state; /* Qt::MouseButton bit mask, left = 1 */
+static int stream_w, stream_h;
+
+static int stream_connect(void) {
+    const char *spec = getenv("NAC_RT_STREAM");
+    char host[64] = "10.0.2.2";
+    int port = 5555;
+    if (spec && *spec) {
+        const char *colon = 0;
+        __SIZE_TYPE__ i;
+        for (i = 0; spec[i]; i++) if (spec[i] == ':') colon = spec + i;
+        if (colon && colon != spec) {
+            __SIZE_TYPE__ n = colon - spec;
+            if (n > sizeof(host) - 1) n = sizeof(host) - 1;
+            memcpy(host, spec, n); host[n] = 0;
+        }
+        if (colon && colon[1]) port = atoi(colon + 1);
+    }
+    struct sockaddr_in addr;
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons((unsigned short)port);
+    addr.sin_addr.s_addr = inet_addr(host);
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    /* A 1920x720 RGB24 frame is 4.1 MB. Under TCG the host viewer can be busy
+     * for a moment (witness frame scans etc.), so the send must tolerate a
+     * short stall instead of tearing the connection down after 300 ms. */
+    struct timeval tv; tv.tv_sec = 3; tv.tv_usec = 0;
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    if (connect(s, &addr, sizeof(addr)) != 0) { close(s); return -1; }
+    fprintf(stderr, "NAC_RT_STREAM_CONNECTED=%s:%d\n", host, port);
+    return s;
+}
+
+static int send_all(int s, const void *buf, __SIZE_TYPE__ len) {
+    const char *p = buf;
+    while (len > 0) {
+        int n = send(s, p, len, MSG_NOSIGNAL);
+        if (n <= 0) return -1;
+        p += n; len -= (unsigned int)n;
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * Interactive payload menu ("Settings" section), rendered entirely inside the
+ * HMI process. Frames are painted into an RGB24 buffer with the bundled 5x7
+ * bitmap font and streamed over the SAME NACF socket as the factory carousel.
+ * Handling clicks here (on the socket thread) is deliberate: the factory HMI
+ * stops calling eglSwapBuffers once the scene is idle, so input queued for the
+ * GUI thread would otherwise never be delivered. QWindowSystemInterface::
+ * handleMouseEvent is designed to be callable from an input thread, so real
+ * host clicks are still injected as genuine Qt touch/mouse events.
+ * ------------------------------------------------------------------------- */
+/* Rows 8 and 9 are the opt-in S3 lane: the byte-reproducible Android Auto
+ * fullscreen research candidate (bind-mounted in the guest) and the supervised
+ * HMI-restart request. Both are EMU-ONLY harnesses, not vehicle procedures;
+ * the labels say so, and hmi-restart.sh refuses unless the supervisor was
+ * started with NAC_RT_PAYLOAD_RESTART=1. */
+#define NAC_PAYLOADS 9
+static const char *payload_ids[NAC_PAYLOADS] = {
+    "aa-fullscreen", "carplay-fullscreen", "carplay-bt", "unionfs-overlay",
+    "telnet-root", "splash-swap", "reboot-test",
+    "aa-fullscreen-real", "hmi-restart"
+};
+static const char *payload_labels[NAC_PAYLOADS] = {
+    "ANDROID AUTO FULLSCREEN", "CARPLAY FULLSCREEN", "CARPLAY OVER BLUETOOTH",
+    "RUNTIME UNIONFS OVERLAY", "ROOT TELNETD :23", "SPLASH SCREEN SWAP",
+    "REBOOT CHAIN TEST", "AA REAL CANDIDATE *EMU ONLY", "HMI RESTART *EMU ONLY S3"
+};
+static volatile int stream_spin;
+static volatile int screen_mode;      /* 0 = factory carousel, 1 = payload menu */
+/* menu_button: NAC_RT_PAYLOAD_MENU=2 -> the payload page owns a small
+ * bottom-left carousel button instead of taking over the whole Settings tile,
+ * so every factory tile stays a normal carousel tile. */
+static int menu_button;
+static int interactive_mode;          /* NAC_RT_PAYLOAD_MENU=1 or 2 */
+static int menu_level;                /* 1 = Settings tile opens the page, 2 = page owns a button */
+/* Native tile navigation (NAC_RT_NAVIGATE=1): carousel tile clicks go through
+ * the stock focus/activate channel on the Qt GUI thread instead of the
+ * carousel hint overlay. Off by default, so without the variable the
+ * interactive build behaves exactly as before. */
+static int nav_mode;                  /* NAC_RT_NAVIGATE=1 */
+static int nav_tick_ms;               /* NAC_RT_NAV_TICK_MS (GUI-side burst pacing, default 60) */
+static int nav_ttl_ms;                /* NAC_RT_NAV_TTL_MS  (request lifetime, default 1500) */
+static char menu_status[96] = "SELECT A PATCH TO TOGGLE";
+static unsigned char *cached_frame;   /* last factory frame, RGB24 */
+static int cached_w, cached_h;
+static int pending_press, pending_x, pending_y;
+
+static void stream_lock(void) {
+    while (__sync_lock_test_and_set(&stream_spin, 1))
+        while (stream_spin) { }
+}
+static void stream_unlock(void) { __sync_lock_release(&stream_spin); }
+
+/* Caller holds stream_lock. */
+static void send_frame_packet(const unsigned char *rgb, int w, int h) {
+    if (stream_sock < 0) stream_sock = stream_connect();
+    if (stream_sock < 0) return;
+    __SIZE_TYPE__ payload = (__SIZE_TYPE__)w * h * 3;
+    unsigned int hdr[4];
+    hdr[0] = frame_seq++;
+    hdr[1] = (unsigned)w;
+    hdr[2] = (unsigned)h;
+    hdr[3] = (unsigned)payload;
+    char magic[4] = {'N', 'A', 'C', 'F'};
+    /* One reconnect retry: a frame that fails mid-send cannot be resumed, but a
+     * fresh connection re-sends the whole packet. The host discards the partial
+     * old-connection parser when it accepts the new socket, so no torn frame can
+     * reach the viewer. This keeps the idle HMI from losing its last render (the
+     * scene may never swap again, so a lost frame would never be re-sent). */
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (send_all(stream_sock, magic, 4) == 0 &&
+            send_all(stream_sock, hdr, sizeof(hdr)) == 0 &&
+            send_all(stream_sock, rgb, payload) == 0) {
+            stream_w = w; stream_h = h;
+            return;
+        }
+        close(stream_sock); stream_sock = -1;
+        fprintf(stderr, "NAC_RT_STREAM_LOST attempt=%d\n", attempt);
+        if (attempt == 0) {
+            stream_sock = stream_connect();
+            if (stream_sock < 0) return;
+        }
+    }
+}
+
+static void cache_frame(const unsigned char *rgb, int w, int h) {
+    stream_lock();
+    if (!cached_frame || cached_w != w || cached_h != h) {
+        free(cached_frame);
+        cached_frame = malloc((__SIZE_TYPE__)w * h * 3);
+        cached_w = w; cached_h = h;
+    }
+    if (cached_frame) memcpy(cached_frame, rgb, (__SIZE_TYPE__)w * h * 3);
+    stream_unlock();
+}
+
+static void menu_rect(unsigned char *rgb, int w, int h, int x, int y, int rw, int rh,
+                      unsigned char r, unsigned char g, unsigned char b) {
+    if (x < 0) { rw += x; x = 0; }
+    if (y < 0) { rh += y; y = 0; }
+    if (x + rw > w) rw = w - x;
+    if (y + rh > h) rh = h - y;
+    for (int yy = y; yy < y + rh; ++yy) {
+        unsigned char *p = rgb + ((__SIZE_TYPE__)yy * w + x) * 3;
+        for (int xx = 0; xx < rw; ++xx) { p[0] = r; p[1] = g; p[2] = b; p += 3; }
+    }
+}
+
+static void menu_text(unsigned char *rgb, int w, int h, int x, int y, const char *s,
+                      int scale, unsigned char r, unsigned char g, unsigned char b) {
+    int cx = x;
+    for (; *s; ++s) {
+        unsigned char c = (unsigned char)*s;
+        if (c >= 128) c = ' ';
+        const unsigned char *glyph = nac_menu_font[c];
+        for (int row = 0; row < 7; ++row)
+            for (int col = 0; col < 5; ++col)
+                if (glyph[row] & (1u << col))
+                    menu_rect(rgb, w, h, cx + col * scale, y + row * scale,
+                              scale, scale, r, g, b);
+        cx += 6 * scale;
+    }
+}
+
+/* Filled right-pointing triangle (the "more" affordance of the payload page when
+ * the factory Settings tile must stay a normal carousel tile). */
+static void menu_triangle(unsigned char *rgb, int w, int h, int x, int y, int size,
+                          unsigned char r, unsigned char g, unsigned char b) {
+    for (int row = 0; row < size; ++row) {
+        int span = size / 2 - (row < size / 2 ? row : size - 1 - row);   /* widest mid */
+        menu_rect(rgb, w, h, x, y + row, span < 1 ? 1 : span, 1, r, g, b);
+    }
+}
+
+static int payload_is_on(const char *id) {
+    char path[128];
+    snprintf(path, sizeof(path), "/run/nac-menu/%s.on", id);
+    return access(path, 0) == 0;
+}
+
+/* Each payload script writes a short human-readable result line here. */
+static void payload_status(const char *id, char *buf, int size) {
+    char path[128];
+    buf[0] = 0;
+    snprintf(path, sizeof(path), "/run/nac-menu/%s.status", id);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    if (fgets(buf, size, f)) {
+        unsigned int n = (unsigned int)strlen(buf);
+        while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
+    }
+    fclose(f);
+}
+
+/* ---- SD-relative menu geometry (one definition for painters AND hit tests) ----
+ * The page was authored on the SD 800x480 layout. Every length is expressed in
+ * that space and scaled by the frame size, so the same numbers drive both what
+ * is drawn and what is clickable:
+ *   x lengths  -> px_scale(v) = v * w / 800
+ *   row pitch /
+ *   vertical   -> py_scale(v) = v * h / 480
+ * Text growth is capped by the smaller of the two so a very wide/short or a
+ * very tall/narrow frame cannot overflow the layout. */
+static int carousel_tile_at(int x, int y, int cw, int ch);  /* with the nav driver */
+
+/* Content-relative scaling. Everything that paints or hit-tests a page is
+ * expressed on the SD 800x480 design grid and scaled by the *content
+ * rectangle*, not by the streamed frame: in WHD-shell mode the frame is
+ * 1920x720 while the factory content area is only 1280x720 (centred at x=320),
+ * so scaling by the frame would over-size every page and mis-place every click.
+ * The no-argument wrappers keep the non-shell paths byte-identical. */
+static int px_scale_for(int w, int v) { return v * w / NAC_RT_SD_W; }
+static int py_scale_for(int h, int v) { return v * h / NAC_RT_SD_H; }
+static int px_scale(int v) { return px_scale_for(rt_width(), v); }
+static int py_scale(int v) { return py_scale_for(rt_height(), v); }
+
+/* Text cells. `menu_text()` draws a 5x7 glyph with `scale`-sized pixels and
+ * advances 6*scale per character, so scale 1 = 6x8 px and scale 2 = 12x16 px.
+ * The original SD page used scale 1 for the footer hint and scale 2 for every
+ * label. Both helpers reproduce those exact values at 800x480 and then follow
+ * the smaller frame axis, so text cannot outgrow a very wide/short frame. */
+static int text_unit_for(int w, int h) {   /* small text: SD uses scale 1 */
+    int unit = py_scale_for(h, 1);
+    int by_width = px_scale_for(w, 1);
+    if (unit > by_width) unit = by_width;
+    if (unit < 1) unit = 1;
+    if (unit > 4) unit = 4;
+    return unit;
+}
+static int text_scale_unit_for(int w, int h) {   /* labels: SD uses scale 2 */
+    int scale = px_scale_for(w, 2);
+    int by_height = py_scale_for(h, 2);
+    if (scale > by_height) scale = by_height;
+    return scale < 2 ? 2 : scale;
+}
+static int text_unit(void) { return text_unit_for(rt_width(), rt_height()); }
+static int text_scale_unit(void) { return text_scale_unit_for(rt_width(), rt_height()); }
+
+struct menu_geometry {
+    int header_h, title_x, title_y_big, title_y_small, back_x, back_y, back_w, back_h;
+    int row_x, row_x2, row_y0, row_pitch, row_h, label_dx, label_dy, pill_x, pill_w, pill_h, pill_dy;
+    int label_scale;   /* row-label text scale (see the label-fit block) */
+    int status_y, status_h, footer_y, overlay_h, overlay_y, overlay_text_y;
+    /* NAC_RT_PAYLOAD_MENU=2: the payload page owns a 44x44 blue triangle in the
+     * carousel's bottom-left tile instead of the whole tile. Geometry is in
+     * the same SD space as everything else. */
+    int carousel_button_x, carousel_button_y, carousel_button_size;
+};
+static struct menu_geometry menu_geometry(int w, int h) {
+    struct menu_geometry g;
+    int unit = text_unit_for(w, h);
+    int big = text_scale_unit_for(w, h);
+    int margin = px_scale_for(w, 24);
+    /* SD reference: header 0..64 with a 2px rule, SETTINGS at y8, title at y34,
+     * BACK at (w-120,14) 96x36, rows from y78 with 44 pitch / 40 height,
+     * status bar at y(w h)-56 height 34, footer baseline h-18, hint bar 44. */
+    g.header_h = py_scale_for(h, 64);
+    if (g.header_h > h / 6) g.header_h = h / 6;
+    g.title_x = margin;
+    g.title_y_big = py_scale_for(h, 8);
+    /* second title line clears a full big glyph cell (7*big) plus a gap */
+    g.title_y_small = g.title_y_big + 7 * big + py_scale_for(h, 12);
+    g.back_w = px_scale_for(w, 96);
+    g.back_h = py_scale_for(h, 36);
+    g.back_x = w - px_scale_for(w, 120);
+    g.back_y = py_scale_for(h, 14);
+    g.row_x = margin;
+    g.row_x2 = w - px_scale_for(w, 24);
+    g.row_y0 = py_scale_for(h, 78);
+    /* All NAC_PAYLOADS rows must fit above the status bar whatever the size. */
+    int row_budget = (h - py_scale_for(h, 56)) - g.row_y0;   /* status bar starts at h-56 */
+    if (row_budget < NAC_PAYLOADS * 2 * unit) row_budget = NAC_PAYLOADS * 2 * unit;
+    g.row_pitch = py_scale_for(h, 44);
+    if (g.row_pitch > row_budget / NAC_PAYLOADS) g.row_pitch = row_budget / NAC_PAYLOADS;
+    if (g.row_pitch < 2 * unit) g.row_pitch = 2 * unit;
+    g.row_h = g.row_pitch - py_scale_for(h, 4);
+    if (g.row_h < big + 2) g.row_h = big + 2;
+    g.label_dx = px_scale_for(w, 40) - g.row_x;
+    g.label_dy = (g.row_h - 7 * big) / 2;
+    if (g.label_dy < 0) g.label_dy = 0;
+    g.pill_w = px_scale_for(w, 88);
+    g.pill_x = w - px_scale_for(w, 120);
+    /* Vertical inset scales with the row height (6/40 on the SD layout), never
+     * with the frame width, or the pill collapses on wide frames. */
+    g.pill_h = g.row_h - g.row_h * 12 / 40;
+    if (g.pill_h < big + 2) g.pill_h = g.row_h;
+    g.pill_dy = (g.row_h - g.pill_h) / 2;
+    /* Longest row label ("8  AA REAL CANDIDATE *EMU ONLY", 30 cells) must end
+     * before the pill; screen widths where even the stock labels overflow the
+     * pill also reduce the label scale here, instead of letting text run under
+     * the pill or past the row. Both hit tests and painters use this value. */
+    {
+        int longest = 30;
+        int label_w = longest * 6 * big;
+        int room = (g.pill_x - px_scale_for(w, 8)) - (g.row_x + g.label_dx);
+        while (label_w > room && big > 1) {
+            --big;
+            label_w = longest * 6 * big;
+        }
+        if (big < 2) big = 2;          /* menu_text() never draws smaller */
+        g.label_scale = big;
+    }
+    g.status_h = py_scale_for(h, 34);
+    g.status_y = h - py_scale_for(h, 56);
+    g.footer_y = h - py_scale_for(h, 18);
+    g.overlay_h = py_scale_for(h, 44);
+    g.overlay_y = h - g.overlay_h;
+    g.overlay_text_y = g.overlay_y + py_scale_for(h, 12);   /* 44 - 32 on SD */
+    g.carousel_button_size = px_scale_for(w, 44);
+    g.carousel_button_x = px_scale_for(w, 12);
+    g.carousel_button_y = h - py_scale_for(h, 12) - g.carousel_button_size;
+    return g;
+}
+static int menu_row_top(const struct menu_geometry *g, int index) {
+    return g->row_y0 + index * g->row_pitch;
+}
+
+/* ---------------------------------------------------------------------------
+ * WHD shell composition (NAC_RT_WHDSHELL=1, set by run-carousel.sh)
+ *
+ * The diagnostic display has no compositor: every QQuickWindow renders into the
+ * one 1920x720 pbuffer at the origin, so the factory 1280x720 content sits in
+ * the top-left corner and the car's two 320 px status sidebars never appear.
+ * This mode recreates the *geometry* the car's winston compositor would give
+ * (content centred at x=320 between two 320 px bars) and paints the strips in
+ * the bridge. The sidebars are EMULATOR chrome (clock + explicit "EMU SHELL /
+ * NO VEHICLE DATA" labels); they are NOT the factory LWHDScreenUILogicZ5 /
+ * RWHDScreenUILogicZ5 status bars, which still cannot run in this boot (see
+ * NAC_RT_STATUSBAR_* - registration only, attach class mismatch).
+ *
+ * Pages (payload + the per-tile emulator pages) are rendered on the CONTENT
+ * rectangle and then composited, so the same SD-relative geometry code drives
+ * WHD and SD. Clicks are converted to content-local coordinates before any hit
+ * test (this also fixes the old WHD bug where the right carousel column landed
+ * in the dead zone because the map was scaled by the full frame).
+ * ------------------------------------------------------------------------- */
+static int shell_mode;                 /* env NAC_RT_WHDSHELL */
+static int compose_mode;               /* env NAC_RT_COMPOSE: real-window compositor */
+static int statbar_show_mode;          /* env NAC_RT_STATUSBAR_SHOW: show the
+                                        * REAL registered status-bar screens via
+                                        * the stock ScreenManager */
+static int shell_logged;               /* one-shot NAC_RT_WHDSHELL marker */
+static int app_page = -1;              /* screen_mode==2 page (0..5) */
+static const char *app_ids[6] = {
+    "music", "phone", "navigation", "applications", "climate", "vehicle"
+};
+static const char *app_titles[6] = {
+    "MUSIC", "PHONE", "NAVIGATION", "APPLICATIONS", "CLIMATE", "VEHICLE"
+};
+
+/* Frame-space rectangle that carries the factory content. */
+static void layout_for_frame(int fw, int fh, int *x0, int *y0, int *cw, int *ch) {
+    *x0 = 0; *y0 = 0; *cw = fw; *ch = fh;
+    if ((!shell_mode && !compose_mode) || fw <= 0 || fh <= 0) return;
+    int iw = hmi_carousel_item_w, ih = hmi_carousel_item_h;
+    if (iw < 64 || ih < 64 || iw > fw || ih > fh || (iw == fw && ih == fh)) return;
+    *x0 = (fw - iw) / 2;
+    *y0 = (fh - ih) / 2;
+    *cw = iw; *ch = ih;
+}
+
+/* Size the bridge pages are authored for (content rectangle). */
+static int ui_content_size(int *w, int *h) {
+    int fw = rt_width(), fh = rt_height();
+    int x0, y0, cw, ch;
+    if (compose_mode) { *w = fw; *h = fh; return fw > 0 && fh > 0; }
+    layout_for_frame(fw, fh, &x0, &y0, &cw, &ch);
+    if (cw <= 0 || ch <= 0 || cw > 4096 || ch > 2160) return 0;
+    *w = cw; *h = ch;
+    return 1;
+}
+
+static void shell_text_centered(unsigned char *rgb, int w, int h, int box_x, int box_w,
+                                int y, const char *text, int scale,
+                                unsigned char r, unsigned char g, unsigned char b) {
+    int tw = (int)strlen(text) * 6 * scale;
+    int x = box_x + (box_w - tw) / 2;
+    if (x < box_x + 2) x = box_x + 2;
+    menu_text(rgb, w, h, x, y, text, scale, r, g, b);
+}
+
+/* Guest wall clock for the left sidebar (host RTC under QEMU). */
+static void shell_clock(char out[8], char date[16]) {
+    struct tm_glibc {
+        int sec, min, hour, mday, mon, year, wday, yday, isdst;
+        long gmtoff; const char *zone;
+    };
+    extern long time(long *);
+    extern struct tm_glibc *localtime(const long *);
+    out[0] = 0; date[0] = 0;
+    long now = time(0);
+    struct tm_glibc *tm = localtime(&now);
+    if (!tm) return;
+    snprintf(out, 8, "%02d:%02d", tm->hour, tm->min);
+    snprintf(date, 16, "%02d.%02d.%04d", tm->mday, tm->mon + 1, tm->year + 1900);
+}
+
+static void shell_sidebars(unsigned char *rgb, int w, int h, int x0, int y0, int cw, int ch) {
+    int rx = x0 + cw;
+    int leftw = x0, rightw = w - rx;
+    int s = leftw / 8;
+    char clk[8], date[16];
+    menu_rect(rgb, w, h, 0, 0, leftw, h, 0x08, 0x10, 0x1c);
+    menu_rect(rgb, w, h, rx, 0, rightw, h, 0x08, 0x10, 0x1c);
+    menu_rect(rgb, w, h, x0 - 2, 0, 2, h, 0x00, 0x1c, 0x2d);
+    menu_rect(rgb, w, h, rx, 0, 2, h, 0x00, 0x1c, 0x2d);
+    if (s < 3) s = 3;
+    if (s > 7) s = 7;
+    shell_clock(clk, date);
+    shell_text_centered(rgb, w, h, 0, leftw, h * 4 / 100, "NAC", 2, 0x8e, 0x9d, 0xb4);
+    if (clk[0])
+        shell_text_centered(rgb, w, h, 0, leftw, y0 + h * 16 / 100, clk, s, 0xf5, 0xf6, 0xf9);
+    if (date[0])
+        shell_text_centered(rgb, w, h, 0, leftw, y0 + h * 16 / 100 + 7 * s + 14,
+                            date, 2, 0x77, 0xd5, 0xbd);
+    shell_text_centered(rgb, w, h, 0, leftw, h * 46 / 100, "EMU", 3, 0xae, 0xbb, 0xd1);
+    shell_text_centered(rgb, w, h, 0, leftw, h * 46 / 100 + 7 * 3 + 12, "SHELL", 2,
+                        0x5a, 0x6a, 0x80);
+    shell_text_centered(rgb, w, h, 0, leftw, h - 20, "NO VEHICLE", 1, 0x5a, 0x6a, 0x80);
+    /* right bar */
+    shell_text_centered(rgb, w, h, rx, rightw, h * 4 / 100, "NAC", 2, 0x8e, 0x9d, 0xb4);
+    shell_text_centered(rgb, w, h, rx, rightw, y0 + h * 24 / 100, "WHD", 4, 0xae, 0xbb, 0xd1);
+    shell_text_centered(rgb, w, h, rx, rightw, y0 + h * 24 / 100 + 7 * 4 + 14,
+                        "1920X720", 2, 0x77, 0xd5, 0xbd);
+    shell_text_centered(rgb, w, h, rx, rightw, h * 52 / 100, "EMU", 3, 0xae, 0xbb, 0xd1);
+    shell_text_centered(rgb, w, h, rx, rightw, h * 52 / 100 + 7 * 3 + 12, "SHELL", 2,
+                        0x5a, 0x6a, 0x80);
+    shell_text_centered(rgb, w, h, rx, rightw, h - 20, "NO VEHICLE", 1, 0x5a, 0x6a, 0x80);
+    (void)y0; (void)ch;
+}
+
+/* ---- software compositor for the REAL HMI windows (NAC_RT_COMPOSE=1) ------
+ * The stock HMI creates its WHD screen as several full-screen QQuickWindows
+ * (background panel, carousel popup, the two real 320x720 status-bar screens,
+ * welcome). The car's winston compositor is the piece that stacks those
+ * surfaces at their stock zone geometry, and it cannot run under QEMU (no
+ * /dev/galcore). This keeps the last real RGBA surface of every window and
+ * recomposes the 1920x720 frame the same way:
+ *   - every window is a full-screen surface; only its non-black pixels are
+ *     visible over the windows below (the QML draws its content on the dark
+ *     frame; black is what the vehicular compositor leaves transparent),
+ *   - the factory content window (1280x720 item) is placed at the stock WHD
+ *     content origin x=320 from ScreenAreas.ini [WHD] (FULLSCREEN=320 0 1280
+ *     720),
+ *   - the real status-bar windows already draw at x=0 (left QML) and x=1600
+ *     (right QML), so they are composited in place.
+ * Every pixel therefore comes from the real HMI; nothing is drawn here.
+ * ------------------------------------------------------------------------- */
+#define COMP_MAX 8
+struct comp_surface {
+    void *win;
+    int role;                 /* 0 background, 1 welcome, 2 carousel, 3 LW bar, 4 RW bar, 5 popup */
+    int has;
+    int w, h;
+    unsigned char *rgba;      /* last full-surface RGBA, bottom-up is not used (see store) */
+};
+static struct comp_surface comp_surfaces[COMP_MAX];
+static int comp_surface_count;
+static unsigned char *comp_canvas;    /* composed RGB24 (top-down) */
+static int comp_canvas_w, comp_canvas_h;
+static unsigned int comp_frames;
+
+static int comp_role_of(void *window) {
+    if (window && window == hmi_carousel_window) return 2;
+    if (window && window == hmi_welcome_window) return 1;
+    if (window && window == hmi_sidebar_lw_window) return 3;
+    if (window && window == hmi_sidebar_rw_window) return 4;
+    return 0;   /* background / unknown popup */
+}
+
+static struct comp_surface *comp_surface_for(void *window) {
+    if (!window) return 0;
+    for (int i = 0; i < comp_surface_count; ++i)
+        if (comp_surfaces[i].win == window) return &comp_surfaces[i];
+    if (comp_surface_count >= COMP_MAX) return 0;
+    struct comp_surface *srf = &comp_surfaces[comp_surface_count++];
+    memset(srf, 0, sizeof(*srf));
+    srf->win = window;
+    srf->role = comp_role_of(window);
+    return srf;
+}
+
+/* Store one rendered window surface (pixels are RGBA bottom-up from
+ * glReadPixels; convert once to top-down RGBA). Black pixels are the
+ * compositor-transparent ones (see header comment). */
+static int comp_store(void *window, const unsigned char *rgba, int w, int h) {
+    struct comp_surface *srf = comp_surface_for(window);
+    if (!srf || w <= 0 || h <= 0 || w > 4096 || h > 2160) return 0;
+    if (!srf->rgba || srf->w != w || srf->h != h) {
+        free(srf->rgba);
+        srf->rgba = malloc((__SIZE_TYPE__)w * h * 4);
+        if (!srf->rgba) { srf->w = srf->h = 0; srf->has = 0; return 0; }
+        srf->w = w; srf->h = h;
+    }
+    for (int y = 0; y < h; ++y)
+        memcpy(srf->rgba + (__SIZE_TYPE__)y * w * 4,
+               rgba + (__SIZE_TYPE__)(h - 1 - y) * w * 4, (__SIZE_TYPE__)w * 4);
+    srf->has = 1;
+    if (srf->role == 2) {
+        /* The carousel is now the visible screen: drop stale surfaces of the
+         * screens that preceded it (welcome). Without this the welcome logo
+         * shows through the carousel's black gaps forever. */
+        for (int i = 0; i < comp_surface_count; ++i) {
+            if (comp_surfaces[i].win != window && comp_surfaces[i].role == 1 &&
+                comp_surfaces[i].has) {
+                comp_surfaces[i].has = 0;
+                fprintf(stderr, "NAC_RT_COMPOSE_DROP role=welcome window=%p\n",
+                        comp_surfaces[i].win);
+            }
+        }
+    }
+    return 1;
+}
+
+static void comp_blit(struct comp_surface *srf, unsigned char *dst, int cw, int ch,
+                      int place_x, int place_y) {
+    if (!srf->has || !srf->rgba) return;
+    for (int y = 0; y < srf->h; ++y) {
+        int dy = place_y + y;
+        if (dy < 0 || dy >= ch) continue;
+        const unsigned char *src = srf->rgba + (__SIZE_TYPE__)y * srf->w * 4;
+        unsigned char *drow = dst + (__SIZE_TYPE__)dy * cw * 3;
+        for (int x = 0; x < srf->w; ++x) {
+            int dx = place_x + x;
+            if (dx < 0 || dx >= cw) continue;
+            const unsigned char *p = src + (__SIZE_TYPE__)x * 4;
+            if (!p[0] && !p[1] && !p[2]) continue;   /* compositor-transparent */
+            unsigned char *d = drow + (__SIZE_TYPE__)dx * 3;
+            d[0] = p[0]; d[1] = p[1]; d[2] = p[2];
+        }
+    }
+}
+
+/* Recompose the frame from the stored real surfaces and stream it. GUI thread
+ * (swap) only; takes the stream lock itself. */
+static void comp_recompose_and_send(int fw, int fh) {
+    if (!comp_canvas || comp_canvas_w != fw || comp_canvas_h != fh) {
+        free(comp_canvas);
+        comp_canvas = malloc((__SIZE_TYPE__)fw * fh * 3);
+        comp_canvas_w = fw; comp_canvas_h = fh;
+        if (!comp_canvas) return;
+    }
+    memset(comp_canvas, 0, (__SIZE_TYPE__)fw * fh * 3);
+    int content_w = hmi_carousel_item_w, content_h = hmi_carousel_item_h;
+    int content_x = (content_w > 0 && content_w <= fw) ? (fw - content_w) / 2 : 0;
+    /* compositing order: background, welcome, carousel, status bars, popups */
+    for (int role = 0; role <= 5; ++role) {
+        for (int i = 0; i < comp_surface_count; ++i) {
+            struct comp_surface *srf = &comp_surfaces[i];
+            if (!srf->has || srf->role != role) continue;
+            if (role == 2 && content_w > 0 && content_h > 0)
+                comp_blit(srf, comp_canvas, fw, fh, content_x, 0);
+            else
+                comp_blit(srf, comp_canvas, fw, fh, 0, 0);
+        }
+    }
+    cache_frame(comp_canvas, fw, fh);
+    if (screen_mode == 0) {
+        stream_lock();
+        send_frame_packet(comp_canvas, fw, fh);
+        stream_unlock();
+    }
+    if ((++comp_frames % 30) == 1)
+        fprintf(stderr, "NAC_RT_COMPOSE_FRAME n=%u surfaces=%d content=%dx%d@%d,0\n",
+                comp_frames, comp_surface_count, content_w, content_h, content_x);
+}
+
+/* Send a CONTENT-sized frame, composited into the WHD shell when needed. */
+static void present_content(const unsigned char *content, int cw, int ch) {
+    int fw = rt_width(), fh = rt_height();
+    int x0, y0, lcw, lch;
+    layout_for_frame(fw, fh, &x0, &y0, &lcw, &lch);
+    int plain = !shell_mode || (x0 == 0 && y0 == 0 && lcw == fw && lch == fh) ||
+                cw != lcw || ch != lch;
+    unsigned char *rgb = 0;
+    if (!plain) {
+        rgb = malloc((__SIZE_TYPE__)fw * fh * 3);
+        if (rgb) {
+            menu_rect(rgb, fw, fh, 0, 0, fw, fh, 0x05, 0x0b, 0x12);
+            for (int y = 0; y < ch; ++y)
+                memcpy(rgb + ((__SIZE_TYPE__)(y + y0) * fw + x0) * 3,
+                       content + (__SIZE_TYPE__)y * cw * 3, (__SIZE_TYPE__)cw * 3);
+            shell_sidebars(rgb, fw, fh, x0, y0, cw, ch);
+            if (!shell_logged) {
+                shell_logged = 1;
+                fprintf(stderr, "NAC_RT_WHDSHELL=1 frame=%dx%d content=%dx%d origin=%d,%d "
+                        "note=emulator-rendered-sidebars factory_statusbars=unproven\n",
+                        fw, fh, cw, ch, x0, y0);
+            }
+        }
+    }
+    stream_lock();
+    if (rgb) send_frame_packet(rgb, fw, fh);
+    else send_frame_packet(content, cw, ch);
+    stream_unlock();
+    free(rgb);
+}
+
+/* Send a full factory frame (content is at the frame origin in the pbuffer). */
+static void present_factory(const unsigned char *frame, int fw, int fh) {
+    int x0, y0, cw, ch;
+    layout_for_frame(fw, fh, &x0, &y0, &cw, &ch);
+    if (!shell_mode || (x0 == 0 && y0 == 0 && cw == fw && ch == fh) ||
+        cw > fw || ch > fh) {
+        stream_lock();
+        send_frame_packet(frame, fw, fh);
+        stream_unlock();
+        return;
+    }
+    unsigned char *content = malloc((__SIZE_TYPE__)cw * ch * 3);
+    if (!content) {
+        stream_lock();
+        send_frame_packet(frame, fw, fh);
+        stream_unlock();
+        return;
+    }
+    for (int y = 0; y < ch; ++y)
+        memcpy(content + (__SIZE_TYPE__)y * cw * 3,
+               frame + (__SIZE_TYPE__)y * fw * 3, (__SIZE_TYPE__)cw * 3);
+    present_content(content, cw, ch);
+    free(content);
+}
+
+/* One visible page per carousel tile: the user can always see that the click
+ * did something. The real Media/Phone/etc processes are not part of this
+ * diagnostic boot, so the page says so explicitly and shows the stock
+ * applicationChanged counter (proves the genuine activation ran). */
+static void render_app_page(void) {
+    int w, h;
+    if (!ui_content_size(&w, &h)) return;
+    if (app_page < 0 || app_page >= 6) return;
+    unsigned char *rgb = malloc((__SIZE_TYPE__)w * h * 3);
+    if (!rgb) return;
+    struct menu_geometry g = menu_geometry(w, h);
+    const int unit = text_unit_for(w, h);
+    const int title_big = text_scale_unit_for(w, h);
+    const int margin = px_scale_for(w, 24);
+    char line[128];
+    int y;
+    menu_rect(rgb, w, h, 0, 0, w, h, 0x0d, 0x1b, 0x2a);
+    menu_rect(rgb, w, h, 0, 0, w, g.header_h, 0x16, 0x26, 0x3d);
+    menu_rect(rgb, w, h, 0, g.header_h - 2, w, 2, 0x77, 0xd5, 0xbd);
+    menu_text(rgb, w, h, g.title_x, g.title_y_big, "EMULATOR PAGE",
+              title_big, 0xae, 0xbb, 0xd1);
+    menu_text(rgb, w, h, g.title_x, g.title_y_small, app_titles[app_page],
+              title_big, 0xff, 0xff, 0xff);
+    menu_rect(rgb, w, h, g.back_x, g.back_y, g.back_w, g.back_h, 0x2b, 0x3d, 0x57);
+    menu_text(rgb, w, h, g.back_x + px_scale_for(w, 18),
+              g.back_y + (g.back_h - 7 * title_big) / 2, "BACK", title_big,
+              0xff, 0xff, 0xff);
+    y = g.row_y0;
+    int step = 8 * unit + 10;
+    menu_text(rgb, w, h, margin, y, "STOCK CAROUSEL ACTIVATION WAS SENT TO THE MASTER.",
+              unit, 0x7f, 0xe0, 0xb0);
+    y += step;
+    snprintf(line, sizeof(line), "CAROUSEL HANDLER APPLICATIONCHANGED COUNT: %u",
+             hmi_application_changed_count);
+    menu_text(rgb, w, h, margin, y, line, unit, 0xae, 0xbb, 0xd1);
+    y += step * 2;
+    menu_text(rgb, w, h, margin, y, "THE REAL APPLICATION PROCESS IS NOT PART OF THIS",
+              unit, 0x8e, 0x9d, 0xb4);
+    y += step;
+    menu_text(rgb, w, h, margin, y, "DIAGNOSTIC BOOT, SO THIS EMULATOR PAGE REPRESENTS IT.",
+              unit, 0x8e, 0x9d, 0xb4);
+    y += step * 2;
+    menu_text(rgb, w, h, margin, y, "BACK RETURNS TO THE FACTORY CAROUSEL.",
+              unit, 0xf5, 0xf6, 0xf9);
+    menu_rect(rgb, w, h, margin, g.status_y, w - 2 * margin, g.status_h, 0x10, 0x1c, 0x2c);
+    snprintf(line, sizeof(line), "OPEN  %s  (EMULATOR PAGE)", app_titles[app_page]);
+    menu_text(rgb, w, h, margin + px_scale_for(w, 12),
+              g.status_y + (g.status_h - 7 * unit) / 2, line, unit, 0x7f, 0xe0, 0xb0);
+    menu_text(rgb, w, h, margin, g.footer_y, "EMULATOR PAGE - NOT A VEHICLE SCREEN",
+              unit, 0x8e, 0x9d, 0xb4);
+    present_content(rgb, w, h);
+    free(rgb);
+    fprintf(stderr, "NAC_MENU_APP id=%s open=1 page=%d\n", app_ids[app_page], app_page);
+}
+
+static void stream_cached(const char *overlay) {
+    int fw = rt_width(), fh = rt_height();
+    int x0, y0, cw, ch;
+    layout_for_frame(fw, fh, &x0, &y0, &cw, &ch);
+    if (!cached_frame || cached_w <= 0 || cached_h <= 0) return;
+    if (compose_mode) {
+        /* cached_frame is the last composed REAL frame: restore it 1:1. */
+        int w = fw, h = fh;
+        unsigned char *rgb = malloc((__SIZE_TYPE__)w * h * 3);
+        if (!rgb) return;
+        memset(rgb, 0, (__SIZE_TYPE__)w * h * 3);
+        stream_lock();
+        int rows = cached_h < h ? cached_h : h;
+        int cols = cached_w < w ? cached_w : w;
+        for (int y = 0; y < rows; ++y)
+            memcpy(rgb + (__SIZE_TYPE__)y * w * 3,
+                   cached_frame + (__SIZE_TYPE__)y * cached_w * 3, (__SIZE_TYPE__)cols * 3);
+        stream_unlock();
+        if (overlay && *overlay) {
+            struct menu_geometry g = menu_geometry(w, h);
+            menu_rect(rgb, w, h, 0, g.overlay_y, w, g.overlay_h, 0x10, 0x1c, 0x2c);
+            menu_text(rgb, w, h, px_scale_for(w, 16), g.overlay_text_y, overlay,
+                      text_scale_unit_for(w, h), 0x7f, 0xe0, 0xb0);
+        }
+        present_content(rgb, w, h);
+        free(rgb);
+        return;
+    }
+    int w = cw, h = ch;
+    unsigned char *rgb = malloc((__SIZE_TYPE__)w * h * 3);
+    if (!rgb) return;
+    /* Crop the factory content (it was captured at the pbuffer origin). */
+    memset(rgb, 0, (__SIZE_TYPE__)w * h * 3);
+    stream_lock();
+    int rows = cached_h < h ? cached_h : h;
+    int cols = cached_w < w ? cached_w : w;
+    for (int y = 0; y < rows; ++y)
+        memcpy(rgb + (__SIZE_TYPE__)y * w * 3, cached_frame + (__SIZE_TYPE__)y * cached_w * 3,
+               (__SIZE_TYPE__)cols * 3);
+    stream_unlock();
+    if (menu_button) {
+        struct menu_geometry g = menu_geometry(w, h);
+        int s = g.carousel_button_size;
+        menu_rect(rgb, w, h, g.carousel_button_x, g.carousel_button_y, s, s, 0x0a, 0x14, 0x20);
+        menu_rect(rgb, w, h, g.carousel_button_x + 1, g.carousel_button_y + 1, s - 2, 1, 0x77, 0xd5, 0xbd);
+        menu_rect(rgb, w, h, g.carousel_button_x + 1, g.carousel_button_y + s - 2, s - 2, 1, 0x77, 0xd5, 0xbd);
+        menu_rect(rgb, w, h, g.carousel_button_x + 1, g.carousel_button_y + 1, 1, s - 2, 0x77, 0xd5, 0xbd);
+        menu_rect(rgb, w, h, g.carousel_button_x + s - 2, g.carousel_button_y + 1, 1, s - 2, 0x77, 0xd5, 0xbd);
+        menu_triangle(rgb, w, h, g.carousel_button_x + s / 4, g.carousel_button_y + s / 4,
+                      s / 2, 0xae, 0xbb, 0xd1);
+    }
+    if (overlay && *overlay) {
+        struct menu_geometry g = menu_geometry(w, h);
+        menu_rect(rgb, w, h, 0, g.overlay_y, w, g.overlay_h, 0x10, 0x1c, 0x2c);
+        menu_text(rgb, w, h, px_scale_for(w, 16), g.overlay_text_y, overlay,
+                  text_scale_unit_for(w, h), 0x7f, 0xe0, 0xb0);
+    }
+    present_content(rgb, w, h);
+    free(rgb);
+}
+
+static void render_menu(void) {
+    int w, h;
+    if (!ui_content_size(&w, &h)) return;
+    unsigned char *rgb = malloc((__SIZE_TYPE__)w * h * 3);
+    if (!rgb) return;
+    struct menu_geometry g = menu_geometry(w, h);
+    const int unit = text_unit_for(w, h), title_big = text_scale_unit_for(w, h);
+    const int big = g.label_scale > 0 ? g.label_scale : title_big;
+    const int margin = px_scale_for(w, 24);
+    menu_rect(rgb, w, h, 0, 0, w, h, 0x0d, 0x1b, 0x2a);
+    menu_rect(rgb, w, h, 0, 0, w, g.header_h, 0x16, 0x26, 0x3d);
+    menu_rect(rgb, w, h, 0, g.header_h - 2, w, 2, 0x77, 0xd5, 0xbd);
+    menu_text(rgb, w, h, g.title_x, g.title_y_big, "SETTINGS", title_big, 0xae, 0xbb, 0xd1);
+    menu_text(rgb, w, h, g.title_x, g.title_y_small, "PATCHES & PAYLOADS", title_big,
+              0xff, 0xff, 0xff);
+    menu_rect(rgb, w, h, g.back_x, g.back_y, g.back_w, g.back_h, 0x2b, 0x3d, 0x57);
+    menu_text(rgb, w, h, g.back_x + px_scale_for(w, 18),
+              g.back_y + (g.back_h - 7 * title_big) / 2,
+              "BACK", title_big, 0xff, 0xff, 0xff);
+    for (int i = 0; i < NAC_PAYLOADS; ++i) {
+        int y = menu_row_top(&g, i);
+        int on = payload_is_on(payload_ids[i]);
+        menu_rect(rgb, w, h, g.row_x, y, g.row_x2 - g.row_x, g.row_h,
+                  i % 2 ? 0x14 : 0x18, 0x25, 0x38);
+        menu_rect(rgb, w, h, g.row_x, y, px_scale_for(w, 4), g.row_h, 0x77, 0xd5, 0xbd);
+        char line[96];
+        snprintf(line, sizeof(line), "%d  %s", i + 1, payload_labels[i]);
+        menu_text(rgb, w, h, g.row_x + g.label_dx, y + g.label_dy, line, big,
+                  0xf5, 0xf6, 0xf9);
+        menu_rect(rgb, w, h, g.pill_x, y + g.pill_dy, g.pill_w, g.pill_h,
+                  on ? 0x1b : 0x33, on ? 0x7f : 0x3a, on ? 0x5a : 0x44);
+        menu_text(rgb, w, h, g.pill_x + px_scale_for(w, 22),
+                  y + g.pill_dy + (g.pill_h - 7 * big) / 2, on ? "ON" : "OFF", big,
+                  0xff, 0xff, 0xff);
+    }
+    menu_rect(rgb, w, h, margin, g.status_y, w - 2 * margin, g.status_h,
+              0x10, 0x1c, 0x2c);
+    menu_text(rgb, w, h, margin + px_scale_for(w, 12),
+              g.status_y + (g.status_h - 7 * big) / 2,
+              menu_status, big, 0x7f, 0xe0, 0xb0);
+    menu_text(rgb, w, h, margin, g.footer_y,
+              menu_button ? "TOUCH A ROW TO TOGGLE  /  BACK -> CAROUSEL"
+                          : "TOUCH A ROW TO TOGGLE  /  RUNTIME STATE IN /RUN", unit,
+              0x8e, 0x9d, 0xb4);
+    present_content(rgb, w, h);
+    free(rgb);
+    fprintf(stderr, "NAC_MENU_FRAME mode=%d status=%s unit=%d pitch=%d\n",
+            screen_mode, menu_status, unit, g.row_pitch);
+}
+/* ---- native tile navigation: forward declarations (implemented after the
+ * menu renderer, before stream_frame; menu_action publishes requests). ---- */
+static void nav_request(int tile, int px, int py);
+static void nav_wake_gui(void);
+
+static void menu_action(int type, unsigned int x, unsigned int y) {
+    if (!interactive_mode) return;
+    if (type == 1) { pending_press = 1; pending_x = (int)x; pending_y = (int)y; return; }
+    if (type != 2 || !pending_press) return;
+    pending_press = 0;
+    int fw = rt_width(), fh = rt_height();
+    int x0, y0, cw, ch;
+    layout_for_frame(fw, fh, &x0, &y0, &cw, &ch);
+    if (cw <= 0 || ch <= 0 || fw <= 0 || fh <= 0) return;
+    int px = pending_x, py = pending_y;      /* frame (viewer) coordinates */
+    /* Page space: the payload/app pages are drawn at the same size they are
+     * hit-tested (full frame in compose/normal mode, content rect in the
+     * opt-in drawn-shell mode). */
+    int uw = fw, uh = fh;
+    ui_content_size(&uw, &uh);
+    int ux = px, uy = py;
+    if (!compose_mode && shell_mode) { ux = px - x0; uy = py - y0; }
+    struct menu_geometry g = menu_geometry(uw, uh);
+    if (screen_mode == 1) {
+        if (ux < 0 || ux >= uw || uy < 0 || uy >= uh) return;
+        if (ux >= g.back_x && ux <= g.back_x + g.back_w &&
+            uy >= g.back_y && uy <= g.back_y + g.back_h) {
+            screen_mode = 0;
+            snprintf(menu_status, sizeof(menu_status), "BACK TO CAROUSEL");
+            fprintf(stderr, "NAC_MENU_BACK x=%d y=%d\n", px, py);
+            stream_cached(0);
+            return;
+        }
+        for (int i = 0; i < NAC_PAYLOADS; ++i) {
+            int y0r = menu_row_top(&g, i);
+            if (ux >= g.row_x && ux <= g.row_x2 && uy >= y0r && uy < y0r + g.row_h) {
+                int on = payload_is_on(payload_ids[i]);
+                char cmd[256], detail[96];
+                snprintf(cmd, sizeof(cmd),
+                         "/bin/sh /etc/nac-payloads/scripts/%s.sh %s >/dev/null 2>&1",
+                         payload_ids[i], on ? "revert" : "apply");
+                int rc = system(cmd);
+                payload_status(payload_ids[i], detail, sizeof(detail));
+                if (detail[0])
+                    snprintf(menu_status, sizeof(menu_status), "%s  %s",
+                             on ? "REVERTED" : "APPLIED", detail);
+                else
+                    snprintf(menu_status, sizeof(menu_status), "%s  %s (RC=%d)",
+                             on ? "REVERTED" : "APPLIED", payload_labels[i], rc);
+                fprintf(stderr, "NAC_MENU_TOGGLE id=%s action=%s rc=%d status=%s\n",
+                        payload_ids[i], on ? "revert" : "apply", rc, menu_status);
+                render_menu();
+                return;
+            }
+        }
+        return;
+    }
+    if (screen_mode == 2) {
+        if (ux < 0 || ux >= uw || uy < 0 || uy >= uh) return;
+        if (ux >= g.back_x && ux <= g.back_x + g.back_w &&
+            uy >= g.back_y && uy <= g.back_y + g.back_h) {
+            int page = app_page;
+            app_page = -1;
+            screen_mode = 0;
+            if (page >= 0) {
+                fprintf(stderr, "NAC_MENU_APP_BACK id=%s\n", app_ids[page]);
+                fprintf(stderr, "NAC_MENU_BACK x=%d y=%d\n", px, py);
+            }
+            stream_cached(0);
+            return;
+        }
+        return;
+    }
+    /* Factory carousel: hit tests are in CONTENT coordinates. At WHD the
+     * content is 1280x720 at x=320 (ScreenAreas.ini [WHD]); scaling by the full
+     * 1920 frame used to send the right column into the dead zone. */
+    int lx = px - x0, ly = py - y0;
+    int inside = lx >= 0 && lx < cw && ly >= 0 && ly < ch;
+    if (!inside) {
+        fprintf(stderr, "NAC_MENU_HINT x=%d y=%d outside=content\n", px, py);
+        return;
+    }
+    if (menu_button && !compose_mode) {
+        if (lx >= g.carousel_button_x && lx < g.carousel_button_x + g.carousel_button_size &&
+            ly >= g.carousel_button_y && ly < g.carousel_button_y + g.carousel_button_size) {
+            screen_mode = 1;
+            snprintf(menu_status, sizeof(menu_status), "SELECT A PATCH TO TOGGLE");
+            fprintf(stderr, "NAC_MENU_OPEN x=%d y=%d button=%d\n", px, py,
+                    g.carousel_button_size);
+            render_menu();
+            return;
+        }
+    }
+    int tile_x = px_scale_for(cw, 310);
+    int tile_y = ch * 320 / NAC_RT_SD_H;
+    if (!menu_button && ly >= tile_y && lx < tile_x) {
+        screen_mode = 1;
+        snprintf(menu_status, sizeof(menu_status), "SELECT A PATCH TO TOGGLE");
+        fprintf(stderr, "NAC_MENU_OPEN x=%d y=%d tile=%dx%d\n", px, py, tile_x, tile_y);
+        render_menu();
+    } else if (nav_mode) {
+        int tile = carousel_tile_at(lx, ly, cw, ch);
+        if (tile >= 0) {
+            nav_request(tile, lx, ly);
+            nav_wake_gui();
+            if (shell_mode && tile != 4 && tile < 6) {
+                app_page = tile;
+                screen_mode = 2;
+                render_app_page();
+            } else if (!cached_frame) {
+                stream_cached("NAVIGATION REQUESTED");
+            }
+        } else {
+            stream_cached("TOUCH A CAROUSEL TILE");
+            fprintf(stderr, "NAC_MENU_NAV_DEAD x=%d y=%d\n", px, py);
+        }
+    } else {
+        stream_cached("TOUCH THE BOTTOM-LEFT TILE FOR PATCHES");
+        fprintf(stderr, "NAC_MENU_HINT x=%d y=%d\n", px, py);
+    }
+}
+
+/* Received-time clock: CLOCK_MONOTONIC when the C library resolves it (the
+ * guest glibc 2.18 does), else the process CPU clock, which only makes the
+ * nav cooldown shorter - never a stall (every use is iteration-bounded). */
+static __SIZE_TYPE__ nac_now_ms(void) {
+    static int (*get_time)(int, struct timespec_glibc *);
+    static int clock_id = -1;   /* -1 unresolved, else the id that worked */
+    struct timespec_glibc ts;
+    if (clock_id < 0) {
+        clock_id = 0;
+        get_time = dlsym((void *)0, "clock_gettime");
+        if (get_time && get_time(1 /* CLOCK_MONOTONIC */, &ts) == 0) clock_id = 1;
+        else if (get_time && get_time(2 /* CLOCK_PROCESS_CPUTIME_ID */, &ts) == 0) clock_id = 2;
+    }
+    if (!get_time || clock_id == 0 || get_time(clock_id, &ts) != 0) return 0;
+    return (__SIZE_TYPE__)ts.tv_sec * 1000u + (__SIZE_TYPE__)(ts.tv_nsec / 1000000);
+}
+
+/* ---------------------------------------------------------------------------
+ * Native tile navigation: carousel click -> stock BaseScreen/BaseButton path.
+ *
+ * The factory compiled Screen (MenuPopup_GeneralMenuLogic) consumes raw QML
+ * mouse events at the root by design, and the vehicle routes touch through
+ * winston -> InputEvents, which does not exist under QEMU. The stock, non-touch
+ * completion is the rotary-knob path:
+ *     BaseScreen::setFocusIndex(i) -> BaseScreen::activateCurrentFocusItem()
+ *     -> BaseButton::activate() -> the button's own ~50 ms QTimer
+ *     -> onActivationTimeout() -> released/clicked -> QML onClicked
+ *     -> CCarouselHandler::applicationChanged(i) -> master-client app switch.
+ * Every step needs the Qt GUI thread (timers, focus, signal emission), so the
+ * NACI socket thread never calls it: it publishes a request into a newest-wins
+ * slot and returns. The GUI thread drains the slot from
+ *   - eglSwapBuffers (QSG_RENDER_LOOP=basic renders on the GUI thread),
+ *   - an interposed QCoreApplication::sendPostedEvents (the factory HMI's own
+ *     event-loop heartbeat, pass-through via dlsym(RTLD_NEXT)),
+ *   - a QTimer::singleShot arm for the "HMI renders nothing any more" case:
+ *     the first request wakes the GUI thread once, and while a delivered tile
+ *     can still be on screen the arm re-arms itself so late QML property
+ *     cascades still see the witness pointer only while it is alive.
+ *
+ * Slot ownership: socket thread writes the slot (nav_index/nav_seq/payload/
+ * timestamp), GUI thread writes nav_taken_seq + the delivered/failed counters.
+ * Both sides touch it only under queue_lock with short, allocation-free
+ * critical sections, so a socket always gets the lock back promptly even while
+ * the GUI thread sits inside Qt.
+ * ------------------------------------------------------------------------- */
+static volatile int nav_index = -1;       /* newest requested tile (-1 = none) */
+static volatile unsigned int nav_seq;     /* requests published so far */
+static volatile unsigned int nav_taken_seq;
+static volatile int nav_px_for_delivery, nav_py_for_delivery;  /* with the slot */
+static volatile int nav_created_mono;     /* CLOCK_MONOTONIC ms at publish (TTL) */
+static volatile unsigned int nav_delivered, nav_failed;
+static unsigned int nav_last_index;       /* last tile that activated */
+static __SIZE_TYPE__ nav_last_mono;       /* last delivery (cooldown) */
+static int nav_gui_login;                 /* the first GUI-thread pass is pending */
+/* The Qt GUI thread, learned on the first eglSwapBuffers (QSG_RENDER_LOOP=basic
+ * swaps there). The nav driver refuses every other thread: the activation API
+ * starts a QTimer and touches QML focus, so it must never run on the socket
+ * thread even if some Qt caller reaches the sendPostedEvents hook from there. */
+static void *nav_gui_thread;
+static int nav_arm_live;                  /* arm timer currently running */
+static __SIZE_TYPE__ nav_last_wake_mono;  /* last QWindow::requestUpdate wake */
+static unsigned int nav_wake_count;       /* wakeups posted (diagnostic) */
+static int statbar_requested;             /* real status bars requested once */
+static int nav_woke_once;                 /* at least one wake posted */
+static void *nav_release_button;          /* tile of the last delivery, detached later */
+static int nav_release_pending;
+static char nav_hint_line[96];            /* failure text painted on the carousel */
+
+#define NAC_NAV_DEFAULT_TICK_MS 60
+#define NAC_NAV_DEFAULT_TTL_MS 1500
+
+/* The input queue spinlock (defined with the input ring below) is reused as the
+ * nav slot lock: short, allocation-free critical sections on both sides. */
+static void queue_lock(void);
+static void queue_unlock(void);
+static void deliver_nav_requests(void);
+static int nav_arm_pending(void);
+static void nav_arm(void);
+static int window_in_top_level_list(void *win);
+
+static int env_flag(const char *name) {
+    const char *v = getenv(name);
+    return v && v[0] == '1' && !v[1];
+}
+
+static int env_millis(const char *name, int fallback) {
+    const char *v = getenv(name);
+    int value = 0;
+    if (!v || !*v) return fallback;
+    for (; *v; ++v) {
+        if (*v < '0' || *v > '9') return fallback;
+        value = value * 10 + (*v - '0');
+        if (value > 60000) return fallback;
+    }
+    if (value <= 0) return fallback;
+    return value;
+}
+
+/* Called once on the GUI thread (first eglSwapBuffers). interactive_mode is
+ * tested first, so the non-interactive witnesses are unchanged. */
+static void nav_init(void) {
+    if (!interactive_mode || !env_flag("NAC_RT_NAVIGATE")) return;
+    /* NAC_RT_PAYLOAD_MENU=2: the payload page gets its own carousel button so
+     * the factory Settings/Climate tile keeps its normal meaning. Clicking the
+     * page button opens it again and BACK returns like before. */
+    menu_button = menu_level >= 2;
+    nav_mode = 1;
+    nav_tick_ms = env_millis("NAC_RT_NAV_TICK_MS", NAC_NAV_DEFAULT_TICK_MS);
+    nav_ttl_ms = env_millis("NAC_RT_NAV_TTL_MS", NAC_NAV_DEFAULT_TTL_MS);
+    if (nav_tick_ms < 10) nav_tick_ms = 10;
+    if (nav_tick_ms > 1000) nav_tick_ms = 1000;
+    if (nav_ttl_ms < 100) nav_ttl_ms = 100;
+    if (nav_ttl_ms > 15000) nav_ttl_ms = 15000;
+    if (nav_ttl_ms <= nav_tick_ms) nav_ttl_ms = nav_tick_ms * 2;
+    fprintf(stderr, "NAC_MENU_NAV_ENABLED tick_ms=%d ttl_ms=%d payload_menu=%d%s\n",
+            nav_tick_ms, nav_ttl_ms, menu_level,
+            menu_button ? " (carousel button owns the page)" : " (bottom-left tile owns the page)");
+}
+
+/* Publish a tile request (socket thread). Newest wins. */
+static void nav_request(int tile, int px, int py) {
+    unsigned int seq;
+    queue_lock();
+    nav_index = tile;
+    nav_px_for_delivery = px;
+    nav_py_for_delivery = py;
+    nav_created_mono = (int)nac_now_ms();
+    seq = ++nav_seq;
+    queue_unlock();
+    fprintf(stderr, "NAC_MENU_NAV_REQUEST tile=%d seq=%u px=%d py=%d\n", tile, seq, px, py);
+}
+
+/* Blocking QTimer::singleShot(ms, receiver, slot) on the GUI thread. The
+ * fire-time check keeps the bound tight under TCG (Qt timers have ~5% slack,
+ * and a coarse re-arm would leave requests in the slot for a long time). */
+static int nav_ui_wait_ms(int total_ms) {
+    void (*start_timer)(void *, int) = dlsym((void *)0, "_ZN6QTimer5startEi");
+    void *(*timer_ctor)(void *, void *) = dlsym((void *)0, "_ZN6QTimerC1EP7QObject");
+    __SIZE_TYPE__ began = nac_now_ms();
+    if (!start_timer || !timer_ctor) { usleep((unsigned)total_ms * 1000); return 0; }
+    unsigned char storage[160];   /* QTimer = QObject object + timer fields */
+    timer_ctor(storage, (void *)0);
+    start_timer(storage, total_ms < 1 ? 1 : total_ms);
+    int spins = 0;
+    for (;;) {
+        if (nac_now_ms() - began >= (__SIZE_TYPE__)total_ms || ++spins > 40000000) return 1;
+    }
+}
+
+/* One line on the cached carousel frame: no navigation failure is ever silent. */
+static void nav_hint(const char *line, int hold_ms) {
+    if (!line || !*line) return;
+    int fw = rt_width(), fh = rt_height();
+    int x0, y0, cw, ch;
+    layout_for_frame(fw, fh, &x0, &y0, &cw, &ch);
+    if (compose_mode) { cw = fw; ch = fh; }
+    if (cw <= 0 || ch <= 0 || cw > 4096 || ch > 2160) return;
+    int w = cw, h = ch;
+    unsigned char *rgb = malloc((__SIZE_TYPE__)w * h * 3);
+    if (!rgb) return;
+    memset(rgb, 0, (__SIZE_TYPE__)w * h * 3);
+    stream_lock();
+    if (cached_frame && cached_w > 0 && cached_h > 0) {
+        int rows = cached_h < h ? cached_h : h;
+        int cols = cached_w < w ? cached_w : w;
+        for (int y = 0; y < rows; ++y)
+            memcpy(rgb + (__SIZE_TYPE__)y * w * 3,
+                   cached_frame + (__SIZE_TYPE__)y * cached_w * 3, (__SIZE_TYPE__)cols * 3);
+    } else {
+        menu_rect(rgb, w, h, 0, 0, w, h, 0x0d, 0x1b, 0x2a);   /* studio backdrop */
+    }
+    stream_unlock();
+    struct menu_geometry g = menu_geometry(w, h);
+    menu_rect(rgb, w, h, 0, g.overlay_y, w, g.overlay_h, 0x10, 0x1c, 0x2c);
+    menu_text(rgb, w, h, px_scale_for(w, 16), g.overlay_text_y, line,
+              text_scale_unit_for(w, h), 0x7f, 0xe0, 0xb0);
+    present_content(rgb, w, h);
+    free(rgb);
+    if (hold_ms > 0) nav_ui_wait_ms(hold_ms);   /* let the viewer show it */
+}
+
+/* The carousel tile map, exactly as the stock non-interactive witness uses it:
+ * SD 800x480 layout of MenuPopup_GeneralMenuLogic.qml
+ *   left  column x 0..310  -> Media y 0..160, Nav 160..320, Settings 320..480
+ *   right column x 490..800 -> Phone y 0..160, Internet 160..320, Drive 320..480
+ * mapped onto the live frame; indexes match focusableItems[]
+ * [Media, Phone, Nav, Internet, Settings, Drive]. */
+static int carousel_tile_at(int x, int y, int cw, int ch) {
+    const int left2 = px_scale_for(cw, 310), right1 = px_scale_for(cw, 490);
+    const int row2 = ch * 160 / NAC_RT_SD_H;
+    const int row3 = ch * 320 / NAC_RT_SD_H;
+    if (x < left2 && y < row2) return 0;    /* Media */
+    if (x >= right1 && y < row2) return 1;  /* Phone */
+    if (x < left2 && y < row3) return 2;    /* Navigation */
+    if (x >= right1 && y < row3) return 3;  /* Internet/Apps */
+    if (x < left2) return 4;                /* Settings/Climate (bottom-left) */
+    if (x >= right1) return 5;              /* Drive */
+    return -1;
+}
+
+/* Stock focus + activate for one tile. GUI thread only.
+ * Returns 1 when the tile activated (the stock applicationChanged body ran). */
+static int nav_activate_tile(int tile, const char **why) {
+    *why = 0;
+    if (!hmi_carousel_item) { *why = "no_screen"; return 0; }
+    if (hmi_carousel_hidden) { *why = "hidden"; return 0; }
+    /* The QML engine dlopens the UiKit plugin into the LOCAL scope: resolve it
+     * only through an explicit RTLD_NOLOAD handle (never RTLD_NEXT), and only
+     * call it from the GUI thread. */
+    void *uikit = hmi_uikit_handle();
+    if (!uikit) { *why = "no_api"; return 0; }
+    void (*set_focus)(void *, int) = dlsym(uikit, "_ZN10BaseScreen13setFocusIndexEi");
+    int (*count)(void *) = dlsym(uikit, "_ZNK10BaseScreen19focusableItemsCountEv");
+    void *(*item_at)(void *, int) = dlsym(uikit, "_ZNK10BaseScreen13focusableItemEi");
+    void (*button_activate)(void *) = dlsym(uikit, "_ZN10BaseButton8activateEv");
+    void (*activate_focus)(void *) = dlsym(uikit, "_ZN10BaseScreen24activateCurrentFocusItemEv");
+    if (!set_focus || !count || !item_at || (!activate_focus && !button_activate)) {
+        *why = "no_api";
+        return 0;
+    }
+    int total = count(hmi_carousel_item);
+    if (total <= 0 || tile < 0 || tile >= total) {
+        fprintf(stderr, "NAC_MENU_NAV_NO_TILE tile=%d count=%d\n", tile, total);
+        *why = "no_tile";
+        return 0;
+    }
+    void *item = item_at(hmi_carousel_item, tile);
+    if (!item) {
+        fprintf(stderr, "NAC_MENU_NAV_NO_ITEM tile=%d\n", tile);
+        *why = "no_tile";
+        return 0;
+    }
+    /* Window-level delivery only reaches a tile that is visible, enabled,
+     * attached to the carousel window and inside it. Unknown does not filter,
+     * a definite "no" refuses (the point is never to activate what a click
+     * could not have hit). */
+    int shown = hmi_item_inside_window(item, (double)nav_px_for_delivery,
+                                       (double)nav_py_for_delivery);
+    if (shown == 0) {
+        fprintf(stderr, "NAC_MENU_NAV_NOT_SHOWN tile=%d item=%p\n", tile, item);
+        *why = "not_shown";
+        return 0;
+    }
+    unsigned int before = hmi_application_changed_count;
+    hmi_witness_button = item;   /* the QTimer/activate hooks filter on this tile */
+    void *(*item_meta)(void *) = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
+    const char *(*class_name)(const void *) = dlsym((void *)0, "_ZNK11QMetaObject9classNameEv");
+    void *(*item_window)(void *) = dlsym((void *)0, "_ZNK10QQuickItem6windowEv");
+    const char *cls = "?";
+    if (item_meta && class_name) {
+        const void *meta = item_meta(item);
+        const char *name = meta ? class_name(meta) : 0;
+        cls = name ? name : "?";
+    }
+    fprintf(stderr, "NAC_HMI_TRACE activate tile=%d count=%d item=%p class=%s window=%p\n",
+            tile, total, item, cls, item_window ? item_window(item) : 0);
+    set_focus(hmi_carousel_item, tile);
+    if (activate_focus) {
+        /* Stock knob-equivalent completion: focusableItem(focus) -> BaseButton
+         * cast -> activate(), i.e. exactly what the rotary knob press runs. */
+        activate_focus(hmi_carousel_item);
+    } else if (button_activate) {
+        button_activate(item);
+    }
+    int (*is_pressed)(void *) = dlsym(uikit, "_ZNK10BaseButton9isPressedEv");
+    int (*remaining_time)(void *) = dlsym((void *)0, "_ZNK6QTimer13remainingTimeEv");
+    if (is_pressed && remaining_time)
+        fprintf(stderr, "NAC_QT_PRESSED_STATE pressed=%d timer_remaining=%d\n",
+                is_pressed(item), remaining_time((char *)item + 0x70));
+    hmi_timer_probe_pending = 1;
+    /* Do NOT busy-wait for applicationChanged here: we are inside a GUI-thread
+     * callback and the activation QTimer only fires after this call returns.
+     * The witness observes the counter growing later; treat the stock API call
+     * itself as the delivered result. */
+    fprintf(stderr, "NAC_MENU_NAV_ACTIVATE_CALLED tile=%d item=%p application_changed=%u\n",
+            tile, item, hmi_application_changed_count);
+    return 1;
+}
+
+/* GUI-thread cooldown: never two tile activations back to back. Waits at most
+ * one tick; the busy loop is bounded and only a guard. */
+static int nav_gate(void) {
+    if (!nav_delivered) return 1;   /* nothing activated yet: no cooldown */
+    __SIZE_TYPE__ began = nac_now_ms();
+    for (;;) {
+        __SIZE_TYPE__ now = nac_now_ms();
+        if (now - nav_last_mono >= (__SIZE_TYPE__)nav_tick_ms || now - began >= 250) {
+            nav_last_mono = now;
+            return 1;
+        }
+    }
+}
+
+/* Detach the tile of the previous delivery so late QML cascades (pressedChanged
+ * while the screen closes) cannot feed the witness hooks a destroyed item. The
+ * log line of the just-delivered pass is released one GUI pass later. */
+static void nav_release_previous(void) {
+    if (!nav_release_pending) return;
+    nav_release_pending = 0;
+    if (hmi_witness_button == nav_release_button) hmi_witness_button = 0;
+    nav_release_button = 0;
+}
+
+/* Re-arm immediately (0 ms) while a request is still pending, so a burst is
+ * drained one activation per tick instead of one per long TTL half.
+ * DISABLED: QTimer::singleShot(ms, 0, "1nav_arm_tick()") with a null receiver
+ * crashed the HMI in QTimerInfoList::activateTimers during run-nav-test
+ * (NAC_RT_HMI_EXIT=139). Delivery relies on eglSwapBuffers/sendPostedEvents. */
+static void arm_soon(int delay_ms) {
+    (void)delay_ms;
+    nav_arm_live = 0;
+}
+
+/* GUI-thread timer slot used by nav_arm(). QTimer::singleShot with a string
+ * slot dispatches through the meta-object system (arguments bound as strings
+ * and converted for an int parameter), so no QObject/QSlotObject ABI is
+ * needed:
+ *   1 nav_arm_tick()  -> deliver at most one request, then re-arm while work
+ *                        remains pending or a delivered tile may be on screen.
+ */
+/* QTimer slot target; __attribute__((used)) keeps it out of dead-code
+ * elimination (it is only referenced through Qt's meta-object lookup). */
+__attribute__((used)) void nav_timer_slot(int mode) {
+    if (!nav_mode) return;
+    if (mode == 1) {
+        nav_arm_live = 0;
+        deliver_nav_requests();
+        if (nav_arm_pending()) arm_soon(0);
+    }
+}
+
+/* Is a request still waiting for the GUI thread? */
+static int nav_arm_pending(void) {
+    int pending;
+    queue_lock();
+    pending = (int)nav_seq != (int)nav_taken_seq;
+    queue_unlock();
+    return pending;
+}
+
+/* Arm the GUI-side singleShot chain (GUI thread only) and keep it alive while
+ * a request is still pending, so the request is always either delivered or
+ * resolved as NAC_MENU_NAV_STALE instead of sitting in the slot untouched.
+ * Called from the first request of a burst (it may be before the GUI thread
+ * ever swaps) and from the timer slot itself. */
+static void nav_arm(void) {
+    /* DISABLED: QTimer::singleShot(..., 0, "1nav_arm_tick()") with a null
+     * receiver crashed the HMI in QTimerInfoList::activateTimers during
+     * run-nav-test (NAC_RT_HMI_EXIT=139). Do not arm it; delivery is driven by
+     * eglSwapBuffers / sendPostedEvents instead. */
+    static int warned;
+    if (!warned) {
+        warned = 1;
+        fprintf(stderr, "NAC_MENU_NAV_NO_TIMER (QTimer::singleShot arm disabled after "
+                "activateTimers crash; delivery relies on swap/sendPostedEvents)\n");
+    }
+    nav_arm_live = 0;
+}
+
+/* First request of a burst: wake the GUI thread with a *stock* present request.
+ *
+ * The factory HMI stops swapping seconds after the carousel appears, and the
+ * exported sendPostedEvents() hook is only reached from worker threads in this
+ * build (the GUI event loop uses a private dispatcher entry), so neither tick
+ * exists while the scene is idle. The socket thread therefore asks the live
+ * carousel QWindow to render once:
+ *
+ *     QWindow::requestUpdate()  ->  posts QEvent::UpdateRequest (thread-safe)
+ *     -> GUI thread delivers it -> QSG_RENDER_LOOP=basic renders + swaps
+ *     -> our eglSwapBuffers hook -> deliver_nav_requests() on the GUI thread.
+ *
+ * This is the same GUI-thread moment the non-interactive carousel witness has
+ * always used for its activation (proven crash-free), and it involves no
+ * QTimer::singleShot with a null receiver (that crashed the HMI in
+ * QTimerInfoList::activateTimers - see nav_arm) and no Qt widget work on the
+ * socket thread. requestUpdate() is rate-limited to one wake per NAV_TICK_MS
+ * so a click burst cannot flood the posted-event queue. */
+static void nav_wake_gui(void) {
+    static int wake_reported;
+    static const char *last_reason;
+    if (!nav_mode) return;
+    __SIZE_TYPE__ now = nac_now_ms();
+    if (nav_woke_once && now - nav_last_wake_mono < (__SIZE_TYPE__)nav_tick_ms) return;
+    void *win = hmi_carousel_window;
+    const char *why = 0;
+    if (!win) {
+        /* Same validated source the input path falls back to. */
+        void *(*focus_window)(void) = dlsym((void *)0, FOCUS_WINDOW_SYM);
+        if (focus_window) win = focus_window();
+        if (!win) why = "no_window";
+    }
+    if (win && !window_in_top_level_list(win)) { win = 0; why = "stale_window"; }
+    if (!win) {
+        /* The cached carousel window can be stale after a stock app switch
+         * (HMI_2115 is re-created). Ask Qt for the current focus window - the
+         * same validated source the input path uses - before giving up. */
+        void *(*focus_window)(void) = dlsym((void *)0, FOCUS_WINDOW_SYM);
+        if (focus_window) {
+            void *fw = focus_window();
+            if (fw && window_in_top_level_list(fw)) { win = fw; why = 0; }
+        }
+    }
+    if (!win) {
+        /* Last resort: any live compositor window. A presented frame of any
+         * stock window is a GUI-thread pass, which drains the nav slot. */
+        for (int i = 0; i < comp_surface_count; ++i) {
+            void *cw = comp_surfaces[i].win;
+            if (cw && window_in_top_level_list(cw)) { win = cw; why = 0; break; }
+        }
+    }
+    if (!win && !why) why = "no_window";
+    void *(*request_update)(void *) = 0;
+    if (!win) {
+        /* fall through to the report below */
+    } else {
+        request_update = dlsym((void *)0, "_ZN7QWindow13requestUpdateEv");
+        if (!request_update) why = "no_api";
+    }
+    if (!win || !request_update) {
+        if (!wake_reported || last_reason != why) {
+            wake_reported = 1;
+            last_reason = why;
+            fprintf(stderr, "NAC_MENU_NAV_NO_WAKE reason=%s\n", why ? why : "unknown");
+        }
+        return;
+    }
+    nav_woke_once = 1;
+    nav_last_wake_mono = now;
+    nav_wake_count++;
+    fprintf(stderr, "NAC_MENU_NAV_WAKE seq=%u window=%p via=requestUpdate n=%u\n",
+            nav_seq, win, nav_wake_count);
+    /* Only posts an UpdateRequest; never renders or touches QML from here. */
+    request_update(win);
+}
+
+/* GUI thread: consume at most one pending navigation request per call. */
+static void deliver_nav_requests(void) {
+    static int reentered;
+    int px, py, seq, tile;
+    if (!nav_mode) return;
+    if (nav_gui_thread) {
+        void *(*current_thread)(void) = dlsym((void *)0, "_ZN7QThread13currentThreadEv");
+        if (current_thread && current_thread() != nav_gui_thread) {
+            static int other_thread_logged;
+            if (!other_thread_logged) {
+                other_thread_logged = 1;
+                fprintf(stderr, "NAC_MENU_NAV_NOT_GUI_THREAD (refusing to navigate off the GUI thread)\n");
+            }
+            return;
+        }
+    }
+    if (reentered) return;
+    if (!nav_gate()) return;                 /* one delivery per tick window */
+    nav_release_previous();
+    queue_lock();
+    seq = (int)nav_seq;
+    if (!seq || seq == (int)nav_taken_seq) { queue_unlock(); return; }
+    nav_taken_seq = (unsigned)seq;
+    tile = nav_index;
+    px = nav_px_for_delivery;
+    py = nav_py_for_delivery;
+    queue_unlock();
+    if (nav_gui_login) {
+        nav_gui_login = 0;
+        fprintf(stderr, "NAC_MENU_NAV_LOGIN seq=%d (first GUI-thread pass, coalesced)\n", seq);
+    }
+    if (tile < 0 || tile > 5) {
+        fprintf(stderr, "NAC_MENU_NAV_RESULT seq=%d tile=%d ok=0 why=bad_tile\n", seq, tile);
+        nav_failed++;
+        return;
+    }
+    __SIZE_TYPE__ age = (__SIZE_TYPE__)((int)nac_now_ms() - nav_created_mono);
+    if (age > (__SIZE_TYPE__)nav_ttl_ms) {
+        fprintf(stderr, "NAC_MENU_NAV_STALE seq=%d tile=%d age_ms=%d ttl_ms=%d\n",
+                seq, tile, (int)age, nav_ttl_ms);
+        nav_failed++;
+        /* Under TCG the first GUI pass can take seconds; keep the chain alive
+         * for any newer click instead of letting the HMI go idle with a
+         * pending request. */
+        if (nav_arm_pending()) nav_wake_gui();
+        return;
+    }
+    fprintf(stderr, "NAC_MENU_NAV_DELIVER seq=%d tile=%d px=%d py=%d age_ms=%d\n",
+            seq, tile, px, py, (int)age);
+    const char *why = 0;
+    reentered = 1;
+    int ok = nav_activate_tile(tile, &why);
+    reentered = 0;
+    if (ok) {
+        nav_delivered++;
+        nav_last_index = (unsigned)tile;
+        nav_release_button = hmi_witness_button;
+        nav_release_pending = 1;
+        fprintf(stderr, "NAC_MENU_NAV_RESULT seq=%d tile=%d ok=1 application_changed=%u\n",
+                seq, tile, hmi_application_changed_count);
+        return;
+    }
+    nav_failed++;
+    /* A refused/failed activation must not leave the hooks pointing at a tile
+     * that was never activated. */
+    nav_release_button = hmi_witness_button;
+    nav_release_pending = 1;
+    fprintf(stderr, "NAC_MENU_NAV_RESULT seq=%d tile=%d ok=0 why=%s\n",
+            seq, tile, why ? why : "fail");
+    if (!strncmp(why ? why : "", "no_screen", 10)) {
+        snprintf(nav_hint_line, sizeof(nav_hint_line),
+                 "NAVIGATION: NO LIVE CAROUSEL SCREEN (BOTTOM-LEFT TILE = PATCHES)");
+    } else if (!strncmp(why ? why : "", "hidden", 7)) {
+        snprintf(nav_hint_line, sizeof(nav_hint_line),
+                 "NAVIGATION: CAROUSEL NOT SHOWN (BOTTOM-LEFT TILE = PATCHES)");
+    } else if (!strncmp(why ? why : "", "not_shown", 10)) {
+        snprintf(nav_hint_line, sizeof(nav_hint_line), "NAVIGATION: TILE %d IS OFF SCREEN", tile);
+    } else if (!strncmp(why ? why : "", "no_api", 7)) {
+        fprintf(stderr, "NAC_MENU_NAV_NO_API uikit=%s\n",
+                hmi_uikit_handle() ? "symbols_missing" : "plugin_not_loaded");
+        snprintf(nav_hint_line, sizeof(nav_hint_line), "NAVIGATION: UIKIT API UNAVAILABLE");
+    } else {
+        snprintf(nav_hint_line, sizeof(nav_hint_line), "NAVIGATION: TILE DID NOT ACTIVATE");
+    }
+    fprintf(stderr, "NAC_MENU_NAV_FAIL tile=%d why=%s\n", tile, why ? why : "fail");
+    /* A visible app/payload page must not be repainted by a navigation-hint
+     * frame: the failure is already in the log and the user is looking at the
+     * page they opened. Only the carousel itself gets the on-screen hint. */
+    if (screen_mode == 0) {
+        nav_hint(nav_hint_line, 350);
+    } else {
+        fprintf(stderr, "NAC_MENU_NAV_HINT_PAGE mode=%d skipped=1\n", screen_mode);
+    }
+}
+
+static void stream_frame(void *display, void *surface) {
+    unsigned (*query)(void *, void *, int, int *) = dlsym(NEXT, "eglQuerySurface");
+    void *(*current_surface)(int) = dlsym(NEXT, "eglGetCurrentSurface");
+    void (*read_pixels)(int, int, int, int, unsigned, unsigned, void *) = dlsym(NEXT, "glReadPixels");
+    void (*get_integer)(unsigned, int *) = dlsym(NEXT, "glGetIntegerv");
+    void (*bind_framebuffer)(unsigned, unsigned) = dlsym(NEXT, "glBindFramebuffer");
+    void (*bind_buffer)(unsigned, unsigned) = dlsym(NEXT, "glBindBuffer");
+    void (*pixel_store)(unsigned, int) = dlsym(NEXT, "glPixelStorei");
+    const unsigned char *(*get_string)(unsigned) = dlsym(NEXT, "glGetString");
+    unsigned (*get_error)(void) = dlsym(NEXT, "glGetError");
+    if (!query || !current_surface || !read_pixels || !get_integer || !bind_framebuffer ||
+        !bind_buffer || !pixel_store || !get_string) return;
+    if (current_surface(0x3059) != surface) return; /* only the surface being presented */
+    int w = 0, h = 0;
+    if (!query(display, surface, 0x3057, &w) || !query(display, surface, 0x3056, &h)) return;
+    if (w <= 0 || h <= 0 || w > 4096 || h > 2160) return;
+    /* One-shot (and on-change) QScreen geometry dump: proves what Qt reports to
+     * the factory QML for this surface. Address-only iteration, read-only. */
+    log_screen_info_once(w, h);
+    /* The carousel item's own size is the factory content rectangle (1280x720
+     * at WHD); the WHD shell needs it to centre the content and scale clicks. */
+    hmi_refresh_item_size();
+    const unsigned char *version = get_string(0x1f02);
+    if (!version || strncmp((const char *)version, "OpenGL ES ", 10) != 0) return;
+    int es3 = version[10] >= '3' && version[10] <= '9';
+    unsigned char *pixels = calloc((__SIZE_TYPE__)w * h, 4);
+    if (!pixels) return;
+    int framebuffer = 0, alignment = 4, pack_buffer = 0, row_length = 0, skip_rows = 0, skip_pixels = 0;
+    unsigned read_target = es3 ? 0x8ca8 : 0x8d40;
+    /* diagnostics: which framebuffer does the scene graph leave bound at swap time? */
+    static int diag_done;
+    int draw_fb = 0, read_fb = 0;
+    get_integer(0x8ca6, &draw_fb);          /* GL_DRAW_FRAMEBUFFER_BINDING (ES3) / GL_FRAMEBUFFER_BINDING */
+    if (es3) get_integer(0x8caa, &read_fb);  /* GL_READ_FRAMEBUFFER_BINDING */
+    if (diag_done < 3) {
+        const unsigned char *renderer = get_string(0x1f01);
+        void *(*focus_window)(void) = dlsym((void *)0, FOCUS_WINDOW_SYM);
+        int exposed = -1;
+        if (focus_window) {
+            void *win = focus_window();
+            if (win) {
+                unsigned char (*is_exposed)(void *) = dlsym((void *)0, "_ZNK7QWindow9isExposedEv");
+                if (is_exposed) exposed = is_exposed(win);
+            }
+        }
+        fprintf(stderr, "NAC_RT_GLDIAG swap#%d draw_fb=%u read_fb=%u exposed=%d renderer=%s\n",
+                diag_done, (unsigned)draw_fb, (unsigned)read_fb, exposed,
+                renderer ? (const char *)renderer : "?");
+        diag_done++;
+    }
+    framebuffer = read_fb ? read_fb : draw_fb;
+    /* if the scene graph rendered into a non-default FBO, read from it; else from FBO 0 */
+    unsigned capture_fb = (draw_fb != 0) ? (unsigned)draw_fb : 0;
+    bind_framebuffer(read_target, capture_fb);
+    get_integer(0x0d05, &alignment);
+    pixel_store(0x0d05, 4);
+    if (es3) {
+        get_integer(0x88ed, &pack_buffer);
+        bind_buffer(0x88eb, 0);
+        get_integer(0x0d02, &row_length); get_integer(0x0d03, &skip_rows); get_integer(0x0d04, &skip_pixels);
+        pixel_store(0x0d02, 0); pixel_store(0x0d03, 0); pixel_store(0x0d04, 0);
+    }
+    read_pixels(0, 0, w, h, 0x1908, 0x1401, pixels); /* GL_RGBA / GL_UNSIGNED_BYTE */
+    void *rendered_window = hmi_last_rendered;
+    if (compose_mode) {
+        /* Real-window compositor: store this surface, recompose and stream.
+         * Every pixel is the stock HMI's own; this only supplies the window
+         * stacking the missing winston compositor would do. */
+        comp_store(rendered_window, pixels, w, h);
+        comp_recompose_and_send(w, h);
+        trace_swap(surface, pixels, w, h);
+        free(pixels);
+        return;
+    }
+    int capture_this_window = hmi_carousel_test_enabled() ?
+        ((hmi_carousel_window && hmi_last_rendered == hmi_carousel_window) ||
+         (!hmi_carousel_window && hmi_welcome_window && hmi_last_rendered == hmi_welcome_window)) :
+        (!hmi_welcome_capture_enabled() || (hmi_welcome_window && hmi_last_rendered == hmi_welcome_window));
+    trace_swap(surface, pixels, w, h);
+    hmi_last_rendered = 0;
+    if (get_error && diag_done <= 4) {
+        fprintf(stderr, "NAC_RT_GLDIAG glerror_after_read=0x%x capture_fb=%u\n", get_error(), capture_fb);
+    }
+    if (es3) {
+        bind_buffer(0x88eb, (unsigned)pack_buffer);
+        pixel_store(0x0d02, row_length); pixel_store(0x0d03, skip_rows); pixel_store(0x0d04, skip_pixels);
+    }
+    pixel_store(0x0d05, alignment);
+    bind_framebuffer(read_target, (unsigned)framebuffer);
+    if (!capture_this_window) {
+        /* One-shot proof of the capture gate. An app child that inherits the
+         * HMI's NAC_RT_CAROUSEL_TEST/NAC_RT_PEUGEOT_WELCOME=1 takes the
+         * carousel/welcome branch with both windows NULL and drops every
+         * frame before send_frame_packet()/stream_connect(). */
+        static int capture_skip_logged;
+        if (!capture_skip_logged) {
+            capture_skip_logged = 1;
+            fprintf(stderr,
+                    "NAC_RT_CAPTURE_SKIP carousel_test=%d welcome=%d carousel=%p "
+                    "welcome_w=%p rendered=%p\n",
+                    hmi_carousel_test_enabled(), hmi_welcome_capture_enabled(),
+                    hmi_carousel_window, hmi_welcome_window, hmi_last_rendered);
+        }
+        free(pixels);
+        return;
+    }
+
+    __SIZE_TYPE__ payload = (__SIZE_TYPE__)w * h * 3;
+    unsigned char *rgb = malloc(payload);
+    if (rgb) {
+        /* glReadPixels is bottom-up; emit top-down RGB24 */
+        for (int y = h - 1; y >= 0; y--) {
+            unsigned char *src = pixels + (__SIZE_TYPE__)y * w * 4;
+            unsigned char *dst = rgb + (__SIZE_TYPE__)(h - 1 - y) * w * 3;
+            for (int x = 0; x < w; x++) {
+                dst[x * 3] = src[x * 4];
+                dst[x * 3 + 1] = src[x * 4 + 1];
+                dst[x * 3 + 2] = src[x * 4 + 2];
+            }
+        }
+        cache_frame(rgb, w, h);
+        /* While a payload/app page is up, the factory frame must not overwrite
+         * it. Clicks are handled (and frames streamed) on the socket thread,
+         * which stays live even when the HMI stops swapping. present_factory()
+         * composites the WHD shell (content centred, sidebars drawn) and takes
+         * the stream lock itself. */
+        if (screen_mode == 0) present_factory(rgb, w, h);
+        free(rgb);
+    }
+    free(pixels);
+}
+
+/* ---- queued input: parsed on the socket thread, delivered on the GUI thread ----
+ * handleMouseEvent dereferences its QWindow (QtSharedPointer::getAndRef) before
+ * queueing, so injection must never use an unvalidated cached pointer, and the
+ * pointer must be resolved where destruction cannot interleave. */
+struct nac_input_event { unsigned char type; unsigned int x, y; };
+#define NAC_INPUT_QUEUE 64
+static struct nac_input_event input_queue[NAC_INPUT_QUEUE];
+static volatile unsigned int input_head, input_tail; /* monotonic counters */
+static volatile int input_spin;
+static int input_thread_started;
+
+static void queue_lock(void) {
+    while (__sync_lock_test_and_set(&input_spin, 1))
+        while (input_spin) { }
+}
+static void queue_unlock(void) { __sync_lock_release(&input_spin); }
+
+static void enqueue_input(int type, unsigned int x, unsigned int y) {
+    queue_lock();
+    if (input_tail - input_head >= NAC_INPUT_QUEUE) {
+        if (type == 0) { queue_unlock(); return; } /* moves are droppable */
+        input_head++; /* drop the oldest slot for a state-changing event */
+    }
+    struct nac_input_event *slot = &input_queue[input_tail % NAC_INPUT_QUEUE];
+    slot->type = (unsigned char)type;
+    slot->x = x;
+    slot->y = y;
+    input_tail++;
+    queue_unlock();
+}
+
+/* Qt 5.5 ARM32 QList as iterated by this build's own code (disassembled
+ * _ZN15QGuiApplication15topLevelWindowsEv): Data* at the QList object, with
+ * the element index range in Data+8..Data+12 (begin/end, element units) and
+ * the array at Data+16. Entries are only compared by address. */
+/* One topLevelWindows() dump, address-only. The old ACTIVE layout of this
+ * build (disassembled _ZN15QGuiApplication15topLevelWindowsEv) is
+ * QList { Data* at +0; element range begin/end at Data+8/+12 (element units);
+ * array at Data+16 }. If the entries found there make no sense, the dump also
+ * prints the other candidate layout - the Qt 5.3+/5.5 QList<T*> where the
+ * object is { Data* d; void** begin; void** end; } so the element range is
+ * begin=*(Data+8), end=*(Data+12) *as pointers into a void* array whose first
+ * element is at *(void**)(Data+16)* - so one layout mistake can be seen
+ * immediately instead of being mistaken for a dead window. */
+static int window_in_top_level_list(void *win) {
+    void (*top_windows)(void *) = dlsym((void *)0, "_ZN15QGuiApplication15topLevelWindowsEv");
+    if (!top_windows || !win) return 0;
+    void *storage[2] = {0, 0};
+    top_windows(storage);
+    char *data = (char *)((void **)storage)[0];
+    if (!data) return 0;
+    int begin = *(int *)(data + 8);
+    int end = *(int *)(data + 12);
+    if (begin < 0 || end < begin || end - begin > 4096) {
+        fprintf(stderr, "NAC_RT_TOPLIST_ODD data=%p begin=%d end=%d want=%p\n", data, begin, end, win);
+        return 0;
+    }
+    char *array = data + 16;
+    int found = 0;
+    for (int i = begin; i < end; ++i)
+        if (*(void **)(array + (__SIZE_TYPE__)i * sizeof(void *)) == win) { found = 1; break; }
+    static int dumped;
+    if (!dumped) {
+        dumped = 1;
+        fprintf(stderr, "NAC_RT_TOPLIST data=%p begin=%d end=%d want=%p found=%d\n",
+                data, begin, end, win, found);
+        for (int i = begin; i < end && i < begin + 16; ++i) {
+            void *entry = *(void **)(array + (__SIZE_TYPE__)i * sizeof(void *));
+            fprintf(stderr, "NAC_RT_TOPLIST entry[%d]=%p%s\n", i, entry,
+                    entry == win ? " <-WANT" : "");
+        }
+        /* Both candidate readings of the same Data are dumped once, so a
+         * layout surprise is visible instead of silently "no window":
+         *   A (active, from the disassembled topLevelWindows): begin/end are
+         *     *element indexes* into the void* array at Data+16.
+         *   B (QList<T*> as two pointers): Data+8 is a void** into Data and
+         *     Data+12 is the end pointer. */
+        fprintf(stderr, "NAC_RT_TOPLIST_LAYOUT A(index) d8=%d d12=%d array=%p "
+                "B(as pointers) d8=%p d12=%p\n",
+                *(int *)(data + 8), *(int *)(data + 12), (void *)(data + 16),
+                *(void **)(data + 8), *(void **)(data + 12));
+    }
+    return found;
+}
+
+/* Guard used by both injection paths: validate against the address-only
+ * topLevelWindows() list, else fall back to a freshly queried focusWindow().
+ * A cached carousel window that is no longer in the list is reported as
+ * "not found for injection" (the old NAC_RT_INJECT_STALE marker text is kept
+ * for compatibility with existing witnesses). */
+static void *live_input_window(const char **via) {
+    void *win = 0;
+    const char *how = "focus";
+    if (hmi_carousel_test_enabled() && hmi_carousel_window) {
+        if (window_in_top_level_list(hmi_carousel_window)) {
+            win = hmi_carousel_window;
+            how = "carousel";
+        } else {
+            static int stale_logged;
+            if (!stale_logged) {
+                stale_logged = 1;
+                fprintf(stderr,
+                        "NAC_RT_INJECT_STALE carousel window not found for injection "
+                        "(address-only topLevelWindows check); using focusWindow()\n");
+            }
+        }
+    }
+    if (!win) {
+        void *(*focus_window)(void) = dlsym((void *)0, FOCUS_WINDOW_SYM);
+        win = focus_window ? focus_window() : 0;
+        if (win) {
+            /* Report where it came from without claiming it is the carousel. */
+            how = "focus";
+        }
+    }
+    if (via) *via = how;
+    return win;
+}
+
+static unsigned int injected_moves;
+
+/* gui_thread=1 when called from eglSwapBuffers (Qt GUI thread); 0 when called
+ * from the NACI socket thread in interactive mode. The stock activation API
+ * starts a QTimer and must only be driven from the GUI thread. */
+static void deliver_input_events(int gui_thread) {
+    void (*handle_mouse)(void *, const void *, const void *, int, int, int) =
+        dlsym((void *)0 /* RTLD_DEFAULT */, HANDLE_MOUSE);
+    if (!handle_mouse) return;
+    if (hmi_timer_probe_pending && hmi_witness_button) {
+        hmi_timer_probe_pending = 0;
+        int (*remaining_time)(void *) = dlsym((void *)0, "_ZNK6QTimer13remainingTimeEv");
+        if (remaining_time)
+            fprintf(stderr, "NAC_QT_TIMER_PROBE next_pass remaining=%d\n",
+                    remaining_time((char *)hmi_witness_button + 0x70));
+        void *uikit = dlopen("/usr/lib/qt5/qml/UiKit/libdeclarative_uikitplugin.so.1.0.0", 1 /*RTLD_LAZY*/ | 4 /*RTLD_NOLOAD*/);
+        int (*is_pressed)(void *) = uikit ? dlsym(uikit, "_ZNK10BaseButton9isPressedEv") : 0;
+        if (is_pressed)
+            fprintf(stderr, "NAC_QT_PRESSED_STATE next_pass=%d\n", is_pressed(hmi_witness_button));
+    }
+    _Bool (*visible)(void *) = dlsym((void *)0, "_ZNK7QWindow9isVisibleEv");
+    _Bool (*exposed)(void *) = dlsym((void *)0, "_ZNK7QWindow9isExposedEv");
+    for (;;) {
+        queue_lock();
+        if (input_head == input_tail) { queue_unlock(); return; }
+        struct nac_input_event e = input_queue[input_head % NAC_INPUT_QUEUE];
+        input_head++;
+        queue_unlock();
+        /* Validate the cached carousel window against topLevelWindows() before
+         * every use (address-only comparison, never dereferenced). The returned
+         * QList holds a ref to its Data, so this read is safe from either thread;
+         * a stale pointer can only produce a false negative. This is the guard
+         * that fixed the original getAndRef SIGSEGV. */
+        const char *via = "focus";
+        void *win = live_input_window(&via);
+        if (!win) {
+            fprintf(stderr, "NAC_RT_INJECT_NO_WINDOW type=%u\n", e.type);
+            continue;
+        }
+        /* update the delivered mask only when the event actually goes out */
+        if (e.type == 1) buttons_state |= 1;        /* Qt::LeftButton */
+        else if (e.type == 2) buttons_state &= ~1;
+        if (e.type != 0 || injected_moves < 8) {
+            if (e.type == 0) injected_moves++;
+            fprintf(stderr, "NAC_RT_INJECT type=%u x=%u y=%u win=%p via=%s buttons=%d vis=%d exp=%d\n",
+                    e.type, e.x, e.y, win, via, buttons_state,
+                    visible ? visible(win) : -1, exposed ? exposed(win) : -1);
+        }
+        double local[2] = {(double)e.x, (double)e.y};
+        handle_mouse(win, local, local, buttons_state, 0 /*NoModifier*/, 0 /*MouseEventNotSynthesized*/);
+        /* Stock activation completion (carousel witness only): the BaseScreen
+         * base class consumes raw window mouse input by design, so the vehicle
+         * drives tiles through the focus/activate channel (the rotary-knob
+         * path), not QML mouse events. Complete each delivered click with that
+         * same stock API on the GUI thread. NAC_RT_NAVIGATE=1 does not use this
+         * path (see deliver_nav_requests: same API, but driven by the bridge's
+         * own request slot, cooldown and validation). */
+        if (gui_thread && e.type == 2 && !nav_mode && hmi_carousel_test_enabled() &&
+            win == hmi_carousel_window && hmi_carousel_item) {
+            int index = carousel_tile_at((int)e.x, (int)e.y, rt_width(), rt_height());
+            if (index >= 0) {
+                /* The QML engine dlopens the UiKit plugin into the local scope,
+                 * so resolve its BaseScreen/BaseButton API through an explicit
+                 * RTLD_NOLOAD handle. */
+                void *uikit = hmi_uikit_handle();
+                void (*set_focus)(void *, int) = uikit ? dlsym(uikit, "_ZN10BaseScreen13setFocusIndexEi") : 0;
+                int (*count)(void *) = uikit ? dlsym(uikit, "_ZNK10BaseScreen19focusableItemsCountEv") : 0;
+                void *(*item_at)(void *, int) = uikit ? dlsym(uikit, "_ZNK10BaseScreen13focusableItemEi") : 0;
+                void (*button_activate)(void *) = uikit ? dlsym(uikit, "_ZN10BaseButton8activateEv") : 0;
+                int total = count ? count(hmi_carousel_item) : -1;
+                void *tile = item_at ? item_at(hmi_carousel_item, index) : 0;
+                fprintf(stderr, "NAC_HMI_TRACE activate tile=%d count=%d item=%p\n", index, total, tile);
+                if (set_focus) set_focus(hmi_carousel_item, index);
+                if (button_activate && tile) {
+                    hmi_witness_button = tile; /* the signal/timer hooks filter on this */
+                    int (*is_pressed)(void *) = uikit ? dlsym(uikit, "_ZNK10BaseButton9isPressedEv") : 0;
+                    int (*remaining_time)(void *) = dlsym((void *)0, "_ZNK6QTimer13remainingTimeEv");
+                    if (is_pressed)
+                        fprintf(stderr, "NAC_QT_PRESSED_STATE before_activate=%d\n", is_pressed(tile));
+                    fprintf(stderr, "NAC_HMI_TRACE BaseButton::activate tile=%d\n", index);
+                    button_activate(tile);
+                    if (is_pressed)
+                        fprintf(stderr, "NAC_QT_PRESSED_STATE after_activate=%d\n", is_pressed(tile));
+                    if (remaining_time)
+                        fprintf(stderr, "NAC_QT_TIMER_PROBE after_activate remaining=%d\n",
+                                remaining_time((char *)tile + 0x70));
+                    hmi_timer_probe_pending = 1;
+                    /* The genuine chain does the rest by itself: activate()
+                     * starts the button's own ~50ms activation QTimer, whose
+                     * timeout drives onActivationTimeout -> released + clicked
+                     * -> the QML onClicked handler -> the stock
+                     * CCarouselHandler::applicationChanged(int) body. Do not
+                     * call those slots directly here. */
+                }
+            }
+        }
+    }
+}
+
+/* ---- event-loop heartbeat -------------------------------------------------
+ * The factory HMI runs the basic QQuick render loop and calls
+ * QCoreApplication::sendPostedEvents(QObject*, int) from its own event loop;
+ * interposing it (pass-through via dlsym(RTLD_NEXT), resolved lazily and only
+ * used when non-null) gives the nav driver a GUI-thread tick that exists even
+ * when the scene renders nothing. Verified exported by libQt5Core 5.5.0
+ * (_ZN16QCoreApplication16sendPostedEventsEP7QObjecti). */
+void _ZN16QCoreApplication16sendPostedEventsEP7QObjecti(void *receiver, int type) {
+    static void *(*real)(void *, int);
+    if (!real) real = dlsym(NEXT, "_ZN16QCoreApplication16sendPostedEventsEP7QObjecti");
+    /* Call the real dispatcher FIRST: running nav delivery before it re-entered
+     * the timer/event machinery and correlated with the post-activation crash in
+     * QTimerInfoList::activateTimers observed in run-nav-test. */
+    if (real) real(receiver, type);
+    if (nav_mode) deliver_nav_requests();
+    /* Queued NACI input also gets a GUI-thread delivery point here. The stock
+     * app QML is static once shown (no further eglSwapBuffers), so swap-only
+     * delivery would leave clicks inside a real app screen queued forever.
+     * sendPostedEvents is called by the same GUI thread/event loop as the swap
+     * path; the reentrancy guard protects the nested Qt dispatches. Input is
+     * only delivered when the queue is non-empty (deliver_input_events is a
+     * no-op otherwise), so idle behaviour is unchanged. */
+    if (!interactive_mode) {
+        static int delivering;
+        if (!delivering) {
+            delivering = 1;
+            deliver_input_events(1);
+            delivering = 0;
+        }
+    }
+}
+
+/* ---- D-Bus call tracing (NAC_RT_DBUS_TRACE=1) -----------------------------
+ * Real apps block in the AFW/NSM lifecycle handshake; this hook logs the exact
+ * QDBusMessage method calls each real process creates so the waiting call can
+ * be identified (diagnostic only, pass-through). QDBusMessage is returned by
+ * sret (8-byte object on ARM32) and the four arguments are const QString&. */
+static int dbus_trace_enabled(void) {
+    const char *v = getenv("NAC_RT_DBUS_TRACE");
+    return v && v[0] == '1' && !v[1];
+}
+void *_ZN12QDBusMessage16createMethodCallERK7QStringS2_S2_S2_(
+    void *out, const void *service, const void *path, const void *iface, const void *method) {
+    static void *(*real)(void *, const void *, const void *, const void *, const void *);
+    if (!real) real = dlsym(NEXT, "_ZN12QDBusMessage16createMethodCallERK7QStringS2_S2_S2_");
+    char svc[72] = {0}, pth[72] = {0}, ifc[72] = {0}, mth[72] = {0};
+    if (dbus_trace_enabled()) {
+        hmi_trace_label(service, svc);
+        hmi_trace_label(path, pth);
+        hmi_trace_label(iface, ifc);
+        hmi_trace_label(method, mth);
+        fprintf(stderr, "NAC_DBUS_CALL svc=%s path=%s iface=%s method=%s\n", svc, pth, ifc, mth);
+    }
+    if (real) return real(out, service, path, iface, method);
+    return 0;
+}
+
+/* socket reader thread: NACI packets only; the GUI thread owns the fd */
+static void *input_thread(void *arg) {
+    (void)arg;
+    unsigned char buf[16];
+    __SIZE_TYPE__ have = 0;
+    while (1) {
+        int sock = stream_sock;
+        if (sock < 0) { usleep(500000); continue; }
+        int n = recv(sock, buf + have, sizeof(buf) - have, 0);
+        if (n <= 0) { have = 0; usleep(500000); continue; } /* never close(2) here */
+        have += (unsigned int)n;
+        /* parse complete NACI packets: "NACI" u8 type u32 x u32 y */
+        __SIZE_TYPE__ pos = 0;
+        while (have - pos >= 13 && buf[pos] == 'N' && buf[pos + 1] == 'A' &&
+               buf[pos + 2] == 'C' && buf[pos + 3] == 'I') {
+            unsigned int type = buf[pos + 4];
+            unsigned int x = (unsigned)buf[pos + 5] | ((unsigned)buf[pos + 6] << 8) |
+                             ((unsigned)buf[pos + 7] << 16) | ((unsigned)buf[pos + 8] << 24);
+            unsigned int y = (unsigned)buf[pos + 9] | ((unsigned)buf[pos + 10] << 8) |
+                             ((unsigned)buf[pos + 11] << 16) | ((unsigned)buf[pos + 12] << 24);
+            if (type <= 2) {
+                static int naci_logged;
+                if (!naci_logged) {
+                    naci_logged = 1;
+                    fprintf(stderr, "NAC_RT_NACI_RX type=%u x=%u y=%u\n", type, x, y);
+                }
+                enqueue_input((int)type, x, y);
+                /* Interactive mode: act on the click here, but DO NOT deliver a
+                 * raw Qt mouse event from the socket thread. On this Qt 5.5/ARM
+                 * build a delivered press into the live carousel crashed the
+                 * HMI in QTimerInfoList::activateTimers (NAC_RT_HMI_EXIT=139)
+                 * during run-nav-test. The bridge handles menu/nav actions
+                 * itself; raw injection stays for the non-interactive witness
+                 * (delivered on the GUI thread from eglSwapBuffers). */
+                menu_action((int)type, x, y);
+            }
+            pos += 13;
+        }
+        if (pos > 0) { memcpy(buf, buf + pos, have - pos); have -= pos; }
+        if (have == sizeof(buf)) have = 0; /* garbage guard */
+    }
+    return 0;
+}
+
+unsigned eglSwapBuffers(void *display, void *surface) {
+    unsigned (*swap)(void *, void *) = dlsym(NEXT, "eglSwapBuffers");
+    static int swap_entered;
+    static unsigned swap_count;
+    if (!swap_entered) {
+        swap_entered = 1;
+        const char *v = getenv("NAC_RT_PAYLOAD_MENU");
+        menu_level = 0;
+        if (v && v[0] >= '1' && v[0] <= '9' && !v[1]) menu_level = v[0] - '0';
+        interactive_mode = menu_level > 0;
+        /* WHD shell: composite the 1920x720 car geometry + draw sidebars and
+         * per-tile emulator pages. Opt-in (run-carousel.sh sets it) so every
+         * existing witness keeps its pre-shell frames byte-for-byte. */
+        shell_mode = interactive_mode && env_flag("NAC_RT_WHDSHELL");
+        /* COMPOSE and STATUSBAR_SHOW are real-window composition modes, not
+         * payload-menu features. The r20 combined lane needs them with the
+         * payload menu OFF so tile clicks keep the raw stock mouse path
+         * (interactive mode acts on the socket thread and only drives the
+         * nav/payload slots). Every existing lane that sets PAYLOAD_MENU keeps
+         * its exact previous behaviour (interactive_mode=1). */
+        statbar_show_mode = env_flag("NAC_RT_STATUSBAR_SHOW");
+        compose_mode = env_flag("NAC_RT_COMPOSE");
+        if (compose_mode && shell_mode) shell_mode = 0;   /* real bars win */
+        if (statbar_show_mode)
+            fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_REQUESTED=1\n");
+        if (compose_mode)
+            fprintf(stderr, "NAC_RT_COMPOSE=1 note=software-compositor-real-windows\n");
+        if (interactive_mode)
+            fprintf(stderr, "NAC_PAYLOAD_MENU_ENABLED level=%d%s\n", menu_level,
+                    menu_level >= 2 ? " (page owns a carousel button)" : "");
+        if (shell_mode) fprintf(stderr, "NAC_RT_WHDSHELL_REQUEST=1\n");
+        /* The sabrelite RTC starts at 1970; use the host epoch passed by the
+         * launcher so the shell clock and guest log times are meaningful.
+         * CLOCK_MONOTONIC (nav pacing) is unaffected by a wall-clock step. */
+        {
+            const char *epoch = getenv("NAC_RT_EPOCH");
+            long seconds = epoch ? (long)atoi(epoch) : 0;
+            if (seconds > 1000000000L) {
+                struct timeval_glibc { long tv_sec; long tv_usec; };
+                int (*settimeofday_fn)(const void *, const void *) =
+                    dlsym((void *)0, "settimeofday");
+                struct timeval_glibc tv;
+                tv.tv_sec = seconds;
+                tv.tv_usec = 0;
+                if (settimeofday_fn) {
+                    settimeofday_fn(&tv, (const void *)0);
+                    fprintf(stderr, "NAC_RT_GUEST_EPOCH=%ld\n", seconds);
+                }
+            }
+        }
+        nav_init();
+        {
+            void *(*current_thread)(void) = dlsym((void *)0, "_ZN7QThread13currentThreadEv");
+            if (current_thread) nav_gui_thread = current_thread();
+        }
+        /* A request published before this first swap (e.g. a click during the
+         * login) is coalesced into this very pass instead of expiring. */
+        if (nav_mode && nav_arm_pending()) nav_gui_login = 1;
+        fprintf(stderr, "NAC_RT_HOOK_eglSwapBuffers\n");
+    }
+    if (!getenv("NAC_RT_NO_INPUT") && !input_thread_started) {
+        unsigned long tid;
+        if (pthread_create(&tid, 0, input_thread, 0) == 0) input_thread_started = 1;
+    }
+    /* QSG_RENDER_LOOP=basic renders on the Qt GUI thread, so every swap is a
+     * GUI-thread moment; deliver queued input with live window pointers here.
+     * In interactive mode the socket thread delivers immediately instead,
+     * because the HMI stops swapping once the menu is idle. */
+    if (!interactive_mode) deliver_input_events(1);
+    /* Native tile navigation runs on this GUI thread (it starts timers and
+     * emits signals); before the frame so its 5 s stream window counts from
+     * after the activation. */
+    if (nav_mode) deliver_nav_requests();
+    stream_frame(display, surface);
+    if (++swap_count % 100 == 0) fprintf(stderr, "NAC_RT_SWAPS=%u\n", swap_count);
+    unsigned swap_result = swap ? swap(display, surface) : 0;
+    /* Real WHD status bars: after the factory carousel has rendered once, ask
+     * the stock uifwk ScreenManager to show the REAL registered
+     * STATUSBAR_LEFT/RIGHT screens (the same requestShow the stock
+     * CStatusLineManager::showWHDStatusBar() issues). Done after the swap, on
+     * the GUI thread; no pixels are invented by the bridge. */
+    if (statbar_show_mode && !statbar_requested && hmi_carousel_window && swap_count >= 1) {
+        statbar_requested = 1;
+        hmi_show_real_statusbars();
+    }
+    return swap_result;
+}
+
+/* NOTE: do NOT interpose QOpenGLContext::swapBuffers here. The real symbol is a
+ * member function (this, QSurface*); a one-arg hook misreads the QOpenGLContext*
+ * as the QSurface* and crashes inside QSurface::supportsOpenGL when
+ * QSGGuiThreadRenderLoop::renderWindow swaps a real scene (verified 2026-11-22:
+ * SIGSEGV bt libHMIUtils -> QSurface::supportsOpenGL <- QOpenGLContext::swapBuffers
+ * <- QSGGuiThreadRenderLoop::renderWindow). Input uses the focusWindow() fallback. */

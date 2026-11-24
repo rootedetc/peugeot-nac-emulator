@@ -1,0 +1,36 @@
+SYMBOL                                    dyn#        PLT GOT(.rel.plt) #call call sites
+----------------------------------------------------------------------------------------------------------------------------------
+gco2D_Blit                                 125 0x00002470 0x00023cd8     2 0x58fc, 0x78f0
+gco2D_DisableAlphaBlend                     31 0x000020d4 0x00023ba4     2 0x7638, 0x123f0
+gco2D_EnableAlphaBlendAdvanced             116 0x0000241c 0x00023cbc     2 0x120b8, 0x12964
+gco2D_FilterBlitEx2                        102 0x00002380 0x00023c88     1 0x6a60
+gco2D_Flush                                 72 0x0000226c 0x00023c2c     1 0x2760
+gco2D_SetClipping                           97 0x0000235c 0x00023c7c     2 0x5718, 0x771c
+gco2D_SetGenericSource                      94 0x00002338 0x00023c70     1 0x121bc
+gco2D_SetPixelMultiplyModeAdvanced          57 0x000021d0 0x00023bf8     4 0x755c, 0x11f44, 0x12344, 0x12ad8
+gco2D_SetSource                             25 0x000020a4 0x00023b94     2 0x5804, 0x77fc
+gco2D_SetSourceGlobalColorAdvanced          47 0x00002170 0x00023bd8     2 0x11ff4, 0x12a1c
+gco2D_SetTarget                             64 0x0000220c 0x00023c0c     1 0x50fc
+gcoHAL_Commit                              110 0x000023e0 0x00023ca8     1 0x4b20
+gcoHAL_Get2DEngine                           6 0x00001fc0 0x00023b48     1 0x16160
+gcoOS_DeviceControl                         50 0x00002188 0x00023be0     1 0x3ed0
+gcoOS_InitLocalDisplayInfo                  73 0x00002278 0x00023c30     1 0x160c4
+gcoSURF_Construct                           68 0x0000223c 0x00023c1c     2 0xd24c, 0xe8e8
+gcoSURF_ConstructWrapper                   119 0x00002434 0x00023cc4     1 0xff80
+gcoSURF_CopyPixels                          24 0x00002098 0x00023b90     1 0xd4d0
+gcoSURF_Destroy                             84 0x000022d8 0x00023c50     5 0x38e8, 0xb300, 0xd3b0, 0xe9d8, 0x101c4
+gcoSURF_GetAlignedSize                      20 0x00002068 0x00023b80     2 0xb1c8, 0xeaa0
+gcoSURF_GetColorType                       103 0x0000238c 0x00023c8c     1 0x12274
+gcoSURF_GetFormat                           78 0x000022a8 0x00023c40     1 0xb534
+gcoSURF_GetSize                             66 0x00002224 0x00023c14     1 0xb14c
+gcoSURF_GetTiling                          106 0x000023b0 0x00023c98     2 0x68d0, 0x11d50
+gcoSURF_Lock                               124 0x00002464 0x00023cd4     4 0x4508, 0x9164, 0xa324, 0x104f8
+gcoSURF_MapUserSurface                      37 0x00002110 0x00023bb8     1 0xd2f8
+gcoSURF_QueryFormat                         81 0x000022cc 0x00023c4c     3 0x2cf4, 0x921c, 0x11ca8
+gcoSURF_ReferenceSurface                    99 0x00002368 0x00023c80     1 0xafc0
+gcoSURF_SetBuffer                           43 0x00002140 0x00023bc8     1 0x10068
+gcoSURF_SetColorType                        11 0x00001ffc 0x00023b5c     2 0xb0dc, 0xebcc
+gcoSURF_SetWindow                           52 0x000021a0 0x00023be8     1 0x10284
+gcoSURF_Unlock                              89 0x000022fc 0x00023c5c     3 0x32e0, 0x9300, 0xa4b4
+----------------------------------------------------------------------------------------------------------------------------------
+TOTAL gco* symbols = 32 ; TOTAL gco* call sites = 56

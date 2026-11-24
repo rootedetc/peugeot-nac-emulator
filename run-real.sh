@@ -1,0 +1,92 @@
+#!/bin/sh
+# run-real.sh — the REAL NAC Wave 4 WHD infotainment OS in QEMU, clickable.
+#
+# Default lane: real stock HMI (1920x720 carousel + real status-bar/sidebar
+# windows) AND real app processes, started on demand when you click a carousel
+# tile. Every pixel is rendered by the shipped firmware binaries; the host
+# viewer only places the app's real 1280x720 zone content at x=320 (the missing
+# winston compositor's job) and supplies the missing master's show routing.
+#
+# Everything is RAM/disposable: QEMU snapshot=on, guest writes only to the
+# initramfs overlay/tmpfs, no NAND/eMMC, no SWL, no firmware edits.
+# vehicle_tested=false, installable=false.
+#
+# Usage:
+#   ./run-real.sh                 # combined lane, tile router, Media app first
+#   ./run-real.sh --build         # rebuild rt.cpio.gz first (after emulator-rt edits)
+#   ./run-real.sh --scale 1       # native-size window (default 2 = half size)
+#   ./run-real.sh --app           # the simpler proven single-app lane (no HMI)
+#   ./run-real.sh --combined      # same as default (kept explicit)
+#
+# Click map (WHD): Media top-left, Phone top-right, Nav middle-left,
+# Apps/Internet middle-right, Settings bottom-left, Drive bottom-right.
+# A click on the left/right sidebar while an app is shown returns to the HMI
+# carousel (host HOME behaviour; the click still reaches the real HMI).
+# App startup takes tens of seconds under TCG; the carousel stays visible until
+# the app's first frame arrives.
+set -eu
+cd -- "$(dirname "$0")"
+export PYTHONDONTWRITEBYTECODE=1
+
+MODE=combined
+BUILD=0
+SCALE=2
+APP_PATH=/usr/bin/ovip/Media/MediaApp
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --build) BUILD=1; shift ;;
+        --combined) MODE=combined; shift ;;
+        --app) MODE=app; shift ;;
+        --scale) SCALE=$2; shift 2 ;;
+        --scale=*) SCALE=${1#--scale=}; shift ;;
+        --app-path) APP_PATH=$2; shift 2 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+        *) echo "run-real.sh: unknown option: $1" >&2; exit 2 ;;
+    esac
+done
+
+# ---- shared real-HMI environment (stock binaries, real WHD geometry) --------
+export NAC_RT_W=1920 NAC_RT_H=720
+export NAC_RT_AEC_DEBUG=1
+export NAC_RT_DBUS_TRACE="${NAC_RT_DBUS_TRACE:-1}"
+export NAC_RT_SCREEN_DEBUG="${NAC_RT_SCREEN_DEBUG:-1}"
+
+# ---- app lane: exactly the proven r18 lane ----------------------------------
+if [ "$MODE" = app ]; then
+    export NAC_RT_APP="$APP_PATH"
+    echo "run-real.sh: single-app lane (real $APP_PATH, no HMI sidebars)" >&2
+    set -- --mode app --console-commands --scale "$SCALE"
+    [ "$BUILD" = 1 ] || set -- "$@" --skip-build
+    exec /usr/bin/python3 -u tools/run_visible_emu.py "$@"
+fi
+
+# ---- combined lane: real HMI + on-demand real apps --------------------------
+export NAC_RT_MODE=combined
+export NAC_RT_COMPOSE=1
+export NAC_RT_STATUSBAR_SHOW=1
+export NAC_RT_CAROUSEL_TEST=1
+export NAC_RT_CAROUSEL_KEEP_OPEN=1
+export NAC_RT_PEUGEOT_WELCOME=1
+export NAC_RT_SUPPRESS_ONOFF=1
+export NAC_RT_PAYLOAD_MENU=0
+export NAC_RT_NAVIGATE=0
+export NAC_RT_WHDSHELL=0
+# The tile lane launches the visible SettingsApp; the offscreen status-line
+# instance would own com.ovip.interHMI.Communication.SettingsHMI first.
+export NAC_RT_SIDEBAR_SETTINGS_APP=0
+export NAC_RT_APPS="${NAC_RT_APPS:-auto}"
+
+echo "run-real.sh: REAL NAC WHD OS + real apps (RAM/disposable)" >&2
+echo "  lane: combined  hmi=5555 apps=5556..5561  scale=$SCALE" >&2
+echo "  real: stock HMI carousel + status-bar windows; shipped app binaries" >&2
+echo "  debug stand-in: AEC registration service (NAC_RT_AEC_DEBUG=1)" >&2
+echo "  absent: radio antenna, car bus, winston GPU compositor (host composes)" >&2
+echo "  vehicle_tested=false  installable=false" >&2
+
+set -- --mode combined --console-commands --tile-router \
+    --ports 5555-5561 \
+    --stream-names 5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive \
+    --scale "$SCALE"
+[ "$BUILD" = 1 ] || set -- "$@" --skip-build
+exec /usr/bin/python3 -u tools/run_visible_emu.py "$@"

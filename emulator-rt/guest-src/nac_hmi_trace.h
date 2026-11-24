@@ -1,0 +1,963 @@
+/* Local diagnostic hooks for the shipped wave-4 ARM/Qt5 HMI ABI. Include
+ * after the stream bridge's libc declarations and RTLD_NEXT constant. */
+static int hmi_trace_enabled(void) {
+    const char *v = getenv("NAC_RT_TRACE_HMI");
+    return v && v[0] == '1' && !v[1];
+}
+
+static int hmi_welcome_capture_enabled(void) {
+    const char *v = getenv("NAC_RT_PEUGEOT_WELCOME");
+    return v && v[0] == '1' && !v[1];
+}
+
+static int hmi_carousel_test_enabled(void) {
+    const char *v = getenv("NAC_RT_CAROUSEL_TEST");
+    return v && v[0] == '1' && !v[1];
+}
+
+static void *hmi_welcome_id, *hmi_carousel_id, *hmi_requested_id, *hmi_welcome_window, *hmi_carousel_window;
+static void *hmi_carousel_item;
+/* Real uifwk ScreenManager instance (first argument of registerScreen) and the
+ * ScreenIDs the HMI registered for the two WHD status bars. The bridge uses
+ * them to ask the STOCK screen manager to show the REAL status-bar QML screens
+ * (that is the same call CStatusLineManager::showWHDStatusBar() makes) -
+ * nothing is drawn by the bridge. */
+static void *hmi_screen_manager;
+static void *hmi_statusbar_left_id, *hmi_statusbar_right_id;
+/* The QQuickWindows the real WHD sidebars attached to (compositor input). */
+static void *hmi_sidebar_lw_window, *hmi_sidebar_rw_window;
+/* Factory content size learned from the carousel item (1280x720 at WHD, the
+ * WHD content area) - the bridge uses it to compose the car's WHD geometry
+ * instead of scaling pages by the full 1920x720 surface. 0 = unknown. */
+static int hmi_carousel_item_w, hmi_carousel_item_h;
+static void hmi_refresh_item_size(void) {
+    if (!hmi_carousel_item) return;
+    double (*width)(void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+    double (*height)(void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+    if (!width || !height) return;
+    double w = width(hmi_carousel_item);
+    double h = height(hmi_carousel_item);
+    if (w >= 64.0 && h >= 64.0 && w <= 4096.0 && h <= 2160.0) {
+        hmi_carousel_item_w = (int)w;
+        hmi_carousel_item_h = (int)h;
+    }
+}
+static void *hmi_main;
+static void *hmi_witness_button;
+static int hmi_timer_probe_pending;
+static int hmi_carousel_scheduled;
+static int hmi_carousel_opened;
+/* Is the captured carousel (HMI_2115) screen on screen right now? Cleared when
+ * the stock zone machinery hides it, set again on requestShow/attach. The nav
+ * driver (NAC_RT_NAVIGATE) refuses to focus/activate a tile while this is 0:
+ * a hidden Screen would take the focus and the button behind it would be
+ * invisible, which is exactly the state the native app switch should not be
+ * driven from. */
+static int hmi_carousel_hidden;
+/* Mouse visibility of the captured carousel item. Window-level events always
+ * reach the QWindow, so a tile that is (partly) outside the window or invisible
+ * must not be activated: the click could never have landed on it.
+ *   -1 = unknown (window/position getters unavailable -> do not filter)
+ *    0 = not hit-testable
+ *    1 = hit-testable */
+static int hmi_carousel_mouse_seen = -1;
+/* How many times the stock CCarouselHandler::applicationChanged body ran (the
+ * native debug literal at 0x37937230 was observed through fromUtf8). The nav
+ * driver uses the delta to prove that focus+activation really reached the QML
+ * onClicked handler and the master-client app switch. */
+static unsigned int hmi_application_changed_count;
+
+/* ---- WHD status-bar screens (sidebar milestone) ----------------------------
+ * libHMIInternalApplication registers its status bar under one of three names
+ * depending on the universe and the WHD flag (strings near 0x55f04:
+ * STATUSBAR_LEFT -> qml/StatusBar/LWHDScreenUILogicZ5.qml, STATUSBAR_RIGHT ->
+ * RWHDScreenUILogicZ5.qml, STATUSBAR -> ScreenUILogicZ5.qml in WHD or
+ * non-WHD variants). Only the two WHD sidebars belong to milestone 2. */
+typedef struct { const char *name; int is_world_wide; int seen_main, seen_side, seen_attach; } hmi_screen_kind;
+static hmi_screen_kind hmi_screen_kinds[] = {
+    {"LWHDScreenUILogicZ5", 0, 0, 0, 0},
+    {"RWHDScreenUILogicZ5", 0, 0, 0, 0},
+    {"ScreenUILogicZ5", 0, 0, 0, 0},
+    {"MiniStatusBarHelper", 0, 0, 0, 0},
+};
+/* Which WHD sidebar registration (if any) is currently being attached.
+ * 1 = left sidebar, 2 = right sidebar. Registration and attachment are separate
+ * stock steps, so the next WindowManager::attach() after a STATUSBAR_* register
+ * is *candidate* evidence only: the attach hook below checks the item's real
+ * QMetaObject class name before it claims a sidebar. */
+static int hmi_attach_sidebar;
+
+/* Real QMetaObject class name of a QObject/QQuickItem (never dereferences the
+ * object beyond the vtable/metaObject call the stock code itself makes). Returns
+ * 0 when Qt cannot provide it. */
+static const char *hmi_item_class_name(void *item) {
+    if (!item) return 0;
+    void *(*meta_object)(void *) = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
+    const char *(*class_name)(const void *) = dlsym((void *)0, "_ZNK11QMetaObject9classNameEv");
+    if (!meta_object || !class_name) return 0;
+    const void *meta = meta_object(item);
+    return meta ? class_name(meta) : 0;
+}
+
+/* Ask the STOCK uifwk ScreenManager to show a registered screen by its
+ * ScreenID. This is the exact public API the HMI's own status-line manager uses
+ * (CStatusLineManager::showWHDStatusBar -> ScreenManager::requestShow); the
+ * bridge only chooses *when* to call it. Returns 1 when the call was made,
+ * 0 when the manager/API/id is unavailable. */
+static int hmi_request_show_screen(void *screen_id) {
+    if (!hmi_screen_manager || !screen_id) return 0;
+    void (*request_show)(void *, void *) = dlsym((void *)0,
+        "_ZN5uifwk7screens13ScreenManager11requestShowEPNS0_8ScreenIDE");
+    if (!request_show) return 0;
+    request_show(hmi_screen_manager, screen_id);
+    return 1;
+}
+
+/* One-shot: ask the real screen manager for the real WHD status bars. */
+static void hmi_show_real_statusbars(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    int l = hmi_request_show_screen(hmi_statusbar_left_id);
+    int r = hmi_request_show_screen(hmi_statusbar_right_id);
+    fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=%p call=%d side=RW id=%p call=%d manager=%p\n",
+            hmi_statusbar_left_id, l, hmi_statusbar_right_id, r, hmi_screen_manager);
+}
+
+/* QWindow::geometry(): QRect by sret (x, y, width, height as four ints) - the
+ * same ABI the bridge already uses for QScreen::geometry(). */
+static int hmi_window_rect(const void *window, int out[4]) {
+    if (!window) return 0;
+    void (*geometry)(void *, void *) = dlsym((void *)0, "_ZNK7QWindow8geometryEv");
+    if (!geometry) return 0;
+    int r[4] = {0, 0, 0, 0};
+    geometry(r, (void *)window);
+    /* QRect stores x1,y1,x2,y2: convert to x,y,w,h. */
+    int w = r[2] - r[0] + 1;
+    int h = r[3] - r[1] + 1;
+    if (w <= 0 || h <= 0 || w > 4096 || h > 2160) return 0;
+    out[0] = r[0]; out[1] = r[1]; out[2] = w; out[3] = h;
+    return 1;
+}
+
+/* Does a class name belong to the WHD sidebar UI logic family? */
+static int hmi_class_is_whd_sidebar(const char *cls) {
+    if (!cls) return 0;
+    if (strstr(cls, "WHD")) return 1;
+    return 0;
+}
+
+#define HMI_SCREEN_KINDS ((int)(sizeof(hmi_screen_kinds) / sizeof(hmi_screen_kinds[0])))
+
+/* UiKit ScreenInfo::DisplayCategory, decoded from
+ * libdeclarative_uikitplugin.so.1.0.0 (this firmware):
+ *
+ *   ScreenInfo::setResolution() compares the matched UiKitSettings resolution
+ *   *name* with the .rodata literals SD / HD / WHD / HD9 (file vaddrs
+ *   0x58b9c / 0x58ba0 / 0x58ba4 / 0x58ba8) and stores 0 / 1 / 2 / 3 in that
+ *   order; any other matched name (and the no-match "default" path) stores 4.
+ *   The built-in table (UiKitSettings::loadDefault) is:
+ *       "SD"  800x480, "HD" 1280x768, "WHD" 1920x720, "HD9" 1280x720.
+ *
+ * So at 1920x720 this build resolves name "WHD" and category 2 -- an earlier
+ * version of this table mislabelled 2 as HD9 (the ScreenAreas.ini order is
+ * SD/HD/HD9/WHD, which is NOT the enum order). Evidence:
+ * decomp/uikit_declarative.c ScreenInfo::setResolution (loadDefault entries and
+ * the comparison chain) plus the runtime markers
+ * NAC_RT_STATUSBAR_ATTACH side=LW name=LWHDScreenUILogicZ5 (a WHD-only UI
+ * logic) and the 1280x720 content window inside the 1920x720 pbuffer. */
+static const char *hmi_display_category_name(int category) {
+    switch (category) {
+        case 0: return "SD";
+        case 1: return "HD";
+        case 2: return "WHD";
+        case 3: return "HD9";
+        case 4: return "OTHER";
+        default: return "?";
+    }
+}
+
+/* Which of the three known screens does this QML file name belong to?
+ * Returns 0 if it is none of them. */
+static int hmi_screen_kind_of(const char *qml_name) {
+    if (!qml_name) return 0;
+    for (int i = 0; i < HMI_SCREEN_KINDS; ++i) {
+        __SIZE_TYPE__ n = strlen(hmi_screen_kinds[i].name);
+        __SIZE_TYPE__ j = 0;
+        while (j < n && qml_name[j]) ++j;
+        if (j == n) return i + 1;
+    }
+    return 0;
+}
+
+
+/* QMetaObject::activate is reached cross-library from the uikit plugin, so a
+ * preload hook sees every signal the activated tile button emits. All three
+ * overloads are covered: property/signal bodies use the 4-arg form, QML
+ * VMEMetaObject emissions use the 3-arg form. */
+static int hmi_witness_sender(void *sender) {
+    return hmi_witness_button &&
+           (sender == hmi_witness_button || sender == (char *)hmi_witness_button + 0x70);
+}
+
+void _ZN11QMetaObject8activateEP7QObjectPKS_iPPv(void *sender, const void *meta, int index, void **argv) {
+    void (*real)(void *, const void *, int, void **) = dlsym(NEXT, "_ZN11QMetaObject8activateEP7QObjectPKS_iPPv");
+    if (real) {
+        if (hmi_witness_sender(sender))
+            fprintf(stderr, "NAC_QT_SIGNAL4 sender=%p%s index=%d\n", sender,
+                    sender == (char *)hmi_witness_button + 0x70 ? "(timer)" : "", index);
+        real(sender, meta, index, argv);
+    }
+}
+
+void _ZN11QMetaObject8activateEP7QObjectiPPv(void *sender, int index, void **argv) {
+    void (*real)(void *, int, void **) = dlsym(NEXT, "_ZN11QMetaObject8activateEP7QObjectiPPv");
+    if (real) {
+        if (hmi_witness_sender(sender))
+            fprintf(stderr, "NAC_QT_SIGNAL3 sender=%p%s index=%d\n", sender,
+                    sender == (char *)hmi_witness_button + 0x70 ? "(timer)" : "", index);
+        real(sender, index, argv);
+    }
+}
+
+/* The remaining activate overload: (sender, from_signal_index, to_signal_index, argv). */
+void _ZN11QMetaObject8activateEP7QObjectiiPPv(void *sender, int from_index, int to_index, void **argv) {
+    void (*real)(void *, int, int, void **) = dlsym(NEXT, "_ZN11QMetaObject8activateEP7QObjectiiPPv");
+    if (real) {
+        if (hmi_witness_sender(sender))
+            fprintf(stderr, "NAC_QT_SIGNAL5 sender=%p%s from=%d to=%d\n", sender,
+                    sender == (char *)hmi_witness_button + 0x70 ? "(timer)" : "", from_index, to_index);
+        real(sender, from_index, to_index, argv);
+    }
+}
+
+/* The stock activation timer: QTimer::start() from BaseButton::activate()
+ * reaches libQt5Core through the PLT, so this proves the timer was started. */
+void _ZN6QTimer5startEv(void *self) {
+    void (*real)(void *) = dlsym(NEXT, "_ZN6QTimer5startEv");
+    if (real) {
+        if (hmi_witness_button && self == (char *)hmi_witness_button + 0x70)
+            fprintf(stderr, "NAC_QT_TIMER_START timer=%p (tile activation timer)\n", self);
+        real(self);
+    }
+}
+
+void _ZN27CHMIInternalApplicationMainC1Ev(void *self) {
+    void (*real)(void *) = dlsym(NEXT, "_ZN27CHMIInternalApplicationMainC1Ev");
+    if (!real) return;
+    real(self);
+    if (hmi_carousel_test_enabled()) {
+        hmi_main = self;
+        fprintf(stderr, "NAC_HMI_TRACE main_ctor self=%p\n", self);
+    }
+}
+
+static void hmi_trace_label(const void *qstring, char label[65]) {
+    const unsigned char *data = qstring ? *(const unsigned char *const *)qstring : 0;
+    int length = data ? *(const int *)(data + 4) : 0;
+    int offset = data ? *(const int *)(data + 12) : 0;
+    if (length < 0 || length > 64 || offset < 0 || offset > 4096) length = 0;
+    for (int i = 0; i < length; ++i) {
+        unsigned int c = ((const unsigned short *)(data + offset))[i];
+        label[i] = c >= 32 && c <= 126 ? (char)c : '?';
+    }
+    label[length] = 0;
+}
+
+void *_ZN5uifwk7screens13ScreenManager14registerScreenERK7QStringNS0_17ScreenInformationE(
+    void *manager, const void *name, void *info) {
+    void *(*real)(void *, const void *, void *) = dlsym(NEXT,
+        "_ZN5uifwk7screens13ScreenManager14registerScreenERK7QStringNS0_17ScreenInformationE");
+    if (!real) return 0;
+    void *id = real(manager, name, info);
+    if (manager && !hmi_screen_manager) hmi_screen_manager = manager;
+    if (hmi_trace_enabled() || hmi_welcome_capture_enabled() || hmi_carousel_test_enabled()) {
+        char label[65];
+        hmi_trace_label(name, label);
+        if (!strncmp(label, "STATUSBAR_LEFT", sizeof("STATUSBAR_LEFT"))) hmi_statusbar_left_id = id;
+        if (!strncmp(label, "STATUSBAR_RIGHT", sizeof("STATUSBAR_RIGHT"))) hmi_statusbar_right_id = id;
+        if (hmi_welcome_capture_enabled() && !strncmp(label, "WELCOME", sizeof("WELCOME"))) hmi_welcome_id = id;
+        if (hmi_carousel_test_enabled() && !strncmp(label, "HMI_2115", sizeof("HMI_2115"))) hmi_carousel_id = id;
+        if (hmi_trace_enabled()) fprintf(stderr, "NAC_HMI_TRACE register name=%s id=%p\n", label, id);
+    }
+    /* WHD status-bar registration marker (sidebar milestone). Logged whenever
+     * the trace is on; the name/zone is the stock registration string, which
+     * for WHD is STATUSBAR_LEFT / STATUSBAR_RIGHT. The registration alone does
+     * NOT prove a sidebar is on screen: WINDOW_ATTACH carries the zone and
+     * window pointer. */
+    if (hmi_trace_enabled()) {
+        char label[65];
+        hmi_trace_label(name, label);
+        if (!strncmp(label, "STATUSBAR_LEFT", sizeof("STATUSBAR_LEFT")) ||
+            !strncmp(label, "STATUSBAR_RIGHT", sizeof("STATUSBAR_RIGHT"))) {
+            const char *side = !strncmp(label, "STATUSBAR_LEFT", sizeof("STATUSBAR_LEFT")) ? "LW" : "RW";
+            fprintf(stderr, "NAC_RT_STATUSBAR_REGISTER side=%s name=%s id=%p\n", side, label, id);
+            if (!strncmp(label, "STATUSBAR_LEFT", sizeof("STATUSBAR_LEFT")) && hmi_attach_sidebar == 0)
+                hmi_attach_sidebar = 1;
+            else if (!strncmp(label, "STATUSBAR_RIGHT", sizeof("STATUSBAR_RIGHT")) && hmi_attach_sidebar == 0)
+                hmi_attach_sidebar = 2;
+        }
+    }
+    return id;
+}
+
+/* The nav driver must only focus/activate tiles of an on-screen carousel, so
+ * clear the hidden flag as soon as the stock state machine asks for the
+ * captured screen again. Cheap: only active once the carousel was captured. */
+static void hmi_trace_request_show(void *id) {
+    if (hmi_carousel_hidden && id && id == hmi_carousel_id) {
+        hmi_carousel_hidden = 0;
+        fprintf(stderr, "NAC_HMI_TRACE carousel hidden=0 (requestShow)\n");
+    }
+}
+
+static void hmi_trace_show(void *id) {
+    if (!hmi_trace_enabled()) return;
+    void (*get_name)(void *, const void *) = dlsym((void *)0, "_ZNK5uifwk7screens8ScreenID7getNameEv");
+    void (*dispose_name)(void *) = dlsym((void *)0, "_ZN7QStringD1Ev");
+    char label[65] = {0};
+    if (id && get_name && dispose_name) {
+        void *name = 0;
+        get_name(&name, id);
+        hmi_trace_label(&name, label);
+        dispose_name(&name);
+    }
+    fprintf(stderr, "NAC_HMI_TRACE requestShow name=%s id=%p\n", label, id);
+}
+
+static int hmi_suppress_onoff_popup(void) {
+    /* The power/charging services are absent in QEMU, so the stock state
+     * machine raises ONOFF_0017_ModuleIsCharging as a full-screen zone-0
+     * popup over the menu and takes the zone input priority. In the car this
+     * popup is not up during normal menu use. Under the carousel keep-open
+     * diagnostic, skip its requestShow so menu clicks route like the car. */
+    static signed char cached = -1;
+    if (cached < 0) {
+        const char *v = getenv("NAC_RT_SUPPRESS_ONOFF");
+        cached = (v && v[0] == '1' && !v[1]) ? 1 : 0;
+    }
+    return cached;
+}
+
+static int hmi_is_onoff_popup(const void *id) {
+    void (*get_name)(void *, const void *) = dlsym((void *)0, "_ZNK5uifwk7screens8ScreenID7getNameEv");
+    void (*dispose_name)(void *) = dlsym((void *)0, "_ZN7QStringD1Ev");
+    char label[65] = {0};
+    if (!id || !get_name || !dispose_name) return 0;
+    void *name = 0;
+    get_name(&name, id);
+    hmi_trace_label(&name, label);
+    dispose_name(&name);
+    return strncmp(label, "ONOFF_0017_ModuleIsCharging", sizeof("ONOFF_0017_ModuleIsCharging") - 1) == 0;
+}
+
+void _ZN5uifwk7screens13ScreenManager11requestShowEPNS0_8ScreenIDE(void *manager, void *id) {
+    void (*real)(void *, void *) = dlsym(NEXT, "_ZN5uifwk7screens13ScreenManager11requestShowEPNS0_8ScreenIDE");
+    if (!real) return;
+    hmi_trace_request_show(id);
+    hmi_trace_show(id);
+    if (hmi_suppress_onoff_popup() && hmi_is_onoff_popup(id)) {
+        fprintf(stderr, "NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)\n");
+        return;
+    }
+    void *previous = hmi_requested_id;
+    hmi_requested_id = id;
+    real(manager, id);
+    hmi_requested_id = previous;
+}
+
+void _ZN5uifwk7screens13ScreenManager11requestShowEPNS0_8ScreenIDEj(void *manager, void *id, unsigned token) {
+    void (*real)(void *, void *, unsigned) = dlsym(NEXT, "_ZN5uifwk7screens13ScreenManager11requestShowEPNS0_8ScreenIDEj");
+    if (!real) return;
+    hmi_trace_request_show(id);
+    hmi_trace_show(id);
+    if (hmi_suppress_onoff_popup() && hmi_is_onoff_popup(id)) {
+        fprintf(stderr, "NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)\n");
+        return;
+    }
+    void *previous = hmi_requested_id;
+    hmi_requested_id = id;
+    real(manager, id, token);
+    hmi_requested_id = previous;
+}
+
+/* Both exports use the ARM scalar return convention. Keep the original r0
+ * while recording whether stock zone admission reaches WindowManager. */
+/* First entry of a QList<QPair<int, QRect>> as (zone, x, y, w, h).
+ * QPair<int, QRect>: int at +0, QRect (x, y, width, height as ints) at +4;
+ * the element array starts 8 bytes into the QList Data. Read-only. */
+static int hmi_first_zone_area(const void *list, int *zone, int rect[4]) {
+    const char *data = list ? *(const char *const *)list : 0;
+    if (!data) return 0;
+    int begin = *(const int *)(data + 8);
+    int end = *(const int *)(data + 12);
+    if (begin < 0 || end <= begin || end - begin > 64) return 0;
+    const int *entry = (const int *)(data + 16);
+    *zone = entry[0];
+    rect[0] = entry[1]; rect[1] = entry[2]; rect[2] = entry[3]; rect[3] = entry[4];
+    return rect[2] > 0 && rect[3] > 0 ? 1 : 0;
+}
+
+#define ZONE_SHOW _ZN5uifwk5zones11ZoneManager4showER10QQuickItemNS0_4ZoneEiRK7QStringbRK5QListI5QPairIS5_5QRectEERKS8_ISA_E
+#define WINDOW_ATTACH _ZN5uifwk5zones13WindowManager6attachEP10QQuickItemP12QQuickWindowRK5QListI5QRectE
+#define HMI_STR_(x) #x
+#define HMI_STR(x) HMI_STR_(x)
+unsigned ZONE_SHOW(void *self, void *item, int zone, int screen, const void *name,
+                   _Bool flag, const void *areas, const void *subareas) {
+    unsigned (*real)(void *, void *, int, int, const void *, _Bool, const void *, const void *) =
+        dlsym(NEXT, HMI_STR(ZONE_SHOW));
+    if (!real) return ~0U;
+    unsigned result = real(self, item, zone, screen, name, flag, areas, subareas);
+    if (hmi_trace_enabled()) fprintf(stderr, "NAC_HMI_TRACE zoneShow item=%p zone=%d result=%u\n", item, zone, result);
+    /* The zone's screen areas come from ScreenAreas.ini through the display
+     * configuration; ZoneManager::show receives them as QList<QPair<int,QRect>>
+     * and hands them to WindowManager::attach. Log them here (read-only) so the
+     * full/status/mini-status rectangles of the booted configuration are
+     * visible without touching the ScreenManagerConfigurator ABI (whose
+     * DisplayStatus layout is not public). */
+    if (hmi_trace_enabled()) {
+        int first_zone = -1, rect[4];
+        if (hmi_first_zone_area(areas, &first_zone, rect))
+            fprintf(stderr, "NAC_RT_SCREENAREA zone=%d FULLSCREEN=(%d,%d,%d,%d) screen=%d flag=%d\n",
+                    first_zone, rect[0], rect[1], rect[2], rect[3], screen, (int)flag);
+        else
+            fprintf(stderr, "NAC_RT_SCREENAREA_UNAVAILABLE zone=%d\n", zone);
+    }
+    return result;
+}
+
+/* HMI uses the basic, single GUI-thread Qt Quick render loop. */
+/* ---- UiKit ScreenInfo: what display category did the HMI really pick? -------
+ * ScreenInfo lives in the UiKit QML plugin, which the engine dlopens into its
+ * LOCAL scope, so it is invisible to dlsym(RTLD_DEFAULT). Resolve it through an
+ * explicit RTLD_NOLOAD handle and only call read-only getters:
+ *   ScreenInfo::instance()              -> static singleton (QScreenInfo*)
+ *   ScreenInfo::width()/height()        -> UiKitSettings::screenResolution()
+ *   ScreenInfo::displayCategory()       -> DisplayCategory enum int
+ * All three are noexcept scalar getters; nothing is written and no local-scope
+ * symbol is interposed. If any symbol is missing the hook is skipped. */
+static void *hmi_uikit_handle(void) {
+    static void *handle;
+    static int attempted;
+    if (!attempted) {
+        attempted = 1;
+        handle = dlopen("/usr/lib/qt5/qml/UiKit/libdeclarative_uikitplugin.so.1.0.0",
+                        1 /*RTLD_LAZY*/ | 4 /*RTLD_NOLOAD*/);
+    }
+    return handle;
+}
+
+static int hmi_log_screen_info(const char *stage) {
+    void *handle = hmi_uikit_handle();
+    if (!handle) {
+        fprintf(stderr, "NAC_RT_SCREENINFO unavailable stage=%s (uikit plugin not loaded)\n", stage);
+        return 0;
+    }
+    void *(*instance)(void) = dlsym(handle, "_ZN10ScreenInfo8instanceEv");
+    int (*width)(void *) = dlsym(handle, "_ZNK10ScreenInfo5widthEv");
+    int (*height)(void *) = dlsym(handle, "_ZNK10ScreenInfo6heightEv");
+    int (*category)(void *) = dlsym(handle, "_ZNK10ScreenInfo15displayCategoryEv");
+    if (!instance || !width || !height || !category) {
+        fprintf(stderr, "NAC_RT_SCREENINFO unavailable stage=%s (symbols missing)\n", stage);
+        return 0;
+    }
+    void *info = instance();
+    if (!info) {
+        fprintf(stderr, "NAC_RT_SCREENINFO unavailable stage=%s (no instance)\n", stage);
+        return 0;
+    }
+    int w = width(info), h = height(info), c = category(info);
+    fprintf(stderr, "NAC_RT_SCREENINFO stage=%s category=%s(%d) resolution=%dx%d\n",
+            stage, hmi_display_category_name(c), c, w, h);
+    return 1;
+}
+
+static void *hmi_last_rendered;
+
+void _ZN12QQuickWindow14afterRenderingEv(void *window) {
+    void (*real)(void *) = dlsym(NEXT, "_ZN12QQuickWindow14afterRenderingEv");
+    if (!real) return;
+    if (hmi_trace_enabled() || hmi_welcome_capture_enabled() || hmi_carousel_test_enabled()) hmi_last_rendered = window;
+    real(window);
+    /* First real render: the screen manager has resolved ScreenInfo by now, so
+     * record the display category it actually chose for this boot. */
+    if (hmi_trace_enabled()) {
+        static int noticed;
+        if (!noticed) { noticed = 1; hmi_log_screen_info("firstRender"); }
+    }
+    if (hmi_carousel_test_enabled() && hmi_main && !hmi_carousel_scheduled) {
+        void (*single_shot)(int, const void *, const char *) = dlsym((void *)0,
+            "_ZN6QTimer10singleShotEiPK7QObjectPKc");
+        if (single_shot) {
+            hmi_carousel_scheduled = 1;
+            fprintf(stderr, "NAC_HMI_TRACE schedule stock carousel\n");
+            single_shot(5000, (char *)hmi_main + 0x15c, "1openCarousel()");
+        }
+    }
+}
+
+static void trace_swap(void *surface, const unsigned char *rgba, int w, int h) {
+    if (!hmi_trace_enabled()) return;
+    static unsigned swaps;
+    if (swaps++ < 24) {
+        unsigned max = 0, nonblack = 0;
+        for (unsigned i = 0; i < (unsigned)w * (unsigned)h * 4u; i += 4) {
+            unsigned p = rgba[i] | rgba[i+1] | rgba[i+2];
+            if (p) ++nonblack;
+            if (p > max) max = p;
+        }
+        fprintf(stderr, "NAC_HMI_TRACE render window=%p surface=%p nonblack=%u rgb_or_max=%u\n",
+                hmi_last_rendered, surface, nonblack, max);
+    }
+    hmi_last_rendered = 0;
+}
+
+static void trace_item(void *item, void *window, const char *stage) {
+    _Bool (*visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
+    double (*opacity)(void *) = dlsym((void *)0, "_ZNK10QQuickItem7opacityEv");
+    double (*width)(void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+    double (*height)(void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+    void *(*parent)(void *) = dlsym((void *)0, "_ZNK10QQuickItem10parentItemEv");
+    _Bool (*exposed)(void *) = dlsym((void *)0, "_ZNK7QWindow9isExposedEv");
+    if (item && window && visible && opacity && width && height && parent && exposed) {
+        fprintf(stderr, "NAC_HMI_TRACE %s item=%p parent=%p window=%p visible=%d opacity=%.3f size=%.1fx%.1f exposed=%d\n",
+                stage, item, parent(item), window, visible(item), opacity(item), width(item), height(item), exposed(window));
+    }
+}
+
+unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectangles) {
+    unsigned (*real)(void *, void *, void *, const void *) = dlsym(NEXT, HMI_STR(WINDOW_ATTACH));
+    if (!real) return ~0U;
+    if (hmi_trace_enabled()) fprintf(stderr, "NAC_HMI_TRACE attach item=%p window=%p\n", item, window);
+    if (hmi_trace_enabled() && rectangles) {
+        /* QList<QRect> (the stock placement rectangles for this attach): the
+         * QList element range is at Data+8/+12 (element units), array at +16,
+         * QRect is four ints (x1,y1,x2,y2). Read-only diagnostic: this is the
+         * geometry the missing window manager was supposed to apply. */
+        char *data = *(char **)rectangles;
+        int begin = 0, end = 0;
+        if (data) { begin = *(int *)(data + 8); end = *(int *)(data + 12); }
+        if (data && begin >= 0 && end >= begin && end - begin <= 8) {
+            char buf[256];
+            int used = snprintf(buf, sizeof(buf), "NAC_RT_WM_ATTACH_RECTS count=%d", end - begin);
+            for (int i = begin; i < end && used > 0 && used < (int)sizeof(buf) - 40; ++i) {
+                /* QList<T> stores T* for sizeof(T) > sizeof(void*) (ARM32), so
+                 * the array entry at Data+16+i*4 is a QRect*; QRect is
+                 * x1,y1,x2,y2. */
+                const int *r = *(const int *const *)(data + 16 + i * (int)sizeof(void *));
+                if (!r) continue;
+                used += snprintf(buf + used, sizeof(buf) - used, " r%d=%d,%d..%d,%d",
+                                 i - begin, r[0], r[1], r[2], r[3]);
+            }
+            fprintf(stderr, "%s\n", buf);
+        }
+    }
+    unsigned result = real(self, item, window, rectangles);
+    if (hmi_welcome_capture_enabled() && hmi_welcome_id && hmi_requested_id == hmi_welcome_id) {
+        hmi_welcome_window = window;
+        fprintf(stderr, "NAC_HMI_TRACE welcome_capture_window=%p\n", window);
+    }
+    if (hmi_carousel_test_enabled() && hmi_carousel_id && hmi_requested_id == hmi_carousel_id) {
+        hmi_carousel_window = window;
+        hmi_carousel_item = item;
+        /* Attaching is the stock "this screen is being shown" moment. */
+        hmi_carousel_hidden = 0;
+        hmi_carousel_mouse_seen = -1;
+        hmi_refresh_item_size();
+        fprintf(stderr, "NAC_HMI_TRACE carousel_capture_window=%p item=%p size=%dx%d\n",
+                window, item, hmi_carousel_item_w, hmi_carousel_item_h);
+    }
+    if (hmi_trace_enabled()) trace_item(item, window, "attached");
+    if (hmi_trace_enabled()) {
+        int rect[4];
+        if (hmi_window_rect(window, rect))
+            fprintf(stderr, "NAC_RT_WM_WINDOW window=%p rect=%d,%d %dx%d\n",
+                    window, rect[0], rect[1], rect[2], rect[3]);
+    }
+    /* Real status-bar screens attach their 320x720 LWHDScreenUILogicZ5 /
+     * RWHDScreenUILogicZ5 items to their own windows. Detect them by their
+     * real QMetaObject class (never by registration order, which the welcome
+     * image used to steal) so the marker is exact. */
+    if (hmi_trace_enabled()) {
+        const char *cls = hmi_item_class_name(item);
+        if (hmi_class_is_whd_sidebar(cls)) {
+            const char *side = strstr(cls, "RW") ? "RW" : "LW";
+            fprintf(stderr, "NAC_RT_STATUSBAR_ATTACH side=%s class=%s item=%p window=%p\n",
+                    side, cls, item, window);
+            if (!strcmp(side, "LW")) {
+                hmi_screen_kinds[0].seen_attach = 1;
+                hmi_sidebar_lw_window = window;
+            } else {
+                hmi_screen_kinds[1].seen_attach = 1;
+                hmi_sidebar_rw_window = window;
+            }
+            hmi_attach_sidebar = 0;
+        }
+    }
+    if (hmi_trace_enabled() && hmi_attach_sidebar) {
+        /* The registration marker fires early (ScreenManager::registerScreen),
+         * the attach much later; the stock code may attach any item in between.
+         * Only an item whose real class belongs to the WHD sidebar family is
+         * reported as a status-bar attachment - a plain attach is explicitly
+         * reported as a mismatch so the marker can never overclaim. */
+        const char *cls = hmi_item_class_name(item);
+        if (hmi_class_is_whd_sidebar(cls)) {
+            fprintf(stderr, "NAC_RT_STATUSBAR_ATTACH side=%s class=%s item=%p window=%p\n",
+                    hmi_attach_sidebar == 1 ? "LW" : "RW", cls, item, window);
+            if (hmi_attach_sidebar == 1) hmi_screen_kinds[0].seen_attach = 1;
+            else hmi_screen_kinds[1].seen_attach = 1;
+        } else {
+            fprintf(stderr, "NAC_RT_STATUSBAR_ATTACH_MISMATCH side=%s class=%s item=%p window=%p\n",
+                    hmi_attach_sidebar == 1 ? "LW" : "RW", cls ? cls : "?", item, window);
+        }
+        hmi_attach_sidebar = 0;
+    }
+    return result;
+}
+#undef HMI_STR
+#undef HMI_STR_
+#undef ZONE_SHOW
+#undef WINDOW_ATTACH
+
+/* Native applicationChanged witness. The QML onClicked path dispatches through
+ * the metacall switch inside libHMIInternalApplication, so the exported body
+ * symbol is not interposable. But the body first logs the literal
+ * "void CCarouselHandler::applicationChanged(int)" (link-time vaddr
+ * 0x37937230, wave-4 44.07.33.32) through QString::fromUtf8_helper, which the
+ * library imports through the PLT. Filtering on that exact runtime address
+ * proves the stock applicationChanged body ran, without touching its ABI. */
+static void *hmi_literal_bias;
+static int hmi_literal_bias_done;
+static signed char hmi_carousel_test_cached = -1;
+
+static int hmi_applicationChanged_literal(const char *utf8) {
+    if (hmi_carousel_test_cached < 0)
+        hmi_carousel_test_cached = hmi_carousel_test_enabled() ? 1 : 0;
+    if (!hmi_carousel_test_cached || !utf8) return 0;
+    if (!hmi_literal_bias_done) {
+        hmi_literal_bias_done = 1;
+        /* Anchor on a symbol we do NOT interpose; openCarousel is hooked here,
+         * so dlsym would return this preload's pass-through instead. */
+        void *symbol = dlsym((void *)0, "_ZN16CCarouselHandler18applicationChangedEi");
+        if (!symbol) { hmi_carousel_test_cached = 0; return 0; }
+        hmi_literal_bias = (char *)symbol - 0x3790d860; /* applicationChanged vaddr */
+        fprintf(stderr, "NAC_RT_UTF8BIAS symbol=%p bias=%p literal=%p\n",
+                symbol, hmi_literal_bias, (char *)hmi_literal_bias + 0x37937230);
+    }
+    if (utf8 == (char *)hmi_literal_bias + 0x37937230) {
+        /* Counted, so the nav driver can prove that focus+activation really
+         * reached the stock onClicked handler. The legacy marker text is kept
+         * verbatim (witnesses match on the prefix) and the running count is
+         * appended. */
+        unsigned int count = __sync_add_and_fetch(&hmi_application_changed_count, 1);
+        fprintf(stderr, "NAC_HMI_TRACE applicationChanged native body reached count=%u\n", count);
+        return 1;
+    }
+    return 0;
+}
+
+/* QString QString::fromUtf8_helper(const char*, int) — sret r0, str r1, size r2.
+ * A hot path: the real function pointer and the env test are both cached. */
+void *_ZN7QString15fromUtf8_helperEPKci(void *result, const char *utf8, int size) {
+    static void *(*real)(void *, const char *, int);
+    if (!real) {
+        real = dlsym(NEXT, "_ZN7QString15fromUtf8_helperEPKci");
+        if (!real) return (void *)0;
+    }
+    (void)hmi_applicationChanged_literal(utf8);
+    return real(result, utf8, size);
+}
+
+/* ---- QML-level input witnesses (carousel diagnostic only) ----
+ * Qt Quick's internal item dispatch goes through
+ * QQuickWindowPrivate::deliverMouseEvent (a preemptible symbol reached via the
+ * PLT), and MouseArea emits through its moc-generated signal bodies, so
+ * preload hooks observe the real delivery chain. QObjectPrivate on ARM32:
+ * vptr@0, q_ptr@4. QEvent: vptr@0, type int@4. */
+static int hmi_carousel_active_diags(void) {
+    return hmi_carousel_item != 0;
+}
+
+static const char *hmi_item_class(void *item) {
+    void *(*meta_object)(void *) = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
+    const char *(*class_name)(const void *) = dlsym((void *)0, "_ZNK11QMetaObject9classNameEv");
+    if (!item || !meta_object || !class_name) return "?";
+    const void *meta = meta_object(item);
+    const char *name = meta ? class_name(meta) : 0;
+    return name ? name : "?";
+}
+
+/* Qt Quick walks hit-test candidates top-down through
+ * QQuickWindow::sendEvent(item, event) until one accepts. QEvent accept flag:
+ * bit 2 of the byte at event+0xa. This names the exact item that eats input. */
+void _ZN12QQuickWindow9sendEventEP10QQuickItemP6QEvent(void *self, void *item, void *event) {
+    void (*real)(void *, void *, void *) = dlsym(NEXT, "_ZN12QQuickWindow9sendEventEP10QQuickItemP6QEvent");
+    if (!real) return;
+    if (hmi_carousel_active_diags() && event) {
+        int type = *(int *)((char *)event + 8);
+        if (type == 2 || type == 3) {
+            real(self, item, event);
+            unsigned char after = *(unsigned char *)((char *)event + 0xa);
+            fprintf(stderr, "NAC_QML_SEND item=%p class=%s type=%d accept=%u\n",
+                    item, hmi_item_class(item), type, (after >> 2) & 1);
+            return;
+        }
+    }
+    real(self, item, event);
+}
+void _ZN19QQuickWindowPrivate29deliverInitialMousePressEventEP10QQuickItemP11QMouseEvent(void *self, void *item, void *event) {
+    unsigned (*real)(void *, void *, void *) = dlsym(NEXT,
+        "_ZN19QQuickWindowPrivate29deliverInitialMousePressEventEP10QQuickItemP11QMouseEvent");
+    if (!real) return;
+    unsigned accepted = real(self, item, event);
+    if (hmi_carousel_active_diags() && event) {
+        fprintf(stderr, "NAC_QML_INITIAL_PRESS item=%p class=%s accepted=%u\n",
+                item, hmi_item_class(item), accepted);
+    }
+}
+
+void _ZN19QQuickWindowPrivate17deliverMouseEventEP11QMouseEvent(void *self, void *event) {
+    void (*real)(void *, void *) = dlsym(NEXT, "_ZN19QQuickWindowPrivate17deliverMouseEventEP11QMouseEvent");
+    if (real) {
+        if (hmi_carousel_active_diags() && event) {
+            void *window = *(void **)((char *)self + 4);
+            void *grabber = *(void **)((char *)self + 0xec);
+            fprintf(stderr, "NAC_QML_DELIVER window=%p%s grabber=%p%s\n",
+                    window, window == hmi_carousel_window ? "*" : "",
+                    grabber, grabber ? hmi_item_class(grabber) : "");
+        }
+        real(self, event);
+    }
+}
+
+/* Where do injected events die? QGuiApplicationPrivate::processMouseEvent is a
+ * STATIC member (mangled identically to an instance method) taking just the
+ * queued MouseEvent; the 7-arg QMouseEvent ctor builds the real event. */
+void _ZN22QGuiApplicationPrivate17processMouseEventEPN29QWindowSystemInterfacePrivate10MouseEventE(void *record) {
+    void (*real)(void *) = dlsym(NEXT,
+        "_ZN22QGuiApplicationPrivate17processMouseEventEPN29QWindowSystemInterfacePrivate10MouseEventE");
+    if (real) {
+        if (hmi_carousel_active_diags())
+            fprintf(stderr, "NAC_QT_PROCESS_MOUSE record=%p\n", record);
+        real(record);
+    }
+}
+
+void _ZN11QMouseEventC1EN6QEvent4TypeERK7QPointFS4_S4_N2Qt11MouseButtonE6QFlagsIS6_ES7_INS5_16KeyboardModifierEE(
+        void *result, int type, const void *local, const void *global, const void *window_pos,
+        int button, int buttons, int modifiers) {
+    void (*real)(void *, int, const void *, const void *, const void *, int, int, int) = dlsym(NEXT,
+        "_ZN11QMouseEventC1EN6QEvent4TypeERK7QPointFS4_S4_N2Qt11MouseButtonE6QFlagsIS6_ES7_INS5_16KeyboardModifierEE");
+    if (!real) return;
+    if (hmi_carousel_active_diags() && (type == 2 || type == 3)) {
+        double x = local ? *(const double *)local : -1;
+        double y = local ? ((const double *)local)[1] : -1;
+        fprintf(stderr, "NAC_QT_MOUSE_EVENT type=%d local=(%.0f,%.0f) buttons=%d\n", type, x, y, buttons);
+    }
+    real(result, type, local, global, window_pos, button, buttons, modifiers);
+    if (hmi_carousel_active_diags() && type == 2) {
+        /* calibrate the QEvent type field: vptr@0, t@4, d@8 on ARM32 */
+        fprintf(stderr, "NAC_QT_MOUSE_EVENT words this=%p w0=%p w1=%x w2=%p\n",
+                result, *(void **)result, *(unsigned int *)((char *)result + 4),
+                *(void **)((char *)result + 8));
+    }
+}
+
+void _ZN15QQuickMouseArea7pressedEP16QQuickMouseEvent(void *self, void *arg) {
+    void (*real)(void *, void *) = dlsym(NEXT, "_ZN15QQuickMouseArea7pressedEP16QQuickMouseEvent");
+    if (real) {
+        if (hmi_carousel_active_diags())
+            fprintf(stderr, "NAC_QML_PRESSED mousearea=%p\n", self);
+        real(self, arg);
+    }
+}
+
+void _ZN15QQuickMouseArea7clickedEP16QQuickMouseEvent(void *self, void *arg) {
+    void (*real)(void *, void *) = dlsym(NEXT, "_ZN15QQuickMouseArea7clickedEP16QQuickMouseEvent");
+    if (real) {
+        if (hmi_carousel_active_diags())
+            fprintf(stderr, "NAC_QML_CLICKED mousearea=%p\n", self);
+        real(self, arg);
+    }
+}
+
+/* NOTE: do NOT interpose the UiKit BaseButton member functions (setPressed,
+ * released, clicked). The QML engine dlopens the UiKit plugin into the LOCAL
+ * scope, so dlsym(RTLD_NEXT, ...) cannot resolve the real bodies from this
+ * preload — a pass-through hook silently swallows the call and breaks the
+ * stock press/click chain (verified: BaseButton::activate() left pressed=0
+ * with such a hook installed). Their behavior is observed instead through
+ * isPressed probes and the QMetaObject::activate overload hooks above. */
+
+/* Who takes the carousel screen down? ZoneManager::hide / hideInternalPriv are
+ * the stock paths; log them for the captured carousel item. NAC_RT_CAROUSEL_KEEP_OPEN=1
+ * additionally denies the hide for the carousel item only, a diagnostic hold so
+ * mouse input can be observed on the open menu instead of racing its ~5s close. */
+static int hmi_carousel_keep_open(void) {
+    static signed char cached = -1;
+    if (cached < 0) {
+        const char *v = getenv("NAC_RT_CAROUSEL_KEEP_OPEN");
+        cached = (v && v[0] == '1' && !v[1]) ? 1 : 0;
+    }
+    return cached;
+}
+
+void _ZN5uifwk5zones11ZoneManager4hideEP10QQuickItem(void *self, void *item) {
+    void (*real)(void *, void *) = dlsym(NEXT, "_ZN5uifwk5zones11ZoneManager4hideEP10QQuickItem");
+    if (item && item == hmi_carousel_item && hmi_carousel_test_cached != 0) {
+        fprintf(stderr, "NAC_HMI_TRACE carousel hide item=%p%s\n", item,
+                hmi_carousel_keep_open() ? " (diagnostic keep-open)" : "");
+        /* The nav driver refuses to focus/activate a hidden screen. Keep-open
+         * denies the hide itself, so the flag stays 0 there. */
+        if (hmi_carousel_keep_open()) {
+            hmi_carousel_hidden = 0;
+            return;
+        }
+    }
+    if (real) real(self, item);
+    if (item && item == hmi_carousel_item) {
+        hmi_carousel_hidden = 1;
+        fprintf(stderr, "NAC_HMI_TRACE carousel hidden=1\n");
+    }
+}
+
+void _ZN5uifwk5zones11ZoneManager16hideInternalPrivEP10QQuickItemRK7QString(void *self, void *item, const void *name) {
+    void (*real)(void *, void *, const void *) = dlsym(NEXT,
+        "_ZN5uifwk5zones11ZoneManager16hideInternalPrivEP10QQuickItemRK7QString");
+    if (item && item == hmi_carousel_item && hmi_carousel_test_cached != 0) {
+        fprintf(stderr, "NAC_HMI_TRACE carousel hideInternal item=%p%s\n", item,
+                hmi_carousel_keep_open() ? " (diagnostic keep-open)" : "");
+        if (hmi_carousel_keep_open()) {
+            hmi_carousel_hidden = 0;
+            return;
+        }
+    }
+    if (real) real(self, item, name);
+    if (item && item == hmi_carousel_item) {
+        hmi_carousel_hidden = 1;
+        fprintf(stderr, "NAC_HMI_TRACE carousel hidden=1\n");
+    }
+}
+
+void _ZN16CCarouselHandler12openCarouselEv(void *self) {
+    void (*real)(void *) = dlsym(NEXT, "_ZN16CCarouselHandler12openCarouselEv");
+    if (!real) return;
+    if (hmi_carousel_test_enabled() && hmi_main && self == (char *)hmi_main + 0x15c && !hmi_carousel_opened) {
+        void (*activate)(void *) = dlsym(NEXT, "_ZN16CCarouselHandler18onEnterUserOnStateEv");
+        void (*runup)(void *) = dlsym(NEXT, "_ZN27CHMIInternalApplicationMain16setRunupCompleteEv");
+        void (*close_welcome)(void *) = dlsym(NEXT, "_ZN27CHMIInternalApplicationMain17closeWelcomePanelEv");
+        if (activate && runup && close_welcome) {
+            hmi_carousel_opened = 1;
+            fprintf(stderr, "NAC_HMI_TRACE activate stock carousel self=%p\n", self);
+            activate(self);
+            runup(hmi_main);
+            close_welcome(hmi_main);
+        }
+    }
+    real(self);
+}
+
+void _ZN27CHMIInternalApplicationMain18applicationStartedEv(void *self) {
+    void (*real)(void *) = dlsym(NEXT, "_ZN27CHMIInternalApplicationMain18applicationStartedEv");
+    if (!real) return;
+    real(self);
+    if (hmi_trace_enabled()) fprintf(stderr, "NAC_HMI_TRACE applicationStarted self=%p\n", self);
+    if (hmi_trace_enabled()) hmi_log_screen_info("applicationStarted");
+    const char *test = getenv("NAC_RT_WELCOME_TEST");
+    if (test && test[0] == '1' && !test[1]) {
+        static int tried;
+        if (!tried++) {
+            void (*welcome)(void *) = dlsym((void *)0, "_ZN27CHMIInternalApplicationMain16openWelcomePanelEv");
+            fprintf(stderr, "NAC_HMI_TRACE factoryWelcome method=%p\n", welcome);
+            if (welcome) welcome(self);
+        }
+    }
+}
+
+/* ---- QQuickWindow mouse position (read-only, GUEST-side availability) -------
+ * Window-level mouse events are delivered to the QWindow regardless of where
+ * the item is, but the vehicle's touch only exists where the screen is. Both
+ * fallback invocations below (activateCurrentFocusItem, BaseButton::activate)
+ * call ObjectPrivate::connect() on the focused item, and in Qt 5.5
+ * `connect(..., 0, 0, 0, 0)` returns 0 for a null receiver. A carousel screen
+ * that is not on screen / not exposed / not at the expected window size can
+ * therefore take the process down inside stock UiKit code, so the nav driver
+ * runs exactly the checks the stock ZoneManager does before accepting input.
+ *
+ * The event position is translated with the item's offset to the QQuickWindow,
+ * which is most likely the QQuickItem top-left in window coordinates
+ * (QSGNode::matrix), just after the 4-vptr/4-member QObject header:
+ *   QObject            0x00 vptr, 0x04 d_ptr, 0x08 meta?, 0x0c connections?
+ *   QQuickItem         0x10 vptr, 0x14 d_ptr, window-ish 0x1c..0x24
+ *                        topleft likely 0x16c..0x174, size 0x17c..0x184
+ * Nothing is written and nothing is assumed: the result is logged with the raw
+ * values, and the two consequences are bounded:
+ *   - an unknown window pointer only skips the "is the attached window still
+ *     this window?" check (that check can never reject a correct answer);
+ *   - a wrong topleft can only produce a false negative for a tile whose event
+ *     x/y is exactly zero (tile-aligned item), which makes NR hit-testing
+ *     strictly conservative instead of page-wide. */
+static int hmi_item_inside_window(const void *item, double ex, double ey) {
+    int state = -1;
+    if (!item) { hmi_carousel_mouse_seen = 0; return 0; }
+    void *(*item_window)(void *) = dlsym((void *)0, "_ZNK10QQuickItem6windowEv");
+    _Bool (*item_visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
+    _Bool (*item_enabled)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isEnabledEv");
+    int (*win_visible)(void *) = dlsym((void *)0, "_ZNK7QWindow9isVisibleEv");
+    int (*win_exposed)(void *) = dlsym((void *)0, "_ZNK7QWindow9isExposedEv");
+    /* QWindow::x()/width()/... are protected virtuals in Qt 5.5 and not
+     * exported; QWindow::geometry() is (QRect returned by sret, the same ABI
+     * QScreen::geometry() already uses in this bridge). */
+    void (*win_geometry)(void *, void *) = dlsym((void *)0, "_ZNK7QWindow8geometryEv");
+    int (*win_type)(void *) = dlsym((void *)0, "_ZNK7QWindow4typeEv");
+    void *win = item_window ? item_window((void *)item) : 0;
+    if (!win) {
+        /* Not attached to any window: a click could not reach it. */
+        state = 0;
+    } else if (hmi_carousel_window && win != hmi_carousel_window) {
+        state = 0;                     /* attached to a different window */
+    } else if (!item_visible || !item_enabled || !win_visible || !win_exposed) {
+        state = -1;                    /* getters unavailable: do not filter */
+    } else if (!item_visible((void *)item) || !item_enabled((void *)item)) {
+        state = 0;
+    } else if (!win_visible(win) || !win_exposed(win)) {
+        state = 0;
+    } else if (win_type && win_type(win) != 0 /* Qt::Window */) {
+        state = 0;
+    } else {
+        state = 1;
+    }
+    double x0 = -1, y0 = -1, w = -1, h = -1;
+    int have_rect = 0;
+    int rect[4] = {0, 0, 0, 0};
+    int have_window_rect = 0;
+    if (win_geometry) {
+        win_geometry(rect, hmi_carousel_window);
+        if (rect[2] > 0 && rect[3] > 0 && rect[2] <= 16384 && rect[3] <= 16384) have_window_rect = 1;
+    }
+    if (!hmi_carousel_window || !have_window_rect) {
+        fprintf(stderr, "NAC_MENU_NAV_POS check=window-unavailable item=%p win=%p use=unknown\n", (void *)item, win);
+    } else {
+        x0 = rect[0]; y0 = rect[1]; w = rect[2]; h = rect[3]; have_rect = 1;
+        double lx = *(const double *)((const char *)item + 0x16c);
+        double ly = *(const double *)((const char *)item + 0x170);
+        double rw = *(const double *)((const char *)item + 0x17c);
+        double rh = *(const double *)((const char *)item + 0x180);
+        int sane = !(lx != lx) && !(ly != ly) && !(rw != rw) && !(rh != rh)   /* no NaN */
+                   && lx > -4.0 && lx < 4096.0 && ly > -4.0 && ly < 4096.0
+                   && rw > 0.0 && rw < 4096.0 && rh > 0.0 && rh < 4096.0;
+        double ix = ex - lx, iy = ey - ly;
+        /* Position filtering is disabled: the inferred item-rect offsets read as
+         * ~(0,0 0x0) on a live tile in QEMU and wrongly rejected navigation
+         * (NAV not_shown). The tile index already comes from the click geometry;
+         * only window-level bounds below may filter. */
+        int inside = 1; (void)ix; (void)iy;
+        if (have_rect) inside = inside && ex >= x0 && ey >= y0 && ex < x0 + w && ey < y0 + h;
+        fprintf(stderr, "NAC_MENU_NAV_POS check=window item=%p win=%p window=(%.0f,%.0f %.0fx%.0f) "
+                "item=(%.0f,%.0f %.0fx%.0f) event=(%.0f,%.0f) inside=%d sane=%d\n",
+                (void *)item, win, x0, y0, w, h, lx, ly, rw, rh, ex, ey, inside, sane);
+        if (!inside) state = 0;
+    }
+    hmi_carousel_mouse_seen = state;
+    return state;
+}

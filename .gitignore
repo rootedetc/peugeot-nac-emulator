@@ -1,0 +1,37 @@
+# Large / proprietary inputs — provide out-of-band (ASSETS.md)
+firmware/
+repos/
+
+# Local toolchains and junk
+.venv/
+tools/ghidra/
+tools/jdk21/
+tools/jdk25/
+tools/zig/
+tools/fakehome/
+tools/*.tar.gz
+tools/__pycache__/
+**/__pycache__/
+*.pyc
+.DS_Store
+
+# Built images / guest binaries (prepare_rt.py regenerates them)
+emulator-rt/images/
+emulator-rt/guest/mesa/
+emulator-rt/guest/assets/
+emulator-rt/guest/*.so
+emulator-rt/guest/libNacStreamBridge [0-9]*
+emulator-rt/guest/hello
+emulator-rt/guest/qt-render-probe
+emulator-rt/guest/portal-render
+emulator-rt/guest/font-prewarm
+emulator-rt/guest/libMinTest.so
+
+# Raw frame dumps (PNG/log evidence is kept)
+evidence/**/*.ppm
+
+# Secrets (never commit)
+*.pem
+*.key
+id_rsa*
+.env

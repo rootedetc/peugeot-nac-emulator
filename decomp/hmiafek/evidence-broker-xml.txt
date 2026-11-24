@@ -1,0 +1,298 @@
+0x377df0fc   <interface name="org.ovip.uifwk.clientbroker">
+0x377df12d     <signal name="sgnShowStatusLineGroup">
+0x377df158       <arg direction="out" type="v" name="applicationId"/>
+0x377df193       <arg direction="out" type="i" name="group"/>
+0x377df1c6       <arg direction="out" type="s" name="qmlPath"/>
+0x377df1fb       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377df255     <signal name="sgnRemoveStatusLineGroup">
+0x377df282       <arg direction="out" type="v" name="applicationId"/>
+0x377df2bd       <arg direction="out" type="i" name="group"/>
+0x377df2f0       <arg direction="out" type="s" name="qmlPath"/>
+0x377df325       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377df37f     <signal name="sgnRemoveStatusLineGroups">
+0x377df3ad       <arg direction="out" type="v" name="applicationId"/>
+0x377df3e8       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377df442     <signal name="sgnInputCmdReceived">
+0x377df46a       <arg direction="out" type="v" name="applicationId"/>
+0x377df4a5       <arg direction="out" type="v" name="output"/>
+0x377df4d9       <arg direction="out" type="v" name="parameters"/>
+0x377df511       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377df56b     <signal name="sgnLanguageChangeResult">
+0x377df597       <arg direction="out" type="v" name="applicationId"/>
+0x377df5d2       <arg direction="out" type="s" name="newLang"/>
+0x377df607       <arg direction="out" type="v" name="resultCode"/>
+0x377df63f       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377df699     <signal name="sgnInitializeLanguage">
+0x377df6c3       <arg direction="out" type="v" name="applicationId"/>
+0x377df6fe       <arg direction="out" type="v" name="languageList"/>
+0x377df738       <arg direction="out" type="u" name="languageIndex"/>
+0x377df773       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377df7cd     <signal name="sgnLanguageListUpdateResult">
+0x377df7fd       <arg direction="out" type="v" name="applicationId"/>
+0x377df838       <arg direction="out" type="v" name="languageList"/>
+0x377df872       <arg direction="out" type="u" name="languageIndex"/>
+0x377df8ad       <arg direction="out" type="v" name="resultCode"/>
+0x377df8e5       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377df93f     <signal name="sgnShowMainScreen">
+0x377df965       <arg direction="out" type="s" name="controlServiceApplicationId"/>
+0x377df9ae       <arg direction="out" type="u" name="commandToken"/>
+0x377df9e8       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377dfa42     <signal name="sgnIdentifyHMIApplicationType">
+0x377dfa74       <arg direction="out" type="v" name="applicationId"/>
+0x377dfaaf       <arg direction="out" type="s" name="domain"/>
+0x377dfae3       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377dfb3d     <signal name="sgnSetSettingsValues">
+0x377dfb66       <arg direction="out" type="v" name="applicationId"/>
+0x377dfba1       <arg direction="out" type="v" name="mask"/>
+0x377dfbd3       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377dfc2d     <signal name="sgnShowInternalPanel">
+0x377dfc56       <arg direction="out" type="i" name="panel"/>
+0x377dfc89       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377dfce3     <signal name="sgnHideInternalPanel">
+0x377dfd0c       <arg direction="out" type="i" name="panel"/>
+0x377dfd3f       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377dfd99     <signal name="sgnLanguageChanged">
+0x377dfdc0       <arg direction="out" type="v" name="applicationId"/>
+0x377dfdfb       <arg direction="out" type="v" name="language"/>
+0x377dfe31       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377dfe8b     <signal name="sgnPrivacyModeChanged">
+0x377dfeb5       <arg direction="out" type="v" name="applicationId"/>
+0x377dfef0       <arg direction="out" type="v" name="privacy"/>
+0x377dff25       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377dff7f     <signal name="sgnUpdatePrivacyDisclaimer">
+0x377dffae       <arg direction="out" type="b" name="status"/>
+0x377dffe2       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e003c     <signal name="sgnNotifyHKAction">
+0x377e0062       <arg direction="out" type="b" name="hkIgnored"/>
+0x377e0099       <arg direction="out" type="b" name="muteRequest"/>
+0x377e00d2       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e012c     <method name="allocateBroker">
+0x377e014f       <arg direction="in" type="v" name="applicationId"/>
+0x377e0189       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e01e3     <method name="deallocateBroker">
+0x377e0208       <arg direction="in" type="v" name="applicationId"/>
+0x377e0242       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e029c     <method name="sltApplicationIdAvailable">
+0x377e02ca       <arg direction="in" type="v" name="applicationId"/>
+0x377e0304       <arg direction="in" type="t" name="id"/>
+0x377e0333       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e038d     <method name="sltInitializationDone">
+0x377e03b7       <arg direction="in" type="v" name="applicationId"/>
+0x377e03f1       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e044b     <method name="sltStartSession">
+0x377e046f       <arg direction="in" type="v" name="applicationId"/>
+0x377e04a9       <arg direction="in" type="s" name="name"/>
+0x377e04da       <arg direction="in" type="s" name="baseService"/>
+0x377e0512       <arg direction="in" type="b" name="isInternal"/>
+0x377e0549       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e05a3     <method name="sltStopSession">
+0x377e05c6       <arg direction="in" type="v" name="applicationId"/>
+0x377e0600       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e065a     <method name="setHMIInternalAppId">
+0x377e0682       <arg direction="in" type="v" name="applicationId"/>
+0x377e06bc       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e0716     <method name="sltAddStatusLineGroup">
+0x377e0740       <arg direction="in" type="v" name="applicationId"/>
+0x377e077a       <arg direction="in" type="i" name="group"/>
+0x377e07ac       <arg direction="in" type="s" name="qmlPath"/>
+0x377e07e0       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e083a     <method name="sltRemoveStatusLineGroup">
+0x377e0867       <arg direction="in" type="v" name="applicationId"/>
+0x377e08a1       <arg direction="in" type="i" name="group"/>
+0x377e08d3       <arg direction="in" type="s" name="qmlPath"/>
+0x377e0907       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e0961     <method name="sltRegisterInputCommand">
+0x377e098d       <arg direction="in" type="v" name="applicationId"/>
+0x377e09c7       <arg direction="in" type="v" name="inputLine"/>
+0x377e09fd       <arg direction="in" type="v" name="outputLine"/>
+0x377e0a34       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e0a8e     <method name="sltForceInputNotification">
+0x377e0abc       <arg direction="in" type="v" name="applicationId"/>
+0x377e0af6       <arg direction="in" type="i" name="descriptor"/>
+0x377e0b2d       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e0b87     <method name="sltSetLanguage">
+0x377e0baa       <arg direction="in" type="v" name="applicationId"/>
+0x377e0be4       <arg direction="in" type="s" name="languageCode"/>
+0x377e0c1d       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e0c77     <method name="sltUpdateLanguageList">
+0x377e0ca1       <arg direction="in" type="v" name="applicationId"/>
+0x377e0cdb       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e0d35     <method name="sltAlive">
+0x377e0d52       <arg direction="in" type="v" name="applicationId"/>
+0x377e0d8c       <arg direction="in" type="s" name="controlServiceApplicationId"/>
+0x377e0dd4       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e0e2e     <method name="sltMainScreenActive">
+0x377e0e56       <arg direction="in" type="v" name="applicationId"/>
+0x377e0e90       <arg direction="in" type="s" name="controlServiceApplicationId"/>
+0x377e0ed8       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e0f32     <method name="sltSetAmbiance">
+0x377e0f55       <arg direction="in" type="v" name="applicationId"/>
+0x377e0f8f       <arg direction="in" type="u" name="ambianceId"/>
+0x377e0fc6       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1020     <method name="sltDeactivatePolysensorialAmbiance">
+0x377e1057       <arg direction="in" type="v" name="applicationId"/>
+0x377e1091       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e10eb     <method name="sltSetFirstTimeRunupIsDone">
+0x377e111a       <arg direction="in" type="v" name="applicationId"/>
+0x377e1154       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e11ae     <method name="sltSetAnimation">
+0x377e11d2       <arg direction="in" type="v" name="applicationId"/>
+0x377e120c       <arg direction="in" type="b" name="state"/>
+0x377e123e       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1298     <method name="sltSetScrolling">
+0x377e12bc       <arg direction="in" type="v" name="applicationId"/>
+0x377e12f6       <arg direction="in" type="b" name="state"/>
+0x377e1328       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1382     <method name="sltSetCarline">
+0x377e13a4       <arg direction="in" type="v" name="applicationId"/>
+0x377e13de       <arg direction="in" type="y" name="type"/>
+0x377e140f       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1469     <method name="sltSetConsumptionUnit">
+0x377e1493       <arg direction="in" type="v" name="applicationId"/>
+0x377e14cd       <arg direction="in" type="v" name="consumptionUnit"/>
+0x377e1509       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1563     <method name="sltSetDistanceUnit">
+0x377e158a       <arg direction="in" type="v" name="applicationId"/>
+0x377e15c4       <arg direction="in" type="v" name="distanceUnit"/>
+0x377e15fd       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1657     <method name="sltSetTemperatureUnit">
+0x377e1681       <arg direction="in" type="v" name="applicationId"/>
+0x377e16bb       <arg direction="in" type="v" name="temperatureUnit"/>
+0x377e16f7       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1751     <method name="sltSetVolumeUnit">
+0x377e1776       <arg direction="in" type="v" name="applicationId"/>
+0x377e17b0       <arg direction="in" type="v" name="volumeUnit"/>
+0x377e17e7       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1841     <method name="sltSetLanguage">
+0x377e1864       <arg direction="in" type="v" name="applicationId"/>
+0x377e189e       <arg direction="in" type="v" name="language"/>
+0x377e18d3       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e192d     <method name="sltRequestSettingsSync">
+0x377e1958       <arg direction="in" type="v" name="applicationId"/>
+0x377e1992       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e19ec     <method name="sltSetKeyboardLanguage">
+0x377e1a17       <arg direction="in" type="v" name="applicationId"/>
+0x377e1a51       <arg direction="in" type="v" name="keyboardLanguage"/>
+0x377e1a8e       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1ae8     <method name="sltSetKeyboardOrder">
+0x377e1b10       <arg direction="in" type="v" name="applicationId"/>
+0x377e1b4a       <arg direction="in" type="y" name="keyboardOrder"/>
+0x377e1b84       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1bde     <method name="sltSetKeyboardCaps">
+0x377e1c05       <arg direction="in" type="v" name="applicationId"/>
+0x377e1c3f       <arg direction="in" type="b" name="keyboardCaps"/>
+0x377e1c78       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1cd2     <method name="sltSetPrivacyMode">
+0x377e1cf8       <arg direction="in" type="v" name="applicationId"/>
+0x377e1d32       <arg direction="in" type="v" name="privacyMode"/>
+0x377e1d6a       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1dc4     <method name="sltValidateDisclaimerChoice">
+0x377e1df4       <arg direction="in" type="v" name="applicationId"/>
+0x377e1e2e       <arg direction="in" type="y" name="privacyModeValue"/>
+0x377e1e6b       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1ec5     <method name="sltSetKeyboardState">
+0x377e1eed       <arg direction="in" type="v" name="applicationId"/>
+0x377e1f27       <arg direction="in" type="y" name="keyboardState"/>
+0x377e1f61       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e1fbb     <method name="sltRequestDarkMode">
+0x377e1fe2       <arg direction="in" type="v" name="applicationId"/>
+0x377e201c       <arg direction="in" type="b" name="enable"/>
+0x377e204f       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e20a9     <method name="sltLoadingPanelWasHidden">
+0x377e20d6       <arg direction="in" type="v" name="applicationId"/>
+0x377e2110       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e216a     <method name="sltLUCEnable">
+0x377e218b       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e21e5     <method name="sltRequestDisclaimerStatus">
+0x377e2214       <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+0x377e226e   </interface>
+==== impl members of libHmiAfwkService.so.1.0.0:
+_ZN5uifwk12SettingsImpl16updateVolumeUnitEv
+_ZN5uifwk12SettingsImpl17sltProxyDestroyedEv
+_ZN5uifwk12SettingsImpl18sltLanguageChangedE12QDBusVariantS1_
+_ZN5uifwk12SettingsImpl18updateAmbianceDataEv
+_ZN5uifwk12SettingsImpl18updateDistanceUnitEv
+_ZN5uifwk12SettingsImpl20settingsValueChangedESt6bitsetILj32EE
+_ZN5uifwk12SettingsImpl21updateConsumptionUnitEv
+_ZN5uifwk12SettingsImpl21updateTemperatureUnitEv
+_ZN5uifwk12SettingsImpl22updatePrivacyModeValueEv
+_ZN5uifwk12SettingsImpl23sltSettingsValueChangedE12QDBusVariantS1_
+_ZN5uifwk12SettingsImpl25updateExternalTemperatureEv
+_ZN5uifwk12SettingsImpl25updatePrivacyAvailabilityEv
+_ZN5uifwk12SettingsImpl27sltSendInitialNotificationsEv
+_ZN5uifwk12SettingsImpl32updateExtTemperatureAvailabilityEv
+_ZN5uifwk15InternalAppImpl12sltLUCEnableEv
+_ZN5uifwk15InternalAppImpl16sltEmitHidePanelEi
+_ZN5uifwk15InternalAppImpl16sltEmitShowPanelEi
+_ZN5uifwk15InternalAppImpl17sltDarkModeEnableEb
+_ZN5uifwk15InternalAppImpl17sltNotifyHKActionEbb
+_ZN5uifwk15InternalAppImpl17sltProxyDestroyedEv
+_ZN5uifwk15InternalAppImpl19getScreenResolutionEv
+_ZN5uifwk15InternalAppImpl19getSystemTimeOffsetEv
+_ZN5uifwk15InternalAppImpl19setHMIInternalAppIdEv
+_ZN5uifwk15InternalAppImpl20settingsValueChangedESt6bitsetILj32EE
+_ZN5uifwk15InternalAppImpl23sltSettingsValueChangedE12QDBusVariantS1_
+_ZN5uifwk15InternalAppImpl24requestPrivacyDisclaimerEv
+_ZN5uifwk15InternalAppImpl24sltLoadingPanelWasHiddenEv
+_ZN5uifwk15InternalAppImpl25sltForceInputNotificationEi
+_ZN5uifwk15InternalAppImpl26sltEmitShowStatusLineGroupE12QDBusVarianti7QString
+_ZN5uifwk15InternalAppImpl26sltSetFirstTimeRunupIsDoneEv
+_ZN5uifwk15InternalAppImpl27sltSendInitialNotificationsEv
+_ZN5uifwk15InternalAppImpl27sltValidateDisclaimerChoiceEh
+_ZN5uifwk15InternalAppImpl28sltEmitRemoveStatusLineGroupE12QDBusVarianti7QString
+_ZN5uifwk15InternalAppImpl29sltEmitRemoveStatusLineGroupsE12QDBusVariant
+_ZN5uifwk15SettingsSetImpl11setLanguageEN6MyEnum9ELanguageE
+_ZN5uifwk15SettingsSetImpl12setAnimationEb
+_ZN5uifwk15SettingsSetImpl12setScrollingEb
+_ZN5uifwk15SettingsSetImpl13setVolumeUnitEN6MyEnum11EVolumeUnitE
+_ZN5uifwk15SettingsSetImpl14changeAmbianceEt
+_ZN5uifwk15SettingsSetImpl14setPrivacyModeEN6MyEnum18EPrivacyModeValuesE
+_ZN5uifwk15SettingsSetImpl15setDistanceUnitEN6MyEnum13EDistanceUnitE
+_ZN5uifwk15SettingsSetImpl17sltProxyDestroyedEv
+_ZN5uifwk15SettingsSetImpl18setConsumptionUnitEN6MyEnum16EConsumptionUnitE
+_ZN5uifwk15SettingsSetImpl18setTemperatureUnitEN6MyEnum16ETemperatureUnitE
+_ZN5uifwk15SettingsSetImpl31deactivatePolysensorialAmbianceEv
+_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE
+_ZN5uifwk18CommandManagerImpl17sltProxyDestroyedEv
+_ZN5uifwk18CommandManagerImpl18generateInputEventEN6MyEnum9EHnetFluxENS1_10EPressTypeE
+_ZN5uifwk18CommandManagerImpl18inputEventConsumedEN6MyEnum9EHnetFluxENS1_10EPressTypeE
+_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_
+_ZN5uifwk18CommandManagerImpl20registerInputCommandERKN11InputEvents10SInputLineERKNS1_11SOutputLineE
+_ZN5uifwk18WidgetSettingsImpl15setKeyboardCapsEb
+_ZN5uifwk18WidgetSettingsImpl16setKeyboardOrderEh
+_ZN5uifwk18WidgetSettingsImpl16setKeyboardStateEh
+_ZN5uifwk18WidgetSettingsImpl17sltProxyDestroyedEv
+_ZN5uifwk18WidgetSettingsImpl19setKeyboardLanguageEN6MyEnum9ELanguageE
+_ZN5uifwk18WidgetSettingsImpl23sltSettingsValueChangedE12QDBusVariantS1_
+_ZN5uifwk19LastUserContextImpl17sltProxyDestroyedEv
+_ZN5uifwk19LastUserContextImpl19sltMainScreenActiveE7QString
+_ZN5uifwk19LastUserContextImpl8sltAliveE7QString
+_ZN5uifwk25AppFwkDarkModeCommandImpl17sltProxyDestroyedEv
+_ZN5uifwk25AppFwkDarkModeCommandImpl18setRequestDarkModeEb
+_ZNK5uifwk12SettingsImpl10getCarlineEv
+_ZNK5uifwk12SettingsImpl11getLanguageEv
+_ZNK5uifwk12SettingsImpl12getAnimationEv
+_ZNK5uifwk12SettingsImpl12getScrollingEv
+_ZNK5uifwk12SettingsImpl13getDateFormatEv
+_ZNK5uifwk12SettingsImpl13getTimeFormatEv
+_ZNK5uifwk12SettingsImpl13getVolumeUnitEv
+_ZNK5uifwk12SettingsImpl14getPrivacyModeEv
+_ZNK5uifwk12SettingsImpl15getDistanceUnitEv
+_ZNK5uifwk12SettingsImpl15getLanguageListEv
+_ZNK5uifwk12SettingsImpl17getExtTemperatureEv
+_ZNK5uifwk12SettingsImpl18getConsumptionUnitEv
+_ZNK5uifwk12SettingsImpl18getCurrentAmbianceEv
+_ZNK5uifwk12SettingsImpl18getTemperatureUnitEv
+_ZNK5uifwk12SettingsImpl19getAmbianceInfoListEv
+_ZNK5uifwk12SettingsImpl26getPrivacyModeAvailabilityEv
+_ZNK5uifwk12SettingsImpl28getUnitsLanguageAvailabilityEv
+_ZNK5uifwk12SettingsImpl29getExtTemperatureAvailabilityEv
+_ZNK5uifwk15InternalAppImpl14isDateTimeDispEv
+_ZNK5uifwk15InternalAppImpl17displayDisclaimerEv
+_ZNK5uifwk15InternalAppImpl18isIceWarningActiveEv
+_ZNK5uifwk15InternalAppImpl20isClimateStateActiveEv
+_ZNK5uifwk15InternalAppImpl21isOffBoardStateActiveEv
+_ZNK5uifwk18WidgetSettingsImpl15getKeyboardCapsEv
+_ZNK5uifwk18WidgetSettingsImpl16getKeyboardOrderEv
+_ZNK5uifwk18WidgetSettingsImpl16getKeyboardStateEv
+_ZNK5uifwk18WidgetSettingsImpl19getKeyboardLanguageEv

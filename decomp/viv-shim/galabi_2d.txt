@@ -1,0 +1,335 @@
+
+===== <gcoHAL_Commit> @ 0x36251568 =====
+  36251568: e59f30ac     	ldr	r3, [pc, #0xac]         @ 0x3625161c <gcoHAL_Commit+0xb4>
+  3625156c: e3a00000     	mov	r0, #0
+  36251570: e92d4030     	push	{r4, r5, lr}
+  36251574: e24dd00c     	sub	sp, sp, #12
+  36251578: e1a04001     	mov	r4, r1
+  3625157c: e28d1004     	add	r1, sp, #4
+  36251580: e08f3003     	add	r3, pc, r3
+  36251584: e5932000     	ldr	r2, [r3]
+  36251588: e2822001     	add	r2, r2, #1
+  3625158c: e5832000     	str	r2, [r3]
+  36251590: eb01069a     	bl	0x36293000 <gcoPROFILER_EndDraw+0xe520> @ imm = #0x41a68
+  36251594: e59d3004     	ldr	r3, [sp, #0x4]
+  36251598: e3530000     	cmp	r3, #0
+  3625159c: 1a00001b     	bne	0x36251610 <gcoHAL_Commit+0xa8> @ imm = #0x6c
+  362515a0: e3a00000     	mov	r0, #0
+  362515a4: eb01078b     	bl	0x362933d8 <gcoPROFILER_EndDraw+0xe8f8> @ imm = #0x41e2c
+  362515a8: e2505000     	subs	r5, r0, #0
+  362515ac: ba00000d     	blt	0x362515e8 <gcoHAL_Commit+0x80> @ imm = #0x34
+  362515b0: e3540000     	cmp	r4, #0
+  362515b4: 1a000007     	bne	0x362515d8 <gcoHAL_Commit+0x70> @ imm = #0x1c
+
+===== <gcoHAL_Get2DEngine> @ 0x36251628 =====
+  36251628: e59f321c     	ldr	r3, [pc, #0x21c]        @ 0x3625184c <gcoHAL_Get2DEngine+0x224>
+  3625162c: e92d41f0     	push	{r4, r5, r6, r7, r8, lr}
+  36251630: e24dd050     	sub	sp, sp, #80
+  36251634: e1a06000     	mov	r6, r0
+  36251638: e28d001c     	add	r0, sp, #28
+  3625163c: e08f3003     	add	r3, pc, r3
+  36251640: e1a05001     	mov	r5, r1
+  36251644: e5932000     	ldr	r2, [r3]
+  36251648: e2822001     	add	r2, r2, #1
+  3625164c: e5832000     	str	r2, [r3]
+  36251650: ebfff0ba     	bl	0x3624d940 <gcoOS_GetTLS@plt> @ imm = #-0x3d18
+  36251654: e2507000     	subs	r7, r0, #0
+  36251658: ba000011     	blt	0x362516a4 <gcoHAL_Get2DEngine+0x7c> @ imm = #0x44
+  3625165c: e59d101c     	ldr	r1, [sp, #0x1c]
+  36251660: e5914014     	ldr	r4, [r1, #0x14]
+  36251664: e3540000     	cmp	r4, #0
+  36251668: 0a000008     	beq	0x36251690 <gcoHAL_Get2DEngine+0x68> @ imm = #0x20
+  3625166c: e59f31dc     	ldr	r3, [pc, #0x1dc]        @ 0x36251850 <gcoHAL_Get2DEngine+0x228>
+  36251670: e3a00000     	mov	r0, #0
+  36251674: e5854000     	str	r4, [r5]
+
+===== <gco2D_SetSource> @ 0x362545ec =====
+  362545ec: e59fc09c     	ldr	r12, [pc, #0x9c]        @ 0x36254690 <gco2D_SetSource+0xa4>
+  362545f0: e3510000     	cmp	r1, #0
+  362545f4: e92d00f0     	push	{r4, r5, r6, r7}
+  362545f8: e1a04000     	mov	r4, r0
+  362545fc: e08fc00c     	add	r12, pc, r12
+  36254600: e59c3000     	ldr	r3, [r12]
+  36254604: e2833001     	add	r3, r3, #1
+  36254608: e58c3000     	str	r3, [r12]
+  3625460c: 0a000018     	beq	0x36254674 <gco2D_SetSource+0x88> @ imm = #0x60
+  36254610: e5913000     	ldr	r3, [r1]
+  36254614: e3530801     	cmp	r3, #65536
+  36254618: aa000015     	bge	0x36254674 <gco2D_SetSource+0x88> @ imm = #0x54
+  3625461c: e5913008     	ldr	r3, [r1, #0x8]
+  36254620: e3530801     	cmp	r3, #65536
+  36254624: aa000012     	bge	0x36254674 <gco2D_SetSource+0x88> @ imm = #0x48
+  36254628: e5913004     	ldr	r3, [r1, #0x4]
+  3625462c: e3530801     	cmp	r3, #65536
+  36254630: aa00000f     	bge	0x36254674 <gco2D_SetSource+0x88> @ imm = #0x3c
+  36254634: e591300c     	ldr	r3, [r1, #0xc]
+  36254638: e3530801     	cmp	r3, #65536
+
+===== <gco2D_SetClipping> @ 0x36254760 =====
+  36254760: e59f3098     	ldr	r3, [pc, #0x98]         @ 0x36254800 <gco2D_SetClipping+0xa0>
+  36254764: e3510000     	cmp	r1, #0
+  36254768: e92d00f0     	push	{r4, r5, r6, r7}
+  3625476c: e1a04000     	mov	r4, r0
+  36254770: e08f3003     	add	r3, pc, r3
+  36254774: e5932000     	ldr	r2, [r3]
+  36254778: e2822001     	add	r2, r2, #1
+  3625477c: e5832000     	str	r2, [r3]
+  36254780: 0a000012     	beq	0x362547d0 <gco2D_SetClipping+0x70> @ imm = #0x48
+  36254784: e891000f     	ldm	r1, {r0, r1, r2, r3}
+  36254788: e284cd96     	add	r12, r4, #9600
+  3625478c: e28cc038     	add	r12, r12, #56
+  36254790: e88c000f     	stm	r12, {r0, r1, r2, r3}
+  36254794: e5946020     	ldr	r6, [r4, #0x20]
+  36254798: e59f5064     	ldr	r5, [pc, #0x64]         @ 0x36254804 <gco2D_SetClipping+0xa4>
+  3625479c: e89c000f     	ldm	r12, {r0, r1, r2, r3}
+  362547a0: e0866206     	add	r6, r6, r6, lsl #4
+  362547a4: e08f5005     	add	r5, pc, r5
+  362547a8: e5957000     	ldr	r7, [r5]
+  362547ac: e084c306     	add	r12, r4, r6, lsl #6
+
+===== <gco2D_SetTarget> @ 0x362548f0 =====
+  362548f0: e92d4030     	push	{r4, r5, lr}
+  362548f4: e3530001     	cmp	r3, #1
+  362548f8: e59f4060     	ldr	r4, [pc, #0x60]         @ 0x36254960 <gco2D_SetTarget+0x70>
+  362548fc: e24dd00c     	sub	sp, sp, #12
+  36254900: e08f4004     	add	r4, pc, r4
+  36254904: e594c000     	ldr	r12, [r4]
+  36254908: e28cc001     	add	r12, r12, #1
+  3625490c: e584c000     	str	r12, [r4]
+  36254910: 8a00000c     	bhi	0x36254948 <gco2D_SetTarget+0x58> @ imm = #0x30
+  36254914: e59de018     	ldr	lr, [sp, #0x18]
+  36254918: e3a0c000     	mov	r12, #0
+  3625491c: e58dc004     	str	r12, [sp, #0x4]
+  36254920: e58de000     	str	lr, [sp]
+  36254924: ebffe51f     	bl	0x3624dda8 <gco2D_SetTargetEx@plt> @ imm = #-0x6b84
+  36254928: e1a05000     	mov	r5, r0
+  3625492c: ebffe4c9     	bl	0x3624dc58 <gcoOS_DebugStatus2Name@plt> @ imm = #-0x6cdc
+  36254930: e5943000     	ldr	r3, [r4]
+  36254934: e1a00005     	mov	r0, r5
+  36254938: e2833001     	add	r3, r3, #1
+  3625493c: e5843000     	str	r3, [r4]
+
+===== <gco2D_Blit> @ 0x36255080 =====
+  36255080: e59fc120     	ldr	r12, [pc, #0x120]       @ 0x362551a8 <gco2D_Blit+0x128>
+  36255084: e92d41f0     	push	{r4, r5, r6, r7, r8, lr}
+  36255088: e1a04002     	mov	r4, r2
+  3625508c: e24dd008     	sub	sp, sp, #8
+  36255090: e1a07000     	mov	r7, r0
+  36255094: e08fc00c     	add	r12, pc, r12
+  36255098: e1a05001     	mov	r5, r1
+  3625509c: e59c2000     	ldr	r2, [r12]
+  362550a0: e3a00000     	mov	r0, #0
+  362550a4: e3a010bf     	mov	r1, #191
+  362550a8: e1a06003     	mov	r6, r3
+  362550ac: e5dd8020     	ldrb	r8, [sp, #0x20]
+  362550b0: e2822001     	add	r2, r2, #1
+  362550b4: e58c2000     	str	r2, [r12]
+  362550b8: ebffe3eb     	bl	0x3624e06c <gcoHAL_IsFeatureAvailable@plt> @ imm = #-0x7054
+  362550bc: e3500001     	cmp	r0, #1
+  362550c0: 0a000026     	beq	0x36255160 <gco2D_Blit+0xe0> @ imm = #0x98
+  362550c4: e3540000     	cmp	r4, #0
+  362550c8: 13550000     	cmpne	r5, #0
+  362550cc: 1a00000a     	bne	0x362550fc <gco2D_Blit+0x7c> @ imm = #0x28
+
+===== <gco2D_FilterBlitEx2> @ 0x36255c90 =====
+  36255c90: e59fc5bc     	ldr	r12, [pc, #0x5bc]       @ 0x36256254 <gco2D_FilterBlitEx2+0x5c4>
+  36255c94: e92d4ff0     	push	{r4, r5, r6, r7, r8, r9, r10, r11, lr}
+  36255c98: e24dd02c     	sub	sp, sp, #44
+  36255c9c: e59d4068     	ldr	r4, [sp, #0x68]
+  36255ca0: e1a09003     	mov	r9, r3
+  36255ca4: e08fc00c     	add	r12, pc, r12
+  36255ca8: e1a08000     	mov	r8, r0
+  36255cac: e59c3000     	ldr	r3, [r12]
+  36255cb0: e1a0a001     	mov	r10, r1
+  36255cb4: e3540000     	cmp	r4, #0
+  36255cb8: e1a0b002     	mov	r11, r2
+  36255cbc: e59d5090     	ldr	r5, [sp, #0x90]
+  36255cc0: e2833001     	add	r3, r3, #1
+  36255cc4: e58c3000     	str	r3, [r12]
+  36255cc8: 0a0000f5     	beq	0x362560a4 <gco2D_FilterBlitEx2+0x414> @ imm = #0x3d4
+  36255ccc: e5946008     	ldr	r6, [r4, #0x8]
+  36255cd0: e5943000     	ldr	r3, [r4]
+  36255cd4: e1530006     	cmp	r3, r6
+  36255cd8: aa0000e9     	bge	0x36256084 <gco2D_FilterBlitEx2+0x3f4> @ imm = #0x3a4
+  36255cdc: e594700c     	ldr	r7, [r4, #0xc]
+
+===== <gco2D_EnableAlphaBlendAdvanced> @ 0x36256438 =====
+  36256438: e92d0ff0     	push	{r4, r5, r6, r7, r8, r9, r10, r11}
+  3625643c: e3a0a001     	mov	r10, #1
+  36256440: e59f4068     	ldr	r4, [pc, #0x68]         @ 0x362564b0 <gco2D_EnableAlphaBlendAdvanced+0x78>
+  36256444: e1a06000     	mov	r6, r0
+  36256448: e3a05000     	mov	r5, #0
+  3625644c: e590c020     	ldr	r12, [r0, #0x20]
+  36256450: e1a00005     	mov	r0, r5
+  36256454: e08f4004     	add	r4, pc, r4
+  36256458: e59d9020     	ldr	r9, [sp, #0x20]
+  3625645c: e594b000     	ldr	r11, [r4]
+  36256460: e59d8024     	ldr	r8, [sp, #0x24]
+  36256464: e08cc20c     	add	r12, r12, r12, lsl #4
+  36256468: e59d7028     	ldr	r7, [sp, #0x28]
+  3625646c: e08bb00a     	add	r11, r11, r10
+  36256470: e584b000     	str	r11, [r4]
+  36256474: e086c30c     	add	r12, r6, r12, lsl #6
+  36256478: e594b000     	ldr	r11, [r4]
+  3625647c: e58c13fc     	str	r1, [r12, #0x3fc]
+  36256480: e58c2400     	str	r2, [r12, #0x400]
+  36256484: e08bb00a     	add	r11, r11, r10
+
+===== <gco2D_DisableAlphaBlend> @ 0x36256604 =====
+  36256604: e59f3040     	ldr	r3, [pc, #0x40]         @ 0x3625664c <gco2D_DisableAlphaBlend+0x48>
+  36256608: e1a01000     	mov	r1, r0
+  3625660c: e52d4004     	str	r4, [sp, #-0x4]!
+  36256610: e3a02000     	mov	r2, #0
+  36256614: e590c020     	ldr	r12, [r0, #0x20]
+  36256618: e1a00002     	mov	r0, r2
+  3625661c: e08f3003     	add	r3, pc, r3
+  36256620: e5934000     	ldr	r4, [r3]
+  36256624: e08cc20c     	add	r12, r12, r12, lsl #4
+  36256628: e2844001     	add	r4, r4, #1
+  3625662c: e5834000     	str	r4, [r3]
+  36256630: e081130c     	add	r1, r1, r12, lsl #6
+  36256634: e5934000     	ldr	r4, [r3]
+  36256638: e58123f8     	str	r2, [r1, #0x3f8]
+  3625663c: e2842001     	add	r2, r4, #1
+  36256640: e5832000     	str	r2, [r3]
+  36256644: e49d4004     	ldr	r4, [sp], #4
+  36256648: e12fff1e     	bx	lr
+  3625664c: 000c6f54     	andeq	r6, r12, r4, asr pc
+  
+
+===== <gco2D_Flush> @ 0x36256720 =====
+  36256720: e3a00000     	mov	r0, #0
+  36256724: e12fff1e     	bx	lr
+  
+
+===== <gco2D_SetSourceGlobalColorAdvanced> @ 0x36256c8c =====
+  36256c8c: e92d4070     	push	{r4, r5, r6, lr}
+  36256c90: e1a05000     	mov	r5, r0
+  36256c94: e59f405c     	ldr	r4, [pc, #0x5c]         @ 0x36256cf8 <gco2D_SetSourceGlobalColorAdvanced+0x6c>
+  36256c98: e1a06001     	mov	r6, r1
+  36256c9c: e3a00000     	mov	r0, #0
+  36256ca0: e3a0100e     	mov	r1, #14
+  36256ca4: e08f4004     	add	r4, pc, r4
+  36256ca8: e5943000     	ldr	r3, [r4]
+  36256cac: e2833001     	add	r3, r3, #1
+  36256cb0: e5843000     	str	r3, [r4]
+  36256cb4: ebffdcec     	bl	0x3624e06c <gcoHAL_IsFeatureAvailable@plt> @ imm = #-0x8c50
+  36256cb8: e3500001     	cmp	r0, #1
+  36256cbc: 1a000008     	bne	0x36256ce4 <gco2D_SetSourceGlobalColorAdvanced+0x58> @ imm = #0x20
+  36256cc0: e5953020     	ldr	r3, [r5, #0x20]
+  36256cc4: e3a00000     	mov	r0, #0
+  36256cc8: e5942000     	ldr	r2, [r4]
+  36256ccc: e0833203     	add	r3, r3, r3, lsl #4
+  36256cd0: e2822001     	add	r2, r2, #1
+  36256cd4: e5842000     	str	r2, [r4]
+  36256cd8: e0855303     	add	r5, r5, r3, lsl #6
+
+===== <gco2D_SetPixelMultiplyModeAdvanced> @ 0x36256d6c =====
+  36256d6c: e92d43f0     	push	{r4, r5, r6, r7, r8, r9, lr}
+  36256d70: e1a08002     	mov	r8, r2
+  36256d74: e59f40c0     	ldr	r4, [pc, #0xc0]         @ 0x36256e3c <gco2D_SetPixelMultiplyModeAdvanced+0xd0>
+  36256d78: e24dd014     	sub	sp, sp, #20
+  36256d7c: e1a06000     	mov	r6, r0
+  36256d80: e1a09001     	mov	r9, r1
+  36256d84: e3a00000     	mov	r0, #0
+  36256d88: e3a0100e     	mov	r1, #14
+  36256d8c: e08f4004     	add	r4, pc, r4
+  36256d90: e1a07003     	mov	r7, r3
+  36256d94: e5942000     	ldr	r2, [r4]
+  36256d98: e59d5030     	ldr	r5, [sp, #0x30]
+  36256d9c: e2822001     	add	r2, r2, #1
+  36256da0: e5842000     	str	r2, [r4]
+  36256da4: ebffdcb0     	bl	0x3624e06c <gcoHAL_IsFeatureAvailable@plt> @ imm = #-0x8d40
+  36256da8: e3500001     	cmp	r0, #1
+  36256dac: 1a00001d     	bne	0x36256e28 <gco2D_SetPixelMultiplyModeAdvanced+0xbc> @ imm = #0x74
+  36256db0: e3550001     	cmp	r5, #1
+  36256db4: 0a00000e     	beq	0x36256df4 <gco2D_SetPixelMultiplyModeAdvanced+0x88> @ imm = #0x38
+  36256db8: e596c020     	ldr	r12, [r6, #0x20]
+
+===== <gco2D_SetGenericSource> @ 0x36256fb0 =====
+  36256fb0: e59fc1ac     	ldr	r12, [pc, #0x1ac]       @ 0x36257164 <gco2D_SetGenericSource+0x1b4>
+  36256fb4: e92d43f0     	push	{r4, r5, r6, r7, r8, r9, lr}
+  36256fb8: e24dd024     	sub	sp, sp, #36
+  36256fbc: e59d6048     	ldr	r6, [sp, #0x48]
+  36256fc0: e1a05002     	mov	r5, r2
+  36256fc4: e08fc00c     	add	r12, pc, r12
+  36256fc8: e3a02000     	mov	r2, #0
+  36256fcc: e59ce000     	ldr	lr, [r12]
+  36256fd0: e1a07000     	mov	r7, r0
+  36256fd4: e1a08001     	mov	r8, r1
+  36256fd8: e1a09003     	mov	r9, r3
+  36256fdc: e1a00006     	mov	r0, r6
+  36256fe0: e1a03002     	mov	r3, r2
+  36256fe4: e28ee001     	add	lr, lr, #1
+  36256fe8: e28d101c     	add	r1, sp, #28
+  36256fec: e58ce000     	str	lr, [r12]
+  36256ff0: ebffef91     	bl	0x36252e3c <gcoHAL_ConfigPowerManagement+0x360> @ imm = #-0x41bc
+  36256ff4: e2504000     	subs	r4, r0, #0
+  36256ff8: ba000003     	blt	0x3625700c <gco2D_SetGenericSource+0x5c> @ imm = #0xc
+  36256ffc: e59d301c     	ldr	r3, [sp, #0x1c]
+
+===== <gcoSURF_LockEx> @ 0x3625e920 =====
+  3625e920: e92d43f8     	push	{r3, r4, r5, r6, r7, r8, r9, lr}
+  3625e924: e1a08003     	mov	r8, r3
+  3625e928: e59f51ec     	ldr	r5, [pc, #0x1ec]        @ 0x3625eb1c <gcoSURF_LockEx+0x1fc>
+  3625e92c: e1a06001     	mov	r6, r1
+  3625e930: e1a07002     	mov	r7, r2
+  3625e934: e1a04000     	mov	r4, r0
+  3625e938: e08f5005     	add	r5, pc, r5
+  3625e93c: e5953000     	ldr	r3, [r5]
+  3625e940: e2833001     	add	r3, r3, #1
+  3625e944: e5853000     	str	r3, [r5]
+  3625e948: ebffffc2     	bl	0x3625e858 <gcoSURF_Set2DTarget+0x424> @ imm = #-0xf8
+  3625e94c: e2509000     	subs	r9, r0, #0
+  3625e950: ba00006b     	blt	0x3625eb04 <gcoSURF_LockEx+0x1e4> @ imm = #0x1ac
+  3625e954: e594336c     	ldr	r3, [r4, #0x36c]
+  3625e958: e5941088     	ldr	r1, [r4, #0x88]
+  3625e95c: e3130020     	tst	r3, #32
+  3625e960: e5943010     	ldr	r3, [r4, #0x10]
+  3625e964: 0a00000d     	beq	0x3625e9a0 <gcoSURF_LockEx+0x80> @ imm = #0x34
+  3625e968: e2433f7d     	sub	r3, r3, #500
+  3625e96c: e594c0d8     	ldr	r12, [r4, #0xd8]
+
+===== <gcoOS_DeviceControl> @ 0x362f7fa4 =====
+  362f7fa4: e59f01f0     	ldr	r0, [pc, #0x1f0]        @ 0x362f819c <gcoOS_DeviceControl+0x1f8>
+  362f7fa8: e92d41f0     	push	{r4, r5, r6, r7, r8, lr}
+  362f7fac: e1a06001     	mov	r6, r1
+  362f7fb0: e59f11e8     	ldr	r1, [pc, #0x1e8]        @ 0x362f81a0 <gcoOS_DeviceControl+0x1fc>
+  362f7fb4: e1a08002     	mov	r8, r2
+  362f7fb8: e08f0000     	add	r0, pc, r0
+  362f7fbc: e24dd030     	sub	sp, sp, #48
+  362f7fc0: e1a02000     	mov	r2, r0
+  362f7fc4: e1a04003     	mov	r4, r3
+  362f7fc8: e7905001     	ldr	r5, [r0, r1]
+  362f7fcc: e5952000     	ldr	r2, [r5]
+  362f7fd0: e3520000     	cmp	r2, #0
+  362f7fd4: 03e0001a     	mvneq	r0, #26
+  362f7fd8: 0a000028     	beq	0x362f8080 <gcoOS_DeviceControl+0xdc> @ imm = #0xa0
+  362f7fdc: e595303c     	ldr	r3, [r5, #0x3c]
+  362f7fe0: e3530000     	cmp	r3, #0
+  362f7fe4: 03a03002     	moveq	r3, #2
+  362f7fe8: 05883004     	streq	r3, [r8, #0x4]
+  362f7fec: 1a00003e     	bne	0x362f80ec <gcoOS_DeviceControl+0x148> @ imm = #0xf8
+  362f7ff0: e5982000     	ldr	r2, [r8]
+
+===== <gcoOS_InitLocalDisplayInfo> @ 0x362fc74c =====
+  362fc74c: e92d40f0     	push	{r4, r5, r6, r7, lr}
+  362fc750: e3053926     	movw	r3, #0x5926
+  362fc754: e590c000     	ldr	r12, [r0]
+  362fc758: e3433141     	movt	r3, #0x3141
+  362fc75c: e24ddf45     	sub	sp, sp, #276
+  362fc760: e1a07001     	mov	r7, r1
+  362fc764: e5912000     	ldr	r2, [r1]
+  362fc768: e15c0003     	cmp	r12, r3
+  362fc76c: 0a000022     	beq	0x362fc7fc <gcoOS_InitLocalDisplayInfo+0xb0> @ imm = #0x88
+  362fc770: e3520000     	cmp	r2, #0
+  362fc774: 0a000004     	beq	0x362fc78c <gcoOS_InitLocalDisplayInfo+0x40> @ imm = #0x10
+  362fc778: e5921000     	ldr	r1, [r2]
+  362fc77c: e3023991     	movw	r3, #0x2991
+  362fc780: e3423718     	movt	r3, #0x2718
+  362fc784: e1510003     	cmp	r1, r3
+  362fc788: 0a00002b     	beq	0x362fc83c <gcoOS_InitLocalDisplayInfo+0xf0> @ imm = #0xac
+  362fc78c: ebfd43f0     	bl	0x3624d754 <gcoWL_GetDisplay@plt> @ imm = #-0xaf040
+  362fc790: e59f1140     	ldr	r1, [pc, #0x140]        @ 0x362fc8d8 <gcoOS_InitLocalDisplayInfo+0x18c>
+  362fc794: e1a06000     	mov	r6, r0
+  362fc798: e3e03000     	mvn	r3, #0

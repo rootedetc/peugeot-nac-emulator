@@ -1,0 +1,59 @@
+callsite   caller                             target                                   resolved-ldr
+0x002760  .text                              gco2D_Flush                              ldr@2728=0xebfffec4; ldr@2730=0x0001719c
+0x002cf4  .text                              gcoSURF_QueryFormat                      
+0x0032e0  .text                              gcoSURF_Unlock                           
+0x0038e8  .text                              gcoSURF_Destroy                          
+0x003ed0  .text                              gcoOS_DeviceControl                      
+0x004508  .text                              gcoSURF_Lock                             
+0x004b20  .text                              gcoHAL_Commit                            
+0x0050fc  .text                              gco2D_SetTarget                          
+0x005718  .text                              gco2D_SetClipping                        
+0x005804  .text                              gco2D_SetSource                          ldr@57cc=0x000146d0; ldr@57d4=0x00014448
+0x0058fc  .text                              gco2D_Blit                               ldr@58b4=0x00013ff0
+0x0068d0  .text                              gcoSURF_GetTiling                        
+0x006a60  .text                              gco2D_FilterBlitEx2                      
+0x00755c  .text                              gco2D_SetPixelMultiplyModeAdvanced       
+0x007638  .text                              gco2D_DisableAlphaBlend                  ldr@75f4=0x00012010; ldr@7608=0x00012604
+0x00771c  .text                              gco2D_SetClipping                        ldr@76e0=0x00012af0; ldr@76e8=0x00012524
+0x0077fc  .text                              gco2D_SetSource                          ldr@77b4=0x00011e50; ldr@77c0=0x000126dc; ldr@77c8=0x00012444
+0x0078f0  .text                              gco2D_Blit                               
+0x009164  .text                              gcoSURF_Lock                             
+0x00921c  .text                              gcoSURF_QueryFormat                      
+0x009300  .text                              gcoSURF_Unlock                           ldr@92bc=0x0001034c; ldr@92c4=0x00010f74; ldr@92cc=0x00010944
+0x00a324  .text                              gcoSURF_Lock                             
+0x00a4b4  .text                              gcoSURF_Unlock                           
+0x00afc0  .text                              gcoSURF_ReferenceSurface                 ldr@af78=0x00018bcc; ldr@af90=0x000001d0
+0x00b0dc  .text                              gcoSURF_SetColorType                     ldr@b0c4=0x0000e844
+0x00b14c  .text                              gcoSURF_GetSize                          ldr@b134=0x0000e940
+0x00b1c8  .text                              gcoSURF_GetAlignedSize                   ldr@b1b0=0x0000ea80
+0x00b300  .text                              gcoSURF_Destroy                          ldr@b2c0=0x0000e348
+0x00b534  .text                              gcoSURF_GetFormat                        ldr@b4f0=0x0000e4b4
+0x00d24c  .text                              gcoSURF_Construct                        
+0x00d2f8  .text                              gcoSURF_MapUserSurface                   
+0x00d3b0  .text                              gcoSURF_Destroy                          ldr@d36c=0x0000c294; ldr@d37c=str:$; ldr@d384=0x0000c890
+0x00d4d0  .text                              gcoSURF_CopyPixels                       ldr@d4a4=0x0000c50c
+0x00e8e8  .text                              gcoSURF_Construct                        
+0x00e9d8  .text                              gcoSURF_Destroy                          ldr@e998=0x0000ac6c; ldr@e99c=0x0000b268
+0x00eaa0  .text                              gcoSURF_GetAlignedSize                   ldr@ea58=0x0000ae4c
+0x00ebcc  .text                              gcoSURF_SetColorType                     ldr@ebac=0x0000ae88
+0x00ff80  .text                              gcoSURF_ConstructWrapper                 
+0x010068  .text                              gcoSURF_SetBuffer                        
+0x0101c4  .text                              gcoSURF_Destroy                          ldr@10184=0x0000a5b0; ldr@1018c=0x00009a80
+0x010284  .text                              gcoSURF_SetWindow                        ldr@1023c=0x000093cc; ldr@10244=0x00009650
+0x0104f8  .text                              gcoSURF_Lock                             ldr@104b4=0x00009454; ldr@104e4=0x000094c0
+0x011ca8  .text                              gcoSURF_QueryFormat                      
+0x011d50  .text                              gcoSURF_GetTiling                        ldr@11d3c=0x00007eb4
+0x011f44  .text                              gco2D_SetPixelMultiplyModeAdvanced       
+0x011ff4  .text                              gco2D_SetSourceGlobalColorAdvanced       ldr@11fac=0x00007658; ldr@11fb8=0x00008ad0; ldr@11fc0=0x00007c4c
+0x0120b8  .text                              gco2D_EnableAlphaBlendAdvanced           ldr@12074=0x00007830
+0x0121bc  .text                              gco2D_SetGenericSource                   
+0x012274  .text                              gcoSURF_GetColorType                     ldr@12230=0x000089f4; ldr@12238=0x000079d4
+0x012344  .text                              gco2D_SetPixelMultiplyModeAdvanced       
+0x0123f0  .text                              gco2D_DisableAlphaBlend                  ldr@123ac=0x00007254; ldr@123bc=0x00007d68; ldr@123c4=0x00007858
+0x012964  .text                              gco2D_EnableAlphaBlendAdvanced           ldr@1291c=0x00007210
+0x012a1c  .text                              gco2D_SetSourceGlobalColorAdvanced       ldr@129e8=0x00007f20
+0x012ad8  .text                              gco2D_SetPixelMultiplyModeAdvanced       ldr@12a9c=0x00007178
+0x0160c4  wlxs_viv_output_plugin_init        gcoOS_InitLocalDisplayInfo               ldr@1607c=0x00003850; ldr@16090=0xfffec67c
+0x016160  wlxs_viv_output_plugin_init        gcoHAL_Get2DEngine                       ldr@1611c=0x00004c50; ldr@16138=0x00004bc8
+
+TOTAL gco calls: 56
