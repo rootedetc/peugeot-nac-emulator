@@ -176,13 +176,17 @@ Remote (authenticated `gh`):
 ```sh
 gh release download boot-assets -R rootedetc/peugeot-nac-emulator
 tools/fetch_boot_bundle.sh             # bundle + SHA-256 verify + unpack
+tools/fetch_prebuilt_initrd.sh         # optional: prebuilt rt*.cpio.gz (skip the Zig build)
 tools/setup_remote.sh                  # Python deps + Zig from the release
 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
 ```
 
-QEMU is not in the release: use an environment with `qemu-system-arm`, try
-`tools/install_qemu_local.sh` (no-sudo `.deb` extraction), or set `NAC_QEMU`.
-If QEMU is impossible, do host-only work and leave boots to the owner.
+`rt.cpio.gz` / `rt-stock.cpio.gz` are prebuilt from this repo's guest sources;
+with them, use `./run-real.sh --skip-build` (or the headless equivalent) and
+skip `prepare_rt.py`. QEMU is not in the release: use an environment with
+`qemu-system-arm`, try `tools/install_qemu_local.sh` (no-sudo `.deb` extraction),
+or set `NAC_QEMU`. If QEMU is impossible, do host-only work and leave boots to
+the owner.
 
 The bundle contains only the minimum: `rootfs-sd.img`, `zImage`, `board-rt.dtb`,
 the stock initramfs, the small `readwrite-data`/app-data tars, the pre-extracted

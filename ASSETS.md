@@ -120,10 +120,12 @@ needed. Remote (authenticated `gh`):
 
 ```sh
 gh release download boot-assets -R rootedetc/peugeot-nac-emulator
-./tools/fetch_boot_bundle.sh             # downloads + SHA-256 verifies + unpacks
+./tools/fetch_boot_bundle.sh             # bundle + SHA-256 verify + unpack
+./tools/fetch_prebuilt_initrd.sh         # optional: prebuilt rt*.cpio.gz
 ./tools/setup_remote.sh                  # Python deps + Zig from the release
 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
 python3 tools/check_assets.py --staged
+./run-real.sh --skip-build               # macOS; Linux needs T0 headless
 ```
 
 Assets and hashes are in `RELEASE-ASSETS.md`: `nac-boot-bundle.tar.zst`

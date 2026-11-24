@@ -73,11 +73,11 @@ python3 tools/check_assets.py || true
 cat <<'EOF'
 
 Next:
-  1. Firmware: see FIRMWARE.md
-       tools/fetch_firmware.sh                # public 6.3 GB update tar
-       # or the owner's ~259 MB minimal bundle:
-       tools/fetch_boot_bundle.sh
-       NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
+  1. Assets: see FIRMWARE.md / RELEASE-ASSETS.md
+       gh release download boot-assets -R rootedetc/peugeot-nac-emulator
+       tools/fetch_boot_bundle.sh             # rootfs/kernel/libs/assets
+       tools/fetch_prebuilt_initrd.sh         # optional prebuilt rt*.cpio.gz
+       # or the full public firmware: tools/fetch_firmware.sh
   2. Host self-tests (no QEMU):
        python3 tools/nac_multistream.py
        python3 tools/nac_tile_router.py
