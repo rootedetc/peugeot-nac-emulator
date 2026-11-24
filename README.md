@@ -1,6 +1,7 @@
 # Peugeot NAC Wave 4 — real-OS emulator + payload research
 
-**Private project.** Emulates the genuine Peugeot/Citroën NAC Wave 4
+**Private project.** Repo: <https://github.com/rootedetc/peugeot-nac-emulator>.
+Emulates the genuine Peugeot/Citroën NAC Wave 4
 infotainment firmware (`44.07.33.32_NAC-r0`, ARM i.MX6, Qt 5.5.0, eglibc 2.18)
 in QEMU on macOS/Linux, with the real WHD 1920×720 HMI, real sidebars, real app
 binaries, and mouse-as-touch. It also contains payload/exploit research for the

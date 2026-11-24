@@ -5,6 +5,9 @@ maintainer. Work in small, verified increments; commit/push each coherent step;
 never claim something is proven without evidence in the repo.
 
 **Repo:** `https://github.com/rootedetc/peugeot-nac-emulator` (private)
+Clone it with an authenticated `gh` (`gh auth login` → `gh repo clone rootedetc/peugeot-nac-emulator`)
+or an SSH key that belongs to the `rootedetc` account. The remote runner must
+have persistent storage for the out-of-band firmware assets (§5).
 **Local reference workspace (owner's Mac):** `/Users/marko/Documents/peugeot`
 **Owner:** `rootedetc` — owns the car and the project; the work is for their own
 vehicle/research.

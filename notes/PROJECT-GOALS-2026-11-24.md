@@ -393,6 +393,8 @@ environment (Linux), add a **headless runner**:
 
 ## 10. Repo / assets notes
 
+- **Private repo:** <https://github.com/rootedetc/peugeot-nac-emulator>
+  (main branch; `CODEX-REMOTE-PROMPT.md` is the paste-ready remote handover).
 - Code, notes, evidence (PNGs/logs), decompilation, payload research, guest
   scripts and host tools are in the private repo.
 - **Not in git** (size + proprietary): `firmware/` (13 GB, incl. the 5.9 GB SWL

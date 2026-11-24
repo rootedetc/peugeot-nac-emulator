@@ -30,7 +30,7 @@ firmware revision may need the pins in `notes/FINDINGS.md` re-checked.
 | `firmware/w4-44.07.33.32/emulator/images/board-rt.dtb` | 56 KiB | diagnostic-lane device tree |
 | `firmware/w4-44.07.33.32/emulator/images/board-headless.dtb` | 56 KiB | stock-lane device tree |
 | `firmware/w4-44.07.33.32/emulator/images/earlyaudio-dynamic-emmc.cpio` | 4.9 MiB | stock initramfs (used by the stock lane; `rt.cpio.gz` is derived) |
-| `firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/` | 620 MiB | unpacked rootfs: firmware libs, Qt, QML, assets |
+| `firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/` | 620 MiB on disk (≈1.1 GiB file-size sum) | unpacked rootfs: firmware libs, Qt, QML, assets |
 | `firmware/w4-44.07.33.32/extract/SWL/001315031692686757/Firmware/AUTO/1010110/NAC_B2/OVIP/readwrite-data.tar.gz` | 606 KiB | RW data (welcome/ambiance) |
 | `.../Firmware/AUTO/Universes/ui-app-data-resource.tar.gz` | 6.9 MiB | UI app data |
 | `.../Firmware/AUTO/Universes/ui-gm-wvga.tar.gz` | 72 MiB | GM welcome image (factory asset) |
