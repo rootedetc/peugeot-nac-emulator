@@ -74,15 +74,17 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 
 ## Start here
 
-1. `notes/PROJECT-GOALS-2026-11-24.md` — goals, status per goal, what is left.
-2. `notes/RUNTIME-2026-11-24.md` — fresh hosted boot evidence: Media PASS,
+1. `notes/END-TO-END-GOAL-2026-11-24.md` — plan of record for the entire OS,
+   mock vehicle/radio/nav data, milestones and workstream ownership.
+2. `notes/PROJECT-GOALS-2026-11-24.md` — goals, status per goal, what is left.
+3. `notes/RUNTIME-2026-11-24.md` — fresh hosted boot evidence: Media PASS,
    FOM popup visual PASS, six-tile path corrections and honest blockers.
-3. `notes/EMULATION-GUIDE.md` — how to run/click, real-vs-debug ledger.
-4. `notes/COMBINED-LANE-FIX.md` — the r20–r24 fixes and exact markers.
-5. `FIRMWARE.md` / `ASSETS.md` / `RELEASE-ASSETS.md` — public firmware source, out-of-band layout, private boot bundle.
-6. `notes/EXPLOIT-AND-PAYLOADS.md` — hardware entry point/native payload plan.
-7. `notes/PHASE2.md` — reversible on-car mods, CarPlay BT evidence.
-8. `notes/README.md` — full index.
+4. `notes/EMULATION-GUIDE.md` — how to run/click, real-vs-debug ledger.
+5. `notes/COMBINED-LANE-FIX.md` — the r20–r24 fixes and exact markers.
+6. `FIRMWARE.md` / `ASSETS.md` / `RELEASE-ASSETS.md` — public firmware source, out-of-band layout, private boot bundle.
+7. `notes/EXPLOIT-AND-PAYLOADS.md` — hardware entry point/native payload plan.
+8. `notes/PHASE2.md` — reversible on-car mods, CarPlay BT evidence.
+9. `notes/README.md` — full index.
 
 ## Safety
 

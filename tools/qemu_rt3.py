@@ -240,7 +240,10 @@ def _watch_extra(proc, run_dir, chroot, delay):
             command = pending.get()
             if command is stop or proc.poll() is not None:
                 return
-            send(proc, _guest_command(command, chroot), delay)
+            try:
+                send(proc, _guest_command(command, chroot), delay)
+            except (BrokenPipeError, OSError):
+                return
 
     threading.Thread(target=sender, name='guest-extra-sender', daemon=True).start()
     stamp = None

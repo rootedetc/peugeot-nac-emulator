@@ -305,6 +305,19 @@ start_dlt_capture() {
     ) &
 }
 
+# Optional service hooks: one self-contained script per missing mock/service
+# stack. Each file is sourced after the real master is up and must return
+# promptly (start long-lived helpers in the background). This keeps parallel
+# workstreams out of the shared startup file.
+start_service_hooks() {
+    d=${NAC_RT_SERVICES_D:-/tmp/nac/services.d}
+    for f in "$d"/*.sh; do
+        [ -f "$f" ] || continue
+        echo "NAC_RT_SERVICE_HOOK ${f##*/}"
+        . "$f"
+    done
+}
+
 case "${NAC_RT_MODE:-hmi}" in
     portal)
         start_stream_network || exit 1
@@ -355,6 +368,7 @@ case "${NAC_RT_MODE:-hmi}" in
         # (defined in hmi-start.sh, sourced above); set NAC_RT_REGREPLY_EARLY=1
         # to arm it there instead. Both bus vars point at the same socket.
         arm_regreply
+        start_service_hooks
         echo "NAC_RT_APP_LAUNCH app=$app_path"
         # capture the DLT stream so app logs (registration, errors) are visible
         start_dlt_capture
@@ -424,6 +438,7 @@ case "${NAC_RT_MODE:-hmi}" in
         # One forged-reply helper per boot (guard file). Honors NAC_RT_REGREPLY
         # and the optional NAC_RT_REGREPLY_EARLY=1 arm in hmi-start.sh.
         arm_regreply
+        start_service_hooks
         # DLT capture (live TCP + offline-trace fallback), NAC_RT_DLT_OK/FAIL.
         [ "${NAC_RT_DLT:-1}" = "1" ] && start_dlt_capture
         nac_hmi_port=${NAC_RT_HMI_PORT:-${NAC_RT_PORT:-5555}}
