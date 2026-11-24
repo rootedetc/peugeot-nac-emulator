@@ -30,7 +30,8 @@ QML after a real tile click (`T21 DONE pass=True`). Earlier: `evidence/r22/03-ap
 ## Quick start
 
 ```sh
-# 0. provide the firmware/assets out-of-band (see ASSETS.md) and Zig 0.14.1
+# 0. host setup + firmware/assets (see FIRMWARE.md / ASSETS.md)
+python3 tools/setup_remote.sh
 python3 tools/check_assets.py
 
 # 1. build the diagnostic initrd (Zig cross-compiles the ARM .so's, packs it)
@@ -58,9 +59,10 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 | `run-*.sh` | earlier witnesses (carousel, WHD, nav, payload, shell) |
 | `tools/` | host Python/Swift tools: QEMU driver, viewer, multistream, tile router, witnesses, asset checker, boot-bundle scripts |
 | `ASSETS.md` | what is out-of-band, sizes, and the remote bundle/no-mount options |
+| `FIRMWARE.md` | public NAC Wave 4 firmware source + exact layout the emulator reads |
 | `emulator-rt/` | guest lane: `guest-src/` (C/Zig ARM bridge + helpers), `guest/` (scripts/assets), `debs/` (pinned Mesa/Xvfb debs), `build/` |
-| `firmware/` | **not in git** — the real firmware/images (see `ASSETS.md`) |
-| `repos/` | **not in git** — third-party clones (see `REPOS.md`) |
+| `firmware/` | **not in git** — the real firmware/images (see `FIRMWARE.md`) |
+| `repos/` | **vendored** third-party tools/repos (`repos/VENDORED.md`; upstream licenses kept) |
 | `notes/` | the authoritative engineering notes/index (`notes/README.md`) |
 | `evidence/` | PNG/log evidence per boot (`r12`…`r24`); PPMs excluded |
 | `decomp/` | Ghidra/objdump output and RE parsers |
@@ -71,9 +73,10 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 1. `notes/PROJECT-GOALS-2026-11-24.md` — goals, status per goal, what is left.
 2. `notes/EMULATION-GUIDE.md` — how to run/click, real-vs-debug ledger.
 3. `notes/COMBINED-LANE-FIX.md` — the r20–r24 fixes and exact markers.
-4. `notes/EXPLOIT-AND-PAYLOADS.md` — hardware entry point/native payload plan.
-5. `notes/PHASE2.md` — reversible on-car mods, CarPlay BT evidence.
-6. `notes/README.md` — full index.
+4. `FIRMWARE.md` / `ASSETS.md` — public firmware source + out-of-band layout.
+5. `notes/EXPLOIT-AND-PAYLOADS.md` — hardware entry point/native payload plan.
+6. `notes/PHASE2.md` — reversible on-car mods, CarPlay BT evidence.
+7. `notes/README.md` — full index.
 
 ## Safety
 

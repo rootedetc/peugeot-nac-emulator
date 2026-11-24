@@ -1,8 +1,10 @@
-# Large / proprietary inputs — provide out-of-band (ASSETS.md)
+# --- large / proprietary inputs (ASSETS.md, FIRMWARE.md) -------------------
 firmware/
-repos/
+# vendored third-party repos are IN git; only their calibration blobs are out
+repos/arduino-psa-nac_rcc_cirocco/Calibrations/
+repos/**/.git/
 
-# Local toolchains and junk
+# --- local toolchains and junk ---------------------------------------------
 .venv/
 tools/ghidra/
 tools/jdk21/
@@ -15,26 +17,18 @@ tools/__pycache__/
 *.pyc
 .DS_Store
 
-# Built images / guest binaries (prepare_rt.py regenerates them)
+# --- built images (prepare_rt.py regenerates) ------------------------------
 emulator-rt/images/
 emulator-rt/guest/mesa/
-emulator-rt/guest/assets/
-emulator-rt/guest/*.so
-emulator-rt/guest/libNacStreamBridge [0-9]*
-emulator-rt/guest/hello
-emulator-rt/guest/qt-render-probe
-emulator-rt/guest/portal-render
-emulator-rt/guest/font-prewarm
-emulator-rt/guest/libMinTest.so
 
-# Raw frame dumps (PNG/log evidence is kept)
+# --- local boot bundles (upload to a private release; never commit) --------
+dist/
+
+# --- raw frame dumps (PNG/log evidence is kept) ----------------------------
 evidence/**/*.ppm
 
-# Secrets (never commit)
+# --- secrets (never commit) ------------------------------------------------
 *.pem
 *.key
 id_rsa*
 .env
-
-# Local boot bundles (tools/make_boot_bundle.sh; upload privately, never commit)
-dist/

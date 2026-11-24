@@ -18,7 +18,9 @@ service that targets other people's devices or networks.
 
 Your scope is software engineering on the emulator and tooling, not offensive
 security. Read first: notes/PROJECT-GOALS-2026-11-24.md, CODEX-REMOTE-PROMPT.md,
-notes/EMULATION-GUIDE.md, notes/COMBINED-LANE-FIX.md, README.md, ASSETS.md.
+notes/EMULATION-GUIDE.md, notes/COMBINED-LANE-FIX.md, README.md, ASSETS.md,
+FIRMWARE.md, repos/VENDORED.md. All tools/docs/third-party repos are vendored
+in the repo; only the firmware is external.
 The repo also contains the owner's historical security-research notes (for their
 own unit); treat those as documentation and DO NOT execute, extend, or weaponize
 them. If a task would require exploit development, network scanning, or touching
@@ -38,9 +40,9 @@ it with synthetic NACF frames (tools/nac_multistream.py primitives) and the host
 self-tests; do not require firmware for T0. Then make combined_witness.py and
 tile_router_witness.py use it on non-darwin.
 
-Firmware/assets: they are NOT in git (proprietary + 13 GB) and the remote runner
-may not have them. The firmware is publicly available from the NAC & RCC Wave 4
-page (https://sites.google.com/view/nac-rcc/system/nac/wave-4); the owner
+Firmware/assets: the firmware is NOT in git (13 GB update package) and the
+remote runner may not have it. It is publicly available from the NAC & RCC Wave
+4 page (https://sites.google.com/view/nac-rcc/system/nac/wave-4); the owner
 confirms it is fine to download it for this private project. The official tar
 is an update package; the emulator needs the owner's decrypted/unpacked trees
 (or the ~300 MB minimal boot bundle in ASSETS.md). Do not attempt to decrypt or
@@ -83,8 +85,10 @@ requiring the actual OS/UI to be real.
 
 | Path | What |
 |---|---|
-| `README.md`, `ASSETS.md`, `REPOS.md` | repo overview + out-of-band assets/clones |
+| `README.md`, `ASSETS.md`, `REPOS.md`, `FIRMWARE.md` | repo overview + external firmware + vendored repos |
 | `CODEX-REMOTE-PROMPT.md` | this brief |
+| `repos/` | **vendored** third-party tools/repos (`repos/VENDORED.md`) |
+| `tools/setup_remote.sh`, `requirements.txt` | host setup (QEMU check, Python deps, Zig) |
 | `notes/PROJECT-GOALS-2026-11-24.md` | **goals, status per goal, what is left** |
 | `notes/EMULATION-GUIDE.md` | how to run/click, tile map, real-vs-debug |
 | `notes/COMBINED-LANE-FIX.md` | r20–r24 fixes, exact markers |
@@ -130,9 +134,10 @@ part. That boundary keeps the remote work productive and within policy.
 
 ## 4. Firmware/assets — the remote may not have them
 
-The firmware (13 GB), third-party clones, toolchains and raw PPM evidence are
-deliberately not in git (size + proprietary). `python3 tools/check_assets.py`
-reports what is missing. See `ASSETS.md`; `REPOS.md` lists clone URLs/pins.
+Only the firmware (13 GB update package), toolchains and raw PPM evidence are
+deliberately not in git; the third-party repos are vendored under `repos/`
+(`repos/VENDORED.md`). `python3 tools/check_assets.py` reports what is missing.
+See `ASSETS.md` and `FIRMWARE.md`.
 
 ### Mode A — repo-only (works with no firmware)
 
@@ -175,9 +180,12 @@ release.
 
 ## 5. Environment
 
+Run `tools/setup_remote.sh` first (checks QEMU, installs `requirements.txt`,
+downloads Zig 0.14.1 into `tools/zig`, installs the vendored `ubi_reader`).
+
 - Linux: `apt install qemu-system-arm python3` (+ `python3-pil` optional).
   macOS reference: `brew install qemu` + Xcode `swiftc` (AppKit viewer).
-- **Zig 0.14.1** at `tools/zig/zig` (download from ziglang.org).
+- **Zig 0.14.1** at `tools/zig/zig` (the setup script downloads it).
 - `NAC_QEMU=/path/to/qemu-system-arm` if not on `PATH`.
 - One QEMU at a time (`emulator-rt/images/.qemu-rt.lock`); TCG boots are
   10–20 min; use `NAC_RT_SKIP_BUILD=1` after the first build.

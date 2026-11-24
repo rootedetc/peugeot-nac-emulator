@@ -144,13 +144,11 @@ pre-extracted assets instead of the universe tars.
 > (proprietary bytes; private repo only, never public). If that is not
 > acceptable, use Mode A and run the boots on the Mac.
 
-## 5. Third-party clones (not in git)
+## 5. Third-party repos (vendored in git)
 
-See `REPOS.md` for URLs/pins. The boot/build does **not** need most of them:
-
-- `repos/psa_NAC-emulator/tools/render-packages.json` is vendored, so the deb
-  build works without the clone.
-- The AA candidate is already staged in `emulator-rt/build/aa-candidate/r3`
-  (hash-pinned), so the payload lane builds without the Steprant clone.
-- `repos/psa-nac-usbserial-overflow` is needed only for the hardware exploit
-  (`nac_pwn.py`, `lab/gen_blob.py`).
+`repos/` now contains the public repos as plain working trees (no nested
+`.git`), so a fresh checkout has them. `repos/VENDORED.md` records the upstream
+URL/commit/license; `REPOS.md` explains each. The only deliberately omitted
+large directory is `repos/arduino-psa-nac_rcc_cirocco/Calibrations/` (278 MiB of
+car calibration blobs; clone upstream if needed). Toolchains (Zig/Ghidra/JDK)
+are not vendored; `tools/setup_remote.sh` downloads Zig.

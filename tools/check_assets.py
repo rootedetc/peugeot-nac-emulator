@@ -107,8 +107,8 @@ def main() -> int:
         print("\nOPTIONAL REPOS (repos/<name>)")
         for name, url, pin in OPTIONAL_REPOS:
             path = ROOT / "repos" / name
-            state = "OK" if (path / ".git").exists() else "MISS"
-            print(f"  {state} {name}  ({url} @ {pin})")
+            state = "OK" if path.is_dir() else "MISS"
+            print(f"  {state} {name}  (vendored; {url} @ {pin})")
     print("\n" + ("ASSETS OK" if not missing else f"MISSING {len(missing)} required asset(s)"))
     return 0 if not missing else 1
 

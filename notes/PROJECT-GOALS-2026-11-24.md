@@ -396,16 +396,17 @@ environment (Linux), add a **headless runner**:
 - **Private repo:** <https://github.com/rootedetc/peugeot-nac-emulator>
   (main branch; `CODEX-REMOTE-PROMPT.md` is the paste-ready remote handover).
 - Code, notes, evidence (PNGs/logs), decompilation, payload research, guest
-  scripts and host tools are in the private repo.
-- **Not in git** (size + proprietary): `firmware/` (13 GB, incl. the 5.9 GB SWL
-  tar and the 1 GB rootfs image), `repos/` (third-party clones), `.venv`,
-  `tools/ghidra|jdk*|zig|fakehome`, built `emulator-rt/images`, `*.ppm`
-  evidence. See `ASSETS.md` / `REPOS.md`; the remote runner must be given the
-  firmware assets out-of-band.
-- Third-party references: `repos/psa-NAC-emulator`,
-  `psa-nac-usbserial-overflow`, `peugeot-nac-android-auto-fullscreen`,
-  `arduino-psa-diag`, `arduino-psa-nac_rcc_cirocco`, `PSA-RCC-AIO`, etc.;
-  exact URLs/pins in `REPOS.md` and `notes/EXTERNAL-LAB-GITHUB.md`.
+  scripts, host tools and **all third-party repos** are in the repo
+  (`repos/` is vendored, no nested `.git`; upstream URLs/commits/licenses in
+  `repos/VENDORED.md`).
+- **Only the firmware/images are not in git** (the 6.3 GB official update
+  package and the derived 13 GB tree). Public source:
+  `FIRMWARE.md` / <https://sites.google.com/view/nac-rcc/system/nac/wave-4>
+  (exact `44.07.33.32` tar + SHA-256). A ~259 MB minimal boot bundle can be
+  provided as a private release asset (`ASSETS.md`), or the owner's decrypted
+  `extract/` + `unpacked/` trees can be placed under `firmware/`.
+- `tools/setup_remote.sh` checks/install the host toolchain (QEMU, Python deps,
+  Zig 0.14.1, vendored `ubi_reader`).
 
 ---
 

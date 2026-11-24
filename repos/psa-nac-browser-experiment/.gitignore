@@ -1,0 +1,4 @@
+# Device reports, exported factory sources, command payloads and local tests.
+/analysis/browser-evidence/
+__pycache__/
+*.py[cod]

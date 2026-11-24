@@ -1,40 +1,47 @@
-# REPOS — third-party clones (not in git)
+# REPOS — third-party repositories (vendored in this private repo)
 
-These are the public repositories this project learned from or uses. They are
-**not vendored** in this private repo (size + their own licenses). Clone them
-under `repos/<name>` when you need them; `notes/EXTERNAL-LAB-GITHUB.md` has the
-fuller survey and citations.
+These public repositories are **included as plain working trees** under
+`repos/` (their `.git` directories were removed; `repos/VENDORED.md` records
+the upstream URL/commit/license). This means a fresh checkout has the tools and
+docs it needs without cloning anything.
 
-```sh
-mkdir -p repos && cd repos
-git clone https://github.com/mxtpasontop/psa_NAC-emulator.git
-git clone https://github.com/jcmfernandes/psa-nac-usbserial-overflow.git
-git clone https://github.com/Steprant/peugeot-nac-android-auto-fullscreen.git
-# optional diag/telecoding tooling
-git clone https://github.com/ludwig-v/arduino-psa-diag.git
-git clone https://github.com/ludwig-v/arduino-psa-nac_rcc_cirocco.git
+```text
+repos/
+├── psa_NAC-emulator/                 # QEMU/offscreen reference, tools/dtb.py
+├── psa-nac-usbserial-overflow/       # owner's hardware entry-point research
+├── peugeot-nac-android-auto-fullscreen/
+├── psa-nac-firmware-reverse-engineering/
+├── psa-seedkey-algorithm/
+├── arduino-psa-diag/
+├── arduino-psa-nac_rcc_cirocco/      # Calibrations/ omitted (278 MiB)
+├── PSA-RCC-AIO/
+├── psa-nac-browser-experiment/
+├── nac-infotainment-updater/
+├── psa-update/
+├── stellantis-config-messer/
+├── ubi_reader/
+└── VENDORED.md                       # upstream URLs + commits + licenses
 ```
 
-| Repo | Pinned local HEAD | Role |
+| Repo | Vendored commit | Role |
 |---|---|---|
-| [`mxtpasontop/psa_NAC-emulator`](https://github.com/mxtpasontop/psa_NAC-emulator) | `472cb17` | Upstream QEMU/offscreen emulator reference; source of the pinned `render-packages.json` (vendored here). Their status still says touchscreen not implemented; our lane is ahead. |
-| [`jcmfernandes/psa-nac-usbserial-overflow`](https://github.com/jcmfernandes/psa-nac-usbserial-overflow) | `122112f` | **Hardware entry point** (goal 3): `exploit/nac_pwn.py`, `lab/gen_blob.py`; 26 bulk-IN descriptor overflow → `call_usermodehelper` root. Lab-verified, not car-confirmed. |
-| [`Steprant/peugeot-nac-android-auto-fullscreen`](https://github.com/Steprant/peugeot-nac-android-auto-fullscreen) | `e8945ba` (bundle pin `79c854b`) | AA fullscreen candidate (r3) already staged/hash-pinned in `emulator-rt/build/aa-candidate/r3`; **AA, not CarPlay**. |
-| [`ludwig-v/arduino-psa-diag`](https://github.com/ludwig-v/arduino-psa-diag) | `c1409e6` | Arduino UDS diagnostic frame sender; telecoding path. |
-| [`ludwig-v/arduino-psa-nac_rcc_cirocco`](https://github.com/ludwig-v/arduino-psa-nac_rcc_cirocco) | `d21cc90` | NAC/RCC/CIROCCO configuration & calibration. |
-| [`ludwig-v/psa-nac-firmware-reverse-engineering`](https://github.com/ludwig-v/psa-nac-firmware-reverse-engineering) | `4ce14d0` | Firmware reverse-engineering notes/tools. |
-| [`ludwig-v/psa-seedkey-algorithm`](https://github.com/ludwig-v/psa-seedkey-algorithm) | `5aef511` | Seed/key algorithm (diagnostic security access). |
-| [`HugoOliveira2/PSA-RCC-AIO`](https://github.com/HugoOliveira2/PSA-RCC-AIO) | `6e0fd97` | RCC AIO telecoding/CAN climate (RCC, not NAC). |
-| [`morcibacsi/psa-nac-browser-experiment`](https://github.com/morcibacsi/psa-nac-browser-experiment) | `b5401de` | Browser / `URL_PSA` channel experiments. |
+| [`mxtpasontop/psa_NAC-emulator`](https://github.com/mxtpasontop/psa_NAC-emulator) | `472cb17` | QEMU/offscreen reference; `tools/dtb.py` used by `tools/qemu_prep.py`; its `render-packages.json` is also vendored in `emulator-rt/debs`. |
+| [`jcmfernandes/psa-nac-usbserial-overflow`](https://github.com/jcmfernandes/psa-nac-usbserial-overflow) | `122112f` | **Hardware entry point:** `exploit/nac_pwn.py`, `lab/gen_blob.py`; 26 bulk-IN descriptor overflow → root shell. Reference/documentation only for the remote agent. |
+| [`Steprant/peugeot-nac-android-auto-fullscreen`](https://github.com/Steprant/peugeot-nac-android-auto-fullscreen) | `e8945ba` (pin `79c854b`) | AA fullscreen candidate; the staged r3 bytes are already in `emulator-rt/build/aa-candidate/r3`. **AA, not CarPlay.** |
+| [`ludwig-v/psa-nac-firmware-reverse-engineering`](https://github.com/ludwig-v/psa-nac-firmware-reverse-engineering) | `4ce14d0` | Firmware/SWL reverse-engineering notes/tools. |
+| [`ludwig-v/psa-seedkey-algorithm`](https://github.com/ludwig-v/psa-seedkey-algorithm) | `5aef511` | Diagnostic seed/key algorithm. |
+| [`ludwig-v/arduino-psa-diag`](https://github.com/ludwig-v/arduino-psa-diag) | `c1409e6` | Arduino UDS diagnostic/telecoding. |
+| [`ludwig-v/arduino-psa-nac_rcc_cirocco`](https://github.com/ludwig-v/arduino-psa-nac_rcc_cirocco) | `d21cc90` | NAC/RCC/CIROCCO configuration/calibration. `Calibrations/` omitted (278 MiB). |
+| [`HugoOliveira2/PSA-RCC-AIO`](https://github.com/HugoOliveira2/PSA-RCC-AIO) | `6e0fd97` | RCC AIO telecoding/climate (RCC, not NAC). |
+| [`morcibacsi/psa-nac-browser-experiment`](https://github.com/morcibacsi/psa-nac-browser-experiment) | `b5401de` | `URL_PSA` browser-channel experiments. |
 | [`hjertmann/nac-infotainment-updater`](https://github.com/hjertmann/nac-infotainment-updater) | `a4c6c8c` | NAC updater research. |
 | [`zeld/psa-update`](https://github.com/zeld/psa-update) | `503a08e` | PSA update tooling. |
 | [`plagu-fin/stellantis-config-messer`](https://github.com/plagu-fin/stellantis-config-messer) | `a788607` | Stellantis config tooling. |
 | [`onekey-sec/ubi_reader`](https://github.com/onekey-sec/ubi_reader) | `5f45e50` | UBIFS extraction (firmware unpacking). |
 
-**Not needed to boot:** only `psa_NAC-emulator` (for the deb list; vendored),
-`peugeot-nac-android-auto-fullscreen` (AA re-staging; already staged) and
-`psa-nac-usbserial-overflow` (hardware exploit) are directly relevant. The rest
-are research/context.
+Licenses: each vendored repo keeps its upstream `LICENSE` where one exists;
+some have no license upstream (noted in `repos/VENDORED.md`) and are reference
+material only. Nothing is relicensed.
 
 **Do not** run third-party exploit code against a car without reading it and
 bench-testing; the owner's safety rules are in `notes/PROJECT-GOALS-2026-11-24.md`
