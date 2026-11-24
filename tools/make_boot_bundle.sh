@@ -75,7 +75,7 @@ for d in pixel-ambiance pixel-whd; do
 done
 
 mkdir -p "$(dirname "$OUT")"
-tar -cf - -C "$TMP" . | zstd -3 -T0 -q -o "$OUT"
+tar -cf - -C "$TMP" . | zstd -3 -T0 -q -f -o "$OUT"
 echo "bundle: $OUT"
 ls -lh "$OUT"
 echo
