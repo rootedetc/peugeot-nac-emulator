@@ -1,0 +1,354 @@
+#!/bin/sh
+# 40-nav-internet.sh - W4 Navigation + Internet/Applications service hook.
+#
+# Sourced by emulator-rt/guest/rt-start.sh:start_service_hooks() after the real
+# org.ovip.uifwk master is up and before/while the HMI and app lanes start.
+# Everything here is a shipped binary or a D-Bus call to the shipped master;
+# no QML, no pixel drawing, no shipped file is modified.
+#
+# Why: Navigation and Internet have no shipped domain show method
+# (notes/SIX-TILE-SHOW-PATHS.md §4.4).  The stock show path is the master's
+#   org.ovip.uifwk /ScreenManagerServer
+#   org.ovip.uifwk.screenmanagerserver.requestShow(int32 sharedMemoryId)
+# where sharedMemoryId is the slot index in the QSharedMemory registry keyed
+# "shm.screens.uifwk.ovip".  nac_shm_show.c reads that registry with the
+# verified 728-byte slot layout and sends requestShow.  nac-tile-apps.sh only
+# prints NAC_TILE_APP_RECLICK_REQUIRED tile=apps|nav (it has no shm helper), so
+# this hook watches that marker and performs the master show.
+#
+# Markers: NAC_MOCK_NET_* / NAC_MOCK_NAV_*.  Set NAC_MOCK_NAV_NET=0 to disable.
+#
+# Env knobs (all optional):
+#   NAC_MOCK_NAV_NET=0            disable the whole hook
+#   NAC_MOCK_NAV_STACK=0          do not start NavKitApp/GenKit/PositioningApp
+#   NAC_MOCK_NAV_AUTOSTART=1      start NavigationApp at boot
+#   NAC_MOCK_NET_AUTOSTART=1      start InternetApplication at boot
+#   NAC_MOCK_NAV_NET_AUTOSHOW=1   requestShow the autostarted app at boot
+#   NAC_MOCK_NAV_NET_HMI_WAIT=240 cap: wait for the HMI's first swap first
+#   NAC_MOCK_NAV_NET_ENV_WAIT=240 cap: wait for Xvfb + eth0 10.0.2.15
+#   NAC_MOCK_NAV_NET_SHOW_WAIT=90 cap: wait for the app's registry slot
+#   NAC_MOCK_NAV_NET_MAX_SLOTS=200 slots printed by a dump
+#   NAC_MOCK_NAV_DATA=...         navengine data dir
+#   NAC_MOCK_NAV_MAP=...          map base dir (GenKit map_base_path)
+
+NAC_MOCK_NAV_NET=${NAC_MOCK_NAV_NET:-${NAC_RT_MOCK_NAV_NET:-1}}
+NAC_MOCK_NAV_STACK=${NAC_MOCK_NAV_STACK:-${NAC_RT_MOCK_NAV_STACK:-1}}
+NAC_MOCK_NAV_AUTOSTART=${NAC_MOCK_NAV_AUTOSTART:-${NAC_RT_MOCK_NAV_AUTOSTART:-0}}
+NAC_MOCK_NET_AUTOSTART=${NAC_MOCK_NET_AUTOSTART:-${NAC_RT_MOCK_NET_AUTOSTART:-0}}
+NAC_MOCK_NAV_NET_AUTOSHOW=${NAC_MOCK_NAV_NET_AUTOSHOW:-${NAC_RT_MOCK_NAV_NET_AUTOSHOW:-0}}
+# The host forwarder (tools/qemu_rt3.py) prefixes its whitelist with NAC_RT_;
+# accept both spellings so the documented NAC_MOCK_* host knobs work.
+if [ "$NAC_MOCK_NAV_NET" != "1" ]; then
+    return 0
+fi
+# The loader contract is "return promptly". Nothing below this line may wait in
+# the sourced shell: every wait/watcher/worker is started in a background
+# subshell at the bottom of this file.
+echo "NAC_MOCK_NET_HOOK_SOURCED=1"
+echo "NAC_MOCK_NAV_HOOK_SOURCED=1"
+
+NAC_MOCK_W4_DIR=${NAC_MOCK_W4_DIR:-/tmp/nac-mock-nav-net}
+NAC_MOCK_W4_LOG=${NAC_MOCK_W4_LOG:-/tmp/nac-mock-nav-net.log}
+NAC_MOCK_NAV_DATA=${NAC_MOCK_NAV_DATA:-/media/datastore_rw/nav/navengine}
+NAC_MOCK_NAV_MAP=${NAC_MOCK_NAV_MAP:-/media/nav/map}
+NAC_MOCK_NAV_NET_HMI_WAIT=${NAC_MOCK_NAV_NET_HMI_WAIT:-240}
+NAC_MOCK_NAV_NET_ENV_WAIT=${NAC_MOCK_NAV_NET_ENV_WAIT:-240}
+NAC_MOCK_NAV_NET_SHOW_WAIT=${NAC_MOCK_NAV_NET_SHOW_WAIT:-90}
+NAC_MOCK_NAV_NET_MAX_SLOTS=${NAC_MOCK_NAV_NET_MAX_SLOTS:-200}
+NAC_MOCK_NAV_STACK=${NAC_MOCK_NAV_STACK:-1}
+NAC_MOCK_NAV_AUTOSTART=${NAC_MOCK_NAV_AUTOSTART:-0}
+NAC_MOCK_NET_AUTOSTART=${NAC_MOCK_NET_AUTOSTART:-0}
+NAC_MOCK_NAV_NET_AUTOSHOW=${NAC_MOCK_NAV_NET_AUTOSHOW:-0}
+
+# The helper lives next to this hook in the initramfs payload.
+NAC_MOCK_W4_SO=${NAC_MOCK_W4_SO:-/tmp/nac/services.d/libNacShmShow.so}
+if [ ! -e "$NAC_MOCK_W4_SO" ] && [ -e /tmp/nac/libNacShmShow.so ]; then
+    NAC_MOCK_W4_SO=/tmp/nac/libNacShmShow.so
+fi
+
+nac_mock_w4_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}}
+DBUS_SYSTEM_BUS_ADDRESS=$nac_mock_w4_bus
+DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-$nac_mock_w4_bus}
+export DBUS_SYSTEM_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS
+
+mkdir -p "$NAC_MOCK_W4_DIR" 2>/dev/null
+
+# Qt's QSharedMemory SysV key file: /tmp/qipc_sharedmemory_<safe key><sha1 hex>
+# (QSharedMemoryPrivate::makePlatformSafeKey). The glob covers TMPDIR choices.
+nac_mock_w4_keyfile() {
+    for f in /tmp/qipc_sharedmemory_shmscreensuifwkovip* \
+             "${TMPDIR:-/nonexistent}"/qipc_sharedmemory_shmscreensuifwkovip*; do
+        [ -e "$f" ] || continue
+        echo "$f"
+        return 0
+    done
+    return 1
+}
+
+# One helper invocation. Markers go to the console (stderr is unbuffered).
+nac_mock_w4_shm() {   # action name prefer wait
+    keyfile=$(nac_mock_w4_keyfile)
+    NAC_SHMSHOW_ACTION="$1" \
+    NAC_SHMSHOW_NAME="$2" \
+    NAC_SHMSHOW_PREFER="${3:-}" \
+    NAC_SHMSHOW_WAIT_SECS="${4:-0}" \
+    NAC_SHMSHOW_KEYFILE="$keyfile" \
+    NAC_SHMSHOW_ALL="${NAC_MOCK_NAV_NET_DUMP:-0}" \
+    NAC_SHMSHOW_MAX_SLOTS="$NAC_MOCK_NAV_NET_MAX_SLOTS" \
+    LD_PRELOAD="$NAC_MOCK_W4_SO" /bin/busybox true
+}
+
+nac_mock_w4_owned() {
+    dbus-send --system --print-reply --reply-timeout=1000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null \
+        | grep -q 'boolean true'
+}
+
+# Start one real app through the stock on-demand launcher (same command the
+# host tile router uses). Its output is appended to the shared launcher log.
+nac_mock_w4_start() {   # tile
+    [ -x /tmp/nac/nac-tile-apps.sh ] || return 1
+    echo "NAC_MOCK_${2:-APP}_START tile=$1 via=nac-tile-apps.sh"
+    ( sh /tmp/nac/nac-tile-apps.sh start "$1" 2>&1 | tee -a /tmp/nac-tile-apps.log ) &
+}
+
+# Show one tile by asking the master for the registered screen id.
+nac_mock_w4_show() {   # tile pattern prefer [app-name]
+    printf 'NAC_MOCK_SHOW_REQUEST tile=%s pattern=%s\n' "$1" "$2"
+    if [ ! -e "$NAC_MOCK_W4_SO" ]; then
+        echo "NAC_MOCK_SHOW_FAIL tile=$1 reason=no_helper path=$NAC_MOCK_W4_SO"
+        return 1
+    fi
+    nac_mock_w4_shm show "$2" "${3:-}" "$NAC_MOCK_NAV_NET_SHOW_WAIT"
+    rc=$?
+    if [ "$rc" != 0 ]; then
+        # The screen name pattern did not match. Fall back to the registered
+        # application name (QCoreApplication::applicationName in slot+1).
+        if [ -n "${4:-}" ]; then
+            echo "NAC_MOCK_SHOW_FALLBACK tile=$1 app=$4"
+            NAC_MOCK_W4_APP="$4" nac_mock_w4_shm_app "$4"
+            rc=$?
+        fi
+    fi
+    if [ "$rc" = 0 ]; then
+        echo "NAC_MOCK_SHOW_OK tile=$1 pattern=$2"
+    else
+        echo "NAC_MOCK_SHOW_FAIL tile=$1 pattern=$2 rc=$rc"
+    fi
+    return "$rc"
+}
+
+nac_mock_w4_shm_app() {   # app-name
+    keyfile=$(nac_mock_w4_keyfile)
+    NAC_SHMSHOW_ACTION=show \
+    NAC_SHMSHOW_NAME='' \
+    NAC_SHMSHOW_APP="$1" \
+    NAC_SHMSHOW_WAIT_SECS=30 \
+    NAC_SHMSHOW_KEYFILE="$keyfile" \
+    NAC_SHMSHOW_ALL=0 \
+    LD_PRELOAD="$NAC_MOCK_W4_SO" /bin/busybox true
+}
+
+nac_mock_w4_show_id() {   # sharedMemoryId
+    keyfile=$(nac_mock_w4_keyfile)
+    NAC_SHMSHOW_ACTION=show \
+    NAC_SHMSHOW_ID="$1" \
+    NAC_SHMSHOW_KEYFILE="$keyfile" \
+    LD_PRELOAD="$NAC_MOCK_W4_SO" /bin/busybox true
+    echo "NAC_MOCK_SHOW_ID id=$1"
+}
+
+# Wait for one log occurrence, then show. Counts are kept in the state dir so a
+# marker already present at boot is not shown twice.
+nac_mock_w4_seen() {   # tile
+    f="$NAC_MOCK_W4_DIR/seen-$1"
+    [ -f "$f" ] && cat "$f" || echo 0
+}
+
+nac_mock_w4_nav_stack() {
+    # Navigation support stack (stock layout from the systemd units). Started
+    # lazily: boot stays as fast as before, and the stack is brought up when a
+    # nav show is requested (or at boot when NAC_MOCK_NAV_AUTOSTART=1).
+    [ "$NAC_MOCK_NAV_STACK" = 1 ] || return 0
+    mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
+             "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
+    cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
+    if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ]; then
+        echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
+    else
+        echo "NAC_MOCK_NAV_MAP=missing path=$NAC_MOCK_NAV_MAP/PSA.NKS (stock nav map, not in the update)"
+        mkdir -p "$NAC_MOCK_NAV_MAP/current" 2>/dev/null
+    fi
+    if [ -x /usr/bin/NavKitApp ] && ! pidof NavKitApp >/dev/null 2>&1; then
+        ( cd "$NAC_MOCK_NAV_DATA" && \
+          env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+            NAVKIT_REFLECTION_PORT=uds:///run/navkit \
+            /usr/bin/NavKitApp >"$NAC_MOCK_W4_DIR/navkit.log" 2>&1 & )
+        echo "NAC_MOCK_NAV_STACK launch=NavKitApp"
+    fi
+    sleep 2
+    if [ -x /usr/bin/GenKit ] && ! pidof GenKit >/dev/null 2>&1; then
+        ( cd "$NAC_MOCK_NAV_DATA/etc" && \
+          env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+            /usr/bin/GenKit -c deauville-genkit-config.xml \
+            >"$NAC_MOCK_W4_DIR/genkit.log" 2>&1 & )
+        echo "NAC_MOCK_NAV_STACK launch=GenKit"
+    fi
+    if [ -x /usr/bin/PositioningApp ] && ! pidof PositioningApp >/dev/null 2>&1; then
+        ( cd "$NAC_MOCK_NAV_DATA/etc" && \
+          env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp LC_ALL=C LD_LIBRARY_PATH=/usr/lib/navkit \
+            /usr/bin/PositioningApp -c "$NAC_MOCK_NAV_DATA/etc/positioning.xml" \
+            >"$NAC_MOCK_W4_DIR/positioning.log" 2>&1 & )
+        echo "NAC_MOCK_NAV_STACK launch=PositioningApp"
+    fi
+    if nac_mock_w4_owned org.genivi.navigationcore.MapMatchedPosition; then
+        echo "NAC_MOCK_NAV_STACK ready=MapMatchedPosition"
+    else
+        echo "NAC_MOCK_NAV_STACK pending=MapMatchedPosition"
+    fi
+}
+
+
+nac_mock_w4_watch() {
+    tile=$1
+    pattern=$2
+    prefer=$3
+    appname=$4
+    log=/tmp/nac-tile-apps.log
+    while :; do
+        n=0
+        [ -f "$log" ] && n=$(grep -c "NAC_TILE_APP_RECLICK_REQUIRED tile=$tile" "$log" 2>/dev/null)
+        seen=$(nac_mock_w4_seen "$tile")
+        if [ "${n:-0}" -gt "${seen:-0}" ] 2>/dev/null; then
+            echo "$n" >"$NAC_MOCK_W4_DIR/seen-$tile"
+            echo "NAC_MOCK_TRIGGER tile=$tile source=nac-tile-apps.log count=$n"
+            [ "$tile" = nav ] && nac_mock_w4_nav_stack
+            nac_mock_w4_show "$tile" "$pattern" "$prefer" "$appname"
+        fi
+        sleep 2
+    done
+}
+
+nac_mock_w4_trigger_loop() {
+    # Accept an explicit trigger file: one tile name per line.
+    while :; do
+        if [ -f "$NAC_MOCK_W4_DIR/trigger" ]; then
+            while read -r tile pattern prefer; do
+                [ -n "$tile" ] || continue
+                case "$tile" in
+                    apps) nac_mock_w4_show apps "${pattern:-INTERNET_}" "${prefer:-0005}" InternetApplication ;;
+                    appsdump) NAC_MOCK_NAV_NET_DUMP=1 nac_mock_w4_shm dump '' '' 0 ;;
+                    dump) NAC_MOCK_NAV_NET_DUMP=1 nac_mock_w4_shm dump '' '' 0 ;;
+                    id) nac_mock_w4_show_id "$pattern" ;;
+                    nav) nac_mock_w4_nav_stack; nac_mock_w4_show nav "${pattern:-NAVIGATION_}" "${prefer:-0001}" NavigationApp ;;
+                    *) echo "NAC_MOCK_TRIGGER_UNKNOWN tile=$tile" ;;
+                esac
+            done <"$NAC_MOCK_W4_DIR/trigger"
+            : >"$NAC_MOCK_W4_DIR/trigger"
+        fi
+        sleep 2
+    done
+}
+
+nac_mock_w4_worker() {
+    echo "NAC_MOCK_NET_HOOK=1"
+    echo "NAC_MOCK_NAV_HOOK=1"
+    echo "NAC_MOCK_NET_HELPER=$NAC_MOCK_W4_SO"
+
+    # Start the on-demand triggers first: a carousel click can arrive while the
+    # HMI/first-swap wait below is still running.
+    nac_mock_w4_watch apps INTERNET_ 0005 InternetApplication &
+    nac_mock_w4_watch nav NAVIGATION_ 0001 NavigationApp &
+    nac_mock_w4_trigger_loop &
+    echo "NAC_MOCK_NET_WATCH=apps,nav"
+
+    # 1) wait for the software display and the slirp network (hmi mode brings
+    #    them up after the hooks; combined mode before them).
+    i=0
+    while [ "$i" -lt "$NAC_MOCK_NAV_NET_ENV_WAIT" ]; do
+        xok=0; nok=0
+        [ -S /tmp/.X11-unix/X0 ] && xok=1
+        if ifconfig eth0 2>/dev/null | grep -q '10\.0\.2\.15'; then nok=1; fi
+        [ "$xok" = 1 ] && [ "$nok" = 1 ] && break
+        i=$((i+1))
+        sleep 1
+    done
+    echo "NAC_MOCK_NET_ENV_READY xvfb=$xok net=$nok wait=${i}s"
+
+    # 2) wait for the HMI's first real swap so Qt/fontconfig init is serialised
+    #    (combined lane does the same before starting app children).
+    i=0
+    while [ "$i" -lt "$NAC_MOCK_NAV_NET_HMI_WAIT" ]; do
+        if grep -q 'NAC_RT_HOOK_eglSwapBuffers' /tmp/nac-combined-hmi.log \
+                /tmp/nac-rt-hmi.log 2>/dev/null; then
+            break
+        fi
+        i=$((i+1))
+        sleep 1
+    done
+    echo "NAC_MOCK_NET_HMI_READY wait=${i}s"
+
+    keyfile=$(nac_mock_w4_keyfile)
+    echo "NAC_MOCK_NET_KEYFILE=${keyfile:-missing}"
+    if [ "${NAC_MOCK_NAV_NET_DUMP:-0}" = 1 ] && [ -e "$NAC_MOCK_W4_SO" ]; then
+        NAC_MOCK_NAV_NET_DUMP=1 nac_mock_w4_shm dump '' '' 0
+    fi
+
+    # 3) Navigation data staging is cheap; the NDS map is the documented
+    #    missing blob. NavKitApp/GenKit/PositioningApp are started lazily by
+    #    nac_mock_w4_nav_stack (on a nav show/autostart) so a boot that never
+    #    touches Nav stays as fast as before.
+    if [ "$NAC_MOCK_NAV_STACK" = 1 ]; then
+        mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
+                 "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
+        cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
+        echo "NAC_MOCK_NAV_STAGE dir=$NAC_MOCK_NAV_DATA/etc"
+        if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ]; then
+            echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
+        else
+            echo "NAC_MOCK_NAV_MAP=missing path=$NAC_MOCK_NAV_MAP/PSA.NKS (stock nav map, not in the update)"
+            mkdir -p "$NAC_MOCK_NAV_MAP/current" 2>/dev/null
+        fi
+    else
+        echo "NAC_MOCK_NAV_STACK=skipped"
+    fi
+
+    # 4) optional boot-time starts for focused witness runs. The tile router
+    #    normally starts the apps on a carousel click; these knobs only make
+    #    the same shipped app warm before the click.
+    if [ "$NAC_MOCK_NET_AUTOSTART" = 1 ]; then
+        nac_mock_w4_start apps NET
+    fi
+    if [ "$NAC_MOCK_NAV_AUTOSTART" = 1 ]; then
+        nac_mock_w4_nav_stack
+        nac_mock_w4_start nav NAV
+    fi
+    if [ "$NAC_MOCK_NAV_NET_AUTOSHOW" = 1 ]; then
+        [ "$NAC_MOCK_NET_AUTOSTART" = 1 ] && nac_mock_w4_show apps INTERNET_ 0005 InternetApplication
+        [ "$NAC_MOCK_NAV_AUTOSTART" = 1 ] && nac_mock_w4_show nav NAVIGATION_ 0001 NavigationApp
+    fi
+
+    # Keep the worker (and its watch/trigger children) alive.
+    wait
+}
+
+(
+    nac_mock_w4_worker
+) </dev/null >"$NAC_MOCK_W4_LOG" 2>&1 &
+echo "NAC_MOCK_NET_WORKER_PID=$!"
+# Mirror the worker log to the console from a second detached process. The
+# sourced hook itself never runs a pipeline or a wait: it only forks these two
+# background processes and returns. `tail -n +1 -f` also prints lines the
+# worker wrote before tail started.
+(
+    trap '' HUP
+    tail -n +1 -f "$NAC_MOCK_W4_LOG" 2>/dev/null
+) </dev/null &
+echo "NAC_MOCK_NET_TAIL_PID=$!"
+echo "NAC_MOCK_NAV_NET_LOG=$NAC_MOCK_W4_LOG"
+echo "NAC_MOCK_NET_HOOK_RETURN=1"
+return 0

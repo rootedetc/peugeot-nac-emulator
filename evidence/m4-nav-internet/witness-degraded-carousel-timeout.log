@@ -1,0 +1,11 @@
+W4 22:25:59 boot /opt/homebrew/opt/python@3.15/bin/python3.15 -u /Users/marko/Documents/peugeot/tools/qemu_rt3.py --run-dir /tmp/nac-w4-nav-internet --console-commands
+W4 22:26:41 marker @42s NAC_RT_SERVICE_HOOK 15-app-services.sh
+W4 22:26:41 marker @42s NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+W4 22:26:41 marker @42s NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+W4 22:26:41 marker @42s NAC_MOCK_NET_HOOK_SOURCED
+W4 22:26:41 marker @42s NAC_MOCK_NET_HOOK_RETURN
+W4 22:26:41 marker @42s NAC_RT_COMBINED_PORTS
+W4 22:26:43 marker @44s NAC_RT_COMBINED_HMI_PID
+W4 22:27:23 marker @84s NAC_RT_COMBINED_HMI_READY
+W4 22:33:59 no HMI carousel frame after 480s; starting apps anyway
+W4 22:34:03 apps process seen; dumping shm registry
