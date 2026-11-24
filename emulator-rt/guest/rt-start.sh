@@ -373,7 +373,8 @@ case "${NAC_RT_MODE:-hmi}" in
         start_service_hooks
         echo "NAC_RT_APP_LAUNCH app=$app_path"
         app_preload=/tmp/nac/libNacStreamBridge.so
-        [ -e /tmp/nac/libNacCrash.so ] && app_preload="/tmp/nac/libNacCrash.so:$app_preload"
+        [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e /tmp/nac/libNacCrash.so ] &&
+            app_preload="/tmp/nac/libNacCrash.so:$app_preload"
         # capture the DLT stream so app logs (registration, errors) are visible
         start_dlt_capture
         software_display /bin/busybox env QT_QPA_PLATFORM=minimalegl QSG_RENDER_LOOP=basic \

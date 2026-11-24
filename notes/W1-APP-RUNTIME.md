@@ -1,196 +1,216 @@
 # W1-APP-RUNTIME — Settings / Drive real-app bring-up
 
-Status: **in progress, 2026-11-24.** `vehicle_tested=false`, `installable=false`,
-`installability_verified=false`.
+Status: **blocked on a stock app SIGSEGV; M1 not achieved.**
+`vehicle_tested=false`, `installable=false`, `installability_verified=false`.
+2026-11-24, W1 (app-runtime).
 
-Owner: W1 (app-runtime). Files: `emulator-rt/guest/nac-tile-apps.sh`,
-`emulator-rt/guest/hmi-start.sh`, `emulator-rt/guest/rt-start.sh`,
-`tools/prepare_rt.py`, `emulator-rt/guest-src/nac_profile_mock.c`,
-`tools/w1_app_lab.py`. No shipped binary/QML, firmware, NAND or SWL file is
-modified.
+## 1. Headline
 
-## 1. What was wrong (evidence)
-
-### 1.1 Settings does not wait — it SIGSEGVs
-
-`evidence/w1-lab-settings2/console-final.log` (fresh combined boot, quiet
-serial, no forged-reply interference) shows the launcher's own exit marker:
+Settings and Drive do **not** wait for a missing service. Both shipped app
+processes die with **SIGSEGV**:
 
 ```
-NAC_TILE_APP_LAUNCH tile=settings pid=2998 port=5558 bin=/usr/bin/ovip/Settings/SettingsApp
-REGREPLY SENT ... appid=1 answered=4
-NAC_TILE_APP_EXIT tile=settings rc=139
-NAC_TILE_APP_DIED tile=settings bus=com.ovip.interHMI.Communication.SettingsHMI
+NAC_RT_APP_LAUNCH app=/usr/bin/ovip/Settings/SettingsApp
+… (AFW forged reply, broker calls) …
+Segmentation fault
+NAC_RT_APP_EXIT=139
 ```
 
-`rc=139` = SIGSEGV. The app log ends after
-`NAC_RT_HOOK_eglCreateWindowSurface` / `NAC_RT_PBUFFER_CREATED=1920x720`
-(+ carinfo DateTime calls when `NAC_RT_DBUS_TRACE=1`), i.e. it dies inside the
-`HMIApplicationMain` construction, before it registers
-`com.ovip.interHMI.Communication.SettingsHMI`. This is why the earlier note
-read it as "never owns its bus / never swaps".
+(`evidence/w1-lab-app-settings1..5`, `evidence/w1-lab-settings2`)
 
-The earlier r31 run used the minimal bridge build, which compiles the crash
-reporter out; that is why no fault PC was captured there.
+Drive dies the same way, and earlier: `NAC_RT_APP_EXIT=139`,
+`owner=com.ovip.hmi.DriveService no`, with **no** `NAC_RT_PBUFFER_CREATED`
+and no `NAC_DBUS_CALL` before the fault (`evidence/w1-lab-app-drive1`,
+`…-drive2`). r33's "waits" was the launcher polling a dead/zombie process.
 
-### 1.2 The master never initializes in the diagnostic lane
+The exact crash PC/LR is **not captured** (see §5). That is the remaining
+diagnostic gap.
 
-Boot-state dump (`W1_PS`, `W1_NAMES` in `evidence/w1-lab-settings2/console-final.log`):
+## 2. What is now proven working
 
-* `UIFwkMasterProcess` is alive (pid 624, ~110 MB VSZ) but
-  `NameHasOwner org.ovip.uifwk` = **false**. Only
-  `org.ovip.uifwk.screenmanagerserver` and `org.ovip.uifwk.hmilc` (both owned
-  by the HMI) are present.
-* Therefore every app `ClientBroker` call
-  (`org.ovip.uifwk /Public/Broker allocateBroker / sltStartSession`) gets
-  `ServiceUnknown`, and the `com.ovip.afw.HmiAfwk.*Settings/CommandManager*`
-  QSF proxies are invalid.
-* Driving the public NSM API every 2 s (`SetApplicationMode 4`,
-  `SetNodeState 3`, `SetNodeState 5`, `SetSessionState HmiSessionState 2`)
-  for 240 s does **not** initialize the master
-  (`NAC_RT_NSM_DRIVE_TIMEOUT attempts=120` in `evidence/w1-lab-settings2`).
+### 2.1 The master initializes with the profile mock
 
-The master's `sltHMIMasterInitialized` (the only place that registers
-`org.ovip.uifwk` + `/Public/Broker`, RE-HMIAFKW §3) runs only from
-`HMIMaster::onUserChangeDetected`, i.e. after the shipped
-`ApplicationLifecycle`/`UserSwitchDetection` path delivers a human user. In
-this lane the real `ApplicationFwkCore` (libAEC and its extensions) is
-replaced by the documented debug registration-reply service, so the AFW
-extension that owns `com.ovip.afw.ProfileManagement` is absent. The shipped
-in-process plugin `libUserSwitchDetection.so` then has no D-Bus service to
-`registerMe()` on, so the user-switch event never fires.
-
-## 2. Changes made
-
-### 2.1 `nac_profile_mock.c` (new, `emulator-rt/guest-src/`)
-
-A small `-nostdlib` libdbus helper (same ABI pattern as `libNacRegReply.so`)
-that owns the exact AFW surface the shipped plugin calls:
-
-* bus `com.ovip.afw.ProfileManagement` (+ sibling alias
-  `com.ovip.afw.ProfileManagementService`),
-* path `/com/ovip/afw/ProfileManagement/ProfileManagementService`,
-* interface
-  `com.ovip.afw.ProfileManagement.ProfileManagementService.ProfileManagementServiceInterface`,
-* methods `registerMe(s,i)` / `unregisterMe` / `stopped` / `confirm` (empty
-  replies; `registerMe` records the client id + seat), and
-* the stock `notifyClient(s clientId, i seat, i user, i operation)` signal with
-  operation 1 (detected) and 2 (synchronized), seat 1, user 1.
-
-Markers: `NAC_MOCK_PROFILE_NAME_OWNED`, `NAC_MOCK_PROFILE_REGISTER`,
-`NAC_MOCK_PROFILE_NOTIFY`. It does not draw, replace QML or answer any app
-show method. If the real AFW (or another owner) already owns the name, the
-request fails and the mock exits (`NAC_MOCK_PROFILE_NAME_BUSY`).
-
-It is started in `hmi-start.sh` from `app_services` **before** the master (and
-only in the `app`/`combined` lanes, only when the debug AEC service is used).
-The W2 vehicle/sensor hook is sourced there too (idempotent, pid file), so the
-sensor names are up before the master and CarInfo initialise.
-
-### 2.2 `hmi-start.sh`
-
-* `app_services` (app/combined only): early W2 vehicle hook, sensor-framework
-  fallback when the hook is absent, real persistence admin/cache, real
-  `UserProfileManager`, and the profile mock. AudioManager/adapters are left to
-  W3's hook; CEA is started on demand by the Drive tile (below), so they cannot
-  race the HMI's first Qt/font initialisation.
-* `nsm_drive`: bounded public-NSM drive (`SetApplicationMode` 4,
-  `SetNodeState` 3/5, `SetSessionState HmiSessionState` 2) with
-  `NAC_RT_NSM_DRIVE_MASTER_READY` / `_TIMEOUT` markers. Kept as a secondary
-  trigger; the profile mock is the primary one. `NAC_RT_NSM_DRIVE=0` disables.
-* Diagnostics: `/tmp/nac-tile-diag.env` carries `NAC_RT_DBUS_TRACE` /
-  `NAC_RT_APP_QML_TRACE` / `NAC_RT_APP_QT_DEBUG` into the on-demand launcher
-  (the extra.cmd shell does not inherit rt-start's environment).
-
-### 2.3 `nac-tile-apps.sh`
-
-* `diag [tile|all]`: read-only dump of `/proc/<pid>/wchan|syscall|status|stack|
-  tasks|fd|maps` + full `ListNames` + `NameHasOwner` for the expected
-  dependency names + the app log. Used for the live diagnostic boots.
-* `NAC_TILE_DBUS_TRACE` / `NAC_TILE_QML_TRACE` / `NAC_TILE_QT_DEBUG` switches
-  (default off; the v31 witness behaviour is unchanged).
-* App exit is recorded in its own log and on the console:
-  `NAC_TILE_APP_EXIT tile=... rc=...` (this is what exposed `rc=139`).
-* `start_cea_stack` starts the real `CeaService`/`CeaClients` only when the
-  Drive tile is requested.
-
-### 2.4 `rt-start.sh`
-
-* The carousel watcher now dumps the HMI log on HMI death
-  (`NAC_RT_COMBINED_HMI_LOG_BEGIN/END`), which made the W2 broker-loop crash
-  visible.
-* The forged AEC reply is armed only when the debug AEC service is in use
-  (`NAC_RT_AEC_DEBUG=1`); with `NAC_RT_AEC_DEBUG=0` the real
-  `ApplicationFwkCore` owns that name.
-
-### 2.5 `prepare_rt.py`
-
-* Builds `libNacProfileMock.so`.
-* Excludes W5's `emulator-rt/guest/stock-overlay` tree from the diagnostic
-  initramfs (it is packed by `tools/stock_full_boot.py`; it contains symlinks
-  the diagnostic newc packer cannot represent). Without this, every
-  `prepare_rt.py` run failed after W5 added the overlay.
-
-### 2.6 `tools/w1_app_lab.py` (new diagnostic harness)
-
-One combined boot, no tile clicks: scripted guest commands run
-`nac-tile-apps.sh start <tile>` and then `diag`/app-log/boot-state dumps.
-Commands are split into short lines because the extra.cmd UART channel
-mangles multi-thousand-character lines. Not an acceptance witness.
-
-## 3. Evidence
-
-* `evidence/w1-lab-settings2/` — Settings exit rc=139, master uninitialized,
-  `NAC_RT_NSM_DRIVE_TIMEOUT`, dependency name list.
-* `evidence/m1-diag1/` — six-tile witness run that reproduced the earlier
-  timeout with the D-Bus trace on.
-* `evidence/w1-lab-settings4/` — aborted boot: W2's unbounded broker loop
-  (`NAC_MOCK_BROKER_ROUND n=8x`) crashed the HMI before the carousel
-  (`NAC_RT_COMBINED_HMI_DIED`); W2 bounded the loop in
-  `emulator-rt/guest-src/nac_mock_vehicle.c` (`g_broker_max_rounds`,
-  `NAC_MOCK_BROKER_GATE`).
-* `evidence/w1-lab-app-settings1/` — app lane with the profile mock: the master
-  **initializes** (`NAC_RT_NSM_DRIVE_MASTER_READY attempts=27`,
-  `NAC_RT_MASTER_READY_FOR_APP`), SettingsApp starts, registers with the
-  forged AFW reply, calls the broker (allocate/startSession/init/setid/LUC/
-  groups, then sltAlive/sltRegisterInputCommand) and exits **rc=139**
-  (SIGSEGV) before owning `…SettingsHMI`. Exact `NAC_W1_BROKER` sequence and
-  the introspection oracle are in `console-final.log`:
-  `NAC_W1_HMIAFWK_NODE com=0 internalapp=0 settings=0` — the broker sequence
-  alone does **not** publish the HmiAfwk objects (handed to the closer).
-* `evidence/w1-lab-app-drive1/` — app lane, DriveApplication: also
-  `NAC_RT_APP_EXIT=139`, `owner=com.ovip.hmi.DriveService no`, and **no**
-  `NAC_RT_PBUFFER_CREATED`/`NAC_DBUS_CALL` before the fault, i.e. Drive dies
-  earlier than Settings (static/ctor phase).
-
-## 4. Crash capture
-
-`libNacStreamBridge.so` carries a crash reporter only in non-minimal builds,
-and the shared `rt.cpio.gz` is frequently rebuilt with `NAC_RT_MINIMAL=1`, so
-the first app-lane boots only showed the shell's `Segmentation fault`.
-`emulator-rt/guest-src/nac_crash.c` (new, always built as `libNacCrash.so`) is
-preloaded alongside the bridge for app/tile processes and prints:
+The AFW extension that owns `com.ovip.afw.ProfileManagement` is not loaded in
+the debug-AEC lane, so the shipped `libUserSwitchDetection.so` had no
+`registerMe` target and `HMIMaster::onUserChangeDetected` never fired. With
+`emulator-rt/guest-src/nac_profile_mock.c` (always built as
+`libNacProfileMock.so`, started by `hmi-start.sh` before the master) the
+master reaches its initialized state:
 
 ```
-NAC_RT_CRASH sig=11 pc=... lr=... sp=... fault=...
-NAC_RT_CRASH pc_sym=<symbol>+0x.. in <library>
-NAC_RT_CRASH_LR sym=<symbol>+0x.. in <library>
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_RT_NSM_DRIVE_MASTER_READY attempts=27
+NAC_RT_MASTER_READY_FOR_APP
 ```
 
-plus `NAC_RT_CRASH_HANDLER_ARMED` at load. No shipped file is touched.
+(`evidence/w1-lab-app-settings1/console-final.log`). Before the mock the same
+boot ended in `NAC_RT_NSM_DRIVE_TIMEOUT attempts=120` and
+`NameHasOwner org.ovip.uifwk` = false.
 
-## 4. Still blocking / next boot
+The mock owns `com.ovip.afw.ProfileManagement` (+ the
+`…ProfileManagementService` alias), path
+`/com/ovip/afw/ProfileManagement/ProfileManagementService`, iface
+`com.ovip.afw.ProfileManagement.ProfileManagementService.ProfileManagementServiceInterface`,
+answers `registerMe`/`unregisterMe`/`stopped`/`confirm` and emits the stock
+`notifyClient(s clientId, i seat, i user, i operation)` signal with operation
+1 (detected) and 2 (synchronized), seat 1, user 1. Markers:
+`NAC_MOCK_PROFILE_*`.
 
-The Settings SIGSEGV PC is not yet captured: every boot after the crash handler
-was rebuilt either lost the HMI (W2 loop) or was queued behind another agent's
-QEMU. `libNacStreamBridge.so` now prints
-`NAC_RT_CRASH sig=11 pc=... lr=... sp=... fault=... pc_sym=... in ...`
-(non-minimal build), so the next fresh boot with `NAC_RT_LOGGER=1` will name the
-crashing library and offset.
+### 2.2 The exact ClientBroker sequence does not publish HmiAfwk
 
-Drive has not been re-run since the mock/master work; r33 is the last state
-(app starts, EGL pbuffer, no bus ownership, no swap). Its `/ODriveHMIService`
-show path is already verified in the launcher.
+With the master initialized, the hook
+`emulator-rt/guest/services.d/15-app-services.sh` (opt-in,
+`NAC_W1_BROKER_HOOK=1`) sent the shipped order:
 
-Regression status: Media and Phone are untouched by these paths; the final
-acceptance run must re-check them in the same boot.
+```
+allocateBroker            v:s:HMIInternalApplication
+sltStartSession           v:s:HMIInternalApplication s:HmiSessionState
+                          s:HmiSessionState b:1
+sltInitializationDone     v:s:HMIInternalApplication
+setHMIInternalAppId       v:s:HMIInternalApplication
+sltLUCEnable
+sltAlive                  v:s:HMIInternalApplication s:HmiSessionState
+sltMainScreenActive       v:s:HMIInternalApplication s:HmiSessionState
+sltAddStatusLineGroup     v:s:HMIInternalApplication i:0|1 s:qrc:/…WHD.qml
+```
+
+Every call was delivered (`NAC_W1_BROKER_CALL`), but the introspection oracle
+stayed negative:
+
+```
+NAC_W1_HMIAFWK_NODE com=0 internalapp=0 settings=0
+NAC_W1_HMIAFWK_PENDING stage=after-sequence
+```
+
+So the broker sequence alone is **not** the HmiAfwk publisher. That work is
+owned by the closer (master provider); W1's hook is left as the opt-in A/B
+probe and is **not** part of the default lane.
+
+### 2.3 Services started for the app lane
+
+`hmi-start.sh` `app_services` (app/combined only) now starts, before the
+master/apps:
+
+* W2 vehicle/sensor hook (idempotent, sourced early; owns
+  `com.contiautomotive.sensor` / `.sensorserver`, serves the real
+  `ISensorServer`/`ISensorConnection` and feeds CarInfo/NAC clock),
+* persistence admin + cache (`pers_admin_svc`, `ssw_pers_cache_svc`),
+* `UserProfileManager`,
+* the AFW ProfileManagement mock,
+* on demand by the Drive tile: `CeaService` + `CeaClients`
+  (`start_cea_stack` in `nac-tile-apps.sh`, so they cannot race the HMI's
+  first Qt/font init).
+
+Already started by the status-bar lane: `date-and-time`, `CarInfo`,
+`HMISystemApplication` (and the offscreen Settings app is skipped in the
+combined lane). W3's hook supplies PulseAudio/AudioManager/adapters; W4's hook
+supplies the nav/net mocks.
+
+## 3. Exact observed app sequence (Settings, app lane)
+
+```
+NAC_RT_APP_LAUNCH app=/usr/bin/ovip/Settings/SettingsApp
+NAC_RT_CRASH_HANDLER_ARMED           (when the diagnostic preload loaded)
+NAC_RT_HOOK_eglCreateWindowSurface
+NAC_RT_PBUFFER_CALL=1920x720 screen=0
+NAC_RT_PBUFFER_CREATED=1920x720 screen=0
+NAC_DBUS_CALL … com.contiautomotive.sensor …getSockAddress
+NAC_DBUS_CALL … com.ovip.afw.ApplicationExecutionControl …onRegisterApplication
+   REGREPLY SENT … appid=1
+NAC_DBUS_CALL … org.ovip.uifwk /Public/Broker allocateBroker
+NAC_DBUS_CALL … sltStartSession
+NAC_DBUS_CALL … sltInitializationDone
+NAC_DBUS_CALL … SetNameOwner/NameHasOwner (QSF watchers)
+NAC_DBUS_CALL … allocateBroker/sltStartSession (second client)
+NAC_DBUS_CALL … sltAlive / sltRegisterInputCommand
+Segmentation fault
+NAC_RT_APP_EXIT=139
+```
+
+The app never reaches `com.ovip.interHMI.Communication.SettingsHMI` ownership
+nor a swap. The fault is inside the `HMIApplicationMain` construction
+(after the EGL pbuffer and the date/time handler creation), not in the tile
+show path.
+
+## 4. Changes in the W1 tree
+
+* `emulator-rt/guest-src/nac_profile_mock.c` (+ `build_profile_mock()` in
+  `tools/prepare_rt.py`) — AFW ProfileManagement/user-switch mock (see §2.1).
+* `emulator-rt/guest/services.d/15-app-services.sh` — opt-in
+  (`NAC_W1_BROKER_HOOK=1`) bounded ClientBroker A/B probe and HmiAfwk
+  introspection oracle (`NAC_W1_BROKER_*`, `NAC_W1_HMIAFWK_*`).
+* `emulator-rt/guest/hmi-start.sh` — `app_services` (early W2 hook,
+  persistence, profile manager, profile mock), bounded public-NSM drive
+  (`NAC_RT_NSM_DRIVE_MASTER_READY/_TIMEOUT`), `/tmp/nac-tile-diag.env` trace
+  knobs, HMI death log dump marker.
+* `emulator-rt/guest/nac-tile-apps.sh` — `diag [tile|all]` (read-only
+  `/proc`/bus dump), `NAC_TILE_APP_EXIT tile=… rc=…`, per-tile D-Bus/QML trace
+  knobs, `start_cea_stack` for Drive.
+* `emulator-rt/guest/rt-start.sh` — HMI-death log dump in the carousel
+  watcher; forged AEC reply only when `NAC_RT_AEC_DEBUG=1`; app preload list.
+* `emulator-rt/guest-src/nac_crash.c` — always-built diagnostic crash reporter
+  (`libNacCrash.so`), **opt-in** preload (`NAC_RT_CRASH_PRELOAD=1`) so the
+  default lane is unaffected.
+* `tools/w1_app_lab.py` — one-boot app/combined diagnostic harness (not an
+  acceptance witness); HMI/carousel-timeout log dumps.
+* `tools/prepare_rt.py` — builds the profile mock and crash lib; excludes
+  W5's `stock-overlay` from the diagnostic initrd (it is packed by
+  `tools/stock_full_boot.py`; its symlinks made every build fail).
+
+## 5. Why the crash PC/LR is not captured yet
+
+`libNacStreamBridge.so` includes a crash reporter only in non-minimal builds,
+and the shared `rt.cpio.gz` is frequently rebuilt with `NAC_RT_MINIMAL=1`.
+The always-built `libNacCrash.so` solves the build-mode dependency, but in the
+last app-lane boots the app dies **before** either preload's constructor
+output, and in the boot where the reporter was armed
+(`NAC_RT_CRASH_HANDLER_ARMED`, `evidence/w1-lab-app-settings3`) the stock
+`libGAL.so` SIGSEGV handler replaced it (`libGAL` strings:
+`gcoOS_AddSignalHandler`, "Process got signal (%d)…") and the shell's
+`Segmentation fault` was the only output. A final attempt with an
+`eglCreateWindowSurface` re-install hook
+(`NAC_RT_CRASH_PRELOAD=1`, crash lib first in `LD_PRELOAD`) did not get the
+lib loaded before the fault in that boot.
+
+Two ways to finish this diagnosis (not run here; the acceptance lane must not
+be disturbed):
+1. run the same app under a tiny `ptrace` supervisor (fork/PTRACE_CONT, on
+   SIGSEGV read `PTRACE_GETREGS` → PC/LR/SP; no in-process handler can be
+   overridden), or
+2. enable the guest coredump (`ulimit -c unlimited`, `core_pattern`) and read
+   `NT_PRSTATUS` from the ARM core.
+
+## 6. Honest status for M1
+
+| Tile | Status |
+|---|---|
+| Settings | starts, master initialized, EGL pbuffer created, registers with AFW, broker calls delivered, then **SIGSEGV rc=139**; never owns `…SettingsHMI`, no swap |
+| Drive | starts, **SIGSEGV rc=139 before EGL/D-Bus hooks**; no bus ownership, no swap |
+| Media / Phone | not modified; baseline/Media with the other hooks passes (lead's lane) |
+
+Blocks:
+1. the Settings/Drive SIGSEGV (PC/LR still needed);
+2. `/com/ovip/afw/HmiAfwk/*` publication on `org.ovip.uifwk` (closer).
+
+## 7. Carousel regression note
+
+The combined-lane `NAC_RT_COMBINED_CAROUSEL_TIMEOUT` appeared after W2's
+broker round and the W1 app-services/NSM additions. The 15-broker hook is
+opt-in, so it is not active in the baseline. Remaining suspects are the NSM
+drive (`SetNodeState 5`) and the profile-mock user switch, which can make the
+master/HMI leave the carousel-test state before `carousel_capture_window`.
+A/B flags for the next combined boot (one variable at a time):
+`NAC_RT_APP_SERVICES=0`, `NAC_RT_NSM_DRIVE=0`, `NAC_MOCK_BROKER=0`,
+`NAC_RT_PROFILE_MOCK=0`. `tools/w1_app_lab.py` with `W1_NO_APP=1` finishes as
+soon as the carousel marker appears (or dumps `/tmp/nac-combined-hmi.log` on
+`NAC_RT_COMBINED_CAROUSEL_TIMEOUT`).
+
+## 8. Evidence index
+
+* `evidence/w1-lab-app-settings1/` — master init + rc=139 + HmiAfwk oracle 0.
+* `evidence/w1-lab-app-settings2..5/` — rc=139 repeats; settings3 has
+  `NAC_RT_CRASH_HANDLER_ARMED`.
+* `evidence/w1-lab-app-drive1/`, `…-drive2/` — Drive rc=139, owner=no.
+* `evidence/w1-lab-settings2/` — combined-lane rc=139 + dependency names.
+* `evidence/w1-lab-settings4/` — W2 broker-loop HMI death (pre-fix).
+* `evidence/m1-diag1/` — earlier six-tile timeout with D-Bus trace.

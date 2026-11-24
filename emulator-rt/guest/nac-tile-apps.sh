@@ -329,7 +329,8 @@ start_one() {   # tile
     if [ "$count" -ge "$MAX_APPS" ]; then evict_one "$t"; fi
     echo "$t" >> "$reg"
     preload=/tmp/nac/libNacStreamBridge.so
-    [ -e /tmp/nac/libNacCrash.so ] && preload="/tmp/nac/libNacCrash.so:$preload"
+    [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e /tmp/nac/libNacCrash.so ] &&
+        preload="/tmp/nac/libNacCrash.so:$preload"
     (
         cd "${bin%/*}" 2>/dev/null || cd /
         /bin/busybox env -i \
