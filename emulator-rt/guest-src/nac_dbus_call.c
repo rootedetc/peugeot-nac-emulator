@@ -154,9 +154,11 @@ __attribute__((constructor)) static void nac_dbus_call_ctor(void)
             if (!dbus_message_iter_open_container(iterbuf, TYPE_VARIANT, "(s)", subbuf)) _exit(1);
             {
                 union { void *align[8]; unsigned char raw[128]; } structbuf;
+                const char *val = c1 + 1;
+                if (val[0] == 's' && val[1] == ':') val += 2; /* accept V:s:<value> too */
                 memset(&structbuf, 0, sizeof(structbuf));
                 if (!dbus_message_iter_open_container(subbuf, TYPE_STRUCT, 0, &structbuf)) _exit(1);
-                if (!append_one(&structbuf, "s", c1 + 1)) _exit(1);
+                if (!append_one(&structbuf, "s", val)) _exit(1);
                 if (!dbus_message_iter_close_container(subbuf, &structbuf)) _exit(1);
             }
             if (!dbus_message_iter_close_container(iterbuf, subbuf)) _exit(1);

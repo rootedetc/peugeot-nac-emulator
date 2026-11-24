@@ -73,6 +73,47 @@ def dump_console(tag: str) -> None:
             pass
 
 
+def broker_probe_cmds():
+    """Guest command for the V:s ClientId broker probe (one heredoc).
+
+    ClientIdentification::ClientId marshals as a struct with one QString, so
+    the QDBusVariant body is (s) — libNacDbusCall's V: spec — not a plain
+    string (RE-HMIAFKW §6's v:s leaves the id empty). A single heredoc avoids
+    the extra.cmd/console quoting problems of several printf lines.
+    """
+    script = """cat > /tmp/w1v.sh <<'EOF'
+C=/tmp/nac/libNacDbusCall.so
+B='org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.'
+A='V:HMIInternalApplication'
+echo W1V_BEGIN
+# The profile mock is started before the master by hmi-start's
+# start_profile_mock() (NAC_RT_PROFILE_MOCK=1), independent of app_services.
+i=0
+while [ "$i" -lt 60 ]; do
+  dbus-send --system --print-reply --reply-timeout=1000 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null | grep -q 'boolean true' && break
+  i=$((i+1)); sleep 1
+done
+echo W1V_MASTER wait=$i
+c(){ NAC_DBUS_CALL="$1" LD_PRELOAD=$C /bin/busybox true; echo W1V_CALL "$1"; }
+c "${B}allocateBroker|$A"
+c "${B}sltStartSession|$A|s:HmiSessionState|s:HmiSessionState|b:1"
+c "${B}sltInitializationDone|$A"
+c "${B}setHMIInternalAppId|$A"
+c "${B}sltLUCEnable"
+c "${B}sltAlive|$A|s:HmiSessionState"
+c "${B}sltMainScreenActive|$A|s:HmiSessionState"
+echo W1V_PROFILE_LOG
+tail -20 /tmp/nac-profile-mock.log 2>&1
+echo W1V_MASTER_LOG
+tail -40 /tmp/nac-hmi-master.log 2>&1
+dbus-send --system --print-reply --dest=org.ovip.uifwk / org.freedesktop.DBus.Introspectable.Introspect 2>&1 | grep -a 'node name'
+dbus-send --system --print-reply --dest=org.ovip.uifwk /com/ovip/afw/HmiAfwk/InternalAppInterface org.freedesktop.DBus.Introspectable.Introspect 2>&1 | grep -aE 'interface name|method name' | head
+echo W1V_END
+EOF
+sh /tmp/w1v.sh"""
+    return [script]
+
+
 def witness(server, binary, *, scale, snapshot_path, poll_child):
     del binary, scale, snapshot_path
     st = {'stage': 0, 't0': 0.0, 't_launch': 0.0, 'boot_dump': False, 'diag': False,
@@ -127,16 +168,48 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if st['stage'] == 0:
                 if 'NAC_RT_APP_LAUNCH' in con:
                     print('W1 app lane launched', flush=True)
-                    st['stage'] = 4
-                    st['t0'] = now
-                    st['t_launch'] = now
+                    if os.environ.get('W1_BROKER_PROBE') == '1':
+                        st['stage'] = 6
+                        st['probe_cmds'] = broker_probe_cmds()
+                        st['probe_idx'] = -1
+                        st['probe_sent'] = now
+                    else:
+                        st['stage'] = 4
+                        st['t0'] = now
+                        st['t_launch'] = now
                 elif now - st['t0'] > 600:
                     print('W1 app lane timeout', flush=True)
                     return finish('app-timeout', False)
                 return None
+        if st['stage'] == 6:
+            # V:s ClientId broker probe: write a short guest script with
+            # several extra.cmd lines, run it, then inspect the object tree.
+            cmds = st['probe_cmds']
+            if st['probe_idx'] < len(cmds) - 1:
+                if now - st['probe_sent'] >= 2:
+                    st['probe_idx'] += 1
+                    send_cmd(cmds[st['probe_idx']])
+                    st['probe_sent'] = now
+                return None
+            if now - st['probe_sent'] > 45:
+                print('W1 broker probe finished', flush=True)
+                return finish('broker-probe', True)
+            return None
         if st['stage'] == 0:
             if 'NAC_RT_COMBINED_CAROUSEL_READY' in con:
                 print('W1 carousel ready', flush=True)
+                if os.environ.get('W1_BROKER_PROBE') == '1':
+                    try:
+                        f = server.latest_frame
+                        if f is not None:
+                            server.save_png(EV / '00-carousel.png')
+                    except Exception:  # noqa: BLE001
+                        pass
+                    st['stage'] = 6
+                    st['probe_cmds'] = broker_probe_cmds()
+                    st['probe_idx'] = -1
+                    st['probe_sent'] = now
+                    return None
                 if os.environ.get('W1_NO_APP') == '1':
                     return finish('carousel', True)
                 st['stage'] = 1

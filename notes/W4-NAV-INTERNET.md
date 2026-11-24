@@ -222,6 +222,14 @@ in the firmware update we boot, and not in `ui-app-data-resource.tar.gz`
 the shipped NavigationApp and its QML still start and register their screens.
 `/usr/share/navkit/data/home/SceneRenderer` (renderer resources) is present.
 
+Update 2026-11-25: the SWL payload
+`…/NAC_B2/OVIP/nav-app-data-resource.tar.gz` (15,594 bytes) ships a **16 KB
+placeholder** `./media/nav/map/PSA.NKS` plus `media/nav/mapupdates/`. It is
+copied to `emulator-rt/guest/assets/nav-app-data-resource.tar.gz` and extracted
+by `40-nav-internet.sh` into `/` (`NAC_MOCK_NAV_MAP_STAGE=tar`), so the path
+check passes and GenKit/NavKit can start. The placeholder may still be too
+empty for a real map render; that is a data limitation, not a missing path.
+
 `/media/datastore_rw/nav/navengine` is a writable runtime tree, not shipped; the
 hook creates `etc/`, `positioning/settings`, `positioning/logs` and copies
 `/etc/navkit/*` there before NavKit/GenKit start.
@@ -298,13 +306,16 @@ NAC_RT_COMBINED_CAROUSEL_TIMEOUT
 (no NAC_MOCK_BROKER_ROUND: broker disabled as requested)
 ```
 
-So W2's broker round is **not** the carousel regression. The lead's baseline
-A/B identified W1's `services.d/15-app-services.sh` default-on ClientBroker
-registration (`sltStartSession(..., HMIInternalApplication, ..., isInternal=1)`
-/ `setHMIInternalAppId`) as the culprit; it has since been made opt-in
-(`NAC_W1_BROKER_HOOK=1`, default off) and the shared initrd rebuilt. W4's hook
-does not touch the master until a nav/Internet show is requested, and its
-sourced path returned at 31 s in this boot.
+So W2's broker round alone is **not** sufficient to explain the carousel
+regression. The lead's controlled baseline (all new hooks/services disabled)
+passed with Media at 10,712 px, so the core lane is sound; W1's default-on
+ClientBroker registration (`sltStartSession(..., HMIInternalApplication, ...,
+isInternal=1)` / `setHMIInternalAppId`) was one regression factor and is now
+opt-in/default-off. A third boot with W1 off still timed out and CarInfo was
+missing, so at least one more service hook is involved; the lead is isolating
+it with one-variable boots. W4's hook does not touch the master until a
+nav/Internet show is requested, and its sourced path returned at 30-31 s in
+every boot.
 
 `40-nav-internet.sh` still found the registry key file and staged the nav tree
 in both boots:
@@ -315,9 +326,86 @@ NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
 NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS
 ```
 
+A third boot with the rebuilt shared image (W1 broker now opt-in/off, W2/W3/W4
+enabled, quiet serial) still timed out before any app work:
+
+```
+NAC_W1_BROKER_SKIPPED
+NAC_MOCK_NET_HOOK_SOURCED=1 / RETURN=1   @30 s
+NAC_RT_COMBINED_PORTS hmi=5555 app_base=5556 @30 s
+NAC_RT_COMBINED_HMI_READY=1                 @42 s
+NAC_MOCK_BROKER_ROUND n=1
+NAC_RT_COMBINED_CAROUSEL_TIMEOUT
+```
+
+CarInfo was also missing (`ServiceUnknown`). So the remaining carousel
+regression is not W1's broker hook alone; the lead is isolating it with
+one-variable boots (W2 broker/sensor/clock vs W3/W4). W4's hook still found the
+registry key file and staged nav data; its sourced path returned at 30 s.
+Evidence: `evidence/m4-nav-internet/console-carousel-timeout-w1off-carinfo-missing.log`,
+`witness-carousel-timeout-w1off.log`. **No Navigation or Internet frame is
+claimed.**
+
 **No Navigation or Internet frame is claimed yet.** The next boot uses the
-rebuilt shared image (W1 broker opt-in, W4 hook enabled) and, if the carousel
-is stable, runs the Internet then Navigation master-show tests.
+stable combination the lead reports and, if the carousel is stable, runs the
+Internet then Navigation master-show tests.
+
+### 6.3 Full six-tile HMI env — carousel PASS, Internet screen-registration blocker
+
+The remaining carousel failure was the **incomplete witness env**, not W4.
+Without the six_tile_witness HMI flags the HMI never attaches
+`carousel_capture_window`. With the full env
+(`NAC_RT_CAROUSEL_TEST/KEEP_OPEN/STATUSBAR_SHOW/COMPOSE/PEUGEOT_WELCOME/
+SUPPRESS_ONOFF/SCREEN_DEBUG/TRACE_HMI/GROUP_PLUGINS=internal`) the same stable
+combination reached:
+
+```
+NAC_RT_COMBINED_HMI_READY=1                 @89 s
+NAC_RT_COMBINED_CAROUSEL_READY             @91 s
+carousel frame 1920x720 nonblack=131054    @91 s
+```
+
+So the carousel is stable with the lead's stable combination (APP_SERVICES=0,
+NSM_DRIVE=0, W1 broker off, W2 sensor, W4 hook). The witness then started
+Internet through the stock launcher:
+
+```
+NAC_TILE_APP_LAUNCH tile=apps pid=2783 port=5560 bin=/usr/bin/ovip/Conn/InternetApplication
+NAC_TILE_APP_BROKER bus=com.ovip.hmi.internet.InternetDataService appid=InternetApplication
+NAC_TILE_APP_RECLICK_REQUIRED tile=apps reason=no_shm_helper
+REGREPLY SENT to=:1.405 reply_serial=54 out=8 sig=t appid=1 answered=4
+```
+
+The W4 helper attached the **correct** registry and scanned it for 90 s:
+
+```
+NAC_SHMSHOW_SHM keyfile=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111 shmid=131076 bytes=838560 slots=1000 stride=728
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=74s ... left=2s
+NAC_SHMSHOW_NO_MATCH name=INTERNET_ slots=0
+NAC_MOCK_SHOW_FALLBACK tile=apps app=InternetApplication
+NAC_MOCK_SHOW_FAIL tile=apps pattern=INTERNET_ rc=3
+```
+
+**No slot is registered in `shm.screens.uifwk.ovip`** — not even the HMI's own
+screens — so there is no `SharedMemoryId` to pass to `requestShow`. The Internet
+app still owns `com.ovip.hmi.internet.InternetDataService` and gets the AFW
+appId, but its UI/screen registration does not happen; `requestShow` cannot be
+called without inventing an id. This is an app-side dependency problem (likely
+the missing connman/WiFi/Internet service state), the same class as the
+Settings/Drive app-side stalls, not the W4 shm/`requestShow` path. The app's own
+log (`/tmp/nac-tile-apps/apps.log`) was not captured before the boot was
+stopped; the next run must tail it and the app's `/proc/<pid>/wchan` while the
+app is alive.
+
+The regreply helper does send the full two-argument reply
+(`t((i)(i)ay)`, `NAC_REGREPLY_SIG=t`), and the console shows
+`REGREPLY SENT … appid=1`, so the AFW reply is not the missing piece; the app
+still does not reach screen registration. The next diagnostic adds
+`/tmp/nac-tile-apps/apps.log`, `/proc/<pid>/wchan`, per-task wchans and the
+D-Bus name list (`net.connman`, `com.contiautomotive.WIFI.MgrService`,
+`com.ovip.hmi.internet.*`) to the launch path; if the app waits on connman/WiFi,
+the W4 hook will start the shipped `connmand` (and a WiFi service/mock) before
+the app, not invent a screen id.
 
 See `evidence/m4-nav-internet/`:
 
@@ -325,8 +413,20 @@ See `evidence/m4-nav-internet/`:
 * `console-degraded-carousel-timeout.log` — combined lane, hook nonblocking
   proof and carousel timeout;
 * `witness-degraded-carousel-timeout.log` — marker timings;
+* `console-broker0-attempt.log` / `witness-broker0-attempt.log` — W2 broker
+  disabled (`NAC_MOCK_BROKER=0`), W1 still default-on; carousel still timed out;
+* `console-carousel-timeout-w1off-carinfo-missing.log` /
+  `witness-carousel-timeout-w1off.log` — W1 broker skipped, W2/W3/W4 enabled;
+  carousel timed out and CarInfo was `ServiceUnknown`;
 * `console-carousel-timeout-w2.log` — earlier unbounded-broker boot
   (`NAC_MOCK_BROKER_ROUND n=175`), kept for contrast;
+* `console-showtest-killed-after-hmiready.log` — stable image, W1 broker
+  skipped, keyfile found, HMI ready at 36 s; the boot was stopped before the
+  carousel/`requestShow` test, so it is not a result;
+* `console-carousel-pass-showfail.log` / `witness-carousel-pass-showfail.log`
+  — full six_tile HMI env: carousel PASS at 91 s (131,054 nonblack px),
+  Internet launched and bus owned, but `shm.screens.uifwk.ovip` had **0
+  occupied slots** for 90 s; no `SharedMemoryId`, no `requestShow`, no frame;
 * `01-hmi-carousel.png`, `02-internet.png`, `03-navigation.png`,
   `summary.json` — **pending a stable shared carousel**; not claimed.
 
@@ -334,9 +434,10 @@ See `evidence/m4-nav-internet/`:
 
 ## 7. Blocker summary
 
-1. **Map data**: `/media/nav/map/PSA.NKS` (NDS map) is absent. NavigationApp's
-   QML panel can start/register/show without it, but the map/route view cannot
-   draw real map data.
+1. **Map data**: the 16 KB SWL placeholder `PSA.NKS` is staged by the hook
+   (`NAC_MOCK_NAV_MAP_STAGE=tar`), so the path check passes; the full NDS map is
+   absent, so a real map/route render is not expected. NavigationApp's QML panel
+   can start/register/show against the placeholder.
 2. **Positioning**: no GNSS/sensor feed; PositioningApp starts but cannot
    produce a real fix. A mock position source would need the SNS/PPS or
    NavKit simulation interface.

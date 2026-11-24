@@ -3,7 +3,7 @@
 Description=NAC full-OS boot report (stock systemd unit matrix)
 ConditionPathExists=!/run/prohibit_service_start
 DefaultDependencies=no
-After=multi-user.target nac-prepare.service
+After=multi-user.target nac-prepare.service nac-broker.service
 
 [Service]
 Type=oneshot

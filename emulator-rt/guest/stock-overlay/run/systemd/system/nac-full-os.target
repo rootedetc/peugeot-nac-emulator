@@ -26,6 +26,7 @@ After=multi-user.target nac-prepare.service
 Wants=nac-prepare.service
 Wants=nac-net.service
 Wants=nac-hmi-assets.service
+Wants=nac-broker.service
 Wants=nac-report.service
 Wants=nac-xvfb.service
 Wants=dbus.service

@@ -36,6 +36,7 @@ NAC_MOCK_NAV_STACK=${NAC_MOCK_NAV_STACK:-${NAC_RT_MOCK_NAV_STACK:-1}}
 NAC_MOCK_NAV_AUTOSTART=${NAC_MOCK_NAV_AUTOSTART:-${NAC_RT_MOCK_NAV_AUTOSTART:-0}}
 NAC_MOCK_NET_AUTOSTART=${NAC_MOCK_NET_AUTOSTART:-${NAC_RT_MOCK_NET_AUTOSTART:-0}}
 NAC_MOCK_NAV_NET_AUTOSHOW=${NAC_MOCK_NAV_NET_AUTOSHOW:-${NAC_RT_MOCK_NAV_NET_AUTOSHOW:-0}}
+NAC_MOCK_NET_CONNMAN=${NAC_MOCK_NET_CONNMAN:-1}
 # The host forwarder (tools/qemu_rt3.py) prefixes its whitelist with NAC_RT_;
 # accept both spellings so the documented NAC_MOCK_* host knobs work.
 if [ "$NAC_MOCK_NAV_NET" != "1" ]; then
@@ -105,6 +106,66 @@ nac_mock_w4_owned() {
         | grep -q 'boolean true'
 }
 
+# InternetApplication does not initialize its HMI objects (and therefore never
+# registers a screen in shm.screens.uifwk.ovip) until the connection service is
+# present. Start the shipped connman pieces before any app:
+#   /usr/sbin/connmand  -> net.connman
+#   /usr/bin/ovip/Conn/ConnmanAuthAgent -> auth agent
+#   /usr/sbin/wifimgr   -> best effort; needs the CSR/unifi1 hardware
+# The stock unit passes -c /etc/connman/main.conf (a symlink into /Data/mnt-wt);
+# create that RAM path so connmand can read it.
+nac_mock_w4_net_stack() {
+    [ "$NAC_MOCK_NET_CONNMAN" = "1" ] || { echo "NAC_MOCK_NET_CONNMAN=skipped"; return 0; }
+    # connmand opens /var/lib/connman and /var/run/connman. The shipped rootfs
+    # has an empty /var, so create the full chain (and the main.conf symlink
+    # target under /Data/mnt-wt) in RAM/rootfs before starting it.
+    mkdir -p /var /var/lib /var/lib/connman /var/lib/connman/defaultData \
+             /var/run /var/run/connman \
+             /Data/mnt-wt/connman/defaultData 2>/dev/null
+    if [ ! -f /Data/mnt-wt/connman/defaultData/main.conf ]; then
+        printf '[General]\n' > /Data/mnt-wt/connman/defaultData/main.conf 2>/dev/null
+    fi
+    if [ ! -e /etc/connman/main.conf ]; then
+        mkdir -p /etc/connman 2>/dev/null
+        printf '[General]\n' > /etc/connman/main.conf 2>/dev/null
+    fi
+    if [ -x /usr/sbin/connmand ] && ! pidof connmand >/dev/null 2>&1; then
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp \
+            DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+            DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+            /usr/sbin/connmand -n -r \
+              --nodevice=usb_eth0,eth0,eth1,eth_trace,unifi1,conti_pan,usb_atb2_cn \
+              -c /etc/connman/main.conf >"$NAC_MOCK_W4_DIR/connmand.log" 2>&1 & )
+        echo "NAC_MOCK_NET_CONNMAN launch=connmand"
+    fi
+    n=0
+    while [ "$n" -lt 20 ]; do
+        if nac_mock_w4_owned net.connman; then
+            echo "NAC_MOCK_NET_CONNMAN=ready wait=${n}s"
+            break
+        fi
+        n=$((n+1)); sleep 1
+    done
+    nac_mock_w4_owned net.connman || echo "NAC_MOCK_NET_CONNMAN=fail"
+    if [ -x /usr/bin/ovip/Conn/ConnmanAuthAgent ] && ! pidof ConnmanAuthAgent >/dev/null 2>&1; then
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp \
+            DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+            DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+            /usr/bin/ovip/Conn/ConnmanAuthAgent >"$NAC_MOCK_W4_DIR/connman-auth.log" 2>&1 & )
+        echo "NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent"
+    fi
+    if [ -x /usr/sbin/wifimgr ] && ! pidof wifimgr >/dev/null 2>&1; then
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp \
+            DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+            DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+            /usr/sbin/wifimgr >"$NAC_MOCK_W4_DIR/wifimgr.log" 2>&1 & )
+        echo "NAC_MOCK_NET_WIFI launch=wifimgr (hardware may be absent)"
+    fi
+}
+
 # Start one real app through the stock on-demand launcher (same command the
 # host tile router uses). Its output is appended to the shared launcher log.
 nac_mock_w4_start() {   # tile
@@ -166,6 +227,21 @@ nac_mock_w4_seen() {   # tile
     [ -f "$f" ] && cat "$f" || echo 0
 }
 
+nac_mock_w4_stage_nav_map() {
+    # The stock update does not carry /media/nav/map/PSA.NKS. The SWL payload
+    # ships a 16 KB placeholder map (nav-app-data-resource.tar.gz):
+    #   ./media/nav/map/PSA.NKS
+    #   ./media/nav/mapupdates/
+    # Extract it into / (the tar paths are ./media/...), so GenKit/NavKit can
+    # open the map base path instead of failing the ConditionPathExists check.
+    if [ -f /tmp/nac/assets/nav-app-data-resource.tar.gz ]; then
+        /bin/busybox tar -xzf /tmp/nac/assets/nav-app-data-resource.tar.gz -C / 2>/dev/null
+        echo "NAC_MOCK_NAV_MAP_STAGE=tar source=/tmp/nac/assets/nav-app-data-resource.tar.gz"
+    else
+        echo "NAC_MOCK_NAV_MAP_STAGE=missing source=/tmp/nac/assets/nav-app-data-resource.tar.gz"
+    fi
+}
+
 nac_mock_w4_nav_stack() {
     # Navigation support stack (stock layout from the systemd units). Started
     # lazily: boot stays as fast as before, and the stack is brought up when a
@@ -174,6 +250,7 @@ nac_mock_w4_nav_stack() {
     mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
              "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
     cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
+    nac_mock_w4_stage_nav_map
     if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ]; then
         echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
     else
@@ -279,6 +356,12 @@ nac_mock_w4_worker() {
     done
     echo "NAC_MOCK_NET_ENV_READY xvfb=$xok net=$nok wait=${i}s"
 
+    # Connection stack must be up before InternetApplication: the app does not
+    # create its HMI objects/register screens while net.connman is absent.
+    echo "NAC_MOCK_NET_STACK=begin"
+    nac_mock_w4_net_stack
+    echo "NAC_MOCK_NET_STACK=end"
+
     # 2) wait for the HMI's first real swap so Qt/fontconfig init is serialised
     #    (combined lane does the same before starting app children).
     i=0
@@ -291,6 +374,15 @@ nac_mock_w4_worker() {
         sleep 1
     done
     echo "NAC_MOCK_NET_HMI_READY wait=${i}s"
+
+    # The master name must be owned before InternetApplication can complete its
+    # broker/session path. The ProfileManagement mock (hmi-start.sh, default on)
+    # is the current isolated trigger for org.ovip.uifwk.
+    if nac_mock_w4_owned org.ovip.uifwk; then
+        echo "NAC_MOCK_NET_MASTER_OWNER=1 name=org.ovip.uifwk"
+    else
+        echo "NAC_MOCK_NET_MASTER_OWNER=0 name=org.ovip.uifwk"
+    fi
 
     keyfile=$(nac_mock_w4_keyfile)
     echo "NAC_MOCK_NET_KEYFILE=${keyfile:-missing}"
@@ -306,6 +398,7 @@ nac_mock_w4_worker() {
         mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
                  "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
         cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
+        nac_mock_w4_stage_nav_map
         echo "NAC_MOCK_NAV_STAGE dir=$NAC_MOCK_NAV_DATA/etc"
         if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ]; then
             echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"

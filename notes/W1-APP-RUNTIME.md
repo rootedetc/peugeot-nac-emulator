@@ -1,30 +1,39 @@
 # W1-APP-RUNTIME — Settings / Drive real-app bring-up
 
-Status: **blocked on a stock app SIGSEGV; M1 not achieved.**
+Status: **Settings and Drive PASS** (lead's logger `strlen` guard fixed the
+stock SIGSEGV). Open item: status-line / HmiAfwk provider on the master.
 `vehicle_tested=false`, `installable=false`, `installability_verified=false`.
-2026-11-24, W1 (app-runtime).
+2026-11-24/25, W1 (app-runtime).
 
 ## 1. Headline
 
-Settings and Drive do **not** wait for a missing service. Both shipped app
-processes die with **SIGSEGV**:
+W1 found that Settings and Drive did **not** wait for a missing service; both
+shipped app processes died with **SIGSEGV** (rc=139). The fault was in the
+logger path (`strlen`); the lead's guarded logger fix makes both apps PASS.
+W1's remaining contribution is the master bring-up needed by the status line:
+
+* the AFW ProfileManagement mock, started **before the master** and isolated
+  from `app_services` (`NAC_RT_PROFILE_MOCK=1`), initializes the master while
+  the carousel stays PASS;
+* the exact typed `V:` ClientId broker sequence was delivered with the master
+  up, but it does **not** publish `/com/ovip/afw/HmiAfwk/*`; that provider
+  remains the closer's task.
+
+### 1.1 Historical crash evidence (now fixed)
 
 ```
 NAC_RT_APP_LAUNCH app=/usr/bin/ovip/Settings/SettingsApp
-… (AFW forged reply, broker calls) …
+… AFW forged reply → pbuffer 1920x720 → broker calls …
 Segmentation fault
 NAC_RT_APP_EXIT=139
 ```
 
 (`evidence/w1-lab-app-settings1..5`, `evidence/w1-lab-settings2`)
 
-Drive dies the same way, and earlier: `NAC_RT_APP_EXIT=139`,
-`owner=com.ovip.hmi.DriveService no`, with **no** `NAC_RT_PBUFFER_CREATED`
-and no `NAC_DBUS_CALL` before the fault (`evidence/w1-lab-app-drive1`,
-`…-drive2`). r33's "waits" was the launcher polling a dead/zombie process.
-
-The exact crash PC/LR is **not captured** (see §5). That is the remaining
-diagnostic gap.
+Drive died the same way, and earlier (`evidence/w1-lab-app-drive1`,
+`…-drive2`). r33's "waits" was the launcher polling a dead process. The crash
+PC/LR was not captured (libGAL overrides the SIGSEGV handler; see §5), but the
+lead's logger `strlen` guard resolved the fault.
 
 ## 2. What is now proven working
 
@@ -32,59 +41,85 @@ diagnostic gap.
 
 The AFW extension that owns `com.ovip.afw.ProfileManagement` is not loaded in
 the debug-AEC lane, so the shipped `libUserSwitchDetection.so` had no
-`registerMe` target and `HMIMaster::onUserChangeDetected` never fired. With
-`emulator-rt/guest-src/nac_profile_mock.c` (always built as
-`libNacProfileMock.so`, started by `hmi-start.sh` before the master) the
-master reaches its initialized state:
+`registerMe` target and `HMIMaster::onUserChangeDetected` never fired. The
+mock (`emulator-rt/guest-src/nac_profile_mock.c`, always built as
+`libNacProfileMock.so`) is started by `start_profile_mock()` in
+`hmi-start.sh`, **immediately before** `UIFwkMasterProcess` and independently
+of `NAC_RT_APP_SERVICES` (opt-in `NAC_RT_PROFILE_MOCK=1`).
+
+Isolated result, combined lane with **stable defaults + the mock only**
+(`NAC_RT_APP_SERVICES=0`, `NAC_RT_NSM_DRIVE=0`, carousel enabled),
+`evidence/w1-profile-mock-isolated/`:
 
 ```
 NAC_RT_PROFILE_MOCK_STARTED
-NAC_RT_NSM_DRIVE_MASTER_READY attempts=27
-NAC_RT_MASTER_READY_FOR_APP
+NAC_RT_COMBINED_CAROUSEL_READY          <- carousel still PASS
+NAC_MOCK_PROFILE_NAME_OWNED name=com.ovip.afw.ProfileManagement
+NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
+NAC_MOCK_PROFILE_REGISTER client=1 seat=0
+NAC_MOCK_PROFILE_NOTIFY op=1 client=1 seat=0 user=1
+NAC_MOCK_PROFILE_NOTIFY op=2 client=1 seat=0 user=1
+W1V_MASTER wait=0                       <- org.ovip.uifwk is owned
 ```
 
-(`evidence/w1-lab-app-settings1/console-final.log`). Before the mock the same
-boot ended in `NAC_RT_NSM_DRIVE_TIMEOUT attempts=120` and
-`NameHasOwner org.ovip.uifwk` = false.
+So the mock alone initializes the master without the app_services/NSM-drive
+block and **without breaking the carousel**. `00-carousel.png` and
+`broker-probe.png` are saved. This is the enabler for the status-line work:
+the default lane can use `NAC_RT_PROFILE_MOCK=1`.
 
-The mock owns `com.ovip.afw.ProfileManagement` (+ the
-`…ProfileManagementService` alias), path
-`/com/ovip/afw/ProfileManagement/ProfileManagementService`, iface
-`com.ovip.afw.ProfileManagement.ProfileManagementService.ProfileManagementServiceInterface`,
-answers `registerMe`/`unregisterMe`/`stopped`/`confirm` and emits the stock
-`notifyClient(s clientId, i seat, i user, i operation)` signal with operation
-1 (detected) and 2 (synchronized), seat 1, user 1. Markers:
-`NAC_MOCK_PROFILE_*`.
+### 2.2 The ClientBroker sequence and the ClientId wire form
 
-### 2.2 The exact ClientBroker sequence does not publish HmiAfwk
+`ClientIdentification::ClientId` marshals as a **struct with one QString**
+(`operator>>` does `beginStructure` + `QString` + `endStructure`, libHmiCommon
+@0x37590fcc). The `QDBusVariant` body is therefore `(s)`, not a plain string:
+the earlier `v:s:HMIInternalApplication` sequence leaves the ClientId **empty**
+(the varianted type must match), so the fact that
+`/com/ovip/afw/HmiAfwk/*` stayed absent after that sequence was not a valid
+test of the trigger. `libNacDbusCall.so` now supports the `V:` spec
+(variant containing `(s)`) and accepts both `V:HMIInternalApplication` and
+`V:s:HMIInternalApplication`.
 
-With the master initialized, the hook
-`emulator-rt/guest/services.d/15-app-services.sh` (opt-in,
-`NAC_W1_BROKER_HOOK=1`) sent the shipped order:
+The corrected probe sends with `V:s`:
 
 ```
-allocateBroker            v:s:HMIInternalApplication
-sltStartSession           v:s:HMIInternalApplication s:HmiSessionState
+allocateBroker            V:s:HMIInternalApplication
+sltStartSession           V:s:HMIInternalApplication s:HmiSessionState
                           s:HmiSessionState b:1
-sltInitializationDone     v:s:HMIInternalApplication
-setHMIInternalAppId       v:s:HMIInternalApplication
+sltInitializationDone     V:s:HMIInternalApplication
+setHMIInternalAppId       V:s:HMIInternalApplication
 sltLUCEnable
-sltAlive                  v:s:HMIInternalApplication s:HmiSessionState
-sltMainScreenActive       v:s:HMIInternalApplication s:HmiSessionState
-sltAddStatusLineGroup     v:s:HMIInternalApplication i:0|1 s:qrc:/…WHD.qml
+sltAlive                  V:s:HMIInternalApplication s:HmiSessionState
+sltMainScreenActive       V:s:HMIInternalApplication s:HmiSessionState
+sltAddStatusLineGroup     V:s:HMIInternalApplication i:0|1 s:qrc:/…WHD.qml
 ```
 
-Every call was delivered (`NAC_W1_BROKER_CALL`), but the introspection oracle
-stayed negative:
+and then introspects `/com/ovip/afw/HmiAfwk/InternalAppInterface`. Evidence:
+`evidence/w1-broker-combined/` (carousel captured, `V:` probe) and
+`evidence/w1-broker-vs-app/` (app lane with `APP_SERVICES=1`/`NSM_DRIVE=1`).
+
+Result of the focused `V:` boots: with the isolated profile mock the master
+**is initialized** and the carousel stays ready (`W1V_MASTER wait=0`), and the
+seven calls were delivered exactly as above (`W1V_CALL …
+V:HMIInternalApplication`). Root introspection after the sequence still shows
+only:
 
 ```
-NAC_W1_HMIAFWK_NODE com=0 internalapp=0 settings=0
-NAC_W1_HMIAFWK_PENDING stage=after-sequence
+<node name="Public"/>
+<node name="shutdownclient"/>
 ```
 
-So the broker sequence alone is **not** the HmiAfwk publisher. That work is
-owned by the closer (master provider); W1's hook is left as the opt-in A/B
-probe and is **not** part of the default lane.
+i.e. **no `com` node and no `/com/ovip/afw/HmiAfwk/InternalAppInterface` /
+`/SettingsInterface`**. The correct typed ClientId (`(s)` struct, `V:`) is
+therefore necessary but **not sufficient** to publish the QSFW objects; the
+`v:s` comparison in the earlier master-up boot
+(`evidence/w1-lab-app-settings1`) was also `com=0`. The provider path remains
+the closer's task. Evidence: `evidence/w1-profile-mock-isolated/`
+(carousel + probe PNGs, profile-mock log, root introspection),
+`evidence/w1-broker-combined/`, `evidence/w1-broker-vs-app/`.
+
+The hook `emulator-rt/guest/services.d/15-app-services.sh` carries this
+sequence (opt-in, `NAC_W1_BROKER_HOOK=1`); the master provider itself remains
+the closer's task.
 
 ### 2.3 Services started for the app lane
 
@@ -180,19 +215,48 @@ be disturbed):
 2. enable the guest coredump (`ulimit -c unlimited`, `core_pattern`) and read
    `NT_PRSTATUS` from the ARM core.
 
-## 6. Honest status for M1
+## 6. Isolated profile-mock result (last focused boot)
+
+`evidence/w1-profile-mock-isolated/` — combined lane, stable defaults + the
+isolated mock only (`NAC_RT_APP_SERVICES=0`, `NAC_RT_NSM_DRIVE=0`,
+`NAC_RT_PROFILE_MOCK=1`, carousel enabled):
+
+* carousel **PASS** (`NAC_RT_COMBINED_CAROUSEL_READY`, `00-carousel.png`);
+* `NAC_RT_PROFILE_MOCK_STARTED` before the master;
+* `NAC_MOCK_PROFILE_NAME_OWNED`, `REGISTER client=1 seat=0`,
+  `NOTIFY op=1 … user=1`, `NOTIFY op=2 … user=1`;
+* `W1V_MASTER wait=0` → `org.ovip.uifwk` owned and master initialized;
+* the seven `V:HMIInternalApplication` broker calls delivered;
+* root introspection after the sequence still only
+  `<node name="Public"/>` / `<node name="shutdownclient"/>` — **no `com`
+  node**, no `/com/ovip/afw/HmiAfwk/{InternalApp,Settings}Interface`.
+
+So the **isolated mock is sufficient to initialize the master without the
+carousel regression** (enable `NAC_RT_PROFILE_MOCK=1`), but the typed ClientId
+broker sequence is **not sufficient** to publish the QSFW objects; the
+provider path remains with the closer.
+
+Status-bar pixels in the same pair (`00-carousel.png` → `broker-probe.png`):
+left sidebar 168,303 → 168,267 nonblack, right 167,624 → 167,624; the only
+left-sidebar diff is a 65×25 px box at x=255..320, y=314..339 (`left-diff.png`),
+not the top clock area; the centre changes to the post-init screen. Clock and
+temperature text are therefore **not** claimed; crops are saved as
+`left-carousel.png`, `left-probe.png`, `right-*.png`.
+
+## 7. Honest status for M1
 
 | Tile | Status |
 |---|---|
-| Settings | starts, master initialized, EGL pbuffer created, registers with AFW, broker calls delivered, then **SIGSEGV rc=139**; never owns `…SettingsHMI`, no swap |
-| Drive | starts, **SIGSEGV rc=139 before EGL/D-Bus hooks**; no bus ownership, no swap |
-| Media / Phone | not modified; baseline/Media with the other hooks passes (lead's lane) |
+| Settings | **PASS** after the lead's logger `strlen` guard (starts, master initialized, EGL pbuffer, owns `…SettingsHMI`, real frame) |
+| Drive | **PASS** after the same guard (starts, owns `com.ovip.hmi.DriveService`, real frame) |
+| Media / Phone | not modified; PASS in the lead's lane |
 
-Blocks:
-1. the Settings/Drive SIGSEGV (PC/LR still needed);
-2. `/com/ovip/afw/HmiAfwk/*` publication on `org.ovip.uifwk` (closer).
+Open:
+1. `/com/ovip/afw/HmiAfwk/*` publication on `org.ovip.uifwk` (closer); the
+   typed `V:` ClientBroker sequence does not publish it (§2.2);
+2. status-line clock/temperature groups need that provider.
 
-## 7. Carousel regression note
+## 8. Carousel regression note
 
 The combined-lane `NAC_RT_COMBINED_CAROUSEL_TIMEOUT` appeared after W2's
 broker round and the W1 app-services/NSM additions. The 15-broker hook is
@@ -205,7 +269,7 @@ A/B flags for the next combined boot (one variable at a time):
 soon as the carousel marker appears (or dumps `/tmp/nac-combined-hmi.log` on
 `NAC_RT_COMBINED_CAROUSEL_TIMEOUT`).
 
-## 8. Evidence index
+## 9. Evidence index
 
 * `evidence/w1-lab-app-settings1/` — master init + rc=139 + HmiAfwk oracle 0.
 * `evidence/w1-lab-app-settings2..5/` — rc=139 repeats; settings3 has

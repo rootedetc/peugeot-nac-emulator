@@ -45,4 +45,20 @@ pid=$!
 echo "$pid" >/tmp/nac-mock-vehicle.pid
 echo "NAC_MOCK_VEHICLE_STARTED pid=$pid"
 echo "NAC_MOCK_STATUSLINE_HOOK started pid=$pid"
+
+# CarInfo's SensorProxy connects once at startup. Hold the ordering edge
+# (Before=carinfo/date-time/master) until the mock actually owns the two
+# sensor names, otherwise those stock clients never see a provider.
+i=0
+while [ "$i" -lt 30 ]; do
+    if /usr/bin/dbus-send --system --print-reply --reply-timeout=1000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.NameHasOwner \
+            string:com.contiautomotive.sensor 2>/dev/null | grep -q 'boolean true'; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+echo "NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=$([ "$i" -lt 30 ] && echo 1 || echo 0) wait=${i}s"
 return 0

@@ -94,7 +94,7 @@ ovip-core-ssw-display-config.service ovip-core-ssw-display-manager.service
 ovip-sys-hmi-uifwksurfacemanager.service
 ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service
 ovip-sys-hmi-systemapp.service ovip-core-ssw-carinfo.service
-date-and-time.service dlt.service"
+date-and-time.service dlt.service nac-hmi-assets.service nac-broker.service"
 for unit in $watched; do
     line=$(systemctl is-active "$unit" 2>/dev/null | head -n 1)
     # systemd 204's systemctl has no --value; show prints Property=Value.
@@ -229,6 +229,8 @@ proc_state DispMgrDaemon
 proc_state SurfaceManager
 proc_state UIFwkMasterProcess
 proc_state HMIInternalApplication
+proc_state CarInfo
+proc_state date-and-time
 
 # HMI stream bridge (--with-display). The bridge prints
     # NAC_RT_STREAM_CONNECTED and frame diagnostics to stderr, which systemd
@@ -267,6 +269,55 @@ proc_state HMIInternalApplication
             done
     done
 fi
+
+# HmiAfwk/QSF facts. The QSF lookup is the client-side fact that matters:
+# libHmiAfwkService.so may be loaded into the HMI process, so a missing /com
+# object on the master is not by itself a failed lookup. libNacHmiRegister.so
+# (preloaded with NAC_HMI_TRACE_QSF=1) prints begin/end + object/error for the
+# HMI's own QServiceManager::loadInterface calls.
+echo "NAC_FULLOS_HMIAFKW_BEGIN"
+if [ -f /usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db ]; then
+    echo "NAC_FULLOS_HMIAFKW_DB_QSF present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db"
+else
+    echo "NAC_FULLOS_HMIAFKW_DB_QSF present=0"
+fi
+for pat in UIFwkMasterProcess HMIInternalApplication; do
+    pid=$(proc_pid "$pat")
+    if [ -n "$pid" ]; then
+        echo "NAC_FULLOS_HMIAFKW_PROC tag=${pat} pid=${pid}"
+        grep -aE 'libHmiAfwkService|libQt5ServiceFramework|libqsqlite|libInternalApplicationGroupPlugin|libAfwDateTimeService|libHMIInternalApplication|QtServiceFramework_5.5_system.db' \
+            "/proc/$pid/maps" 2>/dev/null |
+            awk -v tag="$pat" -v pid="$pid" '{print "NAC_FULLOS_HMIAFKW_MAP tag=" tag " pid=" pid " base=" $1 " lib=" $6}' |
+            sort -u
+    else
+        echo "NAC_FULLOS_HMIAFKW_PROC tag=${pat} pid=0"
+    fi
+done
+if [ -x /usr/bin/journalctl ]; then
+    /usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 2000 2>/dev/null |
+        grep -aE 'NAC_HMI_QSF|IInternalApp interface is not available|ISettings interface is not available|IDateTimeService.*not available' |
+        tail -n 60 |
+        while IFS= read -r line; do
+            echo "NAC_FULLOS_HMIAFKW_QSF ${line}"
+        done
+    na_int=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 2000 2>/dev/null |
+        grep -ac 'IInternalApp interface is not available')
+    na_set=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 2000 2>/dev/null |
+        grep -ac 'ISettings interface is not available')
+    na_dt=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 2000 2>/dev/null |
+        grep -ac 'IDateTimeService.*not available')
+    echo "NAC_FULLOS_HMIAFKW_MISSING internalapp=${na_int:-0} settings=${na_set:-0} datetime=${na_dt:-0}"
+    /usr/bin/journalctl -u nac-broker.service --no-pager -n 400 2>/dev/null |
+        grep -aE 'NAC_FULLOS_BROKER|NAC_FULLOS_HMIAFKW' | tail -n 40 |
+        while IFS= read -r line; do
+            echo "NAC_FULLOS_BROKER_LOG ${line}"
+        done
+fi
+echo "NAC_FULLOS_HMIAFKW_END"
 
 # Crash report members (the stock crashDump tarballs) and DLT display logs.
 if [ -x /run/nac-full/crash-extract.sh ]; then

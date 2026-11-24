@@ -6,18 +6,19 @@
 # internal-application broker registration exactly as the car HMI does
 # (notes/RE-HMIAFKW.md §4/§6, notes/RE-REGDONE.md §3):
 #
-#   allocateBroker             v:s:HMIInternalApplication
-#   sltStartSession            v:s:HMIInternalApplication s:HmiSessionState
+#   allocateBroker             V:s:HMIInternalApplication   (ClientId struct)
+#   sltStartSession            V:s:HMIInternalApplication s:HmiSessionState
 #                              s:HmiSessionState b:1
-#   sltInitializationDone      v:s:HMIInternalApplication
-#   setHMIInternalAppId        v:s:HMIInternalApplication      <- adaptor trigger
+#   sltInitializationDone      V:s:HMIInternalApplication
+#   setHMIInternalAppId        V:s:HMIInternalApplication      <- adaptor trigger
 #   sltLUCEnable
-#   sltAlive                   v:s:HMIInternalApplication s:HmiSessionState
-#   sltMainScreenActive        v:s:HMIInternalApplication s:HmiSessionState
-#   sltAddStatusLineGroup      v:s:HMIInternalApplication i:0|1 s:qrc:/...WHD.qml
+#   sltAlive                   V:s:HMIInternalApplication s:HmiSessionState
+#   sltMainScreenActive        V:s:HMIInternalApplication s:HmiSessionState
+#   sltAddStatusLineGroup      V:s:HMIInternalApplication i:0|1 s:qrc:/...WHD.qml
 #
-# The arguments are the ones the shipped HMI uses; a synthetic id or a wrong
-# baseService leaves the broker descriptor unusable and the master never
+# The ClientId is a struct with one QString, so the variant body is (s); a
+# plain v:s leaves the id empty. The arguments are the shipped HMI ones; a
+# wrong baseService leaves the broker descriptor unusable and the master never
 # instantiates /com/ovip/afw/HmiAfwk/{InternalApp,Settings,...}Interface.
 # libNacDbusCall.so is the variant-capable guest client (dbus-send 1.8 cannot
 # express variants); each call is one process and sends NoReply.
@@ -69,16 +70,16 @@ w1_hmi_afwk() {   # -> 0 if the HmiAfwk nodes are real D-Bus objects on the mast
 }
 
 w1_sequence() {
-    w1_call allocateBroker "v:s:$NAC_W1_APP"
-    w1_call sltStartSession "v:s:$NAC_W1_APP" "s:HmiSessionState" "s:HmiSessionState" "b:1"
-    w1_call sltInitializationDone "v:s:$NAC_W1_APP"
-    w1_call setHMIInternalAppId "v:s:$NAC_W1_APP"
+    w1_call allocateBroker "V:s:$NAC_W1_APP"
+    w1_call sltStartSession "V:s:$NAC_W1_APP" "s:HmiSessionState" "s:HmiSessionState" "b:1"
+    w1_call sltInitializationDone "V:s:$NAC_W1_APP"
+    w1_call setHMIInternalAppId "V:s:$NAC_W1_APP"
     w1_call sltLUCEnable
-    w1_call sltAlive "v:s:$NAC_W1_APP" "s:HmiSessionState"
-    w1_call sltMainScreenActive "v:s:$NAC_W1_APP" "s:HmiSessionState"
-    w1_call sltAddStatusLineGroup "v:s:$NAC_W1_APP" "i:0" \
+    w1_call sltAlive "V:s:$NAC_W1_APP" "s:HmiSessionState"
+    w1_call sltMainScreenActive "V:s:$NAC_W1_APP" "s:HmiSessionState"
+    w1_call sltAddStatusLineGroup "V:s:$NAC_W1_APP" "i:0" \
         "s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml"
-    w1_call sltAddStatusLineGroup "v:s:$NAC_W1_APP" "i:1" \
+    w1_call sltAddStatusLineGroup "V:s:$NAC_W1_APP" "i:1" \
         "s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"
 }
 
@@ -113,19 +114,19 @@ fi
         sleep 2
         w1_owned "$NAC_W1_DEST" || continue
         if ! w1_hmi_afwk >/dev/null 2>&1; then
-            w1_call allocateBroker "v:s:$NAC_W1_APP"
-            w1_call sltStartSession "v:s:$NAC_W1_APP" "s:HmiSessionState" "s:HmiSessionState" "b:1"
-            w1_call sltInitializationDone "v:s:$NAC_W1_APP"
-            w1_call setHMIInternalAppId "v:s:$NAC_W1_APP"
+            w1_call allocateBroker "V:s:$NAC_W1_APP"
+            w1_call sltStartSession "V:s:$NAC_W1_APP" "s:HmiSessionState" "s:HmiSessionState" "b:1"
+            w1_call sltInitializationDone "V:s:$NAC_W1_APP"
+            w1_call setHMIInternalAppId "V:s:$NAC_W1_APP"
             w1_call sltLUCEnable
-            w1_call sltAddStatusLineGroup "v:s:$NAC_W1_APP" "i:0" \
+            w1_call sltAddStatusLineGroup "V:s:$NAC_W1_APP" "i:0" \
                 "s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml"
-            w1_call sltAddStatusLineGroup "v:s:$NAC_W1_APP" "i:1" \
+            w1_call sltAddStatusLineGroup "V:s:$NAC_W1_APP" "i:1" \
                 "s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"
         fi
         if w1_owned org.ovip.uifwk.screenmanagerserver; then
-            w1_call sltAlive "v:s:$NAC_W1_APP" "s:HmiSessionState"
-            w1_call sltMainScreenActive "v:s:$NAC_W1_APP" "s:HmiSessionState"
+            w1_call sltAlive "V:s:$NAC_W1_APP" "s:HmiSessionState"
+            w1_call sltMainScreenActive "V:s:$NAC_W1_APP" "s:HmiSessionState"
             if w1_hmi_afwk; then
                 echo "NAC_W1_HMIAFWK_READY attempts=$n"
                 break

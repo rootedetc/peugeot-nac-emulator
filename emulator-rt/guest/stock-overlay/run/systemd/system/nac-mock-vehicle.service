@@ -7,7 +7,11 @@
 Description=NAC mock vehicle/status hook (W2)
 DefaultDependencies=no
 ConditionPathExists=/run/nac-full/mocks/20-vehicle-status.sh
-After=nac-prepare.service dbus.service ovip-core-ssw-carinfo.service date-and-time.service
+After=nac-prepare.service dbus.service
+# The stock CarInfo SensorProxy connects to the sensor names once at startup
+# and does not retry if they are absent. The mock must own them first, so it
+# is ordered before CarInfo/date-time/master and the hook waits for the names.
+Before=ovip-core-ssw-carinfo.service date-and-time.service ovip-sys-hmi-uifwkmasterprocess.service
 
 [Service]
 StandardOutput=tty

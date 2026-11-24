@@ -307,29 +307,8 @@ app_services() {
     fi
     # AudioManager / AudioSystemAdapter belong to W3's 30-radio-audio hook,
     # which starts PulseAudio first and then the real daemons; do not race it.
-    # AFW ProfileManagement stand-in (user-switch detection). The master's
-    # ApplicationLifecycle loads the shipped libUserSwitchDetection.so, which
-    # sends registerMe() to com.ovip.afw.ProfileManagement and waits for the
-    # stock notifyClient() signal. That bus name is normally owned by an AFW
-    # extension (libProfileManager.so) which is not loaded while the documented
-    # debug AEC reply service stands in for ApplicationFwkCore. The mock owns
-    # the name before the master starts, answers the plugin's calls and emits
-    # the real notifyClient(op=1/2) signal; the master then runs its own
-    # onUserChangeDetected -> sltHMIMasterInitialized path and registers
-    # org.ovip.uifwk + /Public/Broker + the HmiAfwk settings objects.
-    if [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ] && [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] &&
-       [ -e /tmp/nac/libNacProfileMock.so ]; then
-        if [ -f /tmp/nac-profile-mock.pid ] &&
-           kill -0 "$(cat /tmp/nac-profile-mock.pid 2>/dev/null)" 2>/dev/null; then
-            echo NAC_RT_PROFILE_MOCK_ALREADY
-        else
-            DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
-                LD_PRELOAD=/tmp/nac/libNacProfileMock.so \
-                /bin/busybox sleep 86400 >/tmp/nac-profile-mock.log 2>&1 &
-            echo $! >/tmp/nac-profile-mock.pid
-            echo NAC_RT_PROFILE_MOCK_STARTED
-        fi
-    fi
+    # The AFW ProfileManagement mock is started by start_profile_mock() before
+    # the master, independent of app_services (see below).
     # CEA stack for Drive is started by the tile launcher (start_cea_stack) so
     # it cannot race the HMI's first Qt/font initialisation at boot.
 }
@@ -425,6 +404,39 @@ fi
 ) &
 echo $! >/tmp/nac-aec-check.pid
 # ---- end early AEC evidence ----
+# AFW ProfileManagement stand-in (user-switch detection), isolated from
+# app_services so it can run before the master even when
+# NAC_RT_APP_SERVICES=0. The master's ApplicationLifecycle loads the shipped
+# libUserSwitchDetection.so, which sends registerMe() to
+# com.ovip.afw.ProfileManagement and waits for the stock notifyClient()
+# signal. That bus name is normally owned by an AFW extension
+# (libProfileManager.so) which is not loaded while the documented debug AEC
+# reply service stands in for ApplicationFwkCore. The mock owns the name
+# before the master starts, answers the plugin's calls and emits the real
+# notifyClient(op=1/2) signal; the master then runs its own
+# onUserChangeDetected -> sltHMIMasterInitialized path and registers
+# org.ovip.uifwk + /Public/Broker + the HmiAfwk settings objects.
+# Default-on: the mock initializes the master without breaking the carousel;
+# set NAC_RT_PROFILE_MOCK=0 to disable.
+start_profile_mock() {
+    [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_SKIPPED; return 0; }
+    [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_AFW_REAL; return 0; }
+    [ -e /tmp/nac/libNacProfileMock.so ] || { echo NAC_RT_PROFILE_MOCK_MISSING; return 0; }
+    if [ -f /tmp/nac-profile-mock.pid ] &&
+       kill -0 "$(cat /tmp/nac-profile-mock.pid 2>/dev/null)" 2>/dev/null; then
+        echo NAC_RT_PROFILE_MOCK_ALREADY
+        return 0
+    fi
+    DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+        LD_PRELOAD=/tmp/nac/libNacProfileMock.so \
+        /bin/busybox sleep 86400 >/tmp/nac-profile-mock.log 2>&1 &
+    echo $! >/tmp/nac-profile-mock.pid
+    echo NAC_RT_PROFILE_MOCK_STARTED
+}
+
+case "${NAC_RT_MODE:-hmi}" in
+    app|combined) start_profile_mock ;;
+esac
 start_native master /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
 
 # ---- NSM lifecycle drive (the master's init gate) -------------------------

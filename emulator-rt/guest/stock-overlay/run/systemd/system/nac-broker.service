@@ -1,0 +1,25 @@
+# nac-broker.service --- W5: drive the real ClientBroker registration for the
+# stock HMI internal app and deliver the WHD time/temperature status groups.
+#
+# Runs after the real master owns org.ovip.uifwk + /Public/Broker. The script
+# re-sends the sequence while the HMI starts (bounded), then exits; the report
+# unit is ordered After= this service so the sampled frame is after the groups
+# were delivered. Diagnostic only: no rootfs file is modified.
+[Unit]
+Description=NAC HMI internal-app broker/status-line groups (W5)
+DefaultDependencies=no
+After=dbus.service nac-prepare.service ovip-sys-hmi-uifwkmasterprocess.service
+Wants=ovip-sys-hmi-uifwkmasterprocess.service
+ConditionPathExists=/run/nac-full/broker.sh
+ConditionPathExists=!/run/prohibit_service_start
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=NAC_FULLOS_BROKER_SECS=90
+ExecStart=/bin/sh /run/nac-full/broker.sh
+TimeoutStartSec=300s

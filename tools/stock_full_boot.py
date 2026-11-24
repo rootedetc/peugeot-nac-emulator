@@ -196,7 +196,7 @@ def patched_xvfb() -> bytes:
     return bytes(data)
 
 
-def build_image(with_display: bool) -> Path:
+def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     """firmware initramfs + /nac (optional) + /nac-full/* + /init last."""
     if not FW_INITRD.is_file():
         raise SystemExit(f'{FW_INITRD} is missing')
@@ -216,7 +216,7 @@ def build_image(with_display: bool) -> Path:
     builder.add_tree(OVERLAY / 'helpers', 'nac-full/helpers')
     builder.add_file('nac-full/helpers/Xvfb', patched_xvfb(), 0o755)
     for script in ('prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh',
-                   'crash-extract.sh', 'hmi-assets.sh'):
+                   'crash-extract.sh', 'hmi-assets.sh', 'broker.sh'):
         builder.add_file(f'nac-full/scripts/{script}',
                          (OVERLAY / script).read_bytes(), 0o755)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
@@ -225,9 +225,15 @@ def build_image(with_display: bool) -> Path:
 
     # The HMI ExecStart variant is selected at build time (same file name).
     variant = 'hmi-app-xvfb.conf' if with_display else 'hmi-app-offscreen.conf'
+    variant_text = (OVERLAY / 'variants' / variant).read_text()
+    if with_display:
+        # Keep two concurrent lanes (or a viewer) off the same guest stream
+        # port. The default is still 5555, the documented stable-lane value.
+        variant_text = variant_text.replace('NAC_RT_STREAM=10.0.2.2:5555',
+                                            f'NAC_RT_STREAM=10.0.2.2:{stream_port}')
     builder.add_file(
         'nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/90-nac-qemu.conf',
-        (OVERLAY / 'variants' / variant).read_bytes(), 0o644)
+        variant_text.encode(), 0o644)
 
     # /init must be the LAST record so it owns the kernel's first-process path.
     builder.add_file('init', (OVERLAY / 'init').read_bytes(), 0o755)
@@ -489,13 +495,17 @@ def static_check() -> int:
                            'nac-full/scripts/net.sh',
                            'nac-full/scripts/hmi-assets.sh',
                            'nac-full/scripts/crash-extract.sh',
+                           'nac-full/scripts/broker.sh',
                            'nac-full/run/systemd/system/nac-hmi-assets.service',
+                           'nac-full/run/systemd/system/nac-broker.service',
                            'nac-full/scripts/mocks/20-vehicle-status.sh',
                            'nac-full/scripts/mocks/30-radio-audio.sh',
                            'nac-full/scripts/mocks/40-nav-internet.sh',
                            'nac-full/helpers/libNacMockVehicle.so',
                            'nac-full/helpers/libNacRadioMock.so',
                            'nac-full/helpers/libNacStreamBridge.so',
+                           'nac-full/helpers/libNacHmiRegister.so',
+                           'nac-full/helpers/libNacStrlenGuard.so',
                            'nac-full/helpers/Xvfb',
                            'nac-full/helpers/services.d/libNacShmShow.so',
                            'nac-full/run/systemd/system/nac-full-os.target'):
@@ -860,7 +870,7 @@ def run_boot(args) -> int:
             raise SystemExit(f'{IMAGE} is missing; run without --skip-build')
         image = IMAGE
     else:
-        image = build_image(args.with_display)
+        image = build_image(args.with_display, args.stream_port)
     run_dir = Path(args.run_dir) if args.run_dir else Path(
         tempfile.mkdtemp(prefix='nac-fullos-', dir=os.environ.get('TMPDIR', '/tmp')))
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -952,6 +962,16 @@ def run_boot(args) -> int:
     compose_frames = re.findall(r'NAC_RT_COMPOSE_FRAME n=(\d+) surfaces=(\d+)', text)
     software_compose = ('NAC_FULLOS_SOFTWARE_COMPOSITOR=1' in text or
                         'NAC_FULLOS_STAGE_COMPOSE=software' in text)
+    # The HMI's own QSF lookups (libNacHmiRegister trace on stderr/tty). This
+    # is the decisive client-side fact: QSF may load libHmiAfwkService.so into
+    # the HMI process, so a missing /com object on the master is not a failed
+    # lookup by itself.
+    qsf_loads = []
+    for iface, obj, err in re.findall(
+            r'NAC_HMI_QSF pid=\d+ end iface=(\S+) object=(0x[0-9a-f]+|0) error=(\d+)',
+            text):
+        qsf_loads.append((iface, obj, err))
+    qsf_loads = list(dict.fromkeys(qsf_loads))
     if args.with_display:
         if not mock_vehicle_ready:
             result = 'PARTIAL'
@@ -1060,6 +1080,10 @@ def run_boot(args) -> int:
         f'- compose frames: {len(compose_frames)}',
         f'- crashes: {len(crashes)}',
         f'- names: ' + ', '.join(f'{r.get("name")}={r.get("owner")}' for r in names),
+        f'- HmiAfwk states: ' + ('; '.join(markers["by_key"].get(
+            'NAC_FULLOS_HMIAFKW_STATE', ['-']))),
+        f'- HmiAfwk missing logs: ' + ('; '.join(markers["by_key"].get(
+            'NAC_FULLOS_HMIAFKW_MISSING', ['-']))),
         '',
         '## Failed units',
         '',
@@ -1086,6 +1110,18 @@ def run_boot(args) -> int:
         report += ['', '## Crashes', ''] + [
             f'- `{name}` pid={pid} signal={sig} pc={pc} lr={lr}'
             for name, pid, sig, pc, lr in crashes]
+    if qsf_loads:
+        report += ['', '## HmiAfwk QSF client lookup (HMI process)', ''] + [
+            f'- `{iface}` object={obj} error={err}'
+            for iface, obj, err in qsf_loads]
+    qsf_lines = markers['by_key'].get('NAC_FULLOS_HMIAFKW_QSF', [])
+    if qsf_lines:
+        report += ['', '## HmiAfwk / QSF trace', ''] + [
+            f'- `{line}`' for line in qsf_lines[-30:]]
+    broker_lines = markers['by_key'].get('NAC_FULLOS_BROKER_LOG', [])
+    if broker_lines:
+        report += ['', '## Broker log', ''] + [
+            f'- `{line}`' for line in broker_lines[-20:]]
     if warnings:
         report += ['', '## Warnings', ''] + [f'- {w}' for w in warnings]
     if problems:
@@ -1099,6 +1135,8 @@ def run_boot(args) -> int:
         print(f'  unit {row[0]:52s} {row[1]:10s} {row[2]}')
     for name in names:
         print(f'  name {name.get("name", "?"):52s} owner={name.get("owner", "0")}')
+    for iface, obj, err in qsf_loads:
+        print(f'  qsf {iface:52s} object={obj} error={err}')
     for proc_row in procs:
         if proc_row.get('pid', '0') not in ('0', ''):
             print(f'  proc {proc_row.get("pattern", "?"):24s} pid={proc_row.get("pid")}')
