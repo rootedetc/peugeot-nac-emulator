@@ -175,5 +175,14 @@ else
         org.freedesktop.DBus.GetId 2>&1 | head -n 5
 fi
 
+# The software compositor path (bridge NAC_RT_COMPOSE) is the QEMU substitute
+# for winston: the stock wayland zone/display units cannot run without
+# /dev/galcore and the Vivante compositor. Mark the selection so their
+# drop-ins can condition-skip cleanly.
+if [ -e /nac-full/with-display ] || [ -e /run/nac-software-compose ]; then
+    : > /run/nac-software-compose
+    echo "NAC_FULLOS_SOFTWARE_COMPOSITOR=1 marker=/run/nac-software-compose"
+fi
+
 echo "NAC_FULLOS_PREPARE_DONE"
 exit 0

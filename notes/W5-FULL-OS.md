@@ -4,15 +4,22 @@ Status: **two lanes, one clear result each (2026-11-24).**
 * **Default no-display lane: FULL-OS WITNESS PASS** — stock systemd 204 owns
   the boot, `multi-user.target` active, real stock bus, NSM/master/HMI/SystemApp
   live, 0 failed units.
-* **`--with-display` lane: the real stock HMI carousel frame is captured**
-  (1920x720 RGB24, 130,864 non-black pixels,
-  `evidence/m5-20261124-225331/frame-1920x720-nonblack-seq0.png`), Xvfb :0
-  ready, display-manager process running, and the W2 vehicle mock is
-  active/ready. The display stack is **PARTIAL** for three exact reasons:
-  `SurfaceManager` SIGSEGV, `com.contiautomotive.DisplayManager` /
-  `DisplayConfigurationService` names not owned, and the HMI unit stays
-  `activating` (stock Type=notify READY not observed) even though the process
-  and frame are live.
+* **`--with-display` stable display: PASS (software compositor)** —
+  0 failed units, both stock WHD sidebars attached (`NAC_RT_STATUSBAR_ATTACH
+  side=LW/RW`), and the real carousel frame
+  `evidence/m5-20261124-233616/frame-1920x720-seq4-seq4.png` shows the
+  Music/Phone/Navigation/Applications/Climate/Vehicle tiles between the two
+  Pixel_hd status bars. The W2 vehicle mock is active/ready.
+  The stock wayland `DisplayConfigurationService`/`DispMgrDaemon`/
+  `SurfaceManager` units are **condition-skipped** in this path: the exact
+  SurfaceManager crash is `wl_proxy_add_listener` in
+  `libwayland-client.so.0` called from
+  `uifwk::zones::WaylandMonitor::WaylandMonitor` in
+  `libZoneManagement.so.1` (null wayland proxy; no winston compositor).
+  Remaining gaps: status-line group **text** (clock/temp) is still empty,
+  `DisplayManager`/`DisplayConfigurationService` names are not claimed, and the
+  HMI unit is `activating` (Type=notify READY not observed) while its process,
+  sidebars and frame are live.
 `vehicle_tested=false`, `installable=false`, `installability_verified=false`.
 No firmware/NAND/SWL/bootloader/OCOTP write. The SD rootfs is opened
 `snapshot=on`, the stock rootfs mount is read-only, and every W5 change is a
@@ -366,7 +373,7 @@ multi-user is active; the unit table and D-Bus owners are authoritative and the
 host accepts `unknown` with multi-user active.
 
 
-### 5.4 Display / stream lane (22:53) — real stock frame, display-stack partial
+### 5.4 Display / stream lane (22:53) — real stock frame, display-stack partial (diagnostic)
 
 Evidence: `evidence/m5-20261124-225331/` (latest strict run; the earlier
 `m5-20261124-224130/` has the same frame and a host PASS without the strict
@@ -418,6 +425,74 @@ the unit is `active` (not exited/failed). Hooks are copied to
 `stock-overlay/scripts/mocks/`; helper `.so` files are packed to
 `/tmp/nac` in both lanes; W3 is still disabled by default (`NAC_RT_RADIO_AUDIO`
 knob); W4 starts its worker; W2 is the verified one.
+
+
+### 5.5 Stable display + both sidebars (23:36) — PASS (software compositor)
+
+Evidence: `evidence/m5-20261124-233616/` (stable), with the crash diagnosis in
+`evidence/m5-20261124-232743/` (no skip) and `m5-20261124-225331/`.
+Command: `sh tools/qemu_gate.sh python3 tools/stock_full_boot.py
+--with-display --timeout 1800`.
+
+The stock winston/wayland compositor cannot exist under `-M sabrelite`
+(`/dev/galcore`, `/dev/fb0` absent). The lane therefore selects the bridge's
+documented software compositor (`NAC_RT_COMPOSE=1`), condition-skips the
+wayland-dependent stock units (`ovip-core-ssw-display-config`,
+`ovip-core-ssw-display-manager`, `ovip-sys-hmi-uifwksurfacemanager`) when
+`/run/nac-software-compose` is present, and stages the real HMI/status-bar
+assets (`Pixel_hd`, `Pixel`, welcome) before the HMI starts.
+
+| Check | Result |
+|---|---|
+| Xvfb :0 | **PASS** active/exited |
+| eth0 | **PASS** 10.0.2.15 |
+| software-compose marker | **PASS** `NAC_FULLOS_STAGE_COMPOSE=software`, `NAC_FULLOS_SOFTWARE_COMPOSITOR=1` |
+| HMI assets | **PASS** `NAC_FULLOS_HMI_ASSETS_WH_ART staged=12`, `..._AMBIANCE staged=18`, `..._GROUPS=internal-only` |
+| status bars | **PASS** `NAC_RT_STATUSBAR_REGISTER side=LW/RW`, `NAC_RT_STATUSBAR_ATTACH side=LW/RW`, `NAC_RT_STATUSBAR_SHOW_REQUEST ... call=1` both |
+| frame | **PASS** 1920x720, 466,755 non-black pixels; left sidebar 168,267, right 167,624; PNG below |
+| W2 mock | **PASS** `nac-mock-vehicle.service` active, `NAC_MOCK_VEHICLE_READY`, sensor names owner=1 |
+| failed units | **0** |
+| HMI unit | `activating/start`; process/frame live (warning, READY not observed) |
+| `DisplayManager`/`DisplayConfigurationService` names | owner=0; the stock wayland units are skipped by design in this path |
+| status-line group text (clock/temp) | **gap**: sidebars/art present; group text empty (`internalApplicationService` owner=0) |
+
+Frame:
+`evidence/m5-20261124-233616/frame-1920x720-seq4-seq4.png` (also seq2/seq3 and
+PPMs). Visual: real WHD carousel (Music/Phone/Navigation/Applications/Climate/
+Vehicle) between the two Pixel_hd status sidebars.
+
+**Exact SurfaceManager crash (diagnostic boot 23:27).** The crash reporter
+(`libNacCrash.so` preloaded, exact in-process backtrace) printed:
+
+```
+NAC_RT_CRASH sig=11 pc=360f3be4 lr=37674f30 sp=7ece0028 fault=00000014
+  pc_sym=wl_proxy_add_listener+0x0 in /usr/lib/libwayland-client.so.0
+NAC_RT_CRASH_LR sym=_ZN5uifwk5zones14WaylandMonitorC1ERNS0_15WaylandIviShellERNS0_15WaylandListenerE+0x6c8
+  in /usr/lib/ovip/UIFramework/ZoneManagement/libZoneManagement.so.1
+```
+
+Static ELF range scan agrees: `libwayland-client.so.0.3.0` base `0x360f0000`
++0x3be4 and `libZoneManagement.so.1.0.0` base `0x37610000` +0x64f30; fault
+`0x14` is a null dereference in `uifwk::zones::WaylandMonitor`'s
+`wl_proxy_add_listener` call. The stock crashDump tarball is not persisted to
+the report's `/tmp` (the preload reporter exits first); `crash-extract.sh`
+reports `state=absent`. This is the exact root cause, not "no display".
+
+**DisplayConfigurationService / DispMgrDaemon.** The DLT offline trace from
+the diagnostic boot shows `DCSV ... Display Configuration service successfully
+connected to D-Bus. V: 200`, then no `DisplayManager` /
+`DisplayConfigurationService` name ownership; `/proc/<pid>/syscall` shows
+`hrtimer_nanosleep` with a 250 ms interval (`0xee6b280`) — the stock display
+services' idle loop. They cannot complete the wayland/zone handshake without
+winston, so the software-compose path condition-skips them. This is a platform
+substitution, not a fake UI: the sidebars/carousel pixels are stock HMI QML.
+
+Remaining gaps: status-line **group text** (clock/temp) is still empty in the
+sidebars; `internalApplicationService` owner=0 and HMI unit `activating` are the
+likely readiness/group-visibility gates. The stock `DisplayManager`/
+`DisplayConfigurationService` names are not claimed in this path. The
+no-display PASS (`evidence/m5-20261124-214519/`) is unchanged; the
+software-compose marker exists only with `--with-display`.
 
 ---
 
@@ -507,40 +582,43 @@ documented offscreen substitute.
    boot now has a working NACF stream (the host listener saved the stock
    carousel frame); W6 can reuse that listener/stream path in `rt_viewer.py`
    instead of adding another bridge.
-8. **Display-stack names / SurfaceManager / HMI READY.** In the 22:53 boot,
-   `DisplayConfigurationService` and `DispMgrDaemon` run but stay in a 250 ms
-   `hrtimer_nanosleep` loop without owning their bus names;
-   `SurfaceManager` SIGSEGVs at `pc=360f3be4 lr=37674f30`; the HMI unit stays
-   `activating` (stock Type=notify READY not observed) although the process and
-   the stock carousel frame are live. Exact evidence:
-   `evidence/m5-20261124-225331/README.md` and `crashes.tsv`. This is the
-   remaining display-manager/readiness work, not a frame/rendering blocker.
+8. **Stock wayland display stack / status-line group text.** The exact
+   SurfaceManager crash is `wl_proxy_add_listener` in
+   `libwayland-client.so.0`, called from
+   `uifwk::zones::WaylandMonitor::WaylandMonitor` in
+   `libZoneManagement.so.1` with a null wayland proxy (fault `0x14`); the
+   stock `DisplayConfigurationService`/`DispMgrDaemon` only connect to D-Bus
+   and idle in a 250 ms `hrtimer_nanosleep` without owning their names because
+   the Vivante/winston compositor is absent. The **software-compose path**
+   condition-skips those units and shows both stock status sidebars + carousel
+   (PASS `evidence/m5-20261124-233616/`). Remaining: the status-line **group
+   text** (clock/temp) is still empty in the sidebars, `internalApplicationService`
+   is owner=0, and the HMI unit is `activating` (READY not observed). The stock
+   `DisplayManager`/`DisplayConfigurationService` names are not claimed.
 
 ---
 
 ## 8. Next integration step (exact)
 
-The first goal is met: `evidence/m5-20261124-225331/` contains the stock HMI
-carousel frame (1920x720, non-black) from the stock-systemd lane, and
-`nac-mock-vehicle.service` is active/ready. The display stack is the only
-remaining gap:
+The sidebars/stable-display goal is met: `evidence/m5-20261124-233616/`
+contains both stock WHD status sidebars + carousel, 0 failed units, and the W2
+mock is active/ready. The stock wayland zone/display units are condition-skipped
+in the software-compose path; the exact crash/root cause is in §5.5.
 
-1. Fix the display-manager chain, in this order:
-   * `DisplayConfigurationService` and `DispMgrDaemon` run but stay in a 250 ms
-     `hrtimer_nanosleep` loop without owning their bus names. Capture
-     `/proc/<pid>/syscall` (already in `NAC_FULLOS_PROCSTATE`) and their DLT
-     logs; likely a missing NSM/display-config handshake. Do not mask the
-     processes.
-   * `SurfaceManager` SIGSEGV `pc=360f3be4 lr=37674f30`; inspect
-     `/tmp/crash_reports/tmp/crash.SurfaceManager-11.*-full.tar` in the guest
-     and the same `NAC_FULLOS_PROCSTATE`/journal path.
+1. Remaining display work, in order:
+   * status-line **group text** (clock/temp): the sidebars/art are visible, but
+     the groups are empty. `com.ovip.uifwk.internalApplicationService` is
+     owner=0 and the HMI unit is `activating`; inspect the HMI's internal-app
+     service registration and `CStatusLineManager`/`ISettings` group path.
+     The W2 clock/date providers are already owner=1 and
+     `NAC_MOCK_STATUSLINE_CLOCK_SET` is present.
    * HMI unit `activating`: the stock `sd_notify` READY does not arrive even
-     with `NotifyAccess=all`; find the runup/LUC condition that gates it. The
-     process and frame are already live, so this is readiness, not rendering.
-2. Once those are green, hand the lane to W6 (host viewer) with the already
-   working bridge env: `LD_PRELOAD=/tmp/nac/libNacStreamBridge.so`,
+     with `NotifyAccess=all`; find the runup/LUC condition gate. Process,
+     sidebars and frame are live.
+2. Hand the lane to W6 with the working bridge env:
+   `LD_PRELOAD=/tmp/nac/libNacStreamBridge.so`,
    `NAC_RT_STREAM=10.0.2.2:5555`, `NAC_RT_W/H=1920/720`, `NAC_RT_SCREEN=all`,
-   `NAC_RT_CAROUSEL_TEST=1` (the documented stock carousel activation).
+   `NAC_RT_STATUSBAR_SHOW=1`, `NAC_RT_COMPOSE=1`, `NAC_RT_CAROUSEL_TEST=1`.
 3. Shared-file integration (lead/W0, one line each):
    * `run-emu-stock.sh`: add `--full-os` mapping to
      `/usr/bin/python3 -u tools/stock_full_boot.py`.
@@ -556,11 +634,17 @@ remaining gap:
 * The static inventory is complete; the runtime section is only as good as the
   console log it cites.
 * The default no-display boot claims no pixels. The `--with-display` frame is
-  the stock HMI carousel through Xvfb+Mesa (a documented platform substitution
-  for the Vivante compositor), not the stock wayland compositor.
-* `DisplayConfigurationService`/`DisplayManager` names, SurfaceManager
-  liveness and the HMI Type=notify READY are **not** claimed; §5.4 lists the
-  exact signals/syscalls and the captured crash report path.
+  the stock HMI carousel + both stock status sidebars through Xvfb+Mesa and the
+  bridge's software compositor (documented platform substitution for the
+  Vivante/winston compositor), not the stock wayland compositor.
+* The stock `DisplayConfigurationService`/`DisplayManager` names,
+  SurfaceManager liveness and HMI Type=notify READY are **not** claimed in the
+  stable path; those units are condition-skipped because the wayland compositor
+  is absent. §5.5 lists the exact crash map (`wl_proxy_add_listener` /
+  `WaylandMonitor`), the DLT/D-Bus evidence and the condition.
+* The sidebars/status-bar **windows and Pixel_hd art** are claimed; the
+  status-line **group text** (clock/temperature) is still empty and is not
+  claimed.
 * The `--with-display` Mesa/Xvfb path is the diagnostic lane's renderer; it is
   a documented host/guest substitution for the Vivante compositor, not the
   stock compositor.

@@ -128,6 +128,15 @@ else
     echo "NAC_FULLOS_STAGE_DISPLAY payload=0 reason=no-payload"
 fi
 
+# Software-compose selection marker for the display unit conditions. The
+# initramfs /run is moved into the new root, so this survives switch_root.
+if $BB test -e /nac-full/with-display; then
+    : > /run/nac-software-compose
+    echo "NAC_FULLOS_STAGE_COMPOSE=software marker=/run/nac-software-compose"
+else
+    echo "NAC_FULLOS_STAGE_COMPOSE=stock-wayland"
+fi
+
 echo "NAC_FULLOS_STAGE_READY"
 echo "NAC_FULLOS_STAGE_DONE"
 exit 0

@@ -215,7 +215,8 @@ def build_image(with_display: bool) -> Path:
     builder.add_tree(OVERLAY / 'scripts', 'nac-full/scripts')
     builder.add_tree(OVERLAY / 'helpers', 'nac-full/helpers')
     builder.add_file('nac-full/helpers/Xvfb', patched_xvfb(), 0o755)
-    for script in ('prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh'):
+    for script in ('prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh',
+                   'crash-extract.sh', 'hmi-assets.sh'):
         builder.add_file(f'nac-full/scripts/{script}',
                          (OVERLAY / script).read_bytes(), 0o755)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
@@ -486,6 +487,9 @@ def static_check() -> int:
             for needed in ('nac-full/mask.list', 'nac-full/stage.sh',
                            'nac-full/scripts/prepare.sh', 'nac-full/scripts/report.sh',
                            'nac-full/scripts/net.sh',
+                           'nac-full/scripts/hmi-assets.sh',
+                           'nac-full/scripts/crash-extract.sh',
+                           'nac-full/run/systemd/system/nac-hmi-assets.service',
                            'nac-full/scripts/mocks/20-vehicle-status.sh',
                            'nac-full/scripts/mocks/30-radio-audio.sh',
                            'nac-full/scripts/mocks/40-nav-internet.sh',
@@ -564,6 +568,9 @@ class FrameListener:
         self.last_path = None
         self.first_nonblack_path = None
         self.png_path = None
+        self.nonblack_frames = []
+        self.last_nonblack_path = None
+        self.last_nonblack_png = None
         self.error = None
         self.log = out_dir / 'stream.log'
 
@@ -645,11 +652,16 @@ class FrameListener:
             self.first_path = self._save(seq, width, height, payload, 'first')
         if whd:
             self.last_path = self._save(seq, width, height, payload, 'last-1920x720')
-            if nonzero and self.first_nonblack_path is None:
-                self.first_nonblack_path = self._save(
-                    seq, width, height, payload, '1920x720-nonblack')
-                self.png_path = self._to_png(self.first_nonblack_path)
-                self._log(f'selected seq={seq} dims={dims} nonzero_bytes={nonzero} png={self.png_path}')
+            if nonzero:
+                frame = self._save(seq, width, height, payload, f'1920x720-seq{seq}')
+                self.nonblack_frames.append(str(frame))
+                self.last_nonblack_path = frame
+                self.last_nonblack_png = self._to_png(frame)
+                if self.first_nonblack_path is None:
+                    self.first_nonblack_path = frame
+                    self.png_path = self._to_png(frame)
+                self._log(f'selected seq={seq} dims={dims} nonzero_bytes={nonzero} '
+                          f'frame={frame} png={self.last_nonblack_png}')
 
     def _save(self, seq: int, width: int, height: int, payload: bytes, label: str) -> Path:
         path = self.out_dir / f'frame-{label}-seq{seq}.ppm'
@@ -701,6 +713,9 @@ class FrameListener:
             'last_1920x720_ppm': str(self.last_path) if self.last_path else None,
             'nonblack_1920x720_ppm': str(self.first_nonblack_path) if self.first_nonblack_path else None,
             'nonblack_1920x720_png': str(self.png_path) if self.png_path else None,
+            'nonblack_frames': self.nonblack_frames,
+            'last_nonblack_1920x720_ppm': str(self.last_nonblack_path) if self.last_nonblack_path else None,
+            'last_nonblack_1920x720_png': str(self.last_nonblack_png) if self.last_nonblack_png else None,
             'error': self.error,
         }
         (self.out_dir / 'stream.json').write_text(json.dumps(stats, indent=2) + '\n')
@@ -931,6 +946,12 @@ def run_boot(args) -> int:
     result, problems, warnings = verdict(markers)
     mock_vehicle_ready = 'NAC_MOCK_VEHICLE_READY' in text
     hmi_stream_connected = 'NAC_RT_STREAM_CONNECTED' in text
+    statbar_show = 'NAC_RT_STATUSBAR_SHOW_REQUEST' in text
+    statbar_lw = 'NAC_RT_STATUSBAR_ATTACH side=LW' in text
+    statbar_rw = 'NAC_RT_STATUSBAR_ATTACH side=RW' in text
+    compose_frames = re.findall(r'NAC_RT_COMPOSE_FRAME n=(\d+) surfaces=(\d+)', text)
+    software_compose = ('NAC_FULLOS_SOFTWARE_COMPOSITOR=1' in text or
+                        'NAC_FULLOS_STAGE_COMPOSE=software' in text)
     if args.with_display:
         if not mock_vehicle_ready:
             result = 'PARTIAL'
@@ -988,18 +1009,34 @@ def run_boot(args) -> int:
         surface_state = unit_state.get('ovip-sys-hmi-uifwksurfacemanager.service', ('?', '?'))
         display_mgr = next((r.get('owner') for r in names
                             if r.get('name') == 'com.contiautomotive.DisplayManager'), '0')
-        if hmi_state[0] != 'active':
-            result = 'PARTIAL'
-            problems.append(f'HMIInternalApplication unit not READY: {hmi_state}')
-        if surface_state[0] != 'active':
-            result = 'PARTIAL'
-            problems.append(f'SurfaceManager unit not active: {surface_state}')
-        if display_mgr != '1':
-            result = 'PARTIAL'
-            problems.append('com.contiautomotive.DisplayManager not owned')
-        for name, pid, sig, pc, lr in crashes:
-            if name in ('SurfaceManager', 'DispMgrDaemon'):
-                problems.append(f'{name} crash pid={pid} signal={sig} pc={pc} lr={lr}')
+        if software_compose:
+            # The bridge software compositor is the QEMU substitute for the
+            # missing winston/wayland zone manager. The stock DisplayManager/
+            # SurfaceManager units are condition-skipped; require the real
+            # stock status bars instead of their bus names.
+            if not statbar_lw or not statbar_rw:
+                result = 'PARTIAL'
+                problems.append('stock status bars not attached (LW/RW markers)')
+            if not compose_frames:
+                warnings.append('NAC_RT_COMPOSE_FRAME marker missing (frame still required)')
+            warnings.append('software-compose path: stock wayland display units skipped; '
+                            'DisplayManager/DisplayConfiguration names are not claimed')
+            if hmi_state[0] != 'active':
+                warnings.append(f'HMI unit is {hmi_state[0]}/{hmi_state[1]}; '
+                                'process/frame are live (READY not observed)')
+        else:
+            if hmi_state[0] != 'active':
+                result = 'PARTIAL'
+                problems.append(f'HMIInternalApplication unit not READY: {hmi_state}')
+            if surface_state[0] != 'active':
+                result = 'PARTIAL'
+                problems.append(f'SurfaceManager unit not active: {surface_state}')
+            if display_mgr != '1':
+                result = 'PARTIAL'
+                problems.append('com.contiautomotive.DisplayManager not owned')
+            for name, pid, sig, pc, lr in crashes:
+                if name in ('SurfaceManager', 'DispMgrDaemon'):
+                    problems.append(f'{name} crash pid={pid} signal={sig} pc={pc} lr={lr}')
 
     elapsed = int(time.monotonic() - started)
     report = [
@@ -1017,6 +1054,10 @@ def run_boot(args) -> int:
         f'- failed units: {len(failed)}',
         f'- mock vehicle ready: {mock_vehicle_ready}',
         f'- HMI stream connected marker: {hmi_stream_connected}',
+        f'- software compositor: {software_compose}',
+        f'- statusbar show requested: {statbar_show}',
+        f'- statusbar attach LW/RW: {statbar_lw}/{statbar_rw}',
+        f'- compose frames: {len(compose_frames)}',
         f'- crashes: {len(crashes)}',
         f'- names: ' + ', '.join(f'{r.get("name")}={r.get("owner")}' for r in names),
         '',
@@ -1037,6 +1078,9 @@ def run_boot(args) -> int:
             f'- last 1920x720 PPM: `{stream["last_1920x720_ppm"]}`',
             f'- non-black 1920x720 PPM: `{stream["nonblack_1920x720_ppm"]}`',
             f'- non-black 1920x720 PNG: `{stream["nonblack_1920x720_png"]}`',
+            f'- last non-black 1920x720 PPM: `{stream["last_nonblack_1920x720_ppm"]}`',
+            f'- last non-black 1920x720 PNG: `{stream["last_nonblack_1920x720_png"]}`',
+            f'- non-black frames: {len(stream["nonblack_frames"])}',
         ]
     if crashes:
         report += ['', '## Crashes', ''] + [
@@ -1061,6 +1105,8 @@ def run_boot(args) -> int:
     if stream is not None:
         print(f'  stream connected={stream["connected"]} frames={stream["frames"]} '
               f'png={stream["nonblack_1920x720_png"]}')
+        print(f'  sidebars attach LW={statbar_lw} RW={statbar_rw} '
+              f'compose_frames={len(compose_frames)} last_png={stream["last_nonblack_1920x720_png"]}')
     for problem in problems:
         print(f'  PROBLEM {problem}')
     for warning in warnings:

@@ -219,7 +219,8 @@ proc_state() {
         state=$(sed -n 's/^State:[[:space:]]*//p' "$d/status" 2>/dev/null | head -n 1)
         wchan=$(cat "$d/wchan" 2>/dev/null)
         syscall=$(cat "$d/syscall" 2>/dev/null | head -n 1)
-        echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=${pid} state=${state:-?} wchan=${wchan:-?} syscall=${syscall:-?}"
+        stack=$(sed -n '1,2p' "$d/stack" 2>/dev/null | tr '\n' ';')
+        echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=${pid} state=${state:-?} wchan=${wchan:-?} syscall=${syscall:-?} stack=${stack:-?}"
         return 0
     done
     echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=0"
@@ -266,6 +267,21 @@ proc_state HMIInternalApplication
             done
     done
 fi
+
+# Crash report members (the stock crashDump tarballs) and DLT display logs.
+if [ -x /run/nac-full/crash-extract.sh ]; then
+    /run/nac-full/crash-extract.sh
+fi
+echo "NAC_FULLOS_DLT_BEGIN"
+ls -l /tmp/dltoffline 2>/dev/null | head -n 20
+for f in /tmp/dltoffline/*.dlt; do
+    [ -f "$f" ] || continue
+    echo "NAC_FULLOS_DLT_FILE $f"
+    /usr/bin/dlt-convert -a "$f" 2>/dev/null |
+        grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display' |
+        tail -n 20
+done
+echo "NAC_FULLOS_DLT_END"
 
 # Final verdict. The host requires multi-user + the bus + NSM + master.
 # systemd 204 in this image can report `unknown` from is-system-running while

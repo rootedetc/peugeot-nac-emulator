@@ -1,0 +1,25 @@
+# nac-hmi-assets.service --- W5: stage the stock HMI/status-bar art before HMI.
+#
+# The stock HMI unit starts HMIInternalApplication directly, so the diagnostic
+# lane's stage_hmi_visual_assets() never runs. This oneshot copies the genuine
+# Pixel/Pixel_hd assets into the tmpfs /media datastore and binds the Peugeot
+# welcome QML source, exactly as rt-start.sh does for --with-display. It only
+# touches /media (/media tmpfs) and /tmp/nac; no shipped file is modified.
+[Unit]
+Description=NAC stock HMI/status-bar asset staging
+ConditionPathExists=/tmp/nac/assets/pixel-whd
+DefaultDependencies=no
+After=nac-prepare.service
+Before=ovip-sys-hmi-uifwkappprocess.service
+
+[Service]
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/run/nac-full/hmi-assets.sh
+TimeoutStartSec=300s
+
+[Install]
+WantedBy=nac-full-os.target
