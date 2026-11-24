@@ -17,15 +17,18 @@ owner's own vehicle.
 * Mouse click = touch through the stock Qt path (`BaseScreen`/`BaseButton` →
   QML `onClicked` → `CCarouselHandler::applicationChanged`).
 * A carousel tile click starts the **shipped** app binary on demand and its real
-  QML takes the WHD centre; a sidebar click returns HOME.
+  QML takes the WHD centre; a sidebar click returns HOME. Media and Phone are
+  proven end-to-end on fresh boots (`evidence/r25`, `evidence/r32`); the other
+  four tiles have verified show paths and documented app-service blockers.
 * One command: `./run-real.sh` (after the firmware assets are provided — they
   are **not** in git; see `ASSETS.md`).
 * Payload lane: 9-row emulator payload menu, real AA-fullscreen candidate with
-  apply/revert, native FOM-popup path (static, testable in the guest).
+  apply/revert, and the stock FOM popup executed in the guest — title/message
+  are visibly injected over the real carousel (`evidence/r28`).
 
-**Proof frame:** `evidence/r24/02-media-open.png` — real sidebars + real Media
-QML after a real tile click (`T21 DONE pass=True`). Earlier: `evidence/r22/03-app-open.png`,
-`evidence/r18/app-live.png` (first real app frame).
+**Proof frames:** `evidence/r24/02-media-open.png` (real sidebars + real Media
+QML after a tile click), `evidence/r32/01-phone-open.png` (real Phone screen),
+`evidence/r28/02-popup.png` (stock FOM popup injected over the carousel).
 
 ## Quick start
 
