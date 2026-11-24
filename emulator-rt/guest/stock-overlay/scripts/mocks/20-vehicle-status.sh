@@ -1,0 +1,48 @@
+#!/bin/sh
+# 20-vehicle-status.sh - W2 mock vehicle/sensor stack (sourced by rt-start.sh).
+#
+# Starts one long-lived guest helper, libNacMockVehicle.so, preloaded into a
+# sacrificial busybox sleep.  The helper owns the shipped sensor-framework
+# names (com.contiautomotive.sensor / .sensorserver), serves the real
+# ISensorServer + ISensorConnection interfaces and a peer D-Bus server at
+# unix:path=/tmp/nac-sensor-bus, so CarInfo, UIFwkMasterProcess, Drive and
+# Climate receive mock values through their normal service path.  It also
+# calls real CarInfo SetTime so the stock HMI clock is valid and advancing.
+#
+# This file must return promptly; the helper is backgrounded.  Markers:
+#   NAC_MOCK_VEHICLE_* / NAC_MOCK_STATUSLINE_* (from the helper)
+#   NAC_RT_SERVICE_HOOK 20-vehicle-status.sh (from the loader)
+
+NAC_MOCK_VEHICLE_SECS=${NAC_MOCK_VEHICLE_SECS:-36000}
+NAC_MOCK_VEHICLE_SIGNALS=${NAC_MOCK_VEHICLE_SIGNALS:-}
+NAC_MOCK_VEHICLE_CLOCK=${NAC_MOCK_VEHICLE_CLOCK:-1}
+
+if [ ! -e /tmp/nac/libNacMockVehicle.so ]; then
+    echo "NAC_MOCK_VEHICLE_MISSING path=/tmp/nac/libNacMockVehicle.so"
+    echo "NAC_MOCK_STATUSLINE_HOOK missing=libNacMockVehicle.so"
+    return 0
+fi
+
+# A previous run of this hook (or a manual probe) may have left the helper up.
+if [ -f /tmp/nac-mock-vehicle.pid ]; then
+    old=$(cat /tmp/nac-mock-vehicle.pid 2>/dev/null)
+    if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+        echo "NAC_MOCK_VEHICLE_ALREADY_RUNNING pid=$old"
+        echo "NAC_MOCK_STATUSLINE_HOOK already_running pid=$old"
+        return 0
+    fi
+fi
+
+rm -f /tmp/nac-sensor-bus 2>/dev/null
+
+NAC_MOCK_VEHICLE_SECS="$NAC_MOCK_VEHICLE_SECS" \
+NAC_MOCK_VEHICLE_SIGNALS="$NAC_MOCK_VEHICLE_SIGNALS" \
+NAC_MOCK_VEHICLE_CLOCK="$NAC_MOCK_VEHICLE_CLOCK" \
+NAC_MOCK_VEHICLE_VERBOSE="${NAC_MOCK_VEHICLE_VERBOSE:-0}" \
+LD_PRELOAD=/tmp/nac/libNacMockVehicle.so \
+    /bin/busybox sleep 86400 &
+pid=$!
+echo "$pid" >/tmp/nac-mock-vehicle.pid
+echo "NAC_MOCK_VEHICLE_STARTED pid=$pid"
+echo "NAC_MOCK_STATUSLINE_HOOK started pid=$pid"
+return 0

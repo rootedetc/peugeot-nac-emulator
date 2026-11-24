@@ -1,0 +1,49 @@
+# W5 masks and overrides are installed into /run/systemd/system by stage.sh at
+# boot (RAM-only; the stock rootfs is never edited). This list is the source of
+# truth and is read by tools/stock_full_boot.py / the static inventory.
+#
+# Unit names are exactly the file names in the stock /etc/systemd/system tree.
+# A mask is a symlink to /dev/null, which systemd 204 understands.
+
+# ---- stock graphics: Vivante wayland compositor + WindowManagerService ------
+# wayland.service ExecStart=/usr/bin/wayland-viv-compositor; its drop-in polls
+# /dev/galcore for 50 s and aborts with a crashDump. The window manager is the
+# same family. The W5 drop-ins clear the HMI units' Requires=wayland.service and
+# substitute -platform offscreen (or Xvfb + minimalegl with --with-display).
+wayland.service
+ovip-core-ssw-window-manager.service
+
+# ---- recovery escalation ----------------------------------------------------
+# 105 stock units carry OnFailure=recovery@%p:N.service. recovery may restart the
+# node; that is not acceptable while diagnosing a QEMU boot. Masked here only.
+recovery@.service
+
+# ---- NAND / eMMC / persistence partitions that do not exist under QEMU ------
+# /dev/ubi0_17 (NAND), /dev/persist, /dev/mmcblk1p2/p3 (eMMC) are absent.
+Data-mnt\x2dwt.mount
+Data-mnt-wt.service
+Data-mnt\x2dwt-public-efs.mount
+Data-mnt\x2dwt-public-efs.service
+x2dwt-public-dot-efs.service
+media-datastore.service
+media-datastore-rw.service
+media.automount
+media-nav.automount
+emmc-mount.service
+emmc-mount-rw.service
+early_init_partitions.service
+restore-system-time.service
+oip-ssw-unique-machine-id.service
+
+# ---- hardware/network services pulled by stock multi-user.target ------------
+# multi-user.target.wants pulls all three; none can work on -M sabrelite.
+mdnsd.service
+mms-device-monitor.service
+rngd.service
+
+# ---- hardware-only units that are not pulled by W5 but would burn time ------
+# Kept here for the later full-OS matrix (mandatory.target / lazy.target).
+ovip-core-ssw-sensorframework.service
+ovip-core-ssw-lvds-tracer.service
+oip-ssw-nand-patrol.service
+iio-starter.service

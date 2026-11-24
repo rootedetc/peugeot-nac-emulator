@@ -1,0 +1,291 @@
+#!/bin/sh
+# report.sh --- W5 full-OS lane: print the systemd unit matrix and the D-Bus
+# name owners to the serial console, then stop the boot lane's "watch".
+#
+# The report is the machine-checkable output of tools/stock_full_boot.py. It is
+# a systemd unit (nac-report.service) started either after multi-user.target or
+# by nac-report.timer after 240 s if multi-user never completes. It is
+# read-only: no unit is started, stopped or edited, and no stock file is touched.
+#
+# Every line is a single console line because the emulated UART wraps at ~80
+# columns. The host parser strips ANSI colour codes and reads:
+#   NAC_FULLOS_SYSTEM        systemd is-system-running state
+#   NAC_FULLOS_MULTIUSER     multi-user.target active state
+#   NAC_FULLOS_UNIT          one watched unit (active/sub)
+#   NAC_FULLOS_FAILED        one failed unit from `systemctl --failed`
+#   NAC_FULLOS_NAME          one D-Bus name + owner boolean
+#   NAC_FULLOS_PROC          one relevant process (pid + comm)
+#   NAC_FULLOS_REPORT_DONE   final line; the host may stop QEMU
+set -u
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export LANG=C LC_ALL=C
+export COLUMNS=1000
+
+exec >/dev/console 2>&1
+
+echo "NAC_FULLOS_REPORT_BEGIN pid=$$ uptime=$(cut -d' ' -f1 /proc/uptime)"
+echo "NAC_FULLOS_HOSTNAME name=$(hostname 2>/dev/null)"
+
+# Bounded wait for systemd to finish its initial transaction. systemd 204
+# answers "running" or "degraded"; both are a finished transaction. TCG boots
+# this rootfs in minutes, so the budget is generous but finite.
+state=unknown
+i=0
+while [ "$i" -lt 90 ]; do
+    state=$(systemctl is-system-running 2>/dev/null | head -n 1)
+    case "$state" in
+        running | degraded | starting) break ;;
+    esac
+    i=$((i + 1))
+    # This image's systemctl can answer unknown while multi-user is active;
+    # do not burn the whole 450 s budget on that. Proceed to the table.
+    [ "$i" -ge 12 ] && break
+    sleep 5
+done
+echo "NAC_FULLOS_SYSTEM state=${state:-unknown} waited=$((i * 5))s"
+
+# The report can be started by the 240 s fallback timer while the master/NSM
+# are still coming up. Wait for the two names the milestone needs (bounded)
+# before sampling the table; a broken boot still gets its table after 300 s.
+name_owned() {
+    /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null |
+        grep -q 'boolean true'
+}
+w=0
+while [ "$w" -lt 60 ]; do
+    if name_owned org.ovip.uifwk && name_owned org.genivi.NodeStateManager; then
+        break
+    fi
+    w=$((w + 1))
+    sleep 5
+done
+echo "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=${w} waited=$((w * 5))s"
+
+multi=$(systemctl is-active multi-user.target 2>/dev/null | head -n 1)
+echo "NAC_FULLOS_MULTIUSER active=${multi:-unknown}"
+if [ -e /sys/class/net/eth0 ]; then
+    echo "NAC_FULLOS_NET iface=eth0 present=1"
+else
+    echo "NAC_FULLOS_NET iface=eth0 present=0"
+fi
+
+# Failed units first: this is the unit status table the milestone asks for.
+failed_file=/tmp/nac-fullos-failed.txt
+: >"$failed_file"
+systemctl list-units --failed --no-legend --no-pager --full >"$failed_file" 2>/dev/null ||
+    systemctl --failed --no-legend --no-pager --full >"$failed_file" 2>/dev/null
+failed_count=0
+while read -r unit load active sub rest; do
+    [ -n "${unit:-}" ] || continue
+    failed_count=$((failed_count + 1))
+    echo "NAC_FULLOS_FAILED unit=${unit} load=${load:-?} active=${active:-?} sub=${sub:-?}"
+done <"$failed_file"
+echo "NAC_FULLOS_FAILED_COUNT n=${failed_count}"
+
+# Watched unit matrix. list-units --all is one systemctl call; the watch list
+# is the subset the milestone names. A unit that is not loaded prints
+# active=unknown.
+watched="multi-user.target nac-prepare.service nac-xvfb.service
+dbus.service node-state-manager.service node-startup-controller.service
+ovip-sys-hmi-start-luc.service ovip-core-ssw-application-framework.service
+ovip-core-ssw-display-config.service ovip-core-ssw-display-manager.service
+ovip-sys-hmi-uifwksurfacemanager.service
+ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service
+ovip-sys-hmi-systemapp.service ovip-core-ssw-carinfo.service
+date-and-time.service dlt.service"
+for unit in $watched; do
+    line=$(systemctl is-active "$unit" 2>/dev/null | head -n 1)
+    # systemd 204's systemctl has no --value; show prints Property=Value.
+    sub=$(systemctl show -p SubState "$unit" 2>/dev/null | sed -n 's/^SubState=//p' | head -n 1)
+    echo "NAC_FULLOS_UNIT unit=${unit} active=${line:-unknown} sub=${sub:-?}"
+done
+
+# D-Bus names. These are the names W1-W4 and the W5 gate key on; a name is
+# only ever reported from the daemon's own NameHasOwner reply.
+bus_check() {
+    name=$1
+    if /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.NameHasOwner "string:$name" 2>/dev/null |
+            grep -q 'boolean true'; then
+        echo "NAC_FULLOS_NAME name=${name} owner=1"
+    else
+        echo "NAC_FULLOS_NAME name=${name} owner=0"
+    fi
+}
+bus_check org.freedesktop.DBus
+bus_check org.ovip.uifwk
+bus_check org.ovip.uifwk.hmilc
+bus_check com.ovip.uifwk.internalApplicationService
+bus_check org.genivi.NodeStateManager
+bus_check org.freedesktop.systemd1
+bus_check com.contiautomotive.InfrastructureServices.DateAndTime
+bus_check com.contiautomotive.carinfo
+bus_check com.contiautomotive.DisplayConfigurationService
+bus_check com.contiautomotive.DisplayManager
+bus_check com.ovip.afw.ApplicationExecutionControl
+bus_check com.contiautomotive.sensor
+bus_check com.contiautomotive.sensorserver
+
+# Process facts (honest: a unit can be active without a live process only for
+# oneshot/RemainAfterExit units; these are the real binaries). /proc/<pid>/comm
+# is limited to 15 bytes, so match the 15-byte prefix of the expected name.
+proc_pid() {
+    want=$1
+    short=$(echo "$want" | cut -c1-15)
+    for d in /proc/[0-9]*; do
+        [ -r "$d/comm" ] || continue
+        comm=$(cat "$d/comm" 2>/dev/null)
+        case "$comm" in
+            "$short"*) echo "${d#/proc/}"; return 0 ;;
+        esac
+    done
+    return 1
+}
+for pat in NodeStateManager node-startup-controller ApplicationFwkCore \
+           UIFwkMasterProcess HMIInternalApplication HMISystemApplication \
+           CarInfo date-and-time DispMgrDaemon DisplayConfigurationService \
+           dbus-daemon; do
+    pid=$(proc_pid "$pat")
+    if [ -n "$pid" ]; then
+        comm=$(cat "/proc/$pid/comm" 2>/dev/null)
+        echo "NAC_FULLOS_PROC pattern=${pat} pid=${pid} comm=${comm:-?}"
+    else
+        echo "NAC_FULLOS_PROC pattern=${pat} pid=0 comm=-"
+    fi
+done
+
+# The W5 mock interfaces W2-W4 plug into. Only presence/state is reported; the
+# mock processes own their own NAC_MOCK_* markers.
+for unit in nac-mock-vehicle.service nac-mock-radio.service nac-mock-nav.service nac-mock-net.service; do
+    active=$(systemctl is-active "$unit" 2>/dev/null | head -n 1)
+    echo "NAC_FULLOS_MOCK unit=${unit} active=${active:-unknown}"
+done
+
+# W2-W4 helpers print NAC_MOCK_* to stderr, which systemd captures in the
+# journal. Wait briefly for the W2 readiness marker, then print the exact lines
+# to the console as evidence that the mock owns its real interfaces.
+if [ -x /usr/bin/journalctl ]; then
+    i=0
+    while [ "$i" -lt 12 ]; do
+        if /usr/bin/journalctl -u nac-mock-vehicle.service --no-pager -n 400 2>/dev/null |
+                grep -q 'NAC_MOCK_VEHICLE_READY'; then
+            break
+        fi
+        i=$((i + 1))
+        sleep 5
+    done
+    mock_line() {
+        unit=$1
+        marker=$2
+        line=$(/usr/bin/journalctl -u "$unit" --no-pager -n 400 2>/dev/null |
+               grep -a "$marker" | tail -n 1)
+        if [ -n "$line" ]; then
+            echo "NAC_FULLOS_MOCK_READY unit=${unit} marker=${marker} line=${line}"
+        else
+            echo "NAC_FULLOS_MOCK_READY unit=${unit} marker=${marker} line=-"
+        fi
+    }
+    mock_line nac-mock-vehicle.service NAC_MOCK_VEHICLE_READY
+    mock_line nac-mock-radio.service NAC_MOCK_RADIO_SERVICE_READY
+    mock_line nac-mock-nav.service NAC_MOCK_NAV_HOOK
+    mock_line nac-mock-net.service NAC_MOCK_NET_HOOK
+    echo "NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service"
+    /usr/bin/journalctl -u nac-mock-vehicle.service --no-pager -n 400 2>/dev/null |
+        grep -a 'NAC_MOCK_VEHICLE' | tail -n 6
+    echo "NAC_FULLOS_MOCK_JOURNAL_END"
+
+    # Re-sample after the wait: this is the state the milestone reports.
+    for unit in nac-mock-vehicle.service nac-mock-radio.service nac-mock-nav.service nac-mock-net.service; do
+        active=$(systemctl is-active "$unit" 2>/dev/null | head -n 1)
+        echo "NAC_FULLOS_MOCK_FINAL unit=${unit} active=${active:-unknown}"
+    done
+
+    # Exact process state/syscall for the display-stack suspects. /proc/<pid>/syscall
+# is the concrete "what is it blocked in" fact when a unit is activating/failed.
+proc_state() {
+    name=$1
+    short=$(echo "$name" | cut -c1-15)
+    for d in /proc/[0-9]*; do
+        [ -r "$d/comm" ] || continue
+        comm=$(cat "$d/comm" 2>/dev/null)
+        case "$comm" in
+            "$short"*) ;;
+            *) continue ;;
+        esac
+        pid=${d#/proc/}
+        state=$(sed -n 's/^State:[[:space:]]*//p' "$d/status" 2>/dev/null | head -n 1)
+        wchan=$(cat "$d/wchan" 2>/dev/null)
+        syscall=$(cat "$d/syscall" 2>/dev/null | head -n 1)
+        echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=${pid} state=${state:-?} wchan=${wchan:-?} syscall=${syscall:-?}"
+        return 0
+    done
+    echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=0"
+}
+proc_state DispMgrDaemon
+proc_state SurfaceManager
+proc_state UIFwkMasterProcess
+proc_state HMIInternalApplication
+
+# HMI stream bridge (--with-display). The bridge prints
+    # NAC_RT_STREAM_CONNECTED and frame diagnostics to stderr, which systemd
+    # captures in the journal. Wait briefly so the marker is present before the
+    # host stops the boot.
+    i=0
+    while [ "$i" -lt 12 ]; do
+        if /usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+                --no-pager -n 500 2>/dev/null | grep -q 'NAC_RT_STREAM_CONNECTED'; then
+            break
+        fi
+        i=$((i + 1))
+        sleep 5
+    done
+    stream_line=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 500 2>/dev/null | grep -a 'NAC_RT_STREAM_CONNECTED' | tail -n 1)
+    if [ -n "$stream_line" ]; then
+        echo "NAC_FULLOS_HMI_STREAM connected=1 line=${stream_line}"
+    else
+        echo "NAC_FULLOS_HMI_STREAM connected=0 line=-"
+    fi
+    /usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 500 2>/dev/null |
+        grep -aE 'NAC_RT_STREAM|NAC_RT_SCREEN_INFO|NAC_RT_PBUFFER|NAC_RT_GLDIAG|NAC_RT_HOOK' |
+        tail -n 10
+
+    # Exact crash/abort lines for the display-stack units, if any. The console
+    # already carries the kernel exception lines; these are the unit journal
+    # lines (signal, main process exited, timeout) the milestone asks for.
+    for unit in ovip-core-ssw-display-manager ovip-sys-hmi-uifwksurfacemanager; do
+        /usr/bin/journalctl -u "$unit.service" --no-pager -n 300 2>/dev/null |
+            grep -aE 'Exception: Crash|Crash in|signal|timed out|main process exited' |
+            tail -n 4 |
+            while IFS= read -r line; do
+                echo "NAC_FULLOS_CRASH unit=${unit}.service line=${line}"
+            done
+    done
+fi
+
+# Final verdict. The host requires multi-user + the bus + NSM + master.
+# systemd 204 in this image can report `unknown` from is-system-running while
+# multi-user is active and systemctl unit queries work; the unit state is the
+# authoritative fact, so accept running/degraded/starting/unknown when
+# multi-user is active (the host does the same).
+verdict=ok
+case "${state:-unknown}" in
+    running | degraded | starting | unknown) ;;
+    *) verdict=no-systemd ;;
+esac
+[ "$multi" = active ] || verdict=no-multiuser
+[ -e /tmp/system_bus.pid ] || verdict=no-bus
+if ! /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null |
+        grep -q 'boolean true'; then
+    verdict=no-master
+fi
+echo "NAC_FULLOS_READY verdict=${verdict} failed_units=${failed_count}"
+
+echo "NAC_FULLOS_REPORT_DONE"
+exit 0

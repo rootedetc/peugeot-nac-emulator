@@ -1,0 +1,1086 @@
+#!/usr/bin/env python3
+"""W5 entire-OS lane: boot the stock rootfs with stock systemd as PID 1.
+
+This is the Level-B lane from notes/END-TO-END-GOAL-2026-11-24.md. It does NOT
+use rt-start.sh / hmi-start.sh as the boot owner: the real systemd 204 from the
+Wave-4 rootfs starts everything from stock units, and W5 only installs a
+RAM-only /run/systemd/system overlay (units, drop-ins, masks) before the
+firmware initramfs hand-off.
+
+Two commands:
+
+    python3 tools/stock_full_boot.py --inventory
+        Static only (no QEMU): parse the stock unit tree and write the unit
+        matrix (evidence/m5-units.{json,tsv}). Safe while another lane holds the
+        emulator lock.
+
+    python3 tools/stock_full_boot.py [--with-display] [--timeout 1800]
+        Build emulator-rt/images/rt-stock-full.cpio.gz and boot it once under
+        tools/qemu_gate.sh. Captures console.log, the NAC_FULLOS_* marker set,
+        the failed-unit table and the D-Bus name owners in evidence/m5-<stamp>/.
+
+The lane never writes the firmware tree: the SD rootfs is opened with
+snapshot=on and the image builder only reads firmware/*. The guest overlay is
+RAM-only (initramfs /run tmpfs) and disappears with the QEMU snapshot.
+
+Exit status:
+    0  FULL-OS WITNESS PASS       systemd running, multi-user, bus, NSM, master
+    1  FULL-OS WITNESS PARTIAL    report reached, one required marker missing
+    2  FULL-OS WITNESS FAIL       no report (boot/kernel/QEMU failure)
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FW = ROOT / 'firmware/w4-44.07.33.32'
+FW_INITRD = FW / 'emulator/images/earlyaudio-dynamic-emmc.cpio'
+# The stock lane's board-headless.dtb has the FEC node disabled; the NACF
+# stream and the W2-W4 mocks need the diagnostic board-rt.dtb (FEC on).
+FW_DTB = FW / 'emulator/images/board-rt.dtb'
+DIAG_IMAGE = ROOT / 'emulator-rt/images/rt.cpio.gz'
+IMAGE = ROOT / 'emulator-rt/images/rt-stock-full.cpio.gz'
+OVERLAY = ROOT / 'emulator-rt/guest/stock-overlay'
+ROOTFS = FW / 'unpacked/rootfs-nand/ubifs-root'
+EVIDENCE = ROOT / 'evidence'
+GATE = ROOT / 'tools/qemu_gate.sh'
+
+TRAILER = b'TRAILER!!!'
+MAGIC = b'070701'
+
+# Required for PASS. HMI liveness is reported separately (the default image has
+# no software GL payload; --with-display adds the diagnostic Mesa/Xvfb tree).
+REQUIRED_NAMES = ('org.freedesktop.DBus', 'org.genivi.NodeStateManager', 'org.ovip.uifwk')
+HMI_PATTERNS = ('HMIInternalApplication', 'HMISystemApplication')
+ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
+MARKER = re.compile(r'^(NAC_FULLOS_[A-Z0-9_]+)(?:\s+(.*))?$')
+
+
+# --------------------------------------------------------------------- cpio
+def cpio_record(name: str, data: bytes = b'', mode: int = 0o644, *,
+                ino: int = 0, uid: int = 0, gid: int = 0, nlink: int = 1,
+                mtime: int = 0, devmajor: int = 0, devminor: int = 0,
+                rdevmajor: int = 0, rdevminor: int = 0) -> bytes:
+    """One newc cpio member (header + name + 4-byte-aligned body)."""
+    raw_name = (name.encode('latin-1') if isinstance(name, str) else name) + b'\0'
+    fields = (ino & 0xFFFFFFFF, mode, uid, gid, nlink, mtime, len(data),
+              devmajor, devminor, rdevmajor, rdevminor, len(raw_name), 0)
+    header = MAGIC + b''.join(b'%08X' % value for value in fields)
+    body = header + raw_name
+    body += b'\0' * ((-len(body)) % 4)
+    body += data
+    body += b'\0' * ((-len(body)) % 4)
+    return body
+
+
+def cpio_parse(data: bytes, start: int = 0):
+    """Yield dict records of a newc archive from start to its trailer."""
+    pos = start
+    while pos + 110 <= len(data):
+        if data[pos:pos + 6] != MAGIC:
+            return
+        fields = [int(data[pos + 6 + i * 8:pos + 6 + (i + 1) * 8], 16)
+                  for i in range(13)]
+        namesize, size = fields[11], fields[6]
+        name = data[pos + 110:pos + 110 + namesize - 1].decode('latin-1')
+        body = pos + 110 + namesize
+        body += (-body) % 4
+        end = body + size
+        end += (-end) % 4
+        yield {'name': name, 'mode': fields[1], 'uid': fields[2], 'gid': fields[3],
+               'nlink': fields[4], 'mtime': fields[5], 'size': size,
+               'body': data[body:body + size]}
+        pos = end
+        if name == TRAILER:
+            return
+
+
+class Builder:
+    def __init__(self):
+        self.ino = 5000
+        self.parts: list[bytes] = []
+
+    def next(self):
+        self.ino += 1
+        return self.ino
+
+    def add_dir(self, name: str, mode: int = 0o755):
+        name = name.rstrip('/') + '/'
+        self.parts.append(cpio_record(name, mode=stat.S_IFDIR | mode,
+                                      nlink=2, ino=self.next()))
+
+    def add_file(self, name: str, data: bytes, mode: int = 0o644):
+        self.parts.append(cpio_record(name, data, mode=stat.S_IFREG | mode,
+                                      ino=self.next()))
+
+    def add_symlink(self, name: str, target: str):
+        self.parts.append(cpio_record(name, target.encode('latin-1'),
+                                      mode=stat.S_IFLNK | 0o777, ino=self.next()))
+
+    def add_tree(self, src: Path, dest: str, *, skip=()):
+        """Recursive dump, parent dirs before children, symlinks preserved."""
+        def walk(path: Path, name: str):
+            self.add_dir(name)
+            for entry in sorted(path.iterdir(), key=lambda p: p.name):
+                if entry.name in skip:
+                    continue
+                child = f'{name}/{entry.name}'
+                info = entry.lstat()
+                if stat.S_ISLNK(info.st_mode):
+                    self.add_symlink(child, os.readlink(entry))
+                elif stat.S_ISDIR(info.st_mode):
+                    walk(entry, child)
+                elif stat.S_ISREG(info.st_mode):
+                    self.add_file(child, entry.read_bytes(), info.st_mode & 0o777)
+                else:
+                    print(f'  skip special file {child}', file=sys.stderr)
+        walk(src, dest)
+
+    def finish(self) -> bytes:
+        self.parts.append(cpio_record(TRAILER, mode=0, ino=self.next()))
+        return b''.join(self.parts)
+
+
+def add_diag_nac(builder: Builder):
+    """Re-emit /nac/* from the diagnostic initramfs (only with --with-display)."""
+    if not DIAG_IMAGE.is_file():
+        raise SystemExit(f'{DIAG_IMAGE} is missing; run tools/prepare_rt.py first')
+    diag = gzip.decompress(DIAG_IMAGE.read_bytes())
+    count = 0
+    for rec in cpio_parse(diag):
+        name = rec['name']
+        if name != 'nac' and not name.startswith('nac/'):
+            continue
+        if name == TRAILER:
+            continue
+        builder.parts.append(cpio_record(
+            name, rec['body'],
+            mode=rec['mode'],  # already carries the newc type bits
+            ino=builder.next(), uid=rec['uid'], gid=rec['gid'],
+            nlink=rec['nlink'], mtime=0))
+        count += 1
+    print(f'  + {count} diagnostic /nac records (Mesa/Xvfb/HMI payload)')
+
+
+def patched_xvfb() -> bytes:
+    """Copy the payload Xvfb and point its compiled-in XKB bin dir at /tmp/xbi.
+
+    Xvfb's XkbBinDirectory is /usr/bin (string at offset 1102612 in the Debian
+    build). /usr is read-only in this lane and has no xkbcomp; a same-length
+    replacement /tmp/xbi lets xvfb.sh supply xkbcomp from the payload without
+    writing the stock rootfs.
+    """
+    source = ROOT / 'emulator-rt/guest/mesa/bin/Xvfb'
+    data = bytearray(source.read_bytes())
+    offset = data.find(b'/usr/bin\0')
+    if offset < 0:
+        raise SystemExit('Xvfb: /usr/bin XKB marker not found; refusing to patch')
+    data[offset:offset + len(b'/usr/bin')] = b'/tmp/xbi'
+    return bytes(data)
+
+
+def build_image(with_display: bool) -> Path:
+    """firmware initramfs + /nac (optional) + /nac-full/* + /init last."""
+    if not FW_INITRD.is_file():
+        raise SystemExit(f'{FW_INITRD} is missing')
+    original = FW_INITRD.read_bytes()
+    if b'TRAILER!!!' not in original:
+        raise SystemExit('firmware initramfs has no TRAILER!!!')
+
+    builder = Builder()
+    builder.add_dir('nac-full')
+    if with_display:
+        add_diag_nac(builder)
+        builder.add_file('nac-full/with-display', b'1\n', 0o644)
+
+    # Guest scripts and unit tree.
+    builder.add_tree(OVERLAY / 'run', 'nac-full/run')
+    builder.add_tree(OVERLAY / 'scripts', 'nac-full/scripts')
+    builder.add_tree(OVERLAY / 'helpers', 'nac-full/helpers')
+    builder.add_file('nac-full/helpers/Xvfb', patched_xvfb(), 0o755)
+    for script in ('prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh'):
+        builder.add_file(f'nac-full/scripts/{script}',
+                         (OVERLAY / script).read_bytes(), 0o755)
+    builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
+    builder.add_file('nac-full/README.md', (OVERLAY / 'README.md').read_bytes(), 0o644)
+    builder.add_file('nac-full/mask.list', (OVERLAY / 'mask.list').read_bytes(), 0o644)
+
+    # The HMI ExecStart variant is selected at build time (same file name).
+    variant = 'hmi-app-xvfb.conf' if with_display else 'hmi-app-offscreen.conf'
+    builder.add_file(
+        'nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/90-nac-qemu.conf',
+        (OVERLAY / 'variants' / variant).read_bytes(), 0o644)
+
+    # /init must be the LAST record so it owns the kernel's first-process path.
+    builder.add_file('init', (OVERLAY / 'init').read_bytes(), 0o755)
+    overlay = builder.finish()
+
+    padded = original + b'\0' * ((-len(original)) % 4)
+    packed = gzip.compress(padded + overlay, mtime=0)
+    staged = IMAGE.with_suffix('.building')
+    IMAGE.parent.mkdir(parents=True, exist_ok=True)
+    staged.write_bytes(packed)
+    staged.replace(IMAGE)
+    digest = hashlib.sha256(IMAGE.read_bytes()).hexdigest()[:16]
+    print(f'image: {IMAGE} ({len(packed):,} bytes, sha256 {digest}…) '
+          f'display={int(with_display)}')
+    return IMAGE
+
+
+# ----------------------------------------------------------------- inventory
+def parse_unit(path: Path) -> dict:
+    """Small [Unit]/[Service]/[Install] reader for stock systemd 204 units."""
+    text = path.read_text(errors='replace')
+    section = None
+    data: dict[str, list[str]] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(('#', ';')):
+            continue
+        if line.startswith('[') and line.endswith(']'):
+            section = line[1:-1]
+            continue
+        if '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        data.setdefault(f'{section}.{key.strip()}', []).append(value.strip())
+    return data
+
+
+def first(data: dict, key: str, default: str = '') -> str:
+    values = data.get(key)
+    return values[0] if values else default
+
+
+def exec_path(data: dict) -> str:
+    value = first(data, 'Service.ExecStart')
+    if not value or value.startswith('-'):
+        value = value[1:] if value.startswith('-') else value
+    if not value:
+        return ''
+    token = value.split()[0]
+    return token if token.startswith('/') else ''
+
+
+def mask_list() -> list[str]:
+    names = []
+    for line in (OVERLAY / 'mask.list').read_text().splitlines():
+        name = line.split('#', 1)[0].strip()
+        if name:
+            names.append(name)
+    return names
+
+
+def pulled_by(target: str, units: dict[str, list[str]], masked: set[str]) -> set[str]:
+    """Tiny Wants/Requires closure over the stock unit files.
+
+    Masked units are treated as not loadable, exactly as systemd does: a masked
+    unit is not started and its own Requires=/Wants= are not traversed.
+    """
+    seen: set[str] = set()
+
+    def visit(name: str):
+        if name in seen:
+            return
+        if name in masked and name != target:
+            return
+        seen.add(name)
+        data = units.get(name, {})
+        deps = data.get('Unit.Wants', []) + data.get('Unit.Requires', [])
+        for dep in deps:
+            for token in dep.split():
+                if token in units:
+                    visit(token)
+    visit(target)
+    # Also honour .wants/.requires symlink dirs in the stock tree.
+    for wants in (ROOTFS / 'etc/systemd/system').glob('*.target.wants/*'):
+        target_name = wants.parent.name[:-len('.wants')]
+        if target_name in seen and wants.name in units:
+            seen.add(wants.name)
+    return seen
+
+
+def inventory() -> dict:
+    unit_dir = ROOTFS / 'etc/systemd/system'
+    units: dict[str, dict] = {}
+    for path in sorted(unit_dir.glob('*')):
+        if not path.is_file() or path.suffix not in ('.service', '.target', '.timer',
+                                                     '.socket', '.mount', '.path',
+                                                     '.automount'):
+            continue
+        units[path.name] = parse_unit(path)
+
+    # .wants/.requires edges are symlinks; fold their names into the dependent
+    # target so the closure sees them even before systemd runs.
+    for edge in unit_dir.glob('*.wants/*'):
+        target = edge.parent.name[:-len('.wants')]
+        if target in units and edge.name in units:
+            units[target].setdefault('Unit.Wants', []).append(edge.name)
+    for edge in unit_dir.glob('*.requires/*'):
+        target = edge.parent.name[:-len('.requires')]
+        if target in units and edge.name in units:
+            units[target].setdefault('Unit.Requires', []).append(edge.name)
+
+    multiuser = pulled_by('multi-user.target', units, set(mask_list()))
+    w5_target = parse_unit(OVERLAY / 'run/systemd/system/nac-full-os.target')
+    w5_lines = []
+    for value in w5_target.get('Unit.Wants', []):
+        w5_lines.extend(value.split())
+    w5_started = set(w5_lines) | {'multi-user.target', 'nac-full-os.target'}
+
+    masks = set(mask_list())
+    hardware_tokens = {
+        '/dev/galcore': 'Vivante GPU device (absent)',
+        '/dev/fb0': 'framebuffer device (absent)',
+        '/dev/persist': 'NAND persistence partition (absent)',
+        '/dev/mmcblk': 'eMMC/SD block device (only the SD image exists)',
+        '/dev/ubi': 'UBI NAND device (absent)',
+        '/dev/gyro': 'IMU (absent)',
+        'modprobe': 'kernel module (hardware)',
+        'wayland-viv-compositor': 'Vivante wayland compositor (absent)',
+        'winston': 'Vivante wayland compositor (absent)',
+        'hciattach': 'Bluetooth HCI (absent)',
+        'wpa_supplicant': 'Wi-Fi (absent)',
+    }
+    rows = []
+    for name, data in sorted(units.items()):
+        text = '\n'.join(v for values in data.values() for v in values)
+        binary = exec_path(data)
+        host_path = ROOTFS / binary.lstrip('/') if binary else None
+        has_exec = bool(binary)
+        present = (not has_exec) or os.path.lexists(host_path)
+        if binary in ('/bin/sh', '/bin/false'):
+            present = True
+        reasons = [why for token, why in hardware_tokens.items() if token in text]
+        if name in ('ovip-sys-hmi-uifwkmasterprocess.service',
+                    'ovip-sys-hmi-uifwkappprocess.service',
+                    'ovip-sys-hmi-systemapp.service'):
+            reasons = []  # W5 overrides the platform; still stock binary
+        rows.append({
+            'unit': name,
+            'description': first(data, 'Unit.Description'),
+            'type': first(data, 'Service.Type', first(data, 'Unit.Type', '')),
+            'exec': binary,
+            'exec_present': present,
+            'has_exec': has_exec,
+            'masked': name in masks,
+            'in_multi_user_closure': name in multiuser,
+            'w5_started': name in w5_started,
+            'hardware_reasons': reasons,
+            'watchdog': first(data, 'Service.WatchdogSec'),
+        })
+
+    summary = {
+        'units': len(rows),
+        'in_multi_user_closure': sum(1 for r in rows if r['in_multi_user_closure']),
+        'w5_started': sum(1 for r in rows if r['w5_started']),
+        'masked': sum(1 for r in rows if r['masked']),
+        'missing_exec': sorted(r['unit'] for r in rows
+                               if r['has_exec'] and not r['exec_present']),
+        'hardware_masked': sorted(r['unit'] for r in rows
+                                  if r['masked'] and r['hardware_reasons']),
+        'rows': rows,
+    }
+    return summary
+
+
+def static_check() -> int:
+    """Host-only validation of the W5 overlay and image (no QEMU)."""
+    failures: list[str] = []
+    warnings: list[str] = []
+    unit_dir = OVERLAY / 'run/systemd/system'
+    stock_dir = ROOTFS / 'etc/systemd/system'
+    unit_names = {p.name for p in unit_dir.iterdir() if p.is_file()}
+    stock_names = {p.name for p in stock_dir.iterdir()} if stock_dir.is_dir() else set()
+    unit_ext = ('.service', '.target', '.timer', '.socket', '.mount', '.path', '.automount')
+
+    def fail(message: str):
+        failures.append(message)
+
+    # 1. Unit files parse and have the section their type needs.
+    for path in sorted(unit_dir.iterdir()):
+        if path.is_dir() or not path.name.endswith(unit_ext):
+            continue
+        data = parse_unit(path)
+        if path.suffix == '.service' and 'Service.ExecStart' not in data:
+            fail(f'{path.name}: service has no ExecStart')
+        if path.suffix == '.target' and 'Unit.Description' not in data:
+            fail(f'{path.name}: target has no Description')
+        for key in ('Unit.Wants', 'Unit.Requires', 'Unit.After', 'Unit.Before'):
+            for value in data.get(key, []):
+                for token in value.split():
+                    if token.endswith(unit_ext) and token not in unit_names and token not in stock_names:
+                        warnings.append(f'{path.name}: {key} references unknown unit {token}')
+
+    # 2. Drop-ins belong to a known unit and are lexicographically after the
+    #    stock drop-ins we intend to override.
+    for path in sorted(unit_dir.rglob('*.conf')):
+        unit = path.parent.name[:-len('.d')]
+        if unit not in unit_names and unit not in stock_names:
+            fail(f'{path.relative_to(unit_dir)}: drop-in for unknown unit {unit}')
+        if path.name.startswith('50-') and (stock_dir / path.parent.name).is_dir():
+            warnings.append(f'{path.relative_to(unit_dir)}: 50- sorts before stock drop-ins; use 90-')
+
+    # 3. Wants/requires symlinks point at a real target unit.
+    for link in sorted(unit_dir.rglob('*')):
+        if not link.is_symlink():
+            continue
+        target = os.readlink(link)
+        if '.wants/' in str(link) or '.requires/' in str(link):
+            name = os.path.basename(target)
+            if name not in unit_names and name not in stock_names:
+                fail(f'{link.relative_to(unit_dir)}: wants/requires {name} is unknown')
+
+    # 4. Masks name stock units (or stock templates).
+    for name in mask_list():
+        if name not in stock_names:
+            fail(f'mask.list: {name} is not a stock unit')
+
+    # 5. Initramfs scripts must not use the missing `[` applet or math.
+    for name in ('init', 'stage.sh'):
+        text = (OVERLAY / name).read_text()
+        code = '\n'.join(line for line in text.splitlines()
+                         if not line.lstrip().startswith('#'))
+        for pattern, why in ((r'(?<!busybox )\[\s', '`[` is not an initramfs applet'),
+                             (r'\$\(\(', 'initramfs ash is built without math')):
+            if re.search(pattern, code):
+                fail(f'{name}: {why}')
+
+    # 6. Shell parse every guest script.
+    shells = [sh for sh in ('/bin/sh', '/bin/dash', '/bin/bash') if Path(sh).exists()]
+    for path in sorted(OVERLAY.rglob('*.sh')) + [OVERLAY / 'init']:
+        for shell in shells:
+            run = subprocess.run([shell, '-n', str(path)], capture_output=True, text=True)
+            if run.returncode != 0:
+                fail(f'{path.relative_to(OVERLAY)}: {shell} -n: {run.stderr.strip()[:160]}')
+                break
+
+    # 7. The built image has the required layout (if it exists).
+    if IMAGE.is_file():
+        original = FW_INITRD.read_bytes()
+        packed = gzip.decompress(IMAGE.read_bytes())
+        if not packed.startswith(original):
+            fail('rt-stock-full.cpio.gz does not start with the firmware initramfs')
+        else:
+            recs = list(cpio_parse(packed[len(original):]))
+            names = [r['name'] for r in recs if r['name'] != 'TRAILER!!!']
+            if not names or names[-1] != 'init':
+                fail(f'rt-stock-full.cpio.gz: last member is {names[-1:]}, not init')
+            for needed in ('nac-full/mask.list', 'nac-full/stage.sh',
+                           'nac-full/scripts/prepare.sh', 'nac-full/scripts/report.sh',
+                           'nac-full/scripts/net.sh',
+                           'nac-full/scripts/mocks/20-vehicle-status.sh',
+                           'nac-full/scripts/mocks/30-radio-audio.sh',
+                           'nac-full/scripts/mocks/40-nav-internet.sh',
+                           'nac-full/helpers/libNacMockVehicle.so',
+                           'nac-full/helpers/libNacRadioMock.so',
+                           'nac-full/helpers/libNacStreamBridge.so',
+                           'nac-full/helpers/Xvfb',
+                           'nac-full/helpers/services.d/libNacShmShow.so',
+                           'nac-full/run/systemd/system/nac-full-os.target'):
+                if needed not in names:
+                    fail(f'rt-stock-full.cpio.gz: missing {needed}')
+    else:
+        warnings.append('rt-stock-full.cpio.gz not built; run without --skip-build')
+
+    print('=== W5 static check')
+    for warning in warnings:
+        print(f'warn {warning}')
+    for failure in failures:
+        print(f'FAIL {failure}')
+    if failures:
+        print(f'W5 STATIC FAIL ({len(failures)} failures, {len(warnings)} warnings)')
+        return 1
+    print(f'W5 STATIC PASS ({len(warnings)} warnings)')
+    return 0
+
+
+def write_inventory(out_dir: Path) -> int:
+    inv = inventory()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / 'm5-units.json').write_text(json.dumps(inv, indent=2) + '\n')
+    with (out_dir / 'm5-units.tsv').open('w') as fh:
+        fh.write('unit\ttype\texec_present\tmasked\tmulti_user\tw5\twatchdog\thardware\n')
+        for row in inv['rows']:
+            fh.write('\t'.join([
+                row['unit'], row['type'], str(int(row['exec_present'])),
+                str(int(row['masked'])), str(int(row['in_multi_user_closure'])),
+                str(int(row['w5_started'])), row['watchdog'],
+                '; '.join(row['hardware_reasons']),
+            ]) + '\n')
+    print(f'INVENTORY units={inv["units"]} multi_user={inv["in_multi_user_closure"]} '
+          f'w5={inv["w5_started"]} masked={inv["masked"]} '
+          f'missing_exec={len(inv["missing_exec"])}')
+    print(f'  wrote {out_dir / "m5-units.json"}')
+    print(f'  wrote {out_dir / "m5-units.tsv"}')
+    return 0
+
+
+# ------------------------------------------------------------------- stream
+class FrameListener:
+    """Accept the guest's NACF stream and keep the first/last real WHD frame.
+
+    The stock HMI is started by systemd with the real libNacStreamBridge.so
+    preloaded (hmi-app-xvfb.conf). The bridge connects to 10.0.2.2:5555, which
+    QEMU slirp maps to the host loopback, and sends
+    "NACF" u32 seq u32 w u32 h u32 len + RGB24 top-down. This listener is the
+    authoritative proof that a frame left the guest; the bridge's
+    NAC_RT_STREAM_CONNECTED line is additionally pulled from the journal by
+    nac-report.service.
+    """
+
+    HEADER = struct.Struct('<4sIIII')
+
+    def __init__(self, port: int, out_dir: Path, max_frames: int = 80):
+        self.port = port
+        self.out_dir = out_dir
+        self.max_frames = max_frames
+        self.sock: socket.socket | None = None
+        self.thread: threading.Thread | None = None
+        self.stop = threading.Event()
+        self.connected = False
+        self.frames = 0
+        self.bytes = 0
+        self.first_seq = None
+        self.last_seq = None
+        self.first_path = None
+        self.last_path = None
+        self.first_nonblack_path = None
+        self.png_path = None
+        self.error = None
+        self.log = out_dir / 'stream.log'
+
+    def start(self):
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(('0.0.0.0', self.port))
+        self.sock.listen(4)
+        self.sock.settimeout(0.5)
+        self.thread = threading.Thread(target=self._run, name='nacf-listener', daemon=True)
+        self.thread.start()
+        with self.log.open('w') as fh:
+            fh.write(f'listen 0.0.0.0:{self.port}\n')
+
+    def _log(self, line: str):
+        with self.log.open('a') as fh:
+            fh.write(line + '\n')
+
+    def _run(self):
+        while not self.stop.is_set():
+            try:
+                conn, addr = self.sock.accept()
+            except socket.timeout:
+                continue
+            except OSError as exc:
+                self.error = str(exc)
+                return
+            self.connected = True
+            self._log(f'connected peer={addr[0]}:{addr[1]}')
+            conn.settimeout(1.0)
+            buf = b''
+            while not self.stop.is_set():
+                try:
+                    data = conn.recv(1 << 20)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                if not data:
+                    break
+                self.bytes += len(data)
+                buf += data
+                while True:
+                    if len(buf) < 4:
+                        break
+                    if buf[:4] != b'NACF':
+                        idx = buf.find(b'NACF')
+                        buf = b'' if idx < 0 else buf[idx:]
+                        if idx < 0:
+                            break
+                        continue
+                    if len(buf) < self.HEADER.size:
+                        break
+                    magic, seq, width, height, length = self.HEADER.unpack(buf[:self.HEADER.size])
+                    if length <= 0 or length > 32 * 1024 * 1024:
+                        self._log(f'bad-length seq={seq} len={length}')
+                        buf = buf[4:]
+                        continue
+                    if len(buf) < self.HEADER.size + length:
+                        break
+                    payload = buf[self.HEADER.size:self.HEADER.size + length]
+                    buf = buf[self.HEADER.size + length:]
+                    self._frame(seq, width, height, payload)
+            conn.close()
+            self._log('disconnected')
+
+    def _frame(self, seq: int, width: int, height: int, payload: bytes):
+        self.frames += 1
+        if self.first_seq is None:
+            self.first_seq = seq
+        self.last_seq = seq
+        nonzero = len(payload) - payload.count(0)
+        dims = f'{width}x{height}'
+        self._log(f'frame seq={seq} dims={dims} bytes={len(payload)} nonzero_bytes={nonzero}')
+        if self.frames > self.max_frames:
+            return
+        whd = width == 1920 and height == 720
+        if self.first_path is None:
+            self.first_path = self._save(seq, width, height, payload, 'first')
+        if whd:
+            self.last_path = self._save(seq, width, height, payload, 'last-1920x720')
+            if nonzero and self.first_nonblack_path is None:
+                self.first_nonblack_path = self._save(
+                    seq, width, height, payload, '1920x720-nonblack')
+                self.png_path = self._to_png(self.first_nonblack_path)
+                self._log(f'selected seq={seq} dims={dims} nonzero_bytes={nonzero} png={self.png_path}')
+
+    def _save(self, seq: int, width: int, height: int, payload: bytes, label: str) -> Path:
+        path = self.out_dir / f'frame-{label}-seq{seq}.ppm'
+        path.write_bytes(b'P6\n%d %d\n255\n' % (width, height) + payload)
+        return path
+
+    def _to_png(self, ppm: Path) -> Path | None:
+        data = ppm.read_bytes()
+        parts = data.split(None, 4)
+        if len(parts) < 5:
+            return None
+        width, height = int(parts[1]), int(parts[2])
+        rgb = parts[4]
+        rows = bytearray()
+        stride = width * 3
+        for y in range(height):
+            rows.append(0)
+            rows += rgb[y * stride:(y + 1) * stride]
+
+        def chunk(kind: bytes, body: bytes) -> bytes:
+            return (struct.pack('>I', len(body)) + kind + body +
+                    struct.pack('>I', zlib.crc32(kind + body) & 0xFFFFFFFF))
+
+        png = (b'\x89PNG\r\n\x1a\n' +
+               chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) +
+               chunk(b'IDAT', zlib.compress(bytes(rows), 6)) +
+               chunk(b'IEND', b''))
+        path = ppm.with_suffix('.png')
+        path.write_bytes(png)
+        return path
+
+    def stop_and_write(self) -> dict:
+        self.stop.set()
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+        if self.thread is not None:
+            self.thread.join(timeout=3)
+        stats = {
+            'port': self.port,
+            'connected': self.connected,
+            'frames': self.frames,
+            'bytes': self.bytes,
+            'first_seq': self.first_seq,
+            'last_seq': self.last_seq,
+            'first_ppm': str(self.first_path) if self.first_path else None,
+            'last_1920x720_ppm': str(self.last_path) if self.last_path else None,
+            'nonblack_1920x720_ppm': str(self.first_nonblack_path) if self.first_nonblack_path else None,
+            'nonblack_1920x720_png': str(self.png_path) if self.png_path else None,
+            'error': self.error,
+        }
+        (self.out_dir / 'stream.json').write_text(json.dumps(stats, indent=2) + '\n')
+        return stats
+
+
+# ---------------------------------------------------------------------- boot
+class Serial:
+    def __init__(self, path: Path, live=False):
+        self.path = path
+        self.live = live
+        self.tail = b''
+        self.lock = threading.Lock()
+        self.fh = path.open('xb')
+
+    def feed(self, data: bytes):
+        with self.lock:
+            self.fh.write(data)
+            self.fh.flush()
+            self.tail = (self.tail + data)[-2_000_000:]
+            if self.live:
+                text = ANSI.sub('', data.decode('utf-8', 'replace'))
+                if text.strip():
+                    sys.stdout.write(text)
+                    sys.stdout.flush()
+
+    def has(self, needle: bytes) -> bool:
+        with self.lock:
+            return needle in self.tail
+
+    def text(self) -> str:
+        return ANSI.sub('', self.path.read_text(errors='replace'))
+
+    def close(self):
+        self.fh.close()
+
+
+def _reader(proc, serial: Serial):
+    while True:
+        try:
+            data = os.read(proc.stdout.fileno(), 65536)
+        except (OSError, ValueError):
+            return
+        if not data:
+            return
+        serial.feed(data)
+
+
+def qemu_binary() -> str:
+    for candidate in (os.environ.get('NAC_QEMU'), shutil.which('qemu-system-arm'),
+                      '/opt/homebrew/bin/qemu-system-arm'):
+        if candidate and Path(candidate).exists():
+            return candidate
+    raise SystemExit('qemu-system-arm not found (set NAC_QEMU)')
+
+
+def ensure_gate():
+    """Re-exec under tools/qemu_gate.sh so only one QEMU runs at a time."""
+    if os.environ.get('NAC_QEMU_GATE_HELD') == '1':
+        return
+    # Also accept an outer `sh tools/qemu_gate.sh python3 tools/stock_full_boot.py`:
+    # the gate shell is our parent and its pid is in the lock directory.
+    lock = Path(os.environ.get('NAC_QEMU_GATE', '/tmp/nac-qemu-gate.lock'))
+    try:
+        if int((lock / 'pid').read_text().strip()) == os.getppid():
+            return
+    except (OSError, ValueError):
+        pass
+    if not GATE.is_file():
+        raise SystemExit(f'{GATE} is missing')
+    env = dict(os.environ, NAC_QEMU_GATE_HELD='1')
+    raise SystemExit(subprocess.call([ 'sh', str(GATE), sys.executable,
+                                       str(Path(__file__).resolve())] + sys.argv[1:],
+                                     env=env))
+
+
+def parse_markers(text: str) -> dict:
+    markers: dict[str, list[str]] = {}
+    raw_lines = []
+    for line in text.splitlines():
+        line = line.strip()
+        match = MARKER.match(line)
+        if not match:
+            continue
+        key, rest = match.group(1), match.group(2) or ''
+        markers.setdefault(key, []).append(rest)
+        raw_lines.append(line)
+    return {'lines': raw_lines, 'by_key': markers}
+
+
+def fields(rest: str) -> dict:
+    out = {}
+    for token in rest.split():
+        if '=' in token:
+            key, value = token.split('=', 1)
+            out[key] = value
+    return out
+
+
+def verdict(markers: dict) -> tuple[str, list[str], list[str]]:
+    key = markers['by_key']
+    problems = []
+    warnings = []
+
+    if 'NAC_FULLOS_REPORT_DONE' not in key:
+        return 'FAIL', ['NAC_FULLOS_REPORT_DONE missing (boot did not reach report)'], warnings
+    states = [fields(x).get('state', '?') for x in key.get('NAC_FULLOS_SYSTEM', [])]
+    multi = [fields(x).get('active', '?') for x in key.get('NAC_FULLOS_MULTIUSER', [])]
+    if not any(s in ('running', 'degraded', 'starting', 'unknown') for s in states):
+        problems.append(f'systemd is-system-running not usable: {states}')
+    if 'active' not in multi:
+        problems.append(f'multi-user.target not active: {multi}')
+    names = {}
+    for rest in key.get('NAC_FULLOS_NAME', []):
+        data = fields(rest)
+        if 'name' in data:
+            names[data['name']] = data.get('owner', '0')
+    for name in REQUIRED_NAMES:
+        if names.get(name) != '1':
+            problems.append(f'D-Bus name not owned: {name}')
+    # The bus itself is proven by the daemon's own names; NAC_FULLOS_BUS_READY
+    # is a prepare-time hint and is no longer a hard requirement (a TCG boot can
+    # answer after the first probe). Require org.freedesktop.DBus instead.
+    if names.get('org.freedesktop.DBus') != '1':
+        problems.append('org.freedesktop.DBus not owned')
+    procs = {}
+    for rest in key.get('NAC_FULLOS_PROC', []):
+        data = fields(rest)
+        if 'pattern' in data:
+            procs[data['pattern']] = data.get('pid', '0')
+    if not any(procs.get(name, '0') not in ('0', '', '-') for name in HMI_PATTERNS):
+        warnings.append('no live HMIInternalApplication/HMISystemApplication '
+                        '(expected without --with-display; stock GL unavailable)')
+    if procs.get('UIFwkMasterProcess', '0') in ('0', '', '-'):
+        problems.append('UIFwkMasterProcess not running')
+    return ('PASS' if not problems else 'PARTIAL'), problems, warnings
+
+
+def run_boot(args) -> int:
+    if args.skip_build:
+        if not IMAGE.is_file():
+            raise SystemExit(f'{IMAGE} is missing; run without --skip-build')
+        image = IMAGE
+    else:
+        image = build_image(args.with_display)
+    run_dir = Path(args.run_dir) if args.run_dir else Path(
+        tempfile.mkdtemp(prefix='nac-fullos-', dir=os.environ.get('TMPDIR', '/tmp')))
+    run_dir.mkdir(parents=True, exist_ok=True)
+    if (run_dir / 'qmp.sock').exists():
+        raise SystemExit(f'{run_dir}/qmp.sock exists; use a fresh --run-dir')
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    out_dir = Path(args.evidence) if args.evidence else EVIDENCE / f'm5-{stamp}'
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    sys.path.insert(0, str(ROOT / 'tools'))
+    sys.dont_write_bytecode = True
+    import qemu_rt3 as q  # noqa: E402  (import after sys.path setup)
+    qemu = qemu_binary()
+    cmd = q.qemu_argv(qemu, run_dir, image, FW_DTB)
+    at = cmd.index('-append')
+    extra = ' systemd.unit=nac-full-os.target systemd.log_level=info'
+    extra += ' systemd.log_target=console systemd.show_status=1'
+    cmd[at + 1] += extra
+    (out_dir / 'qemu-argv.txt').write_text(' '.join(cmd) + '\n')
+    print(f'run dir: {run_dir}')
+    print(f'evidence: {out_dir}')
+    print(f'timeout: {args.timeout}s (TCG)')
+
+    console = Serial(out_dir / 'console.log', live=args.live)
+    listener = None
+    if args.with_display and not args.no_stream:
+        listener = FrameListener(args.stream_port, out_dir)
+        try:
+            listener.start()
+        except OSError as exc:
+            raise SystemExit(f'cannot listen on 0.0.0.0:{args.stream_port}: {exc}')
+        print(f'stream listener: 0.0.0.0:{args.stream_port} (guest 10.0.2.2)')
+    err = (out_dir / 'qemu-stderr.log').open('xb')
+    proc = subprocess.Popen(cmd, cwd=str(FW), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=err,
+                            start_new_session=True)
+    thread = threading.Thread(target=_reader, args=(proc, console), daemon=True)
+    thread.start()
+    started = time.monotonic()
+    deadline = started + args.timeout
+    stopped = 'timeout'
+    report_at = None
+    try:
+        while time.monotonic() < deadline:
+            if console.has(b'NAC_FULLOS_REPORT_DONE'):
+                if report_at is None:
+                    report_at = time.monotonic()
+                    stopped = 'report-done'
+                # The HMI's stock carousel opens on a 5 s timer after its first
+                # render; keep QEMU alive briefly so the host listener can save
+                # a real frame instead of the two startup black swaps.
+                if listener is None or listener.first_nonblack_path:
+                    stopped = 'report-done+frame' if listener is not None else 'report-done'
+                    break
+                if time.monotonic() - report_at >= args.frame_wait:
+                    break
+            elif console.has(b'NAC_FULLOS_RESCUE_SHELL'):
+                stopped = 'rescue-shell'
+                break
+            elif console.has(b'Kernel panic'):
+                stopped = 'kernel-panic'
+                break
+            elif proc.poll() is not None:
+                stopped = f'qemu-exit-{proc.returncode}'
+                break
+            time.sleep(1)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+        thread.join(timeout=5)
+        err.close()
+        console.close()
+
+    text = console.text()
+    (out_dir / 'console.txt').write_text(text)
+    markers = parse_markers(text)
+    (out_dir / 'markers.json').write_text(json.dumps(markers, indent=2) + '\n')
+    result, problems, warnings = verdict(markers)
+    mock_vehicle_ready = 'NAC_MOCK_VEHICLE_READY' in text
+    hmi_stream_connected = 'NAC_RT_STREAM_CONNECTED' in text
+    if args.with_display:
+        if not mock_vehicle_ready:
+            result = 'PARTIAL'
+            problems.append('NAC_MOCK_VEHICLE_READY missing from the console')
+        if not hmi_stream_connected:
+            result = 'PARTIAL'
+            problems.append('NAC_RT_STREAM_CONNECTED missing from the console')
+    stream = listener.stop_and_write() if listener is not None else None
+    if stream is not None:
+        if not stream['connected']:
+            result = 'PARTIAL'
+            problems.append(f'NACF stream never connected on port {stream["port"]}')
+        elif not stream['nonblack_1920x720_ppm']:
+            result = 'PARTIAL'
+            problems.append(
+                f'NACF stream connected but no non-black 1920x720 frame '
+                f'(frames={stream["frames"]})')
+        if stream['nonblack_1920x720_ppm']:
+            print(f'stream frame: {stream["nonblack_1920x720_ppm"]}'
+                  + (f' -> {stream["nonblack_1920x720_png"]}' if stream['nonblack_1920x720_png'] else ''))
+        else:
+            print(f'stream: connected={stream["connected"]} frames={stream["frames"]} '
+                  f'bytes={stream["bytes"]}')
+
+    rows = []
+    for rest in markers['by_key'].get('NAC_FULLOS_UNIT', []):
+        data = fields(rest)
+        rows.append((data.get('unit', '?'), data.get('active', '?'), data.get('sub', '?')))
+    with (out_dir / 'units.tsv').open('w') as fh:
+        fh.write('unit\tactive\tsub\n')
+        for row in rows:
+            fh.write('\t'.join(row) + '\n')
+    failed = [fields(x) for x in markers['by_key'].get('NAC_FULLOS_FAILED', [])]
+    (out_dir / 'failed-units.txt').write_text(
+        ''.join(f'{r.get("unit", "?")}\t{r.get("active", "?")}\t{r.get("sub", "?")}\n'
+                for r in failed))
+    names = [fields(x) for x in markers['by_key'].get('NAC_FULLOS_NAME', [])]
+    (out_dir / 'names.tsv').write_text(
+        ''.join(f'{r.get("name", "?")}\t{r.get("owner", "0")}\n' for r in names))
+    procs = [fields(x) for x in markers['by_key'].get('NAC_FULLOS_PROC', [])]
+    (out_dir / 'procs.tsv').write_text(
+        ''.join(f'{r.get("pattern", "?")}\t{r.get("pid", "0")}\t{r.get("comm", "-")}\n'
+                for r in procs))
+
+    elapsed = int(time.monotonic() - started)
+    report = [
+        f'# W5 full-OS boot {stamp}',
+        '',
+        f'- result: **{result}**',
+        f'- stopped: `{stopped}` after {elapsed}s',
+        f'- image: `{IMAGE}` (display={int(args.with_display)})',
+        f'- run dir: `{run_dir}`',
+        f'- console: `{out_dir / "console.log"}`',
+        '',
+        '## Required markers',
+        '',
+        f'- report done: {("NAC_FULLOS_REPORT_DONE" in markers["by_key"])}',
+        f'- failed units: {len(failed)}',
+        f'- mock vehicle ready: {mock_vehicle_ready}',
+        f'- HMI stream connected marker: {hmi_stream_connected}',
+        f'- names: ' + ', '.join(f'{r.get("name")}={r.get("owner")}' for r in names),
+        '',
+        '## Failed units',
+        '',
+    ]
+    report += [f'- `{r.get("unit", "?")}` active={r.get("active")} sub={r.get("sub")}'
+               for r in failed] or ['- (none)']
+    if stream is not None:
+        report += [
+            '',
+            '## NACF stream',
+            '',
+            f'- connected: {stream["connected"]}',
+            f'- frames: {stream["frames"]} ({stream["bytes"]} bytes)',
+            f'- first seq: {stream["first_seq"]}, last seq: {stream["last_seq"]}',
+            f'- first PPM: `{stream["first_ppm"]}`',
+            f'- last 1920x720 PPM: `{stream["last_1920x720_ppm"]}`',
+            f'- non-black 1920x720 PPM: `{stream["nonblack_1920x720_ppm"]}`',
+            f'- non-black 1920x720 PNG: `{stream["nonblack_1920x720_png"]}`',
+        ]
+    if warnings:
+        report += ['', '## Warnings', ''] + [f'- {w}' for w in warnings]
+    if problems:
+        report += ['', '## Problems', ''] + [f'- {p}' for p in problems]
+    (out_dir / 'summary.md').write_text('\n'.join(report) + '\n')
+
+    print()
+    print(f'FULL-OS WITNESS {result}')
+    print(f'  stopped={stopped} elapsed={elapsed}s units={len(rows)} failed={len(failed)}')
+    for row in rows:
+        print(f'  unit {row[0]:52s} {row[1]:10s} {row[2]}')
+    for name in names:
+        print(f'  name {name.get("name", "?"):52s} owner={name.get("owner", "0")}')
+    for proc_row in procs:
+        if proc_row.get('pid', '0') not in ('0', ''):
+            print(f'  proc {proc_row.get("pattern", "?"):24s} pid={proc_row.get("pid")}')
+    if stream is not None:
+        print(f'  stream connected={stream["connected"]} frames={stream["frames"]} '
+              f'png={stream["nonblack_1920x720_png"]}')
+    for problem in problems:
+        print(f'  PROBLEM {problem}')
+    for warning in warnings:
+        print(f'  WARN {warning}')
+    print(f'  evidence {out_dir}')
+    return 0 if result == 'PASS' else (1 if result == 'PARTIAL' else 2)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--inventory', action='store_true',
+                    help='static unit matrix only (no QEMU)')
+    ap.add_argument('--check', action='store_true',
+                    help='static validation of the overlay + built image (no QEMU)')
+    ap.add_argument('--with-display', action='store_true',
+                    help='pack the diagnostic /nac Mesa+Xvfb payload and run the '
+                         'stock HMI with -platform minimalegl on Xvfb :0')
+    ap.add_argument('--stream-port', type=int, default=5555,
+                    help='host TCP port for the NACF stream (guest 10.0.2.2:PORT)')
+    ap.add_argument('--no-stream', action='store_true',
+                    help='do not start the host NACF listener (with --with-display)')
+    ap.add_argument('--require-frame', action='store_true', default=True,
+                    help='with --with-display: PASS requires a non-black '
+                         '1920x720 frame (default on)')
+    ap.add_argument('--frame-wait', type=int, default=120,
+                    help='after NAC_FULLOS_REPORT_DONE, keep QEMU alive up to '
+                         'this many seconds for the first non-black frame')
+    ap.add_argument('--timeout', type=int, default=1800,
+                    help='wall-clock seconds for one TCG boot (default 1800)')
+    ap.add_argument('--run-dir', type=Path, help='QEMU run directory (fresh)')
+    ap.add_argument('--evidence', type=Path, help='evidence directory')
+    ap.add_argument('--live', action='store_true', help='echo the serial console')
+    ap.add_argument('--skip-build', action='store_true',
+                    help='reuse rt-stock-full.cpio.gz if it exists')
+    ap.add_argument('--no-gate', action='store_true',
+                    help='do not re-exec under tools/qemu_gate.sh (only when the '
+                         'caller already holds the gate)')
+    args = ap.parse_args()
+
+    if args.inventory:
+        return write_inventory(EVIDENCE / 'm5-static')
+    if args.check:
+        return static_check()
+
+    if not args.no_gate:
+        ensure_gate()
+    if args.skip_build and not IMAGE.is_file():
+        raise SystemExit(f'{IMAGE} is missing; run without --skip-build')
+    return run_boot(args)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

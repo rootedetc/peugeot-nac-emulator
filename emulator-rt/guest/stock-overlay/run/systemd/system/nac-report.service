@@ -1,0 +1,12 @@
+# nac-report.service --- W5: print the stock unit matrix + D-Bus owners.
+[Unit]
+Description=NAC full-OS boot report (stock systemd unit matrix)
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+After=multi-user.target nac-prepare.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/run/nac-full/report.sh
+TimeoutStartSec=900s

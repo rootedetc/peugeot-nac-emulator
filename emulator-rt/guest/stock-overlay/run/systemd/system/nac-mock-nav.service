@@ -1,0 +1,26 @@
+# nac-mock-nav.service --- W4 hook: navigation/GPS/map data.
+#
+# Script: /run/nac-full/mocks/40-nav-internet.sh (provided by W4).
+# Real stock consumers: navkit.service (NavKitApp), navapp.service
+# (NavigationApp), genkit.service; requires /media/datastore_rw/nav/navengine
+# which the W4 hook stages.
+[Unit]
+Description=NAC mock navigation hook (W4)
+DefaultDependencies=no
+ConditionPathExists=/run/nac-full/mocks/40-nav-internet.sh
+After=nac-prepare.service dbus.service
+
+[Service]
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+# The diagnostic hooks are sourced and background their helpers, then
+# return. Source them in a foreground wrapper and keep a 24 h sleep
+# as the unit main process so the unit stays active and its cgroup
+# (including the background helpers) is not cleaned up.
+Type=simple
+Environment=nac_bus_addr=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+ExecStart=/bin/sh -c '. /run/nac-full/mocks/40-nav-internet.sh; exec /bin/busybox sleep 86400'
+Restart=no

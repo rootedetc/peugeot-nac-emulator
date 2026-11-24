@@ -5,6 +5,7 @@
 - cross-compile libNacStreamBridge.so with zig against the firmware's glibc 2.18 ABI
 - pack emulator-rt/images/rt.cpio.gz = earlyaudio initramfs + /nac overlay
 """
+import fcntl
 import io, json, os, re, shutil, stat, subprocess, sys, tarfile, hashlib
 from pathlib import Path
 
@@ -512,6 +513,75 @@ def build_regreply():
     print("libNacRegReply built:", out, out.stat().st_size, "bytes")
 
 
+def build_profile_mock():
+    """Guest helper that owns com.ovip.afw.ProfileManagement and delivers the
+    stock notifyClient() user-switch signal to the master's UserSwitchDetection
+    plugin (notes/REAL-APPS.md: the real owner is an AFW extension that is not
+    running while the debug AEC reply service stands in for ApplicationFwkCore).
+    -nostdlib .so linked against the guest's real libdbus-1.so.3/libc."""
+    out = GUEST / "libNacProfileMock.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/profile_mock.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_profile_mock.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-profile-mock compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "usr/lib/libdbus-1.so.3", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-profile-mock: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-profile-mock link failed")
+    print("libNacProfileMock built:", out, out.stat().st_size, "bytes")
+
+
+def build_crash():
+    """Always-built crash reporter preload (independent of the bridge's
+    NAC_RT_MINIMAL build mode): prints the SIGSEGV PC/LR/SP + mapped library."""
+    out = GUEST / "libNacCrash.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/crash.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_crash.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-crash compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "lib/libdl.so.2", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-crash: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-crash link failed")
+    print("libNacCrash built:", out, out.stat().st_size, "bytes")
+
+
 def build_dbus_call():
     """Guest helper that can send VARIANT-argument D-Bus methods (dbus-send 1.8
     cannot). Built as a -nostdlib shared object linked against the guest's real
@@ -575,6 +645,11 @@ def pack_initrd():
                               mode=stat.S_IFLNK | 0o777, inode=1002 + i))
     for inode, path in enumerate(sorted(GUEST.rglob('*')), 2):
         relative = path.relative_to(GUEST).as_posix()
+        if relative == 'stock-overlay' or relative.startswith('stock-overlay/'):
+            # W5's entire-OS overlay is packed by tools/stock_full_boot.py into
+            # its own rt-stock-full.cpio.gz. It contains symlinks the diagnostic
+            # newc packer cannot represent (and should never ship here).
+            continue
         if path.suffix in ('.idb', '.i64', '.id0', '.id1', '.id2', '.nam', '.til', '.o'):
             continue
         if path.is_symlink():
@@ -740,13 +815,15 @@ def pack_stock_initrd():
           f"{len(overlay):,} overlay bytes -> {out} ({out.stat().st_size:,} bytes)")
 
 
-if __name__ == '__main__':
+def run_all():
     extract_debs()
     copy_payload()
     build_bridge()
     build_dbus_call()
     build_afw_init()
     build_regreply()
+    build_profile_mock()
+    build_crash()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')
@@ -757,3 +834,12 @@ if __name__ == '__main__':
     pack_initrd()
     pack_stock_initrd()
     print("RT payload ready (diagnostic rt.cpio.gz + stock-lane rt-stock.cpio.gz)")
+
+
+if __name__ == '__main__':
+    # Parallel workstreams may all rebuild the guest; serialize the whole
+    # build/pack so two Zig/cpio runs cannot race the same output tree.
+    IMG.mkdir(parents=True, exist_ok=True)
+    with (IMG / '.prepare.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        run_all()

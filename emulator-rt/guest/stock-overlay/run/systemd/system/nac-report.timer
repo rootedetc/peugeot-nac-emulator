@@ -1,0 +1,16 @@
+# nac-report.timer --- fallback so the host always gets a unit table.
+#
+# nac-report.service normally starts with nac-full-os.target after
+# multi-user.target. If a stock unit hangs that target (e.g. dbus.service's
+# 100 s poll), this timer runs the same oneshot at 240 s. A oneshot that has
+# already run is not run twice.
+[Unit]
+Description=NAC full-OS report timer (fallback)
+DefaultDependencies=no
+
+[Timer]
+OnBootSec=240s
+Unit=nac-report.service
+
+[Install]
+WantedBy=sysinit.target

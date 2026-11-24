@@ -1,0 +1,25 @@
+# nac-mock-net.service --- W4 hook: connman/network state for Internet.
+#
+# Script: /run/nac-full/mocks/40-nav-internet.sh (same W4 hook; it may branch on
+# $1 or run both providers). Real stock consumers: connman.service,
+# ovip-sys-conn-internet-app.service.
+[Unit]
+Description=NAC mock network hook (W4)
+DefaultDependencies=no
+ConditionPathExists=/run/nac-full/mocks/40-nav-internet.sh
+After=nac-prepare.service dbus.service
+
+[Service]
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+# The diagnostic hooks are sourced and background their helpers, then
+# return. Source them in a foreground wrapper and keep a 24 h sleep
+# as the unit main process so the unit stays active and its cgroup
+# (including the background helpers) is not cleaned up.
+Type=simple
+Environment=nac_bus_addr=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+ExecStart=/bin/sh -c '. /run/nac-full/mocks/40-nav-internet.sh; exec /bin/busybox sleep 86400'
+Restart=no

@@ -1,0 +1,21 @@
+# nac-xvfb.service --- W5: Xvfb + Mesa softpipe display for the stock HMI.
+#
+# Only active when the image carries the diagnostic /nac payload
+# (tools/stock_full_boot.py --with-display), which the stage helper copies to
+# /tmp/nac before switch_root. Without it the condition skips the unit and the
+# HMI unit runs offscreen (recorded as the expected stock-display failure).
+[Unit]
+Description=NAC Xvfb software display :0 (QEMU display substitution)
+DefaultDependencies=no
+ConditionPathExists=/tmp/nac/mesa/bin/Xvfb
+After=nac-prepare.service
+
+[Service]
+# oneshot + RemainAfterExit: the script returns only after :0 is ready, so the
+# display-manager Xvfb condition is evaluated against a real socket. The
+# background Xvfb stays in this unit cgroup.
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/run/nac-full/xvfb.sh
+Restart=no
+TimeoutStartSec=180s

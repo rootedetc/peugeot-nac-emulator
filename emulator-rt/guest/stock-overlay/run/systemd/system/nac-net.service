@@ -1,0 +1,19 @@
+# nac-net.service --- W5: bring up the QEMU slirp interface for the NACF stream.
+[Unit]
+Description=NAC full-OS slirp network (eth0 10.0.2.15)
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+After=nac-prepare.service systemd-udevd.service
+Before=ovip-sys-hmi-uifwkappprocess.service nac-mocks.target
+
+[Service]
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/run/nac-full/net.sh
+TimeoutStartSec=120s
+
+[Install]
+WantedBy=nac-full-os.target

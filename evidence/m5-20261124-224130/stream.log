@@ -1,0 +1,6 @@
+listen 0.0.0.0:5555
+connected peer=127.0.0.1:50252
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=0 dims=1920x720 nonzero_bytes=274551 png=/Users/marko/Documents/peugeot/evidence/m5-20261124-224130/frame-1920x720-nonblack-seq0.png
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+disconnected

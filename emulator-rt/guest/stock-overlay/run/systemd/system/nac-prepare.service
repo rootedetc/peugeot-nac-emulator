@@ -1,0 +1,19 @@
+# nac-prepare.service --- W5: RAM-only data roots + the real stock system bus.
+[Unit]
+Description=NAC full-OS prepare (tmpfs data roots, stock D-Bus)
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+After=tmp.mount
+Before=sysinit.target systemd-journald.service systemd-journald.socket
+Before=systemd-journal-flush.service systemd-tmpfiles-setup.service systemd-udevd.service
+Before=dbus.service dbus.socket multi-user.target nac-full-os.target nac-report.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/run/nac-full/prepare.sh
+TimeoutStartSec=300s
+KillMode=control-group
+
+[Install]
+WantedBy=sysinit.target

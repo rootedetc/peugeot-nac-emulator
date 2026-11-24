@@ -1,0 +1,179 @@
+#!/bin/sh
+# prepare.sh --- W5 full-OS lane: mount the RAM-only data roots and start the
+# REAL stock system D-Bus on its canonical address.
+#
+# Why this unit exists: the stock rootfs' /usr/bin/early-init.sh is missing
+# from this artifact set (only the *variants* early-init.sh_NAND-eMMC /
+# _eMMC-only / _NAND-only are shipped). The stock early-init binary therefore
+# logs `EarlyInit:system failed 127`, and dbus.service's
+# `ExecStart=/usr/bin/poll-for-path 100 /tmp/system_bus.pid` never completes.
+# On the vehicle, that shell script is what starts dbus-daemon and writes the
+# pid file. This unit reproduces exactly those two facts (bus on
+# unix:path=/run/dbus/system_bus_socket + /tmp/system_bus.pid) with the stock
+# dbus-daemon and the stock /etc/dbus-1/system.conf, then lets the stock
+# dbus.service adopt the pid exactly as it does on the car.
+#
+# It also mounts tmpfs over /var, /Data, /media and /dev/shm and recreates the
+# stock persistence directory tree. On the vehicle those come from the NAND
+# (ubi0_17, /Data) and eMMC partitions; under QEMU -M sabrelite neither device
+# exists, and the SD rootfs is mounted read-only. The diagnostic lane
+# (hmi-start.sh) uses the identical tmpfs tree; this is the same disposable
+# RAM-only state, just installed by systemd before any unit needs it.
+set -u
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export LANG=C LC_ALL=C
+
+# This unit is the boot's early oracle; put its markers on the serial console,
+# not only in the journal (the host witness reads the console).
+exec >/dev/console 2>&1
+
+echo "NAC_FULLOS_PREPARE_BEGIN pid=$$"
+
+mount_one() {
+    # mount_one <mountpoint> [options]
+    point=$1
+    shift
+    mkdir -p "$point" 2>/dev/null
+    if grep -q " $point tmpfs " /proc/mounts 2>/dev/null; then
+        echo "NAC_FULLOS_PREPARE_TMPFS path=$point state=already"
+        return 0
+    fi
+    if mount -t tmpfs -o "${1:-mode=0755}" tmpfs "$point" 2>/dev/null; then
+        echo "NAC_FULLOS_PREPARE_TMPFS path=$point state=mounted"
+    else
+        echo "NAC_FULLOS_PREPARE_TMPFS path=$point state=FAILED"
+        return 1
+    fi
+}
+
+mount_one /var mode=0755
+mount_one /Data mode=0755
+mount_one /media mode=0755
+mkdir -p /dev/shm 2>/dev/null
+mount_one /dev/shm mode=1777
+
+# The diagnostic payload (only packed with --with-display) carries the stock
+# HMI data tarballs. Extract the same trees hmi-start.sh extracts so the real
+# HMI QML can find /var and /media/datastore when the display lane is on.
+if [ -d /tmp/nac/assets ]; then
+    tar -xzf /tmp/nac/assets/readwrite-data.tar.gz -C / ./var >/dev/null 2>&1
+    echo "NAC_FULLOS_PREPARE_TAR file=readwrite-data rc=$?"
+    tar -xzf /tmp/nac/assets/ui-app-data-resource.tar.gz -C / ./media >/dev/null 2>&1
+    echo "NAC_FULLOS_PREPARE_TAR file=ui-app-data-resource rc=$?"
+else
+    echo "NAC_FULLOS_PREPARE_TAR state=absent reason=no-display-payload"
+fi
+
+# Persistence write-through tree. Exact paths from notes/BOOT-LANE.md §1
+# (libpersistence_client_library / libpers_common / ovip-sys-rw-mount-points).
+mkdir -p /Data/mnt-wt /Data/mnt-rd 2>/dev/null
+[ -e /Data/mnt-c ] || ln -s mnt-wt /Data/mnt-c 2>/dev/null
+mkdir -p \
+    /Data/mnt-wt/public/efs \
+    /Data/mnt-wt/shared/public \
+    /Data/mnt-wt/shared/group \
+    /Data/mnt-wt/msgManager/node \
+    /Data/mnt-wt/opkg \
+    /Data/public/efs \
+    /Data/shared/public \
+    /var/persistency/recovery \
+    /var/lib/node-startup-controller \
+    /var/lib/dbus \
+    /var/log \
+    /var/tmp \
+    /media/datastore_rw \
+    /mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy \
+    /tmp/dltoffline \
+    /tmp/volatile 2>/dev/null
+chmod 1777 /tmp /var/tmp /tmp/volatile 2>/dev/null
+[ -e /var/volatile ] || ln -s /tmp/volatile /var/volatile 2>/dev/null
+
+# DLT's TCP listener binds 127.0.0.1:3490; no stock unit brings lo up.
+/sbin/ifconfig lo 127.0.0.1 up 2>/dev/null || /bin/busybox ifconfig lo 127.0.0.1 up 2>/dev/null
+echo "NAC_FULLOS_PREPARE_LO rc=$?"
+
+# QEMU slirp host alias. The diagnostic lane configures eth0 by hand before it
+# starts the HMI; the stock systemd lane has no connman/network unit in this
+# target, so do the same here. 10.0.2.2 is on-link, so the subnet route added by
+# ifconfig is enough for the stream bridge.
+insmod /lib/modules/*/kernel/drivers/net/ethernet/freescale/fec.ko 2>/dev/null
+/sbin/ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null ||
+    /bin/busybox ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null
+eth_rc=$?
+echo "NAC_FULLOS_PREPARE_NET eth0_rc=$eth_rc host=10.0.2.2"
+
+# ---- stock system bus ------------------------------------------------------
+# Same command line the shipped early-init.sh_NAND-eMMC uses. --nofork keeps
+# dbus-daemon as a child of this unit's cgroup (RemainAfterExit=yes keeps the
+# unit and its cgroup alive); the config file itself carries <fork/>.
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+mkdir -p /run/dbus 2>/dev/null
+rm -f /tmp/system_bus-tmp.pid /tmp/system_bus.pid 2>/dev/null
+echo "NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket"
+/usr/bin/dbus-daemon --system --nofork \
+    --address=unix:path=/run/dbus/system_bus_socket \
+    --systemd-activation \
+    </dev/null >/tmp/nac-fullos-dbus.log 2>&1 &
+dbus_pid=$!
+echo "NAC_FULLOS_DBUS_PID pid=$dbus_pid"
+
+i=0
+while [ "$i" -lt 60 ]; do
+    if [ -S /run/dbus/system_bus_socket ]; then
+        break
+    fi
+    kill -0 "$dbus_pid" 2>/dev/null || break
+    i=$((i + 1))
+    sleep 1
+done
+if [ -S /run/dbus/system_bus_socket ]; then
+    echo "NAC_FULLOS_DBUS_SOCKET present=1 waited=${i}s"
+else
+    echo "NAC_FULLOS_DBUS_SOCKET present=0 waited=${i}s"
+    tail -n 20 /tmp/nac-fullos-dbus.log 2>/dev/null
+fi
+
+# dbus 1.8 writes the pid to the config's <pidfile>/tmp/system_bus-tmp.pid.
+# dbus.service's Type=forking PIDFile= contract is /tmp/system_bus.pid.
+if [ -s /tmp/system_bus-tmp.pid ]; then
+    cat /tmp/system_bus-tmp.pid >/tmp/system_bus.pid
+    echo "NAC_FULLOS_DBUS_PIDFILE source=/tmp/system_bus-tmp.pid pid=$(cat /tmp/system_bus.pid)"
+else
+    busy_pid=$(pidof dbus-daemon 2>/dev/null | awk '{print $1}')
+    if [ -n "$busy_pid" ]; then
+        echo "$busy_pid" >/tmp/system_bus.pid
+        echo "NAC_FULLOS_DBUS_PIDFILE source=pidof pid=$busy_pid"
+    else
+        echo "NAC_FULLOS_DBUS_PIDFILE state=missing"
+    fi
+fi
+
+# Prove the bus answers. dbus-send 1.8 prints the reply value on an indented
+# second line (`   string "..."`), so match the value, not the line start.
+# The daemon can need a few TCG seconds to accept clients; retry bounded.
+bus_ok=0
+i=0
+while [ "$i" -lt 30 ]; do
+    if /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.GetId 2>/dev/null | grep -q 'string'; then
+        bus_ok=1
+        break
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+if [ "$bus_ok" = 1 ]; then
+    echo "NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=${i}s"
+else
+    echo "NAC_FULLOS_BUS_FAIL addr=unix:path=/run/dbus/system_bus_socket waited=${i}s"
+    echo "NAC_FULLOS_DBUS_LOG_BEGIN"
+    tail -n 30 /tmp/nac-fullos-dbus.log 2>/dev/null
+    echo "NAC_FULLOS_DBUS_LOG_END"
+    /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.GetId 2>&1 | head -n 5
+fi
+
+echo "NAC_FULLOS_PREPARE_DONE"
+exit 0

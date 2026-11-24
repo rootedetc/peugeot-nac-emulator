@@ -1,0 +1,44 @@
+# nac-full-os.target --- W5 entire-OS boot target (QEMU, stock systemd).
+#
+# Selected with the kernel argument systemd.unit=nac-full-os.target, so the
+# stock /etc/systemd/system/default.target symlink (focussed.target) is not
+# followed. The target first pulls the stock multi-user.target (which owns
+# basic/sysinit, journald, udev, dbus.service and the serial getty), then the
+# stock OIP units the milestone needs:
+#
+#   prepare (tmpfs data roots + stock system D-Bus)
+#   NSM + NSC                         (lifecycle)
+#   ApplicationFwkCore                (AFW / AEC)
+#   display config + DispMgr + SurfaceManager
+#   UIFwk master + HMIInternalApplication + HMISystemApplication
+#   CarInfo + date-and-time           (status-line data providers)
+#   dlt                               (trace transport)
+#
+# All of them are Wants=, not Requires=: a failed stock unit is recorded by
+# nac-report.service and must not turn the boot into a rescue shell.
+[Unit]
+Description=NAC full-OS QEMU target (stock systemd + stock units)
+Documentation=file:///run/nac-full/README.md
+DefaultDependencies=no
+Wants=multi-user.target
+After=multi-user.target nac-prepare.service
+
+Wants=nac-prepare.service
+Wants=nac-net.service
+Wants=nac-report.service
+Wants=nac-xvfb.service
+Wants=dbus.service
+Wants=node-state-manager.service
+Wants=node-startup-controller.service
+Wants=ovip-sys-hmi-start-luc.service
+Wants=ovip-core-ssw-application-framework.service
+Wants=ovip-core-ssw-display-config.service
+Wants=ovip-core-ssw-display-manager.service
+Wants=ovip-sys-hmi-uifwksurfacemanager.service
+Wants=ovip-sys-hmi-uifwkmasterprocess.service
+Wants=ovip-sys-hmi-uifwkappprocess.service
+Wants=ovip-sys-hmi-systemapp.service
+Wants=ovip-core-ssw-carinfo.service
+Wants=date-and-time.service
+Wants=dlt.service
+Wants=nac-mocks.target
