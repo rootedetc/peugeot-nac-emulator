@@ -1,7 +1,7 @@
 #!/bin/sh
 # nac-tile-apps.sh — on-demand real app launcher/show for the combined lane.
 #
-# Usage: nac-tile-apps.sh start|show|kill|stopall|list [tile]
+# Usage: nac-tile-apps.sh start|show|kill|stopall|list|diag [tile]
 #   tile: media nav settings phone apps drive
 #
 # Every app is the SHIPPED binary, launched with the same environment the
@@ -19,6 +19,12 @@
 # Env knobs: NAC_TILE_MAX_APPS (default 2, LRU eviction), NAC_TILE_WAIT_SECS
 # (default 240, wait for the app's bus name), NAC_TILE_APPS_LOG (default
 # /tmp/nac-tile-apps.log for wrapper messages).
+# Diagnostic knobs (off by default so witness behaviour is unchanged):
+#   NAC_TILE_DBUS_TRACE=1  -> bridge logs every QDBusMessage::createMethodCall
+#   NAC_TILE_QML_TRACE=1   -> QML_IMPORT_TRACE + qt.qml/qt.quick logging
+#   NAC_TILE_QT_DEBUG=1    -> QT_DEBUG_PLUGINS=1
+# `nac-tile-apps.sh diag [tile|all]` dumps /proc state + bus names while the
+# app is alive; it only reads state (no window/bus mutation).
 
 NAC_BUS=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}}
 # The extra.cmd channel runs in the initramfs shell, which does not inherit
@@ -32,6 +38,11 @@ mkdir -p "$work" 2>/dev/null
 MAX_APPS=${NAC_TILE_MAX_APPS:-2}
 WAIT_SECS=${NAC_TILE_WAIT_SECS:-240}
 NB=com.ovip.interHMI.Communication
+
+# Diagnostic knobs are exported by hmi-start.sh (boot env) because extra.cmd
+# runs in the initramfs shell, which does not inherit rt-start.sh's environment.
+# The file is RAM-only and absent in normal boots, so defaults stay untouched.
+[ -f /tmp/nac-tile-diag.env ] && . /tmp/nac-tile-diag.env
 
 # tile port binary
 PORTS='media 5556 /usr/bin/ovip/Media/MediaApp
@@ -150,6 +161,23 @@ start_nav_stack() {
         || echo "NAC_TILE_NAV_STACK timeout=MapMatchedPosition"
 }
 
+start_cea_stack() {
+    # Drive's stock unit stack (Car Easy Apps). Both are real daemons from
+    # ovip-core-cea-service/-clients; start them when the drive tile is asked
+    # for, so they never race the HMI's first Qt/font initialisation at boot.
+    [ "${NAC_TILE_CEA_STACK:-1}" = 1 ] || return 0
+    for s in "ceaservice /usr/bin/ovip/Vehicle/CeaService" "ceaclients /usr/bin/ovip/Vehicle/CeaClients"; do
+        set -- $s
+        n=$1; shift
+        [ -x "$1" ] || continue
+        [ -n "$(app_pid "$1")" ] && continue
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp "$1" >"$work/$n.log" 2>&1 & )
+        echo "NAC_TILE_CEA_STACK launch=$n"
+    done
+    sleep 2
+}
+
 start_phone_stack() {
     [ "${NAC_TILE_PHONE_STACK:-1}" = 1 ] || return 0
     if [ -x /usr/bin/hfc ] && [ -z "$(app_pid /usr/bin/hfc)" ]; then
@@ -169,6 +197,85 @@ domain() {   # bus path iface.method
     dbus-send --system --print-reply --reply-timeout=5000 --dest="$1" "$2" "$3" 2>/dev/null \
         | head -3
     echo "NAC_TILE_APP_DOMAIN bus=$1 method=$3"
+}
+
+# ---- live diagnostic dump (read-only) --------------------------------------
+# Prints the blocked process state (/proc/<pid>/wchan|stack|status|fd, thread
+# wchans, mapped app/Qt libs) plus the D-Bus name list and the ownership of the
+# dependency services each app expects. Safe while an app is alive: it sends no
+# method call to any app, so it cannot change the observed show path.
+app_diag_one() {   # tile
+    t=$1
+    p=$(app_pid "$(field "$t" bin)")
+    if [ -z "$p" ]; then
+        echo "NAC_APP_DIAG_ABSENT tile=$t"
+        return 0
+    fi
+    echo "NAC_APP_DIAG pid=$p tile=$t comm=$(cat /proc/$p/comm 2>/dev/null)"
+    echo "NAC_APP_DIAG_CMDLINE $(tr '\0' ' ' </proc/$p/cmdline 2>/dev/null)"
+    echo "NAC_APP_DIAG_WCHAN $(cat /proc/$p/wchan 2>/dev/null)"
+    echo "NAC_APP_DIAG_SYSCALL $(cat /proc/$p/syscall 2>/dev/null)"
+    echo "NAC_APP_DIAG_STATUS"
+    grep -aE '^(State|PPid|Threads|SigQ|SigBlk|VmRSS|VmSize):' /proc/$p/status 2>/dev/null
+    echo "NAC_APP_DIAG_STACK"
+    cat /proc/$p/stack 2>/dev/null
+    echo "NAC_APP_DIAG_TASKS"
+    for d in /proc/$p/task/*; do
+        [ -d "$d" ] || continue
+        echo "task=$(cat "$d/comm" 2>/dev/null) wchan=$(cat "$d/wchan" 2>/dev/null)"
+    done
+    echo "NAC_APP_DIAG_FD"
+    ls -l /proc/$p/fd 2>/dev/null | tail -n +2 | head -40
+    echo "NAC_APP_DIAG_MAPS"
+    grep -aE 'ovip|Qt5|Settings|Drive|qml' /proc/$p/maps 2>/dev/null \
+        | awk '{print $6}' | sort -u | head -60
+}
+
+app_diag_names() {
+    echo "NAC_APP_DIAG_NAMES"
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListNames 2>/dev/null \
+        | tr ',' '\n' | grep -aoE '"[^"]+"' | tr -d '"' \
+        | grep -aE '^(com|org)\.' | sort -u
+    echo "NAC_APP_DIAG_OWNERS"
+    for n in \
+        org.ovip.uifwk \
+        com.ovip.HmiAfwk.Service \
+        com.contiautomotive.Multimedia.AudioManager \
+        com.contiautomotive.DisplayManager \
+        com.contiautomotive.DisplayConfigurationService \
+        com.contiautomotive.carinfo \
+        com.contiautomotive.InfrastructureServices.DateAndTime \
+        org.genivi.profile_mgmt_ctrl \
+        com.ovip.afw.SensorFramework.SensorServer \
+        com.ovip.hmi.DriveService \
+        com.ovip.interHMI.Communication.SettingsHMI \
+        com.contiautomotive.ssw.diag.ISystemConfigurationService \
+        com.ovip.vehicle.dataservice \
+        com.ovip.hmi.internet.InternetDataService; do
+        if owned "$n"; then echo "owner=$n yes"; else echo "owner=$n no"; fi
+    done
+}
+
+app_diag() {   # tile|all
+    t=${1:-all}
+    echo "NAC_APP_DIAG_BEGIN tile=$t"
+    if [ "$t" = all ]; then
+        for x in media nav settings phone apps drive; do app_diag_one "$x"; done
+    else
+        app_diag_one "$t"
+    fi
+    app_diag_names
+    echo "NAC_APP_DIAG_LOG"
+    if [ "$t" = all ]; then
+        for x in media nav settings phone apps drive; do
+            echo "--- $x.log"; tail -80 "$work/$x.log" 2>/dev/null
+        done
+    else
+        tail -120 "$work/$t.log" 2>/dev/null
+    fi
+    echo "NAC_APP_DIAG_END tile=$t"
 }
 
 evict_one() {   # tile-to-keep
@@ -201,10 +308,17 @@ start_one() {   # tile
     case "$t" in
         nav) start_nav_stack ;;
         phone) start_phone_stack ;;
+        drive) start_cea_stack ;;
     esac
     qml=/usr/lib/qt5/qml/Wave1:/usr/lib/qt5/qml
     qtp=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework
-    qtdbg=0; qmltrace=0; qtrules=
+    qtdbg=0; qmltrace=0; qtrules=; dbustrace=0
+    [ "${NAC_TILE_QT_DEBUG:-0}" = 1 ] && qtdbg=1
+    if [ "${NAC_TILE_QML_TRACE:-0}" = 1 ]; then
+        qmltrace=1
+        qtrules='qt.qml.*=true;qt.quick.*=true'
+    fi
+    [ "${NAC_TILE_DBUS_TRACE:-0}" = 1 ] && dbustrace=1
     case "$t" in
         settings) qtp=/usr/lib/ovip/AppFwk/Domains/HLS:$qtp ;;
         drive) qml=/usr/lib/qt5/qml/Wave2:/usr/lib/qt5/qml
@@ -214,6 +328,8 @@ start_one() {   # tile
     [ -f "$reg" ] && count=$(/bin/busybox wc -l < "$reg")
     if [ "$count" -ge "$MAX_APPS" ]; then evict_one "$t"; fi
     echo "$t" >> "$reg"
+    preload=/tmp/nac/libNacStreamBridge.so
+    [ -e /tmp/nac/libNacCrash.so ] && preload="/tmp/nac/libNacCrash.so:$preload"
     (
         cd "${bin%/*}" 2>/dev/null || cd /
         /bin/busybox env -i \
@@ -227,7 +343,7 @@ start_one() {   # tile
             QT_LOGGING_RULES="$qtrules" \
             OVIP_UIFWK_WELCOME_ANIMATION=0 OVIP_UIFWK_DUMP_QML_TREE=1 \
             DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
-            NAC_RT_DBUS_TRACE=0 NAC_RT_STREAM=10.0.2.2:"$port" \
+            NAC_RT_DBUS_TRACE="$dbustrace" NAC_RT_STREAM=10.0.2.2:"$port" \
             NAC_RT_W=${NAC_RT_W:-1920} NAC_RT_H=${NAC_RT_H:-720} \
             NAC_RT_SCREEN=all NAC_RT_SCREEN_DEBUG=0 NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
             NAC_RT_PEUGEOT_WELCOME=0 NAC_RT_CAROUSEL_TEST=0 NAC_RT_CAROUSEL_KEEP_OPEN=0 \
@@ -238,8 +354,11 @@ start_one() {   # tile
             NAC_RT_APP_UNIT="$t" \
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \
-            LD_PRELOAD=/tmp/nac/libNacStreamBridge.so \
+            LD_PRELOAD="$preload" \
             "$bin" -platform minimalegl >"$work/$t.log" 2>&1
+        rc=$?
+        echo "NAC_TILE_APP_EXIT tile=$t rc=$rc" >>"$work/$t.log"
+        echo "NAC_TILE_APP_EXIT tile=$t rc=$rc"
     ) &
     echo $! > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$! port=$port bin=$bin"
@@ -310,6 +429,9 @@ show_one() {   # tile
 }
 
 case "$1" in
+diag)
+    app_diag "$2"
+    ;;
 start|show)
     t=$2
     [ -n "$t" ] || { echo "NAC_TILE_APP_USAGE"; exit 2; }
@@ -361,7 +483,7 @@ list)
     done
     ;;
 *)
-    echo "NAC_TILE_APP_USAGE: $0 start|show|kill|stopall|list <tile>"
+    echo "NAC_TILE_APP_USAGE: $0 start|show|kill|stopall|list|diag <tile|all>"
     exit 2
     ;;
 esac

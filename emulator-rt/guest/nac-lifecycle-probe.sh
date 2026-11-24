@@ -1,63 +1,81 @@
 #!/bin/sh
-# Round-8 lifecycle probe (guest, diagnostic): drive the REAL NSM to
-# FullyOperational/Normal, then register as the HMI internal app on the REAL
-# master ClientBroker so the master publishes the HmiAfwk service objects on
-# org.ovip.uifwk (paths /com/ovip/afw/HmiAfwk/*) and re-sends cached status-line
-# groups. Sequence per notes/RE-HMIAFKW.md §6. Variant appId via
-# libNacDbusCall.so. Nothing here draws UI.
-C=/tmp/nac/libNacDbusCall.so
-call() { NAC_DBUS_CALL="$1" LD_PRELOAD=$C /bin/busybox true; }
-NSM_LC="org.genivi.NodeStateManager|/org/genivi/NodeStateManager/LifecycleControl|org.genivi.NodeStateManager.LifecycleControl."
-NSM_C="org.genivi.NodeStateManager|/org/genivi/NodeStateManager/Consumer|org.genivi.NodeStateManager.Consumer."
-B="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker."
-A="v:s:HMIInternalApplication"
-echo LC_BEGIN
-call "${NSM_LC}SetApplicationMode|i:4"; echo LC_MODE4
-call "${NSM_LC}SetNodeState|i:2"; echo LC_NS2
-call "${NSM_LC}SetNodeState|i:3"; echo LC_NS3
-call "${NSM_LC}SetNodeState|i:4"; echo LC_NS4
-call "${NSM_LC}SetNodeState|i:5"; echo LC_NS5
-call "${NSM_C}GetNodeState"; echo LC_GETNS
-call "${NSM_C}GetApplicationMode"; echo LC_GETMODE
-call "${NSM_C}SetSessionState|s:HmiSessionState|s:HmiSessionState|i:2|i:1"; echo LC_SS4
-call "${NSM_C}SetSessionState|s:HmiSessionState|i:2"; echo LC_SS2
-call "${NSM_C}GetSessionState|s:HmiSessionState|i:1"; echo LC_GETSS
-echo LC_BROKER
-call "${B}allocateBroker|$A"; echo LC_ALLOC
-call "${B}sltStartSession|$A|s:HmiSessionState|s:com.ovip.uifwk.internalApplicationService|b:1"; echo LC_SESSION
-call "${B}sltInitializationDone|$A"; echo LC_INITDONE
-call "${B}setHMIInternalAppId|$A"; echo LC_SETID
-call "${B}sltLUCEnable"; echo LC_LUC
-call "${B}sltAlive|$A|s:HmiSessionState"; echo LC_ALIVE
-call "${B}sltMainScreenActive|$A|s:HmiSessionState"; echo LC_MAIN
-echo LC_GROUPS
-call "${B}sltAddStatusLineGroup|$A|i:0|s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml"; echo LC_G0
-call "${B}sltAddStatusLineGroup|$A|i:1|s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"; echo LC_G1
-call "${B}sltAddStatusLineGroup|$A|i:6|s:qrc:/InternalGroups/SETTINGS_0006_Group_ClimateLogic_WHD.qml"; echo LC_G6
-call "${B}sltAddStatusLineGroup|$A|i:12|s:qrc:/InternalGroups/SETTINGS_0012_Group_WHDClimateLeftLogic_WHD.qml"; echo LC_G12
-call "${B}sltAddStatusLineGroup|$A|i:13|s:qrc:/InternalGroups/SETTINGS_0013_Group_WHDClimateRightLogic_WHD.qml"; echo LC_G13
-# numeric variant ids too (the internal app id may be numeric)
-for id in 0 1 2; do
-    call "${B}allocateBroker|v:u:$id"; echo "LC_ALLOC_U$id"
-    call "${B}sltAddStatusLineGroup|v:u:$id|i:0|s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml"; echo "LC_GU${id}_0"
-    call "${B}sltAddStatusLineGroup|v:u:$id|i:1|s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"; echo "LC_GU${id}_1"
+# Snapshot-only diagnostic. A broker ACK is not evidence of publication.
+# Stock HmiAfwkService is a QSF plugin (Service.Location is a .so path,
+# not a _q_ipc_addr: entry). Missing /com paths alone do not establish a
+# failed client lookup. Also report the client's actual plugin/DB mappings.
+set -u
+helper=/tmp/nac/libNacHmiRegister.so
+introspect() {
+    dbus-send --system --print-reply --reply-timeout=4000 --dest=org.ovip.uifwk \
+        "$1" org.freedesktop.DBus.Introspectable.Introspect
+}
+publication() {
+    found=0
+    for iface in InternalAppInterface SettingsInterface; do
+        path=/com/ovip/afw/HmiAfwk/$iface
+        if reply=$(introspect "$path" 2>&1); then
+            echo "NAC_HMI_REGISTER introspection=$path $reply"
+            case $reply in
+                *"interface name=\"com.ovip.afw.HmiAfwk.$iface\""*) found=$((found + 1));;
+            esac
+        else
+            echo "NAC_HMI_REGISTER introspection=$path $reply"
+        fi
+    done
+    if [ "$found" -eq 2 ]; then
+        echo NAC_HMI_REGISTER_ADAPTORS_READY
+        return 0
+    fi
+    return 1
+}
+nsm() {
+    role=$1 method=$2
+    shift 2
+    echo "NAC_HMI_REGISTER nsm=$role.$method $*"
+    dbus-send --system --print-reply --reply-timeout=4000 \
+        --dest=org.genivi.NodeStateManager "/org/genivi/NodeStateManager/$role" \
+        "org.genivi.NodeStateManager.$role.$method" "$@" 2>&1
+}
+echo NAC_HMI_REGISTER_BEGIN
+introspect / 2>&1
+publication && exit 0
+[ -r "$helper" ] || { echo NAC_HMI_REGISTER_HELPER_MISSING; exit 2; }
+if [ "${NAC_HMI_REGISTER_DRIVE_NSM:-0}" = 1 ]; then
+    nsm LifecycleControl SetApplicationMode int32:4
+    nsm LifecycleControl SetNodeState int32:3
+    nsm LifecycleControl SetNodeState int32:5
+fi
+nsm Consumer GetNodeState
+nsm Consumer GetApplicationMode
+nsm Consumer GetSessionState string:HmiSessionState int32:1
+owner=$(
+    dbus-send --system --print-reply --reply-timeout=4000 --dest=org.freedesktop.DBus \
+        /org/freedesktop/DBus org.freedesktop.DBus.GetNameOwner \
+        string:com.ovip.uifwk.internalApplicationService 2>/dev/null \
+    | sed -n 's/^[[:space:]]*string "\(:[0-9.]*\)"$/\1/p'
+)
+for wire in struct string; do
+    for base in HmiSessionState com.ovip.uifwk.internalApplicationService ${owner:+"$owner"}; do
+        for order in before after; do
+            echo "NAC_HMI_REGISTER case=$wire/$base/$order"
+            NAC_HMI_REGISTER_BASE=$base NAC_HMI_REGISTER_ORDER=$order \
+                NAC_HMI_REGISTER_WIRE=$wire LD_PRELOAD="$helper" /bin/busybox true
+            publication && { introspect /; exit 0; }
+        done
+    done
 done
-# direct HMI-owned internal service, full 2-arg form (i group, s qmlPath)
-I="com.ovip.uifwk.internalApplicationService|/com/ovip/uifwk/internalApplicationService|com.ovip.uifwk.internalApplicationService."
-call "${I}sltAddStatusLineGroup|i:0|s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml"; echo LC_IG0
-call "${I}sltAddStatusLineGroup|i:1|s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"; echo LC_IG1
-call "${I}sltAddStatusLineGroup|i:6|s:qrc:/InternalGroups/SETTINGS_0006_Group_ClimateLogic_WHD.qml"; echo LC_IG6
-call "${I}sltAddStatusLineGroup|i:12|s:qrc:/InternalGroups/SETTINGS_0012_Group_WHDClimateLeftLogic_WHD.qml"; echo LC_IG12
-call "${I}sltAddStatusLineGroup|i:13|s:qrc:/InternalGroups/SETTINGS_0013_Group_WHDClimateRightLogic_WHD.qml"; echo LC_IG13
-echo LC_VERIFY
-echo "LC root introspect:"; dbus-send --system --print-reply --reply-timeout=4000 \
-    --dest=org.ovip.uifwk / org.freedesktop.DBus.Introspectable.Introspect 2>&1 \
-    | grep -a "node name" | head -10
-echo "LC HmiAfwk node:"; dbus-send --system --print-reply --reply-timeout=4000 \
-    --dest=org.ovip.uifwk /com org.freedesktop.DBus.Introspectable.Introspect 2>&1 \
-    | grep -a "node name" | head -10
-echo "LC InternalAppInterface introspect:"; dbus-send --system --print-reply --reply-timeout=4000 \
-    --dest=org.ovip.uifwk /com/ovip/afw/HmiAfwk/InternalAppInterface \
-    org.freedesktop.DBus.Introspectable.Introspect 2>&1 \
-    | grep -aE "interface name|method name|signal name" | head -40
-echo LC_END
+introspect / 2>&1
+for logfile in /tmp/nac-hmi-master.log /tmp/nac-combined-hmi.log; do
+    [ -r "$logfile" ] || continue
+    echo "NAC_HMI_REGISTER logfile=$logfile"
+    grep -aE 'HmiAfwkService|sltHMIMasterInitialized|onUserChangeDetected|IInternalApp interface|ISettings interface|sltStartSession|setHMIInternalAppId' \
+        "$logfile" | tail -60
+done
+for pid in $(/bin/busybox pidof HMIInternalApplication 2>/dev/null); do
+    echo "NAC_HMI_REGISTER client_pid=$pid"
+    grep -E 'libHmiAfwkService|libQt5ServiceFramework|libAfwDateTimeService|libqsqlite' \
+        "/proc/$pid/maps" 2>/dev/null | awk '{print $NF}' | sort -u
+    ls -l "/proc/$pid/fd" 2>/dev/null | grep -E 'services\.db|QtServiceFramework_'
+done
+echo NAC_HMI_REGISTER_ADAPTORS_MISSING
+exit 1

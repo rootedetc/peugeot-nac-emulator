@@ -56,6 +56,14 @@ tar -xzf /tmp/nac/assets/ui-app-data-resource.tar.gz -C / ./media
 mkdir -p /run/dbus /tmp/dltoffline /run/systemd/system /dev/shm
 mount -t tmpfs tmpfs /dev/shm
 
+# On-demand tile-app diagnostics (nac-tile-apps.sh diag) are launched from the
+# initramfs shell, which does not inherit this environment. Persist the two
+# trace switches in RAM so the launcher can pick them up; normal boots keep
+# both at 0 and the launcher behaviour is byte-identical.
+printf 'NAC_TILE_DBUS_TRACE=%s\nNAC_TILE_QML_TRACE=%s\nNAC_TILE_QT_DEBUG=%s\n' \
+    "${NAC_RT_DBUS_TRACE:-0}" "${NAC_RT_APP_QML_TRACE:-0}" "${NAC_RT_APP_QT_DEBUG:-0}" \
+    > /tmp/nac-tile-diag.env 2>/dev/null
+
 # ---- AEC / persistence writable staging (PRIMARY fix for real-app exit) ----
 # RE, all literals from the shipped read-only rootfs:
 #  libAEC.so: "ApplicationExecutionControl.db.sqlite",
@@ -252,6 +260,83 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
     fi
     echo NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
 fi
+# ---- Real app-dependency services (Settings/Drive M1) ----------------------
+# Settings and Drive are not satisfied by the carousel stack: both consult the
+# shipped SSW/OVIP services while their main window is constructed. Start the
+# real daemons (their stock units' ExecStart lines) before any on-demand app is
+# launched. Every one is optional: a failure only logs a NAC_RT_*_FAIL marker
+# and the boot continues (the combined lane's witnesses are unaffected).
+app_services() {
+    [ "${NAC_RT_APP_SERVICES:-1}" = "1" ] || { echo NAC_RT_APP_SERVICES_SKIPPED; return 0; }
+    # Vehicle/sensor mock (W2 hook) is idempotent (pid file) and the master and
+    # CarInfo want its names while they initialise, not 300 s later. Source it
+    # here so it is up before the master starts; start_service_hooks later sees
+    # the pid file and reports ALREADY_RUNNING.
+    if [ -f /tmp/nac/services.d/20-vehicle-status.sh ] && [ -e /tmp/nac/libNacMockVehicle.so ]; then
+        . /tmp/nac/services.d/20-vehicle-status.sh
+    fi
+    # Sensor framework: Settings' SettingsAppLogic calls
+    # com.contiautomotive.sensor getSockAddress. W2's 20-vehicle-status hook
+    # already owns that name with its mock (when present), so only start the
+    # real daemon when the hook is not installed.
+    if [ "${NAC_RT_SENSORFW:-1}" = "1" ] && [ -x /usr/bin/SensorFramework ] &&
+       [ ! -e /tmp/nac/libNacMockVehicle.so ] &&
+       [ -z "$(pidof SensorFramework)" ]; then
+        start_native sensorfw /bin/busybox env GNSS_DIR=/etc/pos /usr/bin/SensorFramework
+        echo NAC_RT_SENSORFW_STARTED
+    fi
+    # Persistence admin + cache: libpersistence_client_library (used by Drive
+    # and by CPersistence in the Settings window) registers with the real
+    # org.genivi.persistence.admin daemon; without it pclInitLibrary fails.
+    if [ "${NAC_RT_PERSIST:-1}" = "1" ]; then
+        for s in "persadm /usr/bin/pers_admin_svc" "perscache /usr/bin/ssw_pers_cache_svc"; do
+            set -- $s
+            n=$1; shift
+            [ -x "$1" ] || continue
+            [ -n "$(pidof "${1##*/}")" ] && continue
+            start_native "$n" "$@"
+            echo "NAC_RT_PERSIST_START $n"
+        done
+    fi
+    # User profile manager: Settings' CProfileConfiguration connects to
+    # org.genivi.profile_mgmt_ctrl (stock unit oip_not_used_user-profile-mgr).
+    if [ "${NAC_RT_PROFILE:-1}" = "1" ] && [ -x /usr/bin/UserProfileManager ] &&
+       [ -z "$(pidof UserProfileManager)" ]; then
+        start_native profile /usr/bin/UserProfileManager
+        echo NAC_RT_PROFILE_STARTED
+    fi
+    # AudioManager / AudioSystemAdapter belong to W3's 30-radio-audio hook,
+    # which starts PulseAudio first and then the real daemons; do not race it.
+    # AFW ProfileManagement stand-in (user-switch detection). The master's
+    # ApplicationLifecycle loads the shipped libUserSwitchDetection.so, which
+    # sends registerMe() to com.ovip.afw.ProfileManagement and waits for the
+    # stock notifyClient() signal. That bus name is normally owned by an AFW
+    # extension (libProfileManager.so) which is not loaded while the documented
+    # debug AEC reply service stands in for ApplicationFwkCore. The mock owns
+    # the name before the master starts, answers the plugin's calls and emits
+    # the real notifyClient(op=1/2) signal; the master then runs its own
+    # onUserChangeDetected -> sltHMIMasterInitialized path and registers
+    # org.ovip.uifwk + /Public/Broker + the HmiAfwk settings objects.
+    if [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ] && [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] &&
+       [ -e /tmp/nac/libNacProfileMock.so ]; then
+        if [ -f /tmp/nac-profile-mock.pid ] &&
+           kill -0 "$(cat /tmp/nac-profile-mock.pid 2>/dev/null)" 2>/dev/null; then
+            echo NAC_RT_PROFILE_MOCK_ALREADY
+        else
+            DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+                LD_PRELOAD=/tmp/nac/libNacProfileMock.so \
+                /bin/busybox sleep 86400 >/tmp/nac-profile-mock.log 2>&1 &
+            echo $! >/tmp/nac-profile-mock.pid
+            echo NAC_RT_PROFILE_MOCK_STARTED
+        fi
+    fi
+    # CEA stack for Drive is started by the tile launcher (start_cea_stack) so
+    # it cannot race the HMI's first Qt/font initialisation at boot.
+}
+case "${NAC_RT_MODE:-hmi}" in
+    app|combined) app_services ;;
+    *) echo NAC_RT_APP_SERVICES_SKIPPED mode=${NAC_RT_MODE:-hmi} ;;
+esac
 # ---- AEC debug service (app / combined lanes only) -------------------------
 # r16 proved dbus-daemon 1.8.20 never delivers a unicast METHOD_CALL to an
 # eavesdropper (only the NameAcquired signal arrived), so a THIRD-PARTY forged
@@ -341,6 +426,57 @@ fi
 echo $! >/tmp/nac-aec-check.pid
 # ---- end early AEC evidence ----
 start_native master /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+
+# ---- NSM lifecycle drive (the master's init gate) -------------------------
+# UIFwkMasterProcess registers org.ovip.uifwk and publishes the HmiAfwk
+# Settings/Command/LUC objects only from sltHMIMasterInitialized, which runs
+# after HMIMaster::onUserChangeDetected (NSM Mode3/LUC). In the car the stock
+# NodeStartupController drives NSM through systemd; systemd --user cannot run
+# under this kernel (it segfaults, r3), so the same *public NSM API* is driven
+# directly (notes/RE-REGDONE §4.1, notes/RE-HMIAFKW §6). No reply is faked and
+# no process is replaced: every call goes to the real NodeStateManager, which
+# answers with its own error codes (int32 Ok=1). Without this the on-demand
+# apps' ClientBroker calls hit a name nobody owns and Settings/Drive abort.
+nsm_drive() {
+    i=0
+    limit=${NAC_RT_NSM_DRIVE_SECS:-120}
+    sleep 2
+    while [ "$i" -lt "$limit" ]; do
+        i=$((i+1))
+        if dbus-send --system --print-reply --reply-timeout=1000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null \
+            | grep -q 'boolean true'; then
+            echo "NAC_RT_NSM_DRIVE_MASTER_READY attempts=$i"
+            return 0
+        fi
+        dbus-send --system --type=method_call --dest=org.genivi.NodeStateManager \
+            /org/genivi/NodeStateManager/LifecycleControl \
+            org.genivi.NodeStateManager.LifecycleControl.SetApplicationMode int32:4 \
+            2>/dev/null
+        dbus-send --system --type=method_call --dest=org.genivi.NodeStateManager \
+            /org/genivi/NodeStateManager/LifecycleControl \
+            org.genivi.NodeStateManager.LifecycleControl.SetNodeState int32:3 \
+            2>/dev/null
+        dbus-send --system --type=method_call --dest=org.genivi.NodeStateManager \
+            /org/genivi/NodeStateManager/LifecycleControl \
+            org.genivi.NodeStateManager.LifecycleControl.SetNodeState int32:5 \
+            2>/dev/null
+        dbus-send --system --type=method_call --dest=org.genivi.NodeStateManager \
+            /org/genivi/NodeStateManager/Consumer \
+            org.genivi.NodeStateManager.Consumer.SetSessionState \
+            string:HmiSessionState int32:2 2>/dev/null
+        [ "$i" = 1 ] && echo "NAC_RT_NSM_DRIVE attempt=$i"
+        sleep 2
+    done
+    echo "NAC_RT_NSM_DRIVE_TIMEOUT attempts=$i"
+}
+if [ "${NAC_RT_NSM_DRIVE:-1}" = "1" ]; then
+    nsm_drive &
+    echo NAC_RT_NSM_DRIVE_STARTED
+else
+    echo NAC_RT_NSM_DRIVE_SKIPPED
+fi
 # Stream the native log during interactive observation. Automated witnesses
 # set NAC_RT_HMI_TAIL=0: app/master logging can flood the emulated UART and
 # starve the extra.cmd input channel (which is how tile launches are lost).

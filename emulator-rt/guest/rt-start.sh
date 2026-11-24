@@ -367,9 +367,13 @@ case "${NAC_RT_MODE:-hmi}" in
         # is armed EXACTLY ONCE per boot via the shared guarded arm_regreply()
         # (defined in hmi-start.sh, sourced above); set NAC_RT_REGREPLY_EARLY=1
         # to arm it there instead. Both bus vars point at the same socket.
-        arm_regreply
+        # With NAC_RT_AEC_DEBUG=0 the REAL ApplicationFwkCore owns the AEC name,
+        # so arming the stand-in would only fight it for the bus name.
+        [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] && arm_regreply
         start_service_hooks
         echo "NAC_RT_APP_LAUNCH app=$app_path"
+        app_preload=/tmp/nac/libNacStreamBridge.so
+        [ -e /tmp/nac/libNacCrash.so ] && app_preload="/tmp/nac/libNacCrash.so:$app_preload"
         # capture the DLT stream so app logs (registration, errors) are visible
         start_dlt_capture
         software_display /bin/busybox env QT_QPA_PLATFORM=minimalegl QSG_RENDER_LOOP=basic \
@@ -382,7 +386,7 @@ case "${NAC_RT_MODE:-hmi}" in
             NAC_RT_DBUS_TRACE=${NAC_RT_DBUS_TRACE:-0} \
             NAC_RT_STREAM=10.0.2.2:${NAC_RT_PORT:-5555} NAC_RT_W=$NAC_RT_W NAC_RT_H=$NAC_RT_H \
             NAC_RT_SCREEN=all NAC_RT_SCREEN_DEBUG=0 \
-            NAC_QT_NATIVE_INTERFACE_FALLBACK=1 LD_PRELOAD=/tmp/nac/libNacStreamBridge.so \
+            NAC_QT_NATIVE_INTERFACE_FALLBACK=1 LD_PRELOAD="$app_preload" \
             "$app_path" -platform minimalegl
         rc=$?
         echo "NAC_RT_APP_EXIT=$rc"
@@ -436,8 +440,9 @@ case "${NAC_RT_MODE:-hmi}" in
             sleep 1
         done
         # One forged-reply helper per boot (guard file). Honors NAC_RT_REGREPLY
-        # and the optional NAC_RT_REGREPLY_EARLY=1 arm in hmi-start.sh.
-        arm_regreply
+        # and the optional NAC_RT_REGREPLY_EARLY=1 arm in hmi-start.sh. Skipped
+        # when the real ApplicationFwkCore is the AEC owner (AEC_DEBUG=0).
+        [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] && arm_regreply
         start_service_hooks
         # DLT capture (live TCP + offline-trace fallback), NAC_RT_DLT_OK/FAIL.
         [ "${NAC_RT_DLT:-1}" = "1" ] && start_dlt_capture
@@ -520,7 +525,13 @@ case "${NAC_RT_MODE:-hmi}" in
                     echo NAC_RT_COMBINED_CAROUSEL_READY
                     exit 0
                 fi
-                kill -0 "$hmi_pid" 2>/dev/null || { echo NAC_RT_COMBINED_HMI_DIED; exit 0; }
+                if ! kill -0 "$hmi_pid" 2>/dev/null; then
+                    echo NAC_RT_COMBINED_HMI_DIED
+                    echo NAC_RT_COMBINED_HMI_LOG_BEGIN
+                    tail -60 /tmp/nac-combined-hmi.log 2>/dev/null
+                    echo NAC_RT_COMBINED_HMI_LOG_END
+                    exit 0
+                fi
                 carousel_wait=$((carousel_wait+1))
                 sleep 1
             done
