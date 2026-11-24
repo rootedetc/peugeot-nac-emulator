@@ -1,12 +1,12 @@
 #!/bin/sh
 # Decompile key NAC binaries with Ghidra headless. Requires tools/jdk21 ready.
 set -e
-cd /Users/marko/Documents/peugeot
+cd -- "$(dirname "$0")/.."
 GH=tools/ghidra/ghidra_12.2_PUBLIC/support/analyzeHeadless
-export JAVA_HOME=/Users/marko/Documents/peugeot/tools/jdk25/Contents/Home
-export HOME=/Users/marko/Documents/peugeot/tools/fakehome
+export JAVA_HOME="${JAVA_HOME:-$PWD/tools/jdk25/Contents/Home}"
+export HOME="${NAC_GHIDRA_HOME:-$PWD/tools/fakehome}"
 mkdir -p "$HOME"
-export JDK_JAVA_OPTIONS="-Duser.home=/Users/marko/Documents/peugeot/tools/fakehome -Djava.io.tmpdir=/tmp"
+export JDK_JAVA_OPTIONS="-Duser.home=${HOME} -Djava.io.tmpdir=/tmp"
 ROOT=firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root
 OUT=decomp
 mkdir -p $OUT /tmp/ghproj
@@ -15,7 +15,7 @@ run() { # name relpath
   [ -f "$OUT/$name.c" ] && { echo "skip $name"; return; }
   echo "== decompiling $name"
   rm -rf /tmp/ghproj/$name; mkdir -p /tmp/ghproj/$name
-  $GH /tmp/ghproj $name -import "$ROOT/$rel" -postScript DecompileAll.java "/Users/marko/Documents/peugeot/$OUT/$name.c" -scriptPath /Users/marko/Documents/peugeot/tools > /tmp/ghidra-$name.log 2>&1 || echo "FAILED $name (see /tmp/ghidra-$name.log)"
+  $GH /tmp/ghproj $name -import "$ROOT/$rel" -postScript DecompileAll.java "$PWD/$OUT/$name.c" -scriptPath "$PWD/tools" > /tmp/ghidra-$name.log 2>&1 || echo "FAILED $name (see /tmp/ghidra-$name.log)"
   grep -o "decompiled [0-9]*/[0-9]* functions.*" /tmp/ghidra-$name.log | tail -1
 }
 run libswlprodext usr/lib/libswlprodext.so

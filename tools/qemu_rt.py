@@ -4,8 +4,9 @@ Verifies in guest: fec up, 10.0.2.15, TCP roundtrip to host 10.0.2.2:5555, /dev/
 Keeps QEMU alive at the end so rt_viewer.py can attach.
 """
 import subprocess, socket, json, os, time, threading
+from pathlib import Path
 
-BASE = "/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator"
+BASE = str(Path(__file__).resolve().parents[1] / "firmware/w4-44.07.33.32/emulator")
 IMG = os.path.join(BASE, "images")
 SOCK_CONSOLE = "/tmp/nac-console.sock"
 SOCK_QMP = "/tmp/nac-qmp.sock"

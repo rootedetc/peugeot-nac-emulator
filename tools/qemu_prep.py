@@ -3,7 +3,7 @@
 import struct, sys, zlib, shutil
 from pathlib import Path
 
-ROOT = Path("/Users/marko/Documents/peugeot")
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "repos/psa_NAC-emulator/tools"))
 from dtb import headless  # noqa: E402
 from dissect.util.compression import lzo  # noqa: E402

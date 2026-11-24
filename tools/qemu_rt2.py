@@ -5,9 +5,10 @@ drives enter-guest.sh -> rt-start.sh, then keeps QEMU alive for rt_viewer.py.
 Console and QMP sockets are left on /tmp/nac-console.sock and /tmp/nac-qmp.sock.
 """
 import subprocess, socket, os, time, sys
+from pathlib import Path
 GDB_PORT = os.environ.get("GDB_PORT", "1235")
 
-ROOT = "/Users/marko/Documents/peugeot"
+ROOT = str(Path(__file__).resolve().parents[1])
 FW = ROOT + "/firmware/w4-44.07.33.32/emulator"
 IMG = FW + "/images"
 RT = ROOT + "/emulator-rt"

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Visible QEMU demo: cocoa window + QMP screendumps + serial transcript file."""
 import subprocess, time, socket, json, os, sys
+from pathlib import Path
 
-BASE = "/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator"
+BASE = str(Path(__file__).resolve().parents[1] / "firmware/w4-44.07.33.32/emulator")
 IMG = os.path.join(BASE, "images")
 FRAMES = os.path.join(BASE, "emu-frames")
 os.makedirs(FRAMES, exist_ok=True)

@@ -1,7 +1,9 @@
 import json, os, subprocess, sys, concurrent.futures as cf
+from pathlib import Path
 BASE_URL = "https://archive.debian.org/debian/"
-OUT = "/Users/marko/Documents/peugeot/emulator-rt/debs"
-pkgs = json.load(open("/Users/marko/Documents/peugeot/repos/psa_NAC-emulator/tools/render-packages.json"))
+ROOT = Path(__file__).resolve().parents[1]
+OUT = str(ROOT / "emulator-rt/debs")
+pkgs = json.load(open(ROOT / "repos/psa_NAC-emulator/tools/render-packages.json"))
 os.makedirs(OUT, exist_ok=True)
 def dl(p):
     fn = p["Filename"].split("/")[-1]

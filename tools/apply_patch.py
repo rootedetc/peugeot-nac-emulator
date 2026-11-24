@@ -4,7 +4,7 @@ Verifies original sha256 pins, applies chunks at file offsets, verifies candidat
 import hashlib, json, shutil
 from pathlib import Path
 
-ROOT = Path("/Users/marko/Documents/peugeot")
+ROOT = Path(__file__).resolve().parents[1]
 ROOTFS = ROOT / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
 PLAN = json.loads((ROOT / "repos/peugeot-nac-android-auto-fullscreen/patch_fullscreen_plan.json").read_text())
 OUT = ROOT / "patched"

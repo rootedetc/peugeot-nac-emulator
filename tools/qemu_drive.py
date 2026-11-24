@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Drive the NAC QEMU boot: wait for shell prompt, send commands slowly, log serial."""
 import subprocess, time, sys, os
+from pathlib import Path
 
-BASE = "/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator"
+BASE = str(Path(__file__).resolve().parents[1] / "firmware/w4-44.07.33.32/emulator")
 IMG = os.path.join(BASE, "images")
 LOG = os.path.join(BASE, "boot2.log")
 
