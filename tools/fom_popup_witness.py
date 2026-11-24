@@ -233,6 +233,8 @@ def main() -> int:
         'NAC_RT_DBUS_TRACE': '1', 'NAC_RT_AEC_DEBUG': '1',
         'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
         'NAC_RT_GROUP_PLUGINS': 'internal',
+        'NAC_RT_HMI_TAIL': '0',
+        'NAC_RT_DLT': '0',
     })
     run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
     run_visible_emu.run_native_viewer = witness

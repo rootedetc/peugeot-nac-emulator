@@ -136,6 +136,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         dump_console(tag)
         save(server, 'zz-final')
         send_cmd('echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.log; '
+                 'echo SIX_DLT; tail -120 /tmp/nac-dlt-receive.log 2>/dev/null; '
                  'echo SIX_LIST; sh /tmp/nac/nac-tile-apps.sh list; '
                  'echo SIX_PS; ps 2>/dev/null | grep -aE "HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb" | head -20; '
                  'echo SIX_DONE')
@@ -239,6 +240,23 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             frame = frames.get(tile)
             px = nonblack(frame)
             rec['pixels'] = max(rec['pixels'], px)
+            if (not st.get('resent') and not rec['launched']
+                    and now - st['t0'] > 20 and
+                    f'NAC_TILE_APP_LAUNCH tile={tile}' not in con):
+                # extra.cmd is a lossy serial channel; re-issue an idempotent
+                # launch once if the router command never reached the guest.
+                st['resent'] = True
+                send_cmd(f'sh /tmp/nac/nac-tile-apps.sh start {tile} '
+                         f'2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log')
+                print(f'SIX {tile} re-issued launch after missing marker', flush=True)
+            if (f'NAC_TILE_APP_DIED tile={tile}' in con and now - st['t0'] > 8):
+                send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
+                         f'echo SIX_LOG_END_{tile}')
+                info = save(server, f'{st["idx"] + 1:02d}-{tile}-died')
+                print(f'SIX {tile} APP DIED pixels={px} {info}', flush=True)
+                rec['errors'].append('app died before bus ownership')
+                st['stage'] = 6
+                st['t0'] = now
             if frame is not None and px > 0:
                 rec['queued'] = rec['queued'] or any(
                     line.strip().startswith(f'NAC_TILE_ROUTER_QUEUED tile={tile}')
@@ -341,6 +359,8 @@ def main() -> int:
         'NAC_RT_DBUS_TRACE': '1', 'NAC_RT_AEC_DEBUG': '1',
         'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
         'NAC_RT_GROUP_PLUGINS': 'internal',
+        'NAC_RT_HMI_TAIL': '0',
+        'NAC_RT_DLT': '0',
         'NAC_TILE_MAX_APPS': '2',
     })
     # Skip the Swift/AppKit build; the witness below replaces the viewer loop.

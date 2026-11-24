@@ -1,0 +1,26 @@
+{
+  "tiles": [
+    "settings"
+  ],
+  "pass": false,
+  "detail": {
+    "settings": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 3000,
+      "queued": true,
+      "launched": true,
+      "connected": false,
+      "errors": [
+        "app timeout pixels=0",
+        "launcher timeout",
+        "no stream connect marker"
+      ]
+    }
+  },
+  "evidence": "evidence/r31",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-24T20:32:26"
+}

@@ -186,7 +186,11 @@ start_native() {
 }
 # The OEM daemon expects a systemd watchdog period; without one its timer fd
 # remains invalid and it spins while flooding the log. No watchdog reply is faked.
-start_native dlt /bin/busybox env WATCHDOG_USEC=20000000 /usr/bin/dlt-daemon
+# DLT is opt-out for automated witnesses: the daemon detaches, reopens
+# /dev/console and can flood the emulated UART; that starves extra.cmd input.
+if [ "${NAC_RT_DLT:-1}" = "1" ]; then
+    start_native dlt /bin/busybox env WATCHDOG_USEC=20000000 /usr/bin/dlt-daemon
+fi
 start_native nsm /usr/bin/NodeStateManager
 # Real lifecycle stack (only in the real-status-bar lane so the automated
 # witnesses keep their exact previous behaviour):
@@ -337,7 +341,11 @@ fi
 echo $! >/tmp/nac-aec-check.pid
 # ---- end early AEC evidence ----
 start_native master /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
-# Stream the native log during the host's observation window.
-tail -n +1 -f /tmp/nac-hmi-master.log &
-echo $! >/tmp/nac-hmi-tail.pid
+# Stream the native log during interactive observation. Automated witnesses
+# set NAC_RT_HMI_TAIL=0: app/master logging can flood the emulated UART and
+# starve the extra.cmd input channel (which is how tile launches are lost).
+if [ "${NAC_RT_HMI_TAIL:-1}" = "1" ]; then
+    tail -n +1 -f /tmp/nac-hmi-master.log &
+    echo $! >/tmp/nac-hmi-tail.pid
+fi
 echo NAC_HMI_START_END

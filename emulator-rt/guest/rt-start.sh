@@ -425,7 +425,7 @@ case "${NAC_RT_MODE:-hmi}" in
         # and the optional NAC_RT_REGREPLY_EARLY=1 arm in hmi-start.sh.
         arm_regreply
         # DLT capture (live TCP + offline-trace fallback), NAC_RT_DLT_OK/FAIL.
-        start_dlt_capture
+        [ "${NAC_RT_DLT:-1}" = "1" ] && start_dlt_capture
         nac_hmi_port=${NAC_RT_HMI_PORT:-${NAC_RT_PORT:-5555}}
         nac_app_port0=${NAC_RT_APP_PORT_BASE:-$((nac_hmi_port+1))}
         echo "NAC_RT_COMBINED_PORTS hmi=$nac_hmi_port app_base=$nac_app_port0"

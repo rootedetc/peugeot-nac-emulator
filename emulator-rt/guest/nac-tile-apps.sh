@@ -55,12 +55,20 @@ field() {   # tile port|bin|name
 app_pid() {
     name=${1##*/}
     p=$(/bin/busybox pidof "$name" 2>/dev/null)
-    if [ -z "$p" ]; then
-        # Linux comm is 15 chars; pidof can miss longer names. Fall back to ps.
-        p=$(ps 2>/dev/null | /bin/busybox grep -aF "$name" | /bin/busybox grep -v grep \
-            | /bin/busybox head -1 | /bin/busybox awk '{print $1}')
-    fi
-    echo "${p%% *}"
+    if [ -n "$p" ]; then echo "${p%% *}"; return; fi
+    # Linux comm is 15 chars; pidof can miss longer names. Match /proc/*/comm
+    # only, never a ps line: the launcher's own command line contains the app
+    # path and used to be mistaken for a live app.
+    short=$(printf %s "$name" | /bin/busybox cut -c1-15)
+    for d in /proc/[0-9]*; do
+        [ -r "$d/comm" ] || continue
+        c=$(/bin/busybox cat "$d/comm" 2>/dev/null)
+        if [ "$c" = "$short" ] || [ "$c" = "$name" ]; then
+            echo "${d#/proc/}"
+            return
+        fi
+    done
+    echo
 }
 
 wait_owner() {   # bus seconds [binary]
@@ -196,6 +204,7 @@ start_one() {   # tile
     esac
     qml=/usr/lib/qt5/qml/Wave1:/usr/lib/qt5/qml
     qtp=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework
+    qtdbg=0; qmltrace=0; qtrules=
     case "$t" in
         settings) qtp=/usr/lib/ovip/AppFwk/Domains/HLS:$qtp ;;
         drive) qml=/usr/lib/qt5/qml/Wave2:/usr/lib/qt5/qml
@@ -213,6 +222,9 @@ start_one() {   # tile
             QML2_IMPORT_PATH="$qml" \
             QT_PLUGIN_PATH="$qtp" \
             QT_QPA_PLATFORM=minimalegl QSG_RENDER_LOOP=basic \
+            QT_DEBUG_PLUGINS="$qtdbg" \
+            QML_IMPORT_TRACE="$qmltrace" \
+            QT_LOGGING_RULES="$qtrules" \
             OVIP_UIFWK_WELCOME_ANIMATION=0 OVIP_UIFWK_DUMP_QML_TREE=1 \
             DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
             NAC_RT_DBUS_TRACE=0 NAC_RT_STREAM=10.0.2.2:"$port" \

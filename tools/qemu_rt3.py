@@ -27,6 +27,7 @@ No QEMU is started by importing this module; only main() boots.
 import argparse
 import fcntl
 import os
+import queue
 from pathlib import Path
 import re
 import shlex
@@ -223,8 +224,25 @@ def _guest_command(command, chroot):
 
 
 def _watch_extra(proc, run_dir, chroot, delay):
-    """Poll run_dir/extra.cmd and send every change to the guest shell."""
+    """Poll run_dir/extra.cmd and deliver every change to the guest shell.
+
+    A command takes several seconds to enter the emulated UART. Reading and
+    sending on the same thread used to drop a command that was overwritten
+    while an older one was still being paced out. A small FIFO keeps every
+    observed command, in order, without coalescing them.
+    """
     extra = run_dir / 'extra.cmd'
+    pending = queue.Queue()
+    stop = object()
+
+    def sender():
+        while True:
+            command = pending.get()
+            if command is stop or proc.poll() is not None:
+                return
+            send(proc, _guest_command(command, chroot), delay)
+
+    threading.Thread(target=sender, name='guest-extra-sender', daemon=True).start()
     stamp = None
     print(f'Optional guest command file: {extra}', flush=True)
     while proc.poll() is None:
@@ -242,7 +260,8 @@ def _watch_extra(proc, run_dir, chroot, delay):
                 # A writer may be mid-truncate; keep the old stamp and retry.
                 continue
             stamp = observed
-            send(proc, _guest_command(command, chroot), delay)
+            pending.put(command)
+    pending.put(stop)
 
 
 def _shutdown(proc, reader):
@@ -572,7 +591,7 @@ def main():
                  'STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
                  'REGREPLY_SECS', 'SCREEN', 'SCREEN_DEBUG',
-                 'SIDEBAR_SETTINGS_APP', 'GROUP_PLUGINS', 'COMBINED_HMI_WAIT',
+                 'SIDEBAR_SETTINGS_APP', 'GROUP_PLUGINS', 'COMBINED_HMI_WAIT', 'HMI_TAIL', 'DLT',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT'):
         key = 'NAC_RT_' + name
@@ -611,7 +630,7 @@ def main():
     app_path = assignments.get('NAC_RT_APP')
     if app_path is not None and not re.fullmatch(r'/[A-Za-z0-9_./-]{1,120}', app_path):
         ap.error('NAC_RT_APP must be an absolute path with safe characters')
-    for name in ('STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP'):
+    for name in ('STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP', 'HMI_TAIL', 'DLT'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')
