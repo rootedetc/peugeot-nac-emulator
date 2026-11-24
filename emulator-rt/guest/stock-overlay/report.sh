@@ -275,6 +275,10 @@ fi
 # object on the master is not by itself a failed lookup. libNacHmiRegister.so
 # (preloaded with NAC_HMI_TRACE_QSF=1) prints begin/end + object/error for the
 # HMI's own QServiceManager::loadInterface calls.
+echo "NAC_FULLOS_SHM_BEGIN"
+ls -l /tmp/qipc_sharedmemory* 2>/dev/null
+cat /proc/sysvipc/shm 2>/dev/null
+echo "NAC_FULLOS_SHM_END"
 echo "NAC_FULLOS_HMIAFKW_BEGIN"
 if [ -f /usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db ]; then
     echo "NAC_FULLOS_HMIAFKW_DB_QSF present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db"

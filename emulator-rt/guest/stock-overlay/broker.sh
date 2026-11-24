@@ -36,6 +36,7 @@ QML_TIME=qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
 QML_TEMP=qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
 CALL=/tmp/nac/libNacDbusCall.so
 SHM=/tmp/nac/libNacStatuslineShm.so
+SNIFF=/tmp/nac/libNacSignalSniff.so
 IDEST=com.ovip.uifwk.internalApplicationService
 IPATH=/com/ovip/uifwk/internalApplicationService
 IIFACE=continental.services.IStatusLine
@@ -208,7 +209,13 @@ echo "NAC_FULLOS_HMIAFKW_AFTER step=hmi-ready"
 hmi_afwk_state
 
 # Genuine WHD time/temperature group QML resources from
-# libInternalApplicationGroupPlugin.so.
+# libInternalApplicationGroupPlugin.so. Arm the signal logger before the calls
+# so the master's sgnShowStatusLineGroup emission (or its absence) is visible.
+if [ -r "$SNIFF" ]; then
+    NAC_SNIFF_SECS=20 NAC_SNIFF_MATCH="type='signal',sender='org.ovip.uifwk'" \
+        LD_PRELOAD="$SNIFF" /bin/busybox true &
+    sleep 1
+fi
 broker_call sltAddStatusLineGroup "V:s:$APP" "i:0" "s:$QML_TIME"
 broker_call sltAddStatusLineGroup "V:s:$APP" "i:1" "s:$QML_TEMP"
 sleep 1

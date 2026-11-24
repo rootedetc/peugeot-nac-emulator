@@ -390,12 +390,33 @@ NAC_MOCK_SHOW_FAIL tile=apps pattern=INTERNET_ rc=3
 screens — so there is no `SharedMemoryId` to pass to `requestShow`. The Internet
 app still owns `com.ovip.hmi.internet.InternetDataService` and gets the AFW
 appId, but its UI/screen registration does not happen; `requestShow` cannot be
-called without inventing an id. This is an app-side dependency problem (likely
-the missing connman/WiFi/Internet service state), the same class as the
-Settings/Drive app-side stalls, not the W4 shm/`requestShow` path. The app's own
-log (`/tmp/nac-tile-apps/apps.log`) was not captured before the boot was
-stopped; the next run must tail it and the app's `/proc/<pid>/wchan` while the
-app is alive.
+called without inventing an id.
+
+Update 2026-11-25 (post-connman/WiFi/profile tests): the master now **is**
+owned and the connection stack is up:
+
+```
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_MOCK_NET_MASTER_OWNER=1 name=org.ovip.uifwk
+NAC_MOCK_NET_CONNMAN=ready wait=2s
+NAC_MOCK_NET_WIFI_MOCK=ready wait=1s
+NAC_RT_COMBINED_CAROUSEL_READY
+carousel frame 1920x720 nonblack=349122
+```
+
+The profile mock log shows the master's `libUserSwitchDetection` path working
+(`NAC_MOCK_PROFILE_REGISTER client=1`, `NAC_MOCK_PROFILE_NOTIFY op=1/2`). The
+minimal WiFi mock owns `com.contiautomotive.WIFI.MgrService` at `/WifiManager`
+and logs every method call. Despite all of that, InternetApplication still
+registers **0** shm slots; its log stops at
+`NAC_RT_HOOK_eglCreateWindowSurface`/`PBUFFER_CREATED=1920x720` and it never
+calls the WiFi mock. The remaining app-side dependency is therefore not
+connman/WiFi name ownership but the app's **HMI framework base / HmiAfwk QSF
+objects** (the master publishes `org.ovip.uifwk` now, but the app's
+`CWifiAppLogicMain`/`HMIApplicationMainBase` needs the
+`/com/ovip/afw/HmiAfwk/InternalAppInterface`/Settings objects). This is the
+shared `V:` ClientId/broker-publication path W1 is probing; it is not the W4
+shm/`requestShow` path.
 
 The regreply helper does send the full two-argument reply
 (`t((i)(i)ay)`, `NAC_REGREPLY_SIG=t`), and the console shows

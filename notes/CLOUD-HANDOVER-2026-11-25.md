@@ -41,7 +41,7 @@ for the bundle; do not fake firmware evidence.
 
 ---
 
-## 2. Current state (checkpoint `c0b3304`, 2026-11-25)
+## 2. Current state (checkpoint `main` HEAD at handover, 2026-11-25)
 
 ### Working, with evidence
 - Real combined HMI lane: carousel, sidebars, touch/NACI, Media and Phone.
@@ -53,7 +53,7 @@ for the bundle; do not fake firmware evidence.
   carousel (`evidence/r28`).
 - **Stock-systemd entire-OS lane PASS** — systemd multi-user, 0 failed units,
   real HMI carousel + real L/R WHD sidebars/status art, NACF stream
-  (`evidence/m5-20261125-004600`, `m5-20261124-233616`). The status-line
+  (`evidence/m5-20261125-004946`, `m5-20261124-233616`). The status-line
   group 0/1 SHM paths are written, but clock/temp text still does not paint.
 - Mock vehicle/CarInfo: sensor names, advancing clock, outside temp 18.5 C,
   master registration of 18 signal ids (`evidence/m2-vehicle`).
@@ -112,11 +112,11 @@ Useful non-goal: `evidence/m5-20261125-004600` writes `NAC_STATUSLINE_SHM` group
 group QML/visibility to consume them.
 
 ### P0 — Apps/Internet + Navigation
-- Start the shipped `connmand`, `wifimgr`, `wpa_supplicant`,
-  `ConnmanAuthAgent` or a minimal `com.contiautomotive.WIFI.MgrService` mock
-  before `InternetApplication`. W4 already added connman state dirs and a WiFi
-  mock; `net.connman` became ready, but shm slots were still zero because the
-  master/HmiAfwk path was missing.
+- W4 already ruled out connman/WiFi as the immediate cause: with the master
+  owner=1, connman ready and WiFi mock ready, InternetApplication launches,
+  gets the AFW reply, creates its EGL window, **never calls the WiFi mock**, and
+  registers **0** shm slots. The remaining gap is the app's HMI framework base /
+  HmiAfwk QSF objects, not the network stack.
 - Once an app registers, read `shm.screens.uifwk.ovip` (838,560 bytes, 1000
   slots, 728-byte stride; key
   `/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111`)

@@ -27,7 +27,7 @@ the W1–W6 workstreams and the stock-systemd lane work. `vehicle_tested=false`,
 | Area | Blocker |
 |---|---|
 | Settings/Drive SIGSEGV | **FIXED**: `libNacStrlenGuard.so` interposes `strlen`, which the stock OVIP logger called with address `0x1` (`pc=libc+0x79e00`, `lr=libOvipLogger+0x2dd4`). Both apps now render. |
-| Status line text | CarInfo clock data is live, sidebars/art render, and group 0/1 SHM records are written, but the time/temperature QML still does not paint; HmiAfwk remote objects remain absent (`internal=0 settings=0 com=0`). |
+| Status line text | CarInfo clock data is live, sidebars/art render, and group 0/1 SHM records are written, but the time/temperature QML still does not paint; HmiAfwk remote objects remain absent (`internal=0 settings=0 com=0`). W5's latest PASS is `evidence/m5-20261125-004946`. |
 | Master HmiAfwk | QSF DB says these are remote `org.ovip.uifwk` objects. The corrected appId is `V:s:HMIInternalApplication` (variant containing `(s)`), but even that sequence does not create `/com/ovip/afw/HmiAfwk/*`. The profile mock can make the master own `org.ovip.uifwk`, yet the adaptors are still missing. |
 
 | Navigation / Internet | App bus can start, but no app frame yet; `requestShow` helper not proven in a stable-carousel boot. Nav also needs map data (stock `PSA.NKS` absent). |

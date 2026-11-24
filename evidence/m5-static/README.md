@@ -24,7 +24,9 @@ binaries (`getty@.service` template + the two W3 radio units).
 | `../m5-20261124-213206/` | negative: initramfs busybox lacked `[`/math/applets; rescue shell before switch_root |
 | `../m5-20261124-213945/` | milestone markers reached; stock systemd multi-user, real bus, NSM/master/HMI processes; host PARTIAL only because of two probe bugs (bus GetId `^string`, `is-system-running=unknown`) |
 | `../m5-20261124-214519/` | **FULL-OS WITNESS PASS** (no display): 0 failed units, multi-user active, 9 real bus names owned, NSM/NSC/ApplicationFwkCore/master/HMI/SystemApp/CarInfo/date-time processes alive |
-| `../m5-20261124-225331/` | `--with-display`: **real stock HMI carousel frame** (1920x720, 130,864 non-black pixels) and W2 vehicle mock active/ready; display-stack PARTIAL: SurfaceManager SIGSEGV, DisplayManager/DisplayConfiguration names not owned, HMI unit activating |
+| `../m5-20261124-225331/` | `--with-display` diagnostic: real stock HMI carousel frame; display-stack partial (SurfaceManager crash, DisplayManager names not owned) |
+| `../m5-20261124-232743/` | crash map: `wl_proxy_add_listener` / `WaylandMonitor` in libZoneManagement; sidebars attach |
+| `../m5-20261124-233616/` | **stable display PASS (software compositor)**: 0 failed units, both stock status sidebars + carousel frame; stock wayland display units condition-skipped |
 
 `W5-FULL-OS.md` §5 is the runtime analysis; this directory is the design-time
 snapshot. A runtime PASS is only ever claimed from the console log, never from
