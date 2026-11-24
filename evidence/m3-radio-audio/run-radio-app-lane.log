@@ -1,0 +1,14 @@
+qemu-gate: acquired (pid 42927)
+NAC app: listening on 127.0.0.1:5562 streams=['hmi']; logs in /tmp/nac-w3-w3-radio-mock6
+W3 VIEWER_START
+QEMU pid 50068; diagnostic lane
+Console: /tmp/nac-w3-w3-radio-mock6/console.log
+QMP: /tmp/nac-w3-w3-radio-mock6/qmp.sock
+waiting for initramfs shell
+Guest entry launched
+Optional guest command file: /tmp/nac-w3-w3-radio-mock6/extra.cmd
+W3 SNAPSHOT elapsed=260s frames=2002 nonblack=20978 size=1920x720
+W3 CMD -> echo W3_PS; ps 2>/dev/null | head -60; echo W3_NAMES; dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames 2>/dev/null | head -100
+W3 CMD -> echo W3_LOGS; for f in /tmp/nac-hmi-*.log /tmp/nac-combined-*.log /tmp/w3*.log /tmp/nac-radio*.log /tmp/nac-audio*.log; do [ -f "$f" ] && echo "===== $f" && tail -80 "$f"; done 2>/dev/null; echo W3_LOGS_END
+Guest launcher exited (0); logs in /tmp/nac-w3-w3-radio-mock6
+W3 RUNNER_RC 0 run_dir /tmp/nac-w3-w3-radio-mock6
