@@ -41,16 +41,17 @@ self-tests; do not require firmware for T0. Then make combined_witness.py and
 tile_router_witness.py use it on non-darwin.
 
 Firmware/assets: the firmware is NOT in git (13 GB update package) and the
-remote runner may not have it. It is publicly available from the NAC & RCC Wave
-4 page (https://sites.google.com/view/nac-rcc/system/nac/wave-4); the owner
-confirms it is fine to download it for this private project. The official tar
-is an update package; the emulator needs the owner's decrypted/unpacked trees
-(or the ~300 MB minimal boot bundle in ASSETS.md). Do not attempt to decrypt or
-bypass the update packaging yourself; ask the owner for the decrypted tree or
-the bundle. Do not block: do repo-only work (headless runner, viewer,
-performance, tests, docs, static analysis, patch planning) and, for boot-
-dependent tasks, prepare exact commands plus an evidence checklist for the
-owner to run locally. Never fabricate frames or claim a boot you did not run.
+remote runner may not have it. The private `boot-assets` release now contains
+the ~259 MB minimal boot bundle and Linux Zig 0.14.1; use
+`gh release download boot-assets -R rootedetc/peugeot-nac-emulator`,
+`tools/fetch_boot_bundle.sh`, and `tools/setup_remote.sh` (ASSETS.md /
+RELEASE-ASSETS.md). The public NAC & RCC Wave 4 page is the full firmware
+source; the official tar is an update package and is not directly bootable.
+Do not attempt to decrypt or bypass the update packaging yourself. If QEMU is
+not available, try `tools/install_qemu_local.sh`; if that fails, do repo-only
+work (headless runner, viewer, performance, tests, docs, static analysis, patch
+planning) and prepare exact commands plus an evidence checklist for the owner to
+run locally. Never fabricate frames or claim a boot you did not run.
 If the minimal boot bundle is provided, fetch it with tools/fetch_boot_bundle.sh
 and run the same commands.
 
@@ -162,15 +163,29 @@ Do:
 Never state that a boot/witness passed unless the owner ran it and the evidence
 is in the repo.
 
-### Mode B — a minimal boot bundle is provided
+### Mode B — the minimal boot bundle release
 
-If the owner uploads a ~300 MB private release asset (see `ASSETS.md` and
-`tools/make_boot_bundle.sh`), the remote can fetch it with
-`tools/fetch_boot_bundle.sh` (no mount needed), run
-`python3 tools/check_assets.py --staged`, build with
-`NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py` and boot. The bundle
-contains only the minimum: `rootfs-sd.img`, `zImage`, `board-rt.dtb`, the stock
-initramfs, the small `readwrite-data`/app-data tars, the pre-extracted
+The private release **`boot-assets`** (see `RELEASE-ASSETS.md`) now provides:
+
+- `nac-boot-bundle.tar.zst` (~259 MB) — the minimal boot subset;
+- `zig-x86_64-linux-0.14.1.tar.xz` and `zig-aarch64-linux-0.14.1.tar.xz` — no
+  ziglang.org needed.
+
+Remote (authenticated `gh`):
+
+```sh
+gh release download boot-assets -R rootedetc/peugeot-nac-emulator
+tools/fetch_boot_bundle.sh             # bundle + SHA-256 verify + unpack
+tools/setup_remote.sh                  # Python deps + Zig from the release
+NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
+```
+
+QEMU is not in the release: use an environment with `qemu-system-arm`, try
+`tools/install_qemu_local.sh` (no-sudo `.deb` extraction), or set `NAC_QEMU`.
+If QEMU is impossible, do host-only work and leave boots to the owner.
+
+The bundle contains only the minimum: `rootfs-sd.img`, `zImage`, `board-rt.dtb`,
+the stock initramfs, the small `readwrite-data`/app-data tars, the pre-extracted
 Pixel/Pixel_hd assets, `busybox`, `libc`, `libdl`, `libdbus`. It does **not**
 contain the 13 GB source tree or the 800 MB universe tars.
 

@@ -59,6 +59,7 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 | `run-*.sh` | earlier witnesses (carousel, WHD, nav, payload, shell) |
 | `tools/` | host Python/Swift tools: QEMU driver, viewer, multistream, tile router, witnesses, asset checker, boot-bundle scripts |
 | `ASSETS.md` | what is out-of-band, sizes, and the remote bundle/no-mount options |
+| `RELEASE-ASSETS.md` | the private `boot-assets` release: bundle + Zig assets, hashes, commands |
 | `FIRMWARE.md` | public NAC Wave 4 firmware source + exact layout the emulator reads |
 | `emulator-rt/` | guest lane: `guest-src/` (C/Zig ARM bridge + helpers), `guest/` (scripts/assets), `debs/` (pinned Mesa/Xvfb debs), `build/` |
 | `firmware/` | **not in git** — the real firmware/images (see `FIRMWARE.md`) |
@@ -73,7 +74,7 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 1. `notes/PROJECT-GOALS-2026-11-24.md` — goals, status per goal, what is left.
 2. `notes/EMULATION-GUIDE.md` — how to run/click, real-vs-debug ledger.
 3. `notes/COMBINED-LANE-FIX.md` — the r20–r24 fixes and exact markers.
-4. `FIRMWARE.md` / `ASSETS.md` — public firmware source + out-of-band layout.
+4. `FIRMWARE.md` / `ASSETS.md` / `RELEASE-ASSETS.md` — public firmware source, out-of-band layout, private boot bundle.
 5. `notes/EXPLOIT-AND-PAYLOADS.md` — hardware entry point/native payload plan.
 6. `notes/PHASE2.md` — reversible on-car mods, CarPlay BT evidence.
 7. `notes/README.md` — full index.

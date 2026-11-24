@@ -113,36 +113,24 @@ as exact commands for the owner to run locally. This needs **no firmware**.
 The headless runner, viewer, performance work, static analysis, docs and patch
 plans all live here.
 
-**Mode B — minimal boot bundle.** If you want the remote agent to run the real
-emulator, build a ~300 MB bundle on the Mac and upload it once as a **private
-GitHub release asset**; the agent downloads it with `gh` — no mount/volume:
+**Mode B — the `boot-assets` release (already published).** The private
+release <https://github.com/rootedetc/peugeot-nac-emulator/releases/tag/boot-assets>
+provides the minimal boot subset and the Linux Zig toolchain; no mount/volume is
+needed. Remote (authenticated `gh`):
 
 ```sh
-./tools/make_boot_bundle.sh              # -> dist/nac-boot-bundle.tar.zst (~300 MB)
-# owner decision: proprietary firmware, private repo only
-gh release create boot-assets dist/nac-boot-bundle.tar.zst \
-  -R rootedetc/peugeot-nac-emulator --title "Minimal boot assets (private)" \
-  --notes "Owner-provided firmware subset; private only."
-```
-
-Remote side (authenticated `gh`):
-
-```sh
-./tools/fetch_boot_bundle.sh             # downloads/unpacks at the repo root
+gh release download boot-assets -R rootedetc/peugeot-nac-emulator
+./tools/fetch_boot_bundle.sh             # downloads + SHA-256 verifies + unpacks
+./tools/setup_remote.sh                  # Python deps + Zig from the release
 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
 python3 tools/check_assets.py --staged
 ```
 
-The bundle contains only: `rootfs-sd.img`, `zImage`, `board-rt.dtb`,
-`board-headless.dtb`, the stock initramfs, the small `readwrite-data`/app-data
-tars, the pre-extracted Pixel/Pixel_hd assets, `busybox`, `libc`, `libdl` and
-`libdbus`. It deliberately excludes the 13 GB source tree and the 800 MB
-universe tars. `NAC_RT_ASSETS_STAGED=1` tells `prepare_rt.py` to use the
-pre-extracted assets instead of the universe tars.
-
-> Uploading Peugeot firmware to a private GitHub release is the owner's call
-> (proprietary bytes; private repo only, never public). If that is not
-> acceptable, use Mode A and run the boots on the Mac.
+Assets and hashes are in `RELEASE-ASSETS.md`: `nac-boot-bundle.tar.zst`
+(259 MB), `zig-x86_64-linux-0.14.1.tar.xz`, `zig-aarch64-linux-0.14.1.tar.xz`.
+QEMU is **not** in the release: use an environment with `qemu-system-arm`, try
+`tools/install_qemu_local.sh` (no-sudo `.deb` extraction), or set `NAC_QEMU`. If
+none works, use Mode A and run boots on the Mac.
 
 ## 5. Third-party repos (vendored in git)
 

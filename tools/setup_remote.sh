@@ -14,9 +14,11 @@ for c in python3 curl tar; do
     have "$c" || { echo "MISSING: $c" >&2; exit 1; }
 done
 if ! have qemu-system-arm; then
-    echo "qemu-system-arm not found. Install it:"
-    echo "  macOS:  brew install qemu"
-    echo "  Debian: sudo apt install qemu-system-arm"
+    echo "qemu-system-arm not found. Options:"
+    echo "  - use an environment image with QEMU preinstalled"
+    echo "  - macOS:  brew install qemu"
+    echo "  - Debian: sudo apt install qemu-system-arm"
+    echo "  - no sudo: tools/install_qemu_local.sh (extracts .debs into ~/.local/qemu)"
     echo "  then set NAC_QEMU=/path/to/qemu-system-arm if needed"
 else
     echo "qemu: $(command -v qemu-system-arm)"
@@ -38,16 +40,24 @@ if [ -x tools/zig/zig ]; then
 else
     os=$(uname -s); arch=$(uname -m)
     case "$os-$arch" in
-        Darwin-arm64)  file=zig-macos-aarch64-$ZIG_VERSION.tar.xz ;;
-        Darwin-x86_64) file=zig-macos-x86_64-$ZIG_VERSION.tar.xz ;;
-        Linux-x86_64)  file=zig-linux-x86_64-$ZIG_VERSION.tar.xz ;;
-        Linux-aarch64|Linux-arm64) file=zig-linux-aarch64-$ZIG_VERSION.tar.xz ;;
+        Darwin-arm64)  file=zig-aarch64-macos-$ZIG_VERSION.tar.xz ;;
+        Darwin-x86_64) file=zig-x86_64-macos-$ZIG_VERSION.tar.xz ;;
+        Linux-x86_64)  file=zig-x86_64-linux-$ZIG_VERSION.tar.xz ;;
+        Linux-aarch64|Linux-arm64) file=zig-aarch64-linux-$ZIG_VERSION.tar.xz ;;
         *) echo "no Zig mapping for $os-$arch; install manually into tools/zig/" >&2; file= ;;
     esac
     if [ -n "$file" ]; then
         tmp=$(mktemp -d "${TMPDIR:-/tmp}/zig.XXXXXX")
         trap 'rm -rf "$tmp"' EXIT
-        curl -L --retry 3 "https://ziglang.org/download/$ZIG_VERSION/$file" -o "$tmp/zig.tar.xz"
+        # Prefer the private boot-assets release (no ziglang.org needed on the
+        # remote); fall back to the official download.
+        if command -v gh >/dev/null 2>&1; then
+            gh release download boot-assets -R "${NAC_BOOT_REPO:-rootedetc/peugeot-nac-emulator}" \
+                -p "$file" -O "$tmp/zig.tar.xz" --clobber 2>/dev/null || true
+        fi
+        if [ ! -s "$tmp/zig.tar.xz" ]; then
+            curl -L --retry 3 "https://ziglang.org/download/$ZIG_VERSION/$file" -o "$tmp/zig.tar.xz"
+        fi
         tar -xf "$tmp/zig.tar.xz" -C "$tmp"
         rm -rf tools/zig
         mkdir -p tools
