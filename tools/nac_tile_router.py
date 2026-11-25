@@ -120,9 +120,6 @@ class TileRouter:
     # -- event handling -----------------------------------------------------
     def on_event(self, kind: int, x: int, y: int, scale: int = 1, *, accepted: bool = True) -> None:
         """Called AFTER the NACI record was queued by the viewer."""
-        if not accepted:
-            self._press = None
-            return
         fw, fh = _frame_dims(self.server)
         fx, fy = _map_input(x, y, fw, fh, scale)
         if kind == 1:
@@ -138,9 +135,15 @@ class TileRouter:
         focus_before = focus_before or 'hmi'
         if focus_before != 'hmi':
             # HOME: a sidebar click while an app is focused returns to the HMI.
+            # This is a host-side focus switch, so it also applies when the
+            # guest-side NACI push was rejected (idle HMI stream dropped by
+            # the viewer); the log line records which path fired.
             if _zone_for_x(fx) != 'content':
                 self.server.set_focus('hmi')
-                self.log('NAC_TILE_HOME via=sidebar')
+                self.log('NAC_TILE_HOME via=sidebar%s'
+                         % ('' if accepted else ' host-only (guest push rejected)'))
+            return
+        if not accepted:
             return
         tile = tile_at_whd(px, py)
         if tile is None:

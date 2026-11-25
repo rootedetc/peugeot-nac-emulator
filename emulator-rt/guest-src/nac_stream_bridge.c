@@ -2154,7 +2154,24 @@ static void *input_thread(void *arg) {
             continue;
         }
         int n = recv(sock, buf + have, sizeof(buf) - have, 0);
-        if (n <= 0) { have = 0; usleep(500000); continue; } /* never close(2) here */
+        if (n <= 0) {
+            have = 0;
+            /* The host viewer drops an idle stream (socket error / flush
+             * error). The GUI thread may never send again while the scene is
+             * idle, so the death must be detected here: reset the fd so the
+             * sock<0 branch reconnects and re-sends the cached frame.
+             * shutdown() instead of close(2): the GUI thread owns the fd and
+             * must not see it reused; shutdown just makes its sends fail. */
+            stream_lock();
+            if (stream_sock == sock) {
+                extern int shutdown(int, int);
+                shutdown(sock, 2);
+                stream_sock = -1;
+            }
+            stream_unlock();
+            usleep(500000);
+            continue;
+        }
         have += (unsigned int)n;
         /* parse complete NACI packets: "NACI" u8 type u32 x u32 y */
         __SIZE_TYPE__ pos = 0;

@@ -136,6 +136,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         dump_console(tag)
         save(server, 'zz-final')
         send_cmd('echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.log; '
+                 'echo SIX_HMILOG; tail -120 /tmp/nac-combined-hmi.log 2>/dev/null; '
+                 'echo SIX_HMILOG_END; '
                  'echo SIX_DLT; tail -120 /tmp/nac-dlt-receive.log 2>/dev/null; '
                  'echo SIX_LIST; sh /tmp/nac/nac-tile-apps.sh list; '
                  'echo SIX_PS; ps 2>/dev/null | grep -aE "HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb" | head -20; '
