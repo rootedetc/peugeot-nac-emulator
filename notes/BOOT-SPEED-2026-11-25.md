@@ -53,12 +53,12 @@ QEMU version, and 2 runs per row)
 
 | config | host | HMI_PID s | CAROUSEL_READY s | run2 | notes |
 |---|---|---|---|---|---|
-| base (smp1, multi, 1G) | | | | | |
-| smp2 | | | | | |
-| smp4 | | | | | |
-| thread=single | | | | | |
-| 2G | | | | | |
-| no usb-tablet | | | | | |
+| base (smp1, multi, 1G) | 5 vCPU shared, QEMU 10.0.13 | (in flight) | (in flight) | | run 1 at 2026-11-25 11:32 UTC: NET_READY=HMI_START_BEGIN=27 s; DISPMGR_TIMEOUT≈50 min; master never owns org.ovip.uifwk (bus wedge); JSON lands at evidence/boot-bench/base-smp1-multi-1G.json |
+| smp2 | | | | | queue: `--env NAC_RT_SMP=2` |
+| smp4 | | | | | queue: `--env NAC_RT_SMP=4` (dtb has cpu@0..3) |
+| thread=single | | | | | queue: `--env NAC_RT_TCG_THREAD=single` |
+| 2G | | | | | queue: `--env NAC_RT_MEM=2G` |
+| no usb-tablet | | | | | needs a knob; see issue #1 |
 
 Safety: snapshot=on only, one QEMU via the gate, no firmware/rootfs edits,
 no shipped binary/QML edits, `vehicle_tested=false, installable=false`.
