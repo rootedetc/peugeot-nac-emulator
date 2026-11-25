@@ -360,7 +360,10 @@ def spy(cmd, *a, **k):
 
 
 def main() -> int:
-    os.environ.update({
+    # setdefault so a cloud caller can tone down the serial-flooding debug
+    # flags (e.g. NAC_RT_DBUS_TRACE=0) on slow TCG boots; unset env keeps the
+    # previous defaults exactly.
+    for key, value in {
         'NAC_RT_W': '1920', 'NAC_RT_H': '720',
         'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
         'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',
@@ -372,7 +375,8 @@ def main() -> int:
         'NAC_RT_HMI_TAIL': '0',
         'NAC_RT_DLT': '0',
         'NAC_TILE_MAX_APPS': '2',
-    })
+    }.items():
+        os.environ.setdefault(key, value)
     # Skip the Swift/AppKit build; the witness below replaces the viewer loop.
     run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
     if sys.platform == 'darwin':

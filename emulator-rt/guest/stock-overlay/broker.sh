@@ -241,6 +241,11 @@ while [ "$n" -lt "$SECS" ]; do
         hmi_afwk_state
         broker_call sltAddStatusLineGroup "V:s:$APP" "i:0" "s:$QML_TIME"
         broker_call sltAddStatusLineGroup "V:s:$APP" "i:1" "s:$QML_TEMP"
+        # Re-write the SHM records too: the HMI (re)creates/initialises the
+        # segment when its status-bar screens attach, which can zero records
+        # written earlier (m5-20261125-005452 showed all groups flag=0).
+        statusline_shm write
+        statusline_shm read
     fi
 done
 

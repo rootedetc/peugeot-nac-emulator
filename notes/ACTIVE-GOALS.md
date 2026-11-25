@@ -27,7 +27,33 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
   whole run, one QEMU globally. One orphan from a tool-timeout kill was cleaned
   (evidence kept under `evidence/cloud-20261125-settings/orphan-1/`).
 - Cycle 1: settings tile witness repro run in progress
-  (`evidence/cloud-20261125-settings`).
+  (`evidence/cloud-20261125-settings`). Attempt 1 hit `SIX TIMEOUT before
+  carousel` — with the witness's default `NAC_RT_DBUS_TRACE=1` flooding the
+  serial console, the TCG boot here is too slow and the master never owned
+  `org.ovip.uifwk` before the deadline (console saved as
+  `evidence/cloud-20261125-settings/timeout-1-console.log`; profile-mock
+  notify fired, master mid-init). `six_tile_witness.py` now uses
+  `os.environ.setdefault` for its env block, so cloud callers can override
+  the noisy flags; attempt 2 runs with `NAC_RT_DBUS_TRACE=0
+  SIX_DEADLINE=7200` into `evidence/cloud-20261125-settings2`.
+- W5 statusline SHM fix (cycle 1): in `m5-20261125-005452` the broker's
+  `statusline_shm write` reported `state=absent keyfile=absent` — write mode
+  only tried the (mis-guessed) Qt key file, so the write never landed and all
+  group records read back `flag=0 owner="" path=""`. `nac_statusline_shm.c`
+  write mode now also scans `/proc/sysvipc/shm` like read mode, and
+  `stock-overlay/broker.sh` re-writes the records inside the 90 s broker loop
+  (the HMI can re-initialise the segment when its status-bar screens attach).
+  Helper rebuilt (`libNacStatuslineShm.so`, 5880 bytes); takes effect on the
+  next `stock_full_boot.py` image build.
+- RE finding (cycle 1, host-side from `rootfs-sd.img` via debugfs, read-only):
+  in the stock lane the HMI's `QServiceManager::loadInterface` for
+  `com.ovip.afw.HmiAfwk.{InternalApp,Settings,CommandManager}Interface`
+  returns **valid in-process objects (error=0)** — the HMI maps
+  `libHmiAfwkService.so` itself (see `evidence/m5-20261125-004946/console.log`
+  `NAC_HMI_QSF` lines). The remote `/com/ovip/afw/HmiAfwk/*` objects on
+  `org.ovip.uifwk` are absent, but the HMI client path does not need them; the
+  empty clock/temp text is therefore downstream (SHM records / visibility
+  flags), not the remote publication. P0-A refocused accordingly.
 
 | # | Goal | Owner | Status | Next action / evidence |
 |---|---|---|---|---|
