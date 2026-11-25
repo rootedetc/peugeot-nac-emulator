@@ -157,3 +157,9 @@ strict result.
 - Next statusline step: a safe GUI-thread grab trigger (QML/QTimer/invokeMethod
   hook) after the status-bar screens are shown, then re-check for clock/temp
   text. The `grabWindow` + compositor plumbing is in place.
+
+- After gating the grab path behind `NAC_RT_GRAB_STATUSLINE=1`, the stock lane
+  was re-verified stable: `evidence/w6-stock-stable` = `REPORT_DONE`,
+  `FAILED_COUNT n=0`, stream + frames, sidebars attach. Default stock
+  acceptance is back to the verified baseline; the grab experiment is opt-in
+  only.
