@@ -71,10 +71,17 @@ def main() -> int:
             ap.error(f'bad --env {kv!r}')
         env[key] = value
 
-    cmd = ['sh', str(ROOT / 'tools/qemu_gate.sh'), sys.executable, '-u',
-           str(ROOT / 'tools/run_visible_emu.py'),
-           '--mode', 'combined', '--skip-build', '--console-commands', '--headless',
-           '--ports', '5555', '--stream-names', '5555=hmi', '--scale', '1']
+    # One QEMU globally: when the caller already holds the gate (outer
+    # `sh tools/qemu_gate.sh` wrapper sets NAC_QEMU_GATE_HELD=1), run the
+    # command directly instead of nesting a second gate (which would
+    # deadlock on the lock).
+    inner = [sys.executable, '-u', str(ROOT / 'tools/run_visible_emu.py'),
+             '--mode', 'combined', '--skip-build', '--console-commands', '--headless',
+             '--ports', '5555', '--stream-names', '5555=hmi', '--scale', '1']
+    if os.environ.get('NAC_QEMU_GATE_HELD') == '1':
+        cmd = inner
+    else:
+        cmd = ['sh', str(ROOT / 'tools/qemu_gate.sh')] + inner
     print(f'bench {args.label}: {" ".join(cmd)}', flush=True)
     t0 = time.monotonic()
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True,
