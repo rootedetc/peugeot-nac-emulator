@@ -3,6 +3,11 @@
 Update this file every 30–60 minute cycle. Status values: TODO / ACTIVE / PASS /
 BLOCKED. A PASS needs markers + stream + PNG + HOME.
 
+> **Session ended 2026-11-25 (sandbox takeover handed back to the owner).**
+> Full handoff with root causes, PASS tally, open leads and exact commands:
+> `notes/CLOUD-HANDOFF-END-2026-11-25.md`. Sandbox tally: settings/media/
+> phone PASS in-sandbox; drive/apps/nav + stock clock/temp still open.
+
 ## Cloud session 2026-11-25 (Linux sandbox, Debian 13 x86_64)
 
 - Repo cloned via connector after access grant; `main` at bd2e0e7.
