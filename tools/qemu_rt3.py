@@ -609,7 +609,7 @@ def main():
     # hooks; forward them verbatim so a diagnostic run can disable the broker
     # round without editing the hook (NAC_MOCK_BROKER=0, rounds=0..5).
     for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS',
-                 'NAC_STATUSLINE_FORCE_SECS'):
+                 'NAC_STATUSLINE_FORCE_SECS', 'NAC_MOCK_VEHICLE_CLOCK'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # Host wall-clock epoch for the guest (the sabrelite RTC boots at 1970). The
