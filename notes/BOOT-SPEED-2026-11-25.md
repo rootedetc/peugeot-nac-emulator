@@ -53,12 +53,17 @@ QEMU version, and 2 runs per row)
 
 | config | host | HMI_PID s | CAROUSEL_READY s | run2 | notes |
 |---|---|---|---|---|---|
-| base (smp1, multi, 1G) | 5 vCPU shared, QEMU 10.0.13 | (in flight) | (in flight) | | run 1 at 2026-11-25 11:32 UTC: NET_READY=HMI_START_BEGIN=27 s; DISPMGR_TIMEOUT≈50 min; master never owns org.ovip.uifwk (bus wedge); JSON lands at evidence/boot-bench/base-smp1-multi-1G.json |
+| base (smp1, multi, 1G) | 5 vCPU shared, QEMU 10.0.13 | >3600 (never) | never | — | run 1 @11:32 UTC: NET_READY=HMI_START=27 s; DISPMGR_TIMEOUT≈50 min; master never owns org.ovip.uifwk; JSON: evidence/boot-bench/base-smp1-multi-1G.json |
+| **smp4** | same | **69.8** | **104.2** | pending | run 1 @12:57 UTC: NET_READY=22.8 s, **MASTER_READY_FOR_COMBINED=62.1 s**, PORTS=62.8, HMI_PID=69.8, HMI_READY=99.3, CAROUSEL_READY=104.2. **The smp1 "bus wedge"/master-init stall disappears with 4 vCPUs** — JSON: evidence/boot-bench/smp4.json |
 | smp2 | | | | | queue: `--env NAC_RT_SMP=2` |
-| smp4 | | | | | queue: `--env NAC_RT_SMP=4` (dtb has cpu@0..3) |
 | thread=single | | | | | queue: `--env NAC_RT_TCG_THREAD=single` |
 | 2G | | | | | queue: `--env NAC_RT_MEM=2G` |
 | no usb-tablet | | | | | needs a knob; see issue #1 |
+
+**Conclusion so far: `NAC_RT_SMP=4` is the single biggest boot-speed win**
+(>3600 s → ~105 s to carousel; master init + bus no longer wedge). Recommend
+making smp=4 the default on hosts with ≥4 free cores (keep 1 on small hosts):
+see issue #1 for the default-change PR.
 
 Safety: snapshot=on only, one QEMU via the gate, no firmware/rootfs edits,
 no shipped binary/QML edits, `vehicle_tested=false, installable=false`.
