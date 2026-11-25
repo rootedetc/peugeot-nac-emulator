@@ -592,6 +592,7 @@ def main():
     for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU',
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
                  'STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
+                 'STATUSLINE_FORCE', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
                  'REGREPLY_SECS', 'SCREEN', 'SCREEN_DEBUG',
                  'SIDEBAR_SETTINGS_APP', 'GROUP_PLUGINS', 'COMBINED_HMI_WAIT', 'HMI_TAIL', 'DLT',
@@ -607,7 +608,8 @@ def main():
     # W2's documented mock knobs are deliberately not NAC_RT_-prefixed in the
     # hooks; forward them verbatim so a diagnostic run can disable the broker
     # round without editing the hook (NAC_MOCK_BROKER=0, rounds=0..5).
-    for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS'):
+    for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS',
+                 'NAC_STATUSLINE_FORCE_SECS'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # Host wall-clock epoch for the guest (the sabrelite RTC boots at 1970). The
@@ -643,10 +645,16 @@ def main():
     app_path = assignments.get('NAC_RT_APP')
     if app_path is not None and not re.fullmatch(r'/[A-Za-z0-9_./-]{1,120}', app_path):
         ap.error('NAC_RT_APP must be an absolute path with safe characters')
-    for name in ('STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP', 'HMI_TAIL', 'DLT'):
+    for name in ('STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP', 'HMI_TAIL', 'DLT',
+                 'STATUSLINE_FORCE'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')
+    for name, low, high in (('MASTER_WAIT_ATTEMPTS', 1, 10000),
+                            ('MASTER_WAIT_TIMEOUT_MS', 100, 60000)):
+        value = assignments.get('NAC_RT_' + name)
+        if value is not None and (not re.fullmatch(r'[0-9]{1,6}', value) or not low <= int(value) <= high):
+            ap.error(f'NAC_RT_{name} must be between {low} and {high}')
     groups = assignments.get('NAC_RT_GROUP_PLUGINS')
     if groups is not None and groups not in ('internal', 'all'):
         ap.error('NAC_RT_GROUP_PLUGINS must be internal or all')

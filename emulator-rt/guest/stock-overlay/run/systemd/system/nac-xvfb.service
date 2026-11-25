@@ -18,4 +18,4 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/run/nac-full/xvfb.sh
 Restart=no
-TimeoutStartSec=180s
+TimeoutStartSec=900s

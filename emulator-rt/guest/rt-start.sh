@@ -60,6 +60,20 @@ wait_for_name() {
     return 1
 }
 
+# LD_PRELOAD chain for the HMI process. The stream bridge is always last.
+# NAC_RT_STATUSLINE_FORCE=1 additionally preloads libNacStatuslineForce.so,
+# which drives the real stock StatusLineApi::sltTimeGroupVisible/
+# sltTemperatureGroupVisible slots so the WHD clock/temperature groups can
+# paint once their SHM records are written (opt-in; default lane unchanged).
+hmi_preload() {
+    if [ "${NAC_RT_STATUSLINE_FORCE:-0}" = "1" ] && [ -e /tmp/nac/libNacStatuslineForce.so ]; then
+        echo "NAC_RT_STATUSLINE_FORCE_PRELOAD=1"
+        printf '%s' "/tmp/nac/libNacStatuslineForce.so:/tmp/nac/libNacStreamBridge.so"
+    else
+        printf '%s' "/tmp/nac/libNacStreamBridge.so"
+    fi
+}
+
 start_display_stack() {
     start_native dispmgr /usr/bin/DispMgrDaemon
     # The display-configuration service only starts when its own guard file is
@@ -150,7 +164,7 @@ launch_hmi() {
         NAC_RT_NAV_TICK_MS=${NAC_RT_NAV_TICK_MS:-60} \
         NAC_RT_NAV_TTL_MS=${NAC_RT_NAV_TTL_MS:-1500} \
         NAC_RT_DBUS_TRACE=${NAC_RT_DBUS_TRACE:-0} \
-        LD_PRELOAD=/tmp/nac/libNacStreamBridge.so \
+        LD_PRELOAD="$(hmi_preload)" \
         /usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform minimalegl
     last_hmi_rc=$?
     echo "NAC_RT_HMI_EXIT=$last_hmi_rc"
@@ -350,8 +364,10 @@ case "${NAC_RT_MODE:-hmi}" in
         # master's ClientBroker, so launching before org.ovip.uifwk is owned
         # just makes them retry/exit.
         wait_attempt=0
-        while [ "$wait_attempt" -lt 300 ]; do
-            if dbus-send --system --print-reply --reply-timeout=2000 \
+        wait_max=${NAC_RT_MASTER_WAIT_ATTEMPTS:-600}
+        wait_ms=${NAC_RT_MASTER_WAIT_TIMEOUT_MS:-5000}
+        while [ "$wait_attempt" -lt "$wait_max" ]; do
+            if dbus-send --system --print-reply --reply-timeout="$wait_ms" \
                 --dest=org.freedesktop.DBus /org/freedesktop/DBus \
                 org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null \
                 | grep -q 'boolean true'; then
@@ -429,9 +445,14 @@ case "${NAC_RT_MODE:-hmi}" in
         nac_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}}
         # Apps register through the master's ClientBroker; wait for the real
         # master name before launching any process (same as the app lane).
+        # Slow-host knobs: a congested TCG system bus can take seconds per
+        # NameHasOwner round-trip (or never answer when wedged); the defaults
+        # below are upper bounds and are harmless on fast hosts.
         wait_attempt=0
-        while [ "$wait_attempt" -lt 300 ]; do
-            if dbus-send --system --print-reply --reply-timeout=2000 \
+        wait_max=${NAC_RT_MASTER_WAIT_ATTEMPTS:-600}
+        wait_ms=${NAC_RT_MASTER_WAIT_TIMEOUT_MS:-5000}
+        while [ "$wait_attempt" -lt "$wait_max" ]; do
+            if dbus-send --system --print-reply --reply-timeout="$wait_ms" \
                 --dest=org.freedesktop.DBus /org/freedesktop/DBus \
                 org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null \
                 | grep -q 'boolean true'; then
@@ -475,6 +496,7 @@ case "${NAC_RT_MODE:-hmi}" in
         fi
         # HMI lane: stock HMIInternalApplication on the WHD software display,
         # with the same env knobs as launch_hmi() plus both bus addresses.
+        nac_hmi_preload=$(hmi_preload)
         software_display /bin/busybox env QT_QPA_PLATFORM=minimalegl QSG_RENDER_LOOP=basic \
             OVIP_UIFWK_WELCOME_ANIMATION=1 OVIP_UIFWK_DUMP_QML_TREE=1 \
             HOME=/home/root XDG_RUNTIME_DIR=/tmp XDG_CACHE_HOME="$nac_cache_root/hmi" \
@@ -494,7 +516,7 @@ case "${NAC_RT_MODE:-hmi}" in
             NAC_RT_NAV_TTL_MS=${NAC_RT_NAV_TTL_MS:-1500} \
             NAC_RT_DBUS_TRACE=${NAC_RT_DBUS_TRACE:-0} \
             DBUS_SYSTEM_BUS_ADDRESS="$nac_bus" DBUS_SESSION_BUS_ADDRESS="$nac_bus" \
-            LD_PRELOAD=/tmp/nac/libNacStreamBridge.so \
+            LD_PRELOAD="$nac_hmi_preload" \
             /usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform minimalegl \
             >/tmp/nac-combined-hmi.log 2>&1 &
         hmi_pid=$!

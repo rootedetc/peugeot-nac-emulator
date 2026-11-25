@@ -19,7 +19,8 @@ TTYPath=/dev/console
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/run/nac-full/hmi-assets.sh
-TimeoutStartSec=300s
+# ~90 MB asset staging under TCG can exceed 300 s wall; upper bound only.
+TimeoutStartSec=2400s
 
 [Install]
 WantedBy=nac-full-os.target

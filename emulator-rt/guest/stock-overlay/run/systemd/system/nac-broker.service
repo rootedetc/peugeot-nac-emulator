@@ -22,4 +22,4 @@ TTYPath=/dev/console
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=NAC_FULLOS_BROKER_SECS=90
 ExecStart=/bin/sh /run/nac-full/broker.sh
-TimeoutStartSec=300s
+TimeoutStartSec=900s
