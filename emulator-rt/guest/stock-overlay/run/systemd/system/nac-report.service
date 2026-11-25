@@ -9,4 +9,4 @@ After=multi-user.target nac-prepare.service nac-broker.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/run/nac-full/report.sh
-TimeoutStartSec=900s
+TimeoutStartSec=3600s
