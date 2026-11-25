@@ -1,5 +1,15 @@
 # ACTIVE GOALS — cloud takeover
 
+> **2026-11-26 local continuation (owner machine).** Work continues on branch
+> `w5-statusline-wip` (origin/main merged, local WIP preserved). Strict witness
+> result: media/phone/settings/**drive** PASS = 4/6, apps/nav blocked on the
+> stock master LUC/show path; stock lane PASS with 0 failed units but sidebar
+> clock/temp still empty. Cloud's "statusline SHM absent" was a helper key bug
+> — the segment exists and records write; the real gap is the status-bar
+> QML/compositor path. Read `notes/LOCAL-CONTINUE-2026-11-25.md` for the
+> measurements, evidence and exact next steps. Cloud sandbox claims below stay
+> as historical record, not current acceptance.
+
 Update this file every 30–60 minute cycle. Status values: TODO / ACTIVE / PASS /
 BLOCKED. A PASS needs markers + stream + PNG + HOME.
 
