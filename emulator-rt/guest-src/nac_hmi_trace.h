@@ -459,6 +459,24 @@ static void hmi_force_statusline_visibility(void)
 
 typedef struct { int ref, alloc, begin, end; void *array[1]; } hmi_qlistdata;
 typedef struct { hmi_qlistdata *d; } hmi_qlist;
+/* QObject::metaObject is virtual; calling the base implementation directly
+ * (dlsym) bypasses the vtable and reports QObject for every QML item. Find the
+ * base function in the object's vtable and call that slot instead. */
+static void *hmi_virtual_metaobject(void *obj)
+{
+    void *base = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
+    void **vt;
+    int i;
+    if (!obj || !base) return 0;
+    vt = *(void ***)obj;
+    if (!vt) return 0;
+    for (i = 0; i < 24; ++i) {
+        if (vt[i] == base)
+            return ((void *(*)(void *))vt[i])(obj);
+    }
+    return 0;
+}
+
 static void hmi_dump_group_loaders(void *root, int depth)
 {
     void (*child_items)(hmi_qlist *, void *) = dlsym((void *)0, "_ZNK10QQuickItem10childItemsEv");
@@ -467,6 +485,9 @@ static void hmi_dump_group_loaders(void *root, int depth)
     int (*get_visibility)(void *) = dlsym((void *)0, "_ZN11GroupLoader13getVisibilityEv");
     void *(*get_item)(void *) = dlsym((void *)0, "_ZN11GroupLoader7getItemEv");
     void *(*get_group)(void *) = dlsym((void *)0, "_ZNK11GroupLoader8getGroupEv");
+    /* QML types created in plugins do not always report their C++ class name
+     * through className(), so compare the metaobject address instead. */
+    void *gl_meta = dlsym((void *)0, "_ZN11GroupLoader16staticMetaObjectE");
     hmi_qlist list;
     int i;
     if (!root || depth > 6) return;
@@ -478,21 +499,25 @@ static void hmi_dump_group_loaders(void *root, int depth)
     }
     list.d = 0;
     child_items(&list, root);
-    if (depth == 0)
-        fprintf(stderr, "NAC_RT_GROUP_WALK root=%p d=%p begin=%d end=%d\n",
-                root, list.d, list.d ? list.d->begin : -1, list.d ? list.d->end : -1);
+    if (depth <= 2)
+        fprintf(stderr, "NAC_RT_GROUP_WALK depth=%d root=%p d=%p begin=%d end=%d\n",
+                depth, root, list.d, list.d ? list.d->begin : -1, list.d ? list.d->end : -1);
     if (!list.d) return;
     for (i = list.d->begin; i < list.d->end; ++i) {
         void *child = list.d->array[i];
-        const char *cls = child ? class_name(meta_object(child)) : 0;
-        if (depth == 0 && cls)
-            fprintf(stderr, "NAC_RT_GROUP_CHILD child=%p class=%s\n", child, cls);
-        if (cls && strstr(cls, "GroupLoader")) {
+        void *cmeta = (child && meta_object) ? meta_object(child) : 0;
+        const char *cls = cmeta ? class_name(cmeta) : 0;
+        if (depth <= 2)
+            fprintf(stderr, "NAC_RT_GROUP_CHILD depth=%d child=%p class=%s meta=%p\n",
+                    depth, child, cls ? cls : "?",
+                    cmeta);
+        if (child && ((gl_meta && cmeta == gl_meta) ||
+                      (cls && strstr(cls, "GroupLoader")))) {
             int vis = get_visibility ? get_visibility(child) : -1;
             void *grp = get_group ? get_group(child) : 0;
             void *it = get_item ? get_item(child) : 0;
             fprintf(stderr, "NAC_RT_GROUP loader=%p class=%s visibility=%d group=%p item=%p\n",
-                    child, cls, vis, grp, it);
+                    child, cls ? cls : "?", vis, grp, it);
         }
         if (child) hmi_dump_group_loaders(child, depth + 1);
     }
@@ -587,7 +612,7 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     /* The GroupLoaders are created asynchronously after the sidebar item
      * attaches; keep a bounded post-attach dump so a witness can see the real
      * group pointer / visibility / item instead of guessing from pixels. */
-    if ((hmi_sidebar_lw_item || hmi_sidebar_rw_item) && hmi_trace_enabled()) {
+    if (getenv("NAC_RT_GROUP_DUMP") && (hmi_sidebar_lw_item || hmi_sidebar_rw_item) && hmi_trace_enabled()) {
         static int dump_tick;
         if (++dump_tick % 20 == 0 && dump_tick <= 400) {
             fprintf(stderr, "NAC_RT_GROUP_DUMP tick=%d lw=%p rw=%p\n",
@@ -617,8 +642,17 @@ static void trace_swap(void *surface, const unsigned char *rgba, int w, int h) {
             if (p) ++nonblack;
             if (p > max) max = p;
         }
-        fprintf(stderr, "NAC_HMI_TRACE render window=%p surface=%p nonblack=%u rgb_or_max=%u\n",
-                hmi_last_rendered, surface, nonblack, max);
+        fprintf(stderr, "NAC_HMI_TRACE render window=%p surface=%p %dx%d nonblack=%u rgb_or_max=%u\n",
+                hmi_last_rendered, surface, w, h, nonblack, max);
+    }
+    /* Post-attach GroupLoader diagnosis: sidebar windows can swap again when
+     * their groups become visible, so dump the real QML item tree here too
+     * (GUI thread, bounded). */
+    if (getenv("NAC_RT_GROUP_DUMP") && (hmi_sidebar_lw_item || hmi_sidebar_rw_item) && swaps <= 60 && (swaps % 2) == 0) {
+        fprintf(stderr, "NAC_RT_GROUP_DUMP swap=%u lw=%p rw=%p\n",
+                swaps, hmi_sidebar_lw_item, hmi_sidebar_rw_item);
+        if (hmi_sidebar_lw_item) hmi_dump_group_loaders(hmi_sidebar_lw_item, 0);
+        if (hmi_sidebar_rw_item) hmi_dump_group_loaders(hmi_sidebar_rw_item, 0);
     }
     hmi_last_rendered = 0;
 }

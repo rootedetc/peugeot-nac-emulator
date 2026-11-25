@@ -133,6 +133,15 @@ show_domain() {   # tile dest object_path interface.method [args...]
 # Until a shm-id helper exists, report the honest state instead of a fake show.
 show_master_or_reclick() {   # tile
     echo "NAC_TILE_APP_RECLICK_REQUIRED tile=$1 reason=no_shm_helper"
+    # The app registers its ClientBroker client and AEC application on its own,
+    # but the stock master only starts the LUC app after LUC is enabled. The
+    # HMI normally calls sltLUCEnable(); in this lane no user-switch/LUC context
+    # arrives, so try the same stock master method before giving up. No pixels
+    # are drawn here; this only drives the real broker.
+    if [ "${NAC_TILE_MASTER_LUC:-1}" = 1 ]; then
+        dbus-send --system --type=method_call --print-reply --reply-timeout=3000             --dest=org.ovip.uifwk /Public/Broker             org.ovip.uifwk.clientbroker.sltLUCEnable 2>&1 | head -n 2 |
+            while IFS= read -r l; do echo "NAC_TILE_MASTER_LUC_ENABLE reply=$l"; done
+    fi
 }
 
 start_nav_stack() {

@@ -87,3 +87,36 @@ Evidence: `evidence/boot-bench/mac-smp1.witness.log`,
 3. Then decide whether the missing paint is in the status-bar window or the
    software compositor (`NAC_RT_COMPOSE_FRAME surfaces=...`).
 4. Apps/Nav (P0-B) still open; run a focused `SIX_DIAG` boot after statusline.
+
+## Six-tile diagnostic acceptance (real, strict witness)
+
+`SIX_TILES=media,phone,settings,drive,apps,nav`, `NAC_RT_SMP=1`, strict HOME
+(a rejected NACI push no longer counts), evidence `evidence/w6-six-tile-1`:
+
+| tile | result | pixels / evidence |
+|---|---|---|
+| media | PASS | 10,712 px, stream + HOME return |
+| phone | PASS | 11,904 px, stream + HOME return |
+| settings | PASS | 33,786 px, stream + HOME return |
+| drive | PASS | 22,428 px, stream + HOME return (cloud sandbox could not run this) |
+| apps | FAIL | InternetApplication launches, allocates broker, `sltApplicationIdAvailable`, then stalls; 0 screen slots, no frame |
+| nav | FAIL | NavigationApp aborts before bus ownership (retry also aborts) |
+
+So the Mac state is honestly 4/6 with the owner's original thresholds restored
+(the cloud's host-only HOME shortcut was not used). Settings was also re-run
+standalone (`evidence/w6-diag-groups`, `w6-diag-groups2/3`) with the same
+strict result.
+
+## Apps/Nav current lead
+
+- `InternetApplication` complete ClientBroker registration and
+  `onRegisterApplication`, creates its EGL/PBUFFER surface, then stops before
+  `registerScreen`; `shm.screens.uifwk.ovip` slots stay 0.
+- Cloud RE is right that the app waits for the master's `sgnShowMainScreen`
+  (`ClientBroker::notifyShowMainScreen`), and no `sgnShowMainScreen` appears on
+  the bus in our runs.
+- The HMI itself calls `sltMainScreenActive`; apps call
+  `sltApplicationIdAvailable`/`sltMainScreenActive`. The missing step is the
+  master's LUC app start. `show_master_or_reclick` now tries the stock
+  `sltLUCEnable` broker method (env `NAC_TILE_MASTER_LUC`, default 1) and logs
+  the reply; probe in flight (`evidence/w6-apps-luc1`).
