@@ -440,6 +440,11 @@ def build_bridge():
     if r.returncode != 0:
         print(r.stdout); print(r.stderr)
         raise SystemExit("bridge link failed")
+    # Keep the stock-lane helper copy in sync automatically: stock_full_boot
+    # packs emulator-rt/guest/stock-overlay/helpers/, not the diagnostic tree.
+    stock_copy = EMU / "guest/stock-overlay/helpers/libNacStreamBridge.so"
+    if stock_copy.parent.is_dir():
+        shutil.copyfile(out, stock_copy)
     print("bridge built:", out, out.stat().st_size, "bytes")
 
 def build_afw_init():

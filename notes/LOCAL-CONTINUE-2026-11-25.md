@@ -133,3 +133,27 @@ strict result.
 - Net: Apps/Nav remain blocked on a stock master LUC/show trigger. The four
   working tiles use shipped domain `slt*Show*` methods; Apps/Nav have none, so
   their path genuinely is master `notifyShowMainScreen` after LUC app start.
+
+## Status-bar composition experiment (2026-11-26)
+
+- Root cause refined: under `minimalegl` every `QQuickWindow` swaps through the
+  same EGL surface (`surface=0x...` identical in every render trace), so the
+  status-bar windows never get an `afterRendering` pass of their own and the
+  swap-hook readback is black. The frame's sidebar art is the main-window
+  background, not the status-bar QML.
+- Working path found: `QQuickWindow::grabWindow()` reads the real window scene.
+  In the diagnostic lane it fired for the RW sidebar
+  (`evidence/w6-grab3`: `NAC_RT_STATUSBAR_GRAB window=... 1920x720 stride=7680`)
+  and the composited frame showed a real status-bar QML icon (settings gear) —
+  proof that grabbed QML pixels can reach the NACF frame. QImage is stored
+  top-down and status-bar surfaces are cropped to 320 px and placed
+  left/right from `role` (3/4).
+- Stock lane: the sidebar windows do not receive `afterRendering` at all, and
+  calling `grabWindow()` from inside `eglSwapBuffers` re-enters the renderer on
+  the shared surface and crashed `HMIInternalApplication`
+  (`crash.HMIInternalAppl`, `evidence/w6-stock-grab4`, 1 failed unit). That
+  call was reverted; stock run `w6-stock-grab5` re-verified stable (0 failed
+  units).
+- Next statusline step: a safe GUI-thread grab trigger (QML/QTimer/invokeMethod
+  hook) after the status-bar screens are shown, then re-check for clock/temp
+  text. The `grabWindow` + compositor plumbing is in place.

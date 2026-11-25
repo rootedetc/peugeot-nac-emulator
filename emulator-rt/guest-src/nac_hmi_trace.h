@@ -611,7 +611,7 @@ static void *hmi_last_rendered;
  * compositor so the stock status-bar QML (groups included) reaches the frame.
  * Called from afterRendering on the GUI thread, bounded to the two sidebar
  * windows. */
-static void hmi_grab_sidebar_window(void *window) {
+static void hmi_grab_one_window(void *window) {
     static int busy;
     typedef struct { void *d; } qimage_t;
     qimage_t img;
@@ -620,7 +620,6 @@ static void hmi_grab_sidebar_window(void *window) {
     void (*dtor)(void *);
     void (*grab)(void *, void *);
     if (!window || busy) return;
-    if (window != hmi_sidebar_lw_window && window != hmi_sidebar_rw_window) return;
     fprintf(stderr, "NAC_RT_GRAB_AFTERREND window=%p lw=%p rw=%p\n",
             window, hmi_sidebar_lw_window, hmi_sidebar_rw_window);
     grab = dlsym((void *)0, "_ZN12QQuickWindow10grabWindowEv");
@@ -654,12 +653,43 @@ static void hmi_grab_sidebar_window(void *window) {
     busy = 0;
 }
 
+/* afterRendering only reaches us for windows the stock render loop drives; in
+ * the stock lane that is the main HMI window, not the two sidebar windows.
+ * After they attach, grab both of them from the main window's render pass so
+ * the compositor receives their real QML pixels. */
+static void hmi_grab_sidebar_window(void *window) {
+    static int passes;
+    if (!window) return;
+    if (window == hmi_sidebar_lw_window || window == hmi_sidebar_rw_window) {
+        hmi_grab_one_window(window);
+        return;
+    }
+    if (!hmi_sidebar_lw_window && !hmi_sidebar_rw_window) return;
+    if (passes >= 80) return;
+    ++passes;
+    if (hmi_sidebar_lw_window) hmi_grab_one_window(hmi_sidebar_lw_window);
+    if (hmi_sidebar_rw_window) hmi_grab_one_window(hmi_sidebar_rw_window);
+}
+
+/* The minimalegl platform reuses one EGL surface for every QQuickWindow, so
+ * the sidebar windows never get an afterRendering pass of their own. Grab them
+ * from the swap hook (GUI thread, right after a real swap) so their QML scene
+ * reaches the compositor. Bounded; grabWindow renders the window offscreen. */
+static void hmi_grab_statusbars(void) {
+    static int attempts;
+    if (!hmi_sidebar_lw_window && !hmi_sidebar_rw_window) return;
+    if (attempts >= 20) return;
+    ++attempts;
+    if (hmi_sidebar_lw_window) hmi_grab_one_window(hmi_sidebar_lw_window);
+    if (hmi_sidebar_rw_window) hmi_grab_one_window(hmi_sidebar_rw_window);
+}
+
 void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     void (*real)(void *) = dlsym(NEXT, "_ZN12QQuickWindow14afterRenderingEv");
     if (!real) return;
     if (hmi_trace_enabled() || hmi_welcome_capture_enabled() || hmi_carousel_test_enabled()) hmi_last_rendered = window;
     real(window);
-    hmi_grab_sidebar_window(window);
+    if (getenv("NAC_RT_GRAB_STATUSLINE")) hmi_grab_sidebar_window(window);
     /* First real render: the screen manager has resolved ScreenInfo by now, so
      * record the display category it actually chose for this boot. */
     if (hmi_trace_enabled()) {

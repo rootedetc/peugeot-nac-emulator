@@ -2351,6 +2351,10 @@ unsigned eglSwapBuffers(void *display, void *surface) {
         statbar_requested = 1;
         hmi_show_real_statusbars();
     }
+    /* NOTE: do not call grabWindow() from inside eglSwapBuffers. It re-enters
+     * the Qt renderer on the shared minimalegl surface and crashed the stock
+     * HMIInternalApplication (crash.HMIInternalAppl, 2026-11-26). The status
+     * bar grab stays on the afterRendering path only. */
     return swap_result;
 }
 
