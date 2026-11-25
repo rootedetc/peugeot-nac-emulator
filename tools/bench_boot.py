@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -92,12 +93,19 @@ def main() -> int:
     try:
         with log_path.open('w') as log:
             while True:
-                line = proc.stdout.readline() if proc.stdout else ''
-                if line:
-                    log.write(line)
-                    log.flush()
-                    if 'logs in' in line and '/tmp/nac-' in line:
-                        run_dir = Path(line.split('logs in', 1)[1].strip().split()[0])
+                # Non-blocking stdout drain so the marker polling below still
+                # runs even when the child prints nothing (readline would block).
+                if proc.stdout is not None:
+                    ready, _, _ = select.select([proc.stdout], [], [], 0.2)
+                    if ready:
+                        line = proc.stdout.readline()
+                        if line:
+                            log.write(line)
+                            log.flush()
+                            if 'logs in' in line and '/tmp/nac-' in line:
+                                run_dir = Path(line.split('logs in', 1)[1].strip().split()[0])
+                        elif line == '':
+                            pass
                 if run_dir is not None and run_dir.is_dir():
                     con = run_dir / 'console.log'
                     if con.is_file():
