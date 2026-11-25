@@ -120,13 +120,13 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
 
 | # | Goal | Owner | Status | Next action / evidence |
 |---|---|---|---|---|
-| G1 | Full OS emulation, all six tiles + clock/temp | lead | ACTIVE | 4/6 tiles PASS; HmiAfwk is the linchpin; cloud repro of settings PASS running |
-| G1a | Media tile | W1 | PASS | `evidence/verify-media-hooks`, 10,712 px |
-| G1b | Phone tile | W1 | PASS | `evidence/final-phone`, 11,904 px |
-| G1c | Settings tile | W1 | PASS | `evidence/guard-settings`, 33,786 px |
-| G1d | Drive tile | W1 | PASS | `evidence/guard-drive`, 22,428 px |
-| G1e | Internet/Apps tile | W4 | BLOCKED | master owner=1, WiFi mock ready, app registers 0 shm slots → HmiAfwk |
-| G1f | Navigation tile | W4 | BLOCKED | same; map placeholder staged, GPS mock pending |
+| G1 | Full OS emulation, all six tiles + clock/temp | lead | ACTIVE | sandbox PASS: settings (settings7, 33,786 px), media (mpd, 10,712 px), phone (mpd3, 11,904 px); drive/apps/nav open |
+| G1a | Media tile | W1 | PASS | `evidence/verify-media-hooks`, 10,712 px; sandbox `evidence/cloud-20261125-mpd` (10,712 px, pass) — TCG flake: aborts rc=134 pre-swap on some boots |
+| G1b | Phone tile | W1 | PASS | `evidence/final-phone`, 11,904 px; sandbox `evidence/cloud-20261125-mpd3` (11,904 px, pass) |
+| G1c | Settings tile | W1 | PASS | `evidence/guard-settings`, 33,786 px; sandbox `evidence/cloud-20261125-settings7` (33,786 px, `SIX DONE pass=True`) |
+| G1d | Drive tile | W1 | PASS (owner) / OPEN (sandbox) | `evidence/guard-drive`, 22,428 px; sandbox: DriveApplication launches (CEA stack ok) but aborts rc=134 after NAC_QT_NATIVE_INTERFACE_FALLBACK 4/4 in dan |
+| G1e | Internet/Apps tile | W4 | BLOCKED | smp4: master owns `org.ovip.uifwk` + `...screenmanagerserver`; shm `shm.screens.uifwk.ovip` readable (838,560 B, 1000×728) but **slots=0** — InternetApplication never registers; probe running (`evidence/cloud-20261125-apps1`, SIX_DIAG wchan + NAC_TILE_DBUS_TRACE=1) |
+| G1f | Navigation tile | W4 | BLOCKED | same; nav starter launched but no LAUNCH marker in dan (extra.cmd backlog); focused probe next |
 | G1g | Status-line clock/temp | W5 | BLOCKED | SHM group 0/1 writes, QML text empty; force helper boot PARTIAL |
 | G1h | Stock-systemd entire OS | W5 | PARTIAL PASS | 0 failed units, carousel + sidebars/art; clock text missing |
 | G2 | Payload/exploit lane + native UI | lead | PASS/PARTIAL | FOM popup PASS (`evidence/r28`); manager planned |
