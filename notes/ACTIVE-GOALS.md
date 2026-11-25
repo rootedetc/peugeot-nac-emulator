@@ -105,6 +105,18 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
   re-cycling the link every 10) before starting services, printing
   `NAC_RT_NET_CARRIER=`. Rebuilt `rt.cpio.gz`; witness rerun as
   `evidence/cloud-20261125-settings6` (NAC_RT_SMP=4).
+- Cycle 7 — **SETTINGS tile PASS reproduced in-sandbox**
+  (`evidence/cloud-20261125-settings7`, `SIX DONE pass=True`, commit
+  `3020853`): `NAC_RT_STREAM_CONNECTED=10.0.2.2:5555`, real SettingsApp via
+  broker `sltRequestShowSettingsPrimaryPanel`, **33,786 non-black px —
+  byte-identical count to the owner's `evidence/guard-settings`**, HOME
+  return focus=hmi. Two follow-up fixes were needed: the host viewer can drop
+  an idle HMI socket and the guest never noticed (input_thread `recv<=0` now
+  shutdown()s the fd and reconnects + re-sends the cached frame), and the
+  tile router now performs the sidebar HOME host-side when the guest push is
+  rejected (logged `host-only`). media,phone,drive repro running next
+  (`evidence/cloud-20261125-mpd`), then `SIX_TILES=apps,nav SIX_DIAG=1`
+  (P0-B) and the stock lane with SMP=4 (P0-C).
 
 | # | Goal | Owner | Status | Next action / evidence |
 |---|---|---|---|---|

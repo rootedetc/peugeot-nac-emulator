@@ -548,6 +548,22 @@ class ViewerServer:
             raise KeyError("unknown stream %r (streams: %r)" % (name, self.streams))
         return st
 
+    def can_queue(self, x, y, scale=1):
+        """True when queue_input(x, y) would currently be accepted.
+
+        Lets a witness wait for a healing stream (host dropped an idle guest
+        socket; the guest reconnects and re-sends its cached frame, which
+        takes seconds under TCG) instead of firing a click that gets
+        rejected.
+        """
+        with self._lock:
+            fw, fh = self._frame_dims()
+            fx, fy = map_input(x, y, fw, fh, scale)
+            st, _rx, _ry = self._route(fx, fy)
+            return (st.conn is not None and st.input is not None
+                    and st.latest is not None
+                    and st.frame_generation == st.generation)
+
     def queue_input(self, event, x, y, scale=1):
         """Queue one NACI record, routing a WHD-space click to the right stream.
 

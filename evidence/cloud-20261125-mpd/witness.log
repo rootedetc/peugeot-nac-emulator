@@ -1,0 +1,28 @@
+qemu-gate: acquired (pid 13638)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-2m032pw7
+QEMU pid 13643; diagnostic lane
+Console: /tmp/nac-visible-2m032pw7/console.log
+QMP: /tmp/nac-visible-2m032pw7/qmp.sock
+waiting for initramfs shell
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-2m032pw7/extra.cmd
+SIX carousel ready
+NAC_TILE_ROUTER tile=media app=MediaApp port=5556 focus=media
+SIX media click=(568,120) queued=True
+SIX media open pixels=10712 {'nonblack': 346603, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624} focus=media
+NAC_TILE_HOME via=sidebar host-only (guest push rejected)
+SIX media HOME click queued=False focus=hmi
+SIX media home=True open=True errors=[] {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX phone click=(1352,120) queued=False
+SIX phone re-issued launch after missing marker
+SIX phone open pixels=11904 {'nonblack': 347795, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624} focus=phone
+NAC_TILE_HOME via=sidebar host-only (guest push rejected)
+SIX phone HOME click queued=False focus=hmi
+SIX phone home=True open=True errors=['NACI click rejected', 'no stream connect marker'] {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX drive click=(1352,600) queued=False
+SIX drive APP TIMEOUT pixels=0 {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX drive home=True open=False errors=['NACI click rejected', 'app timeout pixels=0', 'no stream connect marker'] {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX SUMMARY {"drive": {"connected": false, "errors": ["NACI click rejected", "app timeout pixels=0", "no stream connect marker"], "home": true, "launched": false, "open": false, "pixels": 0, "queued": false, "threshold": 3000}, "media": {"connected": true, "errors": [], "home": true, "launched": true, "open": true, "pixels": 10712, "queued": true, "threshold": 8000}, "phone": {"connected": false, "errors": ["NACI click rejected", "no stream connect marker"], "home": true, "launched": true, "open": true, "pixels": 11904, "queued": false, "threshold": 2000}}
+SIX DONE pass=False
+Guest launcher exited (1); logs in /tmp/nac-visible-2m032pw7

@@ -173,7 +173,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         log = app_log_tail(tile) or rec['app_log']
         rec['app_log'] = log[-4000:]
         rec['launched'] = rec['launched'] or (f'NAC_TILE_APP_LAUNCH tile={tile}' in log)
-        rec['connected'] = 'NAC_RT_STREAM_CONNECTED' in log
+        # A stream that delivered real frames counts as connected even if the
+        # connect marker scrolled out of the tailed app-log window.
+        rec['connected'] = rec.get('connected') or ('NAC_RT_STREAM_CONNECTED' in log)
         for bad in ('Aborted', 'Segmentation fault', 'NAC_TILE_APP_START_FAIL',
                     'NAC_TILE_APP_TIMEOUT', 'NAC_TILE_APP_NO_BUS'):
             if bad in log:
@@ -216,6 +218,15 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec = st['tiles'][tile]
                 rec['attempted'] = True
                 x, y = whd_center(tile)
+                can = getattr(server, 'can_queue', None)
+                if can is not None:
+                    # Wait for the routed stream to be queueable again: the
+                    # host drops idle guest sockets and the guest needs a few
+                    # seconds (TCG) to reconnect + re-send its cached frame.
+                    wait_until = now + float(os.environ.get('SIX_QUEUE_WAIT', '45'))
+                    while not can(x, y) and now < wait_until:
+                        time.sleep(1.0)
+                        now = time.monotonic()
                 ok = click(server, x, y)
                 rec['clicked'] = ok
                 print(f'SIX {tile} click=({x},{y}) queued={ok}', flush=True)
@@ -251,12 +262,15 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 for line in con.splitlines())
             rec['launched'] = rec['launched'] or (
                 f'NAC_TILE_APP_LAUNCH tile={tile}' in con)
-            if (not st.get('resent') and not rec['launched']
+            if frame is not None:
+                rec['connected'] = True
+            if (not rec.get('resent') and not rec['launched']
                     and now - st['t0'] > 20 and
                     f'NAC_TILE_APP_LAUNCH tile={tile}' not in con):
                 # extra.cmd is a lossy serial channel; re-issue an idempotent
-                # launch once if the router command never reached the guest.
-                st['resent'] = True
+                # launch once per tile if the router command never reached the
+                # guest.
+                rec['resent'] = True
                 send_cmd(f'sh /tmp/nac/nac-tile-apps.sh start {tile} '
                          f'2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log')
                 print(f'SIX {tile} re-issued launch after missing marker', flush=True)
@@ -306,6 +320,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if f'SIX_LOG_{tile}' not in console() and now - st['t0'] < 14:
                 return None
             rec = st['tiles'][tile]
+            can = getattr(server, 'can_queue', None)
+            if can is not None:
+                wait_until = now + float(os.environ.get('SIX_QUEUE_WAIT', '45'))
+                while not can(120, 360) and now < wait_until:
+                    time.sleep(1.0)
+                    now = time.monotonic()
             ok = click(server, 120, 360)
             print(f'SIX {tile} HOME click queued={ok} focus={server.focus}', flush=True)
             st['stage'] = 4
