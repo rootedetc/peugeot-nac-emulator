@@ -120,3 +120,16 @@ strict result.
   master's LUC app start. `show_master_or_reclick` now tries the stock
   `sltLUCEnable` broker method (env `NAC_TILE_MASTER_LUC`, default 1) and logs
   the reply; probe in flight (`evidence/w6-apps-luc1`).
+
+### Apps/Nav probes tried (all real boots, all negative so far)
+
+- `evidence/w6-apps-luc1`: `sltLUCEnable` is accepted by the real master
+  (method return), but no `sgnShowMainScreen` appears and the app still
+  registers 0 shm.screens slots. The app log ends after
+  `NAC_QT_NATIVE_INTERFACE_FALLBACK` + `PortalBrowserService` RequestName.
+- `evidence/w6-apps-nsm1`: enabling `NAC_RT_NSM_DRIVE=1` in the combined lane
+  makes the master never own `org.ovip.uifwk` (`NSM_DRIVE_TIMEOUT`,
+  `sltLUCEnable` -> ServiceUnknown), so that drive must stay off in this lane.
+- Net: Apps/Nav remain blocked on a stock master LUC/show trigger. The four
+  working tiles use shipped domain `slt*Show*` methods; Apps/Nav have none, so
+  their path genuinely is master `notifyShowMainScreen` after LUC app start.
