@@ -1,0 +1,13 @@
+org.freedesktop.DBus	1
+org.ovip.uifwk	0
+org.ovip.uifwk.hmilc	0
+com.ovip.uifwk.internalApplicationService	0
+org.genivi.NodeStateManager	1
+org.freedesktop.systemd1	1
+com.contiautomotive.InfrastructureServices.DateAndTime	1
+com.contiautomotive.carinfo	1
+com.contiautomotive.DisplayConfigurationService	0
+com.contiautomotive.DisplayManager	0
+com.ovip.afw.ApplicationExecutionControl	0
+com.contiautomotive.sensor	1
+com.contiautomotive.sensorserver	1

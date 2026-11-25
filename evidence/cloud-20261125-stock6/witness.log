@@ -1,0 +1,59 @@
+qemu-gate: acquired (pid 16631)
+  + 570 diagnostic /nac records (Mesa/Xvfb/HMI payload)
+image: /workspace/github__rootedetc__peugeot-nac-emulator/emulator-rt/images/rt-stock-full.cpio.gz (49,952,613 bytes, sha256 66b15ce70bc3412a…) display=1
+run dir: /tmp/nac-fullos-l085zwo0
+evidence: evidence/cloud-20261125-stock6
+timeout: 2400s (TCG)
+stream listener: 127.0.0.1:5555 (guest 10.0.2.2)
+stream: connected=False frames=0 bytes=0
+
+FULL-OS WITNESS PARTIAL
+  stopped=report-done elapsed=318s units=19 failed=6
+  unit multi-user.target                                    active     active
+  unit nac-prepare.service                                  active     exited
+  unit nac-xvfb.service                                     active     exited
+  unit dbus.service                                         active     running
+  unit node-state-manager.service                           active     running
+  unit node-startup-controller.service                      failed     failed
+  unit ovip-sys-hmi-start-luc.service                       active     running
+  unit ovip-core-ssw-application-framework.service          failed     failed
+  unit ovip-core-ssw-display-config.service                 inactive   dead
+  unit ovip-core-ssw-display-manager.service                inactive   dead
+  unit ovip-sys-hmi-uifwksurfacemanager.service             inactive   dead
+  unit ovip-sys-hmi-uifwkmasterprocess.service              failed     failed
+  unit ovip-sys-hmi-uifwkappprocess.service                 failed     failed
+  unit ovip-sys-hmi-systemapp.service                       inactive   dead
+  unit ovip-core-ssw-carinfo.service                        active     running
+  unit date-and-time.service                                active     running
+  unit dlt.service                                          failed     failed
+  unit nac-hmi-assets.service                               active     exited
+  unit nac-broker.service                                   failed     failed
+  name org.freedesktop.DBus                                 owner=1
+  name org.ovip.uifwk                                       owner=0
+  name org.ovip.uifwk.hmilc                                 owner=0
+  name com.ovip.uifwk.internalApplicationService            owner=0
+  name org.genivi.NodeStateManager                          owner=1
+  name org.freedesktop.systemd1                             owner=1
+  name com.contiautomotive.InfrastructureServices.DateAndTime owner=1
+  name com.contiautomotive.carinfo                          owner=1
+  name com.contiautomotive.DisplayConfigurationService      owner=0
+  name com.contiautomotive.DisplayManager                   owner=0
+  name com.ovip.afw.ApplicationExecutionControl             owner=0
+  name com.contiautomotive.sensor                           owner=1
+  name com.contiautomotive.sensorserver                     owner=1
+  proc NodeStateManager         pid=1086
+  proc CarInfo                  pid=1102
+  proc date-and-time            pid=1104
+  proc dbus-daemon              pid=1048
+  stream connected=False frames=0 png=None
+  sidebars attach LW=False RW=False compose_frames=0 last_png=None
+  PROBLEM D-Bus name not owned: org.ovip.uifwk
+  PROBLEM UIFwkMasterProcess not running
+  PROBLEM NAC_RT_STREAM_CONNECTED missing from the console
+  PROBLEM NACF stream never connected on port 5555
+  PROBLEM stock status bars not attached (LW/RW markers)
+  WARN no live HMIInternalApplication/HMISystemApplication (expected without --with-display; stock GL unavailable)
+  WARN NAC_RT_COMPOSE_FRAME marker missing (frame still required)
+  WARN software-compose path: stock wayland display units skipped; DisplayManager/DisplayConfiguration names are not claimed
+  WARN HMI unit is failed/failed; process/frame are live (READY not observed)
+  evidence evidence/cloud-20261125-stock6
