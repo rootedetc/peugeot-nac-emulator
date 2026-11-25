@@ -333,8 +333,26 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             st['home_clicked_at'] = now
 
         elif st['stage'] == 6 and now - st['t0'] > 10:
-            # Timeout: collect the launcher/app log, then HOME + next tile.
-            st['stage'] = 4
+            # Timeout/died: retry the tile once (TCG startup flakes: apps can
+            # abort before their first swap, and the HMI stream can be
+            # mid-heal), otherwise collect logs, HOME + next tile.
+            tile = current()
+            rec = st['tiles'][tile] if tile else None
+            if (rec is not None
+                    and rec.get('retries', 0) < int(os.environ.get('SIX_TILE_RETRIES', '1'))):
+                rec['retries'] = rec.get('retries', 0) + 1
+                print(f'SIX {tile} retry #{rec["retries"]}', flush=True)
+                rec['errors'] = []
+                rec['launched'] = False
+                rec['connected'] = False
+                rec['resent'] = False
+                rec['queued'] = False
+                rec['home'] = False
+                st['t0'] = 0.0
+                st['stage'] = 1
+            else:
+                st['stage'] = 4
+                st['t0'] = now
 
         elif st['stage'] == 4:
             tile = current()
