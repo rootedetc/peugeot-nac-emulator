@@ -122,7 +122,35 @@ the owner's Mac: a full diagnostic or stock boot exceeds 60 min wall here.
   (`InternetScreenManagerAdaptor` in `libInternetHMILib`). 0 slots ⇐ master
   init incomplete — same linchpin, not the network stack.
 
-## 5. Exact blockers for the next session
+## 5. Cycle 4 (2026-11-25 later): slow-host robustness fixes + retest
+
+Committed on `main` after the first report: `245b986` (rt-start.sh master
+waits → `NAC_RT_MASTER_WAIT_ATTEMPTS`/`NAC_RT_MASTER_WAIT_TIMEOUT_MS`,
+opt-in `NAC_RT_STATUSLINE_FORCE=1` HMI preload, helper built into both guest
+trees with `NAC_STATUSLINE_FORCE_SECS`; stock-overlay `TimeoutStartSec`/
+`TimeoutStopSec` raised on nac-prepare/nac-hmi-assets/nac-broker/nac-xvfb,
+master + HMI-app + date-and-time drop-ins), `ef86e71` (`NAC_FULLOS_QUIET=1`
+drops the stock lane's `NAC_RT_DBUS_TRACE=1` serial flood), `3e3ab05`
+(forwards `NAC_MOCK_VEHICLE_CLOCK` so slow boots can idle the W2 clock loop).
+
+Boot 4 (`evidence/cloud-20261125-settings4`, 900×8 s master wait, force on):
+the master wait loop exhausted **without** `org.ovip.uifwk` ever being owned
+(guest `ListNames` shows only `org.ovip.uifwk.hmilc`; `NameHasOwner` → not
+owned even at 30 s reply-timeout), the profile mock's register+notify fired,
+HMI launched (`NAC_RT_COMBINED_HMI_PID`) but again no first swap / carousel.
+So in this sandbox the diagnostic combined lane is **definitively blocked on
+master init**: `CUIFwkMasterProcess::sltHMIMasterInitialized` (which owns
+`org.ovip.uifwk` + `/Public/Broker`) never runs, most likely because the
+system bus intermittently wedges under TCG (intermittent `NoReply` on
+`NameHasOwner`/DateTime calls) during the master's init call storm.
+
+In flight at session end: stock lane `evidence/cloud-20261125-m5d`
+(`--with-display`, rebuilt image with the raised unit timeouts,
+`NAC_FULLOS_QUIET=1`, `--timeout 9000`) — tests whether the TimeoutStartSec
+fixes unblock the prepare/assets stages that stalled m5b/m5c, and whether the
+SHM-write fix leaves group 0/1 records populated.
+
+## 6. Exact blockers for the next session
 
 1. **System bus wedge under this sandbox's TCG** once the master starts:
    reproduce with attempt-3 settings boot console

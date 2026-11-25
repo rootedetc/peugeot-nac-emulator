@@ -1,0 +1,2804 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.148983] Calibrating delay loop... 1056.76 BogoMIPS (lpj=1056768)
+[    0.773511] pid_max: default: 32768 minimum: 301
+[    0.801105] Mount-cache hash table entries: 512
+[    1.360113] Initializing cgroup subsys devices
+[    1.362580] Initializing cgroup subsys freezer
+[    1.364316] Initializing cgroup subsys blkio
+[    1.378449] CPU: Testing write buffer coherency: ok
+[    1.604242] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    1.609201] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.836120] Brought up 1 CPUs
+[    1.837937] SMP: Total of 1 processors activated (1056.76 BogoMIPS).
+[    1.838738] CPU: All CPU(s) started in SVC mode.
+[    2.036360] devtmpfs: initialized
+[    2.341455] pinctrl core: initialized pinctrl subsystem
+[    2.456770] regulator-dummy: no parameters
+[    2.620915] NET: Registered protocol family 16
+[    2.864073] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    2.974582] Use WDOG1 as reset source
+[    3.666681] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    3.721123] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    3.740945] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    3.766432] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    3.786757] cpu: 725 <--> 1450 mV at 1100 mV 
+[    3.803782] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    3.820248] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    3.845229] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    3.888239] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    3.955792] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    4.072916] imx_mmdc_probe: failed to enable automatic power saving
+[    4.083305] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    4.103487] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    4.346937] hw-breakpoint: debug architecture 0x4 unsupported.
+[    4.388116] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    4.703390] bio: create slab <bio-0> at 0
+[    4.799021] polling=1 (default setting)
+[    4.811595] stmp_reset_block(c0870000): module reset timeout
+[    4.821191] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    4.855114] 3P3V: 3300 mV 
+[    4.865172] usb_otg_vbus: 5000 mV 
+[    4.872452] usb_vbus: 5000 mV 
+[    4.941502] usbcore: registered new interface driver usbfs
+[    4.949883] usbcore: registered new interface driver hub
+[    4.962748] usbcore: registered new device driver usb
+[    4.971029] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    4.971977] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    4.974186] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    4.974488] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    5.038119] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    5.042218] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    5.044779] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    5.045192] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    5.045901] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    5.046189] i2c i2c-0: bus clockfree enabled, mode 1
+[    5.046767] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    5.050638] i2c i2c-0: bus_clock_free start, mode 1
+[    5.052633] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    5.076555] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    5.077021] i2c i2c-0: bus_clock_free end
+[    5.078263] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    5.078510] i2c i2c-0: IMX I2C adapter registered
+[    5.092402] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    5.150116] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    5.151874] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    5.152117] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    5.152333] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    5.152524] i2c i2c-1: bus clockfree enabled, mode 1
+[    5.152712] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    5.152952] i2c i2c-1: bus_clock_free start, mode 1
+[    5.153273] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    5.157133] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    5.157291] i2c i2c-1: bus_clock_free end
+[    5.157519] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    5.157680] i2c i2c-1: IMX I2C adapter registered
+[    5.173824] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    5.187167] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    5.189707] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    5.189964] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    5.190188] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    5.190367] i2c i2c-2: bus clockfree enabled, mode 1
+[    5.190553] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    5.190797] i2c i2c-2: bus_clock_free start, mode 1
+[    5.191115] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    5.199600] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    5.199836] i2c i2c-2: bus_clock_free end
+[    5.200143] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    5.200313] i2c i2c-2: IMX I2C adapter registered
+[    5.207581] Linux video capture interface: v2.00
+[    5.216836] pps_core: LinuxPPS API ver. 1 registered
+[    5.217167] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    5.221485] PTP clock support registered
+[    5.234691] MMC: reserving 4 slots for of aliases
+[    5.283239] Advanced Linux Sound Architecture Driver Initialized.
+[    5.452607] pureg-dummy: no parameters
+[    5.482011] Switching to clocksource mxc_timer1
+[    5.948134] NET: Registered protocol family 2
+[    6.118533] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    6.123257] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    6.130602] TCP: Hash tables configured (established 8192 bind 8192)
+[    6.140154] TCP: reno registered
+[    6.144602] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    6.148602] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    6.212411] NET: Registered protocol family 1
+[    6.322602] Unpacking initramfs...
+[   25.920393] hrtimer: interrupt took 5402333 ns
+[   98.944576] Freeing initrd memory: 48356K (88000000 - 8af39000)
+[   98.978205] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[   99.077967] Bus freq driver module loaded
+[   99.292898] futex hash table entries: 256 (order: 2, 16384 bytes)
+[  101.452077] VFS: Disk quotas dquot_6.5.2
+[  101.491151] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[  101.548249] msgmni has been set to 2019
+[  101.742601] io scheduler noop registered
+[  101.747279] io scheduler deadline registered
+[  101.812602] io scheduler cfq registered (default)
+[  101.836587] trc: Inited dev node
+[  101.937231] trc: device node allocated successfully!
+[  101.944200] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[  101.946546] [SpyShm]:driver init
+[  101.971063] [SpyShm]:driver probe
+[  101.975881] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[  102.080601] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[  102.388159] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[  102.514364] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[  102.515039] imx-sdma 20ec000.sdma: SDMA registers dump:
+[  102.515656] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[  102.516249] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[  102.516733] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[  102.517262] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[  102.517722] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[  102.518205] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[  102.518645] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[  102.519094] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[  102.519568] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[  102.520011] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[  102.520531] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[  102.521354] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[  102.521833] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[  102.522276] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[  102.522734] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[  102.523225] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[  102.523665] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[  102.524149] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[  102.524598] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[  102.525090] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[  102.525622] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[  102.526077] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[  102.526564] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[  102.691227] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[  103.618603] imx-sdma 20ec000.sdma: initialized
+[  103.714602] Serial: IMX driver
+[  103.771170] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[  104.440601] console [ttymxc0] enabled
+[  104.511174] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[  104.560924] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[  104.620602] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[  104.678602] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[  104.792042] imx sema4 driver is registered.
+[  104.901244] libphy: Fixed MDIO Bus: probed
+[  104.907055] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[  104.912602] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[  105.022602] NXPDBG hw_detect 0
+[  105.026914] Variant : HW2020 without USB HUB controller
+[  105.052324] NXPDBG en-usb4-gpios number 58 
+[  105.060582] NXPDBG: GPIO value 1 
+[  105.062601] ovipusbhubgpio registered
+[  105.106901] usb_diag: version 1.1.10
+[  105.228602] usbdiag:registered to usbmon successfully
+[  105.252601] usbcore: registered new interface driver usbdiag_conti
+[  105.269003] usbdiag:ready for ATB
+[  105.628601] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[  105.656601] ci_hdrc ci_hdrc.0: doesn't support gadget
+[  105.671128] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[  105.688601] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[  105.706448] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  105.711116] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[  105.770514] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  105.790925] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  105.816277] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[  105.936595] usb usb1: default language 0x0409
+[  105.957076] usb usb1: udev 1, busnum 1, minor = 0
+[  105.962602] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[  105.966601] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  105.970178] usb usb1: Product: EHCI Host Controller
+[  105.970602] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  105.974602] usb usb1: SerialNumber: ci_hdrc.0
+[  106.054603] usb usb1: usb_probe_device
+[  106.068958] usb usb1: configuration #1 chosen from 1 choice
+[  106.108603] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[  106.166187] hub 1-0:1.0: usb_probe_interface
+[  106.170390] hub 1-0:1.0: usb_probe_interface - got id
+[  106.178894] hub 1-0:1.0: USB hub found
+[  106.200601] hub 1-0:1.0: 1 port detected
+[  106.204601] hub 1-0:1.0: standalone hub
+[  106.207881] hub 1-0:1.0: no power switching (usb 1.0)
+[  106.210602] hub 1-0:1.0: individual port over-current protection
+[  106.214361] hub 1-0:1.0: Single TT
+[  106.217781] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  106.221864] hub 1-0:1.0: power on to power good time: 20ms
+[  106.238601] hub 1-0:1.0: local power source is good
+[  106.274572] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[  106.381243] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[  106.412603] ci_hdrc ci_hdrc.1: doesn't support gadget
+[  106.421159] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[  106.439144] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[  106.444446] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[  106.452602] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  106.468601] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[  106.492100] hub 1-0:1.0: hub_suspend
+[  106.514964] usb usb1: bus auto-suspend, wakeup 1
+[  106.521024] ci_hdrc ci_hdrc.0: suspend root hub
+[  106.609165] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  106.614601] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  106.642399] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[  106.656375] usb usb2: default language 0x0409
+[  106.661035] usb usb2: udev 1, busnum 2, minor = 128
+[  106.666415] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[  106.669588] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  106.672601] usb usb2: Product: EHCI Host Controller
+[  106.674644] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  106.678952] usb usb2: SerialNumber: ci_hdrc.1
+[  106.736604] usb usb2: usb_probe_device
+[  106.742602] usb usb2: configuration #1 chosen from 1 choice
+[  106.750602] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[  106.777026] hub 2-0:1.0: usb_probe_interface
+[  106.783998] hub 2-0:1.0: usb_probe_interface - got id
+[  106.790601] hub 2-0:1.0: USB hub found
+[  106.798603] hub 2-0:1.0: 1 port detected
+[  106.803154] hub 2-0:1.0: standalone hub
+[  106.808601] hub 2-0:1.0: no power switching (usb 1.0)
+[  106.812135] hub 2-0:1.0: individual port over-current protection
+[  106.816601] hub 2-0:1.0: Single TT
+[  106.818602] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  106.822601] hub 2-0:1.0: power on to power good time: 20ms
+[  106.826600] hub 2-0:1.0: local power source is good
+[  106.834289] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[  106.930601] ci_hdrc ci_hdrc.2: doesn't support gadget
+[  106.934601] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[  106.940597] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[  106.946603] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[  106.950329] hub 2-0:1.0: hub_suspend
+[  106.954602] usb usb2: bus auto-suspend, wakeup 1
+[  106.958602] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  106.962936] ci_hdrc ci_hdrc.1: suspend root hub
+[  106.966602] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[  107.000601] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  107.006571] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  107.024604] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[  107.040543] usb usb3: default language 0x0409
+[  107.047076] usb usb3: udev 1, busnum 3, minor = 256
+[  107.050889] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[  107.056287] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  107.059963] usb usb3: Product: EHCI Host Controller
+[  107.062602] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  107.066264] usb usb3: SerialNumber: ci_hdrc.2
+[  107.120601] usb usb3: usb_probe_device
+[  107.128773] usb usb3: configuration #1 chosen from 1 choice
+[  107.139079] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[  107.173319] hub 3-0:1.0: usb_probe_interface
+[  107.178600] hub 3-0:1.0: usb_probe_interface - got id
+[  107.186601] hub 3-0:1.0: USB hub found
+[  107.192603] hub 3-0:1.0: 1 port detected
+[  107.196602] hub 3-0:1.0: standalone hub
+[  107.200364] hub 3-0:1.0: no power switching (usb 1.0)
+[  107.204602] hub 3-0:1.0: individual port over-current protection
+[  107.207816] hub 3-0:1.0: Single TT
+[  107.210463] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  107.212601] hub 3-0:1.0: power on to power good time: 20ms
+[  107.216601] hub 3-0:1.0: local power source is good
+[  107.224602] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[  107.280030] i2c /dev entries driver
+[  107.333458] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[  107.361156] hub 3-0:1.0: port 1: status 0101 change 0001
+[  107.516602] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[  107.581263] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+[  107.749305] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[  107.752931] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[  107.797215] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[  107.860602] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[  108.121419] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[  108.124890] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[  108.210601] TCP: cubic registered
+[  108.219980] NET: Registered protocol family 17
+[  108.267060] Key type dns_resolver registered
+[  108.561234] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[  108.691649] usb 3-1: not running at top speed; connect to a high speed hub
+[  108.802831] ci_hdrc ci_hdrc.2: IAA watchdog: status 8000 cmd 10021
+[  108.859751] ci_hdrc ci_hdrc.2: IAA watchdog: status 8000 cmd 10021
+[  108.874602] usb 3-1: skipped 1 descriptor after interface
+[  108.955588] usb 3-1: default language 0x0409
+[  109.017614] ci_hdrc ci_hdrc.2: IAA watchdog: status 8000 cmd 10021
+[  109.156601] usb 3-1: udev 2, busnum 3, minor = 257
+[  109.165843] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[  109.176602] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[  109.186188] usb 3-1: Product: QEMU USB Tablet
+[  109.188885] usb 3-1: Manufacturer: QEMU
+[  109.196602] usb 3-1: SerialNumber: 28754-1
+[  109.834602] usb 3-1: usb_probe_device
+[  109.856280] usb 3-1: configuration #1 chosen from 1 choice
+[  109.972905] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+[  109.988978] ci_hdrc ci_hdrc.2: IAA watchdog: status 8000 cmd 10021
+[  110.423348] registered taskstats version 1
+[  110.436602] regulator-dummy: disabling
+[  110.482316] imx mcc test is registered.
+[  110.570297] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[  110.624600] clk: Not disabling unused clocks
+[  110.628424] ALSA device list:
+[  110.630603]   No soundcards found.
+[  110.818444] Kernel initialized
+[  110.869225] Rootfs mounted
+[  111.586601] Freeing unused kernel memory: 192K (80430000 - 80460000)
+/bin/sh: can't access tty; job control turned off
+/ # export PATH=/bin:/sbin:/usr/bin:/usr/sbin; [ -c /dev/null ] || /bin/mount -t
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+NAC_RT_PORT=5555 NAC_RT_MODE=combined NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=
+1 NAC_RT_CAROUSEL_TEST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC
+_RT_STATUSBAR_SHOW=1 NAC_RT_COMPOSE=1 NAC_RT_APPS=auto NAC_RT_DBUS_TRACE=0 NAC_R
+T_STATUSLINE_FORCE=1 NAC_RT_MASTER_WAIT_ATTEMPTS=900 NAC_RT_MASTER_WAIT_TIMEOUT_
+MS=8000 NAC_RT_HMI_PORT=5555 NAC_RT_APP_PORT_BASE=5556 NAC_RT_SCREEN_DEBUG=1 NAC
+_RT_SIDEBAR_SETTINGS_APP=0 NAC_RT_GROUP_PLUGINS=internal NAC_RT_HMI_TAIL=0 NAC_R
+T_DLT=0 NAC_STATUSLINE_FORCE_SECS=3600 NAC_RT_EPOCH=1795590335 /bin/sh /nac/ente
+r-guest.sh &
+/ # [  601.966606] sdhci: Secure Digital Host Controller Interface driver
+[  601.976602] sdhci: Copyright(c) Pierre Ossman
+[  602.086221] sdhci-pltfm: SDHCI platform and OF driver helper
+[  602.318468] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  602.492092] mmc0: no vqmmc regulator found
+[  602.498085] mmc0: no vmmc regulator found
+[  602.814525] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  605.050951] mmc0: req failed (CMD5): -110, retrying...
+[  605.097191] mmc0: req failed (CMD5): -110, retrying...
+[  605.129527] mmc0: req failed (CMD5): -110, retrying...
+[  605.167299] mmc_wait_for_cmd returned err:-110 loop: 100
+[  606.976602] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  607.429112] mmc0: new high speed SD card at address 334b
+[  607.870602] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  607.986326] mmcblk3: mmc0:334b QEMU! 1.00 GiB 
+[  609.139212]  mmcblk3: unknown partition table
+[  611.777943] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+[  689.160601] libphy: fec_enet_mii_bus: probed
+[  689.500602] fec 2188000.ethernet eth0: registered PHC device 0
+[  691.810602] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_RT_NET_READY
+NAC_HMI_START_BEGIN
+[  694.322575] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+HMI_QT_PROBE_STATUS=1
+[ 1943.348912] systemd[558]: preload_units: unit_pack_file = /sys-uni
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_LUCMGR_STARTED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_RT_APP_SERVICES_SKIPPED
+NAC_RT_REGREPLY_ARMED
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_RT_NSM_DRIVE_SKIPPED
+NAC_HMI_START_END
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+REGREPLY_NAME_OWNED name=com.ovip.afw.ApplicationExecutionControl rc=1
+REGREPLY_ADDRULE_OK rule=primary eavesdrop=true
+REGREPLY_ADDRULE_OK rule=broad eavesdrop=true
+drwxr-xr-x    3 root     root            60 Jan  1 03:00 msgManager
+REGREPLY_MONITOR_FAIL err=org.freedesktop.DBus.Error.NoReply (1.8.20 has no BecomeMonitor; spec rev 0.26 / dbus >= 1.9)
+REGREPLY_ARMED secs=36000 appid=1 sig=t native_owner=1 send=1 monitor=FAIL
+REGREPLY_NATIVE_OWNER r16 proved eavesdrop does not deliver METHOD_CALL; we own com.ovip.afw.ApplicationExecutionControl so our reply is the addressed recipient's reply and the daemon accepts it
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.19 iface=org.freedesktop.DBus sig=s serial=2
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.19 iface=org.freedesktop.DBus sig=s serial=3
+REGREPLY_TICK ticks=10 seen=2 answered=0
+drwxr-xr-x    2 root     root            40 Jan  1 03:00 opkg
+drwxr-xr-x    3 root     root            60 Jan  1 03:00 public
+drwxr-xr-x    4 root     root            80 Jan  1 03:00 shared
+NAC_RT_AEC_LS_END
+REGREPLY_TICK ticks=1000 seen=2 answered=0
+REGREPLY_TICK ticks=2000 seen=2 answered=0
+REGREPLY_TICK ticks=3000 seen=2 answered=0
+REGREPLY_TICK ticks=4000 seen=2 answered=0
+REGREPLY_TICK ticks=5000 seen=2 answered=0
+REGREPLY_TICK ticks=6000 seen=2 answered=0
+REGREPLY_TICK ticks=7000 seen=2 answered=0
+REGREPLY_TICK ticks=8000 seen=2 answered=0
+NAC_RT_DISPCFG_FAIL
+REGREPLY_TICK ticks=9000 seen=2 answered=0
+REGREPLY_TICK ticks=10000 seen=2 answered=0
+REGREPLY_TICK ticks=11000 seen=2 answered=0
+REGREPLY_TICK ticks=12000 seen=2 answered=0
+REGREPLY_TICK ticks=13000 seen=2 answered=0
+REGREPLY_TICK ticks=14000 seen=2 answered=0
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.56 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.56 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.56 reply_serial=6 out=5 sig=t appid=1 answered=1
+REGREPLY_TICK ticks=15000 seen=3 answered=1
+REGREPLY_TICK ticks=16000 seen=3 answered=1
+REGREPLY_TICK ticks=17000 seen=3 answered=1
+REGREPLY_TICK ticks=18000 seen=3 answered=1
+REGREPLY_TICK ticks=19000 seen=3 answered=1
+REGREPLY_TICK ticks=20000 seen=3 answered=1
+REGREPLY_TICK ticks=21000 seen=3 answered=1
+REGREPLY_TICK ticks=22000 seen=3 answered=1
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.58 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=22
+REGREPLY_MATCH member=onRegisterApplication sender=:1.58 dest=com.ovip.afw.ApplicationExecutionControl serial=22 sig=t
+REGREPLY SENT to=:1.58 reply_serial=22 out=6 sig=t appid=1 answered=2
+REGREPLY_TICK ticks=23000 seen=4 answered=2
+REGREPLY_TICK ticks=24000 seen=4 answered=2
+REGREPLY_TICK ticks=25000 seen=4 answered=2
+REGREPLY_TICK ticks=26000 seen=4 answered=2
+REGREPLY_TICK ticks=27000 seen=4 answered=2
+REGREPLY_TICK ticks=28000 seen=4 answered=2
+REGREPLY_TICK ticks=29000 seen=4 answered=2
+NAC_RT_DISPMGR_TIMEOUT
+REGREPLY_TICK ticks=30000 seen=4 answered=2
+REGREPLY_TICK ticks=31000 seen=4 answered=2
+REGREPLY_TICK ticks=32000 seen=4 answered=2
+REGREPLY_TICK ticks=33000 seen=4 answered=2
+REGREPLY_TICK ticks=34000 seen=4 answered=2
+REGREPLY_TICK ticks=35000 seen=4 answered=2
+REGREPLY_TICK ticks=36000 seen=4 answered=2
+REGREPLY_TICK ticks=37000 seen=4 answered=2
+REGREPLY_TICK ticks=38000 seen=4 answered=2
+REGREPLY_TICK ticks=39000 seen=4 answered=2
+REGREPLY_TICK ticks=40000 seen=4 answered=2
+REGREPLY_TICK ticks=41000 seen=4 answered=2
+REGREPLY_TICK ticks=42000 seen=4 answered=2
+REGREPLY_TICK ticks=43000 seen=4 answered=2
+REGREPLY_TICK ticks=44000 seen=4 answered=2
+REGREPLY_TICK ticks=45000 seen=4 answered=2
+REGREPLY_TICK ticks=46000 seen=4 answered=2
+REGREPLY_TICK ticks=47000 seen=4 answered=2
+REGREPLY_TICK ticks=48000 seen=4 answered=2
+REGREPLY_TICK ticks=49000 seen=4 answered=2
+REGREPLY_TICK ticks=50000 seen=4 answered=2
+REGREPLY_TICK ticks=51000 seen=4 answered=2
+REGREPLY_TICK ticks=52000 seen=4 answered=2
+REGREPLY_TICK ticks=53000 seen=4 answered=2
+REGREPLY_TICK ticks=54000 seen=4 answered=2
+REGREPLY_TICK ticks=55000 seen=4 answered=2
+REGREPLY_TICK ticks=56000 seen=4 answered=2
+REGREPLY_TICK ticks=57000 seen=4 answered=2
+REGREPLY_TICK ticks=58000 seen=4 answered=2
+REGREPLY_TICK ticks=59000 seen=4 answered=2
+REGREPLY_TICK ticks=60000 seen=4 answered=2
+REGREPLY_TICK ticks=61000 seen=4 answered=2
+REGREPLY_TICK ticks=62000 seen=4 answered=2
+REGREPLY_TICK ticks=63000 seen=4 answered=2
+REGREPLY_TICK ticks=64000 seen=4 answered=2
+REGREPLY_TICK ticks=65000 seen=4 answered=2
+REGREPLY_TICK ticks=66000 seen=4 answered=2
+REGREPLY_TICK ticks=67000 seen=4 answered=2
+REGREPLY_TICK ticks=68000 seen=4 answered=2
+REGREPLY_TICK ticks=69000 seen=4 answered=2
+REGREPLY_TICK ticks=70000 seen=4 answered=2
+REGREPLY_TICK ticks=71000 seen=4 answered=2
+REGREPLY_TICK ticks=72000 seen=4 answered=2
+REGREPLY_TICK ticks=73000 seen=4 answered=2
+REGREPLY_TICK ticks=74000 seen=4 answered=2
+REGREPLY_TICK ticks=75000 seen=4 answered=2
+REGREPLY_TICK ticks=76000 seen=4 answered=2
+REGREPLY_TICK ticks=77000 seen=4 answered=2
+REGREPLY_TICK ticks=78000 seen=4 answered=2
+REGREPLY_TICK ticks=79000 seen=4 answered=2
+REGREPLY_TICK ticks=80000 seen=4 answered=2
+REGREPLY_TICK ticks=81000 seen=4 answered=2
+REGREPLY_TICK ticks=82000 seen=4 answered=2
+REGREPLY_TICK ticks=83000 seen=4 answered=2
+REGREPLY_TICK ticks=84000 seen=4 answered=2
+REGREPLY_TICK ticks=85000 seen=4 answered=2
+REGREPLY_TICK ticks=86000 seen=4 answered=2
+REGREPLY_TICK ticks=87000 seen=4 answered=2
+REGREPLY_TICK ticks=88000 seen=4 answered=2
+REGREPLY_TICK ticks=89000 seen=4 answered=2
+REGREPLY_TICK ticks=90000 seen=4 answered=2
+REGREPLY_TICK ticks=91000 seen=4 answered=2
+REGREPLY_TICK ticks=92000 seen=4 answered=2
+REGREPLY_TICK ticks=93000 seen=4 answered=2
+REGREPLY_TICK ticks=94000 seen=4 answered=2
+REGREPLY_TICK ticks=95000 seen=4 answered=2
+REGREPLY_TICK ticks=96000 seen=4 answered=2
+REGREPLY_TICK ticks=97000 seen=4 answered=2
+REGREPLY_TICK ticks=98000 seen=4 answered=2
+REGREPLY_TICK ticks=99000 seen=4 answered=2
+REGREPLY_TICK ticks=100000 seen=4 answered=2
+REGREPLY_TICK ticks=101000 seen=4 answered=2
+REGREPLY_TICK ticks=102000 seen=4 answered=2
+REGREPLY_TICK ticks=103000 seen=4 answered=2
+REGREPLY_TICK ticks=104000 seen=4 answered=2
+REGREPLY_TICK ticks=105000 seen=4 answered=2
+REGREPLY_TICK ticks=106000 seen=4 answered=2
+REGREPLY_TICK ticks=107000 seen=4 answered=2
+REGREPLY_TICK ticks=108000 seen=4 answered=2
+REGREPLY_TICK ticks=109000 seen=4 answered=2
+REGREPLY_TICK ticks=110000 seen=4 answered=2
+REGREPLY_TICK ticks=111000 seen=4 answered=2
+REGREPLY_TICK ticks=112000 seen=4 answered=2
+REGREPLY_TICK ticks=113000 seen=4 answered=2
+REGREPLY_TICK ticks=114000 seen=4 answered=2
+REGREPLY_TICK ticks=115000 seen=4 answered=2
+REGREPLY_TICK ticks=116000 seen=4 answered=2
+REGREPLY_TICK ticks=117000 seen=4 answered=2
+REGREPLY_TICK ticks=118000 seen=4 answered=2
+REGREPLY_TICK ticks=119000 seen=4 answered=2
+REGREPLY_TICK ticks=120000 seen=4 answered=2
+REGREPLY_TICK ticks=121000 seen=4 answered=2
+REGREPLY_TICK ticks=122000 seen=4 answered=2
+REGREPLY_TICK ticks=123000 seen=4 answered=2
+REGREPLY_TICK ticks=124000 seen=4 answered=2
+REGREPLY_TICK ticks=125000 seen=4 answered=2
+REGREPLY_TICK ticks=126000 seen=4 answered=2
+REGREPLY_TICK ticks=127000 seen=4 answered=2
+REGREPLY_TICK ticks=128000 seen=4 answered=2
+REGREPLY_TICK ticks=129000 seen=4 answered=2
+REGREPLY_TICK ticks=130000 seen=4 answered=2
+REGREPLY_TICK ticks=131000 seen=4 answered=2
+REGREPLY_TICK ticks=132000 seen=4 answered=2
+REGREPLY_TICK ticks=133000 seen=4 answered=2
+REGREPLY_TICK ticks=134000 seen=4 answered=2
+REGREPLY_TICK ticks=135000 seen=4 answered=2
+REGREPLY_TICK ticks=136000 seen=4 answered=2
+REGREPLY_TICK ticks=137000 seen=4 answered=2
+REGREPLY_TICK ticks=138000 seen=4 answered=2
+REGREPLY_TICK ticks=139000 seen=4 answered=2
+REGREPLY_TICK ticks=140000 seen=4 answered=2
+REGREPLY_TICK ticks=141000 seen=4 answered=2
+REGREPLY_TICK ticks=142000 seen=4 answered=2
+REGREPLY_TICK ticks=143000 seen=4 answered=2
+REGREPLY_TICK ticks=144000 seen=4 answered=2
+REGREPLY_TICK ticks=145000 seen=4 answered=2
+REGREPLY_TICK ticks=146000 seen=4 answered=2
+REGREPLY_TICK ticks=147000 seen=4 answered=2
+REGREPLY_TICK ticks=148000 seen=4 answered=2
+REGREPLY_TICK ticks=149000 seen=4 answered=2
+REGREPLY_TICK ticks=150000 seen=4 answered=2
+REGREPLY_TICK ticks=151000 seen=4 answered=2
+REGREPLY_TICK ticks=152000 seen=4 answered=2
+REGREPLY_TICK ticks=153000 seen=4 answered=2
+REGREPLY_TICK ticks=154000 seen=4 answered=2
+REGREPLY_TICK ticks=155000 seen=4 answered=2
+REGREPLY_TICK ticks=156000 seen=4 answered=2
+REGREPLY_TICK ticks=157000 seen=4 answered=2
+REGREPLY_TICK ticks=158000 seen=4 answered=2
+REGREPLY_TICK ticks=159000 seen=4 answered=2
+REGREPLY_TICK ticks=160000 seen=4 answered=2
+REGREPLY_TICK ticks=161000 seen=4 answered=2
+REGREPLY_TICK ticks=162000 seen=4 answered=2
+REGREPLY_TICK ticks=163000 seen=4 answered=2
+REGREPLY_TICK ticks=164000 seen=4 answered=2
+REGREPLY_TICK ticks=165000 seen=4 answered=2
+REGREPLY_TICK ticks=166000 seen=4 answered=2
+REGREPLY_TICK ticks=167000 seen=4 answered=2
+REGREPLY_TICK ticks=168000 seen=4 answered=2
+REGREPLY_TICK ticks=169000 seen=4 answered=2
+REGREPLY_TICK ticks=170000 seen=4 answered=2
+REGREPLY_TICK ticks=171000 seen=4 answered=2
+REGREPLY_TICK ticks=172000 seen=4 answered=2
+REGREPLY_TICK ticks=173000 seen=4 answered=2
+REGREPLY_TICK ticks=174000 seen=4 answered=2
+REGREPLY_TICK ticks=175000 seen=4 answered=2
+REGREPLY_TICK ticks=176000 seen=4 answered=2
+REGREPLY_TICK ticks=177000 seen=4 answered=2
+REGREPLY_TICK ticks=178000 seen=4 answered=2
+REGREPLY_TICK ticks=179000 seen=4 answered=2
+REGREPLY_TICK ticks=180000 seen=4 answered=2
+REGREPLY_TICK ticks=181000 seen=4 answered=2
+REGREPLY_TICK ticks=182000 seen=4 answered=2
+REGREPLY_TICK ticks=183000 seen=4 answered=2
+REGREPLY_TICK ticks=184000 seen=4 answered=2
+REGREPLY_TICK ticks=185000 seen=4 answered=2
+REGREPLY_TICK ticks=186000 seen=4 answered=2
+REGREPLY_TICK ticks=187000 seen=4 answered=2
+REGREPLY_TICK ticks=188000 seen=4 answered=2
+REGREPLY_TICK ticks=189000 seen=4 answered=2
+REGREPLY_TICK ticks=190000 seen=4 answered=2
+REGREPLY_TICK ticks=191000 seen=4 answered=2
+REGREPLY_TICK ticks=192000 seen=4 answered=2
+REGREPLY_TICK ticks=193000 seen=4 answered=2
+chroot /mnt/root /bin/sh -c 'echo S1; tail -4 /tmp/nac-profile-mock.log 2>/d
+ev/null; pidof UIFwkMasterProcess; cat /proc/$(pidof UIFwkMasterProcess)/wchan 2
+>/dev/null; echo; echo S1END'
+REGREPLY_TICK ticks=194000 seen=4 answered=2
+S1
+NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
+NAC_MOCK_PROFILE_REGISTER client=1 seat=0
+NAC_MOCK_PROFILE_NOTIFY op=1 client=1 seat=0 user=1
+NAC_MOCK_PROFILE_NOTIFY op=2 client=1 seat=0 user=1
+625
+REGREPLY_TICK ticks=195000 seen=4 answered=2
+poll_schedule_timeout
+S1END
+/ # REGREPLY_TICK ticks=196000 seen=4 answered=2
+REGREPLY_TICK ticks=197000 seen=4 answered=2
+REGREPLY_TICK ticks=198000 seen=4 answered=2
+REGREPLY_TICK ticks=199000 seen=4 answered=2
+REGREPLY_TICK ticks=200000 seen=4 answered=2
+REGREPLY_TICK ticks=201000 seen=4 answered=2
+REGREPLY_TICK ticks=202000 seen=4 answered=2
+REGREPLY_TICK ticks=203000 seen=4 answered=2
+REGREPLY_TICK ticks=204000 seen=4 answered=2
+REGREPLY_TICK ticks=205000 seen=4 answered=2
+REGREPLY_TICK ticks=206000 seen=4 answered=2
+REGREPLY_TICK ticks=207000 seen=4 answered=2
+REGREPLY_TICK ticks=208000 seen=4 answered=2
+REGREPLY_TICK ticks=209000 seen=4 answered=2
+REGREPLY_TICK ticks=210000 seen=4 answered=2
+REGREPLY_TICK ticks=211000 seen=4 answered=2
+REGREPLY_TICK ticks=212000 seen=4 answered=2
+chroot /mnt/root /bin/sh -c 'echo S1; tail -4 /tmp/nac-profile-mock.log 2>/d
+ev/null; pidof UIFwkMasterProcess; cat /proc/$(pidof UIFwkMasterProcess)/wchan 2
+>/dev/null; echo; echo S1END
+d -> echo S2; time dbus-send --system --print-reply --reply-timeout=30000 --dest=or
+g.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner strin
+g:org.ovip.uifwk 2>&1 | tail -1; echo S2END'
+REGREPLY_TICK ticks=213000 seen=4 answered=2
+S1
+NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
+NAC_MOCK_PROFILE_REGISTER client=1 seat=0
+NAC_MOCK_PROFILE_NOTIFY op=1 client=1 seat=0 user=1
+NAC_MOCK_PROFILE_NOTIFY op=2 client=1 seat=0 user=1
+625
+poll_schedule_timeout
+S1END
+S2
+REGREPLY_TICK ticks=214000 seen=4 answered=2
+sys	0m 2.86s
+S2END
+/ # REGREPLY_TICK ticks=215000 seen=4 answered=2
+REGREPLY_TICK ticks=216000 seen=4 answered=2
+REGREPLY_TICK ticks=217000 seen=4 answered=2
+REGREPLY_TICK ticks=218000 seen=4 answered=2
+REGREPLY_TICK ticks=219000 seen=4 answered=2
+REGREPLY_TICK ticks=220000 seen=4 answered=2
+REGREPLY_TICK ticks=221000 seen=4 answered=2
+REGREPLY_TICK ticks=222000 seen=4 answered=2
+NAC_RT_AEC_DB_CHECK=ABSENT after=120s
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+REGREPLY_TICK ticks=223000 seen=4 answered=2
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 03:00 msgManager
+drwxr-xr-x    2 root     root            40 Jan  1 03:00 opkg
+drwxr-xr-x    3 root     root            60 Jan  1 03:00 public
+drwxr-xr-x    4 root     root            80 Jan  1 03:00 shared
+NAC_RT_AEC_LS_END
+REGREPLY_TICK ticks=224000 seen=4 answered=2
+REGREPLY_TICK ticks=225000 seen=4 answered=2
+REGREPLY_TICK ticks=226000 seen=4 answered=2
+REGREPLY_TICK ticks=227000 seen=4 answered=2
+REGREPLY_TICK ticks=228000 seen=4 answered=2
+REGREPLY_TICK ticks=229000 seen=4 answered=2
+REGREPLY_TICK ticks=230000 seen=4 answered=2
+REGREPLY_TICK ticks=231000 seen=4 answered=2
+REGREPLY_TICK ticks=232000 seen=4 answered=2
+REGREPLY_TICK ticks=233000 seen=4 answered=2
+REGREPLY_TICK ticks=234000 seen=4 answered=2
+REGREPLY_TICK ticks=235000 seen=4 answered=2
+REGREPLY_TICK ticks=236000 seen=4 answered=2
+REGREPLY_TICK ticks=237000 seen=4 answered=2
+chroot /mnt/root /bin/sh -c 'echo S1; tail -4 /tmp/nac-profile-mock.log 2>/d
+ev/null; pidof UIFwkMasterProcess; cat /proc/$(pidof UIFwkMasterProcess)/wchan 2
+>/dev/null; echo; echo S1END
+h> echo S2; time dbus-send --system --print-reply --reply-timeout=30000 --dest=or
+g.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner strin
+g:org.ovip.uifwk 2>&1 | tail -1; echo S2END
+ho> echo S3; dbus-send --system --print-reply --reply-timeout=30000 --dest=org.fre
+edesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames 2>/dev/null |
+ grep -a string | grep -aoE "org.ovip[a-z.]*|com.contiautomotive[a-z.]*" | sort 
+-u; echo S3M; tREGREPLY_TICK ticks=238000 seen=4 answered=2
+ail -5 /tmp/nac-hmi-master.log 2>/dev/null; echo S3END'
+S1
+NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
+NAC_MOCK_PROFILE_REGISTER client=1 seat=0
+NAC_MOCK_PROFILE_NOTIFY op=1 client=1 seat=0 user=1
+NAC_MOCK_PROFILE_NOTIFY op=2 client=1 seat=0 user=1
+625
+poll_schedule_timeout
+S1END
+S2
+sys	0m 2.09s
+S2END
+S3
+REGREPLY_TICK ticks=239000 seen=4 answered=2
+com.contiautomotive.
+org.ovip.uifwk.hmilc
+S3M
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+S3END
+/ # REGREPLY_TICK ticks=240000 seen=4 answered=2
+REGREPLY_TICK ticks=241000 seen=4 answered=2
+REGREPLY_TICK ticks=242000 seen=4 answered=2
+REGREPLY_TICK ticks=243000 seen=4 answered=2
+REGREPLY_TICK ticks=244000 seen=4 answered=2
+REGREPLY_TICK ticks=245000 seen=4 answered=2
+REGREPLY_TICK ticks=246000 seen=4 answered=2
+REGREPLY_TICK ticks=247000 seen=4 answered=2
+REGREPLY_TICK ticks=248000 seen=4 answered=2
+REGREPLY_TICK ticks=249000 seen=4 answered=2
+REGREPLY_TICK ticks=250000 seen=4 answered=2
+REGREPLY_TICK ticks=251000 seen=4 answered=2
+REGREPLY_TICK ticks=252000 seen=4 answered=2
+NAC_RT_REGREPLY_ALREADY_ARMED
+NAC_RT_SERVICE_HOOK 05-hmi-register.sh
+NAC_RT_SERVICE_HOOK 15-app-services.sh
+NAC_W1_BROKER_SKIPPED
+NAC_RT_SERVICE_HOOK 16-sol-broker-probe.sh
+NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+NAC_MOCK_VEHICLE_STARTED pid=4194
+NAC_MOCK_STATUSLINE_HOOK started pid=4194
+NAC_MOCK_PIDS_WATCH pid=4195
+NAC_RT_SERVICE_HOOK 30-radio-audio.sh
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+NAC_MOCK_NET_HOOK_SOURCED=1
+NAC_MOCK_NAV_HOOK_SOURCED=1
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=31b697ee538a36252b025dfb0000e5a0
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_NET_WORKER_PID=4201
+REGREPLY_TICK ticks=253000 seen=4 answered=2
+NAC_MOCK_NET_TAIL_PID=4202
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK_RETURN=1
+NAC_RT_COMBINED_PORTS hmi=5555 app_base=5556
+NAC_MOCK_VEHICLE_NAME_FAIL name=com.contiautomotive.sensorserver
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=31b697ee538a36252b025dfb0000e5a0
+NAC_MOCK_VEHICLE_VALUES published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_MOCK_PIDS t=0s master=625 hmi=none
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:15:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=0s
+NAC_MOCK_NET_STACK=begin
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:16:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:16:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:17:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:18:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:19:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:20:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:21:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=254000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:22:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:23:12
+NAC_MOCK_NET_CONNMAN launch=connmand
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:24:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PIDS t=20s master=625 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:25:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:26:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:27:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:27:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:28:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:29:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:31:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:31:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:32:30
+REGREPLY_TICK ticks=255000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:33:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PIDS t=40s master=625 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:33:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:34:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:34:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:35:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:35:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:36:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:36:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=256000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:37:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:37:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PIDS t=60s master=625 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:38:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:39:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:39:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:40:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:40:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+chroot /mnt/root /bin/sh -c 'echo S1; tail -4 NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:41:02
+/tmp/nac-profile-moNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ck.log 2>/d
+ev/null; pidof UIFwkMasterProcess; cat /procNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:41:32
+/$(pidof UIFwkMasREGREPLY_TICK ticks=257000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+terProcess)/wchan 2
+>/dev/null; echo; echo S1END
+/DB> echo S2; time dbuNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:42:06
+s-send --system --prinNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+t-reply --reply-timeout=30000 --dest=or
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:42:36
+g.freedesktNAC_MOCK_PIDS t=80s master=625 hmi=none
+op.DBus /orNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+g/freedesktop/DBus org.freedesNAC_MOCK_BROKER_GATE_GIVEUP
+ktop.DBus.NameHasOwner strin
+g:NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:43:06
+org.ovip.uifwkNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ 2>&1 | tail -1; echo S2END
+.]*> echo S3; dbus-send --system --print-reply NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:43:37
+--reply-timeoutNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+=30000 --dest=org.fre
+edesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.LisNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:44:07
+tNames 2>/dev/null NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+|
+ grep -a string | grep -aoE "org.ovip[a-z.]*|coNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:44:38
+m.contiautomotiveNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+[a-z.]*" | sort 
+-u; echo S3M; tail -5 /tmp/nac-hmi-master.log 2>/dev/null; echo S3NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:45:10
+END
+> echo S4; grNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ep -ac "" /tmp/nac-hmi-master.log 2>/dev/null; grNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:45:40
+ep -aiE "HMIMaNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ster
+InitialREGREPLY_TICK ticks=258000 seen=4 answered=2
+ized|uifwk|Broker|UserChange|LUC|session" /tmp/naNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:46:12
+c-hmi-master.logNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ 2>/dev/
+null | tail -12; echo S4END'
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:46:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PIDS t=100s master=625 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:47:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+S1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:47:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:48:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
+NAC_MOCK_PROFILE_REGISTER client=1 seat=0
+NAC_MOCK_PROFILE_NOTIFY op=1 client=1 seat=0 user=1
+NAC_MOCK_PROFILE_NOTIFY op=2 client=1 seat=0 user=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:48:44
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:49:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:49:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:50:20
+REGREPLY_TICK ticks=259000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:50:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:51:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:51:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+625
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:52:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:53:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:53:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:54:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:54:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PIDS t=120s master=625 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:55:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:55:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:56:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:56:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:57:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:57:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:58:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:58:45
+poll_schedule_timeout
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+S1END
+S2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:59:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:59:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=260000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:00:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:00:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:01:25
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:01:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:02:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:02:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:03:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PIDS t=140s master=625 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:03:59
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:04:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:05:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:05:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:06:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:06:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:07:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:07:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:08:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:08:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=261000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:09:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:09:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:10:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:10:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:11:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:11:44
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:12:15
+NAC_MOCK_PIDS t=160s master=625 hmi=none
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:12:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:13:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:13:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:14:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:14:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:15:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:15:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:16:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:17:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:17:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=262000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:18:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:18:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:19:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:19:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+sys	0m 4.88s
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:20:07
+S2END
+S3
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:20:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PIDS t=180s master=625 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:21:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:21:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:22:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:22:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:23:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:23:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:24:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:24:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:25:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:25:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:26:16
+REGREPLY_TICK ticks=263000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:26:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:27:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:27:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:28:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:28:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:29:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:29:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:30:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:30:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:31:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:31:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=264000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:32:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:32:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:33:34
+S3M
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:34:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:34:35
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+S3END
+S4
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:35:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:35:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:36:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:36:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:37:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:37:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+S4END
+/ # NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:38:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:38:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=265000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:39:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:39:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:40:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:40:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:41:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_RT_OPT_EXTRACT_RC=0
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:41:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:42:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:42:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:43:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:43:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_RT_FACTORY_WELCOME_ASSET_STAGED
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:44:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:44:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:45:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=266000 seen=4 answered=2
+-rwxr-xr-x    1 root     root         35480 Jan  1 20:22 /opt/ui/WelcomeScreen/Welcome_Screen.png
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:45:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:46:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:46:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:47:25
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:47:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:48:25
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:48:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:49:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:49:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:50:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_RT_FACTORY_PEUGEOT_WELCOME_BOUND
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:50:59
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:51:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:52:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=267000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:52:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:53:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:53:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:54:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:54:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:55:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:55:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:56:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:56:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:57:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:57:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:58:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:58:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:59:18
+REGREPLY_TICK ticks=268000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 13:59:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:00:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:00:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:01:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:01:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:02:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:02:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:03:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:03:59
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:04:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:05:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:05:32
+REGREPLY_TICK ticks=269000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:06:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:06:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:07:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:07:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:08:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:08:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:09:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:09:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:10:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:10:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:11:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:11:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:12:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=270000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:12:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:13:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:13:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:14:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:14:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:15:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:15:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:16:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:16:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:17:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:17:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:18:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:18:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=271000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:19:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:19:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:20:17
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:20:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:21:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:21:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:22:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:23:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:23:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:24:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:24:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:25:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=272000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:25:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:26:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:26:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:27:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:27:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:28:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:28:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:29:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:29:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:30:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:30:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:31:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:31:58
+REGREPLY_TICK ticks=273000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:32:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:32:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:33:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:33:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:34:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:34:59
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:35:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=274000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:36:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:36:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:37:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:37:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:38:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:38:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:39:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:39:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=275000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:40:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:40:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:41:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:41:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:42:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:42:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:43:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:43:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:44:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:44:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:45:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:45:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:46:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:46:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=276000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:47:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:47:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:48:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:48:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:49:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:49:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:50:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:50:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:51:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:51:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:52:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:52:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:53:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=277000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:53:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:54:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:55:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:55:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:56:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:56:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:57:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:57:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:58:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:58:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:59:05
+NAC_RT_PIXEL_AMBIANCE_STAGED=18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 14:59:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:00:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:00:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:01:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=278000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:01:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:02:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:02:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:03:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:03:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:04:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:04:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:05:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:05:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:06:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:06:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:07:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:07:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:08:26
+REGREPLY_TICK ticks=279000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:08:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:09:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:09:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:10:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:11:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:11:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:12:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:12:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:13:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:13:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:14:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:14:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:15:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:15:44
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_RT_WHD_ASSETS_STAGED=12
+REGREPLY_TICK ticks=280000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:16:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:16:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:17:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:17:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:18:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:18:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:19:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:19:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:20:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:20:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:21:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:21:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:22:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:22:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:23:23
+REGREPLY_TICK ticks=281000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:23:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:24:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:25:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:25:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:26:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:26:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:27:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:27:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:28:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:28:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:29:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:29:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:30:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:30:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:31:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=282000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:31:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:32:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:32:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:33:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:33:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:34:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:34:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:35:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:35:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:36:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:37:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:37:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:38:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=283000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:38:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:39:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:39:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:40:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:40:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:41:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:41:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:42:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:42:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:43:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:43:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:44:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:44:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:45:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=284000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:45:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:46:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:46:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:47:17
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:47:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:48:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:48:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:49:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:49:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:50:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:50:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:51:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:51:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=285000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:52:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:52:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:53:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:53:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:54:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_FONT_PREWARM_OK
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:54:59
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_RT_FONT_PREWARM_RC=0
+NAC_RT_COMBINED_HMI_PID=5241
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:55:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=286000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:56:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:56:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:57:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:57:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:58:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:58:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:59:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 15:59:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=287000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:00:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:00:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:01:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:01:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:02:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:02:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:03:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:03:37
+REGREPLY_TICK ticks=288000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:04:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:04:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:05:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:05:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:06:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:06:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:07:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:07:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:08:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:08:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:09:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:09:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:10:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:10:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=289000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:11:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:11:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:12:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:12:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:13:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:13:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:14:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:15:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:15:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:16:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:16:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:17:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:17:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:18:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:18:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=290000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:19:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:19:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:20:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:20:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:21:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:21:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:22:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:22:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:23:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:23:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:24:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:24:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:25:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:25:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:26:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=291000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:26:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:27:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:27:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:28:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:28:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:29:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:30:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:30:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:31:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:31:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:32:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:32:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:33:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:33:43
+REGREPLY_TICK ticks=292000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:34:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:34:44
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:35:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:35:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:36:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:36:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:37:17
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:37:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:38:17
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:38:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:39:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:39:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:40:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:40:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:41:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=293000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:41:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:42:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:42:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:43:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:43:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:44:25
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:44:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:45:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:46:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:46:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:47:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:47:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:48:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:48:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:49:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:49:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:50:13
+REGREPLY_TICK ticks=294000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:50:44
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:51:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:51:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:52:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:52:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:53:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:53:46
+chrNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+oot /mnt/root /bin/sh -c 'ecNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:54:17
+ho S1; tail -4 /NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+tmp/nac-profile-mock.log 2>/d
+ev/NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:54:47
+null; pidof UIFwkMNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+asterProcess; cat /proc/$(pidof UIFwkMasterPrNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:55:19
+ocess)/wchan 2
+>/dNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ev/null; echo; echo S1END
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:55:49
+out=300> echo S2; time dbusNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+-send --system --print-repNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:56:23
+ly --reply-timeouNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+t=30000 --dest=or
+g.freedesktop.DBus /org/freedNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:56:54
+esktop/DBus orgNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+.freedesktop.DBus.NameHasOwner strin
+g:NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:57:24
+org.ovip.uifwk 2>&1 |NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ tail -1; echo S2REGREPLY_TICK ticks=295000 seen=4 answered=2
+ENNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:57:54
+D
+reply-t> echo S3; NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+dbus-send --system --print-reNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:58:28
+ply --reply-timeoNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ut=30000 --dest=org.NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:58:58
+fre
+edesktop.DBusNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ /org/freedesktop/DBus org.freedesktop.DBus.ListNames 2>/dev/null |
+ grep -a string | grNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 16:59:28
+ep -aoE "org.NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ovip[a-z.]*|com.contiautomotive[a-z.]*"NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:00:00
+ | sort 
+-u; echo S3M; taiNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+l -5 /tmp/nNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:00:31
+ac-hmi-master.log 2NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+>/dev/null; echo S3END
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:01:01
+> echo S4; grNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ep -ac "" /tmp/nac-hmi-mNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:01:32
+aster.log 2>/deNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+v/null; grep -aiE "HMIMaster
+InitNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:02:02
+ialized|uifwk|BrokNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+er|UserChange|LNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:02:33
+UC|session" /tmp/NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+nac-hmi-master.log 2>/dev/
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:03:04
+null | tail -1NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+2; echo S4END
+> echo S5;NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:03:34
+ dbus-send --system --NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+print-reply --reply-timNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:04:12
+eout=30000 --dNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+est=org.fre
+edesktop.DBus /org/NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:04:43
+freedesktop/DBus org.frNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+eedesktop.DBuNAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:05:14
+s.NameHasOwner stringNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+:org
+.ovip.uifwk 2>&1 |NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:05:45
+ grep -a boolean; echoNAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+ S5END'
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:06:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:06:46
+REGREPLY_TICK ticks=296000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:07:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:07:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:08:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+S1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:08:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:09:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
+NAC_MOCK_PROFILE_REGISTER client=1 seat=0
+NAC_MOCK_PROFILE_NOTIFY op=1 client=1 seat=0 user=1
+NAC_MOCK_PROFILE_NOTIFY op=2 client=1 seat=0 user=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:09:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:10:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:10:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:11:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:12:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:12:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:13:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:13:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:14:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:14:35
+625
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:15:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=297000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:15:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:16:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:16:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:17:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:17:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:18:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:18:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:19:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:19:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:20:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:20:57
+poll_schedule_timeout
+S1END
+S2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:21:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:22:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:22:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:23:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:23:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:24:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=298000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:24:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:25:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:25:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:26:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:26:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:27:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:27:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:28:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:29:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:29:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:30:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:30:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:31:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:31:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=299000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:32:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:32:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:33:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:33:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:34:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:34:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:35:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:35:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 17:36:11
+sys	0m 3.18s
+S2END
+S3
+REGREPLY_TICK ticks=300000 seen=4 answered=2
+NAC_MOCK_NET_CONNMAN=fail
+REGREPLY_TICK ticks=301000 seen=4 answered=2
+NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent
+NAC_MOCK_NET_WIFI_MOCK launch=libNacWifiMock.so
+S3M
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+S3END
+S4
+REGREPLY_TICK ticks=302000 seen=4 answered=2
+1
+S4END
+S5
+REGREPLY_TICK ticks=303000 seen=4 answered=2
+REGREPLY_TICK ticks=304000 seen=4 answered=2
+REGREPLY_TICK ticks=305000 seen=4 answered=2
+S5END
+/ # REGREPLY_TICK ticks=306000 seen=4 answered=2
+REGREPLY_TICK ticks=307000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=308000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:39:25
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:39:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:40:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:40:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:41:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:42:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:42:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:43:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:43:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:44:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:44:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:45:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:45:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:46:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:46:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:47:17
+REGREPLY_TICK ticks=309000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:47:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:48:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:48:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:49:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:49:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:50:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:50:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:51:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:51:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:52:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:52:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:53:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:54:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:54:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:55:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:55:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:56:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:56:40
+REGREPLY_TICK ticks=310000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:57:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:57:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:58:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:58:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:59:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 18:59:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:00:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:00:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:01:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:01:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:02:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:02:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:03:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:03:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:04:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:04:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=311000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:05:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:05:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:06:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:06:59
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:07:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:08:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:08:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:09:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:09:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:10:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:10:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:11:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:11:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:12:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:12:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=312000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:13:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:13:44
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:14:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:14:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:15:17
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:15:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:16:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:16:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:17:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:17:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:18:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:18:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:19:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:20:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:20:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:21:02
+REGREPLY_TICK ticks=313000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:21:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:22:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:22:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:23:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:23:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:24:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:24:44
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:25:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:25:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:26:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:26:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:27:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:27:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:28:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=314000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:28:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:29:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:29:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:30:25
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:30:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:31:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:31:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:32:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:32:59
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:33:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:34:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:34:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:35:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:35:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=315000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:36:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:36:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:37:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:37:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:38:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:38:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:39:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:39:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:40:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=316000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:40:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:41:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:41:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:42:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:42:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:43:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:43:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:44:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:44:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:45:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:45:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:46:24
+REGREPLY_TICK ticks=317000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:47:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:47:32
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:48:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:48:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:49:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:49:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:50:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:50:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:51:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:51:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:52:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:52:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:53:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:53:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:54:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=318000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:54:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:55:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:55:57
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:56:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:56:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:57:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:58:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:58:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:59:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 19:59:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:00:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:00:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:01:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:01:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:02:10
+REGREPLY_TICK ticks=319000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:02:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:03:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:03:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:04:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:04:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:05:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:05:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:06:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:06:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:07:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:07:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:08:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:08:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:09:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:10:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+REGREPLY_TICK ticks=320000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:10:34
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:11:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:11:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:12:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:12:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:13:06
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:13:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:14:13
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:14:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:15:16
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:15:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:16:17
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:16:52
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:17:23
+REGREPLY_TICK ticks=321000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:17:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:18:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:18:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:19:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:19:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:20:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:20:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:21:27
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:21:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:22:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:23:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:23:33
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:24:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:24:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:25:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:25:39
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:26:10
+REGREPLY_TICK ticks=322000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:26:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:27:11
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:27:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:28:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:28:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:29:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:29:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:30:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:30:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:31:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:31:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:32:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:32:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:33:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:33:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:34:22
+REGREPLY_TICK ticks=323000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:34:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:35:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:35:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:36:26
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:36:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:37:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:38:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:38:46
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:39:17
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:39:48
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:40:18
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:40:49
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:41:19
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:41:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:42:21
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:42:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:43:22
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:43:52
+REGREPLY_TICK ticks=324000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:44:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:44:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:45:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:45:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:46:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 20:47:00
+REGREPLY_TICK ticks=325000 seen=4 answered=2
+NAC_MOCK_NET_WIFI_MOCK=fail
+NAC_MOCK_NET_STACK=end
+REGREPLY_TICK ticks=326000 seen=4 answered=2
+REGREPLY_TICK ticks=327000 seen=4 answered=2
+REGREPLY_TICK ticks=328000 seen=4 answered=2
+REGREPLY_TICK ticks=329000 seen=4 answered=2
+REGREPLY_TICK ticks=330000 seen=4 answered=2
+REGREPLY_TICK ticks=331000 seen=4 answered=2
+REGREPLY_TICK ticks=332000 seen=4 answered=2
+REGREPLY_TICK ticks=333000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:50:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:51:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:52:04
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:52:35
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:53:05
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:53:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:54:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:54:38
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:55:09
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:55:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:56:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:56:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:57:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:57:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:58:19
+REGREPLY_TICK ticks=334000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:58:50
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:59:20
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 21:59:51
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:00:23
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:00:53
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:01:24
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:01:54
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:02:25
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:02:55
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:03:25
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:03:56
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:04:28
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:04:58
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:05:29
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:06:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:06:37
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:07:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:07:38
+REGREPLY_TICK ticks=335000 seen=4 answered=2
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:08:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:08:40
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:09:10
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:09:41
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:10:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:10:43
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:11:14
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:11:45
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:12:15
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:12:47
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 22:13:17
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_VEHICLE_DONE
+REGREPLY_TICK ticks=336000 seen=4 answered=2
+REGREPLY_TICK ticks=337000 seen=4 answered=2
+REGREPLY_TICK ticks=338000 seen=4 answered=2
+REGREPLY_TICK ticks=339000 seen=4 answered=2
+REGREPLY_TICK ticks=340000 seen=4 answered=2
+REGREPLY_TICK ticks=341000 seen=4 answered=2
+REGREPLY_TICK ticks=342000 seen=4 answered=2
+REGREPLY_TICK ticks=343000 seen=4 answered=2
+REGREPLY_TICK ticks=344000 seen=4 answered=2
+REGREPLY_TICK ticks=345000 seen=4 answered=2
