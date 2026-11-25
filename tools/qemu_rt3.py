@@ -80,6 +80,19 @@ def send(proc, command, delay=0.03):
 
 KERNEL_ARGS = ('console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog '
                'root=/dev/mmcblk3 rootwait')
+
+
+def kernel_args():
+    """KERNEL_ARGS, optionally without ignore_loglevel.
+
+    NAC_RT_QUIET_KERNEL=1 drops ignore_loglevel so TCG rcu-stall task dumps stop
+    flooding the 115200 serial line (they overflow the tty input buffer and
+    extra.cmd deliveries get dropped). Userspace NAC_* markers are direct
+    /dev/console writes and are unaffected by the kernel loglevel.
+    """
+    if os.environ.get('NAC_RT_QUIET_KERNEL') == '1':
+        return KERNEL_ARGS.replace(' ignore_loglevel', '')
+    return KERNEL_ARGS
 ROOTFS_SD = IMG / 'rootfs-sd.img'
 USBTABLET = ['-device', 'usb-tablet,bus=usb-bus.3']
 
@@ -112,7 +125,7 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
             '-display', 'none', '-monitor', 'none', '-nic', nic,
             '-qmp', f'unix:{run_dir / "qmp.sock"},server=on,wait=off', '-serial', serial,
             '-kernel', str(IMG / 'zImage'), '-dtb', str(dtb), '-initrd', str(initrd),
-            '-append', KERNEL_ARGS]
+            '-append', kernel_args()]
     if sd is not False:
         # The firmware SD image is only ever opened read-only + snapshot=on.
         argv += ['-drive', f'file={sd},if=none,id=nacroot,format=raw,snapshot=on',

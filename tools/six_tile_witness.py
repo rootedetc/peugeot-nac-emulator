@@ -264,13 +264,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 f'NAC_TILE_APP_LAUNCH tile={tile}' in con)
             if frame is not None:
                 rec['connected'] = True
-            if (not rec.get('resent') and not rec['launched']
-                    and now - st['t0'] > 20 and
-                    f'NAC_TILE_APP_LAUNCH tile={tile}' not in con):
-                # extra.cmd is a lossy serial channel; re-issue an idempotent
-                # launch once per tile if the router command never reached the
-                # guest.
-                rec['resent'] = True
+            if (not rec['launched']
+                    and now - st['t0'] > 20
+                    and now - rec.get('last_reissue', 0.0) > 30
+                    and f'NAC_TILE_APP_LAUNCH tile={tile}' not in con):
+                # extra.cmd is a lossy serial channel (the console is flooded
+                # by kernel stall dumps); re-issue the idempotent launch every
+                # 30 s until the marker shows up.
+                rec['last_reissue'] = now
                 send_cmd(f'sh /tmp/nac/nac-tile-apps.sh start {tile} '
                          f'2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log')
                 print(f'SIX {tile} re-issued launch after missing marker', flush=True)
