@@ -78,7 +78,7 @@ maps() {   # pid tag -> one line per matching library/qsf-db file
     found=0
     while read -r range perms offset dev inode path rest; do
         case "$path" in
-            */libHmiAfwkService.so*|*/libQt5ServiceFramework.so*|*/libqsqlite.so*|*/libInternalApplicationGroupPlugin.so*|*/libAfwDateTimeService.so*|*/libHMIInternalApplication.so*|*/QtServiceFramework_5.5_system.db)
+            */libHmiAfwkService.so*|*/libQt5ServiceFramework.so*|*/libqsqlite.so*|*/libInternalApplicationGroupPlugin.so*|*/libInternalApplicationService.so*|*/libHmiCommon.so*|*/libAfwDateTimeService.so*|*/libHMIInternalApplication.so*|*/QtServiceFramework_5.5_system.db)
                 echo "NAC_FULLOS_HMIAFKW_MAP tag=$tag pid=$pid base=$range lib=${path##*/}"
                 found=$((found + 1))
                 ;;
@@ -114,16 +114,51 @@ broker_call() {   # method [spec ...]
     echo "NAC_FULLOS_BROKER_CALL method=$method args=$*"
 }
 
-internal_add() {   # group qml -> the HMI-hosted IStatusLine path (writes SHM)
-    group=$1
-    qml=$2
-    /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
-        --dest="$IDEST" "$IPATH" "$IIFACE.sltAddStatusLineGroup" \
-        "int32:$group" "string:$qml" 2>&1 |
-        grep -aE 'method return|error|Error' | head -n 1 |
-        while IFS= read -r line; do
-            echo "NAC_FULLOS_STATUSLINE_ADD group=$group reply=$line"
-        done
+internal_add() {   # path group qml -> the HMI-hosted IStatusLine (writes SHM)
+    ipath=$1
+    group=$2
+    qml=$3
+    reply=$(DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+        /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+        --dest="$IDEST" "$ipath" "$IIFACE.sltAddStatusLineGroup" \
+        "int32:$group" "string:$qml" 2>&1 | head -n 2 | tr '\n' ' ')
+    echo "NAC_FULLOS_STATUSLINE_ADD path=$ipath group=$group reply=$reply"
+}
+
+statusline_internal_probe() {
+    # The real app-facing group registration is the HMI-hosted QSF service
+    # continental.services.IStatusLine on com.ovip.uifwk.internalApplicationService.
+    # Its IStatusLineImpl calls StatusLineSharedMemory::setGroupPath(), i.e. the
+    # stock code that owns shared.hmicommon.syshmi.ovip. Probe whether the
+    # service object answers, then add the two genuine WHD groups through it.
+    echo "NAC_FULLOS_STATUSLINE_PROBE begin dest=$IDEST internal_service=$(owned "$IDEST" && echo 1 || echo 0)"
+    for ipath in / "$IPATH" /IStatusLine /StatusLine; do
+        echo "NAC_FULLOS_STATUSLINE_XML path=$ipath"
+        DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+            /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+            --dest="$IDEST" "$ipath" org.freedesktop.DBus.Introspectable.Introspect 2>&1 |
+            grep -aoE 'interface name="[^"]+"|method name="[^"]+"|error name="[^"]+"|message="[^"]*"' |
+            head -n 30
+    done
+    internal_add / 0 "$QML_TIME"
+    internal_add / 1 "$QML_TEMP"
+    internal_add "$IPATH" 0 "$QML_TIME"
+    internal_add "$IPATH" 1 "$QML_TEMP"
+    echo "NAC_SHM_PROBE_BEGIN"
+    head -n 30 /proc/sysvipc/shm 2>/dev/null
+    ls -la /tmp 2>/dev/null | grep -aiE 'qipc|shared'
+    ls -la /dev/shm 2>/dev/null | head -n 20
+    echo "NAC_SHM_PROBE_END"
+    statusline_shm read
+    for pair in master:UIFwkMasterProcess hmi:HMIInternalApplication; do
+        tag=${pair%%:*}
+        want=${pair#*:}
+        pid=$(proc_pid "$want" 2>/dev/null)
+        grep -a 'libInternalApplicationService\|libHmiCommon' "/proc/${pid:-0}/maps" 2>/dev/null |
+            while IFS= read -r line; do
+                echo "NAC_FULLOS_STATUSLINE_MAP tag=$tag pid=${pid:-0} $line"
+            done
+    done
 }
 
 statusline_shm() {   # read|write -> real StatusLineSharedMemory records
@@ -207,6 +242,11 @@ if [ -n "${hmi:-}" ]; then
 fi
 echo "NAC_FULLOS_HMIAFKW_AFTER step=hmi-ready"
 hmi_afwk_state
+
+# Probe the stock, app-facing status-line registration service first: it is
+# the code path that owns StatusLineSharedMemory, so it can both create the
+# segment and set the real group paths (no direct SHM poke needed).
+statusline_internal_probe
 
 # The HMI's own registration in this build carries an empty ClientId (the
 # master's sgnShowStatusLineGroup payload has arg0=""). Register one explicit

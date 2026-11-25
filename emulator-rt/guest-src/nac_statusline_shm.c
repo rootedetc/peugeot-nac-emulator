@@ -45,10 +45,12 @@ extern int shmdt(const void *);
 #define PATH_OFF 0
 #define OWNER_OFF 256
 #define FLAG_OFF 356
-/* Qt's native key file is /tmp/qipc_sharedmemory_<safe key><sha1(key)>; the
+/* Qt's native key file is /tmp/qipc_sharedmemory_<safe key><sha1(key)>: the
+ * key has its non-alphanumeric bytes removed and the SHA-1 hex appended (this
+ * matches the screens segment keyfile logged by the mock net helper). The
  * kernel segment size is page-rounded (4096), not the 3213 bytes requested. */
-#define KEYFILE "/tmp/qipc_sharedmemory_sharedstatuslineinternalappsyshmiovip" \
-                "945fe084c9e4b2074503d7fb5c096f1bdd086214"
+#define KEYFILE "/tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip" \
+                "7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c"
 
 static int plausible(const char *base, int g)
 {

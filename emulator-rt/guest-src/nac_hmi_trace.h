@@ -27,6 +27,8 @@ static void *hmi_screen_manager;
 static void *hmi_statusbar_left_id, *hmi_statusbar_right_id;
 /* The QQuickWindows the real WHD sidebars attached to (compositor input). */
 static void *hmi_sidebar_lw_window, *hmi_sidebar_rw_window;
+/* The real status-bar QML items, kept for post-attach GroupLoader diagnosis. */
+static void *hmi_sidebar_lw_item, *hmi_sidebar_rw_item;
 /* Factory content size learned from the carousel item (1280x720 at WHD, the
  * WHD content area) - the bridge uses it to compose the car's WHD geometry
  * instead of scaling pages by the full 1920x720 surface. 0 = unknown. */
@@ -582,6 +584,18 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
         static int noticed;
         if (!noticed) { noticed = 1; hmi_log_screen_info("firstRender"); }
     }
+    /* The GroupLoaders are created asynchronously after the sidebar item
+     * attaches; keep a bounded post-attach dump so a witness can see the real
+     * group pointer / visibility / item instead of guessing from pixels. */
+    if ((hmi_sidebar_lw_item || hmi_sidebar_rw_item) && hmi_trace_enabled()) {
+        static int dump_tick;
+        if (++dump_tick % 20 == 0 && dump_tick <= 400) {
+            fprintf(stderr, "NAC_RT_GROUP_DUMP tick=%d lw=%p rw=%p\n",
+                    dump_tick, hmi_sidebar_lw_item, hmi_sidebar_rw_item);
+            if (hmi_sidebar_lw_item) hmi_dump_group_loaders(hmi_sidebar_lw_item, 0);
+            if (hmi_sidebar_rw_item) hmi_dump_group_loaders(hmi_sidebar_rw_item, 0);
+        }
+    }
     if (hmi_carousel_test_enabled() && hmi_main && !hmi_carousel_scheduled) {
         void (*single_shot)(int, const void *, const char *) = dlsym((void *)0,
             "_ZN6QTimer10singleShotEiPK7QObjectPKc");
@@ -688,11 +702,12 @@ unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectang
             if (!strcmp(side, "LW")) {
                 hmi_screen_kinds[0].seen_attach = 1;
                 hmi_sidebar_lw_window = window;
+                hmi_sidebar_lw_item = item;
             } else {
                 hmi_screen_kinds[1].seen_attach = 1;
                 hmi_sidebar_rw_window = window;
+                hmi_sidebar_rw_item = item;
                 hmi_force_statusline_visibility();
-                hmi_dump_group_loaders(item, 0);
             }
             hmi_attach_sidebar = 0;
         }

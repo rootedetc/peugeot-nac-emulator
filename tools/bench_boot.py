@@ -90,22 +90,32 @@ def main() -> int:
     seen: dict[str, float] = {}
     log_path = out_dir / f'{args.label}.witness.log'
     run_dir: Path | None = None
+    stdout_fd = proc.stdout.fileno() if proc.stdout is not None else None
+    if stdout_fd is not None:
+        os.set_blocking(stdout_fd, False)
+    stdout_tail = b''
+    all_seen_at: float | None = None
     try:
         with log_path.open('w') as log:
             while True:
-                # Non-blocking stdout drain so the marker polling below still
-                # runs even when the child prints nothing (readline would block).
-                if proc.stdout is not None:
-                    ready, _, _ = select.select([proc.stdout], [], [], 0.2)
-                    if ready:
-                        line = proc.stdout.readline()
-                        if line:
-                            log.write(line)
-                            log.flush()
-                            if 'logs in' in line and '/tmp/nac-' in line:
-                                run_dir = Path(line.split('logs in', 1)[1].strip().split()[0])
-                        elif line == '':
-                            pass
+                # Non-blocking byte drain: readline() can block on a partial
+                # serial line even after select(), which used to pin the whole
+                # benchmark after all markers had already been seen.
+                if stdout_fd is not None:
+                    try:
+                        chunk = os.read(stdout_fd, 65536)
+                    except BlockingIOError:
+                        chunk = b''
+                    if chunk:
+                        log.write(chunk.decode(errors='replace'))
+                        log.flush()
+                        stdout_tail += chunk
+                        if 'logs in' in stdout_tail.decode(errors='replace') and '/tmp/nac-' in stdout_tail.decode(errors='replace'):
+                            line = [ln for ln in stdout_tail.decode(errors='replace').splitlines()
+                                    if 'logs in' in ln and '/tmp/nac-' in ln][-1]
+                            run_dir = Path(line.split('logs in', 1)[1].strip().split()[0])
+                            stdout_tail = b''
+                        stdout_tail = stdout_tail[-8192:]
                 if run_dir is not None and run_dir.is_dir():
                     con = run_dir / 'console.log'
                     if con.is_file():
@@ -115,6 +125,14 @@ def main() -> int:
                             if m not in seen and m in text:
                                 seen[m] = round(now, 1)
                                 print(f'BENCH {args.label} marker={m} t={now:.1f}s', flush=True)
+                if all(m in seen for m in markers):
+                    if all_seen_at is None:
+                        all_seen_at = time.monotonic()
+                        print(f'BENCH {args.label} all markers seen', flush=True)
+                    # Give the console log a moment to flush, then stop the
+                    # boot instead of waiting for the full deadline.
+                    if time.monotonic() - all_seen_at > 2.0:
+                        break
                 if proc.poll() is not None:
                     break
                 if time.monotonic() - t0 > args.deadline:
