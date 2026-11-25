@@ -1,0 +1,66 @@
+{
+  "lines": [
+    "NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1",
+    "NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init",
+    "NAC_FULLOS_INITRD_ROOTFS mounted=1",
+    "NAC_FULLOS_STAGE_BEGIN pid=524",
+    "NAC_FULLOS_STAGE_ETC copy=1 entries=454",
+    "NAC_FULLOS_STAGE_ETC overlay=1",
+    "NAC_FULLOS_STAGE_MASKS applied=1",
+    "NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system",
+    "NAC_FULLOS_STAGE_SCRIPTS installed=1",
+    "NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac",
+    "NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac",
+    "NAC_FULLOS_STAGE_READY",
+    "NAC_FULLOS_STAGE_DONE",
+    "NAC_FULLOS_PREPARE_BEGIN pid=653",
+    "NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted",
+    "NAC_FULLOS_HMI_ASSETS_BEGIN"
+  ],
+  "by_key": {
+    "NAC_FULLOS_INITRD_ENTRY": [
+      "init=stock-overlay/init pid=1"
+    ],
+    "NAC_FULLOS_INITRD_ROOT": [
+      "root=mmcblk3 init=/sbin/init"
+    ],
+    "NAC_FULLOS_INITRD_ROOTFS": [
+      "mounted=1"
+    ],
+    "NAC_FULLOS_STAGE_BEGIN": [
+      "pid=524"
+    ],
+    "NAC_FULLOS_STAGE_ETC": [
+      "copy=1 entries=454",
+      "overlay=1",
+      "bind=1 path=/mnt/root/etc/systemd/system"
+    ],
+    "NAC_FULLOS_STAGE_MASKS": [
+      "applied=1"
+    ],
+    "NAC_FULLOS_STAGE_SCRIPTS": [
+      "installed=1"
+    ],
+    "NAC_FULLOS_STAGE_HELPERS": [
+      "installed=1 path=/tmp/nac"
+    ],
+    "NAC_FULLOS_STAGE_DISPLAY": [
+      "payload=1 path=/tmp/nac"
+    ],
+    "NAC_FULLOS_STAGE_READY": [
+      ""
+    ],
+    "NAC_FULLOS_STAGE_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_PREPARE_BEGIN": [
+      "pid=653"
+    ],
+    "NAC_FULLOS_PREPARE_TMPFS": [
+      "path=/var state=mounted"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_BEGIN": [
+      ""
+    ]
+  }
+}

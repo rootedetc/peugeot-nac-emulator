@@ -54,6 +54,27 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
   `org.ovip.uifwk` are absent, but the HMI client path does not need them; the
   empty clock/temp text is therefore downstream (SHM records / visibility
   flags), not the remote publication. P0-A refocused accordingly.
+- RE finding (cycle 2, same method): the master binary imports only
+  `uifwk::registerUIFwkTypes()` from `libHmiAfwkService` and never references
+  `createInstance`/`installService`/`loadAdaptor` directly; the
+  "HmiAfwkService" string exists only in app binaries (clients) + the service
+  XML. Publication is via QSF `IServiceManager` virtual calls inside the
+  master, gated on its init (NSM/LUC) completing. In this sandbox the master
+  never completes init inside the witness deadlines (diagnostic lane: stuck
+  in the `org.ovip.uifwk` wait loop >35 min with the profile-mock notify
+  delivered; stock lane: master unit killed by systemd stop-timeout).
+- Cycle 2 boots: `evidence/cloud-20261125-settings` (attempt 1: TIMEOUT before
+  carousel, DBUS_TRACE flooding serial) and `…-settings2` (attempt 2:
+  DBUS_TRACE=0, killed by lead at 35 min while still in the master-name wait —
+  premature; the loop exits after 300 attempts and proceeds regardless).
+  Stock lane `evidence/cloud-20261125-m5b`: PARTIAL — systemd reached
+  Multi-User + the NAC target, but the 3600 s wall timeout hit before
+  REPORT_DONE; `date-and-time.service` crash-looped (13×) and the
+  master/uifwkappprocess units were stop-timeout-killed. No stream/frame.
+  Sandbox TCG here is far slower than the owner's Mac: full boots exceed 1 h.
+- Next: settings witness attempt 3 with `SIX_DEADLINE=14400 SIX_APP_WAIT=900
+  NAC_RT_DBUS_TRACE=0` and no premature kill; then the apps tile with
+  `SIX_DIAG=1`; then a stock boot with `--timeout 10800`.
 
 | # | Goal | Owner | Status | Next action / evidence |
 |---|---|---|---|---|
