@@ -72,9 +72,16 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
   REPORT_DONE; `date-and-time.service` crash-looped (13×) and the
   master/uifwkappprocess units were stop-timeout-killed. No stream/frame.
   Sandbox TCG here is far slower than the owner's Mac: full boots exceed 1 h.
-- Next: settings witness attempt 3 with `SIX_DEADLINE=14400 SIX_APP_WAIT=900
-  NAC_RT_DBUS_TRACE=0` and no premature kill; then the apps tile with
-  `SIX_DIAG=1`; then a stock boot with `--timeout 10800`.
+- Cycle 3: settings attempt 3 (`evidence/cloud-20261125-settings3`) reached
+  HMI launch but `NAC_RT_COMBINED_HMI_READY=0` and the **system bus wedged**
+  (`NameHasOwner`/`connect` → NoReply even at 20 s) — master never owns
+  `org.ovip.uifwk` in this sandbox. Stock lane m5b (3600 s) PARTIAL: reached
+  Multi-User + NAC target, but master/app units stop-timeout-killed, no
+  stream. Full account: `notes/CLOUD-SESSION-2026-11-25.md`.
+- Next: stock boot with `--timeout 9000` (`evidence/cloud-20261125-m5c`,
+  running at session end) to validate the SHM-write fix and hunt the clock/
+  temp PNG; then fix the bus wedge (see report §5.1); then
+  `SIX_TILES=apps SIX_DIAG=1` for P0-B.
 
 | # | Goal | Owner | Status | Next action / evidence |
 |---|---|---|---|---|
