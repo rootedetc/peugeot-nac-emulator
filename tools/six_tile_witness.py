@@ -375,13 +375,18 @@ def main() -> int:
     })
     # Skip the Swift/AppKit build; the witness below replaces the viewer loop.
     run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
-    run_visible_emu.run_native_viewer = witness
+    if sys.platform == 'darwin':
+        run_visible_emu.run_native_viewer = witness
+    else:
+        run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
                 '--console-commands', '--tile-router', '--ports', '5555-5561',
                 '--stream-names',
                 '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
                 '--scale', '1']
+    if sys.platform != 'darwin':
+        sys.argv.append('--headless')
     return run_visible_emu.main()
 
 

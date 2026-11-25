@@ -237,11 +237,16 @@ def main() -> int:
         'NAC_RT_DLT': '0',
     })
     run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
-    run_visible_emu.run_native_viewer = witness
+    if sys.platform == 'darwin':
+        run_visible_emu.run_native_viewer = witness
+    else:
+        run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     sys.argv = ['fom-popup-witness', '--mode', 'combined', '--skip-build',
                 '--console-commands', '--ports', '5555',
                 '--stream-names', '5555=hmi', '--scale', '1']
+    if sys.platform != 'darwin':
+        sys.argv.append('--headless')
     return run_visible_emu.main()
 
 
