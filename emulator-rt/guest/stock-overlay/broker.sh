@@ -208,11 +208,21 @@ fi
 echo "NAC_FULLOS_HMIAFKW_AFTER step=hmi-ready"
 hmi_afwk_state
 
+# The HMI's own registration in this build carries an empty ClientId (the
+# master's sgnShowStatusLineGroup payload has arg0=""). Register one explicit
+# internal client with the real id and the HMI's owned base service, then point
+# the master's internal-app id at it. This is a separate descriptor from the
+# HMI's; it only makes the broker emit the real ClientId for the groups.
+broker_call allocateBroker "V:s:$APP"
+broker_call sltStartSession "V:s:$APP" "s:HmiSessionState" "s:$IDEST" "b:1"
+broker_call sltInitializationDone "V:s:$APP"
+broker_call setHMIInternalAppId "V:s:$APP"
+
 # Genuine WHD time/temperature group QML resources from
 # libInternalApplicationGroupPlugin.so. Arm the signal logger before the calls
 # so the master's sgnShowStatusLineGroup emission (or its absence) is visible.
 if [ -r "$SNIFF" ]; then
-    NAC_SNIFF_SECS=20 NAC_SNIFF_MATCH="type='signal',sender='org.ovip.uifwk'" \
+    NAC_SNIFF_SECS=20 NAC_SNIFF_MATCH="path='/Public/Broker'" \
         LD_PRELOAD="$SNIFF" /bin/busybox true &
     sleep 1
 fi
@@ -239,6 +249,7 @@ while [ "$n" -lt "$SECS" ]; do
     if [ $((n % 10)) -eq 0 ]; then
         echo "NAC_FULLOS_BROKER_TICK t=${n}s hmi=${hmi:-0}"
         hmi_afwk_state
+        broker_call setHMIInternalAppId "V:s:$APP"
         broker_call sltAddStatusLineGroup "V:s:$APP" "i:0" "s:$QML_TIME"
         broker_call sltAddStatusLineGroup "V:s:$APP" "i:1" "s:$QML_TEMP"
     fi

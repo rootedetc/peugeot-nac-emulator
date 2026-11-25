@@ -414,6 +414,88 @@ static int hmi_first_zone_area(const void *list, int *zone, int rect[4]) {
 }
 
 #define ZONE_SHOW _ZN5uifwk5zones11ZoneManager4showER10QQuickItemNS0_4ZoneEiRK7QStringbRK5QListI5QPairIS5_5QRectEERKS8_ISA_E
+/* Force the stock StatusLineApi group visibility. The stock status-bar QML
+ * binds GroupLoader.visibility to StatusLineApi.isTimeGroupVisible /
+ * isTemperatureGroupVisible; in the QEMU lane the status-line manager is not
+ * driven by the real winston screen manager, so those stay false and the stock
+ * clock/temperature group QML never loads. This runs on the GUI thread at the
+ * moment the real WHD sidebar attaches, resolves the real stock singleton and
+ * calls its two visibility slots. No UI is drawn here. */
+static void hmi_force_statusline_visibility(void)
+{
+    static int done;
+    void *lib;
+    void *(*instance)(void);
+    void *(*get_api)(void);
+    void (*time_vis)(void *, int);
+    void (*temp_vis)(void *, int);
+    void *api;
+    if (done) return;
+    done = 1;
+    lib = dlopen("/usr/lib/ovip/HMIInternal/InternalAppApi/libInternalAppApi.so.1.0.0",
+                 2 /*RTLD_NOW*/ | 0x100 /*RTLD_GLOBAL*/);
+    if (!lib) lib = dlopen("libInternalAppApi.so.1", 2 | 0x100);
+    if (!lib) {
+        fprintf(stderr, "NAC_RT_STATUSLINE_FORCE state=no_lib\n");
+        return;
+    }
+    instance = dlsym(lib, "_ZN14InternalAppApi8instanceEv");
+    get_api = dlsym(lib, "_ZN14InternalAppApi16getStatusLineApiEv");
+    time_vis = dlsym(lib, "_ZN13StatusLineApi19sltTimeGroupVisibleEb");
+    temp_vis = dlsym(lib, "_ZN13StatusLineApi26sltTemperatureGroupVisibleEb");
+    if (instance) instance();
+    api = get_api ? get_api() : 0;
+    if (!api || !time_vis || !temp_vis) {
+        fprintf(stderr, "NAC_RT_STATUSLINE_FORCE state=no_api api=%p time=%p temp=%p\n",
+                api, time_vis, temp_vis);
+        return;
+    }
+    time_vis(api, 1);
+    temp_vis(api, 1);
+    fprintf(stderr, "NAC_RT_STATUSLINE_FORCE api=%p time=1 temp=1\n", api);
+}
+
+typedef struct { int ref, alloc, begin, end; void *array[1]; } hmi_qlistdata;
+typedef struct { hmi_qlistdata *d; } hmi_qlist;
+static void hmi_dump_group_loaders(void *root, int depth)
+{
+    void (*child_items)(hmi_qlist *, void *) = dlsym((void *)0, "_ZNK10QQuickItem10childItemsEv");
+    const char *(*class_name)(const void *) = dlsym((void *)0, "_ZNK11QMetaObject9classNameEv");
+    void *(*meta_object)(void *) = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
+    int (*get_visibility)(void *) = dlsym((void *)0, "_ZN11GroupLoader13getVisibilityEv");
+    void *(*get_item)(void *) = dlsym((void *)0, "_ZN11GroupLoader7getItemEv");
+    void *(*get_group)(void *) = dlsym((void *)0, "_ZNK11GroupLoader8getGroupEv");
+    hmi_qlist list;
+    int i;
+    if (!root || depth > 6) return;
+    if (!child_items || !class_name || !meta_object) {
+        if (depth == 0)
+            fprintf(stderr, "NAC_RT_GROUP_WALK root=%p missing child=%p class=%p meta=%p\n",
+                    root, child_items, class_name, meta_object);
+        return;
+    }
+    list.d = 0;
+    child_items(&list, root);
+    if (depth == 0)
+        fprintf(stderr, "NAC_RT_GROUP_WALK root=%p d=%p begin=%d end=%d\n",
+                root, list.d, list.d ? list.d->begin : -1, list.d ? list.d->end : -1);
+    if (!list.d) return;
+    for (i = list.d->begin; i < list.d->end; ++i) {
+        void *child = list.d->array[i];
+        const char *cls = child ? class_name(meta_object(child)) : 0;
+        if (depth == 0 && cls)
+            fprintf(stderr, "NAC_RT_GROUP_CHILD child=%p class=%s\n", child, cls);
+        if (cls && strstr(cls, "GroupLoader")) {
+            int vis = get_visibility ? get_visibility(child) : -1;
+            void *grp = get_group ? get_group(child) : 0;
+            void *it = get_item ? get_item(child) : 0;
+            fprintf(stderr, "NAC_RT_GROUP loader=%p class=%s visibility=%d group=%p item=%p\n",
+                    child, cls, vis, grp, it);
+        }
+        if (child) hmi_dump_group_loaders(child, depth + 1);
+    }
+}
+
 #define WINDOW_ATTACH _ZN5uifwk5zones13WindowManager6attachEP10QQuickItemP12QQuickWindowRK5QListI5QRectE
 #define HMI_STR_(x) #x
 #define HMI_STR(x) HMI_STR_(x)
@@ -609,6 +691,8 @@ unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectang
             } else {
                 hmi_screen_kinds[1].seen_attach = 1;
                 hmi_sidebar_rw_window = window;
+                hmi_force_statusline_visibility();
+                hmi_dump_group_loaders(item, 0);
             }
             hmi_attach_sidebar = 0;
         }

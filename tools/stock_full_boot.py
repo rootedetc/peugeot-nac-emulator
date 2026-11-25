@@ -509,6 +509,7 @@ def static_check() -> int:
                            'nac-full/helpers/libNacStatuslineShm.so',
                            'nac-full/helpers/libNacSignalSniff.so',
                            'nac-full/helpers/libNacStatuslineForce.so',
+                           'nac-full/helpers/libNacDbusCall.so',
                            'nac-full/helpers/Xvfb',
                            'nac-full/helpers/services.d/libNacShmShow.so',
                            'nac-full/run/systemd/system/nac-full-os.target'):
