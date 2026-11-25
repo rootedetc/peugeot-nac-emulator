@@ -669,6 +669,20 @@ insmod /lib/modules/*/kernel/drivers/net/ethernet/freescale/fec.ko 2>/dev/null
 ip link set eth0 up 2>/dev/null
 ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null
 route add default gw 10.0.2.2 2>/dev/null
+# Under TCG the emulated FEC PHY can report NO-CARRIER for minutes (MDIO read
+# timeouts while vCPUs contend), which silently kills every stream connect().
+# Wait for carrier before starting services; re-cycle the link a few times.
+i=0
+while [ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" != "1" ] && [ $i -lt 90 ]; do
+    i=$((i + 1))
+    if [ $((i % 10)) = 0 ]; then
+        ip link set eth0 down 2>/dev/null
+        sleep 1
+        ip link set eth0 up 2>/dev/null
+    fi
+    sleep 2
+done
+echo "NAC_RT_NET_CARRIER=$(cat /sys/class/net/eth0/carrier 2>/dev/null) after ${i} polls"
 echo NAC_RT_NET_READY
 /tmp/nac/hello; echo "HELLO_RC=$?"
 /lib/ld-linux-armhf.so.3 /tmp/nac/hello; echo "HELLO_LDSO_RC=$?"

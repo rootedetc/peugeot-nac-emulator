@@ -78,12 +78,33 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
   `org.ovip.uifwk` in this sandbox. Stock lane m5b (3600 s) PARTIAL: reached
   Multi-User + NAC target, but master/app units stop-timeout-killed, no
   stream. Full account: `notes/CLOUD-SESSION-2026-11-25.md`.
-- Next (see `notes/CLOUD-SESSION-2026-11-25.md` §5–6): m5d stock boot (raised
-  unit timeouts + quiet + 9000 s) was in flight at session end — check
-  `evidence/cloud-20261125-m5d/summary.md` for the SHM-write fix + clock/temp
-  PNG (P0-C). Diagnostic lane is blocked on master init (bus wedge under
-  TCG; report §5.1) — on a faster host, `SIX_TILES=apps SIX_DIAG=1` for P0-B
-  once the master owns `org.ovip.uifwk`.
+- Orchestration (cycle 5): subagent tasks filed as issues (Copilot PR
+  delegation 401s — the app isn't installed on this repo; issues carry the
+  full briefs): **#1 boot speed** (bench harness `tools/bench_boot.py` +
+  `NAC_RT_SMP/TCG_THREAD/MEM` knobs + `notes/BOOT-SPEED-2026-11-25.md` on main;
+  lead is running the base-config bench now), **#2 P0-C clock/temp PNG**,
+  **#3 P0-A master publish RE**, **#4 P0-B apps/nav frames**. Each issue lists
+  owned files, acceptance, and the safety invariants.
+- Next (see `notes/CLOUD-SESSION-2026-11-25.md` §5–6): read
+  `evidence/boot-bench/base-smp1-multi-1G.json` (in flight), then bench
+  `NAC_RT_SMP=2/4`; stock lane m5d evidence in `evidence/cloud-20261125-m5d/`;
+  on a faster host `SIX_TILES=apps SIX_DIAG=1` for P0-B.
+- Cycle 6 — ROOT CAUSE of "no NACF stream in sandbox": the emulated FEC PHY
+  reported **NO-CARRIER** for the whole boot (MDIO read timeouts under TCG;
+  kernel log showed `Link is Up` only after a manual `ip link set eth0
+  down/up`). `connect(10.0.2.2:5555)` therefore always failed *silently*
+  (`stream_connect()` returned -1 with no log), and since the HMI stops
+  swapping once idle, `send_frame_packet()` never ran again → 0
+  `NAC_RT_STREAM_CONNECTED`. Verified live in `evidence/cloud-20261125-settings5/`
+  (guest probes P6–PD: carrier 0→1 after link cycle, `nc` probe rc=0,
+  TIME_WAIT sockets to 10.0.2.2:5555). Fixes on main:
+  `nac_stream_bridge.c` input thread now connects when `stream_sock < 0` and
+  re-sends `cached_frame` (idle HMI can always (re)establish the stream), and
+  `stream_connect()` logs `NAC_RT_STREAM_CONNECT_FAIL errno=` (throttled);
+  `rt-start.sh` waits for `/sys/class/net/eth0/carrier == 1` (up to 90 polls,
+  re-cycling the link every 10) before starting services, printing
+  `NAC_RT_NET_CARRIER=`. Rebuilt `rt.cpio.gz`; witness rerun as
+  `evidence/cloud-20261125-settings6` (NAC_RT_SMP=4).
 
 | # | Goal | Owner | Status | Next action / evidence |
 |---|---|---|---|---|
