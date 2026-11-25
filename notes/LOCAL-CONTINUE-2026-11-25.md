@@ -1,0 +1,89 @@
+# LOCAL CONTINUATION — 2026-11-25 (post-cloud takeover)
+
+Owner-authorized work. `vehicle_tested=false`, `installable=false`.
+Branch: `w5-statusline-wip` (local merge of `origin/main` @ `c984a81` with the
+owner's uncommitted WIP preserved). No cloud commit was trusted blindly; the
+witness findings below are from real gated boots on this Mac.
+
+## What was merged / preserved
+
+- Local WIP committed first (`833deb7`): `hmi_force_statusline_visibility()`
+  (real `InternalAppApi` -> `StatusLineApi::sltTimeGroupVisible` /
+  `sltTemperatureGroupVisible` at sidebar attach), GroupLoader walk, explicit
+  internal-app broker descriptor (`allocateBroker` / `sltStartSession` /
+  `sltInitializationDone` / `setHMIInternalAppId`), `libNacDbusCall.so`.
+- `origin/main` merged (`b628a57`). The only real conflict was the committed
+  binary `emulator-rt/guest/libNacStreamBridge.so`; resolved by rebuilding from
+  the merged source and re-syncing the stock-lane helper copy (`694b19c`).
+- Witness acceptance tightened (`559e954`): a rejected NACI push no longer
+  counts as a HOME return (`NAC_TILE_HOST_HOME=1` opts back into the old lab
+  behaviour); frames-vs-marker stream facts and retry/attempt errors are kept
+  separately in `summary.json`.
+- Cloud's statusline SHM scan fallback and broker re-write loop were kept (they
+  are harmless), but see the correction below: the helper's key string was
+  wrong, so the cloud's "segment absent" conclusion was a helper bug.
+
+## Boot speed on this Mac (real measurements, `tools/bench_boot.py`)
+
+| config | NET_READY | MASTER_READY | HMI_PID | HMI_READY | CAROUSEL_READY |
+|---|---|---|---|---|---|
+| `NAC_RT_SMP=1` (default) | 19.1s | 40.8s | 41.8s | 52.4s | **60.4s** |
+| `NAC_RT_SMP=4` | 24.8s | 55.2s | 58.7s | 76.4s | **79.2s** |
+
+Conclusion: on this Mac the default `-smp 1` is *faster*; the cloud sandbox's
+`NAC_RT_SMP=4` win was slow-TCG-host-specific and must not become the default.
+Evidence: `evidence/boot-bench/mac-smp1.witness.log`,
+`evidence/boot-bench/mac-smp4.witness.log`.
+
+## Statusline correction (verified against the real firmware)
+
+- The `StatusLineSharedMemory` key is `shared.hmicommon.syshmi.ovip`. Qt's key
+  file is `/tmp/qipc_sharedmemory_` + key with non-alphanumerics removed +
+  `sha1(key)` hex:
+  `/tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c`.
+  The helper previously used a wrong guessed key, which is why every earlier
+  run reported `state=absent`. With the correct key the helper attaches
+  (`shmid=0 bytes=3213`) and write mode lands group 0/1 records.
+- Killing the old conclusion: the time/temperature groups painted by the WHD
+  sidebars are **HMI-local plugin groups**, not app-registered SHM groups. The
+  real status-bar QML (`.../HMIInternalApplication/qml/StatusBar/
+  RWHDScreenUILogicZ5.qml`) binds
+  `visibility: StatusLineApi.isTimeGroupVisible` and
+  `group: GroupProviderApi.groupStatusLineTime`; the temperature group in
+  `LWHDScreenUILogicZ5.qml` has the same plugin source. So writing the SHM
+  records cannot make the clock/temp appear by itself.
+- The direct-QSF service path is not callable with `dbus-send`: the HMI
+  internal service is a QServiceFramework endpoint, and
+  `/com/ovip/uifwk/internalApplicationService continental.services.IStatusLine`
+  returns `UnknownInterface`/`NoReply`. The master `/Public/Broker` calls do
+  work and emit `sgnShowStatusLineGroup` with a real
+  `HMIInternalApplication` ClientId when the WIP registration is used.
+- Stock boot with the WIP bridge (`evidence/w6-stock-probe1`, `probe2`) reaches
+  `REPORT_DONE`/`0 failed units` in probe1, `stream connected`, both WHD
+  sidebars attached, `NAC_RT_STATUSLINE_FORCE api=... time=1 temp=1` executes,
+  and the SHM records are written — but the clock/temperature text is still not
+  painted and both status-bar windows report `nonblack=0` in the render trace.
+  Open question is now the GroupProviderApi/GroupLoader component, not SHM.
+- Instrumentation added: bounded `NAC_RT_GROUP_DUMP` of the real post-attach
+  `QQuickItem` tree (GroupLoader class/visibility/group/item) from the swap
+  hook, plus `QT_LOGGING_RULES=default.debug=true` in the stock HMI variant to
+  surface the stock group-provider's own "Loaded group"/plugin error messages.
+
+## Evidence index
+
+- `evidence/w6-stock-probe1` — stock full-OS PASS: 0 failed units, stream + 7
+  frames, sidebars attach, SHM write/read verified, no clock/temp text.
+- `evidence/w6-stock-probe2` — same + force log; stopped early (partial).
+- `evidence/boot-bench/` — SMP measurements.
+- `evidence/cloud-20261125-*` — cloud session evidence (kept, not re-labelled).
+
+## Next actions
+
+1. Probe3 (in flight): read `NAC_RT_GROUP_DUMP`/QML debug to see whether
+   `GroupLoader` has a real group/item and what visibility it gets.
+2. If the group is null: inspect `GroupProviderApi::loadPlugins` GroupSize
+   selection in the HMI process; if the group exists but the item is null:
+   inspect `GroupLoader::setGroup`/component creation.
+3. Then decide whether the missing paint is in the status-bar window or the
+   software compositor (`NAC_RT_COMPOSE_FRAME surfaces=...`).
+4. Apps/Nav (P0-B) still open; run a focused `SIX_DIAG` boot after statusline.

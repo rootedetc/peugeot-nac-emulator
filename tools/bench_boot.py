@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import select
 import signal
 import subprocess
 import sys
@@ -141,12 +140,12 @@ def main() -> int:
                 time.sleep(0.5)
     finally:
         if proc.poll() is None:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-                time.sleep(3)
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            for sig, pause in ((signal.SIGTERM, 3), (signal.SIGKILL, 0)):
+                try:
+                    os.killpg(proc.pid, sig)
+                except OSError:
+                    break
+                time.sleep(pause)
         rc = proc.wait()
     result = {
         'label': args.label,
