@@ -590,13 +590,15 @@ class FrameListener:
     def start(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(('0.0.0.0', self.port))
+        # Loopback only: QEMU user-mode networking reaches 10.0.2.2 via the
+        # host loopback, and the sandbox must never expose a broad listener.
+        self.sock.bind(('127.0.0.1', self.port))
         self.sock.listen(4)
         self.sock.settimeout(0.5)
         self.thread = threading.Thread(target=self._run, name='nacf-listener', daemon=True)
         self.thread.start()
         with self.log.open('w') as fh:
-            fh.write(f'listen 0.0.0.0:{self.port}\n')
+            fh.write(f'listen 127.0.0.1:{self.port}\n')
 
     def _log(self, line: str):
         with self.log.open('a') as fh:
@@ -904,8 +906,8 @@ def run_boot(args) -> int:
         try:
             listener.start()
         except OSError as exc:
-            raise SystemExit(f'cannot listen on 0.0.0.0:{args.stream_port}: {exc}')
-        print(f'stream listener: 0.0.0.0:{args.stream_port} (guest 10.0.2.2)')
+            raise SystemExit(f'cannot listen on 127.0.0.1:{args.stream_port}: {exc}')
+        print(f'stream listener: 127.0.0.1:{args.stream_port} (guest 10.0.2.2)')
     err = (out_dir / 'qemu-stderr.log').open('xb')
     proc = subprocess.Popen(cmd, cwd=str(FW), stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=err,
