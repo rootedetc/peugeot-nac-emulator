@@ -1,0 +1,52 @@
+{
+  "tiles": [
+    "media",
+    "phone",
+    "drive"
+  ],
+  "pass": false,
+  "detail": {
+    "media": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 8000,
+      "queued": true,
+      "launched": true,
+      "connected": false,
+      "errors": [
+        "app timeout pixels=0",
+        "Aborted",
+        "no stream connect marker"
+      ]
+    },
+    "phone": {
+      "open": true,
+      "home": true,
+      "pixels": 11904,
+      "threshold": 2000,
+      "queued": false,
+      "launched": true,
+      "connected": true,
+      "errors": []
+    },
+    "drive": {
+      "open": false,
+      "home": true,
+      "pixels": 0,
+      "threshold": 3000,
+      "queued": false,
+      "launched": false,
+      "connected": false,
+      "errors": [
+        "NACI click rejected",
+        "app timeout pixels=0",
+        "no stream connect marker"
+      ]
+    }
+  },
+  "evidence": "evidence/cloud-20261125-mpd3",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-25T15:35:57"
+}

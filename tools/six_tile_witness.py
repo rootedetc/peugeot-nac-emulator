@@ -136,6 +136,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         dump_console(tag)
         save(server, 'zz-final')
         send_cmd('echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.log; '
+                 'echo SIX_HMILOG; tail -120 /tmp/nac-combined-hmi.log 2>/dev/null; '
+                 'echo SIX_HMILOG_END; '
                  'echo SIX_DLT; tail -120 /tmp/nac-dlt-receive.log 2>/dev/null; '
                  'echo SIX_LIST; sh /tmp/nac/nac-tile-apps.sh list; '
                  'echo SIX_PS; ps 2>/dev/null | grep -aE "HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb" | head -20; '
@@ -171,7 +173,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         log = app_log_tail(tile) or rec['app_log']
         rec['app_log'] = log[-4000:]
         rec['launched'] = rec['launched'] or (f'NAC_TILE_APP_LAUNCH tile={tile}' in log)
-        rec['connected'] = 'NAC_RT_STREAM_CONNECTED' in log
+        # A stream that delivered real frames counts as connected even if the
+        # connect marker scrolled out of the tailed app-log window.
+        rec['connected'] = rec.get('connected') or ('NAC_RT_STREAM_CONNECTED' in log)
         for bad in ('Aborted', 'Segmentation fault', 'NAC_TILE_APP_START_FAIL',
                     'NAC_TILE_APP_TIMEOUT', 'NAC_TILE_APP_NO_BUS'):
             if bad in log:
@@ -214,6 +218,15 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec = st['tiles'][tile]
                 rec['attempted'] = True
                 x, y = whd_center(tile)
+                can = getattr(server, 'can_queue', None)
+                if can is not None:
+                    # Wait for the routed stream to be queueable again: the
+                    # host drops idle guest sockets and the guest needs a few
+                    # seconds (TCG) to reconnect + re-send its cached frame.
+                    wait_until = now + float(os.environ.get('SIX_QUEUE_WAIT', '45'))
+                    while not can(x, y) and now < wait_until:
+                        time.sleep(1.0)
+                        now = time.monotonic()
                 ok = click(server, x, y)
                 rec['clicked'] = ok
                 print(f'SIX {tile} click=({x},{y}) queued={ok}', flush=True)
@@ -231,7 +244,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 send_cmd('echo SIX_DIAG; for p in $(/bin/busybox pidof SettingsApp '
                          'NavigationApp PhoneApplication InternetApplication DriveApplication 2>/dev/null); '
                          'do echo PID=$p; cat /proc/$p/wchan 2>/dev/null; echo; '
+                         'for t in /proc/$p/task/*; do printf "task %s " "${t##*/}"; '
+                         'cat "$t/wchan" 2>/dev/null; echo; done; '
                          'cat /proc/$p/stack 2>/dev/null; ls -l /proc/$p/fd 2>/dev/null | tail -12; done; '
+                         'echo SIX_DIAG_APPLOG; tail -40 /tmp/nac-tile-apps/' + tile + '.log 2>/dev/null; '
+                         'echo SIX_DIAG_SHM; NAC_SHMSHOW_ACTION=dump LD_PRELOAD=/tmp/nac/services.d/libNacShmShow.so /bin/busybox true 2>/dev/null | head -12; '
                          'DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket '
                          '/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 '
                          '--dest=org.freedesktop.DBus /org/freedesktop/DBus '
@@ -245,12 +262,16 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 for line in con.splitlines())
             rec['launched'] = rec['launched'] or (
                 f'NAC_TILE_APP_LAUNCH tile={tile}' in con)
-            if (not st.get('resent') and not rec['launched']
-                    and now - st['t0'] > 20 and
-                    f'NAC_TILE_APP_LAUNCH tile={tile}' not in con):
-                # extra.cmd is a lossy serial channel; re-issue an idempotent
-                # launch once if the router command never reached the guest.
-                st['resent'] = True
+            if frame is not None:
+                rec['connected'] = True
+            if (not rec['launched']
+                    and now - st['t0'] > 20
+                    and now - rec.get('last_reissue', 0.0) > 30
+                    and f'NAC_TILE_APP_LAUNCH tile={tile}' not in con):
+                # extra.cmd is a lossy serial channel (the console is flooded
+                # by kernel stall dumps); re-issue the idempotent launch every
+                # 30 s until the marker shows up.
+                rec['last_reissue'] = now
                 send_cmd(f'sh /tmp/nac/nac-tile-apps.sh start {tile} '
                          f'2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log')
                 print(f'SIX {tile} re-issued launch after missing marker', flush=True)
@@ -300,6 +321,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if f'SIX_LOG_{tile}' not in console() and now - st['t0'] < 14:
                 return None
             rec = st['tiles'][tile]
+            can = getattr(server, 'can_queue', None)
+            if can is not None:
+                wait_until = now + float(os.environ.get('SIX_QUEUE_WAIT', '45'))
+                while not can(120, 360) and now < wait_until:
+                    time.sleep(1.0)
+                    now = time.monotonic()
             ok = click(server, 120, 360)
             print(f'SIX {tile} HOME click queued={ok} focus={server.focus}', flush=True)
             st['stage'] = 4
@@ -307,8 +334,26 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             st['home_clicked_at'] = now
 
         elif st['stage'] == 6 and now - st['t0'] > 10:
-            # Timeout: collect the launcher/app log, then HOME + next tile.
-            st['stage'] = 4
+            # Timeout/died: retry the tile once (TCG startup flakes: apps can
+            # abort before their first swap, and the HMI stream can be
+            # mid-heal), otherwise collect logs, HOME + next tile.
+            tile = current()
+            rec = st['tiles'][tile] if tile else None
+            if (rec is not None
+                    and rec.get('retries', 0) < int(os.environ.get('SIX_TILE_RETRIES', '1'))):
+                rec['retries'] = rec.get('retries', 0) + 1
+                print(f'SIX {tile} retry #{rec["retries"]}', flush=True)
+                rec['errors'] = []
+                rec['launched'] = False
+                rec['connected'] = False
+                rec['resent'] = False
+                rec['queued'] = False
+                rec['home'] = False
+                st['t0'] = 0.0
+                st['stage'] = 1
+            else:
+                st['stage'] = 4
+                st['t0'] = now
 
         elif st['stage'] == 4:
             tile = current()
@@ -360,7 +405,10 @@ def spy(cmd, *a, **k):
 
 
 def main() -> int:
-    os.environ.update({
+    # setdefault so a cloud caller can tone down the serial-flooding debug
+    # flags (e.g. NAC_RT_DBUS_TRACE=0) on slow TCG boots; unset env keeps the
+    # previous defaults exactly.
+    for key, value in {
         'NAC_RT_W': '1920', 'NAC_RT_H': '720',
         'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
         'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',
@@ -372,16 +420,22 @@ def main() -> int:
         'NAC_RT_HMI_TAIL': '0',
         'NAC_RT_DLT': '0',
         'NAC_TILE_MAX_APPS': '2',
-    })
+    }.items():
+        os.environ.setdefault(key, value)
     # Skip the Swift/AppKit build; the witness below replaces the viewer loop.
     run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
-    run_visible_emu.run_native_viewer = witness
+    if sys.platform == 'darwin':
+        run_visible_emu.run_native_viewer = witness
+    else:
+        run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
                 '--console-commands', '--tile-router', '--ports', '5555-5561',
                 '--stream-names',
                 '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
                 '--scale', '1']
+    if sys.platform != 'darwin':
+        sys.argv.append('--headless')
     return run_visible_emu.main()
 
 

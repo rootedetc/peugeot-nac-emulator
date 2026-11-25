@@ -839,10 +839,18 @@ static void kick_carinfo_clock(void)
     if (append_variant_struct_clock(&it)) {
         dbus_connection_send(g_sys_conn, msg, 0);
         dbus_connection_flush(g_sys_conn);
-        fprintf(stderr,
-                "NAC_MOCK_STATUSLINE_CLOCK_SET y=%04d-%02d-%02d %02d:%02d:%02d\n",
-                tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
-                tm.tm_hour, tm.tm_min, tm.tm_sec);
+        /* The kick runs every ~30 s; gate the log line so the serial console
+         * is not flooded (tty input buffer overflows drop extra.cmd lines). */
+        static int verbose = -1;
+        if (verbose < 0) {
+            const char *v = getenv("NAC_RT_MOCK_VERBOSE");
+            verbose = (v && v[0] == '1' && !v[1]);
+        }
+        if (verbose)
+            fprintf(stderr,
+                    "NAC_MOCK_STATUSLINE_CLOCK_SET y=%04d-%02d-%02d %02d:%02d:%02d\n",
+                    tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                    tm.tm_hour, tm.tm_min, tm.tm_sec);
     }
     dbus_message_unref(msg);
 
@@ -853,22 +861,31 @@ static void kick_carinfo_clock(void)
     if (!msg) return;
     ret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 1500, &err);
     dbus_message_unref(msg);
-    if (ret) {
-        nac_slot rit;
-        if (dbus_message_iter_init(ret, &rit) &&
-            dbus_message_iter_get_arg_type(&rit) == DBUS_TYPE_BYTE) {
-            uint8_t st = 0;
-            dbus_message_iter_get_basic(&rit, &st);
-            fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=%u\n", st);
-        } else {
-            fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=unparsed sig=%s\n",
-                    dbus_message_get_signature(ret) ? dbus_message_get_signature(ret) : "?");
+    {
+        static int verbose = -1;
+        if (verbose < 0) {
+            const char *v = getenv("NAC_RT_MOCK_VERBOSE");
+            verbose = (v && v[0] == '1' && !v[1]);
         }
-        dbus_message_unref(ret);
-    } else {
-        struct nac_error_head *eh = (struct nac_error_head *)&err;
-        fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS error=%s\n",
-                eh->name ? eh->name : "(none)");
+        if (verbose) {
+            if (ret) {
+                nac_slot rit;
+                if (dbus_message_iter_init(ret, &rit) &&
+                    dbus_message_iter_get_arg_type(&rit) == DBUS_TYPE_BYTE) {
+                    uint8_t st = 0;
+                    dbus_message_iter_get_basic(&rit, &st);
+                    fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=%u\n", st);
+                } else {
+                    fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=unparsed sig=%s\n",
+                            dbus_message_get_signature(ret) ? dbus_message_get_signature(ret) : "?");
+                }
+            } else {
+                struct nac_error_head *eh = (struct nac_error_head *)&err;
+                fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS error=%s\n",
+                        eh->name ? eh->name : "(none)");
+            }
+        }
+        if (ret) dbus_message_unref(ret);
     }
     if (dbus_error_is_set(&err)) dbus_error_free(&err);
 }

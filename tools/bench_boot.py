@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Boot-speed benchmark harness (issue #1): one gated combined-lane boot,
+wall-clock timestamps to guest console markers, JSON result.
+
+Usage:
+  python3 tools/bench_boot.py --label smp4 \
+      [--deadline 1800] [--env NAC_RT_SMP=4] ...
+  NAC_RT_SMP=4 NAC_RT_TCG_THREAD=multi python3 tools/bench_boot.py --label smp4
+
+Runs through tools/qemu_gate.sh (one QEMU globally), boots the combined lane
+headless with a single HMI stream, polls the guest console.log for markers,
+then terminates the guest. Result: evidence/boot-bench/<label>.json with
+wall seconds per marker. Never backgrounds QEMU outside the gate.
+vehicle_tested=false, installable=false.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+DEFAULT_MARKERS = (
+    'NAC_RT_NET_READY',
+    'NAC_HMI_START_BEGIN',
+    'NAC_RT_MASTER_READY_FOR_COMBINED',
+    'NAC_RT_COMBINED_PORTS',
+    'NAC_RT_COMBINED_HMI_PID',
+    'NAC_RT_COMBINED_HMI_READY',
+    'NAC_RT_COMBINED_CAROUSEL_READY',
+)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--label', required=True, help='run label; result at evidence/boot-bench/<label>.json')
+    ap.add_argument('--deadline', type=float, default=float(os.environ.get('BENCH_DEADLINE', '1800')))
+    ap.add_argument('--markers', default=','.join(DEFAULT_MARKERS))
+    ap.add_argument('--env', action='append', default=[],
+                    help='KEY=VALUE forwarded to the guest env (repeatable)')
+    args = ap.parse_args()
+    markers = [m for m in args.markers.split(',') if m]
+
+    out_dir = ROOT / 'evidence' / 'boot-bench'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    result_path = out_dir / f'{args.label}.json'
+
+    env = dict(os.environ)
+    env.setdefault('NAC_RT_W', '1920')
+    env.setdefault('NAC_RT_H', '720')
+    env.setdefault('NAC_RT_COMPOSE', '1')
+    env.setdefault('NAC_RT_STATUSBAR_SHOW', '1')
+    env.setdefault('NAC_RT_CAROUSEL_TEST', '1')
+    env.setdefault('NAC_RT_CAROUSEL_KEEP_OPEN', '1')
+    env.setdefault('NAC_RT_SUPPRESS_ONOFF', '1')
+    env.setdefault('NAC_RT_PEUGEOT_WELCOME', '1')
+    env.setdefault('NAC_RT_DBUS_TRACE', '0')
+    env.setdefault('NAC_RT_HMI_TAIL', '0')
+    env.setdefault('NAC_RT_DLT', '0')
+    env.setdefault('NAC_RT_APPS', '0')
+    for kv in args.env:
+        key, _, value = kv.partition('=')
+        if not key:
+            ap.error(f'bad --env {kv!r}')
+        env[key] = value
+
+    # One QEMU globally: when the caller already holds the gate (outer
+    # `sh tools/qemu_gate.sh` wrapper sets NAC_QEMU_GATE_HELD=1), run the
+    # command directly instead of nesting a second gate (which would
+    # deadlock on the lock).
+    inner = [sys.executable, '-u', str(ROOT / 'tools/run_visible_emu.py'),
+             '--mode', 'combined', '--skip-build', '--console-commands', '--headless',
+             '--ports', '5555', '--stream-names', '5555=hmi', '--scale', '1']
+    if os.environ.get('NAC_QEMU_GATE_HELD') == '1':
+        cmd = inner
+    else:
+        cmd = ['sh', str(ROOT / 'tools/qemu_gate.sh')] + inner
+    print(f'bench {args.label}: {" ".join(cmd)}', flush=True)
+    t0 = time.monotonic()
+    proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    seen: dict[str, float] = {}
+    log_path = out_dir / f'{args.label}.witness.log'
+    run_dir: Path | None = None
+    try:
+        with log_path.open('w') as log:
+            while True:
+                # Non-blocking stdout drain so the marker polling below still
+                # runs even when the child prints nothing (readline would block).
+                if proc.stdout is not None:
+                    ready, _, _ = select.select([proc.stdout], [], [], 0.2)
+                    if ready:
+                        line = proc.stdout.readline()
+                        if line:
+                            log.write(line)
+                            log.flush()
+                            if 'logs in' in line and '/tmp/nac-' in line:
+                                run_dir = Path(line.split('logs in', 1)[1].strip().split()[0])
+                        elif line == '':
+                            pass
+                if run_dir is not None and run_dir.is_dir():
+                    con = run_dir / 'console.log'
+                    if con.is_file():
+                        text = con.read_text(errors='replace')
+                        now = time.monotonic() - t0
+                        for m in markers:
+                            if m not in seen and m in text:
+                                seen[m] = round(now, 1)
+                                print(f'BENCH {args.label} marker={m} t={now:.1f}s', flush=True)
+                if proc.poll() is not None:
+                    break
+                if time.monotonic() - t0 > args.deadline:
+                    print(f'BENCH {args.label} deadline hit', flush=True)
+                    break
+                time.sleep(0.5)
+    finally:
+        if proc.poll() is None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+                time.sleep(3)
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        rc = proc.wait()
+    result = {
+        'label': args.label,
+        'rc': rc,
+        'deadline': args.deadline,
+        'env': {k: env[k] for k in ('NAC_RT_SMP', 'NAC_RT_TCG_THREAD', 'NAC_RT_MEM') if k in env},
+        'markers': seen,
+        'all_markers_seen': all(m in seen for m in markers),
+        'wall_seconds': round(time.monotonic() - t0, 1),
+        'witness_log': str(log_path),
+        'vehicle_tested': False,
+        'installable': False,
+        'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
+    }
+    result_path.write_text(json.dumps(result, indent=2) + '\n')
+    print(f'BENCH DONE {json.dumps(result, sort_keys=True)}', flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -21,6 +21,8 @@ extern char *dlerror(void);
 extern int pthread_create(unsigned long *, const void *, void *(*)(void *), void *);
 extern int usleep(unsigned int);
 extern void _exit(int);
+extern char *getenv(const char *);
+extern long atol(const char *);
 
 #define RTLD_NOW 2
 #define RTLD_GLOBAL 0x100
@@ -65,10 +67,16 @@ static void force_once(void)
 
 static void *force_thread(void *unused)
 {
-    int i;
+    /* NAC_STATUSLINE_FORCE_SECS overrides the 90 s default so slow (TCG)
+     * boots keep re-asserting visibility long after the QML status bar and
+     * the API singleton come up. Upper bound only; default unchanged. */
+    const char *env = getenv("NAC_STATUSLINE_FORCE_SECS");
+    long secs = env ? atol(env) : 90;
+    long i;
     (void)unused;
+    if (secs <= 0) secs = 90;
     usleep(5000000); /* let the QML status bar and API singleton come up */
-    for (i = 0; i < 90; ++i) {
+    for (i = 0; i < secs; ++i) {
         force_once();
         usleep(1000000);
     }

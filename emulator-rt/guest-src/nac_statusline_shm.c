@@ -129,7 +129,11 @@ __attribute__((constructor)) static void run(void)
     if (!mode) mode = "read";
     if (!owner || !*owner) owner = "HMIInternalApplication";
 
-    shmid = find_shmid(!strcmp(mode, "read"));
+    /* Write mode must also fall back to the /proc/sysvipc/shm scan: the HMI's
+     * QSharedMemory segment exists but its Qt key file may be absent (or
+     * named differently than KEYFILE), and a keyfile-only lookup then reports
+     * state=absent and the write never lands (seen in m5-20261125-005452). */
+    shmid = find_shmid(1);
     if (shmid < 0) {
         printf("NAC_STATUSLINE_SHM state=absent size=%d keyfile=%s\n", SEG_SIZE,
                access(KEYFILE, 0) == 0 ? "present" : "absent");

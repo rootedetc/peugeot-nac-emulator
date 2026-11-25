@@ -301,7 +301,14 @@ static int stream_connect(void) {
      * short stall instead of tearing the connection down after 300 ms. */
     struct timeval tv; tv.tv_sec = 3; tv.tv_usec = 0;
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    if (connect(s, &addr, sizeof(addr)) != 0) { close(s); return -1; }
+    if (connect(s, &addr, sizeof(addr)) != 0) {
+        extern int *__errno_location(void);
+        static int fail_count;
+        if (++fail_count <= 3 || fail_count % 40 == 0)
+            fprintf(stderr, "NAC_RT_STREAM_CONNECT_FAIL errno=%d attempt=%d\n",
+                    *__errno_location(), fail_count);
+        close(s); return -1;
+    }
     fprintf(stderr, "NAC_RT_STREAM_CONNECTED=%s:%d\n", host, port);
     return s;
 }
@@ -2130,9 +2137,41 @@ static void *input_thread(void *arg) {
     __SIZE_TYPE__ have = 0;
     while (1) {
         int sock = stream_sock;
-        if (sock < 0) { usleep(500000); continue; }
+        if (sock < 0) {
+            /* The HMI stops swapping once the scene is idle, so the compose
+             * path may never call send_frame_packet() again after a link flap
+             * (slirp carrier loss under TCG); establish the stream from here
+             * and re-send the cached frame so the host keeps the last real
+             * render. send_frame_packet() requires the caller to hold
+             * stream_lock. */
+            stream_lock();
+            if (stream_sock < 0) stream_sock = stream_connect();
+            sock = stream_sock;
+            if (sock >= 0 && cached_frame)
+                send_frame_packet(cached_frame, cached_w, cached_h);
+            stream_unlock();
+            usleep(sock < 0 ? 2000000 : 500000);
+            continue;
+        }
         int n = recv(sock, buf + have, sizeof(buf) - have, 0);
-        if (n <= 0) { have = 0; usleep(500000); continue; } /* never close(2) here */
+        if (n <= 0) {
+            have = 0;
+            /* The host viewer drops an idle stream (socket error / flush
+             * error). The GUI thread may never send again while the scene is
+             * idle, so the death must be detected here: reset the fd so the
+             * sock<0 branch reconnects and re-sends the cached frame.
+             * shutdown() instead of close(2): the GUI thread owns the fd and
+             * must not see it reused; shutdown just makes its sends fail. */
+            stream_lock();
+            if (stream_sock == sock) {
+                extern int shutdown(int, int);
+                shutdown(sock, 2);
+                stream_sock = -1;
+            }
+            stream_unlock();
+            usleep(500000);
+            continue;
+        }
         have += (unsigned int)n;
         /* parse complete NACI packets: "NACI" u8 type u32 x u32 y */
         __SIZE_TYPE__ pos = 0;

@@ -1,0 +1,91 @@
+83 /tmp/nac-combined-hmi.log
+  650 root      138m S    /usr/bin/ovip/SSWHmi/HMISystemApplication -platform
+ 1539 root      351m S    /usr/bin/ovip/HMIInternalApplication/HMIInternalAppl
+22218 root      2832 S    grep -a HMI\|master
+PFEND
+PZ
+NAC_RT_UTF8BIAS symbol=0x3790d860 bias=(nil) literal=0x37937230
+NAC_RT_HOOK_eglCreateWindowSurface
+NAC_RT_PBUFFER_CALL=1920x720 screen=0
+NAC_RT_PBUFFER_CREATED=1920x720 screen=0
+NAC_HMI_TRACE register name=STATUSBAR_LEFT id=0xe4b740
+NAC_RT_STATUSBAR_REGISTER side=LW name=STATUSBAR_LEFT id=0xe4b740
+NAC_HMI_TRACE register name=STATUSBAR_RIGHT id=0xe4ea68
+NAC_RT_STATUSBAR_REGISTER side=RW name=STATUSBAR_RIGHT id=0xe4ea68
+NAC_HMI_TRACE register name=HMI_2115 id=0xe4c638
+NAC_HMI_TRACE register name=ForgeOfMobScreen id=0xe4f398
+NAC_HMI_TRACE register name=StandByScreen id=0xe5c228
+NAC_HMI_TRACE register name=HMI_2121 id=0xe7ec40
+NAC_HMI_TRACE register name=WELCOME id=0xc483f0
+NAC_HMI_TRACE register name=ONOFF_0017_TryLater id=0xe7b820
+NAC_HMI_TRACE register name=ONOFF_0017_PleaseWait id=0xe7a6f0
+NAC_HMI_TRACE register name=SETTINGS_0206SkinLogic.qml id=0xe5b7e0
+NAC_HMI_TRACE register name=ONOFF_0017_ModuleIsCharging id=0xe7f390
+NAC_HMI_TRACE register name=SETTINGS_0004 id=0xe7bc20
+NAC_HMI_TRACE register name=HMI_2114 id=0xe7bbd8
+NAC_HMI_TRACE requestShow name=ScreenUILogicZWelcome.qml id=0xc483f0
+NAC_HMI_TRACE attach item=0xe8d748 window=0xea3f20
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..799,479
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+NAC_HMI_TRACE welcome_capture_window=0xea3f20
+NAC_HMI_TRACE attached item=0xe8d748 parent=0xe9c658 window=0xea3f20 visible=1 opacity=1.000 size=800.0x480.0 exposed=1
+NAC_RT_WM_WINDOW window=0xea3f20 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH_MISMATCH side=LW class=Image_QMLTYPE_0 item=0xe8d748 window=0xea3f20
+NAC_HMI_TRACE zoneShow item=0xe8d748 zone=6 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=6
+NAC_HMI_TRACE requestShow name=HMI_2121_BackgroundPanelLogic.qml id=0xe7ec40
+NAC_HMI_TRACE attach item=0xe9ee18 window=0xf06658
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..1919,719
+NAC_HMI_TRACE attached item=0xe9ee18 parent=0xe6cc88 window=0xf06658 visible=1 opacity=1.000 size=1920.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0xf06658 rect=0,0 1920x720
+NAC_HMI_TRACE zoneShow item=0xe9ee18 zone=-2 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=-2
+NAC_HMI_TRACE main_ctor self=0xd54498
+NAC_HMI_TRACE applicationStarted self=0xd54498
+NAC_RT_SCREENINFO stage=applicationStarted category=WHD(2) resolution=1920x720
+NAC_RT_SCREENINFO stage=firstRender category=WHD(2) resolution=1920x720
+NAC_HMI_TRACE schedule stock carousel
+NAC_RT_STATUSBAR_SHOW_REQUESTED=1
+NAC_RT_COMPOSE=1 note=software-compositor-real-windows
+NAC_RT_GUEST_EPOCH=1795611637
+NAC_RT_HOOK_eglSwapBuffers
+NAC_RT_SCREEN_INFO screens=0 swap=1920x720
+NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_COMPOSE_FRAME n=1 surfaces=1 content=0x0@0,0
+NAC_HMI_TRACE render window=0xea3f20 surface=0xc7dfe0 nonblack=13983 rgb_or_max=255
+NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_HMI_TRACE render window=0xf06658 surface=0xc7dfe0 nonblack=0 rgb_or_max=0
+NAC_HMI_TRACE activate stock carousel self=0xd545f4
+NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml id=0xe4c638
+NAC_HMI_TRACE attach item=0x1828a18 window=0x1827ae0
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..1279,719
+NAC_HMI_TRACE carousel_capture_window=0x1827ae0 item=0x1828a18 size=1280x720
+NAC_HMI_TRACE attached item=0x1828a18 parent=0x18263b0 window=0x1827ae0 visible=1 opacity=1.000 size=1280.0x720.0 exposed=1[81606.680255] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+
+NAC_RT_WM_WINDOW window=0x1827ae0 rect=0,0 1920x720
+NAC_HMI_TRACE zoneShow item=0x1828a18 zone=1 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=1
+NAC_RT_GLDIAG swap#2 draw_fb=0 read_fb=0 exposed=-1 renderer=Gallium 0.4 on softpipe
+NAC_HMI_TRACE render window=0xf06658 surface=0xc7dfe0 nonblack=335891 rgb_or_max=239
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0xe4b740
+NAC_HMI_TRACE attach item=0xf05068 window=0x17fb588
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0xf05068 parent=0xe8c068 window=0x17fb588 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x17fb588 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7 item=0xf05068 window=0x17fb588
+NAC_HMI_TRACE zoneShow item=0xf05068 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xe4ea68
+NAC_HMI_TRACE attach item=0x1804ea0 window=0x180c518
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x1804ea0 parent=0x180c8c8 window=0x180c518 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x180c518 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x1804ea0 window=0x180c518
+NAC_HMI_TRACE zoneShow item=0x1804ea0 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=0xe4b740 call=1 side=RW id=0xe4ea68 call=1 manager=0xd54538
+NAC_RT_COMPOSE_DROP role=welcome window=0xea3f20
+NAC_HMI_TRACE render window=0x1827ae0 surface=0xc7dfe0 nonblack=130864 rgb_or_max=255
+NAC_HMI_TRACE render window=0x180c518 surface=0xc7dfe0 nonblack=0 rgb_or_max=0
+NAC_HMI_TRACE render window=0x17fb588 surface=0xc7dfe0 nonblack=0 rgb_or_max=0
+PZEND

@@ -80,6 +80,19 @@ def send(proc, command, delay=0.03):
 
 KERNEL_ARGS = ('console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog '
                'root=/dev/mmcblk3 rootwait')
+
+
+def kernel_args():
+    """KERNEL_ARGS, optionally without ignore_loglevel.
+
+    NAC_RT_QUIET_KERNEL=1 drops ignore_loglevel so TCG rcu-stall task dumps stop
+    flooding the 115200 serial line (they overflow the tty input buffer and
+    extra.cmd deliveries get dropped). Userspace NAC_* markers are direct
+    /dev/console writes and are unaffected by the kernel loglevel.
+    """
+    if os.environ.get('NAC_RT_QUIET_KERNEL') == '1':
+        return KERNEL_ARGS.replace(' ignore_loglevel', '')
+    return KERNEL_ARGS
 ROOTFS_SD = IMG / 'rootfs-sd.img'
 USBTABLET = ['-device', 'usb-tablet,bus=usb-bus.3']
 
@@ -95,12 +108,24 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
     """
     nic = 'user,model=imx.enet' if nic is None else nic
     sd = ROOTFS_SD if rootfs_sd is None else rootfs_sd
-    argv = [qemu, '-M', 'sabrelite', '-accel', 'tcg,thread=multi', '-smp', '1', '-m', '1G',
+    # Boot-bench knobs (issue #1): board-rt.dtb declares cpu@0..3 (i.MX6 Quad),
+    # so -smp up to 4 is legitimate; defaults reproduce the lane exactly.
+    smp = os.environ.get('NAC_RT_SMP') or '1'
+    tcg_thread = os.environ.get('NAC_RT_TCG_THREAD') or 'multi'
+    mem = os.environ.get('NAC_RT_MEM') or '1G'
+    if not re.fullmatch(r'[1-9][0-9]?', smp):
+        raise SystemExit(f'NAC_RT_SMP must be 1..99, got {smp!r}')
+    if tcg_thread not in ('multi', 'single'):
+        raise SystemExit(f'NAC_RT_TCG_THREAD must be multi|single, got {tcg_thread!r}')
+    if not re.fullmatch(r'[0-9]+[MG]', mem):
+        raise SystemExit(f'NAC_RT_MEM must look like 1G/2048M, got {mem!r}')
+    argv = [qemu, '-M', 'sabrelite', '-accel', f'tcg,thread={tcg_thread}',
+            '-smp', smp, '-m', mem,
             '-device', 'loader,addr=0x02098000,data=0x349,data-len=4',
             '-display', 'none', '-monitor', 'none', '-nic', nic,
             '-qmp', f'unix:{run_dir / "qmp.sock"},server=on,wait=off', '-serial', serial,
             '-kernel', str(IMG / 'zImage'), '-dtb', str(dtb), '-initrd', str(initrd),
-            '-append', KERNEL_ARGS]
+            '-append', kernel_args()]
     if sd is not False:
         # The firmware SD image is only ever opened read-only + snapshot=on.
         argv += ['-drive', f'file={sd},if=none,id=nacroot,format=raw,snapshot=on',
@@ -592,6 +617,8 @@ def main():
     for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU',
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
                  'STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
+                 'STATUSLINE_FORCE', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
+                 'SMP', 'TCG_THREAD', 'MEM',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
                  'REGREPLY_SECS', 'SCREEN', 'SCREEN_DEBUG',
                  'SIDEBAR_SETTINGS_APP', 'GROUP_PLUGINS', 'COMBINED_HMI_WAIT', 'HMI_TAIL', 'DLT',
@@ -607,7 +634,8 @@ def main():
     # W2's documented mock knobs are deliberately not NAC_RT_-prefixed in the
     # hooks; forward them verbatim so a diagnostic run can disable the broker
     # round without editing the hook (NAC_MOCK_BROKER=0, rounds=0..5).
-    for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS'):
+    for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS',
+                 'NAC_STATUSLINE_FORCE_SECS', 'NAC_MOCK_VEHICLE_CLOCK'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # Host wall-clock epoch for the guest (the sabrelite RTC boots at 1970). The
@@ -643,10 +671,16 @@ def main():
     app_path = assignments.get('NAC_RT_APP')
     if app_path is not None and not re.fullmatch(r'/[A-Za-z0-9_./-]{1,120}', app_path):
         ap.error('NAC_RT_APP must be an absolute path with safe characters')
-    for name in ('STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP', 'HMI_TAIL', 'DLT'):
+    for name in ('STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP', 'HMI_TAIL', 'DLT',
+                 'STATUSLINE_FORCE'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')
+    for name, low, high in (('MASTER_WAIT_ATTEMPTS', 1, 10000),
+                            ('MASTER_WAIT_TIMEOUT_MS', 100, 60000)):
+        value = assignments.get('NAC_RT_' + name)
+        if value is not None and (not re.fullmatch(r'[0-9]{1,6}', value) or not low <= int(value) <= high):
+            ap.error(f'NAC_RT_{name} must be between {low} and {high}')
     groups = assignments.get('NAC_RT_GROUP_PLUGINS')
     if groups is not None and groups not in ('internal', 'all'):
         ap.error('NAC_RT_GROUP_PLUGINS must be internal or all')

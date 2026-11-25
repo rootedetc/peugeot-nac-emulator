@@ -231,6 +231,11 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         # port. The default is still 5555, the documented stable-lane value.
         variant_text = variant_text.replace('NAC_RT_STREAM=10.0.2.2:5555',
                                             f'NAC_RT_STREAM=10.0.2.2:{stream_port}')
+    if os.environ.get('NAC_FULLOS_QUIET') == '1':
+        # The variant defaults NAC_RT_DBUS_TRACE=1, which floods the serial
+        # console and slows TCG boots badly on loaded hosts. Later
+        # Environment= lines win, so append the override.
+        variant_text += '\nEnvironment=NAC_RT_DBUS_TRACE=0\n'
     builder.add_file(
         'nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/90-nac-qemu.conf',
         variant_text.encode(), 0o644)
@@ -591,13 +596,15 @@ class FrameListener:
     def start(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(('0.0.0.0', self.port))
+        # Loopback only: QEMU user-mode networking reaches 10.0.2.2 via the
+        # host loopback, and the sandbox must never expose a broad listener.
+        self.sock.bind(('127.0.0.1', self.port))
         self.sock.listen(4)
         self.sock.settimeout(0.5)
         self.thread = threading.Thread(target=self._run, name='nacf-listener', daemon=True)
         self.thread.start()
         with self.log.open('w') as fh:
-            fh.write(f'listen 0.0.0.0:{self.port}\n')
+            fh.write(f'listen 127.0.0.1:{self.port}\n')
 
     def _log(self, line: str):
         with self.log.open('a') as fh:
@@ -905,8 +912,8 @@ def run_boot(args) -> int:
         try:
             listener.start()
         except OSError as exc:
-            raise SystemExit(f'cannot listen on 0.0.0.0:{args.stream_port}: {exc}')
-        print(f'stream listener: 0.0.0.0:{args.stream_port} (guest 10.0.2.2)')
+            raise SystemExit(f'cannot listen on 127.0.0.1:{args.stream_port}: {exc}')
+        print(f'stream listener: 127.0.0.1:{args.stream_port} (guest 10.0.2.2)')
     err = (out_dir / 'qemu-stderr.log').open('xb')
     proc = subprocess.Popen(cmd, cwd=str(FW), stdin=subprocess.DEVNULL,
                             stdout=subprocess.PIPE, stderr=err,

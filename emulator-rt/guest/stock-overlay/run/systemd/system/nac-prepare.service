@@ -12,7 +12,9 @@ Before=dbus.service dbus.socket multi-user.target nac-full-os.target nac-report.
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/run/nac-full/prepare.sh
-TimeoutStartSec=300s
+# Slow-host (TCG) allowance: tmpfs mounts + tar extraction + stock D-Bus can
+# exceed 300 s wall on a loaded emulator; this is an upper bound only.
+TimeoutStartSec=2400s
 KillMode=control-group
 
 [Install]

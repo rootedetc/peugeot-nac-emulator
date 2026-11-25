@@ -1,0 +1,6 @@
+dlt.service	failed	failed
+nac-broker.service	failed	failed
+node-startup-controller.service	failed	failed
+ovip-core-ssw-application-framework.service	failed	failed
+ovip-sys-hmi-uifwkappprocess.service	failed	failed
+ovip-sys-hmi-uifwkmasterprocess.service	failed	failed

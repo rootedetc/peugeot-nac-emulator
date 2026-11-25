@@ -1,0 +1,2141 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.147250] Calibrating delay loop... 2105.34 BogoMIPS (lpj=2105344)
+[    1.219861] pid_max: default: 32768 minimum: 301
+[    1.240577] Mount-cache hash table entries: 512
+[    1.568119] Initializing cgroup subsys devices
+[    1.569716] Initializing cgroup subsys freezer
+[    1.570954] Initializing cgroup subsys blkio
+[    1.580836] CPU: Testing write buffer coherency: ok
+[    1.748006] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    1.750930] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.897664] Brought up 1 CPUs
+[    1.899289] SMP: Total of 1 processors activated (2105.34 BogoMIPS).
+[    1.900061] CPU: All CPU(s) started in SVC mode.
+[    2.087002] devtmpfs: initialized
+[    2.377119] pinctrl core: initialized pinctrl subsystem
+[    2.482890] regulator-dummy: no parameters
+[    2.644618] NET: Registered protocol family 16
+[    2.865739] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    2.963552] Use WDOG1 as reset source
+[    3.483637] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    3.535106] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    3.553070] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    3.568031] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    3.594309] cpu: 725 <--> 1450 mV at 1100 mV 
+[    3.614476] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    3.630814] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    3.655181] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    3.692245] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    3.760376] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    3.875633] imx_mmdc_probe: failed to enable automatic power saving
+[    3.885745] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    3.905031] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    4.145718] hw-breakpoint: debug architecture 0x4 unsupported.
+[    4.179231] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    4.492400] bio: create slab <bio-0> at 0
+[    4.574606] polling=1 (default setting)
+[    4.586152] stmp_reset_block(c0870000): module reset timeout
+[    4.603128] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    4.635375] 3P3V: 3300 mV 
+[    4.646432] usb_otg_vbus: 5000 mV 
+[    4.655094] usb_vbus: 5000 mV 
+[    4.714401] usbcore: registered new interface driver usbfs
+[    4.723389] usbcore: registered new interface driver hub
+[    4.741539] usbcore: registered new device driver usb
+[    4.749822] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    4.750709] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    4.752919] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    4.753218] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    4.816006] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    4.819987] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    4.822625] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    4.823041] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    4.823789] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    4.824089] i2c i2c-0: bus clockfree enabled, mode 1
+[    4.824663] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    4.828445] i2c i2c-0: bus_clock_free start, mode 1
+[    4.830790] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    4.846666] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    4.846980] i2c i2c-0: bus_clock_free end
+[    4.848140] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    4.848853] i2c i2c-0: IMX I2C adapter registered
+[    4.861417] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    4.929219] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    4.931020] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    4.931283] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    4.931533] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    4.931718] i2c i2c-1: bus clockfree enabled, mode 1
+[    4.931907] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    4.932143] i2c i2c-1: bus_clock_free start, mode 1
+[    4.932464] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    4.939660] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    4.939880] i2c i2c-1: bus_clock_free end
+[    4.940134] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    4.940301] i2c i2c-1: IMX I2C adapter registered
+[    4.953597] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    4.965962] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    4.968264] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    4.968510] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    4.968740] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    4.968917] i2c i2c-2: bus clockfree enabled, mode 1
+[    4.969103] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    4.969328] i2c i2c-2: bus_clock_free start, mode 1
+[    4.969630] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    4.975614] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    4.975782] i2c i2c-2: bus_clock_free end
+[    4.976058] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    4.976220] i2c i2c-2: IMX I2C adapter registered
+[    4.983834] Linux video capture interface: v2.00
+[    4.993904] pps_core: LinuxPPS API ver. 1 registered
+[    4.994255] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    4.998639] PTP clock support registered
+[    5.016209] MMC: reserving 4 slots for of aliases
+[    5.062340] Advanced Linux Sound Architecture Driver Initialized.
+[    5.226089] pureg-dummy: no parameters
+[    5.257267] Switching to clocksource mxc_timer1
+[    5.640497] NET: Registered protocol family 2
+[    5.832853] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    5.839379] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    5.846853] TCP: Hash tables configured (established 8192 bind 8192)
+[    5.856784] TCP: reno registered
+[    5.860500] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    5.864244] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    5.922073] NET: Registered protocol family 1
+[    6.032854] Unpacking initramfs...
+[   11.847760] hrtimer: interrupt took 4849667 ns
+[   98.816854] Freeing initrd memory: 48776K (88000000 - 8afa2000)
+[   98.846853] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[   98.937134] Bus freq driver module loaded
+[   99.114853] futex hash table entries: 256 (order: 2, 16384 bytes)
+[  100.911366] VFS: Disk quotas dquot_6.5.2
+[  100.959520] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[  101.008362] msgmni has been set to 2019
+[  101.190787] io scheduler noop registered
+[  101.192854] io scheduler deadline registered
+[  101.246350] io scheduler cfq registered (default)
+[  101.266854] trc: Inited dev node
+[  101.362549] trc: device node allocated successfully!
+[  101.369475] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[  101.372076] [SpyShm]:driver init
+[  101.392854] [SpyShm]:driver probe
+[  101.396211] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[  101.502854] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[  101.798657] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[  101.948961] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[  101.949527] imx-sdma 20ec000.sdma: SDMA registers dump:
+[  101.950096] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[  101.950651] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[  101.951131] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[  101.951634] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[  101.952122] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[  101.952563] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[  101.953035] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[  101.953482] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[  101.953944] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[  101.954388] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[  101.954825] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[  101.955607] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[  101.956051] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[  101.957113] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[  101.957687] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[  101.958195] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[  101.958660] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[  101.959117] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[  101.959598] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[  101.960059] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[  101.960541] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[  101.961001] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[  101.961599] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[  102.125662] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[  102.902854] imx-sdma 20ec000.sdma: initialized
+[  102.987230] Serial: IMX driver
+[  103.032854] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[  103.804853] console [ttymxc0] enabled
+[  103.866852] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[  103.906854] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[  103.966852] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[  104.012854] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[  104.108854] imx sema4 driver is registered.
+[  104.206853] libphy: Fixed MDIO Bus: probed
+[  104.216852] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[  104.223218] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[  104.328853] NXPDBG hw_detect 0
+[  104.332854] Variant : HW2020 without USB HUB controller
+[  104.359231] NXPDBG en-usb4-gpios number 58 
+[  104.365223] NXPDBG: GPIO value 1 
+[  104.368854] ovipusbhubgpio registered
+[  104.405187] usb_diag: version 1.1.10
+[  104.510853] usbdiag:registered to usbmon successfully
+[  104.534855] usbcore: registered new interface driver usbdiag_conti
+[  104.560855] usbdiag:ready for ATB
+[  104.894852] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[  104.922852] ci_hdrc ci_hdrc.0: doesn't support gadget
+[  104.938854] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[  104.958674] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[  104.976853] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  104.982830] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[  105.040414] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  105.057396] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  105.082853] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[  105.200755] usb usb1: default language 0x0409
+[  105.221225] usb usb1: udev 1, busnum 1, minor = 0
+[  105.228659] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[  105.232702] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  105.236586] usb usb1: Product: EHCI Host Controller
+[  105.239415] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  105.244853] usb usb1: SerialNumber: ci_hdrc.0
+[  105.312660] usb usb1: usb_probe_device
+[  105.336168] usb usb1: configuration #1 chosen from 1 choice
+[  105.367568] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[  105.421355] hub 1-0:1.0: usb_probe_interface
+[  105.427470] hub 1-0:1.0: usb_probe_interface - got id
+[  105.442341] hub 1-0:1.0: USB hub found
+[  105.466359] hub 1-0:1.0: 1 port detected
+[  105.470853] hub 1-0:1.0: standalone hub
+[  105.478731] hub 1-0:1.0: no power switching (usb 1.0)
+[  105.482176] hub 1-0:1.0: individual port over-current protection
+[  105.486243] hub 1-0:1.0: Single TT
+[  105.491222] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  105.496272] hub 1-0:1.0: power on to power good time: 20ms
+[  105.512853] hub 1-0:1.0: local power source is good
+[  105.540853] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[  105.668857] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[  105.686856] ci_hdrc ci_hdrc.1: doesn't support gadget
+[  105.700853] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[  105.705174] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[  105.712853] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[  105.722853] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  105.733224] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[  105.762852] hub 1-0:1.0: hub_suspend
+[  105.786854] usb usb1: bus auto-suspend, wakeup 1
+[  105.792479] ci_hdrc ci_hdrc.0: suspend root hub
+[  105.878854] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  105.884764] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  105.914639] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[  105.930854] usb usb2: default language 0x0409
+[  105.938854] usb usb2: udev 1, busnum 2, minor = 128
+[  105.942656] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[  105.946681] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  105.950187] usb usb2: Product: EHCI Host Controller
+[  105.952853] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  105.958408] usb usb2: SerialNumber: ci_hdrc.1
+[  106.009132] usb usb2: usb_probe_device
+[  106.019341] usb usb2: configuration #1 chosen from 1 choice
+[  106.026847] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[  106.052855] hub 2-0:1.0: usb_probe_interface
+[  106.059268] hub 2-0:1.0: usb_probe_interface - got id
+[  106.064853] hub 2-0:1.0: USB hub found
+[  106.072854] hub 2-0:1.0: 1 port detected
+[  106.076854] hub 2-0:1.0: standalone hub
+[  106.080856] hub 2-0:1.0: no power switching (usb 1.0)
+[  106.083954] hub 2-0:1.0: individual port over-current protection
+[  106.088497] hub 2-0:1.0: Single TT
+[  106.092471] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  106.096781] hub 2-0:1.0: power on to power good time: 20ms
+[  106.103210] hub 2-0:1.0: local power source is good
+[  106.110852] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[  106.202597] ci_hdrc ci_hdrc.2: doesn't support gadget
+[  106.206737] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[  106.214854] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[  106.222854] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[  106.227372] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  106.234488] hub 2-0:1.0: hub_suspend
+[  106.238856] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[  106.246693] usb usb2: bus auto-suspend, wakeup 1
+[  106.250853] ci_hdrc ci_hdrc.1: suspend root hub
+[  106.282600] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  106.286854] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  106.306565] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[  106.318855] usb usb3: default language 0x0409
+[  106.326391] usb usb3: udev 1, busnum 3, minor = 256
+[  106.330096] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[  106.334380] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  106.338161] usb usb3: Product: EHCI Host Controller
+[  106.340853] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  106.346649] usb usb3: SerialNumber: ci_hdrc.2
+[  106.390854] usb usb3: usb_probe_device
+[  106.401376] usb usb3: configuration #1 chosen from 1 choice
+[  106.412855] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[  106.436854] hub 3-0:1.0: usb_probe_interface
+[  106.446854] hub 3-0:1.0: usb_probe_interface - got id
+[  106.452853] hub 3-0:1.0: USB hub found
+[  106.460855] hub 3-0:1.0: 1 port detected
+[  106.464130] hub 3-0:1.0: standalone hub
+[  106.466853] hub 3-0:1.0: no power switching (usb 1.0)
+[  106.470488] hub 3-0:1.0: individual port over-current protection
+[  106.474856] hub 3-0:1.0: Single TT
+[  106.478856] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  106.482777] hub 3-0:1.0: power on to power good time: 20ms
+[  106.488190] hub 3-0:1.0: local power source is good
+[  106.496530] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[  106.544541] i2c /dev entries driver
+[  106.607037] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[  106.658854] hub 3-0:1.0: port 1: status 0101 change 0001
+[  106.812840] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[  106.846848] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+[  106.984852] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[  106.999908] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[  107.003142] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[  107.125189] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[  107.386853] TCP: cubic registered
+[  107.390830] NET: Registered protocol family 17
+[  107.397435] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[  107.400418] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[  107.434163] Key type dns_resolver registered
+[  107.695419] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[  108.109936] usb 3-1: not running at top speed; connect to a high speed hub
+[  108.332854] usb 3-1: skipped 1 descriptor after interface
+[  108.378229] usb 3-1: default language 0x0409
+[  108.439834] ci_hdrc ci_hdrc.2: IAA watchdog: status 8000 cmd 10021
+[  108.470638] usb 3-1: udev 2, busnum 3, minor = 257
+[  108.486823] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[  108.496853] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[  108.501841] usb 3-1: Product: QEMU USB Tablet
+[  108.510599] usb 3-1: Manufacturer: QEMU
+[  108.518595] usb 3-1: SerialNumber: 28754-1
+[  109.078853] usb 3-1: usb_probe_device
+[  109.096854] usb 3-1: configuration #1 chosen from 1 choice
+[  109.177942] ci_hdrc ci_hdrc.2: IAA watchdog: status 8000 cmd 10021
+[  109.196373] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+[  109.205402] ci_hdrc ci_hdrc.2: IAA watchdog: status 8000 cmd 10021
+[  109.618484] registered taskstats version 1
+[  109.630308] regulator-dummy: disabling
+[  109.672854] imx mcc test is registered.
+[  109.763552] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[  109.812773] clk: Not disabling unused clocks
+[  109.816715] ALSA device list:
+[  109.819176]   No soundcards found.
+[  110.011248] Kernel initialized
+[  110.034861] Rootfs mounted
+[  110.709219] Freeing unused kernel memory: 192K (80430000 - 80460000)
+NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1
+[  117.965477] [full-os] Starting initRamFS ...
+[  120.255452] sdhci: Secure Digital Host Controller Interface driver
+[  120.268856] sdhci: Copyright(c) Pierre Ossman
+[  120.362856] sdhci-pltfm: SDHCI platform and OF driver helper
+[  120.558848] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  120.720704] mmc0: no vqmmc regulator found
+[  120.728854] mmc0: no vmmc regulator found
+[  121.114356] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  123.105609] mmc0: req failed (CMD5): -110, retrying...
+[  123.119397] mmc0: req failed (CMD5): -110, retrying...
+[  123.136853] mmc0: req failed (CMD5): -110, retrying...
+[  123.141270] mmc_wait_for_cmd returned err:-110 loop: 100
+[  125.131257] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  125.836853] mmc0: new high speed SD card at address 6aad
+[  126.236852] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  126.360656] mmcblk3: mmc0:6aad QEMU! 1.00 GiB 
+[  127.672067]  mmcblk3: unknown partition table
+NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init
+[  132.896854] EXT4-fs (mmcblk3): couldn't mount as ext3 due to feature incompatibilities
+[  133.101762] EXT4-fs (mmcblk3): couldn't mount as ext2 due to feature incompatibilities
+[  134.532541] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_FULLOS_INITRD_ROOTFS mounted=1
+NAC_FULLOS_STAGE_BEGIN pid=524
+NAC_FULLOS_STAGE_ETC copy=1 entries=454
+NAC_FULLOS_STAGE_ETC overlay=1
+NAC_FULLOS_STAGE_MASKS applied=1
+NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system
+NAC_FULLOS_STAGE_SCRIPTS installed=1
+NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac
+NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac
+NAC_FULLOS_STAGE_COMPOSE=software marker=/run/nac-software-compose
+NAC_FULLOS_STAGE_READY
+NAC_FULLOS_STAGE_DONE
+[  349.109566] [early Audio] Switching root (init:/sbin/init)
+[  376.668854] EarlyInit:EnterEarlyInit:readfile() /etc/early-init.confEarlyInit:processLine system: /usr/bin/early-init.shsh: /usr/bin/early-init.sh: not found
+EarlyInit:system failed 127EarlyInit:Done[  395.238856] systemd[1]: kill_set_default_kill_signal_last_from_string , DefaultKillSignalLast: SIGABRT, value: 6
+[  397.807160] IIOV: version OIP_SSW 3.1.0
+[  411.464855] IIOV: can not determine DFT variant 0 0 0 FILE
+/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.
+systemd 204 running in system mode. (-PAM -LIBWRAP -AUDIT -SELINUX -IMA -SYSVINIT -LIBCRYPTSETUP -GCRYPT +ACL -XZ)
+preload_units: unit_pack_file = /tmp/sys-uni
+No unit_pack_file available
+
+Welcome to Linux!
+
+Set hostname to <imx6x-std>.
+Initializing machine ID from random generator.
+Installed transient /etc/machine-id file.
+Inserted module 'autofs4'
+[  430.409164] NET: Registered protocol family 10
+Inserted module 'ipv6'
+Cannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument
+Found ordering cycle on nac-prepare.service/start
+Walked on cycle path to systemd-journald.socket/start
+Walked on cycle path to nac-prepare.service/start
+Breaking ordering cycle by deleting job systemd-journald.socket/start
+Job systemd-journald.socket/start deleted to break ordering cycle starting with nac-prepare.service/start
+         Expecting device dev-ttymxc0.device...
+[  OK  ] Reached target Paths.
+[  OK  ] Reached target Timers.
+         Starting Apply Kernel Variables...
+         Starting Create static device nodes in /dev...
+         Mounting POSIX Message Queue File System...
+[  OK  ] Listening on udev Kernel Socket.
+[  OK  ] Listening on udev Control Socket.
+[  OK  ] Reached target Sockets.
+         Starting udev Coldplug all Devices...
+         Starting NAC full-OS prepare (tmpfs data roots, stock D-Bus)...
+         Starting Sync file for HMI panel caching...
+[  OK  ] Reached target Local File Systems.
+[*     ] (1 of 7) A start job is running for Sync file for HMI panel caching
+[**    ] (1 of 7) A start job is running for Sync file for HMI panel caching
+[***   ] (1 of 7) A start job is running for Sync file for HMI panel caching
+[ ***  ] (2 of 7) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[  *** ] (2 of 7) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[   ***] (2 of 7) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[    **] (3 of 7) A start job is running for POSIX Message Queue File System
+[     *] (3 of 7) A start job is running for POSIX Message Queue File System
+[    **] (3 of 7) A start job is running for POSIX Message Queue File System
+[   ***] (4 of 7) A start job is running for Create static device nodes in /dev
+[  *** ] (4 of 7) A start job is running for Create static device nodes in /dev
+[ ***  ] (4 of 7) A start job is running for Create static device nodes in /dev
+[***   ] (5 of 7) A start job is running for Apply Kernel Variables
+[**    ] (5 of 7) A start job is running for Apply Kernel Variables
+[*     ] (5 of 7) A start job is running for Apply Kernel Variables
+[**    ] (6 of 7) A start job is running for udev Coldplug all Devices
+[***   ] (6 of 7) A start job is running for udev Coldplug all Devices
+[ ***  ] (6 of 7) A start job is running for udev Coldplug all Devices
+[  OK  ] Started Sync file for HMI panel caching.
+[  OK  ] Started Create static device nodes in /dev.
+NAC_FULLOS_PREPARE_BEGIN pid=653
+[  *** ] (2 of 5) A start job is running for POSIX Message Queue File System
+[   ***] (2 of 5) A start job is running for POSIX Message Queue File System
+[    **] (2 of 5) A start job is running for POSIX Message Queue File SystemJob dev-ttymxc0.device/start timed out.
+
+[ TIME ] Timed out waiting for device dev-ttymxc0.device.
+[DEPEND] Dependency failed for Serial Getty on ttymxc0.
+[  OK  ] Reached target Login Prompts.
+[  OK  ] Started udev Coldplug all Devices.
+dev-mqueue.mount mounting timed out. Stopping.
+[  OK  ] Mounted POSIX Message Queue File System.
+systemd-sysctl[649]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+[     *] (2 of 2) A start job is running for Apply Kernel Variables
+[    **] (2 of 2) A start job is running for Apply Kernel Variables
+[   ***] (2 of 2) A start job is running for Apply Kernel Variables
+[  *** ] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[ ***  ] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[***   ] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[**    ] (2 of 2) A start job is running for Apply Kernel Variables
+[  OK  ] Started Apply Kernel Variables.
+NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted
+Unit dev-mqueue.mount entered failed state.
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted
+
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted
+
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already
+
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)nac-prepare.service operation timed out. Aborting with crashDump.
+
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[  764.869359] Exception: Occurred for PID 990 (tar-xzf/tmp/nac/assets/readwrite-data.tar.gz-C/./var)
+
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[  767.614858] Exception: Occurred for PID 653 (/bin/sh/run/nac-full/prepare.sh)
+
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)Exception: Occurred for PID 990 (tar-xzf/tmp/nac/assets/readwrite-data.tar.gz-C/./var)
+[  769.514855] Exception: Occurred for PID 991 (tar-xzf/tmp/nac/assets/readwrite-data.tar.gz-C/./var)
+
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)Exception: Occurred for PID 653 (/bin/sh/run/nac-full/prepare.sh)
+
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *Exception: Occurred for PID 991 (tar-xzf/tmp/nac/assets/readwrite-data.tar.gz-C/./var)
+] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)nac-prepare.service FINAL_SIGABRT timed out. Terminating.
+
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)1(systemd)---653(prepare.sh)
+
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[  825.710857] Exception: Starting wd_trigger@653.service for PID: 653
+
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)1(systemd)---653(prepare.sh)---990(tar)
+
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[*     ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[**    ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[***   ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[ ***  ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[  *** ] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[  856.400858] Exception: Starting wd_trigger@990.service for PID: 990
+
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[     *] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[    **] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+[   ***] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)
+         Starting Watchdog trigger application...
+1(systemd)---653(prepare.sh)---990(tar)---991(tar)
+[  871.579475] Exception: Starting wd_trigger@991.service for PID: 991
+[  *** ] (2 of 2) A start job is running for Watchdog trigger application
+[ ***  ] (2 of 2) A start job is running for Watchdog trigger application
+[***   ] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[**    ] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[*     ] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)
+         Starting Watchdog trigger application...
+[**    ] (2 of 3) A start job is running for Watchdog trigger applicationnac-prepare.service stopping timed out (2). Killing.
+
+[***   ] (2 of 3) A start job is running for Watchdog trigger application
+[ ***  ] (2 of 3) A start job is running for Watchdog trigger application
+[  *** ] (3 of 3) A start job is running for Watchdog trigger application
+         Starting Watchdog trigger application...
+[   ***] (1 of 4) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[    **] (1 of 4) A start job is running for NAC full-OS prep...s, stock D-Bus)
+[     *] (2 of 4) A start job is running for Watchdog trigger application
+[FAILED] Failed to start NAC full-OS prepare (tmpfs data roots, stock D-Bus).
+See 'systemctl status nac-prepare.service' for details.
+Unit nac-prepare.service entered failed state.
+         Starting NAC stock HMI/status-bar asset staging...
+         Starting GENIVI DLT logging daemon...
+[  OK  ] Listening on D-Bus System Message Bus Socket.
+         Starting udev Kernel Device Manager...
+         Starting Recreate Volatile Files and Directories...
+         Starting D-Bus System Message Bus...
+[  915.979498] systemd-udevd[1061]: starting version 204
+         Starting NAC Xvfb software display :0 (QEMU display substitution)...
+[  926.657610] systemd-udevd[1061]: specified user 'dev_vlow' unknown
+[  OK  ] Started udev Kernel Device Manager.
+[  949.553216] systemd-tmpfiles[1070]: Two or more conflicting lines for /tmp/oip-media configured, ignoring.
+[  951.098860] systemd-tmpfiles[1070]: Two or more conflicting lines for /var/volatile/run configured, ignoring.
+[  952.934857] systemd-tmpfiles[1070]: readlink(/var/run) failed: Invalid argument
+[  OK  ] Started Recreate Volatile Files and Directories.
+         Starting NAC full-OS slirp network (eth0 10.0.2.15)...
+[  OK  ] Reached target System Initialization.
+[  OK  ] Reached target Basic System.
+[  OK  ] Reached target Multi-User System.
+[  OK  ] Reached target NAC full-OS QEMU target (stock systemd + stock units).
+wd_trigger@653.service operation timed out. Aborting with crashDump.
+wd_trigger@990.service operation timed out. Aborting with crashDump.
+wd_trigger@991.service operation timed out. Aborting with crashDump.
+wd_trigger@653.service FINAL_SIGABRT timed out. Terminating.
+[ 1075.633452] systemd-udevd[1074]: timeout '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p '
+[ 1078.041334] systemd-udevd[1074]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1087]
+[ 1079.985484] systemd-udevd[1074]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1087]
+[ 1081.973449] systemd-udevd[1074]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1087]
+[ 1085.233494] systemd-udevd[1074]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1087]
+[ 1092.261661] systemd-udevd[1078]: timeout '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p '
+wd_trigger@990.service FINAL_SIGABRT timed out. Terminating.
+[ 1095.766854] systemd-udevd[1074]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1087] terminated by signal 9 (Killed)
+[ 1095.851357] systemd-udevd[1078]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1089]
+[ 1102.641553] systemd-udevd[1078]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1089] terminated by signal 9 (Killed)
+wd_trigger@991.service FINAL_SIGABRT timed out. Terminating.
+NAC_FULLOS_HMI_ASSETS_BEGIN
+nac-net.service operation timed out. Aborting with crashDump.
+[ 1180.457465] systemd-udevd[1078]: timeout '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p '
+[ 1181.753268] systemd-udevd[1074]: timeout '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p '
+[ 1183.061343] systemd-udevd[1078]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1097]
+[ 1183.853312] systemd-udevd[1074]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1099]
+[ 1185.063315] systemd-udevd[1075]: timeout '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p '
+[ 1186.873362] systemd-udevd[1074]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1099]
+[ 1187.079426] systemd-udevd[1078]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1097] terminated by signal 9 (Killed)
+[ 1187.995388] systemd-udevd[1075]: timeout: killing '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1100]
+[ 1188.621388] systemd-udevd[1074]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1099] terminated by signal 9 (Killed)
+[ 1193.061508] systemd-udevd[1075]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1100] terminated by signal 9 (Killed)
+[ 1193.207396] Exception: Occurred for PID 1057 ((sh))
+[ 1198.435416] Exception: Occurred for PID 1051 (/bin/sh-c/usr/bin/wd_trigger_app 653 | dlt-adaptor-stdin -a WDTA -c 055)
+[ 1198.615430] Exception: Occurred for PID 1053 (/usr/bin/wd_trigger_app653)
+[ 1202.273360] Exception: Occurred for PID 1054 (dlt-adaptor-stdin-aWDTA-c055)
+wd_trigger@990.service stopping timed out (2). Killing.
+nac-xvfb.service operation timed out. Aborting with crashDump.
+wd_trigger@991.service stopping timed out (2). Killing.
+Exception: Occurred for PID 1051 (/bin/sh-c/usr/bin/wd_trigger_app 653 | dlt-adaptor-stdin -a WDTA -c 055)
+Exception: Occurred for PID 1054 (dlt-adaptor-stdin-aWDTA-c055)
+Exception: Occurred for PID 1053 (/usr/bin/wd_trigger_app653)
+Exception: Occurred for PID 1057 ((sh))
+nac-net.service FINAL_SIGABRT timed out. Terminating.
+[ 1323.849416] Exception: Occurred for PID 1055 ()
+dbus.service operation timed out. Aborting with crashDump.
+[ 1344.133465] Exception: Occurred for PID 1068 ()
+[ 1368.924568] Exception: Occurred for PID 1077 ((net.sh))
+Exception: Occurred for PID 1055 ()
+Exception: Occurred for PID 1068 ()
+wd_trigger@653.service stopping timed out (2). Killing.
+[ 1453.473534] Exception: Occurred for PID 1067 (/bin/sh/run/nac-full/xvfb.sh)
+[ 1465.893441] pps: probe called
+[ 1467.531391] pps: Successfull GPIO request.
+[ 1468.617486] pps: Successfull GPIO set as input request.
+Exception: Occurred for PID 1077 ((net.sh))
+[ 1474.173400] pps: Successfull GPIO export request.
+[ 1474.477380] pps: GPIO 95 mapped to IRQ 255
+[ 1476.475473] pps: success, Irq 255, gpio 95 obtained
+[ 1479.261219] pps: PPS GPS timestamping module completely loaded.
+[ 1481.760859] pps: PPS GPS timestamping module loading...
+[ 1483.193325] ntw: rtp version: 1.1.16
+[ 1483.695438] Latency ringbuffer activated
+nac-hmi-assets.service operation timed out. Aborting with crashDump.
+[ 1491.938854] circ: Max entry size = 256
+[ 1492.055588] circ: Total memory = 65536
+[ 1492.187343] circ: Using static memory
+dlt.service operation timed out. Aborting with crashDump.
+Exception: Occurred for PID 1067 (/bin/sh/run/nac-full/xvfb.sh)
+
+wd_trigger@990.service still around after SIGKILL (2). Entering failed mode.
+
+[ 1598.519344] Exception: Occurred for PID 1073 (/usr/bin/poll-for-path100/tmp/system_bus.pid)
+Unit wd_trigger@990.service entered failed state.
+nac-xvfb.service FINAL_SIGABRT timed out. Terminating.
+[ 1694.555385] ntw: pers_vuc_init
+wd_trigger@991.service still around after SIGKILL (2). Entering failed mode.[ 1708.989484] spi_slave: delay_tx_us = 150
+
+Exception: Occurred for PID 1073 (/usr/bin/poll-for-path100/tmp/system_bus.pid)
+[ 1739.661324] Exception: Starting wd_trigger@1055.service for PID: 1055
+[ 1742.089476] ------------[ cut here ]------------
+[ 1742.412238] WARNING: at drivers/base/dd.c:286 driver_probe_device+0x5c/0x1fc()
+[ 1742.673389] spi_slave: starting rtp_parser
+[ 1742.910288] Modules linked in: spi_imx(+) snd_soc_fsl_ssi(+) snd_imxesai_sdmamux(+) snd_soc_fsl_spdif(+) spi_bitbang ntw(O+) pps_gpio_irq(O) mxs_viim snd_soc_imx_generic_codec ipv6 autofs4 vfat msdos fat ext4 jbd2 mbcache sdhci_esdhc_imx sdhci_pltfm sdhci led_class mmc_block
+[ 1744.659720] CPU: 0 PID: 1075 Comm: systemd-udevd Tainted: G           O 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[ 1746.206075] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[ 1746.720200] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[ 1746.971826] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b64>] (warn_slowpath_null+0x18/0x20)
+[ 1747.300020] [<80029b64>] (warn_slowpath_null+0x18/0x20) from [<801b2014>] (driver_probe_device+0x5c/0x1fc)
+[ 1747.786233] [<801b2014>] (driver_probe_device+0x5c/0x1fc) from [<801b2270>] (__driver_attach+0x78/0xac)
+[ 1748.299876] [<801b2270>] (__driver_attach+0x78/0xac) from [<801b0788>] (bus_for_each_dev+0x70/0x84)
+[ 1748.599412] [<801b0788>] (bus_for_each_dev+0x70/0x84) from [<801b1810>] (bus_add_driver+0xd8/0x214)
+[ 1748.708857] Exception: Starting wd_trigger@1068.service for PID: 1068
+[ 1748.981723] [<801b1810>] (bus_add_driver+0xd8/0x214) from [<801b27ec>] (driver_register+0x9c/0xe4)
+[ 1749.514052] [<801b27ec>] (driver_register+0x9c/0xe4) from [<800085dc>] (do_one_initcall+0x8c/0x12c)
+[ 1749.799508] [<800085dc>] (do_one_initcall+0x8c/0x12c) from [<80072338>] (load_module+0x155c/0x1b6c)
+[ 1750.206606] [<80072338>] (load_module+0x155c/0x1b6c) from [<80072a08>] (SyS_init_module+0xc0/0xd8)
+[ 1750.406011] [<80072a08>] (SyS_init_module+0xc0/0xd8) from [<8000da00>] (ret_fast_syscall+0x0/0x30)
+[ 1751.275331] ---[ end trace a2b07c9ff9a37236 ]---
+[ 1752.346855] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+[ 1755.553634] spi_imx: probe of 2008000.ecspi failed with error -22
+[ 1757.697194] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+[ 1763.542856] ntw: amp_vuc_init
+[ 1767.940996] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[ 1767.944430] imx-sdma 20ec000.sdma: SDMA registers dump:
+[ 1767.946822] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[ 1767.949358] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[ 1767.951815] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[ 1767.954246] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[ 1767.956769] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[ 1767.959182] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[ 1767.962215] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[ 1767.964744] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[ 1767.967160] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[ 1767.969578] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[ 1767.973023] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[ 1767.975612] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[ 1767.978000] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[ 1767.980457] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[ 1767.982848] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[ 1767.985912] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[ 1767.988416] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[ 1767.990812] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[ 1767.993214] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[ 1767.995585] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[ 1767.997997] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[ 1768.000371] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[ 1768.002742] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[ 1770.829685] spi_imx 200c000.ecspi: error in TX dma configuration.
+[ 1772.873405] Exception: Occurred for PID 1058 (/bin/sh/run/nac-full/hmi-assets.sh)
+[ 1773.320857] systemd-udevd[1081]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1256]
+[ 1775.829521] spi_imx 200c000.ecspi: dma setup error,use pio instead
+[ 1777.052814] systemd-udevd[1081]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1256]
+[ 1782.688853] systemd-udevd[1081]: '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1256] terminated by signal 9 (Killed)
+Unit wd_trigger@991.service entered failed state.
+1057()
+[ 1786.484857] Exception: Occurred for PID 1107 (/bin/tar-xzf/tmp/nac/assets/readwrite-data.tar.gz-C/./opt)
+1(systemd)---1051(sh)
+[ 1789.747406] ntw: done init
+1(systemd)---1053(wd_trigger_app)
+[ 1797.066853] Exception: Occurred for PID 1059 (/bin/sh-cmkdir -p /tmp/dltoffline; timeout -t 15 -s SIGABRT /usr/bin/sem_cfg ; if [ ! -f /tmp/dlt-runtime.cfg ]; then echo "LoggingMode=3" > /tmp/dlt-runtime.cfg; fi)
+1(systemd)---1054(dlt-adaptor-std)
+nac-net.service stopping timed out (2). Killing.
+dbus.service FINAL_SIGABRT timed out. Terminating.
+Exception: Occurred for PID 1058 (/bin/sh/run/nac-full/hmi-assets.sh)
+Exception: Occurred for PID 1107 (/bin/tar-xzf/tmp/nac/assets/readwrite-data.tar.gz-C/./opt)
+Exception: Occurred for PID 1059 (/bin/sh-cmkdir -p /tmp/dltoffline; timeout -t 15 -s SIGABRT /usr/bin/sem_cfg ; if [ ! -f /tmp/dlt-runtime.cfg ]; then echo "LoggingMode=3" > /tmp/dlt-runtime.cfg; fi)
+[ 1929.171529] Exception: Starting wd_trigger@1051.service for PID: 1051
+[ 1930.310856] Exception: Starting wd_trigger@1053.service for PID: 1053
+[ 1939.265337] Exception: Starting wd_trigger@1057.service for PID: 1057
+[ 1987.531572] Exception: Starting wd_trigger@1054.service for PID: 1054
+[ 1987.552857] mxc_asrc 2034000.asrc: mxc_asrc registered
+wd_trigger@653.service still around after SIGKILL (2). Entering failed mode.
+[ 2017.821517] mxc_vpu 2040000.vpu: VPU initialized
+1077( net.sh)
+Unit wd_trigger@653.service entered failed state.
+nac-hmi-assets.service FINAL_SIGABRT timed out. Terminating.
+[ 2091.925499] spi_imx 200c000.ecspi: probed
+[ 2093.879459] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+[ 2094.585359] spi_imx 2010000.ecspi: imx6 optimized driver used
+[ 2095.521334] spi_imx 2010000.ecspi: imx6 optimized irq
+[ 2097.199407] spi_imx 2010000.ecspi: dma setup, master is dma capable
+[ 2107.477298] systemd-udevd[1074]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/209c000.gpio/gpio/gpiochip0 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/209c000.gpio/gpio/gpiochip0; chmod g+w /sys/class/gpio/*export''
+[ 2110.812899] systemd-udevd[1074]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/209c000.gpio/gpio/gpiochip0 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/209c000.gpio/gpio/gpiochip0; chmod g+w /sys/class/gpio/*export'' [1336]
+dlt.service FINAL_SIGABRT timed out. Terminating.
+[ 2114.289499] systemd-udevd[1079]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio42 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio42; chmod g+w /sys/class/gpio/*export''
+[ 2117.731513] systemd-udevd[1074]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/209c000.gpio/gpio/gpiochip0 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/209c000.gpio/gpio/gpiochip0; chmod g+w /sys/class/gpio/*export'' [1336] terminated by signal 9 (Killed)
+[ 2119.893220] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio42 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio42; chmod g+w /sys/class/gpio/*export'' [1335]
+[ 2120.027321] systemd-udevd[1081]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio60 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio60; chmod g+w /sys/class/gpio/*export''
+[ 2123.236868] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio42 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio42; chmod g+w /sys/class/gpio/*export'' [1335]
+[ 2125.121210] systemd-udevd[1081]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio60 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio60; chmod g+w /sys/class/gpio/*export'' [1340]
+[ 2130.881531] systemd-udevd[1081]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio60 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio60; chmod g+w /sys/class/gpio/*export'' [1340] terminated by signal 9 (Killed)
+[ 2132.653470] systemd-udevd[1079]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio42 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpio42; chmod g+w /sys/class/gpio/*export'' [1335] terminated by signal 9 (Killed)
+[ 2153.105643] systemd-udevd[1082]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32; chmod g+w /sys/class/gpio/*export''
+[ 2156.817563] systemd-udevd[1082]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32; chmod g+w /sys/class/gpio/*export'' [1350]
+1(systemd)---1067(xvfb.sh)
+[ 2160.597587] systemd-udevd[1179]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64; chmod g+w /sys/class/gpio/*export''
+[ 2160.773485] systemd-udevd[1082]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32; chmod g+w /sys/class/gpio/*export'' [1350]
+[ 2164.863660] systemd-udevd[1082]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32; chmod g+w /sys/class/gpio/*export'' [1350]
+[ 2165.353275] systemd-udevd[1179]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64; chmod g+w /sys/class/gpio/*export'' [1351]
+[ 2169.559533] systemd-udevd[1179]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64; chmod g+w /sys/class/gpio/*export'' [1351]
+[ 2171.892858] systemd-udevd[1082]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a0000.gpio/gpio/gpiochip32; chmod g+w /sys/class/gpio/*export'' [1350] terminated by signal 9 (Killed)
+[ 2172.698856] systemd-udevd[1179]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64; chmod g+w /sys/class/gpio/*export'' [1351]
+[ 2177.055301] systemd-udevd[1179]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpiochip64; chmod g+w /sys/class/gpio/*export'' [1351] terminated by signal 9 (Killed)
+nac-xvfb.service stopping timed out (2). Killing.
+[ 2203.651627] systemd-udevd[1074]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpio110 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpio110; chmod g+w /sys/class/gpio/*export''
+[ 2207.461504] systemd-udevd[1074]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpio110 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpio110; chmod g+w /sys/class/gpio/*export'' [1353]
+[ 2210.567347] systemd-udevd[1074]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpio110 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpio110; chmod g+w /sys/class/gpio/*export'' [1353] terminated by signal 9 (Killed)
+[ 2217.743379] systemd-udevd[1079]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpiochip96 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpiochip96; chmod g+w /sys/class/gpio/*export''
+[ 2222.466314] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpiochip96 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpiochip96; chmod g+w /sys/class/gpio/*export'' [1358]
+[ 2225.325316] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpiochip96 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpiochip96; chmod g+w /sys/class/gpio/*export'' [1358]
+[ 2227.793493] systemd-udevd[1079]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpiochip96 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a8000.gpio/gpio/gpiochip96; chmod g+w /sys/class/gpio/*export'' [1358] terminated by signal 9 (Killed)
+[ 2230.021371] Exception: Starting wd_trigger@1077.service for PID: 1077
+[ 2274.902862] Exception: Starting wd_trigger@1067.service for PID: 1067
+1(systemd)---1073(poll-for-path)
+[ 2279.826870] systemd-udevd[1074]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20ac000.gpio/gpio/gpiochip128 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20ac000.gpio/gpio/gpiochip128; chmod g+w /sys/class/gpio/*export''
+[ 2284.471426] systemd-udevd[1074]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20ac000.gpio/gpio/gpiochip128 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20ac000.gpio/gpio/gpiochip128; chmod g+w /sys/class/gpio/*export'' [1365]
+[ 2288.507428] systemd-udevd[1074]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20ac000.gpio/gpio/gpiochip128 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20ac000.gpio/gpio/gpiochip128; chmod g+w /sys/class/gpio/*export'' [1365]
+[ 2293.091502] systemd-udevd[1074]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20ac000.gpio/gpio/gpiochip128 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20ac000.gpio/gpio/gpiochip128; chmod g+w /sys/class/gpio/*export'' [1365] terminated by signal 9 (Killed)
+[ 2295.493480] systemd-udevd[1079]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160; chmod g+w /sys/class/gpio/*export''
+[ 2300.283337] systemd-udevd[1082]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192; chmod g+w /sys/class/gpio/*export''
+[ 2301.535508] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160; chmod g+w /sys/class/gpio/*export'' [1376]
+[ 2305.051482] systemd-udevd[1082]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192; chmod g+w /sys/class/gpio/*export'' [1377]
+[ 2306.278856] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160; chmod g+w /sys/class/gpio/*export'' [1376]
+[ 2309.680881] systemd-udevd[1082]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192; chmod g+w /sys/class/gpio/*export'' [1377]
+[ 2311.717550] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160; chmod g+w /sys/class/gpio/*export'' [1376]
+[ 2313.619529] systemd-udevd[1082]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192; chmod g+w /sys/class/gpio/*export'' [1377]
+[ 2315.761635] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160; chmod g+w /sys/class/gpio/*export'' [1376]
+[ 2317.519472] systemd-udevd[1082]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b4000.gpio/gpio/gpiochip192; chmod g+w /sys/class/gpio/*export'' [1377] terminated by signal 9 (Killed)
+[ 2320.081541] systemd-udevd[1079]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20b0000.gpio/gpio/gpiochip160; chmod g+w /sys/class/gpio/*export'' [1376] terminated by signal 9 (Killed)
+[ 2434.481456] Exception: Starting wd_trigger@1073.service for PID: 1073
+nac-net.service still around after SIGKILL (2). Entering failed mode.
+[ 2461.111632] spi_imx 2010000.ecspi: probed
+[ 2463.535525] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+[ 2465.604873] of_dma_request_slave_channel: dma-names property missing or empty
+[ 2466.090853] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+[ 2466.281235] spi_imx 2018000.ecspi: dma setup error,use pio instead
+Unit nac-net.service entered failed state.
+dbus.service stopping timed out (2). Killing.
+1(systemd)---1058(hmi-assets.sh)
+1(systemd)---1059(sh)
+dbus.service: control process exited, code=killed status=9
+Unit dbus.service entered failed state.
+Triggering OnFailure= dependencies of dbus.service.
+Failed to enqueue OnFailure= job: Cannot assign requested address
+[ 2643.307526] spi_imx 2018000.ecspi: probed
+[ 2648.321403] Exception: Starting wd_trigger@1058.service for PID: 1058
+[ 2656.951444] Exception: Starting wd_trigger@1059.service for PID: 1059
+[ 2887.545759] imx_thermal tempmon.11: no trip point specified, using default value 85000 in millicelsius
+[ 2888.419522] imx_thermal tempmon.11: invalid sensor calibration data
+[ 2888.783323] imx_thermal tempmon.11: failed to get sensor data
+[ 2889.585685] imx_thermal: probe of tempmon.11 failed with error -22
+1(systemd)---1058(hmi-assets.sh)---1107(tar)
+[ 2917.147647] caam 2100000.caam: device ID = 0x00000000 (Era -524)
+[ 2917.408853] caam 2100000.caam: job rings = 2, qi = 0
+[ 2961.069592] systemd-udevd[1078]: timeout '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode''
+[ 2965.845300] systemd-udevd[1078]: timeout: killing '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode'' [1498]
+[ 2966.171381] systemd-udevd[1079]: timeout '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode''
+[ 2969.935361] systemd-udevd[1079]: timeout: killing '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode'' [1499]
+[ 2970.911712] systemd-udevd[1078]: '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode'' [1498] terminated by signal 9 (Killed)
+[ 2973.891336] systemd-udevd[1079]: '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode'' [1499] terminated by signal 9 (Killed)
+[ 2989.823376] systemd-udevd[1074]: timeout '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode''
+[ 2996.629385] systemd-udevd[1074]: timeout: killing '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode'' [1504]
+[ 3000.863712] systemd-udevd[1074]: '/bin/sh -c '/bin/chown -R root:usbotg /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode; chmod -R g+w+r  /sys/bus/platform/devices/ci_hdrc.0/inputs/usbmode'' [1504] terminated by signal 9 (Killed)
+[ 3043.571265] Exception: Starting wd_trigger@1107.service for PID: 1107
+[ 3197.929300] systemd-udevd[1079]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh OTHER' [1529]
+[ 3201.665578] systemd-udevd[1079]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh OTHER' [1529]
+[ 3207.001755] systemd-udevd[1079]: '/usr/bin/ovip-sys-process-udev.sh OTHER' [1529] terminated by signal 9 (Killed)
+[ 3213.811488] systemd-udevd[1074]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh OTHER' [1533]
+[ 3216.317338] systemd-udevd[1074]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh OTHER' [1533]
+[ 3216.650853] systemd-udevd[1078]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh OTHER' [1535]
+[ 3220.330856] systemd-udevd[1074]: '/usr/bin/ovip-sys-process-udev.sh OTHER' [1533] terminated by signal 9 (Killed)
+[ 3221.653282] systemd-udevd[1078]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh OTHER' [1535]
+[ 3224.718940] systemd-udevd[1078]: '/usr/bin/ovip-sys-process-udev.sh OTHER' [1535] terminated by signal 9 (Killed)
+[ 3466.353562] systemd-udevd[1079]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh OTHER' [1563]
+[ 3472.013458] systemd-udevd[1079]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh OTHER' [1563]
+[ 3477.949527] systemd-udevd[1079]: '/usr/bin/ovip-sys-process-udev.sh OTHER' [1563] terminated by signal 9 (Killed)
+[ 3629.376855] libphy: fec_enet_mii_bus: probed
+[ 3677.751375] fec 2188000.ethernet eth0: registered PHC device 0
+nac-hmi-assets.service stopping timed out (2). Killing.
+dlt.service stopping timed out (2). Killing.
+[ 3943.017438] systemd-udevd[1080]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1611]
+nac-xvfb.service still around after SIGKILL (2). Entering failed mode.
+[ 3947.589421] systemd-udevd[1080]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1611]
+[ 3951.291783] systemd-udevd[1080]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1611]
+[ 3959.567233] systemd-udevd[1080]: '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1611] terminated by signal 9 (Killed)
+Unit nac-xvfb.service entered failed state.
+[ 4011.619942] DBG sensor data is at abf12400
+[ 4019.515476] adv7182 1-0021: allways-powered setting is not found
+[ 4027.550024] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4030.161818] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4033.905547] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+[ 4034.513866] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[ 4035.356857] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[ 4040.695470] systemd-udevd[1082]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1618]
+[ 4042.977596] i2c i2c-1: Timeout!
+[ 4045.961407] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4046.707259] systemd-udevd[1082]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1618]
+[ 4046.791284] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4047.753438] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+[ 4048.189461] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[ 4048.721544] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[ 4051.691331] systemd-udevd[1082]: '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1618] terminated by signal 9 (Killed)
+[ 4113.214865] systemd-udevd[1079]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1625]
+[ 4117.499398] systemd-udevd[1079]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1625]
+[ 4122.268860] systemd-udevd[1079]: '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1625] terminated by signal 9 (Killed)
+[ 4150.325426] hidraw: raw HID events driver (C) Jiri Kosina
+[ 4168.771758] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4169.439747] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4170.015462] i2c i2c-1: i2c_imx_check_bus data   0: 52 
+[ 4170.487291] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[ 4170.740855] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[ 4175.063231] i2c i2c-1: Timeout!
+[ 4175.479392] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4175.579672] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4176.169392] i2c i2c-1: i2c_imx_check_bus data   0: 52 
+[ 4176.768866] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[ 4177.245158] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[ 4185.338879] systemd-udevd[1080]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1633]
+[ 4188.089567] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4188.679295] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4189.383415] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[ 4189.583310] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+[ 4190.341491] systemd-udevd[1080]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1633]
+[ 4190.353508] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+[ 4194.613474] i2c i2c-1: Timeout!
+[ 4195.481597] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4195.767467] systemd-udevd[1080]: '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1633] terminated by signal 9 (Killed)
+[ 4196.017125] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4196.551359] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[ 4196.801243] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+[ 4197.084856] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+[ 4207.331616] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4208.179700] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4208.600854] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[ 4209.439445] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[ 4210.483334] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[ 4214.879418] i2c i2c-1: Timeout!
+[ 4215.719525] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4216.157832] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4216.676854] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[ 4217.290880] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[ 4217.575465] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[ 4230.051523] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4230.543444] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4231.453511] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4231.801132] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 4232.703563] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 4236.811418] i2c i2c-1: Timeout!
+[ 4237.517391] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4237.985300] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4238.788854] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4238.911298] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 4239.314867] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 4250.752703] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4250.913392] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4252.341289] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[ 4252.699541] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+[ 4254.103572] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+dlt.service: control process exited, code=killed status=9
+[ 4258.822637] i2c i2c-1: Timeout!
+[ 4259.887675] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4260.511672] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4261.569579] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[ 4262.034858] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+[ 4262.768853] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+[ 4271.343547] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4271.854854] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4272.370856] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[ 4272.693531] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+[ 4272.859143] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+[ 4276.915398] i2c i2c-1: Timeout!
+[ 4277.277574] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4277.589561] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4277.931623] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[ 4278.409418] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+[ 4278.547377] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+[ 4284.595652] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4285.311666] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4285.589249] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4285.980853] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4286.517483] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4290.336856] i2c i2c-1: Timeout!
+[ 4291.027592] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4291.273415] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4292.095393] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4292.525300] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4292.730856] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4298.855323] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4299.105424] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4299.477359] i2c i2c-1: i2c_imx_check_bus data   0: 5A 
+[ 4300.945500] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+[ 4301.513289] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+[ 4306.139457] i2c i2c-1: Timeout!
+[ 4306.499342] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4307.741808] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4308.203322] i2c i2c-1: i2c_imx_check_bus data   0: 5A 
+[ 4308.646862] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+[ 4308.889136] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+[ 4314.937132] usbhid 3-1:1.0: usb_probe_interface
+[ 4315.705190] usbhid 3-1:1.0: usb_probe_interface - got id
+[ 4316.511590] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4316.915483] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4317.155407] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[ 4317.923583] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+[ 4318.283311] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+[ 4322.106870] i2c i2c-1: Timeout!
+[ 4322.645590] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4322.884871] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4323.200772] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[ 4323.547197] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+[ 4324.311471] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+[ 4332.178997] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4332.346858] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4332.917142] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[ 4333.353440] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+[ 4333.595227] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+Unit dlt.service entered failed state.
+Triggering OnFailure= dependencies of dlt.service.
+[ 4337.449213] i2c i2c-1: Timeout!
+Failed to enqueue OnFailure= job: Cannot assign requested address[ 4337.873334] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4338.217496] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+
+[ 4338.469283] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[ 4338.981529] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+[ 4339.207423] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+[ 4340.553110] usbcore: registered new interface driver usbhid
+[ 4340.906858] usbhid: USB HID core driver
+[ 4346.502854] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4346.667707] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4347.054868] i2c i2c-1: i2c_imx_check_bus data   0: 5F 
+[ 4347.293230] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+[ 4347.523227] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+[ 4351.359297] i2c i2c-1: Timeout!
+[ 4351.751546] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4351.987583] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4352.459441] i2c i2c-1: i2c_imx_check_bus data   0: 5F 
+[ 4352.655339] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+[ 4352.885433] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+date-and-time.service operation timed out. Aborting with crashDump.
+[ 4357.791515] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4357.947496] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4358.191428] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4358.239403] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 4358.402858] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 4362.184854] i2c i2c-1: Timeout!
+[ 4362.503477] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4362.617563] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4362.811010] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4362.855423] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+node-startup-controller.service operation timed out. Aborting with crashDump.[ 4362.942854] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+
+[ 4369.787532] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4370.003387] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4370.089303] i2c i2c-1: i2c_imx_check_bus data   0: B6 
+[ 4370.187487] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+[ 4370.261129] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+[ 4373.877338] i2c i2c-1: Timeout!
+[ 4374.045579] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4374.201665] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4374.347361] i2c i2c-1: i2c_imx_check_bus data   0: B6 
+[ 4374.533044] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+[ 4380.693407] i2c_imx_check_bus: 1 callbacks suppressed
+ovip-core-ssw-carinfo.service operation timed out. Aborting with crashDump.
+[ 4380.811361] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4380.953526] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4381.227403] i2c i2c-1: i2c_imx_check_bus data   0: C0 
+[ 4381.470856] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[ 4381.527375] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[ 4385.342856] i2c i2c-1: Timeout!
+[ 4385.459377] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4385.607599] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4385.914992] i2c i2c-1: i2c_imx_check_bus data   0: C0 
+[ 4386.003404] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[ 4386.152855] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[ 4392.211801] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4392.291363] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4392.755058] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+ovip-core-ssw-application-framework.service operation timed out. Aborting with crashDump.[ 4392.929349] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+
+[ 4393.423295] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4397.019127] i2c i2c-1: Timeout!
+[ 4397.207304] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4397.665020] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4397.751367] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4397.845315] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4397.995143] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4403.823222] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4404.015248] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4404.623418] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4404.767227] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+node-state-manager.service operation timed out. Aborting with crashDump.[ 4404.897449] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+
+[ 4408.723297] i2c i2c-1: Timeout!
+[ 4409.071434] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4409.205484] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4409.291403] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4409.386856] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 4409.387695] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 4414.339383] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4414.457591] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+nac-hmi-assets.service still around after SIGKILL (2). Entering failed mode.
+[ 4414.653402] i2c i2c-1: i2c_imx_check_bus data   0: D9 
+[ 4414.843314] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[ 4414.890974] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[ 4418.859479] i2c i2c-1: Timeout!
+[ 4419.007500] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4419.168854] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4419.232854] i2c i2c-1: i2c_imx_check_bus data   0: D9 
+[ 4419.636855] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[ 4419.955206] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[ 4426.583184] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4426.664364] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4427.159303] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4427.309201] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+[ 4427.358858] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+[ 4431.172857] i2c i2c-1: Timeout!
+[ 4431.529298] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4431.945591] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4432.251559] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4432.368854] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+[ 4432.471002] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+[ 4439.995526] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4440.107468] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4440.395330] i2c i2c-1: i2c_imx_check_bus data   0: E0 
+[ 4440.655257] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[ 4440.730883] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[ 4444.375035] i2c i2c-1: Timeout!
+Unit nac-hmi-assets.service entered failed state.
+[ 4444.665454] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4445.087417] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4445.127185] i2c i2c-1: i2c_imx_check_bus data   0: E0 
+[ 4445.261451] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[ 4445.420854] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[ 4450.777556] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4451.113420] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4451.215252] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4451.615667] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4451.717145] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4456.142855] i2c i2c-1: Timeout!
+[ 4456.503542] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4456.641263] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4456.953431] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 4457.383194] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4457.719424] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 4463.735311] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4464.169624] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4464.407138] i2c i2c-1: i2c_imx_check_bus data   0: 17 
+[ 4464.759506] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[ 4465.017122] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[ 4468.642857] i2c i2c-1: Timeout!
+[ 4468.931300] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4469.015503] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4469.623629] i2c i2c-1: i2c_imx_check_bus data   0: 17 
+[ 4469.895310] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[ 4470.019317] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[ 4475.789535] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4475.933647] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4476.163502] i2c i2c-1: i2c_imx_check_bus data   0: 13 
+[ 4476.530857] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+[ 4476.715372] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+[ 4480.992856] i2c i2c-1: Timeout!
+[ 4481.283247] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4481.413296] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4481.599417] i2c i2c-1: i2c_imx_check_bus data   0: 13 
+[ 4481.721228] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+[ 4482.074856] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+[ 4488.327629] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4488.411536] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4488.981021] i2c i2c-1: i2c_imx_check_bus data   0: 03 
+[ 4489.351243] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[ 4489.565243] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[ 4493.237231] i2c i2c-1: Timeout!
+[ 4493.666854] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4493.733436] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4494.157541] i2c i2c-1: i2c_imx_check_bus data   0: 03 
+[ 4494.515405] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[ 4494.662854] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[ 4500.911377] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4501.047136] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4501.259417] i2c i2c-1: i2c_imx_check_bus data   0: 04 
+[ 4501.397270] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+[ 4501.447310] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+[ 4505.073419] i2c i2c-1: Timeout!
+[ 4505.599216] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4505.761559] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4506.288881] i2c i2c-1: i2c_imx_check_bus data   0: 04 
+[ 4506.587704] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+[ 4506.667357] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+[ 4512.167532] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4512.241479] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4512.404806] i2c i2c-1: i2c_imx_check_bus data   0: 1D 
+[ 4512.405336] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[ 4513.037225] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[ 4516.724987] i2c i2c-1: Timeout!
+[ 4517.705469] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4518.243415] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4518.479040] i2c i2c-1: i2c_imx_check_bus data   0: 1D 
+[ 4518.673131] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[ 4518.729412] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[ 4523.903481] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4524.077417] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4524.303373] i2c i2c-1: i2c_imx_check_bus data   0: 0C 
+[ 4524.508930] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[ 4524.591139] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[ 4528.241341] i2c i2c-1: Timeout!
+[ 4528.455240] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4528.535337] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4528.630857] i2c i2c-1: i2c_imx_check_bus data   0: 0C 
+[ 4528.675355] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[ 4528.719449] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[ 4533.012856] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 4533.012856] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4533.187208] i2c i2c-1: i2c_imx_check_bus data   0: 0D 
+[ 4533.290854] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[ 4533.291244] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[ 4536.949377] i2c i2c-1: Timeout!
+[ 4537.107351] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4537.171559] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 4537.407274] i2c i2c-1: i2c_imx_check_bus data   0: 0D 
+[ 4537.549228] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[ 4537.779046] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[ 4542.695556] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000002 SCL:0 & SDA:0
+[ 4542.853431] i2c i2c-1: i2c_imx_check_bus msg 1/2 W addr:21, flags 0000 len:  1 done:  0
+[ 4542.933164] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[ 4543.071432] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[ 4543.175575] i2c i2c-1: i2c_imx_check_bus msg 2/2 R addr:21, flags 0001 len:  1 done:  0
+[ 4543.339319] i2c i2c-1: i2c_imx_check_bus data   0: ?? 
+[ 4543.383348] i2c i2c-1: i2c_imx_check_bus data   0: ?? 
+[ 4547.089460] i2c i2c-1: Timeout!
+[ 4547.372854] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 4547.565991] i2c i2c-1: i2c_imx_check_bus msg 1/2 W addr:21, flags 0000 len:  1 done:  0
+[ 4547.758862] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[ 4547.906859] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[ 4547.999204] i2c i2c-1: i2c_imx_check_bus msg 2/2 R addr:21, flags 0001 len:  1 done:  0
+[ 4548.161099] i2c i2c-1: i2c_imx_check_bus data   0: ?? 
+[ 4548.408855] i2c i2c-1: i2c_imx_check_bus data   0: ?? 
+[ 4605.041418] Exception: Occurred for PID 1447 (/usr/lib/node-startup-controller-1/node-startup-controller)
+[ 4611.025270] Exception: Occurred for PID 1526 ((CarInfo))
+[ 4641.945295] Exception: Occurred for PID 1593 (/usr/bin/ovip/AppFwk/ApplicationFwkCore)
+[ 4642.803246] Exception: Occurred for PID 1542 (/usr/bin/NodeStateManager)
+[ 4672.453095] imx-generic-ssi sound_bluetooth.21:  bluetooth <-> 2028000.ssi mapping ok
+[ 4677.226984] Exception: Occurred for PID 1511 (/usr/bin/date-and-time)
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+Exception: Occurred for PID 1526 ((CarInfo))
+Exception: Occurred for PID 1447 (/usr/lib/node-startup-controller-1/node-startup-controller)
+node-startup-controller.service FINAL_SIGABRT timed out. Terminating.
+Exception: Occurred for PID 1593 (/usr/bin/ovip/AppFwk/ApplicationFwkCore)
+Exception: Occurred for PID 1542 (/usr/bin/NodeStateManager)
+ovip-core-ssw-carinfo.service FINAL_SIGABRT timed out. Terminating.
+Exception: Occurred for PID 1511 (/usr/bin/date-and-time)
+ovip-core-ssw-application-framework.service FINAL_SIGABRT timed out. Terminating.
+node-state-manager.service FINAL_SIGABRT timed out. Terminating.
+[ 4843.945804] imx-generic-ssi sound_texttospeech.23:  texttospeech <-> 202c000.ssi mapping ok
+[ 4856.471821] imx-spdif sound-spdif.26:  dit-hifi <-> 2004000.spdif mapping ok
+ovip-sys-hmi-uifwkappprocess.service operation timed out. Aborting with crashDump.
+[ 4954.015584] systemd-udevd[1082]: timeout '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpio95 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpio95; chmod g+w /sys/class/gpio/*export''
+[ 4958.597516] systemd-udevd[1082]: timeout: killing '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpio95 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpio95; chmod g+w /sys/class/gpio/*export'' [1730]
+[ 4966.498812] systemd-udevd[1082]: '/bin/sh -c '/bin/chown -R root:gpio /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpio95 /sys/class/gpio/*export;chmod -R g+w+r /sys/devices/soc0/soc.1/2000000.aips-bus/20a4000.gpio/gpio/gpio95; chmod g+w /sys/class/gpio/*export'' [1730] terminated by signal 9 (Killed)
+[ 5052.015540] systemd-udevd[1078]: timeout '/usr/bin/basename '380672f2-4d1f-4f27-87cd-13af7207f195''
+[ 5055.924855] systemd-udevd[1078]: timeout: killing '/usr/bin/basename '380672f2-4d1f-4f27-87cd-13af7207f195'' [1741]
+[ 5058.398856] systemd-udevd[1078]: timeout: killing '/usr/bin/basename '380672f2-4d1f-4f27-87cd-13af7207f195'' [1741]
+[ 5060.187458] snd-soc-dummy snd-soc-dummy: ASoC: Failed to create platform debugfs directory
+[ 5060.814854] systemd-udevd[1078]: timeout: killing '/usr/bin/basename '380672f2-4d1f-4f27-87cd-13af7207f195'' [1741]
+[ 5063.366854] systemd-udevd[1078]: '/usr/bin/basename '380672f2-4d1f-4f27-87cd-13af7207f195'' [1741] terminated by signal 9 (Killed)
+date-and-time.service stopping timed out (2). Killing.
+[ 5074.031619] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[ 5091.967229] imx-generic-ssi sound_soundgenerator_microphone.25:  snd-soc-dummy-dai <-> asrc_p2p.4 mapping ok
+[ 5097.089600] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+node-startup-controller.service stopping timed out (2). Killing.
+ovip-core-ssw-application-framework.service stopping timed out (2). Killing.
+[ 5135.869425] systemd-udevd[1078]: timeout: killing '/bin/mkdir -p '/media/usb-mmcblk3'' [1758]
+[ 5138.867400] systemd-udevd[1078]: timeout: killing '/bin/mkdir -p '/media/usb-mmcblk3'' [1758]
+[ 5144.118860] systemd-udevd[1078]: '/bin/mkdir -p '/media/usb-mmcblk3'' [1758] terminated by signal 9 (Killed)
+node-state-manager.service stopping timed out (2). Killing.
+[ 5167.081519] systemd-udevd[1078]: timeout: killing '/bin/mount -t ext4 -o defaults /dev/mmcblk3 '/media/usb-mmcblk3'' [1768]
+[ 5171.689484] systemd-udevd[1078]: timeout: killing '/bin/mount -t ext4 -o defaults /dev/mmcblk3 '/media/usb-mmcblk3'' [1768]
+[ 5175.963236] systemd-udevd[1078]: '/bin/mount -t ext4 -o defaults /dev/mmcblk3 '/media/usb-mmcblk3'' [1768] terminated by signal 9 (Killed)
+NAC_MOCK_VEHICLE_STARTED pid=1711
+ovip-sys-hmi-uifwkappprocess.service FINAL_SIGABRT timed out. Terminating.
+[ 5265.308733] Exception: Occurred for PID 1666 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)
+NAC_MOCK_STATUSLINE_HOOK started pid=1711
+1(systemd)---1447(node-startup-co)
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+1(systemd)---1526( CarInfo)
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+1(systemd)---1542(NodeStateManage)
+1(systemd)---1593(ApplicationFwkC)
+Exception: Occurred for PID 1666 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)
+1(systemd)---1511(date-and-time)
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[ 5458.131509] Exception: Starting wd_trigger@1447.service for PID: 1447
+Unit date-and-time.service entered failed state.
+[ 5468.902856] Exception: Starting wd_trigger@1526.service for PID: 1526
+[ 5488.689446] Exception: Starting wd_trigger@1593.service for PID: 1593
+[ 5491.563526] Exception: Starting wd_trigger@1542.service for PID: 1542
+[ 5549.213493] Exception: Starting wd_trigger@1511.service for PID: 1511
+node-startup-controller.service still around after SIGKILL (2). Entering failed mode.
+Unit node-startup-controller.service entered failed state.
+Triggering OnFailure= dependencies of node-startup-controller.service.
+Failed to enqueue OnFailure= job: Cannot assign requested address
+ovip-core-ssw-application-framework.service still around after SIGKILL (2). Entering failed mode.
+Unit ovip-core-ssw-application-framework.service entered failed state.
+Triggering OnFailure= dependencies of ovip-core-ssw-application-framework.service.
+Failed to enqueue OnFailure= job: Cannot assign requested address
+node-state-manager.service still around after SIGKILL (2). Entering failed mode.
+Unit node-state-manager.service entered failed state.
+Triggering OnFailure= dependencies of node-state-manager.service.
+Failed to enqueue OnFailure= job: Cannot assign requested address
+ovip-sys-hmi-uifwkappprocess.service stopping timed out (2). Killing.
+date-and-time.service holdoff time over, scheduling restart.
+1(systemd)---1666(HMIInternalAppl)
+[ 5973.267480] Exception: Starting wd_trigger@1666.service for PID: 1666
+ovip-sys-hmi-uifwkmasterprocess.service operation timed out. Aborting with crashDump.
+[ 6065.055649] caam_jr 2101000.jr0: failed to flush job ring 0
+[ 6065.881851] caam_jr: probe of 2101000.jr0 failed with error -5
+[ 6067.479636] caam_jr 2102000.jr1: failed to flush job ring 1
+[ 6067.667530] caam_jr: probe of 2102000.jr1 failed with error -5
+ovip-sys-hmi-uifwkappprocess.service still around after SIGKILL (2). Entering failed mode.
+Unit ovip-sys-hmi-uifwkappprocess.service entered failed state.
+Triggering OnFailure= dependencies of ovip-sys-hmi-uifwkappprocess.service.
+Failed to enqueue OnFailure= job: Cannot assign requested address
+[ 6123.094200] systemd-udevd[1080]: timeout: killing '/usr/lib/systemd/systemd-sysctl --prefix=/proc/sys/net/ipv4/conf/eth0 --prefix=/proc/sys/net/ipv4/neigh/eth0 --prefix=/proc/sys/net/ipv6/conf/eth0 --prefix=/proc/sys/net/ipv6/neigh/eth0' [1819]
+[ 6124.785123] systemd-udevd[1080]: '/usr/lib/systemd/systemd-sysctl --prefix=/proc/sys/net/ipv4/conf/eth0 --prefix=/proc/sys/net/ipv4/neigh/eth0 --prefix=/proc/sys/net/ipv6/conf/eth0 --prefix=/proc/sys/net/ipv6/neigh/eth0' [1819] terminated by signal 9 (Killed)
+[ 6162.587533] systemd-udevd[1074]: timeout: killing '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1822]
+[ 6164.985228] systemd-udevd[1074]: '/usr/bin/ovip-sys-process-udev.sh EXCLUDED' [1822] terminated by signal 9 (Killed)
+date-and-time.service operation timed out. Aborting with crashDump.
+ovip-sys-hmi-uifwkmasterprocess.service FINAL_SIGABRT timed out. Terminating.
+[ 6250.908878] input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0
+[ 6254.916214] hid-generic 0003:0627:0001.0001: input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet] on usb-ci_hdrc.2-1/input0
+[ 6276.243284] Exception: Occurred for PID 1796 (/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess-platformoffscreen)
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+Exception: Occurred for PID 1796 (/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess-platformoffscreen)
+ovip-sys-hmi-uifwkmasterprocess.service stopping timed out (2). Killing.
+[ 6406.339518] Exception: Occurred for PID 1810 ((and-time))
+[ 6440.265234] systemd-udevd[1061]: worker [1075] /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0 timeout; kill it
+[ 6442.711393] systemd-udevd[1061]: seq 955 '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0' killed
+ovip-sys-hmi-uifwkmasterprocess.service still around after SIGKILL (2). Entering failed mode.
+Triggering OnFailure= dependencies of ovip-sys-hmi-systemapp.service.
+Failed to enqueue OnFailure= job: Cannot assign requested address
+Unit ovip-sys-hmi-uifwkmasterprocess.service entered failed state.
+Triggering OnFailure= dependencies of ovip-sys-hmi-uifwkmasterprocess.service.
+[ 6492.001405] mousedev: PS/2 mouse device common for all mice
+Failed to enqueue OnFailure= job: Cannot assign requested address
+Exception: Occurred for PID 1810 ((and-time))
+[ 6529.269598] systemd-udevd[1061]: worker [1075] terminated by signal 9 (Killed)
+[ 6540.572132] systemd-udevd[1061]: worker [1859] /devices/virtual/input/mice timeout; kill it
+[ 6542.193420] systemd-udevd[1061]: seq 959 '/devices/virtual/input/mice' killed
+[ 6543.807464] systemd-udevd[1061]: worker [1861] /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0/mouse0 timeout; kill it
+[ 6544.641138] systemd-udevd[1061]: seq 960 '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0/mouse0' killed
+[ 6547.134857] systemd-udevd[1061]: worker [1859] terminated by signal 9 (Killed)
+[ 6547.757419] systemd-udevd[1061]: worker [1861] terminated by signal 9 (Killed)
+date-and-time.service stopping timed out (2). Killing.
+1796(UIFwkMasterProc)
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[ 6791.375496] Exception: Starting wd_trigger@1796.service for PID: 1796
+1810( and-time)
+date-and-time.service holdoff time over, scheduling restart.
+[ 6900.194856] Exception: Starting wd_trigger@1810.service for PID: 1810
+nac-broker.service operation timed out. Aborting with crashDump.
+nac-broker.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service operation timed out. Aborting with crashDump.
+[ 7153.702858] Exception: Occurred for PID 1868 (/bin/sh/run/nac-full/broker.sh)
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+NAC_MOCK_NET_WORKER_PID=1931
+NAC_MOCK_NET_WORKER_PID=1933
+nac-broker.service stopping timed out (2). Killing.
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+Exception: Occurred for PID 1868 (/bin/sh/run/nac-full/broker.sh)
+[ 7282.111569] Exception: Occurred for PID 1922 ((and-time))
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+date-and-time.service stopping timed out (2). Killing.
+
+nac-broker.service still around after SIGKILL (2). Entering failed mode.
+Exception: Occurred for PID 1922 ()
+Unit nac-broker.service entered failed state.
+[ 7480.603569] Exception: Starting wd_trigger@1868.service for PID: 1868
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+1922()
+date-and-time.service operation timed out. Aborting with crashDump.
+[ 7852.459380] Exception: Starting wd_trigger@1922.service for PID: 1922
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[ 7998.397861] Exception: Occurred for PID 1983 ((and-time))
+Exception: Occurred for PID 1983 ((and-time))
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+nac-report.service operation timed out. Aborting with crashDump.
+date-and-time.service holdoff time over, scheduling restart.
+1983()
+[ 8598.745703] Exception: Occurred for PID 1961 (/bin/sh/run/nac-full/report.sh)
+nac-report.service FINAL_SIGABRT timed out. Terminating.
+[ 8604.584146] Exception: Starting wd_trigger@1983.service for PID: 1983
+date-and-time.service operation timed out. Aborting with crashDump.
+Exception: Occurred for PID 1961 (/bin/sh/run/nac-full/report.sh)
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=67b2ef9763b8d23e6cd23d1400002080
+nac-report.service stopping timed out (2). Killing.
+date-and-time.service stopping timed out (2). Killing.
+[ 8936.215518] Exception: Occurred for PID 2074 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Exception: Occurred for PID 2074 ()
+Unit date-and-time.service entered failed state.
+nac-report.service still around after SIGKILL (2). Entering failed mode.
+Unit nac-report.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+
+1961()
+[ 9356.493420] Exception: Starting wd_trigger@2074.service for PID: 2074
+date-and-time.service operation timed out. Aborting with crashDump.
+[ 9448.861421] Exception: Starting wd_trigger@1961.service for PID: 1961
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+NAC_MOCK_VEHICLE_NO_BUS err=org.freedesktop.DBus.Error.FileNotFound
+date-and-time.service stopping timed out (2). Killing.
+[ 9730.101529] Exception: Occurred for PID 2147 ()
+Exception: Occurred for PID 2147 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+[10123.153382] Exception: Starting wd_trigger@2147.service for PID: 2147
+date-and-time.service operation timed out. Aborting with crashDump.
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[10355.195510] Exception: Occurred for PID 2202 ((and-time))
+Exception: Occurred for PID 2202 ((and-time))
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+date-and-time.service operation timed out. Aborting with crashDump.
+2202()
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[11281.735304] Exception: Starting wd_trigger@2202.service for PID: 2202
+date-and-time.service stopping timed out (2). Killing.
+[11484.743410] Exception: Occurred for PID 2335 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+Exception: Occurred for PID 2335 ()
+date-and-time.service holdoff time over, scheduling restart.
+
+[12100.619467] Exception: Starting wd_trigger@2335.service for PID: 2335
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[12525.783352] Exception: Occurred for PID 2396 ()
+Exception: Occurred for PID 2396 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+
+[13127.915116] Exception: Starting wd_trigger@2396.service for PID: 2396
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.[13542.723630] Exception: Occurred for PID 2482 ()
+
+Unit date-and-time.service entered failed state.
+Exception: Occurred for PID 2482 ()
+date-and-time.service holdoff time over, scheduling restart.
+
+date-and-time.service operation timed out. Aborting with crashDump.
+[14008.797429] Exception: Starting wd_trigger@2482.service for PID: 2482
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[14410.463502] Exception: Occurred for PID 2551 ()
+Unit date-and-time.service entered failed state.
+Exception: Occurred for PID 2551 ()
+date-and-time.service holdoff time over, scheduling restart.
+
+[15009.457241] Exception: Starting wd_trigger@2551.service for PID: 2551
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[15438.667476] Exception: Occurred for PID 2639 ()
+Unit date-and-time.service entered failed state.
+Exception: Occurred for PID 2639 ()
+date-and-time.service holdoff time over, scheduling restart.
+
+date-and-time.service operation timed out. Aborting with crashDump.
+[16011.031570] Exception: Starting wd_trigger@2639.service for PID: 2639
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[16577.078856] Exception: Occurred for PID 2732 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 2732 ()
+
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[17196.487500] Exception: Starting wd_trigger@2732.service for PID: 2732
+date-and-time.service stopping timed out (2). Killing.
+[17312.258858] Exception: Occurred for PID 2793 ((and-time))
+Exception: Occurred for PID 2793 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+
+date-and-time.service holdoff time over, scheduling restart.
+[17937.677289] Exception: Starting wd_trigger@2793.service for PID: 2793
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[18515.241572] Exception: Occurred for PID 2870 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+Exception: Occurred for PID 2870 ()
+date-and-time.service holdoff time over, scheduling restart.
+
+date-and-time.service operation timed out. Aborting with crashDump.
+[19191.273294] Exception: Starting wd_trigger@2870.service for PID: 2870
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[19622.766854] Exception: Occurred for PID 2924 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+Exception: Occurred for PID 2924 ()
+date-and-time.service holdoff time over, scheduling restart.
+
+[20387.324841] Exception: Starting wd_trigger@2924.service for PID: 2924
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[20960.415319] Exception: Occurred for PID 2999 ()
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 2999 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[21608.129349] Exception: Starting wd_trigger@2999.service for PID: 2999
+[21727.959481] Exception: Occurred for PID 3054 ((and-time))
+date-and-time.service stopping timed out (2). Killing.
+Exception: Occurred for PID 3054 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+
+date-and-time.service holdoff time over, scheduling restart.
+[22293.343522] Exception: Starting wd_trigger@3054.service for PID: 3054
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+Unit date-and-time.service entered failed state.
+[23114.460857] Exception: Occurred for PID 3137 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3137 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[24017.608856] Exception: Starting wd_trigger@3137.service for PID: 3137
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[24212.056859] Exception: Occurred for PID 3182 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3182 ()
+
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[25002.058056] Exception: Starting wd_trigger@3182.service for PID: 3182
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[25289.497447] Exception: Occurred for PID 3248 ()
+Unit date-and-time.service entered failed state.
+Exception: Occurred for PID 3248 ()
+date-and-time.service holdoff time over, scheduling restart.
+
+date-and-time.service operation timed out. Aborting with crashDump.
+[25957.926857] Exception: Starting wd_trigger@3248.service for PID: 3248
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[26244.207468] Exception: Occurred for PID 3308 ()
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Exception: Occurred for PID 3308 ()
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+
+[26621.539457] Exception: Starting wd_trigger@3308.service for PID: 3308
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[27257.679509] Exception: Occurred for PID 3392 ()
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3392 ()
+
+date-and-time.service operation timed out. Aborting with crashDump.
+[27858.602559] INFO: rcu_preempt detected stalls on CPUs/tasks: {} (detected by 0, t=30002 jiffies, g=175722, c=175721, q=750)
+[27858.612236] INFO: Stall ended before state dump start
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[28083.081430] Exception: Starting wd_trigger@3392.service for PID: 3392
+date-and-time.service stopping timed out (2). Killing.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+[28557.517505] Exception: Occurred for PID 3462 ()
+Exception: Occurred for PID 3462 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[29412.813498] Exception: Starting wd_trigger@3462.service for PID: 3462
+date-and-time.service holdoff time over, scheduling restart.
+[29443.208588] Exception: Occurred for PID 3504 ()
+Exception: Occurred for PID 3504 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[30259.919595] Exception: Starting wd_trigger@3504.service for PID: 3504
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[30516.287349] Exception: Occurred for PID 3549 ()
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3549 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[31443.339395] Exception: Starting wd_trigger@3549.service for PID: 3549
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[31848.974854] Exception: Occurred for PID 3614 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3614 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[32730.991950] Exception: Starting wd_trigger@3614.service for PID: 3614
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[33084.287847] Exception: Occurred for PID 3671 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3671 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[34081.859525] Exception: Starting wd_trigger@3671.service for PID: 3671
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+[34493.293399] Exception: Occurred for PID 3724 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+Exception: Occurred for PID 3724 ()
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+
+date-and-time.service stopping timed out (2). Killing.
+Unit date-and-time.service entered failed state.
+[35163.913459] Exception: Starting wd_trigger@3724.service for PID: 3724
+[35300.911358] Exception: Occurred for PID 3770 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3770 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+
+date-and-time.service stopping timed out (2). Killing.
+[36328.831533] Exception: Starting wd_trigger@3770.service for PID: 3770
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[36628.823587] Exception: Occurred for PID 3818 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3818 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[37742.567552] Exception: Starting wd_trigger@3818.service for PID: 3818
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[38067.539130] Exception: Occurred for PID 3863 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3863 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[39212.255551] Exception: Starting wd_trigger@3863.service for PID: 3863
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[39558.543314] Exception: Occurred for PID 3919 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3919 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[40694.727477] Exception: Starting wd_trigger@3919.service for PID: 3919
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[41212.252854] Exception: Occurred for PID 3968 ()
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 3968 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[42419.263421] Exception: Starting wd_trigger@3968.service for PID: 3968
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[42834.584855] Exception: Occurred for PID 4026 ()
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 4026 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[43473.306861] Exception: Starting wd_trigger@4026.service for PID: 4026
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+[43881.755701] Exception: Occurred for PID 4079 ()
+Exception: Occurred for PID 4079 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+
+date-and-time.service stopping timed out (2). Killing.
+[44961.587412] Exception: Starting wd_trigger@4079.service for PID: 4079
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+[45271.186858] Exception: Occurred for PID 4131 ()
+Exception: Occurred for PID 4131 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[46533.355508] Exception: Starting wd_trigger@4131.service for PID: 4131
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+[46769.521486] Exception: Occurred for PID 4189 ()
+Exception: Occurred for PID 4189 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+
+date-and-time.service stopping timed out (2). Killing.
+[47982.159528] Exception: Starting wd_trigger@4189.service for PID: 4189
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[48238.121539] Exception: Occurred for PID 4235 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 4235 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+
+[49305.962803] INFO: rcu_preempt detected stalls on CPUs/tasks: {} (detected by 0, t=30002 jiffies, g=254477, c=254476, q=699)
+[49305.969467] INFO: Stall ended before state dump start
+date-and-time.service stopping timed out (2). Killing.
+[49539.833504] Exception: Starting wd_trigger@4235.service for PID: 4235
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[49772.857363] Exception: Occurred for PID 4296 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 4296 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[50955.710427] INFO: rcu_preempt detected stalls on CPUs/tasks: {} (detected by 0, t=30002 jiffies, g=259167, c=259166, q=983)
+[50955.716143] INFO: Stall ended before state dump start
+[51010.149532] Exception: Starting wd_trigger@4296.service for PID: 4296
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[51387.911415] Exception: Occurred for PID 4347 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 4347 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[52247.867512] Exception: Starting wd_trigger@4347.service for PID: 4347
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[54070.789473] Exception: Occurred for PID 4468 ()
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 4468 ()
+
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+[55355.125532] Exception: Starting wd_trigger@4468.service for PID: 4468
+date-and-time.service stopping timed out (2). Killing.
+Unit date-and-time.service entered failed state.
+[55995.433343] Exception: Occurred for PID 4510 ()
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 4510 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[57362.690857] Exception: Starting wd_trigger@4510.service for PID: 4510
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.[57496.360856] Exception: Occurred for PID 4558 ()
+
+date-and-time.service holdoff time over, scheduling restart.
+Exception: Occurred for PID 4558 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+date-and-time.service stopping timed out (2). Killing.
+[58787.035532] Exception: Starting wd_trigger@4558.service for PID: 4558
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+date-and-time.service holdoff time over, scheduling restart.
+[59445.213320] Exception: Occurred for PID 4600 ()
+Exception: Occurred for PID 4600 ()
+date-and-time.service operation timed out. Aborting with crashDump.
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+
+date-and-time.service stopping timed out (2). Killing.
+[60777.959566] Exception: Starting wd_trigger@4600.service for PID: 4600
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+Unit date-and-time.service entered failed state.
+[61074.444853] Exception: Occurred for PID 4663 ()
+date-and-time.service holdoff time over, scheduling restart.
+[61193.474858] usb usb1: usb auto-resume
+[61195.933004] ci_hdrc ci_hdrc.0: resume root hub
+[61207.365553] hub 1-0:1.0: hub_resume
+[61226.945489] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61238.695656] hub 1-0:1.0: hub_suspend
+[61248.733418] usb usb1: bus auto-suspend, wakeup 1
+[61251.511535] ci_hdrc ci_hdrc.0: suspend root hub
+[61276.177736] usb usb1: usb auto-resume
+[61278.048066] ci_hdrc ci_hdrc.0: resume root hub
+[61279.863307] hub 1-0:1.0: hub_resume
+[61281.791471] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61285.567635] hub 1-0:1.0: hub_suspend
+[61287.436856] usb usb1: bus auto-suspend, wakeup 1
+[61287.979165] ci_hdrc ci_hdrc.0: suspend root hub
+[61293.373271] usb usb1: usb auto-resume
+[61294.347717] ci_hdrc ci_hdrc.0: resume root hub
+[61295.985481] hub 1-0:1.0: hub_resume
+[61298.081540] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61301.789422] hub 1-0:1.0: hub_suspend
+[61304.391574] usb usb1: bus auto-suspend, wakeup 1
+[61305.921846] ci_hdrc ci_hdrc.0: suspend root hub
+[61314.362795] usb usb2: usb auto-resume
+[61314.943859] ci_hdrc ci_hdrc.1: resume root hub
+[61315.957234] hub 2-0:1.0: hub_resume
+[61318.008854] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61321.581089] hub 2-0:1.0: hub_suspend
+[61323.257594] usb usb2: bus auto-suspend, wakeup 1
+[61324.586881] ci_hdrc ci_hdrc.1: suspend root hub
+[61332.879673] usb usb2: usb auto-resume
+[61333.459635] ci_hdrc ci_hdrc.1: resume root hub
+[61335.909437] hub 2-0:1.0: hub_resume
+[61338.186853] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61341.033443] hub 2-0:1.0: hub_suspend
+[61343.017764] usb usb2: bus auto-suspend, wakeup 1
+[61344.697459] ci_hdrc ci_hdrc.1: suspend root hub
+[61349.944855] usb usb2: usb auto-resume
+[61351.221951] ci_hdrc ci_hdrc.1: resume root hub
+[61353.187371] hub 2-0:1.0: hub_resume
+[61355.992858] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61360.324854] hub 2-0:1.0: hub_suspend
+[61362.769150] usb usb2: bus auto-suspend, wakeup 1
+[61363.905467] ci_hdrc ci_hdrc.1: suspend root hub
+Exception: Occurred for PID 4663 ()
+[61751.055514] usb usb1: usb auto-resume
+[61751.690131] ci_hdrc ci_hdrc.0: resume root hub
+[61754.311472] hub 1-0:1.0: hub_resume
+[61757.501534] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61760.262854] hub 1-0:1.0: hub_suspend
+[61761.408855] usb usb1: bus auto-suspend, wakeup 1
+[61762.582840] ci_hdrc ci_hdrc.0: suspend root hub
+[61771.653398] usb usb1: usb auto-resume
+[61772.767281] ci_hdrc ci_hdrc.0: resume root hub
+[61774.526855] hub 1-0:1.0: hub_resume
+[61777.865412] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61780.062855] hub 1-0:1.0: hub_suspend
+[61781.176499] usb usb1: bus auto-suspend, wakeup 1
+[61781.714854] ci_hdrc ci_hdrc.0: suspend root hub
+[61803.700855] usb usb2: usb auto-resume
+[61804.271954] ci_hdrc ci_hdrc.1: resume root hub
+[61804.891450] hub 2-0:1.0: hub_resume
+[61808.612865] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61810.773559] hub 2-0:1.0: hub_suspend
+[61813.607641] usb usb2: bus auto-suspend, wakeup 1
+[61815.059473] ci_hdrc ci_hdrc.1: suspend root hub
+date-and-time.service operation timed out. Aborting with crashDump.
+[61828.402854] usb usb2: usb auto-resume
+[61829.067899] ci_hdrc ci_hdrc.1: resume root hub
+[61831.553509] hub 2-0:1.0: hub_resume
+[61834.075217] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[61837.837221] hub 2-0:1.0: hub_suspend
+[61839.787682] usb usb2: bus auto-suspend, wakeup 1
+[61840.989396] ci_hdrc ci_hdrc.1: suspend root hub
+date-and-time.service FINAL_SIGABRT timed out. Terminating.
+
+date-and-time.service stopping timed out (2). Killing.
+[62651.417141] usb usb1: usb auto-resume
+[62651.981971] ci_hdrc ci_hdrc.0: resume root hub
+[62656.089689] hub 1-0:1.0: hub_resume
+[62659.363478] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[62661.628861] hub 1-0:1.0: hub_suspend
+[62663.065459] usb usb1: bus auto-suspend, wakeup 1
+[62663.926632] ci_hdrc ci_hdrc.0: suspend root hub
+[62666.350859] usb usb1: usb auto-resume
+[62666.949790] ci_hdrc ci_hdrc.0: resume root hub
+[62667.907307] hub 1-0:1.0: hub_resume
+[62671.297293] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[62674.173329] hub 1-0:1.0: hub_suspend
+[62676.255404] usb usb1: bus auto-suspend, wakeup 1
+[62678.069363] ci_hdrc ci_hdrc.0: suspend root hub
+[62684.405428] usb usb1: usb auto-resume
+[62685.071541] ci_hdrc ci_hdrc.0: resume root hub
+[62687.179458] hub 1-0:1.0: hub_resume
+[62689.554871] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[62692.601485] hub 1-0:1.0: hub_suspend
+[62696.389636] usb usb1: bus auto-suspend, wakeup 1
+[62698.483460] ci_hdrc ci_hdrc.0: suspend root hub
+[62699.349108] Exception: Starting wd_trigger@4663.service for PID: 4663
+date-and-time.service still around after SIGKILL (2). Entering failed mode.
+[62714.037652] usb usb2: usb auto-resume
+[62715.194155] ci_hdrc ci_hdrc.1: resume root hub
+[62717.693549] hub 2-0:1.0: hub_resume
+[62722.935653] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[62726.134854] hub 2-0:1.0: hub_suspend
+[62728.517329] usb usb2: bus auto-suspend, wakeup 1
+[62729.215343] ci_hdrc ci_hdrc.1: suspend root hub
+[62735.119328] usb usb2: usb auto-resume
+[62736.382147] ci_hdrc ci_hdrc.1: resume root hub
+[62738.187476] hub 2-0:1.0: hub_resume
+[62740.427478] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[62741.887213] hub 2-0:1.0: hub_suspend
+[62744.395903] usb usb2: bus auto-suspend, wakeup 1
+[62745.451382] ci_hdrc ci_hdrc.1: suspend root hub

@@ -1,0 +1,7 @@
+sem_cfg	pid=1065	signal=6	pc=35636924	lr=35636b44
+ApplicationFwkC	pid=1097	signal=6	pc=35ea83a8	lr=35ea46f0
+UIFwkMasterProc	pid=2288	signal=6	pc=364e4080	lr=364e3a4c
+sh	pid=1057	signal=6	pc=3500c3fc	lr=0003e9fc
+HMIInternalAppl	pid=2210	signal=6	pc=35a97a90	lr=35eefd10
+sh	pid=8712	signal=6	pc=3502f988	lr=0001564c
+sh	pid=2842	signal=6	pc=3502f988	lr=0001564c

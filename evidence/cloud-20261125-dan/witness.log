@@ -1,0 +1,82 @@
+qemu-gate: acquired (pid 15278)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-mlkz9d9g
+QEMU pid 15283; diagnostic lane
+Console: /tmp/nac-visible-mlkz9d9g/console.log
+QMP: /tmp/nac-visible-mlkz9d9g/qmp.sock
+waiting for initramfs shell
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-mlkz9d9g/extra.cmd
+SIX carousel ready
+NAC_TILE_ROUTER tile=drive app=DriveApplication port=5561 focus=drive
+SIX drive click=(1352,600) queued=True
+SIX drive APP TIMEOUT pixels=0 {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX drive retry #1
+SIX 00-carousel {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX drive click=(1352,600) queued=True
+SIX drive APP TIMEOUT pixels=0 {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX drive retry #2
+SIX 00-carousel {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX drive click=(1352,600) queued=True
+SIX drive APP TIMEOUT pixels=0 {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX drive home=False open=False errors=['app timeout pixels=0', 'Aborted', 'no stream connect marker'] {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX apps click=(1352,360) queued=True
+SIX apps re-issued launch after missing marker
+SIX apps APP TIMEOUT pixels=0 {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX apps retry #1
+SIX apps click=(1352,360) queued=True
+SIX apps APP TIMEOUT pixels=0 {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX apps retry #2
+SIX apps click=(1352,360) queued=True
+SIX apps APP TIMEOUT pixels=0 {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX apps home=False open=False errors=['app timeout pixels=0', 'no stream connect marker'] {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX nav click=(568,360) queued=True
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav APP TIMEOUT pixels=0 {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX nav retry #1
+SIX nav click=(568,360) queued=True
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav APP TIMEOUT pixels=0 {'nonblack': 463916, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX nav retry #2
+SIX nav click=(568,360) queued=True
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker
+SIX nav re-issued launch after missing marker

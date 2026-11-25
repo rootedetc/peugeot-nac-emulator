@@ -1,0 +1,9 @@
+qemu-gate: acquired (pid 4555)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-dgw_i_si
+QEMU pid 4560; diagnostic lane
+Console: /tmp/nac-visible-dgw_i_si/console.log
+QMP: /tmp/nac-visible-dgw_i_si/qmp.sock
+waiting for initramfs shell
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-dgw_i_si/extra.cmd
