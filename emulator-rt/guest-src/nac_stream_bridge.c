@@ -835,6 +835,8 @@ static void comp_recompose_and_send(int fw, int fh) {
             if (!srf->has || srf->role != role) continue;
             if (role == 2 && content_w > 0 && content_h > 0)
                 comp_blit(srf, comp_canvas, fw, fh, content_x, 0);
+            else if (role == 4 && srf->w > 0 && srf->w <= fw)
+                comp_blit(srf, comp_canvas, fw, fh, fw - srf->w, 0);
             else
                 comp_blit(srf, comp_canvas, fw, fh, 0, 0);
         }
@@ -848,6 +850,64 @@ static void comp_recompose_and_send(int fw, int fh) {
     if ((++comp_frames % 30) == 1)
         fprintf(stderr, "NAC_RT_COMPOSE_FRAME n=%u surfaces=%d content=%dx%d@%d,0\n",
                 comp_frames, comp_surface_count, content_w, content_h, content_x);
+}
+
+/* Real QImage pixels from a secondary QQuickWindow (QQuickWindow::grabWindow)
+ * are top-down ARGB32; store them as the compositor's bottom-up RGBA surface.
+ * Black/zero pixels stay compositor-transparent. See nac_hmi_trace.h. */
+static int comp_store_qimage(void *window, const unsigned char *topdown,
+                             int w, int h, int bpl) {
+    struct comp_surface *srf = comp_surface_for(window);
+    int role, x0 = 0, cw = w;
+    if (!srf || !topdown || w <= 0 || h <= 0 || w > 4096 || h > 2160 || bpl < w * 4)
+        return 0;
+    role = srf->role;
+    if (role == 3 || role == 4) {
+        /* The status-bar QML item (320 px) is attached as the window content
+         * item and renders at x=0 in its 1920-wide QQuickWindow; crop the bar
+         * so the compositor can place it on the correct side. If the item was
+         * positioned on the right instead, crop from the right. */
+        int left_px = 0, right_px = 0;
+        cw = w >= 320 ? 320 : w;
+        for (int y = 0; y < h; y += 8) {
+            const unsigned char *src = topdown + (__SIZE_TYPE__)y * bpl;
+            for (int x = 0; x < cw; ++x) {
+                if (src[x * 4] || src[x * 4 + 1] || src[x * 4 + 2]) left_px++;
+                if (src[(w - cw + x) * 4] || src[(w - cw + x) * 4 + 1] ||
+                    src[(w - cw + x) * 4 + 2]) right_px++;
+            }
+        }
+        if (right_px > left_px) x0 = w - cw;
+    }
+    if (!srf->rgba || srf->w != cw || srf->h != h) {
+        free(srf->rgba);
+        srf->rgba = malloc((__SIZE_TYPE__)cw * h * 4);
+        if (!srf->rgba) { srf->w = srf->h = 0; srf->has = 0; return 0; }
+        srf->w = cw; srf->h = h;
+    }
+    for (int y = 0; y < h; ++y) {
+        const unsigned char *src = topdown + (__SIZE_TYPE__)y * bpl + (__SIZE_TYPE__)x0 * 4;
+        unsigned char *dst = srf->rgba + (__SIZE_TYPE__)y * cw * 4;
+        for (int x = 0; x < cw; ++x) {
+            unsigned char b = src[x * 4], g = src[x * 4 + 1], r = src[x * 4 + 2];
+            unsigned char a = src[x * 4 + 3];
+            if (!a || (!r && !g && !b)) {
+                dst[x * 4] = dst[x * 4 + 1] = dst[x * 4 + 2] = dst[x * 4 + 3] = 0;
+            } else {
+                dst[x * 4] = r; dst[x * 4 + 1] = g; dst[x * 4 + 2] = b;
+                dst[x * 4 + 3] = 255;
+            }
+        }
+    }
+    srf->has = 1;
+    return 1;
+}
+
+/* GUI thread: after a sidebar grab, recompose immediately; the main swap that
+ * would normally compose may not happen again while the scene is idle. */
+static void comp_flush_after_grab(void) {
+    if (!compose_mode) return;
+    comp_recompose_and_send(rt_width(), rt_height());
 }
 
 /* Send a CONTENT-sized frame, composited into the WHD shell when needed. */

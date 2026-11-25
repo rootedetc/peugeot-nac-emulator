@@ -29,6 +29,13 @@ static void *hmi_statusbar_left_id, *hmi_statusbar_right_id;
 static void *hmi_sidebar_lw_window, *hmi_sidebar_rw_window;
 /* The real status-bar QML items, kept for post-attach GroupLoader diagnosis. */
 static void *hmi_sidebar_lw_item, *hmi_sidebar_rw_item;
+/* Implemented in nac_stream_bridge.c after this header: the Qt-window grab
+ * path feeds real QImage pixels from secondary QQuickWindows into the
+ * software compositor (the eglSwapBuffers readback is black for those
+ * surfaces under minimalegl). */
+static int comp_store_qimage(void *window, const unsigned char *topdown,
+                             int w, int h, int bpl);
+static void comp_flush_after_grab(void);
 /* Factory content size learned from the carousel item (1280x720 at WHD, the
  * WHD content area) - the bridge uses it to compose the car's WHD geometry
  * instead of scaling pages by the full 1920x720 surface. 0 = unknown. */
@@ -598,11 +605,61 @@ static int hmi_log_screen_info(const char *stage) {
 
 static void *hmi_last_rendered;
 
+/* Secondary QQuickWindow eglSwapBuffers readback is black under minimalegl
+ * (the status-bar windows share the main surface pointer in the trace). Qt's
+ * own grabWindow() reads the real window scene; store those pixels in the
+ * compositor so the stock status-bar QML (groups included) reaches the frame.
+ * Called from afterRendering on the GUI thread, bounded to the two sidebar
+ * windows. */
+static void hmi_grab_sidebar_window(void *window) {
+    static int busy;
+    typedef struct { void *d; } qimage_t;
+    qimage_t img;
+    unsigned char *(*bits)(const void *);
+    int (*bpl)(const void *), (*qw)(const void *), (*qh)(const void *);
+    void (*dtor)(void *);
+    void (*grab)(void *, void *);
+    if (!window || busy) return;
+    if (window != hmi_sidebar_lw_window && window != hmi_sidebar_rw_window) return;
+    fprintf(stderr, "NAC_RT_GRAB_AFTERREND window=%p lw=%p rw=%p\n",
+            window, hmi_sidebar_lw_window, hmi_sidebar_rw_window);
+    grab = dlsym((void *)0, "_ZN12QQuickWindow10grabWindowEv");
+    if (!grab) grab = dlsym((void *)0, "_ZNK12QQuickWindow10grabWindowEv");
+    bits = dlsym((void *)0, "_ZNK6QImage4bitsEv");
+    bpl = dlsym((void *)0, "_ZNK6QImage12bytesPerLineEv");
+    qw = dlsym((void *)0, "_ZNK6QImage5widthEv");
+    qh = dlsym((void *)0, "_ZNK6QImage6heightEv");
+    dtor = dlsym((void *)0, "_ZN6QImageD1Ev");
+    if (!grab || !bits || !bpl || !qw || !qh || !dtor) {
+        fprintf(stderr, "NAC_RT_GRAB_MISSING grab=%p bits=%p bpl=%p w=%p h=%p dtor=%p\n",
+                grab, bits, bpl, qw, qh, dtor);
+        return;
+    }
+    busy = 1;
+    img.d = 0;
+    grab(&img, window);
+    if (img.d) {
+        const unsigned char *px = bits(&img);
+        int w = qw(&img), h = qh(&img), stride = bpl(&img);
+        if (px && w > 0 && h > 0 && stride >= w * 4) {
+            int ok = comp_store_qimage(window, px, w, h, stride);
+            if (ok) {
+                fprintf(stderr, "NAC_RT_STATUSBAR_GRAB window=%p size=%dx%d stride=%d\n",
+                        window, w, h, stride);
+                comp_flush_after_grab();
+            }
+        }
+        dtor(&img);
+    }
+    busy = 0;
+}
+
 void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     void (*real)(void *) = dlsym(NEXT, "_ZN12QQuickWindow14afterRenderingEv");
     if (!real) return;
     if (hmi_trace_enabled() || hmi_welcome_capture_enabled() || hmi_carousel_test_enabled()) hmi_last_rendered = window;
     real(window);
+    hmi_grab_sidebar_window(window);
     /* First real render: the screen manager has resolved ScreenInfo by now, so
      * record the display category it actually chose for this boot. */
     if (hmi_trace_enabled()) {
