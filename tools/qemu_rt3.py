@@ -95,7 +95,19 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
     """
     nic = 'user,model=imx.enet' if nic is None else nic
     sd = ROOTFS_SD if rootfs_sd is None else rootfs_sd
-    argv = [qemu, '-M', 'sabrelite', '-accel', 'tcg,thread=multi', '-smp', '1', '-m', '1G',
+    # Boot-bench knobs (issue #1): board-rt.dtb declares cpu@0..3 (i.MX6 Quad),
+    # so -smp up to 4 is legitimate; defaults reproduce the lane exactly.
+    smp = os.environ.get('NAC_RT_SMP') or '1'
+    tcg_thread = os.environ.get('NAC_RT_TCG_THREAD') or 'multi'
+    mem = os.environ.get('NAC_RT_MEM') or '1G'
+    if not re.fullmatch(r'[1-9][0-9]?', smp):
+        raise SystemExit(f'NAC_RT_SMP must be 1..99, got {smp!r}')
+    if tcg_thread not in ('multi', 'single'):
+        raise SystemExit(f'NAC_RT_TCG_THREAD must be multi|single, got {tcg_thread!r}')
+    if not re.fullmatch(r'[0-9]+[MG]', mem):
+        raise SystemExit(f'NAC_RT_MEM must look like 1G/2048M, got {mem!r}')
+    argv = [qemu, '-M', 'sabrelite', '-accel', f'tcg,thread={tcg_thread}',
+            '-smp', smp, '-m', mem,
             '-device', 'loader,addr=0x02098000,data=0x349,data-len=4',
             '-display', 'none', '-monitor', 'none', '-nic', nic,
             '-qmp', f'unix:{run_dir / "qmp.sock"},server=on,wait=off', '-serial', serial,
@@ -593,6 +605,7 @@ def main():
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
                  'STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
                  'STATUSLINE_FORCE', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
+                 'SMP', 'TCG_THREAD', 'MEM',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
                  'REGREPLY_SECS', 'SCREEN', 'SCREEN_DEBUG',
                  'SIDEBAR_SETTINGS_APP', 'GROUP_PLUGINS', 'COMBINED_HMI_WAIT', 'HMI_TAIL', 'DLT',
