@@ -85,8 +85,13 @@ the owner's Mac: a full diagnostic or stock boot exceeds 60 min wall here.
   timeout hit before `NAC_FULLOS_REPORT_DONE`; `date-and-time.service`
   crash-looped (13×) and `ovip-sys-hmi-uifwkmasterprocess.service` /
   `ovip-sys-hmi-uifwkappprocess.service` were stop-timeout SIGKILLed. No NACF
-  stream/frame. A rerun with `--timeout 9000` was launched at the end of the
-  session (`evidence/cloud-20261125-m5c`).
+  stream/frame. A rerun with `--timeout 9000`
+  (`evidence/cloud-20261125-m5c`, stopped by the lead at ~2 h when the
+  `nac-full-os-prepare` systemd job hit its own job-timeout and FAILED, same
+  as m5b — the ~90 MB asset staging plus unit queue does not fit in this
+  sandbox's wall-clock budget) also ended PARTIAL: still at
+  `NAC_FULLOS_HMI_ASSETS_BEGIN`, `date-and-time.service` crash-looping, no
+  broker/report markers.
 * **No tile PASS was reproduced in this sandbox.** The existing PASS
   evidence (`guard-settings`, `guard-drive`, `r25`, `r32`, `m5-*`) was
   produced on the owner's machine and remains the claim of record.
@@ -131,13 +136,15 @@ the owner's Mac: a full diagnostic or stock boot exceeds 60 min wall here.
    host CPU speed first; if it is pure slowness, raise the guest waits
    (rt-start.sh master wait: `reply-timeout=2000`→`10000`, attempts 300→900)
    and give witnesses `SIX_DEADLINE≥14400`.
-2. **Stock lane needs >3600 s wall here**: rerun
-   `python3 tools/stock_full_boot.py --with-display --skip-build --timeout
-   9000` (m5c) and check `evidence/cloud-20261125-m5c/summary.md`; with the
-   SHM write fix (§2.3) the broker should now leave group 0/1 records
-   populated — verify `NAC_STATUSLINE_SHM group=0/1 flag=… path="qrc:/…"`
-   non-empty, then check the sidebar PNGs for clock/temp text (P0-C
-   acceptance).
+2. **Stock lane needs far more than 3600 s wall here**: m5b (3600 s) and
+   m5c (9000 s, stopped at 2 h) both stalled in `NAC_FULLOS_HMI_ASSETS_BEGIN`
+   with the prepare job FAILED on its systemd job-timeout. On a faster host
+   rerun `python3 tools/stock_full_boot.py --with-display --skip-build
+   --timeout 9000+`; with the SHM write fix (§2.3) the broker should now leave
+   group 0/1 records populated — verify
+   `NAC_STATUSLINE_SHM group=0/1 … path="qrc:/…"` non-empty, then check the
+   sidebar PNGs for clock/temp text (P0-C acceptance). Consider raising the
+   prepare unit's `TimeoutStartSec` (RAM drop-in) for slow hosts.
 3. **P0-B (Apps/Nav)**: once the master owns `org.ovip.uifwk`, run
    `SIX_TILES=apps SIX_DIAG=1 …` and read the SIX_DIAG dump (per-task wchan,
    app log, slot dump) to see whether InternetApplication still stalls before

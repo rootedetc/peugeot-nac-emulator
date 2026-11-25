@@ -78,10 +78,12 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
   `org.ovip.uifwk` in this sandbox. Stock lane m5b (3600 s) PARTIAL: reached
   Multi-User + NAC target, but master/app units stop-timeout-killed, no
   stream. Full account: `notes/CLOUD-SESSION-2026-11-25.md`.
-- Next: stock boot with `--timeout 9000` (`evidence/cloud-20261125-m5c`,
-  running at session end) to validate the SHM-write fix and hunt the clock/
-  temp PNG; then fix the bus wedge (see report §5.1); then
-  `SIX_TILES=apps SIX_DIAG=1` for P0-B.
+- Next (see `notes/CLOUD-SESSION-2026-11-25.md` §5): on a faster host, rerun
+  the stock lane with a large `--timeout` to validate the SHM-write fix and
+  hunt the clock/temp PNG (P0-C); fix the diagnostic-lane bus wedge (report
+  §5.1); then `SIX_TILES=apps SIX_DIAG=1` for P0-B. m5c (9000 s) also stalled
+  in `NAC_FULLOS_HMI_ASSETS_BEGIN` with the prepare job FAILED — sandbox
+  TCG cannot fit a full stock boot in <2 h wall.
 
 | # | Goal | Owner | Status | Next action / evidence |
 |---|---|---|---|---|
