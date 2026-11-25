@@ -123,6 +123,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         'tiles': {t: {'attempted': False, 'clicked': False, 'open': False,
                       'home': False, 'pixels': 0, 'threshold': THRESHOLD[t],
                       'queued': False, 'launched': False, 'connected': False,
+                      'connected_frame': False, 'retries': 0,
+                      'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
     }
@@ -147,7 +149,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         summary = {'tiles': SELECTED, 'pass': ok,
                    'detail': {t: {k: st['tiles'][t][k] for k in (
                        'open', 'home', 'pixels', 'threshold', 'queued',
-                       'launched', 'connected', 'errors')} for t in SELECTED},
+                       'launched', 'connected', 'connected_frame', 'retries',
+                       'attempt_errors', 'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
                    'finished': time.strftime('%Y-%m-%dT%H:%M:%S')}
@@ -263,6 +266,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             rec['launched'] = rec['launched'] or (
                 f'NAC_TILE_APP_LAUNCH tile={tile}' in con)
             if frame is not None:
+                # A real delivered frame is stronger evidence than the
+                # connect marker, but keep both facts separate so a PASS can
+                # say which one proved the stream.
+                rec['connected_frame'] = True
                 rec['connected'] = True
             if (not rec['launched']
                     and now - st['t0'] > 20
@@ -343,9 +350,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and rec.get('retries', 0) < int(os.environ.get('SIX_TILE_RETRIES', '1'))):
                 rec['retries'] = rec.get('retries', 0) + 1
                 print(f'SIX {tile} retry #{rec["retries"]}', flush=True)
+                # Keep the failed attempt visible in the summary instead of
+                # silently discarding it.
+                rec['attempt_errors'].append({
+                    'attempt': rec['retries'],
+                    'errors': list(rec['errors']),
+                    'pixels': rec['pixels'],
+                })
                 rec['errors'] = []
                 rec['launched'] = False
                 rec['connected'] = False
+                rec['connected_frame'] = False
                 rec['resent'] = False
                 rec['queued'] = False
                 rec['home'] = False

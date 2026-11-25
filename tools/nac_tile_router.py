@@ -119,7 +119,16 @@ class TileRouter:
 
     # -- event handling -----------------------------------------------------
     def on_event(self, kind: int, x: int, y: int, scale: int = 1, *, accepted: bool = True) -> None:
-        """Called AFTER the NACI record was queued by the viewer."""
+        """Called AFTER the NACI record was queued by the viewer.
+
+        A rejected NACI push means the guest never received the click; by
+        default the event is dropped so a witness cannot count a host-only
+        focus switch as a HOME return. Lab runs on slow hosts can opt in with
+        NAC_TILE_HOST_HOME=1, which makes the rejection visible in the log.
+        """
+        if not accepted and os.environ.get('NAC_TILE_HOST_HOME') != '1':
+            self._press = None
+            return
         fw, fh = _frame_dims(self.server)
         fx, fy = _map_input(x, y, fw, fh, scale)
         if kind == 1:
