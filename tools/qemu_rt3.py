@@ -638,7 +638,8 @@ def main():
     # round without editing the hook (NAC_MOCK_BROKER=0, rounds=0..5).
     for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS',
                  'NAC_STATUSLINE_FORCE_SECS', 'NAC_MOCK_VEHICLE_CLOCK',
-                 'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK'):
+                 'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK',
+                 'NAC_TILE_LUC_SET_APP'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # Host wall-clock epoch for the guest (the sabrelite RTC boots at 1970). The
