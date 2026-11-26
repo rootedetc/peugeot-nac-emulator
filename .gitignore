@@ -33,6 +33,9 @@ evidence/**/*.ppm
 id_rsa*
 .env
 
+# --- macOS AppleDouble / Finder metadata ----------------------------------
+._*
+
 # --- macOS concurrent-build duplicates (e.g. "bridge 2.o") -----------------
 * [0-9]
 * [0-9].*
