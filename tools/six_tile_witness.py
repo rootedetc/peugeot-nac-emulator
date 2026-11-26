@@ -42,6 +42,10 @@ EV.mkdir(parents=True, exist_ok=True)
 STATE: dict = {}
 REAL_POPEN = run_visible_emu.subprocess.Popen
 DEADLINE = float(os.environ.get('SIX_DEADLINE', '1800'))
+# Stall watchdog (T-APPS-2): witness runs occasionally hang after a tile
+# launch with a silent console and no stage progress. Abort early with an
+# explicit 'stalled' no-claim label instead of burning the full deadline.
+STALL = float(os.environ.get('SIX_STALL', '600'))
 APP_WAIT = float(os.environ.get('SIX_APP_WAIT', '260'))
 SETTLE = float(os.environ.get('SIX_SETTLE', '5'))
 THRESHOLD = {
@@ -197,6 +201,21 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         elapsed = now - st['start']
         frames = getattr(server, 'stream_frames', {}) or {}
         tile = current()
+
+        # ---- stall watchdog: no console output AND no stage change ------
+        con_hash = hash(con)
+        if con_hash != st.get('con_hash'):
+            st['con_hash'] = con_hash
+            st['con_t'] = now
+        if st['stage'] != st.get('stage_prev'):
+            st['stage_prev'] = st['stage']
+            st['stage_t'] = now
+        if (st['stage'] >= 2
+                and now - st.get('con_t', now) > STALL
+                and now - st.get('stage_t', now) > STALL):
+            print(f'SIX STALLED stage={st["stage"]} tile={current()} '
+                  f'console silent {STALL:.0f}s', flush=True)
+            return finish('stalled', False)
 
         if st['stage'] == 0:
             if frames.get('hmi') is not None and 'NAC_RT_COMBINED_CAROUSEL_READY' in con:
