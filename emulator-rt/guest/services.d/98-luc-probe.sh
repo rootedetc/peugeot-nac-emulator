@@ -62,7 +62,7 @@
         while read -r n; do
             n=${n#string \"}; n=${n%\"}
             echo "NAC_LUC_PROBE_NSC_NAME $n"
-            for p in / /org /org/genivi \
+            for p in / /org /org/genivi /NodeStartupController1 \
                      /org/genivi/NodeStartupController \
                      /org/genivi/NodeStartupController/NodeStartupController \
                      /org/genivi/NodeStartupController/NodeStartupController1; do

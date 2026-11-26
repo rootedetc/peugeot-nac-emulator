@@ -526,7 +526,14 @@ static void *shim_thread(void *arg)
         printf("NAC_SYSTEMD_SHIM register_fallback_failed (continuing)\n");
     }
     printf("NAC_SYSTEMD_SHIM ready\n");
-    for (;;) dbus_connection_read_write_dispatch(g_conn, 100);
+    /* Yield every pass: a dispatch call that returns immediately (queue
+     * misbehaviour under heavy guest load) must not spin-park a vCPU and
+     * trigger kernel RCU stalls (seen as rcu_preempt stalls on SMP=4 boots).
+     */
+    for (;;) {
+        dbus_connection_read_write_dispatch(g_conn, 100);
+        usleep(20000);
+    }
     return 0;
 }
 

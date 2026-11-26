@@ -242,24 +242,30 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
         echo NAC_RT_SYSTEMD_SHIM_STARTED
     fi
     # LUC manager must run before the LUC clients NSC starts (it owns the FIFO).
-    /bin/busybox env DBUS_SESSION_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
-        XDG_RUNTIME_DIR=/run/user/0 HOME=/home/root \
-        /usr/bin/systemctl --user start luc-manager.service 2>/dev/null \
-        && echo NAC_RT_LUCMGR_STARTED || echo NAC_RT_LUCMGR_START_FAILED
+    # In the shim lane this call is skipped: the v204 systemctl here talks to the
+    # shim Manager and every boot that reaches this call with the shim live
+    # has frozen at exactly this point (w6-apps-shim6/7/8/9 consoles; the
+    # non-shim lane keeps the stock call).
+    if [ "${NAC_RT_SYSTEMD_SHIM:-0}" = "1" ]; then
+        echo NAC_RT_LUCMGR_SKIPPED_IN_SHIM_LANE
+    else
+        /bin/busybox env DBUS_SESSION_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+            XDG_RUNTIME_DIR=/run/user/0 HOME=/home/root \
+            /usr/bin/systemctl --user start luc-manager.service 2>/dev/null \
+            && echo NAC_RT_LUCMGR_STARTED || echo NAC_RT_LUCMGR_START_FAILED
+    fi
     # The v204-era "systemctl --user" cannot reach the shim's Manager (it
     # prefers the private user-manager socket), so in this lane the luc-manager
     # never started and /tmp/luc-manager.fifo never existed (w6-apps-shim4
     # evidence). Run the stock unit body directly, exactly as the unit's
     # ExecStart would, so NSC's later luc@ clients have their FIFO peer.
     if [ ! -e /tmp/luc-manager.fifo ]; then
-        # The stock luc-manager.sh only enters its daemon loop when
-        # /proc/$PPID/cmdline contains "/bin/systemd" (on the car systemd is
-        # the parent). Spawn it under a parent whose cmdline carries that
-        # marker so the untouched script takes its real code path.
-        /bin/sh -c ': /bin/systemd parent marker
-            /bin/sh /lib/systemd/system/cgroups/luc-manager.sh' \
-            >/tmp/nac-hmi-lucmgr.log 2>&1 &
-        echo NAC_RT_LUCMGR_DIRECT_STARTED
+        # NOT started directly: the stock script daemonizes only under a
+        # /bin/systemd parent, and its dlt-adaptor-stdin pipeline reopens
+        # /dev/console and froze the whole lane (w6-apps-shim6 evidence).
+        # The stock luc-client.sh creates the FIFO itself when it needs it,
+        # and the missing manager does not gate the StartUnit/LUC markers.
+        echo NAC_RT_LUCMGR_DIRECT_SKIPPED
     fi
     start_native nsc /bin/busybox env 
         LUC_PATH=/var/lib/node-startup-controller/last-user-conext \
