@@ -74,6 +74,15 @@ Biggest progress since the cloud handoff (all real gated boots, one QEMU,
   line-continuation backslash in `hmi-start.sh` (commit `6d086fd`) that ran NSC
   synchronously; fixed with a load-bearing comment.
 
+- Task C: stock lane re-verified **PASS** after this session's changes —
+  `evidence/w6-stock-stable3`: `NAC_FULLOS_REPORT_DONE`,
+  `NAC_FULLOS_FAILED_COUNT n=0`, stream + 6 frames, both sidebars attach, real
+  carousel PNG (clock/temp text still absent, known blocker).
+- Task B: offscreen QPA diagnostic (`evidence/w6-offscreen-mac1`) — the stock
+  HMI runs under offscreen but reports `SCREENAREA_UNAVAILABLE zone=-2` and
+  never reaches carousel/sidebar attach; offscreen is not a viable statusline
+  route. Acceptance remains unmet (no fake UI).
+
 Update this file every 30–60 minute cycle. Status values: TODO / ACTIVE / PASS /
 BLOCKED. A PASS needs markers + stream + PNG + HOME.
 

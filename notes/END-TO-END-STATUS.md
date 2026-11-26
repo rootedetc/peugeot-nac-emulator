@@ -164,3 +164,26 @@ Apps/Nav status is now precise, not "waiting for the shim":
   the show never fires. `evidence/w6-luc-persist-1/NOTES.md`.
 - Apps/Nav tiles remain **FAIL (0 px)**; no acceptance change.
   `vehicle_tested=false`, `installable=false`.
+
+### Task C re-verification (2026-11-26 late evening, owner Mac)
+
+`NAC_FULLOS_QUIET=1 python3 tools/stock_full_boot.py --with-display --timeout 1200
+--frame-wait 240 --evidence evidence/w6-stock-stable3`:
+
+- **FULL-OS WITNESS PASS**, `NAC_FULLOS_REPORT_DONE`,
+  `NAC_FULLOS_FAILED_COUNT n=0` (0 failed units; 1 non-unit `sem_cfg` abort in
+  `crashes.tsv`, same class as before), NACF stream connected, 6 frames, both
+  WHD sidebars attach (LW=True RW=True), real stock carousel PNG
+  (`frame-1920x720-seq5-seq5.png`). Clock/temperature text still absent (known
+  W5 blocker, unchanged).
+
+### Task B diagnostic (offscreen QPA)
+
+`evidence/w6-offscreen-mac1`: `NAC_RT_LUC_SKIP_NSC=1
+NAC_RT_QPA_PLATFORM=offscreen` (new combined-lane QPA knob, default unchanged).
+The stock HMI runs but its ScreenManager reports every zone unavailable
+(`NAC_RT_SCREENAREA_UNAVAILABLE zone=-2`, windows created at the offscreen
+800x600 default), so no carousel-ready and no sidebar attach: offscreen is not
+a viable route for the status-bar windows. Minimalegl remains the only lane
+that attaches the sidebars, and its QQuickWindow-per-sidebar rendering problem
+is unchanged. Status-line acceptance remains unmet; no fake UI.
