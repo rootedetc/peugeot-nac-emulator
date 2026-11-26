@@ -840,6 +840,16 @@ def build_systemd_shim():
     print((r.stdout.strip().splitlines() or ["libNacSystemdShim built"])[-1])
 
 
+def build_dbus_watch():
+    """Passive diagnostic D-Bus signal watcher (LUC/show visibility)."""
+    script = EMU / "guest-src/build_dbus_watch.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("dbus watch build failed")
+    print((r.stdout.strip().splitlines() or ["libNacDbusWatch built"])[-1])
+
+
 def build_luc_seed():
     """Helper that persists a LUC through the stock NSC registration API."""
     script = EMU / "guest-src/build_luc_seed.sh"
@@ -862,6 +872,7 @@ def run_all():
     build_x11_grab()
     build_systemd_shim()
     build_luc_seed()
+    build_dbus_watch()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')

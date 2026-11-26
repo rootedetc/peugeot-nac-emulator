@@ -53,6 +53,8 @@ nac_luc_logs() {
     tail -n 300 /tmp/nac-hmi-systemdshim.log 2>/dev/null
     echo NAC_LUC_MASTER_LOG
     tail -n 250 /tmp/nac-hmi-master.log 2>/dev/null
+    echo NAC_LUC_DBUS_WATCH
+    tail -n 200 /tmp/nac-dbus-watch.log 2>/dev/null
     echo NAC_LUC_NSC_STDERR
     tail -n 40 /tmp/nac-hmi-nsc.log 2>/dev/null
     tail -n 40 /tmp/nac-hmi-nsc-restart.log 2>/dev/null
