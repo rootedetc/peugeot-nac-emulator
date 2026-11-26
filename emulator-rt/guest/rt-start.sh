@@ -149,7 +149,7 @@ launch_hmi() {
     # relaunch). The pid here is the supervisor's own, so a restart request can
     # address the loop instead of guessing the HMI's pid.
     if [ -n "$supervis" ]; then echo $$ > /tmp/nac-rt-hmi.pid; fi
-    software_display /bin/busybox env QT_QPA_PLATFORM=minimalegl QSG_RENDER_LOOP=basic OVIP_UIFWK_WELCOME_ANIMATION=1 OVIP_UIFWK_DUMP_QML_TREE=1 \
+    software_display /bin/busybox env QT_QPA_PLATFORM=${NAC_RT_QPA_PLATFORM:-minimalegl} QSG_RENDER_LOOP=basic OVIP_UIFWK_WELCOME_ANIMATION=1 OVIP_UIFWK_DUMP_QML_TREE=1 \
         NAC_RT_STREAM=10.0.2.2:${NAC_RT_PORT:-5555} NAC_RT_W=$NAC_RT_W NAC_RT_H=$NAC_RT_H NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
         NAC_RT_SCREEN=${NAC_RT_SCREEN:-all} \
         NAC_RT_SCREEN_DEBUG=${NAC_RT_SCREEN_DEBUG:-1} \

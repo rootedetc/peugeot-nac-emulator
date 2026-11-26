@@ -267,6 +267,11 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
         # and the missing manager does not gate the StartUnit/LUC markers.
         echo NAC_RT_LUCMGR_DIRECT_SKIPPED
     fi
+    # NAC_RT_NSC_DELAY: park the NSC start past the master/HMI init churn.
+    # On a loaded TCG guest the vCPU scheduler stalls at exactly this spawn
+    # (see notes/CLOUD-SESSION-2026-11-26.md freeze forensics); the knob is
+    # opt-in for diagnostic boots and defaults to no delay.
+    [ -n "${NAC_RT_NSC_DELAY:-}" ] && sleep "$NAC_RT_NSC_DELAY"
     start_native nsc /bin/busybox env 
         LUC_PATH=/var/lib/node-startup-controller/last-user-conext \
         /usr/lib/node-startup-controller-1/node-startup-controller
