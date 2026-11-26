@@ -1,0 +1,46 @@
+qemu-gate: acquired (pid 35479)
+run-real.sh: REAL NAC WHD OS + real apps (RAM/disposable)
+  lane: combined  hmi=5555 apps=5556..5561  scale=2
+  real: stock HMI carousel + status-bar windows; shipped app binaries
+  debug stand-in: AEC registration service (NAC_RT_AEC_DEBUG=1)
+  absent: radio antenna, car bus, winston GPU compositor (host composes)
+  vehicle_tested=false  installable=false
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-auxj67mf
+QEMU pid 35540; diagnostic lane
+Console: /tmp/nac-visible-auxj67mf/console.log
+QMP: /tmp/nac-visible-auxj67mf/qmp.sock
+waiting for initramfs shell
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-auxj67mf/extra.cmd
+NAC_TILE_ROUTER tile=media app=MediaApp port=5556 focus=media
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=phone app=PhoneApplication port=5559 focus=phone
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=drive app=DriveApplication port=5561 focus=drive
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=media app=MediaApp port=5556 focus=media
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=nav app=NavigationApp port=5557 focus=nav
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=settings app=SettingsApp port=5558 focus=settings
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=drive app=DriveApplication port=5561 focus=drive
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=phone app=PhoneApplication port=5559 focus=phone
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=apps app=InternetApplication port=5560 focus=apps
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=phone app=PhoneApplication port=5559 focus=phone
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=phone app=PhoneApplication port=5559 focus=phone
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=drive app=DriveApplication port=5561 focus=drive
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=settings app=SettingsApp port=5558 focus=settings
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=nav app=NavigationApp port=5557 focus=nav
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=apps app=InternetApplication port=5560 focus=apps
+NAC_TILE_HOME via=sidebar
+NAC_TILE_ROUTER tile=apps app=InternetApplication port=5560 focus=apps

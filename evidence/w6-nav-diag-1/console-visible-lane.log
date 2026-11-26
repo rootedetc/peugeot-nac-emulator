@@ -1,0 +1,1344 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.047207] Calibrating delay loop... 1560.57 BogoMIPS (lpj=1560576)
+[    0.231021] pid_max: default: 32768 minimum: 301
+[    0.231021] Mount-cache hash table entries: 512
+[    0.358432] Initializing cgroup subsys devices
+[    0.358432] Initializing cgroup subsys freezer
+[    0.358432] Initializing cgroup subsys blkio
+[    0.358432] CPU: Testing write buffer coherency: ok
+[    0.416983] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    0.418589] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    0.479074] Brought up 1 CPUs
+[    0.479844] SMP: Total of 1 processors activated (1560.57 BogoMIPS).
+[    0.480306] CPU: All CPU(s) started in SVC mode.
+[    0.562372] devtmpfs: initialized
+[    0.676723] pinctrl core: initialized pinctrl subsystem
+[    0.720635] regulator-dummy: no parameters
+[    0.774992] NET: Registered protocol family 16
+[    0.858618] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    0.900032] Use WDOG1 as reset source
+[    1.085357] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    1.100208] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    1.108260] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    1.114706] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    1.123440] cpu: 725 <--> 1450 mV at 1100 mV 
+[    1.131690] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    1.140402] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    1.150699] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    1.169840] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    1.198066] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    1.236808] imx_mmdc_probe: failed to enable automatic power saving
+[    1.242308] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.250624] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.336577] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.358599] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    1.453189] bio: create slab <bio-0> at 0
+[    1.489445] polling=1 (default setting)
+[    1.496815] stmp_reset_block(c0870000): module reset timeout
+[    1.501787] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    1.509699] 3P3V: 3300 mV 
+[    1.509699] usb_otg_vbus: 5000 mV 
+[    1.509699] usb_vbus: 5000 mV 
+[    1.539378] usbcore: registered new interface driver usbfs
+[    1.543954] usbcore: registered new interface driver hub
+[    1.552072] usbcore: registered new device driver usb
+[    1.557814] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    1.558452] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    1.560696] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    1.560938] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    1.587415] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    1.587415] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    1.587415] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    1.587415] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    1.587415] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.587415] i2c i2c-0: bus clockfree enabled, mode 1
+[    1.587415] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    1.587415] i2c i2c-0: bus_clock_free start, mode 1
+[    1.587415] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.587415] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.587415] i2c i2c-0: bus_clock_free end
+[    1.587415] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.587415] i2c i2c-0: IMX I2C adapter registered
+[    1.587415] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    1.613970] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    1.614806] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    1.614960] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    1.615114] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.615224] i2c i2c-1: bus clockfree enabled, mode 1
+[    1.615356] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    1.615532] i2c i2c-1: bus_clock_free start, mode 1
+[    1.615708] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.619624] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.619734] i2c i2c-1: bus_clock_free end
+[    1.619888] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.619998] i2c i2c-1: IMX I2C adapter registered
+[    1.625784] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    1.633374] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    1.634408] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    1.634540] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    1.634694] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.634804] i2c i2c-2: bus clockfree enabled, mode 1
+[    1.634914] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    1.635068] i2c i2c-2: bus_clock_free start, mode 1
+[    1.635266] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.639402] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.639534] i2c i2c-2: bus_clock_free end
+[    1.639754] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    1.639864] i2c i2c-2: IMX I2C adapter registered
+[    1.643318] Linux video capture interface: v2.00
+[    1.647696] pps_core: LinuxPPS API ver. 1 registered
+[    1.647894] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.650270] PTP clock support registered
+[    1.656298] MMC: reserving 4 slots for of aliases
+[    1.670542] Advanced Linux Sound Architecture Driver Initialized.
+[    1.749442] pureg-dummy: no parameters
+[    1.749442] Switching to clocksource mxc_timer1
+[    1.831442] NET: Registered protocol family 2
+[    1.843464] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.843464] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.843464] TCP: Hash tables configured (established 8192 bind 8192)
+[    1.843464] TCP: reno registered
+[    1.843464] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    1.843464] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    1.845442] NET: Registered protocol family 1
+[    1.851464] Unpacking initramfs...
+[    3.853442] Freeing initrd memory: 49380K (88000000 - 8b039000)
+[    3.855442] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    3.855442] Bus freq driver module loaded
+[    3.857464] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    3.873093] VFS: Disk quotas dquot_6.5.2
+[    3.873464] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    3.873464] msgmni has been set to 2019
+[    3.875464] io scheduler noop registered
+[    3.875464] io scheduler deadline registered
+[    3.877442] io scheduler cfq registered (default)
+[    3.877442] trc: Inited dev node
+[    3.877442] trc: device node allocated successfully!
+[    3.877442] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    3.877442] [SpyShm]:driver init
+[    3.877442] [SpyShm]:driver probe
+[    3.877442] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    3.879442] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    3.883442] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    3.889424] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    3.889710] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    3.890062] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    3.890392] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    3.890678] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    3.890964] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    3.891272] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    3.891536] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    3.891822] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    3.892174] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    3.892460] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    3.892746] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    3.893010] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    3.893472] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    3.893758] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    3.894044] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    3.894396] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    3.894682] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    3.894946] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    3.895232] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    3.895474] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    3.895738] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    3.896002] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    3.896266] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    3.896596] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    3.901442] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    3.905442] imx-sdma 20ec000.sdma: initialized
+[    3.907442] Serial: IMX driver
+[    3.907442] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    3.951442] console [ttymxc0] enabled
+[    3.953464] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    3.953464] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    3.953464] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    3.955464] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    3.955464] imx sema4 driver is registered.
+[    3.957464] libphy: Fixed MDIO Bus: probed
+[    3.957464] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    3.957464] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[    3.959464] NXPDBG hw_detect 0
+[    3.959464] Variant : HW2020 without USB HUB controller
+[    3.959464] NXPDBG en-usb4-gpios number 58 
+[    3.961464] NXPDBG: GPIO value 1 
+[    3.961464] ovipusbhubgpio registered
+[    3.961464] usb_diag: version 1.1.10
+[    3.963464] usbdiag:registered to usbmon successfully
+[    3.963464] usbcore: registered new interface driver usbdiag_conti
+[    3.963464] usbdiag:ready for ATB
+[    3.971442] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    3.977442] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    3.977442] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    3.977442] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    3.977442] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.977442] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[    3.979464] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.980543] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.992564] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    3.995442] usb usb1: default language 0x0409
+[    3.995442] usb usb1: udev 1, busnum 1, minor = 0
+[    3.995442] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.995442] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.995442] usb usb1: Product: EHCI Host Controller
+[    3.995442] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.997313] usb usb1: SerialNumber: ci_hdrc.0
+[    3.997442] usb usb1: usb_probe_device
+[    3.997442] usb usb1: configuration #1 chosen from 1 choice
+[    3.999442] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[    3.999442] hub 1-0:1.0: usb_probe_interface
+[    3.999442] hub 1-0:1.0: usb_probe_interface - got id
+[    3.999442] hub 1-0:1.0: USB hub found
+[    4.001464] hub 1-0:1.0: 1 port detected
+[    4.001464] hub 1-0:1.0: standalone hub
+[    4.001464] hub 1-0:1.0: no power switching (usb 1.0)
+[    4.001464] hub 1-0:1.0: individual port over-current protection
+[    4.001464] hub 1-0:1.0: Single TT
+[    4.001464] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    4.001464] hub 1-0:1.0: power on to power good time: 20ms
+[    4.001464] hub 1-0:1.0: local power source is good
+[    4.003442] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[    4.007442] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    4.011486] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    4.011486] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    4.011486] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    4.011486] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    4.011486] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[    4.011486] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    4.014389] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    4.023904] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    4.025442] usb usb2: default language 0x0409
+[    4.025442] usb usb2: udev 1, busnum 2, minor = 128
+[    4.025442] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.025442] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.025442] usb usb2: Product: EHCI Host Controller
+[    4.025442] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.025442] usb usb2: SerialNumber: ci_hdrc.1
+[    4.025442] usb usb2: usb_probe_device
+[    4.027115] usb usb2: configuration #1 chosen from 1 choice
+[    4.027464] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[    4.027464] hub 2-0:1.0: usb_probe_interface
+[    4.027464] hub 2-0:1.0: usb_probe_interface - got id
+[    4.027464] hub 2-0:1.0: USB hub found
+[    4.027464] hub 2-0:1.0: 1 port detected
+[    4.027464] hub 2-0:1.0: standalone hub
+[    4.027464] hub 2-0:1.0: no power switching (usb 1.0)
+[    4.027464] hub 2-0:1.0: individual port over-current protection
+[    4.027464] hub 2-0:1.0: Single TT
+[    4.027464] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    4.027464] hub 2-0:1.0: power on to power good time: 20ms
+[    4.027464] hub 2-0:1.0: local power source is good
+[    4.027464] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[    4.033442] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    4.033442] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    4.033442] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    4.033442] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    4.033442] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[    4.033442] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    4.036015] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    4.045442] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    4.045442] usb usb3: default language 0x0409
+[    4.045442] usb usb3: udev 1, busnum 3, minor = 256
+[    4.045442] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.045442] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.045442] usb usb3: Product: EHCI Host Controller
+[    4.045442] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.045442] usb usb3: SerialNumber: ci_hdrc.2
+[    4.045442] usb usb3: usb_probe_device
+[    4.045442] usb usb3: configuration #1 chosen from 1 choice
+[    4.047442] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[    4.047442] hub 3-0:1.0: usb_probe_interface
+[    4.047442] hub 3-0:1.0: usb_probe_interface - got id
+[    4.047442] hub 3-0:1.0: USB hub found
+[    4.047442] hub 3-0:1.0: 1 port detected
+[    4.047442] hub 3-0:1.0: standalone hub
+[    4.047442] hub 3-0:1.0: no power switching (usb 1.0)
+[    4.047442] hub 3-0:1.0: individual port over-current protection
+[    4.047442] hub 3-0:1.0: Single TT
+[    4.047442] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    4.047442] hub 3-0:1.0: power on to power good time: 20ms
+[    4.047442] hub 3-0:1.0: local power source is good
+[    4.047442] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[    4.049442] i2c /dev entries driver
+[    4.053464] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    4.055442] TCP: cubic registered
+[    4.057464] NET: Registered protocol family 17
+[    4.057464] Key type dns_resolver registered
+[    4.057464] VFP support v0.3: [    4.147442] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    4.153442] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    4.153442] hub 3-0:1.0: port 1: status 0101 change 0001
+[    4.157464] hub 1-0:1.0: hub_suspend
+[    4.157464] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    4.159464] usb usb1: bus auto-suspend, wakeup 1
+[    4.159464] ci_hdrc ci_hdrc.0: suspend root hub
+[    4.159464] hub 2-0:1.0: hub_suspend
+[    4.159464] usb usb2: bus auto-suspend, wakeup 1
+[    4.159464] ci_hdrc ci_hdrc.1: suspend root hub
+implementor 41 architecture 3 part 30 variant 9 rev 0
+[    4.187464] registered taskstats version 1
+[    4.187464] regulator-dummy: disabling
+[    4.187464] imx mcc test is registered.
+[    4.189442] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    4.191464] clk: Not disabling unused clocks
+[    4.191464] ALSA device list:
+[    4.191464]   No soundcards found.
+[    4.199464] Kernel initialized
+[    4.199464] Rootfs mounted
+[    4.221464] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    4.285464] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[    4.285464] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+/bin/sh: can't access tty; job control turned off
+[    4.349442] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.349442] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+/ # e[    4.407442] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    4.479464] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.479464] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    4.622543] usb 3-1: not running at top speed; connect to a high speed hub
+[    4.639442] usb 3-1: skipped 1 descriptor after interface
+[    4.647442] usb 3-1: default language 0x0409
+x[    4.706697] usb 3-1: udev 2, busnum 3, minor = 257
+[    4.707442] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    4.707442] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    4.707442] usb 3-1: Product: QEMU USB Tablet
+[    4.707442] usb 3-1: Manufacturer: QEMU
+[    4.707442] usb 3-1: SerialNumber: 28754-1
+[    4.709442] usb 3-1: usb_probe_device
+[    4.709442] usb 3-1: configuration #1 chosen from 1 choice
+[    4.717442] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+port PATH=/bin:/sbin:/usr/bin:/usr/sbin; [ -c /dev/null ] || /bin/mount -t
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=19[   99.714685] hrtimer: interrupt took 5170000 ns
+20 NAC_RT_H=720 
+NAC_RT_PORT=5555 NAC_RT_MODE=combined NAC_RT_PEUGEOT_WELCOME=1 NAC_RT_CAROUSEL_T
+EST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC_RT_PAYLOAD_MENU=0 
+NAC_RT_NAVIGATE=0 NAC_RT_WHDSHELL=0 NAC_RT_STATUSBAR_SHOW=1 NAC_RT_COMPOSE=1 NAC
+_RT_APPS=auto NAC_RT_DBUS_TRACE=1 NAC_RT_HMI_PORT=5555 NAC_RT_APP_PORT_BASE=5556
+ NAC_RT_SCREEN_DEBUG=1 NAC_RT_SIDEBAR_SETTINGS_APP=0 NAC_RT_HMI_TAIL=0 NAC_RT_DL
+T=0 NAC_RT_APP_SERVICES=1 NAC_RT_SYSTEMD_SHIM=1 NAC_RT_SEED_LUC=1 NAC_RT_LUC_SES
+SION=1 NAC_RT_SEED_RCT=1 NAC_RT_TILE_LUC_SET_APP=1 NAC_RT_FAKE_UNITS=1 NAC_RT_SE
+ED_HMI_LUC=1 NAC_W1_BROKER_HOOK=1 NAC_W1_ONCE=1 NAC_RT_EPOCH=1795730775 /bin/sh 
+/nac/enter-guest.sh &
+/ # [  563.363486] sdhci: Secure Digital Host Controller Interface driver
+[  563.363486] sdhci: Copyright(c) Pierre Ossman
+[  563.365464] sdhci-pltfm: SDHCI platform and OF driver helper
+[  563.367442] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  563.373464] mmc0: no vqmmc regulator found
+[  563.373464] mmc0: no vmmc regulator found
+[  563.418873] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  563.429464] mmc0: req failed (CMD5): -110, retrying...
+[  563.429464] mmc0: req failed (CMD5): -110, retrying...
+[  563.429464] mmc0: req failed (CMD5): -110, retrying...
+[  563.429464] mmc_wait_for_cmd returned err:-110 loop: 100
+[  563.461442] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  563.465464] mmc0: new high speed SD card at address 5b1e
+[  563.469464] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  563.471357] mmcblk3: mmc0:5b1e QEMU! 1.00 GiB 
+[  563.499464]  mmcblk3: unknown partition table
+[  564.783464] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+[  568.315464] libphy: fec_enet_mii_bus: probed
+[  568.319464] fec 2188000.ethernet eth0: registered PHC device 0
+[  568.511442] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_RT_NET_READY
+NAC_HMI_START_BEGIN
+[  570.517464] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+HMI_QT_PROBE_STATUS=1
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_SYSTEMD_SHIM_STARTED
+NAC_RT_LUCMGR_SKIPPED_IN_SHIM_LANE
+NAC_RT_LUCMGR_DIRECT_SKIPPED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_MOCK_VEHICLE_STARTED pid=630
+NAC_MOCK_STATUSLINE_HOOK started pid=630
+NAC_MOCK_PIDS_WATCH pid=631
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_VALUES published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_MOCK_PIDS t=0s master=none hmi=none
+NAC_RT_PERSIST_START persadm
+NAC_RT_PERSIST_START perscache
+NAC_RT_PROFILE_STARTED
+NAC_RT_REGREPLY_ARMED
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_PROFILE_MOCK_STARTED
+REGREPLY_NAME_OWNED name=com.ovip.afw.ApplicationExecutionControl rc=1
+NAC_HMI_LUC_SEED unit=luc@ovip-sys-conn-internet-app.service
+NAC_TILE_LUC_SET_APP_ENABLED
+REGREPLY_ADDRULE_OK rule=primary eavesdrop=true
+REGREPLY_ADDRULE_OK rule=broad eavesdrop=true
+REGREPLY_MONITOR_FAIL err=org.freedesktop.DBus.Error.UnknownInterface (1.8.20 has no BecomeMonitor; spec rev 0.26 / dbus >= 1.9)
+REGREPLY_ARMED secs=36000 appid=1 sig=t native_owner=1 send=1 monitor=FAIL
+REGREPLY_NATIVE_OWNER r16 proved eavesdrop does not deliver METHOD_CALL; we own com.ovip.afw.ApplicationExecutionControl so our reply is the addressed recipient's reply and the daemon accepts it
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.18 iface=org.freedesktop.DBus sig=s serial=2
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.18 iface=org.freedesktop.DBus sig=s serial=3
+REGREPLY_TICK ticks=10 seen=2 answered=0
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+NAC_RCT_SEED units=ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app
+NAC_RT_NSM_DRIVE_SKIPPED
+NAC_HMI_START_END
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:39 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1 02:39 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1 02:39 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1 02:39 opkg
+drwxr-xr-x    6 root     root           140 Jan  1 02:39 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:39 ovip-sys-hmi-settings-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:39 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1 02:39 ovip-sys-radio-app
+drwxr-xr-x    3 root     root            60 Jan  1 02:39 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:39 shared
+NAC_RT_AEC_LS_END
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=org.freedesktop.DBus.Properties member=GetAll
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+NAC_MOCK_PIDS t=20s master=839 hmi=none
+NAC_RT_DISPCFG_FAIL
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.62 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.62 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.62 reply_serial=6 out=5 sig=t appid=1 answered=1
+NAC_MOCK_PIDS t=40s master=839 hmi=none
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=25
+REGREPLY_MATCH member=onRegisterApplication sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl serial=25 sig=t
+REGREPLY SENT to=:1.60 reply_serial=25 out=6 sig=t appid=1 answered=2
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=56
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_PIDS t=60s master=839 hmi=none
+NAC_MOCK_BROKER_GATE master=1 broker=1 hmi=0 attempt=3 traffic=0
+NAC_RT_DISPMGR_TIMEOUT
+NAC_MOCK_PIDS t=80s master=839 hmi=none
+NAC_RT_MASTER_READY_FOR_COMBINED
+NAC_RT_REGREPLY_ALREADY_ARMED
+NAC_RT_SERVICE_HOOK 05-hmi-register.sh
+NAC_RT_SERVICE_HOOK 15-app-services.sh
+NAC_W1_BROKER_MASTER_READY wait=0s
+NAC_W1_BROKER_CALL method=allocateBroker args=V:s:HMIInternalApplication
+NAC_W1_BROKER_CALL method=sltStartSession args=V:s:HMIInternalApplication s:HmiSessionState s:HmiSessionState b:1
+NAC_W1_BROKER_CALL method=sltInitializationDone args=V:s:HMIInternalApplication
+NAC_W1_BROKER_CALL method=setHMIInternalAppId args=V:s:HMIInternalApplication
+NAC_W1_BROKER_CALL method=sltLUCEnable args=
+NAC_W1_BROKER_CALL method=sltAlive args=V:s:HMIInternalApplication s:HmiSessionState
+NAC_W1_BROKER_CALL method=sltMainScreenActive args=V:s:HMIInternalApplication s:HmiSessionState
+NAC_W1_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_W1_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_W1_HMIAFWK_NODE com=0 internalapp=0 settings=0
+NAC_W1_HMIAFWK_PENDING stage=after-sequence
+NAC_W1_ONCE_SKIP_BACKGROUND
+NAC_RT_SERVICE_HOOK 16-sol-broker-probe.sh
+NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+NAC_MOCK_VEHICLE_ALREADY_RUNNING pid=630
+NAC_MOCK_STATUSLINE_HOOK already_running pid=630
+NAC_RT_SERVICE_HOOK 30-radio-audio.sh
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+NAC_MOCK_NET_HOOK_SOURCED=1
+NAC_MOCK_NAV_HOOK_SOURCED=1
+NAC_MOCK_NET_WORKER_PID=1485
+NAC_MOCK_NET_TAIL_PID=1486
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK_RETURN=1
+NAC_RT_SERVICE_HOOK 93-dbus-watch.sh
+NAC_RT_SERVICE_HOOK 94-luc-session.sh
+NAC_RT_SERVICE_HOOK 95-x11-grab.sh
+NAC_RT_SERVICE_HOOK 96-luc-seed.sh
+NAC_RT_SERVICE_HOOK 97-luc-drive.sh
+NAC_RT_SERVICE_HOOK 98-luc-probe.sh
+NAC_RT_SERVICE_HOOK 99-app-diag.sh
+NAC_RT_COMBINED_PORTS hmi=5555 app_base=5556
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_LUC_SESSION master_wait=0s
+NAC_LUC_SEED_HOOK wait=0s unit=luc@ovip-sys-conn-internet-app.service
+NAC_RT_OPT_EXTRACT_RC=0
+NAC_RT_FACTORY_WELCOME_ASSET_STAGED
+-rwxr-xr-x    1 root     root         35480 Nov 24 12:12 /opt/ui/WelcomeScreen/Welcome_Screen.png
+NAC_RT_FACTORY_PEUGEOT_WELCOME_BOUND
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=0s
+NAC_MOCK_NET_STACK=begin
+NAC_MOCK_NET_CONNMAN launch=connmand
+NAC_LUC_SEED_BEGIN unit=luc@ovip-sys-conn-internet-app.service
+NAC_LUC_SEED_CALL member=BeginLUCRegistration
+NAC_LUC_SEED_CALL member=RegisterWithLUC unit=luc@ovip-sys-conn-internet-app.service
+NAC_LUC_SEED_CALL member=FinishLUCRegistration
+NAC_LUC_SEED_DONE unit=luc@ovip-sys-conn-internet-app.service
+NAC_RT_PIXEL_AMBIANCE_STAGED=18
+NAC_RT_WHD_ASSETS_STAGED=12
+NAC_FONT_PREWARM_OK
+NAC_RT_FONT_PREWARM_RC=0
+NAC_RT_COMBINED_HMI_PID=1630
+NAC_LUC_SEED_FILE
+-rw-r--r--    1 root     root            45 Nov 24 12:12 /var/lib/node-startup-controller/last-user-conext
+NAC_MOCK_NET_CONNMAN=ready wait=3s
+NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent
+NAC_MOCK_NET_WIFI_MOCK launch=libNacWifiMock.so
+NAC_MOCK_NET_WIFI_MOCK=ready wait=0s
+NAC_MOCK_NET_STACK=end
+NAC_LUC_NSC_RESTART old_pid=624
+NAC_LUC_NSC_RESTARTED new_pid=1702
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.128 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=10
+REGREPLY_MATCH member=onRegisterApplication sender=:1.128 dest=com.ovip.afw.ApplicationExecutionControl serial=10 sig=t
+REGREPLY SENT to=:1.128 reply_serial=10 out=8 sig=t appid=1 answered=3
+NAC_MOCK_PIDS t=100s master=839 hmi=1632
+NAC_MOCK_PIDS t=120s master=839 hmi=1632
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.136 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=85
+REGREPLY_MATCH member=onRegisterApplication sender=:1.136 dest=com.ovip.afw.ApplicationExecutionControl serial=85 sig=t
+REGREPLY SENT to=:1.136 reply_serial=85 out=9 sig=t appid=1 answered=4
+NAC_RT_COMBINED_HMI_READY=1 first_swap_wait=42s
+NAC_RT_COMBINED_APPS_ONDEMAND=1
+NAC_RT_COMBINED_APPS_COUNT=0
+NAC_MOCK_NET_HMI_READY wait=40s
+NAC_MOCK_NET_MASTER_OWNER=1 name=org.ovip.uifwk
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_MAP_STAGE=tar source=/tmp/nac/assets/nav-app-data-resource.tar.gz
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=present dir=/media/nav/map
+NAC_MOCK_PIDS t=140s master=839 hmi=1632
+NAC_RT_COMBINED_CAROUSEL_READY
+NAC_MOCK_BROKER_ROUND n=1 master_pid=839
+NAC_MOCK_BROKER_ALLOC
+NAC_MOCK_BROKER_STARTSESSION name=HmiSessionState base=HmiSessionState
+NAC_MOCK_BROKER_INITDONE
+NAC_MOCK_BROKER_SETID
+NAC_MOCK_BROKER_GROUP group=0
+NAC_MOCK_BROKER_GROUP group=1
+NAC_MOCK_GROUP_INTERNAL group=0
+NAC_MOCK_GROUP_INTERNAL group=1
+NAC_MOCK_BROKER_DONE n=1 master_pid=839
+NAC_LUC_SESSION begin_registration
+method return sender=:1.129 -> dest=:1.138 reply_serial=2
+NAC_LUC_SESSION register name=LUCRegisterSession owner=HmiLc
+method return sender=:1.5 -> dest=:1.139 reply_serial=2
+   int32 1
+NAC_LUC_SESSION activate name=LUCRegisterSession
+method return sender=:1.5 -> dest=:1.140 reply_serial=2
+   int32 1
+NAC_RT_AEC_DB_CHECK=ABSENT after=120s
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Nov 24 12:12 connman
+drwxr-xr-x    3 root     root            60 Jan  1  1970 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1  1970 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1  1970 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1  1970 opkg
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-hmi-settings-app
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-radio-app
+drwxr-xr-x    3 root     root            60 Jan  1  1970 public
+drwxr-xr-x    4 root     root            80 Jan  1  1970 shared
+NAC_RT_AEC_LS_END
+NAC_MOCK_PIDS t=160s master=839 hmi=1632
+REGREPLY_TICK ticks=1000 seen=7 answered=4
+NAC_LUC_SESSION register name=AudioLUCRegisterSession owner=AudioSystemAdapter
+method return sender=:1.5 -> dest=:1.141 reply_serial=2
+   int32 1
+NAC_LUC_SESSION activate name=AudioLUCRegisterSession
+method return sender=:1.5 -> dest=:1.142 reply_serial=2
+   int32 1
+NAC_LUC_SESSION state name=LUCRegisterSession
+method return sender=:1.5 -> dest=:1.143 reply_serial=2
+   int32 2
+   int32 1
+NAC_LUC_SESSION state name=AudioLUCRegisterSession
+method return sender=:1.5 -> dest=:1.144 reply_serial=2
+   int32 2
+   int32 1
+NAC_LUC_SESSION state name=ForegroundLUCRegisterSession
+method return sender=:1.5 -> dest=:1.145 reply_serial=2
+   int32 2
+   int32 1
+NAC_LUC_SESSION finish_registration
+method return sender=:1.129 -> dest=:1.146 reply_serial=2
+NAC_LUC_SESSION_DONE
+NAC_MOCK_PIDS t=180s master=839 hmi=1632
+chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start media 2>&1 |
+ /bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tile=m
+edia seq=1 # router'
+NAC_TILE_ROUTER_QUEUED tile=media seq=1
+/ # NAC_TILE_APP_LAUNCH tile=media pid=2559 port=5556 bin=/usr/bin/ovip/Media/MediaApp
+chroot /mnt/root /bin/sh -c 'sh /tmREGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.155 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.155 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.155 reply_serial=6 out=10 sig=t appid=1 answered=5
+p/nac/nac-tile-apps.sh start phone 2>&1 |
+ /bin/busybox tee -a /tmNAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+pNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getDrivingState
+/nac-tile-apps.log & echo NAC_REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=106
+TILE_ROUTER_QUEUED tile=NAC_TILE_APP_BROKER bus=com.ovip.interHMI.Communication.MediaHMI appid=MediaApp
+p
+NAC_TILE_APP_SHOW tile=media via=domain dest=com.ovip.interHMI.Communication.MediaHMI path=/com/ovip/interHMI/Communication/MediaHMI method=com.ovip.interHMI.Communication.MediaHMI.sltOpenMediaScreen
+NAC_TILE_APP_SHOW_SENT tile=media
+hone seq=2 # router'
+cNAC_TILE_ROUTER_QUEUED tile=phone seq=2
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start drive 2>&1 |
+ /biNAC_TILE_PHONE_STACK launch=hfc
+n/busybox tee -a /tmp/nac-tile-apps.log & NAC_TILE_PHONE_STACK launch=TelephonyService
+echo NAC_TILE_ROUTER_QUEUED tile=d
+rive seq=3 # roNAC_TILE_APP_LAUNCH tile=phone pid=2997 port=5559 bin=/usr/bin/ovip/Conn/PhoneApplication
+uter'
+NAC_TILE_ROUTER_QUEUED tile=drive seq=3
+/ # NAC_TILE_CEA_STACK launch=ceaservice
+NAC_TILE_CEA_STACK launch=ceaclients
+NAC_TILE_APP_EVICT tile=media pid=2561
+NAC_TILE_APP_LAUNCH tile=drive pid=3362 port=5561 bin=/usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
+REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.155 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=262
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_TILE_APP_EXIT tile=media rc=0
+chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start media 2>&1 |
+ /bin/busybox tee -a /tmp/nac-tile-apps.log & ecNAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=426
+ho NAC_TILE_ROUTER_QUEUED tile=m
+edia seq=4 # router'
+cNAC_TILE_ROUTER_QUEUED tile=media seq=4
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nacREGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.220 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=88
+REGREPLY_MATCH member=onRegisterApplication sender=:1.220 dest=com.ovip.afw.ApplicationExecutionControl serial=88 sig=t
+REGREPLY SENT to=:1.220 reply_serial=88 out=13 sig=t appid=1 answered=6
+/nac-tile-apps.sh sREGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=122
+tart apps 2>&1 |NAC_TILE_APP_EVICT tile=phone pid=2998
+NAC_TILE_APP_LAUNCH tile=media pid=3860 port=5556 bin=/usr/bin/ovip/Media/MediaApp
+ 
+/bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tile=ap
+ps seq=99 # operatoNAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+r'
+cNAC_TILE_ROUTER_QUEUED tile=apps seq=99
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start settings 2>&
+1 |NAC_TILE_APP_EVICT tile=drive pid=3364
+NAC_TILE_APP_LAUNCH tile=apps pid=4093 port=5560 bin=/usr/bin/ovip/Conn/InternetApplication
+ /REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.251 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.251 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.251 reply_serial=6 out=15 sig=t appid=1 answered=7
+binNAC_TILE_LUC_SET_APP tile=apps unit=ovip-sys-conn-internet-app.service
+/busybox tee -a /tmp/nac-tile-apNAC_TILE_APP_BROKER bus=com.ovip.hmi.PhoneService appid=PhoneApplication
+psNAC_TILE_APP_SHOW tile=phone via=domain dest=com.ovip.hmi.PhoneService path=/OPhoneHMIService method=com.ovip.hmi.PhoneHMIService.sltShowPhoneScreen
+NAC_TILE_APP_SHOW_SENT tile=phone
+.loNAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+gNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getDrivingState
+ & eNAC_TILE_APP_EXIT tile=drive rc=143
+cho NAC_TILE_ROUTER_QUEUED til
+e=settings seq=6 # router'
+NAC_TILE_ROUTER_QUEUED tile=settings seq=6
+/ # chrooNAC_TILE_APP_DIED tile=drive bus=com.ovip.hmi.DriveService
+t REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=137
+/mnt/root /bin/sNAC_TILE_APP_BROKER bus=com.ovip.interHMI.Communication.MediaHMI appid=MediaApp
+h NAC_TILE_APP_SHOW tile=media via=domain dest=com.ovip.interHMI.Communication.MediaHMI path=/com/ovip/interHMI/Communication/MediaHMI method=com.ovip.interHMI.Communication.MediaHMI.sltOpenMediaScreen
+NAC_TILE_APP_SHOW_SENT tile=media
+-c 'sh /tmp/nac/nac-tile-apps.sh start drive 2>&1 |
+ /bin/busyNAC_TILE_APP_EVICT tile=media pid=3865
+NAC_TILE_APP_LAUNCH tile=settings pid=4386 port=5558 bin=/usr/bin/ovip/Settings/SettingsApp
+box tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tile=d
+rive seq=7 # router'
+cNAC_TILE_ROUTER_QUEUED tile=drive seq=7h
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh startREGREPLY_TICK ticks=2000 seen=14 answered=7
+ phone 2>&1 |
+ /bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tNAC_TILE_CEA_STACK launch=ceaservice
+ile=p
+hone seq=NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+8 # router'
+NAC_TILE_ROUTER_QUEUED tile=phone seq=8
+/ # NAC_TILE_APP_BUSY tile=phone
+NAC_TILE_CEA_STACK launch=ceaclients
+chroot /mnt/root /bin/sNAC_TILE_APP_EXIT tile=apps rc=143
+h NAC_TILE_APP_EVICT tile=apps pid=4097
+NAC_TILE_APP_LAUNCH tile=drive pid=4895 port=5561 bin=/usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
+-c 'sh /tmp/nac/nac-tile-apps.sh start apps 2>&1 | 
+/bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tile=ap
+ps seq=9 # router'
+chrNAC_TILE_ROUTER_QUEUED tile=apps seq=9
+/ # chroot NAC_TILE_APP_DIED tile=apps bus=com.ovip.hmi.internet.InternetDataService
+/mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start phone 2>&1 |
+ /bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_NAC_TILE_APP_EXIT tile=settings rc=143
+QUENAC_TILE_APP_EVICT tile=settings pid=4388
+NAC_TILE_APP_LAUNCH tile=apps pid=5250 port=5560 bin=/usr/bin/ovip/Conn/InternetApplication
+UED tilNAC_TILE_LUC_SET_APP tile=apps unit=ovip-sys-conn-internet-app.service
+e=p
+hone seq=10 # router'
+NAC_TILE_ROUTER_QUEUED tile=phone seq=10
+/ # NAC_TILE_APP_ALREADY tile=phone pid=2998
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=unRegisterFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=0 n=1 total=0 ids=426
+REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.220 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=276
+NAC_TILE_APP_DIED tile=settings bus=com.ovip.interHMI.Communication.SettingsHMI
+REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.251 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=262
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getDrivingState
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=53 total=52 ids=346,368,374,382,383,384,404,473,487,489,503,504,505,506,507,508,509,510,511,744,752,755,757,758
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=6 total=58 ids=630,709,710,711,741,834
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=5 total=63 ids=817,819,837,838,897
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=21 total=84 ids=745,746,747,748,749,750,898,899,900,901,902,903,904,905,906,907,908,909,910,911,912
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=48 total=132 ids=849,850,851,852,853,854,855,856,857,858,859,860,861,862,863,864,865,866,867,868,869,870,871,872
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=133 ids=447
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getSignals
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.353 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=43
+REGREPLY_MATCH member=onRegisterApplication sender=:1.353 dest=com.ovip.afw.ApplicationExecutionControl serial=43 sig=t
+REGREPLY SENT to=:1.353 reply_serial=43 out=19 sig=t appid=1 answered=8
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=155
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_TILE_APP_EXIT tile=phone rc=0
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.370 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=57
+REGREPLY_MATCH member=onRegisterApplication sender=:1.370 dest=com.ovip.afw.ApplicationExecutionControl serial=57 sig=t
+REGREPLY SENT to=:1.370 reply_serial=57 out=21 sig=t appid=1 answered=9
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=165
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=134 ids=626
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=135 ids=624
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=136 ids=625
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=137 ids=627
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=138 ids=622
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=139 ids=848
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=140 ids=621
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=141 ids=833
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=142 ids=628
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=8 total=150 ids=715,792,793,794,795,796,797,798
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=157 ids=799,800,801,802,803,804,805
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=13 total=170 ids=721,722,723,724,725,726,727,728,729,730,731,732,733
+NAC_TILE_APP_BROKER bus=com.ovip.hmi.DriveService appid=DriveApp
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=2 total=172 ids=429,430
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=173 ids=716
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=6 total=179 ids=543,660,661,662,663,664
+NAC_TILE_APP_SHOW tile=drive via=domain dest=com.ovip.hmi.DriveService path=/ODriveHMIService method=com.ovip.hmi.DriveHMIService.sltShowDriveScreen
+NAC_TILE_APP_SHOW_SENT tile=drive
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=3 total=182 ids=631,632,633
+NAC_TILE_APP_EXIT tile=media rc=0
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=82 total=264 ids=485,517,518,519,520,521,522,523,524,525,526,527,528,529,530,531,532,533,534,535,536,537,538,539
+NAC_TILE_APP_DIED tile=phone bus=com.ovip.hmi.PhoneService
+NAC_TILE_APP_DIED tile=phone bus=com.ovip.hmi.PhoneService
+NAC_TILE_APP_BROKER bus=com.ovip.hmi.internet.InternetDataService appid=InternetApplication
+NAC_TILE_APP_RECLICK_REQUIRED tile=apps reason=no_shm_helper
+NAC_TILE_MASTER_LUC_ENABLE reply=method return sender=:1.60 -> dest=:1.391 reply_serial=2
+NAC_TILE_APP_SHOW_SENT tile=apps
+NAC_MOCK_TRIGGER tile=apps source=nac-tile-apps.log count=1
+NAC_MOCK_SHOW_REQUEST tile=apps pattern=INTERNET_
+NAC_SHMSHOW_SHM keyfile=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111 shmid=131076 bytes=838560 slots=1000 stride=728
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=90s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=88s
+chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.shNAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=86s
+ start phone 2>&1 |
+ /bin/busybox tee -a /tmp/nac-tile-apps.log & echNAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=84s
+o NAC_TILE_ROUTER_QUEUED tile=p
+hone seq=11 # router'
+NAC_TILE_ROUTER_QUEUED tile=phone seq=11
+/ # NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=82s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=80s
+NAC_TILE_PHONE_STACK launch=hfc
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=78s
+NAC_TILE_APP_EVICT tile=drive pid=4897
+NAC_TILE_APP_LAUNCH tile=phone pid=6141 port=5559 bin=/usr/bin/ovip/Conn/PhoneApplication
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=76s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=74s
+REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.353 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=157
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=72s
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=426
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.402 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=88
+REGREPLY_MATCH member=onRegisterApplication sender=:1.402 dest=com.ovip.afw.ApplicationExecutionControl serial=88 sig=t
+REGREPLY SENT to=:1.402 reply_serial=88 out=24 sig=t appid=1 answered=10
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=184
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=70s
+NAC_TILE_APP_BROKER bus=com.ovip.hmi.PhoneService appid=PhoneApplication
+NAC_TILE_APP_SHOW tile=phone via=domain dest=com.ovip.hmi.PhoneService path=/OPhoneHMIService method=com.ovip.hmi.PhoneHMIService.sltShowPhoneScreen
+NAC_TILE_APP_SHOW_SENT tile=phone
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=68s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=66s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=64s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=62s
+NAC_TILE_APP_EXIT tile=drive rc=0
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=60s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=58s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=56s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=54s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=52s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=50s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=48s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=46s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=44s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=42s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=40s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=38s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=36s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=34s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=32s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=30s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=28s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=26s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=24s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=22s
+REGREPLY_TICK ticks=3000 seen=23 answered=10
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=20s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=18s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=16s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=14s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=12s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=10s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=8s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=6s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=4s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=2s
+NAC_SHMSHOW_NO_MATCH name=INTERNET_ slots=0
+NAC_SHMSHOW_END slots=0 action=show
+NAC_MOCK_SHOW_FALLBACK tile=apps app=InternetApplication
+NAC_SHMSHOW_SHM keyfile=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111 shmid=131076 bytes=838560 slots=1000 stride=728
+NAC_SHMSHOW_END slots=0 action=show
+NAC_MOCK_SHOW_FAIL tile=apps pattern=INTERNET_ rc=3
+chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start drive 2>&1 |
+ /bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tile=d
+rive seq=12 # router'
+NAC_TILE_ROUTER_QUEUED tile=drive seq=12
+/ # NAC_TILE_CEA_STACK launch=ceaservice
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_TILE_CEA_STACK launch=ceaclients
+NAC_TILE_APP_EVICT tile=apps pid=5254
+NAC_TILE_APP_LAUNCH tile=drive pid=6984 port=5561 bin=/usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
+REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.370 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=131
+chroot /mnNAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+t/root /bNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+iNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+nNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getDrivingState
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=53 total=52 ids=346,368,374,382,383,384,404,473,487,489,503,504,505,506,507,508,509,510,511,744,752,755,757,758
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+/NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+sNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+hNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=6 total=58 ids=630,709,710,711,741,834
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=5 total=63 ids=817,819,837,838,897
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=21 total=84 ids=745,746,747,748,749,750,898,899,900,901,902,903,904,905,906,907,908,909,910,911,912
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+ NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=48 total=132 ids=849,850,851,852,853,854,855,856,857,858,859,860,861,862,863,864,865,866,867,868,869,870,871,872
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=133 ids=447
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getSignals
+-c REGREPLY_TICK ticks=4000 seen=24 answered=10
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.415 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=42
+REGREPLY_MATCH member=onRegisterApplication sender=:1.415 dest=com.ovip.afw.ApplicationExecutionControl serial=42 sig=t
+REGREPLY SENT to=:1.415 reply_serial=42 out=27 sig=t appid=1 answered=11
+'shREGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=196
+ /tmp/nac/nac-tile-apNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=134 ids=626
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=135 ids=624
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=136 ids=625
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=137 ids=627
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=138 ids=622
+pNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=139 ids=848
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=140 ids=621
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=141 ids=833
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=142 ids=628
+sNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=8 total=150 ids=715,792,793,794,795,796,797,798
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=157 ids=799,800,801,802,803,804,805
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=13 total=170 ids=721,722,723,724,725,726,727,728,729,730,731,732,733
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=2 total=172 ids=429,430
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=173 ids=716
+.NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=6 total=179 ids=543,660,661,662,663,664
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=3 total=182 ids=631,632,633
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=82 total=264 ids=485,517,518,519,520,521,522,523,524,525,526,527,528,529,530,531,532,533,534,535,536,537,538,539
+sh start settiNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+nNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_TILE_APP_BROKER bus=com.ovip.hmi.DriveService appid=DriveApp
+gNAC_TILE_APP_SHOW tile=drive via=domain dest=com.ovip.hmi.DriveService path=/ODriveHMIService method=com.ovip.hmi.DriveHMIService.sltShowDriveScreen
+sNAC_TILE_APP_SHOW_SENT tile=drive
+ 2>&
+1 | /bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED til
+e=settings seq=13 # router'
+NAC_TILE_ROUTER_QUEUED tile=settings seq=13
+/ # chrootNAC_TILE_APP_EVICT tile=phone pid=6143
+NAC_TILE_APP_LAUNCH tile=settings pid=7179 port=5558 bin=/usr/bin/ovip/Settings/SettingsApp
+ /mnt/root /bin/sh -c NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=unRegisterFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=0 n=1 total=0 ids=426
+'sh REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.402 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=282
+/tmp/nac/nac-tilNAC_TILE_APP_EXIT tile=apps rc=0
+e-apps.sh start nav 2>&1 | /
+bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tile=nav
+ seq=14 # router'
+cNAC_TILE_ROUTER_QUEUED tile=nav seq=14
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh kill apps 2>/dev/n
+ull; sleep 4;NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+ NAC_MOCK_VEHICLE_PEER_CONNECT
+sNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=26 total=26 ids=777,778,779,780,781,782,783,785,784,787,786,776,788,789,790,791,331,332,333,334,335,336,337,338
+hNAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getSignals
+ /tmp/nacREGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.435 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=10
+REGREPLY_MATCH member=onRegisterApplication sender=:1.435 dest=com.ovip.afw.ApplicationExecutionControl serial=10 sig=t
+REGREPLY SENT to=:1.435 reply_serial=10 out=30 sig=t appid=1 answered=12
+/nac-tile-apps.sh start apps 2>&1 NAC_TILE_NAV_STACK launch=NavKitApp
+| /bin/busybox tee -a
+ /tmp/nac-tile-apps.log & echo OPERATOR_APPNAC_TILE_APP_EXIT tile=phone rc=0
+S_RESTART'
+NAC_TILE_NAV_STACK launch=GenKit
+NAC_TILE_APP_KILLED tile=apps pid=
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=209
+NAC_TILE_APP_BROKER bus=com.ovip.interHMI.Communication.SettingsHMI appid=SettingsApp
+NAC_TILE_APP_SHOW tile=settings via=domain dest=com.ovip.interHMI.Communication.SettingsHMI path=/com/ovip/interHMI/Communication/SettingsHMI method=com.ovip.interHMI.Communication.SettingsHMI.sltRequestShowSettingsPrimaryPanel
+NAC_TILE_APP_SHOW_SENT tile=settings
+OPERATOR_APPS_RESTART
+/ # NAC_TILE_APP_BUSY tile=apps
+NAC_TILE_APP_DIED tile=apps bus=com.ovip.hmi.internet.InternetDataService
+NAC_TILE_NAV_STACK timeout=MapMatchedPosition
+NAC_TILE_APP_EVICT tile=drive pid=6986
+NAC_TILE_APP_LAUNCH tile=nav pid=7977 port=5557 bin=/usr/bin/ovip/Nav/NavigationApp
+NAC_TILE_LUC_SET_APP tile=nav unit=navapp.service
+REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.415 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=157
+NAC_TILE_APP_DIED tile=nav bus=com.ovip.NavigationApplicationService.INavigation
+NAC_TILE_APP_EXIT tile=drive rc=0
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.476 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=79
+REGREPLY_MATCH member=onRegisterApplication sender=:1.476 dest=com.ovip.afw.ApplicationExecutionControl serial=79 sig=t
+REGREPLY SENT to=:1.476 reply_serial=79 out=33 sig=t appid=1 answered=13
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=220
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=360ea81db18cdd0de4fdd6d000000251
+NAC_MOCK_VEHICLE_PEER_CONNECT
+REGREPLY_TICK ticks=5000 seen=32 answered=13
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_TILE_APP_EXIT tile=nav rc=134
+REGREPLY_TICK ticks=6000 seen=32 answered=13
+chroot /mnt/root /bin/sh -c 'echo NAVDIAG_BEGIN; tail -50 /tmp/nac-tile-apps
+/nav.log 2>/dev/null; echo NAVDIAG_DMESG; dmesg 2>/dev/null | tail -12; echo NAV
+DIAG_FS; ls /media/nav 2>&1 | head -5; ls /media/datastore_rw/nav 2>&1 | head -5
+; echo NAVDIAG_END'
+NAVDIAG_BEGIN
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltApplicationIdAvailable
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.phoneapp.service.dbus path=/PhoneAppServiceObj iface=com.phoneapp.service.dbus method=isDialAvailable
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+NAC_DBUS_CALL svc=org.genivi.navigationcore.Session path=/org/genivi/navigationcore iface=org.genivi.navigationcore.Session method=CreateSession
+NAC_DBUS_CALL svc=org.genivi.mapviewer.Session path=/org/genivi/mapviewer iface=org.genivi.mapviewer.Session method=CreateSession
+NAC_DBUS_CALL svc=com.tomtom.safetylocationinfo.SafetyLocationInfoControl path=/com/tomtom/safetylocationinfo iface=com.tomtom.safetylocationinfo.SafetyLocationInfoControl method=GetSafetyLocationInfo
+NAC_DBUS_CALL svc=org.genivi.trafficincidentsservice.TrafficIncidents path=/org/genivi/trafficincidentsservice iface=org.genivi.trafficincidentsservice.TrafficIncidents method=AddFeedInformationListener
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc=com.tomtom.mapdataaccess.MapDataAccessControl path=/com/tomtom/mapdataaccess iface=com.tomtom.mapdataaccess.MapDataAccessControl method=GetMapData
+NAC_DBUS_CALL svc=org.genivi.navigationcore.MapMatchedPosition path=/org/genivi/navigationcore iface=org.genivi.navigationcore.MapMatchedPosition method=GetPosition
+NAC_DBUS_CALL svc=org.genivi.navigationcore.MapMatchedPosition path=/org/genivi/navigationcore iface=org.genivi.navigationcore.MapMatchedPosition method=GetAddress
+terminate called after throwing an instance of 'std::runtime_error'
+  what():  4 - org.freedesktop.DBus.Error.ServiceUnknown - The name org.genivi.navigationcore.MapMatchedPosition was not provided by any .service files
+[ 1233.699999]~DLT~ 7979~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[ 1242.938021]~DLT~ 7979~WARNING  ~Buffer full! Messages will be discarded.
+[ 1242.963999]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1243.117665]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1243.125870]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1243.142021]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1243.343999]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.120021]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.122021]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.585999]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.585999]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.588021]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.590021]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.592021]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.594021]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.594021]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+[ 1300.595999]~DLT~ 7979~WARNING  ~Storing message to history buffer failed! Message discarded.
+Aborted
+NAC_TILE_APP_EXIT tile=nav rc=134
+NAVDIAG_DMESG
+[  563.429464] mmc0: req failed (CMD5): -110, retrying...
+[  563.429464] mmc_wait_for_cmd returned err:-110 loop: 100
+[  563.461442] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  563.465464] mmc0: new high speed SD card at address 5b1e
+[  563.469464] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  563.471357] mmcblk3: mmc0:5b1e QEMU! 1.00 GiB 
+[  563.499464]  mmcblk3: unknown partition table
+[  564.783464] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+[  568.315464] libphy: fec_enet_mii_bus: probed
+[  568.319464] fec 2188000.ethernet eth0: registered PHC device 0
+[  568.511442] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+[  570.517464] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAVDIAG_FS
+map
+mapupdates
+navengine
+NAVDIAG_END
+/ # REGREPLY_TICK ticks=7000 seen=32 answered=13
+chroot /mnt/root /bin/sh -c 'echo NAVDIAG2_BEGIN; ls /media/nav/map 2>&1 | h
+ead -6; ls /media/nav/navengine 2>&1 | head -6; echo NAV_PROCS; ps 2>/dev/null |
+ grep -aE '"'"'NavKit|GenKit|NavigationApp'"'"' | grep -v grep; echo NAV_LOGS; t
+ail -25 /tmp/nac-tile-apps/navkit.log 2>/dev/null; echo GENKITLOG; tail -25 /tmp
+/nac-tile-apps/genkit.log 2>/dev/null; echo NAV_SVC; ls /usr/share/dbus-1/system
+-services 2>/dev/null | grep -aiE '"'"'nav|tomtom|genivi'"'"' | head -10; echo N
+AVDIAG2_END'
+NAVDIAG2_BEGIN
+PSA.NKS
+ls: /media/nav/navengine: No such file or directory
+NAV_PROCS
+ 7648 root      117m S    /usr/bin/GenKit -c deauville-genkit-config.xml
+NAV_LOGS
+  bt#17 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#18 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#19 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#20 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#21 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#22 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#23 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#24 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#25 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#26 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#27 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#28 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#29 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#30 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#31 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#32 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#33 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#34 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#35 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#36 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#37 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#38 libNavKit.NDS.so() [0x38f8b2cc]
+  bt#39 libNavKit.NDS.so() [0x38f8b2cc]
+--- End backtrace --- 
+
+GENKITLOG
+WARNING: Logger used but not initialized PersistentSettings @ (null) : 0
+WARNING: Until Logger is initialized, it will not log to file and will only log Criticals and Errors to console
+CPersistence::CPersistence(): unable to initialize persistence library 
+std::string CPersistencePaths::CreatePath(const string&): Failed to create path, error: -32
+std::string CPersistencePaths::CreatePath(const string&): Failed to create path, error: -32
+std::string CPersistencePaths::CreatePath(const string&): Failed to create path, error: -32
+virtual void CNodeStateManager::RegisterObserver(INodeStateObserver*): 0x02105d28
+CPersistenceSetting::CPersistenceSetting(IPersistentSettings::TSettingKey, uint32_t, const string&, uint32_t, uint32_t, bool, bool, ISettingCallback&, CPersistenceSetting::TDataArray): Error -32 when registering callback for key 0 (ERG_OVIP_DME_BTEL_DAT_DG_BRAND_CFG_000)
+CPersistenceSetting::CPersistenceSetting(IPersistentSettings::TSettingKey, uint32_t, const string&, uint32_t, uint32_t, bool, bool, ISettingCallback&, CPersistenceSetting::TDataArray): Error -32 when registering callback for key 0 (ERG_OVIP_D32_BTEL_TYPE_ENERGIE_000)
+const TDataArray& CPersistenceSetting::get() const: Error -32 when getting size of key 0 (ERG_OVIP_SUID)
+const TDataArray& CPersistenceSetting::get() const: Error -32 when getting size of key 0 (ERG_OVIP_SSW_UIN)
+const TDataArray& CPersistenceSetting::get() const: Error -32 when getting size of key 0 (ERG_OVIP_D32_BTEL_TYPE_ENERGIE_000)
+const TDataArray& CPersistenceSetting::get() const: Error -32 when getting size of key 0 (ERG_OVIP_SECURE_DATE_AND_TIME)
+const TDataArray& CPersistenceSetting::get() const: Error -32 when getting size of key 0 (ERG_OVIP_TSM_CONFIG_PARAM_ATT_TT_URL)
+CPersistenceSetting::CPersistenceSetting(IPersistentSettings::TSettingKey, uint32_t, const string&, uint32_t, uint32_t, bool, bool, ISettingCallback&, CPersistenceSetting::TDataArray): Error -32 when registering callback for key 0 (ERG_OVIP_ADDRESS_INPUT_COUNTRY)
+CPersistenceSetting::CPersistenceSetting(IPersistentSettings::TSettingKey, uint32_t, const string&, uint32_t, uint32_t, bool, bool, ISettingCallback&, CPersistenceSetting::TDataArray): Error -32 when registering callback for key 0 (ERG_OVIP_FEATURE_OTA_MAP_UPDATE_ENABLED)
+CPersistenceSetting::CPersistenceSetting(IPersistentSettings::TSettingKey, uint32_t, const string&, uint32_t, uint32_t, bool, bool, ISettingCallback&, CPersistenceSetting::TDataArray): Error -32 when registering callback for key 0 (ERG_OVIP_MAP_REGION_NAME)
+CPersistenceSetting::CPersistenceSetting(IPersistentSettings::TSettingKey, uint32_t, const string&, uint32_t, uint32_t, bool, bool, ISettingCallback&, CPersistenceSetting::TDataArray): Error -32 when registering callback for key 0 (ERG_OVIP_TSM_CONFIG_PARAM_COUNTRY1)
+CPersistenceSetting::CPersistenceSetting(IPersistentSettings::TSettingKey, uint32_t, const string&, uint32_t, uint32_t, bool, bool, ISettingCallback&, CPersistenceSetting::TDataArray): Error -32 when registering callback for key 0 (ERG_OVIP_TSM_CONFIG_PARAM_COUNTRY2)
+CPersistenceSetting::CPersistenceSetting(IPersistentSettings::TSettingKey, uint32_t, const string&, uint32_t, uint32_t, bool, bool, ISettingCallback&, CPersistenceSetting::TDataArray): Error -32 when registering callback for key 0 (ERG_OVIP_TSM_CONFIG_PARAM_COUNTRY3)
+void CPersistenceSetting::DoSet(const TDataArray&): Error -32 when writing key, iLogicalDatabaseId:  255 (ERG_OVIP_LAST_OTA_UPDATE_CHECK_TIME)
+const TDataArray& CPersistenceSetting::get() const: Error -32 when getting size of key 255 (ERG_OVIP_LAST_OTA_UPDATE_CHECK_TIME)
+void CPersistenceSetting::DoSet(const TDataArray&): Error -32 when writing key, iLogicalDatabaseId:  0 (ERG_OVIP_NEXT_MAP_UPDATE_REMINDER_TIME)
+const TDataArray& CPersistenceSetting::get() consReading logging configuration file ./logCfg.xml:
+Found section [default].. Loading..
+NAV_SVC
+com.contiautomotive.SPC.IQtSpcNavigation.service
+com.ovip.NavigationApplicationService.IContactBasedNavigation.service
+com.ovip.NavigationApplicationService.INavigation.service
+com.ovip.NavigationApplicationService.ISafetyLocationManagement.service
+com.ovip.NavigationApplicationService.ISetting.service
+com.ovip.NavigationApplicationService.ISettingInternal.service
+com.tomtom.asrdata.AsrDataAvailability.service
+com.tomtom.connectedservice.Status.service
+com.tomtom.contentpackageinfo.ContentPackageInfoControl.service
+com.tomtom.guiactions.GuiActionsControl.service
+NAVDIAG2_END
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start apps 2>&1 | 
+/bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tile=ap
+ps seq=15 # router'
+NAC_TILE_ROUTER_QUEUED tile=apps seq=15
+/ # NAC_TILE_APP_EVICT tile=settings pid=7181
+NAC_TILE_APP_LAUNCH tile=apps pid=9961 port=5560 bin=/usr/bin/ovip/Conn/InternetApplication
+NAC_TILE_LUC_SET_APP tile=apps unit=ovip-sys-conn-internet-app.service
+REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.435 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=134
+REGREPLY_TICK ticks=8000 seen=33 answered=13
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.483 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=57
+REGREPLY_MATCH member=onRegisterApplication sender=:1.483 dest=com.ovip.afw.ApplicationExecutionControl serial=57 sig=t
+REGREPLY SENT to=:1.483 reply_serial=57 out=36 sig=t appid=1 answered=14
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.60 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=238
+NAC_TILE_APP_BROKER bus=com.ovip.hmi.internet.InternetDataService appid=InternetApplication
+NAC_TILE_APP_RECLICK_REQUIRED tile=apps reason=no_shm_helper
+NAC_TILE_MASTER_LUC_ENABLE reply=method return sender=:1.60 -> dest=:1.487 reply_serial=2
+NAC_TILE_APP_SHOW_SENT tile=apps
+NAC_MOCK_TRIGGER tile=apps source=nac-tile-apps.log count=2
+NAC_MOCK_SHOW_REQUEST tile=apps pattern=INTERNET_
+NAC_SHMSHOW_SHM keyfile=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111 shmid=131076 bytes=838560 slots=1000 stride=728
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=90s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=88s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=86s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=84s
+NAC_TILE_APP_EXIT tile=settings rc=0
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=82s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=80s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=78s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=76s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=74s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=72s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=70s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=68s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=66s
+chroo
