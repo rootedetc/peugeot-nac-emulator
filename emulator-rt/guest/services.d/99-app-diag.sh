@@ -24,6 +24,21 @@
     mp=$(pidof UIFwkMasterProcess)
     ap=$(pidof InternetApplication)
     echo "NAC_APP_DIAG_BEGIN master=$mp app=$ap"
+    # busybox od has no -A; assemble little-endian 32-bit words from -tx1
+    le32() {  # addr -> decimal
+        hx=$(dd if=/proc/$mp/mem bs=1 skip="$1" count=4 2>/dev/null |
+             od -tx1 | tr -d ' \n')
+        [ ${#hx} -eq 8 ] || { echo ""; return; }
+        b0=$(printf '%s' "$hx" | cut -c1-2)
+        b1=$(printf '%s' "$hx" | cut -c3-4)
+        b2=$(printf '%s' "$hx" | cut -c5-6)
+        b3=$(printf '%s' "$hx" | cut -c7-8)
+        echo $((0x$b3$b2$b1$b0))
+    }
+    hexstr() {  # addr len -> hex bytes
+        dd if=/proc/$mp/mem bs=1 skip="$1" count="$2" 2>/dev/null |
+            od -tx1 | tr -d ' \n'
+    }
     if [ -n "$mp" ] && [ -r /proc/$mp/maps ]; then
         base=$(awk '/libHMIMasterLib\.so/{print $1; exit}' /proc/$mp/maps |
                cut -d- -f1)
@@ -36,21 +51,16 @@
                 set -- $pair
                 off=$1; tag=$2
                 addr=$((0x$base + off))
-                dptr=$(dd if=/proc/$mp/mem bs=1 skip=$addr count=4 \
-                       2>/dev/null | od -An -tu4 | tr -d ' \n')
+                dptr=$(le32 "$addr")
                 echo "NAC_APP_DIAG_FALLBACK tag=$tag addr=$addr ptr=$dptr"
                 case "$dptr" in
                     ''|0|4294967295) continue ;;
                 esac
-                ref=$(dd if=/proc/$mp/mem bs=1 skip=$dptr count=4 \
-                      2>/dev/null | od -An -tu4 | tr -d ' \n')
-                size=$(dd if=/proc/$mp/mem bs=1 skip=$((dptr + 4)) count=4 \
-                       2>/dev/null | od -An -tu4 | tr -d ' \n')
+                ref=$(le32 "$dptr")
+                size=$(le32 "$((dptr + 4))")
                 echo "NAC_APP_DIAG_QSTRING tag=$tag ref=$ref size=$size"
                 if [ -n "$size" ] && [ "$size" -lt 256 ]; then
-                    hex=$(dd if=/proc/$mp/mem bs=1 skip=$((dptr + 8)) \
-                            count=$((size * 2)) 2>/dev/null |
-                          od -An -tx1 | tr -d ' \n')
+                    hex=$(hexstr "$((dptr + 8))" "$((size * 2))")
                     echo "NAC_APP_DIAG_QSTRING_HEX tag=$tag hex=$hex"
                     txt=$(printf '%s' "$hex" | xxd -r -p 2>/dev/null |
                           iconv -f UTF-16LE -t UTF-8 2>/dev/null || true)
@@ -83,16 +93,31 @@
             org.freedesktop.DBus.GetConnectionUnixProcessID "string:$n" \
             2>/dev/null | grep -o '[0-9][0-9]*' | tail -1)
         [ "$o" = "$ap" ] || continue
-        for p in / /com /Public /OPortalBrowserHMIService; do
-            xml=$(dbus-send --system --print-reply --reply-timeout=800 \
-                --dest="$n" "$p" \
-                org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null)
-            [ -z "$xml" ] && continue
-            if echo "$xml" | grep -q 'interface name='; then
-                echo "NAC_APP_DIAG_IFACE name=$n path=$p"
-                echo "$xml" | grep -aE 'interface name=|method name=' |
-                    head -20
-            fi
+        walk=" "
+        queue="/"
+        depth=0
+        while [ -n "$queue" ] && [ "$depth" -lt 4 ]; do
+            next=""
+            for p in $queue; do
+                case "$walk" in *" $p "*) continue ;; esac
+                walk="$walk$p "
+                xml=$(dbus-send --system --print-reply --reply-timeout=800 \
+                    --dest="$n" "$p" \
+                    org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null)
+                [ -z "$xml" ] && continue
+                if echo "$xml" | grep -q 'interface name='; then
+                    echo "NAC_APP_DIAG_IFACE name=$n path=$p"
+                    echo "$xml" | grep -aE 'interface name=|method name=' |
+                        head -30
+                fi
+                for c in $(echo "$xml" | grep -ao 'node name="[^"]*"' |
+                        sed 's/node name="//;s/"//'); do
+                    if [ "$p" = "/" ]; then next="$next /$c"; else
+                        next="$next $p/$c"; fi
+                done
+            done
+            queue=$next
+            depth=$((depth + 1))
         done
     done
     echo "NAC_APP_DIAG_APPLOG"
