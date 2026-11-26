@@ -108,6 +108,22 @@ Biggest progress since the cloud handoff (all real gated boots, one QEMU,
   `evidence/w6-app-diag-1`, `evidence/w6-app-diag-2`,
   `notes/RE-LUC-CHAIN-2026-11-26.md`.
 
+- **Goal round 2 breakthrough: Apps tile OPENS.** Recovered the persistence
+  RCT data format from the public Tizen IVI `profile.ivi.persistence-common-object`
+  source and the shipped binaries (`LocalDB(ResourceID TEXT PRIMARY KEY,
+  DataSize INTEGER, Data BLOB)`, row = 212-byte `PersistenceConfigurationKey_s`;
+  exact lookup path `<app>/shared_public/resource-table-cfg.itz` for ldbid 0,
+  resolved from GOT `gLinkedSharedPublicWtPath`). Generated
+  `tools/make_rct_fixture.py` data fixture makes
+  `CPersistence::CKey::save(LastAppId)` return TRUE; with a stable broker
+  descriptor (`NAC_W1_ONCE=1`) the tile router's stock
+  `sltMainScreenActive(unit)` sets `mRequestedAppId`, the app's own
+  `sltAlive` matches and the master's `startLUCApp` shows it:
+  **`SIX apps open pixels=4316`, connected frame, `evidence/w6-app-lucshow-6`**.
+  Remaining for tile PASS: HOME return after the LUC app owns the content zone
+  (witness now clicks the stock sidebar HOME icon). Then Nav tile and the full
+  six-tile witness.
+
 Update this file every 30–60 minute cycle. Status values: TODO / ACTIVE / PASS /
 BLOCKED. A PASS needs markers + stream + PNG + HOME.
 

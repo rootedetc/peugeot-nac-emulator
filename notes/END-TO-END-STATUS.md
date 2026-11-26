@@ -187,3 +187,28 @@ The stock HMI runs but its ScreenManager reports every zone unavailable
 a viable route for the status-bar windows. Minimalegl remains the only lane
 that attaches the sidebars, and its QQuickWindow-per-sidebar rendering problem
 is unchanged. Status-line acceptance remains unmet; no fake UI.
+
+## 2026-11-26 goal round 2 — Apps tile opens (persistence RCT recovered + data fixture)
+
+The missing factory persistence data is now reconstructed as an open data
+fixture rather than a blocker:
+
+- Format recovered from the public Tizen IVI persistence source and verified
+  against the shipped binaries: RCT/local DBs are SQLite with
+  `LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)`; a row's
+  blob is the 212-byte `PersistenceConfigurationKey_s` (policy, storage, type,
+  permission, max_size, responsible[64], custom_name[64], customID[64]).
+- The write context's RCT path is `/Data/mnt-wt/<app>/shared_public/
+  resource-table-cfg.itz` (GOT[600] = `gLinkedSharedPublicWtPath`), not the
+  per-app root file; both are now seeded.
+- `tools/make_rct_fixture.py` + `NAC_RT_SEED_RCT=1` seed the rows for
+  `ERG_OVIP_HMI_LAST_APP_ID`, `..._VALID`, the HMI LUC file and the NSM
+  ApplicationMode key.
+- With a stable internal-app broker descriptor (`NAC_W1_ONCE=1`) the tile
+  router's stock `sltMainScreenActive(<unit>)` records the app as the requested
+  LUC app, and the app's own `sltAlive` makes the shipped master show it:
+  **Apps tile open = PASS (pixels 4316, connected frame)**,
+  `evidence/w6-app-lucshow-6/01-apps-open.png`.
+- Remaining: HOME return after the LUC app owns the content zone (witness now
+  clicks the real sidebar HOME icon), then the Nav tile and the full six-tile
+  witness. `vehicle_tested=false`, `installable=false`.

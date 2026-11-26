@@ -1,0 +1,18 @@
+qemu-gate: acquired (pid 32919)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-nz5s3a1e
+QEMU pid 32923; diagnostic lane
+Console: /tmp/nac-visible-nz5s3a1e/console.log
+QMP: /tmp/nac-visible-nz5s3a1e/qmp.sock
+waiting for initramfs shell
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-nz5s3a1e/extra.cmd
+SIX carousel ready
+NAC_TILE_ROUTER tile=apps app=InternetApplication port=5560 focus=apps
+SIX apps click=(1352,360) queued=True
+SIX apps open pixels=4316 {'nonblack': 340207, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624} focus=apps
+SIX apps HOME click queued=False focus=apps
+SIX apps home=False open=True errors=[] {'nonblack': 340207, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX SUMMARY {"apps": {"attempt_errors": [], "connected": true, "connected_frame": true, "errors": [], "home": false, "launched": true, "open": true, "pixels": 4316, "queued": true, "retries": 0, "threshold": 2000}}
+SIX DONE pass=False
+Guest launcher exited (1); logs in /tmp/nac-visible-nz5s3a1e
