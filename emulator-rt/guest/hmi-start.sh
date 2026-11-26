@@ -252,11 +252,16 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
     # evidence). Run the stock unit body directly, exactly as the unit's
     # ExecStart would, so NSC's later luc@ clients have their FIFO peer.
     if [ ! -e /tmp/luc-manager.fifo ]; then
-        /bin/sh /lib/systemd/system/cgroups/luc-manager.sh \
+        # The stock luc-manager.sh only enters its daemon loop when
+        # /proc/$PPID/cmdline contains "/bin/systemd" (on the car systemd is
+        # the parent). Spawn it under a parent whose cmdline carries that
+        # marker so the untouched script takes its real code path.
+        /bin/sh -c ': /bin/systemd parent marker
+            /bin/sh /lib/systemd/system/cgroups/luc-manager.sh' \
             >/tmp/nac-hmi-lucmgr.log 2>&1 &
         echo NAC_RT_LUCMGR_DIRECT_STARTED
     fi
-    start_native nsc /bin/busybox env \
+    start_native nsc /bin/busybox env 
         LUC_PATH=/var/lib/node-startup-controller/last-user-conext \
         /usr/lib/node-startup-controller-1/node-startup-controller
     echo NAC_RT_NSC_STARTED
@@ -273,7 +278,8 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
                 /bin/busybox strings /var/lib/node-startup-controller/last-user-conext 2>/dev/null | head -8
                 ls -l /tmp/luc-manager.fifo 2>&1
                 echo NAC_LUC_EARLY_LUCMGR_LOG
-                tail -12 /tmp/nac-luc-manager-shim.log 2>/dev/null
+                ls -l /run/luc_startup_finished 2>&1
+                tail -12 /tmp/nac-hmi-lucmgr.log 2>/dev/null
                 echo NAC_LUC_EARLY_SHIM_LOG
                 head -40 /tmp/nac-hmi-systemdshim.log 2>/dev/null
                 echo NAC_LUC_EARLY_NSC_LOG

@@ -1,5 +1,25 @@
 # ACTIVE GOALS — cloud takeover
 
+> **Cloud session 2026-11-26 (this sandbox).** Status: ACTIVE.
+> Environment rebuilt (boot-bundle + Zig from the private release, QEMU
+> 10.0.13 in ~/.local/qemu). Sandbox-critical lesson: the full
+> luc/statusbar lane needs **NAC_RT_SMP=4 on this host** (SMP=1 wedges the
+> system bus under guest load ~12; kills 2..5 consoles) — the Mac default
+> stays SMP=1. Shim v2 works in-boot (owns systemd1, answers GetAll/
+> Subscribe; JobRemoved/PropertiesChanged emission + unit props ready for
+> the first StartUnit). Verified: carousel + InternetApplication launch on
+> the strict witness (`evidence/w6-apps-shim3/4`). Apps still 0 screen
+> slots. Root-cause chain found 2026-11-26: (a) v204 `systemctl --user`
+> never reaches the shim Manager, so the stock luc-manager.body never ran:
+> `/tmp/luc-manager.fifo` absent; (b) `luc-manager.sh` only daemonizes when
+> `/proc/$PPID/cmdline` contains `/bin/systemd` — now spawned under a parent
+> whose cmdline carries that marker (shipped script untouched); (c) NSC
+> still parked after Manager.Subscribe — next probe data:
+> `GetNodeState=(2,1)`, `GetApplicationMode=(0,4)`, NSC tree
+> `/org/genivi/NodeStartupController{,1}` introspected per boot.
+> `vehicle_tested=false`, `installable=false`; never claim on-car or
+> flashable proof; never edit shipped firmware/QML/binary bytes.
+
 > **2026-11-26: everything is on `main` now.** The owner merged the local
 > continuation branch. Read `notes/CLOUD-HANDOFF-2026-11-26.md` first — it has
 > the verified state, dead ends and the concrete night tasks (start with the
