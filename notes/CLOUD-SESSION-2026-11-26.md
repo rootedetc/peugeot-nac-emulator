@@ -93,6 +93,25 @@ LegacyAppHandler}`).
     the shim/StartUnit markers do not require the manager (luc-client
     creates the FIFO; its write may block harmlessly in the background).
 
+## Final freeze tally (end of session)
+
+- Eight consecutive boots froze at the same point (right after the NSC
+  spawn, before the `NAC_RT_NSC_STARTED` echo), with and without the
+  early-probe function, with and without `NAC_RT_LUC_ONLY=1`, with
+  MTTCG (`thread=multi`) and `thread=single`, with the systemctl call
+  gated out, and with the shim's dispatch loop yielding (w6-apps-shim6..13
+  frozen consoles; the early-probe block was removed again to restore the
+  exact shim5-era hmi-start and the freeze persisted in shim13).
+- QMP forensics on a frozen guest: all four vCPUs parked in kernel idle
+  (PC=0x80019a88); the host witness/python processes were healthy —
+  guest-side deadlock, not host-side starvation.Freeze-then-recover boots succeed only
+  stochastically earlier in the day (shim3 final/shim4/shim5 completed).
+- The early-probe instrumentation was therefore removed from hmi-start
+  (it didn't cause the freeze and its output was only reachable in healthy
+  boots anyway); the late `_luc-probe` retains everything.
+- shim12's frozen console was lost to an rm-before-copy (shim6..11 + 13 are
+  kept); noted for honesty.
+
 ## Next concrete steps (Task A)
 
 1. Stable-lane boot (Mac or a luckier sandbox boot) with the extended
