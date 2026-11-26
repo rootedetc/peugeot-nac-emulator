@@ -190,10 +190,10 @@ The `_VALID` bool key row is in the latest fixture revision
 `sltAlive` matches, and `sgnShowMainScreen` runs.
 
 **Result:** `evidence/w6-app-lucshow-6/01-apps-open.png` is the real
-`InternetApplication` OPTIONS screen (4,316 px) on the apps stream. The strict
-HOME return was still pending when this addendum was written; verify the
-witness summary before claiming a tile PASS. The same path is the lead for
-Navigation (`navapp.service`). The RCT fixture is synthetic factory data, not a
+`InternetApplication` OPTIONS screen (4,316 px) on the apps stream. The witness
+summary is `open=true, home=false`: the HOME NACI click was rejected and focus
+stayed on the app, so this is **not** a strict tile PASS yet. The same path is
+the lead for Navigation (`navapp.service`). The RCT fixture is synthetic factory data, not a
 stock-flow proof; vendor `PSA_NAC_WAVE2_ALL_ResourceInstallation.tar.gz` /
 `genivi-pers_4096.ubifs.fsn` remain the stock source. The PCL decompile is in
 `decomp/pcl-all.c` / `decomp/pcl-rct.c` (local RE dumps, not tracked).
@@ -238,7 +238,34 @@ behind the Apps run; do not treat it as a result.
 
 **Grab warning:** do not add `hmi_grab_statusbars()` to the attach hook. The
 `grabWindow()` path has crashed this HMI in every render-thread context tried
-(`w6-stock-grab4/6`); the reparent + window update is the safe route.
+(`w6-stock-grab4/6`); `setParentItem` + immediate grab also crashed
+(`evidence/m5-20261126-222757`, SIGSEGV in HMIInternalApplication). The
+reparent + window update is the safe route; still no clock/temp pixels.
+
+### Status line — the real blocker is the group item's window
+
+The W5 subagent's stock run (`evidence/m5-20261126-221017`) proves the stock
+data path is live even without the remote HmiAfwk objects:
+
+- QSF inside the HMI resolves `InternalAppInterface`, `SettingsInterface`,
+  `carinfo.DateTime` with `error=0`;
+- the master emits `sgnShowStatusLineGroup` with the real
+  `V:s:HMIInternalApplication` ClientId for groups 0/1;
+- `NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1`,
+  `NAC_SETTINGS_SHM state=write ... temp=185`;
+- the WHD temperature GroupLoader is real/visible 150x85.
+
+Why the sidebars are still black at the top: the loaded temperature **group
+item's `QQuickItem::window()` is the main HMI window, not the attached WHD
+sidebar QQuickWindow** (e.g. item window `0x296f6b8` vs sidebar window
+`0x2a48330`). The sidebar grab/composite therefore never includes the item.
+Separately, the **clock group lives in the 800x55 center
+`ScreenUILogicZ5.qml`**, not in the L/R `LWHDScreenUILogicZ5.qml`; this bridge
+only asks for `STATUSBAR_LEFT`/`STATUSBAR_RIGHT`, so the center status bar is
+never shown/captured. Next fix: parent/attach the loaded group item into the
+WHD sidebar QQuickWindow **before** any grab (no grabWindow in the render
+thread), or show and capture the real center status-bar screen. The stock group
+QML and data providers are already live; do not fake the text.
 
 **Safety:** never call an arbitrary QML vtable slot for the group dump. Slot 2
 crashed `HMIInternalApplication` (SIGSEGV, `evidence/m5-20261126-215353`,
