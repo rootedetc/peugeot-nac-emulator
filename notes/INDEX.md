@@ -38,6 +38,8 @@ wins; fix the lane note or mark it historical.
   `W6-ACCEPTANCE.md`
 - USB-overflow emulator lane: `USB-OVERFLOW-EMU-RUNBOOK.md` (device model,
   blob tooling, runtime procedure, pending-verification status)
+- CarPlay lane: `CARPLAY-FEASIBILITY-2026-11-27.md` (goal 7 verdicts,
+  shipped-stack RE pins, phone-harness design)
 - RE specs: `re/` (distilled static-RE specs with artifact SHA-256 pins;
   current: `re/swl-verifier-recon.md` update-verifier recon)
 - Payloads: `PAYLOAD-MENU.md`, `PAYLOAD-MENU-EMU.md`, `NAV-PAYLOADS-EMU.md`,

@@ -85,7 +85,12 @@ continuous RE, which runs in parallel).
 
 **Current focus (2026-11-27):** P0 and P1. Apps-show work is a P3 subtask in
 progress; status line is a P3 subtask with a known root cause.
-**CarPlay (goal 7) status:** feasibility research done 2026-11-27; details in
+**CarPlay (goal 7) status:** feasibility researched 2026-11-27 and turned into
+the reviewed note `notes/CARPLAY-FEASIBILITY-2026-11-27.md` (wired NCM
+`g_ffs` gadget path + MFi-coprocessor iAP2 + fixed 7SD/7HD screen types all
+verified statically in the shipped stack; stack-update verdict: not
+achievable; levers: dongle in front, emulator phone-side harness, bounded
+efficiency knobs); details in
 `notes/UPSTREAM-WATCH-2026-11-27.md` §5. Verified constraints: CarPlay needs an
 Apple MFi authentication coprocessor + licensed Communication plug-in; the head
 unit cannot be "updated" from public artifacts. Realistic levers: (a) a
