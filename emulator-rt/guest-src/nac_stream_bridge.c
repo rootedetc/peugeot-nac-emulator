@@ -2164,6 +2164,10 @@ void _ZN16QCoreApplication16sendPostedEventsEP7QObjecti(void *receiver, int type
             delivering = 0;
         }
     }
+    /* Safe GUI-thread grab point for the status-bar QQuickWindows: this hook is
+     * called by the stock event loop outside any render pass (unlike
+     * eglSwapBuffers/afterRendering, where grabWindow() crashed the HMI). */
+    if (getenv("NAC_RT_GRAB_STATUSLINE")) hmi_grab_statusbars();
 }
 
 /* ---- D-Bus call tracing (NAC_RT_DBUS_TRACE=1) -----------------------------

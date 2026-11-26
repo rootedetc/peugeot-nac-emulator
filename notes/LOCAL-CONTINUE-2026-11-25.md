@@ -193,3 +193,16 @@ strict result.
   swap/afterRendering crashes the HMI; XGetImage blocks; the compositor
   plumbing (`comp_store_qimage`, role crop/placement) is in place behind
   `NAC_RT_GRAB_STATUSLINE=1`.
+
+### Round-2 negative results (kept honest)
+- `grabWindow()` from the `sendPostedEvents` GUI-thread hook also crashed the
+  stock HMI (`evidence/w6-stock-grab6`, `ovip-sys-hmi-uifwkappprocess` failed).
+  All three grab triggers (swap, afterRendering, sendPostedEvents) are fatal
+  under this minimalegl/Qt 5.5 setup; the opt-in flag stays off and the stock
+  lane was re-verified stable with it off. The compositor grab path is not a
+  viable statusline fix without a different renderer.
+- Gentler NSM drive (`SetApplicationMode 4` -> `SetNodeState 3/5` ->
+  `SetSessionState 2`) after master ownership returned normally
+  (`evidence/w6-apps-luc2`) but still produced no `sgnShowMainScreen` and
+  0 `shm.screens` slots. Needs the actual NSM LifeCycleConsumer request path,
+  not the public state setters.
