@@ -497,8 +497,9 @@ case "${NAC_RT_MODE:-hmi}" in
         # HMI lane: stock HMIInternalApplication on the WHD software display,
         # with the same env knobs as launch_hmi() plus both bus addresses.
         nac_hmi_preload=$(hmi_preload)
-        software_display /bin/busybox env QT_QPA_PLATFORM=minimalegl QSG_RENDER_LOOP=basic \
+        software_display /bin/busybox env QT_QPA_PLATFORM=${NAC_RT_QPA_PLATFORM:-minimalegl} QSG_RENDER_LOOP=basic \
             OVIP_UIFWK_WELCOME_ANIMATION=1 OVIP_UIFWK_DUMP_QML_TREE=1 \
+            NAC_RT_GROUP_DUMP=${NAC_RT_GROUP_DUMP:-0} \
             HOME=/home/root XDG_RUNTIME_DIR=/tmp XDG_CACHE_HOME="$nac_cache_root/hmi" \
             NAC_RT_STREAM=10.0.2.2:$nac_hmi_port NAC_RT_W=$NAC_RT_W NAC_RT_H=$NAC_RT_H \
             NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
@@ -517,7 +518,8 @@ case "${NAC_RT_MODE:-hmi}" in
             NAC_RT_DBUS_TRACE=${NAC_RT_DBUS_TRACE:-0} \
             DBUS_SYSTEM_BUS_ADDRESS="$nac_bus" DBUS_SESSION_BUS_ADDRESS="$nac_bus" \
             LD_PRELOAD="$nac_hmi_preload" \
-            /usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform minimalegl \
+            /usr/bin/ovip/HMIInternalApplication/HMIInternalApplication \
+            -platform ${NAC_RT_QPA_PLATFORM:-minimalegl} \
             >/tmp/nac-combined-hmi.log 2>&1 &
         hmi_pid=$!
         echo "NAC_RT_COMBINED_HMI_PID=$hmi_pid"
