@@ -224,6 +224,13 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
         printf '[Unit]\nDescription=stub wayland for the QEMU lane (no GPU)\n[Service]\nType=oneshot\nExecStart=/bin/true\nRemainAfterExit=yes\n' \
             > /home/root/.config/systemd/user/wayland.service
     fi
+    # NAC_RT_LUC_SKIP_NSC=1: keep the sidebar services below (datetime/
+    # carinfo/systemapp/settingsapp) but skip the systemd-user/shim/NSC
+    # lifecycle stack - for Task B statusbar experiments on hosts where the
+    # NSC spawn freezes the guest (see notes/CLOUD-SESSION-2026-11-26.md).
+    if [ "${NAC_RT_LUC_SKIP_NSC:-0}" = "1" ]; then
+        echo NAC_RT_LUC_STACK_SKIPPED
+    else
     start_native systemduser /bin/busybox env \
         DBUS_SESSION_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
         XDG_RUNTIME_DIR=/run/user/0 HOME=/home/root \
@@ -276,6 +283,7 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
         LUC_PATH=/var/lib/node-startup-controller/last-user-conext \
         /usr/lib/node-startup-controller-1/node-startup-controller
     echo NAC_RT_NSC_STARTED
+    fi
     # NAC_RT_LUC_ONLY=1 keeps the systemd1-shim/NSC/NSM lifecycle stack but
     # skips the offscreen Qt sidebar apps (datetime/carinfo/systemapp/
     # settingsapp): on an I/O-starved TCG guest these dominate the load

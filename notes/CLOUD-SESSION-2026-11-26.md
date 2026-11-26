@@ -139,3 +139,28 @@ LegacyAppHandler}`).
 - `tools/qemu_rt3.py` (forward NAC_RT_LUC_ONLY)
 - `notes/ACTIVE-GOALS.md`, `notes/END-TO-END-STATUS.md` (real matrix)
 - `evidence/w6-apps-shim3..11*` (full runs, frozen consoles saved)
+
+## Continuation cycles (end of session, second batch)
+
+- NAC_RT_NSC_DELAY=90 (park the NSC spawn past the init churn): did NOT help —
+  frozen at the same code point (`evidence/w6-apps-shim14-frozen`). The freeze
+  follows the `start_native nsc` execution itself on this host.
+- Stock lane check (Task C): `NAC_FULLOS_QUIET=1 python3 tools/stock_full_boot.py
+  --with-display --timeout 7200 --frame-wait 2400 --evidence
+  evidence/w6-stock-cloud-20261126` → honest **PARTIAL**: timed out at 7201s
+  inside the boot service crash-restart storm (wd_trigger cycles), 0 failed
+  units, but no NAC_FULLOS_REPORT_DONE / no stream / no sidebar markers. The
+  Mac reaches REPORT_DONE at uptime 292s (`evidence/w6-stock-stable2`): this
+  host's TCG is too slow for the stock lane's timers.
+- NEW KNOB `NAC_RT_LUC_SKIP_NSC=1` (hmi-start): keeps the statusbar/sidebar
+  services (datetime/carinfo/systemapp/settingsapp) but skips the
+  systemd-user/shim/NSC stack — unblocks statusbar experiments on hosts where
+  the NSC spawn freezes. Verified in-boot (`evidence/w6-offscreen-1-partial`):
+  LUC_STACK_SKIPPED → SIDEBAR_SERVICES_STARTED → MASTER_READY_FOR_COMBINED →
+  **NAC_RT_COMBINED_CAROUSEL_READY with QT_QPA_PLATFORM=offscreen** — the HMI
+  and carousel run under the offscreen QPA (run stopped at handback; the
+  STATUSBAR_ATTACH markers had not fired yet at that point; Task B's next step
+  is to let such a boot run to sidebar attach and check per-window
+  afterRendering / the group dump).
+- Forwarded env knobs now: NAC_RT_LUC_ONLY, NAC_RT_LUC_SKIP_NSC,
+  NAC_RT_QPA_PLATFORM (HMI QPA override), NAC_RT_NSC_DELAY.
