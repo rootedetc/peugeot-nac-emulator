@@ -38,6 +38,8 @@ wins; fix the lane note or mark it historical.
   `W6-ACCEPTANCE.md`
 - USB-overflow emulator lane: `USB-OVERFLOW-EMU-RUNBOOK.md` (device model,
   blob tooling, runtime procedure, pending-verification status)
+- RE specs: `re/` (distilled static-RE specs with artifact SHA-256 pins;
+  current: `re/swl-verifier-recon.md` update-verifier recon)
 - Payloads: `PAYLOAD-MENU.md`, `PAYLOAD-MENU-EMU.md`, `NAV-PAYLOADS-EMU.md`,
   `TASK3-PAYLOAD-LANE-MEMO.md`, `FOM-POPUP-RUNBOOK.md`, `EXTERNAL-*.md`
 - RE misc: `RE-CALLERREF*.md`, `RE-HANDSHAKE-FIX.md`, `FINDINGS.md`,
