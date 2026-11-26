@@ -164,3 +164,17 @@ LegacyAppHandler}`).
   afterRendering / the group dump).
 - Forwarded env knobs now: NAC_RT_LUC_ONLY, NAC_RT_LUC_SKIP_NSC,
   NAC_RT_QPA_PLATFORM (HMI QPA override), NAC_RT_NSC_DELAY.
+
+
+## CORRECTION (local session, 2026-11-26 evening) — freeze cause found
+
+The "host/TCG-specific guest deadlock" conclusion in the freeze tally above is
+**wrong**. The freezes were caused by a shell bug introduced in commit
+`6d086fd`: `emulator-rt/guest/hmi-start.sh` lost the trailing backslash after
+`start_native nsc /bin/busybox env` (a trailing space was left instead). That
+made the line run `busybox env` as the "NSC" background job and then execute
+`/usr/lib/node-startup-controller-1/node-startup-controller` **synchronously
+in hmi-start.sh**, which blocks forever before `NAC_RT_NSC_STARTED` — exactly
+the observed freeze point, with a healthy host and idle vCPUs. The backslash
+is restored on main (with a load-bearing comment). This also means
+`NAC_RT_NSC_DELAY` was chasing a bug, not a scheduler stall.

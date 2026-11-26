@@ -279,7 +279,12 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
     # (see notes/CLOUD-SESSION-2026-11-26.md freeze forensics); the knob is
     # opt-in for diagnostic boots and defaults to no delay.
     [ -n "${NAC_RT_NSC_DELAY:-}" ] && sleep "$NAC_RT_NSC_DELAY"
-    start_native nsc /bin/busybox env 
+    # NOTE: the backslash after `env` is load-bearing. Commit 6d086fd dropped it
+    # (trailing space instead), which made `start_native nsc /bin/busybox env`
+    # run `busybox env` and then execute NSC synchronously in this script: the
+    # lane blocked forever right before NAC_RT_NSC_STARTED (the "NSC spawn
+    # freeze" in evidence/w6-apps-shim6..14-frozen). Keep the continuation.
+    start_native nsc /bin/busybox env \
         LUC_PATH=/var/lib/node-startup-controller/last-user-conext \
         /usr/lib/node-startup-controller-1/node-startup-controller
     echo NAC_RT_NSC_STARTED

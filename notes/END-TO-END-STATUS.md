@@ -124,3 +124,15 @@ Corrections to older rows:
   drives NSM to LUC registration -> no `sgnShowMainScreen` -> apps never
   register a screen. A minimal `org.freedesktop.systemd1` shim exists on main
   and is the current work item (`notes/CLOUD-HANDOFF-2026-11-26.md` Task A).
+
+### Cycle 2 (2026-11-26 evening) — `evidence/w6-luc-target-1`
+
+- systemd1 shim v3 tried to synthesise the real-systemd target startup
+  (`focussed.target`/`unfocussed.target`/`lazy.target` `JobRemoved`) from a
+  worker thread; it emitted one event then the shim process died (name
+  unowned, `Spawn.ChildExited`). NSM stayed `(2,1)`, NSC never created the
+  target unit proxy, apps still FAIL/0 px. Reworked as v3b: schedule from the
+  dispatch loop (no second thread), 9 spaced events, 30 s keepalive.
+- **Freeze-cause correction:** the cloud-session "NSC spawn freeze" was a
+  dropped line-continuation backslash in `hmi-start.sh` (commit `6d086fd`)
+  that ran NSC synchronously in the boot script; fixed here.

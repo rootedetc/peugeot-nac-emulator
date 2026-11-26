@@ -17,6 +17,12 @@
  *     after StartUnit (NSC listens for it per its binary strings);
  *   - answers Manager ListUnits/ListUnitFiles (empty lists), GetUnitFileState,
  *     Subscribe/Unsubscribe, Introspectable.Introspect and Peer.Ping;
+ *   - v3: after NSC subscribes, synthesises the real-systemd start of the three
+ *     startup targets (focussed.target, unfocussed.target, lazy.target) with
+ *     JobRemoved + an "active" unit object, which is what the NSC
+ *     target_startup_monitor turns into NSM node states
+ *     LUC_RUNNING(3)/FULLY_RUNNING(4)/FULLY_OPERATIONAL(5). In the real OS
+ *     systemd starts those targets; no real systemd runs in this lane.
  *   - logs every method call (member, path, interface) to stderr.
  *
  * Diagnostic lane only: it never edits units and logs every request.
@@ -86,6 +92,17 @@ typedef struct {
 
 static Ptr g_conn;
 static int g_job;
+/* v3 target synthesis scheduler: driven from the dispatch loop itself. Do NOT
+ * emit D-Bus traffic from a second thread: libdbus in this guest is not thread
+ * initialised, and a cross-thread send/flush can abort the whole shim (the v3
+ * first attempt died right after its first synthesized JobRemoved and the
+ * systemd1 name went unowned). */
+static long g_sub_at;
+static int g_target_step;
+static long g_last_alive;
+
+extern long time(long *);
+extern int pthread_create(unsigned long *, const void *, void *(*)(void *), void *);
 
 static const char *g_prop_keys[] = {
     "LoadState", "ActiveState", "SubState", "UnitFileState",
@@ -313,7 +330,7 @@ static void emit_properties_changed(const char *opath)
     Ptr sig = dbus_message_new_signal(opath, "org.freedesktop.DBus.Properties",
                                       "PropertiesChanged");
     Iter it, inval;
-    const char *iface = "org.freedesktop.systemd1.Service";
+    const char *iface = "org.freedesktop.systemd1.Unit";
     if (!sig) return;
     if (dbus_message_iter_init_append(sig, &it)) {
         dbus_message_iter_append_basic(&it, TYPE_STRING, &iface);
@@ -325,6 +342,46 @@ static void emit_properties_changed(const char *opath)
         printf("NAC_SYSTEMD_SHIM signal PropertiesChanged path=%s\n", opath);
     }
     dbus_message_unref(sig);
+}
+
+/* v3: synthesise the real-systemd target startup. The NSC's
+ * target_startup_monitor maps a JobRemoved for these units to an NSM node
+ * state; the real systemd starts them (and emits JobRemoved) at boot, our
+ * shim replaces systemd, so it must emit the same signals after the NSC has
+ * subscribed (before that the proxy has no match rule and would miss them). */
+static void emit_target_started(const char *unit)
+{
+    char upath[128];
+    char jobpath[128];
+    ++g_job;
+    snprintf(jobpath, sizeof(jobpath), "/org/freedesktop/systemd1/job/%d", g_job);
+    unit_path(unit, upath, sizeof(upath));
+    printf("NAC_SYSTEMD_SHIM target_start unit=%s job=%s path=%s\n",
+           unit, jobpath, upath);
+    emit_properties_changed(upath);
+    emit_job_removed(unit, jobpath);
+}
+
+/* Called from the dispatch loop, never from a worker thread. Emits each
+ * target three times (2 s apart, 9 events over 18 s): GDBus installs its match
+ * rule asynchronously when the NSC's manager proxy is created, and duplicates
+ * are harmless (JobRemoved -> GetUnit -> SetNodeState is idempotent). */
+static void target_synth_poll(void)
+{
+    static const char *targets[3] = {
+        "focussed.target", "unfocussed.target", "lazy.target",
+    };
+    long now;
+    if (!g_sub_at) return;
+    now = time(0);
+    if (now - g_sub_at < 2 * (g_target_step + 1)) return;
+    if (g_target_step >= 9) {
+        g_sub_at = 0;
+        printf("NAC_SYSTEMD_SHIM target_synth_done\n");
+        return;
+    }
+    emit_target_started(targets[g_target_step % 3]);
+    ++g_target_step;
 }
 
 static void run_unit(const char *unit)
@@ -442,6 +499,12 @@ static int on_message(Ptr conn, Ptr msg, Ptr user_data)
             !strcmp(member, "Reexecute") || !strcmp(member, "EnableUnitFiles") ||
             !strcmp(member, "DisableUnitFiles") || !strcmp(member, "ResetFailed")) {
             printf("NAC_SYSTEMD_SHIM ok member=%s\n", member);
+            if (!strcmp(member, "Subscribe") && !g_sub_at) {
+                g_sub_at = time(0);
+                g_target_step = 0;
+                printf("NAC_SYSTEMD_SHIM target_synth_scheduled uptime=%ld\n",
+                       g_sub_at);
+            }
             if (!strcmp(member, "EnableUnitFiles") || !strcmp(member, "DisableUnitFiles"))
                 reply_list_unit_files(msg);
             else
@@ -529,15 +592,21 @@ static void *shim_thread(void *arg)
     /* Yield every pass: a dispatch call that returns immediately (queue
      * misbehaviour under heavy guest load) must not spin-park a vCPU and
      * trigger kernel RCU stalls (seen as rcu_preempt stalls on SMP=4 boots).
+     * Keepalive every ~30 s proves whether the shim process stays alive.
      */
     for (;;) {
+        long now;
         dbus_connection_read_write_dispatch(g_conn, 100);
+        target_synth_poll();
+        now = time(0);
+        if (now != g_last_alive && now % 30 == 0) {
+            g_last_alive = now;
+            printf("NAC_SYSTEMD_SHIM alive t=%ld\n", now);
+        }
         usleep(20000);
     }
     return 0;
 }
-
-extern int pthread_create(unsigned long *, const void *, void *(*)(void *), void *);
 
 __attribute__((constructor)) static void run(void)
 {

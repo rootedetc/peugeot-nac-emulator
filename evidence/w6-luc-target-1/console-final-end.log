@@ -1,0 +1,1907 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.046833] Calibrating delay loop... 1560.57 BogoMIPS (lpj=1560576)
+[    0.259593] pid_max: default: 32768 minimum: 301
+[    0.259593] Mount-cache hash table entries: 512
+[    0.386021] Initializing cgroup subsys devices
+[    0.387055] Initializing cgroup subsys freezer
+[    0.387913] Initializing cgroup subsys blkio
+[    0.393545] CPU: Testing write buffer coherency: ok
+[    0.447504] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    0.449022] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    0.511044] Brought up 1 CPUs
+[    0.512078] SMP: Total of 1 processors activated (1560.57 BogoMIPS).
+[    0.512540] CPU: All CPU(s) started in SVC mode.
+[    0.583625] devtmpfs: initialized
+[    0.669331] pinctrl core: initialized pinctrl subsystem
+[    0.720893] regulator-dummy: no parameters
+[    0.774015] NET: Registered protocol family 16
+[    0.886612] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    0.906809] Use WDOG1 as reset source
+[    1.081200] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    1.105532] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    1.113210] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    1.119436] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    1.127972] cpu: 725 <--> 1450 mV at 1100 mV 
+[    1.135958] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    1.136135] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    1.142494] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    1.161260] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    1.189090] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    1.226314] imx_mmdc_probe: failed to enable automatic power saving
+[    1.231440] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.238942] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.307031] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.327249] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    1.417725] bio: create slab <bio-0> at 0
+[    1.433917] polling=1 (default setting)
+[    1.441067] stmp_reset_block(c0870000): module reset timeout
+[    1.445511] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    1.459679] 3P3V: 3300 mV 
+[    1.463991] usb_otg_vbus: 5000 mV 
+[    1.467423] usb_vbus: 5000 mV 
+[    1.493375] usbcore: registered new interface driver usbfs
+[    1.493375] usbcore: registered new interface driver hub
+[    1.493375] usbcore: registered new device driver usb
+[    1.493375] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    1.493375] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    1.493375] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    1.493375] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    1.509876] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    1.512076] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    1.513572] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    1.513858] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    1.514320] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.514496] i2c i2c-0: bus clockfree enabled, mode 1
+[    1.514826] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    1.516652] i2c i2c-0: bus_clock_free start, mode 1
+[    1.517774] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.527762] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.527916] i2c i2c-0: bus_clock_free end
+[    1.528576] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.528730] i2c i2c-0: IMX I2C adapter registered
+[    1.535330] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    1.563204] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    1.564018] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    1.564172] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    1.564304] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.564436] i2c i2c-1: bus clockfree enabled, mode 1
+[    1.564546] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    1.564700] i2c i2c-1: bus_clock_free start, mode 1
+[    1.564876] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.568572] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.568682] i2c i2c-1: bus_clock_free end
+[    1.568836] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.568946] i2c i2c-1: IMX I2C adapter registered
+[    1.570783] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    1.570783] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    1.570783] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    1.570783] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    1.570783] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.570783] i2c i2c-2: bus clockfree enabled, mode 1
+[    1.570783] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    1.570783] i2c i2c-2: bus_clock_free start, mode 1
+[    1.570783] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.570783] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.570783] i2c i2c-2: bus_clock_free end
+[    1.570783] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    1.570783] i2c i2c-2: IMX I2C adapter registered
+[    1.570783] Linux video capture interface: v2.00
+[    1.570783] pps_core: LinuxPPS API ver. 1 registered
+[    1.570783] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.570783] PTP clock support registered
+[    1.570783] MMC: reserving 4 slots for of aliases
+[    1.591332] Advanced Linux Sound Architecture Driver Initialized.
+[    1.656176] pureg-dummy: no parameters
+[    1.670608] Switching to clocksource mxc_timer1
+[    1.732084] NET: Registered protocol family 2
+[    1.772066] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.772066] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.772066] TCP: Hash tables configured (established 8192 bind 8192)
+[    1.772066] TCP: reno registered
+[    1.772066] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    1.772066] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    1.774044] NET: Registered protocol family 1
+[    1.776044] Unpacking initramfs...
+[    3.670044] Freeing initrd memory: 48952K (88000000 - 8afce000)
+[    3.670044] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    3.672044] Bus freq driver module loaded
+[    3.674066] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    3.688066] VFS: Disk quotas dquot_6.5.2
+[    3.688066] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    3.690066] msgmni has been set to 2019
+[    3.692066] io scheduler noop registered
+[    3.692066] io scheduler deadline registered
+[    3.693717] io scheduler cfq registered (default)
+[    3.694044] trc: Inited dev node
+[    3.694044] trc: device node allocated successfully!
+[    3.694044] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    3.694044] [SpyShm]:driver init
+[    3.694044] [SpyShm]:driver probe
+[    3.694044] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    3.696066] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    3.698066] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    3.702066] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    3.702066] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    3.702066] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    3.702066] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    3.702265] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    3.702771] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    3.703079] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    3.703365] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    3.703651] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    3.703937] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    3.704201] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    3.704487] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    3.704773] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    3.705345] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    3.705631] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    3.705917] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    3.706203] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    3.706445] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    3.706775] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    3.707039] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    3.707435] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    3.707699] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    3.707963] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    3.708205] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    3.708469] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    3.710044] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    3.716044] imx-sdma 20ec000.sdma: initialized
+[    3.716044] Serial: IMX driver
+[    3.718066] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    3.762132] console [ttymxc0] enabled
+[    3.762132] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    3.764044] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    3.764044] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    3.764044] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    3.766044] imx sema4 driver is registered.
+[    3.766044] libphy: Fixed MDIO Bus: probed
+[    3.766044] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    3.766044] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[    3.768044] NXPDBG hw_detect 0
+[    3.768044] Variant : HW2020 without USB HUB controller
+[    3.769497] NXPDBG en-usb4-gpios number 58 
+[    3.770066] NXPDBG: GPIO value 1 
+[    3.770066] ovipusbhubgpio registered
+[    3.770066] usb_diag: version 1.1.10
+[    3.770066] usbdiag:registered to usbmon successfully
+[    3.774066] usbcore: registered new interface driver usbdiag_conti
+[    3.774066] usbdiag:ready for ATB
+[    3.782066] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    3.786044] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    3.786044] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    3.786044] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    3.786044] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.786044] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[    3.788044] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.789453] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.801409] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    3.804044] usb usb1: default language 0x0409
+[    3.804044] usb usb1: udev 1, busnum 1, minor = 0
+[    3.804044] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.804044] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.804044] usb usb1: Product: EHCI Host Controller
+[    3.804727] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.806066] usb usb1: SerialNumber: ci_hdrc.0
+[    3.806066] usb usb1: usb_probe_device
+[    3.806066] usb usb1: configuration #1 chosen from 1 choice
+[    3.808044] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[    3.808044] hub 1-0:1.0: usb_probe_interface
+[    3.808044] hub 1-0:1.0: usb_probe_interface - got id
+[    3.808044] hub 1-0:1.0: USB hub found
+[    3.808044] hub 1-0:1.0: 1 port detected
+[    3.810044] hub 1-0:1.0: standalone hub
+[    3.810044] hub 1-0:1.0: no power switching (usb 1.0)
+[    3.810044] hub 1-0:1.0: individual port over-current protection
+[    3.810044] hub 1-0:1.0: Single TT
+[    3.810044] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.810044] hub 1-0:1.0: power on to power good time: 20ms
+[    3.810044] hub 1-0:1.0: local power source is good
+[    3.812066] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[    3.818044] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    3.822044] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    3.822044] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    3.822044] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    3.822044] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.822044] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[    3.822044] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.822199] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.831915] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    3.832066] usb usb2: default language 0x0409
+[    3.832066] usb usb2: udev 1, busnum 2, minor = 128
+[    3.832066] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.832066] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.832066] usb usb2: Product: EHCI Host Controller
+[    3.832066] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.832066] usb usb2: SerialNumber: ci_hdrc.1
+[    3.832066] usb usb2: usb_probe_device
+[    3.833145] usb usb2: configuration #1 chosen from 1 choice
+[    3.834066] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[    3.834066] hub 2-0:1.0: usb_probe_interface
+[    3.834066] hub 2-0:1.0: usb_probe_interface - got id
+[    3.834066] hub 2-0:1.0: USB hub found
+[    3.834066] hub 2-0:1.0: 1 port detected
+[    3.834066] hub 2-0:1.0: standalone hub
+[    3.834066] hub 2-0:1.0: no power switching (usb 1.0)
+[    3.834066] hub 2-0:1.0: individual port over-current protection
+[    3.834066] hub 2-0:1.0: Single TT
+[    3.834066] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.834066] hub 2-0:1.0: power on to power good time: 20ms
+[    3.834066] hub 2-0:1.0: local power source is good
+[    3.834066] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[    3.842044] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    3.842044] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    3.842044] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    3.842044] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.842044] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[    3.842044] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.844066] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.853277] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    3.854044] usb usb3: default language 0x0409
+[    3.854044] usb usb3: udev 1, busnum 3, minor = 256
+[    3.854044] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.854044] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.854044] usb usb3: Product: EHCI Host Controller
+[    3.854044] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.854044] usb usb3: SerialNumber: ci_hdrc.2
+[    3.855409] usb usb3: usb_probe_device
+[    3.856066] usb usb3: configuration #1 chosen from 1 choice
+[    3.856066] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[    3.856066] hub 3-0:1.0: usb_probe_interface
+[    3.856066] hub 3-0:1.0: usb_probe_interface - got id
+[    3.856066] hub 3-0:1.0: USB hub found
+[    3.856066] hub 3-0:1.0: 1 port detected
+[    3.856066] hub 3-0:1.0: standalone hub
+[    3.856066] hub 3-0:1.0: no power switching (usb 1.0)
+[    3.856066] hub 3-0:1.0: individual port over-current protection
+[    3.856066] hub 3-0:1.0: Single TT
+[    3.856066] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.856066] hub 3-0:1.0: power on to power good time: 20ms
+[    3.856066] hub 3-0:1.0: local power source is good
+[    3.858066] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[    3.858066] i2c /dev entries driver
+[    3.862044] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    3.864066] TCP: cubic registered
+[    3.866066] NET: Registered protocol family 17
+[    3.866066] Key type dns_resolver registered
+[    3.866066] VFP support v0.3: [    3.946044] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.948066] hub 1-0:1.0: hub_suspend
+[    3.948066] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.948066] usb usb1: bus auto-suspend, wakeup 1
+[    3.948066] ci_hdrc ci_hdrc.0: suspend root hub
+[    3.950066] hub 2-0:1.0: hub_suspend
+[    3.954066] usb usb2: bus auto-suspend, wakeup 1
+[    3.954066] ci_hdrc ci_hdrc.1: suspend root hub
+[    3.958066] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    3.958066] hub 3-0:1.0: port 1: status 0101 change 0001
+implementor 41 architecture 3 part 30 variant 9 rev 0
+[    3.992066] registered taskstats version 1
+[    3.992066] regulator-dummy: disabling
+[    3.992066] imx mcc test is registered.
+[    3.994044] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    3.996066] clk: Not disabling unused clocks
+[    3.996066] ALSA device list:
+[    3.996066]   No soundcards found.
+[    4.002044] Kernel initialized
+[    4.002044] Rootfs mounted
+[    4.024066] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    4.092066] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[    4.092066] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+/bin/sh: can't access tty; job control turned off
+/ # [    4.172066] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.172066] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+e[    4.228044] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    4.302044] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.302044] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    4.444008] usb 3-1: not running at top speed; connect to a high speed hub
+[    4.462044] usb 3-1: skipped 1 descriptor after interface
+[    4.470044] usb 3-1: default language 0x0409
+x[    4.564044] usb 3-1: udev 2, busnum 3, minor = 257
+[    4.564044] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    4.564044] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    4.564044] usb 3-1: Product: QEMU USB Tablet
+[    4.564044] usb 3-1: Manufacturer: QEMU
+[    4.564044] usb 3-1: SerialNumber: 28754-1
+[    4.566044] usb 3-1: usb_probe_device
+[    4.566044] usb 3-1: configuration #1 chosen from 1 choice
+[    4.580066] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+port PATH=/bin:/sbin:/usr/bin:/usr[   27.116543] hrtimer: interrupt took 5170000 ns
+/sbin; [ -c /dev/null ] || /bin/mount -t
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+NAC_RT_PORT=5555 NAC_RT_MODE=combined NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=
+1 NAC_RT_CAROUSEL_TEST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC
+_RT_STATUSBAR_SHOW=1 NAC_RT_COMPOSE=1 NAC_RT_APPS=auto NAC_RT_DBUS_TRACE=1 NAC_R
+T_HMI_PORT=5555 NAC_RT_APP_PORT_BASE=5556 NAC_RT_SCREEN_DEBUG=1 NAC_RT_SIDEBAR_S
+ETTINGS_APP=0 NAC_RT_GROUP_PLUGINS=internal NAC_RT_HMI_TAIL=0 NAC_RT_DLT=1 NAC_R
+T_LUC_PROBE=1 NAC_RT_SYSTEMD_SHIM=1 NAC_RT_EPOCH=1795718888 /bin/sh /nac/enter-g
+uest.sh &
+/ # [  441.738066] sdhci: Secure Digital Host Controller Interface driver
+[  441.738066] sdhci: Copyright(c) Pierre Ossman
+[  441.742088] sdhci-pltfm: SDHCI platform and OF driver helper
+[  441.744044] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  441.754088] mmc0: no vqmmc regulator found
+[  441.754088] mmc0: no vmmc regulator found
+[  441.822044] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  441.824044] mmc0: req failed (CMD5): -110, retrying...
+[  441.824044] mmc0: req failed (CMD5): -110, retrying...
+[  441.824044] mmc0: req failed (CMD5): -110, retrying...
+[  441.824044] mmc_wait_for_cmd returned err:-110 loop: 100
+[  441.866044] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  441.880066] mmc0: new high speed SD card at address fac4
+[  441.884044] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  441.886044] mmcblk3: mmc0:fac4 QEMU! 1.00 GiB 
+[  441.900044]  mmcblk3: unknown partition table
+[  442.198066] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+[  446.232044] libphy: fec_enet_mii_bus: probed
+[  446.236066] fec 2188000.ethernet eth0: registered PHC device 0
+[  446.428066] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_RT_NET_READY
+NAC_HMI_START_BEGIN
+[  448.446044] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+HMI_QT_PROBE_STATUS=1
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_SYSTEMD_SHIM_STARTED
+NAC_RT_LUCMGR_SKIPPED_IN_SHIM_LANE
+NAC_RT_LUCMGR_DIRECT_SKIPPED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_RT_APP_SERVICES_SKIPPED
+NAC_RT_REGREPLY_ARMED
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_RT_NSM_DRIVE_SKIPPED
+NAC_HMI_START_END
+REGREPLY_NAME_OWNED name=com.ovip.afw.ApplicationExecutionControl rc=1
+REGREPLY_ADDRULE_OK rule=primary eavesdrop=true
+REGREPLY_ADDRULE_OK rule=broad eavesdrop=true
+REGREPLY_MONITOR_FAIL err=org.freedesktop.DBus.Error.UnknownInterface (1.8.20 has no BecomeMonitor; spec rev 0.26 / dbus >= 1.9)
+REGREPLY_ARMED secs=36000 appid=1 sig=t native_owner=1 send=1 monitor=FAIL
+REGREPLY_NATIVE_OWNER r16 proved eavesdrop does not deliver METHOD_CALL; we own com.ovip.afw.ApplicationExecutionControl so our reply is the addressed recipient's reply and the daemon accepts it
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.17 iface=org.freedesktop.DBus sig=s serial=2
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.17 iface=org.freedesktop.DBus sig=s serial=3
+REGREPLY_TICK ticks=10 seen=2 answered=0
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:37 msgManager
+drwxr-xr-x    2 root     root            40 Jan  1 02:37 opkg
+drwxr-xr-x    3 root     root            60 Jan  1 02:37 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:37 shared
+NAC_RT_AEC_LS_END
+NAC_RT_DISPCFG_FAIL
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.53 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.53 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.53 reply_serial=6 out=5 sig=t appid=1 answered=1
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.52 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=22
+REGREPLY_MATCH member=onRegisterApplication sender=:1.52 dest=com.ovip.afw.ApplicationExecutionControl serial=22 sig=t
+REGREPLY SENT to=:1.52 reply_serial=22 out=6 sig=t appid=1 answered=2
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.52 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=52
+NAC_RT_DISPMGR_TIMEOUT
+NAC_RT_MASTER_READY_FOR_COMBINED
+NAC_RT_REGREPLY_ALREADY_ARMED
+NAC_RT_SERVICE_HOOK 05-hmi-register.sh
+NAC_RT_SERVICE_HOOK 15-app-services.sh
+NAC_W1_BROKER_SKIPPED
+NAC_RT_SERVICE_HOOK 16-sol-broker-probe.sh
+NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+NAC_MOCK_VEHICLE_STARTED pid=1219
+NAC_MOCK_STATUSLINE_HOOK started pid=1219
+NAC_MOCK_PIDS_WATCH pid=1220
+NAC_RT_SERVICE_HOOK 30-radio-audio.sh
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+NAC_MOCK_NET_HOOK_SOURCED=1
+NAC_MOCK_NAV_HOOK_SOURCED=1
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=a19b112c1bb411aba4a377760000022c
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=a19b112c1bb411aba4a377760000022c
+NAC_MOCK_VEHICLE_VALUES published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_MOCK_NET_WORKER_PID=1226
+NAC_MOCK_NET_TAIL_PID=1231
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK_RETURN=1
+NAC_RT_SERVICE_HOOK 95-x11-grab.sh
+NAC_RT_SERVICE_HOOK 97-luc-drive.sh
+NAC_RT_SERVICE_HOOK 98-luc-probe.sh
+NAC_MOCK_PIDS t=0s master=628 hmi=none
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_RT_COMBINED_PORTS hmi=5555 app_base=5556
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=org.freedesktop.DBus.Properties member=GetAll
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=a19b112c1bb411aba4a377760000022c
+NAC_LUC_PROBE_BEGIN nsc_wait=0s uptime=557.14
+NAC_MOCK_BROKER_GATE master=1 broker=1 hmi=0 attempt=1 traffic=0
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=0s
+NAC_MOCK_NET_STACK=begin
+NAC_MOCK_NET_CONNMAN launch=connmand
+NAC_RT_OPT_EXTRACT_RC=0
+NAC_RT_FACTORY_WELCOME_ASSET_STAGED
+-rwxr-xr-x    1 root     root         35480 Jan  1 02:39 /opt/ui/WelcomeScreen/Welcome_Screen.png
+NAC_RT_FACTORY_PEUGEOT_WELCOME_BOUND
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_RT_PIXEL_AMBIANCE_STAGED=18
+NAC_RT_WHD_ASSETS_STAGED=12
+NAC_FONT_PREWARM_OK
+NAC_RT_FONT_PREWARM_RC=0
+NAC_RT_COMBINED_HMI_PID=1383
+NAC_MOCK_NET_CONNMAN=ready wait=2s
+NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent
+NAC_MOCK_NET_WIFI_MOCK launch=libNacWifiMock.so
+NAC_MOCK_NET_WIFI_MOCK=ready wait=1s
+NAC_MOCK_NET_STACK=end
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.105 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=10
+REGREPLY_MATCH member=onRegisterApplication sender=:1.105 dest=com.ovip.afw.ApplicationExecutionControl serial=10 sig=t
+REGREPLY SENT to=:1.105 reply_serial=10 out=8 sig=t appid=1 answered=3
+NAC_RT_DLT_DIAG bytes=299008 offline_files=0 tcp_pid=1247 tcp_alive=1
+NAC_RT_DLT_OK tcp_alive=1 offline_files=0 bytes=299008
+NAC_MOCK_PIDS t=20s master=628 hmi=1385
+NAC_LUC_STATE_BEGIN n=1 uptime=582.33
+NAC_LUC_GETNODESTATE
+method return sender=:1.4 -> dest=:1.110 reply_serial=2
+   int32 2
+   int32 1
+NAC_LUC_GETAPPMODE
+method return sender=:1.4 -> dest=:1.111 reply_serial=2
+   int32 0
+   int32 4
+NAC_LUC_GETSESSIONSTATE
+method return sender=:1.4 -> dest=:1.112 reply_serial=2
+   int32 3
+   int32 1
+NAC_LUC_GETIFACEVERSION
+method return sender=:1.4 -> dest=:1.113 reply_serial=2
+   uint32 16908544
+NAC_LUC_CHECKLUCREQUIRED_NSM
+method return sender=:1.4 -> dest=:1.114 reply_serial=2
+   boolean true
+NAC_LUC_STATE_END n=1
+NAC_LUC_NAMES
+string "org.ovip.uifwk"
+string "org.genivi.NodeStartupController1"
+string "org.ovip.uifwk.screenmanagerserver"
+string "org.genivi.NodeStateManager"
+string "com.ovip.afw.ApplicationExecutionControl"
+string "com.ovip.afw.ProfileManagementService"
+string "org.ovip.uifwk.hmilc"
+string "com.ovip.afw.ProfileManagement"
+NAC_LUC_PIDS
+554 620 628 1385
+NAC_LUC_RUN_LUC
+ls: /run/luc*: No such file or directory
+ls: /run/prohibit_service_start: No such file or directory
+NAC_LUC_PERSIST
+drwxr-xr-x    2 root     root            40 Jan  1 02:37 .
+drwxr-xr-x    9 root     root           220 Jan  1 02:37 ..
+NAC_LUC_PERSIST_LAST_USER_CONTEXT
+cat: can't open '/var/lib/node-startup-controller/last-user-conext': No such file or directory
+NAC_LUC_PERSIST_LAST_USER_CONTEXT_LAST
+cat: can't open '/var/lib/node-startup-controller/last-user-conext-last': No such file or directory
+NAC_LUC_HMI_LUC_FILE
+cat: can't open '/Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/node/hmi-ovip-luc-application.txt': No such file or directory
+NAC_LUC_HMI_LUC_DEFAULT
+cat: can't open '/Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/defaultData/hmi-ovip-luc-application.txt': No such file or directory
+NAC_LUC_AUDIO_LUC_FILE
+cat: can't open '/Data/mnt-wt/ovip-core-audio-system-adapter/user/1/FILE_OVIP_LUC_AUDIO_SRC': No such file or directory
+NAC_LUC_INTROSPECT dest=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager
+method return sender=:1.4 -> dest=:1.116 reply_serial=2
+   string "<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.30.3 -->
+<node>
+  <node name="Shutdown"/>
+  <node name="LifecycleControl"/>
+  <node name="Consumer"/>
+</node>
+"
+NAC_LUC_INTROSPECT dest=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/LifecycleControl
+method return sender=:1.4 -> dest=:1.117 reply_serial=2
+   string "<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.30.3 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.genivi.NodeStateManager.LifecycleControl">
+    <method name="RequestNodeRestart">
+      <arg type="i" name="RestartReason" direction="in"/>
+      <arg type="u" name="RestartType" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="SetApplicationMode">
+      <arg type="i" name="ApplicationModeId" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="SetNodeState">
+      <arg type="i" name="NodeStateId" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="SetBootMode">
+      <arg type="i" name="BootMode" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="SetAppHealthStatus">
+      <arg type="s" name="AppName" direction="in"/>
+      <arg type="b" name="AppRunning" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="CheckLucRequired">
+      <arg type="b" name="LucWanted" direction="out"/>
+    </method>
+  </interface>
+</node>
+"
+NAC_LUC_INTROSPECT dest=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer
+method return sender=:1.4 -> dest=:1.118 reply_serial=2
+   string "<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.30.3 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.genivi.NodeStateManager.Consumer">
+    <method name="GetNodeState">
+      <arg type="i" name="NodeStateId" direction="out"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="SetSessionState">
+      <arg type="s" name="SessionName" direction="in"/>
+      <arg type="s" name="SessionOwner" direction="in"/>
+      <arg type="i" name="SeatID" direction="in"/>
+      <arg type="i" name="SessionState" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="GetSessionState">
+      <arg type="s" name="SessionName" direction="in"/>
+      <arg type="i" name="SeatID" direction="in"/>
+      <arg type="i" name="SessionState" direction="out"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="GetApplicationMode">
+      <arg type="i" name="ApplicationModeId" direction="out"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="RegisterShutdownClient">
+      <arg type="s" name="BusName" direction="in"/>
+      <arg type="s" name="ObjName" direction="in"/>
+      <arg type="u" name="ShutdownMode" direction="in"/>
+      <arg type="u" name="TimeoutMs" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="UnRegisterShutdownClient">
+      <arg type="s" name="BusName" direction="in"/>
+      <arg type="s" name="ObjName" direction="in"/>
+      <arg type="u" name="ShutdownMode" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="RegisterSession">
+      <arg type="s" name="SessionName" direction="in"/>
+      <arg type="s" name="SessionOwner" direction="in"/>
+      <arg type="i" name="SeatID" direction="in"/>
+      <arg type="i" name="SessionState" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="UnRegisterSession">
+      <arg type="s" name="SessionName" direction="in"/>
+      <arg type="s" name="SessionOwner" direction="in"/>
+      <arg type="i" name="SeatID" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <method name="GetAppHealthCount">
+      <arg type="u" name="Count" direction="out"/>
+    </method>
+    <method name="GetInterfaceVersion">
+      <arg type="u" name="Version" direction="out"/>
+    </method>
+    <method name="LifecycleRequestComplete">
+      <arg type="u" name="RequestId" direction="in"/>
+      <arg type="i" name="Status" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+    <signal name="NodeState">
+      <arg type="i" name="NodeState"/>
+    </signal>
+    <signal name="NodeApplicationMode">
+      <arg type="i" name="ApplicationModeId"/>
+    </signal>
+    <signal name="SessionStateChanged">
+      <arg type="s" name="SessionStateName"/>
+      <arg type="i" name="SeatID"/>
+      <arg type="i" name="SessionState"/>
+    </signal>
+    <property type="i" name="RestartReason" access="read"/>
+    <property type="i" name="ShutdownReason" access="read"/>
+    <property type="i" name="WakeUpReason" access="read"/>
+    <property type="i" name="BootMode" access="read"/>
+  </interface>
+</node>
+"
+NAC_LUC_INTROSPECT dest=org.genivi.NodeStartupController1 path=/org/genivi/NodeStartupController1/NodeStartupController
+method return sender=:1.24 -> dest=:1.119 reply_serial=2
+   string "<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.30.3 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.genivi.NodeStartupController1.NodeStartupController">
+    <method name="BeginLUCRegistration">
+      <annotation name="org.freedesktop.DBus.GLib.Async" value="true"/>
+    </method>
+    <method name="RegisterWithLUC">
+      <annotation name="org.freedesktop.DBus.GLib.Async" value="true"/>
+      <arg type="a{ias}" name="apps" direction="in"/>
+    </method>
+    <method name="FinishLUCRegistration">
+      <annotation name="org.freedesktop.DBus.GLib.Async" value="true"/>
+    </method>
+  </interface>
+</node>
+"
+NAC_LUC_INTROSPECT dest=org.genivi.NodeStartupController1 path=/org/genivi/NodeStartupController1/ShutdownConsumer/0
+method return sender=:1.24 -> dest=:1.120 reply_serial=2
+   string "<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.30.3 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.genivi.NodeStateManager.LifeCycleConsumer">
+    <method name="LifecycleRequest">
+      <annotation name="org.freedesktop.DBus.GLib.Async" value="true"/>
+      <arg type="u" name="Request" direction="in"/>
+      <arg type="u" name="RequestId" direction="in"/>
+      <arg type="i" name="ErrorCode" direction="out"/>
+    </method>
+  </interface>
+</node>
+"
+NAC_LUC_INTROSPECT dest=org.genivi.NodeStartupController1 path=/org/genivi/NodeStartupController1/LegacyAppHandler
+method return sender=:1.24 -> dest=:1.121 reply_serial=2
+   string "<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.30.3 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.genivi.NodeStartupController1.LegacyAppHandler">
+    <method name="Register">
+      <annotation name="org.freedesktop.DBus.GLib.Async" value="true"/>
+      <arg type="s" name="unit" direction="in"/>
+      <arg type="i" name="mode" direction="in"/>
+      <arg type="u" name="timeout" direction="in"/>
+    </method>
+  </interface>
+</node>
+"
+NAC_LUC_SYSTEMDSHIM_LOG
+NAC_SYSTEMD_SHIM starting
+NAC_SYSTEMD_SHIM name_rc=1
+NAC_SYSTEMD_SHIM ready
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1 unit_object=0
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1 unit_object=0
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=Subscribe path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM ok member=Subscribe
+NAC_SYSTEMD_SHIM target_emitter_started
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=Subscribe path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM ok member=Subscribe
+NAC_SYSTEMD_SHIM target_start unit=focussed.target job=/org/freedesktop/systemd1/job/1 path=/org/freedesktop/systemd1/unit/focussed.target
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/focussed.target
+NAC_SYSTEMD_SHIM signal JobRemoved id=1 unit=focussed.target result=done
+NAC_LUC_NSC_STDERR
+NAC_LUC_NSM_STDERR
+NAC_LUC_CLIENT_LOGS
+NAC_LUC_DLT_CTRL
+1970/01/01 02:39:17.310021    4749320 011 ECU1 DLTD INTM log info V 1 [ContextID 'CTRL' registered for ApplicationID 'NSC', Description=Context of the Node Startup Controller itself
+1970/01/01 02:39:17.310021    4754880 000 ECU1 NSC- CTRL log info V 2 [target_startup_monitor_init : Connected to the NSM lifecycle control:]
+1970/01/01 02:39:17.310021    4754900 001 ECU1 NSC- CTRL log info V 2 [target_startup_monitor_new : returning monitor]
+1970/01/01 02:39:17.310021    4755380 002 ECU1 NSC- CTRL log info V 2 [node_startup_controller_application_new :created NodeStartupControllerApplication* obj]
+1970/01/01 02:39:17.310021    4755439 003 ECU1 NSC- CTRL log info V 2 [Successfully acquired bus name: org.genivi.NodeStartupController1]
+1970/01/01 02:39:17.345999    4755540 004 ECU1 NSC- CTRL log info V 1 [LUC is required, starting it now]
+1970/01/01 02:39:17.345999    4755540 005 ECU1 NSC- CTRL log info V 1 [Prioritised LUC types:]
+1970/01/01 02:39:17.345999    4755540 006 ECU1 NSC- CTRL log info V 2 [LUC_PATH: /var/lib/node-startup-controller/last-user-conext]
+1970/01/01 02:39:17.345999    4755900 007 ECU1 NSC- CTRL log error V 2 [Failed to read the last user context: Error opening file: No such file or directory]
+1970/01/01 02:39:17.345999    4755980 008 ECU1 NSC- CTRL log info V 1 [Successfully registered the node startup controller as a shutdown consumer]
+NAC_LUC_DLT_LUC
+1970/01/01 02:39:17.780021    5101120 011 ECU1 UIMP SVCD log info V 6 [ServiceManager::findInterfaces( ResetManagerClientService ): executed in 6000000 nanoseconds.]
+1970/01/01 02:39:17.780021    5101159 012 ECU1 UIMP SVCD log info V 1 [ServiceManager::checkAccess called ]
+1970/01/01 02:39:17.803999    5108560 064 ECU1 DLTD INTM log info V 1 [ContextID 'RCS' registered for ApplicationID 'UIMP', Description=Reset Manager Client Service
+1970/01/01 02:39:17.803999    5108580 000 ECU1 UIMP RCS- log info V 1 [CResetManagerClientService::connectToInterfaces]
+1970/01/01 02:39:17.803999    5110540 001 ECU1 UIMP RCS- log info V 1 [CResetManagerClientService::registerResetClient]
+1970/01/01 02:39:17.803999    5110660 013 ECU1 UIMP SVCD log info V 6 [ServiceManager::loadInterface( com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService ): executed in 950022000 nanoseconds.]
+1970/01/01 02:39:17.803999    5110660 011 ECU1 UIMP GSC- log info V 1 [ GenericServiceClient::connectToService: alive: TRUE if: QObject* (0x1f8c908)]
+1970/01/01 02:39:17.803999    5110680 004 ECU1 UIMP CTLS log info V 4 [CControlService: onUpdateReceived 1  APS_START]
+1970/01/01 02:39:17.803999    5110680 005 ECU1 UIMP CTLS log info V 3 [CControlService::onUpdateReceived(): emit contextAvailable(    )]
+1970/01/01 02:39:17.803999    5111000 001 ECU1 UIMP USRD log info V 4 [ProfileManagerConsumer::detectedUser(): Seat ID:  0  User ID:  1]
+1970/01/01 02:39:17.803999    5111000 108 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::clearListener(): TRUE ( void* ((nil)) )]
+1970/01/01 02:39:17.803999    5111040 109 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::setUser( 1 ): TRUE]
+1970/01/01 02:39:17.803999    5111040 013 ECU1 UIMP PCL- log error V 1 [pclCheckDataAccess: PCL not initialized.]
+1970/01/01 02:39:17.803999    5111040 014 ECU1 UIMP PCL- log error V 2 [pcl_internKeyGetSize: Check for preconditions failed. Error code : -32]
+1970/01/01 02:39:17.803999    5111040 015 ECU1 UIMP PCL- log error V 2 [pclKeyGetSize: Failed to get data size. Error code : -32]
+1970/01/01 02:39:17.803999    5111040 110 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(QString): FALSE ; val =]
+1970/01/01 02:39:17.803999    5111040 016 ECU1 UIMP PCL- log error V 1 [pclCheckDataAccess: PCL not initialized.]
+1970/01/01 02:39:17.803999    5111040 017 ECU1 UIMP PCL- log error V 2 [pcl_internKeyReadData: Check for preconditions failed. Error code : -32]
+1970/01/01 02:39:17.803999    5111040 018 ECU1 UIMP PCL- log error V 2 [pclKeyReadData: Failed to read data. Error code : -32]
+1970/01/01 02:39:17.803999    5111060 111 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(qint8): FALSE ; val = 1]
+1970/01/01 02:39:17.803999    5111060 112 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(quint8): FALSE ; val = 1]
+1970/01/01 02:39:17.803999    5111060 113 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::clearListener(): TRUE ( void* ((nil)) )]
+1970/01/01 02:39:17.803999    5111060 114 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::setUser( 1 ): TRUE]
+1970/01/01 02:39:17.803999    5111060 019 ECU1 UIMP PCL- log error V 1 [pclCheckDataAccess: PCL not initialized.]
+1970/01/01 02:39:17.803999    5111080 020 ECU1 UIMP PCL- log error V 2 [pcl_internKeyReadData: Check for preconditions failed. Error code : -32]
+1970/01/01 02:39:17.803999    5111080 021 ECU1 UIMP PCL- log error V 2 [pclKeyReadData: Failed to read data. Error code : -32]
+1970/01/01 02:39:17.803999    5111080 115 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(qint8): FALSE ; val = 115]
+1970/01/01 02:39:17.803999    5111080 116 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::clearListener(): TRUE ( void* ((nil)) )]
+1970/01/01 02:39:17.803999    5111080 117 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::setUser( 1 ): TRUE]
+1970/01/01 02:39:17.803999    5111080 022 ECU1 UIMP PCL- log error V 1 [pclCheckDataAccess: PCL not initialized.]
+1970/01/01 02:39:17.803999    5111080 023 ECU1 UIMP PCL- log error V 2 [pcl_internKeyReadData: Check for preconditions failed. Error code : -32]
+1970/01/01 02:39:17.808021    5111080 024 ECU1 UIMP PCL- log error V 2 [pclKeyReadData: Failed to read data. Error code : -32]
+1970/01/01 02:39:17.808021    5111094 118 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(qint8): FALSE ; val = 126]
+1970/01/01 02:39:17.808021    5111099 026 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setKeyboardLanguage() ( 0 ), changed: FALSE]
+1970/01/01 02:39:17.808021    5111099 119 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::clearListener(): TRUE ( void* ((nil)) )]
+1970/01/01 02:39:17.808021    5111099 120 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::setUser( 1 ): TRUE]
+1970/01/01 02:39:17.808021    5111099 025 ECU1 UIMP PCL- log error V 1 [pclCheckDataAccess: PCL not initialized.]
+1970/01/01 02:39:17.808021    5111099 026 ECU1 UIMP PCL- log error V 2 [pcl_internKeyReadData: Check for preconditions failed. Error code : -32]
+1970/01/01 02:39:17.808021    5111099 027 ECU1 UIMP PCL- log error V 2 [pclKeyReadData: Failed to read data. Error code : -32]
+1970/01/01 02:39:17.808021    5111099 121 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(qint8): FALSE ; val = 10]
+1970/01/01 02:39:17.808021    5111099 122 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(quint8): FALSE ; val = 10]
+1970/01/01 02:39:17.808021    5111120 027 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setKeyboardOrder() ( 10 ), changed: FALSE]
+1970/01/01 02:39:17.808021    5111120 123 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::clearListener(): TRUE ( void* ((nil)) )]
+1970/01/01 02:39:17.808021    5111120 124 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::setUser( 1 ): TRUE]
+1970/01/01 02:39:17.808021    5111120 028 ECU1 UIMP PCL- log error V 1 [pclCheckDataAccess: PCL not initialized.]
+1970/01/01 02:39:17.808021    5111120 029 ECU1 UIMP PCL- log error V 2 [pcl_internKeyReadData: Check for preconditions failed. Error code : -32]
+1970/01/01 02:39:17.808021    5111120 030 ECU1 UIMP PCL- log error V 2 [pclKeyReadData: Failed to read data. Error code : -32]
+1970/01/01 02:39:17.808021    5111120 125 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(bool): FALSE ; val = TRUE]
+1970/01/01 02:39:17.808021    5111120 028 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setKeyboardCaps() ( TRUE ), changed: FALSE]
+1970/01/01 02:39:17.808021    5111140 126 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::clearListener(): TRUE ( void* ((nil)) )]
+1970/01/01 02:39:17.808021    5111140 127 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::setUser( 1 ): TRUE]
+1970/01/01 02:39:17.808021    5111140 031 ECU1 UIMP PCL- log error V 1 [pclCheckDataAccess: PCL not initialized.]
+1970/01/01 02:39:17.808021    5111140 032 ECU1 UIMP PCL- log error V 2 [pcl_internKeyReadData: Check for preconditions failed. Error code : -32]
+1970/01/01 02:39:17.808021    5111160 033 ECU1 UIMP PCL- log error V 2 [pclKeyReadData: Failed to read data. Error code : -32]
+1970/01/01 02:39:17.808021    5111160 128 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(qint8): FALSE ; val = 115]
+1970/01/01 02:39:17.808021    5111160 129 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::clearListener(): TRUE ( void* ((nil)) )]
+1970/01/01 02:39:17.808021    5111160 130 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::setUser( 1 ): TRUE]
+1970/01/01 02:39:17.808021    5111160 034 ECU1 UIMP PCL- log error V 1 [pclCheckDataAccess: PCL not initialized.]
+1970/01/01 02:39:17.808021    5111160 035 ECU1 UIMP PCL- log error V 2 [pcl_internKeyReadData: Check for preconditions failed. Error code : -32]
+1970/01/01 02:39:17.808021    5111160 036 ECU1 UIMP PCL- log error V 2 [pclKeyReadData: Failed to read data. Error code : -32]
+1970/01/01 02:39:17.808021    5111160 131 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::load(qint8): FALSE ; val = 115]
+1970/01/01 02:39:17.808021    5111179 132 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::clearListener(): TRUE ( void* ((nil)) )]
+1970/01/01 02:39:17.808021    5111179 133 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::setUser( 1 ): TRUE]
+1970/01/01 02:39:17.808021    5111179 007 ECU1 UIMP LCY- log info V 1 [ApplicationLifecycle::onConfirmUserChage()]
+1970/01/01 02:39:17.808021    5111220 002 ECU1 UIMP USRD log info V 6 [ProfileManagerConsumer::onConfirmDetection(): Client  1  confirmed the detection for user  1  and seat  0]
+1970/01/01 02:39:17.808021    5111239 003 ECU1 UIMP USRD log info V 4 [ProfileManagerConsumer::synchronizedUser(): Seat ID:  0  User ID:  1]
+1970/01/01 02:39:17.808021    5111239 002 ECU1 UIMP RCS- log error V 3 [CResetManagerClientService::onregisterResetClientError:  The name com.ovip.afwk.ResourcesResetManager was not provided by any .service files org.freedesktop.DBus.Error.ServiceUnknown]
+1970/01/01 02:39:17.808021    5111440 029 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setBlackPanelRequest ( 4 ), changed: TRUE]
+1970/01/01 02:39:17.808021    5111440 012 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::notify( 19 ): isNew: TRUE]
+1970/01/01 02:39:17.808021    5111460 013 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::timeout(): key count: 1]
+1970/01/01 02:39:17.810021    5111500 012 ECU1 UIMP GSC- log info V 1 [ GenericServiceClient ctor]
+1970/01/01 02:39:17.810021    5111519 013 ECU1 UIMP GSC- log info V 1 [ GenericServiceClient::connectToService: srv: ManagementService if: com.ovip.afw.ManagementService.ManagementServiceInterface M: 1 m: 1 watch: FALSE]
+1970/01/01 02:39:17.810021    5111580 014 ECU1 UIMP SVCD log info V 6 [ServiceManager::findInterfaces( ManagementService ): executed in 4022000 nanoseconds.]
+1970/01/01 02:39:17.810021    5111620 015 ECU1 UIMP SVCD log info V 1 [ServiceManager::checkAccess called ]
+1970/01/01 02:39:17.812021    5117240 066 ECU1 DLTD INTM log info V 1 [ContextID 'MGTS' registered for ApplicationID 'UIMP', Description=ManagementService Logging Context
+1970/01/01 02:39:17.812021    5117240 000 ECU1 UIMP MGTS log info V 1 [CManagementService::CManagementService]
+1970/01/01 02:39:17.812021    5117260 001 ECU1 UIMP MGTS log info V 1 [CManagementService::startModule]
+1970/01/01 02:39:17.812021    5117260 002 ECU1 UIMP MGTS log info V 1 [CManagementService::connectToInterfaces]
+1970/01/01 02:39:17.812021    5117360 016 ECU1 UIMP SVCD log info V 6 [ServiceManager::loadInterface( com.ovip.afw.ManagementService.ManagementServiceInterface ): executed in 574000000 nanoseconds.]
+1970/01/01 02:39:17.812021    5117380 014 ECU1 UIMP GSC- log info V 1 [ GenericServiceClient::connectToService: alive: TRUE if: QObject* (0x1fa2e98)]
+1970/01/01 02:39:17.812021    5117380 014 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::notify()]
+1970/01/01 02:39:17.812021    5117439 015 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::timeout(): key count: 0]
+1970/01/01 02:39:17.822021    5118219 003 ECU1 SHMI HMCL log info V 1 [ [HMIMasterClientLib[ AudioApplication ]::sltApplicationIdAvailable( 1 )]]
+1970/01/01 02:39:17.822021    5118299 003 ECU1 UIMP MGTS log info V 1 [CManagementService::requestApplicationDetails]
+1970/01/01 02:39:17.824021    5118420 004 ECU1 UIMP MGTS log error V 1 [CManagementService::onCallError: Call has failed!]
+1970/01/01 02:39:17.824021    5118640 004 ECU1 SHMI HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged()]
+1970/01/01 02:39:17.824021    5118640 005 ECU1 SHMI HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+1970/01/01 02:39:17.828021    5140060 030 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setDistanceUnit ( 0 ), changed: TRUE]
+1970/01/01 02:39:17.828021    5140080 016 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::notify( 13 ): isNew: TRUE]
+1970/01/01 02:39:17.828946    5140080 031 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setVolumeUnit ( 0 ), changed: TRUE]
+1970/01/01 02:39:17.829738    5140080 017 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::notify( 14 ): isNew: TRUE]
+1970/01/01 02:39:17.829999    5140080 032 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setConsumptionUnit ( 0 ), changed: TRUE]
+1970/01/01 02:39:17.829999    5140080 018 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::notify( 15 ): isNew: TRUE]
+1970/01/01 02:39:17.829999    5140099 033 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setTemperatureUnit ( 0 ), changed: TRUE]
+1970/01/01 02:39:17.829999    5140140 019 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::notify( 16 ): isNew: TRUE]
+1970/01/01 02:39:17.829999    5140140 034 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setLanguage ( 0 ), changed: FALSE]
+1970/01/01 02:39:17.829999    5140200 006 ECU1 SHMI HMCL log info V 1 [ [HMIMasterClientLib[ AudioApplication ]::sgnLanguageChangeResult( en-EN , 0 )]]
+1970/01/01 02:39:17.829999    5140299 020 ECU1 UIMP NOCO log info V 1 [ NotificationCollector::timeout(): key count: 4]
+1970/01/01 02:39:17.858021    5569159 017 ECU1 UIMP SVCD log info V 2 [ServiceWatcher::isAlive: return true for  com.contiautomotive.sensor]
+1970/01/01 02:39:17.858021    5569179 018 ECU1 UIMP SVCD log info V 1 [ServiceManager::checkAccess called ]
+1970/01/01 02:39:17.858021    5569560 070 ECU1 DLTD INTM log info V 1 [ContextID 'SFWC' registered for ApplicationID 'UIMP', Description=Sensor Service Client
+1970/01/01 02:39:17.858021    5569560 000 ECU1 UIMP SFWC log info V 1 [SensorFwkPlugin::SensorFwkPlugin()]
+1970/01/01 02:39:17.858021    5570120 001 ECU1 UIMP SFWC log info V 1 [void SensorFwkPlugin::createNewSensorPrivate()]
+1970/01/01 02:39:17.858021    5570120 002 ECU1 UIMP SFWC log info V 1 [SensorPrivate::SensorPrivate(QObject*)]
+1970/01/01 02:39:17.858021    5570180 003 ECU1 UIMP SFWC log info V 1 [void SensorPrivate::startConnection()]
+1970/01/01 02:39:17.858021    5570180 004 ECU1 UIMP SFWC log info V 1 [QString SensorPrivate::getConnectionAddress()]
+1970/01/01 02:39:17.858021    5570800 005 ECU1 UIMP SFWC log info V 1 [bool SensorPrivate::connectToServer(const QString&)]
+1970/01/01 02:39:17.858021    5570960 006 ECU1 UIMP SFWC log info V 4 [SensorClient: application  UIFwkMasterProcess  connected to sensor server on socket:  unix:path=/tmp/nac-sensor-bus,guid=a19b112c1bb411aba4a377760000022c]
+1970/01/01 02:39:17.858021    5570960 007 ECU1 UIMP SFWC log info V 3 [void SensorFwkPlugin::createNewSensorPrivate() returned SensoPrivate addr: 33120024]
+1970/01/01 02:39:17.858021    5570980 008 ECU1 UIMP SFWC log info V 1 [virtual QObject* SensorFwkPlugin::createInstance(const QServiceInterfaceDescriptor&)]
+1970/01/01 02:39:17.858021    5570980 009 ECU1 UIMP SFWC log info V 3 [virtual QObject* SensorFwkPlugin::createInstance(const QServiceInterfaceDescriptor&) refCount: 0]
+1970/01/01 02:39:17.859364    5570980 010 ECU1 UIMP SFWC log info V 3 [virtual QObject* SensorFwkPlugin::createInstance(const QServiceInterfaceDescriptor&) with SensoPrivate addr: 33120024]
+1970/01/01 02:39:17.859999    5570980 011 ECU1 UIMP SFWC log info V 1 [void SensorPrivate::startConnection()]
+1970/01/01 02:39:17.859999    5570980 012 ECU1 UIMP SFWC log info V 3 [SensorFwkServiceImpl::SensorFwkServiceImpl(QObject*, SensorPrivate*) with SensoPrivate addr: 33120024]
+1970/01/01 02:39:17.859999    5570999 013 ECU1 UIMP SFWC log info V 3 [SensorFwkServiceImpl::SensorFwkServiceImpl(QObject*, SensorPrivate*) returned with refCount: 1]
+1970/01/01 02:39:17.859999    5571220 019 ECU1 UIMP SVCD log info V 6 [ServiceManager::loadInterface( com.ovip.afw.SensorFramework.SensorServer ): executed in 204044000 nanoseconds.]
+1970/01/01 02:39:17.859999    5571319 015 ECU1 UIMP GSC- log info V 1 [ GenericServiceClient::onServiceStarted: ifn: com.ovip.afw.SensorFramework.SensorServer ifp: QObject* ((nil)) alive: TRUE nifp: QObject* (0x1f9b548)]
+1970/01/01 02:39:19.438021    5594359 035 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setBlackPanelRequest ( 4 ), changed: FALSE]
+1970/01/01 02:39:19.439999    5594399 036 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:21.512021    5615120 037 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:24.073999    5640620 038 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:26.228021    5662280 039 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:28.945999    5688580 040 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:29.037999    5690299 000 ECU1 UIAP HMCL log info V 1 [ HMIMasterClientLib::ctor clientName: HMI InternalApp ID = HMI InternalApp-1385-0]
+1970/01/01 02:39:29.268021    5692600 001 ECU1 UIAP HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged()]
+1970/01/01 02:39:29.268021    5692600 002 ECU1 UIAP HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+1970/01/01 02:39:29.268021    5692620 003 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::connectToService()]
+1970/01/01 02:39:29.268021    5692659 004 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::connectToService() Allocation finished]
+1970/01/01 02:39:29.520021    5695160 013 ECU1 UIMP Zone log info V 1 [ tid: 0x76e98000: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+1970/01/01 02:39:29.523999    5695200 014 ECU1 UIMP Zone log info V 1 [ tid: 0x76e98000: ZoneMonitor::snapshot()]
+1970/01/01 02:39:29.523999    5695220 015 ECU1 UIMP Zone log info V 1 [ tid: 0x76e98000: ZoneMonitor::snapshot SHM shm.items.zones.uifwk.ovip attached]
+1970/01/01 02:39:29.523999    5695220 016 ECU1 UIMP Zone log info V 1 [ tid: 0x76e98000: ZoneMonitor::snapshot()]
+1970/01/01 02:39:29.523999    5695220 017 ECU1 UIMP Zone log info V 1 [ tid: 0x76e98000: ZoneMonitor::snapshot SHM shm.items.zones.uifwk.ovip attached]
+1970/01/01 02:39:29.784021    5697840 005 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 1 ) , out: SOutputLine( 32 , 0 , 178 ) )]]
+1970/01/01 02:39:29.795999    5697959 006 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 0 ) , out: SOutputLine( 2 , 0 , 9773 ) )]]
+1970/01/01 02:39:29.801999    5698019 007 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 21 , 16 , 2 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.810021    5698080 008 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 21 , 16 , 9 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.814021    5698140 009 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 21 , 16 , 4 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.821999    5698200 010 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 30 , 16 , 2 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.828021    5698260 011 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 30 , 16 , 9 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.832021    5698320 012 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 30 , 16 , 4 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:30.514021    5705120 055 ECU1 UIAP FWKT log info V 1 [ CStandByMode::CStandByMode(HMIMasterClientLib*, uifwk::screens::ScreenManager&, MyEnum::EUniverse, QObject*) ctor]
+1970/01/01 02:39:30.937999    5709359 041 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:31.778021    5717780 018 ECU1 UIMP Zone log info V 1 [ tid: 0x76e98000: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+1970/01/01 02:39:31.779999    5717780 019 ECU1 UIMP Zone log info V 1 [ tid: 0x76e98000: ZoneMonitor::snapshot()]
+1970/01/01 02:39:31.779999    5717799 020 ECU1 UIMP Zone log info V 1 [ tid: 0x76e98000: ZoneMonitor::snapshot()]
+1970/01/01 02:39:32.983999    5729819 042 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:35.036021    5750358 043 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:37.318021    5773180 044 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+1970/01/01 02:39:39.441999    5794299 045 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+NAC_LUC_DLT_NSM
+1970/01/01 02:39:17.268021    4564440 001 ECU1 DLTD INTM log info V 1 [ApplicationID 'NSM' registered for PID 554, Description=Node State Manager
+1970/01/01 02:39:17.268021    4564480 002 ECU1 DLTD INTM log info V 1 [ContextID '005' registered for ApplicationID 'NSM', Description=Context for the NSM
+1970/01/01 02:39:17.268021    4564559 003 ECU1 DLTD INTM log info V 1 [ContextID '04A' registered for ApplicationID 'NSM', Description=Context for the NSMA
+1970/01/01 02:39:17.272021    4564520 000 ECU1 NSM- 005- log info V 3 [NSM: NodeStateManager started. Version: 2.8.11]
+1970/01/01 02:39:17.272021    4564540 001 ECU1 NSM- 005- log info V 1 [NSM: Initializing common dbus functions]
+1970/01/01 02:39:17.272021    4564540 002 ECU1 NSM- 005- log info V 1 [NSM: LC: CLIENT: DBUS: Initializing dbus binding.]
+1970/01/01 02:39:17.272021    4564700 003 ECU1 NSM- 005- log info V 1 [/etc/nsm-shutdown-groups.conf]
+1970/01/01 02:39:17.272021    4573160 004 ECU1 NSM- 005- log info V 2 [group_count: 2]
+1970/01/01 02:39:17.272021    4573180 005 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: default Key: Before Value: persistence]
+1970/01/01 02:39:17.272021    4573180 006 ECU1 NSM- 005- log warn V 8 [NSM: Failed to load config value. Error: Could not get string list. Group: default Key: After Reason: Key file does not have key 'After']
+1970/01/01 02:39:17.272021    4573200 007 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: default Key: Order Value: sequential]
+1970/01/01 02:39:17.272021    4573200 008 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: default Key: ShutdownTimeout Value: 60000]
+1970/01/01 02:39:17.272021    4573200 009 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: default Key: FastShutdownTimeout Value: 40000]
+1970/01/01 02:39:17.272021    4573200 010 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: default Key: MaxClientTimeout Value: 10000]
+1970/01/01 02:39:17.280021    4573200 011 ECU1 NSM- 005- log warn V 8 [NSM: Failed to load config value. Error: Could not get string list. Group: persistence Key: Before Reason: Key file does not have key 'Before']
+1970/01/01 02:39:17.280021    4573200 012 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: persistence Key: After Value: default]
+1970/01/01 02:39:17.280021    4573220 013 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: persistence Key: Order Value: sequential]
+1970/01/01 02:39:17.280021    4573220 014 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: persistence Key: ShutdownTimeout Value: 30000]
+1970/01/01 02:39:17.280021    4573220 015 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: persistence Key: FastShutdownTimeout Value: 20000]
+1970/01/01 02:39:17.280021    4573220 016 ECU1 NSM- 005- log info V 7 [NSM: Loaded config value. Group: persistence Key: MaxClientTimeout Value: 10000]
+1970/01/01 02:39:17.280021    4573220 017 ECU1 NSM- 005- log info V 1 [Printing groups sorted by dependencies.]
+1970/01/01 02:39:17.280021    4573220 018 ECU1 NSM- 005- log info V 10 [Group, name:  default ; order:  1 ; ShutDownTimeout:  60000 ; FastShutDownTimeout:  40000 ; MaxClientTimeoutValue:  10000]
+1970/01/01 02:39:17.280021    4573220 019 ECU1 NSM- 005- log info V 1 [; before: ]
+1970/01/01 02:39:17.280021    4573220 020 ECU1 NSM- 005- log info V 1 [persistence]
+1970/01/01 02:39:17.280021    4573220 021 ECU1 NSM- 005- log info V 1 [; after: ]
+1970/01/01 02:39:17.280021    4573220 022 ECU1 NSM- 005- log info V 1 [Printing groups sorted by dependencies.]
+1970/01/01 02:39:17.280021    4573220 023 ECU1 NSM- 005- log info V 10 [Group, name:  persistence ; order:  1 ; ShutDownTimeout:  30000 ; FastShutDownTimeout:  20000 ; MaxClientTimeoutValue:  10000]
+1970/01/01 02:39:17.280021    4573220 024 ECU1 NSM- 005- log info V 1 [; before: ]
+1970/01/01 02:39:17.280021    4573220 025 ECU1 NSM- 005- log info V 1 [; after: ]
+1970/01/01 02:39:17.280021    4573220 026 ECU1 NSM- 005- log info V 1 [default]
+1970/01/01 02:39:17.280021    4573220 027 ECU1 NSM- 005- log info V 3 [init_group_thread : default]
+1970/01/01 02:39:17.280021    4573280 028 ECU1 NSM- 005- log info V 3 [init_group_thread : persistence]
+1970/01/01 02:39:17.280021    4587640 029 ECU1 NSM- 005- log info V 1 [NSM: Calling NSMC init.]
+1970/01/01 02:39:17.281144    4587660 004 ECU1 DLTD INTM log info V 1 [ContextID '500' registered for ApplicationID 'NSM', Description=LcManager lifecycle
+1970/01/01 02:39:17.281999    4587660 000 ECU1 NSM- 500- log info V 1 [LC: DLT trace LC started  
+1970/01/01 02:39:17.281999    4587660 001 ECU1 NSM- 500- log info V 1 [LC: LC state machine started by NSM]
+1970/01/01 02:39:17.281999    4587660 002 ECU1 NSM- 500- log info V 1 [LC: LcGMLThread created]
+1970/01/01 02:39:17.281999    4587660 003 ECU1 NSM- 500- log info V 1 [LC: WaitStateMachineToStart]
+1970/01/01 02:39:17.281999    4587680 004 ECU1 NSM- 500- log info V 2 [LC: GMainloop Thread started; thread id:  1969222752]
+1970/01/01 02:39:17.281999    4587680 005 ECU1 NSM- 500- log info V 1 [LC: GMainloop Thread context set; new main loop]
+1970/01/01 02:39:17.281999    4587680 006 ECU1 NSM- 500- log info V 1 [LC: thread_StateMachine starts]
+1970/01/01 02:39:17.281999    4587680 007 ECU1 NSM- 500- log info V 1 [LC: Context for STM Thread set]
+1970/01/01 02:39:17.281999    4587740 008 ECU1 NSM- 500- log info V 1 [LC StM: LcInitializationDone()]
+1970/01/01 02:39:17.281999    4587759 009 ECU1 NSM- 500- log info V 1 [LC: WaitStateMachineToStart started]
+1970/01/01 02:39:17.281999    4587759 030 ECU1 NSM- 005- log info V 2 [NSM: NSMC init returned: 1]
+1970/01/01 02:39:17.281999    4587759 031 ECU1 NSM- 005- log info V 1 [NSM: Daemon not observed by wdog]
+1970/01/01 02:39:17.281999    4587800 010 ECU1 NSM- 500- log info V 1 [LC StM: LcInitializationDone() signaled thread and released mutex]
+1970/01/01 02:39:17.281999    4587800 011 ECU1 NSM- 500- log info V 1 [LC: thread_Lc_Reception starts]
+1970/01/01 02:39:17.281999    4587800 032 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  FMUXComState  Owner:  NodeStateMachine  Seat:  1  Initial state:  1]
+1970/01/01 02:39:17.281999    4587820 033 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  HDCComState  Owner:  NodeStateMachine  Seat:  1  Initial state:  1]
+1970/01/01 02:39:17.281999    4587840 034 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  DiagnosisSessionType  Owner:  NodeStateMachine  Seat:  1  Initial state:  16]
+1970/01/01 02:39:17.281999    4587840 035 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  MMCWriteAccess  Owner:  NodeStateMachine  Seat:  1  Initial state:  1]
+1970/01/01 02:39:17.281999    4587840 012 ECU1 NSM- 500- log info V 1 [LC: Open RTP /dev/vuc_sys]
+1970/01/01 02:39:17.281999    4592079 036 ECU1 NSM- 005- log info V 1 [NSM: Bus acquired.]
+1970/01/01 02:39:17.281999    4592079 037 ECU1 NSM- 005- log info V 1 [NSM: LC: CLient: DBUS: Exporting Shutdown interface.]
+1970/01/01 02:39:17.281999    4592140 015 ECU1 NSM- 500- log info V 2 [LC: sem_vanished_cb called from thread :  1969222752]
+1970/01/01 02:39:17.281999    4592200 038 ECU1 NSM- 005- log info V 1 [NSMA: Bus name obtained.]
+1970/01/01 02:39:17.310021    4754880 000 ECU1 NSC- CTRL log info V 2 [target_startup_monitor_init : Connected to the NSM lifecycle control:]
+1970/01/01 02:39:17.310021    4754940 039 ECU1 NSM- 005- log info V 5 [NSM: Changed NodeState.  Old NodeState:  0  New NodeState:  2]
+1970/01/01 02:39:17.310021    4754999 078 ECU1 NSM- 500- log info V 2 [LC: node state :  2]
+1970/01/01 02:39:17.310021    4754999 079 ECU1 NSM- 500- log warn V 1 [LC: Unknown new mode state from  NSM]
+1970/01/01 02:39:17.310021    4755259 080 ECU1 NSM- 500- log info V 1 [LC: LC NSM ask LUC]
+1970/01/01 02:39:17.310021    4755460 040 ECU1 NSM- 005- log info V 3 [NSM: Watching bus name. Bus: org.genivi.NodeStartupController1]
+1970/01/01 02:39:17.345999    4755460 041 ECU1 NSM- 005- log info V 3 [NSM: Added client for watched bus name. Watch ID: 16198088]
+1970/01/01 02:39:17.345999    4755460 042 ECU1 NSM- 005- log info V 9 [NSM: Registered new lifecycle consumer. Group: default App: /usr/lib/node-startup-controller-1/node-startup-controller Mode: 1 Timeout: 1000]
+1970/01/01 02:39:17.345999    4755460 043 ECU1 NSM- 005- log info V 11 [NSM: Registered new lifecycle consumer. Bus name: org.genivi.NodeStartupController1 Obj name: /org/genivi/NodeStartupController1/ShutdownConsumer/0 Timeout: 1000 Mode(s): 1 App: /usr/lib/node-startup-controller-1/node-startup-controller]
+1970/01/01 02:39:17.522021    4773819 044 ECU1 NSM- 005- log info V 3 [NSM: Watching bus name. Bus: :1.28]
+1970/01/01 02:39:17.522021    4773819 045 ECU1 NSM- 005- log info V 3 [NSM: Added client for watched bus name. Watch ID: 16193760]
+1970/01/01 02:39:17.522021    4773819 046 ECU1 NSM- 005- log info V 9 [NSM: Registered new lifecycle consumer. Group: default App: /usr/bin/CarInfo Mode: 1 Timeout: 1000]
+1970/01/01 02:39:17.522021    4773840 047 ECU1 NSM- 005- log info V 11 [NSM: Registered new lifecycle consumer. Bus name: :1.28 Obj name: /com/contiautomotive/carinfo/ShutdownClient Timeout: 1000 Mode(s): 1 App: /usr/bin/CarInfo]
+1970/01/01 02:39:17.522021    4773860 004 ECU1 CARI CARI log info V 2 [CarInfo: registered to NSM ok with bus name:  :1.28]
+1970/01/01 02:39:17.780021    5100399 048 ECU1 NSM- 005- log info V 3 [NSM: Watching bus name. Bus: org.ovip.uifwk.hmilc]
+1970/01/01 02:39:17.780021    5100399 049 ECU1 NSM- 005- log info V 3 [NSM: Added client for watched bus name. Watch ID: 16198232]
+1970/01/01 02:39:17.780021    5100399 050 ECU1 NSM- 005- log info V 9 [NSM: Registered new lifecycle consumer. Group: default App: /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess Mode: 1 Timeout: 5000]
+1970/01/01 02:39:17.780021    5100399 051 ECU1 NSM- 005- log info V 11 [NSM: Registered new lifecycle consumer. Bus name: org.ovip.uifwk.hmilc Obj name: /shutdownclient Timeout: 5000 Mode(s): 1 App: /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess]
+1970/01/01 02:39:17.780021    5100420 052 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  HmiSessionState  Owner:  HmiLc  Seat:  1  Initial state:  1]
+1970/01/01 02:39:17.780021    5100500 181 ECU1 NSM- 500- log info V 2 [LC: NsmcSetData in Session  
+1970/01/01 02:39:17.780021    5100500 182 ECU1 NSM- 500- log info V 1 [LC: session Hmi event]
+1970/01/01 02:39:17.780021    5100500 183 ECU1 NSM- 500- log info V 1 [LC: hmi session is in state HmiNotStarted STM]
+1970/01/01 02:39:17.780021    5100539 053 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  ForegroundLUCRegisterSession  Owner:  HmiLc  Seat:  1  Initial state:  1]
+1970/01/01 02:39:17.780021    5100539 184 ECU1 NSM- 500- log info V 2 [LC: NsmcSetData in Session  
+1970/01/01 02:39:17.808021    5111315 189 ECU1 NSM- 500- log info V 2 [LC: NsmcSetData in Session  
+1970/01/01 02:39:17.808021    5111340 190 ECU1 NSM- 500- log info V 1 [LC: session Hmi event]
+1970/01/01 02:39:17.808021    5111360 191 ECU1 NSM- 500- log info V 1 [LC: HmiReadyForDisplay STM]
+1970/01/01 02:39:17.808021    5111360 192 ECU1 NSM- 500- log error V 4 [LC: OpenLVDS_Driver() Failed to open  /dev/lvds_ts  errno =  2]
+1970/01/01 02:39:17.808021    5111360 193 ECU1 NSM- 500- log warn V 2 [LC: lastLvdsCommand set to:   1]
+1970/01/01 02:39:17.810021    5116420 054 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  PopupLcSession  Owner:  NodeStateMachine  Seat:  1  Initial state:  255]
+1970/01/01 02:39:17.810021    5116440 195 ECU1 NSM- 500- log info V 2 [LC: NsmcSetData in Session  
+1970/01/01 02:39:17.810021    5116440 196 ECU1 NSM- 500- log info V 1 [LC: HMIReady to receive popup requests]
+1970/01/01 02:39:17.810021    5116440 197 ECU1 NSM- 500- log info V 1 [LC StM: LcHmiReady to receive popups ]
+1970/01/01 02:39:17.810021    5116440 198 ECU1 NSM- 500- log error V 6 [LC: LcSendMessageToNec() invalid params or RTP fd. buf: 1958731156  len: 3  RTP fd: -1]
+1970/01/01 02:39:17.810021    5116580 055 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  LcDiagnosisPopupSession  Owner:  NodeStateMachine  Seat:  1  Initial state:  255]
+1970/01/01 02:39:17.810021    5116679 199 ECU1 NSM- 500- log info V 2 [LC: NsmcSetData in Session  
+1970/01/01 02:39:17.810021    5116679 200 ECU1 NSM- 500- log warn V 1 [LC: unused session change received in LC]
+1970/01/01 02:39:17.810021    5116739 056 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  DiagTactileTestEventSession  Owner:  sysPopupService  Seat:  1  Initial state:  255]
+1970/01/01 02:39:17.810021    5116780 201 ECU1 NSM- 500- log info V 2 [LC: NsmcSetData in Session  
+1970/01/01 02:39:17.810021    5116780 202 ECU1 NSM- 500- log warn V 1 [LC: unused session change received in LC]
+NAC_LUC_DLT_END
+NAC_LUC_PROBE_SAMPLE1_END uptime=583.51
+NAC_MOCK_PIDS t=40s master=628 hmi=1385
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.109 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=85
+REGREPLY_MATCH member=onRegisterApplication sender=:1.109 dest=com.ovip.afw.ApplicationExecutionControl serial=85 sig=t
+REGREPLY SENT to=:1.109 reply_serial=85 out=9 sig=t appid=1 answered=4
+NAC_RT_COMBINED_HMI_READY=1 first_swap_wait=43s
+NAC_RT_COMBINED_APPS_ONDEMAND=1
+NAC_RT_COMBINED_APPS_COUNT=0
+NAC_MOCK_NET_HMI_READY wait=40s
+NAC_MOCK_NET_MASTER_OWNER=1 name=org.ovip.uifwk
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_MAP_STAGE=tar source=/tmp/nac/assets/nav-app-data-resource.tar.gz
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=present dir=/media/nav/map
+NAC_MOCK_BROKER_ROUND n=1 master_pid=628
+NAC_MOCK_BROKER_ALLOC
+NAC_MOCK_BROKER_STARTSESSION name=HmiSessionState base=HmiSessionState
+NAC_MOCK_BROKER_INITDONE
+NAC_MOCK_BROKER_SETID
+NAC_MOCK_BROKER_GROUP group=0
+NAC_MOCK_BROKER_GROUP group=1
+NAC_MOCK_GROUP_INTERNAL group=0
+NAC_MOCK_GROUP_INTERNAL group=1
+NAC_MOCK_BROKER_DONE n=1 master_pid=628
+NAC_MOCK_PIDS t=60s master=628 hmi=1385
+NAC_RT_COMBINED_CAROUSEL_READY
+REGREPLY_TICK ticks=1000 seen=7 answered=4
+NAC_MOCK_PIDS t=80s master=628 hmi=1385
+NAC_RT_AEC_DB_CHECK=ABSENT after=120s
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1  1970 connman
+drwxr-xr-x    3 root     root            60 Jan  1  1970 msgManager
+drwxr-xr-x    2 root     root            40 Jan  1  1970 opkg
+drwxr-xr-x    3 root     root            60 Jan  1  1970 public
+drwxr-xr-x    4 root     root            80 Jan  1  1970 shared
+NAC_RT_AEC_LS_END
+chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-appsNAC_MOCK_PIDS t=100s master=628 hmi=1385
+.sh start apps 2>&1 | 
+/bin/busybox tee -a /tmp/nac-tile-apps.log & echo NAC_TILE_ROUTER_QUEUED tile=ap
+ps seq=1 # router'
+NAC_TILE_ROUTER_QUEUED tile=apps seq=1
+/ # NAC_TILE_APP_LAUNCH tile=apps pid=2314 port=5560 bin=/usr/bin/ovip/Conn/InternetApplication
+NAC_MOCK_PIDS t=120s master=628 hmi=1385
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.129 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=57
+REGREPLY_MATCH member=onRegisterApplication sender=:1.129 dest=com.ovip.afw.ApplicationExecutionControl serial=57 sig=t
+REGREPLY SENT to=:1.129 reply_serial=57 out=10 sig=t appid=1 answered=5
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.52 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=84
+NAC_TILE_APP_BROKER bus=com.ovip.hmi.internet.InternetDataService appid=InternetApplication
+NAC_TILE_APP_RECLICK_REQUIRED tile=apps reason=no_shm_helper
+NAC_TILE_MASTER_LUC_ENABLE reply=method return sender=:1.52 -> dest=:1.134 reply_serial=2
+NAC_TILE_APP_SHOW_SENT tile=apps
+NAC_MOCK_TRIGGER tile=apps source=nac-tile-apps.log count=1
+NAC_MOCK_SHOW_REQUEST tile=apps pattern=INTERNET_
+NAC_SHMSHOW_SHM keyfile=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111 shmid=131076 bytes=838560 slots=1000 stride=728
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=90s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=88s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=86s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=84s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=82s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=80s
+NAC_MOCK_PIDS t=140s master=628 hmi=1385
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=78s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=76s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=74s
+NAC_LUC_STATE_BEGIN n=2 uptime=703.52
+NAC_LUC_GETNODESTATE
+method return sender=:1.4 -> dest=:1.135 reply_serial=2
+   int32 2
+   int32 1
+NAC_LUC_GETAPPMODE
+method return sender=:1.4 -> dest=:1.136 reply_serial=2
+   int32 0
+   int32 4
+NAC_LUC_GETSESSIONSTATE
+method return sender=:1.4 -> dest=:1.137 reply_serial=2
+   int32 3
+   int32 1
+NAC_LUC_GETIFACEVERSION
+method return sender=:1.4 -> dest=:1.138 reply_serial=2
+   uint32 16908544
+NAC_LUC_CHECKLUCREQUIRED_NSM
+method return sender=:1.4 -> dest=:1.139 reply_serial=2
+   boolean true
+NAC_LUC_STATE_END n=2
+NAC_LUC_SHIM_LOG2
+NAC_SYSTEMD_SHIM starting
+NAC_SYSTEMD_SHIM name_rc=1
+NAC_SYSTEMD_SHIM ready
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1 unit_object=0
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1 unit_object=0
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=Subscribe path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM ok member=Subscribe
+NAC_SYSTEMD_SHIM target_emitter_started
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=Subscribe path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM ok member=Subscribe
+NAC_SYSTEMD_SHIM target_start unit=focussed.target job=/org/freedesktop/systemd1/job/1 path=/org/freedesktop/systemd1/unit/focussed.target
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/focussed.target
+NAC_SYSTEMD_SHIM signal JobRemoved id=1 unit=focussed.target result=done
+NAC_LUC_DLT2_LUC
+1970/01/01 02:39:17.272021    4564520 000 ECU1 NSM- 005- log info V 3 [NSM: NodeStateManager started. Version: 2.8.11]
+1970/01/01 02:39:17.281999    4587800 032 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  FMUXComState  Owner:  NodeStateMachine  Seat:  1  Initial state:  1]
+1970/01/01 02:39:17.281999    4587820 033 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  HDCComState  Owner:  NodeStateMachine  Seat:  1  Initial state:  1]
+1970/01/01 02:39:17.281999    4587840 034 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  DiagnosisSessionType  Owner:  NodeStateMachine  Seat:  1  Initial state:  16]
+1970/01/01 02:39:17.281999    4587840 035 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  MMCWriteAccess  Owner:  NodeStateMachine  Seat:  1  Initial state:  1]
+1970/01/01 02:39:17.310021    4749320 011 ECU1 DLTD INTM log info V 1 [ContextID 'CTRL' registered for ApplicationID 'NSC', Description=Context of the Node Startup Controller itself
+1970/01/01 02:39:17.310021    4754880 000 ECU1 NSC- CTRL log info V 2 [target_startup_monitor_init : Connected to the NSM lifecycle control:]
+1970/01/01 02:39:17.310021    4754900 001 ECU1 NSC- CTRL log info V 2 [target_startup_monitor_new : returning monitor]
+1970/01/01 02:39:17.310021    4754940 039 ECU1 NSM- 005- log info V 5 [NSM: Changed NodeState.  Old NodeState:  0  New NodeState:  2]
+1970/01/01 02:39:17.310021    4755259 080 ECU1 NSM- 500- log info V 1 [LC: LC NSM ask LUC]
+1970/01/01 02:39:17.310021    4755380 002 ECU1 NSC- CTRL log info V 2 [node_startup_controller_application_new :created NodeStartupControllerApplication* obj]
+1970/01/01 02:39:17.310021    4755439 003 ECU1 NSC- CTRL log info V 2 [Successfully acquired bus name: org.genivi.NodeStartupController1]
+1970/01/01 02:39:17.345999    4755540 004 ECU1 NSC- CTRL log info V 1 [LUC is required, starting it now]
+1970/01/01 02:39:17.345999    4755540 005 ECU1 NSC- CTRL log info V 1 [Prioritised LUC types:]
+1970/01/01 02:39:17.345999    4755540 006 ECU1 NSC- CTRL log info V 2 [LUC_PATH: /var/lib/node-startup-controller/last-user-conext]
+1970/01/01 02:39:17.345999    4755900 007 ECU1 NSC- CTRL log error V 2 [Failed to read the last user context: Error opening file: No such file or directory]
+1970/01/01 02:39:17.345999    4755980 008 ECU1 NSC- CTRL log info V 1 [Successfully registered the node startup controller as a shutdown consumer]
+1970/01/01 02:39:17.520021    4773019 003 ECU1 CARI PCOM log info V 2 [COMMON_IPC >> Successfully exported object for org.genivi.NodeStateManager.LifeCycleConsumer]
+1970/01/01 02:39:17.555999    4776839 003 ECU1 DCSV PCOM log info V 2 [COMMON_IPC >> Successfully exported object for org.genivi.NodeStateManager.LifeCycleConsumer]
+1970/01/01 02:39:17.566021    5010079 003 ECU1 UIMP PCOM log info V 2 [COMMON_IPC >> Successfully exported object for org.genivi.NodeStateManager.LifeCycleConsumer]
+1970/01/01 02:39:17.602021    5010340 077 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( hmi-ovip-luc-application.txt , 255 )]
+1970/01/01 02:39:17.680021    5046340 239 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::CKey( hmi-ovip-luc-application.txt , 0 )]
+1970/01/01 02:39:17.701999    5051040 000 ECU1 SHMI HMCL log info V 1 [ HMIMasterClientLib::ctor clientName: AudioApplication ID = AudioApplication-623-0]
+1970/01/01 02:39:17.712021    5052800 001 ECU1 SHMI HMCL log info V 1 [ [HMIMasterClientLib[ AudioApplication ]::connectToService()]
+1970/01/01 02:39:17.712021    5052979 002 ECU1 SHMI HMCL log info V 1 [ [HMIMasterClientLib[ AudioApplication ]::connectToService() Allocation finished]
+1970/01/01 02:39:17.780021    5100539 053 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  ForegroundLUCRegisterSession  Owner:  HmiLc  Seat:  1  Initial state:  1]
+ ForegroundLUCRegisterSession]
+1970/01/01 02:39:17.810021    5116319 001 ECU1 SHMI SYPS log info V 6 [SystemPopupHdl invoking method RegisterSession:  PopupLcSession  owner:  NodeStateMachine driver seat]
+1970/01/01 02:39:17.810021    5116420 054 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  PopupLcSession  Owner:  NodeStateMachine  Seat:  1  Initial state:  255]
+1970/01/01 02:39:17.810021    5116580 055 ECU1 NSM- 005- log info V 9 [NSM: Registered session.  Name:  LcDiagnosisPopupSession  Owner:  NodeStateMachine  Seat:  1  Initial state:  255]
+1970/01/01 02:39:17.822021    5118219 003 ECU1 SHMI HMCL log info V 1 [ [HMIMasterClientLib[ AudioApplication ]::sltApplicationIdAvailable( 1 )]]
+1970/01/01 02:39:17.824021    5118640 004 ECU1 SHMI HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged()]
+1970/01/01 02:39:17.824021    5118640 005 ECU1 SHMI HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+1970/01/01 02:39:17.829999    5140200 006 ECU1 SHMI HMCL log info V 1 [ [HMIMasterClientLib[ AudioApplication ]::sgnLanguageChangeResult( en-EN , 0 )]]
+1970/01/01 02:39:29.037999    5690299 000 ECU1 UIAP HMCL log info V 1 [ HMIMasterClientLib::ctor clientName: HMI InternalApp ID = HMI InternalApp-1385-0]
+1970/01/01 02:39:29.268021    5692600 001 ECU1 UIAP HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged()]
+1970/01/01 02:39:29.268021    5692600 002 ECU1 UIAP HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+1970/01/01 02:39:29.268021    5692620 003 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::connectToService()]
+1970/01/01 02:39:29.268021    5692659 004 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::connectToService() Allocation finished]
+1970/01/01 02:39:29.784021    5697840 005 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 1 ) , out: SOutputLine( 32 , 0 , 178 ) )]]
+1970/01/01 02:39:29.795999    5697959 006 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 0 ) , out: SOutputLine( 2 , 0 , 9773 ) )]]
+1970/01/01 02:39:29.801999    5698019 007 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 21 , 16 , 2 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.810021    5698080 008 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 21 , 16 , 9 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.814021    5698140 009 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 21 , 16 , 4 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.821999    5698200 010 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 30 , 16 , 2 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.828021    5698260 011 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 30 , 16 , 9 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:29.832021    5698320 012 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 30 , 16 , 4 , ( ) , 0 ) , out: SOutputLine( 0 , 0 , 69 ) )]]
+1970/01/01 02:39:30.514021    5705120 055 ECU1 UIAP FWKT log info V 1 [ CStandByMode::CStandByMode(HMIMasterClientLib*, uifwk::screens::ScreenManager&, MyEnum::EUniverse, QObject*) ctor]
+1970/01/01 02:39:42.589999    5825880 171 ECU1 NSM- 500- log info V 1 [LC: LC NSM ask LUC]
+1970/01/01 02:40:10.821999    6108219 013 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sgnInitializeLanguage(...)]]
+2026/11/26 21:18:11.804000    6173919 007 ECU1 SHMI HMCL log info V 1 [ [HMIMasterClientLib[ AudioApplication ]::sgnInitializeLanguage(...)]]
+2026/11/26 21:18:12.280022    6178700 014 ECU1 UIAP HMCL log info V 1 [ [HMIMasterClientLib[ HMI InternalApp ]::sgnInitializeLanguage(...)]]
+2026/11/26 21:19:15.266000    6808580 003 ECU1 WFAP PCOM log info V 2 [COMMON_IPC >> Successfully exported object for org.genivi.NodeStateManager.LifeCycleConsumer]
+2026/11/26 21:19:15.318000    6809080 013 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCMode()]
+2026/11/26 21:19:15.328000    6809180 016 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCMode() apiStatus:  1]
+2026/11/26 21:19:15.328000    6809180 017 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCStatus()]
+2026/11/26 21:19:15.343978    6809340 020 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCStatus() apiStatus:  1]
+2026/11/26 21:19:15.343978    6809359 021 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCAppNavigationFlag()]
+2026/11/26 21:19:15.352000    6809400 022 ECU1 WFAP WFAL log warn V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCAppNavigationFlag()  Failed keyGetSize for ERG_OVIP_HMI_LAST_APP_ID_NAME returned  -32]
+2026/11/26 21:19:15.352000    6809400 023 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCAppNavigationFlag() apiStatus:  1]
+2026/11/26 21:19:15.456000    6810420 031 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::loadNodeStateConsumerService()]
+2026/11/26 21:19:15.718000    6813100 000 ECU1 WFAP SVCD log info V 6 [ServiceManager::findInterfaces( NodeStateConsumerService ): executed in 258022000 nanoseconds.]
+2026/11/26 21:19:15.862022    6814519 032 ECU1 WFAP WFAL log info V 1 [CServiceProvider::getServiceInterface(). Interface  "com.ovip.afw.NodeStateManager.INodeStateConsumerService"  loaded successfully]
+2026/11/26 21:19:16.010000    6815660 000 ECU1 WFAP HMCL log info V 1 [ HMIMasterClientLib::ctor clientName: InternetApplication ID = InternetApplication-2316-0]
+2026/11/26 21:19:16.397978    6819879 001 ECU1 WFAP HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged()]
+2026/11/26 21:19:16.397978    6819879 002 ECU1 WFAP HMCL log info V 1 [ HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+2026/11/26 21:19:16.397978    6819879 003 ECU1 WFAP HMCL log info V 1 [ [HMIMasterClientLib[ InternetApplication ]::connectToService()]
+2026/11/26 21:19:16.400000    6819899 004 ECU1 WFAP HMCL log info V 1 [ [HMIMasterClientLib[ InternetApplication ]::connectToService() Allocation finished]
+2026/11/26 21:19:17.120000    6827120 000 ECU1 WFAP NSCS log info V 1 [void CNodeStateConsumerServiceProxy::onSessionStateReply(const char*, const QDBusMessage&) nsm-if:onSessionStateReply: DiagnosisSession]
+2026/11/26 21:19:17.132000    6827240 117 ECU1 WFAP WFAL log info V 1 [void CWifiPersistenceClient::sltNodeStateSessionStateChanged(const QString&, int, int) session = "DiagnosisSession" seat = 1 state =  1]
+2026/11/26 21:19:17.173978    6827360 118 ECU1 WFAP WFAL log info V 1 [void CWifiPersistenceClient::sltNodeStateSessionStateChanged(const QString&, int, int) DIAGNOSIS_SESSION_INACTIVE]
+2026/11/26 21:19:17.183978    6827360 134 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCMode()]
+2026/11/26 21:19:17.183978    6827360 137 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCMode() apiStatus:  1]
+2026/11/26 21:19:17.183978    6827360 138 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCStatus()]
+2026/11/26 21:19:17.183978    6827380 141 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCStatus() apiStatus:  1]
+2026/11/26 21:19:17.198000    6827600 204 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCAppNavigationFlag()]
+2026/11/26 21:19:17.198000    6827600 205 ECU1 WFAP WFAL log warn V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCAppNavigationFlag()  Failed keyGetSize for ERG_OVIP_HMI_LAST_APP_ID_NAME returned  -32]
+2026/11/26 21:19:17.198000    6827600 206 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCAppNavigationFlag() apiStatus:  1]
+2026/11/26 21:19:17.224000    6828160 136 ECU1 DLTD INTM log info V 1 [ContextID 'LUCS' registered for ApplicationID 'WFAP', Description=LUCS
+2026/11/26 21:19:17.226000    6828120 000 ECU1 WFAP LUCS log info V 1 [ LUCHandlerPriv::ctor]
+2026/11/26 21:19:17.226000    6828120 014 ECU1 WFAP GSC- log info V 1 [ GenericServiceClient::connectToService: srv: HmiAfwkService if: com.ovip.afw.HmiAfwk.LUCInterface M: 1 m: 0 watch: TRUE]
+2026/11/26 21:19:17.240000    6828300 005 ECU1 WFAP HAfS log info V 1 [ HmiAfwkService::createInstance( service: HmiAfwkService interface: com.ovip.afw.HmiAfwk.LUCInterface )]
+2026/11/26 21:19:17.242000    6828340 025 ECU1 WFAP SVCD log info V 6 [ServiceManager::loadInterface( com.ovip.afw.HmiAfwk.LUCInterface ): executed in 4000000 nanoseconds.]
+2026/11/26 21:19:17.244022    6828360 001 ECU1 WFAP LUCS log info V 1 [ LUCHandlerPriv::sltInterfaceChanged()]
+2026/11/26 21:19:17.246022    6828379 002 ECU1 WFAP LUCS log info V 1 [ LastUserContextImpl::sltAlive( ovip-sys-conn-internet-app.service )]
+2026/11/26 21:19:17.249978    6828419 003 ECU1 WFAP LUCS log info V 1 [ LUCHandlerPriv::sltInterfaceChanged mId: ovip-sys-conn-internet-app.service .]
+2026/11/26 21:19:17.252000    6828440 013 ECU1 WFAP WCPP log info V 1 [ tid: 0x76abb000: InternetHMIMain::InternetHMIMain(const SWifiAppLogicIF&, HmiAfwkBase&, QObject*) Connecting to LUC]
+2026/11/26 21:19:17.254000    6828460 005 ECU1 WFAP HMCL log info V 1 [ [HMIMasterClientLib[ InternetApplication ]::sltInitializationDone()]]
+2026/11/26 21:19:17.272022    6828597 006 ECU1 WFAP HMCL log info V 1 [ [HMIMasterClientLib[ InternetApplication ]::sgnInitializeLanguage(...)]]
+2026/11/26 21:19:17.452000    6830420 007 ECU1 WFAP HMCL log info V 1 [ [HMIMasterClientLib[ InternetApplication ]::sltApplicationIdAvailable( 1 )]]
+2026/11/26 21:19:17.523978    6831159 229 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCStatus(CWifiDataTypes::EUserSetWifiState&) Returning cached value  0]
+2026/11/26 21:19:17.532000    6831240 233 ECU1 WFAP WFAL log info V 1 [CWifiTypes::EWifiApiStatus CWifiPersistenceClient::readLUCMode(CWifiDataTypes::EUserSetWifiMode&) Returning cached value  0]
+2026/11/26 21:19:18.202000    6837800 008 ECU1 WFAP HMCL log info V 1 [ [HMIMasterClientLib[ InternetApplication ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 4 , 0 , 0 , ( ) , 1 ) , out: SOutputLine( 19 , 0 , 750 ) )]]
+NAC_LUC_HMI_LOG_LUC
+NAC_LUC_PROBE_END uptime=703.93
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=72s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=70s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=68s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=66s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=64s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=62s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=60s
+NAC_MOCK_PIDS t=160s master=628 hmi=1385
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=58s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=56s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=54s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=52s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=50s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=48s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=46s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=44s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=42s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=40s
+NAC_MOCK_PIDS t=180s master=628 hmi=1385
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=38s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=36s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=34s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=32s
+REGREPLY_TICK ticks=2000 seen=9 answered=5
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=30s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=28s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=26s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=24s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=22s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=20s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=18s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=16s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=14s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=12s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=10s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=8s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=6s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=4s
+NAC_SHMSHOW_WAIT name=INTERNET_ slots=0 left=2s
+NAC_SHMSHOW_NO_MATCH name=INTERNET_ slots=0
+NAC_SHMSHOW_END slots=0 action=show
+NAC_MOCK_SHOW_FALLBACK tile=apps app=InternetApplication
+NAC_SHMSHOW_SHM keyfile=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111 shmid=131076 bytes=838560 slots=1000 stride=728
+NAC_SHMSHOW_END slots=0 action=show
+NAC_MOCK_SHOW_FAIL tile=apps pattern=INTERNET_ rc=3
+chroot /mnt/root /bin/sh -c 'echo SIX_DIAG; for p in $(/bin/busybox pidof Se
+ttingsApp NavigationApp PhoneApplication InternetApplication DriveApplication 2>
+/dev/null); do echo PID=$p; cat /proc/$p/wchan 2>/dev/null; echo; for t in /proc
+/$p/task/*; do printf "task %s " "${t##*/}"; cat "$t/wchan" 2>/dev/null; echREGREPLY_TICK ticks=3000 seen=9 answered=5
+o; d
+one; cat /proc/$p/stack 2>/dev/null; ls -l /proc/$p/fd 2>/dev/null | tail -12; d
+one; echo SIX_DIAG_APPLOG; tail -40 /tmp/nac-tile-apps/apps.log 2>/dev/null; ech
+o SIX_DIAG_SHM; NAC_SHMSHOW_ACTION=dump LD_PRELOAD=/tmp/nac/services.d/libNacShm
+Show.so /bin/busybox true 2>/dev/null | head -12; DBUS_SYSTEM_BUS_ADDRESS=unix:p
+ath=/run/dbus/system_bus_socket /usr/bin/dbus-send --system --print-reply --repl
+y-timeout=1500 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop
+.DBus.ListNames 2>/dev/null | /bin/busybox grep -aE "ovip|tomtom|genivi|Settings
+|Audio|Profile" | head -30; echo SIX_DIAG_END'
+SIX_DIAG
+PID=2316
+poll_schedule_timeout
+task 2316 poll_schedule_timeout
+task 2347 pipe_wait
+task 2348 futex_wait_queue_me
+task 2361 poll_schedule_timeout
+task 2363 poll_schedule_timeout
+task 2370 poll_schedule_timeout
+task 2382 poll_schedule_timeout
+task 2383 hrtimer_nanosleep
+task 2403 poll_schedule_timeout
+lr-x------    1 root     root            64 Nov 26 21:23 17 -> anon_inode:inotify
+lrwx------    1 root     root            64 Nov 26 21:23 18 -> socket:[10515]
+lrwx------    1 root     root            64 Nov 26 21:23 19 -> socket:[10516]
+l-wx------    1 root     root            64 Nov 26 21:23 2 -> /tmp/nac-tile-apps/apps.log
+lrwx------    1 root     root            64 Nov 26 21:23 20 -> anon_inode:[eventfd]
+lrwx------    1 root     root            64 Nov 26 21:23 3 -> /tmp/dlt2316
+l-wx------    1 root     root            64 Nov 26 21:23 4 -> /tmp/dlt
+lrwx------    1 root     root            64 Nov 26 21:23 5 -> socket:[10460]
+lrwx------    1 root     root            64 Nov 26 21:23 6 -> anon_inode:[eventfd]
+lrwx------    1 root     root            64 Nov 26 21:23 7 -> anon_inode:[eventfd]
+lrwx------    1 root     root            64 Nov 26 21:23 8 -> anon_inode:[eventfd]
+lrwx------    1 root     root            64 Nov 26 21:23 9 -> /usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+SIX_DIAG_APPLOG
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltAlive
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ControlService iface=com.ovip.afw.ControlService.ControlServiceInterface method=onRegisterApplication
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltApplicationIdAvailable
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=com.ovip.hmi.PortalBrowserService path=/OPortalBrowserHMIService iface=com.ovip.hmi.PortalBrowserHMIService method=sltBrowserCreationStatus
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+SIX_DIAG_SHM
+      string "org.ovip.uifwk"
+      string "org.genivi.NodeStartupController1"
+      string "org.ovip.uifwk.screenmanagerserver"
+      string "org.genivi.NodeStateManager"
+      string "com.ovip.afw.ApplicationExecutionControl"
+      string "com.ovip.afw.ProfileManagementService"
+      string "com.ovip.hmi.internet.InternetDataService"
+      string "com.ovip.uifwk.internalApplicationService"
+      string "org.ovip.uifwk.hmilc"
+      string "com.ovip.afw.ProfileManagement"
+SIX_DIAG_END
+/ # REGREPLY_TICK ticks=4000 seen=9 answered=5
+REGREPLY_TICK ticks=5000 seen=9 answered=5
+REGREPLY_TICK ticks=6000 seen=9 answered=5
+chroot /mnt/root /bin/sh -c 'dbus-send --system --print-reply --reply-timeou
+t=3000 --dest=org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop
+.systemd1.Manager.GetUnit string:focussed.target; echo SHIMPROBE_DONE'
+Error org.freedesktop.DBus.Error.Spawn.ChildExited: Process org.freedesktop.systemd1 exited with status 1
+SHIMPROBE_DONE
+/ # chroot /mnt/root /bin/sh -c 'echo PIDFILE:; cat /tmp/nac-hmi-systemdshim.pid
+ 2>&REGREPLY_TICK ticks=7000 seen=9 answered=5
+1; echo PS:; ps | grep -aE '"'"'busybox sleep|systemd'"'"' | head -10; echo 
+LOGTAIL:; tail -5 /tmp/nac-hmi-systemdshim.log'
+PIDFILE:
+617
+PS:
+  624 root      3532 S    /bin/busybox sleep 1000
+  626 root      3528 S    /bin/busybox sleep 86400
+ 1219 root      3644 S    /bin/busybox sleep 86400
+ 1391 root      3524 S    /bin/busybox sleep 86400
+ 4595 root      2828 S    /bin/sh -c echo PIDFILE:; cat /tmp/nac-hmi-systemdsh
+ 4598 root      2832 S    grep -aE busybox sleep|systemd
+LOGTAIL:
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=Subscribe path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM ok member=Subscribe
+NAC_SYSTEMD_SHIM target_start unit=focussed.target job=/org/freedesktop/systemd1/job/1 path=/org/freedesktop/systemd1/unit/focussed.target
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/focussed.target
+NAC_SYSTEMD_SHIM signal JobRemoved id=1 unit=focussed.target result=done
+/ # REGREPLY_TICK ticks=8000 seen=9 answered=5
+REGREPLY_TICK ticks=9000 seen=9 answered=5
+REGREPLY_TICK ticks=10000 seen=9 answered=5
+REGREPLY_TICK ticks=11000 seen=9 answered=5
+REGREPLY_TICK ticks=12000 seen=9 answered=5
+chroot /mnt/root /bin/sh -c 'echo DMESG:; dmesg | grep -aiE '"'"'segfault|oo
+m|killed|busybox|error 4'"'"' | tail -15; echo NAMEOWNER:; dbus-send --system --
+print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DB
+us.NameHasOwner string:org.freedesktop.systemd1 2>&1 | tail -2'
+DMESG:
+NAMEOWNER:
+method return sender=org.freedesktop.DBus -> dest=:1.142 reply_serial=2
+   boolean false
+/ # REGREPLY_TICK ticks=13000 seen=9 answered=5
+REGREPLY_TICK ticks=14000 seen=9 answered=5
+REGREPLY_TICK ticks=15000 seen=9 answered=5
+REGREPLY_TICK ticks=16000 seen=9 answered=5
+chroot /mnt/root /bin/sh -c 'echo SIX_LOG_apps; tail -100 /tmp/nac-tile-apps
+/apps.log REGREPLY_TICK ticks=17000 seen=9 answered=5
+2>/dev/null; echo SIX_LOG_END_apps'
+SIX_LOG_apps
+NAC_RT_HOOK_eglCreateWindowSurface
+NAC_RT_PBUFFER_CALL=1920x720 screen=0
+NAC_RT_PBUFFER_CREATED=1920x720 screen=0
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltAlive
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ControlService iface=com.ovip.afw.ControlService.ControlServiceInterface method=onRegisterApplication
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltApplicationIdAvailable
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=com.ovip.hmi.PortalBrowserService path=/OPortalBrowserHMIService iface=com.ovip.hmi.PortalBrowserHMIService method=sltBrowserCreationStatus
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+SIX_LOG_END_apps
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh kill apps 2>/dev/n
+REGREPLY_TICK ticks=18000 seen=9 answered=5
+ull; echo SIX_KILLED_apps'
+NAC_TILE_APP_KILLED tile=apps pid=2316
+SIX_KILLED_apps
+/ # REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.129 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=131
+NAC_TILE_APP_EXIT tile=apps rc=0
+chroot /mnt/root /bin/sh -c 'echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.lo
+g; echo SIX_HMILOG; tail -120 /tmp/nac-combined-hmi.log 2>/dev/null; echo SIX_HM
+ILOG_END; echo SIX_DLT; tail -120 /tmp/nac-dlt-receive.log 2>/dev/null; echo SIX
+_LIST; sh /tmp/nac/nac-tile-apps.sh list; echo SIX_PS; ps 2>/dev/null | grep -aE
+ "HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb" | head -20
+; echo SIX_DONE'
+SIX_SCRIPT
+NAC_TILE_APP_LAUNCH tile=apps pid=2314 port=5560 bin=/usr/bin/ovip/Conn/InternetApplication
+NAC_TILE_APP_BROKER bus=com.ovip.hmi.internet.InternetDataService appid=InternetApplication
+NAC_TILE_APP_RECLICK_REQUIRED tile=apps reason=no_shm_helper
+NAC_TILE_MASTER_LUC_ENABLE reply=method return sender=:1.52 -> dest=:1.134 reply_serial=2
+NAC_TILE_APP_SHOW_SENT tile=apps
+NAC_TILE_APP_EXIT tile=apps rc=0
+SIX_HMILOG
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetTimezone
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDateTimeStatus
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_HMI_TRACE register name=ForgeOfMobScreen id=0x78cc70
+NAC_HMI_TRACE register name=StandByScreen id=0x7998f8
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_HMI_TRACE register name=HMI_2121 id=0x7a29b0
+NAC_HMI_TRACE register name=WELCOME id=0x79d748
+NAC_HMI_TRACE register name=ONOFF_0017_TryLater id=0x7a11c8
+NAC_HMI_TRACE register name=ONOFF_0017_PleaseWait id=0x79fff0
+NAC_HMI_TRACE register name=SETTINGS_0206SkinLogic.qml id=0x7a2468
+NAC_HMI_TRACE register name=ONOFF_0017_ModuleIsCharging id=0x7a47f0
+NAC_HMI_TRACE register name=SETTINGS_0004 id=0x7a5868
+NAC_HMI_TRACE register name=HMI_2114 id=0x7ab368
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=setHMIInternalAppId
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRequestDisclaimerStatus
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_HMI_TRACE requestShow name=ScreenUILogicZWelcome.qml id=0x79d748
+NAC_HMI_TRACE attach item=0x7b4870 window=0x7b6a10
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..799,479
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+NAC_HMI_TRACE welcome_capture_window=0x7b6a10
+NAC_HMI_TRACE attached item=0x7b4870 parent=0x7b4188 window=0x7b6a10 visible=1 opacity=1.000 size=800.0x480.0 exposed=1
+NAC_RT_WM_WINDOW window=0x7b6a10 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH_MISMATCH side=LW class=Image_QMLTYPE_0 item=0x7b4870 window=0x7b6a10
+NAC_HMI_TRACE zoneShow item=0x7b4870 zone=6 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=6
+NAC_HMI_TRACE requestShow name=HMI_2121_BackgroundPanelLogic.qml id=0x7a29b0
+NAC_HMI_TRACE attach item=0x7cbc28 window=0x827130
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..1919,719
+NAC_HMI_TRACE attached item=0x7cbc28 parent=0x84c070 window=0x827130 visible=1 opacity=1.000 size=1920.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x827130 rect=0,0 1920x720
+NAC_HMI_TRACE zoneShow item=0x7cbc28 zone=-2 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=-2
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRequestDisclaimerStatus
+NAC_HMI_TRACE main_ctor self=0x686498
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ControlService iface=com.ovip.afw.ControlService.ControlServiceInterface method=onRegisterApplication
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe
+NAC_HMI_TRACE applicationStarted self=0x686498
+NAC_RT_SCREENINFO stage=applicationStarted category=WHD(2) resolution=1920x720
+NAC_RT_SCREENINFO stage=firstRender category=WHD(2) resolution=1920x720
+NAC_HMI_TRACE schedule stock carousel
+NAC_RT_STATUSBAR_SHOW_REQUESTED=1
+NAC_RT_COMPOSE=1 note=software-compositor-real-windows
+NAC_RT_GUEST_EPOCH=1795718888
+NAC_RT_HOOK_eglSwapBuffers
+NAC_RT_SCREEN_INFO screens=0 swap=1920x720
+NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_STREAM_CONNECTED=10.0.2.2:5555
+NAC_RT_COMPOSE_FRAME n=1 surfaces=1 content=0x0@0,0
+NAC_HMI_TRACE render window=0x7b6a10 surface=0x5affe0 1920x720 nonblack=13983 rgb_or_max=255
+NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_HMI_TRACE render window=0x827130 surface=0x5affe0 1920x720 nonblack=0 rgb_or_max=0
+NAC_RT_GLDIAG swap#2 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_HMI_TRACE render window=0x827130 surface=0x5affe0 1920x720 nonblack=0 rgb_or_max=0
+NAC_HMI_TRACE render window=0x827130 surface=0x5affe0 1920x720 nonblack=335891 rgb_or_max=239
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_HMI_TRACE activate stock carousel self=0x6865f4
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltSetFirstTimeRunupIsDone
+NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml id=0x788bd0
+NAC_HMI_TRACE attach item=0x113c918 window=0x1131208
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..1279,719
+NAC_HMI_TRACE carousel_capture_window=0x1131208 item=0x113c918 size=1280x720
+NAC_HMI_TRACE attached item=0x113c918 parent=0x1139d58 window=0x1131208 visible=1 opacity=1.000 size=1280.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x1131208 rect=0,0 1920x720
+NAC_HMI_TRACE zoneShow item=0x113c918 zone=1 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=1
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetGPSynchro
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDisplayFormat
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDisplayFormat
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDisplayFormat
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetTimezone
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDateTimeStatus
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=setHMIInternalAppId
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_RT_COMPOSE_DROP role=welcome window=0x7b6a10
+NAC_HMI_TRACE render window=0x1131208 surface=0x5affe0 1920x720 nonblack=130864 rgb_or_max=255
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0x787338
+NAC_HMI_TRACE attach item=0x1130f68 window=0x11fc6d8
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x1130f68 parent=0x11c5ba8 window=0x11fc6d8 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x11fc6d8 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7 item=0x1130f68 window=0x11fc6d8
+NAC_HMI_TRACE zoneShow item=0x1130f68 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0x781a60
+NAC_HMI_TRACE attach item=0x1206100 window=0x120cd78
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x1206100 parent=0x120cd90 window=0x120cd78 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x120cd78 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x1206100 window=0x120cd78
+NAC_RT_STATUSLINE_FORCE api=0x1164ac0 time=1 temp=1
+NAC_HMI_TRACE zoneShow item=0x1206100 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=0x787338 call=1 side=RW id=0x781a60 call=1 manager=0x686538
+NAC_HMI_TRACE render window=0x11fc6d8 surface=0x5affe0 1920x720 nonblack=0 rgb_or_max=0
+NAC_HMI_TRACE render window=0x120cd78 surface=0x5affe0 1920x720 nonblack=0 rgb_or_max=0
+NAC_HMI_TRACE render window=0x1131208 surface=0x5affe0 1920x720 nonblack=130864 rgb_or_max=255
+NAC_RT_NACI_RX type=0 x=1352 y=360
+NAC_RT_TOPLIST data=0x6e409768 begin=0 end=1 want=0x1131208 found=0
+NAC_RT_TOPLIST entry[0]=0x827130
+NAC_RT_TOPLIST_LAYOUT A(index) d8=0 d12=1 array=0x6e409778 B(as pointers) d8=(nil) d12=0x1
+NAC_RT_INJECT_STALE carousel window not found for injection (address-only topLevelWindows check); using focusWindow()
+NAC_RT_INJECT_NO_WINDOW type=0
+NAC_RT_INJECT_NO_WINDOW type=1
+NAC_RT_INJECT_NO_WINDOW type=2
+SIX_HMILOG_END
+SIX_DLT
+2026/11/26 21:48:59.574000   24651660 043 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:48:59.835978   24654239 044 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:00.091978   24656839 045 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:00.370000   24659519 046 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:00.406022   24659799 004 ECU1 DMDM 519- log error V 1 [DSPMGR: invalid LVDS FD - Will Sleep for 1/10 second]
+2026/11/26 21:49:00.628000   24662200 047 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:00.884022   24664719 048 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:01.136000   24667260 049 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:01.158000   24667439 196 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:01.388000   24669800 050 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:01.647978   24672399 051 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:01.906000   24674959 052 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:02.166022   24677540 053 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:02.428022   24680039 049 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+2026/11/26 21:49:02.430000   24680099 054 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:02.430000   24680099 207 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+2026/11/26 21:49:02.432000   24680240 076 ECU1 UIAP FWKT log warn V 1 [ QString::arg: 2 argument(s) missing in --:--]
+2026/11/26 21:49:02.433978   24680240 120 ECU1 UIAP DATS log info V 2 [DateTimeService: getDateTimeStatus returned: 0]
+2026/11/26 21:49:02.436000   24680259 077 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::getDate() status =  0]
+2026/11/26 21:49:02.677978   24682620 055 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:02.924000   24685119 005 ECU1 DMDM 519- log error V 1 [DSPMGR: invalid LVDS FD - Will Sleep for 1/10 second]
+2026/11/26 21:49:02.930044   24685160 056 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:03.204000   24687820 057 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:03.218000   24687940 197 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:03.413978   24690040 050 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+2026/11/26 21:49:03.415978   24690079 208 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+2026/11/26 21:49:03.448000   24690380 058 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:03.707978   24692948 059 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:03.962000   24695520 060 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:04.212000   24698040 061 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:04.463978   24700559 062 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:04.725978   24703140 063 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:04.996000   24705740 064 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:05.254000   24708360 065 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:05.276000   24708640 198 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:05.512000   24710980 066 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:05.512000   24710980 006 ECU1 DMDM 519- log error V 1 [DSPMGR: invalid LVDS FD - Will Sleep for 1/10 second]
+2026/11/26 21:49:05.764000   24713540 067 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:06.013978   24716059 068 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:06.270000   24718620 069 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:06.540022   24721220 070 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:06.794000   24723839 071 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:07.059978   24726459 072 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:07.318000   24729040 199 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:07.334000   24729100 073 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:07.420000   24730039 051 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+2026/11/26 21:49:07.422000   24730140 209 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+2026/11/26 21:49:07.424000   24730160 078 ECU1 UIAP FWKT log warn V 1 [ QString::arg: 2 argument(s) missing in --:--]
+2026/11/26 21:49:07.424000   24730160 121 ECU1 UIAP DATS log info V 2 [DateTimeService: getDateTimeStatus returned: 0]
+2026/11/26 21:49:07.426000   24730180 079 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::getDate() status =  0]
+2026/11/26 21:49:07.572000   24731620 074 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:07.821978   24734139 075 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:08.061978   24736539 007 ECU1 DMDM 519- log error V 1 [DSPMGR: invalid LVDS FD - Will Sleep for 1/10 second]
+2026/11/26 21:49:08.073978   24736659 076 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:08.326000   24739180 077 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:08.419978   24740040 052 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+2026/11/26 21:49:08.421978   24740080 210 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+2026/11/26 21:49:08.598000   24741760 078 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:08.848000   24744379 079 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:09.118022   24746920 080 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:09.382000   24749501 081 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:09.408000   24749900 200 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:09.618000   24752040 082 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:09.868000   24754559 083 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:10.118000   24757100 084 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:10.384022   24759660 085 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:10.613978   24762059 008 ECU1 DMDM 519- log error V 1 [DSPMGR: invalid LVDS FD - Will Sleep for 1/10 second]
+2026/11/26 21:49:10.644022   24762279 086 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:10.898000   24764840 087 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:11.154000   24767440 088 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:11.462000   24770000 089 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:11.462000   24770300 201 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:11.690022   24772820 090 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:11.944000   24775360 091 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:12.218066   24778003 092 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:12.416022   24780039 053 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+2026/11/26 21:49:12.420000   24780039 211 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+2026/11/26 21:49:12.420000   24780100 080 ECU1 UIAP FWKT log warn V 1 [ QString::arg: 2 argument(s) missing in --:--]
+2026/11/26 21:49:12.422000   24780100 122 ECU1 UIAP DATS log info V 2 [DateTimeService: getDateTimeStatus returned: 0]
+2026/11/26 21:49:12.422000   24780100 081 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::getDate() status =  0]
+2026/11/26 21:49:12.469852   24780618 093 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:12.721978   24783139 094 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:12.982000   24785720 095 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:13.158000   24787460 009 ECU1 DMDM 519- log error V 1 [DSPMGR: invalid LVDS FD - Will Sleep for 1/10 second]
+2026/11/26 21:49:13.235978   24788279 096 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:13.426000   24790160 054 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+2026/11/26 21:49:13.440000   24790200 212 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+2026/11/26 21:49:13.494000   24790840 097 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:13.518000   24791060 202 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:13.746000   24793380 098 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:14.002000   24795940 099 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:14.266022   24798540 100 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:14.521978   24801120 101 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:14.778000   24803680 102 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:15.040000   24806300 103 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:15.298000   24808860 104 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:15.560000   24811440 105 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:15.578000   24811619 203 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:15.689978   24812800 010 ECU1 DMDM 519- log error V 1 [DSPMGR: invalid LVDS FD - Will Sleep for 1/10 second]
+2026/11/26 21:49:15.815978   24814039 106 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:16.065978   24816579 107 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:16.320000   24819120 108 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:16.580000   24821700 109 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:16.842330   24824280 110 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:17.097978   24826820 111 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:17.384022   24829450 112 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:17.428000   24830180 055 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+2026/11/26 21:49:17.432000   24830220 213 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+2026/11/26 21:49:17.446000   24830300 082 ECU1 UIAP FWKT log warn V 1 [ QString::arg: 2 argument(s) missing in --:--]
+2026/11/26 21:49:17.450000   24830360 123 ECU1 UIAP DATS log info V 2 [DateTimeService: getDateTimeStatus returned: 0]
+2026/11/26 21:49:17.450000   24830360 083 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::getDate() status =  0]
+2026/11/26 21:49:17.600000   24831839 204 ECU1 UIMP SShm log info V 1 [ SettingsSharedMemory::setUnitsLanguageAvailability ( 0 ), changed: FALSE]
+2026/11/26 21:49:17.634022   24832195 113 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:17.803978   24833900 101 ECU1 CARI CARI log info V 2 [CarInfo: status value:  0]
+2026/11/26 21:49:17.879978   24834719 114 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:18.134000   24837239 115 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:18.214000   24838039 011 ECU1 DMDM 519- log error V 1 [DSPMGR: invalid LVDS FD - Will Sleep for 1/10 second]
+2026/11/26 21:49:18.384000   24839760 116 ECU1 NSM- 500- log error V 1 [LC: Error opening RTP]
+2026/11/26 21:49:18.414000   24840040 056 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+2026/11/26 21:49:18.420000   24840060 21SIX_LIST
+NAC_TILE_APPS_REG
+SIX_PS
+ 1199 root     24728 S    /tmp/nac/mesa/bin/Xvfb :0 -screen 0 800x480x24 -noli
+ 1385 root      345m S    /usr/bin/ovip/HMIInternalApplication/HMIInternalAppl
+ 9747 root      2832 S    grep -aE HMIInternal|MediaApp|Navigation|Settings|Ph
+SIX_DONE
+/ # 
