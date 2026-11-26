@@ -20,10 +20,14 @@ extern char *strstr(const char *, const char *);
 
 typedef int (*StatFn)(int, const char *, void *);
 typedef void *(*FopenFn)(const char *, const char *);
+typedef int (*OpenFn)(const char *, int, int);
 
 static StatFn real_xstat;
 static StatFn real_xstat64;
 static FopenFn real_fopen;
+static OpenFn real_open;
+static OpenFn real_open64;
+extern int *__errno_location(void);
 
 static int wanted(const char *path)
 {
@@ -62,6 +66,32 @@ int __xstat64(int ver, const char *path, void *buf)
         fprintf(stderr, "NAC_STAT_SPY __xstat64 path=%s\n", path);
     if (!real_xstat64) return -1;
     return real_xstat64(ver, path, buf);
+}
+
+int open(const char *path, int flags, int mode)
+{
+    int rc;
+    if (!real_open)
+        real_open = (OpenFn)dlsym((void *)-1, "open");
+    if (!real_open) return -1;
+    rc = real_open(path, flags, mode);
+    if (wanted(path))
+        fprintf(stderr, "NAC_STAT_SPY open path=%s flags=%d rc=%d errno=%d\n",
+                path, flags, rc, rc < 0 ? *__errno_location() : 0);
+    return rc;
+}
+
+int open64(const char *path, int flags, int mode)
+{
+    int rc;
+    if (!real_open64)
+        real_open64 = (OpenFn)dlsym((void *)-1, "open64");
+    if (!real_open64) return -1;
+    rc = real_open64(path, flags, mode);
+    if (wanted(path))
+        fprintf(stderr, "NAC_STAT_SPY open64 path=%s flags=%d rc=%d errno=%d\n",
+                path, flags, rc, rc < 0 ? *__errno_location() : 0);
+    return rc;
 }
 
 void *fopen(const char *path, const char *mode)
