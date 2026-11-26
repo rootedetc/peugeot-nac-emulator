@@ -85,14 +85,18 @@ continuous RE, which runs in parallel).
 
 **Current focus (2026-11-27):** P0 and P1. Apps-show work is a P3 subtask in
 progress; status line is a P3 subtask with a known root cause.
-**CarPlay (goal 7) status:** feasibility research only — public-project scan
-catalogued in `notes/UPSTREAM-WATCH-2026-11-27.md`; no emulator/unit work yet.
-The Apple stack is licensed and closed; realistic levers are: enabling
-already-present unit capabilities (widescreen/wireless config, telecoding zone
-2108, trust-store), protocol/version testing with newer phones via a modelled
-phone-side/accessory-side harness, and measuring efficiency. Replacing Apple's
-CarPlay implementation without Apple cooperation is out of scope unless evidence
-says otherwise.
+**CarPlay (goal 7) status:** feasibility research done 2026-11-27; details in
+`notes/UPSTREAM-WATCH-2026-11-27.md` §5. Verified constraints: CarPlay needs an
+Apple MFi authentication coprocessor + licensed Communication plug-in; the head
+unit cannot be "updated" from public artifacts. Realistic levers: (a) a
+CarPlay dongle **in front of** the unit for wireless/modern features (catplay's
+README lists NAC W4 compatibility — unverified), (b) a modelled **phone-side
+harness** in the emulator (orangecar / carplay-rs `--simulate-iphone`) to test
+USB/iAP2/NCM/AirPlay receive path and measure latency without Apple keys,
+(c) widescreen/wireless enablement only if firmware RE shows the renderer is
+separable, and (d) efficiency work in our emulator/host layer. CarPlay Ultra is
+wireless-only, automaker-integration, HEVC-based and has no demonstrated public
+real-phone implementation — out of scope for NAC (i.MX6/Qt 5.5).
 
 ---
 
