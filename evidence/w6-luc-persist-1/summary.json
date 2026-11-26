@@ -1,0 +1,36 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "detail": {
+    "apps": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 1,
+      "attempt_errors": [
+        {
+          "attempt": 1,
+          "errors": [
+            "app timeout pixels=0"
+          ],
+          "pixels": 0
+        }
+      ],
+      "errors": [
+        "app timeout pixels=0",
+        "no stream connect marker"
+      ]
+    }
+  },
+  "evidence": "evidence/w6-luc-persist-1",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-26T21:00:46"
+}
