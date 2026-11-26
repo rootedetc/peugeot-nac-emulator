@@ -1,5 +1,17 @@
 # ACTIVE GOALS — cloud takeover
 
+> **2026-11-26 22:15 root-agent addendum (Mac, live).** Stock lane PASS again:
+> `evidence/m5-20261126-220118` (REPORT_DONE, 0 failed, frames, sidebars). The
+> new group probe shows the temperature GroupLoader loaded (`group`+`item`) but
+> the time group nil; sidebar windows still not composited. `NAC_RT_STATUSBAR_REPARENT=1`
+> is implemented (opt-in; settings strict PASS `evidence/w6-statusline-reparent1`);
+> stock frame proof queued as `evidence/w6-statusline-reparent-stock1`. Apps/Nav:
+> the empty RCT seed unblocks PCL open but the master save still fails with
+> `resource not in PRCT : ERG_OVIP_HMI_LAST_APP_ID` / `CKey::save(HmiSessionState)=FALSE`;
+> HmiAfwk remains absent (`NAC_W1_HMIAFWK_NODE com=0`) and needs the real
+> user-switch/`onUserChangeDetected` path. Full details + safety note in
+> `notes/CLOUD-HANDOFF-2026-11-26.md` addendum.
+
 > **Cloud session 2026-11-26 (this sandbox).** Status: ACTIVE.
 > Environment rebuilt (boot-bundle + Zig from the private release, QEMU
 > 10.0.13 in ~/.local/qemu). Sandbox-critical lesson: the full

@@ -162,3 +162,78 @@ python3 tools/bench_boot.py --label <label> --env NAC_RT_SMP=1
 
 Evidence lives under `evidence/`; use a new directory per boot. Commit every
 cycle. Do not leave QEMU running (`sh tools/qemu_gate.sh` enforces one).
+
+## Addendum — 2026-11-26 22:15 (live root-agent state)
+
+Read this before re-running the old P0 list; it supersedes the Apps/Nav and
+status-line diagnoses below.
+
+### Apps/Nav — the empty RCT is not enough
+
+`NAC_RT_SEED_RCT=1` (empty SQLite `resource-table-cfg.itz`) unblocks the PCL
+**open**, but the master's Last-User-Context save still fails:
+
+```
+PCL: get_db_context => resource not in PRCT - not allowed to create shared
+     resource : ERG_OVIP_HMI_LAST_APP_ID
+PCL: pcl_internKeyWriteData ... Error code : -1001
+UPer: CPersistence::CKey::save(QString: HmiSessionState ): FALSE
+```
+
+So `mRequestedAppId` never becomes the Internet/Navigation unit, and
+`HMIMaster::notifyAlive()` cannot match. The missing factory RCT needs the
+**shared resource row** for `ERG_OVIP_HMI_LAST_APP_ID` (a 0xd4-byte resource
+record in the RCT table), not merely a valid empty database. Live evidence:
+the `w6-app-lucshow-*` runs (`NAC_TILE_LUC_SET_APP` fires; W1 broker nodes stay
+`com=0 internalapp=0 settings=0`; no `sgnShowMainScreen`). The PCL decompile is
+in `decomp/pcl-all.c` / `decomp/pcl-rct.c` (local RE dumps, not tracked).
+Options remain (A) vendor `PSA_NAC_WAVE2_ALL_ResourceInstallation.tar.gz` /
+`genivi-pers_4096.ubifs.fsn` or (B) an explicitly authorized synthetic RCT
+row. Do not label either as a stock-flow proof.
+
+### HmiAfwk — the master init chain is the blocker, not the broker wire form
+
+The typed `V:s:HMIInternalApplication` broker sequence, the profile mock, and
+the LUC/systemd-shim stack all run, but the master still exposes only
+`/Public` + `/shutdownclient`. `HMIMaster::onUserChangeDetected()` (the trigger
+for `sltHMIMasterInitialized` and the HmiAfwk QSF publication) depends on the
+user-switch path, not on the broker calls. The profile mock initializes the
+master but does not produce the missing provider. W1/HmiAfwk remains the
+linchpin for Apps/Nav and for the status-line `IInternalApp`/`ISettings` data.
+
+### Status line — real group-state result, and the composition experiment
+
+Stock lane is **PASS** again after the safe group-dump fix:
+`evidence/m5-20261126-220118` — `REPORT_DONE`, 0 failed units, frames, both
+sidebars attach. The new group probe (external/root-agent code) shows:
+
+- temperature GroupLoader: `group=0x... item=0x...` — **loaded**;
+- time GroupLoader: `group=(nil)` — the provider returned no time group;
+- climate/geolocation loaders: `group=(nil)`;
+- the sidebar windows themselves are still not composited; the stock frames
+  contain only the blue sidebar art.
+
+`libNacStreamBridge` now has an opt-in `NAC_RT_STATUSBAR_REPARENT=1`: on real
+WHD status-bar attach it reparents the stock QML item under the carousel
+window content item at x=0/1600, z=1000 (pixels are still the shipped QML; only
+the missing winston placement is supplied). A settings tile with the option
+active is a strict PASS (`evidence/w6-statusline-reparent1`) and the HMI stays
+alive. Stock-lane frame proof is queued as
+`evidence/w6-statusline-reparent-stock1`; inspect it before claiming clock/temp.
+The stock variant `hmi-app-xvfb.conf` enables the reparent for that run.
+
+**Safety:** never call an arbitrary QML vtable slot for the group dump. Slot 2
+crashed `HMIInternalApplication` (SIGSEGV, `evidence/m5-20261126-215353`,
+`crash.HMIInternalAppl-11`); the safe base-metaobject scan is restored. The
+current probe uses the item tree shape and the real `GroupLoader` getters.
+
+### Next concrete actions
+
+1. Inspect `w6-statusline-reparent-stock1` frames; if the stock QML is now
+   visible, fix the **time group nil** (provider/QML component) and the
+   `IInternalApp`/`ISettings` visibility/data inputs.
+2. Decide the Apps/Nav RCT path (vendor data vs authorized synthetic row).
+   The W1 broker hook should stay off for clean app-show tests.
+3. Keep the stock lane at 0 failed units; re-run six-tile acceptance only after
+   the status-line/Apps changes stop touching the HMI startup path.
+
