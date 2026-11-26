@@ -626,6 +626,7 @@ def main():
                  'MOCK_NAV_NET', 'MOCK_NAV_STACK', 'MOCK_NAV_AUTOSTART',
                  'MOCK_NET_AUTOSTART', 'MOCK_NAV_NET_AUTOSHOW',
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
+                 'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT'):
         key = 'NAC_RT_' + name

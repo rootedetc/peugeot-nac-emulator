@@ -163,3 +163,33 @@ strict result.
   `FAILED_COUNT n=0`, stream + frames, sidebars attach. Default stock
   acceptance is back to the verified baseline; the grab experiment is opt-in
   only.
+
+## Round-2 probes (2026-11-26)
+
+### Xvfb root capture (statusline alternative) — blocked
+- Added opt-in `libNacX11Grab.so` (`emulator-rt/guest-src/nac_x11_grab.c`,
+  started by `services.d/95-x11-grab.sh`, env `NAC_RT_X11_GRAB=1`,
+  `NAC_RT_X11_STREAM=1` streams `/tmp/nac-x11.rgb` via a bridge thread).
+- `XOpenDisplay(:0)` succeeds (`NAC_X11_GRAB display=open`), but
+  `XGetImage(root,1920x720)` **never returns** while the HMI is live
+  (`evidence/w6-x11-1/2/3`: no `image=ok` marker). The X server's only client
+  is the EGL/minimalegl renderer, so a blocking image read on the root is not
+  usable here. The path stays opt-in/off by default; default lane unchanged.
+
+### Apps/Nav LUC path — RE lead found
+- `UIFwkMasterProcess` registers a `org.genivi.NodeStateManager.LifeCycleConsumer`
+  adaptor (`LifeCycleConsumerAdaptor`) and has `sgnBeginLUCRegistration` /
+  `FinishLUCRegistration`; NSM calls `LifecycleRequest(u Request, u RequestId)`
+  on the registered consumer. That is the missing master show trigger
+  (`sgnBeginLUCRegistration` -> `HMIMaster::startLUCApp` ->
+  `ClientBroker::notifyShowMainScreen`).
+- Next: find the master's registered bus name/path and the NSM
+  `LifecycleRequest` enum values (NSM binary strings: `NsmcLucRequired`,
+  `lifecycle-request`), then call `LifecycleRequest` directly and watch for
+  `sgnShowMainScreen` + `shm.screens` slots.
+
+### Statusline summary
+- Grab path proven but no safe GUI-thread trigger yet: `grabWindow()` from
+  swap/afterRendering crashes the HMI; XGetImage blocks; the compositor
+  plumbing (`comp_store_qimage`, role crop/placement) is in place behind
+  `NAC_RT_GRAB_STATUSLINE=1`.

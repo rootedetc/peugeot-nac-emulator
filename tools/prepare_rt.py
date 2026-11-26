@@ -820,6 +820,16 @@ def pack_stock_initrd():
           f"{len(overlay):,} overlay bytes -> {out} ({out.stat().st_size:,} bytes)")
 
 
+def build_x11_grab():
+    """Opt-in Xvfb root-window grab preload (diagnostic status-bar path)."""
+    script = EMU / "guest-src/build_x11_grab.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("x11 grab build failed")
+    print((r.stdout.strip().splitlines() or ["libNacX11Grab built"])[-1])
+
+
 def run_all():
     extract_debs()
     copy_payload()
@@ -829,6 +839,7 @@ def run_all():
     build_regreply()
     build_profile_mock()
     build_crash()
+    build_x11_grab()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')

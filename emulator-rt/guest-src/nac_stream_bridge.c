@@ -1925,6 +1925,7 @@ static struct nac_input_event input_queue[NAC_INPUT_QUEUE];
 static volatile unsigned int input_head, input_tail; /* monotonic counters */
 static volatile int input_spin;
 static int input_thread_started;
+static int x11_thread_started;
 
 static void queue_lock(void) {
     while (__sync_lock_test_and_set(&input_spin, 1))
@@ -2266,6 +2267,49 @@ static void *input_thread(void *arg) {
     return 0;
 }
 
+/* Opt-in Xvfb root streaming: libNacX11Grab.so writes the composed X root as
+ * /tmp/nac-x11.rgb; send it on the NACF stream so the viewer sees the real
+ * X11 display (main window + status-bar windows) instead of the single EGL
+ * surface. Diagnostic only; bounded number of sends. */
+static void *x11_stream_thread(void *arg) {
+    extern int open(const char *, int, ...);
+    extern long read(int, void *, unsigned long);
+    int w = 1920, h = 720, sends = 0;
+    unsigned char *buf;
+    const char *e;
+    (void)arg;
+    e = getenv("NAC_RT_W"); if (e && *e) w = atoi(e);
+    e = getenv("NAC_RT_H"); if (e && *e) h = atoi(e);
+    if (w <= 0 || h <= 0 || w > 4096 || h > 2160) return 0;
+    buf = (unsigned char *)malloc((__SIZE_TYPE__)w * h * 3);
+    if (!buf) return 0;
+    for (;;) {
+        int fd;
+        long got = 0, need = (long)w * h * 3;
+        usleep(500000);
+        if (sends >= 10) { usleep(5000000); continue; }
+        if (stream_sock < 0) continue;
+        fd = open("/tmp/nac-x11.rgb", 0);
+        if (fd < 0) continue;
+        while (got < need) {
+            long n = read(fd, buf + got, (unsigned long)(need - got));
+            if (n <= 0) break;
+            got += n;
+        }
+        close(fd);
+        if (got == need) {
+            stream_lock();
+            send_frame_packet(buf, w, h);
+            stream_unlock();
+            if (!sends)
+                fprintf(stderr, "NAC_RT_X11_STREAM_FRAME size=%dx%d src=/tmp/nac-x11.rgb\n", w, h);
+            ++sends;
+            usleep(2000000);
+        }
+    }
+    return 0;
+}
+
 unsigned eglSwapBuffers(void *display, void *surface) {
     unsigned (*swap)(void *, void *) = dlsym(NEXT, "eglSwapBuffers");
     static int swap_entered;
@@ -2288,6 +2332,7 @@ unsigned eglSwapBuffers(void *display, void *surface) {
          * its exact previous behaviour (interactive_mode=1). */
         statbar_show_mode = env_flag("NAC_RT_STATUSBAR_SHOW");
         compose_mode = env_flag("NAC_RT_COMPOSE");
+        if (env_flag("NAC_RT_X11_STREAM")) compose_mode = 0; /* X root frame wins */
         if (compose_mode && shell_mode) shell_mode = 0;   /* real bars win */
         if (statbar_show_mode)
             fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_REQUESTED=1\n");
@@ -2329,6 +2374,13 @@ unsigned eglSwapBuffers(void *display, void *surface) {
     if (!getenv("NAC_RT_NO_INPUT") && !input_thread_started) {
         unsigned long tid;
         if (pthread_create(&tid, 0, input_thread, 0) == 0) input_thread_started = 1;
+    }
+    if (!x11_thread_started && env_flag("NAC_RT_X11_STREAM")) {
+        unsigned long tid;
+        if (pthread_create(&tid, 0, x11_stream_thread, 0) == 0) {
+            x11_thread_started = 1;
+            fprintf(stderr, "NAC_RT_X11_STREAM_STARTED\n");
+        }
     }
     /* QSG_RENDER_LOOP=basic renders on the Qt GUI thread, so every swap is a
      * GUI-thread moment; deliver queued input with live window pointers here.
