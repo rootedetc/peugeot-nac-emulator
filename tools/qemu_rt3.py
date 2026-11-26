@@ -627,7 +627,7 @@ def main():
                  'MOCK_NET_AUTOSTART', 'MOCK_NAV_NET_AUTOSHOW',
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
-                 'SEED_LUC', 'SEED_LUC_UNIT',
+                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT'):
         key = 'NAC_RT_' + name
