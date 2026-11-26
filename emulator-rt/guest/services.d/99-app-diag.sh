@@ -24,20 +24,22 @@
     mp=$(pidof UIFwkMasterProcess)
     ap=$(pidof InternetApplication)
     echo "NAC_APP_DIAG_BEGIN master=$mp app=$ap"
-    # busybox od has no -A; assemble little-endian 32-bit words from -tx1
+    # BusyBox 1.21 od has neither -A nor -t: `od -x` prints 16-bit words in
+    # host (little-endian) order, so 4 bytes b0..b3 appear as "b1b0 b3b2".
     le32() {  # addr -> decimal
-        hx=$(dd if=/proc/$mp/mem bs=1 skip="$1" count=4 2>/dev/null |
-             od -tx1 | tr -d ' \n')
-        [ ${#hx} -eq 8 ] || { echo ""; return; }
-        b0=$(printf '%s' "$hx" | cut -c1-2)
-        b1=$(printf '%s' "$hx" | cut -c3-4)
-        b2=$(printf '%s' "$hx" | cut -c5-6)
-        b3=$(printf '%s' "$hx" | cut -c7-8)
-        echo $((0x$b3$b2$b1$b0))
+        set -- $(dd if=/proc/$mp/mem bs=1 skip="$1" count=4 2>/dev/null |
+                od -x)
+        [ $# -ge 2 ] || { echo ""; return; }
+        echo $((0x$2$1))
     }
-    hexstr() {  # addr len -> hex bytes
-        dd if=/proc/$mp/mem bs=1 skip="$1" count="$2" 2>/dev/null |
-            od -tx1 | tr -d ' \n'
+    hexstr() {  # addr len -> hex bytes (re-ordered little-endian words)
+        set -- $(dd if=/proc/$mp/mem bs=1 skip="$1" count="$2" 2>/dev/null |
+                od -x)
+        out=""
+        for w in "$@"; do
+            out="$out$(printf '%s' "$w" | cut -c3-4)$(printf '%s' "$w" | cut -c1-2)"
+        done
+        printf '%s' "$out"
     }
     if [ -n "$mp" ] && [ -r /proc/$mp/maps ]; then
         base=$(awk '/libHMIMasterLib\.so/{print $1; exit}' /proc/$mp/maps |

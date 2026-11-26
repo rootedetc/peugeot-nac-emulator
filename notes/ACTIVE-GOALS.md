@@ -83,6 +83,19 @@ Biggest progress since the cloud handoff (all real gated boots, one QEMU,
   never reaches carousel/sidebar attach; offscreen is not a viable statusline
   route. Acceptance remains unmet (no fake UI).
 
+- Goal round 1 (late evening): closed the remaining show-path questions.
+  Live D-Bus walk proved the Internet app exports no show method; full
+  `libHMIMasterLib` decompile proved every show path needs a working
+  persistence `mRequestedAppId`; compiled factory fallbacks are
+  `ovip-sys-radio-app.service` (context) and `ovip-sys-hmi-settings.service`
+  (fallback LUC). Shipped `run_after_Full_SWL.sh` names the vendor-only
+  artifacts (`PSA_NAC_WAVE2_ALL_ResourceInstallation.tar.gz`,
+  `genivi-pers_4096.ubifs.fsn`) that provide the missing RCT/factory data.
+  Apps/Nav remain **BLOCKED on vendor-provisioned persistence data** — no
+  legitimate stock path exists from the shipped artifacts. Evidence:
+  `evidence/w6-app-diag-1`, `evidence/w6-app-diag-2`,
+  `notes/RE-LUC-CHAIN-2026-11-26.md`.
+
 Update this file every 30–60 minute cycle. Status values: TODO / ACTIVE / PASS /
 BLOCKED. A PASS needs markers + stream + PNG + HOME.
 

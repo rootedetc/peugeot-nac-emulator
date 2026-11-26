@@ -76,3 +76,49 @@ Apps/Nav tiles need; `vehicle_tested=false`, `installable=false`.
   what made this chain readable: `NSMWrapper::sgnBeginLUCRegistration`,
   `HMILc::sgnBeginLUCRegistration`, `LcCheckRegisterLUCStatus`,
   `LcRegisterSession`, `NsmcLucRequired`, etc.
+
+## Round-2 additions (goal round 1, 2026-11-26 late evening)
+
+Full decompile of `libHMIMasterLib` (1162/2614 functions; helper scripts in
+`tools/`, local dump `decomp/hmimaster-full.c`) closes the show question:
+
+- **Only writer of `mRequestedAppId`:** `HMIMaster::setMainScreenActive(QString)`
+  -> `writeLastUserContext(QString)`; `setMainScreenActive` is reached from
+  `ClientBroker::sltMainScreenActive(clientId, appId)` for broker clients of
+  descriptor type 1/2. `writeLastUserContext` assigns `mRequestedAppId` **only
+  after `CPersistence::CKey::save` succeeds**.
+- **Only show trigger:** `HMIMaster::notifyAlive(clientId, unit)` (from
+  `ClientBroker::sltAlive`) requires
+  `mRequestedAppId.indexOf(unit) != -1`; on match it calls `startLUCApp()`
+  immediately (LUC-delay flag clear) or arms the QTimer at `master+0x4b8`
+  ("LUC delay start"); `startLUCApp()` -> `ClientBroker::notifyShowMainScreen`
+  -> `sgnShowMainScreen`. `ClientBroker::sltLUCEnable` is one-shot and only
+  calls `startLUCApp` while its delay flag is set.
+- **Compiled factory fallbacks** (static QString init in libHMIMasterLib):
+  `readLastUserContext()` cold fallback = **`ovip-sys-radio-app.service`**;
+  `fallbackLUC()` factory app = **`ovip-sys-hmi-settings.service`**. On a cold
+  rootfs the master's requested app is therefore the radio unit, which no
+  Internet/Navigation app unit can match.
+- **The Internet app exports no show method.** A recursive live D-Bus walk of
+  every name owned by the app pid found only `/WifiAppServiceObj` with
+  `com.wifiapp.service.dbus.getAvailability` (plus standard
+  Introspectable/Properties/Peer); no `sltShowMainScreen`-style method exists
+  on the bus, so the domain-show shortcut used by Media/Phone/Settings/Drive
+  cannot be applied to it.
+- **The W1 internal-app broker hook does not publish HmiAfwk objects**
+  (`NAC_W1_HMIAFWK_NODE com=0 internalapp=0 settings=0`), so it cannot be used
+  to induce a show either.
+- **Where the missing data comes from:** the shipped
+  `/usr/bin/run_after_Full_SWL.sh` documents factory provisioning:
+  `persadmin_tool -c install -p PSA_NAC_WAVE2_ALL_ResourceInstallation.tar.gz`
+  plus a `genivi-pers_4096.ubifs.fsn` image flashed to the NAND persistency
+  volume. Both are factory/USB-key artifacts and are **not shipped** with the
+  emulator firmware/rootfs, which is exactly why PCL reports
+  `Not RCT available for application ovip-sys-hmi-uifwkmasterprocess` and why
+  `readLastUserContext()` falls back to the radio unit.
+
+Consequence: the Apps/Nav show half cannot be completed from the shipped
+artifacts without either (A) the vendor persistency/resource-installation
+data, or (B) an explicitly authorized runtime fixture that injects the missing
+persisted Last-App-Id into the master (documented workaround, not a
+stock-flow proof).
