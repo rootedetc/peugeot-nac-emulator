@@ -474,9 +474,21 @@ static void *hmi_virtual_metaobject(void *obj)
     void *base = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
     void **vt;
     int i;
-    if (!obj || !base) return 0;
+    if (!obj) return 0;
     vt = *(void ***)obj;
     if (!vt) return 0;
+    /* Itanium C++ ABI vtable layout for QObject: slot 0 = complete object
+     * destructor, slot 1 = deleting destructor, slot 2 = metaObject(),
+     * slot 3 = qt_metacast(), slot 4 = qt_metacall().  QML element wrappers
+     * (QQmlElement<T>) override metaObject(), so scanning for the *base*
+     * QObject::metaObject address never matches and every QML item used to be
+     * reported as plain "QObject".  Call slot 2 directly: that is the virtual
+     * metaObject() for any QObject-derived instance. */
+    if (base) {
+        void *mo = ((void *(*)(void *))vt[2])(obj);
+        if (mo) return mo;
+    }
+    /* Fallback for a non-standard vtable: find the base slot and call it. */
     for (i = 0; i < 24; ++i) {
         if (vt[i] == base)
             return ((void *(*)(void *))vt[i])(obj);
@@ -512,7 +524,8 @@ static void hmi_dump_group_loaders(void *root, int depth)
     if (!list.d) return;
     for (i = list.d->begin; i < list.d->end; ++i) {
         void *child = list.d->array[i];
-        void *cmeta = (child && meta_object) ? meta_object(child) : 0;
+        void *cmeta = child ? hmi_virtual_metaobject(child) : 0;
+        if (!cmeta && child && meta_object) cmeta = meta_object(child);
         const char *cls = cmeta ? class_name(cmeta) : 0;
         if (depth <= 2)
             fprintf(stderr, "NAC_RT_GROUP_CHILD depth=%d child=%p class=%s meta=%p\n",
@@ -525,6 +538,15 @@ static void hmi_dump_group_loaders(void *root, int depth)
             void *it = get_item ? get_item(child) : 0;
             fprintf(stderr, "NAC_RT_GROUP loader=%p class=%s visibility=%d group=%p item=%p\n",
                     child, cls ? cls : "?", vis, grp, it);
+        } else if (child && depth <= 2 && get_visibility) {
+            /* QML plugin objects sometimes report the base QObject metaobject;
+             * the Row children in LWHDScreenUILogicZ5 are the real GroupLoaders.
+             * Only read the two fields here; never call getItem() on a child
+             * that may not be a GroupLoader. */
+            int vis = get_visibility(child);
+            void *grp = get_group ? get_group(child) : 0;
+            fprintf(stderr, "NAC_RT_GROUP_PROBE child=%p class=%s visibility=%d group=%p\n",
+                    child, cls ? cls : "?", vis, grp);
         }
         if (child) hmi_dump_group_loaders(child, depth + 1);
     }
@@ -824,11 +846,13 @@ unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectang
                 hmi_screen_kinds[0].seen_attach = 1;
                 hmi_sidebar_lw_window = window;
                 hmi_sidebar_lw_item = item;
+                if (getenv("NAC_RT_GROUP_DUMP")) hmi_dump_group_loaders(item, 0);
             } else {
                 hmi_screen_kinds[1].seen_attach = 1;
                 hmi_sidebar_rw_window = window;
                 hmi_sidebar_rw_item = item;
                 hmi_force_statusline_visibility();
+                if (getenv("NAC_RT_GROUP_DUMP")) hmi_dump_group_loaders(item, 0);
             }
             hmi_attach_sidebar = 0;
         }
