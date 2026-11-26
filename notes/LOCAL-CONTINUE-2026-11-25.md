@@ -206,3 +206,24 @@ strict result.
   (`evidence/w6-apps-luc2`) but still produced no `sgnShowMainScreen` and
   0 `shm.screens` slots. Needs the actual NSM LifeCycleConsumer request path,
   not the public state setters.
+
+## Round-3 (2026-11-26) — systemd1 shim for the stock NSC
+
+- Root cause of apps/nav: the real `systemd --user` segfaults on this 3.10
+  kernel, so the stock Node Startup Controller cannot start its `luc@` units
+  and never drives NSM to LUC registration; the master therefore never emits
+  `sgnShowMainScreen`, and Internet/Navigation never register a screen
+  (`shm.screens` slots stay 0).
+- Added `emulator-rt/guest-src/nac_systemd_shim.c` (built to
+  `/tmp/nac/libNacSystemdShim.so`, started by `hmi-start.sh` when
+  `NAC_RT_SYSTEMD_SHIM=1`). It owns `org.freedesktop.systemd1` and answers
+  Manager `Subscribe`/`StartUnit`/`GetUnit`/`GetUnitFileState`; `StartUnit` on
+  a `luc@<instance>.service` executes the stock `luc-client.sh <instance>`.
+- Verified the shim owns the name and NSC reaches `Manager.Subscribe`
+  (`evidence/w6-apps-shim2`, `w6-lucprobe2`: `NameHasOwner
+  org.freedesktop.systemd1 -> true`, `NAC_SYSTEMD_SHIM call member=Subscribe`).
+  NSC then stops; the next concrete step is to satisfy whatever it waits for
+  next (likely Manager job signals / GetUnit behaviour) and observe the first
+  `StartUnit luc@...`.
+- Probe hooks added (opt-in, safe): `services.d/97-luc-drive.sh`
+  (`NAC_RT_LUC_DRIVE=1`), `services.d/98-luc-probe.sh` (`NAC_RT_LUC_PROBE=1`).

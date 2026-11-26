@@ -830,6 +830,16 @@ def build_x11_grab():
     print((r.stdout.strip().splitlines() or ["libNacX11Grab built"])[-1])
 
 
+def build_systemd_shim():
+    """Minimal systemd1 Manager shim so the stock NSC can start LUC units."""
+    script = EMU / "guest-src/build_systemd_shim.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("systemd shim build failed")
+    print((r.stdout.strip().splitlines() or ["libNacSystemdShim built"])[-1])
+
+
 def run_all():
     extract_debs()
     copy_payload()
@@ -840,6 +850,7 @@ def run_all():
     build_profile_mock()
     build_crash()
     build_x11_grab()
+    build_systemd_shim()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')

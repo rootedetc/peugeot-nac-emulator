@@ -233,6 +233,14 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
     else
         echo NAC_RT_SYSTEMD_USER_TIMEOUT
     fi
+    # The real systemd --user above segfaults on this kernel; give the stock
+    # NSC a minimal systemd1 Manager that executes the luc@ unit bodies itself.
+    if [ "${NAC_RT_SYSTEMD_SHIM:-0}" = "1" ] && [ -e /tmp/nac/libNacSystemdShim.so ]; then
+        start_native systemdshim /bin/busybox env NAC_SYSTEMD_SHIM=1 \
+            LD_PRELOAD=/tmp/nac/libNacSystemdShim.so /bin/busybox sleep 86400
+        sleep 1
+        echo NAC_RT_SYSTEMD_SHIM_STARTED
+    fi
     # LUC manager must run before the LUC clients NSC starts (it owns the FIFO).
     /bin/busybox env DBUS_SESSION_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
         XDG_RUNTIME_DIR=/run/user/0 HOME=/home/root \
