@@ -523,7 +523,11 @@ static int on_message(Ptr conn, Ptr msg, Ptr user_data)
             !strcmp(member, "Reexecute") || !strcmp(member, "EnableUnitFiles") ||
             !strcmp(member, "DisableUnitFiles") || !strcmp(member, "ResetFailed")) {
             printf("NAC_SYSTEMD_SHIM ok member=%s\n", member);
-            if (!strcmp(member, "Subscribe") && !g_sub_at) {
+            if (!strcmp(member, "Subscribe")) {
+                /* Re-arm on every Subscribe: a restarted NSC (LUC seed
+                 * cycle) creates fresh manager proxies and must see the
+                 * target startup again so its monitor can raise the NSM
+                 * node state after the restart. */
                 g_sub_at = time(0);
                 g_target_step = 0;
                 printf("NAC_SYSTEMD_SHIM target_synth_scheduled uptime=%ld\n",
