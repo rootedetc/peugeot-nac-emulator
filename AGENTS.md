@@ -9,7 +9,8 @@
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/CLOUD-AI-HANDOVER-2026-11-27.md` — full handover, commands, REA usage,
    traps, and the definition of done for the current work block; Mistral Vibe
-   Cloud users start from `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md`.
+   Cloud users start from `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md`;
+   standing per-session rules for Mistral: `notes/MISTRAL-PROJECT-INSTRUCTIONS.md`.
 
 **Non-negotiables:** `vehicle_tested=false`, `installable=false`; QEMU
 `snapshot=on` only; never write firmware/NAND/eMMC/SWL; never fake renders or
