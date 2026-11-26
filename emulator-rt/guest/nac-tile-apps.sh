@@ -382,7 +382,7 @@ start_one() {   # tile
     # *before* the app registers (so its own sltAlive matches and the master's
     # own startLUCApp -> sgnShowMainScreen path runs). Only the missing user
     # context data is supplied; the show itself is the shipped code.
-    if [ "${NAC_TILE_LUC_SET_APP:-0}" = "1" ]; then
+    if [ -e /tmp/nac/luc-show-enabled ]; then
         case "$t" in
             apps) nac_unit=ovip-sys-conn-internet-app.service ;;
             nav)  nac_unit=navapp.service ;;

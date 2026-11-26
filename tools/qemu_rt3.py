@@ -616,7 +616,7 @@ def main():
         ap.error('NAC_RT_MODE must be portal, probe, hmi, app, or combined')
     for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU',
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
-                 'STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
+                 'STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
                  'STATUSLINE_FORCE', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
                  'SMP', 'TCG_THREAD', 'MEM',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
@@ -627,7 +627,7 @@ def main():
                  'MOCK_NET_AUTOSTART', 'MOCK_NAV_NET_AUTOSHOW',
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
-                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP',
+                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT'):
         key = 'NAC_RT_' + name
@@ -638,8 +638,7 @@ def main():
     # round without editing the hook (NAC_MOCK_BROKER=0, rounds=0..5).
     for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS',
                  'NAC_STATUSLINE_FORCE_SECS', 'NAC_MOCK_VEHICLE_CLOCK',
-                 'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK',
-                 'NAC_TILE_LUC_SET_APP'):
+                 'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # Host wall-clock epoch for the guest (the sabrelite RTC boots at 1970). The
@@ -675,7 +674,7 @@ def main():
     app_path = assignments.get('NAC_RT_APP')
     if app_path is not None and not re.fullmatch(r'/[A-Za-z0-9_./-]{1,120}', app_path):
         ap.error('NAC_RT_APP must be an absolute path with safe characters')
-    for name in ('STATUSBAR_SHOW', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP', 'HMI_TAIL', 'DLT',
+    for name in ('STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP', 'HMI_TAIL', 'DLT',
                  'STATUSLINE_FORCE'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):

@@ -510,6 +510,13 @@ esac
             "$nac_hmi_luc_dir/defaultData/hmi-ovip-luc-application.txt" 2>/dev/null
         echo "NAC_HMI_LUC_SEED unit=$nac_hmi_luc_unit"
     fi
+    # The interactive shell that starts the tile apps does not inherit this
+    # script's environment (console commands run in the rdinit shell), so pass
+    # the opt-in LUC-context flag to the tile router through a file.
+    if [ "${NAC_RT_TILE_LUC_SET_APP:-0}" = "1" ]; then
+        : > /tmp/nac/luc-show-enabled
+        echo "NAC_TILE_LUC_SET_APP_ENABLED"
+    fi
     # ---- missing factory persistence data fixture (opt-in) ----------------
     # The emulator artifacts do not ship the factory /Data persistency
     # partition (see notes/RE-LUC-CHAIN-2026-11-26.md): there is no
