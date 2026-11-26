@@ -187,6 +187,16 @@ Notes:
 ## §3 — REA usage policy and targets
 
 Load the skill `reverse-engineer-anything` first; use the `rea` MCP server.
+Get REA only from <https://github.com/morluto/rea> / npm `rea-agents` (MCP
+Registry `io.github.morluto/rea` is the same server). If the client is not
+`rea setup`-supported, register the stdio server manually:
+`{"mcpServers":{"rea":{"command":"/abs/node","args":["/abs/node_modules/rea-agents/scripts/rea.mjs","mcp"]}}}`
+with absolute paths (`npm root -g` for the module root). Install the skill with
+`npx skills add morluto/rea --skill reverse-engineer-anything` or
+`rea setup --skill-client shared --skill`, then restart the client. Native
+decompilation needs Ghidra 12.x (+JDK) or Hopper/IDA/Kuna; verify with
+`rea doctor --provider ghidra --json`. Node.js 22.x(>=22.23.4)/24.x(>=24.22.1)/26.12.1+.
+The Mistral Vibe handover's §1a has the full procedure.
 Pattern: one question → one artifact → a note with sha256 + addresses.
 
 Targets by phase:

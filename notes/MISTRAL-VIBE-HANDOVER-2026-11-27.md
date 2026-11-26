@@ -76,13 +76,31 @@ ENVIRONMENT / ASSETS
     tools/prepare_rt.py`, then `--headless` witnesses; cloud sandboxes
     historically needed NAC_RT_SMP=4. If not, don't block: leave runtime
     verification pending.
-  - REA: if the REA MCP server is configured, load the skill
-    `reverse-engineer-anything` and use it for targeted static questions
-    (open_binary/analyze_function/decompile_all/search_strings/xrefs/
-    trace_call_path). If not configured, use Ghidra headless with the scripts in
-    tools/ (DecompileMatch.java, DecompileStringRefs.java) or `readelf`/`nm`/
-    `objdump` for first-pass facts. Record artifact SHA-256 + function addresses
-    with every finding.
+  - REA (reverse-engineering MCP): get it ONLY from the official sources —
+    https://github.com/morluto/rea or the npm package `rea-agents`. It is NOT
+    pre-installed and Mistral Vibe is not in REA's supported-setup list, so
+    connect it manually (full procedure in §1a below):
+      * Node.js 22.x (>=22.23.4), 24.x (>=24.22.1) or 26.12.1+.
+      * Install:  npm install --global rea-agents      (then `rea --help`)
+        or run the server ad hoc:  npx -y rea-agents@latest mcp
+      * Manual stdio registration in the agent's MCP config (absolute paths,
+        `npm root -g` for the module root):
+          {"mcpServers":{"rea":{"command":"/abs/node",
+            "args":["/abs/node_modules/rea-agents/scripts/rea.mjs","mcp"]}}}
+        (MCP Registry entry `io.github.morluto/rea` is the same server.)
+      * Skill/instructions: `npx skills add morluto/rea --skill
+        reverse-engineer-anything` or `rea setup --skill-client shared --skill`
+        (installs under ~/.agents/skills); copy it to the client's skill
+        directory if different, or read SKILL.md directly.
+      * Native decompilation needs an analysis engine: install Ghidra 12.x + a
+        supported JDK, then verify with `rea doctor --provider ghidra --json`
+        and follow the printed remediation (Hopper/IDA/Kuna also work). Engine-
+        free static ELF inspections work without it.
+      * Use REA for targeted static questions (open_binary/analyze_function/
+        decompile_all/search_strings/xrefs/trace_call_path). Record artifact
+        SHA-256 + function addresses with every finding. If no engine can be
+        installed, use the committed `decomp/` dumps plus `readelf`/`nm`/
+        `objdump`, and mark decompilation-dependent questions pending.
 
 NON-NEGOTIABLE RULES
   - vehicle_tested=false, installable=false. Never claim on-car, flashable or
@@ -152,6 +170,88 @@ DELIVERABLES PER WORK BLOCK
      + firmware inventory (`libCarPlayAL.so`, CarPlay app/service, renderer
      separability). Do not attempt stack replacement.
 3. Commit small; update the board; keep evidence honest.
+
+## §1a — Getting REA (reverse-engineering MCP) in Mistral Vibe Cloud
+
+REA is **not pre-installed**. Official sources only: <https://github.com/morluto/rea>
+(MIT) and the npm package `rea-agents`. The skill bundle names
+`rea-agents@6.10.1`; prefer `@latest` unless pinning for reproducibility.
+
+### 1. Prerequisites
+- **Node.js**: 22.x (>=22.23.4), 24.x (>=24.22.1) or 26.12.1+ (23/25/earlier
+  26.x are unsupported). `npm` comes with the runtime; REA never upgrades
+  Node/npm.
+- **Linux owned-process prerequisite** (native/provider work only): a
+  procps-compatible `ps` at `/bin/ps`, `/usr/bin/ps` or
+  `/run/current-system/sw/bin/ps` (`apt install procps` / `dnf install procps-ng`).
+- **Native analysis engine**: Ghidra 12.x + a supported JDK for decompilation
+  (Hopper is commercial macOS/x86_64-Linux; IDA/Kuna also work if present).
+  Engine-free static ELF inventory works without one.
+- Skill installation needs no engine; it only installs instructions.
+
+### 2. Install / connect (Mistral Vibe is not a `rea setup` supported client)
+```bash
+npm install --global rea-agents
+rea --version
+rea doctor --json            # shows detected clients/providers
+```
+Add this stdio server to the agent's MCP configuration (absolute paths;
+`npm root -g` prints the global module root):
+
+```json
+{
+  "mcpServers": {
+    "rea": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/node_modules/rea-agents/scripts/rea.mjs", "mcp"]
+    }
+  }
+}
+```
+
+- MCP Registry alternative: entry `io.github.morluto/rea` (npm `rea-agents`)
+  launches the same server.
+- Package-runner alternative: `npx -y rea-agents@latest mcp` (in config:
+  `"command":"npx","args":["-y","rea-agents@latest","mcp"]` only if the client
+  resolves `npx` reliably; absolute paths are safer).
+- Restart/reconnect the client after editing MCP config, then verify the tools
+  are actually exposed (list tools / call `binary_session`). A registration or
+  skill alone does not prove the tools reached the model.
+- Native Ghidra first import can take minutes: allow at least 450 s per tool
+  call where the client has a timeout, and page `decompile_all` with
+  limit/resume for large batches.
+
+### 3. Install the investigation skill ("REA skills")
+```bash
+npx skills add morluto/rea --skill reverse-engineer-anything
+# or from an installed REA (bundled, matching skill):
+rea setup --skill-client shared --skill
+```
+This places `reverse-engineer-anything` under `~/.agents/skills/`. If the
+client uses another skill directory, copy it there or have the agent read
+`~/.agents/skills/reverse-engineer-anything/SKILL.md` plus its `references/`.
+Use the connected server's actual tool list; do not guess schemas from the skill.
+
+### 4. Analysis engine on Linux
+1. Install a JDK supported by your Ghidra release (e.g. JDK 21) and Ghidra 12.2
+   (`ghidra_12.2_PUBLIC_*.zip` from GitHub releases), unpack to
+   `/opt/ghidra_12.2_PUBLIC`.
+2. Point REA at it: run `rea doctor --provider ghidra --json` (or
+   `rea setup --dry-run`) and apply the remediation it prints, using the exact
+   setting key it names (e.g. `rea config --set <key>=/opt/ghidra_12.2_PUBLIC`).
+   Rerun doctor until the provider check passes.
+3. If Java/Ghidra cannot be installed on the host, stay with engine-free static
+   inspections (`inspect_binary_layout`, `inspect_elf_notes`,
+   `inspect_elf_dependencies`, `inspect_native_exports`,
+   `inspect_binary_hardening`, `search_bytes`/`read_bytes` where supported),
+   the committed `decomp/` dumps and `readelf`/`nm`/`objdump`; mark
+   decompilation-dependent questions pending.
+
+### 5. Scope and safety
+REA reads only the targets you select and does not execute them unless you use
+an explicit runtime tool. Point it at the owner's local artifacts only. Follow
+its disclaimer: lawful research on software you own or are authorized to
+examine.
 
 ## §2 — Known traps (see the generic handover for the full list)
 
