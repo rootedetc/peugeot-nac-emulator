@@ -1,0 +1,620 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.141277] Calibrating delay loop... 2105.34 BogoMIPS (lpj=2105344)
+[    1.215748] pid_max: default: 32768 minimum: 301
+[    1.235486] Mount-cache hash table entries: 512
+[    1.565855] Initializing cgroup subsys devices
+[    1.567520] Initializing cgroup subsys freezer
+[    1.568780] Initializing cgroup subsys blkio
+[    1.578527] CPU: Testing write buffer coherency: ok
+[    1.747259] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    1.750152] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.897333] Brought up 1 CPUs
+[    1.898892] SMP: Total of 1 processors activated (2105.34 BogoMIPS).
+[    1.899787] CPU: All CPU(s) started in SVC mode.
+[    2.084940] devtmpfs: initialized
+[    2.449981] pinctrl core: initialized pinctrl subsystem
+[    2.776106] regulator-dummy: no parameters
+[    2.948737] NET: Registered protocol family 16
+[    3.178617] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    3.283391] Use WDOG1 as reset source
+[    3.807650] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    3.871150] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    3.889424] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    3.904863] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    3.925218] cpu: 725 <--> 1450 mV at 1100 mV 
+[    3.945071] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    3.961677] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    3.991806] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    4.030789] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    4.092585] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    4.210909] imx_mmdc_probe: failed to enable automatic power saving
+[    4.225308] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    4.243727] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    4.493495] hw-breakpoint: debug architecture 0x4 unsupported.
+[    4.527767] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    4.847981] bio: create slab <bio-0> at 0
+[    4.937389] polling=1 (default setting)
+[    4.950342] stmp_reset_block(c0870000): module reset timeout
+[    4.958857] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    4.993027] 3P3V: 3300 mV 
+[    5.003321] usb_otg_vbus: 5000 mV 
+[    5.010863] usb_vbus: 5000 mV 
+[    5.077985] usbcore: registered new interface driver usbfs
+[    5.087567] usbcore: registered new interface driver hub
+[    5.099523] usbcore: registered new device driver usb
+[    5.108893] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    5.109862] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    5.111907] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    5.112220] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    5.181889] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    5.185910] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    5.189240] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    5.189733] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    5.190490] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    5.190812] i2c i2c-0: bus clockfree enabled, mode 1
+[    5.191444] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    5.194546] i2c i2c-0: bus_clock_free start, mode 1
+[    5.196878] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    5.213949] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    5.214249] i2c i2c-0: bus_clock_free end
+[    5.215491] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    5.215745] i2c i2c-0: IMX I2C adapter registered
+[    5.228227] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    5.287759] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    5.289476] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    5.289736] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    5.289963] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    5.290157] i2c i2c-1: bus clockfree enabled, mode 1
+[    5.290355] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    5.290589] i2c i2c-1: bus_clock_free start, mode 1
+[    5.290907] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    5.297263] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    5.297427] i2c i2c-1: bus_clock_free end
+[    5.297670] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    5.297834] i2c i2c-1: IMX I2C adapter registered
+[    5.316075] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    5.329739] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    5.332020] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    5.332277] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    5.332508] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    5.332695] i2c i2c-2: bus clockfree enabled, mode 1
+[    5.332892] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    5.333119] i2c i2c-2: bus_clock_free start, mode 1
+[    5.333415] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    5.341245] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    5.341475] i2c i2c-2: bus_clock_free end
+[    5.341772] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    5.341952] i2c i2c-2: IMX I2C adapter registered
+[    5.349166] Linux video capture interface: v2.00
+[    5.357493] pps_core: LinuxPPS API ver. 1 registered
+[    5.357916] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    5.364447] PTP clock support registered
+[    5.377740] MMC: reserving 4 slots for of aliases
+[    5.426015] Advanced Linux Sound Architecture Driver Initialized.
+[    5.591235] pureg-dummy: no parameters
+[    5.627256] Switching to clocksource mxc_timer1
+[    6.077327] NET: Registered protocol family 2
+[    6.276583] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    6.282014] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    6.289809] TCP: Hash tables configured (established 8192 bind 8192)
+[    6.302343] TCP: reno registered
+[    6.305734] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    6.310922] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    6.377327] NET: Registered protocol family 1
+[    6.501327] Unpacking initramfs...
+[   18.348935] hrtimer: interrupt took 5071334 ns
+[  113.209327] Freeing initrd memory: 48372K (88000000 - 8af3d000)
+[  113.243327] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[  113.363010] Bus freq driver module loaded
+[  113.591327] futex hash table entries: 256 (order: 2, 16384 bytes)
+[  115.854998] VFS: Disk quotas dquot_6.5.2
+[  115.897327] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[  115.951078] msgmni has been set to 2019
+[  116.165327] io scheduler noop registered
+[  116.167327] io scheduler deadline registered
+[  116.229328] io scheduler cfq registered (default)
+[  116.245327] trc: Inited dev node
+[  116.353327] trc: device node allocated successfully!
+[  116.363327] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[  116.369328] [SpyShm]:driver init
+[  116.388537] [SpyShm]:driver probe
+[  116.391251] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[  116.519076] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[  116.887328] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[  117.067539] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[  117.068143] imx-sdma 20ec000.sdma: SDMA registers dump:
+[  117.068801] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[  117.069351] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[  117.069864] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[  117.070360] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[  117.070853] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[  117.071305] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[  117.071759] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[  117.072250] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[  117.072705] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[  117.073241] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[  117.073691] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[  117.074506] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[  117.074959] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[  117.075413] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[  117.075932] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[  117.076386] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[  117.076881] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[  117.077946] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[  117.078442] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[  117.078936] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[  117.079393] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[  117.079883] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[  117.080337] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[  117.246963] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[  118.197327] imx-sdma 20ec000.sdma: initialized
+[  118.297339] Serial: IMX driver
+[  118.353155] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[  119.151328] console [ttymxc0] enabled
+[  119.231329] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[  119.299631] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[  119.377327] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[  119.438127] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[  119.587712] imx sema4 driver is registered.
+[  119.721327] libphy: Fixed MDIO Bus: probed
+[  119.728781] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[  119.734719] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[  119.857096] NXPDBG hw_detect 0
+[  119.860846] Variant : HW2020 without USB HUB controller
+[  119.887300] NXPDBG en-usb4-gpios number 58 
+[  119.895330] NXPDBG: GPIO value 1 
+[  119.899291] ovipusbhubgpio registered
+[  119.949328] usb_diag: version 1.1.10
+[  120.081137] usbdiag:registered to usbmon successfully
+[  120.105914] usbcore: registered new interface driver usbdiag_conti
+[  120.137282] usbdiag:ready for ATB
+[  120.517906] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[  120.548779] ci_hdrc ci_hdrc.0: doesn't support gadget
+[  120.564937] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[  120.583327] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[  120.603199] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  120.611238] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[  120.679326] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  120.699912] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  120.719134] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[  120.849328] usb usb1: default language 0x0409
+[  120.873261] usb usb1: udev 1, busnum 1, minor = 0
+[  120.879230] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[  120.883261] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  120.887620] usb usb1: Product: EHCI Host Controller
+[  120.891913] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  120.898732] usb usb1: SerialNumber: ci_hdrc.0
+[  120.987903] usb usb1: usb_probe_device
+[  121.000732] usb usb1: configuration #1 chosen from 1 choice
+[  121.037327] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[  121.111329] hub 1-0:1.0: usb_probe_interface
+[  121.117280] hub 1-0:1.0: usb_probe_interface - got id
+[  121.130002] hub 1-0:1.0: USB hub found
+[  121.162018] hub 1-0:1.0: 1 port detected
+[  121.167275] hub 1-0:1.0: standalone hub
+[  121.171329] hub 1-0:1.0: no power switching (usb 1.0)
+[  121.175324] hub 1-0:1.0: individual port over-current protection
+[  121.179327] hub 1-0:1.0: Single TT
+[  121.183778] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  121.189005] hub 1-0:1.0: power on to power good time: 20ms
+[  121.209328] hub 1-0:1.0: local power source is good
+[  121.247138] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[  121.383329] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[  121.399327] ci_hdrc ci_hdrc.1: doesn't support gadget
+[  121.411329] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[  121.427790] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[  121.429328] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[  121.439068] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  121.449179] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[  121.501327] hub 1-0:1.0: hub_suspend
+[  121.535327] usb usb1: bus auto-suspend, wakeup 1
+[  121.541846] ci_hdrc ci_hdrc.0: suspend root hub
+[  121.635244] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  121.641767] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  121.667866] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[  121.685328] usb usb2: default language 0x0409
+[  121.692807] usb usb2: udev 1, busnum 2, minor = 128
+[  121.696663] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[  121.701210] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  121.705327] usb usb2: Product: EHCI Host Controller
+[  121.709308] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  121.713917] usb usb2: SerialNumber: ci_hdrc.1
+[  121.843331] usb usb2: usb_probe_device
+[  121.856080] usb usb2: configuration #1 chosen from 1 choice
+[  121.877331] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[  122.079743] hub 2-0:1.0: usb_probe_interface
+[  122.115902] hub 2-0:1.0: usb_probe_interface - got id
+[  122.127331] hub 2-0:1.0: USB hub found
+[  122.137236] hub 2-0:1.0: 1 port detected
+[  122.141180] hub 2-0:1.0: standalone hub
+[  122.145082] hub 2-0:1.0: no power switching (usb 1.0)
+[  122.148867] hub 2-0:1.0: individual port over-current protection
+[  122.153328] hub 2-0:1.0: Single TT
+[  122.157022] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  122.160849] hub 2-0:1.0: power on to power good time: 20ms
+[  122.167856] hub 2-0:1.0: local power source is good
+[  122.177051] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[  122.288120] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[  122.301328] hub 2-0:1.0: hub_suspend
+[  122.311713] usb usb2: bus auto-suspend, wakeup 1
+[  122.321329] ci_hdrc ci_hdrc.2: doesn't support gadget
+[  122.327123] ci_hdrc ci_hdrc.1: suspend root hub
+[  122.337894] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[  122.351004] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[  122.355700] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[  122.361126] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[  122.393292] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[  122.399329] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[  122.426868] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[  122.443235] usb usb3: default language 0x0409
+[  122.451328] usb usb3: udev 1, busnum 3, minor = 256
+[  122.455226] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[  122.459329] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[  122.463327] usb usb3: Product: EHCI Host Controller
+[  122.467036] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[  122.471328] usb usb3: SerialNumber: ci_hdrc.2
+[  122.534075] usb usb3: usb_probe_device
+[  122.541328] usb usb3: configuration #1 chosen from 1 choice
+[  122.549327] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[  122.589658] hub 3-0:1.0: usb_probe_interface
+[  122.597687] hub 3-0:1.0: usb_probe_interface - got id
+[  122.607328] hub 3-0:1.0: USB hub found
+[  122.615327] hub 3-0:1.0: 1 port detected
+[  122.621260] hub 3-0:1.0: standalone hub
+[  122.625328] hub 3-0:1.0: no power switching (usb 1.0)
+[  122.629327] hub 3-0:1.0: individual port over-current protection
+[  122.632715] hub 3-0:1.0: Single TT
+[  122.637329] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[  122.641158] hub 3-0:1.0: power on to power good time: 20ms
+[  122.647039] hub 3-0:1.0: local power source is good
+[  122.653328] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[  122.717747] i2c /dev entries driver
+[  122.766061] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[  122.791327] hub 3-0:1.0: port 1: status 0101 change 0001
+[  122.929329] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[  122.985329] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+[  123.175709] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[  123.179487] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[  123.327328] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[  123.379327] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[  123.614342] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[  123.617823] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[  123.845166] TCP: cubic registered
+[  123.849128] NET: Registered protocol family 17
+[  123.867332] usb 3-1: not running at top speed; connect to a high speed hub
+[  123.894867] Key type dns_resolver registered
+[  124.211957] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[  124.407683] usb 3-1: skipped 1 descriptor after interface
+[  124.482510] usb 3-1: default language 0x0409
+[  124.548537] ci_hdrc ci_hdrc.2: IAA watchdog: status 8000 cmd 10021
+[  124.632728] usb 3-1: udev 2, busnum 3, minor = 257
+[  124.655669] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[  124.681326] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[  124.713325] usb 3-1: Product: QEMU USB Tablet
+[  124.723477] usb 3-1: Manufacturer: QEMU
+[  124.739987] usb 3-1: SerialNumber: 28754-1
+[  125.501329] usb 3-1: usb_probe_device
+[  125.523845] usb 3-1: configuration #1 chosen from 1 choice
+[  125.655041] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+[  126.097189] registered taskstats version 1
+[  126.108721] regulator-dummy: disabling
+[  126.154817] imx mcc test is registered.
+[  126.246964] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[  126.297106] clk: Not disabling unused clocks
+[  126.300771] ALSA device list:
+[  126.307327]   No soundcards found.
+[  126.513188] Kernel initialized
+[  126.565697] Rootfs mounted
+[  127.367854] Freeing unused kernel memory: 192K (80430000 - 80460000)
+/bin/sh: can't access tty; job control turned off
+/ # export PATH=/bin:/sbin:/usr/bin:/usr/sbin; [ -c /dev/null ] || /bin/mount -t
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+NAC_RT_PORT=5555 NAC_RT_MODE=combined NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=
+1 NAC_RT_CAROUSEL_TEST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC
+_RT_STATUSBAR_SHOW=1 NAC_RT_COMPOSE=1 NAC_RT_APPS=auto NAC_RT_DBUS_TRACE=0 NAC_R
+T_HMI_PORT=5555 NAC_RT_APP_PORT_BASE=5556 NAC_RT_SCREEN_DEBUG=1 NAC_RT_SIDEBAR_S
+ETTINGS_APP=0 NAC_RT_GROUP_PLUGINS=internal NAC_RT_HMI_TAIL=0 NAC_RT_DLT=0 NAC_R
+T_LUC_PROBE=1 NAC_RT_LUC_ONLY=1 NAC_RT_SYSTEMD_SHIM=1 NAC_RT_DISPCFG=0 NAC_RT_EP
+OCH=1795666843 /bin/sh /nac/enter-guest.sh &
+/ # [  588.212137] sdhci: Secure Digital Host Controller Interface driver
+[  588.223333] sdhci: Copyright(c) Pierre Ossman
+[  588.323187] sdhci-pltfm: SDHCI platform and OF driver helper
+[  588.551226] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  588.722008] mmc0: no vqmmc regulator found
+[  588.730000] mmc0: no vmmc regulator found
+[  589.095230] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  591.477114] mmc0: req failed (CMD5): -110, retrying...
+[  591.495327] mmc0: req failed (CMD5): -110, retrying...
+[  591.507328] mmc0: req failed (CMD5): -110, retrying...
+[  591.517329] mmc_wait_for_cmd returned err:-110 loop: 100
+[  595.001333] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  596.055326] mmc0: new high speed SD card at address 9473
+[  596.209326] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  596.257327] mmcblk3: mmc0:9473 QEMU! 1.00 GiB 
+[  596.797327]  mmcblk3: unknown partition table
+[  600.201326] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+[  685.381177] libphy: fec_enet_mii_bus: probed
+[  685.989784] fec 2188000.ethernet eth0: registered PHC device 0
+[  688.651327] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_RT_NET_READY
+NAC_HMI_START_BEGIN
+[  690.938049] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+HMI_QT_PROBE_STATUS=1
+[ 2060.346037] systemd[559]: preload_units: unit_pack_file = /sys-uni
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_SYSTEMD_SHIM_STARTED
+NAC_RT_LUCMGR_STARTED
+NAC_RT_NSC_STARTED
+NAC_RT_LUC_ONLY_SIDEBARS_SKIPPED
+NAC_RT_APP_SERVICES_SKIPPED
+NAC_RT_REGREPLY_ARMED
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_RT_NSM_DRIVE_SKIPPED
+NAC_HMI_START_END
+NAC_RT_DISPCFG_SKIPPED
+NAC_LUC_EARLY_BEGIN
+NAC_LUC_EARLY_SHIM_LOG
+NAC_RT_AFW_LOG_BEGIN
+NAC_SYSTEMD_SHIM starting
+NAC_SYSTEMD_SHIM name_rc=1
+NAC_SYSTEMD_SHIM ready
+NAC_LUC_EARLY_NSC_LOG
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+REGREPLY_NAME_OWNED name=com.ovip.afw.ApplicationExecutionControl rc=1
+REGREPLY_ADDRULE_OK rule=primary eavesdrop=true
+REGREPLY_ADDRULE_OK rule=broad eavesdrop=true
+NAC_LUC_EARLY_NAMES
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+REGREPLY_MONITOR_PRIVATE_FAIL err=org.freedesktop.DBus.Error.NoReply
+REGREPLY_ARMED secs=36000 appid=1 sig=t native_owner=1 send=1 monitor=FAIL
+REGREPLY_NATIVE_OWNER r16 proved eavesdrop does not deliver METHOD_CALL; we own com.ovip.afw.ApplicationExecutionControl so our reply is the addressed recipient's reply and the daemon accepts it
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.19 iface=org.freedesktop.DBus sig=s serial=2
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.19 iface=org.freedesktop.DBus sig=s serial=3
+REGREPLY_TICK ticks=10 seen=2 answered=0
+drwxr-xr-x    3 root     root            60 Jan  1 03:02 msgManager
+drwxr-xr-x    2 root     root            40 Jan  1 03:02 opkg
+drwxr-xr-x    3 root     root            60 Jan  1 03:02 public
+drwxr-xr-x    4 root     root            80 Jan  1 03:02 shared
+NAC_RT_AEC_LS_END
+NAC_LUC_EARLY_HEARTBEAT
+REGREPLY_TICK ticks=1000 seen=2 answered=0
+REGREPLY_TICK ticks=2000 seen=2 answered=0
+NAC_LUC_EARLY_TICK t=60s
+NAC_LUC_EARLY_CTL ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_SYSTEMD1 ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_UIFWK ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_NSC_LOG_TAIL
+[ 2465.632023]~DLT~  621~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[ 2684.408013]~DLT~  621~WARNING  ~Lost log messages in user buffer when exiting: 4
+NAC_LUC_EARLY_TOP
+REGREPLY_TICK ticks=3000 seen=2 answered=0
+Mem: 285008K used, 749220K free, 0K shrd, 24328228K buff, 24328272K cached
+CPU:  24% usr  64% sys   0% nic   0% idle   0% io   0% irq  10% sirq
+Load average: 11.58 11.80 10.52 3/62 682
+  PID  PPID USER     STAT   VSZ %VSZ %CPU COMMAND
+  554   517 root     S    92340   9%  14% /usr/bin/NodeStateManager
+  502     2 root     RW       0   0%  11% [mmcqd/0]
+  649   648 root     R     2900   0%   9% /bin/busybox find /tmp /Data /var/persistency /media /mnt/mmc_ovip_rw -name aec.db.sqlite -o -name ApplicationExecutionControl.db.sqlite
+  676   622 root     R     2828   0%   9% /bin/busybox top -b -n 1
+  624   517 root     S     3532   0%   9% /bin/busybox sleep 1000
+  617   517 root     S    12748   1%   9% /bin/busybox sleep 86400
+  627   517 root     R     3528   0%   9% /bin/busybox sleep 86400
+  629   517 root     S    42776   4%   6% /usr/bin/DispMgrDaemon
+    3     2 root     SW       0   0%   5% [ksoftirqd/0]
+   11     2 root     SW       0   0%   4% [rcuc/0]
+NAC_LUC_EARLY_TOP_END
+REGREPLY_TICK ticks=4000 seen=2 answered=0
+NAC_LUC_EARLY_TICK t=120s
+NAC_LUC_EARLY_CTL ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_SYSTEMD1 return sender=org.freedesktop.DBus -> dest=:1.36 reply_serial=2    boolean true 
+NAC_LUC_EARLY_UIFWK eturn sender=org.freedesktop.DBus -> dest=:1.37 reply_serial=2    boolean false 
+NAC_LUC_EARLY_NSC_LOG_TAIL
+REGREPLY_TICK ticks=5000 seen=2 answered=0
+[ 2465.632023]~DLT~  621~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[ 2684.408013]~DLT~  621~WARNING  ~Lost log messages in user buffer when exiting: 4
+NAC_LUC_EARLY_TOP
+Mem: 288672K used, 745556K free, 0K shrd, 30283672K buff, 30283716K cached
+CPU:  28% usr  65% sys   0% nic   0% idle   0% io   0% irq   6% sirq
+Load average: 10.37 11.32 11.05 4/60 718
+  PID  PPID USER     STAT   VSZ %VSZ %CPU COMMAND
+  711   622 root     R     2828   0%  12% /bin/busybox top -b -n 1
+  554   517 root     S    92388   9%  12% /usr/bin/NodeStateManager
+  502     2 root     RW       0   0%  11% [mmcqd/0]
+  624   517 root     S     3532   0%   8% /bin/busybox sleep 1000
+  627   517 root     S     3528   0%   8% /bin/busybox sleep 86400
+  617   517 root     S    12748   1%   8% /bin/busybox sleep 86400
+  553     1 root     R     2480   0%   8% dbus-daemon --session --fork --address=unix:path=/run/dbus/system_bus_socket
+  629   517 root     R    42776   4%   6% /usr/bin/DispMgrDaemon
+   11     2 root     SW       0   0%   5% [rcuc/0]
+    3     2 root     SW       0   0%   4% [ksoftirqd/0]
+NAC_LUC_EARLY_TOP_END
+REGREPLY_TICK ticks=6000 seen=2 answered=0
+REGREPLY_TICK ticks=7000 seen=2 answered=0
+NAC_LUC_EARLY_TICK t=180s
+NAC_LUC_EARLY_CTL ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_SYSTEMD1 return sender=org.freedesktop.DBus -> dest=:1.44 reply_serial=2    boolean true 
+NAC_LUC_EARLY_UIFWK ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_NSC_LOG_TAIL
+[ 2465.632023]~DLT~  621~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[ 2684.408013]~DLT~  621~WARNING  ~Lost log messages in user buffer when exiting: 4
+NAC_LUC_EARLY_TOP
+REGREPLY_TICK ticks=8000 seen=2 answered=0
+Mem: 295284K used, 738944K free, 0K shrd, 9004960K buff, 9005004K cached
+CPU:  26% usr  63% sys   0% nic   0% idle   0% io   0% irq   9% sirq
+Load average: 11.33 11.75 11.70 8/60 753
+  PID  PPID USER     STAT   VSZ %VSZ %CPU COMMAND
+  554   517 root     S    92440   9%  16% /usr/bin/NodeStateManager
+  502     2 root     RW       0   0%  11% [mmcqd/0]
+  617   517 root     S    12748   1%  11% /bin/busybox sleep 86400
+  624   517 root     R     3532   0%  10% /bin/busybox sleep 1000
+  627   517 root     S     3528   0%  10% /bin/busybox sleep 86400
+  746   622 root     R     2828   0%   9% /bin/busybox top -b -n 1
+  628   517 root     D    62188   6%   7% /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+  629   517 root     S    42776   4%   7% /usr/bin/DispMgrDaemon
+    3     2 root     SW       0   0%   5% [ksoftirqd/0]
+   11     2 root     SW       0   0%   4% [rcuc/0]
+NAC_LUC_EARLY_TOP_END
+REGREPLY_TICK ticks=9000 seen=2 answered=0
+REGREPLY_TICK ticks=10000 seen=2 answered=0
+NAC_LUC_EARLY_TICK t=240s
+NAC_LUC_EARLY_CTL ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_SYSTEMD1 ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_UIFWK eturn sender=org.freedesktop.DBus -> dest=:1.53 reply_serial=2    boolean false 
+NAC_LUC_EARLY_NSC_LOG_TAIL
+[ 2465.632023]~DLT~  621~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[ 2684.408013]~DLT~  621~WARNING  ~Lost log messages in user buffer when exiting: 4
+NAC_LUC_EARLY_TOP
+REGREPLY_TICK ticks=11000 seen=2 answered=0
+Mem: 301524K used, 732704K free, 0K shrd, 1349668K buff, 1349712K cached
+CPU:  31% usr  57% sys   0% nic   0% idle   0% io   0% irq  11% sirq
+Load average: 10.54 11.48 11.76 10/63 787
+  PID  PPID USER     STAT   VSZ %VSZ %CPU COMMAND
+  554   517 root     S    92536   9%  13% /usr/bin/NodeStateManager
+  780   622 root     R     2828   0%   9% /bin/busybox top -b -n 1
+  755   754 root     R     2864   0%   9% /bin/busybox find /tmp /Data /var/persistency /media /mnt/mmc_ovip_rw -name aec.db.sqlite -o -name ApplicationExecutionControl.db.sqlite
+  627   517 root     R     3528   0%   8% /bin/busybox sleep 86400
+  502     2 root     RW       0   0%   8% [mmcqd/0]
+  624   517 root     R     3532   0%   8% /bin/busybox sleep 1000
+  617   517 root     S    12748   1%   8% /bin/busybox sleep 86400
+  628   517 root     R    79348   8%   7% /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+  629   517 root     S    42948   4%   6% /usr/bin/DispMgrDaemon
+  553     1 root     R     2480   0%   5% dbus-daemon --session --fork --address=unix:path=/run/dbus/system_bus_socket
+NAC_LUC_EARLY_TOP_END
+REGREPLY_TICK ticks=12000 seen=2 answered=0
+NAC_LUC_EARLY_TICK t=300s
+NAC_LUC_EARLY_CTL ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_SYSTEMD1 ked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_LUC_EARLY_UIFWK eturn sender=org.freedesktop.DBus -> dest=:1.61 reply_serial=2    boolean false 
+NAC_LUC_EARLY_NSC_LOG_TAIL
+[ 2465.632023]~DLT~  621~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[ 2684.408013]~DLT~  621~WARNING  ~Lost log messages in user buffer when exiting: 4
+NAC_LUC_EARLY_TOP
+REGREPLY_TICK ticks=13000 seen=2 answered=0
+Mem: 304044K used, 730184K free, 0K shrd, 24352892K buff, 24352936K cached
+CPU:  27% usr  66% sys   0% nic   0% idle   0% io   0% irq   6% sirq
+Load average: 10.83 11.55 11.74 3/64 821
+  PID  PPID USER     STAT   VSZ %VSZ %CPU COMMAND
+  502     2 root     RW       0   0%  16% [mmcqd/0]
+  794   793 root     R     2972   0%  13% /bin/busybox find /tmp /Data /var/persistency /media /mnt/mmc_ovip_rw -name aec.db.sqlite -o -name ApplicationExecutionControl.db.sqlite
+  817   622 root     R     2828   0%  12% /bin/busybox top -b -n 1
+  554   517 root     S    92584   9%  11% /usr/bin/NodeStateManager
+  617   517 root     S    12748   1%   7% /bin/busybox sleep 86400
+  624   517 root     S     3532   0%   7% /bin/busybox sleep 1000
+  627   517 root     R     3528   0%   7% /bin/busybox sleep 86400
+   11     2 root     SW       0   0%   5% [rcuc/0]
+  628   517 root     D    80684   8%   5% /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+  629   517 root     R    42948   4%   4% /usr/bin/DispMgrDaemon
+NAC_LUC_EARLY_TOP_END
+REGREPLY_TICK ticks=14000 seen=2 answered=0
+REGREPLY_TICK ticks=15000 seen=2 answered=0
+NAC_LUC_EARLY_TICK t=360s
+NAC_LUC_EARLY_CTL return sender=org.freedesktop.DBus -> dest=:1.66 reply_serial=2    boolean true 
+NAC_LUC_EARLY_SYSTEMD1 return sender=org.freedesktop.DBus -> dest=:1.68 reply_serial=2    boolean true 
+NAC_LUC_EARLY_UIFWK eturn sender=org.freedesktop.DBus -> dest=:1.70 reply_serial=2    boolean false 
+NAC_LUC_EARLY_NSC_LOG_TAIL
+[ 2465.632023]~DLT~  621~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[ 2684.408013]~DLT~  621~WARNING  ~Lost log messages in user buffer when exiting: 4
+NAC_LUC_EARLY_TOP
+REGREPLY_TICK ticks=16000 seen=2 answered=0
+Mem: 305416K used, 728812K free, 0K shrd, 3352700K buff, 3352744K cached
+CPU:  27% usr  66% sys   0% nic   0% idle   0% io   0% irq   6% sirq
+Load average: 10.53 10.68 11.22 6/65 858
+  PID  PPID USER     STAT   VSZ %VSZ %CPU COMMAND
+  554   517 root     S    92632   9%  11% /usr/bin/NodeStateManager
+  831   829 root     R     2972   0%  10% /bin/busybox find /tmp /Data /var/persistency /media /mnt/mmc_ovip_rw -name aec.db.sqlite -o -name ApplicationExecutionControl.db.sqlite
+  854   622 root     R     2828   0%  10% /bin/busybox top -b -n 1
+  627   517 root     S     3528   0%   8% /bin/busybox sleep 86400
+  617   517 root     S    12748   1%   8% /bin/busybox sleep 86400
+  624   517 root     R     3532   0%   8% /bin/busybox sleep 1000
+  502     2 root     RW       0   0%   8% [mmcqd/0]
+  628   517 root     R    99248  10%   6% /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+  629   517 root     R    42948   4%   5% /usr/bin/DispMgrDaemon
+   11     2 root     SW       0   0%   3% [rcuc/0]
+NAC_LUC_EARLY_TOP_END

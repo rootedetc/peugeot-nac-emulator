@@ -39,5 +39,36 @@
             --dest=org.genivi.NodeStateManager "$path" \
             org.freedesktop.DBus.Introspectable.Introspect 2>&1 | head -60
     done
+    echo NAC_LUC_PROBE_NSM_STATE
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
+        org.genivi.NodeStateManager.Consumer.GetNodeState 2>&1 | head -12
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
+        org.genivi.NodeStateManager.Consumer.GetApplicationMode 2>&1 | head -8
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
+        org.genivi.NodeStateManager.Consumer.GetSessionState \
+        string:HmiSessionState 2>&1 | head -8
+    echo NAC_LUC_PROBE_NSM_ROOT
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager \
+        org.freedesktop.DBus.Introspectable.Introspect 2>&1 | head -40
+    echo NAC_LUC_PROBE_NSC_API
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListNames 2>/dev/null |
+        grep -o 'string "org.genivi.NodeStartup[^"]*"' | \
+        while read -r n; do
+            n=${n#string \"}; n=${n%\"}
+            echo "NAC_LUC_PROBE_NSC_NAME $n"
+            for p in / /org/genivi/NodeStartupController \
+                     /org/genivi/NodeStartupController1; do
+                dbus-send --system --print-reply --reply-timeout=2000 \
+                    --dest="$n" "$p" \
+                    org.freedesktop.DBus.Introspectable.Introspect 2>&1 |
+                    grep -aE 'interface name|method name|node name|error' | head -30
+            done
+    done
     echo NAC_LUC_PROBE_END
 ) &

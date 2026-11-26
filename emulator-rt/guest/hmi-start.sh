@@ -293,11 +293,22 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
                     echo "NAC_LUC_EARLY_UIFWK $uif"
                     echo "NAC_LUC_EARLY_NSC_LOG_TAIL"
                     tail -5 /tmp/nac-hmi-nsc.log 2>/dev/null
+                    echo NAC_LUC_EARLY_TOP
+                    /bin/busybox top -b -n 1 2>/dev/null | /bin/busybox head -14
+                    echo NAC_LUC_EARLY_TOP_END
                 done
             ) &
         }
         luc_probe_early
     fi
+    # NAC_RT_LUC_ONLY=1 keeps the systemd1-shim/NSC/NSM lifecycle stack but
+    # skips the offscreen Qt sidebar apps (datetime/carinfo/systemapp/
+    # settingsapp): on an I/O-starved TCG guest these dominate the load
+    # average and starve the master's init, so Task A (StartUnit -> LUC ->
+    # sgnShowMainScreen) can be probed without them.
+    if [ "${NAC_RT_LUC_ONLY:-0}" = "1" ]; then
+        echo NAC_RT_LUC_ONLY_SIDEBARS_SKIPPED
+    else
     start_native datetime /usr/bin/date-and-time
     # CarInfo is the real provider of com.contiautomotive.carinfo, which the
     # Qt Service Framework maps to com.ovip.afw.carinfo.DateTime (clock) and the
@@ -315,6 +326,7 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
         echo NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
     fi
     echo NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+    fi
 fi
 # ---- Real app-dependency services (Settings/Drive M1) ----------------------
 # Settings and Drive are not satisfied by the carousel stack: both consult the
