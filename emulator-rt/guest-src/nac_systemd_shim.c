@@ -265,6 +265,25 @@ static int reply_list_units(Ptr msg)
     return 1;
 }
 
+/* Generic empty array reply with an explicit element signature: the caller
+ * must match the method's declared out signature or QtDBus reports a reply
+ * signature mismatch (ListJobs is a(usssoo), ListUnits a(ssssssouso)). */
+static int reply_empty_array_sig(Ptr msg, const char *contained)
+{
+    Ptr r = dbus_message_new_method_return(msg);
+    Iter it, array;
+    if (!r) return 0;
+    if (!dbus_message_iter_init_append(r, &it)) { dbus_message_unref(r); return 0; }
+    if (!dbus_message_iter_open_container(&it, TYPE_ARRAY, contained, &array)) {
+        dbus_message_unref(r); return 0;
+    }
+    dbus_message_iter_close_container(&it, &array);
+    dbus_connection_send(g_conn, r, 0);
+    dbus_connection_flush(g_conn);
+    dbus_message_unref(r);
+    return 1;
+}
+
 static int reply_list_unit_files(Ptr msg)
 {
     /* Signature a(ss): an empty list is valid. */
@@ -280,8 +299,13 @@ static int reply_list_unit_files(Ptr msg)
     return 1;
 }
 
-/* Stable per-unit object path (we return and answer it, so any injective
- * escaping is fine; alnum/._- are kept, anything else becomes '_xx' hex). */
+/* Stable per-unit object path. D-Bus object path elements may contain ONLY
+ * [A-Za-z0-9_] - a unit name like "focussed.target" must NOT be copied
+ * verbatim: the bus daemon treats a message with an invalid object path as a
+ * protocol violation and disconnects the sender (the v3 shim died and lost
+ * the systemd1 name right after emitting its first unit signal). Escape every
+ * other byte systemd-style as _xx hex; the escaping is injective and the NSC
+ * only ever uses the path we returned. */
 static void unit_path(const char *unit, char *out, unsigned long n)
 {
     static const char hexd[] = "0123456789abcdef";
@@ -290,10 +314,10 @@ static void unit_path(const char *unit, char *out, unsigned long n)
     snprintf(out, n, "/org/freedesktop/systemd1/unit/");
     o = strlen(out);
     for (p = unit; *p && o + 4 < n; ++p) {
-        char c = *p;
+        unsigned char c = (unsigned char)*p;
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-            (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
-            out[o++] = c;
+            (c >= '0' && c <= '9') || c == '_') {
+            out[o++] = (char)c;
         } else {
             out[o++] = '_';
             out[o++] = hexd[(c >> 4) & 0xf];
@@ -485,7 +509,7 @@ static int on_message(Ptr conn, Ptr msg, Ptr user_data)
             !strcmp(member, "ListUnitsByPatterns") || !strcmp(member, "ListJobs")) {
             printf("NAC_SYSTEMD_SHIM empty list member=%s\n", member);
             if (!strcmp(member, "ListJobs"))
-                reply_list_unit_files(msg);
+                reply_empty_array_sig(msg, "usssoo");
             else
                 reply_list_units(msg);
             return 1;
