@@ -246,6 +246,16 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
         XDG_RUNTIME_DIR=/run/user/0 HOME=/home/root \
         /usr/bin/systemctl --user start luc-manager.service 2>/dev/null \
         && echo NAC_RT_LUCMGR_STARTED || echo NAC_RT_LUCMGR_START_FAILED
+    # The v204-era "systemctl --user" cannot reach the shim's Manager (it
+    # prefers the private user-manager socket), so in this lane the luc-manager
+    # never started and /tmp/luc-manager.fifo never existed (w6-apps-shim4
+    # evidence). Run the stock unit body directly, exactly as the unit's
+    # ExecStart would, so NSC's later luc@ clients have their FIFO peer.
+    if [ ! -e /tmp/luc-manager.fifo ]; then
+        /bin/sh /lib/systemd/system/cgroups/luc-manager.sh \
+            >/tmp/nac-hmi-lucmgr.log 2>&1 &
+        echo NAC_RT_LUCMGR_DIRECT_STARTED
+    fi
     start_native nsc /bin/busybox env \
         LUC_PATH=/var/lib/node-startup-controller/last-user-conext \
         /usr/lib/node-startup-controller-1/node-startup-controller
@@ -258,6 +268,12 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
             (
                 sleep 30
                 echo NAC_LUC_EARLY_BEGIN
+                echo NAC_LUC_EARLY_LUC_STATE
+                ls -l /var/lib/node-startup-controller/ 2>&1 | head -6
+                /bin/busybox strings /var/lib/node-startup-controller/last-user-conext 2>/dev/null | head -8
+                ls -l /tmp/luc-manager.fifo 2>&1
+                echo NAC_LUC_EARLY_LUCMGR_LOG
+                tail -12 /tmp/nac-luc-manager-shim.log 2>/dev/null
                 echo NAC_LUC_EARLY_SHIM_LOG
                 head -40 /tmp/nac-hmi-systemdshim.log 2>/dev/null
                 echo NAC_LUC_EARLY_NSC_LOG

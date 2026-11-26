@@ -4,6 +4,34 @@ Scope: the real nac Wave 4 firmware under QEMU. This is the honest matrix after
 the W1–W6 workstreams and the stock-systemd lane work. `vehicle_tested=false`,
 `installable=false`, `installability_verified=false`.
 
+## Cloud session 2026-11-26 (this sandbox, Debian 13, 5 host cores)
+
+- Sandbox rebuilt from scratch: `boot-assets` release bundle + Zig 0.14.1 from
+  the release, QEMU 10.0.13 installed into `~/.local/qemu` from Debian trixie
+  .debs (no sudo); `check_assets.py --staged` OK, `check_host.sh` PASS.
+- **SMP lesson (sandbox-specific):** with the default `NAC_RT_SMP=1` the full
+  luc/statusbar lane wedges under guest load ~12 (`evidence/w6-apps-shim3-kill2..kill5`):
+ even `NameHasOwner org.freedesktop.DBus` times out, master never comes up.
+ Per-run `NAC_RT_SMP=4` (a documented win on slow TCG hosts; the Mac default
+  stays SMP=1 per `evidence/boot-bench`) makes the same lane healthy:
+  carousel ready, app launched, clean witness end (`evidence/w6-apps-shim3`).
+- systemd1 shim v2 (`evidence/w6-apps-shim3`): fixed a wedge bug — an exact
+  handler *and* a fallback on the same object path made libdbus reject the
+  registration and the old code then left the owned name un-dispatched (kills
+  every systemd1 caller). Now: fallback on the parent path; JobRemoved +
+  PropertiesChanged emission, unit object paths with Properties answers.
+  Verified in-boot: shim owns `org.freedesktop.systemd1`, answers
+  `Manager.GetAll` + `Subscribe`; names at probe time include
+  `org.ovip.uifwk`, `org.ovip.uifwk.hmilc`, `org.genivi.NodeStartupController1`,
+  `org.genivi.NodeStateManager`.
+- Apps tile (honest FAIL, same functional gap as the Mac): InternetApplication
+  launches (`SIX apps queued/launched`) but registers 0 `shm.screens.uifwk.ovip`
+  slots — no `sgnShowMainScreen` because NSC never reaches `StartUnit luc@...`.
+  NSC stops after `Manager.Subscribe` + manager `Properties.GetAll`.
+  Next: extended probe (`98-luc-probe.sh`) dumps `Consumer.GetNodeState`,
+  `GetApplicationMode`, NSM root + `NodeStartupController1` API to identify
+  the missing NSC state-machine step.
+
 ## What now works
 
 | Area | State | Evidence |

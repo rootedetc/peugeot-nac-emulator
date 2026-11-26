@@ -49,7 +49,7 @@
     dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
         org.genivi.NodeStateManager.Consumer.GetSessionState \
-        string:HmiSessionState 2>&1 | head -8
+        string:HmiSessionState int32:2 2>&1 | head -8
     echo NAC_LUC_PROBE_NSM_ROOT
     dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager \
@@ -62,8 +62,10 @@
         while read -r n; do
             n=${n#string \"}; n=${n%\"}
             echo "NAC_LUC_PROBE_NSC_NAME $n"
-            for p in / /org/genivi/NodeStartupController \
-                     /org/genivi/NodeStartupController1; do
+            for p in / /org /org/genivi \
+                     /org/genivi/NodeStartupController \
+                     /org/genivi/NodeStartupController/NodeStartupController \
+                     /org/genivi/NodeStartupController/NodeStartupController1; do
                 dbus-send --system --print-reply --reply-timeout=2000 \
                     --dest="$n" "$p" \
                     org.freedesktop.DBus.Introspectable.Introspect 2>&1 |
