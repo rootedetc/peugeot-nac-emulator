@@ -627,7 +627,7 @@ def main():
                  'MOCK_NET_AUTOSTART', 'MOCK_NAV_NET_AUTOSHOW',
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
-                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'DBUS_WATCH', 'DBUS_WATCH_SECS',
+                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT'):
         key = 'NAC_RT_' + name
@@ -637,7 +637,8 @@ def main():
     # hooks; forward them verbatim so a diagnostic run can disable the broker
     # round without editing the hook (NAC_MOCK_BROKER=0, rounds=0..5).
     for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS',
-                 'NAC_STATUSLINE_FORCE_SECS', 'NAC_MOCK_VEHICLE_CLOCK'):
+                 'NAC_STATUSLINE_FORCE_SECS', 'NAC_MOCK_VEHICLE_CLOCK',
+                 'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # Host wall-clock epoch for the guest (the sabrelite RTC boots at 1970). The
