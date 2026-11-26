@@ -1,0 +1,116 @@
+<!-- recovered verbatim from the .rodata of the shipped
+     libHmiScreenManager.so.1.0.0 (SHA-256
+     c39051c79f12341fa387b40da2f516ffb798df21eea35303ee65bb6f5ca96d25);
+     see notes/re/display-config-contract.md -->
+  <interface name="org.ovip.uifwk.screenmanagerserver">
+    <signal name="sgnShowing">
+      <arg direction="out" type="i" name="sharedMemoryId"/>
+      <arg direction="out" type="b" name="hasFocus"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </signal>
+    <signal name="sgnHiding">
+      <arg direction="out" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </signal>
+    <signal name="sgnFocusGained">
+      <arg direction="out" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </signal>
+    <signal name="sgnFocusLost">
+      <arg direction="out" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </signal>
+    <signal name="sgnShowResult">
+      <arg direction="out" type="i" name="sharedMemoryId"/>
+      <arg direction="out" type="i" name="showResult"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </signal>
+    <signal name="sgnHideResult">
+      <arg direction="out" type="i" name="sharedMemoryId"/>
+      <arg direction="out" type="i" name="hideResult"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </signal>
+    <method name="requestShow">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="requestShow">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="u" name="token"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="requestHide">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="prefetch">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="showSubsurface">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="hideSubsurface">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="showSubsurface">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="s" name="surfaceName"/>
+      <arg direction="in" type="i" name="x"/>
+      <arg direction="in" type="i" name="y"/>
+      <arg direction="in" type="i" name="width"/>
+      <arg direction="in" type="i" name="height"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="hideSubsurface">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="s" name="surfaceName"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="showSubsurface">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="s" name="surfaceName"/>
+      <arg direction="in" type="i" name="subsurfacePosition"/>
+      <arg direction="in" type="i" name="x"/>
+      <arg direction="in" type="i" name="y"/>
+      <arg direction="in" type="i" name="width"/>
+      <arg direction="in" type="i" name="height"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="hideSubsurface">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="s" name="surfaceName"/>
+      <arg direction="in" type="i" name="subsurfacePosition"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="showSubsurface">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="i" name="subsurfacePosition"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="hideSubsurface">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="i" name="subsurfacePosition"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="allowClickThrough">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="b" name="clickThrough"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="stopTimer">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="restartTimer">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+    <method name="setTimerInterval">
+      <arg direction="in" type="i" name="sharedMemoryId"/>
+      <arg direction="in" type="i" name="msec"/>
+      <annotation value="true" name="org.freedesktop.DBus.Method.NoReply"/>
+    </method>
+  </interface>
