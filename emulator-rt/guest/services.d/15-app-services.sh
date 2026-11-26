@@ -103,6 +103,14 @@ else
     echo NAC_W1_BROKER_MASTER_ABSENT wait=${i}s
 fi
 
+# Diagnostic: keep only the foreground sequence (the background re-registration
+# resets the broker descriptor type, which races the tile router's stock
+# sltMainScreenActive LUC-context call).
+if [ "${NAC_W1_ONCE:-0}" = "1" ]; then
+    echo NAC_W1_ONCE_SKIP_BACKGROUND
+    return 0
+fi
+
 # Background: the HMI starts after the hooks. Re-send the sequence once the HMI
 # screen manager is up (its own broker registration precedes it), verify the
 # adaptors and the HMI's own interface messages, and give the status-line

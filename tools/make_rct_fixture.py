@@ -46,8 +46,13 @@ def cfg_blob(policy=1, storage=0, type_=0, permission=0, max_size=4096,
 DEFAULT_RESOURCES = {
     # HMIMaster::writeLastUserContext()'s Last-App-Id key.
     "ERG_OVIP_HMI_LAST_APP_ID": dict(type_=0),
-    # HMIMaster::writeLastUnitNameContext()'s HMI LUC file (pclFileCreatePath).
+    # HMIMaster::writeLastUserContext()'s validity flag (bool key). Missing
+    # only logs a warning in the shipped code, but declare it for completeness.
+    "ERG_OVIP_HMI_LAST_APP_ID_VALID": dict(type_=0),
+    # Generated HMI LUC file written by writeLastUnitNameContext (pclFileCreatePath).
     "hmi-ovip-luc-application.txt": dict(type_=1),
+    # NSM ApplicationMode persistence key (read at boot; local node key).
+    "ERG_PKV_NSM_CURRENT_APPMODE": dict(type_=0),
 }
 
 
