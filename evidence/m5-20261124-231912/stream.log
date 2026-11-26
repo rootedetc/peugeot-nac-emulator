@@ -1,0 +1,15 @@
+listen 0.0.0.0:5555
+connected peer=127.0.0.1:52416
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=851921
+selected seq=2 dims=1920x720 nonzero_bytes=851921 frame=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq2-seq2.ppm png=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=3 dims=1920x720 nonzero_bytes=1126472 frame=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq3-seq3.ppm png=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq3-seq3.png
+frame seq=4 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=4 dims=1920x720 nonzero_bytes=1126472 frame=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq4-seq4.ppm png=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq4-seq4.png
+frame seq=5 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=5 dims=1920x720 nonzero_bytes=1126472 frame=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq5-seq5.ppm png=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq5-seq5.png
+frame seq=6 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=6 dims=1920x720 nonzero_bytes=1126472 frame=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq6-seq6.ppm png=/Users/marko/Documents/peugeot/evidence/m5-20261124-231912/frame-1920x720-seq6-seq6.png
+disconnected

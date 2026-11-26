@@ -1,0 +1,9 @@
+{
+  "tile": "settings",
+  "ok": true,
+  "evidence": "evidence/w1-profile-mock-isolated",
+  "run_dir": "/tmp/nac-visible-jn9z83b4",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-25T00:09:07"
+}

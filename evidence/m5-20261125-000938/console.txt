@@ -1,0 +1,1774 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.046833] Calibrating delay loop... 1554.43 BogoMIPS (lpj=1554432)
+[    0.117346] pid_max: default: 32768 minimum: 301
+[    0.127290] Mount-cache hash table entries: 512
+[    0.245212] Initializing cgroup subsys devices
+[    0.246158] Initializing cgroup subsys freezer
+[    0.246862] Initializing cgroup subsys blkio
+[    0.251966] CPU: Testing write buffer coherency: ok
+[    0.288824] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    0.288824] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    0.343199] Brought up 1 CPUs
+[    0.343991] SMP: Total of 1 processors activated (1554.43 BogoMIPS).
+[    0.344409] CPU: All CPU(s) started in SVC mode.
+[    0.401451] devtmpfs: initialized
+[    0.525718] pinctrl core: initialized pinctrl subsystem
+[    0.564242] regulator-dummy: no parameters
+[    0.620318] NET: Registered protocol family 16
+[    0.702067] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    0.720739] Use WDOG1 as reset source
+[    0.881806] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    0.886062] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    0.886062] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    0.895039] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    0.903663] cpu: 725 <--> 1450 mV at 1100 mV 
+[    0.911275] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    0.918117] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    0.929073] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    0.945030] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    0.950729] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    0.998381] imx_mmdc_probe: failed to enable automatic power saving
+[    1.003353] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.006285] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.070860] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.091628] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    1.201696] bio: create slab <bio-0> at 0
+[    1.229042] polling=1 (default setting)
+[    1.235664] stmp_reset_block(c0870000): module reset timeout
+[    1.239690] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    1.253748] 3P3V: 3300 mV 
+[    1.257664] usb_otg_vbus: 5000 mV 
+[    1.261272] usb_vbus: 5000 mV 
+[    1.270730] usbcore: registered new interface driver usbfs
+[    1.270730] usbcore: registered new interface driver hub
+[    1.270730] usbcore: registered new device driver usb
+[    1.270730] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    1.270730] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    1.270730] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    1.270730] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    1.290619] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    1.292643] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    1.293919] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    1.294139] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    1.294513] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.294733] i2c i2c-0: bus clockfree enabled, mode 1
+[    1.295041] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    1.296801] i2c i2c-0: bus_clock_free start, mode 1
+[    1.297967] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.307031] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.307185] i2c i2c-0: bus_clock_free end
+[    1.307845] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.307999] i2c i2c-0: IMX I2C adapter registered
+[    1.313059] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    1.338623] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    1.339481] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    1.339635] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    1.339767] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.339877] i2c i2c-1: bus clockfree enabled, mode 1
+[    1.340009] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    1.340141] i2c i2c-1: bus_clock_free start, mode 1
+[    1.340295] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.341742] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.341742] i2c i2c-1: bus_clock_free end
+[    1.341742] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.341742] i2c i2c-1: IMX I2C adapter registered
+[    1.341742] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    1.341742] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    1.341742] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    1.341742] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    1.341742] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.341742] i2c i2c-2: bus clockfree enabled, mode 1
+[    1.341742] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    1.341742] i2c i2c-2: bus_clock_free start, mode 1
+[    1.341742] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.341742] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.341742] i2c i2c-2: bus_clock_free end
+[    1.341742] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    1.341742] i2c i2c-2: IMX I2C adapter registered
+[    1.341742] Linux video capture interface: v2.00
+[    1.341742] pps_core: LinuxPPS API ver. 1 registered
+[    1.341742] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.341742] PTP clock support registered
+[    1.341742] MMC: reserving 4 slots for of aliases
+[    1.356637] Advanced Linux Sound Architecture Driver Initialized.
+[    1.414931] pureg-dummy: no parameters
+[    1.414931] Switching to clocksource mxc_timer1
+[    1.487003] NET: Registered protocol family 2
+[    1.502953] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.502953] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.502953] TCP: Hash tables configured (established 8192 bind 8192)
+[    1.504493] TCP: reno registered
+[    1.504931] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    1.504931] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    1.504931] NET: Registered protocol family 1
+[    1.506953] Unpacking initramfs...
+[    3.302931] Freeing initrd memory: 49176K (88000000 - 8b006000)
+[    3.302931] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    3.304931] Bus freq driver module loaded
+[    3.306953] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    3.318953] VFS: Disk quotas dquot_6.5.2
+[    3.320931] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    3.322953] msgmni has been set to 2019
+[    3.324931] io scheduler noop registered
+[    3.324931] io scheduler deadline registered
+[    3.324931] io scheduler cfq registered (default)
+[    3.324931] trc: Inited dev node
+[    3.326931] trc: device node allocated successfully!
+[    3.326931] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    3.326931] [SpyShm]:driver init
+[    3.326931] [SpyShm]:driver probe
+[    3.326931] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    3.326931] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    3.330931] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    3.332953] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    3.332953] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    3.332953] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    3.332953] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    3.333129] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    3.333415] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    3.333701] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    3.333987] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    3.334339] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    3.334603] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    3.334867] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    3.335131] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    3.335395] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    3.335835] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    3.336099] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    3.336363] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    3.336737] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    3.337001] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    3.337243] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    3.337507] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    3.337771] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    3.338079] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    3.338343] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    3.338607] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    3.338937] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    3.340953] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    3.346953] imx-sdma 20ec000.sdma: initialized
+[    3.346953] Serial: IMX driver
+[    3.346953] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    3.382931] console [ttymxc0] enabled
+[    3.382931] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    3.384931] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    3.384931] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    3.384931] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    3.386953] imx sema4 driver is registered.
+[    3.386953] libphy: Fixed MDIO Bus: probed
+[    3.386953] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    3.386953] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[    3.388953] NXPDBG hw_detect 0
+[    3.388953] Variant : HW2020 without USB HUB controller
+[    3.388953] NXPDBG en-usb4-gpios number 58 
+[    3.390931] NXPDBG: GPIO value 1 
+[    3.390931] ovipusbhubgpio registered
+[    3.390931] usb_diag: version 1.1.10
+[    3.390931] usbdiag:registered to usbmon successfully
+[    3.392931] usbcore: registered new interface driver usbdiag_conti
+[    3.392931] usbdiag:ready for ATB
+[    3.402931] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    3.406931] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    3.406931] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    3.406931] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    3.406931] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.406931] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[    3.408953] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.409921] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.420931] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    3.422931] usb usb1: default language 0x0409
+[    3.422931] usb usb1: udev 1, busnum 1, minor = 0
+[    3.422931] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.422931] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.422931] usb usb1: Product: EHCI Host Controller
+[    3.422931] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.422931] usb usb1: SerialNumber: ci_hdrc.0
+[    3.424953] usb usb1: usb_probe_device
+[    3.424953] usb usb1: configuration #1 chosen from 1 choice
+[    3.424953] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[    3.426931] hub 1-0:1.0: usb_probe_interface
+[    3.426931] hub 1-0:1.0: usb_probe_interface - got id
+[    3.426931] hub 1-0:1.0: USB hub found
+[    3.426931] hub 1-0:1.0: 1 port detected
+[    3.426931] hub 1-0:1.0: standalone hub
+[    3.426931] hub 1-0:1.0: no power switching (usb 1.0)
+[    3.426931] hub 1-0:1.0: individual port over-current protection
+[    3.426931] hub 1-0:1.0: Single TT
+[    3.428713] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.428931] hub 1-0:1.0: power on to power good time: 20ms
+[    3.428931] hub 1-0:1.0: local power source is good
+[    3.428931] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[    3.432931] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    3.436075] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    3.436931] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    3.436931] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    3.436931] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.436931] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[    3.436931] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.438141] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.446931] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    3.446931] usb usb2: default language 0x0409
+[    3.446931] usb usb2: udev 1, busnum 2, minor = 128
+[    3.446931] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.446931] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.446931] usb usb2: Product: EHCI Host Controller
+[    3.446931] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.446931] usb usb2: SerialNumber: ci_hdrc.1
+[    3.446931] usb usb2: usb_probe_device
+[    3.446931] usb usb2: configuration #1 chosen from 1 choice
+[    3.446931] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[    3.448931] hub 2-0:1.0: usb_probe_interface
+[    3.448931] hub 2-0:1.0: usb_probe_interface - got id
+[    3.448931] hub 2-0:1.0: USB hub found
+[    3.448931] hub 2-0:1.0: 1 port detected
+[    3.448931] hub 2-0:1.0: standalone hub
+[    3.448931] hub 2-0:1.0: no power switching (usb 1.0)
+[    3.448931] hub 2-0:1.0: individual port over-current protection
+[    3.448931] hub 2-0:1.0: Single TT
+[    3.448931] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.448931] hub 2-0:1.0: power on to power good time: 20ms
+[    3.448931] hub 2-0:1.0: local power source is good
+[    3.448931] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[    3.454953] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    3.454953] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    3.454953] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    3.454953] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.454953] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[    3.454953] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.455063] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.464931] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    3.464931] usb usb3: default language 0x0409
+[    3.464931] usb usb3: udev 1, busnum 3, minor = 256
+[    3.464931] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.464931] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.464931] usb usb3: Product: EHCI Host Controller
+[    3.464931] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.464931] usb usb3: SerialNumber: ci_hdrc.2
+[    3.464931] usb usb3: usb_probe_device
+[    3.464931] usb usb3: configuration #1 chosen from 1 choice
+[    3.466953] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[    3.466953] hub 3-0:1.0: usb_probe_interface
+[    3.466953] hub 3-0:1.0: usb_probe_interface - got id
+[    3.466953] hub 3-0:1.0: USB hub found
+[    3.466953] hub 3-0:1.0: 1 port detected
+[    3.466953] hub 3-0:1.0: standalone hub
+[    3.466953] hub 3-0:1.0: no power switching (usb 1.0)
+[    3.466953] hub 3-0:1.0: individual port over-current protection
+[    3.466953] hub 3-0:1.0: Single TT
+[    3.466953] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.466953] hub 3-0:1.0: power on to power good time: 20ms
+[    3.466953] hub 3-0:1.0: local power source is good
+[    3.466953] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[    3.468931] i2c /dev entries driver
+[    3.470931] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    3.474931] TCP: cubic registered
+[    3.474931] NET: Registered protocol family 17
+[    3.474931] Key type dns_resolver registered
+[    3.550953] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.554931] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.554931] hub 1-0:1.0: hub_suspend
+[    3.556931] usb usb1: bus auto-suspend, wakeup 1
+[    3.556931] ci_hdrc ci_hdrc.0: suspend root hub
+[    3.556931] hub 2-0:1.0: hub_suspend
+[    3.556931] usb usb2: bus auto-suspend, wakeup 1
+[    3.556931] ci_hdrc ci_hdrc.1: suspend root hub
+[    3.479111] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[    3.568953] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    3.568953] hub 3-0:1.0: port 1: status 0101 change 0001
+[    3.582953] registered taskstats version 1
+[    3.582953] regulator-dummy: disabling
+[    3.584931] imx mcc test is registered.
+[    3.584931] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    3.586931] clk: Not disabling unused clocks
+[    3.586931] ALSA device list:
+[    3.586931]   No soundcards found.
+[    3.596953] Kernel initialized
+[    3.596953] Rootfs mounted
+[    3.614931] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    3.690931] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[    3.690931] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1
+[    3.752953] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    3.752953] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    3.772931] [full-os] Starting initRamFS ...
+[    3.800975] sdhci: Secure Digital Host Controller Interface driver
+[    3.804953] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    3.816953] sdhci: Copyright(c) Pierre Ossman
+[    3.818953] sdhci-pltfm: SDHCI platform and OF driver helper
+[    3.820953] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[    3.828931] mmc0: no vqmmc regulator found
+[    3.828931] mmc0: no vmmc regulator found
+[    3.877943] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[    3.888975] mmc0: req failed (CMD5): -110, retrying...
+[    3.888975] mmc0: req failed (CMD5): -110, retrying...
+[    3.888975] mmc0: req failed (CMD5): -110, retrying...
+[    3.888975] mmc_wait_for_cmd returned err:-110 loop: 100
+[    3.894405] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    3.894953] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    3.912931] mmc0: host does not support reading read-only switch. assuming write-enable.
+[    3.916931] mmc0: new high speed SD card at address f5ba
+[    3.920931] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[    3.920931] mmcblk3: mmc0:f5ba QEMU! 1.00 GiB 
+[    3.928931]  mmcblk3: unknown partition table
+[    3.978953] usb 3-1: not running at top speed; connect to a high speed hub
+[    3.996931] usb 3-1: skipped 1 descriptor after interface
+[    4.000693] usb 3-1: default language 0x0409
+[    4.008953] usb 3-1: udev 2, busnum 3, minor = 257
+[    4.008953] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    4.008953] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    4.008953] usb 3-1: Product: QEMU USB Tablet
+[    4.008953] usb 3-1: Manufacturer: QEMU
+[    4.008953] usb 3-1: SerialNumber: 28754-1
+[    4.008953] usb 3-1: usb_probe_device
+[    4.010931] usb 3-1: configuration #1 chosen from 1 choice
+[    4.022931] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init
+[    4.066953] EXT4-fs (mmcblk3): couldn't mount as ext3 due to feature incompatibilities
+[    4.072779] EXT4-fs (mmcblk3): couldn't mount as ext2 due to feature incompatibilities
+[    4.098953] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_FULLOS_INITRD_ROOTFS mounted=1
+NAC_FULLOS_STAGE_BEGIN pid=525
+NAC_FULLOS_STAGE_ETC copy=1 entries=454
+NAC_FULLOS_STAGE_ETC overlay=1
+NAC_FULLOS_STAGE_MASKS applied=1
+NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system
+NAC_FULLOS_STAGE_SCRIPTS installed=1
+NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac
+NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac
+NAC_FULLOS_STAGE_COMPOSE=software marker=/run/nac-software-compose
+NAC_FULLOS_STAGE_READY
+NAC_FULLOS_STAGE_DONE
+[    7.558953] [early Audio] Switching root (init:/sbin/init)
+[    8.806953] EarlyInit:EnterEarlyInit:readfile() /etc/early-init.confEarlyInit:processLine system: /usr/bin/early-init.sh[    9.818953] systemd[1]: kill_set_default_kill_signal_last_from_string , DefaultKillSignalLast: SIGABRT, value: 6
+sh: /usr/bin/early-init.sh: not found
+EarlyInit:system failed 127EarlyInit:Done[    9.874931] IIOV: version OIP_SSW 3.1.0
+[   10.438953] IIOV: can not determine DFT variant 0 0 0 FILE
+/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.
+systemd 204 running in system mode. (-PAM -LIBWRAP -AUDIT -SELINUX -IMA -SYSVINIT -LIBCRYPTSETUP -GCRYPT +ACL -XZ)
+
+Welcome to Linux!
+
+Set hostname to <imx6x-std>.
+preload_units: unit_pack_file = /tmp/sys-uni
+No unit_pack_file available
+Initializing machine ID from random generator.
+Installed transient /etc/machine-id file.
+Inserted module 'autofs4'
+Cannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument
+Cannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument
+Found ordering cycle on nac-prepare.service/start
+Walked on cycle path to systemd-journald.socket/start
+Walked on cycle path to nac-prepare.service/start
+Breaking ordering cycle by deleting job systemd-journald.socket/start
+Job systemd-journald.socket/start deleted to break ordering cycle starting with nac-prepare.service/start
+[   11.560931] NET: Registered protocol family 10
+Inserted module 'ipv6'
+         Expecting device dev-ttymxc0.device...
+[  OK  ] Reached target Paths.
+[  OK  ] Reached target Timers.
+         Starting Apply Kernel Variables...
+         Starting Create static device nodes in /dev...
+         Mounting POSIX Message Queue File System...
+[  OK  ] Listening on udev Kernel Socket.
+[  OK  ] Listening on udev Control Socket.
+[  OK  ] Reached target Sockets.
+         Starting udev Coldplug all Devices...
+         Starting NAC full-OS prepare (tmpfs data roots, stock D-Bus)...
+         Starting Sync file for HMI panel caching...
+[  OK  ] Reached target Local File Systems.
+[   11.738105] hrtimer: interrupt took 5918000 ns
+NAC_FULLOS_PREPARE_BEGIN pid=654
+[  OK  ] Started Sync file for HMI panel caching.
+NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted
+[  OK  ] Mounted POSIX Message Queue File System.
+NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already
+[  OK  ] Started Create static device nodes in /dev.
+[   13.564953] systemd-sysctl[650]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+[  OK  ] Started Apply Kernel Variables.
+[  OK  ] Started udev Coldplug all Devices.
+NAC_FULLOS_PREPARE_TAR file=readwrite-data rc=0
+NAC_FULLOS_PREPARE_TAR file=ui-app-data-resource rc=0
+NAC_FULLOS_PREPARE_LO rc=0
+[   18.120953] libphy: fec_enet_mii_bus: probed
+[   18.122953] fec 2188000.ethernet eth0: registered PHC device 0
+[   18.132931] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+[   18.132931] IPv6: ADDRCONF(NETDEV_UP): eth0: link is not ready
+NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2
+NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket
+NAC_FULLOS_DBUS_PID pid=1013
+NAC_FULLOS_DBUS_SOCKET present=1 waited=1s
+NAC_FULLOS_DBUS_PIDFILE source=/tmp/system_bus-tmp.pid pid=1013
+NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=0s
+NAC_FULLOS_SOFTWARE_COMPOSITOR=1 marker=/run/nac-software-compose
+NAC_FULLOS_PREPARE_DONE
+[  OK  ] Started NAC full-OS prepare (tmpfs data roots, stock D-Bus).
+         Starting NAC stock HMI/status-bar asset staging...
+         Starting GENIVI DLT logging daemon...
+[  OK  ] Listening on D-Bus System Message Bus Socket.
+         Starting udev Kernel Device Manager...
+         Starting Recreate Volatile Files and Directories...
+         Starting D-Bus System Message Bus...
+NAC_FULLOS_HMI_ASSETS_BEGIN
+         Starting NAC Xvfb software display :0 (QEMU display substitution)...
+NAC_FULLOS_XVFB_BEGIN pid=1025
+[   19.866931] systemd-tmpfiles[1075]: Two or more conflicting lines for /tmp/oip-media configured, ignoring.
+[   19.868953] systemd-tmpfiles[1075]: Two or more conflicting lines for /var/volatile/run configured, ignoring.
+[  OK  ] Started Recreate Volatile Files and Directories.
+[   20.138953] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+[   20.138953] IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+[  OK  ] Started D-Bus System Message Bus.
+         Starting Node Startup Controller (NSC)...
+NAC_FULLOS_XVFB_LIBS dir=/tmp/nac-mesa-client
+NAC_FULLOS_XVFB_EXEC /tmp/nac/Xvfb :0 -screen 0 1920x720x24 -nolisten tcp -ac -xkbdir /tmp/nac/mesa/share/X11/xkb
+         Starting LUC HMI...
+[  OK  ] Started LUC HMI.
+         Starting NodeStateManager (NSM)...
+         Starting NAC mock radio/audio hook (W3)...
+[  OK  ] Started NAC mock radio/audio hook (W3).
+         Starting NAC mock navigation hook (W4)...
+[  OK  ] Started NAC mock navigation hook (W4).
+         Starting NAC mock network hook (W4)...
+[  OK  ] Started NAC mock network hook (W4).
+         Starting "Application Framework Core Process"...
+[   20.538931] systemd-udevd[1021]: starting version 204
+[  OK  ] Started udev Kernel Device Manager.
+         Starting NAC full-OS slirp network (eth0 10.0.2.15)...
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+[  OK  ] Reached target System Initialization.
+[  OK  ] Reached target Basic System.
+         Starting "Car Info Manager"...
+         Starting Set date and time...
+         Starting Serial Getty on ttymxc0...
+[  OK  ] Started Serial Getty on ttymxc0.
+[  OK  ] Reached target Login Prompts.
+[  OK  ] Reached target Multi-User System.
+[  OK  ] Reached target NAC full-OS QEMU target (stock systemd + stock units).
+NAC_FULLOS_HMI_ASSETS_OPT rc=1
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_FULLOS_NET_BEGIN pid=1167
+NAC_MOCK_NET_WORKER_PID=1179
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_WORKER_PID=1177
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_FULLOS_HMI_ASSETS_WELCOME staged=1
+NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_FULLOS_HMI_ASSETS_AMBIANCE staged=18
+NAC_FULLOS_HMI_ASSETS_WH_ART staged=12
+NAC_FULLOS_XVFB_READY display=:0 pid=1152 waited=1s
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=1s
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=1s
+[   25.036953] systemd-udevd[1021]: specified user 'dev_vlow' unknown
+
+
+imx6x-std login: NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_FULLOS_HMI_ASSETS_DONE
+SCFG[1029]: mainAug 21 2023 08:51:51
+
+[   26.461999]~DLT~ 1029~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[   26.465999]~DLT~ 1029~WARNING  ~No application registered while trying to register ContextID  PCL!
+[   27.696021]~DLT~ 1029~WARNING  ~No application registered while trying to register ContextID PCOM!
+[   33.358953] pps: probe called
+[   33.358953] pps: Successfull GPIO request.
+[   33.358953] pps: Successfull GPIO set as input request.
+[   33.364931] pps: Successfull GPIO export request.
+[   33.364931] pps: GPIO 95 mapped to IRQ 255
+[   33.364931] pps: success, Irq 255, gpio 95 obtained
+[   33.366953] pps: PPS GPS timestamping module completely loaded.
+[   33.368953] pps: PPS GPS timestamping module loading...
+
+[   33.530953] ntw: rtp version: 1.1.16[   33.530953] Latency ringbuffer activated
+[   33.544931] circ: Max entry size = 256
+[   33.544931] circ: Total memory = 65536
+[   33.544931] circ: Using static memory
+[   33.868953] ntw: pers_vuc_init
+[   33.884953] spi_slave: delay_tx_us = 150
+[   33.896975] spi_slave: starting rtp_parser
+[   33.914931] ntw: amp_vuc_init
+[   33.936953] ntw: done init
+[   34.036931] mxc_asrc 2034000.asrc: mxc_asrc registered
+[   35.366931] ------------[ cut here ]------------
+[   35.366931] WARNING: at drivers/base/dd.c:286 driver_probe_device+0x5c/0x1fc()
+[   35.366931] Modules linked in: spi_imx(+) spi_bitbang snd_soc_imx_generic_codec mxc_asrc snd_soc_fsl_spdif ntw(O) snd_imxesai_sdmamux pps_gpio_irq(O) mxs_viim fec ipv6 autofs4 vfat msdos fat ext4 jbd2 mbcache sdhci_esdhc_imx sdhci_pltfm sdhci led_class mmc_block
+[   35.366931] CPU: 0 PID: 1394 Comm: systemd-udevd Tainted: G           O 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   35.370953] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   35.370953] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   35.370953] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b64>] (warn_slowpath_null+0x18/0x20)
+[   35.370953] [<80029b64>] (warn_slowpath_null+0x18/0x20) from [<801b2014>] (driver_probe_device+0x5c/0x1fc)
+[   35.370953] [<801b2014>] (driver_probe_device+0x5c/0x1fc) from [<801b2270>] (__driver_attach+0x78/0xac)
+[   35.370953] [<801b2270>] (__driver_attach+0x78/0xac) from [<801b0788>] (bus_for_each_dev+0x70/0x84)
+[   35.370953] [<801b0788>] (bus_for_each_dev+0x70/0x84) from [<801b1810>] (bus_add_driver+0xd8/0x214)
+[   35.370953] [<801b1810>] (bus_add_driver+0xd8/0x214) from [<801b27ec>] (driver_register+0x9c/0xe4)
+[   35.370953] [<801b27ec>] (driver_register+0x9c/0xe4) from [<800085dc>] (do_one_initcall+0x8c/0x12c)
+[   35.372931] [<800085dc>] (do_one_initcall+0x8c/0x12c) from [<80072338>] (load_module+0x155c/0x1b6c)
+[   35.372931] [<80072338>] (load_module+0x155c/0x1b6c) from [<80072a08>] (SyS_init_module+0xc0/0xd8)
+[   35.372931] [<80072a08>] (SyS_init_module+0xc0/0xd8) from [<8000da00>] (ret_fast_syscall+0x0/0x30)
+[   35.372931] ---[ end trace 4290bdda9a0d2550 ]---
+[   35.372931] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+[   35.372931] spi_imx: probe of 2008000.ecspi failed with error -22
+[   35.372931] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+[   35.374931] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   35.375217] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   35.377351] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[   35.379639] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   35.381861] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   35.384171] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   35.386261] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   35.388373] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   35.390595] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   35.392905] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[   35.395149] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   35.397349] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   35.399593] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   35.401815] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   35.404081] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   35.406281] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   35.408503] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[   35.410747] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[   35.412925] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[   35.415103] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[   35.417523] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   35.419701] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   35.421945] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   35.424145] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   35.427071] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[   35.456953] spi_imx 200c000.ecspi: error in TX dma configuration.
+[   35.456953] spi_imx 200c000.ecspi: dma setup error,use pio instead
+SCFG[1029]: main: Reading of key ERG_OVIP_SEM_SOC_LOGGING_MODE fails with code 0
+
+[   36.674953] imx_thermal tempmon.11: no trip point specified, using default value 85000 in millicelsius
+[   36.674953] imx_thermal tempmon.11: invalid sensor calibration data
+[   36.674953] imx_thermal tempmon.11: failed to get sensor data
+[   36.674953] imx_thermal: probe of tempmon.11 failed with error -22
+[   36.968953] caam 2100000.caam: device ID = 0x00000000 (Era -524)
+[   36.968953] caam 2100000.caam: job rings = 2, qi = 0
+[   36.978931] mxc_vpu 2040000.vpu: VPU initialized
+[   37.020953] spi_imx 200c000.ecspi: probed
+[   37.020953] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+[   37.020953] spi_imx 2010000.ecspi: imx6 optimized driver used
+[   37.020953] spi_imx 2010000.ecspi: imx6 optimized irq
+[   37.026931] Exception: Occurred for PID 1029 (/usr/bin/sem_cfg)
+[   37.026931] spi_imx 2010000.ecspi: dma setup, master is dma capable
+Exception: Occurred for PID 1029 (/usr/bin/sem_cfg)
+[   37.064953] spi_imx 2010000.ecspi: probed
+[   37.064953] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+[   37.064953] of_dma_request_slave_channel: dma-names property missing or empty
+[   37.064953] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+[   37.064953] spi_imx 2018000.ecspi: dma setup error,use pio instead
+[   37.076953] spi_imx 2018000.ecspi: probed
+NAC_MOCK_VEHICLE_STARTED pid=1754
+NAC_MOCK_STATUSLINE_HOOK started pid=1754
+[   38.370953] hidraw: raw HID events driver (C) Jiri Kosina
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=b2967c89cfa2b366a4e0f62400000024
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=b2967c89cfa2b366a4e0f62400000024
+NAC_MOCK_VEHICLE_VALUES published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+[   38.478953] usbhid 3-1:1.0: usb_probe_interface
+[   38.478953] usbhid 3-1:1.0: usb_probe_interface - got id
+[   38.518953] usbcore: registered new interface driver usbhid
+[   38.518953] usbhid: USB HID core driver
+[   38.626931] systemd-sysctl[1769]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+[   38.664931] ovip-sys-process-udev.sh: add 'EXCLUDED': rx-0 
+[   38.666953] ovip-sys-process-udev.sh: -> Ethernet adapter: : SubSystem: queues
+[   38.666953] ovip-sys-process-udev.sh: -> Device ignored
+[   38.984931] imx-spdif sound-spdif.26:  dit-hifi <-> 2004000.spdif mapping ok
+1(systemd)---1020(sh)---1029(sem_cfg)
+[   39.028931] Exception: Starting wd_trigger@1029.service for PID: 1029
+[   39.258931] DBG sensor data is at a89e2700
+[   39.258931] adv7182 1-0021: allways-powered setting is not found
+[   39.284931] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   39.284931] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   39.284931] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+[   39.284931] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[   39.284931] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[   39.324953] imx-generic-ssi sound_bluetooth.21:  bluetooth <-> 2028000.ssi mapping ok
+[   39.332953] imx-generic-ssi sound_texttospeech.23:  texttospeech <-> 202c000.ssi mapping ok
+[   39.668931] snd-soc-dummy snd-soc-dummy: ASoC: Failed to create platform debugfs directory
+[   39.672953] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[   39.674953] imx-generic-ssi sound_soundgenerator_microphone.25:  snd-soc-dummy-dai <-> asrc_p2p.4 mapping ok
+[   39.674953] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[   40.232931] caam_jr 2101000.jr0: failed to flush job ring 0
+[   40.232931] caam_jr: probe of 2101000.jr0 failed with error -5
+[   40.236953] caam_jr 2102000.jr1: failed to flush job ring 1
+[   40.236953] caam_jr: probe of 2102000.jr1 failed with error -5
+[   40.252931] input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0
+[   40.258953] hid-generic 0003:0627:0001.0001: input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet] on usb-ci_hdrc.2-1/input0
+[   40.406931] mousedev: PS/2 mouse device common for all mice
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+[   42.824953] i2c i2c-1: Timeout!
+[   42.824953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   42.824953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   42.824953] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+[   42.824953] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[   42.824953] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+[   46.356953] i2c i2c-1: Timeout!
+[   46.356953] i2c_imx_check_bus: 5 callbacks suppressed
+[   46.356953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   46.356953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   46.356953] i2c i2c-1: i2c_imx_check_bus data   0: 52 
+[   46.356953] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[   46.356953] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[   46.358931] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   46.358931] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   46.358931] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[   46.358931] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+[   46.358931] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+[   49.946953] i2c i2c-1: Timeout!
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+[   50.578931] usb usb1: usb auto-resume
+[   50.578931] ci_hdrc ci_hdrc.0: resume root hub
+[   50.578931] hub 1-0:1.0: hub_resume
+[   50.580931] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[   50.580931] hub 1-0:1.0: hub_suspend
+[   50.580931] usb usb1: bus auto-suspend, wakeup 1
+[   50.580931] ci_hdrc ci_hdrc.0: suspend root hub
+[   50.828251] usb usb2: usb auto-resume
+[   50.828931] ci_hdrc ci_hdrc.1: resume root hub
+[   50.828931] hub 2-0:1.0: hub_resume
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+[   50.830931] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[   50.830931] hub 2-0:1.0: hub_suspend
+[   50.830931] usb usb2: bus auto-suspend, wakeup 1
+[   50.830931] ci_hdrc ci_hdrc.1: suspend root hub
+[   50.992931] usb usb2: usb auto-resume
+[   51.000845] ci_hdrc ci_hdrc.1: resume root hub
+[   51.000931] hub 2-0:1.0: hub_resume
+[   51.000931] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[   51.000931] hub 2-0:1.0: hub_suspend
+[   51.000931] usb usb2: bus auto-suspend, wakeup 1
+[   51.000931] ci_hdrc ci_hdrc.1: suspend root hub
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+
+Read : 4 MB   ==> 2.64%   dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+
+Read : 8 MB   ==> 1.51%   dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+[   53.446931] i2c i2c-1: Timeout!
+[   53.446931] i2c_imx_check_bus: 10 callbacks suppressed
+[   53.446931] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   53.446931] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   53.446931] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[   53.446931] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[   53.446931] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[   53.448953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   53.448953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   53.448953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   53.448953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[   53.448953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+
+Read : 16 MB   ==> 1.14%   dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+
+Read : 24 MB   ==> 0.90%   dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+
+Read : 32 MB   ==> 0.77%   
+                                                                               
+Compressed 34873344 bytes into 280640 bytes ==> 0.80%
+[   55.816953] Exception: Crash in sem_cfg<1029>, thread 1029, signal 6, pc 35633708, lr 3562458c
+Exception: Crash in sem_cfg<1029>, thread 1029, signal 6, pc 35633708, lr 3562458c
+dlt.service: Got notification message from PID 1029, but reception only permitted for PID 0
+Exception: Report written to /tmp/crash_reports/tmp/crash.sem_cfg-6.00h00m39s790-full.tar
+[   56.236931] Exception: Report written to /tmp/crash_reports/tmp/crash.sem_cfg-6.00h00m39s790-full.tar
+Aborted (core dumped)
+[   56.962953] i2c i2c-1: Timeout!
+[   55.550021]~DLT~ 2151~NOTICE   ~Starting DLT Daemon; DLT Package Version: 2.11.0 ALPHA, Package Revision: , build on Aug 18 2022 08:49:43
++SYSTEMD +SYSTEMD_WATCHDOG -TEST -SHM
+
+[   55.550021]~DLT~ 2151~INFO     ~System booted with systemd
+[   55.806021]~DLT~ 2151~WARNING  ~FIFO user /tmp/dlt error: 'No such file or directory'.  Re-create it.
+[   55.806021]~DLT~ 2151~INFO     ~Changed FIFO size of '/tmp/dlt' to 262144 bytes
+[   55.806021]~DLT~ 2151~INFO     ~dlt_daemon_socket_open: Socket created - socket_family:2, socket_type:1, protocol:6
+[   55.809999]~DLT~ 2151~INFO     ~dlt_daemon_socket_open: Listening on the default DLT port.
+[   55.809999]~DLT~ 2151~INFO     ~dlt_daemon_socket_open: Socket send queue size: 16384
+[   55.809999]~DLT~ 2151~INFO     ~<Systemd watchdog> initialized with 900s timer
+[   55.815999]~DLT~ 2151~WARNING  ~DLT runtime-application load, cannot open file /tmp/dlt-runtime-application.cfg: No such file or directory
+[   55.817999]~DLT~ 2151~INFO     ~Runtime Option: LoggingMode=3
+[   55.817999]~DLT~ 2151~INFO     ~Ringbuffer configuration: 500000/10000000/500000
+[   55.820021]~DLT~ 2151~NOTICE   ~Failed to open ECU Software version file.
+[   55.820021]~DLT~ 2151~INFO     ~<Timing packet> initialized with 1s timer
+[   55.820021]~DLT~ 2151~INFO     ~Switched to buffer state for socket connections.
+[   56.440021]~DLT~ 2151~WARNING  ~open() failed to /tmp/dlt1868, errno=2 (No such file or directory)!
+[   60.736953] i2c i2c-1: Timeout!
+[   60.736953] i2c_imx_check_bus: 10 callbacks suppressed
+[   60.736953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   60.736953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   60.736953] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[   60.736953] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+[   60.736953] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+[   60.738953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   60.738953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   60.738953] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[   60.738953] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+[   60.738953] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=b2967c89cfa2b366a4e0f62400000024
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_FULLOS_BROKER_BEGIN pid=2216
+[   64.436975] i2c i2c-1: Timeout!
+NAC_FULLOS_BROKER_MASTER owner=1 wait=2s
+[   67.094953] systemd-udevd[1021]: worker [1393] /devices/soc0/soc.1/2100000.aips-bus/21a4000.i2c/i2c-1/1-0021 timeout; kill it
+[   67.094953] systemd-udevd[1021]: seq 725 '/devices/soc0/soc.1/2100000.aips-bus/21a4000.i2c/i2c-1/1-0021' killed
+NAC_FULLOS_HMIAFKW_PIDS master=1998 hmi=2214
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=759ae000-75a59000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=75a59000-75a60000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1998 base=75a60000-75a63000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=master pid=1998 entries=9
+NAC_FULLOS_HMIAFKW_DB tag=master pid=1998 fd=12 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_DB tag=master pid=1998 open=1
+NAC_FULLOS_HMIAFKW_BEFORE
+[   67.936953] i2c i2c-1: Timeout!
+[   67.936953] i2c_imx_check_bus: 10 callbacks suppressed
+[   67.936953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   67.936953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   67.936953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   67.936953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   67.936953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   67.938953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   67.938953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   67.938953] i2c i2c-1: i2c_imx_check_bus data   0: 5A 
+[   67.938953] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+[   67.938953] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=allocateBroker args=V:s:HMIInternalApplication
+NAC_FULLOS_BROKER_CALL method=sltStartSession args=V:s:HMIInternalApplication s:HmiSessionState s:HmiSessionState b:1
+NAC_FULLOS_BROKER_CALL method=sltInitializationDone args=V:s:HMIInternalApplication
+NAC_FULLOS_BROKER_CALL method=setHMIInternalAppId args=V:s:HMIInternalApplication
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_FULLOS_HMIAFKW_AFTER step=setHMIInternalAppId
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltLUCEnable args=
+NAC_FULLOS_BROKER_CALL method=sltAlive args=V:s:HMIInternalApplication s:HmiSessionState
+NAC_FULLOS_BROKER_CALL method=sltMainScreenActive args=V:s:HMIInternalApplication s:HmiSessionState
+NAC_RT_UTF8BIAS symbol=0x3790d860 bias=(nil) literal=0x37937230
+NAC_FULLOS_HMIAFKW_AFTER step=session
+NAC_RT_BRIDGE_LOADED
+[   71.438493] i2c i2c-1: Timeout!
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_RT_HOOK_eglCreateWindowSurface
+NAC_RT_PBUFFER_CALL=1920x720 screen=0
+NAC_RT_PBUFFER_CREATED=1920x720 screen=0
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.CommandManagerInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.CommandManagerInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.CommandManagerInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.CommandManagerInterface object=0x11553c0 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.SettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_AFTER step=groups
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.SettingsInterface object=0x115d930 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+[   74.980931] i2c i2c-1: Timeout!
+[   74.980931] i2c_imx_check_bus: 10 callbacks suppressed
+[   74.980931] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   74.980931] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   74.980931] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[   74.980931] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+[   74.980931] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+[   75.186931] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   75.186931] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   75.186931] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[   75.186931] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+[   75.186931] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+NAC_FULLOS_HMIAFKW_PIDS master=1998 hmi=2214
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=75415000-754c0000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=754c0000-754c7000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=754c7000-754ca000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=hmi pid=2214 entries=12
+NAC_FULLOS_HMIAFKW_DB tag=hmi pid=2214 fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_DB tag=hmi pid=2214 open=1
+NAC_FULLOS_BROKER_CALL method=setHMIInternalAppId args=V:s:HMIInternalApplication
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.AudioService.AudioContextProviderInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.AudioService.AudioContextProviderInterface descriptors=1
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.SettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.SettingsInterface object=0x11a24b8 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.InternalAppInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.InternalAppInterface object=0x11ad730 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_TRACE register name=STATUSBAR_LEFT id=0x11e0868
+NAC_RT_STATUSBAR_REGISTER side=LW name=STATUSBAR_LEFT id=0x11e0868
+NAC_HMI_TRACE register name=STATUSBAR_RIGHT id=0x11adf48
+NAC_RT_STATUSBAR_REGISTER side=RW name=STATUSBAR_RIGHT id=0x11adf48
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.AndroidAutoService.Device
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.AndroidAutoService.Device descriptors=1
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.carplay.CarPlayQtService.CarPlayQtServiceInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.carplay.CarPlayQtService.CarPlayQtServiceInterface descriptors=1
+NAC_HMI_TRACE register name=HMI_2115 id=0x11dd128
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.AudioService.AudioContextProviderInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.AudioService.AudioContextProviderInterface descriptors=1
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.CommandManagerInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.CommandManagerInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.CommandManagerInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.CommandManagerInterface object=0x11d9500 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.SettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.SettingsInterface object=0x11e85d8 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.carinfo.DateTime
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.carinfo.DateTime descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.carinfo.DateTime
+[   78.686953] i2c i2c-1: Timeout!
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.carinfo.DateTime object=0x11eab98 error=0
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.InternalAppInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.InternalAppInterface object=0x11eeec0 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=continental.services.SettingsDataServiceInterface
+NAC_HMI_QSF pid=2214 find_end query=continental.services.SettingsDataServiceInterface descriptors=1
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.SettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.SettingsInterface object=0x11f0608 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.CommandManagerInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.CommandManagerInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.CommandManagerInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.CommandManagerInterface object=0x11ed240 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_TRACE register name=ForgeOfMobScreen id=0x11dddf0
+NAC_HMI_TRACE register name=StandByScreen id=0x11dce88
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.InternalAppInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.InternalAppInterface object=0x11f5ec0 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.AudioService.AudioContextProviderInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.AudioService.AudioContextProviderInterface descriptors=1
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.AudioService.AudioConnectInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.AudioService.AudioConnectInterface descriptors=1
+NAC_HMI_TRACE register name=HMI_2121 id=0x11f2528
+NAC_HMI_TRACE register name=WELCOME id=0x11f2100
+NAC_HMI_TRACE register name=ONOFF_0017_TryLater id=0x11f9fd0
+NAC_HMI_TRACE register name=ONOFF_0017_PleaseWait id=0x11eec38
+NAC_HMI_TRACE register name=SETTINGS_0206SkinLogic.qml id=0x11f5c80
+NAC_HMI_TRACE register name=ONOFF_0017_ModuleIsCharging id=0x11f8cf8
+NAC_HMI_TRACE register name=SETTINGS_0004 id=0x11fa240
+NAC_HMI_TRACE register name=HMI_2114 id=0x11fa420
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.InternalAppInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.InternalAppInterface object=0x120de18 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.vp.IVisioParkAppFwk
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.vp.IVisioParkAppFwk descriptors=1
+NAC_HMI_TRACE requestShow name=ScreenUILogicZWelcome.qml id=0x11f2100
+[   82.384953] i2c i2c-1: Timeout!
+[   82.384953] i2c_imx_check_bus: 10 callbacks suppressed
+[   82.384953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   82.384953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   82.384953] i2c i2c-1: i2c_imx_check_bus data   0: 5F 
+[   82.384953] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+[   82.384953] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+[   82.386953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   82.386953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   82.386953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   82.386953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[   82.386953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[   86.062953] i2c i2c-1: Timeout!
+NAC_FULLOS_BROKER_TICK t=10s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_HMI_TRACE attach item=0x120c0e0 window=0x121bd98
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+NAC_HMI_TRACE welcome_capture_window=0x121bd98
+NAC_HMI_TRACE attached item=0x120c0e0 parent=0x121c4c0 window=0x121bd98 visible=1 opacity=1.000 size=0.0x0.0 exposed=1
+NAC_RT_STATUSBAR_ATTACH_MISMATCH side=LW class=Image_QMLTYPE_0 item=0x120c0e0 window=0x121bd98
+NAC_HMI_TRACE zoneShow item=0x120c0e0 zone=6 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=6
+NAC_HMI_TRACE requestShow name=HMI_2121_BackgroundPanelLogic.qml id=0x11f2528
+[   89.734953] i2c i2c-1: Timeout!
+[   89.734953] i2c_imx_check_bus: 10 callbacks suppressed
+[   89.734953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   89.734953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   89.734953] i2c i2c-1: i2c_imx_check_bus data   0: B6 
+[   89.734953] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+[   89.734953] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+[   89.736931] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   89.736931] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   89.736931] i2c i2c-1: i2c_imx_check_bus data   0: C0 
+[   89.736931] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[   89.736931] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[   93.628953] i2c i2c-1: Timeout!
+[   97.534931] i2c i2c-1: Timeout!
+[   97.538165] i2c_imx_check_bus: 10 callbacks suppressed
+[   97.538953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   97.538953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   97.538953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   97.538953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   97.538953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   97.538953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   97.540953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   97.540953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   97.540953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[   97.540953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_FULLOS_BROKER_TICK t=20s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+[  101.318953] i2c i2c-1: Timeout!
+[  105.092931] i2c i2c-1: Timeout!
+[  105.092931] i2c_imx_check_bus: 10 callbacks suppressed
+[  105.092931] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  105.092931] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  105.092931] i2c i2c-1: i2c_imx_check_bus data   0: D9 
+[  105.092931] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[  105.092931] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[  105.094953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[  105.094953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  105.094953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[  105.094953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+[  105.094953] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+[  108.732931] i2c i2c-1: Timeout!
+[  112.234953] i2c i2c-1: Timeout!
+[  112.234953] i2c_imx_check_bus: 10 callbacks suppressed
+[  112.234953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  112.234953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  112.234953] i2c i2c-1: i2c_imx_check_bus data   0: E0 
+[  112.234953] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[  112.234953] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[  112.236975] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[  112.236975] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  112.236975] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[  112.236975] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[  112.236975] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+NAC_FULLOS_BROKER_TICK t=30s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+[  115.996931] i2c i2c-1: Timeout!
+[  119.734953] i2c i2c-1: Timeout!
+[  119.734953] i2c_imx_check_bus: 10 callbacks suppressed
+[  119.734953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  119.734953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  119.734953] i2c i2c-1: i2c_imx_check_bus data   0: 17 
+[  119.734953] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[  119.734953] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[  119.736953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[  119.736953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  119.736953] i2c i2c-1: i2c_imx_check_bus data   0: 13 
+[  119.736953] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+[  119.736953] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+NAC_HMI_TRACE attach item=0x1224940 window=0x128aa88
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..1919,719
+NAC_HMI_TRACE attached item=0x1224940 parent=0x12940c8 window=0x128aa88 visible=1 opacity=1.000 size=1920.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x128aa88 rect=0,0 1920x720
+NAC_HMI_TRACE zoneShow item=0x1224940 zone=-2 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=-2
+NAC_HMI_TRACE main_ctor self=0x10e3668
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.ControlService.ControlServiceInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.ControlService.ControlServiceInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.ControlService.ControlServiceInterface
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.ControlService.ControlServiceInterface object=0x1283898 error=0
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.UserSwitchDetection.UserSwitchDetectionInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.UserSwitchDetection.UserSwitchDetectionInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.UserSwitchDetection.UserSwitchDetectionInterface
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.UserSwitchDetection.UserSwitchDetectionInterface object=0x12a4c10 error=0
+[  123.374931] i2c i2c-1: Timeout!
+NAC_RT_SCREENINFO stage=firstRender category=WHD(2) resolution=1920x720
+NAC_HMI_TRACE schedule stock carousel
+NAC_RT_STATUSBAR_SHOW_REQUESTED=1
+NAC_RT_COMPOSE=1 note=software-compositor-real-windows
+NAC_RT_HOOK_eglSwapBuffers
+NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_STREAM_CONNECTED=10.0.2.2:5556
+NAC_RT_COMPOSE_FRAME n=1 surfaces=1 content=0x0@0,0
+NAC_HMI_TRACE render window=0x128aa88 surface=0x100d268 nonblack=0 rgb_or_max=0
+NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_HMI_TRACE render window=0x128aa88 surface=0x100d268 nonblack=0 rgb_or_max=0
+[  126.874953] i2c i2c-1: Timeout!
+[  126.874953] i2c_imx_check_bus: 10 callbacks suppressed
+[  126.874953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  126.874953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  126.874953] i2c i2c-1: i2c_imx_check_bus data   0: 03 
+[  126.878451] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[  126.878953] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[  126.878953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[  126.878953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  126.878953] i2c i2c-1: i2c_imx_check_bus data   0: 04 
+[  126.878953] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+[  126.878953] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+[  130.378603] i2c i2c-1: Timeout!
+NAC_RT_GLDIAG swap#2 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_HMI_TRACE render window=0x128aa88 surface=0x100d268 nonblack=335891 rgb_or_max=239
+NAC_HMI_TRACE activate stock carousel self=0x10e37c4
+NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml id=0x11dd128
+[  134.138953] i2c i2c-1: Timeout!
+[  134.138953] i2c_imx_check_bus: 10 callbacks suppressed
+[  134.138953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  134.138953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  134.138953] i2c i2c-1: i2c_imx_check_bus data   0: 1D 
+[  134.138953] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[  134.138953] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[  134.140931] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[  134.140931] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  134.140931] i2c i2c-1: i2c_imx_check_bus data   0: 0C 
+[  134.140931] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[  134.140931] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.SettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.SettingsInterface object=0x1b87ea0 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.WidgetSettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.WidgetSettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.WidgetSettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.WidgetSettingsInterface object=0x1b83010 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=continental.services.HMIKeyboardServicePluginInterface
+NAC_HMI_QSF pid=2214 find_end query=continental.services.HMIKeyboardServicePluginInterface descriptors=1
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.SettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.SettingsInterface object=0x1b84cf8 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.WidgetSettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.WidgetSettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.WidgetSettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.WidgetSettingsInterface object=0x1b86b10 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_TRACE attach item=0x1b8e090 window=0x1b8d0f0
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..1279,719
+NAC_HMI_TRACE carousel_capture_window=0x1b8d0f0 item=0x1b8e090 size=1280x720
+NAC_HMI_TRACE attached item=0x1b8e090 parent=0x1b8b978 window=0x1b8d0f0 visible=1 opacity=1.000 size=1280.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x1b8d0f0 rect=0,0 1920x720
+NAC_HMI_TRACE zoneShow item=0x1b8e090 zone=1 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=1
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0x11f8cf8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0x11f8cf8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_FULLOS_BROKER_TICK t=40s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+[  137.640931] i2c i2c-1: Timeout!
+NAC_HMI_TRACE render window=0x1b8d0f0 surface=0x100d268 nonblack=130864 rgb_or_max=255
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0x11e0868
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.InternalAppInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.InternalAppInterface object=0x1c4f610 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.carinfo.DateTime
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.carinfo.DateTime descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.carinfo.DateTime
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.carinfo.DateTime object=0x1c48b58 error=0
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.InternalAppInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.InternalAppInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.InternalAppInterface object=0x1c4d628 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 find_begin query=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF pid=2214 find_end query=com.ovip.afw.HmiAfwk.SettingsInterface descriptors=1
+NAC_HMI_QSF pid=2214 begin iface=com.ovip.afw.HmiAfwk.SettingsInterface
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=before 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=before 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=before fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_QSF pid=2214 end iface=com.ovip.afw.HmiAfwk.SettingsInterface object=0x1c53d60 error=0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_HMI_QSF_MAP pid=2214 phase=after 75415000-754c0000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c0000-754c7000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_MAP pid=2214 phase=after 754c7000-754ca000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_HMI_QSF_DB pid=2214 phase=after fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_HMI_TRACE attach item=0x1b7f998 window=0x1c58cc8
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x1b7f998 parent=0x12c7a48 window=0x1c58cc8 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x1c58cc8 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_25 item=0x1b7f998 window=0x1c58cc8
+NAC_HMI_TRACE zoneShow item=0x1b7f998 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0x11adf48
+NAC_HMI_TRACE attach item=0x1c62700 window=0x1c69a28
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x1c62700 parent=0x1c62560 window=0x1c69a28 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x1c69a28 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x1c62700 window=0x1c69a28
+NAC_HMI_TRACE zoneShow item=0x1c62700 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=0x11e0868 call=1 side=RW id=0x11adf48 call=1 manager=0x10e3708
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0x11f8cf8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0x11f8cf8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE render window=0x1b8d0f0 surface=0x100d268 nonblack=130864 rgb_or_max=255
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0x11f8cf8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0x11f8cf8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+[  141.140953] i2c i2c-1: Timeout!
+[  141.140953] i2c_imx_check_bus: 10 callbacks suppressed
+[  141.140953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  141.140953] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  141.140953] i2c i2c-1: i2c_imx_check_bus data   0: 0D 
+[  141.140953] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[  141.140953] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[  141.142953] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000002 SCL:0 & SDA:0
+[  141.142953] i2c i2c-1: i2c_imx_check_bus msg 1/2 W addr:21, flags 0000 len:  1 done:  0
+[  141.142953] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[  141.142953] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[  141.142953] i2c i2c-1: i2c_imx_check_bus msg 2/2 R addr:21, flags 0001 len:  1 done:  0
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0x11f8cf8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+[  144.642953] i2c i2c-1: Timeout!
+[  144.654953] systemd-udevd[1021]: worker [1393] terminated by signal 9 (Killed)
+NAC_FULLOS_BROKER_TICK t=50s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_FULLOS_BROKER_TICK t=60s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_FULLOS_BROKER_TICK t=70s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_FULLOS_BROKER_TICK t=80s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_FULLOS_BROKER_TICK t=90s hmi=2214
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_FULLOS_HMIAFKW_FINAL
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=6634c000-66360000 lib=libInternalApplicationGroupPlugin.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=66360000-66367000 lib=libInternalApplicationGroupPlugin.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=66367000-66368000 lib=libInternalApplicationGroupPlugin.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=6c316000-6c32a000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=6c32a000-6c332000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=6c332000-6c333000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=75415000-754c0000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=754c0000-754c7000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2214 base=754c7000-754ca000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=hmi pid=2214 entries=18
+NAC_FULLOS_BROKER_DONE t=90s
+NAC_FULLOS_REPORT_BEGIN pid=6473 uptime=195.06
+NAC_FULLOS_HOSTNAME name=imx6x-std
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:14:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:14:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_FULLOS_SYSTEM state=unknown waited=60s
+NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s
+NAC_FULLOS_MULTIUSER active=active
+NAC_FULLOS_NET iface=eth0 present=1
+NAC_FULLOS_FAILED_COUNT n=0
+NAC_FULLOS_UNIT unit=multi-user.target active=active sub=active
+NAC_FULLOS_UNIT unit=nac-prepare.service active=active sub=exited
+NAC_FULLOS_UNIT unit=nac-xvfb.service active=active sub=exited
+NAC_FULLOS_UNIT unit=dbus.service active=active sub=running
+NAC_FULLOS_UNIT unit=node-state-manager.service active=active sub=running
+NAC_FULLOS_UNIT unit=node-startup-controller.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-start-luc.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-application-framework.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-display-config.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=ovip-core-ssw-display-manager.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwksurfacemanager.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkappprocess.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-systemapp.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-carinfo.service active=active sub=running
+NAC_FULLOS_UNIT unit=date-and-time.service active=active sub=running
+NAC_FULLOS_UNIT unit=dlt.service active=active sub=running
+NAC_FULLOS_UNIT unit=nac-hmi-assets.service active=active sub=exited
+NAC_FULLOS_UNIT unit=nac-broker.service active=active sub=exited
+NAC_FULLOS_NAME name=org.freedesktop.DBus owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk.hmilc owner=1
+NAC_FULLOS_NAME name=com.ovip.uifwk.internalApplicationService owner=1
+NAC_FULLOS_NAME name=org.genivi.NodeStateManager owner=1
+NAC_FULLOS_NAME name=org.freedesktop.systemd1 owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.carinfo owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayConfigurationService owner=0
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayManager owner=0
+NAC_FULLOS_NAME name=com.ovip.afw.ApplicationExecutionControl owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensor owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensorserver owner=1
+NAC_FULLOS_PROC pattern=NodeStateManager pid=1162 comm=NodeStateManage
+NAC_FULLOS_PROC pattern=node-startup-controller pid=1150 comm=node-startup-co
+NAC_FULLOS_PROC pattern=ApplicationFwkCore pid=1166 comm=ApplicationFwkC
+NAC_FULLOS_PROC pattern=UIFwkMasterProcess pid=1998 comm=UIFwkMasterProc
+NAC_FULLOS_PROC pattern=HMIInternalApplication pid=2214 comm=HMIInternalAppl
+NAC_FULLOS_PROC pattern=HMISystemApplication pid=2215 comm=HMISystemApplic
+NAC_FULLOS_PROC pattern=CarInfo pid=1168 comm=CarInfoThread
+NAC_FULLOS_PROC pattern=date-and-time pid=1169 comm=date-and-time
+NAC_FULLOS_PROC pattern=DispMgrDaemon pid=0 comm=-
+NAC_FULLOS_PROC pattern=DisplayConfigurationService pid=0 comm=-
+NAC_FULLOS_PROC pattern=dbus-daemon pid=1013 comm=dbus-daemon
+NAC_FULLOS_MOCK unit=nac-mock-vehicle.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-radio.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-nav.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-net.service active=active
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:15:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_MOCK_NET_HMI_READY wait=240s
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS (stock nav map, not in the update)
+NAC_MOCK_NET_HMI_READY wait=240s
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS (stock nav map, not in the update)
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:15:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_FULLOS_MOCK_READY unit=nac-mock-vehicle.service marker=NAC_MOCK_VEHICLE_READY line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-radio.service marker=NAC_MOCK_RADIO_SERVICE_READY line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-net.service marker=NAC_MOCK_NET_HOOK line=-
+NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service
+NAC_FULLOS_MOCK_JOURNAL_END
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-vehicle.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-radio.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-nav.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-net.service active=active
+NAC_FULLOS_PROCSTATE pattern=DispMgrDaemon pid=0
+NAC_FULLOS_PROCSTATE pattern=SurfaceManager pid=0
+NAC_FULLOS_PROCSTATE pattern=UIFwkMasterProcess pid=1998 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x2f1190 0x5 0x3a88 0x282b70 0x5 0x283580 0x7ed59778 0x350314d4 stack=?
+NAC_FULLOS_PROCSTATE pattern=HMIInternalApplication pid=2214 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x128ee30 0x4 0x1f0 0x10e1ec8 0x4 0x10e1e28 0x7ecc05e8 0x350314d4 stack=?
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:16:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:16:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_FULLOS_HMI_STREAM connected=0 line=-
+NAC_FULLOS_HMIAFKW_BEGIN
+NAC_FULLOS_HMIAFKW_DB_QSF present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_PROC tag=UIFwkMasterProcess pid=1998
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=759ae000-75a59000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=75a59000-75a60000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1998 base=75a60000-75a63000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_PROC tag=HMIInternalApplication pid=2214
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=378e0000-37944000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=37944000-3794b000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=3794b000-3794e000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=6634c000-66360000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=66360000-66367000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=66367000-66368000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=6c316000-6c32a000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=6c32a000-6c332000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=6c332000-6c333000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=75415000-754c0000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=754c0000-754c7000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2214 base=754c7000-754ca000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MISSING internalapp=0 settings=0 datetime=0
+NAC_FULLOS_HMIAFKW_END
+NAC_FULLOS_CRASH_REPORT_BEGIN
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:17:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+/tmp/crash_reports/crash.sem_cfg-6.00h00m39s790-full.tar
+NAC_FULLOS_CRASH_REPORT_END
+NAC_FULLOS_DLT_BEGIN
+-rw-r--r--    1 root     root        615529 Jan  1 02:36 dlt_offlinetrace_19700101_023055.dlt
+NAC_FULLOS_DLT_FILE /tmp/dltoffline/dlt_offlinetrace_19700101_023055.dlt
+1653 1970/01/01 02:31:10.474021     704719 002 ECU1 UIAP FWKT log warn V 1 [ Initialized display 1 4
+2313 1970/01/01 02:31:17.306021     773060 002 ECU1 UIAP DATS log info V 1 [DateTimeService: send DBus request getDateDisplayFormat]
+2314 1970/01/01 02:31:17.308021     773080 029 ECU1 CARI CARI log info V 4 [CarInfo: handleGetDisplayFormat: display format values:  0 0 0]
+2315 1970/01/01 02:31:17.314021     773120 003 ECU1 UIAP DATS log info V 1 [DateTimeService: send DBus request getTimeDisplayFormat]
+2316 1970/01/01 02:31:17.314021     773140 030 ECU1 CARI CARI log info V 4 [CarInfo: handleGetDisplayFormat: display format values:  0 0 0]
+2317 1970/01/01 02:31:17.317999     773160 004 ECU1 UIAP DATS log info V 1 [DateTimeService: send DBus request getDisplayTypeFormat]
+2318 1970/01/01 02:31:17.322021     773220 031 ECU1 CARI CARI log info V 4 [CarInfo: handleGetDisplayFormat: display format values:  0 0 0]
+2462 1970/01/01 02:31:17.616021     776120 067 ECU1 UIAP Scrn log info V 1 [ tid: 0x76a0d000: static bool uifwk::screens::ScreenManagerConfigurator::populateVisibleAreaData(uifwk::screens::DisplayStatus&) found resolution : QSize( width: 1920 , height: 720 )]
+2463 1970/01/01 02:31:17.639999     776340 068 ECU1 UIAP Scrn log info V 1 [ tid: 0x76a0d000: static bool uifwk::screens::ScreenManagerConfigurator::populateVisibleAreaData(uifwk::screens::DisplayStatus&)  Final value : VisibleArea[MINISTATUSBAR]=  QRect( topLeft: QPoint( x: 320 , y: 0 ) , bottomRight: QPoint( x: 1599 , y: 719 ) )]
+2464 1970/01/01 02:31:17.639999     776360 069 ECU1 UIAP Scrn log info V 1 [ tid: 0x76a0d000: static bool uifwk::screens::ScreenManagerConfigurator::populateVisibleAreaData(uifwk::screens::DisplayStatus&)  Final value : VisibleArea[STATUSBAR]=  QRect( topLeft: QPoint( x: 320 , y: 0 ) , bottomRight: QPoint( x: 1599 , y: 719 ) )]
+2465 1970/01/01 02:31:17.639999     776360 070 ECU1 UIAP Scrn log info V 1 [ tid: 0x76a0d000: static bool uifwk::screens::ScreenManagerConfigurator::populateVisibleAreaData(uifwk::screens::DisplayStatus&)  Final value : VisibleArea[FULLSCREEN]=  QRect( topLeft: QPoint( x: 320 , y: 0 ) , bottomRight: QPoint( x: 1599 , y: 719 ) )]
+3050 1970/01/01 02:32:03.720021    1237160 122 ECU1 UIAP Scrn log warn V 1 [ tid: 0x76a0d000: [ZoneManagementUser::itemDisplayed found screen  HMI_2121_BackgroundPanelLogic.qml]
+3466 1970/01/01 02:32:17.228021    1372219 002 ECU1 UIAP DATS log info V 1 [DateTimeService: send DBus request getDateDisplayFormat]
+3467 1970/01/01 02:32:17.228021    1372240 037 ECU1 CARI CARI log info V 4 [CarInfo: handleGetDisplayFormat: display format values:  0 0 0]
+3468 1970/01/01 02:32:17.228021    1372260 003 ECU1 UIAP DATS log info V 1 [DateTimeService: send DBus request getTimeDisplayFormat]
+3469 1970/01/01 02:32:17.228021    1372280 038 ECU1 CARI CARI log info V 4 [CarInfo: handleGetDisplayFormat: display format values:  0 0 0]
+3470 1970/01/01 02:32:17.233999    1372300 004 ECU1 UIAP DATS log info V 1 [DateTimeService: send DBus request getDisplayTypeFormat]
+3471 1970/01/01 02:32:17.233999    1372320 039 ECU1 CARI CARI log info V 4 [CarInfo: handleGetDisplayFormat: display format values:  0 0 0]
+3674 1970/01/01 02:32:17.594021    1375700 195 ECU1 UIAP Scrn log warn V 1 [ tid: 0x76a0d000: [ZoneManagementUser::itemDisplayed found screen  MenuPopup_GeneralMenuLogic.qml]
+3850 1970/01/01 02:32:22.019999    1420100 194 ECU1 UIAP Zone log info V 1 [ tid: 0x76a0d000: ZoneManager::hide( QQuickItem* (0x1b8e090) ) remove the item from displayed list]
+NAC_FULLOS_DLT_END
+NAC_FULLOS_READY verdict=no-systemd failed_units=0
+NAC_FULLOS_REPORT_DONE

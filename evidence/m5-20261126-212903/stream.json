@@ -1,0 +1,21 @@
+{
+  "port": 5557,
+  "connected": true,
+  "frames": 6,
+  "bytes": 24883320,
+  "first_seq": 0,
+  "last_seq": 5,
+  "first_ppm": "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-last-1920x720-seq5.ppm",
+  "nonblack_1920x720_ppm": "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-1920x720-seq2-seq2.ppm",
+  "nonblack_1920x720_png": "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-1920x720-seq2-seq2.png",
+  "nonblack_frames": [
+    "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-1920x720-seq2-seq2.ppm",
+    "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-1920x720-seq3-seq3.ppm",
+    "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-1920x720-seq4-seq4.ppm",
+    "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-1920x720-seq5-seq5.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-1920x720-seq5-seq5.ppm",
+  "last_nonblack_1920x720_png": "/Users/marko/Documents/peugeot/evidence/m5-20261126-212903/frame-1920x720-seq5-seq5.png",
+  "error": null
+}

@@ -1,0 +1,1199 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.049759] Calibrating delay loop... 1517.56 BogoMIPS (lpj=1517568)
+[    0.118907] pid_max: default: 32768 minimum: 301
+[    0.129336] Mount-cache hash table entries: 512
+[    0.247148] Initializing cgroup subsys devices
+[    0.248050] Initializing cgroup subsys freezer
+[    0.248820] Initializing cgroup subsys blkio
+[    0.254078] CPU: Testing write buffer coherency: ok
+[    0.291882] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    0.291882] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    0.339305] Brought up 1 CPUs
+[    0.340053] SMP: Total of 1 processors activated (1517.56 BogoMIPS).
+[    0.340449] CPU: All CPU(s) started in SVC mode.
+[    0.401297] devtmpfs: initialized
+[    0.520328] pinctrl core: initialized pinctrl subsystem
+[    0.560018] regulator-dummy: no parameters
+[    0.618734] NET: Registered protocol family 16
+[    0.699427] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    0.719221] Use WDOG1 as reset source
+[    0.875140] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    0.884830] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    0.884830] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    0.884830] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    0.895765] cpu: 725 <--> 1450 mV at 1100 mV 
+[    0.903663] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    0.910923] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    0.921351] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    0.939413] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    0.943864] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    0.989933] imx_mmdc_probe: failed to enable automatic power saving
+[    0.994927] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.002099] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.067823] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.079198] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    1.194942] bio: create slab <bio-0> at 0
+[    1.214390] polling=1 (default setting)
+[    1.221276] stmp_reset_block(c0870000): module reset timeout
+[    1.225588] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    1.239712] 3P3V: 3300 mV 
+[    1.243672] usb_otg_vbus: 5000 mV 
+[    1.247324] usb_vbus: 5000 mV 
+[    1.268970] usbcore: registered new interface driver usbfs
+[    1.268970] usbcore: registered new interface driver hub
+[    1.268970] usbcore: registered new device driver usb
+[    1.268970] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    1.268970] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    1.268970] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    1.268970] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    1.281643] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    1.283711] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    1.285119] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    1.285361] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    1.285779] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.285955] i2c i2c-0: bus clockfree enabled, mode 1
+[    1.286285] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    1.288067] i2c i2c-0: bus_clock_free start, mode 1
+[    1.289255] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.298143] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.298319] i2c i2c-0: bus_clock_free end
+[    1.299177] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.299331] i2c i2c-0: IMX I2C adapter registered
+[    1.304611] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    1.332969] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    1.333805] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    1.333937] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    1.334091] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.334223] i2c i2c-1: bus clockfree enabled, mode 1
+[    1.334333] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    1.334487] i2c i2c-1: bus_clock_free start, mode 1
+[    1.334685] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.338315] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.338403] i2c i2c-1: bus_clock_free end
+[    1.338557] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.338667] i2c i2c-1: IMX I2C adapter registered
+[    1.340378] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    1.340378] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    1.340378] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    1.340378] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    1.340378] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.340378] i2c i2c-2: bus clockfree enabled, mode 1
+[    1.340378] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    1.340378] i2c i2c-2: bus_clock_free start, mode 1
+[    1.340378] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.340378] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.340378] i2c i2c-2: bus_clock_free end
+[    1.340378] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    1.340378] i2c i2c-2: IMX I2C adapter registered
+[    1.340378] Linux video capture interface: v2.00
+[    1.340378] pps_core: LinuxPPS API ver. 1 registered
+[    1.340378] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.340378] PTP clock support registered
+[    1.340378] MMC: reserving 4 slots for of aliases
+[    1.353711] Advanced Linux Sound Architecture Driver Initialized.
+[    1.413963] pureg-dummy: no parameters
+[    1.413963] Switching to clocksource mxc_timer1
+[    1.486827] NET: Registered protocol family 2
+[    1.501985] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.501985] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.501985] TCP: Hash tables configured (established 8192 bind 8192)
+[    1.503943] TCP: reno registered
+[    1.503985] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    1.503985] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    1.503985] NET: Registered protocol family 1
+[    1.505963] Unpacking initramfs...
+[    3.301963] Freeing initrd memory: 48800K (88000000 - 8afa8000)
+[    3.301963] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    3.303985] Bus freq driver module loaded
+[    3.305963] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    3.319767] VFS: Disk quotas dquot_6.5.2
+[    3.319985] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    3.319985] msgmni has been set to 2019
+[    3.321963] io scheduler noop registered
+[    3.321963] io scheduler deadline registered
+[    3.323963] io scheduler cfq registered (default)
+[    3.323963] trc: Inited dev node
+[    3.323963] trc: device node allocated successfully!
+[    3.323963] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    3.323963] [SpyShm]:driver init
+[    3.323963] [SpyShm]:driver probe
+[    3.323963] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    3.325985] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    3.327963] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    3.331963] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    3.331963] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    3.331963] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    3.331963] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    3.337963] imx-sdma 20ec000.sdma: initialized
+[    3.339963] Serial: IMX driver
+[    3.339963] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    3.385963] console [ttymxc0] enabled
+[    3.385963] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    3.389985] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    3.389985] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    3.389985] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    3.391985] imx sema4 driver is registered.
+[    3.391985] libphy: Fixed MDIO Bus: probed
+[    3.391985] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    3.391985] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[    3.393985] NXPDBG hw_detect 0
+[    3.393985] Variant : HW2020 without USB HUB controller
+[    3.393985] NXPDBG en-usb4-gpios number 58 
+[    3.393985] NXPDBG: GPIO value 1 
+[    3.393985] ovipusbhubgpio registered
+[    3.395963] usb_diag: version 1.1.10
+[    3.395963] usbdiag:registered to usbmon successfully
+[    3.395963] usbcore: registered new interface driver usbdiag_conti
+[    3.395963] usbdiag:ready for ATB
+[    3.405963] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    3.409963] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    3.409963] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    3.409963] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    3.409963] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.409963] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[    3.411985] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.412843] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.423985] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    3.425963] usb usb1: default language 0x0409
+[    3.425963] usb usb1: udev 1, busnum 1, minor = 0
+[    3.425963] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.425963] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.425963] usb usb1: Product: EHCI Host Controller
+[    3.425963] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.425963] usb usb1: SerialNumber: ci_hdrc.0
+[    3.427963] usb usb1: usb_probe_device
+[    3.427963] usb usb1: configuration #1 chosen from 1 choice
+[    3.427963] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[    3.429985] hub 1-0:1.0: usb_probe_interface
+[    3.429985] hub 1-0:1.0: usb_probe_interface - got id
+[    3.429985] hub 1-0:1.0: USB hub found
+[    3.429985] hub 1-0:1.0: 1 port detected
+[    3.429985] hub 1-0:1.0: standalone hub
+[    3.429985] hub 1-0:1.0: no power switching (usb 1.0)
+[    3.429985] hub 1-0:1.0: individual port over-current protection
+[    3.429985] hub 1-0:1.0: Single TT
+[    3.429985] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.431503] hub 1-0:1.0: power on to power good time: 20ms
+[    3.431963] hub 1-0:1.0: local power source is good
+[    3.431963] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[    3.435985] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    3.439985] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    3.439985] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    3.439985] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    3.439985] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.439985] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[    3.439985] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.440183] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.448998] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    3.449985] usb usb2: default language 0x0409
+[    3.449985] usb usb2: udev 1, busnum 2, minor = 128
+[    3.449985] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.449985] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.449985] usb usb2: Product: EHCI Host Controller
+[    3.449985] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.449985] usb usb2: SerialNumber: ci_hdrc.1
+[    3.449985] usb usb2: usb_probe_device
+[    3.449985] usb usb2: configuration #1 chosen from 1 choice
+[    3.449985] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[    3.451985] hub 2-0:1.0: usb_probe_interface
+[    3.451985] hub 2-0:1.0: usb_probe_interface - got id
+[    3.451985] hub 2-0:1.0: USB hub found
+[    3.451985] hub 2-0:1.0: 1 port detected
+[    3.451985] hub 2-0:1.0: standalone hub
+[    3.451985] hub 2-0:1.0: no power switching (usb 1.0)
+[    3.451985] hub 2-0:1.0: individual port over-current protection
+[    3.451985] hub 2-0:1.0: Single TT
+[    3.451985] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.451985] hub 2-0:1.0: power on to power good time: 20ms
+[    3.451985] hub 2-0:1.0: local power source is good
+[    3.451985] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[    3.457963] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    3.457963] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    3.457963] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    3.457963] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.457963] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[    3.457963] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.459019] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.467834] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    3.467963] usb usb3: default language 0x0409
+[    3.467963] usb usb3: udev 1, busnum 3, minor = 256
+[    3.467963] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.467963] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.467963] usb usb3: Product: EHCI Host Controller
+[    3.467963] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.467963] usb usb3: SerialNumber: ci_hdrc.2
+[    3.467963] usb usb3: usb_probe_device
+[    3.467963] usb usb3: configuration #1 chosen from 1 choice
+[    3.467963] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[    3.471963] hub 3-0:1.0: usb_probe_interface
+[    3.471963] hub 3-0:1.0: usb_probe_interface - got id
+[    3.471963] hub 3-0:1.0: USB hub found
+[    3.471963] hub 3-0:1.0: 1 port detected
+[    3.471963] hub 3-0:1.0: standalone hub
+[    3.471963] hub 3-0:1.0: no power switching (usb 1.0)
+[    3.471963] hub 3-0:1.0: individual port over-current protection
+[    3.471963] hub 3-0:1.0: Single TT
+[    3.471963] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.471963] hub 3-0:1.0: power on to power good time: 20ms
+[    3.471963] hub 3-0:1.0: local power source is good
+[    3.471963] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[    3.473963] i2c /dev entries driver
+[    3.475985] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    3.479963] TCP: cubic registered
+[    3.479963] NET: Registered protocol family 17
+[    3.479963] Key type dns_resolver registered
+[    3.479963] VFP support v0.3: [    3.565985] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.567569] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.567985] hub 1-0:1.0: hub_suspend
+[    3.567985] usb usb1: bus auto-suspend, wakeup 1
+[    3.567985] ci_hdrc ci_hdrc.0: suspend root hub
+[    3.569963] hub 2-0:1.0: hub_suspend
+[    3.569963] usb usb2: bus auto-suspend, wakeup 1
+[    3.569963] ci_hdrc ci_hdrc.1: suspend root hub
+[    3.573985] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    3.573985] hub 3-0:1.0: port 1: status 0101 change 0001
+implementor 41 architecture 3 part 30 variant 9 rev 0
+[    3.595963] registered taskstats version 1
+[    3.595963] regulator-dummy: disabling
+[    3.597963] imx mcc test is registered.
+[    3.597963] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    3.599963] clk: Not disabling unused clocks
+[    3.599963] ALSA device list:
+[    3.599963]   No soundcards found.
+[    3.607963] Kernel initialized
+[    3.607963] Rootfs mounted
+[    3.627963] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    3.681963] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[    3.681963] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+/bin/sh: can't access tty; job control turned off
+/ # [    3.745963] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    3.745963] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+e[    3.801963] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    3.871985] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    3.871985] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    4.011640] usb 3-1: not running at top speed; connect to a high speed hub
+[    4.027985] usb 3-1: skipped 1 descriptor after interface
+x[    4.037985] usb 3-1: default language 0x0409
+[    4.061963] usb 3-1: udev 2, busnum 3, minor = 257
+[    4.061963] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    4.061963] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    4.061963] usb 3-1: Product: QEMU USB Tablet
+[    4.061963] usb 3-1: Manufacturer: QEMU
+[    4.061963] usb 3-1: SerialNumber: 28754-1
+[    4.063963] usb 3-1: usb_probe_device
+[    4.063963] usb 3-1: configuration #1 chosen from 1 choice
+[    4.069963] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+port PATH=/bin:/sbin:/usr/bin:[   24.539924] hrtimer: interrupt took 10164000 ns
+/usr/sbin; [ -c /dev/null ] || /bin/mount -t
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+NAC_RT_PORT=5655 NAC_RT_LOGGER=1 NAC_RT_MODE=app NAC_RT_TRACE_HMI=1 NAC_RT_PEUGE
+OT_WELCOME=1 NAC_RT_CAROUSEL_TEST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_
+ONOFF=1 NAC_RT_STATUSBAR_SHOW=1 NAC_RT_COMPOSE=1 NAC_RT_APP=/usr/bin/ovip/Settin
+gs/SettingsApp NAC_RT_APPS=auto NAC_RT_DBUS_TRACE=1 NAC_RT_SCREEN_DEBUG=1 NAC_RT
+_SIDEBAR_SETTINGS_APP=0 NAC_RT_GROUP_PLUGINS=internal NAC_RT_HMI_TAIL=0 NAC_RT_D
+LT=0 NAC_RT_EPOCH=1795559013 /bin/sh /nac/enter-guest.sh &
+/ # [  422.799985] sdhci: Secure Digital Host Controller Interface driver
+[  422.799985] sdhci: Copyright(c) Pierre Ossman
+[  422.801985] sdhci-pltfm: SDHCI platform and OF driver helper
+[  422.803985] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  422.807963] mmc0: no vqmmc regulator found
+[  422.807963] mmc0: no vmmc regulator found
+[  422.850953] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  422.862007] mmc0: req failed (CMD5): -110, retrying...
+[  422.862007] mmc0: req failed (CMD5): -110, retrying...
+[  422.862007] mmc0: req failed (CMD5): -110, retrying...
+[  422.862007] mmc_wait_for_cmd returned err:-110 loop: 100
+[  422.879963] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  422.885963] mmc0: new high speed SD card at address 09c2
+[  422.889963] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  422.891985] mmcblk3: mmc0:09c2 QEMU! 1.00 GiB 
+[  422.909963]  mmcblk3: unknown partition table
+[  422.959963] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+[  425.181963] libphy: fec_enet_mii_bus: probed
+[  425.185963] fec 2188000.ethernet eth0: registered PHC device 0
+[  425.357985] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_RT_NET_READY
+NAC_HMI_START_BEGIN
+[  427.363985] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+mount: special device /tmp/nac/logger does not exist
+HMI_QT_PROBE_STATUS=1
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_LUCMGR_STARTED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_MOCK_VEHICLE_STARTED pid=624
+NAC_MOCK_STATUSLINE_HOOK started pid=624
+NAC_MOCK_PIDS_WATCH pid=625
+NAC_RT_PERSIST_START persadm
+NAC_MOCK_PIDS t=0s master=none hmi=none
+NAC_RT_PERSIST_START perscache
+NAC_RT_PROFILE_STARTED
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_RT_REGREPLY_ARMED
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_NSM_DRIVE_STARTED
+NAC_HMI_START_END
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=a1231a4078320ec84d42efc1000001c3
+REGREPLY_NAME_OWNED name=com.ovip.afw.ApplicationExecutionControl rc=1
+REGREPLY_ADDRULE_OK rule=primary eavesdrop=true
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+REGREPLY_ADDRULE_OK rule=broad eavesdrop=true
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=a1231a4078320ec84d42efc1000001c3
+NAC_MOCK_VEHICLE_VALUES published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+REGREPLY_MONITOR_FAIL err=org.freedesktop.DBus.Error.UnknownInterface (1.8.20 has no BecomeMonitor; spec rev 0.26 / dbus >= 1.9)
+REGREPLY_ARMED secs=36000 appid=1 sig=t native_owner=1 send=1 monitor=FAIL
+REGREPLY_NATIVE_OWNER r16 proved eavesdrop does not deliver METHOD_CALL; we own com.ovip.afw.ApplicationExecutionControl so our reply is the addressed recipient's reply and the daemon accepts it
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.23 iface=org.freedesktop.DBus sig=s serial=2
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.23 iface=org.freedesktop.DBus sig=s serial=3
+NAC_RT_NSM_DRIVE attempt=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:00
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+REGREPLY_TICK ticks=10 seen=2 answered=0
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:37 msgManager
+drwxr-xr-x    2 root     root            40 Jan  1 02:37 opkg
+drwxr-xr-x    3 root     root            60 Jan  1 02:37 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:37 shared
+NAC_RT_AEC_LS_END
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=org.freedesktop.DBus.Properties member=GetAll
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=a1231a4078320ec84d42efc1000001c3
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+NAC_RT_DISPCFG_FAIL
+NAC_MOCK_PIDS t=20s master=640 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:30
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=a1231a4078320ec84d42efc1000001c3
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.138 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.138 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.138 reply_serial=6 out=5 sig=t appid=1 answered=1
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.132 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=25
+REGREPLY_MATCH member=onRegisterApplication sender=:1.132 dest=com.ovip.afw.ApplicationExecutionControl serial=25 sig=t
+REGREPLY SENT to=:1.132 reply_serial=25 out=6 sig=t appid=1 answered=2
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.132 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=54
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_RT_NSM_DRIVE_MASTER_READY attempts=18
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_PIDS t=40s master=640 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_BROKER_GATE master=1 broker=1 hmi=0 attempt=3 traffic=0
+NAC_MOCK_PIDS t=60s master=640 hmi=none
+NAC_RT_DISPMGR_TIMEOUT
+NAC_RT_MASTER_READY_FOR_APP
+NAC_RT_REGREPLY_ALREADY_ARMED
+NAC_RT_SERVICE_HOOK 05-hmi-register.sh
+NAC_RT_SERVICE_HOOK 15-app-services.sh
+NAC_W1_BROKER_SKIPPED
+NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+NAC_MOCK_VEHICLE_ALREADY_RUNNING pid=624
+NAC_MOCK_STATUSLINE_HOOK already_running pid=624
+NAC_RT_SERVICE_HOOK 30-radio-audio.sh
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+NAC_MOCK_NET_HOOK_SOURCED=1
+NAC_MOCK_NAV_HOOK_SOURCED=1
+NAC_MOCK_NET_WORKER_PID=1384
+NAC_MOCK_NET_TAIL_PID=1385
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK_RETURN=1
+NAC_RT_APP_LAUNCH app=/usr/bin/ovip/Settings/SettingsApp
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=0s
+NAC_PTRACE_START pid=1407 app=/usr/bin/ovip/Settings/SettingsApp
+[  532.728021]~DLT~ 1407~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+NAC_RT_HOOK_eglCreateWindowSurface
+NAC_RT_PBUFFER_CALL=1920x720 screen=0
+NAC_RT_PBUFFER_CREATED=1920x720 screen=0
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=a1231a4078320ec84d42efc1000001c3
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=26 total=26 ids=777,778,779,780,781,782,783,785,784,787,786,776,788,789,790,791,331,332,333,334,335,336,337,338
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=getSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getSignals
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ControlService iface=com.ovip.afw.ControlService.ControlServiceInterface method=onRegisterApplication
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.186 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=10
+REGREPLY_MATCH member=onRegisterApplication sender=:1.186 dest=com.ovip.afw.ApplicationExecutionControl serial=10 sig=t
+REGREPLY SENT to=:1.186 reply_serial=10 out=8 sig=t appid=1 answered=3
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltAlive
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetGPSynchro
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDisplayFormat
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDisplayFormat
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDisplayFormat
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetTimezone
+NAC_DBUS_CALL svc=com.contiautomotive.carinfo path=/com/contiautomotive/carinfo/DateTime iface=com.contiautomotive.carinfo.DateTime method=GetDateTimeStatus
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_PTRACE_MAP tid=1407 00008000-00014000 r-xp 00000000 b3:00 3670       /usr/bin/ovip/Settings/SettingsApp
+NAC_PTRACE_MAP tid=1407 0001c000-00040000 rw-p 0000c000 b3:00 3670       /usr/bin/ovip/Settings/SettingsApp
+NAC_PTRACE_MAP tid=1407 00cf3000-00f62000 rw-p 00000000 00:00 0          [heap]
+NAC_PTRACE_MAP tid=1407 34f40000-34f5f000 r-xp 00000000 b3:00 114        /lib/ld-2.18.so
+NAC_PTRACE_MAP tid=1407 34f67000-34f68000 r--p 0001f000 b3:00 114        /lib/ld-2.18.so
+NAC_PTRACE_MAP tid=1407 34f68000-34f69000 rw-p 00020000 b3:00 114        /lib/ld-2.18.so
+NAC_PTRACE_MAP tid=1407 34f70000-3509a000 r-xp 00000000 b3:00 104        /lib/libc-2.18.so
+NAC_PTRACE_MAP tid=1407 3509a000-350a2000 ---p 0012a000 b3:00 104        /lib/libc-2.18.so
+NAC_PTRACE_MAP tid=1407 350a2000-350a4000 r--p 0012a000 b3:00 104        /lib/libc-2.18.so
+NAC_PTRACE_MAP tid=1407 350a4000-350a6000 rw-p 0012c000 b3:00 104        /lib/libc-2.18.so
+NAC_PTRACE_MAP tid=1407 350a6000-350a8000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 350e0000-350f5000 r-xp 00000000 b3:00 781        /lib/libpthread-2.18.so
+NAC_PTRACE_MAP tid=1407 350f5000-350fc000 ---p 00015000 b3:00 781        /lib/libpthread-2.18.so
+NAC_PTRACE_MAP tid=1407 350fc000-350fd000 r--p 00014000 b3:00 781        /lib/libpthread-2.18.so
+NAC_PTRACE_MAP tid=1407 350fd000-350fe000 rw-p 00015000 b3:00 781        /lib/libpthread-2.18.so
+NAC_PTRACE_MAP tid=1407 350fe000-35100000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 35110000-35116000 r-xp 00000000 b3:00 194        /lib/librt-2.18.so
+NAC_PTRACE_MAP tid=1407 35116000-3511d000 ---p 00006000 b3:00 194        /lib/librt-2.18.so
+NAC_PTRACE_MAP tid=1407 3511d000-3511e000 r--p 00005000 b3:00 194        /lib/librt-2.18.so
+NAC_PTRACE_MAP tid=1407 3511e000-3511f000 rw-p 00006000 b3:00 194        /lib/librt-2.18.so
+NAC_PTRACE_MAP tid=1407 35130000-35134000 r-xp 00000000 b3:00 769        /lib/libdl-2.18.so
+NAC_PTRACE_MAP tid=1407 35134000-3513b000 ---p 00004000 b3:00 769        /lib/libdl-2.18.so
+NAC_PTRACE_MAP tid=1407 3513b000-3513c000 r--p 00003000 b3:00 769        /lib/libdl-2.18.so
+NAC_PTRACE_MAP tid=1407 3513c000-3513d000 rw-p 00004000 b3:00 769        /lib/libdl-2.18.so
+NAC_PTRACE_MAP tid=1407 35140000-351ab000 r-xp 00000000 b3:00 109        /lib/libm-2.18.so
+NAC_PTRACE_MAP tid=1407 351ab000-351b2000 ---p 0006b000 b3:00 109        /lib/libm-2.18.so
+NAC_PTRACE_MAP tid=1407 351b2000-351b3000 r--p 0006a000 b3:00 109        /lib/libm-2.18.so
+NAC_PTRACE_MAP tid=1407 351b3000-351b4000 rw-p 0006b000 b3:00 109        /lib/libm-2.18.so
+NAC_PTRACE_MAP tid=1407 351e0000-351f9000 r-xp 00000000 b3:00 1625       /usr/lib/libdlt.so.2.11.0
+NAC_PTRACE_MAP tid=1407 351f9000-35200000 ---p 00019000 b3:00 1625       /usr/lib/libdlt.so.2.11.0
+NAC_PTRACE_MAP tid=1407 35200000-35201000 rw-p 00018000 b3:00 1625       /usr/lib/libdlt.so.2.11.0
+NAC_PTRACE_MAP tid=1407 35201000-35206000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 35210000-352ef000 r-xp 00000000 b3:00 3218       /usr/lib/libglib-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 352ef000-352f7000 ---p 000df000 b3:00 3218       /usr/lib/libglib-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 352f7000-352f8000 rw-p 000df000 b3:00 3218       /usr/lib/libglib-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35300000-35303000 r-xp 00000000 b3:00 1476       /usr/lib/libgthread-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35303000-3530a000 ---p 00003000 b3:00 1476       /usr/lib/libgthread-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 3530a000-3530b000 rw-p 00002000 b3:00 1476       /usr/lib/libgthread-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35330000-35332000 r-xp 00000000 b3:00 3092       /usr/lib/libsystemd-daemon.so.0.0.10
+NAC_PTRACE_MAP tid=1407 35332000-35339000 ---p 00002000 b3:00 3092       /usr/lib/libsystemd-daemon.so.0.0.10
+NAC_PTRACE_MAP tid=1407 35339000-3533a000 r--p 00001000 b3:00 3092       /usr/lib/libsystemd-daemon.so.0.0.10
+NAC_PTRACE_MAP tid=1407 3533a000-3533b000 rw-p 00002000 b3:00 3092       /usr/lib/libsystemd-daemon.so.0.0.10
+NAC_PTRACE_MAP tid=1407 35340000-35373000 r-xp 00000000 b3:00 2985       /usr/lib/libgobject-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35373000-3537b000 ---p 00033000 b3:00 2985       /usr/lib/libgobject-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 3537b000-3537c000 rw-p 00033000 b3:00 2985       /usr/lib/libgobject-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35380000-353e9000 r-xp 00000000 b3:00 1083       /usr/lib/libfreetype.so.6.6.2
+NAC_PTRACE_MAP tid=1407 353e9000-353f0000 ---p 00069000 b3:00 1083       /usr/lib/libfreetype.so.6.6.2
+NAC_PTRACE_MAP tid=1407 353f0000-353f4000 rw-p 00068000 b3:00 1083       /usr/lib/libfreetype.so.6.6.2
+NAC_PTRACE_MAP tid=1407 35400000-35432000 r-xp 00000000 b3:00 2127       /usr/lib/libfontconfig.so.1.9.2
+NAC_PTRACE_MAP tid=1407 35432000-3543a000 ---p 00032000 b3:00 2127       /usr/lib/libfontconfig.so.1.9.2
+NAC_PTRACE_MAP tid=1407 3543a000-3543f000 rw-p 00032000 b3:00 2127       /usr/lib/libfontconfig.so.1.9.2
+NAC_PTRACE_MAP tid=1407 35460000-35462000 r-xp 00000000 b3:00 1080       /usr/lib/libgmodule-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35462000-3546a000 ---p 00002000 b3:00 1080       /usr/lib/libgmodule-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 3546a000-3546b000 rw-p 00002000 b3:00 1080       /usr/lib/libgmodule-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35470000-35483000 r-xp 00000000 b3:00 776        /lib/libresolv-2.18.so
+NAC_PTRACE_MAP tid=1407 35483000-3548b000 ---p 00013000 b3:00 776        /lib/libresolv-2.18.so
+NAC_PTRACE_MAP tid=1407 3548b000-3548c000 r--p 00013000 b3:00 776        /lib/libresolv-2.18.so
+NAC_PTRACE_MAP tid=1407 3548c000-3548d000 rw-p 00014000 b3:00 776        /lib/libresolv-2.18.so
+NAC_PTRACE_MAP tid=1407 3548d000-3548f000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 354a0000-3556c000 r-xp 00000000 b3:00 1600       /usr/lib/libgio-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 3556c000-35573000 ---p 000cc000 b3:00 1600       /usr/lib/libgio-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35573000-35576000 rw-p 000cb000 b3:00 1600       /usr/lib/libgio-2.0.so.0.3000.3
+NAC_PTRACE_MAP tid=1407 35576000-35577000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 35580000-35605000 r-xp 00000000 b3:00 1057       /usr/lib/libsqlite3.so.0.8.6
+NAC_PTRACE_MAP tid=1407 35605000-3560d000 ---p 00085000 b3:00 1057       /usr/lib/libsqlite3.so.0.8.6
+NAC_PTRACE_MAP tid=1407 3560d000-3560f000 rw-p 00085000 b3:00 1057       /usr/lib/libsqlite3.so.0.8.6
+NAC_PTRACE_MAP tid=1407 35620000-35640000 r-xp 00000000 b3:00 3057       /usr/lib/libpersistence_client_library.so.7.3.10
+NAC_PTRACE_MAP tid=1407 35640000-35642000 rw-p 00020000 b3:00 3057       /usr/lib/libpersistence_client_library.so.7.3.10
+NAC_PTRACE_MAP tid=1407 35642000-356b8000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 356c0000-356c7000 r-xp 00000000 b3:00 3212       /usr/lib/libssw_pers_cache_access.so.1.0.0
+NAC_PTRACE_MAP tid=1407 356c7000-356cf000 ---p 00007000 b3:00 3212       /usr/lib/libssw_pers_cache_access.so.1.0.0
+NAC_PTRACE_MAP tid=1407 356cf000-356d0000 rw-p 00007000 b3:00 3212       /usr/lib/libssw_pers_cache_access.so.1.0.0
+NAC_PTRACE_MAP tid=1407 356e0000-35706000 r-xp 00000000 b3:00 967        /usr/lib/libpers_common.so.2.1.6
+NAC_PTRACE_MAP tid=1407 35706000-3570d000 ---p 00026000 b3:00 967        /usr/lib/libpers_common.so.2.1.6
+NAC_PTRACE_MAP tid=1407 3570d000-3570f000 rw-p 00025000 b3:00 967        /usr/lib/libpers_common.so.2.1.6
+NAC_PTRACE_MAP tid=1407 3570f000-35710000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 35720000-3586b000 r-xp 00000000 b3:00 117        /lib/libcrypto.so.1.0.0
+NAC_PTRACE_MAP tid=1407 3586b000-35872000 ---p 0014b000 b3:00 117        /lib/libcrypto.so.1.0.0
+NAC_PTRACE_MAP tid=1407 35872000-35888000 rw-p 0014a000 b3:00 117        /lib/libcrypto.so.1.0.0
+NAC_PTRACE_MAP tid=1407 35888000-3588b000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 35890000-35a26000 r-xp 00000000 b3:00 3204       /usr/lib/libicui18n.so.51.2
+NAC_PTRACE_MAP tid=1407 35a26000-35a2d000 ---p 00196000 b3:00 3204       /usr/lib/libicui18n.so.51.2
+NAC_PTRACE_MAP tid=1407 35a2d000-35a35000 rw-p 00195000 b3:00 3204       /usr/lib/libicui18n.so.51.2
+NAC_PTRACE_MAP tid=1407 35a35000-35a36000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 35a40000-35b6d000 r-xp 00000000 b3:00 1008       /usr/lib/libicuuc.so.51.2
+NAC_PTRACE_MAP tid=1407 35b6d000-35b74000 ---p 0012d000 b3:00 1008       /usr/lib/libicuuc.so.51.2
+NAC_PTRACE_MAP tid=1407 35b74000-35b7e000 rw-p 0012c000 b3:00 1008       /usr/lib/libicuuc.so.51.2
+NAC_PTRACE_MAP tid=1407 35b7e000-35b82000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 35b90000-35b91000 r-xp 00000000 b3:00 1204       /usr/lib/libicudata.so.51.2
+NAC_PTRACE_MAP tid=1407 35b91000-35b98000 ---p 00001000 b3:00 1204       /usr/lib/libicudata.so.51.2
+NAC_PTRACE_MAP tid=1407 35b98000-35b99000 rw-p 00000000 b3:00 1204       /usr/lib/libicudata.so.51.2
+NAC_PTRACE_MAP tid=1407 35ba0000-35bea000 r-xp 00000000 b3:00 3211       /usr/lib/libssl.so.1.0.0
+NAC_PTRACE_MAP tid=1407 35bea000-35bf1000 ---p 0004a000 b3:00 3211       /usr/lib/libssl.so.1.0.0
+NAC_PTRACE_MAP tid=1407 35bf1000-35bf6000 rw-p 00049000 b3:00 3211       /usr/lib/libssl.so.1.0.0
+NAC_PTRACE_MAP tid=1407 35c00000-360ae000 r-xp 00000000 b3:00 1009       /usr/lib/libQt5Core.so.5.5.0
+NAC_PTRACE_MAP tid=1407 360ae000-360b6000 ---p 004ae000 b3:00 1009       /usr/lib/libQt5Core.so.5.5.0
+NAC_PTRACE_MAP tid=1407 360b6000-360c3000 rw-p 004ae000 b3:00 1009       /usr/lib/libQt5Core.so.5.5.0
+NAC_PTRACE_MAP tid=1407 360c3000-360c5000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 360d0000-360d1000 r-xp 00000000 b3:00 1198       /usr/lib/libgc_wayland_protocol.so.0.0.0
+NAC_PTRACE_MAP tid=1407 360d1000-360e0000 ---p 00001000 b3:00 1198       /usr/lib/libgc_wayland_protocol.so.0.0.0
+NAC_PTRACE_MAP tid=1407 360e0000-360e1000 rw-p 00000000 b3:00 1198       /usr/lib/libgc_wayland_protocol.so.0.0.0
+NAC_PTRACE_MAP tid=1407 36240000-36302000 r-xp 00000000 b3:00 2139       /usr/lib/libGAL.so
+NAC_PTRACE_MAP tid=1407 36302000-36312000 ---p 000c2000 b3:00 2139       /usr/lib/libGAL.so
+NAC_PTRACE_MAP tid=1407 36312000-3631e000 rw-p 000c2000 b3:00 2139       /usr/lib/libGAL.so
+NAC_PTRACE_MAP tid=1407 3631e000-3633e000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 36340000-363c2000 r-xp 00000000 b3:00 1044       /usr/lib/libQt5DBus.so.5.5.0
+NAC_PTRACE_MAP tid=1407 363c2000-363ca000 ---p 00082000 b3:00 1044       /usr/lib/libQt5DBus.so.5.5.0
+NAC_PTRACE_MAP tid=1407 363ca000-363cd000 rw-p 00082000 b3:00 1044       /usr/lib/libQt5DBus.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36400000-36401000 r-xp 00000000 b3:00 1004       /usr/lib/libssw-crc16.so.0.0.0
+NAC_PTRACE_MAP tid=1407 36401000-36408000 ---p 00001000 b3:00 1004       /usr/lib/libssw-crc16.so.0.0.0
+NAC_PTRACE_MAP tid=1407 36408000-36409000 rw-p 00000000 b3:00 1004       /usr/lib/libssw-crc16.so.0.0.0
+NAC_PTRACE_MAP tid=1407 364e0000-36502000 r-xp 00000000 b3:00 3233       /usr/lib/libpng15.so.15.14.0
+NAC_PTRACE_MAP tid=1407 36502000-36509000 ---p 00022000 b3:00 3233       /usr/lib/libpng15.so.15.14.0
+NAC_PTRACE_MAP tid=1407 36509000-3650a000 rw-p 00021000 b3:00 3233       /usr/lib/libpng15.so.15.14.0
+NAC_PTRACE_MAP tid=1407 36510000-36513000 r-xp 00000000 b3:00 1482       /usr/lib/libssw-imageio-cache.so.2.0.7
+NAC_PTRACE_MAP tid=1407 36513000-3651a000 ---p 00003000 b3:00 1482       /usr/lib/libssw-imageio-cache.so.2.0.7
+NAC_PTRACE_MAP tid=1407 3651a000-3651b000 rw-p 00002000 b3:00 1482       /usr/lib/libssw-imageio-cache.so.2.0.7
+NAC_PTRACE_MAP tid=1407 36520000-3697c000 r-xp 00000000 b3:00 1354       /usr/lib/libQt5Gui.so.5.5.0
+NAC_PTRACE_MAP tid=1407 3697c000-36983000 ---p 0045c000 b3:00 1354       /usr/lib/libQt5Gui.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36983000-36997000 rw-p 0045b000 b3:00 1354       /usr/lib/libQt5Gui.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36997000-3699a000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 369a0000-36b06000 r-xp 00000000 b3:00 965        /usr/lib/libQt5Network.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36b06000-36b0e000 ---p 00166000 b3:00 965        /usr/lib/libQt5Network.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36b0e000-36b15000 rw-p 00166000 b3:00 965        /usr/lib/libQt5Network.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36b20000-36b7d000 r-xp 00000000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_PTRACE_MAP tid=1407 36b7d000-36b84000 ---p 0005d000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_PTRACE_MAP tid=1407 36b84000-36b87000 rw-p 0005c000 b3:00 1060       /usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_PTRACE_MAP tid=1407 36b90000-36bc7000 r-xp 00000000 b3:00 1304       /usr/lib/libQt5Sql.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36bc7000-36bce000 ---p 00037000 b3:00 1304       /usr/lib/libQt5Sql.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36bce000-36bd1000 rw-p 00036000 b3:00 1304       /usr/lib/libQt5Sql.so.5.5.0
+NAC_PTRACE_MAP tid=1407 36be0000-36c08000 r-xp 00000000 b3:00 2975       /usr/lib/ovip/Settings/SettingsAppLogicLib/libSettingsAppLogic.so.1.0.0
+NAC_PTRACE_MAP tid=1407 36c08000-36c0a000 rw-p 00028000 b3:00 2975       /usr/lib/ovip/Settings/SettingsAppLogicLib/libSettingsAppLogic.so.1.0.0
+NAC_PTRACE_MAP tid=1407 36c20000-36c30000 r-xp 00000000 b3:00 2750       /usr/lib/ovip/AppFwk/Core/libBaseClasses.so
+NAC_PTRACE_MAP tid=1407 36c30000-36c31000 rw-p 00010000 b3:00 2750       /usr/lib/ovip/AppFwk/Core/libBaseClasses.so
+NAC_PTRACE_MAP tid=1407 36c40000-36c41000 r-xp 00000000 b3:00 3002       /usr/lib/libwayland-ivi-shell-client.so.1.1.0
+NAC_PTRACE_MAP tid=1407 36c41000-36c49000 ---p 00001000 b3:00 3002       /usr/lib/libwayland-ivi-shell-client.so.1.1.0
+NAC_PTRACE_MAP tid=1407 36c49000-36c4a000 rw-p 00001000 b3:00 3002       /usr/lib/libwayland-ivi-shell-client.so.1.1.0
+NAC_PTRACE_MAP tid=1407 36c50000-36c5b000 r-xp 00000000 b3:00 2759       /usr/lib/ovip/AppFwk/Core/libAfwServiceMgt.so.1.0.0
+NAC_PTRACE_MAP tid=1407 36c5b000-36c63000 ---p 0000b000 b3:00 2759       /usr/lib/ovip/AppFwk/Core/libAfwServiceMgt.so.1.0.0
+NAC_PTRACE_MAP tid=1407 36c63000-36c64000 rw-p 0000b000 b3:00 2759       /usr/lib/ovip/AppFwk/Core/libAfwServiceMgt.so.1.0.0
+NAC_PTRACE_MAP tid=1407 36c70000-36c7a000 r-xp 00000000 b3:00 2761       /usr/lib/ovip/AppFwk/Core/libLifeSignBase.so
+NAC_PTRACE_MAP tid=1407 36c7a000-36c81000 ---p 0000a000 b3:00 2761       /usr/lib/ovip/AppFwk/Core/libLifeSignBase.so
+NAC_PTRACE_MAP tid=1407 36c81000-36c82000 rw-p 00009000 b3:00 2761       /usr/lib/ovip/AppFwk/Core/libLifeSignBase.so
+NAC_PTRACE_MAP tid=1407 36c90000-37047000 r-xp 00000000 b3:00 1015       /usr/lib/libQt5Quick.so.5.5.0
+NAC_PTRACE_MAP tid=1407 37047000-37062000 rw-p 003b7000 b3:00 1015       /usr/lib/libQt5Quick.so.5.5.0
+NAC_PTRACE_MAP tid=1407 37070000-37076000 r-xp 00000000 b3:00 2783       /usr/lib/ovip/OVIPLogger/libOvipLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37076000-3707d000 ---p 00006000 b3:00 2783       /usr/lib/ovip/OVIPLogger/libOvipLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 3707d000-3707e000 rw-p 00005000 b3:00 2783       /usr/lib/ovip/OVIPLogger/libOvipLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37080000-37499000 r-xp 00000000 b3:00 1475       /usr/lib/libQt5Qml.so.5.5.0
+NAC_PTRACE_MAP tid=1407 37499000-374a1000 ---p 00419000 b3:00 1475       /usr/lib/libQt5Qml.so.5.5.0
+NAC_PTRACE_MAP tid=1407 374a1000-374b4000 rw-p 00419000 b3:00 1475       /usr/lib/libQt5Qml.so.5.5.0
+NAC_PTRACE_MAP tid=1407 374b4000-374b5000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 374c0000-374c1000 r-xp 00000000 b3:00 1261       /usr/lib/libwayland-ivi-client.so.0.0.0
+NAC_PTRACE_MAP tid=1407 374c1000-374c8000 ---p 00001000 b3:00 1261       /usr/lib/libwayland-ivi-client.so.0.0.0
+NAC_PTRACE_MAP tid=1407 374c8000-374c9000 rw-p 00000000 b3:00 1261       /usr/lib/libwayland-ivi-client.so.0.0.0
+NAC_PTRACE_MAP tid=1407 374d0000-374d4000 r-xp 00000000 b3:00 2749       /usr/lib/ovip/AppFwk/Core/libModuleTracer.so
+NAC_PTRACE_MAP tid=1407 374d4000-374db000 ---p 00004000 b3:00 2749       /usr/lib/ovip/AppFwk/Core/libModuleTracer.so
+NAC_PTRACE_MAP tid=1407 374db000-374dc000 rw-p 00003000 b3:00 2749       /usr/lib/ovip/AppFwk/Core/libModuleTracer.so
+NAC_PTRACE_MAP tid=1407 374e0000-374e2000 r-xp 00000000 b3:00 2782       /usr/lib/ovip/OVIPLogger/libQLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 374e2000-374ea000 ---p 00002000 b3:00 2782       /usr/lib/ovip/OVIPLogger/libQLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 374ea000-374eb000 rw-p 00002000 b3:00 2782       /usr/lib/ovip/OVIPLogger/libQLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 374f0000-374f9000 r-xp 00000000 b3:00 3244       /usr/lib/libssw_pers_erg_access.so.0.0.0
+NAC_PTRACE_MAP tid=1407 374f9000-37501000 ---p 00009000 b3:00 3244       /usr/lib/libssw_pers_erg_access.so.0.0.0
+NAC_PTRACE_MAP tid=1407 37501000-37502000 rw-p 00009000 b3:00 3244       /usr/lib/libssw_pers_erg_access.so.0.0.0
+NAC_PTRACE_MAP tid=1407 37502000-37511000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 37520000-3752a000 r-xp 00000000 b3:00 2705       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkBase.so.1.0.0
+NAC_PTRACE_MAP tid=1407 3752a000-37531000 ---p 0000a000 b3:00 2705       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkBase.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37531000-37532000 rw-p 00009000 b3:00 2705       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkBase.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37540000-37556000 r-xp 00000000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37556000-3755e000 ---p 00016000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_PTRACE_MAP tid=1407 3755e000-3755f000 rw-p 00016000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37570000-375cd000 r-xp 00000000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_PTRACE_MAP tid=1407 375cd000-375d4000 ---p 0005d000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_PTRACE_MAP tid=1407 375d4000-375d6000 rw-p 0005c000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_PTRACE_MAP tid=1407 375e0000-375e3000 r-xp 00000000 b3:00 2661       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkDependencyStubs.so.1.0.0
+NAC_PTRACE_MAP tid=1407 375e3000-375ea000 ---p 00003000 b3:00 2661       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkDependencyStubs.so.1.0.0
+NAC_PTRACE_MAP tid=1407 375ea000-375eb000 rw-p 00002000 b3:00 2661       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkDependencyStubs.so.1.0.0
+NAC_PTRACE_MAP tid=1407 375f0000-37605000 r-xp 00000000 b3:00 2320       /usr/lib/ovip/UIFramework/HMIMasterClientLib/libHMIMasterClientLib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37605000-3760c000 ---p 00015000 b3:00 2320       /usr/lib/ovip/UIFramework/HMIMasterClientLib/libHMIMasterClientLib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 3760c000-3760d000 rw-p 00014000 b3:00 2320       /usr/lib/ovip/UIFramework/HMIMasterClientLib/libHMIMasterClientLib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37610000-376c3000 r-xp 00000000 b3:00 2336       /usr/lib/ovip/UIFramework/ZoneManagement/libZoneManagement.so.1.0.0
+NAC_PTRACE_MAP tid=1407 376c3000-376ca000 ---p 000b3000 b3:00 2336       /usr/lib/ovip/UIFramework/ZoneManagement/libZoneManagement.so.1.0.0
+NAC_PTRACE_MAP tid=1407 376ca000-376cc000 rw-p 000b2000 b3:00 2336       /usr/lib/ovip/UIFramework/ZoneManagement/libZoneManagement.so.1.0.0
+NAC_PTRACE_MAP tid=1407 376d0000-37707000 r-xp 00000000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37707000-3770e000 ---p 00037000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_PTRACE_MAP tid=1407 3770e000-37710000 rw-p 00036000 b3:00 2549       /usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37720000-377cd000 r-xp 00000000 b3:00 2315       /usr/lib/ovip/UIFramework/ScreenManager/libHmiScreenManager.so.1.0.0
+NAC_PTRACE_MAP tid=1407 377cd000-377d4000 ---p 000ad000 b3:00 2315       /usr/lib/ovip/UIFramework/ScreenManager/libHmiScreenManager.so.1.0.0
+NAC_PTRACE_MAP tid=1407 377d4000-377d7000 rw-p 000ac000 b3:00 2315       /usr/lib/ovip/UIFramework/ScreenManager/libHmiScreenManager.so.1.0.0
+NAC_PTRACE_MAP tid=1407 377e0000-3780b000 r-xp 00000000 b3:00 2332       /usr/lib/ovip/UIFramework/HMIApplicationBaseClass/libHMIApplicationBaseClassLib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 3780b000-37812000 ---p 0002b000 b3:00 2332       /usr/lib/ovip/UIFramework/HMIApplicationBaseClass/libHMIApplicationBaseClassLib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37812000-37814000 rw-p 0002a000 b3:00 2332       /usr/lib/ovip/UIFramework/HMIApplicationBaseClass/libHMIApplicationBaseClassLib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37820000-37892000 r-xp 00000000 b3:00 2970       /usr/lib/ovip/Settings/SettingsHMILib/libSettingsHMILib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37892000-37899000 ---p 00072000 b3:00 2970       /usr/lib/ovip/Settings/SettingsHMILib/libSettingsHMILib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37899000-3789c000 rw-p 00071000 b3:00 2970       /usr/lib/ovip/Settings/SettingsHMILib/libSettingsHMILib.so.1.0.0
+NAC_PTRACE_MAP tid=1407 378a0000-378e8000 r-xp 00000000 b3:00 3065       /usr/lib/libsettingsapi.so.1.0.0
+NAC_PTRACE_MAP tid=1407 378e8000-378ef000 ---p 00048000 b3:00 3065       /usr/lib/libsettingsapi.so.1.0.0
+NAC_PTRACE_MAP tid=1407 378ef000-378f2000 rw-p 00047000 b3:00 3065       /usr/lib/libsettingsapi.so.1.0.0
+NAC_PTRACE_MAP tid=1407 37950000-3795b000 r-xp 00000000 b3:00 3306       /usr/lib/libSystemConfiguration.so
+NAC_PTRACE_MAP tid=1407 3795b000-37963000 ---p 0000b000 b3:00 3306       /usr/lib/libSystemConfiguration.so
+NAC_PTRACE_MAP tid=1407 37963000-37965000 rw-p 0000b000 b3:00 3306       /usr/lib/libSystemConfiguration.so
+NAC_PTRACE_MAP tid=1407 37970000-37995000 r-xp 00000000 b3:00 2639       /usr/lib/ovip/AppFwk/Domains/libAfwSensorFwService.so
+NAC_PTRACE_MAP tid=1407 37995000-3799c000 ---p 00025000 b3:00 2639       /usr/lib/ovip/AppFwk/Domains/libAfwSensorFwService.so
+NAC_PTRACE_MAP tid=1407 3799c000-3799e000 rw-p 00024000 b3:00 2639       /usr/lib/ovip/AppFwk/Domains/libAfwSensorFwService.so
+NAC_PTRACE_MAP tid=1407 379a0000-379af000 r-xp 00000000 b3:00 2827       /usr/lib/ovip/Logger/libLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 379af000-379b6000 ---p 0000f000 b3:00 2827       /usr/lib/ovip/Logger/libLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 379b6000-379b7000 rw-p 0000e000 b3:00 2827       /usr/lib/ovip/Logger/libLogger.so.1.0.0
+NAC_PTRACE_MAP tid=1407 6bc04000-6bc0e000 r-xp 00000000 b3:00 2751       /usr/lib/ovip/AppFwk/Core/libProfileManagementService.so
+NAC_PTRACE_MAP tid=1407 6bc0e000-6bc15000 ---p 0000a000 b3:00 2751       /usr/lib/ovip/AppFwk/Core/libProfileManagementService.so
+NAC_PTRACE_MAP tid=1407 6bc15000-6bc16000 rw-p 00009000 b3:00 2751       /usr/lib/ovip/AppFwk/Core/libProfileManagementService.so
+NAC_PTRACE_MAP tid=1407 6bc16000-6bc2a000 r-xp 00000000 b3:00 2563       /usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_PTRACE_MAP tid=1407 6bc2a000-6bc32000 ---p 00014000 b3:00 2563       /usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_PTRACE_MAP tid=1407 6bc32000-6bc33000 rw-p 00014000 b3:00 2563       /usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_PTRACE_MAP tid=1407 6bc33000-6bc3d000 r-xp 00000000 b3:00 2757       /usr/lib/ovip/AppFwk/Core/libResetManagerControllerService.so
+NAC_PTRACE_MAP tid=1407 6bc3d000-6bc44000 ---p 0000a000 b3:00 2757       /usr/lib/ovip/AppFwk/Core/libResetManagerControllerService.so
+NAC_PTRACE_MAP tid=1407 6bc44000-6bc45000 rw-p 00009000 b3:00 2757       /usr/lib/ovip/AppFwk/Core/libResetManagerControllerService.so
+NAC_PTRACE_MAP tid=1407 6bc45000-6bc57000 r-xp 00000000 b3:00 2672       /usr/lib/ovip/AppFwk/Domains/HLS/libSwlHMILibService.so
+NAC_PTRACE_MAP tid=1407 6bc57000-6bc5f000 ---p 00012000 b3:00 2672       /usr/lib/ovip/AppFwk/Domains/HLS/libSwlHMILibService.so
+NAC_PTRACE_MAP tid=1407 6bc5f000-6bc60000 rw-p 00012000 b3:00 2672       /usr/lib/ovip/AppFwk/Domains/HLS/libSwlHMILibService.so
+NAC_PTRACE_MAP tid=1407 6bc60000-6bd00000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6bd00000-6bd01000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6bd01000-6c4ff000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6c4ff000-6c500000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6c500000-6c501000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6c501000-6cd00000 rwxp 00000000 00:00 0          [stack:1446]
+NAC_PTRACE_MAP tid=1407 6cd00000-6cd01000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6cd01000-6d500000 rwxp 00000000 00:00 0          [stack:1442]
+NAC_PTRACE_MAP tid=1407 6d500000-6d521000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6d521000-6d600000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6d60a000-6d62a000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6d62a000-6d62b000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6d62b000-6de2a000 rwxp 00000000 00:00 0          [stack:1441]
+NAC_PTRACE_MAP tid=1407 6de2a000-6e1f9000 r-xp 00000000 b3:00 2487       /usr/lib/ovip/Universes/libUniversePlugin_Pixel.so
+NAC_PTRACE_MAP tid=1407 6e1f9000-6e200000 ---p 003cf000 b3:00 2487       /usr/lib/ovip/Universes/libUniversePlugin_Pixel.so
+NAC_PTRACE_MAP tid=1407 6e200000-6e202000 rw-p 003ce000 b3:00 2487       /usr/lib/ovip/Universes/libUniversePlugin_Pixel.so
+NAC_PTRACE_MAP tid=1407 6e202000-6e300000 r--p 00000000 00:11 7764       /media/datastore/ui/HMILanguages/en-EN.qm
+NAC_PTRACE_MAP tid=1407 6e300000-6e321000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6e321000-6e400000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6e40d000-6e419000 r-xp 00000000 b3:00 2737       /usr/lib/ovip/AppFwk/Core/libcqtdbusobjectmanagerlib.so
+NAC_PTRACE_MAP tid=1407 6e419000-6e420000 ---p 0000c000 b3:00 2737       /usr/lib/ovip/AppFwk/Core/libcqtdbusobjectmanagerlib.so
+NAC_PTRACE_MAP tid=1407 6e420000-6e421000 rw-p 0000b000 b3:00 2737       /usr/lib/ovip/AppFwk/Core/libcqtdbusobjectmanagerlib.so
+NAC_PTRACE_MAP tid=1407 6e428000-6e429000 rw-s 00000000 00:04 0          /SYSV510d229e (deleted)
+NAC_PTRACE_MAP tid=1407 6e429000-6e42a000 rw-s 00000000 00:04 0          /SYSV510d229e (deleted)
+NAC_PTRACE_MAP tid=1407 6e42a000-6e430000 rw-s 00000000 00:04 65538      /SYSV510d22f1 (deleted)
+NAC_PTRACE_MAP tid=1407 6e430000-6e440000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6e440000-6e44c000 r-xp 00000000 b3:00 2731       /usr/lib/ovip/AppFwk/Domains/libDispMgrServices.so
+NAC_PTRACE_MAP tid=1407 6e44c000-6e454000 ---p 0000c000 b3:00 2731       /usr/lib/ovip/AppFwk/Domains/libDispMgrServices.so
+NAC_PTRACE_MAP tid=1407 6e454000-6e455000 rw-p 0000c000 b3:00 2731       /usr/lib/ovip/AppFwk/Domains/libDispMgrServices.so
+NAC_PTRACE_MAP tid=1407 6e455000-6e461000 r-xp 00000000 b3:00 2754       /usr/lib/ovip/AppFwk/Core/libUserSwitchDetection.so
+NAC_PTRACE_MAP tid=1407 6e461000-6e469000 ---p 0000c000 b3:00 2754       /usr/lib/ovip/AppFwk/Core/libUserSwitchDetection.so
+NAC_PTRACE_MAP tid=1407 6e469000-6e46a000 rw-p 0000c000 b3:00 2754       /usr/lib/ovip/AppFwk/Core/libUserSwitchDetection.so
+NAC_PTRACE_MAP tid=1407 6e46a000-6e478000 r-xp 00000000 b3:00 2748       /usr/lib/ovip/AppFwk/Core/libControlService.so
+NAC_PTRACE_MAP tid=1407 6e478000-6e480000 ---p 0000e000 b3:00 2748       /usr/lib/ovip/AppFwk/Core/libControlService.so
+NAC_PTRACE_MAP tid=1407 6e480000-6e481000 rw-p 0000e000 b3:00 2748       /usr/lib/ovip/AppFwk/Core/libControlService.so
+NAC_PTRACE_MAP tid=1407 6e481000-6e4ae000 r-xp 00000000 b3:00 1087       /usr/lib/libdbus-1.so.3.8.13
+NAC_PTRACE_MAP tid=1407 6e4ae000-6e4b6000 ---p 0002d000 b3:00 1087       /usr/lib/libdbus-1.so.3.8.13
+NAC_PTRACE_MAP tid=1407 6e4b6000-6e4b7000 rw-p 0002d000 b3:00 1087       /usr/lib/libdbus-1.so.3.8.13
+NAC_PTRACE_MAP tid=1407 6e4b7000-6e4c7000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6e4c7000-6e4ce000 r-xp 00000000 b3:00 2631       /usr/lib/ovip/AppFwk/Domains/libSystemConfigurationService.so
+NAC_PTRACE_MAP tid=1407 6e4ce000-6e4d5000 ---p 00007000 b3:00 2631       /usr/lib/ovip/AppFwk/Domains/libSystemConfigurationService.so
+NAC_PTRACE_MAP tid=1407 6e4d5000-6e4d6000 rw-p 00006000 b3:00 2631       /usr/lib/ovip/AppFwk/Domains/libSystemConfigurationService.so
+NAC_PTRACE_MAP tid=1407 6e4d6000-6e4d7000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 6e4d7000-6ecd6000 rwxp 00000000 00:00 0          [stack:1433]
+NAC_PTRACE_MAP tid=1407 6ecd6000-71e62000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 71e62000-71e6b000 r-xp 00000000 00:0d 1444       /tmp/nac/mesa/lib/libbsd.so.0
+NAC_PTRACE_MAP tid=1407 71e6b000-71e7a000 ---p 00009000 00:0d 1444       /tmp/nac/mesa/lib/libbsd.so.0
+NAC_PTRACE_MAP tid=1407 71e7a000-71e7b000 r--p 00008000 00:0d 1444       /tmp/nac/mesa/lib/libbsd.so.0
+NAC_PTRACE_MAP tid=1407 71e7b000-71e7c000 rw-p 00009000 00:0d 1444       /tmp/nac/mesa/lib/libbsd.so.0
+NAC_PTRACE_MAP tid=1407 71e7c000-71e94000 r-xp 00000000 00:0d 1390       /tmp/nac/mesa/lib/libtinfo.so.5
+NAC_PTRACE_MAP tid=1407 71e94000-71ea4000 ---p 00018000 00:0d 1390       /tmp/nac/mesa/lib/libtinfo.so.5
+NAC_PTRACE_MAP tid=1407 71ea4000-71ea6000 r--p 00018000 00:0d 1390       /tmp/nac/mesa/lib/libtinfo.so.5
+NAC_PTRACE_MAP tid=1407 71ea6000-71ea7000 rw-p 0001a000 00:0d 1390       /tmp/nac/mesa/lib/libtinfo.so.5
+NAC_PTRACE_MAP tid=1407 71ea7000-71ec5000 r-xp 00000000 00:0d 1429       /tmp/nac/mesa/lib/libedit.so.2
+NAC_PTRACE_MAP tid=1407 71ec5000-71ecd000 ---p 0001e000 00:0d 1429       /tmp/nac/mesa/lib/libedit.so.2
+NAC_PTRACE_MAP tid=1407 71ecd000-71ece000 r--p 0001e000 00:0d 1429       /tmp/nac/mesa/lib/libedit.so.2
+NAC_PTRACE_MAP tid=1407 71ece000-71ecf000 rw-p 0001f000 00:0d 1429       /tmp/nac/mesa/lib/libedit.so.2
+NAC_PTRACE_MAP tid=1407 71ecf000-71ed1000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 71ed1000-7392c000 r-xp 00000000 00:0d 1465       /tmp/nac/mesa/lib/libLLVM-3.8.so.1
+NAC_PTRACE_MAP tid=1407 7392c000-73b60000 r--p 01a5a000 00:0d 1465       /tmp/nac/mesa/lib/libLLVM-3.8.so.1
+NAC_PTRACE_MAP tid=1407 73b60000-73b74000 rw-p 01c8e000 00:0d 1465       /tmp/nac/mesa/lib/libLLVM-3.8.so.1
+NAC_PTRACE_MAP tid=1407 73b74000-73b8f000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 73b8f000-73b9d000 r-xp 00000000 00:0d 1426       /tmp/nac/mesa/lib/libelf.so.1
+NAC_PTRACE_MAP tid=1407 73b9d000-73bad000 ---p 0000e000 00:0d 1426       /tmp/nac/mesa/lib/libelf.so.1
+NAC_PTRACE_MAP tid=1407 73bad000-73bae000 r--p 0000e000 00:0d 1426       /tmp/nac/mesa/lib/libelf.so.1
+NAC_PTRACE_MAP tid=1407 73bae000-73baf000 rw-p 0000f000 00:0d 1426       /tmp/nac/mesa/lib/libelf.so.1
+NAC_PTRACE_MAP tid=1407 73baf000-73bb4000 r-xp 00000000 00:0d 1435       /tmp/nac/mesa/lib/libdrm_freedreno.so.1
+NAC_PTRACE_MAP tid=1407 73bb4000-73bc4000 ---p 00005000 00:0d 1435       /tmp/nac/mesa/lib/libdrm_freedreno.so.1
+NAC_PTRACE_MAP tid=1407 73bc4000-73bc5000 r--p 00005000 00:0d 1435       /tmp/nac/mesa/lib/libdrm_freedreno.so.1
+NAC_PTRACE_MAP tid=1407 73bc5000-73bc6000 rw-p 00006000 00:0d 1435       /tmp/nac/mesa/lib/libdrm_freedreno.so.1
+NAC_PTRACE_MAP tid=1407 73bc6000-73bcc000 r-xp 00000000 00:0d 1437       /tmp/nac/mesa/lib/libdrm_amdgpu.so.1
+NAC_PTRACE_MAP tid=1407 73bcc000-73bdb000 ---p 00006000 00:0d 1437       /tmp/nac/mesa/lib/libdrm_amdgpu.so.1
+NAC_PTRACE_MAP tid=1407 73bdb000-73bdc000 r--p 00005000 00:0d 1437       /tmp/nac/mesa/lib/libdrm_amdgpu.so.1
+NAC_PTRACE_MAP tid=1407 73bdc000-73bdd000 rw-p 00006000 00:0d 1437       /tmp/nac/mesa/lib/libdrm_amdgpu.so.1
+NAC_PTRACE_MAP tid=1407 73bdd000-73be4000 r-xp 00000000 00:0d 1431       /tmp/nac/mesa/lib/libdrm_radeon.so.1
+NAC_PTRACE_MAP tid=1407 73be4000-73bf4000 ---p 00007000 00:0d 1431       /tmp/nac/mesa/lib/libdrm_radeon.so.1
+NAC_PTRACE_MAP tid=1407 73bf4000-73bf5000 r--p 00007000 00:0d 1431       /tmp/nac/mesa/lib/libdrm_radeon.so.1
+NAC_PTRACE_MAP tid=1407 73bf5000-73bf6000 rw-p 00008000 00:0d 1431       /tmp/nac/mesa/lib/libdrm_radeon.so.1
+NAC_PTRACE_MAP tid=1407 73bf6000-73bfb000 r-xp 00000000 00:0d 1433       /tmp/nac/mesa/lib/libdrm_nouveau.so.2
+NAC_PTRACE_MAP tid=1407 73bfb000-73c0a000 ---p 00005000 00:0d 1433       /tmp/nac/mesa/lib/libdrm_nouveau.so.2
+NAC_PTRACE_MAP tid=1407 73c0a000-73c0b000 r--p 00004000 00:0d 1433       /tmp/nac/mesa/lib/libdrm_nouveau.so.2
+NAC_PTRACE_MAP tid=1407 73c0b000-73c0c000 rw-p 00005000 00:0d 1433       /tmp/nac/mesa/lib/libdrm_nouveau.so.2
+NAC_PTRACE_MAP tid=1407 73c0c000-742a2000 r-xp 00000000 00:0d 1474       /tmp/nac/mesa/dri/swrast_dri.so
+NAC_PTRACE_MAP tid=1407 742a2000-742b1000 ---p 00696000 00:0d 1474       /tmp/nac/mesa/dri/swrast_dri.so
+NAC_PTRACE_MAP tid=1407 742b1000-742e1000 r--p 00695000 00:0d 1474       /tmp/nac/mesa/dri/swrast_dri.so
+NAC_PTRACE_MAP tid=1407 742e1000-742ec000 rw-p 006c5000 00:0d 1474       /tmp/nac/mesa/dri/swrast_dri.so
+NAC_PTRACE_MAP tid=1407 742ec000-744e0000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 744e0000-744e4000 r-xp 00000000 b3:00 1630       /usr/lib/libmtdev.so.1.0.0
+NAC_PTRACE_MAP tid=1407 744e4000-744eb000 ---p 00004000 b3:00 1630       /usr/lib/libmtdev.so.1.0.0
+NAC_PTRACE_MAP tid=1407 744eb000-744ec000 rw-p 00003000 b3:00 1630       /usr/lib/libmtdev.so.1.0.0
+NAC_PTRACE_MAP tid=1407 744ec000-744fb000 r-xp 00000000 b3:00 3100       /usr/lib/libudev.so.1.3.5
+NAC_PTRACE_MAP tid=1407 744fb000-74503000 ---p 0000f000 b3:00 3100       /usr/lib/libudev.so.1.3.5
+NAC_PTRACE_MAP tid=1407 74503000-74504000 r--p 0000f000 b3:00 3100       /usr/lib/libudev.so.1.3.5
+NAC_PTRACE_MAP tid=1407 74504000-74505000 rw-p 00010000 b3:00 3100       /usr/lib/libudev.so.1.3.5
+NAC_PTRACE_MAP tid=1407 74505000-74507000 r-xp 00000000 b3:00 936        /usr/lib/libts.so.0.5.0
+NAC_PTRACE_MAP tid=1407 74507000-7450f000 ---p 00002000 b3:00 936        /usr/lib/libts.so.0.5.0
+NAC_PTRACE_MAP tid=1407 7450f000-74510000 rw-p 00002000 b3:00 936        /usr/lib/libts.so.0.5.0
+NAC_PTRACE_MAP tid=1407 74510000-74514000 rw-s 00000000 00:04 98307      /SYSV510d22f3 (deleted)
+NAC_PTRACE_MAP tid=1407 74514000-7451a000 rw-s 00000000 00:04 65538      /SYSV510d22f1 (deleted)
+NAC_PTRACE_MAP tid=1407 7451a000-7451c000 rw-s 00000000 00:04 32769      /SYSV510d22ec (deleted)
+NAC_PTRACE_MAP tid=1407 7451c000-74526000 r-xp 00000000 00:0d 1397       /tmp/nac/mesa/lib/libsensors.so.4
+NAC_PTRACE_MAP tid=1407 74526000-7452d000 ---p 0000a000 00:0d 1397       /tmp/nac/mesa/lib/libsensors.so.4
+NAC_PTRACE_MAP tid=1407 7452d000-7452e000 r--p 00009000 00:0d 1397       /tmp/nac/mesa/lib/libsensors.so.4
+NAC_PTRACE_MAP tid=1407 7452e000-7452f000 rw-p 0000a000 00:0d 1397       /tmp/nac/mesa/lib/libsensors.so.4
+NAC_PTRACE_MAP tid=1407 7452f000-74553000 r-xp 00000000 b3:00 2075       /usr/lib/qt5/plugins/platforms/libqminimalegl.so
+NAC_PTRACE_MAP tid=1407 74553000-7455a000 ---p 00024000 b3:00 2075       /usr/lib/qt5/plugins/platforms/libqminimalegl.so
+NAC_PTRACE_MAP tid=1407 7455a000-7455c000 rw-p 00023000 b3:00 2075       /usr/lib/qt5/plugins/platforms/libqminimalegl.so
+NAC_PTRACE_MAP tid=1407 7455c000-7455d000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 7455d000-74d5c000 rwxp 00000000 00:00 0          [stack:1426]
+NAC_PTRACE_MAP tid=1407 74d5c000-74d5d000 ---p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 74d5d000-7555c000 rwxp 00000000 00:00 0          [stack:1425]
+NAC_PTRACE_MAP tid=1407 7555c000-75607000 r-xp 00000000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_PTRACE_MAP tid=1407 75607000-7560e000 ---p 000ab000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_PTRACE_MAP tid=1407 7560e000-75611000 rw-p 000aa000 b3:00 2048       /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_PTRACE_MAP tid=1407 75611000-76b53000 r--s 00000000 b3:00 4468       /usr/share/icu/51.2/icudt51l.dat
+NAC_PTRACE_MAP tid=1407 76b53000-76b59000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76b59000-76b5c000 r-xp 00000000 00:0d 1456       /tmp/nac/mesa/lib/libXdmcp.so.6
+NAC_PTRACE_MAP tid=1407 76b5c000-76b6b000 ---p 00003000 00:0d 1456       /tmp/nac/mesa/lib/libXdmcp.so.6
+NAC_PTRACE_MAP tid=1407 76b6b000-76b6c000 rw-p 00002000 00:0d 1456       /tmp/nac/mesa/lib/libXdmcp.so.6
+NAC_PTRACE_MAP tid=1407 76b6c000-76b6e000 r-xp 00000000 00:0d 1460       /tmp/nac/mesa/lib/libXau.so.6
+NAC_PTRACE_MAP tid=1407 76b6e000-76b75000 ---p 00002000 00:0d 1460       /tmp/nac/mesa/lib/libXau.so.6
+NAC_PTRACE_MAP tid=1407 76b75000-76b76000 r--p 00001000 00:0d 1460       /tmp/nac/mesa/lib/libXau.so.6
+NAC_PTRACE_MAP tid=1407 76b76000-76b77000 rw-p 00002000 00:0d 1460       /tmp/nac/mesa/lib/libXau.so.6
+NAC_PTRACE_MAP tid=1407 76b77000-76b79000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76b79000-76b98000 r-xp 00000000 00:0d 1410       /tmp/nac/mesa/lib/libglapi.so.0
+NAC_PTRACE_MAP tid=1407 76b98000-76ba8000 ---p 0001f000 00:0d 1410       /tmp/nac/mesa/lib/libglapi.so.0
+NAC_PTRACE_MAP tid=1407 76ba8000-76bab000 r--p 0001f000 00:0d 1410       /tmp/nac/mesa/lib/libglapi.so.0
+NAC_PTRACE_MAP tid=1407 76bab000-76bac000 rw-p 00022000 00:0d 1410       /tmp/nac/mesa/lib/libglapi.so.0
+NAC_PTRACE_MAP tid=1407 76bac000-76bb5000 r-xp 00000000 00:0d 1439       /tmp/nac/mesa/lib/libdrm.so.2
+NAC_PTRACE_MAP tid=1407 76bb5000-76bc4000 ---p 00009000 00:0d 1439       /tmp/nac/mesa/lib/libdrm.so.2
+NAC_PTRACE_MAP tid=1407 76bc4000-76bc5000 r--p 00008000 00:0d 1439       /tmp/nac/mesa/lib/libdrm.so.2
+NAC_PTRACE_MAP tid=1407 76bc5000-76bc6000 rw-p 00009000 00:0d 1439       /tmp/nac/mesa/lib/libdrm.so.2
+NAC_PTRACE_MAP tid=1407 76bc6000-76bdc000 r-xp 00000000 00:0d 1425       /tmp/nac/mesa/lib/libexpat.so.1
+NAC_PTRACE_MAP tid=1407 76bdc000-76beb000 ---p 00016000 00:0d 1425       /tmp/nac/mesa/lib/libexpat.so.1
+NAC_PTRACE_MAP tid=1407 76beb000-76bed000 r--p 00015000 00:0d 1425       /tmp/nac/mesa/lib/libexpat.so.1
+NAC_PTRACE_MAP tid=1407 76bed000-76bee000 rw-p 00017000 00:0d 1425       /tmp/nac/mesa/lib/libexpat.so.1
+NAC_PTRACE_MAP tid=1407 76bee000-76bf6000 r-xp 00000000 00:0d 1415       /tmp/nac/mesa/lib/libgbm.so.1
+NAC_PTRACE_MAP tid=1407 76bf6000-76c05000 ---p 00008000 00:0d 1415       /tmp/nac/mesa/lib/libgbm.so.1
+NAC_PTRACE_MAP tid=1407 76c05000-76c06000 r--p 00007000 00:0d 1415       /tmp/nac/mesa/lib/libgbm.so.1
+NAC_PTRACE_MAP tid=1407 76c06000-76c07000 rw-p 00008000 00:0d 1415       /tmp/nac/mesa/lib/libgbm.so.1
+NAC_PTRACE_MAP tid=1407 76c07000-76c08000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76c08000-76c11000 r-xp 00000000 00:0d 1386       /tmp/nac/mesa/lib/libwayland-server.so.0
+NAC_PTRACE_MAP tid=1407 76c11000-76c20000 ---p 00009000 00:0d 1386       /tmp/nac/mesa/lib/libwayland-server.so.0
+NAC_PTRACE_MAP tid=1407 76c20000-76c21000 r--p 00008000 00:0d 1386       /tmp/nac/mesa/lib/libwayland-server.so.0
+NAC_PTRACE_MAP tid=1407 76c21000-76c22000 rw-p 00009000 00:0d 1386       /tmp/nac/mesa/lib/libwayland-server.so.0
+NAC_PTRACE_MAP tid=1407 76c22000-76c23000 r-xp 00000000 00:0d 1364       /tmp/nac/mesa/lib/libxshmfence.so.1
+NAC_PTRACE_MAP tid=1407 76c23000-76c32000 ---p 00001000 00:0d 1364       /tmp/nac/mesa/lib/libxshmfence.so.1
+NAC_PTRACE_MAP tid=1407 76c32000-76c33000 r--p 00000000 00:0d 1364       /tmp/nac/mesa/lib/libxshmfence.so.1
+NAC_PTRACE_MAP tid=1407 76c33000-76c34000 rw-p 00001000 00:0d 1364       /tmp/nac/mesa/lib/libxshmfence.so.1
+NAC_PTRACE_MAP tid=1407 76c34000-76c48000 r-xp 00000000 00:0d 1368       /tmp/nac/mesa/lib/libxcb.so.1
+NAC_PTRACE_MAP tid=1407 76c48000-76c57000 ---p 00014000 00:0d 1368       /tmp/nac/mesa/lib/libxcb.so.1
+NAC_PTRACE_MAP tid=1407 76c57000-76c58000 r--p 00013000 00:0d 1368       /tmp/nac/mesa/lib/libxcb.so.1
+NAC_PTRACE_MAP tid=1407 76c58000-76c59000 rw-p 00014000 00:0d 1368       /tmp/nac/mesa/lib/libxcb.so.1
+NAC_PTRACE_MAP tid=1407 76c59000-76c5c000 r-xp 00000000 00:0d 1372       /tmp/nac/mesa/lib/libxcb-sync.so.1
+NAC_PTRACE_MAP tid=1407 76c5c000-76c6c000 ---p 00003000 00:0d 1372       /tmp/nac/mesa/lib/libxcb-sync.so.1
+NAC_PTRACE_MAP tid=1407 76c6c000-76c6d000 r--p 00003000 00:0d 1372       /tmp/nac/mesa/lib/libxcb-sync.so.1
+NAC_PTRACE_MAP tid=1407 76c6d000-76c6e000 rw-p 00004000 00:0d 1372       /tmp/nac/mesa/lib/libxcb-sync.so.1
+NAC_PTRACE_MAP tid=1407 76c6e000-76c6f000 r-xp 00000000 00:0d 1378       /tmp/nac/mesa/lib/libxcb-present.so.0
+NAC_PTRACE_MAP tid=1407 76c6f000-76c7f000 ---p 00001000 00:0d 1378       /tmp/nac/mesa/lib/libxcb-present.so.0
+NAC_PTRACE_MAP tid=1407 76c7f000-76c80000 r--p 00001000 00:0d 1378       /tmp/nac/mesa/lib/libxcb-present.so.0
+NAC_PTRACE_MAP tid=1407 76c80000-76c81000 rw-p 00002000 00:0d 1378       /tmp/nac/mesa/lib/libxcb-present.so.0
+NAC_PTRACE_MAP tid=1407 76c81000-76c82000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76c82000-76c83000 r-xp 00000000 00:0d 1382       /tmp/nac/mesa/lib/libxcb-dri3.so.0
+NAC_PTRACE_MAP tid=1407 76c83000-76c93000 ---p 00001000 00:0d 1382       /tmp/nac/mesa/lib/libxcb-dri3.so.0
+NAC_PTRACE_MAP tid=1407 76c93000-76c94000 r--p 00001000 00:0d 1382       /tmp/nac/mesa/lib/libxcb-dri3.so.0
+NAC_PTRACE_MAP tid=1407 76c94000-76c95000 rw-p 00002000 00:0d 1382       /tmp/nac/mesa/lib/libxcb-dri3.so.0
+NAC_PTRACE_MAP tid=1407 76c95000-76c97000 r-xp 00000000 00:0d 1374       /tmp/nac/mesa/lib/libxcb-shape.so.0
+NAC_PTRACE_MAP tid=1407 76c97000-76ca6000 ---p 00002000 00:0d 1374       /tmp/nac/mesa/lib/libxcb-shape.so.0
+NAC_PTRACE_MAP tid=1407 76ca6000-76ca7000 r--p 00001000 00:0d 1374       /tmp/nac/mesa/lib/libxcb-shape.so.0
+NAC_PTRACE_MAP tid=1407 76ca7000-76ca8000 rw-p 00002000 00:0d 1374       /tmp/nac/mesa/lib/libxcb-shape.so.0
+NAC_PTRACE_MAP tid=1407 76ca8000-76cae000 r-xp 00000000 00:0d 1376       /tmp/nac/mesa/lib/libxcb-render.so.0
+NAC_PTRACE_MAP tid=1407 76cae000-76cbd000 ---p 00006000 00:0d 1376       /tmp/nac/mesa/lib/libxcb-render.so.0
+NAC_PTRACE_MAP tid=1407 76cbd000-76cbe000 r--p 00005000 00:0d 1376       /tmp/nac/mesa/lib/libxcb-render.so.0
+NAC_PTRACE_MAP tid=1407 76cbe000-76cbf000 rw-p 00006000 00:0d 1376       /tmp/nac/mesa/lib/libxcb-render.so.0
+NAC_PTRACE_MAP tid=1407 76cbf000-76cc3000 r-xp 00000000 00:0d 1370       /tmp/nac/mesa/lib/libxcb-xfixes.so.0
+NAC_PTRACE_MAP tid=1407 76cc3000-76cd2000 ---p 00004000 00:0d 1370       /tmp/nac/mesa/lib/libxcb-xfixes.so.0
+NAC_PTRACE_MAP tid=1407 76cd2000-76cd3000 r--p 00003000 00:0d 1370       /tmp/nac/mesa/lib/libxcb-xfixes.so.0
+NAC_PTRACE_MAP tid=1407 76cd3000-76cd4000 rw-p 00004000 00:0d 1370       /tmp/nac/mesa/lib/libxcb-xfixes.so.0
+NAC_PTRACE_MAP tid=1407 76cd4000-76cd6000 r-xp 00000000 00:0d 1384       /tmp/nac/mesa/lib/libxcb-dri2.so.0
+NAC_PTRACE_MAP tid=1407 76cd6000-76ce6000 ---p 00002000 00:0d 1384       /tmp/nac/mesa/lib/libxcb-dri2.so.0
+NAC_PTRACE_MAP tid=1407 76ce6000-76ce7000 r--p 00002000 00:0d 1384       /tmp/nac/mesa/lib/libxcb-dri2.so.0
+NAC_PTRACE_MAP tid=1407 76ce7000-76ce8000 rw-p 00003000 00:0d 1384       /tmp/nac/mesa/lib/libxcb-dri2.so.0
+NAC_PTRACE_MAP tid=1407 76ce8000-76ce9000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76ce9000-76dca000 r-xp 00000000 00:0d 1462       /tmp/nac/mesa/lib/libX11.so.6
+NAC_PTRACE_MAP tid=1407 76dca000-76dda000 ---p 000e1000 00:0d 1462       /tmp/nac/mesa/lib/libX11.so.6
+NAC_PTRACE_MAP tid=1407 76dda000-76ddb000 r--p 000e1000 00:0d 1462       /tmp/nac/mesa/lib/libX11.so.6
+NAC_PTRACE_MAP tid=1407 76ddb000-76dde000 rw-p 000e2000 00:0d 1462       /tmp/nac/mesa/lib/libX11.so.6
+NAC_PTRACE_MAP tid=1407 76dde000-76ddf000 r-xp 00000000 00:0d 1464       /tmp/nac/mesa/lib/libX11-xcb.so.1
+NAC_PTRACE_MAP tid=1407 76ddf000-76dee000 ---p 00001000 00:0d 1464       /tmp/nac/mesa/lib/libX11-xcb.so.1
+NAC_PTRACE_MAP tid=1407 76dee000-76def000 r--p 00000000 00:0d 1464       /tmp/nac/mesa/lib/libX11-xcb.so.1
+NAC_PTRACE_MAP tid=1407 76def000-76df0000 rw-p 00001000 00:0d 1464       /tmp/nac/mesa/lib/libX11-xcb.so.1
+NAC_PTRACE_MAP tid=1407 76df0000-76df2000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76df2000-76e03000 r-xp 00000000 00:0d 1362       /tmp/nac/mesa/lib/libz.so.1
+NAC_PTRACE_MAP tid=1407 76e03000-76e12000 ---p 00011000 00:0d 1362       /tmp/nac/mesa/lib/libz.so.1
+NAC_PTRACE_MAP tid=1407 76e12000-76e13000 r--p 00010000 00:0d 1362       /tmp/nac/mesa/lib/libz.so.1
+NAC_PTRACE_MAP tid=1407 76e13000-76e14000 rw-p 00011000 00:0d 1362       /tmp/nac/mesa/lib/libz.so.1
+NAC_PTRACE_MAP tid=1407 76e14000-76e16000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76e16000-76e2f000 r-xp 00000000 00:0d 1413       /tmp/nac/mesa/lib/libgcc_s.so.1
+NAC_PTRACE_MAP tid=1407 76e2f000-76e3e000 ---p 00019000 00:0d 1413       /tmp/nac/mesa/lib/libgcc_s.so.1
+NAC_PTRACE_MAP tid=1407 76e3e000-76e3f000 rw-p 00018000 00:0d 1413       /tmp/nac/mesa/lib/libgcc_s.so.1
+NAC_PTRACE_MAP tid=1407 76e3f000-76e40000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76e40000-76edc000 r-xp 00000000 00:0d 1395       /tmp/nac/mesa/lib/libstdc++.so.6
+NAC_PTRACE_MAP tid=1407 76edc000-76eeb000 ---p 0009c000 00:0d 1395       /tmp/nac/mesa/lib/libstdc++.so.6
+NAC_PTRACE_MAP tid=1407 76eeb000-76eef000 r--p 0009b000 00:0d 1395       /tmp/nac/mesa/lib/libstdc++.so.6
+NAC_PTRACE_MAP tid=1407 76eef000-76ef1000 rw-p 0009f000 00:0d 1395       /tmp/nac/mesa/lib/libstdc++.so.6
+NAC_PTRACE_MAP tid=1407 76ef1000-76ef7000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76ef7000-76efc000 r-xp 00000000 00:0d 1421       /tmp/nac/mesa/lib/libffi.so.6
+NAC_PTRACE_MAP tid=1407 76efc000-76f0b000 ---p 00005000 00:0d 1421       /tmp/nac/mesa/lib/libffi.so.6
+NAC_PTRACE_MAP tid=1407 76f0b000-76f0c000 r--p 00004000 00:0d 1421       /tmp/nac/mesa/lib/libffi.so.6
+NAC_PTRACE_MAP tid=1407 76f0c000-76f0d000 rw-p 00005000 00:0d 1421       /tmp/nac/mesa/lib/libffi.so.6
+NAC_PTRACE_MAP tid=1407 76f0d000-76f13000 r-xp 00000000 00:0d 1388       /tmp/nac/mesa/lib/libwayland-client.so.0
+NAC_PTRACE_MAP tid=1407 76f13000-76f23000 ---p 00006000 00:0d 1388       /tmp/nac/mesa/lib/libwayland-client.so.0
+NAC_PTRACE_MAP tid=1407 76f23000-76f24000 r--p 00006000 00:0d 1388       /tmp/nac/mesa/lib/libwayland-client.so.0
+NAC_PTRACE_MAP tid=1407 76f24000-76f25000 rw-p 00007000 00:0d 1388       /tmp/nac/mesa/lib/libwayland-client.so.0
+NAC_PTRACE_MAP tid=1407 76f25000-76f26000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76f26000-76f2e000 r-xp 00000000 00:0d 1468       /tmp/nac/mesa/lib/libGLESv2.so.2
+NAC_PTRACE_MAP tid=1407 76f2e000-76f3d000 ---p 00008000 00:0d 1468       /tmp/nac/mesa/lib/libGLESv2.so.2
+NAC_PTRACE_MAP tid=1407 76f3d000-76f3e000 r--p 00007000 00:0d 1468       /tmp/nac/mesa/lib/libGLESv2.so.2
+NAC_PTRACE_MAP tid=1407 76f3e000-76f3f000 rw-p 00008000 00:0d 1468       /tmp/nac/mesa/lib/libGLESv2.so.2
+NAC_PTRACE_MAP tid=1407 76f3f000-76f5c000 r-xp 00000000 00:0d 1472       /tmp/nac/mesa/lib/libEGL.so.1
+NAC_PTRACE_MAP tid=1407 76f5c000-76f6c000 ---p 0001d000 00:0d 1472       /tmp/nac/mesa/lib/libEGL.so.1
+NAC_PTRACE_MAP tid=1407 76f6c000-76f6d000 r--p 0001d000 00:0d 1472       /tmp/nac/mesa/lib/libEGL.so.1
+NAC_PTRACE_MAP tid=1407 76f6d000-76f6e000 rw-p 0001e000 00:0d 1472       /tmp/nac/mesa/lib/libEGL.so.1
+NAC_PTRACE_MAP tid=1407 76f6e000-76f75000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76f75000-76f77000 rwxp 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76f77000-76f78000 rw-s 00000000 00:04 0          /SYSV510d229e (deleted)
+NAC_PTRACE_MAP tid=1407 76f78000-76f79000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76f79000-76f7e000 r-xp 00000000 b3:00 2829       /usr/lib/ovip/Logger/backends/libDltBackend.so
+NAC_PTRACE_MAP tid=1407 76f7e000-76f86000 ---p 00005000 b3:00 2829       /usr/lib/ovip/Logger/backends/libDltBackend.so
+NAC_PTRACE_MAP tid=1407 76f86000-76f87000 rw-p 00005000 b3:00 2829       /usr/lib/ovip/Logger/backends/libDltBackend.so
+NAC_PTRACE_MAP tid=1407 76f87000-76f8b000 r-xp 00000000 b3:00 2785       /usr/lib/ovip/OVIPLogger/backends/libDltBackend.so
+NAC_PTRACE_MAP tid=1407 76f8b000-76f92000 ---p 00004000 b3:00 2785       /usr/lib/ovip/OVIPLogger/backends/libDltBackend.so
+NAC_PTRACE_MAP tid=1407 76f92000-76f93000 rw-p 00003000 b3:00 2785       /usr/lib/ovip/OVIPLogger/backends/libDltBackend.so
+NAC_PTRACE_MAP tid=1407 76f93000-76f98000 r--p 00000000 00:0d 1482       /tmp/nac/libNacStreamBridge.so
+NAC_PTRACE_MAP tid=1407 76f98000-76fa7000 ---p 00005000 00:0d 1482       /tmp/nac/libNacStreamBridge.so
+NAC_PTRACE_MAP tid=1407 76fa7000-76fb2000 r-xp 00004000 00:0d 1482       /tmp/nac/libNacStreamBridge.so
+NAC_PTRACE_MAP tid=1407 76fb2000-76fc1000 ---p 0001f000 00:0d 1482       /tmp/nac/libNacStreamBridge.so
+NAC_PTRACE_MAP tid=1407 76fc1000-76fc2000 r--p 0000e000 00:0d 1482       /tmp/nac/libNacStreamBridge.so
+NAC_PTRACE_MAP tid=1407 76fc2000-76fd1000 ---p 0002f000 00:0d 1482       /tmp/nac/libNacStreamBridge.so
+NAC_PTRACE_MAP tid=1407 76fd1000-76fd3000 rw-p 0000e000 00:0d 1482       /tmp/nac/libNacStreamBridge.so
+NAC_PTRACE_MAP tid=1407 76fd3000-76fd4000 rw-p 00000000 00:00 0 
+NAC_PTRACE_MAP tid=1407 76fd4000-76fd5000 r-xp 00000000 00:00 0          [sigpage]
+NAC_PTRACE_MAP tid=1407 7ec84000-7eca5000 rwxp 00000000 00:00 0          [stack]
+NAC_PTRACE_MAP tid=1407 ffff0000-ffff1000 r-xp 00000000 00:00 0          [vectors]
+NAC_PTRACE_CRASH pc=0x34fe9e00 lr=0x37072dd4 sp=0x7eca4360 fault=0x00000001 pc_map=/lib/libc-2.18.so+0x79e00 lr_map=/usr/lib/ovip/OVIPLogger/libOvipLogger.so.1.0.0+0x2dd4 tid=1407
+NAC_PTRACE_REGS r0=00000001 r1=40080000 r2=00000000 r3=00001002 r4=34f67f10 r5=7eca43a0 r6=00000001 r7=7eca43a8 r8=00cff8ec r9=374ea2a4 r10=00000000 r11=00004908 r12=3707d55c cpsr=000d0010
+NAC_RT_APP_EXIT=139
+NAC_MOCK_PIDS t=80s master=640 hmi=none
+NAC_RT_DLT_DIAG bytes=25 offline_files=0 tcp_pid=1398 tcp_alive=0
+NAC_RT_DLT_FAIL reason=no_tcp_client_and_no_offline_trace
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+chroot /mnt/root /bin/sh -c 'echo W1_DIAG_BEGIN; sh /tmp/nac/nac-tile-apps.s
+h diag settings 2>&1 | head -300; echo W1_DIAG_END'
+W1_DIAG_BEGIN
+NAC_APP_DIAG_BEGIN tile=settings
+NAC_MOCK_PIDS t=100s master=640 hmi=none
+NAC_APP_DIAG_ABSENT tile=settings
+NAC_APP_DIAG_NAMES
+com.contiautomotive.InfrastructureServices.DateAndTime
+com.contiautomotive.carinfo
+com.contiautomotive.odometer
+com.contiautomotive.sensor
+com.contiautomotive.sensorserver
+com.ovip.afw.ApplicationExecutionControl
+com.ovip.afw.ProfileManagement
+com.ovip.afw.ProfileManagementService
+org.freedesktop.DBus
+org.genivi.NodeStateManager
+org.genivi.persistence.admin
+org.genivi.profile_mgmt
+org.genivi.profile_mgmt_ctrl
+org.ovip.uifwk
+org.ovip.uifwk.hmilc
+NAC_APP_DIAG_OWNERS
+owner=org.ovip.uifwk yes
+owner=com.ovip.HmiAfwk.Service no
+owner=com.contiautomotive.Multimedia.AudioManager no
+owner=com.contiautomotive.DisplayManager no
+owner=com.contiautomotive.DisplayConfigurationService no
+owner=com.contiautomotive.carinfo yes
+owner=com.contiautomotive.InfrastructureServices.DateAndTime yes
+owner=org.genivi.profile_mgmt_ctrl yes
+owner=com.ovip.afw.SensorFramework.SensorServer no
+owner=com.ovip.hmi.DriveService no
+owner=com.ovip.interHMI.Communication.SettingsHMI no
+owner=com.contiautomotive.ssw.diag.ISystemConfigurationService no
+owner=com.ovip.vehicle.dataservice no
+owner=com.ovip.hmi.internet.InternetDataService no
+NAC_APP_DIAG_LOG
+NAC_APP_DIAG_END tile=settings
+W1_DIAG_END
+/ # NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:01
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_PIDS t=120s master=640 hmi=none
+chroot /mnt/root /bin/sh -c 'echo W1_APPLOG_BEGIN; taiREGREPLY_TICK ticks=1000 seen=6 answered=3
+l -300 /tmp/nac-tile-a
+pps/settings.log 2>/dev/null; echo W1_APPLOG_END; echo W1_AFTER_PS; ps; echo W1_
+AFTER_END'
+W1_APPLOG_BEGIN
+W1_APPLOG_END
+W1_AFTER_PS
+  PID USER       VSZ STAT COMMAND
+    1 root      2828 S    /bin/sh
+    2 root         0 SW   [kthreadd]
+    3 root         0 SW   [ksoftirqd/0]
+    5 root         0 SW<  [kworker/0:0H]
+    6 root         0 SW   [kworker/u2:0]
+    7 root         0 SW   [migration/0]
+    8 root         0 SW   [rcu_preempt]
+    9 root         0 SW   [rcu_bh]
+   10 root         0 SW   [rcu_sched]
+   11 root         0 SW   [rcuc/0]
+   12 root         0 SW   [watchdog/0]
+   13 root         0 SW<  [khelper]
+   14 root         0 SW   [kdevtmpfs]
+   15 root         0 SW<  [netns]
+   16 root         0 SW   [kworker/u2:1]
+   23 root         0 SW   [kworker/0:1]
+  217 root         0 SW<  [writeback]
+  220 root         0 SW<  [bioset]
+  221 root         0 SW<  [crypto]
+  223 root         0 SW<  [kblockd]
+  243 root         0 SW   [khubd]
+  302 root         0 SW   [kswapd0]
+  361 root         0 SW   [fsnotify_mark]
+  384 root         0 SW   [kworker/0:2]
+  430 root         0 SW<  [usbdiag_queue]
+  468 root         0 SW<  [deferwq]
+  484 root         0 SW   [irq/57-mmc0]
+  487 root         0 SW   [kworker/u2:2]
+  495 root         0 SW   [mmcqd/0]
+  502 root         0 SW   [kworker/u2:3]
+  506 root         0 SW<  [kworker/0:1H]
+  507 root         0 SW   [jbd2/mmcblk3-8]
+  508 root         0 SW<  [ext4-dio-unwrit]
+  554 root      2592 S    dbus-daemon --session --fork --address=unix:path=/ru
+  555 root     92448 S    /usr/bin/NodeStateManager
+  620 root     39776 S    /usr/bin/date-and-time
+  621 root     72164 S    {CarInfoThread} /usr/bin/CarInfo
+  622 root      138m S    /usr/bin/ovip/SSWHmi/HMISystemApplication -platform
+  624 root      3644 S    /bin/busybox sleep 86400
+  625 root      2832 S    /bin/sh /tmp/nac/rt-start.sh
+  631 root     59380 S    /usr/bin/pers_admin_svc
+  634 root     19212 S    /usr/bin/ssw_pers_cache_svc
+  636 root     51072 S    /usr/bin/UserProfileManager
+  637 root      3528 S    /bin/busybox sleep 86400
+  638 root      3532 S    /bin/busybox sleep 1000
+  639 root      2832 S    /bin/sh /tmp/nac/rt-start.sh
+  640 root      111m S    /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+  642 root     43032 S    /usr/bin/DispMgrDaemon
+  643 root     49980 S    /usr/bin/DisplayConfigurationService
+ 1363 root     13836 S    /tmp/nac/mesa/bin/Xvfb :0 -screen 0 800x480x24 -noli
+ 1384 root      2832 S    /bin/sh /tmp/nac/rt-start.sh
+ 1385 root      2832 S    /bin/sh /tmp/nac/rt-start.sh
+ 1386 root      2832 S    /bin/sh /tmp/nac/rt-start.sh
+ 1387 root      2832 S    /bin/sh /tmp/nac/rt-start.sh
+ 1388 root      2832 S    /bin/sh /tmp/nac/rt-start.sh
+ 1396 root      2828 S    tail -n +1 -f /tmp/nac-mock-nav-net.log
+ 1937 root      2696 S    sleep 20
+ 2071 root      2696 S    sleep 2
+ 2075 root      2696 S    sleep 2
+ 2077 root      2696 S    sleep 2
+ 2083 root      2696 S    sleep 1
+ 2087 root      2696 S    sleep 1
+ 2088 root      2828 S    /bin/sh -c echo W1_APPLOG_BEGIN; tail -300 /tmp/nac-
+ 2090 root      2920 R    ps
+W1_AFTER_END
+/ # NAC_MOCK_PIDS t=140s master=640 hmi=none
+NAC_RT_AEC_DB_CHECK=ABSENT after=120s
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1  1970 msgManager
+drwxr-xr-x    2 root     root            40 Jan  1  1970 opkg
+drwxr-xr-x    3 root     root            60 Jan  1  1970 public
+drwxr-xr-x    4 root     root            80 Jan  1  1970 shared
+NAC_RT_AEC_LS_END
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:31
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1

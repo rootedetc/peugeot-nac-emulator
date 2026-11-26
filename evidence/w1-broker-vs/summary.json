@@ -1,0 +1,9 @@
+{
+  "tile": "settings",
+  "ok": true,
+  "evidence": "evidence/w1-broker-vs",
+  "run_dir": "/tmp/nac-visible-fctmkp4z",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-24T23:19:07"
+}

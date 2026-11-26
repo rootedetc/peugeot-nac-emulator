@@ -1,0 +1,752 @@
+{
+  "lines": [
+    "NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1",
+    "NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init",
+    "NAC_FULLOS_INITRD_ROOTFS mounted=1",
+    "NAC_FULLOS_STAGE_BEGIN pid=525",
+    "NAC_FULLOS_STAGE_ETC copy=1 entries=454",
+    "NAC_FULLOS_STAGE_ETC overlay=1",
+    "NAC_FULLOS_STAGE_MASKS applied=1",
+    "NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system",
+    "NAC_FULLOS_STAGE_SCRIPTS installed=1",
+    "NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac",
+    "NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac",
+    "NAC_FULLOS_STAGE_READY",
+    "NAC_FULLOS_STAGE_DONE",
+    "NAC_FULLOS_PREPARE_BEGIN pid=654",
+    "NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted",
+    "NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted",
+    "NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted",
+    "NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already",
+    "NAC_FULLOS_PREPARE_TAR file=readwrite-data rc=0",
+    "NAC_FULLOS_PREPARE_TAR file=ui-app-data-resource rc=0",
+    "NAC_FULLOS_PREPARE_LO rc=0",
+    "NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2",
+    "NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket",
+    "NAC_FULLOS_DBUS_PID pid=1011",
+    "NAC_FULLOS_DBUS_SOCKET present=1 waited=1s",
+    "NAC_FULLOS_DBUS_PIDFILE source=pidof pid=1011",
+    "NAC_FULLOS_PREPARE_DONE",
+    "NAC_FULLOS_XVFB_BEGIN pid=1023",
+    "NAC_FULLOS_HMI_ASSETS_BEGIN",
+    "NAC_FULLOS_HMI_ASSETS_OPT rc=1",
+    "NAC_FULLOS_NET_BEGIN pid=1126",
+    "NAC_FULLOS_HMI_ASSETS_WELCOME staged=1",
+    "NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s",
+    "NAC_FULLOS_XVFB_LIBS dir=/tmp/nac-mesa-client",
+    "NAC_FULLOS_XVFB_EXEC /tmp/nac/Xvfb :0 -screen 0 1920x720x24 -nolisten tcp -ac -xkbdir /tmp/nac/mesa/share/X11/xkb",
+    "NAC_FULLOS_HMI_ASSETS_AMBIANCE staged=18",
+    "NAC_FULLOS_HMI_ASSETS_WH_ART staged=12",
+    "NAC_FULLOS_XVFB_READY display=:0 pid=1223 waited=1s",
+    "NAC_FULLOS_HMI_ASSETS_DONE",
+    "NAC_FULLOS_BROKER_BEGIN pid=2240",
+    "NAC_FULLOS_BROKER_MASTER owner=1 wait=2s",
+    "NAC_FULLOS_HMIAFKW_PIDS master=2145 hmi=2238",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=75936000-759e1000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=759e1000-759e8000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2145 base=759e8000-759eb000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAPS tag=master pid=2145 entries=9",
+    "NAC_FULLOS_HMIAFKW_DB tag=master pid=2145 fd=12 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db",
+    "NAC_FULLOS_HMIAFKW_DB tag=master pid=2145 open=1",
+    "NAC_FULLOS_HMIAFKW_BEFORE",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=allocateBroker args=V:s:HMIInternalApplication",
+    "NAC_FULLOS_BROKER_CALL method=sltStartSession args=V:s:HMIInternalApplication s:HmiSessionState s:HmiSessionState b:1",
+    "NAC_FULLOS_BROKER_CALL method=sltInitializationDone args=V:s:HMIInternalApplication",
+    "NAC_FULLOS_BROKER_CALL method=setHMIInternalAppId args=V:s:HMIInternalApplication",
+    "NAC_FULLOS_HMIAFKW_AFTER step=setHMIInternalAppId",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltLUCEnable args=",
+    "NAC_FULLOS_BROKER_CALL method=sltAlive args=V:s:HMIInternalApplication s:HmiSessionState",
+    "NAC_FULLOS_BROKER_CALL method=sltMainScreenActive args=V:s:HMIInternalApplication s:HmiSessionState",
+    "NAC_FULLOS_HMIAFKW_AFTER step=session",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_HMIAFKW_AFTER step=groups",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_HMIAFKW_PIDS master=2145 hmi=2238",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=75471000-7551c000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=7551c000-75523000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=75523000-75526000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAPS tag=hmi pid=2238 entries=12",
+    "NAC_FULLOS_HMIAFKW_DB tag=hmi pid=2238 fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db",
+    "NAC_FULLOS_HMIAFKW_DB tag=hmi pid=2238 open=1",
+    "NAC_FULLOS_BROKER_CALL method=setHMIInternalAppId args=V:s:HMIInternalApplication",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_IFACE dest=com.ovip.uifwk.internalApplicationService owner=0",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+    "NAC_FULLOS_BROKER_TICK t=10s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+    "NAC_FULLOS_BROKER_TICK t=20s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+    "NAC_FULLOS_BROKER_TICK t=30s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+    "NAC_FULLOS_BROKER_TICK t=40s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_BROKER_TICK t=50s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_BROKER_TICK t=60s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_BROKER_TICK t=70s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_BROKER_TICK t=80s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_BROKER_TICK t=90s hmi=2238",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+    "NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_HMIAFKW_FINAL",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_STATUSLINE_IFACE dest=com.ovip.uifwk.internalApplicationService owner=1",
+    "NAC_FULLOS_STATUSLINE_XML interface name=\"com.ovip.uifwk.internalApplicationService\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltAddNotificationListItem\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltRemoveNotificationListItem\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltRemoveNotificationListItems\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltAddStatusLineGroup\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltRemoveStatusLineGroup\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltRemoveStatusLineGroups\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltAddNotificationPanelGroup\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltRemoveNotificationPanelGroup\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltRemoveNotificationPanelGroups\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"sltRequestShowFOMPopup\"",
+    "NAC_FULLOS_STATUSLINE_XML interface name=\"org.freedesktop.DBus.Properties\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"Get\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"Set\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"GetAll\"",
+    "NAC_FULLOS_STATUSLINE_XML interface name=\"org.freedesktop.DBus.Introspectable\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"Introspect\"",
+    "NAC_FULLOS_STATUSLINE_XML interface name=\"org.freedesktop.DBus.Peer\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"Ping\"",
+    "NAC_FULLOS_STATUSLINE_XML method name=\"GetMachineId\"",
+    "NAC_FULLOS_STATUSLINE_ADD group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_STATUSLINE_ADD group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=6a56b000-6a57f000 lib=libInternalApplicationGroupPlugin.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=6a57f000-6a586000 lib=libInternalApplicationGroupPlugin.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=6a586000-6a587000 lib=libInternalApplicationGroupPlugin.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=75471000-7551c000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=7551c000-75523000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=2238 base=75523000-75526000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAPS tag=hmi pid=2238 entries=15",
+    "NAC_FULLOS_BROKER_DONE t=90s",
+    "NAC_FULLOS_REPORT_BEGIN pid=6705 uptime=200.70",
+    "NAC_FULLOS_HOSTNAME name=imx6x-std",
+    "NAC_FULLOS_SYSTEM state=unknown waited=60s",
+    "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s",
+    "NAC_FULLOS_MULTIUSER active=active",
+    "NAC_FULLOS_NET iface=eth0 present=1",
+    "NAC_FULLOS_FAILED_COUNT n=0",
+    "NAC_FULLOS_UNIT unit=multi-user.target active=active sub=active",
+    "NAC_FULLOS_UNIT unit=nac-prepare.service active=active sub=exited",
+    "NAC_FULLOS_UNIT unit=nac-xvfb.service active=active sub=exited",
+    "NAC_FULLOS_UNIT unit=dbus.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=node-state-manager.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=node-startup-controller.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-start-luc.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-application-framework.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-display-config.service active=inactive sub=dead",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-display-manager.service active=inactive sub=dead",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwksurfacemanager.service active=inactive sub=dead",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkappprocess.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-systemapp.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-carinfo.service active=activating sub=start",
+    "NAC_FULLOS_UNIT unit=date-and-time.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=dlt.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=nac-hmi-assets.service active=active sub=exited",
+    "NAC_FULLOS_UNIT unit=nac-broker.service active=active sub=exited",
+    "NAC_FULLOS_NAME name=org.freedesktop.DBus owner=1",
+    "NAC_FULLOS_NAME name=org.ovip.uifwk owner=1",
+    "NAC_FULLOS_NAME name=org.ovip.uifwk.hmilc owner=1",
+    "NAC_FULLOS_NAME name=com.ovip.uifwk.internalApplicationService owner=1",
+    "NAC_FULLOS_NAME name=org.genivi.NodeStateManager owner=1",
+    "NAC_FULLOS_NAME name=org.freedesktop.systemd1 owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.carinfo owner=0",
+    "NAC_FULLOS_NAME name=com.contiautomotive.DisplayConfigurationService owner=0",
+    "NAC_FULLOS_NAME name=com.contiautomotive.DisplayManager owner=0",
+    "NAC_FULLOS_NAME name=com.ovip.afw.ApplicationExecutionControl owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.sensor owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.sensorserver owner=1",
+    "NAC_FULLOS_PROC pattern=NodeStateManager pid=1151 comm=NodeStateManage",
+    "NAC_FULLOS_PROC pattern=node-startup-controller pid=1138 comm=node-startup-co",
+    "NAC_FULLOS_PROC pattern=ApplicationFwkCore pid=1155 comm=ApplicationFwkC",
+    "NAC_FULLOS_PROC pattern=UIFwkMasterProcess pid=2145 comm=UIFwkMasterProc",
+    "NAC_FULLOS_PROC pattern=HMIInternalApplication pid=2238 comm=HMIInternalAppl",
+    "NAC_FULLOS_PROC pattern=HMISystemApplication pid=2239 comm=HMISystemApplic",
+    "NAC_FULLOS_PROC pattern=CarInfo pid=1150 comm=CarInfoThread",
+    "NAC_FULLOS_PROC pattern=date-and-time pid=1149 comm=date-and-time",
+    "NAC_FULLOS_PROC pattern=DispMgrDaemon pid=0 comm=-",
+    "NAC_FULLOS_PROC pattern=DisplayConfigurationService pid=0 comm=-",
+    "NAC_FULLOS_PROC pattern=dbus-daemon pid=1011 comm=dbus-daemon",
+    "NAC_FULLOS_MOCK unit=nac-mock-vehicle.service active=active",
+    "NAC_FULLOS_MOCK unit=nac-mock-radio.service active=active",
+    "NAC_FULLOS_MOCK unit=nac-mock-nav.service active=active",
+    "NAC_FULLOS_MOCK unit=nac-mock-net.service active=active",
+    "NAC_FULLOS_MOCK_READY unit=nac-mock-vehicle.service marker=NAC_MOCK_VEHICLE_READY line=-",
+    "NAC_FULLOS_MOCK_READY unit=nac-mock-radio.service marker=NAC_MOCK_RADIO_SERVICE_READY line=-",
+    "NAC_FULLOS_MOCK_READY unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-",
+    "NAC_FULLOS_MOCK_READY unit=nac-mock-net.service marker=NAC_MOCK_NET_HOOK line=-",
+    "NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service",
+    "NAC_FULLOS_MOCK_JOURNAL_END",
+    "NAC_FULLOS_MOCK_FINAL unit=nac-mock-vehicle.service active=active",
+    "NAC_FULLOS_MOCK_FINAL unit=nac-mock-radio.service active=active",
+    "NAC_FULLOS_MOCK_FINAL unit=nac-mock-nav.service active=active",
+    "NAC_FULLOS_MOCK_FINAL unit=nac-mock-net.service active=active",
+    "NAC_FULLOS_PROCSTATE pattern=DispMgrDaemon pid=0",
+    "NAC_FULLOS_PROCSTATE pattern=SurfaceManager pid=0",
+    "NAC_FULLOS_PROCSTATE pattern=UIFwkMasterProcess pid=2145 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x18287e8 0x5 0x3a80 0x17b9b70 0x5 0x17ba580 0x7e8f9778 0x350314d4 stack=?",
+    "NAC_FULLOS_PROCSTATE pattern=HMIInternalApplication pid=2238 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1a9f790 0x4 0x3e4 0x18e6ec8 0x4 0x18e6e28 0x7efa95e8 0x350314d4 stack=?",
+    "NAC_FULLOS_HMI_STREAM connected=0 line=-",
+    "NAC_FULLOS_HMIAFKW_BEGIN",
+    "NAC_FULLOS_HMIAFKW_DB_QSF present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db",
+    "NAC_FULLOS_HMIAFKW_PROC tag=UIFwkMasterProcess pid=2145",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=75936000-759e1000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=759e1000-759e8000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2145 base=759e8000-759eb000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_PROC tag=HMIInternalApplication pid=2238",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=378e0000-37944000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=37944000-3794b000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=3794b000-3794e000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=6a56b000-6a57f000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=6a57f000-6a586000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=6a586000-6a587000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=75471000-7551c000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=7551c000-75523000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=2238 base=75523000-75526000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MISSING internalapp=0 settings=0 datetime=0",
+    "NAC_FULLOS_HMIAFKW_END",
+    "NAC_FULLOS_CRASH_REPORT_BEGIN",
+    "NAC_FULLOS_CRASH_REPORT_END",
+    "NAC_FULLOS_DLT_BEGIN",
+    "NAC_FULLOS_DLT_FILE /tmp/dltoffline/dlt_offlinetrace_19700101_023052.dlt",
+    "NAC_FULLOS_DLT_END",
+    "NAC_FULLOS_READY verdict=no-systemd failed_units=0",
+    "NAC_FULLOS_REPORT_DONE"
+  ],
+  "by_key": {
+    "NAC_FULLOS_INITRD_ENTRY": [
+      "init=stock-overlay/init pid=1"
+    ],
+    "NAC_FULLOS_INITRD_ROOT": [
+      "root=mmcblk3 init=/sbin/init"
+    ],
+    "NAC_FULLOS_INITRD_ROOTFS": [
+      "mounted=1"
+    ],
+    "NAC_FULLOS_STAGE_BEGIN": [
+      "pid=525"
+    ],
+    "NAC_FULLOS_STAGE_ETC": [
+      "copy=1 entries=454",
+      "overlay=1",
+      "bind=1 path=/mnt/root/etc/systemd/system"
+    ],
+    "NAC_FULLOS_STAGE_MASKS": [
+      "applied=1"
+    ],
+    "NAC_FULLOS_STAGE_SCRIPTS": [
+      "installed=1"
+    ],
+    "NAC_FULLOS_STAGE_HELPERS": [
+      "installed=1 path=/tmp/nac"
+    ],
+    "NAC_FULLOS_STAGE_DISPLAY": [
+      "payload=1 path=/tmp/nac"
+    ],
+    "NAC_FULLOS_STAGE_READY": [
+      ""
+    ],
+    "NAC_FULLOS_STAGE_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_PREPARE_BEGIN": [
+      "pid=654"
+    ],
+    "NAC_FULLOS_PREPARE_TMPFS": [
+      "path=/var state=mounted",
+      "path=/Data state=mounted",
+      "path=/media state=mounted",
+      "path=/dev/shm state=already"
+    ],
+    "NAC_FULLOS_PREPARE_TAR": [
+      "file=readwrite-data rc=0",
+      "file=ui-app-data-resource rc=0"
+    ],
+    "NAC_FULLOS_PREPARE_LO": [
+      "rc=0"
+    ],
+    "NAC_FULLOS_PREPARE_NET": [
+      "eth0_rc=0 host=10.0.2.2"
+    ],
+    "NAC_FULLOS_DBUS_START": [
+      "addr=unix:path=/run/dbus/system_bus_socket"
+    ],
+    "NAC_FULLOS_DBUS_PID": [
+      "pid=1011"
+    ],
+    "NAC_FULLOS_DBUS_SOCKET": [
+      "present=1 waited=1s"
+    ],
+    "NAC_FULLOS_DBUS_PIDFILE": [
+      "source=pidof pid=1011"
+    ],
+    "NAC_FULLOS_PREPARE_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_XVFB_BEGIN": [
+      "pid=1023"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_HMI_ASSETS_OPT": [
+      "rc=1"
+    ],
+    "NAC_FULLOS_NET_BEGIN": [
+      "pid=1126"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_WELCOME": [
+      "staged=1"
+    ],
+    "NAC_FULLOS_NET_READY": [
+      "iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s"
+    ],
+    "NAC_FULLOS_XVFB_LIBS": [
+      "dir=/tmp/nac-mesa-client"
+    ],
+    "NAC_FULLOS_XVFB_EXEC": [
+      "/tmp/nac/Xvfb :0 -screen 0 1920x720x24 -nolisten tcp -ac -xkbdir /tmp/nac/mesa/share/X11/xkb"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_AMBIANCE": [
+      "staged=18"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_WH_ART": [
+      "staged=12"
+    ],
+    "NAC_FULLOS_XVFB_READY": [
+      "display=:0 pid=1223 waited=1s"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_BROKER_BEGIN": [
+      "pid=2240"
+    ],
+    "NAC_FULLOS_BROKER_MASTER": [
+      "owner=1 wait=2s"
+    ],
+    "NAC_FULLOS_HMIAFKW_PIDS": [
+      "master=2145 hmi=2238",
+      "master=2145 hmi=2238"
+    ],
+    "NAC_FULLOS_HMIAFKW_MAP": [
+      "tag=master pid=2145 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=master pid=2145 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=master pid=2145 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=master pid=2145 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=master pid=2145 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=master pid=2145 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=master pid=2145 base=75936000-759e1000 lib=libqsqlite.so",
+      "tag=master pid=2145 base=759e1000-759e8000 lib=libqsqlite.so",
+      "tag=master pid=2145 base=759e8000-759eb000 lib=libqsqlite.so",
+      "tag=hmi pid=2238 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=hmi pid=2238 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=hmi pid=2238 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=hmi pid=2238 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=hmi pid=2238 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=hmi pid=2238 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=hmi pid=2238 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0",
+      "tag=hmi pid=2238 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0",
+      "tag=hmi pid=2238 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0",
+      "tag=hmi pid=2238 base=75471000-7551c000 lib=libqsqlite.so",
+      "tag=hmi pid=2238 base=7551c000-75523000 lib=libqsqlite.so",
+      "tag=hmi pid=2238 base=75523000-75526000 lib=libqsqlite.so",
+      "tag=hmi pid=2238 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=hmi pid=2238 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=hmi pid=2238 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=hmi pid=2238 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=hmi pid=2238 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=hmi pid=2238 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=hmi pid=2238 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0",
+      "tag=hmi pid=2238 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0",
+      "tag=hmi pid=2238 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0",
+      "tag=hmi pid=2238 base=6a56b000-6a57f000 lib=libInternalApplicationGroupPlugin.so",
+      "tag=hmi pid=2238 base=6a57f000-6a586000 lib=libInternalApplicationGroupPlugin.so",
+      "tag=hmi pid=2238 base=6a586000-6a587000 lib=libInternalApplicationGroupPlugin.so",
+      "tag=hmi pid=2238 base=75471000-7551c000 lib=libqsqlite.so",
+      "tag=hmi pid=2238 base=7551c000-75523000 lib=libqsqlite.so",
+      "tag=hmi pid=2238 base=75523000-75526000 lib=libqsqlite.so",
+      "tag=UIFwkMasterProcess pid=2145 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=UIFwkMasterProcess pid=2145 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=UIFwkMasterProcess pid=2145 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=UIFwkMasterProcess pid=2145 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=UIFwkMasterProcess pid=2145 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=UIFwkMasterProcess pid=2145 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=UIFwkMasterProcess pid=2145 base=75936000-759e1000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+      "tag=UIFwkMasterProcess pid=2145 base=759e1000-759e8000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+      "tag=UIFwkMasterProcess pid=2145 base=759e8000-759eb000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+      "tag=HMIInternalApplication pid=2238 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=HMIInternalApplication pid=2238 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=HMIInternalApplication pid=2238 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=HMIInternalApplication pid=2238 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=HMIInternalApplication pid=2238 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=HMIInternalApplication pid=2238 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=HMIInternalApplication pid=2238 base=378e0000-37944000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0",
+      "tag=HMIInternalApplication pid=2238 base=37944000-3794b000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0",
+      "tag=HMIInternalApplication pid=2238 base=3794b000-3794e000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0",
+      "tag=HMIInternalApplication pid=2238 base=6a56b000-6a57f000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so",
+      "tag=HMIInternalApplication pid=2238 base=6a57f000-6a586000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so",
+      "tag=HMIInternalApplication pid=2238 base=6a586000-6a587000 lib=/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so",
+      "tag=HMIInternalApplication pid=2238 base=75471000-7551c000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+      "tag=HMIInternalApplication pid=2238 base=7551c000-75523000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+      "tag=HMIInternalApplication pid=2238 base=75523000-75526000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so"
+    ],
+    "NAC_FULLOS_HMIAFKW_MAPS": [
+      "tag=master pid=2145 entries=9",
+      "tag=hmi pid=2238 entries=12",
+      "tag=hmi pid=2238 entries=15"
+    ],
+    "NAC_FULLOS_HMIAFKW_DB": [
+      "tag=master pid=2145 fd=12 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db",
+      "tag=master pid=2145 open=1",
+      "tag=hmi pid=2238 fd=7 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db",
+      "tag=hmi pid=2238 open=1"
+    ],
+    "NAC_FULLOS_HMIAFKW_BEFORE": [
+      ""
+    ],
+    "NAC_FULLOS_HMIAFKW_STATE": [
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0",
+      "internal=0 settings=0 com=0"
+    ],
+    "NAC_FULLOS_BROKER_CALL": [
+      "method=allocateBroker args=V:s:HMIInternalApplication",
+      "method=sltStartSession args=V:s:HMIInternalApplication s:HmiSessionState s:HmiSessionState b:1",
+      "method=sltInitializationDone args=V:s:HMIInternalApplication",
+      "method=setHMIInternalAppId args=V:s:HMIInternalApplication",
+      "method=sltLUCEnable args=",
+      "method=sltAlive args=V:s:HMIInternalApplication s:HmiSessionState",
+      "method=sltMainScreenActive args=V:s:HMIInternalApplication s:HmiSessionState",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=setHMIInternalAppId args=V:s:HMIInternalApplication",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml",
+      "method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"
+    ],
+    "NAC_FULLOS_HMIAFKW_AFTER": [
+      "step=setHMIInternalAppId",
+      "step=session",
+      "step=groups"
+    ],
+    "NAC_FULLOS_STATUSLINE_IFACE": [
+      "dest=com.ovip.uifwk.internalApplicationService owner=0",
+      "dest=com.ovip.uifwk.internalApplicationService owner=1"
+    ],
+    "NAC_FULLOS_STATUSLINE_ADD": [
+      "group=0 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+      "group=1 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+      "group=0 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+      "group=1 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+      "group=0 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+      "group=1 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+      "group=0 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+      "group=1 reply=Error org.freedesktop.systemd1.Masked: Unit wayland.service is masked.",
+      "group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'",
+      "group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService'"
+    ],
+    "NAC_FULLOS_BROKER_TICK": [
+      "t=10s hmi=2238",
+      "t=20s hmi=2238",
+      "t=30s hmi=2238",
+      "t=40s hmi=2238",
+      "t=50s hmi=2238",
+      "t=60s hmi=2238",
+      "t=70s hmi=2238",
+      "t=80s hmi=2238",
+      "t=90s hmi=2238"
+    ],
+    "NAC_FULLOS_HMIAFKW_FINAL": [
+      ""
+    ],
+    "NAC_FULLOS_STATUSLINE_XML": [
+      "interface name=\"com.ovip.uifwk.internalApplicationService\"",
+      "method name=\"sltAddNotificationListItem\"",
+      "method name=\"sltRemoveNotificationListItem\"",
+      "method name=\"sltRemoveNotificationListItems\"",
+      "method name=\"sltAddStatusLineGroup\"",
+      "method name=\"sltRemoveStatusLineGroup\"",
+      "method name=\"sltRemoveStatusLineGroups\"",
+      "method name=\"sltAddNotificationPanelGroup\"",
+      "method name=\"sltRemoveNotificationPanelGroup\"",
+      "method name=\"sltRemoveNotificationPanelGroups\"",
+      "method name=\"sltRequestShowFOMPopup\"",
+      "interface name=\"org.freedesktop.DBus.Properties\"",
+      "method name=\"Get\"",
+      "method name=\"Set\"",
+      "method name=\"GetAll\"",
+      "interface name=\"org.freedesktop.DBus.Introspectable\"",
+      "method name=\"Introspect\"",
+      "interface name=\"org.freedesktop.DBus.Peer\"",
+      "method name=\"Ping\"",
+      "method name=\"GetMachineId\""
+    ],
+    "NAC_FULLOS_BROKER_DONE": [
+      "t=90s"
+    ],
+    "NAC_FULLOS_REPORT_BEGIN": [
+      "pid=6705 uptime=200.70"
+    ],
+    "NAC_FULLOS_HOSTNAME": [
+      "name=imx6x-std"
+    ],
+    "NAC_FULLOS_SYSTEM": [
+      "state=unknown waited=60s"
+    ],
+    "NAC_FULLOS_REPORT_WAIT": [
+      "master_nsm_attempts=0 waited=0s"
+    ],
+    "NAC_FULLOS_MULTIUSER": [
+      "active=active"
+    ],
+    "NAC_FULLOS_NET": [
+      "iface=eth0 present=1"
+    ],
+    "NAC_FULLOS_FAILED_COUNT": [
+      "n=0"
+    ],
+    "NAC_FULLOS_UNIT": [
+      "unit=multi-user.target active=active sub=active",
+      "unit=nac-prepare.service active=active sub=exited",
+      "unit=nac-xvfb.service active=active sub=exited",
+      "unit=dbus.service active=active sub=running",
+      "unit=node-state-manager.service active=active sub=running",
+      "unit=node-startup-controller.service active=active sub=running",
+      "unit=ovip-sys-hmi-start-luc.service active=active sub=running",
+      "unit=ovip-core-ssw-application-framework.service active=active sub=running",
+      "unit=ovip-core-ssw-display-config.service active=inactive sub=dead",
+      "unit=ovip-core-ssw-display-manager.service active=inactive sub=dead",
+      "unit=ovip-sys-hmi-uifwksurfacemanager.service active=inactive sub=dead",
+      "unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running",
+      "unit=ovip-sys-hmi-uifwkappprocess.service active=active sub=running",
+      "unit=ovip-sys-hmi-systemapp.service active=active sub=running",
+      "unit=ovip-core-ssw-carinfo.service active=activating sub=start",
+      "unit=date-and-time.service active=active sub=running",
+      "unit=dlt.service active=active sub=running",
+      "unit=nac-hmi-assets.service active=active sub=exited",
+      "unit=nac-broker.service active=active sub=exited"
+    ],
+    "NAC_FULLOS_NAME": [
+      "name=org.freedesktop.DBus owner=1",
+      "name=org.ovip.uifwk owner=1",
+      "name=org.ovip.uifwk.hmilc owner=1",
+      "name=com.ovip.uifwk.internalApplicationService owner=1",
+      "name=org.genivi.NodeStateManager owner=1",
+      "name=org.freedesktop.systemd1 owner=1",
+      "name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1",
+      "name=com.contiautomotive.carinfo owner=0",
+      "name=com.contiautomotive.DisplayConfigurationService owner=0",
+      "name=com.contiautomotive.DisplayManager owner=0",
+      "name=com.ovip.afw.ApplicationExecutionControl owner=1",
+      "name=com.contiautomotive.sensor owner=1",
+      "name=com.contiautomotive.sensorserver owner=1"
+    ],
+    "NAC_FULLOS_PROC": [
+      "pattern=NodeStateManager pid=1151 comm=NodeStateManage",
+      "pattern=node-startup-controller pid=1138 comm=node-startup-co",
+      "pattern=ApplicationFwkCore pid=1155 comm=ApplicationFwkC",
+      "pattern=UIFwkMasterProcess pid=2145 comm=UIFwkMasterProc",
+      "pattern=HMIInternalApplication pid=2238 comm=HMIInternalAppl",
+      "pattern=HMISystemApplication pid=2239 comm=HMISystemApplic",
+      "pattern=CarInfo pid=1150 comm=CarInfoThread",
+      "pattern=date-and-time pid=1149 comm=date-and-time",
+      "pattern=DispMgrDaemon pid=0 comm=-",
+      "pattern=DisplayConfigurationService pid=0 comm=-",
+      "pattern=dbus-daemon pid=1011 comm=dbus-daemon"
+    ],
+    "NAC_FULLOS_MOCK": [
+      "unit=nac-mock-vehicle.service active=active",
+      "unit=nac-mock-radio.service active=active",
+      "unit=nac-mock-nav.service active=active",
+      "unit=nac-mock-net.service active=active"
+    ],
+    "NAC_FULLOS_MOCK_READY": [
+      "unit=nac-mock-vehicle.service marker=NAC_MOCK_VEHICLE_READY line=-",
+      "unit=nac-mock-radio.service marker=NAC_MOCK_RADIO_SERVICE_READY line=-",
+      "unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-",
+      "unit=nac-mock-net.service marker=NAC_MOCK_NET_HOOK line=-"
+    ],
+    "NAC_FULLOS_MOCK_JOURNAL_BEGIN": [
+      "unit=nac-mock-vehicle.service"
+    ],
+    "NAC_FULLOS_MOCK_JOURNAL_END": [
+      ""
+    ],
+    "NAC_FULLOS_MOCK_FINAL": [
+      "unit=nac-mock-vehicle.service active=active",
+      "unit=nac-mock-radio.service active=active",
+      "unit=nac-mock-nav.service active=active",
+      "unit=nac-mock-net.service active=active"
+    ],
+    "NAC_FULLOS_PROCSTATE": [
+      "pattern=DispMgrDaemon pid=0",
+      "pattern=SurfaceManager pid=0",
+      "pattern=UIFwkMasterProcess pid=2145 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x18287e8 0x5 0x3a80 0x17b9b70 0x5 0x17ba580 0x7e8f9778 0x350314d4 stack=?",
+      "pattern=HMIInternalApplication pid=2238 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1a9f790 0x4 0x3e4 0x18e6ec8 0x4 0x18e6e28 0x7efa95e8 0x350314d4 stack=?"
+    ],
+    "NAC_FULLOS_HMI_STREAM": [
+      "connected=0 line=-"
+    ],
+    "NAC_FULLOS_HMIAFKW_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_HMIAFKW_DB_QSF": [
+      "present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db"
+    ],
+    "NAC_FULLOS_HMIAFKW_PROC": [
+      "tag=UIFwkMasterProcess pid=2145",
+      "tag=HMIInternalApplication pid=2238"
+    ],
+    "NAC_FULLOS_HMIAFKW_MISSING": [
+      "internalapp=0 settings=0 datetime=0"
+    ],
+    "NAC_FULLOS_HMIAFKW_END": [
+      ""
+    ],
+    "NAC_FULLOS_CRASH_REPORT_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_CRASH_REPORT_END": [
+      ""
+    ],
+    "NAC_FULLOS_DLT_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_DLT_FILE": [
+      "/tmp/dltoffline/dlt_offlinetrace_19700101_023052.dlt"
+    ],
+    "NAC_FULLOS_DLT_END": [
+      ""
+    ],
+    "NAC_FULLOS_READY": [
+      "verdict=no-systemd failed_units=0"
+    ],
+    "NAC_FULLOS_REPORT_DONE": [
+      ""
+    ]
+  }
+}

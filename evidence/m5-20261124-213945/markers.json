@@ -1,0 +1,226 @@
+{
+  "lines": [
+    "NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1",
+    "NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init",
+    "NAC_FULLOS_INITRD_ROOTFS mounted=1",
+    "NAC_FULLOS_STAGE_BEGIN pid=522",
+    "NAC_FULLOS_STAGE_ETC copy=1 entries=454",
+    "NAC_FULLOS_STAGE_ETC overlay=1",
+    "NAC_FULLOS_STAGE_MASKS applied=1",
+    "NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system",
+    "NAC_FULLOS_STAGE_SCRIPTS installed=1",
+    "NAC_FULLOS_STAGE_DISPLAY payload=0 reason=no-payload",
+    "NAC_FULLOS_STAGE_READY",
+    "NAC_FULLOS_STAGE_DONE",
+    "NAC_FULLOS_PREPARE_BEGIN pid=638",
+    "NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted",
+    "NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted",
+    "NAC_FULLOS_PREPARE_TMPFS path=/media state=already",
+    "NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already",
+    "NAC_FULLOS_PREPARE_TAR state=absent reason=no-display-payload",
+    "NAC_FULLOS_PREPARE_LO rc=0",
+    "NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket",
+    "NAC_FULLOS_DBUS_PID pid=663",
+    "NAC_FULLOS_DBUS_SOCKET present=1 waited=1s",
+    "NAC_FULLOS_DBUS_PIDFILE source=pidof pid=663",
+    "NAC_FULLOS_BUS_FAIL addr=unix:path=/run/dbus/system_bus_socket",
+    "NAC_FULLOS_PREPARE_DONE",
+    "NAC_FULLOS_REPORT_BEGIN pid=1000 uptime=10.57",
+    "NAC_FULLOS_HOSTNAME name=imx6x-std",
+    "NAC_FULLOS_SYSTEM state=unknown waited=450s",
+    "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=32 waited=160s",
+    "NAC_FULLOS_MULTIUSER active=active",
+    "NAC_FULLOS_FAILED unit=ovip-core...y-manager.service load=loaded active=failed sub=failed",
+    "NAC_FULLOS_FAILED unit=ovip-sys-...cemanager.service load=loaded active=failed sub=failed",
+    "NAC_FULLOS_FAILED_COUNT n=2",
+    "NAC_FULLOS_UNIT unit=multi-user.target active=active sub=active",
+    "NAC_FULLOS_UNIT unit=nac-prepare.service active=active sub=exited",
+    "NAC_FULLOS_UNIT unit=nac-xvfb.service active=inactive sub=dead",
+    "NAC_FULLOS_UNIT unit=dbus.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=node-state-manager.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=node-startup-controller.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-start-luc.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-application-framework.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-display-config.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-display-manager.service active=failed sub=failed",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwksurfacemanager.service active=failed sub=failed",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkappprocess.service active=activating sub=start",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-systemapp.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-carinfo.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=date-and-time.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=dlt.service active=active sub=running",
+    "NAC_FULLOS_NAME name=org.freedesktop.DBus owner=1",
+    "NAC_FULLOS_NAME name=org.ovip.uifwk owner=1",
+    "NAC_FULLOS_NAME name=org.ovip.uifwk.hmilc owner=1",
+    "NAC_FULLOS_NAME name=com.ovip.uifwk.internalApplicationService owner=0",
+    "NAC_FULLOS_NAME name=org.genivi.NodeStateManager owner=1",
+    "NAC_FULLOS_NAME name=org.freedesktop.systemd1 owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.carinfo owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.DisplayManager owner=0",
+    "NAC_FULLOS_NAME name=com.ovip.afw.ApplicationExecutionControl owner=1",
+    "NAC_FULLOS_PROC pattern=NodeStateManager pid=1054 comm=NodeStateManage",
+    "NAC_FULLOS_PROC pattern=node-startup-controller pid=1040 comm=node-startup-co",
+    "NAC_FULLOS_PROC pattern=ApplicationFwkCore pid=1049 comm=ApplicationFwkC",
+    "NAC_FULLOS_PROC pattern=UIFwkMasterProcess pid=2024 comm=UIFwkMasterProc",
+    "NAC_FULLOS_PROC pattern=HMIInternalApplication pid=2184 comm=HMIInternalAppl",
+    "NAC_FULLOS_PROC pattern=HMISystemApplication pid=2185 comm=HMISystemApplic",
+    "NAC_FULLOS_PROC pattern=CarInfo pid=1052 comm=CarInfoThread",
+    "NAC_FULLOS_PROC pattern=date-and-time pid=1053 comm=date-and-time",
+    "NAC_FULLOS_PROC pattern=DispMgrDaemon pid=0 comm=-",
+    "NAC_FULLOS_PROC pattern=DisplayConfigurationService pid=1050 comm=DisplayConfigur",
+    "NAC_FULLOS_PROC pattern=dbus-daemon pid=663 comm=dbus-daemon",
+    "NAC_FULLOS_MOCK unit=nac-mock-vehicle.service active=inactive",
+    "NAC_FULLOS_MOCK unit=nac-mock-radio.service active=inactive",
+    "NAC_FULLOS_MOCK unit=nac-mock-nav.service active=inactive",
+    "NAC_FULLOS_MOCK unit=nac-mock-net.service active=inactive",
+    "NAC_FULLOS_READY verdict=no-systemd failed_units=2",
+    "NAC_FULLOS_REPORT_DONE"
+  ],
+  "by_key": {
+    "NAC_FULLOS_INITRD_ENTRY": [
+      "init=stock-overlay/init pid=1"
+    ],
+    "NAC_FULLOS_INITRD_ROOT": [
+      "root=mmcblk3 init=/sbin/init"
+    ],
+    "NAC_FULLOS_INITRD_ROOTFS": [
+      "mounted=1"
+    ],
+    "NAC_FULLOS_STAGE_BEGIN": [
+      "pid=522"
+    ],
+    "NAC_FULLOS_STAGE_ETC": [
+      "copy=1 entries=454",
+      "overlay=1",
+      "bind=1 path=/mnt/root/etc/systemd/system"
+    ],
+    "NAC_FULLOS_STAGE_MASKS": [
+      "applied=1"
+    ],
+    "NAC_FULLOS_STAGE_SCRIPTS": [
+      "installed=1"
+    ],
+    "NAC_FULLOS_STAGE_DISPLAY": [
+      "payload=0 reason=no-payload"
+    ],
+    "NAC_FULLOS_STAGE_READY": [
+      ""
+    ],
+    "NAC_FULLOS_STAGE_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_PREPARE_BEGIN": [
+      "pid=638"
+    ],
+    "NAC_FULLOS_PREPARE_TMPFS": [
+      "path=/var state=mounted",
+      "path=/Data state=mounted",
+      "path=/media state=already",
+      "path=/dev/shm state=already"
+    ],
+    "NAC_FULLOS_PREPARE_TAR": [
+      "state=absent reason=no-display-payload"
+    ],
+    "NAC_FULLOS_PREPARE_LO": [
+      "rc=0"
+    ],
+    "NAC_FULLOS_DBUS_START": [
+      "addr=unix:path=/run/dbus/system_bus_socket"
+    ],
+    "NAC_FULLOS_DBUS_PID": [
+      "pid=663"
+    ],
+    "NAC_FULLOS_DBUS_SOCKET": [
+      "present=1 waited=1s"
+    ],
+    "NAC_FULLOS_DBUS_PIDFILE": [
+      "source=pidof pid=663"
+    ],
+    "NAC_FULLOS_BUS_FAIL": [
+      "addr=unix:path=/run/dbus/system_bus_socket"
+    ],
+    "NAC_FULLOS_PREPARE_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_REPORT_BEGIN": [
+      "pid=1000 uptime=10.57"
+    ],
+    "NAC_FULLOS_HOSTNAME": [
+      "name=imx6x-std"
+    ],
+    "NAC_FULLOS_SYSTEM": [
+      "state=unknown waited=450s"
+    ],
+    "NAC_FULLOS_REPORT_WAIT": [
+      "master_nsm_attempts=32 waited=160s"
+    ],
+    "NAC_FULLOS_MULTIUSER": [
+      "active=active"
+    ],
+    "NAC_FULLOS_FAILED": [
+      "unit=ovip-core...y-manager.service load=loaded active=failed sub=failed",
+      "unit=ovip-sys-...cemanager.service load=loaded active=failed sub=failed"
+    ],
+    "NAC_FULLOS_FAILED_COUNT": [
+      "n=2"
+    ],
+    "NAC_FULLOS_UNIT": [
+      "unit=multi-user.target active=active sub=active",
+      "unit=nac-prepare.service active=active sub=exited",
+      "unit=nac-xvfb.service active=inactive sub=dead",
+      "unit=dbus.service active=active sub=running",
+      "unit=node-state-manager.service active=active sub=running",
+      "unit=node-startup-controller.service active=active sub=running",
+      "unit=ovip-sys-hmi-start-luc.service active=active sub=running",
+      "unit=ovip-core-ssw-application-framework.service active=active sub=running",
+      "unit=ovip-core-ssw-display-config.service active=active sub=running",
+      "unit=ovip-core-ssw-display-manager.service active=failed sub=failed",
+      "unit=ovip-sys-hmi-uifwksurfacemanager.service active=failed sub=failed",
+      "unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running",
+      "unit=ovip-sys-hmi-uifwkappprocess.service active=activating sub=start",
+      "unit=ovip-sys-hmi-systemapp.service active=active sub=running",
+      "unit=ovip-core-ssw-carinfo.service active=active sub=running",
+      "unit=date-and-time.service active=active sub=running",
+      "unit=dlt.service active=active sub=running"
+    ],
+    "NAC_FULLOS_NAME": [
+      "name=org.freedesktop.DBus owner=1",
+      "name=org.ovip.uifwk owner=1",
+      "name=org.ovip.uifwk.hmilc owner=1",
+      "name=com.ovip.uifwk.internalApplicationService owner=0",
+      "name=org.genivi.NodeStateManager owner=1",
+      "name=org.freedesktop.systemd1 owner=1",
+      "name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1",
+      "name=com.contiautomotive.carinfo owner=1",
+      "name=com.contiautomotive.DisplayManager owner=0",
+      "name=com.ovip.afw.ApplicationExecutionControl owner=1"
+    ],
+    "NAC_FULLOS_PROC": [
+      "pattern=NodeStateManager pid=1054 comm=NodeStateManage",
+      "pattern=node-startup-controller pid=1040 comm=node-startup-co",
+      "pattern=ApplicationFwkCore pid=1049 comm=ApplicationFwkC",
+      "pattern=UIFwkMasterProcess pid=2024 comm=UIFwkMasterProc",
+      "pattern=HMIInternalApplication pid=2184 comm=HMIInternalAppl",
+      "pattern=HMISystemApplication pid=2185 comm=HMISystemApplic",
+      "pattern=CarInfo pid=1052 comm=CarInfoThread",
+      "pattern=date-and-time pid=1053 comm=date-and-time",
+      "pattern=DispMgrDaemon pid=0 comm=-",
+      "pattern=DisplayConfigurationService pid=1050 comm=DisplayConfigur",
+      "pattern=dbus-daemon pid=663 comm=dbus-daemon"
+    ],
+    "NAC_FULLOS_MOCK": [
+      "unit=nac-mock-vehicle.service active=inactive",
+      "unit=nac-mock-radio.service active=inactive",
+      "unit=nac-mock-nav.service active=inactive",
+      "unit=nac-mock-net.service active=inactive"
+    ],
+    "NAC_FULLOS_READY": [
+      "verdict=no-systemd failed_units=2"
+    ],
+    "NAC_FULLOS_REPORT_DONE": [
+      ""
+    ]
+  }
+}

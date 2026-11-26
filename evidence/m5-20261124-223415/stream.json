@@ -1,0 +1,13 @@
+{
+  "port": 5555,
+  "connected": true,
+  "frames": 2,
+  "bytes": 8294440,
+  "first_seq": 0,
+  "last_seq": 1,
+  "first_ppm": "/Users/marko/Documents/peugeot/evidence/m5-20261124-223415/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "/Users/marko/Documents/peugeot/evidence/m5-20261124-223415/frame-last-1920x720-seq1.ppm",
+  "nonblack_1920x720_ppm": null,
+  "nonblack_1920x720_png": null,
+  "error": null
+}

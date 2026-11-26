@@ -1,0 +1,8 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:56062
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=851921
+selected seq=1 dims=1920x720 nonzero_bytes=851921 frame=evidence/w6-stock-grab5/frame-1920x720-seq1-seq1.ppm png=evidence/w6-stock-grab5/frame-1920x720-seq1-seq1.png
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=2 dims=1920x720 nonzero_bytes=1126472 frame=evidence/w6-stock-grab5/frame-1920x720-seq2-seq2.ppm png=evidence/w6-stock-grab5/frame-1920x720-seq2-seq2.png
+disconnected

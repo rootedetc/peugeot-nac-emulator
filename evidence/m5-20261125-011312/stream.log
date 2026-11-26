@@ -1,0 +1,4 @@
+listen 0.0.0.0:5556
+connected peer=127.0.0.1:57917
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
