@@ -130,6 +130,10 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
         # The firmware SD image is only ever opened read-only + snapshot=on.
         argv += ['-drive', f'file={sd},if=none,id=nacroot,format=raw,snapshot=on',
                  '-device', 'sd-card,drive=nacroot,bus=sd-bus']
+    if tablet and os.environ.get('NAC_RT_NO_TABLET') == '1':
+        # Boot-bench knob (issue #1 row 4): headless witnesses never inject
+        # input, so the usb-tablet device can be dropped to measure its cost.
+        tablet = False
     if tablet:
         argv += USBTABLET
     return argv
