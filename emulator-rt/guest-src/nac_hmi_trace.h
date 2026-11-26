@@ -489,6 +489,31 @@ static void *hmi_virtual_metaobject(void *obj)
     return 0;
 }
 
+static void hmi_probe_loader(void *obj, const char *tag)
+{
+    int (*get_visibility)(void *) = dlsym((void *)0, "_ZN11GroupLoader13getVisibilityEv");
+    void *(*get_item)(void *) = dlsym((void *)0, "_ZN11GroupLoader7getItemEv");
+    void *(*get_group)(void *) = dlsym((void *)0, "_ZNK11GroupLoader8getGroupEv");
+    int vis = get_visibility ? get_visibility(obj) : -1;
+    void *grp = get_group ? get_group(obj) : 0;
+    void *it = get_item ? get_item(obj) : 0;
+    int item_vis = -1;
+    double item_op = -1.0;
+    double item_w = -1.0, item_h = -1.0;
+    if (it) {
+        int (*is_visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
+        double (*opacity)(void *) = dlsym((void *)0, "_ZNK10QQuickItem7opacityEv");
+        double (*width)(void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+        double (*height)(void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+        if (is_visible) item_vis = is_visible(it);
+        if (opacity) item_op = opacity(it);
+        if (width) item_w = width(it);
+        if (height) item_h = height(it);
+    }
+    fprintf(stderr, "NAC_RT_GROUP loader=%p tag=%s visibility=%d group=%p item=%p item_vis=%d opacity=%.2f size=%.0fx%.0f\n",
+            obj, tag ? tag : "-", vis, grp, it, item_vis, item_op, item_w, item_h);
+}
+
 static void hmi_dump_group_loaders(void *root, int depth)
 {
     void (*child_items)(hmi_qlist *, void *) = dlsym((void *)0, "_ZNK10QQuickItem10childItemsEv");
@@ -515,6 +540,26 @@ static void hmi_dump_group_loaders(void *root, int depth)
         fprintf(stderr, "NAC_RT_GROUP_WALK depth=%d root=%p d=%p begin=%d end=%d\n",
                 depth, root, list.d, list.d ? list.d->begin : -1, list.d ? list.d->end : -1);
     if (!list.d) return;
+    if (depth == 2 && (list.d->end - list.d->begin) == 2) {
+        /* This is the Row holding the temperature/geolocation GroupLoaders. */
+        for (i = list.d->begin; i < list.d->end; ++i) {
+            void *child = list.d->array[i];
+            hmi_probe_loader(child, "row");
+        }
+    }
+    if (depth == 1) {
+        /* Column children with no visual children are the climate/navigation
+         * GroupLoaders. */
+        for (i = list.d->begin; i < list.d->end; ++i) {
+            hmi_qlist sub;
+            void *child = list.d->array[i];
+            if (!child) continue;
+            sub.d = 0;
+            child_items(&sub, child);
+            if (sub.d && sub.d->end == sub.d->begin)
+                hmi_probe_loader(child, "col");
+        }
+    }
     for (i = list.d->begin; i < list.d->end; ++i) {
         void *child = list.d->array[i];
         void *cmeta = child ? hmi_virtual_metaobject(child) : 0;
@@ -531,7 +576,7 @@ static void hmi_dump_group_loaders(void *root, int depth)
             void *it = get_item ? get_item(child) : 0;
             fprintf(stderr, "NAC_RT_GROUP loader=%p class=%s visibility=%d group=%p item=%p\n",
                     child, cls ? cls : "?", vis, grp, it);
-        } else if (child && depth <= 2 && get_visibility) {
+        } else if (child && depth <= 4 && get_visibility) {
             /* QML plugin objects sometimes report the base QObject metaobject;
              * the Row children in LWHDScreenUILogicZ5 are the real GroupLoaders.
              * Only read the two fields here; never call getItem() on a child
@@ -684,6 +729,7 @@ static void hmi_reparent_statusbar(void *item, int right) {
     void (*set_y)(void *, double);
     void (*set_z)(void *, double);
     void (*update)(void *);
+    void (*window_update)(void *);
     if (!item || !hmi_carousel_window) return;
     if ((right && done_rw) || (!right && done_lw)) return;
     if (!getenv("NAC_RT_STATUSBAR_REPARENT")) return;
@@ -693,6 +739,7 @@ static void hmi_reparent_statusbar(void *item, int right) {
     set_y = dlsym((void *)0, "_ZN10QQuickItem4setYEd");
     set_z = dlsym((void *)0, "_ZN10QQuickItem4setZEd");
     update = dlsym((void *)0, "_ZN10QQuickItem6updateEv");
+    window_update = dlsym((void *)0, "_ZN12QQuickWindow6updateEv");
     if (!content_item || !set_parent || !set_x || !set_y || !set_z) {
         fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT_MISSING content=%p parent=%p x=%p y=%p z=%p\n",
                 content_item, set_parent, set_x, set_y, set_z);
@@ -709,6 +756,11 @@ static void hmi_reparent_statusbar(void *item, int right) {
     set_y(item, 0.0);
     set_z(item, 1000.0);
     if (update) update(item);
+    /* The carousel window is idle by the time the status bars attach; without
+     * an explicit window update the main loop never renders the reparented QML
+     * and the stream has no post-attach frame (w6-statusline-reparent-stock1
+     * stopped at seq6 with surfaces=1). */
+    if (window_update) window_update(hmi_carousel_window);
     if (right) done_rw = 1; else done_lw = 1;
     fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT side=%s item=%p parent=%p\n",
             right ? "RW" : "LW", item, content);
@@ -863,6 +915,7 @@ unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectang
         hmi_refresh_item_size();
         fprintf(stderr, "NAC_HMI_TRACE carousel_capture_window=%p item=%p size=%dx%d\n",
                 window, item, hmi_carousel_item_w, hmi_carousel_item_h);
+        if (getenv("NAC_RT_GROUP_DUMP")) hmi_dump_group_loaders(item, 0);
     }
     if (hmi_trace_enabled()) trace_item(item, window, "attached");
     if (hmi_trace_enabled()) {

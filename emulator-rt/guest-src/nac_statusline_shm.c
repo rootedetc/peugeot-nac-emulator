@@ -49,8 +49,10 @@ extern int shmdt(const void *);
  * key has its non-alphanumeric bytes removed and the SHA-1 hex appended (this
  * matches the screens segment keyfile logged by the mock net helper). The
  * kernel segment size is page-rounded (4096), not the 3213 bytes requested. */
-#define KEYFILE "/tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip" \
-                "7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c"
+#define KEYFILE "/tmp/qipc_sharedmemory_sharedstatuslineinternalappsyshmiovip" \
+                "945fe084c9e4b2074503d7fb5c096f1bdd086214"
+#define SETTINGS_KEYFILE "/tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip" \
+                         "7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c"
 
 static int plausible(const char *base, int g)
 {
@@ -63,6 +65,15 @@ static int plausible(const char *base, int g)
     for (i = 0; i < 99 && own[i]; ++i)
         if ((unsigned char)own[i] < 0x20 || (unsigned char)own[i] > 0x7e) return 0;
     return 1;
+}
+
+static int find_shmid_path(const char *keyfile)
+{
+    int key;
+    if (access(keyfile, 0) != 0) return -1;
+    key = ftok(keyfile, 'Q');
+    if (key == -1) return -1;
+    return shmget(key, 0, 0);
 }
 
 static int find_shmid(int allow_scan)
@@ -130,6 +141,32 @@ __attribute__((constructor)) static void run(void)
 
     if (!mode) mode = "read";
     if (!owner || !*owner) owner = "HMIInternalApplication";
+
+    if (!strcmp(mode, "settings-write")) {
+        int sid = find_shmid_path(SETTINGS_KEYFILE);
+        char *sb;
+        if (sid < 0) {
+            printf("NAC_SETTINGS_SHM state=absent keyfile=absent size=1428\n");
+            _exit(1);
+        }
+        sb = (char *)shmat(sid, 0, 0);
+        if (sb == (char *)-1 || !sb) {
+            printf("NAC_SETTINGS_SHM state=shmat_failed shmid=%d\n", sid);
+            _exit(1);
+        }
+        {
+            int avail = 0;    /* 0 = available; 2 = unavailable */
+            int temp = 185;   /* 18.5 degC in tenths */
+            int old_avail = *(int *)(sb + 1392);
+            int old_temp = *(int *)(sb + 1396);
+            *(int *)(sb + 1392) = avail;
+            *(int *)(sb + 1396) = temp;
+            printf("NAC_SETTINGS_SHM state=write shmid=%d avail=%d temp=%d old_avail=%d old_temp=%d\n",
+                   sid, avail, temp, old_avail, old_temp);
+        }
+        shmdt(sb);
+        _exit(0);
+    }
 
     /* Write mode must also fall back to the /proc/sysvipc/shm scan: the HMI's
      * QSharedMemory segment exists but its Qt key file may be absent (or

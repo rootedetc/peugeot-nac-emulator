@@ -488,10 +488,30 @@ winston, so the software-compose path condition-skips them. This is a platform
 substitution, not a fake UI: the sidebars/carousel pixels are stock HMI QML.
 
 Remaining gaps: status-line **group text** (clock/temp) is still empty in the
-sidebars; `internalApplicationService` owner=0 and HMI unit `activating` are the
-likely readiness/group-visibility gates. The stock `DisplayManager`/
-`DisplayConfigurationService` names are not claimed in this path. The
-no-display PASS (`evidence/m5-20261124-214519/`) is unchanged; the
+sidebars. The stock QSF `HmiAfwk` plugin is loaded **in the HMI process**
+(`libHmiAfwkService.so`; `InternalAppInterface`/`SettingsInterface` lookups
+return real objects with `error=0`), even though the master never publishes
+`/com/ovip/afw/HmiAfwk/*`. The broker signal is now correct: after an explicit
+`allocateBroker`/`sltStartSession`/`sltInitializationDone`/`setHMIInternalAppId`
+with the struct ClientId, the master emits
+`sgnShowStatusLineGroup(v=(s:HMIInternalApplication), i=0/1, s=qrc:/InternalGroups/...)`.
+CarInfo reports `DateTimeStatus=1`, the mock's 18.5 °C is written to the real
+`SettingsSharedMemory` (+1392 availability 0, +1396 tenths), and the stock WHD
+`GroupLoader` for temperature has `visibility=1`, `group` non-null and a
+visible 150x85 item (`item_vis=1 opacity=1`).
+
+The exact remaining blocker is **window/parent**: that group item's
+`QQuickItem::window()` is not the WHD sidebar window the compositor grabs, so
+the sidebar top 86 px remains black; the clock group is additionally in the
+800x55 center `ScreenUILogicZ5` status bar, not in the L/R
+`LWHDScreenUILogicZ5.qml`, and the bridge only shows `STATUSBAR_LEFT/RIGHT`.
+`evidence/m5-20261126-221017/` is the stable 0-failed PASS with the group state;
+`evidence/m5-20261126-222757/` is the reverted `setParentItem`+grab experiment
+that SIGSEGVs the HMI (`pc=76e9301c lr=34f9fdb0`, thread 2679). The next fix is
+to parent the loaded group item into the sidebar QQuickWindow or show/capture
+the real center status bar; no replacement UI is needed. The stock
+`DisplayManager`/`DisplayConfigurationService` names are not claimed in this
+path. The no-display PASS (`evidence/m5-20261124-214519/`) is unchanged; the
 software-compose marker exists only with `--with-display`.
 
 ---

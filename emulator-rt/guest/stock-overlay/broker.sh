@@ -170,6 +170,11 @@ statusline_shm() {   # read|write -> real StatusLineSharedMemory records
     LD_PRELOAD="$SHM" /bin/busybox true
 }
 
+settings_shm() {     # write the SettingsSharedMemory temperature inputs
+    [ -r "$SHM" ] || return 0
+    NAC_STATUSLINE_MODE=settings-write LD_PRELOAD="$SHM" /bin/busybox true
+}
+
 internal_introspect() {
     echo "NAC_FULLOS_STATUSLINE_IFACE dest=$IDEST owner=$(owned "$IDEST" && echo 1 || echo 0)"
     /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
@@ -271,6 +276,7 @@ broker_call sltAddStatusLineGroup "V:s:$APP" "i:1" "s:$QML_TEMP"
 sleep 1
 echo "NAC_FULLOS_HMIAFKW_AFTER step=groups"
 hmi_afwk_state
+settings_shm
 statusline_shm read
 # Fallback delivery: the master's QSF adaptor objects are absent under QEMU,
 # so the HMI's ClientBrokerProxy slot may never run. Write the same two records
@@ -295,6 +301,7 @@ while [ "$n" -lt "$SECS" ]; do
         # Re-write the SHM records too: the HMI (re)creates/initialises the
         # segment when its status-bar screens attach, which can zero records
         # written earlier (m5-20261125-005452 showed all groups flag=0).
+        settings_shm
         statusline_shm write
         statusline_shm read
     fi
