@@ -55,7 +55,7 @@ QEMU version, and 2 runs per row)
 |---|---|---|---|---|---|
 | base (smp1, multi, 1G) | 5 vCPU shared, QEMU 10.0.13 | >3600 (never) | never | — | run 1 @11:32 UTC: NET_READY=HMI_START=27 s; DISPMGR_TIMEOUT≈50 min; master never owns org.ovip.uifwk; JSON: evidence/boot-bench/base-smp1-multi-1G.json |
 | **smp4** | same | **69.8** | **104.2** | pending | run 1 @12:57 UTC: NET_READY=22.8 s, **MASTER_READY_FOR_COMBINED=62.1 s**, PORTS=62.8, HMI_PID=69.8, HMI_READY=99.3, CAROUSEL_READY=104.2. **The smp1 "bus wedge"/master-init stall disappears with 4 vCPUs** — JSON: evidence/boot-bench/smp4.json |
-| smp2 | | | | | queue: `--env NAC_RT_SMP=2` |
+| **smp4, QEMU 7.2, no-tablet, quiet** | 5 vCPU shared sandbox (Debian 13, zig-built fresh rt payload), QEMU 7.2.22 (`/tmp/q` prefix), `NAC_RT_SMP=4 NAC_RT_NO_TABLET=1 NAC_RT_DBUS_TRACE=0` | 60.2 | **95.3** | **83.8** | run 1 @2026-11-26 23:38 UTC: NET_READY=20.1, MASTER_READY=53.2, HMI_PID=60.2, HMI_READY=90.3, CAROUSEL=95.3 (`evidence/boot-bench/cloud-q72-smp4.json`). run 2: NET_READY=24.1, HMI_PID=56.2, HMI_READY=79.8, **CAROUSEL=83.8 ≤ 90 s** (`cloud-q72-smp4-run2.json`). Beat the peer QEMU 10 run (104.2 s) on the same host class; the QEMU-11.1.3 debs need glibc ≥ 2.42 (sandbox has 2.41) — 7.2 used instead. Both runs all-markers-seen, snapshot=on, no manual guest commands. |
 | thread=single | | | | | queue: `--env NAC_RT_TCG_THREAD=single` |
 | 2G | | | | | queue: `--env NAC_RT_MEM=2G` |
 | no usb-tablet | | | | | needs a knob; see issue #1 |

@@ -1,0 +1,23 @@
+{
+  "label": "cloud-q72-smp4",
+  "rc": 130,
+  "deadline": 2400.0,
+  "env": {
+    "NAC_RT_SMP": "4"
+  },
+  "markers": {
+    "NAC_RT_NET_READY": 20.1,
+    "NAC_HMI_START_BEGIN": 20.1,
+    "NAC_RT_MASTER_READY_FOR_COMBINED": 53.2,
+    "NAC_RT_COMBINED_PORTS": 53.7,
+    "NAC_RT_COMBINED_HMI_PID": 60.2,
+    "NAC_RT_COMBINED_HMI_READY": 90.3,
+    "NAC_RT_COMBINED_CAROUSEL_READY": 95.3
+  },
+  "all_markers_seen": true,
+  "wall_seconds": 100.3,
+  "witness_log": "/workspace/github__rootedetc__peugeot-nac-emulator/evidence/boot-bench/cloud-q72-smp4.witness.log",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-26T23:40:44"
+}
