@@ -541,7 +541,7 @@ esac
                     nac_rct=/tmp/nac/assets/rct-empty.itz ;;
             esac
             for nac_d in /Data/mnt-wt /Data/mnt-rd /Data/mnt-c; do
-                for nac_sub in "" /node /defaultData /user/1 /shared/public; do
+                for nac_sub in "" /node /defaultData /user/1 /shared_public; do
                     mkdir -p "$nac_d/$nac_u$nac_sub" 2>/dev/null
                     cp "$nac_rct" \
                         "$nac_d/$nac_u$nac_sub/resource-table-cfg.itz" 2>/dev/null
