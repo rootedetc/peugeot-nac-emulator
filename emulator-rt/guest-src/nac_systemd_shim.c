@@ -7,6 +7,18 @@
  * uses; StartUnit on a `luc@<instance>.service` really executes
  * /lib/systemd/system/cgroups/luc-client.sh <instance> (the stock unit body).
  *
+ * Beyond the first version (which answered Manager methods and had NSC stall
+ * right after Manager.Subscribe), this one also:
+ *   - emits JobRemoved(u id, o job, s unit, s result="done") after StartUnit;
+ *   - registers a stable unit object path per unit name and answers
+ *     org.freedesktop.DBus.Properties GetAll/Get with LoadState="loaded",
+ *     ActiveState="active", SubState="running", UnitFileState="enabled";
+ *   - emits org.freedesktop.DBus.Properties.PropertiesChanged on the unit path
+ *     after StartUnit (NSC listens for it per its binary strings);
+ *   - answers Manager ListUnits/ListUnitFiles (empty lists), GetUnitFileState,
+ *     Subscribe/Unsubscribe, Introspectable.Introspect and Peer.Ping;
+ *   - logs every method call (member, path, interface) to stderr.
+ *
  * Diagnostic lane only: it never edits units and logs every request.
  * Built -nostdlib against the guest libdbus-1.so.3/libc and preloaded into
  * busybox; a constructor starts the message loop.
@@ -21,6 +33,8 @@ extern char *getenv(const char *);
 extern int strcmp(const char *, const char *);
 extern char *strstr(const char *, const char *);
 extern char *strncpy(char *, const char *, unsigned long);
+extern unsigned long strlen(const char *);
+extern int strncmp(const char *, const char *, unsigned long);
 extern int snprintf(char *, unsigned long, const char *, ...);
 extern int system(const char *);
 extern void _exit(int);
@@ -34,13 +48,19 @@ extern Ptr dbus_bus_get(int, Ptr);
 extern int dbus_bus_request_name(Ptr, const char *, unsigned int, Ptr);
 extern int dbus_connection_read_write_dispatch(Ptr, int);
 extern int dbus_connection_register_object_path(Ptr, const char *, const void *, Ptr);
+extern int dbus_connection_register_fallback(Ptr, const char *, const void *, Ptr);
 extern Ptr dbus_message_new_method_return(Ptr);
+extern Ptr dbus_message_new_error(Ptr, const char *, const char *);
+extern Ptr dbus_message_new_signal(const char *, const char *, const char *);
+extern int dbus_message_get_type(Ptr);
 extern int dbus_message_iter_init(Ptr, Iter *);
 extern int dbus_message_iter_init_append(Ptr, Iter *);
 extern int dbus_message_iter_get_arg_type(Iter *);
 extern void dbus_message_iter_get_basic(Iter *, void *);
 extern int dbus_message_iter_next(Iter *);
 extern int dbus_message_iter_append_basic(Iter *, int, const void *);
+extern int dbus_message_iter_open_container(Iter *, int, const char *, Iter *);
+extern int dbus_message_iter_close_container(Iter *, Iter *);
 extern int dbus_connection_send(Ptr, Ptr, U32 *);
 extern void dbus_connection_flush(Ptr);
 extern void dbus_message_unref(Ptr);
@@ -49,9 +69,13 @@ extern const char *dbus_message_get_member(Ptr);
 extern const char *dbus_message_get_path(Ptr);
 
 #define BUS_SYSTEM 1
+#define MSG_METHOD_CALL 1
 #define TYPE_STRING 's'
 #define TYPE_OBJPATH 'o'
 #define TYPE_UINT32 'u'
+#define TYPE_ARRAY 'a'
+#define TYPE_DICT_ENTRY 'e'
+#define TYPE_VARIANT 'v'
 
 typedef struct {
     void *unregister_function;
@@ -63,20 +87,47 @@ typedef struct {
 static Ptr g_conn;
 static int g_job;
 
-static int reply_basic(Ptr msg, int type, const char *value)
-{
-    Ptr r = dbus_message_new_method_return(msg);
-    Iter it;
-    if (!r) return 0;
-    if (dbus_message_iter_init_append(r, &it))
-        dbus_message_iter_append_basic(&it, type, &value);
-    else if (type == TYPE_STRING || type == TYPE_OBJPATH)
-        dbus_message_iter_append_basic(&it, type, &value);
-    dbus_connection_send(g_conn, r, 0);
-    dbus_connection_flush(g_conn);
-    dbus_message_unref(r);
-    return 1;
-}
+static const char *g_prop_keys[] = {
+    "LoadState", "ActiveState", "SubState", "UnitFileState",
+};
+static const char *g_prop_vals[] = {
+    "loaded", "active", "running", "enabled",
+};
+static const char *g_mgr_keys[] = { "Version", "SystemState" };
+static const char *g_mgr_vals[] = { "243", "running" };
+
+static const char INTROSPECTION_XML[] =
+    "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n"
+    "\"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n"
+    "<node>\n"
+    "  <interface name=\"org.freedesktop.DBus.Introspectable\">\n"
+    "    <method name=\"Introspect\">\n"
+    "      <arg name=\"data\" direction=\"out\" type=\"s\"/>\n"
+    "    </method>\n"
+    "  </interface>\n"
+    "  <interface name=\"org.freedesktop.DBus.Peer\">\n"
+    "    <method name=\"Ping\"/>\n"
+    "  </interface>\n"
+    "  <interface name=\"org.freedesktop.DBus.Properties\">\n"
+    "    <method name=\"Get\"><arg direction=\"out\" type=\"v\"/></method>\n"
+    "    <method name=\"GetAll\"><arg direction=\"out\" type=\"a{sv}\"/></method>\n"
+    "  </interface>\n"
+    "  <interface name=\"org.freedesktop.systemd1.Manager\">\n"
+    "    <method name=\"Subscribe\"/>\n"
+    "    <method name=\"Unsubscribe\"/>\n"
+    "    <method name=\"GetUnit\"><arg direction=\"out\" type=\"o\"/></method>\n"
+    "    <method name=\"LoadUnit\"><arg direction=\"out\" type=\"o\"/></method>\n"
+    "    <method name=\"StartUnit\"><arg direction=\"out\" type=\"o\"/></method>\n"
+    "    <method name=\"StopUnit\"><arg direction=\"out\" type=\"o\"/></method>\n"
+    "    <method name=\"RestartUnit\"><arg direction=\"out\" type=\"o\"/></method>\n"
+    "    <method name=\"GetUnitFileState\"><arg direction=\"out\" type=\"s\"/></method>\n"
+    "    <signal name=\"JobRemoved\">\n"
+    "      <arg type=\"u\"/><arg type=\"o\"/><arg type=\"s\"/><arg type=\"s\"/>\n"
+    "    </signal>\n"
+    "  </interface>\n"
+    "  <node name=\"job\"/>\n"
+    "  <node name=\"unit\"/>\n"
+    "</node>\n";
 
 static int reply_empty(Ptr msg)
 {
@@ -86,6 +137,194 @@ static int reply_empty(Ptr msg)
     dbus_connection_flush(g_conn);
     dbus_message_unref(r);
     return 1;
+}
+
+static int reply_error(Ptr msg, const char *name, const char *text)
+{
+    Ptr r = dbus_message_new_error(msg, name, text);
+    if (!r) return 0;
+    dbus_connection_send(g_conn, r, 0);
+    dbus_connection_flush(g_conn);
+    dbus_message_unref(r);
+    return 1;
+}
+
+static int reply_basic(Ptr msg, int type, const char *value)
+{
+    Ptr r = dbus_message_new_method_return(msg);
+    Iter it;
+    if (!r) return 0;
+    if (!dbus_message_iter_init_append(r, &it)) return 0;
+    dbus_message_iter_append_basic(&it, type, &value);
+    dbus_connection_send(g_conn, r, 0);
+    dbus_connection_flush(g_conn);
+    dbus_message_unref(r);
+    return 1;
+}
+
+static int reply_get(Ptr msg, const char *value)
+{
+    Ptr r = dbus_message_new_method_return(msg);
+    Iter it, var;
+    if (!r) return 0;
+    if (!dbus_message_iter_init_append(r, &it)) return 0;
+    dbus_message_iter_open_container(&it, TYPE_VARIANT, "s", &var);
+    dbus_message_iter_append_basic(&var, TYPE_STRING, &value);
+    dbus_message_iter_close_container(&it, &var);
+    dbus_connection_send(g_conn, r, 0);
+    dbus_connection_flush(g_conn);
+    dbus_message_unref(r);
+    return 1;
+}
+
+/* Append a{sv} from a flat string table into the given container. NSC expects
+ * at least LoadState/ActiveState/SubState (unit objects) and these are all
+ * plain string properties in this shim. */
+static void append_dict(Iter *parent, const char **keys, const char **vals, int n)
+{
+    Iter array;
+    int i;
+    if (!dbus_message_iter_open_container(parent, TYPE_ARRAY, "{sv}", &array))
+        return;
+    for (i = 0; i < n; ++i) {
+        Iter entry, var;
+        dbus_message_iter_open_container(&array, TYPE_DICT_ENTRY, 0, &entry);
+        dbus_message_iter_append_basic(&entry, TYPE_STRING, &keys[i]);
+        dbus_message_iter_open_container(&entry, TYPE_VARIANT, "s", &var);
+        dbus_message_iter_append_basic(&var, TYPE_STRING, &vals[i]);
+        dbus_message_iter_close_container(&entry, &var);
+        dbus_message_iter_close_container(&array, &entry);
+    }
+    dbus_message_iter_close_container(parent, &array);
+}
+
+static int prop_count(void)
+{
+    return (int)(sizeof(g_prop_keys) / sizeof(g_prop_keys[0]));
+}
+
+static int reply_get_all(Ptr msg, int unit_object)
+{
+    Ptr r = dbus_message_new_method_return(msg);
+    Iter it;
+    if (!r) return 0;
+    if (!dbus_message_iter_init_append(r, &it)) return 0;
+    if (unit_object)
+        append_dict(&it, g_prop_keys, g_prop_vals, prop_count());
+    else
+        append_dict(&it, g_mgr_keys, g_mgr_vals, 2);
+    dbus_connection_send(g_conn, r, 0);
+    dbus_connection_flush(g_conn);
+    dbus_message_unref(r);
+    return 1;
+}
+
+static int reply_introspect(Ptr msg)
+{
+    Ptr r = dbus_message_new_method_return(msg);
+    Iter it;
+    const char *xml = INTROSPECTION_XML;
+    if (!r) return 0;
+    if (!dbus_message_iter_init_append(r, &it)) return 0;
+    dbus_message_iter_append_basic(&it, TYPE_STRING, &xml);
+    dbus_connection_send(g_conn, r, 0);
+    dbus_connection_flush(g_conn);
+    dbus_message_unref(r);
+    return 1;
+}
+
+static int reply_list_units(Ptr msg)
+{
+    /* Signature a(ssssssouso): an empty unit list is valid. */
+    Ptr r = dbus_message_new_method_return(msg);
+    Iter it, array;
+    if (!r) return 0;
+    if (!dbus_message_iter_init_append(r, &it)) return 0;
+    dbus_message_iter_open_container(&it, TYPE_ARRAY, "(ssssssouso)", &array);
+    dbus_message_iter_close_container(&it, &array);
+    dbus_connection_send(g_conn, r, 0);
+    dbus_connection_flush(g_conn);
+    dbus_message_unref(r);
+    return 1;
+}
+
+static int reply_list_unit_files(Ptr msg)
+{
+    /* Signature a(ss): an empty list is valid. */
+    Ptr r = dbus_message_new_method_return(msg);
+    Iter it, array;
+    if (!r) return 0;
+    if (!dbus_message_iter_init_append(r, &it)) return 0;
+    dbus_message_iter_open_container(&it, TYPE_ARRAY, "(ss)", &array);
+    dbus_message_iter_close_container(&it, &array);
+    dbus_connection_send(g_conn, r, 0);
+    dbus_connection_flush(g_conn);
+    dbus_message_unref(r);
+    return 1;
+}
+
+/* Stable per-unit object path (we return and answer it, so any injective
+ * escaping is fine; alnum/._- are kept, anything else becomes '_xx' hex). */
+static void unit_path(const char *unit, char *out, unsigned long n)
+{
+    static const char hexd[] = "0123456789abcdef";
+    unsigned long o;
+    const char *p;
+    snprintf(out, n, "/org/freedesktop/systemd1/unit/");
+    o = strlen(out);
+    for (p = unit; *p && o + 4 < n; ++p) {
+        char c = *p;
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-') {
+            out[o++] = c;
+        } else {
+            out[o++] = '_';
+            out[o++] = hexd[(c >> 4) & 0xf];
+            out[o++] = hexd[c & 0xf];
+        }
+    }
+    out[o] = 0;
+}
+
+static void emit_job_removed(const char *unit, const char *jobpath)
+{
+    Ptr sig = dbus_message_new_signal("/org/freedesktop/systemd1",
+                                     "org.freedesktop.systemd1.Manager",
+                                     "JobRemoved");
+    Iter it;
+    const char *result = "done";
+    if (!sig) return;
+    if (dbus_message_iter_init_append(sig, &it)) {
+        U32 id = (U32)g_job;
+        dbus_message_iter_append_basic(&it, TYPE_UINT32, &id);
+        dbus_message_iter_append_basic(&it, TYPE_OBJPATH, &jobpath);
+        dbus_message_iter_append_basic(&it, TYPE_STRING, &unit);
+        dbus_message_iter_append_basic(&it, TYPE_STRING, &result);
+        dbus_connection_send(g_conn, sig, 0);
+        dbus_connection_flush(g_conn);
+        printf("NAC_SYSTEMD_SHIM signal JobRemoved id=%u unit=%s result=done\n",
+               id, unit ? unit : "?");
+    }
+    dbus_message_unref(sig);
+}
+
+static void emit_properties_changed(const char *opath)
+{
+    Ptr sig = dbus_message_new_signal(opath, "org.freedesktop.DBus.Properties",
+                                      "PropertiesChanged");
+    Iter it, inval;
+    const char *iface = "org.freedesktop.systemd1.Service";
+    if (!sig) return;
+    if (dbus_message_iter_init_append(sig, &it)) {
+        dbus_message_iter_append_basic(&it, TYPE_STRING, &iface);
+        append_dict(&it, g_prop_keys, g_prop_vals, prop_count());
+        dbus_message_iter_open_container(&it, TYPE_ARRAY, "s", &inval);
+        dbus_message_iter_close_container(&it, &inval);
+        dbus_connection_send(g_conn, sig, 0);
+        dbus_connection_flush(g_conn);
+        printf("NAC_SYSTEMD_SHIM signal PropertiesChanged path=%s\n", opath);
+    }
+    dbus_message_unref(sig);
 }
 
 static void run_unit(const char *unit)
@@ -104,16 +343,32 @@ static void run_unit(const char *unit)
         strncpy(inst, at, n);
         inst[n] = 0;
         printf("NAC_SYSTEMD_SHIM start luc instance=%s\n", inst);
-        snprintf(cmd, sizeof(cmd), "/lib/systemd/system/cgroups/luc-client.sh %s >/tmp/nac-luc-client-%s.log 2>&1", inst, inst);
+        /* Detach: StartUnit must answer immediately, not block the bus loop. */
+        snprintf(cmd, sizeof(cmd),
+                 "/bin/sh -c '/lib/systemd/system/cgroups/luc-client.sh %s >/tmp/nac-luc-client-%s.log 2>&1 &'", inst, inst);
         system(cmd);
         return;
     }
     if (strstr(unit, "luc-manager.service")) {
         printf("NAC_SYSTEMD_SHIM start luc-manager\n");
-        system("/lib/systemd/system/cgroups/luc-manager.sh >/tmp/nac-luc-manager-shim.log 2>&1 &");
+        system("/bin/sh -c '/lib/systemd/system/cgroups/luc-manager.sh >/tmp/nac-luc-manager-shim.log 2>&1 &'");
         return;
     }
     printf("NAC_SYSTEMD_SHIM start unit=%s (no local body)\n", unit);
+}
+
+static int is_unit_object(const char *path)
+{
+    return path && !strncmp(path, "/org/freedesktop/systemd1/unit/", 31) && path[31];
+}
+
+static void read_first_string(Ptr msg, const char **out)
+{
+    Iter it;
+    *out = 0;
+    if (dbus_message_iter_init(msg, &it) &&
+        dbus_message_iter_get_arg_type(&it) == TYPE_STRING)
+        dbus_message_iter_get_basic(&it, out);
 }
 
 static int on_message(Ptr conn, Ptr msg, Ptr user_data)
@@ -121,51 +376,126 @@ static int on_message(Ptr conn, Ptr msg, Ptr user_data)
     const char *iface = dbus_message_get_interface(msg);
     const char *member = dbus_message_get_member(msg);
     const char *path = dbus_message_get_path(msg);
-    char objs[64];
-    Iter it;
+    char objs[128];
     (void)conn; (void)user_data;
     if (!member) return 0;
-    if (!iface || !strstr(iface, "systemd1.Manager")) {
-        if (iface && strstr(iface, "org.freedesktop.DBus.Properties")) {
-            printf("NAC_SYSTEMD_SHIM props member=%s path=%s\n", member, path ? path : "?");
-            reply_empty(msg);
+    if (dbus_message_get_type(msg) != MSG_METHOD_CALL) return 0;
+    if (!iface) iface = "";
+    printf("NAC_SYSTEMD_SHIM msg iface=%s member=%s path=%s\n",
+           iface, member, path ? path : "?");
+
+    if (strstr(iface, "systemd1.Manager")) {
+        if (!strcmp(member, "StartUnit") || !strcmp(member, "StartUnitReplace") ||
+            !strcmp(member, "StopUnit") || !strcmp(member, "RestartUnit") ||
+            !strcmp(member, "TryRestartUnit") || !strcmp(member, "ReloadUnit") ||
+            !strcmp(member, "ReloadOrRestartUnit")) {
+            const char *unit = 0;
+            read_first_string(msg, &unit);
+            printf("NAC_SYSTEMD_SHIM %s unit=%s\n", member, unit ? unit : "?");
+            if (!strcmp(member, "StartUnit") || !strcmp(member, "StartUnitReplace") ||
+                !strcmp(member, "RestartUnit") || !strcmp(member, "ReloadOrRestartUnit"))
+                run_unit(unit);
+            ++g_job;
+            snprintf(objs, sizeof(objs), "/org/freedesktop/systemd1/job/%d", g_job);
+            reply_basic(msg, TYPE_OBJPATH, objs);
+            if (unit)
+                emit_job_removed(unit, objs);
+            if (unit) {
+                char upath[128];
+                unit_path(unit, upath, sizeof(upath));
+                emit_properties_changed(upath);
+            }
             return 1;
         }
-        return 0;
-    }
-    printf("NAC_SYSTEMD_SHIM call member=%s\n", member);
-    if (!strcmp(member, "StartUnit") || !strcmp(member, "StartUnitReplace") ||
-        !strcmp(member, "StopUnit") || !strcmp(member, "RestartUnit") ||
-        !strcmp(member, "TryRestartUnit") || !strcmp(member, "ReloadUnit")) {
-        const char *unit = 0;
-        dbus_message_iter_init(msg, &it);
-        if (dbus_message_iter_get_arg_type(&it) == TYPE_STRING)
-            dbus_message_iter_get_basic(&it, &unit);
-        if (!strcmp(member, "StartUnit") || !strcmp(member, "StartUnitReplace"))
-            run_unit(unit);
-        ++g_job;
-        snprintf(objs, sizeof(objs), "/org/freedesktop/systemd1/job/%d", g_job);
-        reply_basic(msg, TYPE_OBJPATH, objs);
+        if (!strcmp(member, "GetUnit") || !strcmp(member, "LoadUnit")) {
+            const char *unit = 0;
+            read_first_string(msg, &unit);
+            printf("NAC_SYSTEMD_SHIM lookup unit=%s\n", unit ? unit : "?");
+            if (!unit) unit = "unit";
+            unit_path(unit, objs, sizeof(objs));
+            reply_basic(msg, TYPE_OBJPATH, objs);
+            return 1;
+        }
+        if (!strcmp(member, "GetUnitByPID")) {
+            reply_basic(msg, TYPE_OBJPATH, "/org/freedesktop/systemd1/unit/shim");
+            return 1;
+        }
+        if (!strcmp(member, "GetUnitFileState")) {
+            reply_basic(msg, TYPE_STRING, "enabled");
+            return 1;
+        }
+        if (!strcmp(member, "ListUnits") || !strcmp(member, "ListUnitsByNames") ||
+            !strcmp(member, "ListUnitsByPatterns") || !strcmp(member, "ListJobs")) {
+            printf("NAC_SYSTEMD_SHIM empty list member=%s\n", member);
+            if (!strcmp(member, "ListJobs"))
+                reply_list_unit_files(msg);
+            else
+                reply_list_units(msg);
+            return 1;
+        }
+        if (!strcmp(member, "ListUnitFiles") || !strcmp(member, "ListUnitFilesByPatterns")) {
+            reply_list_unit_files(msg);
+            return 1;
+        }
+        if (!strcmp(member, "Subscribe") || !strcmp(member, "Unsubscribe") ||
+            !strcmp(member, "ClearJobs") || !strcmp(member, "Reload") ||
+            !strcmp(member, "Reexecute") || !strcmp(member, "EnableUnitFiles") ||
+            !strcmp(member, "DisableUnitFiles") || !strcmp(member, "ResetFailed")) {
+            printf("NAC_SYSTEMD_SHIM ok member=%s\n", member);
+            if (!strcmp(member, "EnableUnitFiles") || !strcmp(member, "DisableUnitFiles"))
+                reply_list_unit_files(msg);
+            else
+                reply_empty(msg);
+            return 1;
+        }
+        printf("NAC_SYSTEMD_SHIM unhandled Manager member=%s\n", member);
+        reply_empty(msg);
         return 1;
     }
-    if (!strcmp(member, "GetUnit") || !strcmp(member, "LoadUnit") ||
-        !strcmp(member, "GetUnitByPID")) {
-        const char *unit = "unit";
-        dbus_message_iter_init(msg, &it);
-        if (dbus_message_iter_get_arg_type(&it) == TYPE_STRING)
-            dbus_message_iter_get_basic(&it, &unit);
-        printf("NAC_SYSTEMD_SHIM lookup unit=%s\n", unit ? unit : "?");
-        snprintf(objs, sizeof(objs), "/org/freedesktop/systemd1/unit/shim_%d", ++g_job);
-        reply_basic(msg, TYPE_OBJPATH, objs);
+
+    if (strstr(iface, "org.freedesktop.DBus.Properties")) {
+        int unit_obj = is_unit_object(path);
+        printf("NAC_SYSTEMD_SHIM props member=%s path=%s unit_object=%d\n",
+               member, path ? path : "?", unit_obj);
+        if (!strcmp(member, "GetAll")) {
+            reply_get_all(msg, unit_obj);
+        } else if (!strcmp(member, "Get")) {
+            const char *prop = 0;
+            Iter it;
+            if (dbus_message_iter_init(msg, &it)) {
+                if (dbus_message_iter_next(&it) &&
+                    dbus_message_iter_get_arg_type(&it) == TYPE_STRING)
+                    dbus_message_iter_get_basic(&it, &prop);
+            }
+            printf("NAC_SYSTEMD_SHIM get prop=%s\n", prop ? prop : "?");
+            if (prop) {
+                int i, n = prop_count();
+                for (i = 0; i < n; ++i)
+                    if (!strcmp(prop, g_prop_keys[i])) {
+                        reply_get(msg, g_prop_vals[i]);
+                        return 1;
+                    }
+            }
+            reply_error(msg, "org.freedesktop.DBus.Error.InvalidArgs",
+                        "No such property");
+        } else {
+            reply_empty(msg);
+        }
         return 1;
     }
-    if (!strcmp(member, "GetUnitFileState")) {
-        reply_basic(msg, TYPE_STRING, "enabled");
+
+    if (strstr(iface, "org.freedesktop.DBus.Introspectable")) {
+        reply_introspect(msg);
         return 1;
     }
-    printf("NAC_SYSTEMD_SHIM unhandled member=%s\n", member);
-    reply_empty(msg);
-    return 1;
+    if (strstr(iface, "org.freedesktop.DBus.Peer")) {
+        reply_empty(msg);
+        return 1;
+    }
+
+    printf("NAC_SYSTEMD_SHIM unhandled iface=%s member=%s path=%s\n",
+           iface, member, path ? path : "?");
+    return 0;
 }
 
 static void *shim_thread(void *arg)
@@ -182,9 +512,18 @@ static void *shim_thread(void *arg)
         printf("NAC_SYSTEMD_SHIM name_rc=%d\n", rc);
         if (rc < 0) return 0;
     }
+    /* Exact handler for the Manager path; fallback (subtree) for unit/job
+     * object paths. The fallback must live on a *parent* path: libdbus
+     * rejects a second registration on an already-handled node, and a name
+     * owner without a dispatch loop stalls every systemd1 caller. */
     if (!dbus_connection_register_object_path(g_conn, "/org/freedesktop/systemd1", &vt, 0)) {
-        printf("NAC_SYSTEMD_SHIM register_failed\n");
+        printf("NAC_SYSTEMD_SHIM register_manager_failed\n");
         return 0;
+    }
+    if (!dbus_connection_register_fallback(g_conn, "/org/freedesktop", &vt, 0)) {
+        /* Unit/job paths would go unanswered; the Manager handler above is
+         * still functional, so keep dispatching either way. */
+        printf("NAC_SYSTEMD_SHIM register_fallback_failed (continuing)\n");
     }
     printf("NAC_SYSTEMD_SHIM ready\n");
     for (;;) dbus_connection_read_write_dispatch(g_conn, 100);

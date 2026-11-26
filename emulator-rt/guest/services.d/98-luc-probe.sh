@@ -1,7 +1,9 @@
 #!/bin/sh
 # 98-luc-probe.sh - opt-in read-only capture of the real lifecycle stack logs.
 # NSC/NSM/systemd-user logs live in /tmp/nac-hmi-*.log; this prints them plus
-# the NSM D-Bus contract so the missing LUC step can be identified.
+# the NSM D-Bus contract so the missing LUC step can be identified. The early
+# dump + heartbeat lives in hmi-start.sh (luc_probe_early), which runs before
+# the master may be wedged/out of reach for these late hooks.
 [ "${NAC_RT_LUC_PROBE:-0}" = "1" ] || return 0
 (
     sleep 30

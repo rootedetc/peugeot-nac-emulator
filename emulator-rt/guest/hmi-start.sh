@@ -250,6 +250,54 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
         LUC_PATH=/var/lib/node-startup-controller/last-user-conext \
         /usr/lib/node-startup-controller-1/node-startup-controller
     echo NAC_RT_NSC_STARTED
+    # Early lifecycle probe (opt-in, read-only): on a slow/wedged guest the
+    # master can stall long before the service-hook probe runs, so dump the
+    # shim/NSC state here and heartbeat the systemd1/uifwk name ownership.
+    if [ "${NAC_RT_LUC_PROBE:-0}" = "1" ]; then
+        luc_probe_early() { 
+            (
+                sleep 30
+                echo NAC_LUC_EARLY_BEGIN
+                echo NAC_LUC_EARLY_SHIM_LOG
+                head -40 /tmp/nac-hmi-systemdshim.log 2>/dev/null
+                echo NAC_LUC_EARLY_NSC_LOG
+                tail -30 /tmp/nac-hmi-nsc.log 2>/dev/null
+                echo NAC_LUC_EARLY_NAMES
+                dbus-send --system --print-reply --reply-timeout=5000 \
+                    --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+                    org.freedesktop.DBus.ListNames 2>&1 | grep -o 'string "[^"]*"' | head -30
+                echo NAC_LUC_EARLY_HEARTBEAT
+                n=0
+                while [ $n -lt 300 ]; do
+                    sleep 60
+                    # Raw replies, not grep counts: under TCG load a silent
+                    # dbus-send timeout otherwise looks exactly like
+                    # "no owner". The bus control call (NameHasOwner true)
+                    # separates a wedged bus from a genuinely missing name.
+                    ctl=$(dbus-send --system --print-reply --reply-timeout=5000 \
+                        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+                        org.freedesktop.DBus.NameHasOwner \
+                        string:org.freedesktop.DBus 2>&1 | tr '\n' ' ' | tail -c 80)
+                    sys=$(dbus-send --system --print-reply --reply-timeout=5000 \
+                        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+                        org.freedesktop.DBus.NameHasOwner \
+                        string:org.freedesktop.systemd1 2>&1 | tr '\n' ' ' | tail -c 80)
+                    uif=$(dbus-send --system --print-reply --reply-timeout=5000 \
+                        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+                        org.freedesktop.DBus.NameHasOwner \
+                        string:org.ovip.uifwk 2>&1 | tr '\n' ' ' | tail -c 80)
+                    n=$((n+1))
+                    echo "NAC_LUC_EARLY_TICK t=$((n*60))s"
+                    echo "NAC_LUC_EARLY_CTL $ctl"
+                    echo "NAC_LUC_EARLY_SYSTEMD1 $sys"
+                    echo "NAC_LUC_EARLY_UIFWK $uif"
+                    echo "NAC_LUC_EARLY_NSC_LOG_TAIL"
+                    tail -5 /tmp/nac-hmi-nsc.log 2>/dev/null
+                done
+            ) &
+        }
+        luc_probe_early
+    fi
     start_native datetime /usr/bin/date-and-time
     # CarInfo is the real provider of com.contiautomotive.carinfo, which the
     # Qt Service Framework maps to com.ovip.afw.carinfo.DateTime (clock) and the
