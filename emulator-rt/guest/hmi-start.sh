@@ -530,13 +530,35 @@ esac
     # real car has on its factory partition, never shipped binary bytes.
     if [ "${NAC_RT_SEED_RCT:-0}" = "1" ]; then
         nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app"}
+        # NAC_RT_SEED_RCT_NAV=1 adds the nav stack units (B3/T-NAV-1):
+        # genkit.service owns the org.genivi.navigationcore.* D-Bus names the
+        # shipped NavigationApp aborts without; its persistence init needs
+        # its declared ERG_* resources in the RCT (error -32 otherwise),
+        # so it gets rct-nav-genkit.itz (tools/make_rct_fixture.py --preset
+        # genkit, resource IDs recovered from the shipped GenKit strings).
+        if [ "${NAC_RT_SEED_RCT_NAV:-0}" = "1" ]; then
+            case " $nac_rct_units " in
+                *" genkit "*) ;; *) nac_rct_units="$nac_rct_units genkit" ;;
+            esac
+            case " $nac_rct_units " in
+                *" navkit "*) ;; *) nac_rct_units="$nac_rct_units navkit" ;;
+            esac
+            case " $nac_rct_units " in
+                *" navapp "*) ;; *) nac_rct_units="$nac_rct_units navapp" ;;
+            esac
+        fi
         for nac_u in $nac_rct_units; do
             # The master also needs the resources it owns (Last-App-Id key and
-            # the HMI LUC file); the other units only need a valid RCT file so
-            # the client library's existence gate passes.
+            # the HMI LUC file); genkit/navkit get their own declared
+            # resources (see above); the other units only need a valid RCT file
+            # so the client library's existence gate passes.
             case "$nac_u" in
                 ovip-sys-hmi-uifwkmasterprocess)
                     nac_rct=/tmp/nac/assets/rct-localdb.itz ;;
+                genkit)
+                    nac_rct=/tmp/nac/assets/rct-nav-genkit.itz ;;
+                navkit)
+                    nac_rct=/tmp/nac/assets/rct-nav-navkit.itz ;;
                 *)
                     nac_rct=/tmp/nac/assets/rct-empty.itz ;;
             esac

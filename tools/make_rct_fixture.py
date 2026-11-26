@@ -55,6 +55,52 @@ DEFAULT_RESOURCES = {
     "ERG_PKV_NSM_CURRENT_APPMODE": dict(type_=0),
 }
 
+# GenKit (unit `genkit.service`, owner of the org.genivi.navigationcore.*
+# D-Bus names per /usr/share/dbus-1/system-services/*.service in the shipped
+# rootfs) reads these persistence resources at init; without a declared RCT
+# its persistence layer fails (the "error -32" in notes/STATUS-2026-11-27.md
+# B3) and it never owns org.genivi.navigationcore.MapMatchedPosition, which
+# is what aborts NavigationApp. Resource IDs recovered statically from the
+# shipped /usr/bin/GenKit strings (SHA-256
+# 3d58c6ad71ca6bb899f3a4fd7c09f7900e4fdf9513eaf8ba3bf96ae8923e3790).
+GENKIT_RESOURCES = (
+    "ERG_OVIP_ADDRESS_INPUT_COUNTRY",
+    "ERG_OVIP_EV_CONNECTOR_SELECTION_LIST",
+    "ERG_OVIP_FEATURE_OTA_MAP_UPDATE_ENABLED",
+    "ERG_OVIP_LAST_OTA_UPDATE_CHECK_TIME",
+    "ERG_OVIP_MAP_REGION_NAME",
+    "ERG_OVIP_NEXT_MAP_UPDATE_REMINDER_TIME",
+    "ERG_OVIP_SECURE_DATE_AND_TIME",
+    "ERG_OVIP_SSW_UIN",
+    "ERG_OVIP_SUID",
+    "ERG_OVIP_DME_BTEL_DAT_DG_BRAND_CFG_000",
+    "ERG_OVIP_D32_BTEL_TYPE_ENERGIE_000",
+    "ERG_OVIP_E3W_BTEL_DAT_DG_CARLINE_002",
+    "ERG_OVIP_TSM_CONFIG_PARAM_ATT_TT_URL",
+    "ERG_OVIP_TSM_CONFIG_PARAM_ATT_TT_NUS_URL",
+    "ERG_OVIP_TSM_CONFIG_PARAM_COUNTRY1",
+    "ERG_OVIP_TSM_CONFIG_PARAM_COUNTRY2",
+    "ERG_OVIP_TSM_CONFIG_PARAM_COUNTRY3",
+)
+
+# NavKitApp (unit `navkit.service`) persistence resource IDs from the
+# shipped /usr/bin/NavKitApp strings (SHA-256
+# aed78b5b212e0f084f2bd6cfdc63bb46a0bfff378cedc2c225e1ac32887573df).
+NAVKIT_RESOURCES = (
+    "ERG_OVIP_SECURE_DATE_AND_TIME",
+    "ERG_OVIP_SSW_UIN",
+    "ERG_OVIP_SUID",
+    "ERG_OVIP_DME_BTEL_DAT_DG_BRAND_CFG_000",
+    "ERG_OVIP_TSM_CONFIG_PARAM_ATT_TT_NUS_URL",
+)
+
+PRESETS = {
+    "master": ("ovip-sys-hmi-uifwkmasterprocess", ()),
+    "genkit": ("genkit", GENKIT_RESOURCES),
+    "navkit": ("navkit", NAVKIT_RESOURCES),
+    "navapp": ("navapp", ()),
+}
+
 
 def build(path, app, extra_rows=()):
     con = sqlite3.connect(path)
@@ -62,6 +108,9 @@ def build(path, app, extra_rows=()):
     con.execute("CREATE TABLE IF NOT EXISTS LocalDB ("
                 "ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)")
     rows = dict(DEFAULT_RESOURCES)
+    if app != "ovip-sys-hmi-uifwkmasterprocess":
+        # per-app presets do not inherit the master's HMI LUC rows
+        rows = {}
     for key in extra_rows:
         rows.setdefault(key, dict(type_=0))
     for key, opts in rows.items():
@@ -81,12 +130,15 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", required=True)
     ap.add_argument("--app", default="ovip-sys-hmi-uifwkmasterprocess")
+    ap.add_argument("--preset", choices=sorted(PRESETS),
+                    help="per-unit resource preset (overrides --app)")
     ap.add_argument("--resource", action="append", default=[])
     a = ap.parse_args()
-    build(a.out, a.app, a.resource)
+    app, preset_rows = PRESETS[a.preset] if a.preset else (a.app, ())
+    build(a.out, app, list(preset_rows) + list(a.resource))
     with open(a.out, "rb") as fh:
         head = fh.read(16)
-    print(f"RCT fixture: {a.out} app={a.app} magic={head!r}")
+    print(f"RCT fixture: {a.out} app={app} magic={head!r}")
     return 0
 
 
