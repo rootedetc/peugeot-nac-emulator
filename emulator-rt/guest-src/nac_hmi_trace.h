@@ -474,21 +474,14 @@ static void *hmi_virtual_metaobject(void *obj)
     void *base = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
     void **vt;
     int i;
-    if (!obj) return 0;
+    if (!obj || !base) return 0;
     vt = *(void ***)obj;
     if (!vt) return 0;
-    /* Itanium C++ ABI vtable layout for QObject: slot 0 = complete object
-     * destructor, slot 1 = deleting destructor, slot 2 = metaObject(),
-     * slot 3 = qt_metacast(), slot 4 = qt_metacall().  QML element wrappers
-     * (QQmlElement<T>) override metaObject(), so scanning for the *base*
-     * QObject::metaObject address never matches and every QML item used to be
-     * reported as plain "QObject".  Call slot 2 directly: that is the virtual
-     * metaObject() for any QObject-derived instance. */
-    if (base) {
-        void *mo = ((void *(*)(void *))vt[2])(obj);
-        if (mo) return mo;
-    }
-    /* Fallback for a non-standard vtable: find the base slot and call it. */
+    /* Safe path: call the QObject base implementation through the vtable slot
+     * that contains it. Some QML wrappers have a non-standard vtable whose
+     * slot 2 is not a callable metaObject; scanning for the base address avoids
+     * that. Class names may stay "QObject"; the field probe below identifies
+     * the real GroupLoader children by position. */
     for (i = 0; i < 24; ++i) {
         if (vt[i] == base)
             return ((void *(*)(void *))vt[i])(obj);
@@ -675,6 +668,52 @@ static void hmi_grab_one_window(void *window) {
     busy = 0;
 }
 
+/* Emulator composition fallback (opt-in NAC_RT_STATUSBAR_REPARENT): the stock
+ * status-bar QML items live in their own QQuickWindows, which the minimalegl
+ * platform never presents separately from the main surface. Move the real item
+ * under the already-rendered carousel window's content item and place it at
+ * the factory WHD position. Only the missing winston window placement is
+ * supplied; the pixels are the stock QML and the QML/scene graph does the
+ * drawing. No stock file or binary is modified. */
+static void hmi_reparent_statusbar(void *item, int right) {
+    static int done_lw, done_rw;
+    void *content;
+    void *(*content_item)(void *);
+    void (*set_parent)(void *, void *);
+    void (*set_x)(void *, double);
+    void (*set_y)(void *, double);
+    void (*set_z)(void *, double);
+    void (*update)(void *);
+    if (!item || !hmi_carousel_window) return;
+    if ((right && done_rw) || (!right && done_lw)) return;
+    if (!getenv("NAC_RT_STATUSBAR_REPARENT")) return;
+    content_item = dlsym((void *)0, "_ZNK12QQuickWindow11contentItemEv");
+    set_parent = dlsym((void *)0, "_ZN10QQuickItem13setParentItemEPS_");
+    set_x = dlsym((void *)0, "_ZN10QQuickItem4setXEd");
+    set_y = dlsym((void *)0, "_ZN10QQuickItem4setYEd");
+    set_z = dlsym((void *)0, "_ZN10QQuickItem4setZEd");
+    update = dlsym((void *)0, "_ZN10QQuickItem6updateEv");
+    if (!content_item || !set_parent || !set_x || !set_y || !set_z) {
+        fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT_MISSING content=%p parent=%p x=%p y=%p z=%p\n",
+                content_item, set_parent, set_x, set_y, set_z);
+        return;
+    }
+    content = content_item(hmi_carousel_window);
+    if (!content) {
+        fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT_NO_CONTENT window=%p\n",
+                hmi_carousel_window);
+        return;
+    }
+    set_parent(item, content);
+    set_x(item, right ? 1600.0 : 0.0);
+    set_y(item, 0.0);
+    set_z(item, 1000.0);
+    if (update) update(item);
+    if (right) done_rw = 1; else done_lw = 1;
+    fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT side=%s item=%p parent=%p\n",
+            right ? "RW" : "LW", item, content);
+}
+
 /* afterRendering only reaches us for windows the stock render loop drives; in
  * the stock lane that is the main HMI window, not the two sidebar windows.
  * After they attach, grab both of them from the main window's render pass so
@@ -846,12 +885,14 @@ unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectang
                 hmi_screen_kinds[0].seen_attach = 1;
                 hmi_sidebar_lw_window = window;
                 hmi_sidebar_lw_item = item;
+                hmi_reparent_statusbar(item, 0);
                 if (getenv("NAC_RT_GROUP_DUMP")) hmi_dump_group_loaders(item, 0);
             } else {
                 hmi_screen_kinds[1].seen_attach = 1;
                 hmi_sidebar_rw_window = window;
                 hmi_sidebar_rw_item = item;
                 hmi_force_statusline_visibility();
+                hmi_reparent_statusbar(item, 1);
                 if (getenv("NAC_RT_GROUP_DUMP")) hmi_dump_group_loaders(item, 0);
             }
             hmi_attach_sidebar = 0;
