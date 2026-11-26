@@ -1,0 +1,164 @@
+# CLOUD HANDOFF — 2026-11-26 (main)
+
+Owner-authorized work on a **private** repo. `vehicle_tested=false`,
+`installable=false`, `installability_verified=false`. Never claim on-car or
+flashable proof. Do not edit shipped firmware/QML/binary bytes; mocks may only
+provide data/services. QEMU is `snapshot=on`, rootfs read-only, one QEMU
+globally via `sh tools/qemu_gate.sh`.
+
+**Read in this order, then start Task A immediately (do not read the whole
+repo first):**
+
+1. `notes/LOCAL-CONTINUE-2026-11-25.md` — what was verified/refuted in the last
+   sessions, exact evidence paths, dead ends. This supersedes older cloud notes.
+2. `notes/ACTIVE-GOALS.md` — goal board.
+3. Only when needed: `notes/END-TO-END-STATUS.md`, `ASSETS.md`, `FIRMWARE.md`.
+
+Work in 30–60 minute cycles: pick one concrete task → change → real gated boot →
+save evidence → commit/push `main` → update the board. Do not idle, do not stop
+at a single obstacle, do not ask the owner. If a task is impossible in your
+sandbox, record the exact blocker and move to the next task.
+
+## Verified state on the owner's Mac (do not re-litigate)
+
+- Diagnostic six-tile **strict** witness: **4/6 PASS** — media 10,712 px, phone
+  11,904 px, settings 33,786 px, drive 22,428 px (`evidence/w6-six-tile-1`).
+  Apps/Nav FAIL (0 pixels, `shm.screens` slots=0).
+- Stock systemd lane: **PASS**, 0 failed units, stream + frames, sidebars
+  attach; clock/temperature text still empty (`evidence/w6-stock-stable2`).
+- Statusline shared-memory helper bug fixed: `shared.hmicommon.syshmi.ovip`
+  **exists**; Qt keyfile is
+  `/tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c`;
+  group records write/read. The earlier "absent" conclusion was a helper key bug.
+- SMP: default `NAC_RT_SMP=1` is faster on the Mac (carousel 60.4 s) than
+  `NAC_RT_SMP=4` (79.2 s). **Do not change the default.**
+- Witness HOME is strict: a rejected NACI push does not count as HOME.
+  `NAC_TILE_HOST_HOME=1` is lab-only — do not use it for acceptance runs.
+
+## Dead ends — DO NOT RETRY
+
+- `QQuickWindow::grabWindow()` (status bars): crashes
+  `HMIInternalApplication` from `eglSwapBuffers`, `afterRendering` and the
+  `sendPostedEvents` hook (`evidence/w6-stock-grab4/6`). Leave
+  `NAC_RT_GRAB_STATUSLINE` off.
+- `XGetImage()` on the Xvfb root while the EGL HMI is live: blocks forever
+  (`evidence/w6-x11-*`). The opt-in `NAC_RT_X11_GRAB/STREAM` path stays off.
+- `NAC_RT_NSM_DRIVE=1`: master never owns `org.ovip.uifwk`. Off.
+- Calling public NSM setters (`SetApplicationMode/SetNodeState/
+  SetSessionState`) does not produce `sgnShowMainScreen`. Off.
+
+## TASK A (top priority): finish the systemd1 Manager shim → Apps/Nav
+
+Why: the real `systemd --user` segfaults on the 3.10 kernel, so the stock Node
+Startup Controller cannot start its `luc@` units and never drives NSM to LUC
+registration. The master consequently never emits `sgnShowMainScreen`, so
+Internet/Navigation never register a screen (`shm.screens.uifwk.ovip` slots=0).
+
+Existing work to continue (already on main):
+- `emulator-rt/guest-src/nac_systemd_shim.c` → builds
+  `/tmp/nac/libNacSystemdShim.so`; started by `emulator-rt/guest/hmi-start.sh`
+  when `NAC_RT_SYSTEMD_SHIM=1`. It owns `org.freedesktop.systemd1` and answers
+  Manager `Subscribe`, `StartUnit`, `StopUnit`, `GetUnit`, `GetUnitFileState`.
+- Observed: shim owns the name, stock NSC reaches `Manager.Subscribe` and then
+  stops (`evidence/w6-apps-shim2`, `evidence/w6-lucprobe2`).
+
+### DO THIS (concrete)
+
+1. NSC's own strings show exactly what it uses: `StartUnit`, `StopUnit`,
+   `GetUnit`, `Subscribe`, `Unsubscribe`, `JobRemoved`, `PropertiesChanged`
+   (`node-startup-controller` binary in
+   `firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/
+   node-startup-controller-1/`). Extend the shim:
+   - after replying to `StartUnit`, **emit `JobRemoved(u id, o job,
+     s unit, s result)`** with `result="done"` on `/org/freedesktop/systemd1`
+     (NSC waits for it);
+   - register a unit object path per unit (e.g.
+     `/org/freedesktop/systemd1/unit/<escaped>`) and answer
+     `org.freedesktop.DBus.Properties.GetAll` with at least
+     `LoadState="loaded"`, `ActiveState="active"`, `SubState="running"`,
+     `UnitFileState="enabled"`;
+   - answer `GetUnit`/`LoadUnit` with that object path, `Subscribe`/
+     `Unsubscribe` with an empty reply, `StopUnit`/`RestartUnit` like StartUnit;
+   - `StartUnit` on `luc@<instance>.service` must execute
+     `/lib/systemd/system/cgroups/luc-client.sh <instance>` (already does).
+   - Log every call to stderr; the hook `services.d/98-luc-probe.sh`
+     (`NAC_RT_LUC_PROBE=1`) prints `/tmp/nac-hmi-systemdshim.log`,
+     `/tmp/nac-hmi-master.log`, `/tmp/nac-hmi-nsc.log` and NSM introspection.
+2. Test loop (one boot ≈ 2–4 min on the Mac):
+   ```sh
+   NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py     # after guest source edits
+   NAC_RT_LUC_PROBE=1 NAC_RT_SYSTEMD_SHIM=1 SIX_TILES=apps \
+     SIX_EVIDENCE=evidence/<new-label> SIX_APP_WAIT=240 SIX_DEADLINE=900 \
+     SIX_TILE_RETRIES=0 SIX_DIAG=1 \
+     sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+   ```
+   Read `evidence/<new-label>/console-final-end.log`.
+3. **Task A acceptance (all must be observed in one boot):**
+   - shim log shows `StartUnit` for a `luc@...service`;
+   - master log shows `[NSMWrapper::LifecycleRequest()]` and/or
+     `sgnBeginLUCRegistration`;
+   - bus shows `sgnShowMainScreen` for the app (`libNacSignalSniff` or
+     master log);
+   - `shm.screens.uifwk.ovip` has an `INTERNET_` slot > 0;
+   - witness reports `SIX apps open pixels>2000` with a saved PNG and a stream;
+   - same for `SIX_TILES=nav` (NavigationApp), then run the full six-tile
+     witness and commit the evidence.
+4. If StartUnit still never comes, capture what NSC is waiting on: run
+   `dbus-send --system --print-reply --dest=org.genivi.NodeStateManager
+   /org/genivi/NodeStateManager/Consumer
+   org.genivi.NodeStateManager.Consumer.GetNodeState` and compare with the
+   stock NSC state machine; inspect `luc_starter_*` strings and the
+   `/etc/node-startup-controller` config in the rootfs.
+
+## TASK B (only if Task A is moving or blocked): statusline clock/temp
+
+Root cause: under `minimalegl` all `QQuickWindow`s share one EGL surface, so
+the WHD sidebar windows never get an `afterRendering` pass and their swap
+readback is black; `grabWindow()` is fatal (see dead ends). The real status-bar
+QML is in the rootfs UI data:
+`media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/
+HMIInternalApplication/qml/StatusBar/*.qml` (inside
+`emulator-rt/guest/assets/ui-app-data-resource.tar.gz`), and the time group text
+binds `GroupProviderApi.groupStatusLineTime` + `StatusLineApi.isTimeGroupVisible`.
+
+Concrete experiments (pick one per cycle, record evidence):
+1. Boot the HMI with `QT_QPA_PLATFORM=offscreen` (plugin exists) instead of
+   `minimalegl` (add an opt-in launch knob in `rt-start.sh`/stock variant).
+   Check markers `NAC_HMI_TRACE schedule stock carousel`,
+   `NAC_RT_STATUSBAR_ATTACH`, and whether per-window `afterRendering` now fires
+   and whether a safe `grabWindow` there produces real sidebar pixels.
+2. Alternatively use the diagnostic fact that the diagnostic-lane RW sidebar
+   *did* grab once (`evidence/w6-grab3` showed a real status-bar icon in the
+   frame): find what made that boot different (timing/attach order) and make it
+   deterministic, without the crash paths above.
+3. Acceptance: a stock-lane PNG where the WHD sidebars show the real clock
+   (`HH:MM`) and outside temperature text from the stock QML; no emulator-drawn
+   UI. If impossible, write the exact blocker + evidence and stop; do not fake.
+
+## TASK C (always): keep acceptance and docs honest
+
+- After guest source edits: `NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py`.
+- Stock lane check:
+  ```sh
+  NAC_FULLOS_QUIET=1 python3 tools/stock_full_boot.py --with-display \
+    --timeout 1200 --frame-wait 240 --evidence evidence/<new-label>
+  ```
+  Require `NAC_FULLOS_REPORT_DONE` and `NAC_FULLOS_FAILED_COUNT n=0`.
+- A PASS needs markers + stream + non-black PNG + HOME return. Never claim from
+  a marker or a launch command.
+- Update `notes/ACTIVE-GOALS.md` and `notes/END-TO-END-STATUS.md` with the real
+  matrix after each cycle, and commit/push `main`.
+
+## Quick command reference
+
+```sh
+sh tools/check_host.sh
+SIX_TILES=settings sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+SIX_TILES=apps SIX_APP_WAIT=240 SIX_DEADLINE=900 SIX_TILE_RETRIES=0 \
+  SIX_DIAG=1 sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+python3 tools/stock_full_boot.py --with-display --timeout 1200
+python3 tools/bench_boot.py --label <label> --env NAC_RT_SMP=1
+```
+
+Evidence lives under `evidence/`; use a new directory per boot. Commit every
+cycle. Do not leave QEMU running (`sh tools/qemu_gate.sh` enforces one).

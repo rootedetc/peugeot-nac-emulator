@@ -63,3 +63,36 @@ python3 tools/stock_full_boot.py --with-display --timeout 1800
 
 QEMU is always snapshot/read-only; no NAND/SWL writes. `vehicle_tested=false`,
 `installable=false`.
+
+---
+
+## 2026-11-26 verified matrix (owner Mac, strict witnesses; supersedes older rows)
+
+`vehicle_tested=false`, `installable=false`. All rows are real gated QEMU boots
+on the owner's Mac with the strict witness (a rejected NACI push does not count
+as HOME). Nothing here is an on-car or flashable claim.
+
+| Area | State | Evidence |
+|---|---|---|
+| Media tile | **PASS** strict, 10,712 px, stream + HOME | `evidence/w6-six-tile-1` |
+| Phone tile | **PASS** strict, 11,904 px, stream + HOME | `evidence/w6-six-tile-1` |
+| Settings tile | **PASS** strict, 33,786 px, stream + HOME | `evidence/w6-six-tile-1`, `evidence/w6-diag-groups3` |
+| Drive tile | **PASS** strict, 22,428 px, stream + HOME (cloud sandbox never achieved this) | `evidence/w6-six-tile-1` |
+| Internet/Apps tile | **FAIL** — InternetApplication registers ClientBroker + AEC, then stalls before `registerScreen`; `shm.screens` slots=0 | `evidence/w6-six-tile-1`, `evidence/w6-apps-luc*`, `evidence/w6-apps-shim*` |
+| Navigation tile | **FAIL** — NavigationApp aborts before bus ownership | `evidence/w6-six-tile-1` |
+| Stock systemd lane | **PASS** — `REPORT_DONE`, `FAILED_COUNT n=0`, stream + real frames, both WHD sidebars attach | `evidence/w6-stock-stable2`, `evidence/w6-stock-probe1` |
+| Status-line clock/temp text | **BLOCKED** — SHM records write, real `StatusLineApi` visibility slot executes, but the status-bar QQuickWindows share one minimalegl EGL surface and never paint into the NACF frame | `evidence/w6-stock-probe1/3`, `evidence/w6-grab3` |
+| Boot speed | default `NAC_RT_SMP=1` is faster on the Mac: carousel 60.4 s vs 79.2 s at SMP=4 | `evidence/boot-bench/mac-smp1*`, `mac-smp4*` |
+
+Corrections to older rows:
+- `shared.hmicommon.syshmi.ovip` **exists**; the earlier `state=absent` was a
+  wrong Qt keyfile in `libNacStatuslineShm.so`. Correct keyfile:
+  `/tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c`.
+- `grabWindow()`, Xvfb `XGetImage()`, `NAC_RT_NSM_DRIVE=1` and public NSM state
+  setters are all proven dead ends for this lane; see
+  `notes/CLOUD-HANDOFF-2026-11-26.md` §Dead ends.
+- Root cause for Apps/Nav: the real `systemd --user` segfaults on this kernel,
+  so the stock Node Startup Controller never starts its `luc@` units and never
+  drives NSM to LUC registration -> no `sgnShowMainScreen` -> apps never
+  register a screen. A minimal `org.freedesktop.systemd1` shim exists on main
+  and is the current work item (`notes/CLOUD-HANDOFF-2026-11-26.md` Task A).

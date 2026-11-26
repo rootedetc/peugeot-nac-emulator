@@ -1,14 +1,16 @@
 # ACTIVE GOALS — cloud takeover
 
-> **2026-11-26 local continuation (owner machine).** Work continues on branch
-> `w5-statusline-wip` (origin/main merged, local WIP preserved). Strict witness
-> result: media/phone/settings/**drive** PASS = 4/6, apps/nav blocked on the
-> stock master LUC/show path; stock lane PASS with 0 failed units but sidebar
-> clock/temp still empty. Cloud's "statusline SHM absent" was a helper key bug
-> — the segment exists and records write; the real gap is the status-bar
-> QML/compositor path. Read `notes/LOCAL-CONTINUE-2026-11-25.md` for the
-> measurements, evidence and exact next steps. Cloud sandbox claims below stay
-> as historical record, not current acceptance.
+> **2026-11-26: everything is on `main` now.** The owner merged the local
+> continuation branch. Read `notes/CLOUD-HANDOFF-2026-11-26.md` first — it has
+> the verified state, dead ends and the concrete night tasks (start with the
+> systemd1 shim for Apps/Nav). Also read
+> `notes/LOCAL-CONTINUE-2026-11-25.md`. Verified on the owner's Mac:
+> media/phone/settings/**drive** PASS = 4/6 strict; stock lane PASS with
+> 0 failed units but sidebar clock/temp empty; Apps/Nav blocked on the stock NSC
+> LUC path because `systemd --user` segfaults. Correction: the statusline SHM
+> segment **exists** and records write (the old "absent" was a helper key bug);
+> the real gap is the status-bar QML/window renderer. Cloud sandbox claims below
+> stay as historical record, not current acceptance.
 
 Update this file every 30–60 minute cycle. Status values: TODO / ACTIVE / PASS /
 BLOCKED. A PASS needs markers + stream + PNG + HOME.
