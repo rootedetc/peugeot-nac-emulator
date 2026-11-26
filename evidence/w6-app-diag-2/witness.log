@@ -10,3 +10,8 @@ Optional guest command file: /tmp/nac-visible-y5cmxklc/extra.cmd
 SIX carousel ready
 NAC_TILE_ROUTER tile=apps app=InternetApplication port=5560 focus=apps
 SIX apps click=(1352,360) queued=True
+SIX apps APP TIMEOUT pixels=0 {'nonblack': 464640, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX apps home=False open=False errors=['app timeout pixels=0', 'no stream connect marker'] {'nonblack': 464640, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX SUMMARY {"apps": {"attempt_errors": [], "connected": false, "connected_frame": false, "errors": ["app timeout pixels=0", "no stream connect marker"], "home": false, "launched": true, "open": false, "pixels": 0, "queued": true, "retries": 0, "threshold": 2000}}
+SIX DONE pass=False
+Guest launcher exited (1); logs in /tmp/nac-visible-y5cmxklc
