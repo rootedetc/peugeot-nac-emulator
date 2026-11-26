@@ -41,3 +41,9 @@ id_rsa*
 * [0-9].*
 * [0-9][0-9]
 * [0-9][0-9].*
+
+# --- fetched private release assets (tools/fetch_boot_bundle.sh output) ----
+/nac-boot-bundle.tar.zst
+/rt.cpio.gz
+/rt-stock.cpio.gz
+/zig-*-linux-*.tar.xz
