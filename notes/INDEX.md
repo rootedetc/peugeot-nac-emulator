@@ -36,6 +36,8 @@ wins; fix the lane note or mark it historical.
 - Apps/services: `REAL-APPS.md`, `W1-APP-RUNTIME.md`, `W2-VEHICLE-STATUS.md`,
   `W3-RADIO-AUDIO.md`, `W4-NAV-INTERNET.md`, `W5-FULL-OS.md`,
   `W6-ACCEPTANCE.md`
+- USB-overflow emulator lane: `USB-OVERFLOW-EMU-RUNBOOK.md` (device model,
+  blob tooling, runtime procedure, pending-verification status)
 - Payloads: `PAYLOAD-MENU.md`, `PAYLOAD-MENU-EMU.md`, `NAV-PAYLOADS-EMU.md`,
   `TASK3-PAYLOAD-LANE-MEMO.md`, `FOM-POPUP-RUNBOOK.md`, `EXTERNAL-*.md`
 - RE misc: `RE-CALLERREF*.md`, `RE-HANDSHAKE-FIX.md`, `FINDINGS.md`,
