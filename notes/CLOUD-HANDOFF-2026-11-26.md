@@ -218,9 +218,20 @@ WHD status-bar attach it reparents the stock QML item under the carousel
 window content item at x=0/1600, z=1000 (pixels are still the shipped QML; only
 the missing winston placement is supplied). A settings tile with the option
 active is a strict PASS (`evidence/w6-statusline-reparent1`) and the HMI stays
-alive. Stock-lane frame proof is queued as
-`evidence/w6-statusline-reparent-stock1`; inspect it before claiming clock/temp.
-The stock variant `hmi-app-xvfb.conf` enables the reparent for that run.
+alive. Stock-lane reparent run is **PASS** with 0 failed units
+(`evidence/w6-statusline-reparent-stock1`): both `NAC_RT_STATUSBAR_REPARENT`
+lines fire, and the temperature GroupLoader is real/visible
+(`group=0x... item=0x... item_vis=1 size=150x85`). The first run's stream
+stopped at `seq6` with one compose frame because the carousel window was idle
+after the attach; the working tree now calls `QQuickWindow::update()` on the
+carousel window after the reparent (built into the current bridge, not yet
+committed). A second stock proof (`w6-statusline-reparent-stock2`) was
+terminated by the root agent's `pkill -f stock_full_boot.py` while it queued
+behind the Apps run; do not treat it as a result.
+
+**Grab warning:** do not add `hmi_grab_statusbars()` to the attach hook. The
+`grabWindow()` path has crashed this HMI in every render-thread context tried
+(`w6-stock-grab4/6`); the reparent + window update is the safe route.
 
 **Safety:** never call an arbitrary QML vtable slot for the group dump. Slot 2
 crashed `HMIInternalApplication` (SIGSEGV, `evidence/m5-20261126-215353`,
