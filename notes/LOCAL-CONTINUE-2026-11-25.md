@@ -1,3 +1,5 @@
+> **Historical — superseded 2026-11-27.** Current goals: `GOALS.md`. Current status: `notes/STATUS-2026-11-27.md`. Doc map: `notes/INDEX.md`. Kept for evidence/context; do not plan from this file.
+
 # LOCAL CONTINUATION — 2026-11-25 (post-cloud takeover)
 
 Owner-authorized work. `vehicle_tested=false`, `installable=false`.

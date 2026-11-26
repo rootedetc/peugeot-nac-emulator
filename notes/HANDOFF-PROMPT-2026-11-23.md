@@ -1,3 +1,5 @@
+> **Historical — superseded 2026-11-27.** Current goals: `GOALS.md`. Current status: `notes/STATUS-2026-11-27.md`. Doc map: `notes/INDEX.md`. Kept for evidence/context; do not plan from this file.
+
 # HANDOFF PROMPT — 2026-11-23 (paste this to the next agent)
 
 > Self-contained brief. The agent receiving this has no prior context.

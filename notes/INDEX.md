@@ -1,0 +1,56 @@
+# NOTES INDEX — which document is current vs historical
+
+Rule: **current truth lives in `GOALS.md` + `notes/STATUS-<date>.md`.** Every
+other note is either a lane reference (still useful) or a historical handoff
+(kept for evidence, not for planning). If a lane note contradicts STATUS, STATUS
+wins; fix the lane note or mark it historical.
+
+## Current / authoritative
+
+| File | What it is |
+|---|---|
+| `GOALS.md` (repo root) | Canonical goals, DoD with status, capability ladder, repo strategy (monorepo now → 4 repos before public release), operating rules, lanes |
+| `notes/STATUS-2026-11-27.md` | Verified state, blockers B1–B6, task queue, known traps |
+| `notes/INDEX.md` | This file |
+| `notes/CLOUD-AI-HANDOVER-2026-11-27.md` | Paste-ready handover prompt for the cloud AI + detail |
+| `notes/UPSTREAM-WATCH-2026-11-27.md` | Public ecosystem / upstream dependency scan (links, dates, impact) |
+| `notes/PROJECT-GOALS-2026-11-24.md` | Source-of-record: owner goals verbatim (§0), per-goal status history |
+| `notes/END-TO-END-GOAL-2026-11-24.md` | Source-of-record: Definition of Done D1–D10 used by `GOALS.md` |
+| `notes/EMULATION-GUIDE.md`, `notes/EMULATION.md` | How the emulator is put together and how to run/debug it |
+| `notes/BOOT-LANE.md` | Lane/environment reference (paths, services, quirks) |
+| `notes/BOOT-SPEED-2026-11-25.md` | Boot-time benchmark plan + results table (keep updating it) |
+| `notes/EXPLOIT-AND-PAYLOADS.md` | Exploit/payload research memo (USB serial overflow, FOM popup, payload menu) |
+| `notes/RE-LUC-CHAIN-2026-11-26.md` | RE dossier for the master/NSC/NSM/LUC/persistence chain (incl. recovered RCT format) |
+| `REPOS.md`, `ASSETS.md`, `FIRMWARE.md`, `RELEASE-ASSETS.md` | Third-party inventory, required assets, firmware, release assets |
+| `HANDOFF.md`, `README.md` | Entry points (HANDOFF has a 2026-11-27 START HERE block; older sections historical) |
+
+## Lane references (current unless marked)
+
+- Apps/show: `RE-APPSHOW.md`, `RE-HMIAFKW.md`, `SIX-TILE-SHOW-PATHS.md`,
+  `TILE-APPS-PLAN.md`, `TILE-WITNESS-PLAN.md`, `RE-REGDONE.md`
+- Status line: `RE-STATUSLINE.md`, `RE-VIV-SHIM.md`, `REAL-COMPOSITOR.md`
+- Runtime/combined lane: `COMBINED-LANE-FIX.md`, `COMBINED-AUDIT.md`,
+  `RUNTIME-2026-11-24.md`, `REALTIME-EMU.md`, `VIEWER-MULTISTREAM.md`
+- Apps/services: `REAL-APPS.md`, `W1-APP-RUNTIME.md`, `W2-VEHICLE-STATUS.md`,
+  `W3-RADIO-AUDIO.md`, `W4-NAV-INTERNET.md`, `W5-FULL-OS.md`,
+  `W6-ACCEPTANCE.md`
+- Payloads: `PAYLOAD-MENU.md`, `PAYLOAD-MENU-EMU.md`, `NAV-PAYLOADS-EMU.md`,
+  `TASK3-PAYLOAD-LANE-MEMO.md`, `FOM-POPUP-RUNBOOK.md`, `EXTERNAL-*.md`
+- RE misc: `RE-CALLERREF*.md`, `RE-HANDSHAKE-FIX.md`, `FINDINGS.md`,
+  `PHASE2.md`, `NAC-CAROUSEL-INPUT-ABI.md`
+- Historical boards (superseded by STATUS): `ACTIVE-GOALS.md` (now a pointer),
+  `END-TO-END-STATUS.md`, `PROJECT-STATUS.md`, `ORCHESTRATION.md`
+
+## Historical handoffs (do not plan from these)
+
+`CLOUD-HANDOFF-2026-11-26.md`, `LOCAL-HANDOFF-2026-11-26.md`,
+`CLOUD-SESSION-2026-11-25.md`, `CLOUD-SESSION-2026-11-26.md`,
+`CLOUD-HANDOVER-2026-11-25.md`, `CLOUD-HANDOFF-END-2026-11-25.md`,
+`LOCAL-CONTINUE-2026-11-25.md`, `LOCAL-CONTINUE-2026-11-25 2.md`,
+`HANDOFF-PROMPT.md`, `HANDOFF-PROMPT-2026-11-23.md`,
+`STATUS-2026-11-23.md`, `CODEX-REMOTE-PROMPT.md` (superseded by the
+2026-11-27 cloud handover for current work).
+
+Archive policy: when a handoff/status doc is superseded, prepend a banner
+pointing at `GOALS.md` + current `STATUS` rather than deleting it; keep evidence
+paths intact.

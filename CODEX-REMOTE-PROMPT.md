@@ -1,3 +1,5 @@
+> **Historical — superseded 2026-11-27.** Current goals: `GOALS.md`. Current status: `notes/STATUS-2026-11-27.md`. Doc map: `notes/INDEX.md`. Kept for evidence/context; do not plan from this file.
+
 # CODEX REMOTE HANDOVER — Peugeot NAC Wave 4 automotive infotainment emulator
 
 > **Paste the block in §0 into Codex; the rest is the detailed brief it should

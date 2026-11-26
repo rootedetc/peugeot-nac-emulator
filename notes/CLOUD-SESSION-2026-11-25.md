@@ -1,3 +1,5 @@
+> **Historical — superseded 2026-11-27.** Current goals: `GOALS.md`. Current status: `notes/STATUS-2026-11-27.md`. Doc map: `notes/INDEX.md`. Kept for evidence/context; do not plan from this file.
+
 # CLOUD SESSION 2026-11-25 — sandbox takeover report (lead: Vibe cloud agent)
 
 `vehicle_tested=false`, `installable=false`. All boots QEMU `snapshot=on`,

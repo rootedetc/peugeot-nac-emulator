@@ -1,3 +1,5 @@
+> **Source-of-record.** Consolidated and kept current in `GOALS.md`; live status in `notes/STATUS-2026-11-27.md`. The wording here is authoritative for the owner goals / Definition of Done.
+
 # PROJECT GOALS + CURRENT STATE — 2026-11-24
 
 This is the **latest, self-contained status + goals document** for the Peugeot

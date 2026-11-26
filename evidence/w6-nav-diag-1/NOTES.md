@@ -17,7 +17,7 @@ NAC_TILE_APP_EXIT tile=nav rc=134      # SIGABRT
 
 Guest state at that moment:
 
-- `/test /media/nav/map` contains `PSA.NKS` (map container present);
+- `/media/nav/map` contains `PSA.NKS` (map container present);
   `/media/nav/navengine` does **not** exist (the tile router copies the navkit
   config there, `start_nav_stack`).
 - `GenKit` **is** running (`/usr/bin/GenKit -c deauville-genkit-config.xml`), but

@@ -1,3 +1,5 @@
+> **Source-of-record.** Consolidated and kept current in `GOALS.md`; live status in `notes/STATUS-2026-11-27.md`. The wording here is authoritative for the owner goals / Definition of Done.
+
 # END-TO-END GOAL — entire NAC Wave 4 OS under QEMU
 
 Status: **plan of record, 2026-11-24.** `vehicle_tested=false`,

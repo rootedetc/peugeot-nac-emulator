@@ -1,3 +1,5 @@
+> **Historical — superseded 2026-11-27.** Current goals: `GOALS.md`. Current status: `notes/STATUS-2026-11-27.md`. Doc map: `notes/INDEX.md`. Kept for evidence/context; do not plan from this file.
+
 # CLOUD SESSION — 2026-11-26 (sandbox, main)
 
 Autonomous session per `notes/CLOUD-HANDOFF-2026-11-26.md`. `vehicle_tested=false`,

@@ -13,18 +13,30 @@ owner's own vehicle.
 
 ## What works now
 
-* Real firmware boots; real **WHD carousel + stock sidebars** render.
-* Mouse click = touch through the stock Qt path (`BaseScreen`/`BaseButton` →
-  QML `onClicked` → `CCarouselHandler::applicationChanged`).
+**Current status snapshot: [`notes/STATUS-2026-11-27.md`](notes/STATUS-2026-11-27.md); goals and rules: [`GOALS.md`](GOALS.md).**
+
+* Real firmware boots in QEMU (`snapshot=on`); real **WHD carousel + stock
+  sidebars** render, mouse click = touch through the stock Qt path.
 * A carousel tile click starts the **shipped** app binary on demand and its real
-  QML takes the WHD centre; a sidebar click returns HOME. Media and Phone are
-  proven end-to-end on fresh boots (`evidence/r25`, `evidence/r32`); the other
-  four tiles have verified show paths and documented app-service blockers.
+  QML takes the WHD centre; a sidebar click returns HOME. Media/Phone/Settings/
+  Drive are proven end-to-end on fresh boots (`evidence/r25`, `r32`, six-tile
+  runs); the stock lane passes with 0 failed units
+  (`evidence/w6-stock-stable3`).
+* **Applications/Internet now opens the real app frame** (`SIX apps open
+  pixels=4316`, `evidence/w6-app-lucshow-6/01-apps-open.png`) through the real
+  master/LUC path after recovering the persistence RCT data format
+  (`tools/make_rct_fixture.py`). Scripted PASS still needs the HOME return.
+* Navigation still aborts (missing `org.genivi.navigationcore.*` providers;
+  GenKit persistence uninitialised; NavKitApp NDS crash) — see
+  `evidence/w6-nav-diag-1`.
+* Status line: data path is live (temperature group loaded) but clock/temp
+  pixels are not yet visible (known QQuickWindow attach issue).
+* Exploit-in-emulation and update-verifier observation are **not implemented
+  yet** — that is the next phase (P1/P2 in `GOALS.md`).
 * One command: `./run-real.sh` (after the firmware assets are provided — they
   are **not** in git; see `ASSETS.md`).
 * Payload lane: 9-row emulator payload menu, real AA-fullscreen candidate with
-  apply/revert, and the stock FOM popup executed in the guest — title/message
-  are visibly injected over the real carousel (`evidence/r28`).
+  apply/revert, and the stock FOM popup executed in the guest (`evidence/r28`).
 
 **Proof frames:** `evidence/r24/02-media-open.png` (real sidebars + real Media
 QML after a tile click), `evidence/r32/01-phone-open.png` (real Phone screen),

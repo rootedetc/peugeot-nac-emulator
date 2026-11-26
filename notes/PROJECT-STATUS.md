@@ -1,3 +1,5 @@
+> **Historical — superseded 2026-11-27.** Current goals: `GOALS.md`. Current status: `notes/STATUS-2026-11-27.md`. Doc map: `notes/INDEX.md`. Kept for evidence/context; do not plan from this file.
+
 # PROJECT STATUS — NAC Wave 3/4 runtime payload menu (updated 2026-11-22)
 
 **Read `HANDOFF.md` (workspace root) first** — it is the authoritative current

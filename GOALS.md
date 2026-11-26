@@ -1,0 +1,160 @@
+# GOALS — canonical project goals, Definition of Done, and operating plan
+
+**Status:** plan of record · **last consolidated:** 2026-11-27 ·
+**Owner:** vehicle owner (`rootedetc`) · **repo:** private monorepo
+`https://github.com/rootedetc/peugeot-nac-emulator`
+
+**Honesty invariants (always):** `vehicle_tested=false`, `installable=false`,
+`installability_verified=false`. Nothing is flashed, written to NAND/eMMC or
+proven on a car unless an evidence file explicitly says otherwise. QEMU runs
+`snapshot=on` only.
+
+This file is the single goal document. It consolidates the owner goals that
+were written verbatim in `notes/PROJECT-GOALS-2026-11-24.md` and the
+Definition of Done from `notes/END-TO-END-GOAL-2026-11-24.md`; those two remain
+the source-of-record for wording, this file is what agents plan against.
+
+---
+
+## 1. Owner goals (verbatim, unchanged)
+
+1. **Proper end-to-end emulation of the complete infotainment OS** at a
+   reasonable performance/speed, with working touch emulation (mouse clicking on
+   the end-user side).
+2. **Be able to test exploits + payloads inside the emulation** — see what
+   works, what does not, implement custom stuff, and inject custom stuff into
+   the native UI.
+3. **Create an entry point for the infotainment hardware** — the easiest and
+   cheapest way to inject payloads.
+4. **Confirm full widescreen CarPlay works.**
+5. **Confirm wireless CarPlay works.**
+6. **Find other hidden / debug / developer stuff** in the infotainment that may
+   be used on the real hardware.
+
+Execution order (derived): goals **1–3** are the critical path; goal 6 runs
+continuously as RE; goals 4–5 are deferred until 1–3 are solid.
+
+---
+
+## 2. Definition of Done (from END-TO-END-GOAL-2026-11-24.md)
+
+A single command boots the real firmware in QEMU and, without manual guest
+commands, reaches a usable full HMI. Status is the 2026-11-27 snapshot; see
+`notes/STATUS-2026-11-27.md` for evidence.
+
+| # | Criterion | Status 2026-11-27 |
+|---|---|---|
+| D0 | **Engineering budget (added 2026-11-27):** cold boot → carousel ≤ **90 s** on the owner Mac, measured by `tools/bench_boot.py`; no manual guest commands | 🔴 not met; cloud `-smp 4` measured 104 s, Mac baseline unmeasured |
+| D1 | Real WHD carousel + both status bars, real clock/date and temperature text | 🟡 carousel real; status-bar group data live but not visible / clock pending |
+| D2 | All six tiles open their **shipped** binaries and show a real app screen: Media, Phone, Navigation, Applications/Internet, Settings, Drive | 🟡 Media/Phone/Settings/Drive PASS; Apps opens a real frame (scripted HOME return pending); Nav still aborts |
+| D3 | Sidebar HOME returns to the carousel; app switching and relaunch work | 🟢 for the four working tiles + interactive lane; 🔴 Apps tile HOME in the scripted witness |
+| D4 | Vehicle-dependent screens show **mock data** through the same service interfaces as the car (speed, gear, fuel/range, odometer, temperatures, doors, climate, drive/eco) | 🔴 partial: sensor/vehicle mocks exist, not wired to screens |
+| D5 | Radio/media mock tuner, station list, source list, playback state; null audio sink | 🔴 mocks exist, walled off in radio/audio hooks |
+| D6 | Phone shows real "no phone connected"/paired states from a mock telephony/BT stack; CarPlay service state visible, real iPhone session out of scope | 🟡 phone tile renders; mock stack minimal |
+| D7 | Navigation reaches its real map/guidance screen with mock GPS + local map dataset; Internet reaches its real primary panel with mock connection | 🔴 Nav stack: `NavigationApp` aborts (missing `org.genivi.navigationcore.MapMatchedPosition` provider); map container `PSA.NKS` exists under `/media/nav/map` |
+| D8 | **No fake renders:** all UI pixels from shipped binaries/QML; mocks only provide data/services, never draw or replace a screen | ✅ enforced; the only host stand-ins are the missing compositor placement and input mapping, both documented |
+| D9 | Machine-checkable acceptance run (`tools/full_os_witness.py`) captures PNG + marker per screen and exits 0 only when all above pass | 🟡 `tools/six_tile_witness.py` is the current harness; `tools/full_os_witness.py` exists but acceptance is not green |
+| D10 | Snapshot-only boot (read-only rootfs, `snapshot=on`), writes no NAND/eMMC/SWL; reboot restores stock behaviour | ✅ |
+
+Out of scope for D1–D10: real CarPlay with a phone, real radio reception, real
+CAN traffic, NAND flashing, on-car validation.
+
+---
+
+## 3. Capability ladder — execution order
+
+Each phase has an acceptance test that produces evidence under `evidence/`.
+Do not start a phase before the previous one's acceptance is green (except
+continuous RE, which runs in parallel).
+
+| Phase | Capability | Acceptance (definition of done) | Primary goal |
+|---|---|---|---|
+| **P0** | Usable harness: boot within budget, reliable headless runs | `tools/bench_boot.py` twice on a settled host: carousel ≤ 90 s, no manual guest commands, no stalls; stock lane PASS with 0 failed units | 1 |
+| **P1** | **Exploit testable in the emulator** — malicious USB device model drives the *shipped* kernel stack and reaches code execution inside the guest | QEMU presents the crafted PL2303-like descriptors; guest `usb_serial_probe()` overflow reached; a guest-side UMH/root-shell marker proves control; evidence + a note documenting the device model (no real-vehicle step) | 2, 3 |
+| **P2** | **Update-package verification surface** — real verifier exercised in the emulator | The stock update path is driven with (a) a valid official package, (b) the currently-broken official package (invalid cert), (c) crafted variants; verifier call sites observed (`CMS_verify` flags etc.); behavior documented | 2, 3 |
+| **P3** | Real-UI breadth: status line clock/temp, all six tiles, vehicle/radio/phone/nav mocks feeding shipped QML | D1–D7 green in `six_tile_witness` with real frames; no fake text | 1 |
+| **P4** | Payload platform: native-UI payloads injected and observable | FOM popup (proven), homebrew/payload manager, AA-fullscreen apply/revert all reproducible from a documented command | 2 |
+| **P5** | CarPlay (wired/wireless) + systematic hidden/debug audit | goals 4–5 proven as scoped (phone/car test required); goal-6 inventory in `notes/` | 4, 5, 6 |
+
+**Current focus (2026-11-27):** P0 and P1. Apps-show work is a P3 subtask in
+progress; status line is a P3 subtask with a known root cause.
+
+---
+
+## 4. Repository strategy: monorepo now, split before public release
+
+We stay in **one monorepo for now** (faster for the owner + multiple agents,
+shared evidence and firmware-adjacent tooling). The directory boundaries below
+are the future repository boundaries; keep them clean now.
+
+**Target repositories (before any public release / external sharing):**
+
+| Future repo | Gets | Does NOT get |
+|---|---|---|
+| `peugeot-nac-emulator` | QEMU lane, Guest hooks/helpers, device/host models (incl. the malicious-USB device model), witnesses, boot bench, acceptance evidence, release assets tooling | exploit PoCs, payload artifacts, firmware-derived binaries |
+| `nac-re` | distilled RE: format specs (RCT/`.itz`, SWL/MediaVersion verifier, USB descriptor/exploit internals, display config), decomp dumps, REA workflows and addresses | shipped firmware bytes, emulator runtime |
+| `nac-exploit-lab` | exploit dev harness: gadget descriptor blobs, QEMU/kernel-level benches, package crafters, PoCs, CVE notes, real-Pi/bench procedures | payload artifacts, emulator internals |
+| `nac-payloads` | payload artifacts, manifests, installers, per-payload acceptance tests | exploit code, RE dumps, firmware |
+| `nac-dossier` (optional) | public-safe distilled documentation of how the unit works | anything private/derived that cannot be shared |
+
+**Migration trigger:** first public release of emulator artifacts, or first
+sharing of exploit/payload material outside the owner — whichever comes first.
+**Until then:** no exploit/PoC source under `emulator-rt/`; no firmware-derived
+binaries in `payload-menu/`; RE findings written as text/specs in
+`notes/re/` (create when needed); `repos/` vendored third-party trees are
+temporary and move to a `tools/fetch_repos.sh` pin file at the split.
+
+**Rule for agents:** when you create a new artifact, put it in the directory
+that will become its future repo. If unsure, ask/record in
+`notes/STATUS-<date>.md`.
+
+---
+
+## 5. Operating rules (non-negotiable)
+
+1. **Safety/honesty:** no firmware/NAND/eMMC/SWL writes; QEMU `snapshot=on`;
+   never claim on-car/flashable proof; label every limitation.
+2. **One QEMU at a time** through `sh tools/qemu_gate.sh`; leave no QEMU running
+   at the end of a session.
+3. **Evidence per claim:** every capability claim links an `evidence/<dir>` with
+   markers/logs/PNG or a committed note; stalled/flaky runs are labelled as
+   such, never deleted and never counted as pass.
+4. **No fake renders:** mocks may only provide data/services at the interfaces
+   the stock code uses. Never draw or replace an app screen; document every host
+   stand-in and its replacement plan.
+5. **No edits to shipped firmware/QML/binary bytes.** Emulator-side shims are
+   allowed (`emulator-rt/guest-src/`), documented and opt-in when they change
+   observable behavior.
+6. **RE policy:** use REA (skill `reverse-engineer-anything`, MCP server `rea`)
+   for targeted static questions; prefer runtime tracing (D-Bus watchers,
+   `LD_PRELOAD` spies, DLT) when cheaper; record artifact SHA-256 + function
+   addresses with every RE finding. Timebox an unknown to ~90 min, then switch
+   method or record the exact blocker.
+7. **Coordination:** small commits, `git pull --rebase`, never force-push; the
+   shared task/status board is `notes/STATUS-<date>.md` (claim a task by
+   editing it with your agent name, then commit). One agent owns one lane at a
+   time to avoid two QEMUs / two edits of the same file.
+8. **Docs single source:** goals here; status in `notes/STATUS-<date>.md`; doc
+   map in `notes/INDEX.md`. Old handoffs are historical, not current truth.
+
+---
+
+## 6. Lanes
+
+| Lane | Owns | Definition of done |
+|---|---|---|
+| Emulator/runtime | `run-real.sh`, `tools/qemu_rt3.py`, `emulator-rt/guest*`, `tools/*witness*`, boot bench | witness/boot evidence committed; stock lane 0 failed; docs updated |
+| RE (REA) | `decomp/`, `notes/re/`, format specs, binary questions | answer in a note with sha256+addresses; artifacts reproducible |
+| Exploit lab | device models, package crafters, PoCs, benches | reproducible in emulator; labelled not-on-car; separate branch/repo-ready |
+| Payloads | `payload-menu/`, payload artifacts, per-payload tests | real UI or real guest process only; revert path proven |
+| Docs/board | `GOALS.md`, `notes/STATUS-*`, `notes/INDEX.md`, evidence notes | current, non-contradictory, one source per fact |
+
+---
+
+## 7. Where to start
+
+1. This file.
+2. `notes/STATUS-2026-11-27.md` — verified state, blockers, task queue.
+3. `notes/CLOUD-AI-HANDOVER-2026-11-27.md` — paste-ready cloud handover.
+4. `notes/INDEX.md` — which notes are current vs historical.
+5. `notes/UPSTREAM-WATCH-2026-11-27.md` — external context (what exists publicly).

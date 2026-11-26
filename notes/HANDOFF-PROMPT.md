@@ -1,3 +1,5 @@
+> **Historical — superseded 2026-11-27.** Current goals: `GOALS.md`. Current status: `notes/STATUS-2026-11-27.md`. Doc map: `notes/INDEX.md`. Kept for evidence/context; do not plan from this file.
+
 # HANDOFF PROMPT — paste this to another AI model
 
 > **Current state (2026-11-22 late session): the emulator goal is COMPLETE as

@@ -1,3 +1,5 @@
+> **Historical — superseded 2026-11-27.** Current goals: `GOALS.md`. Current status: `notes/STATUS-2026-11-27.md`. Doc map: `notes/INDEX.md`. Kept for evidence/context; do not plan from this file.
+
 # END-TO-END STATUS — 2026-11-24 (post-orchestration)
 
 Scope: the real nac Wave 4 firmware under QEMU. This is the honest matrix after

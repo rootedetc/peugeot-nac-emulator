@@ -1,5 +1,17 @@
 # HANDOFF — Peugeot NAC emulator project (READ THIS FIRST)
 
+> **START HERE (2026-11-27).** The current entry points are
+> [`GOALS.md`](GOALS.md) (canonical goals, Definition of Done, operating rules,
+> monorepo-now/repos-later strategy),
+> [`notes/STATUS-2026-11-27.md`](notes/STATUS-2026-11-27.md) (verified state,
+> blockers, task queue) and
+> [`notes/CLOUD-AI-HANDOVER-2026-11-27.md`](notes/CLOUD-AI-HANDOVER-2026-11-27.md)
+> (paste-ready cloud handover). [`notes/INDEX.md`](notes/INDEX.md) says which
+> notes are current vs historical.
+>
+> **Everything below is historical context (2026-11-23/24).** Its "what works"
+> and status claims are superseded by the files above — do not plan from it.
+
 **Workspace:** `/Users/marko/Documents/peugeot` · **Last updated:** 2026-11-23 ·
 **Target:** Peugeot 208 NAC Wave 3 HW / Wave 4 SW `44.07.33.32_NAC-r0`,
 emulated with Homebrew QEMU 11.1.3 `qemu-system-arm -M sabrelite` (TCG) on macOS.
