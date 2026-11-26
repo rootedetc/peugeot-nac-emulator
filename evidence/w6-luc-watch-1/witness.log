@@ -1,0 +1,21 @@
+qemu-gate: acquired (pid 14302)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-cp2obl2d
+QEMU pid 14318; diagnostic lane
+Console: /tmp/nac-visible-cp2obl2d/console.log
+QMP: /tmp/nac-visible-cp2obl2d/qmp.sock
+waiting for initramfs shell
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-cp2obl2d/extra.cmd
+SIX carousel ready
+NAC_TILE_ROUTER tile=apps app=InternetApplication port=5560 focus=apps
+SIX apps click=(1352,360) queued=True
+SIX apps APP TIMEOUT pixels=0 {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX apps retry #1
+SIX 00-carousel {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX apps click=(1352,360) queued=True
+SIX apps APP TIMEOUT pixels=0 {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX apps home=False open=False errors=['app timeout pixels=0', 'no stream connect marker'] {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624}
+SIX SUMMARY {"apps": {"attempt_errors": [{"attempt": 1, "errors": ["app timeout pixels=0"], "pixels": 0}], "connected": false, "connected_frame": false, "errors": ["app timeout pixels=0", "no stream connect marker"], "home": false, "launched": true, "open": false, "pixels": 0, "queued": true, "retries": 1, "threshold": 2000}}
+SIX DONE pass=False
+Guest launcher exited (1); logs in /tmp/nac-visible-cp2obl2d

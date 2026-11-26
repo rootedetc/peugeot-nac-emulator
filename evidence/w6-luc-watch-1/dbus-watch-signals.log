@@ -1,0 +1,4 @@
+NAC_DBUS_SIGNAL iface=org.genivi.NodeStateManager.Consumer member=NodeState path=/org/genivi/NodeStateManager/Consumer arg0=i2
+NAC_DBUS_SIGNAL iface=org.genivi.NodeStateManager.Consumer member=NodeState path=/org/genivi/NodeStateManager/Consumer arg0=i3
+NAC_DBUS_SIGNAL iface=org.genivi.NodeStateManager.Consumer member=NodeState path=/org/genivi/NodeStateManager/Consumer arg0=i4
+NAC_DBUS_SIGNAL iface=org.genivi.NodeStateManager.Consumer member=NodeState path=/org/genivi/NodeStateManager/Consumer arg0=i5
