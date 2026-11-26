@@ -510,6 +510,28 @@ esac
             "$nac_hmi_luc_dir/defaultData/hmi-ovip-luc-application.txt" 2>/dev/null
         echo "NAC_HMI_LUC_SEED unit=$nac_hmi_luc_unit"
     fi
+    # ---- missing factory persistence data fixture (opt-in) ----------------
+    # The emulator artifacts do not ship the factory /Data persistency
+    # partition (see notes/RE-LUC-CHAIN-2026-11-26.md): there is no
+    # resource-table-cfg.itz, so the persistence client library aborts with
+    # "Not RCT available for application <name>" and every CKey read/write
+    # fails. PCL only requires that the per-application RCT *file exists* and
+    # is a valid SQLite DB; lldb then creates its own RCT/LocalDB tables and
+    # resources absent from the RCT are created locally with the default path
+    # ("create resource not in PRCT"). This fixture supplies exactly that
+    # empty SQLite database for the known emulator units - it is data that a
+    # real car has on its factory partition, never shipped binary bytes.
+    if [ "${NAC_RT_SEED_RCT:-0}" = "1" ]; then
+        nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app"}
+        for nac_u in $nac_rct_units; do
+            for nac_d in /Data/mnt-wt /Data/mnt-rd; do
+                mkdir -p "$nac_d/$nac_u" 2>/dev/null
+                cp /tmp/nac/assets/rct-empty.itz \
+                    "$nac_d/$nac_u/resource-table-cfg.itz" 2>/dev/null
+            done
+        done
+        echo "NAC_RCT_SEED units=$nac_rct_units"
+    fi
     start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
         /bin/sh /tmp/nac/nac-fake-unit.sh \
         ovip-sys-hmi-uifwkmasterprocess.service \
