@@ -309,6 +309,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 time.sleep(1.5)
                 send_cmd(f'echo SIX_LOG_{tile}; tail -80 /tmp/nac-tile-apps/{tile}.log; '
                          f'echo SIX_LOG_END_{tile}')
+                # capture the master's own show signal for the evidence
+                send_cmd('echo SIX_WATCH; /bin/busybox grep -a '
+                         'sgnShowMainScreen /tmp/nac-dbus-watch.log 2>/dev/null | tail -6; '
+                         'echo SIX_WATCH_END')
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-open')
                 print(f'SIX {tile} open pixels={px} {info} focus={server.focus}', flush=True)
                 st['stage'] = 3
@@ -367,6 +371,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['resent'] = False
                 rec['queued'] = False
                 rec['home'] = False
+                st['home_retry'] = False
                 st['t0'] = 0.0
                 st['stage'] = 1
             else:
@@ -377,6 +382,19 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             tile = current()
             rec = st['tiles'][tile]
             if now - st['t0'] < 5:
+                return None
+            if (getattr(server, 'focus', None) not in (None, 'hmi')
+                    and not st.get('home_retry')):
+                # A full-content LUC app owns the content zone after it is
+                # shown; the generic mid-sidebar click can be swallowed. The
+                # stock WHD HOME button is the icon at the top of the left
+                # sidebar - click that real control once before giving up.
+                click(server, 120, 150)
+                st['home_retry'] = True
+                st['home_clicked_at'] = now
+                st['t0'] = now
+                print(f'SIX {tile} HOME retry click=(120,150) '
+                      f'focus={server.focus}', flush=True)
                 return None
             check_tile(tile)
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
