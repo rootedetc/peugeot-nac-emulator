@@ -122,3 +122,47 @@ artifacts without either (A) the vendor persistency/resource-installation
 data, or (B) an explicitly authorized runtime fixture that injects the missing
 persisted Last-App-Id into the master (documented workaround, not a
 stock-flow proof).
+
+## RCT data format (goal round 2) — recovered from the public upstream source
+
+The emulator has no factory `/Data` persistency partition, so PCL's RCT gate
+was the last blocker. The missing data format is public: the persistence stack
+is Continental's, open-sourced as Tizen IVI
+`profile.ivi.persistence-common-object` (MPL-2.0). Recovered facts (verified in
+the shipped binaries by decompilation):
+
+- RCT/local DBs are **SQLite 3** files. Exact schema used by
+  `pers_lldb_open`/`pers_lldb_write_key` (`libpers_common`):
+  ```sql
+  CREATE TABLE IF NOT EXISTS LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB);
+  INSERT OR REPLACE INTO LocalDB (ResourceID, DataSize, Data) VALUES('<id>', <size>, ?);
+  SELECT * FROM LocalDB WHERE ResourceID='<id>';
+  DELETE   FROM LocalDB WHERE ResourceID='<id>';
+  ```
+- A row's `Data` blob is `PersistenceConfigurationKey_s` — exactly **212
+  (0xd4) bytes**, which is also the success size PCL's `get_db_context()`
+  checks for:
+  ```c
+  int policy;        /* 0 wc, 1 wt, 2 na */
+  int storage;       /* 0 local, 1 shared, 2 custom */
+  int type;          /* 0 key, 1 file */
+  int permission;    /* 0 rw, 1 ro, 2 wo */
+  unsigned max_size;
+  char responsible[64];
+  char custom_name[64];
+  char customID[64];
+  ```
+- RCT lookup paths (captured live with the `NAC_RT_STAT_SPY` preload):
+  `/Data/mnt-wt/<app>/resource-table-cfg.itz` and
+  `/Data/mnt-rd/<app>/resource-table-cfg.itz`, where `<app>` is the systemd
+  unit name without `.service` (so `ovip-sys-hmi-uifwkmasterprocess`).
+- Path/data organisation (same source): local data
+  `/Data/mnt-wt/<app>/wt.itz`, cached `/Data/mnt-c/<app>/cached.itz`,
+  shared public `/Data/mnt-wt/shared/public/`, node/user/seat subfolders
+  (`node`, `user/<n>`, `seat/<n>`).
+
+With that, `tools/make_rct_fixture.py` generates a valid RCT (rows for
+`ERG_OVIP_HMI_LAST_APP_ID` — the key HMIMaster's writeLastUserContext writes —
+and `hmi-ovip-luc-application.txt`) as an emulator **data fixture**
+(`NAC_RT_SEED_RCT=1`). No shipped binary or byte is modified; this is the
+factory data a real car has on its persistency partition.
