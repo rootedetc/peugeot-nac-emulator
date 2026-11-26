@@ -32,6 +32,48 @@
 > the real gap is the status-bar QML/window renderer. Cloud sandbox claims below
 > stay as historical record, not current acceptance.
 
+## 2026-11-26 late-evening cycles (root agent, owner Mac) — LUC chain proven, show half data-blocked
+
+Biggest progress since the cloud handoff (all real gated boots, one QEMU,
+`snapshot=on`; each cycle's raw console committed under `evidence/`):
+
+- `w6-luc-target-3`: **systemd1 target synthesis works.** After fixing D-Bus
+  object-path escaping (`focussed.target` -> `.../unit/focussed_2etarget`;
+  the v3 shim died from an invalid object path) the shim emits the three
+  startup-target `JobRemoved`s; the real NSC `target_startup_monitor` reads
+  `ActiveState=active` and sets NSM node state 2 -> 3 -> 4 -> 5
+  (**FullyOperational**; previously always 2). NSM DLT:
+  `LC: node state : 2/3/4/5`; probe `GetNodeState=(5,1)`.
+- `w6-luc-seed-1`: **`StartUnit luc@...` achieved through the stock NSC LUC
+  flow.** New opt-in helper `libNacLucSeed.so` makes the three real NSC calls
+  (`BeginLUCRegistration` -> `RegisterWithLUC(a{ias})` ->
+  `FinishLUCRegistration`); the real NSC writes
+  `/var/lib/node-startup-controller/last-user-conext`
+  (`Updated LUC to: {0: ['luc@ovip-sys-conn-internet-app.service']}`), a
+  restart replays it (`Starting LUC app: luc@...`) and the shim executes the
+  stock `luc-client.sh` body (`StartUnit unit=luc@...`).
+- `w6-luc-session-2`: the production conductor sessions were driven through
+  the public NSM API (`LUCRegisterSession`, `AudioLUCRegisterSession`); the
+  master reacts exactly as decompiled (`ForegroundLUCRegisterSession` becomes
+  active; NSMC logs `LC: Foregorund LUC stored` / `LC: Audio LUC stored`).
+- `w6-luc-watch-1`: a passive D-Bus watcher proved the master never emits
+  `ClientBroker.sgnShowMainScreen` in this lane.
+- `w6-luc-persist-1`: fake systemd unit cgroups (`NAC_RT_FAKE_UNITS=1`) make
+  `sd_pid_get_unit()` resolve, which removes NSM's "Failed to retrieve systemd
+  unit name" and makes PCL identify the master as
+  `ovip-sys-hmi-uifwkmasterprocess`. **Remaining blocker is data, not logic:**
+  the factory persistence RCT/factory data (`resource-table-cfg.itz`,
+  `configurable-default-data.itz`, `/Data` factory tree) is not in the shipped
+  emulator artifacts (rootfs `find / -name '*.itz'` = nothing; `/Data` is an
+  emulator tmpfs), so `HMIMaster::readLastUserContext()` cannot load the Last
+  User Context and `notifyAlive()`/`startLUCApp()` can never fire. Apps/Nav
+  show half is therefore recorded BLOCKED on missing factory persistence data;
+  reproducing `sgnShowMainScreen` another way would be faking, which the rules
+  forbid.
+- Freeze-cause correction: the cloud "NSC spawn freeze" was a dropped
+  line-continuation backslash in `hmi-start.sh` (commit `6d086fd`) that ran NSC
+  synchronously; fixed with a load-bearing comment.
+
 Update this file every 30–60 minute cycle. Status values: TODO / ACTIVE / PASS /
 BLOCKED. A PASS needs markers + stream + PNG + HOME.
 

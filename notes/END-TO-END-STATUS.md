@@ -136,3 +136,31 @@ Corrections to older rows:
 - **Freeze-cause correction:** the cloud-session "NSC spawn freeze" was a
   dropped line-continuation backslash in `hmi-start.sh` (commit `6d086fd`)
   that ran NSC synchronously in the boot script; fixed here.
+
+---
+
+## 2026-11-26 late-evening update (root agent, owner Mac)
+
+Apps/Nav status is now precise, not "waiting for the shim":
+
+- **Working:** systemd1 shim v2/v3 (real Manager contract + unit properties +
+  JobRemoved/PropertiesChanged + escaped unit object paths), synthesized
+  `focussed/unfocussed/lazy.target` startup, NSC `target_startup_monitor`
+  driving NSM node state 2->3->4->5 (FullyOperational), and the full stock LUC
+  registration chain: NSC Begin/Register/Finish LUCRegistration ->
+  `last-user-conext` persisted + replayed -> `StartUnit luc@...` ->
+  `luc-client.sh`. Evidence: `evidence/w6-luc-target-3`,
+  `evidence/w6-luc-seed-1`, `evidence/w6-luc-session-2`.
+- **Blocked by missing factory data:** the master's app show
+  (`ClientBroker::sgnShowMainScreen`) requires
+  `HMIMaster::readLastUserContext()` to load the persisted Last User Context
+  through the persistence client (PCL). PCL needs the factory Persistence RCT
+  data (`resource-table-cfg.itz`, `configurable-default-data.itz`, `/Data`
+  factory tree); those files are **not shipped** in the emulator artifacts
+  (verified: `find / -name '*.itz'` on the mounted rootfs = none). With
+  `NAC_RT_FAKE_UNITS=1` the systemd-unit half is fixed (PCL now identifies the
+  master as `ovip-sys-hmi-uifwkmasterprocess`), but the RCT lookup still fails
+  (`Not RCT available for application`), so `mRequestedAppId` stays empty and
+  the show never fires. `evidence/w6-luc-persist-1/NOTES.md`.
+- Apps/Nav tiles remain **FAIL (0 px)**; no acceptance change.
+  `vehicle_tested=false`, `installable=false`.
