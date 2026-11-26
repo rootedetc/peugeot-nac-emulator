@@ -168,28 +168,35 @@ cycle. Do not leave QEMU running (`sh tools/qemu_gate.sh` enforces one).
 Read this before re-running the old P0 list; it supersedes the Apps/Nav and
 status-line diagnoses below.
 
-### Apps/Nav — the empty RCT is not enough
+### Apps — real Internet frame now opens (corrected RCT path + W1-once)
 
-`NAC_RT_SEED_RCT=1` (empty SQLite `resource-table-cfg.itz`) unblocks the PCL
-**open**, but the master's Last-User-Context save still fails:
+The empty RCT was not enough; the corrected **shared-public** path is the fix.
+For `ldbid==0` the PCL build in `get_resource_cfg_table()` opens
+`/Data/mnt-wt/<app>/shared_public/resource-table-cfg.itz` (GOT
+`gLinkedSharedPublicWtPath`), not `<app>/shared/public/...`. Seeding the
+generated RCT (`tools/make_rct_fixture.py`: real `LocalDB` schema + the 212-byte
+`PersistenceConfigurationKey_s` rows, including `ERG_OVIP_HMI_LAST_APP_ID`)
+there makes the stock write succeed:
 
 ```
-PCL: get_db_context => resource not in PRCT - not allowed to create shared
-     resource : ERG_OVIP_HMI_LAST_APP_ID
-PCL: pcl_internKeyWriteData ... Error code : -1001
-UPer: CPersistence::CKey::save(QString: HmiSessionState ): FALSE
+UPer: CPersistence::CKey::save(QString: HmiSessionState ): TRUE
 ```
 
-So `mRequestedAppId` never becomes the Internet/Navigation unit, and
-`HMIMaster::notifyAlive()` cannot match. The missing factory RCT needs the
-**shared resource row** for `ERG_OVIP_HMI_LAST_APP_ID` (a 0xd4-byte resource
-record in the RCT table), not merely a valid empty database. Live evidence:
-the `w6-app-lucshow-*` runs (`NAC_TILE_LUC_SET_APP` fires; W1 broker nodes stay
-`com=0 internalapp=0 settings=0`; no `sgnShowMainScreen`). The PCL decompile is
-in `decomp/pcl-all.c` / `decomp/pcl-rct.c` (local RE dumps, not tracked).
-Options remain (A) vendor `PSA_NAC_WAVE2_ALL_ResourceInstallation.tar.gz` /
-`genivi-pers_4096.ubifs.fsn` or (B) an explicitly authorized synthetic RCT
-row. Do not label either as a stock-flow proof.
+The `_VALID` bool key row is in the latest fixture revision
+(`79f8be3`). The W1 broker background loop was resetting the descriptor type;
+`NAC_W1_ONCE=1` keeps the type-1/2 descriptor stable, so
+`ClientBroker::sltMainScreenActive` reaches `writeLastUserContext`,
+`mRequestedAppId` becomes `ovip-sys-conn-internet-app.service`, the app's
+`sltAlive` matches, and `sgnShowMainScreen` runs.
+
+**Result:** `evidence/w6-app-lucshow-6/01-apps-open.png` is the real
+`InternetApplication` OPTIONS screen (4,316 px) on the apps stream. The strict
+HOME return was still pending when this addendum was written; verify the
+witness summary before claiming a tile PASS. The same path is the lead for
+Navigation (`navapp.service`). The RCT fixture is synthetic factory data, not a
+stock-flow proof; vendor `PSA_NAC_WAVE2_ALL_ResourceInstallation.tar.gz` /
+`genivi-pers_4096.ubifs.fsn` remain the stock source. The PCL decompile is in
+`decomp/pcl-all.c` / `decomp/pcl-rct.c` (local RE dumps, not tracked).
 
 ### HmiAfwk — the master init chain is the blocker, not the broker wire form
 
