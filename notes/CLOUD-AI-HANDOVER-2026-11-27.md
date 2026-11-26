@@ -55,6 +55,12 @@ Your mission for the next few days, in priority order:
       800x55 screen), Apps tile scripted PASS (open works, HOME=false), Nav
       tile (NavigationApp needs org.genivi.navigationcore providers; GenKit
       persistence is uninitialised; NavKitApp crashes in libNavKit.NDS.so).
+P4  CarPlay track (owner goal 7, only after P0-P3 or when blocked on them):
+      write a feasibility note for newer/better CarPlay on this unit (wired and
+      wireless, widescreen, newer-iPhone/protocol testing, efficiency), using
+      the public CarPlay-project scan in notes/UPSTREAM-WATCH-2026-11-27.md and
+      our own RE. Apple's stack is licensed/closed: do not attempt to replace it;
+      identify what can be enabled/tested/measured on the unit and emulator.
 Then continue the queue in notes/STATUS-2026-11-27.md.
 
 Non-negotiable rules:

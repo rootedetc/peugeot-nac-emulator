@@ -30,9 +30,16 @@ the source-of-record for wording, this file is what agents plan against.
 5. **Confirm wireless CarPlay works.**
 6. **Find other hidden / debug / developer stuff** in the infotainment that may
    be used on the real hardware.
+7. **(added by the owner 2026-11-27) Newer / better CarPlay** — see if the unit's
+   CarPlay support can be updated to support newer CarPlay features, and/or made
+   faster/more efficient. Apple's CarPlay stack itself is proprietary/licensed,
+   but public CarPlay-related implementations may be usable for protocol-level
+   testing, widescreen/wireless enablement, or efficiency work.
 
 Execution order (derived): goals **1–3** are the critical path; goal 6 runs
-continuously as RE; goals 4–5 are deferred until 1–3 are solid.
+continuously as RE; the CarPlay track (goals 4, 5, 7) starts only after the
+core emulator/exploit milestones are green, because it depends on them
+(widescreen/UI work, USB/phone stack, and a stable test lane).
 
 ---
 
@@ -74,10 +81,18 @@ continuous RE, which runs in parallel).
 | **P2** | **Update-package verification surface** — real verifier exercised in the emulator | The stock update path is driven with (a) a valid official package, (b) the currently-broken official package (invalid cert), (c) crafted variants; verifier call sites observed (`CMS_verify` flags etc.); behavior documented | 2, 3 |
 | **P3** | Real-UI breadth: status line clock/temp, all six tiles, vehicle/radio/phone/nav mocks feeding shipped QML | D1–D7 green in `six_tile_witness` with real frames; no fake text | 1 |
 | **P4** | Payload platform: native-UI payloads injected and observable | FOM popup (proven), homebrew/payload manager, AA-fullscreen apply/revert all reproducible from a documented command | 2 |
-| **P5** | CarPlay (wired/wireless) + systematic hidden/debug audit | goals 4–5 proven as scoped (phone/car test required); goal-6 inventory in `notes/` | 4, 5, 6 |
+| **P5** | CarPlay track (goals 4, 5, 7) + systematic hidden/debug audit. Split: P5a wired/wireless CarPlay service+UI state; P5b widescreen/ultrawide layouts; P5c "newer CarPlay" feasibility + efficiency (protocol version, newer iPhones, latency); P5d hidden/debug inventory | goals 4–5 proven as scoped (phone/car test required); P5c produces a reviewed feasibility note (what is achievable without Apple licensing) plus any enabled improvements; goal-6 inventory in `notes/` | 4, 5, 6, 7 |
 
 **Current focus (2026-11-27):** P0 and P1. Apps-show work is a P3 subtask in
 progress; status line is a P3 subtask with a known root cause.
+**CarPlay (goal 7) status:** feasibility research only — public-project scan
+catalogued in `notes/UPSTREAM-WATCH-2026-11-27.md`; no emulator/unit work yet.
+The Apple stack is licensed and closed; realistic levers are: enabling
+already-present unit capabilities (widescreen/wireless config, telecoding zone
+2108, trust-store), protocol/version testing with newer phones via a modelled
+phone-side/accessory-side harness, and measuring efficiency. Replacing Apple's
+CarPlay implementation without Apple cooperation is out of scope unless evidence
+says otherwise.
 
 ---
 
