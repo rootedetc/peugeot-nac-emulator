@@ -531,10 +531,21 @@ esac
     if [ "${NAC_RT_SEED_RCT:-0}" = "1" ]; then
         nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app"}
         for nac_u in $nac_rct_units; do
-            for nac_d in /Data/mnt-wt /Data/mnt-rd; do
-                mkdir -p "$nac_d/$nac_u" 2>/dev/null
-                cp /tmp/nac/assets/rct-empty.itz \
-                    "$nac_d/$nac_u/resource-table-cfg.itz" 2>/dev/null
+            # The master also needs the resources it owns (Last-App-Id key and
+            # the HMI LUC file); the other units only need a valid RCT file so
+            # the client library's existence gate passes.
+            case "$nac_u" in
+                ovip-sys-hmi-uifwkmasterprocess)
+                    nac_rct=/tmp/nac/assets/rct-localdb.itz ;;
+                *)
+                    nac_rct=/tmp/nac/assets/rct-empty.itz ;;
+            esac
+            for nac_d in /Data/mnt-wt /Data/mnt-rd /Data/mnt-c; do
+                for nac_sub in "" /node /defaultData /user/1 /shared/public; do
+                    mkdir -p "$nac_d/$nac_u$nac_sub" 2>/dev/null
+                    cp "$nac_rct" \
+                        "$nac_d/$nac_u$nac_sub/resource-table-cfg.itz" 2>/dev/null
+                done
             done
         done
         echo "NAC_RCT_SEED units=$nac_rct_units"
