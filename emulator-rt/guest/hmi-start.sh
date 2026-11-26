@@ -199,7 +199,7 @@ start_native() {
 if [ "${NAC_RT_DLT:-1}" = "1" ]; then
     start_native dlt /bin/busybox env WATCHDOG_USEC=20000000 /usr/bin/dlt-daemon
 fi
-start_native nsm /bin/sh /tmp/nac/nac-fake-unit.sh node-state-manager.service /usr/bin/NodeStateManager
+start_native nsm /bin/sh /tmp/nac/nac-spy-exec.sh /bin/sh /tmp/nac/nac-fake-unit.sh node-state-manager.service /usr/bin/NodeStateManager
 # Real lifecycle stack (only in the real-status-bar lane so the automated
 # witnesses keep their exact previous behaviour):
 #  - a REAL `systemd --user` manager (firmware /bin/systemd, v204) on this
@@ -286,6 +286,7 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
     # freeze" in evidence/w6-apps-shim6..14-frozen). Keep the continuation.
     start_native nsc /bin/busybox env \
         LUC_PATH=/var/lib/node-startup-controller/last-user-conext \
+        /bin/sh /tmp/nac/nac-spy-exec.sh \
         /bin/sh /tmp/nac/nac-fake-unit.sh node-startup-controller.service \
         /usr/lib/node-startup-controller-1/node-startup-controller
     echo NAC_RT_NSC_STARTED
@@ -509,7 +510,8 @@ esac
             "$nac_hmi_luc_dir/defaultData/hmi-ovip-luc-application.txt" 2>/dev/null
         echo "NAC_HMI_LUC_SEED unit=$nac_hmi_luc_unit"
     fi
-    start_native master /bin/sh /tmp/nac/nac-fake-unit.sh \
+    start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
+        /bin/sh /tmp/nac/nac-fake-unit.sh \
         ovip-sys-hmi-uifwkmasterprocess.service \
         /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
 
