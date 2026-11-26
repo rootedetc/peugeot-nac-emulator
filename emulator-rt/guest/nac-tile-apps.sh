@@ -151,18 +151,39 @@ start_nav_stack() {
     /bin/cp -a /etc/navkit/. /media/datastore_rw/nav/navengine/etc/ 2>/dev/null
     if [ -z "$(app_pid /usr/bin/NavKitApp)" ]; then
         ( cd /media/datastore_rw/nav/navengine && \
-          /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
-            XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-            NAVKIT_REFLECTION_PORT=uds:///run/navkit \
-            /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 & )
+          if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ] && [ -x /tmp/nac/nac-fake-unit.sh ]; then
+              # PCL resolves the RCT by sd_pid_get_unit: without the fake
+              # cgroup the seeded /Data/mnt-wt/navkit rows are never found
+              # (the B3 "error -32"). NAC_RT_SEED_RCT_NAV provides the rows.
+              /bin/sh /tmp/nac/nac-fake-unit.sh navkit.service \
+                /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+                  XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+                  NAVKIT_REFLECTION_PORT=uds:///run/navkit \
+                  /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
+          else
+              /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+                XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+                NAVKIT_REFLECTION_PORT=uds:///run/navkit \
+                /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
+          fi )
         echo "NAC_TILE_NAV_STACK launch=NavKitApp"
     fi
     sleep 2
     if [ -z "$(app_pid /usr/bin/GenKit)" ]; then
         ( cd /media/datastore_rw/nav/navengine/etc && \
-          /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
-            XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-            /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 & )
+          if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ] && [ -x /tmp/nac/nac-fake-unit.sh ]; then
+              # genkit.service is the shipped owner of the
+              # org.genivi.navigationcore.* D-Bus names; same RCT-unit reason
+              # as NavKitApp above.
+              /bin/sh /tmp/nac/nac-fake-unit.sh genkit.service \
+                /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+                  XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+                  /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+          else
+              /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+                XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+                /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+          fi )
         echo "NAC_TILE_NAV_STACK launch=GenKit"
     fi
     wait_owner org.genivi.navigationcore.MapMatchedPosition 20 \
