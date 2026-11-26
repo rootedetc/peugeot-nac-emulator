@@ -27,6 +27,7 @@ extern int dbus_connection_read_write_dispatch(Ptr, int);
 extern Ptr dbus_connection_add_filter(Ptr, void *, Ptr, Ptr);
 extern int dbus_message_get_type(Ptr);
 #define MSG_SIGNAL 4
+#define MSG_METHOD_CALL 1
 extern const char *dbus_message_get_interface(Ptr);
 extern const char *dbus_message_get_member(Ptr);
 extern const char *dbus_message_get_path(Ptr);
@@ -76,13 +77,18 @@ static void log_args(Ptr msg)
 
 static int matches(const char *iface, const char *member)
 {
-    if (!iface || !member) return 0;
+    (void)member;
+    if (!iface) return 0;
     if (strstr(iface, "clientbroker")) return 1;
     if (strstr(iface, "LifeCycleConsumer")) return 1;
     if (strstr(iface, "NodeStateManager.Consumer")) return 1;
     if (strstr(iface, "NodeStateManager.LifecycleControl")) return 1;
     if (strstr(iface, "HmiAfwk")) return 1;
     if (strstr(iface, "LUCInterface")) return 1;
+    /* B2 observables: the ScreenManager server surface (requestShow(i[,u]),
+     * requestHide(i), sgnShowing/sgnHiding/sgnShowResult/sgnHideResult,
+     * sgnFocusGained/sgnFocusLost) - see notes/re/display-config-contract.md */
+    if (strstr(iface, "screenmanagerserver")) return 1;
     return 0;
 }
 
@@ -92,13 +98,16 @@ static int matches(const char *iface, const char *member)
 static int watch_filter(Ptr conn, Ptr msg, Ptr user_data)
 {
     const char *iface, *member, *path;
+    int mtype;
     (void)conn; (void)user_data;
-    if (dbus_message_get_type(msg) != MSG_SIGNAL) return 0;
+    mtype = dbus_message_get_type(msg);
+    if (mtype != MSG_SIGNAL && mtype != MSG_METHOD_CALL) return 0;
     iface = dbus_message_get_interface(msg);
     member = dbus_message_get_member(msg);
     path = dbus_message_get_path(msg);
     if (!matches(iface, member)) return 0;
-    printf("NAC_DBUS_SIGNAL iface=%s member=%s path=%s",
+    printf("NAC_DBUS_%s iface=%s member=%s path=%s",
+           mtype == MSG_SIGNAL ? "SIGNAL" : "CALL",
            iface ? iface : "?", member ? member : "?", path ? path : "?");
     log_args(msg);
     printf("\n");
@@ -126,6 +135,10 @@ __attribute__((constructor)) static void run(void)
         "type='signal',interface='org.genivi.NodeStateManager.Consumer'", 0);
     dbus_bus_add_match(g_conn,
         "type='signal',interface='org.genivi.NodeStateManager.LifecycleControl'", 0);
+    dbus_bus_add_match(g_conn,
+        "type='signal',interface='org.ovip.uifwk.screenmanagerserver'", 0);
+    dbus_bus_add_match(g_conn,
+        "type='method_call',interface='org.ovip.uifwk.screenmanagerserver'", 0);
     dbus_connection_add_filter(g_conn, (void *)watch_filter, 0, 0);
     printf("NAC_DBUS_WATCH match_rules_added filter=on\n");
     {
