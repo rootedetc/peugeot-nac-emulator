@@ -1,0 +1,19 @@
+node-startup-co	pid=1097	signal=11	pc=3552aac8	lr=3552a938
+sem_cfg	pid=1082	signal=6	pc=34f5863c	lr=34f45c58
+sh	pid=1074	signal=6	pc=3500c3fc	lr=0003e9fc
+, thread , signal , , 
+Exception: Crash in , thread , signal , , 
+src/cortex_elf.c: cannot read file
+
+Read : 0 MB   ==> 31.82%   
+                                                                               
+Compressed 61440 bytes into 19552 bytes ==> 31.82%
+Time has been changed
+
+Read : 75 MB   ==> 5.73%   
+                                                                               
+Compressed 79241216 bytes into 4538041 bytes ==> 5.73%
+Time has been changed
+Time has been changed
+[ 1755.955345] Exception: Crash in sem_dm_server	pid=7858	signal=6	pc=00092704	lr=000138b8
+sem_dm_server	pid=7858	signal=6	pc=00092704	lr=000138b8

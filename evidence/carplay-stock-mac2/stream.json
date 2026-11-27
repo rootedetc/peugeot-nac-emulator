@@ -1,0 +1,19 @@
+{
+  "port": 5555,
+  "connected": true,
+  "frames": 6,
+  "bytes": 24883320,
+  "first_seq": 0,
+  "last_seq": 5,
+  "first_ppm": "evidence/carplay-stock-mac2/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "evidence/carplay-stock-mac2/frame-last-1920x720-seq5.ppm",
+  "nonblack_1920x720_ppm": "evidence/carplay-stock-mac2/frame-1920x720-seq4-seq4.ppm",
+  "nonblack_1920x720_png": "evidence/carplay-stock-mac2/frame-1920x720-seq4-seq4.png",
+  "nonblack_frames": [
+    "evidence/carplay-stock-mac2/frame-1920x720-seq4-seq4.ppm",
+    "evidence/carplay-stock-mac2/frame-1920x720-seq5-seq5.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "evidence/carplay-stock-mac2/frame-1920x720-seq5-seq5.ppm",
+  "last_nonblack_1920x720_png": "evidence/carplay-stock-mac2/frame-1920x720-seq5-seq5.png",
+  "error": null
+}

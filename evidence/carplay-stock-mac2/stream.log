@@ -1,0 +1,11 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:56897
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=4 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=4 dims=1920x720 nonzero_bytes=274551 frame=evidence/carplay-stock-mac2/frame-1920x720-seq4-seq4.ppm png=evidence/carplay-stock-mac2/frame-1920x720-seq4-seq4.png
+frame seq=5 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=5 dims=1920x720 nonzero_bytes=1126472 frame=evidence/carplay-stock-mac2/frame-1920x720-seq5-seq5.ppm png=evidence/carplay-stock-mac2/frame-1920x720-seq5-seq5.png
+disconnected
