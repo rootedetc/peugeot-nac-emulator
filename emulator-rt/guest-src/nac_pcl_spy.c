@@ -22,6 +22,10 @@ typedef void *(*ProxyFn)(void *, int, const char *, const char *, const char *,
                          void *, void **);
 typedef char *(*AddrFn)(int, void *, void **);
 typedef void *(*ConnFn)(const char *, int, void *, void *, void **);
+typedef unsigned int (*OwnFn)(int, const char *, int, void *, void *, void *, void *);
+typedef void *(*CallSyncFn)(void *, const char *, void *, int, int, void *, void **);
+typedef const char *(*ProxyNameFn)(void *);
+typedef const char *(*ProxyIfaceFn)(void *);
 
 int pclInitLibrary(char *app, int shutdown_mode)
 {
@@ -95,5 +99,38 @@ void *g_dbus_connection_new_for_address_sync(const char *addr, int flags,
     rc = real ? real(addr, flags, observer, cancellable, error) : 0;
     fprintf(stderr, "NAC_PCL_SPY g_dbus_connection_new_for_address_sync addr=%s flags=%d conn=%p\n",
             addr ? addr : "(null)", flags, rc);
+    return rc;
+}
+
+unsigned int g_bus_own_name(int bus_type, const char *name, int flags,
+                            void *acquired, void *lost, void *data, void *destroy)
+{
+    static OwnFn real;
+    unsigned int rc;
+    if (!real)
+        real = (OwnFn)dlsym((void *)-1, "g_bus_own_name");
+    rc = real ? real(bus_type, name, flags, acquired, lost, data, destroy) : 0;
+    fprintf(stderr, "NAC_PCL_SPY g_bus_own_name type=%d name=%s id=%u\n",
+            bus_type, name ? name : "(null)", rc);
+    return rc;
+}
+
+void *g_dbus_proxy_call_sync(void *proxy, const char *member, void *params,
+                             int flags, int timeout, void *cancellable, void **error)
+{
+    static CallSyncFn real;
+    static ProxyNameFn pname;
+    static ProxyIfaceFn piface;
+    void *rc;
+    if (!real) {
+        real = (CallSyncFn)dlsym((void *)-1, "g_dbus_proxy_call_sync");
+        pname = (ProxyNameFn)dlsym((void *)-1, "g_dbus_proxy_get_name");
+        piface = (ProxyIfaceFn)dlsym((void *)-1, "g_dbus_proxy_get_interface_name");
+    }
+    rc = real ? real(proxy, member, params, flags, timeout, cancellable, error) : 0;
+    fprintf(stderr, "NAC_PCL_SPY g_dbus_proxy_call_sync dest=%s iface=%s member=%s ok=%p\n",
+            pname ? (pname(proxy) ? pname(proxy) : "?") : "?",
+            piface ? (piface(proxy) ? piface(proxy) : "?") : "?",
+            member ? member : "?", rc);
     return rc;
 }
