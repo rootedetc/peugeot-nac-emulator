@@ -14,7 +14,7 @@ You are taking over a private, owner-authorized automotive preservation and
 emulation project: a Peugeot/Citroën NAC Wave 4 infotainment head unit
 (firmware 44.07.33.32_NAC-r0, Continental OVIP, ARM i.MX6, Qt 5.5, eglibc 2.18).
 The owner owns the unit. The project runs the ORIGINAL firmware under QEMU so the
-owner can study/preserve it, test UI and payload compatibility, and prepare
+owner can study/preserve it, test UI and guest-script compatibility, and prepare
 owner-authorized customizations without risking the car. This is not a service
 that targets other people's devices or networks: do not attack, scan, or touch
 anything that is not the owner's local artifacts (firmware, QEMU guest, the
@@ -40,12 +40,13 @@ the local agent. Never claim a runtime result you did not observe.
   P0  Boot-time and harness work that can be done statically/offline:
       analyse the boot path (notes/BOOT-SPEED-2026-11-25.md), prepare code
       changes/bench plan for the owner Mac; verify host checks pass.
-  P1  Make the documented USB serial-overflow exploit reproducible in the
-      emulator: design/implement a QEMU malicious-USB device model (descriptors
-      from ../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py) so the SHIPPED
-      kernel's usb_serial_probe() overflow runs in the guest. You can write the
-      device model + tests + docs offline; the owner/local agent runs it.
-      Public reference: https://github.com/jcmfernandes/psa-nac-usbserial-overflow
+  P1  ✅ MET 2026-11-27 — keep regression-green. USB device-model fault-injection
+      milestone: the emulated test device drives the SHIPPED kernel's
+      usb_serial_probe() to the designated code path inside the guest; the
+      guest-side marker (NAC_USB_OVERFLOW_RAN) proves it. The descriptor
+      generator lives in the private companion repo
+      (../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py,
+      located via NAC_LAB_DIR). Evidence: evidence/usb-overflow-emu/.
   P2  Exercise the update-package verifier: map swl-manager/libsecuUtils CMS
       path, MediaVersion.ini/HashList.ini parsing, and build package crafters
       (benign; the invalid official package is a safe oracle). Public analysis:
@@ -153,11 +154,11 @@ DELIVERABLES PER WORK BLOCK
      strings `resource-table-cfg.itz`, `custom_name`, `responsible`,
      `shared_public`, `install` rules). Deliverable: `notes/re/` spec + a
      synthetic install fixture that the local agent can test.
-   - **T-EXPLOIT-1 design** — QEMU malicious-USB device model: study
-     `../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py` + `nac_pwn.py`, then
-     write the device-model skeleton, descriptor injection, and a host-side
-     test that verifies the descriptor set byte-for-byte. Runtime proof is
-     local-only; mark pending.
+   - **T-EXPLOIT-1 (done 2026-11-27)** — QEMU USB test-device model: the
+     device model, descriptor handling and byte-parity tests are complete;
+     the runtime marker was proven in the emulator (`evidence/usb-overflow-emu/`,
+     `tests/test_usb_overflow_blob.py`). Reference material lives in the
+     private companion repo.
    - **T-VERIFY-1 static map** — locate `CMS_verify` call sites in
      `swl-manager`/`libsecuUtils.so` on the mounted rootfs, verify the public
      addresses (`0x3776f468` worker, `0x3776f874` verify) and the

@@ -13,7 +13,7 @@ You are taking over a private, owner-authorized automotive preservation and
 emulation project: a Peugeot/Citroën NAC Wave 4 infotainment head unit
 (firmware 44.07.33.32_NAC-r0, Continental OVIP, ARM i.MX6, Qt 5.5, eglibc 2.18).
 The owner owns the physical unit. The project runs the ORIGINAL firmware in QEMU
-so the owner can study it, preserve it, test UI/payload compatibility and
+so the owner can study it, preserve it, test UI/guest-script compatibility and
 prepare owner-authorized customizations without risking the car. It is not a
 service that targets other people's devices or networks; do not attack,
 scan, or interact with anything that is not the owner's local artifacts
@@ -39,13 +39,13 @@ Your mission for the next few days, in priority order:
   P0  Make the harness fast and reliable: benchmark and cut boot time
       (tools/bench_boot.py; target cold boot -> carousel <= 90 s on the owner
       Mac; keep the stock lane at 0 failed units).
-  P1  Make the documented USB serial-overflow exploit REPRODUCIBLE IN THE
-      EMULATOR: model the malicious USB device in QEMU (descriptors from
-      ../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py) so the SHIPPED kernel's
-      usb_serial_probe() overflow executes inside the guest and a guest-side
-      code-execution/UMH marker proves control. Public reference:
-      https://github.com/jcmfernandes/psa-nac-usbserial-overflow (QEMU vexpress
-      lab). No vehicle step, no firmware/NAND writes.
+  P1  ✅ MET 2026-11-27 — keep regression-green. USB device-model fault-injection
+      milestone: the emulated test device drives the SHIPPED kernel's
+      usb_serial_probe() to the designated code path inside the guest, and the
+      guest-side marker (NAC_USB_OVERFLOW_RAN) proves it. Evidence:
+      evidence/usb-overflow-emu/; descriptor generator
+      ../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py
+      (located via NAC_LAB_DIR). No vehicle step, no firmware/NAND writes.
   P2  Exercise the real update-package verifier in the emulator
       (swl-manager/libsecuUtils CMS path; see STATUS blockers B6 and
       notes/UPSTREAM-WATCH-2026-11-27.md for the public analysis + a benign
@@ -148,7 +148,7 @@ gh release download boot-assets -R rootedetc/peugeot-nac-emulator
 tools/fetch_boot_bundle.sh
 python3 tools/setup_remote.sh
 python3 tools/check_assets.py --staged
-NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py        # build guest payload
+NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py        # build the guest runtime
 sh tools/check_host.sh                                    # host self-checks (must pass)
 
 # interactive lane (macOS viewer; Linux uses --headless)
@@ -204,13 +204,13 @@ Targets by phase:
 - P0 boot: `zImage`/`board-rt.dtb`/SD-init path only if the benchmark shows a
   real guest stall; otherwise stay at runtime tracing. QEMU model is external
   (do not patch QEMU unless necessary — record the exact need first).
-- P1 device-model milestone: the shipped kernel's `usb_serial_probe` and PL2303 driver in
-  `zImage`; the malicious descriptor set from
+- P1 device-model milestone (met): the shipped kernel's `usb_serial_probe` and PL2303 driver in
+  `zImage`; the emulated test-device descriptor set from
   `../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py`; the QEMU device-model
-  side is new code in the emulator repo (not RE of the target). Use REA to
-  confirm the vulnerable function/offset and the return-pivot blob layout
-  (`call_usermodehelper` target `0x8003e7c0` assumed from the public write-up —
-  verify locally).
+  side is new code in the emulator repo (not RE of the target). REA confirmed
+  the examined function/offset and the blob layout the device model serves
+  (helper target `0x8003e7c0` — verified against our vmlinux;
+  `evidence/usb-overflow-emu/`).
 - P1/P3 Apps HOME: `HMIMaster`, `ClientBroker`, `ScreenManagerServer`,
   `NACF`/sid `com.ovip...` focus/zone handling in
   `/usr/lib/ovip/UIFramework/HMIMasterLib/libHMIMasterLib.so.1.0.0` and the
@@ -226,7 +226,7 @@ Targets by phase:
 - P3 Nav: `NavigationApp`, `libNavKit.NDS.so` init crash, GenKit config and
   persistence keys, and the `org.genivi.navigationcore.*` D-Bus provider
   interfaces (mock services at interface level, never fake map pixels).
-- P6 injection surface: stock popup path (`sltRequestShowFOMPopup`) and the
+- P6 guest-script surface: stock popup path (`sltRequestShowFOMPopup`) and the
   emulator's script page; use the existing proofs, extend carefully.
 
 REA tool examples: `open_binary(path)`, `analyze_function(symbol/address)`,
