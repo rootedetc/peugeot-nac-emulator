@@ -171,7 +171,8 @@ start_nav_stack() {
               /bin/sh /tmp/nac/nac-fake-unit.sh navkit.service \
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                  NAVKIT_REFLECTION_PORT=uds:///run/navkit $nac_ld \
+                  NAVKIT_REFLECTION_PORT=uds:///run/navkit \
+                  DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
                   /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
           else
               /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
@@ -191,7 +192,7 @@ start_nav_stack() {
               /bin/sh /tmp/nac/nac-fake-unit.sh genkit.service \
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                  $nac_ld \
+                  DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
                   /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           else
               /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
