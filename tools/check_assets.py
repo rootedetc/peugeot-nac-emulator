@@ -60,7 +60,6 @@ STAGED = (
 DEBS = ROOT / "emulator-rt" / "debs"
 OPTIONAL_REPOS = (
     ("psa_NAC-emulator", "https://github.com/mxtpasontop/psa_NAC-emulator.git", "472cb17"),
-    ("psa-nac-usbserial-overflow", "https://github.com/jcmfernandes/psa-nac-usbserial-overflow.git", "122112f"),
     ("peugeot-nac-android-auto-fullscreen", "https://github.com/Steprant/peugeot-nac-android-auto-fullscreen.git", "e8945ba"),
     ("arduino-psa-diag", "https://github.com/ludwig-v/arduino-psa-diag.git", "c1409e6"),
     ("arduino-psa-nac_rcc_cirocco", "https://github.com/ludwig-v/arduino-psa-nac_rcc_cirocco.git", "d21cc90"),

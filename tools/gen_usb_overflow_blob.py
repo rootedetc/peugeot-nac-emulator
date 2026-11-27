@@ -1,8 +1,8 @@
 #!/usr/bin/env python3 -I
 """Generate a QEMU device-model blob for the NAC usb-serial overflow lane.
 
-Wraps repos/psa-nac-usbserial-overflow/lab/gen_blob.py (vendored, unchanged)
-and emits the gadgetfs-format blob file consumed by the QEMU device model
+Wraps the research repo's lab/gen_blob.py (moved 2026-11-28 to the private
+nac-exploit-lab repo; located via NAC_LAB_DIR or the sibling checkout) and emits the gadgetfs-format blob file consumed by the QEMU device model
 emulator-rt/qemu-usb-overflow/dev-nac-usb-overflow.c:
 
     [4-byte zero prefix][config descriptor][device descriptor]
@@ -17,12 +17,33 @@ and QEMU runs stay snapshot=on.
 """
 import argparse
 import importlib.util
+import os
 import struct
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-GEN = REPO / 'repos' / 'psa-nac-usbserial-overflow' / 'lab' / 'gen_blob.py'
+
+
+def find_gen_blob():
+    """Locate the research repo's lab/gen_blob.py (moved out of this tree).
+
+    Resolution order: $NAC_LAB_DIR, the sibling nac-exploit-lab checkout,
+    then the historical in-tree path. Returns None when absent — callers
+    fail with setup instructions instead of searching the tree.
+    """
+    rel = Path('repos') / 'psa-nac-usbserial-overflow' / 'lab' / 'gen_blob.py'
+    bases = []
+    env_dir = os.environ.get('NAC_LAB_DIR')
+    if env_dir:
+        bases.append(Path(env_dir))
+    bases.append(REPO.parent / 'nac-exploit-lab')
+    bases.append(REPO)
+    for base in bases:
+        p = base / rel
+        if p.is_file():
+            return p
+    return None
 
 HELPER_CAR = 0x8003e7c0
 
@@ -38,7 +59,13 @@ EMU_PRESETS = {
 
 
 def load_gen_blob():
-    spec = importlib.util.spec_from_file_location('nac_gen_blob', GEN)
+    gen_path = find_gen_blob()
+    if gen_path is None:
+        raise FileNotFoundError(
+            'lab/gen_blob.py not found: the research repo moved to the '
+            'private nac-exploit-lab repo — set NAC_LAB_DIR to that checkout '
+            '(it is not part of this tree)')
+    spec = importlib.util.spec_from_file_location('nac_gen_blob', gen_path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

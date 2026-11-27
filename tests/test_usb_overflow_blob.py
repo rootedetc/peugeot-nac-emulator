@@ -10,20 +10,22 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-GEN = REPO / 'repos' / 'psa-nac-usbserial-overflow' / 'lab' / 'gen_blob.py'
 sys.path.insert(0, str(REPO / 'tools'))
 
 import gen_usb_overflow_blob as gen  # noqa: E402
 
+# The research repo (lab/gen_blob.py) moved to the private nac-exploit-lab
+# repo on 2026-11-28; resolve it through the tool's locator and skip cleanly
+# when that checkout is absent.
+try:
+    GB = gen.load_gen_blob()
+except FileNotFoundError:
+    GB = None
 
-def load_gen_blob():
-    spec = importlib.util.spec_from_file_location('nac_gen_blob', GEN)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-GB = load_gen_blob()
+_SKIP = unittest.skipIf(
+    GB is None,
+    'research repo moved to nac-exploit-lab (private); set NAC_LAB_DIR '
+    'to its checkout to run these offline checks')
 BLOB_LEN = 252
 STRIDE = 44
 EXTRA_OFF = 32
@@ -52,6 +54,7 @@ def parse_like_qemu_model(blob_file):
     return cfg, dev, total
 
 
+@_SKIP
 class BlobLayout(unittest.TestCase):
     def setUp(self):
         self.blob_file, self.total, self.ldr_off = build_blob()
@@ -118,6 +121,7 @@ class BlobLayout(unittest.TestCase):
         self.assertEqual(last_len, BLOB_LEN)
 
 
+@_SKIP
 class EmuPresets(unittest.TestCase):
     def test_marker_preset_bytes(self):
         blob_file, total, ldr_off = GB.build(gen.EMU_PRESETS['marker'])
