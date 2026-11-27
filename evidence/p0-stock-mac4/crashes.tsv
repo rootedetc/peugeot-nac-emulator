@@ -1,0 +1,3 @@
+sem_cfg	pid=1096	signal=6	pc=354206a8	lr=353c8ee0
+busybox	pid=10099	signal=6	pc=34f5023c	lr=34f42d9c
+sh	pid=2740	signal=6	pc=3500c3fc	lr=0003e9fc
