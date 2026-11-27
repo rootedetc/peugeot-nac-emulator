@@ -63,11 +63,11 @@ NAC_USB_OVERFLOW_RAN
   `num_bulk_out==0` early-return path), and the probe returned through
   the hijacked LR into the `extra` blob, which called
   `call_usermodehelper("/bin/sh", ["sh","-c","echo NAC_USB_OVERFLOW_RAN>/dev/console"], ...)`
-  — the `NAC_USB_OVERFLOW_RAN` line is the guest script's own output on the
+  — the `NAC_USB_OVERFLOW_RAN` line is the marker's own output on the
   guest console. **Guest-kernel code execution inside the emulator,
   via the shipped usb-serial stack, without touching any firmware byte.**
 - Per project rules this is emulator-only evidence: no vehicle, no
-  flashable artifact, marker guest script only (no passwd/telnet/splash CMD).
+  flashable artifact, marker only (no passwd/telnet/splash CMD).
 
 ## Device-model fixes made during bring-up (all committed)
 

@@ -1,7 +1,7 @@
 # w6-app-home-dbg10 — STALL, no-claim (apps app never swaps a frame)
 
 **Date:** 2026-11-27 21:41 CET · **Host:** owner Mac, Homebrew QEMU 11.1.3,
-fresh guest guest script rebuilt from the current tree (`prepare_rt.py`, 21:40), same
+fresh guest bundle rebuilt from the current tree (`prepare_rt.py`, 21:40), same
 env as dbg5 (`NAC_RT_QUIET_KERNEL=1 … NAC_W1_ONCE=1 NAC_RT_DBUS_WATCH=1`),
 snapshot=on.
 

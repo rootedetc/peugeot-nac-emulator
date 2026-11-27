@@ -139,7 +139,7 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
   verified: `tools/fetch_boot_bundle.sh` + `tools/fetch_prebuilt_initrd.sh`
   + Zig 0.14.1 from the release (`tools/zig/zig`). `check_assets.py --staged`
   → ASSETS OK. `NAC_RT_MINIMAL=1 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py`
-  rebuilt the guest guest script and both initrds cleanly. `sh tools/check_host.sh`
+  rebuilt the guest bundle and both initrds cleanly. `sh tools/check_host.sh`
   → HOST CHECKS PASS.
 - QEMU: no sudo → 50+ Debian trixie .debs downloaded with user apt lists and
   extracted into `~/.local/qemu`; `qemu-system-arm` 10.0.13 runs via wrapper
