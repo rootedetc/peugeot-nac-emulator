@@ -23,6 +23,8 @@ typedef union { void *align; unsigned long long a64; char bytes[160]; } Iter;
 
 extern Ptr dbus_bus_get(int, Ptr);
 extern int dbus_bus_add_match(Ptr, const char *, Ptr);
+extern int fflush(void *);
+extern int setvbuf(void *, char *, int, unsigned long);
 extern int dbus_connection_read_write_dispatch(Ptr, int);
 extern Ptr dbus_connection_add_filter(Ptr, void *, Ptr, Ptr);
 extern int dbus_message_get_type(Ptr);
@@ -114,6 +116,7 @@ static int watch_filter(Ptr conn, Ptr msg, Ptr user_data)
            iface ? iface : "?", member ? member : "?", path ? path : "?");
     log_args(msg);
     printf("\n");
+    fflush(stdout);   /* the witness reads this log mid-run; keep it unbuffered */
     return 0;
 }
 
@@ -123,6 +126,7 @@ __attribute__((constructor)) static void run(void)
     const char *env = getenv("NAC_DBUS_WATCH_SECS");
     secs = env ? strtol(env, 0, 10) : 0;
     if (secs <= 0) secs = 300;
+    setvbuf(stdout, 0, 2 /*_IONBF*/, 0);
     printf("NAC_DBUS_WATCH begin secs=%ld\n", secs);
     g_conn = dbus_bus_get(BUS_SYSTEM, 0);
     if (!g_conn) {
