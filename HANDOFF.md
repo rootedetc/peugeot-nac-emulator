@@ -1,6 +1,6 @@
 # HANDOFF — Peugeot NAC emulator project (READ THIS FIRST)
 
-> **START HERE (2026-11-27, end of vibe-sandbox session, main @ 9bd635c).** Read in
+> **START HERE (2026-11-27, end of vibe-sandbox session).** Read in
 > this order: (1) [`GOALS.md`](GOALS.md) — canonical goals/DoD/rules;
 > (2) [`notes/STATUS-2026-11-27.md`](notes/STATUS-2026-11-27.md) — verified state,
 > blockers B1–B6, task queue (rows claimed `[~] vibe-sandbox`);

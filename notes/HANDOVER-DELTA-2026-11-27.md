@@ -1,5 +1,5 @@
 # HANDOVER-DELTA — 2026-11-27 (vibe-cloud session, final)
-# HANDOFF TO A LOCAL AI — end of vibe-sandbox session 2026-11-27 (main @ 9bd635c)
+## HANDOFF TO A LOCAL AI — end of vibe-sandbox session 2026-11-27 (cloud session end)
 
 > This block is the newest entry in this file. Read order: `AGENTS.md` →
 > `GOALS.md` → `notes/STATUS-2026-11-27.md` → **the HANDOFF TO A LOCAL AI block
@@ -13,18 +13,31 @@
 
 ## 1. Where things stand (verified this session)
 
-- **B3/T-NAV-1 -32 ROOT-CAUSED + FIXED (runtime-proven)**: GenKit's PCL init
+- **B3/T-NAV-1 -32 ROOT-CAUSED + FIXED (runtime-proven in the post-fix logs)**: GenKit's PCL init
   failed because GDBus defaulted to `/var/run/dbus/system_bus_socket` (absent in
   the chroot) while the lane bus is `/run/dbus/system_bus_socket` →
   `persIpcRegisterToPAS` -0x14ffff → `pclInitLibrary` -0x24 → all PCL calls -32.
   Fix committed: `DBUS_SYSTEM_BUS_ADDRESS` through the nav `env -i`, diag.env
   persistence+export, `libNacPclSpy.so` interposer, unbuffered D-Bus watcher.
-  After fix: `pclInitLibrary app=genkit rc=0`, CreatePath ok ×3
-  (`evidence/nav-pcl-fix-1/`, `nav-rct-9/`, `nav-probe-9/`).
-- **Next nav blocker pinned**: NavKitApp SIGSEGV at `libNavKit.NDS.so+0x38f8b2cc`
-  (needs device `emulator-fdt.txt`); GenKit owns tomtom names but never
-  `org.genivi.navigationcore.*` (gated on NDS). sha256 pins in
-  `evidence/nav-probe-9/NOTES.md`.
+  After fix: `pclInitLibrary app=genkit rc=0` + `CPersistence::CPersistence():
+  persistence library initialized` (`nav-pcl-fix-1/console-after-fix.log:609,761`),
+  CreatePath ok ×3 (`evidence/nav-pcl-fix-1/`, `evidence/nav-rct-9/`).
+  **Correction (local agent, 2026-11-27):** this block originally also cited
+  `nav-probe-9/` for CreatePath — that log has no CreatePath lines at all; and
+  the pre-fix `rc=-36` exists only as a curated 4-line excerpt
+  (`nav-pcl-fix-1/spy-lines-before.txt`), not as a raw console log.
+- **Next nav blocker pinned**: NavKitApp SIGSEGV — the dump repeats
+  `libNavKit.NDS.so [0x38f8b2cc]` for bt#2..#39, where `0x38f8b2cc` is a **load
+  VA, not a file offset** (`.text` vaddr 0x37bb0290), and the dump itself says
+  the unwind is corrupt ("Backtrace corrupt … Truncating"), so the fault PC is
+  **not established** — a core or non-corrupt dump is needed.
+  `CTextFactoryDataTree::Open : file emulator-fdt.txt does not exist` precedes
+  the crash and staging the embedded base64 blob did not clear it; GenKit owns
+  tomtom names but never `org.genivi.navigationcore.*` (gated on NDS).
+  **Correction:** the pins quoted in `evidence/nav-probe-9/NOTES.md` are
+  ellipsis-truncated (`3d58c6ad…3790`, `aed78b5b…73df`, `ff996fbe…9510`) and are
+  therefore not verifiable; only GenKit's full SHA-256 is recorded elsewhere
+  (`evidence/nav-rct-3/NOTES.md:45`).
 - **B2/T-APPS-1**: clean repros `open=true home=false` (`evidence/w6-app-home-dbg5/`,
   `dbg7/`); open-stage watch capture shows `sgnShowMainScreen` for the LUC app,
   no screenmanagerserver traffic. Witness now dumps the watch log after HOME
