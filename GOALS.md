@@ -9,10 +9,32 @@
 proven on a car unless an evidence file explicitly says otherwise. QEMU runs
 `snapshot=on` only.
 
-This file is the single goal document. It consolidates the owner goals that
-were written verbatim in `notes/PROJECT-GOALS-2026-11-24.md` and the
-Definition of Done from `notes/END-TO-END-GOAL-2026-11-24.md`; those two remain
-the source-of-record for wording, this file is what agents plan against.
+---
+
+## 0. G-list — the 1:1 bar (canonical)
+
+The numbered capabilities the emulator must reach. Each row names its
+acceptance test and where its evidence lives. Status column is mirrored from
+`notes/STATUS-<latest>.md`; this table is the goal board, STATUS is the live
+queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
+fixtures, fake units, fake phone) so the REAL UI renders real screens;
+host-drawn UI presented as progress is forbidden and gets reverted (G8).
+
+| # | Capability | Acceptance | Evidence / status |
+|---|---|---|---|
+| G1 | Full boot: real kernel + real rootfs + shipped HMI → carousel + both sidebars, mouse-as-touch | Single command, no manual guest commands; boot ≤ 90 s (`tools/bench_boot.py`); stock lane PASS with **0 failed units** | ✅ `evidence/boot-bench/mac-d0-boot{1,2}.json` (65.5/78.1 s) + `evidence/p0-stock-mac7/` — keep regression-green |
+| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | `tools/six_tile_witness.py`: per tile `open=true` (real frame pixels) and `home=true` (accepted click **and** observed focus back on HMI) | 🟡 Media/Phone/Settings/Drive ✅ (`evidence/r25-media-smoke`, `evidence/r32`, `evidence/w6-*`); Apps opens in `evidence/w6-app-lucshow-6` (pixels=4316) but scripted HOME=false (B2); Nav aborts → B3 |
+| G3 | Status line: real HH:MM clock + temperature rendered by the shipped UI | Stock-lane PNG with real clock/temp text read from group data; no fake text | 🔴 data live, pixels not visible (B4: wrong window parent + nil time-group provider) |
+| G4 | Climate/AC: real climate UI driven by mock CAN/sensor data through real service paths | Climate screen frame from shipped QML fed by mock sensor providers | 🔴 sensor/vehicle mocks exist, not wired to screens |
+| G5 | Media: mock song/library data through real persistence (RCT/PCL); real Media app browses and plays | Media app browsing mock library + playback state via real audio service | 🔴 radio/audio mocks walled off (D5 partial) |
+| G6 | Apps/Internet: mock connectivity so real apps open and render through real paths | Internet app content rendered with mock connectivity provider | 🟡 app opens + real frame (`w6-app-lucshow-6`); content/connectivity mock pending |
+| G7 | Settings: fully navigable real settings UI with mock car data | Settings screens navigable in witness; mock vehicle data visible in real UI | 🟡 Settings tile PASS; navigability breadth + mock data pending |
+| G8 | Zero host-side stand-ins: every bridge-rendered UI page is replaced by real shipped UI, or is a documented exception with a replacement ticket | Audit: no host-drawn UI pages in the tree; exceptions listed in STATUS | ✅ enforced; only stand-ins are compositor placement + input mapping, documented |
+
+The Definition of Done (§2) D1–D10 remains the source-of-record acceptance
+wording for the P3 capability ladder; the G-list above is its capability view.
+Owner goals 4, 5, 7 (CarPlay) and goal 6 (hidden/debug RE) run per §1 and §3
+(P4/P5), not as G-items: they depend on the core emulator milestones.
 
 ---
 
