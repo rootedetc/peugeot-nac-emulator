@@ -1,0 +1,58 @@
+NAC_PROBE_BEGIN
+NAC_PROBE_BEGIN
+/ # swl-manager --help 2>&1 | head -30; echo NAC_PROBE_SWL_DONE
+persadmin_tool -h 2>&1 | head [  241.692719]~DLT~  602~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[  257.413577]~DLT~  602~WARNING  ~Lost log messages in user buffer when exiting: 83
+NAC_PROBE_SWL_DONE
+/ # persadmin_tool -h 2>&1 | head -45; echo NAC_PROBE_PT_DONE
+[  290.558815]~DLT~  609~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[Persadmin_Tool]:
+[Persadmin_Tool]:Copyright (C) 2013
+[Persadmin_Tool]:Continental Automotive GmbH
+[Persadmin_Tool]:Alle Rechte vorbehalten. All Rights Reserved.
+[Persadmin_Tool]:The reproduction, transmission or use of this document or its contents
+[Persadmin_Tool]:is not permitted without express written authority. Offenders will
+[Persadmin_Tool]:be liable for damages. All rights, including rights created by patent
+[Persadmin_Tool]:grant or registration of a utility model or design, are reserved.
+[Persadmin_Tool]:
+[Persadmin_Tool]:NAME
+[Persadmin_Tool]:   persadmin_tool - a tool to work with Persistence Administrator Service
+[Persadmin_Tool]:VERSION
+[Persadmin_Tool]:   3.1.2.0 - modified by IIE 20140331
+[Persadmin_Tool]:SYNOPSYS
+[Persadmin_Tool]:   persadmin_tool [ARGS]
+[Persadmin_Tool]:LIST OF OPTIONS
+[Persadmin_Tool]:   -h    -help
+[Persadmin_Tool]:       display this info
+[Persadmin_Tool]:   -c    -cmd
+[Persadmin_Tool]:       to specify the command - mandatory for all requests
+[Persadmin_Tool]:       available commands:           backup recovery export import install
+[Persadmin_Tool]:           userDataCopy userDataDelete restore convert
+[Persadmin_Tool]:   -p    -path
+[Persadmin_Tool]:       to specify the path to a file or folder
+[Persadmin_Tool]:   -t    -type
+[Persadmin_Tool]:       to specify the type of backup/recovery/export/import
+[Persadmin_Tool]:       0  : select all data/files: (node+user)->(application+shared)
+[Persadmin_Tool]:       1  : select user data/files: (user)->(application+shared)
+[Persadmin_Tool]:       2  : select application data/files: (application)->(node+user)
+[Persadmin_Tool]:   -a    -app
+[Persadmin_Tool]:       to specify the application
+[Persadmin_Tool]:   -un   -user_no
+[Persadmin_Tool]:       to specify user number (1 to 4 or -1 for all users)
+[Persadmin_Tool]:   -sn   -seat_no
+[Persadmin_Tool]:       to specify seat number (1 to 4 or -1 for all seats)
+[Persadmin_Tool]:   -dun  -dest_user_no
+[Persadmin_Tool]:       to specify destination user number (1 to 4 or -1 for all users)
+[Persadmin_Tool]:   -dsn  -dest_seat_no
+[Persadmin_Tool]:       to specify destination seat number (1 to 4 or -1 for all seats)
+[Persadmin_Tool]:   -rt   -restore_type
+[Persadmin_Tool]:       to specify the type of restore
+[Persadmin_Tool]:       FactoryDefault : restore to factory settings
+[Persadmin_Tool]:       ConfigDefault  : restore to configurable default (e.g. dealer settings)
+[Persadmin_Tool]:EXAMPLES
+lsNAC_PROBE_PT_DONE
+/ # ls -la /media/sd /media/nav 2>&1; echo NAC_PROBE_LS_DONE
+ls: /media/sd: No such file or directory
+ls: /media/nav: No such file or directory
+NAC_PROBE_LS_DONE
+/ # qemu-system-arm: terminating on signal 15 from pid 38717 (python3)
