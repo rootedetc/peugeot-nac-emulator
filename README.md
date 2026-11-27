@@ -1,11 +1,12 @@
-# Peugeot NAC Wave 4 — real-OS emulator + payload research
+# Peugeot NAC Wave 4 — real-OS emulator
 
 **Private project.** Repo: <https://github.com/rootedetc/peugeot-nac-emulator>.
 Emulates the genuine Peugeot/Citroën NAC Wave 4
 infotainment firmware (`44.07.33.32_NAC-r0`, ARM i.MX6, Qt 5.5.0, eglibc 2.18)
 in QEMU on macOS/Linux, with the real WHD 1920×720 HMI, real sidebars, real app
-binaries, and mouse-as-touch. It also contains payload/exploit research for the
-owner's own vehicle.
+binaries, and mouse-as-touch. Research material for the owner's own vehicle was
+split into the private companion repo `nac-exploit-lab`; it is not needed for
+emulator work.
 
 > `vehicle_tested=false` · `installable=false` — nothing here has been run on a
 > car or is flashable. See `notes/PROJECT-GOALS-2026-11-24.md` for the honest
@@ -31,16 +32,16 @@ owner's own vehicle.
   `evidence/w6-nav-diag-1`.
 * Status line: data path is live (temperature group loaded) but clock/temp
   pixels are not yet visible (known QQuickWindow attach issue).
-* Exploit-in-emulation and update-verifier observation are **not implemented
-  yet** — that is the next phase (P1/P2 in `GOALS.md`).
+* Device-model fault injection and update-verifier observation are **not
+  implemented yet** — that is the next phase (P1/P2 in `GOALS.md`).
 * One command: `./run-real.sh` (after the firmware assets are provided — they
   are **not** in git; see `ASSETS.md`).
-* Payload lane: 9-row emulator payload menu, real AA-fullscreen candidate with
-  apply/revert, and the stock FOM popup executed in the guest (`evidence/r28`).
+* Guest-script lane: 9-row emulator script page, real AA-fullscreen candidate
+  with apply/revert, and the stock popup executed in the guest (`evidence/r28`).
 
 **Proof frames:** `evidence/r24/02-media-open.png` (real sidebars + real Media
 QML after a tile click), `evidence/r32/01-phone-open.png` (real Phone screen),
-`evidence/r28/02-popup.png` (stock FOM popup injected over the carousel).
+`evidence/r28/02-popup.png` (stock popup shown over the carousel).
 
 ## Quick start
 
@@ -82,7 +83,7 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 | `notes/` | the authoritative engineering notes/index (`notes/README.md`) |
 | `evidence/` | PNG/log evidence per boot (`r12`…`r24`); PPMs excluded |
 | `decomp/` | Ghidra/objdump output and RE parsers |
-| `patched/`, `payload-menu/` | payload research assets |
+| `patched/` | patch research assets |
 
 ## Start here
 
@@ -96,7 +97,7 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 4. `notes/EMULATION-GUIDE.md` — how to run/click, real-vs-debug ledger.
 5. `notes/COMBINED-LANE-FIX.md` — the r20–r24 fixes and exact markers.
 6. `FIRMWARE.md` / `ASSETS.md` / `RELEASE-ASSETS.md` — public firmware source, out-of-band layout, private boot bundle.
-7. `notes/EXPLOIT-AND-PAYLOADS.md` — hardware entry point/native payload plan.
+7. Research material (moved): nac-exploit-lab repo (private).
 8. `notes/PHASE2.md` — reversible on-car mods, CarPlay BT evidence.
 9. `notes/README.md` — full index.
 

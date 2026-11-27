@@ -5,6 +5,23 @@ other note is either a lane reference (still useful) or a historical handoff
 (kept for evidence, not for planning). If a lane note contradicts STATUS, STATUS
 wins; fix the lane note or mark it historical.
 
+## Moved to nac-exploit-lab (private), 2026-11-27
+
+| Was | Now |
+|---|---|
+| `REPORT.md` | moved to nac-exploit-lab (private) — research investigation write-up |
+| `notes/EXPLOIT-AND-PAYLOADS.md` | moved to nac-exploit-lab (private) — research memo |
+| `poc/` | moved to nac-exploit-lab (private) — proof-of-concept scripts |
+| `payload-menu/` | moved to nac-exploit-lab (private) — on-car payload lane (agent, payloads, build, emulator test driver) |
+
+Do not need these for emulator work. Pre-split snapshots of `AGENTS.md`,
+`GOALS.md` and `HANDOFF.md` are archived there too
+(`archive/emulator-docs-pre-split-2026-11-27/`).
+
+Historical notes below still name the old paths on purpose: they are the record
+of what was touched at the time. When a *live* doc needs the material, point it
+at nac-exploit-lab.
+
 ## Current / authoritative
 
 | File | What it is |
@@ -22,7 +39,7 @@ wins; fix the lane note or mark it historical.
 | `notes/EMULATION-GUIDE.md`, `notes/EMULATION.md` | How the emulator is put together and how to run/debug it |
 | `notes/BOOT-LANE.md` | Lane/environment reference (paths, services, quirks) |
 | `notes/BOOT-SPEED-2026-11-25.md` | Boot-time benchmark plan + results table (keep updating it) |
-| `notes/EXPLOIT-AND-PAYLOADS.md` | Exploit/payload research memo (USB serial overflow, FOM popup, payload menu) |
+| ~~`notes/EXPLOIT-AND-PAYLOADS.md`~~ | moved to nac-exploit-lab (private) on 2026-11-27 |
 | `notes/RE-LUC-CHAIN-2026-11-26.md` | RE dossier for the master/NSC/NSM/LUC/persistence chain (incl. recovered RCT format) |
 | `REPOS.md`, `ASSETS.md`, `FIRMWARE.md`, `RELEASE-ASSETS.md` | Third-party inventory, required assets, firmware, release assets |
 | `HANDOFF.md`, `README.md` | Entry points (HANDOFF has a 2026-11-27 START HERE block; older sections historical) |

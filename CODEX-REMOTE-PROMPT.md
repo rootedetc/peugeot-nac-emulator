@@ -95,13 +95,13 @@ requiring the actual OS/UI to be real.
 | `notes/PROJECT-GOALS-2026-11-24.md` | **goals, status per goal, what is left** |
 | `notes/EMULATION-GUIDE.md` | how to run/click, tile map, real-vs-debug |
 | `notes/COMBINED-LANE-FIX.md` | r20–r24 fixes, exact markers |
-| `notes/EXPLOIT-AND-PAYLOADS.md` | owner's hardware/native-UI research notes |
+| — (moved) | research material: nac-exploit-lab repo (private) |
 | `notes/PHASE2.md` | reversible on-car plan, CarPlay BT evidence |
 | `notes/STATUS-2026-11-23.md` | historical handover (r18/r19) |
 | `run-real.sh` | one-command lane (macOS/AppKit viewer) |
 | `tools/` | QEMU driver, viewer, multistream, tile router, witnesses |
 | `emulator-rt/` | guest C sources, scripts, pinned Mesa/Xvfb debs, AA build |
-| `decomp/`, `patched/`, `payload-menu/` | RE output, patch research, payload lane |
+| `decomp/`, `patched/` | RE output, patch research |
 | `evidence/` | PNG/log evidence per boot (r12…r24); PPMs excluded |
 
 ## 3. Remote agent scope — what to do and not do
@@ -122,7 +122,7 @@ requiring the actual OS/UI to be real.
 
 **Do not:**
 - Do not execute, extend, or weaponize the exploit/payload research in
-  `notes/EXPLOIT-AND-PAYLOADS.md`, `repos/psa-nac-usbserial-overflow`, or
+  the private nac-exploit-lab repo, `repos/psa-nac-usbserial-overflow`, or
   anything that targets a device, network, or vehicle. Those steps are
   owner-only and hardware-gated.
 - Do not scan networks, interact with a car, flash firmware, or run any

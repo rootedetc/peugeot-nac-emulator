@@ -96,7 +96,7 @@ emulator (runtime/device models/witnesses/acceptance evidence), nac-re
 (format specs, decomp, REA workflows), nac-exploit-lab (PoCs, gadget
 descriptors, benches), nac-payloads (payload artifacts/manifests/tests).
 Keep new artifacts in the directory that will become their future repo; no
-exploit code under emulator-rt/, no firmware-derived binaries in payload-menu/.
+research code under emulator-rt/, no firmware-derived binaries in the repo.
 ```
 
 ## Notes for the owner
