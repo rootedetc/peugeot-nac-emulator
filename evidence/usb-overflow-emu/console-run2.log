@@ -1,0 +1,1066 @@
+qemu-system-arm: warning: nic imx.enet.0 has no peer
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait init=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L2x0 series cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x00000000, AUX_CTRL 0x00000000, Cache size: 65536 B
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.131051] Calibrating delay loop... 2105.34 BogoMIPS (lpj=2105344)
+[    1.200024] pid_max: default: 32768 minimum: 301
+[    1.220023] Mount-cache hash table entries: 512
+[    1.528132] Initializing cgroup subsys devices
+[    1.529939] Initializing cgroup subsys freezer
+[    1.531202] Initializing cgroup subsys blkio
+[    1.542289] CPU: Testing write buffer coherency: ok
+[    1.693995] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    1.711127] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.917119] CPU1: Booted secondary processor
+[    4.667937] CPU1: thread -1, cpu 1, socket 0, mpidr 80000001
+[    4.735653] CPU2: Booted secondary processor
+[    6.062428] CPU2: thread -1, cpu 2, socket 0, mpidr 80000002
+[    6.103010] CPU3: Booted secondary processor
+[    7.629551] CPU3: thread -1, cpu 3, socket 0, mpidr 80000003
+[    7.638411] Brought up 4 CPUs
+[    7.641145] SMP: Total of 4 processors activated (24576.00 BogoMIPS).
+[    7.642009] CPU: All CPU(s) started in SVC mode.
+[    7.823195] devtmpfs: initialized
+[    8.071049] pinctrl core: initialized pinctrl subsystem
+[    8.193919] regulator-dummy: no parameters
+[    8.351007] NET: Registered protocol family 16
+[    8.645884] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    8.807461] Use WDOG1 as reset source
+[    9.454547] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    9.512432] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    9.539321] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    9.578346] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    9.614511] cpu: 725 <--> 1450 mV at 1100 mV 
+[    9.649411] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    9.679023] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    9.710482] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    9.755955] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    9.852149] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[   10.003795] imx_mmdc_probe: failed to enable automatic power saving
+[   10.013030] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[   10.039327] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[   10.387763] hw-breakpoint: debug architecture 0x4 unsupported.
+[   10.421578] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[   10.978819] bio: create slab <bio-0> at 0
+[   11.106018] polling=1 (default setting)
+[   11.122754] stmp_reset_block(c0870000): module reset timeout
+[   11.133582] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[   11.176195] 3P3V: 3300 mV 
+[   11.189358] usb_otg_vbus: 5000 mV 
+[   11.201711] usb_vbus: 5000 mV 
+[   11.298171] usbcore: registered new interface driver usbfs
+[   11.314460] usbcore: registered new interface driver hub
+[   11.334797] usbcore: registered new device driver usb
+[   11.345042] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[   11.346083] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[   11.348375] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[   11.348655] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[   11.422610] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[   11.426936] i2c i2c-0: determine iMX6Q, base address 021A0000
+[   11.428770] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[   11.429154] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[   11.429946] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[   11.430205] i2c i2c-0: bus clockfree enabled, mode 1
+[   11.430717] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[   11.435317] i2c i2c-0: bus_clock_free start, mode 1
+[   11.437349] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[   11.463765] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[   11.464081] i2c i2c-0: bus_clock_free end
+[   11.465308] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[   11.465540] i2c i2c-0: IMX I2C adapter registered
+[   11.494499] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[   11.554512] i2c i2c-1: determine iMX6Q, base address 021A4000
+[   11.555676] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[   11.555916] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[   11.556166] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[   11.556341] i2c i2c-1: bus clockfree enabled, mode 1
+[   11.556519] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[   11.556794] i2c i2c-1: bus_clock_free start, mode 1
+[   11.557075] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[   11.577473] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[   11.577764] i2c i2c-1: bus_clock_free end
+[   11.578035] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[   11.578192] i2c i2c-1: IMX I2C adapter registered
+[   11.600176] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[   11.624150] i2c i2c-2: determine iMX6Q, base address 021A8000
+[   11.625919] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[   11.626155] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[   11.626398] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[   11.626573] i2c i2c-2: bus clockfree enabled, mode 1
+[   11.626745] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[   11.627011] i2c i2c-2: bus_clock_free start, mode 1
+[   11.627287] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[   11.655186] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[   11.655550] i2c i2c-2: bus_clock_free end
+[   11.656518] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[   11.656755] i2c i2c-2: IMX I2C adapter registered
+[   11.668197] Linux video capture interface: v2.00
+[   11.685183] pps_core: LinuxPPS API ver. 1 registered
+[   11.685590] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[   11.693333] PTP clock support registered
+[   11.710927] MMC: reserving 4 slots for of aliases
+[   11.790813] Advanced Linux Sound Architecture Driver Initialized.
+[   11.989932] pureg-dummy: no parameters
+[   12.035076] Switching to clocksource mxc_timer1
+[   12.418067] NET: Registered protocol family 2
+[   12.549077] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[   12.554668] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[   12.561462] TCP: Hash tables configured (established 8192 bind 8192)
+[   12.568417] TCP: reno registered
+[   12.570562] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[   12.572713] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[   12.612715] NET: Registered protocol family 1
+[   12.675608] Unpacking initramfs...
+[   13.564764] Freeing initrd memory: 4972K (88000000 - 884db000)
+[   13.597497] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[   13.647344] Bus freq driver module loaded
+[   13.738214] futex hash table entries: 1024 (order: 4, 65536 bytes)
+[   14.513516] VFS: Disk quotas dquot_6.5.2
+[   14.531219] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[   14.554787] msgmni has been set to 2019
+[   14.660599] io scheduler noop registered
+[   14.661745] io scheduler deadline registered
+[   14.693113] io scheduler cfq registered (default)
+[   14.697703] trc: Inited dev node
+[   14.749340] trc: device node allocated successfully!
+[   14.751392] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[   14.752093] [SpyShm]:driver init
+[   14.760277] [SpyShm]:driver probe
+[   14.762342] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[   14.811706] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[   14.950712] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[   15.128824] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   15.130604] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   15.131537] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[   15.131949] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   15.132265] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   15.132580] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   15.132960] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   15.133239] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   15.133515] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   15.133795] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[   15.134081] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   15.135111] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   15.135505] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   15.136775] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   15.137071] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   15.137343] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   15.138303] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[   15.139805] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[   15.140305] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[   15.140610] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[   15.140879] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   15.141159] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   15.141471] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   15.141742] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   15.142005] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[   15.152196] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[   15.382096] imx-sdma 20ec000.sdma: initialized
+[   15.424151] Serial: IMX driver
+[   15.448581] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[   18.890510] hrtimer: interrupt took 62758667 ns
+[   36.358156] console [ttymxc0] enabled
+[   36.469525] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[   36.629093] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[   36.782295] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[   36.925146] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[   37.183308] imx sema4 driver is registered.
+[   37.444172] libphy: Fixed MDIO Bus: probed
+[   37.543509] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[   37.665930] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[   37.838208] NXPDBG hw_detect 0
+[   37.898786] Variant : HW2020 without USB HUB controller
+[   38.002853] NXPDBG en-usb4-gpios number 58 
+[   38.077962] NXPDBG: GPIO value 1 
+[   38.129761] ovipusbhubgpio registered
+[   38.219082] usb_diag: version 1.1.10
+[   38.343412] usbdiag:registered to usbmon successfully
+[   38.445115] usbcore: registered new interface driver usbdiag_conti
+[   38.563159] usbdiag:ready for ATB
+[   38.804618] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[   39.086462] ci_hdrc ci_hdrc.0: doesn't support gadget
+[   39.201914] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[   39.268095] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[   39.375240] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[   39.492557] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[   39.657123] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[   39.792491] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[   40.183390] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[   40.331586] usb usb1: default language 0x0409
+[   40.398772] usb usb1: udev 1, busnum 1, minor = 0
+[   40.462353] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[   40.531715] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   40.611996] usb usb1: Product: EHCI Host Controller
+[   40.662733] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   40.765784] usb usb1: SerialNumber: ci_hdrc.0
+[   40.876467] usb usb1: usb_probe_device
+[   40.932471] usb usb1: configuration #1 chosen from 1 choice
+[   41.035692] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[   41.119909] hub 1-0:1.0: usb_probe_interface
+[   41.171686] hub 1-0:1.0: usb_probe_interface - got id
+[   41.245588] hub 1-0:1.0: USB hub found
+[   41.301194] hub 1-0:1.0: 1 port detected
+[   41.355556] hub 1-0:1.0: standalone hub
+[   41.391323] hub 1-0:1.0: no power switching (usb 1.0)
+[   41.454467] hub 1-0:1.0: individual port over-current protection
+[   41.519576] hub 1-0:1.0: Single TT
+[   41.553004] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[   41.612935] hub 1-0:1.0: power on to power good time: 20ms
+[   41.679153] hub 1-0:1.0: local power source is good
+[   41.742468] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[   41.874345] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[   41.970744] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[   42.090214] hub 1-0:1.0: hub_suspend
+[   42.150745] ci_hdrc ci_hdrc.1: doesn't support gadget
+[   42.151209] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[   42.309987] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[   42.393109] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[   42.470487] usb usb1: bus auto-suspend, wakeup 1
+[   42.548733] ci_hdrc ci_hdrc.0: suspend root hub
+[   42.606319] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[   42.773337] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[   42.881334] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[   43.274658] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[   43.347501] usb usb2: default language 0x0409
+[   43.402741] usb usb2: udev 1, busnum 2, minor = 128
+[   43.449581] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[   43.538036] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   43.611821] usb usb2: Product: EHCI Host Controller
+[   43.677084] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   44.045559] usb usb2: SerialNumber: ci_hdrc.1
+[   44.131770] usb usb2: usb_probe_device
+[   44.175981] usb usb2: configuration #1 chosen from 1 choice
+[   44.247344] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[   44.335302] hub 2-0:1.0: usb_probe_interface
+[   44.384624] hub 2-0:1.0: usb_probe_interface - got id
+[   44.445349] hub 2-0:1.0: USB hub found
+[   44.500555] hub 2-0:1.0: 1 port detected
+[   44.550611] hub 2-0:1.0: standalone hub
+[   44.617440] hub 2-0:1.0: no power switching (usb 1.0)
+[   44.682398] hub 2-0:1.0: individual port over-current protection
+[   44.789488] hub 2-0:1.0: Single TT
+[   44.854656] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[   44.971584] hub 2-0:1.0: power on to power good time: 20ms
+[   45.044094] hub 2-0:1.0: local power source is good
+[   45.120740] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[   45.429538] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[   45.429728] ci_hdrc ci_hdrc.2: doesn't support gadget
+[   45.430236] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[   45.603990] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[   45.786273] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[   45.786507] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[   46.028186] hub 2-0:1.0: hub_suspend
+[   46.224669] usb usb2: bus auto-suspend, wakeup 1
+[   46.310946] ci_hdrc ci_hdrc.1: suspend root hub
+[   46.413400] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[   46.552070] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[   47.229279] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[   47.339327] usb usb3: default language 0x0409
+[   47.406014] usb usb3: udev 1, busnum 3, minor = 256
+[   47.483129] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[   47.585878] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   47.694082] usb usb3: Product: EHCI Host Controller
+[   47.778899] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   47.911229] usb usb3: SerialNumber: ci_hdrc.2
+[   48.018332] usb usb3: usb_probe_device
+[   48.085113] usb usb3: configuration #1 chosen from 1 choice
+[   48.185946] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[   48.299053] hub 3-0:1.0: usb_probe_interface
+[   48.372082] hub 3-0:1.0: usb_probe_interface - got id
+[   48.464439] hub 3-0:1.0: USB hub found
+[   48.526539] hub 3-0:1.0: 1 port detected
+[   48.597655] hub 3-0:1.0: standalone hub
+[   48.663437] hub 3-0:1.0: no power switching (usb 1.0)
+[   48.751341] hub 3-0:1.0: individual port over-current protection
+[   48.859211] hub 3-0:1.0: Single TT
+[   48.921555] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[   49.027251] hub 3-0:1.0: power on to power good time: 20ms
+[   49.130319] hub 3-0:1.0: local power source is good
+[   49.225800] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[   49.379419] i2c /dev entries driver
+[   49.561829] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[   49.722108] hub 3-0:1.0: port 1: status 0101 change 0001
+[   49.833278] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[   50.056015] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[   50.499314] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+[   50.735768] TCP: cubic registered
+[   50.808602] NET: Registered protocol family 17
+[   50.903279] Key type dns_resolver registered
+[   51.131902] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[   51.145633] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[   51.447615] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[   51.612747] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[   51.874756] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[   51.961403] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[   52.467758] registered taskstats version 1
+[   52.543598] regulator-dummy: disabling
+[   52.619853] ci_hdrc ci_hdrc.2: IAA watchdog: status 8020 cmd 10021
+[   52.771225] imx mcc test is registered.
+[   52.882628] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[   53.005657] usb 3-1: skipped 1 descriptor after configuration
+[   53.083115] clk: Not disabling unused clocks
+[   53.087074] ALSA device list:
+[   53.087685]   No soundcards found.
+[   53.257172] usb 3-1: skipped 1 descriptor after endpoint
+[   53.412510] Kernel initialized
+[   53.470726] ci_hdrc ci_hdrc.2: IAA watchdog: status 8020 cmd 10021
+[   53.552288] Rootfs mounted
+[   53.839563] usb 3-1: string descriptor 0 read error: -32
+[   53.932115] ci_hdrc ci_hdrc.2: IAA watchdog: status 8020 cmd 10021
+[   54.040518] usb 3-1: udev 2, busnum 3, minor = 257
+[   54.112875] usb 3-1: New USB device found, idVendor=067b, idProduct=2303
+[   54.214957] usb 3-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[   54.315914] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[   54.445405] usb 3-1: usb_probe_device
+[   54.499996] usb 3-1: configuration #1 chosen from 1 choice
+[   54.613195] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+[   54.728888] usbdiag_conti 3-1:1.0: usb_probe_interface
+[   54.803252] usbdiag_conti 3-1:1.0: usb_probe_interface - got id
+[   54.922509] ------------[ cut here ]------------
+[   55.003395] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[   55.098198] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_81'
+[   55.273428] Modules linked in:
+[   55.336591] CPU: 0 PID: 266 Comm: khubd Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   55.489203] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   55.609563] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   55.730173] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   55.857227] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[   55.986593] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[   56.105440] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[   56.233716] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[   56.363725] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   56.472200] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   56.594785] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   56.734124] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   56.866683] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   57.008251] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   57.139830] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   57.265507] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   57.401850] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   57.529018] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   57.657217] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   57.778471] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   57.897594] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   58.012536] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   58.135851] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   58.248891] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   58.362850] ---[ end trace 34d5b8935ef18dd4 ]---
+[   58.430778] ------------[ cut here ]------------
+[   58.495025] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[   58.590281] kobject_add_internal failed for ep_81 with -EEXIST, don't try to register things with the same name in the same directory.
+[   58.759731] Modules linked in:
+[   58.805441] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   58.953175] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   59.072952] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   59.199084] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   59.331244] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[   59.465914] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   59.592148] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   59.705125] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   59.828480] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   59.959005] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   60.097926] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   60.227430] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   60.350049] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   60.488438] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   60.618567] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   60.739948] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   60.861087] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   60.980453] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   61.099897] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   61.222743] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   61.334479] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   61.448041] ---[ end trace 34d5b8935ef18dd5 ]---
+[   61.517350] ------------[ cut here ]------------
+[   61.583227] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[   61.672692] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_82'
+[   61.843896] Modules linked in:
+[   61.886406] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   62.034722] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   62.153756] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   62.279167] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   62.411500] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[   62.537195] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[   62.651933] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[   62.769711] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[   62.901285] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   63.110485] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   63.513644] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   63.636833] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   63.772688] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   63.912659] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   64.047846] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   64.177168] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   64.318503] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   64.452291] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   64.581723] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   64.706758] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   64.828132] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   64.952362] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   65.074585] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   65.194725] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   65.311720] ---[ end trace 34d5b8935ef18dd6 ]---
+[   65.376356] ------------[ cut here ]------------
+[   65.440432] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[   65.541524] kobject_add_internal failed for ep_82 with -EEXIST, don't try to register things with the same name in the same directory.
+[   65.712395] Modules linked in:
+[   65.753284] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   65.905578] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   66.023742] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   66.150017] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   66.281514] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[   66.417919] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   66.556119] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   66.674136] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   66.804525] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   66.940628] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   67.087241] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   67.219255] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   67.343655] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   67.475199] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   67.607070] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   67.761359] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   67.884164] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   68.007153] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   68.130895] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   68.253269] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   68.366440] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   68.484889] ---[ end trace 34d5b8935ef18dd7 ]---
+[   68.554266] ------------[ cut here ]------------
+[   68.621796] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[   68.716948] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_83'
+[   68.890318] Modules linked in:
+[   68.932877] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   69.085654] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   69.203076] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   69.393940] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   69.529972] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[   69.670192] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[   69.788066] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[   69.909697] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[   70.045802] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   70.170991] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   70.286607] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   70.412144] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   70.550710] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   70.694424] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   70.826599] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   70.951208] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   71.089436] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   71.235198] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   71.360511] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   71.488046] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   71.611114] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   71.738392] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   71.861257] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   71.978205] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   72.095014] ---[ end trace 34d5b8935ef18dd8 ]---
+[   72.160330] ------------[ cut here ]------------
+[   72.226705] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[   72.323411] kobject_add_internal failed for ep_83 with -EEXIST, don't try to register things with the same name in the same directory.
+[   72.492527] Modules linked in:
+[   72.537998] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   72.686182] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   72.805302] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   72.929256] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   73.063089] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[   73.194153] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   73.322991] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   73.439908] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   73.563280] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   73.697882] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   73.838233] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   73.970041] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   74.099881] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   74.234811] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   74.368507] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   74.492507] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   74.621995] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   74.746343] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   74.869277] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   74.990086] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   75.105062] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   75.269077] ---[ end trace 34d5b8935ef18dd9 ]---
+[   75.659738] ------------[ cut here ]------------
+[   75.724768] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[   75.816614] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_84'
+[   76.010800] Modules linked in:
+[   76.055003] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   76.210669] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   76.331152] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   76.460968] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   76.601775] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[   76.726409] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[   76.847942] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[   76.970279] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[   77.107710] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   77.236617] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   77.349808] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   77.474184] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   77.607187] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   77.746921] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   77.879247] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   78.001081] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   78.134962] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   78.264348] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   78.387085] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   78.510707] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   78.630073] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   78.753468] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   78.875109] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   78.986994] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   79.096826] ---[ end trace 34d5b8935ef18dda ]---
+[   79.162779] ------------[ cut here ]------------
+[   79.225534] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[   79.321806] kobject_add_internal failed for ep_84 with -EEXIST, don't try to register things with the same name in the same directory.
+[   79.481965] Modules linked in:
+[   79.531876] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   79.684712] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   79.803306] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   79.927152] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   80.060529] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[   80.193849] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   80.321015] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   80.434239] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   80.541777] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   80.663623] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   80.783544] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   80.894433] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   81.003169] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   81.119815] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   81.250565] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   81.375760] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   81.500711] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   81.616715] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   81.733470] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   81.857784] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   81.970329] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   82.080115] ---[ end trace 34d5b8935ef18ddb ]---
+[   82.147720] ------------[ cut here ]------------
+[   82.211127] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[   82.300916] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_85'
+[   82.466933] Modules linked in:
+[   82.518212] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   82.664348] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   82.768231] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   82.891205] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   83.022658] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[   83.147742] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[   83.269900] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[   83.391280] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[   83.526503] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   83.650609] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   83.764187] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   83.890428] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   84.051376] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   84.199486] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   84.332379] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   84.469152] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   84.615434] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   84.753686] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   84.879309] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   85.004618] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   85.137047] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   85.268392] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   85.397962] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   85.519795] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   85.635157] ---[ end trace 34d5b8935ef18ddc ]---
+[   85.701507] ------------[ cut here ]------------
+[   85.787988] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[   85.887789] kobject_add_internal failed for ep_85 with -EEXIST, don't try to register things with the same name in the same directory.
+[   86.059008] Modules linked in:
+[   86.110970] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   86.263799] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   86.383649] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   86.514156] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   87.079165] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[   87.368359] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   87.502821] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   87.619346] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   87.745973] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   87.890279] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   88.039065] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   88.176209] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   88.304907] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   88.441475] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   88.577428] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   88.702829] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   88.823065] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   88.949196] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   89.069260] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   89.193811] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   89.308049] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   89.420556] ---[ end trace 34d5b8935ef18ddd ]---
+[   89.485927] ------------[ cut here ]------------
+[   89.549222] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[   89.635600] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_86'
+[   89.807420] Modules linked in:
+[   89.849705] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   89.997689] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   90.113553] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   90.246851] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   90.378666] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[   90.503439] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[   90.620493] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[   90.741160] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[   90.871976] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   90.999203] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   91.111924] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   91.235952] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   91.368984] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   91.512550] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   91.651364] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   91.780400] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   91.914125] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   92.048305] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   92.173886] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   92.298537] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   92.435281] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   92.560288] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   92.688211] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   92.807720] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   92.922192] ---[ end trace 34d5b8935ef18dde ]---
+[   92.990279] ------------[ cut here ]------------
+[   93.058429] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[   93.161947] kobject_add_internal failed for ep_86 with -EEXIST, don't try to register things with the same name in the same directory.
+[   93.358329] Modules linked in:
+[   93.409294] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   93.563095] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   93.692632] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   93.817080] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   93.956496] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[   94.096840] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   94.231737] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   94.353795] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   94.478517] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   94.612963] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   94.762839] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   94.893662] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   95.018778] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   95.150174] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   95.285082] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   95.413004] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   95.541343] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   95.671011] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   95.795456] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   95.920160] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   96.036259] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   96.157690] ---[ end trace 34d5b8935ef18ddf ]---
+[   96.225628] ------------[ cut here ]------------
+[   96.293963] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[   96.383643] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_87'
+[   96.552139] Modules linked in:
+[   96.597738] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   96.755380] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   96.874722] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   97.008412] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[   97.149240] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[   97.273973] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[   97.396641] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[   97.514656] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[   97.647924] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[   97.782230] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[   97.896843] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[   98.022076] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[   98.156951] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[   98.296714] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[   98.431075] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[   98.562132] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[   98.692139] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[   98.827348] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[   98.951423] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[   99.074019] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[   99.198632] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[   99.324854] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[   99.444613] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[   99.558749] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[   99.670098] ---[ end trace 34d5b8935ef18de0 ]---
+[   99.735569] ------------[ cut here ]------------
+[   99.802617] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[   99.908782] kobject_add_internal failed for ep_87 with -EEXIST, don't try to register things with the same name in the same directory.
+[  100.075113] Modules linked in:
+[  100.119221] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  100.267044] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  100.383907] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  100.505492] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  100.635553] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[  100.768183] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  100.901417] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  101.015153] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  101.139510] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  101.273402] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  101.470877] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  101.873522] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  101.995905] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  102.105862] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  102.234889] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  102.355404] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  102.485587] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  102.622254] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  102.746978] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  102.872753] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  102.990362] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  103.107540] ---[ end trace 34d5b8935ef18de1 ]---
+[  103.180479] ------------[ cut here ]------------
+[  103.241161] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[  103.324702] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_88'
+[  103.577872] Modules linked in:
+[  103.624380] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  103.778104] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  103.899905] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  104.023003] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  104.149261] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[  104.274371] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[  104.372743] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[  104.470192] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[  104.581766] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  104.687084] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  104.782268] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  104.885640] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  104.996663] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  105.118955] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  105.227323] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  105.329149] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  105.438672] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  105.546603] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  105.650376] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  105.751958] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  105.853764] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  105.955436] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  106.069342] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  106.174305] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  106.287672] ---[ end trace 34d5b8935ef18de2 ]---
+[  106.352171] ------------[ cut here ]------------
+[  106.419113] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[  106.514554] kobject_add_internal failed for ep_88 with -EEXIST, don't try to register things with the same name in the same directory.
+[  106.688096] Modules linked in:
+[  106.736605] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  106.910510] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  107.031348] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  107.158210] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  107.295875] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[  107.433777] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  107.547929] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  107.666173] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  107.788232] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  107.927629] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  108.061248] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  108.199272] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  108.321529] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  108.450883] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  108.581868] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  108.705425] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  108.832662] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  108.950707] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  109.073489] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  109.199361] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  109.311864] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  109.426299] ---[ end trace 34d5b8935ef18de3 ]---
+[  109.495556] ------------[ cut here ]------------
+[  109.565143] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[  109.657991] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_89'
+[  109.826904] Modules linked in:
+[  109.873305] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  110.022225] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  110.145231] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  110.267929] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  110.398823] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[  110.524315] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[  110.650080] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[  110.776476] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[  110.909905] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  111.037071] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  111.157460] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  111.284631] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  111.452602] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  111.650325] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  111.809195] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  111.969141] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  112.115966] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  112.300740] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  112.466734] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  112.626742] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  112.752858] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  112.878221] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  113.012176] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  113.127881] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  113.249023] ---[ end trace 34d5b8935ef18de4 ]---
+[  113.320949] ------------[ cut here ]------------
+[  113.388469] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[  113.498773] kobject_add_internal failed for ep_89 with -EEXIST, don't try to register things with the same name in the same directory.
+[  113.680527] Modules linked in:
+[  113.737352] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  113.918391] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  114.056676] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  114.202582] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  114.346953] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[  114.574264] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  115.014514] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  115.142100] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  115.279844] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  115.426892] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  115.579288] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  115.712847] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  115.876594] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  116.031156] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  116.179887] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  116.330549] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  116.468471] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  116.592945] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  116.714977] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  116.856678] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  116.990016] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  117.104567] ---[ end trace 34d5b8935ef18de5 ]---
+[  117.172573] ------------[ cut here ]------------
+[  117.240979] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[  117.318504] [init] Starting initRamFS ...
+[  117.387825] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_8a'
+[  117.567936] Modules linked in:[  117.612128] [init] Loading early modules
+
+[  117.704072] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  117.866976] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  117.999562] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  118.134598] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  118.278590] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[  118.408696] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[  118.528016] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[  118.660098] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[  118.803471] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  118.935006] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  119.061484] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  119.189153] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  119.336528] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  119.490378] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  119.636093] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  119.766098] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  119.899732] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  120.043711] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  120.180949] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  120.307851] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  120.439518] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  120.580215] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  120.711019] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  120.826638] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  120.944603] ---[ end trace 34d5b8935ef18de6 ]---
+[  121.014376] ------------[ cut here ]------------
+[  121.078934] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[  121.190637] kobject_add_internal failed for ep_8a with -EEXIST, don't try to register things with the same name in the same directory.
+[  121.378720] Modules linked in:
+[  121.430388] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  121.603481] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  121.730034] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  121.887502] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  122.073358] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[  122.213762] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  122.349687] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  122.475519] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  122.614881] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  122.754826] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  122.900753] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  123.049975] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  123.190542] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  123.326432] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  123.478348] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  123.604935] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  123.733739] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  123.871805] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  124.005114] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  124.132730] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  124.255614] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  124.387955] ---[ end trace 34d5b8935ef18de7 ]---
+[  124.466342] ------------[ cut here ]------------
+[  124.532935] WARNING: at fs/sysfs/dir.c:530 sysfs_add_one+0x78/0x98()
+[  124.622925] sysfs: cannot create duplicate filename '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/ep_81'
+[  124.799761] Modules linked in:
+[  124.842989] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  124.996040] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  125.116180] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  125.249210] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  125.393121] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<8011c434>] (sysfs_add_one+0x78/0x98)
+[  125.525693] [<8011c434>] (sysfs_add_one+0x78/0x98) from [<8011c5e8>] (create_dir+0x58/0xb8)
+[  125.649883] [<8011c5e8>] (create_dir+0x58/0xb8) from [<8011c950>] (sysfs_create_dir+0xb0/0xd0)
+[  125.803001] [<8011c950>] (sysfs_create_dir+0xb0/0xd0) from [<80155730>] (kobject_add_internal+0xc4/0x1c8)
+[  125.938421] [<80155730>] (kobject_add_internal+0xc4/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  126.083780] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  126.209096] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  126.339770] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  126.482154] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  126.626527] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  126.752727] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  126.874477] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  126.997241] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  127.133495] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  127.268564] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  127.406389] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  127.644570] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  127.770347] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  127.900239] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  128.022750] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  128.135710] ---[ end trace 34d5b8935ef18de8 ]---
+[  128.206676] ------------[ cut here ]------------
+[  128.282977] WARNING: at lib/kobject.c:203 kobject_add_internal+0x170/0x1c8()
+[  128.385647] kobject_add_internal failed for ep_81 with -EEXIST, don't try to register things with the same name in the same directory.
+[  128.569269] Modules linked in:
+[  128.714348] CPU: 0 PID: 266 Comm: khubd Tainted: G        W    3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  128.903937] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  129.040365] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  129.179539] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c)
+[  129.316715] [<80029b00>] (warn_slowpath_fmt+0x2c/0x3c) from [<801557dc>] (kobject_add_internal+0x170/0x1c8)
+[  129.496263] [<801557dc>] (kobject_add_internal+0x170/0x1c8) from [<80155a84>] (kobject_add+0x6c/0x8c)
+[  129.688952] [<80155a84>] (kobject_add+0x6c/0x8c) from [<801afac8>] (device_add+0xe4/0x558)
+[  129.807182] [<801afac8>] (device_add+0xe4/0x558) from [<801db098>] (usb_create_ep_devs+0x64/0xa0)
+[  129.982442] [<801db098>] (usb_create_ep_devs+0x64/0xa0) from [<801d59a8>] (create_intf_ep_devs+0x48/0x64)
+[  130.531136] [<801d59a8>] (create_intf_ep_devs+0x48/0x64) from [<801d6b28>] (usb_set_configuration+0x62c/0x6a0)
+[  130.709097] [<801d6b28>] (usb_set_configuration+0x62c/0x6a0) from [<801de8e4>] (generic_probe+0x3c/0x74)
+[  130.848788] [<801de8e4>] (generic_probe+0x3c/0x74) from [<801d8240>] (usb_probe_device+0x38/0x5c)
+[  130.974342] [<801d8240>] (usb_probe_device+0x38/0x5c) from [<801b206c>] (driver_probe_device+0xb4/0x1fc)
+[  131.112223] [<801b206c>] (driver_probe_device+0xb4/0x1fc) from [<801b0824>] (bus_for_each_drv+0x74/0x88)
+[  131.256083] [<801b0824>] (bus_for_each_drv+0x74/0x88) from [<801b1f78>] (device_attach+0x64/0x88)
+[  131.383439] [<801b1f78>] (device_attach+0x64/0x88) from [<801b15dc>] (bus_probe_device+0x28/0x98)
+[  131.518733] [<801b15dc>] (bus_probe_device+0x28/0x98) from [<801afe00>] (device_add+0x41c/0x558)
+[  131.633242] [<801afe00>] (device_add+0x41c/0x558) from [<801ce5fc>] (usb_new_device+0x4cc/0x668)
+[  131.758805] [<801ce5fc>] (usb_new_device+0x4cc/0x668) from [<801cfe84>] (hub_thread+0xbb4/0x11b8)
+[  131.867189] [<801cfe84>] (hub_thread+0xbb4/0x11b8) from [<800463e4>] (kthread+0x98/0xa0)
+[  131.968125] [<800463e4>] (kthread+0x98/0xa0) from [<8000da98>] (ret_from_fork+0x14/0x3c)
+[  132.066808] ---[ end trace 34d5b8935ef18de9 ]---
+[  132.540157] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+[  132.645115] spi_imx: probe of 2008000.ecspi failed with error -22
+[  132.752371] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+[  133.031628] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[  133.126635] imx-sdma 20ec000.sdma: SDMA registers dump:
+[  133.192001] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[  133.288715] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[  133.398882] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[  133.530558] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[  133.631471] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[  133.746670] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[  133.865647] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[  133.995090] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[  134.115198] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[  134.217703] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[  134.322577] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[  134.430466] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[  134.537938] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[  134.645276] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[  134.749688] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[  134.857640] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[  134.960285] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[  135.062181] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[  135.151588] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[  135.240722] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[  135.330995] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[  135.418989] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[  135.506936] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[  135.614857] spi_imx 200c000.ecspi: error in TX dma configuration.
+[  135.726832] spi_imx 200c000.ecspi: dma setup error,use pio instead
+[  136.082797] spi_imx 200c000.ecspi: probed
+[  136.156976] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+[  136.266573] spi_imx 2010000.ecspi: imx6 optimized driver used
+[  136.353339] spi_imx 2010000.ecspi: imx6 optimized irq
+[  136.473190] spi_imx 2010000.ecspi: dma setup, master is dma capable
+[  136.889947] spi_imx 2010000.ecspi: probed
+[  136.947082] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+[  137.043638] of_dma_request_slave_channel: dma-names property missing or empty
+[  137.155453] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+[  137.254436] spi_imx 2018000.ecspi: dma setup error,use pio instead
+[  137.532951] spi_imx 2018000.ecspi: probed
+[  137.782070] [init] Starting avDiranaBoot.exe
+[  137.913932] [init] load galcore
+[  138.018259] [early Audio] Prepare+Init eMMC-Card
+[  138.953364] sdhci: Secure Digital Host Controller Interface driver
+[  139.093597] sdhci: Copyright(c) Pierre Ossman
+[  139.205227] sdhci-pltfm: SDHCI platform and OF driver helper
+[  139.380826] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  139.588465] mmc0: no vqmmc regulator found
+[  139.662812] mmc0: no vmmc regulator found
+[  140.005635] ADB:AVDiranaBoot_main called 00
+[  140.191710] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  128.279727]~DLT~  532~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[  140.851904] ADB:CExitHandler and CLog initialized 01
+[  140.949295] ADB:CAVDiranaBootConfig created 02
+[  141.113361] ADB:AVDiranaBoot_main params checked 03
+[  141.501228] ADB:AVDiranaBoot_main configuration checked 04
+[  141.656479] mmc0: req failed (CMD5): -110, retrying...
+[  141.896819] mmc0: req failed (CMD5): -110, retrying...
+[  141.993552] mmc0: req failed (CMD5): -110, retrying...
+[  142.075652] ADB:AVDiranaBoot_main CAVDiranaBoot created 05
+[  142.397454] ADB:AVDiranaBoot_main init done 06
+[  142.616487] mmc_wait_for_cmd returned err:-110 loop: 100
+[  143.898679] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  144.568179] mmc0: new high speed SD card at address 4567
+[  144.753757] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  144.895359] mmcblk3: mmc0:4567 QEMU! 1.00 GiB 
+[  145.270103] [early Audio] Mounting final rootfs
+[  145.551553]  mmcblk3: unknown partition table
+[  146.277616] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+[  146.461099] [early Audio] Moving filesystem
+[  147.980185] [early Audio] Switching root (init:/bin/sh)
+/bin/sh: can't access tty; job control turned off
+/ # insmod /lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/ke
+rnel/drivers/usb/serial/usbserial.ko && echo NAC_USB_USBSERIAL_LOADED
+[  335.959433] usbcore: registered new interface driver usbserial
+NAC_USB_USBSERIAL_LOADED
+/ # insmod /lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/ke
+rnel/drivers/usb/serial/pl2303.ko && echo NAC_USB_PL2303_LOADED
+[  498.781555] usbcore: registered new interface driver pl2303
+[  498.900788] usbserial: USB Serial support registered for pl2303
+[  498.985678] pl2303 3-1:1.0: usb_probe_interface
+[  499.073005] pl2303 3-1:1.0: usb_probe_interface - got id
+[  499.167593] pl2303 3-1:1.0: PL-2303 hack: descriptors matched but endpoints did not
+NAC_USB_OVERFLOW_RAN
+qemu-system-arm: terminating on signal 15 from pid 38643 (python3)

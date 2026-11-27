@@ -4,10 +4,14 @@
 in the emulator against the **shipped** kernel, via the QEMU device model
 `usb-nac-overflow` (`emulator-rt/qemu-usb-overflow/`).
 
-**Status (2026-11-27, vibe-cloud session):** device model + blob tooling +
-offline tests done and committed; **runtime verification PENDING for the local
-agent** (no QEMU toolchain in the writing sandbox). Nothing below marked as
-observed-in-runtime has been run yet.
+**Status (2026-11-27, vibe-cloud session):** ✅ **RUNTIME PASS** — see
+`evidence/usb-overflow-emu/`. The device model was built into a from-source
+QEMU 7.2 (cloud sandbox), the marker preset run via
+`tools/usb_overflow_run.py`, and the shipped kernel executed the overflow:
+`pl2303 3-1:1.0: PL-2303 hack...` → `NAC_USB_OVERFLOW_RAN` on the guest
+console. Device-model bring-up fixes are in the committed source (gchar
+signedness, config-pointer API, speed property). Reproduce on the owner Mac
+with any QEMU ≥ 7 build containing the device.
 
 ## Mechanism (from the vendored research repo, verified offline)
 
@@ -66,6 +70,8 @@ should confirm `0x8003e7c0` in the running guest (e.g. via
 
 1. Build QEMU with the device (see
    `emulator-rt/qemu-usb-overflow/README.md`). Keep `snapshot=on`.
+   *(Done in the cloud sandbox with Debian's qemu_7.2 orig tarball — build
+   recipe in `evidence/usb-overflow-emu/NOTES.md`.)*
 2. `python3 tools/gen_usb_overflow_blob.py marker /tmp/nac-ovf.bin`
    (marker CMD: `echo NAC_USB_OVERFLOW_RAN>/dev/console`).
 3. Boot the diagnostic lane with the tablet off

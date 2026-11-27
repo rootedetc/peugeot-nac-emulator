@@ -83,3 +83,9 @@ NAC_USB_OVERFLOW_RAN
 - `console.log` — full serial console of the run (grep chain above).
 - `driver.log` — the `usb_overflow_run.py` driver output (exit 0).
 - `blob-marker.bin` — the exact blob served (SHA-256 pinned above).
+
+## Second consecutive run (reproducibility)
+
+`console-run2.log`: same lane, same blob, marker observed again
+(`pl2303 3-1:1.0: PL-2303 hack: descriptors matched but endpoints did not`
+→ `NAC_USB_OVERFLOW_RAN`). 2/2 runtime PASS.
