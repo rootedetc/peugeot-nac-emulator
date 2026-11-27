@@ -86,3 +86,27 @@ main and pushed. `vehicle_tested=false, installable=false`.
 - Debian .pc files hardcode /usr — relocate them when extracting dev
   debs to a prefix (script pattern in the session notes).
 - One QEMU at a time; all QEMUs were terminated at session end.
+
+---
+
+# Continuation block (second work shift, same session)
+
+- **B2 repro + tooling:** apps tile `open=true home=false` reproduced cleanly
+  (`evidence/w6-app-home-dbg1/`); the witness now dumps the FULL D-Bus
+  watch log (screenmanagerserver `requestShow`/`sgnFocus*` observables).
+  Two capture attempts hit the stall trap (dbg2/dbg3, labelled no-claim):
+  **stalls correlate with long-warm hosts** (cold host = clean runs;
+  ~10 QEMU boots into the session). The screenmanagerserver capture needs
+  one clean run on a fresh host.
+- **T-CARPLAY-2:** two stock-lane attempts (`carplay-stock-{1,2}`) both
+  PARTIAL — HMI unit failed even with `--with-display`; carplay unit is
+  behind the HMI lane, so no carplay data. Blocked on the same warm-host
+  stability; retry on a cold host (historical PASS: w6-stock-stable3).
+- **GenKit RE (nav):** the -32 persistence failure is in GenKit's OWN
+  `CPersistencePaths::CreatePath` (pre-RCT). The
+  "std::string CPersistencePaths::CreatePath(const string&)" string lives
+  at file off 0x682c48 / vaddr 0x68ac48 (.rodata), referenced via
+  movw/movt (NO literal pool) — decompile with REA/Ghidra; GenKit's
+  `CPersistence::KApplicationName` is a static (strings `GenKit`/`genkit`
+  present), so the PCL app name is NOT resolved from sd_pid_get_unit for
+  this binary. Pins in the nav-rct-3 evidence.
