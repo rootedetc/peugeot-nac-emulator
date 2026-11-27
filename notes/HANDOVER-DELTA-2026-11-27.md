@@ -110,3 +110,23 @@ main and pushed. `vehicle_tested=false, installable=false`.
   `CPersistence::KApplicationName` is a static (strings `GenKit`/`genkit`
   present), so the PCL app name is NOT resolved from sd_pid_get_unit for
   this binary. Pins in the nav-rct-3 evidence.
+
+---
+
+# Continuation block 3 (third work shift)
+
+- **Nav RE breakthrough (T-NAV-1):** the "-32" is **PCL's own
+  "library not initialized" error** (`decomp/pcl-all.c`:
+  `pclLifecycleSet`/`pclDeinitLibrary` return -0x20 when the init counter
+  is 0) → `pclInitLibrary` fails for GenKit before any RCT lookup.
+  Also confirmed from the shipped GenKit strings:
+  `CPersistence::KApplicationName = "genkit"`, and CreatePath's targets
+  are the 3 dynamic-POI sqlite files (+4 more file resources; all now
+  declared type=1 in the committed genkit RCT fixture v2 — kept, they
+  are correct rows even though not the blocker). Runtime nav-rct-4:
+  still -32, honest fail, next step = instrument pclInitLibrary for
+  GenKit exactly like the master's working path (fake-unit +
+  NAC_RT_STAT_SPY; check the `NAC_FAKE_UNIT ok` line actually lands in
+  genkit.log — never yet observed in evidence).
+- Committed along the way: genkit RCT v2, nav-rct-1..4 evidence,
+  apps dbg1 evidence, board updates.
