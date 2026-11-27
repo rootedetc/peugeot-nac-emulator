@@ -331,9 +331,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 time.sleep(1.5)
                 send_cmd(f'echo SIX_LOG_{tile}; tail -80 /tmp/nac-tile-apps/{tile}.log; '
                          f'echo SIX_LOG_END_{tile}')
-                # capture the master's own show signal for the evidence
-                send_cmd('echo SIX_WATCH; /bin/busybox grep -a '
-                         'sgnShowMainScreen /tmp/nac-dbus-watch.log 2>/dev/null | tail -6; '
+                # capture the master's show signal AND the screenmanagerserver
+                # traffic (requestShow/sgnShowing/sgnFocus* — the B2 observables)
+                send_cmd('echo SIX_WATCH; /bin/busybox grep -aE '
+                         '"sgnShowMainScreen|NAC_DBUS_" '
+                         '/tmp/nac-dbus-watch.log 2>/dev/null | tail -60; '
+                         'echo SIX_WATCH_HEAD; /bin/busybox head -8 '
+                         '/tmp/nac-dbus-watch.log 2>/dev/null; '
                          'echo SIX_WATCH_END')
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-open')
                 print(f'SIX {tile} open pixels={px} {info} focus={server.focus}', flush=True)
