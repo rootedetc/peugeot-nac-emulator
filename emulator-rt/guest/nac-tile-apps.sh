@@ -152,7 +152,7 @@ show_master_or_reclick() {   # tile
         # (w6-app-home-dbg9/dbg10/dbg12: app alive, wchan=poll_schedule_timeout,
         # no sgnShowMainScreen). Wait for the real name here, then retry once.
         mw=0
-        mlimit=${NAC_TILE_MASTER_WAIT_SECS:-240}
+        mlimit=${NAC_TILE_MASTER_WAIT_SECS:-60}
         while [ "$mw" -lt "$mlimit" ]; do
             if dbus-send --system --print-reply --reply-timeout=2000 \
                     --dest=org.freedesktop.DBus /org/freedesktop/DBus \

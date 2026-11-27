@@ -1,0 +1,23 @@
+{
+  "label": "sanity-2211",
+  "rc": 130,
+  "deadline": 300.0,
+  "env": {
+    "NAC_RT_SMP": "4"
+  },
+  "markers": {
+    "NAC_RT_NET_READY": 22.2,
+    "NAC_HMI_START_BEGIN": 22.2,
+    "NAC_RT_MASTER_READY_FOR_COMBINED": 47.4,
+    "NAC_RT_COMBINED_PORTS": 47.9,
+    "NAC_RT_COMBINED_HMI_PID": 50.4,
+    "NAC_RT_COMBINED_HMI_READY": 66.0,
+    "NAC_RT_COMBINED_CAROUSEL_READY": 69.0
+  },
+  "all_markers_seen": true,
+  "wall_seconds": 74.0,
+  "witness_log": "/Users/marko/Documents/peugeot/evidence/boot-bench/sanity-2211.witness.log",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-27T22:39:57"
+}
