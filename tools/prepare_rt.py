@@ -850,6 +850,16 @@ def build_stat_spy():
     print((r.stdout.strip().splitlines() or ["libNacStatSpy built"])[-1])
 
 
+def build_pcl_spy():
+    """Opt-in diagnostic LD_PRELOAD that logs the real pclInitLibrary result."""
+    script = EMU / "guest-src/build_pcl_spy.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("pcl spy build failed")
+    print((r.stdout.strip().splitlines() or ["libNacPclSpy built"])[-1])
+
+
 def build_dbus_watch():
     """Passive diagnostic D-Bus signal watcher (LUC/show visibility)."""
     script = EMU / "guest-src/build_dbus_watch.sh"
@@ -884,6 +894,7 @@ def run_all():
     build_luc_seed()
     build_dbus_watch()
     build_stat_spy()
+    build_pcl_spy()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')

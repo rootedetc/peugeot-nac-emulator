@@ -158,7 +158,7 @@ start_nav_stack() {
     # it empty in the child. Pass it as a ready-made env word instead.
     nac_ld=
     if [ "${NAC_RT_STAT_SPY:-0}" = "1" ] && [ -e /tmp/nac/libNacStatSpy.so ]; then
-        nac_ld="LD_PRELOAD=/tmp/nac/libNacStatSpy.so"
+        nac_ld="LD_PRELOAD=/tmp/nac/libNacStatSpy.so:/tmp/nac/libNacPclSpy.so"
     fi
     /bin/mkdir -p /media/datastore_rw/nav/navengine/etc /media/nav/map 2>/dev/null
     /bin/cp -a /etc/navkit/. /media/datastore_rw/nav/navengine/etc/ 2>/dev/null
