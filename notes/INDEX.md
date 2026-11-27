@@ -13,6 +13,13 @@ wins; fix the lane note or mark it historical.
 | `notes/EXPLOIT-AND-PAYLOADS.md` | moved to nac-exploit-lab (private) — research memo |
 | `poc/` | moved to nac-exploit-lab (private) — proof-of-concept scripts |
 | `payload-menu/` | moved to nac-exploit-lab (private) — on-car payload lane (agent, payloads, build, emulator test driver) |
+| `notes/PAYLOAD-MENU-EMU.md` | moved to nac-exploit-lab (private) — interactive menu architecture/verification |
+| `notes/PAYLOAD-MENU.md` | moved to nac-exploit-lab (private) — on-car build notes + telecoding store |
+| `notes/NAV-PAYLOADS-EMU.md` | moved to nac-exploit-lab (private) — nav/payload lane notes |
+| `notes/TASK3-PAYLOAD-LANE-MEMO.md` | moved to nac-exploit-lab (private) — payload lane memo |
+| `notes/FOM-POPUP-RUNBOOK.md` | moved to nac-exploit-lab (private) — popup runbook |
+| `notes/USB-OVERFLOW-EMU-RUNBOOK.md` | moved to nac-exploit-lab (private) — device-model runbook |
+| `notes/EXTERNAL-LAB-*.md`, `notes/EXTERNAL-FULLSCREEN-LAB.md` | moved to nac-exploit-lab (private) — external lab integration notes |
 
 Do not need these for emulator work. Pre-split snapshots of `AGENTS.md`,
 `GOALS.md` and `HANDOFF.md` are archived there too
@@ -54,14 +61,10 @@ at nac-exploit-lab.
 - Apps/services: `REAL-APPS.md`, `W1-APP-RUNTIME.md`, `W2-VEHICLE-STATUS.md`,
   `W3-RADIO-AUDIO.md`, `W4-NAV-INTERNET.md`, `W5-FULL-OS.md`,
   `W6-ACCEPTANCE.md`
-- USB-overflow emulator lane: `USB-OVERFLOW-EMU-RUNBOOK.md` (device model,
-  blob tooling, runtime procedure, pending-verification status)
 - CarPlay lane: `CARPLAY-FEASIBILITY-2026-11-27.md` (goal 7 verdicts,
   shipped-stack RE pins, phone-harness design)
 - RE specs: `re/` (distilled static-RE specs with artifact SHA-256 pins;
   current: `re/swl-verifier-recon.md` update-verifier recon)
-- Payloads: `PAYLOAD-MENU.md`, `PAYLOAD-MENU-EMU.md`, `NAV-PAYLOADS-EMU.md`,
-  `TASK3-PAYLOAD-LANE-MEMO.md`, `FOM-POPUP-RUNBOOK.md`, `EXTERNAL-*.md`
 - RE misc: `RE-CALLERREF*.md`, `RE-HANDSHAKE-FIX.md`, `FINDINGS.md`,
   `PHASE2.md`, `NAC-CAROUSEL-INPUT-ABI.md`
 - Historical boards (superseded by STATUS): `ACTIVE-GOALS.md` (now a pointer),

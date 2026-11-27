@@ -87,7 +87,7 @@ returns HOME. The composited WHD frame is: real HMI sidebars `[0,320)`/
 | Real status-bar QML windows | `NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7`, RW class `…16` |
 | Real visual assets (Pixel_hd/Pixel) | `NAC_RT_WHD_ASSETS_STAGED=12`, `NAC_RT_PIXEL_AMBIANCE_STAGED=18` |
 | Real system bus/services | `ps`/`ListNames`: master, NSM, UIFwk, CarInfo, HMISystemApplication, SettingsApp, … |
-| Payload menu + real AA candidate + revert | `run-payload-test.sh` → `PAYLOAD WITNESS PASS (real)` (see `notes/TASK3-PAYLOAD-LANE-MEMO.md`) |
+| Payload menu + real AA candidate + revert | `run-payload-test.sh` → `PAYLOAD WITNESS PASS (real)` (see `nac-exploit-lab (private)`) |
 
 ### 2.3 Architecture in one paragraph
 
@@ -301,7 +301,7 @@ RAM/overlay and reverts on reboot.
 | OBD telecoding | config/calibration changes (CarPlay gate, display zones, URL_PSA) | key `D91C`, `arduino-psa-diag`/`PyPSADiag`; `notes/PHASE2.md` |
 | Unionfs overlay | reversible patched libs/QML/themes | `/etc/enable_unionfs.sh`; `notes/PHASE2.md §3` |
 | SEM / NSM / DLT D-Bus | vehicle state, logging, lifecycle | `notes/RE-HMIAFKW.md`, `RE-STATUSLINE.md`, `BOOT-LANE.md` |
-| `/home/root/cfg` | AA video geometry keys | `libAndroidAutoAppLogic`; `notes/EXTERNAL-LAB-GITHUB.md` |
+| `/home/root/cfg` | AA video geometry keys | `libAndroidAutoAppLogic`; `nac-exploit-lab (private)` |
 | `hmi-telecoding.ini` / EmbRegistry | feature gates, brands, WiFi AP | rootfs `etc/` / runtime |
 | Payload menu / AA candidate | emulator payload test surface | `run-payload-test.sh`, `payload-menu/` |
 

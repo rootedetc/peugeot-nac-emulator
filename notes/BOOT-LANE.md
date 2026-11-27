@@ -127,7 +127,7 @@ Config / unit evidence:
 - `etc/swl-manager.conf`: `swl-package-db=/Data/mnt-wt/opkg`.
 - `emulator-rt/guest/assets/readwrite-data.tar.gz`: contains `./var`, `./opt`
   (and `./media` in `ui-app-data-resource.tar.gz`) — **no `./Data` entries at all**.
-- `notes/PAYLOAD-MENU.md`: `/Data/mnt-wt` is the Wave-3 NAND `/dev/ubi0_17`
+- `nac-exploit-lab (private)`: `/Data/mnt-wt` is the Wave-3 NAND `/dev/ubi0_17`
   persistence partition; telemetry keys persist there via
   `libpersistence_client_library.so.7`.
 

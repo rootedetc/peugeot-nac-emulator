@@ -282,8 +282,8 @@ An independent offline RE of the same `libHMIInternalApplication.so.1.0.0`
 `Steprant/peugeot-nac-android-auto-fullscreen` rev-3 bundle, verified
 byte-identical to our rootfs) identified **exact native symbols** in the same
 status-line code region we analyse above — see
-`notes/EXTERNAL-LAB-ARM-VERIFY.md` §"Task 3" and
-`notes/EXTERNAL-FULLSCREEN-LAB.md` §2.2:
+`nac-exploit-lab (private)` §"Task 3" and
+`nac-exploit-lab (private)` §2.2:
 
 - `CStatusLineManager::sltInternalAppInterfaceChanged` @ **`0x378fda94`**
 - `CStatusLineManager::isStatusLineAllowed()` @ **`0x378fdea0`** (+0x50),

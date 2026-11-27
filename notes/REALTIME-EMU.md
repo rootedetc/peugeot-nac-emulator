@@ -33,7 +33,7 @@ NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=1 ./run-visible-emu.sh --mode hmi   # 
 | `./run-carousel-test.sh` | **WITNESS PASS** (legacy stock-activation path, real AppKit window capture) | `/tmp/w-carousel2.log`, `/tmp/nac-visible-e7kb4x14/console.log`, `/tmp/nac-carousel-macos-window.png` |
 | real-window compositor + real status bars | **implemented & runtime-verified**: real `Pixel_hd` art staged, stock `ScreenManager::requestShow` loads/attaches `LWHDScreenUILogicZ5_QMLTYPE_7`/`RWHDScreenUILogicZ5_QMLTYPE_33`, compositor places real windows at `[WHD]` geometry; click test `NAV_RESULT ok=1` + payload apply/BACK PASS | `notes/REAL-COMPOSITOR.md`, `/tmp/t2e.log`, `/tmp/nac-visible-5eyxxc4e/console.log:404-585`, `/tmp/nac-visible-ox9mc3a0/console.log:563-574` |
 | factory WHD sidebars | **unproven** — bars register; class-verified attach = `Image_QMLTYPE_0` (mismatch); no status-bar window renders | §"Sidebars" above, `NAC_RT_STATUSBAR_ATTACH_MISMATCH` |
-| visible app switch after a tile activation | **not expected** — `ONOFF_0017_PleaseWait` appears, target app not running | `notes/NAV-PAYLOADS-EMU.md` §8.1 |
+| visible app switch after a tile activation | **not expected** — `ONOFF_0017_PleaseWait` appears, target app not running | `nac-exploit-lab (private)` §8.1 |
 
 ### Display geometry: WHD 1920x720 is the default
 
@@ -124,7 +124,7 @@ tile) opens a native-looking
 `SETTINGS / PATCHES & PAYLOADS` page rendered inside the HMI process; clicking a
 row applies or reverts that payload in the guest and the ON/OFF pill plus status
 line update immediately; **BACK** returns to the factory carousel. Other tiles
-show a hint. See `notes/PAYLOAD-MENU-EMU.md` for the architecture, why input is
+show a hint. See `nac-exploit-lab (private)` for the architecture, why input is
 handled on the stream thread, and the honest limitations.
 
 **Reverse-engineering record:** every address, Qt/ARM ABI fact, the stock input
@@ -136,7 +136,7 @@ before touching `nac_stream_bridge.c` or `nac_hmi_trace.h`.
 
 Run one at a time. The runner builds the initrd with `tools/prepare_rt.py`, reserves a free `127.0.0.1` port **before** boot, starts `tools/qemu_rt3.py`, and opens the native macOS **NAC Viewer** (AppKit, compiled with Apple's `swiftc`). Close the window or press Ctrl-C to stop that VM. If Stage Manager groups it off to the left, select the NAC Viewer tile. `--tk` retains the legacy viewer for diagnostics only; Aqua Tk 8.5 decoded and saved the frame on this Mac but its actual window still painted white. `--skip-build` reuses the current initrd; `--scale 2` halves the display size; `--snapshot /tmp/nac.ppm` saves the latest successfully displayed frame without using macOS Screen Recording. The runner prints a fresh `/tmp/nac-visible-*` directory containing `console.log`, `qemu-stderr.log` and `qmp.sock`. `--console-commands` opts into the local `extra.cmd` diagnostic file in that directory; it is not needed for mouse input.
 
-In **portal** mode, click the **Display** or **About** tab. Host mouse events travel back over the same socket as NACI and become Qt mouse events in the guest. This mode uses the firmware's own Qt 5.5/QtWebKit in QEMU to render the bundled offline menu. It does **not** start the vendor WebPortal service, use URL_PSA, or run vehicle payloads. **hmi** mode with the `run-emu.sh`/`run-carousel.sh` diagnostics now DOES show the real factory Peugeot welcome and the genuine clickable carousel (with the Settings/payload menu) — but it is still the diagnostic initramfs/chroot, not a stock-systemd boot; see `HANDOFF.md` and `notes/PAYLOAD-MENU-EMU.md`. **Probe** mode runs only the finite GL smoke test and holds its last bars after disconnect; the bars are not interactive.
+In **portal** mode, click the **Display** or **About** tab. Host mouse events travel back over the same socket as NACI and become Qt mouse events in the guest. This mode uses the firmware's own Qt 5.5/QtWebKit in QEMU to render the bundled offline menu. It does **not** start the vendor WebPortal service, use URL_PSA, or run vehicle payloads. **hmi** mode with the `run-emu.sh`/`run-carousel.sh` diagnostics now DOES show the real factory Peugeot welcome and the genuine clickable carousel (with the Settings/payload menu) — but it is still the diagnostic initramfs/chroot, not a stock-systemd boot; see `HANDOFF.md` and `nac-exploit-lab (private)`. **Probe** mode runs only the finite GL smoke test and holds its last bars after disconnect; the bars are not interactive.
 
 The viewer distinguishes **No frame received** (booting/listener/transport) from **Black frame received** (the guest really sent a black image). It keeps the last complete frame even if the guest closes right after transmitting it, accepts reconnects, and sends input only to the connection that supplied the displayed frame. Do not put a separate `dump_multi.py` listener on the viewer port; use `--snapshot` instead. If an old QEMU from a previous launcher is still running, stop it before booting a new one. Probe and stock HMI can be slow under TCG; look at the printed console log instead of opening another console client.
 
@@ -587,7 +587,7 @@ import socket, struct, tkinter as tk, json, sys
 > phase and the WebPortal fallback that was never wired end-to-end. The genuine
 > factory HMI now renders the Peugeot welcome and the clickable carousel, and a
 > `SETTINGS / PATCHES & PAYLOADS` page is reachable from it. See the top of this
-> file, `HANDOFF.md` and `notes/PAYLOAD-MENU-EMU.md`. Kept only as the
+> file, `HANDOFF.md` and `nac-exploit-lab (private)`. Kept only as the
 > capture/streaming investigation record.
 
 ### TL;DR

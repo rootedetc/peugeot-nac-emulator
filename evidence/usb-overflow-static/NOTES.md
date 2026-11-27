@@ -62,7 +62,7 @@ EOF
 - NOT verified here: any runtime enumeration, the zImage↔vmlinux helper
   address in the running guest, and compilation of the QEMU device model
   (no QEMU sources/toolchain in the sandbox). Runtime verification pending
-  for the local agent — see `notes/USB-OVERFLOW-EMU-RUNBOOK.md`.
+  for the local agent — see `nac-exploit-lab (private)`.
 
 Also observed (config presence, supporting preconditions):
 `board-rt.dtb` contains `usb@02184000` .. `usb@02184600` + `usbmisc@02184800`

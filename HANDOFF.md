@@ -39,7 +39,7 @@ emulated with Homebrew QEMU 11.1.3 `qemu-system-arm -M sabrelite` (TCG) on macOS
 > is a portable subset of the Steprant AA-fullscreen repo already cloned at
 > `repos/peugeot-nac-android-auto-fullscreen/` and **already integrated** into
 > the emulator's guest-script lane — see
-> [`notes/EXTERNAL-FULLSCREEN-LAB.md`](notes/EXTERNAL-FULLSCREEN-LAB.md)
+> nac-exploit-lab (private)
 > (index) plus the ARM / GitHub / integration notes. Nothing to re-stage;
 > it does not address the current blockers.
 
@@ -123,9 +123,9 @@ to the menu, but I can't click anything". Root-caused and fixed — see §2.**
 | Goal | Status | Where |
 |---|---|---|
 | Firmware boots fully, past logo to menu | ✅ Done (real `HMIInternalApplication`, Peugeot welcome, genuine carousel) | `run-emu.sh`, `run-carousel.sh` |
-| Toggle the emulator's guest scripts from a native settings-like page | ✅ Done — `SETTINGS / PATCHES & PAYLOADS` page reached by clicking the carousel's bottom-left tile; 7 rows, ON/OFF pills, BACK | `notes/PAYLOAD-MENU-EMU.md` |
+| Toggle the emulator's guest scripts from a native settings-like page | ✅ Done — `SETTINGS / PATCHES & PAYLOADS` page reached by clicking the carousel's bottom-left tile; 7 rows, ON/OFF pills, BACK | `nac-exploit-lab (private)` |
 | Mouse clicks in emu screen → emulated touches | ✅ Done — real mouse → `NACI` → guest → genuine Qt mouse events (`via=carousel`) + immediate UI response | `emulator-rt/guest-src/nac_stream_bridge.c` |
-| **Native carousel tiles actually navigate (stock GUI-thread path)** | ✅ Done & runtime-proven — `./run-nav-test.sh` → **`NAV WITNESS PASS`** (4/4 GUI-thread deliveries, `applicationChanged 0->3`, no crash). The visible app switch is still not expected (see §8) | `notes/NAV-PAYLOADS-EMU.md` |
+| **Native carousel tiles actually navigate (stock GUI-thread path)** | ✅ Done & runtime-proven — `./run-nav-test.sh` → **`NAV WITNESS PASS`** (4/4 GUI-thread deliveries, `applicationChanged 0->3`, no crash). The visible app switch is still not expected (see §8) | `nac-exploit-lab (private)` |
 | **On-car** deployment (bench and vehicle procedure) | ⏳ Still open; the on-car agent exists and is host-tested, but no bench or car run has happened. Details: nac-exploit-lab repo (private) | `notes/PHASE2.md` |
 | Default display geometry = WHD 1920x720 | ✅ Implemented + runtime-verified: pbuffer 1920x720, **UiKit `category=WHD(2)`** (enum corrected — see §6.13), scaled page, witnesses | `run-emu.sh`, `emulator-rt/guest/rt-start.sh`, `tools/whd_witness.py` |
 | **Real WHD screen (real-window compositor + real sidebar QML/art)** | ✅ `NAC_RT_COMPOSE=1` (default) composes the stock HMI's own QQuickWindows at `ScreenAreas.ini [WHD]` geometry; `NAC_RT_STATUSBAR_SHOW=1` (default) asks the **stock ScreenManager** to show the real registered `LWHDScreenUILogicZ5`/`RWHDScreenUILogicZ5` QML; the real `Pixel_hd` frame art is staged. No drawn UI by default — see `notes/REAL-COMPOSITOR.md` | `nac_stream_bridge.c`, `nac_hmi_trace.h`, `tools/prepare_rt.py`, `rt-start.sh` |
@@ -161,7 +161,7 @@ The bug was **guest-side input delivery**:
 socket thread — `QWindowSystemInterface::handleMouseEvent` (designed to be
 called from an input thread) with a live-window guard, plus immediate action and
 direct frame streaming. No dependency on `eglSwapBuffers`, so clicks work
-whenever they arrive. Full rationale: `notes/PAYLOAD-MENU-EMU.md` §"Why input
+whenever they arrive. Full rationale: `nac-exploit-lab (private)` §"Why input
 is handled on the stream thread".
 
 ---
@@ -297,7 +297,7 @@ Evidence PPMs:
 |---|---|
 | `HANDOFF.md` | **this file** — authoritative current state |
 | `notes/HANDOFF-PROMPT.md` | short paste-ready prompt for another model (current) |
-| `notes/PAYLOAD-MENU-EMU.md` | full architecture, root cause, verification, limitations of the interactive menu |
+| `nac-exploit-lab (private)` | full architecture, root cause, verification, limitations of the interactive menu |
 | `notes/REALTIME-EMU.md` | run/usage + long build history + hard-won gotchas |
 | `notes/NAC-CAROUSEL-INPUT-ABI.md` | RE record: exact Qt/ARM addresses, stock input chain, interposition traps |
 | `notes/PROJECT-STATUS.md` | status; emulator side done, on-car side open |
@@ -553,7 +553,7 @@ These cost hours in earlier sessions. Verified on this exact firmware/Mac.
   `requests=4 deliver=4 ok=4 failed=0 stale=0 nav_fail=0 tiles=0,1,2
   applicationChanged 0->3 timer_evidence=True`; every check `ok`; **zero**
   `NAC_RT_HMI_EXIT=139` (grep count 0). The fix is documented in
-  `notes/NAV-PAYLOADS-EMU.md` §3.3: the socket thread posts a stock
+  `nac-exploit-lab (private)` §3.3: the socket thread posts a stock
   `QWindow::requestUpdate()` so the GUI thread renders once, swaps, and
   drains the nav slot; the null-receiver `QTimer::singleShot` crash stays
   disabled and the worker-thread `sendPostedEvents` fallback is not relied on
@@ -787,7 +787,7 @@ registration family that blocks the real app processes.)
 | `HANDOFF.md` | **this file — current state, start here** | current |
 | `README.md` | short root-level index pointing to this file | current |
 | `notes/HANDOFF-PROMPT.md` | short paste-ready prompt for another model | updated/current |
-| `notes/PAYLOAD-MENU-EMU.md` | interactive menu: architecture, root cause, verification, limits | current |
+| `nac-exploit-lab (private)` | interactive menu: architecture, root cause, verification, limits | current |
 | `notes/REALTIME-EMU.md` | run/usage commands + long build history + gotchas | current (top section updated) |
 | `notes/REAL-COMPOSITOR.md` | real-window software compositor + real WHD status-bar screens + real `Pixel_hd` art staging | current |
 | `notes/REAL-APPS.md` | **new**: real application processes lane (`NAC_RT_MODE=app`): what runs, where it blocks, next steps | current |
@@ -795,5 +795,5 @@ registration family that blocks the real app processes.)
 | `notes/PROJECT-STATUS.md` | high-level status | updated |
 | — (moved) | research narrative and PoCs: nac-exploit-lab repo (private) | moved 2026-11-27 |
 | `notes/FINDINGS.md` | evidence ledger | historical |
-| `notes/EMULATION.md`, `notes/PHASE2.md`, `notes/PAYLOAD-MENU.md` | early planning / on-car plan / telecoding store answer | historical (on-car parts still relevant) |
+| `notes/EMULATION.md`, `notes/PHASE2.md`, `nac-exploit-lab (private)` | early planning / on-car plan / telecoding store answer | historical (on-car parts still relevant) |
 | `notes/REALTIME-EMU.md` §"Making UI content visible" | earlier black-HMI / WebPortal fallback investigation | **historical** — the real HMI is now visibly running |

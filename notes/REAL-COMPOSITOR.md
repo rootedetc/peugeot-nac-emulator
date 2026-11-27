@@ -7,7 +7,7 @@ the two things QEMU cannot: the missing winston/Vivante **compositor** and the
 missing **screen-show trigger** (the one `CStatusLineManager` would issue).
 
 > Read `HANDOFF.md` first. Related: `notes/REALTIME-EMU.md` (run/usage),
-> `notes/NAV-PAYLOADS-EMU.md` (input/navigation), `notes/PAYLOAD-MENU-EMU.md`
+> `nac-exploit-lab (private)` (input/navigation), `nac-exploit-lab (private)`
 > (the emulator settings page).
 
 ## 1. Why a compositor is needed (established constraint)

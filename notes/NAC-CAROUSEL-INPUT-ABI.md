@@ -3,7 +3,7 @@
 > For the current state of the whole project, read **`HANDOFF.md`** first. This
 > file is the reverse-engineering record (addresses/ABI) and remains valid; the
 > later interactive `SETTINGS / PATCHES & PAYLOADS` work is documented in
-> `notes/PAYLOAD-MENU-EMU.md`.
+> `nac-exploit-lab (private)`.
 
 Date: 2026-11-22 (session that closed the carousel input task). Target: NAC Wave 4
 `44.07.33.32_NAC-r0` HMI under QEMU sabrelite TCG (diagnostic initramfs/chroot).

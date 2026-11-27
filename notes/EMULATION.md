@@ -2,7 +2,7 @@
 
 > Historical headless boot guide (serial-only QEMU boots). The current
 > interactive visible emulator is documented in `HANDOFF.md`,
-> `notes/REALTIME-EMU.md` and `notes/PAYLOAD-MENU-EMU.md`.
+> `notes/REALTIME-EMU.md` and `nac-exploit-lab (private)`.
 
 ## What works (verified in this session)
 - `qemu-system-arm -M sabrelite` (Homebrew QEMU 11.1.3, TCG) boots the **real firmware**:

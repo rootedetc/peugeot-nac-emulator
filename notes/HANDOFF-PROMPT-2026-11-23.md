@@ -226,7 +226,7 @@ the threshold.**
   `aa-fullscreen-real.sh` → `run-payload-test.sh`,
   `PAYLOAD WITNESS PASS (real)`). Both patched libs are byte-identical to our
   firmware. It does **not** address BLOCKER 1 or 2. Verdict:
-  `notes/EXTERNAL-FULLSCREEN-LAB.md`.
+  `nac-exploit-lab (private)`.
 - Do not rebuild the AFW registration from scratch — `t((i)(i)ay)`, appId≠0,
   `read_write` (not `read_write_dispatch`), and a long-lived helper are all
   already correct and verified.

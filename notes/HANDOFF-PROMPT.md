@@ -9,7 +9,7 @@
 > GUI thread. What remains unproven is documented (factory WHD sidebar
 > *pixels*, the visible app switch, on-car deployment). Full details:
 > **`HANDOFF.md`** at the workspace root (read it first),
-> `notes/NAV-PAYLOADS-EMU.md`, `notes/PAYLOAD-MENU-EMU.md`,
+> `nac-exploit-lab (private)`, `nac-exploit-lab (private)`,
 > `notes/REALTIME-EMU.md`, `notes/NAC-CAROUSEL-INPUT-ABI.md`.
 
 ```
@@ -18,7 +18,7 @@ engineering + emulation project on macOS. Workspace:
 /Users/marko/Documents/peugeot (only this dir + /tmp writable).
 
 READ FIRST: HANDOFF.md (authoritative current state + gotchas + file index),
-then notes/NAV-PAYLOADS-EMU.md and notes/PAYLOAD-MENU-EMU.md.
+then nac-exploit-lab (private) and nac-exploit-lab (private).
 
 GOAL (achieved in the emulator, do not re-derive):
   1. the real firmware boots fully: kernel + rootfs -> genuine Peugeot welcome
