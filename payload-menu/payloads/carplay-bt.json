@@ -1,8 +1,0 @@
-{
-  "id": "carplay-bt",
-  "name": "CarPlay over Bluetooth (telecoding 2108 DZR)",
-  "description": "Sets telecoding zone 2108 key ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 to 01 via the agent's pcl control socket (same persistence store the OBD diag tool writes). Revert sets 00.",
-  "apply": "/bin/sh /etc/nac-payloads/scripts/carplay-bt.sh apply",
-  "revert": "/bin/sh /etc/nac-payloads/scripts/carplay-bt.sh revert",
-  "needsHmiRestart": false
-}

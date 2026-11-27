@@ -1,8 +1,0 @@
-{
-  "id": "unionfs-overlay",
-  "name": "Runtime unionfs overlay on /usr",
-  "description": "Mounts a RAM-only unionfs (upper dir in tmpfs) over /usr so any file there can be replaced until power-off. Does NOT touch /sbin/init (unlike /etc/enable_unionfs.sh, which writes NAND).",
-  "apply": "/bin/sh /etc/nac-payloads/scripts/unionfs-overlay.sh apply",
-  "revert": "/bin/sh /etc/nac-payloads/scripts/unionfs-overlay.sh revert",
-  "needsHmiRestart": false
-}

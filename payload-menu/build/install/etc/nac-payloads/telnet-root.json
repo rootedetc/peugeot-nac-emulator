@@ -1,8 +1,0 @@
-{
-  "id": "telnet-root",
-  "name": "Root telnetd on :23",
-  "description": "Starts busybox telnetd on port 23 giving a root shell (root has empty password after the exploit's sed payload; otherwise use the account the exploit set). Kill = revert. RAM-only.",
-  "apply": "/bin/sh /etc/nac-payloads/scripts/telnet-root.sh apply",
-  "revert": "/bin/sh /etc/nac-payloads/scripts/telnet-root.sh revert",
-  "needsHmiRestart": false
-}

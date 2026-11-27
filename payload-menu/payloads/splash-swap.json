@@ -1,8 +1,0 @@
-{
-  "id": "splash-swap",
-  "name": "Splash screen swap",
-  "description": "Bind-mounts a custom /run/nac-menu/splash.fb.lzo over /usr/share/screens/screen3.fb.lzo (the file splash.sh decompresses to /dev/fb0). RAM-only; revert unmounts.",
-  "apply": "/bin/sh /etc/nac-payloads/scripts/splash-swap.sh apply",
-  "revert": "/bin/sh /etc/nac-payloads/scripts/splash-swap.sh revert",
-  "needsHmiRestart": false
-}
