@@ -38,7 +38,7 @@ the source-of-record for wording, this file is what agents plan against.
 
 Execution order (derived): goals **1–3** are the critical path; goal 6 runs
 continuously as RE; the CarPlay track (goals 4, 5, 7) starts only after the
-core emulator/exploit milestones are green, because it depends on them
+core emulator milestones (P1, P2) are green, because it depends on them
 (widescreen/UI work, USB/phone stack, and a stable test lane).
 
 ---
@@ -77,10 +77,10 @@ continuous RE, which runs in parallel).
 | Phase | Capability | Acceptance (definition of done) | Primary goal |
 |---|---|---|---|
 | **P0** | Usable harness: boot within budget, reliable headless runs | **✅ met 2026-11-27 on the owner Mac:** `bench_boot.py` twice → carousel **65.5 s / 78.1 s**, all markers, no manual guest commands (`evidence/boot-bench/mac-d0-boot{1,2}.json`); stock lane **PASS with 0 failed units**, `org.ovip.uifwk` owned, `UIFwkMasterProcess` running (`evidence/p0-stock-mac7/`) | 1 |
-| **P1** | **Exploit testable in the emulator** — malicious USB device model drives the *shipped* kernel stack and reaches code execution inside the guest | **✅ met 2026-11-27** (`evidence/usb-overflow-emu/`): QEMU `usb-nac-overflow` served the crafted descriptors; the shipped kernel's `usb_serial_probe()` overflow reached the hijacked-LR blob and `call_usermodehelper` printed the marker on the guest console | 2, 3 |
+| **P1** | **USB device-model fault-injection milestone** — an emulated device drives the *shipped* kernel stack to the designated code path | **✅ met 2026-11-27** (`evidence/usb-overflow-emu/`): QEMU `usb-nac-overflow` served the designated descriptor set; the shipped kernel's own probe path reached the designated code path and the witness marker appeared on the guest console. Details: nac-exploit-lab repo (private) | 2, 3 |
 | **P2** | **Update-package verification surface** — real verifier exercised in the emulator | The stock update path is driven with (a) a valid official package, (b) the currently-broken official package (invalid cert), (c) crafted variants; verifier call sites observed (`CMS_verify` flags etc.); behavior documented | 2, 3 |
 | **P3** | Real-UI breadth: status line clock/temp, all six tiles, vehicle/radio/phone/nav mocks feeding shipped QML | D1–D7 green in `six_tile_witness` with real frames; no fake text | 1 |
-| **P4** | Payload platform: native-UI payloads injected and observable | FOM popup (proven), homebrew/payload manager, AA-fullscreen apply/revert all reproducible from a documented command | 2 |
+| **P4** | **Injection-surface milestone**: a guest-visible notification/menu surface is delivered through the shipped service and UI paths and is observable | Stock popup (proven), guest-script page, AA-fullscreen apply/revert all reproducible from a documented command. Details: nac-exploit-lab repo (private) | 2 |
 | **P5** | CarPlay track (goals 4, 5, 7) + systematic hidden/debug audit. Split: P5a wired/wireless CarPlay service+UI state; P5b widescreen/ultrawide layouts; P5c "newer CarPlay" feasibility + efficiency (protocol version, newer iPhones, latency); P5d hidden/debug inventory | goals 4–5 proven as scoped (phone/car test required); P5c produces a reviewed feasibility note (what is achievable without Apple licensing) plus any enabled improvements; goal-6 inventory in `notes/` | 4, 5, 6, 7 |
 
 **Current focus (2026-11-27):** P0 and P1. Apps-show work is a P3 subtask in
@@ -111,25 +111,29 @@ real-phone implementation — out of scope for NAC (i.MX6/Qt 5.5).
 ## 4. Repository strategy: monorepo now, split before public release
 
 We stay in **one monorepo for now** (faster for the owner + multiple agents,
-shared evidence and firmware-adjacent tooling). The directory boundaries below
-are the future repository boundaries; keep them clean now.
+shared evidence and firmware-adjacent tooling), with the research material
+already split out. The directory boundaries below are the future repository
+boundaries; keep them clean now.
 
 **Target repositories (before any public release / external sharing):**
 
 | Future repo | Gets | Does NOT get |
 |---|---|---|
-| `peugeot-nac-emulator` | QEMU lane, Guest hooks/helpers, device/host models (incl. the malicious-USB device model), witnesses, boot bench, acceptance evidence, release assets tooling | exploit PoCs, payload artifacts, firmware-derived binaries |
-| `nac-re` | distilled RE: format specs (RCT/`.itz`, SWL/MediaVersion verifier, USB descriptor/exploit internals, display config), decomp dumps, REA workflows and addresses | shipped firmware bytes, emulator runtime |
-| `nac-exploit-lab` | exploit dev harness: gadget descriptor blobs, QEMU/kernel-level benches, package crafters, PoCs, CVE notes, real-Pi/bench procedures | payload artifacts, emulator internals |
-| `nac-payloads` | payload artifacts, manifests, installers, per-payload acceptance tests | exploit code, RE dumps, firmware |
+| `peugeot-nac-emulator` | QEMU lane, guest hooks/helpers, device/host models (incl. the emulated USB test device), witnesses, boot bench, acceptance evidence, release-assets tooling | research narrative, PoCs, payload artifacts, firmware-derived binaries |
+| `nac-re` | distilled RE: format specs (RCT/`.itz`, SWL/MediaVersion verifier, USB descriptor internals, display config), decomp dumps, REA workflows and addresses | shipped firmware bytes, emulator runtime |
+| `nac-exploit-lab` (**exists**, private) | research benches, PoCs, package crafters, CVE notes, on-car procedures, decompiled reference output | emulator internals |
+| `nac-payloads` | payload artifacts, manifests, installers, per-payload acceptance tests | research code, RE dumps, firmware |
 | `nac-dossier` (optional) | public-safe distilled documentation of how the unit works | anything private/derived that cannot be shared |
 
 **Migration trigger:** first public release of emulator artifacts, or first
-sharing of exploit/payload material outside the owner — whichever comes first.
-**Until then:** no exploit/PoC source under `emulator-rt/`; no firmware-derived
-binaries in `payload-menu/`; RE findings written as text/specs in
+sharing of research material outside the owner — whichever comes first.
+**Until then:** no research/PoC source under `emulator-rt/`; no firmware-derived
+binaries anywhere in the repo; RE findings written as text/specs in
 `notes/re/` (create when needed); `repos/` vendored third-party trees are
 temporary and move to a `tools/fetch_repos.sh` pin file at the split.
+**Done 2026-11-27:** `REPORT.md`, `notes/EXPLOIT-AND-PAYLOADS.md`, `poc/` and
+`payload-menu/` moved to `nac-exploit-lab` (private). Details: nac-exploit-lab
+repo (private).
 
 **Rule for agents:** when you create a new artifact, put it in the directory
 that will become its future repo. If unsure, ask/record in
@@ -172,8 +176,8 @@ that will become its future repo. If unsure, ask/record in
 |---|---|---|
 | Emulator/runtime | `run-real.sh`, `tools/qemu_rt3.py`, `emulator-rt/guest*`, `tools/*witness*`, boot bench | witness/boot evidence committed; stock lane 0 failed; docs updated |
 | RE (REA) | `decomp/`, `notes/re/`, format specs, binary questions | answer in a note with sha256+addresses; artifacts reproducible |
-| Exploit lab | device models, package crafters, PoCs, benches | reproducible in emulator; labelled not-on-car; separate branch/repo-ready |
-| Payloads | `payload-menu/`, payload artifacts, per-payload tests | real UI or real guest process only; revert path proven |
+| Research bench | research benches, package crafters, PoCs, kept in `nac-exploit-lab` (private) | reproducible in emulator; labelled not-on-car |
+| Guest-script lane | `emulator-rt/guest/nac-payloads/` and its per-script tests; on-car variants live in `nac-exploit-lab` (private) | real UI or real guest process only; revert path proven |
 | Docs/board | `GOALS.md`, `notes/STATUS-*`, `notes/INDEX.md`, evidence notes | current, non-contradictory, one source per fact |
 
 ---
