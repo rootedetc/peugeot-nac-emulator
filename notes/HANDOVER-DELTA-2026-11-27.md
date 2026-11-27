@@ -228,3 +228,46 @@ none left running.
 - `pkill` is not a busybox applet here — use `kill $(pidof X)`.
 - Don't wrap `bench_boot.py` in `qemu_gate.sh` (nested gate deadlocks); to stop a
   bench early, SIGTERM the QEMU child so the harness writes its JSON.
+
+---
+
+# Continuation block 5 (vibe-sandbox, 2026-11-27 ~14:00–18:30 UTC, /goal drive)
+
+- **Nav (T-NAV-1) advanced to the next blocker, with pins** (`evidence/nav-probe-9/`):
+  after the PCL bus-path fix, GenKit owns `com.tomtom.lifecyclemanager.Consumer` +
+  `com.tomtom.weather.WeatherInfo` (g_bus_own_name seen via pcl spy) but NEVER
+  `org.genivi.navigationcore.*` — it stalls after logCfg load, main thread in
+  `poll_schedule_timeout`, PCL loops alive. NavKitApp (which GenKit likely waits
+  on) SIGSEGVs in libNavKit.NDS.so at **0x38f8b2cc** (`ldr lr,[r5]; ldr ip,[lr,#8];
+  blx ip`, r5=r1 — bad vtable/looping frame), right after
+  `CTextFactoryDataTree::Open : file emulator-fdt.txt does not exist`; the lib
+  strings say the FDT device file is required ("No device code! Gonna crash now!").
+  Staging the embedded base64 blob as emulator-fdt.txt did NOT clear the crash.
+  Pins: GenKit sha256 3d58c6ad…3790, NavKitApp aed78b5b…73df, NavigationApp
+  11cff5ef…18a8, libNavKit.NDS.so ff996fbe…9510 (all extracted read-only from
+  rootfs-sd.img). Next: Ghidra the FDT parse + the 0x38f8b2cc caller, a correctly
+  formatted emulator FDT fixture (emulator-only), or T-NAV-2 mock providers.
+- **B2 (T-APPS-1):** dbg5 + dbg7 = clean `open=true home=false` repros with the
+  unbuffered watcher (`evidence/w6-app-home-dbg{5,7}/`); open-stage capture shows
+  `sgnShowMainScreen s'ovip-sys-conn-internet-app.service' u1` and NO
+  screenmanagerserver traffic. six_tile_witness now also dumps the watch log
+  AFTER the HOME clicks (dbg8) — dbg8 stalled on host contention, capture still
+  pending one clean run.
+- **T-CARPLAY-2:** carplay-stock-3 PARTIAL no-claim (`evidence/carplay-stock-3/`):
+  stock HMI master/app units fail on this contended sandbox (same as -1/-2), so
+  the carplay unit is never reached. Retry on the owner Mac/cold host.
+- **T-PAYLOAD-1 host side fixed:** payload_witness now appends `--headless` on
+  Linux; the AA stager's 3 pinned inputs were restored read-only from
+  rootfs-sd.img + ui-app-data-resource.tar.gz (sha256 match the pins); candidate
+  stages OK (`/nac/aa-candidate/r3`). Runtime run blocked this window by host
+  contention (NAC_RT_MASTER_TIMEOUT). Command for a settled host:
+  `NAC_RT_ASSETS_STAGED=1 NAC_RT_SMP=4 NAC_RT_QUIET_KERNEL=1 ./run-payload-test.sh`
+- **T-BOOT-1:** `cold-q72-smp4` = carousel 189.6 s on this contended sandbox
+  (row in BOOT-SPEED). Host contention is the dominant variable here — rerun
+  benches on a settled host before drawing conclusions.
+- Sandbox notes: outbound curl is proxy-blocked (only gh releases + deb.debian.org
+  work), so the official 6.3 GB SWL tar cannot be fetched here — T-VERIFY-1's
+  benign-oracle package must be crafted locally (SWL fragment TOC: magic
+  0x69696969, [1]=0x02000000, [2]=0; parse in decomp/swl-manager.c FUN_00084b90).
+  `pip install capstone` works and disassembles the ARM payloads (host objdump
+  is x86-only).
