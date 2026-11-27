@@ -316,8 +316,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['reclicked'] = True
                 print(f'SIX {tile} HMI re-click queued={ok}', flush=True)
             if (f'NAC_TILE_APP_DIED tile={tile}' in con and now - st['t0'] > 8):
-                nav_logs = ('; tail -40 /tmp/nac-tile-apps/genkit.log 2>/dev/null; '
+                nav_logs = ('; head -60 /tmp/nac-tile-apps/genkit.log 2>/dev/null; '
+                            'echo ---; tail -40 /tmp/nac-tile-apps/genkit.log 2>/dev/null; '
                             'echo ---; tail -40 /tmp/nac-tile-apps/navkit.log 2>/dev/null; '
+                            'echo ---; /bin/busybox grep -a "NAC_DBUS_" '
+                            '/tmp/nac-dbus-watch.log 2>/dev/null | tail -40; '
                             'echo SIX_NAVLOG_END') if tile == 'nav' else ''
                 send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
                          f'echo SIX_LOG_END_{tile}{nav_logs}')

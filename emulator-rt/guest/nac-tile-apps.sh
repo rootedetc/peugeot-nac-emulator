@@ -158,7 +158,7 @@ start_nav_stack() {
               /bin/sh /tmp/nac/nac-spy-exec.sh /bin/sh /tmp/nac/nac-fake-unit.sh navkit.service \
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                  NAVKIT_REFLECTION_PORT=uds:///run/navkit \
+                  NAVKIT_REFLECTION_PORT=uds:///run/navkit "LD_PRELOAD=${LD_PRELOAD:-}" \
                   /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
           else
               /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
@@ -178,6 +178,7 @@ start_nav_stack() {
               /bin/sh /tmp/nac/nac-spy-exec.sh /bin/sh /tmp/nac/nac-fake-unit.sh genkit.service \
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
+                  "LD_PRELOAD=${LD_PRELOAD:-}" \
                   /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           else
               /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
