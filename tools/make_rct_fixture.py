@@ -83,6 +83,24 @@ GENKIT_RESOURCES = (
     "ERG_OVIP_TSM_CONFIG_PARAM_COUNTRY3",
 )
 
+# File-type resources GenKit's CPersistencePaths::CreatePath creates (RE
+# 2026-11-27: the "error -32" is exactly these - the shipped GenKit builds
+# paths for the dynamic-POI sqlite stores; without type=1 (file) RCT rows the
+# create fails and CPersistence::CPersistence aborts with "unable to
+# initialize persistence library"). Recovered from the shipped GenKit
+# strings next to the CreatePath log contexts.
+GENKIT_FILE_RESOURCES = (
+    "Fuel/dynamic_poi.sqlite",
+    "EMI/dynamic_poi.sqlite",
+    "Parking/dynamic_poi.sqlite",
+    "important-cities.dat",
+    "navigation/dynamic_poi_chargingpark",
+    "navigation/dynamic_poi_fuel",
+    "navigation/dynamic_poi_parking",
+)
+FILE_TYPE_RESOURCES = frozenset(GENKIT_FILE_RESOURCES)
+GENKIT_RESOURCES = GENKIT_RESOURCES + GENKIT_FILE_RESOURCES
+
 # NavKitApp (unit `navkit.service`) persistence resource IDs from the
 # shipped /usr/bin/NavKitApp strings (SHA-256
 # aed78b5b212e0f084f2bd6cfdc63bb46a0bfff378cedc2c225e1ac32887573df).
@@ -112,7 +130,10 @@ def build(path, app, extra_rows=()):
         # per-app presets do not inherit the master's HMI LUC rows
         rows = {}
     for key in extra_rows:
-        rows.setdefault(key, dict(type_=0))
+        if key in FILE_TYPE_RESOURCES:
+            rows.setdefault(key, dict(type_=1))
+        else:
+            rows.setdefault(key, dict(type_=0))
     for key, opts in rows.items():
         blob = cfg_blob(responsible=app, **opts)
         con.execute("INSERT OR REPLACE INTO LocalDB "

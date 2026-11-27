@@ -1,0 +1,25 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "detail": {
+    "apps": {
+      "open": true,
+      "home": false,
+      "pixels": 4316,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "attempt_errors": [],
+      "errors": []
+    }
+  },
+  "evidence": "evidence/w6-app-home-dbg1",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-27T06:06:15"
+}
