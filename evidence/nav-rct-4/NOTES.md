@@ -33,3 +33,17 @@ PersistenceConfigurationKey_s blob, or a missing writable base dir).
 Fixture v2 is committed (`rct-nav-genkit.itz`, 24 rows); the failure is
 reproducible and pinned. nav open=false. vehicle_tested=false,
 installable=false.
+
+## Addendum (same session): -32 DECODED in the shipped PCL
+
+`decomp/pcl-all.c` (shipped libpersistence_client_library):
+`pclLifecycleSet` returns **-0x20 (-32)** when `_DAT_6ac9a598 == 0`
+("pclLifecycleSet => PCL not initialized."), and `pclDeinitLibrary`
+returns the same when its init counter is 0. So GenKit's CreatePath -32
+means **pclInitLibrary never succeeded for the GenKit process** — the
+file-resource RCT rows were never the blocker. Next step for the nav
+lane is therefore: find why `pclInitLibrary` fails for GenKit (unit-name
+resolution form? missing /Data base dirs? PCL app-registration detail)
+— the master's working path (fake-unit cgroup + seeded RCT +
+`NAC_RT_STAT_SPY` PCL traces in notes/RE-LUC-CHAIN-2026-11-26.md) is the
+template; instrument the same way for GenKit.
