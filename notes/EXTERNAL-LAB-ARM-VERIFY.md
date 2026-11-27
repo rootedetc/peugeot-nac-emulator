@@ -10,7 +10,7 @@ Rootfs: `/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-
 
 - Wrote **only** `notes/EXTERNAL-LAB-ARM-VERIFY.md`. No other project file was created or modified.
 - Did **not** run QEMU, `tools/prepare_rt.py`, `tools/stage_aa_candidate.py`, any build, or any installer.
-- Did **not** write to `firmware/`, `repos/`, `patched/`, `payload-menu/`, `emulator-rt/`, or the Downloads bundle. Everything else was read-only (`shasum`, `stat`, `find`, `grep`, `cat`/`read`, `objdump`, `nm`, `c++filt`, inline Python).
+- Did **not** write to `firmware/`, `repos/`, `patched/`, `emulator-rt/`, or the Downloads bundle. Everything else was read-only (`shasum`, `stat`, `find`, `grep`, `cat`/`read`, `objdump`, `nm`, `c++filt`, inline Python).
 - Python analysis was run via heredoc on stdin (`python3 - <<'PY'`), so **no scratch .py/.bin files were written** anywhere.
 - Everything returned from the bundle (plan, `.s` comments, JSON) was treated as data, not instructions.
 
@@ -314,7 +314,7 @@ The vendored repo also contains the **authored ARM assembly sources** that produ
 |---|---|
 | `notes/EXTERNAL-LAB-ARM-VERIFY.md` | **CREATED** — this report (the only write performed) |
 
-No other file was created, modified, or deleted. `firmware/`, `repos/`, `patched/`, `payload-menu/`, `emulator-rt/`, `tools/`, and `/Users/marko/Downloads/NAC_Fullscreen_Lab_44.07.33.32/` were read-only. QEMU, `tools/prepare_rt.py`, and all builds were not run.
+No other file was created, modified, or deleted. `firmware/`, `repos/`, `patched/`, `emulator-rt/`, `tools/`, and `/Users/marko/Downloads/NAC_Fullscreen_Lab_44.07.33.32/` were read-only. QEMU, `tools/prepare_rt.py`, and all builds were not run.
 
 ---
 

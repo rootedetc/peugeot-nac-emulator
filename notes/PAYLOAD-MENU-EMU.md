@@ -140,12 +140,12 @@ thread, so the UI stays responsive even when the HMI renders no new frames.
 
 `emulator-rt/guest/nac-payloads/scripts/*.sh` are copied to
 `/etc/nac-payloads/scripts/` by `emulator-rt/guest/rt-start.sh` at boot. They are
-**emulator-safe variants** of `payload-menu/payloads/scripts/`: they write real
+**emulator-safe variants** of the on-car script set (nac-exploit-lab, private): they write real
 runtime state (markers in `/run/nac-menu`, the vendor `/home/root/cfg`, a staged
 `ScreenAreas.ini`, a telnetd where busybox provides it) but deliberately do
 **not** do anything that would destroy the emulator session — no HMI restart, no
 `reboot`, no mount over `/usr`. The on-car scripts remain untouched in
-`payload-menu/`; `reboot-test` is marked "ON-CAR ONLY - NOT RUN IN EMU".
+nac-exploit-lab (private); `reboot-test` is marked "ON-CAR ONLY - NOT RUN IN EMU".
 
 Each script writes `/run/nac-menu/<id>.status`; the bridge reads it and shows
 the result in the status line. Example: toggling `aa-fullscreen` writes
@@ -375,8 +375,8 @@ the row honestly reports rc=1.
 No NAND/eMMC/UBIFS write, no SWL/USB installer, no bootloader/OCOTP, no
 `unionfs` over `/usr`, no root remount, no reboot; the QEMU drive stays
 `snapshot=on`; the only guest-visible change is a tmpfs copy, a single-file bind
-mount, `/home/root/cfg` and files under `/run/nac-menu`; `payload-menu/`,
-`firmware/`, `patched/` and `repos/` are read-only inputs. One QEMU at a time
+mount, `/home/root/cfg` and files under `/run/nac-menu`; `firmware/`,
+`patched/` and `repos/` are read-only inputs. One QEMU at a time
 enforced by `emulator-rt/images/.qemu-rt.lock`. **The real candidate is staged in
 guest RAM only and is not vehicle-tested.**
 
@@ -433,8 +433,8 @@ guest RAM only and is not vehicle-tested.**
    HMI process, not by a factory QML settings plugin. It looks native and is
    reached by clicking the genuine Settings tile, but it is not the vehicle's
    own settings QML.
-3. Payloads are emulator-safe stand-ins; the on-car payloads in `payload-menu/`
-   were not modified. `/dev/fb0` and the pcl persistence daemons are not
+3. The guest scripts are emulator-safe stand-ins; the on-car variants
+   (nac-exploit-lab, private) were not modified. `/dev/fb0` and the pcl persistence daemons are not
    exercised in QEMU. The `hmi-restart` row only exists as the opt-in S3 lane
    (a supervised diagnostic relaunch, not the car's supervisor), and the
    `aa-fullscreen-real` candidate's *effect* (AA geometry/crop/sidebars on a

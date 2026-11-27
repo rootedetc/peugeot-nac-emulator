@@ -1,11 +1,13 @@
 # Phase 3 — runtime payload menu: build notes + telecoding store answer (2026-11-22)
 
-> Historical build notes for the **on-car** `payload-menu/` agent. The emulator
+> Historical build notes for the **on-car** payload lane, which now lives in
+> nac-exploit-lab (private). The emulator
 > now has its own interactive Settings/payload page (see `notes/PAYLOAD-MENU-EMU.md`
 > and `HANDOFF.md`); this file is still the pinned telecoding-store reference.
 
-Deliverables live in `payload-menu/` (agent, payloads, menu, build.sh, emulator test, README).
-See `payload-menu/README.md` for the full architecture.
+Deliverables live in nac-exploit-lab (private) under `payload-menu/` (agent,
+payloads, menu, build.sh, emulator test, README); see its `payload-menu/README.md`
+for the full architecture. Paths relative to `payload-menu/` appear below.
 
 ## Telecoding store — PINNED (was the open question)
 

@@ -257,5 +257,5 @@ Appended: `notes/RE-STATUSLINE.md` (external cross-reference appendix),
 `notes/STATUS-2026-11-23.md` (§9 pointer), `HANDOFF.md` (discovery pointer).
 
 **No QEMU boot, no `prepare_rt.py` run, no build, no write to `firmware/`,
-`repos/`, `patched/`, `payload-menu/`, `emulator-rt/`, `tools/`, or the
+`repos/`, `patched/`, `emulator-rt/`, `tools/`, or the
 Downloads bundle.** All web content was treated as third-party untrusted data.

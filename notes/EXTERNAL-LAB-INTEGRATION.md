@@ -7,7 +7,7 @@
 `44.07.33.32_NAC-r0`.
 **Author:** this note only. No other file in the workspace was modified; no QEMU,
 `tools/prepare_rt.py`, build, or write to `firmware/`, `repos/`, `patched/`,
-`payload-menu/`, `emulator-rt/` or the Downloads bundle was performed.
+`emulator-rt/` or the Downloads bundle was performed.
 
 > **MANDATORY FLAGS — carry into every doc that mentions this work:**
 > `scope = OFFLINE RESEARCH CANDIDATE`, `vehicle_tested = false`,
@@ -50,7 +50,8 @@ AAutoScreen.candidate.qml                3237  c12b2629…  (bundle QML_CANDIDAT
 cfg.candidate (1080p, heigthMargin=360)  119  82dd06f7…  (render_cfg(PROFILE))
 ```
 and the apply/revert witness passed (`PAYLOAD WITNESS PASS (real)`), with
-`vehicle_tested=false`, `installable=false`. `REPORT.md` §3 and `patched/` show
+`vehicle_tested=false`, `installable=false`. The research write-up now in
+nac-exploit-lab (private) §3 and `patched/` show
 the same binaries were also produced by `tools/apply_patch.py` with every
 `before_hex` chunk and both `candidate_sha256` values matching.
 
@@ -206,10 +207,10 @@ incorporated, or because it opposes our goal). All "files that would change" are
 | 3 | **7-key cfg validator** (`config_laboratorio.py::validate_cfg`: ASCII, ≤4096, exactly one `=`, all 7 keys, canonical decimal ints, `readFromFile` exactly `true`, `videoResolution ∈ {480p,720p,1080p}`, requires the `heigthMargin` misspelling) | **VALUABLE** (hardening) | ⚠️ PARTIAL — `tools/stage_aa_candidate.py` imports `render_cfg()`; `tools/prepare_rt.py` checks only 3 of 7 keys by substring; `aa-fullscreen-real.sh` greps only 2 lines | `tools/stage_aa_candidate.py` (call `validate_cfg()` in `verify_directory()`), `tools/prepare_rt.py` (lines 236-239), `emulator-rt/guest/nac-payloads/scripts/aa-fullscreen-real.sh` (lines 112-115), `emulator-rt/guest/nac-payloads/scripts/aa-fullscreen.sh` (older 1920×720/0 cfg, lines 16-29). **Effect:** fail-closed on *any* malformed/tampered cfg (extra keys, comments, blank lines, non-canonical integers, wrong resolution, wrong `readFromFile`) before it is staged or written to `/home/root/cfg`; closes the gap where only 3/7 keys are checked today. |
 | 4 | **Hash-pinned reversible `prepare` / `restore-copy` / `verifica.py` methodology** as a model for our payload toggles | **VALUABLE** (low priority, generalisation) | ⚠️ PARTIAL — the **AA toggle already uses it**: `aa-fullscreen-real.sh` does `STOCK_SHA`/`CAND_SHA` preflight, tmpfs copy, single-file bind, sha-through-mount, stock-sha-restored revert; `tools/stage_aa_candidate.py` uses `O_EXCL`/fail-closed/re-pin; `patch_fullscreen_lab.prepare()` does byte-exact `restore` verification. `verifica.py` itself (verify the 4 ARM `.bin` + QML delta + cfg against the plan) has **no OUR equivalent**. | New `tools/verify_payload_bundles.py` (modelled on `verifica.py`) + the other 8 toggles in `emulator-rt/guest/nac-payloads/scripts/` (`aa-fullscreen.sh`, `carplay-bt.sh`, `carplay-fullscreen.sh`, `hmi-restart.sh`, `reboot-test.sh`, `splash-swap.sh`, `telnet-root.sh`, `unionfs-overlay.sh`). **Effect:** one uniform, byte-exact, reversible verification for every payload, not just AA; a `verifica`-style check that a distributed/staged bundle is internally consistent before any guest sees it. Honest caveat: this is methodology polish, not a capability gap. |
 | 5 | "Hide sidebars only for focused AA in WHD" native logic as a **REFERENCE** for our sidebar compositing | **NOT VALUABLE** | ❌ NO (and should stay out) | No change. It is an **anti-goal**: our contract is sidebars *visible* (`notes/STATUS-2026-11-23.md` §H.2 / §0), and `tools/nac_multistream.py` already routes sidebars from the `hmi` stream with focus-based centre/replace modes (`notes/VIEWER-MULTISTREAM.md` §"WHD zone routing"). Adopting the hide-on-AA-focus behaviour would break the composed WHD frame. Its only value is **negative/documentary**: it confirms our compositor's default (sidebars on) is correct. Captured as RE evidence under row 6. |
-| 6 | **Exact native function offsets as RE evidence** for how the stock HMI controls the WHD rectangle | **VALUABLE** (documentation / RE) | ⚠️ PARTIAL — `notes/REPORT.md` §3, `notes/RE-HMIAFKW.md`, `notes/RE-STATUSLINE.md`, `notes/REAL-APPS.md` §3h study these libs, but the 4 plan vaddrs/file offsets are not collected in one place | **This note** (`notes/EXTERNAL-LAB-INTEGRATION.md`, §2.1 below) records them; a follow-up could annotate `notes/FINDINGS.md`, `notes/RE-STATUSLINE.md`, `notes/RE-HMIAFKW.md`, `decomp/`. **Effect:** anchors the stock WHD-rectangle control to our RE notes — `0x37d8c65c` BLS→B width clamp, `0x37da6a54` WHD visible rect, `0x37d8ebfc` 1080p crop; and places `0x378fdea0` in the same `CStatusLineManager` region as `sltInternalAppInterfaceChanged @0x378fda94` that our status-line notes decompile. Useful reference for blockers (c)/(e) investigations, **not a fix**. |
+| 6 | **Exact native function offsets as RE evidence** for how the stock HMI controls the WHD rectangle | **VALUABLE** (documentation / RE) | ⚠️ PARTIAL — research write-up in nac-exploit-lab §3, `notes/RE-HMIAFKW.md`, `notes/RE-STATUSLINE.md`, `notes/REAL-APPS.md` §3h study these libs, but the 4 plan vaddrs/file offsets are not collected in one place | **This note** (`notes/EXTERNAL-LAB-INTEGRATION.md`, §2.1 below) records them; a follow-up could annotate `notes/FINDINGS.md`, `notes/RE-STATUSLINE.md`, `notes/RE-HMIAFKW.md`, `decomp/`. **Effect:** anchors the stock WHD-rectangle control to our RE notes — `0x37d8c65c` BLS→B width clamp, `0x37da6a54` WHD visible rect, `0x37d8ebfc` 1080p crop; and places `0x378fdea0` in the same `CStatusLineManager` region as `sltInternalAppInterfaceChanged @0x378fda94` that our status-line notes decompile. Useful reference for blockers (c)/(e) investigations, **not a fix**. |
 | 7 | `scope=OFFLINE RESEARCH CANDIDATE`, `vehicle_tested=false`, `installable=false`, `installability_verified=false`, `original_input_files_modified=false` + `THIRD_PARTY_NOTICES.md` / MIT notice | **VALUABLE** (must-carry documentation) | ⚠️ PARTIAL — flags present in `tools/stage_aa_candidate.py` manifest, `aa-fullscreen-real.sh`, `notes/PAYLOAD-MENU-EMU.md`, `notes/TASK3-PAYLOAD-LANE-MEMO.md`; **not** consolidated with the license constraints | **This note** (§3/§5). Follow-up: propagate a one-line pointer into `notes/STATUS-2026-11-23.md`, `notes/PAYLOAD-MENU-EMU.md`, `HANDOFF.md`. **Effect:** legal/safety compliance; prevents any future reader from mistaking the staged candidate for a vehicle-installable, signed, or redistributable artifact. |
 | 8 | DHU desktop test profile (`[general] inputmode=touch, 1920x1080, dpi=240, marginheight=360, cropmargins=true`) | **NOT VALUABLE** | ✅ YES (repo already has `repos/peugeot-nac-android-auto-fullscreen/docs/validation/dhu/*.ini`, per `notes/EMULATION.md` line 22) | No change. Requires a real phone; explicitly "not tested in this research"; no phone/decoder/USB session exists in QEMU. |
-| 9 | The four ARM byte blocks (`arm/*.bin`) + `verifica.py` | **NOT VALUABLE** | ✅ YES — regenerated into `patched/` by `tools/apply_patch.py` (`REPORT.md` §3, hashes matched), staged as `.offline.so` in `emulator-rt/build/aa-candidate/r3/`; `tools/stage_aa_candidate.py` re-verifies every product | No change. |
+| 9 | The four ARM byte blocks (`arm/*.bin`) + `verifica.py` | **NOT VALUABLE** | ✅ YES — regenerated into `patched/` by `tools/apply_patch.py` (research write-up in nac-exploit-lab §3, hashes matched), staged as `.offline.so` in `emulator-rt/build/aa-candidate/r3/`; `tools/stage_aa_candidate.py` re-verifies every product | No change. |
 
 ### 2.1 Native offsets recorded for RE (row 6)
 
@@ -340,10 +341,10 @@ Concrete, already-existing safe path (do not invent a new one):
 
 Forbidden even in QEMU: writing the patched bytes into
 `firmware/w4-44.07.33.32/unpacked/**`, into `repos/**`, into `patched/**` as a
-*new* firmware edit, into `payload-menu/**` (the on-car payloads), or booting
+*new* firmware edit, into the on-car payload lane (nac-exploit-lab, private), or booting
 the real `rootfs-sd.img` with `snapshot=off`. `patched/` already holds
 hash-verified copies produced by `tools/apply_patch.py` for the historical
-overlay experiment (`REPORT.md` §3) — treat those as **reference artifacts**,
+overlay experiment (research write-up in nac-exploit-lab §3) — treat those as **reference artifacts**,
 not as a place to add new writes in this task.
 
 ---
@@ -379,7 +380,7 @@ OUR project: `notes/STATUS-2026-11-23.md` (§H, §H.5, §0, §5, §6),
 `notes/REALTIME-EMU.md`, `notes/EMULATION.md`, `notes/NAC-CAROUSEL-INPUT-ABI.md`,
 `notes/PAYLOAD-MENU-EMU.md`, `notes/TASK3-PAYLOAD-LANE-MEMO.md`,
 `notes/VIEWER-MULTISTREAM.md`, `notes/FINDINGS.md`, `notes/RE-STATUSLINE.md`,
-`notes/RE-HMIAFKW.md`, `REPORT.md`, `emulator-rt/guest-src/nac_stream_bridge.c`,
+`notes/RE-HMIAFKW.md`, `emulator-rt/guest-src/nac_stream_bridge.c`,
 `emulator-rt/guest-src/nac_rt_resolution.h`, `emulator-rt/guest/stock-sidecar.conf`,
 `run-payload-test.sh`, `tools/prepare_rt.py`, `tools/stage_aa_candidate.py`,
 `emulator-rt/guest/nac-payloads/scripts/aa-fullscreen-real.sh`,

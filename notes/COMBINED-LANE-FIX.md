@@ -73,13 +73,13 @@ The stock app QML is static after its first render (r18: 3 swaps, then idle), so
 swap-only NACI delivery would leave clicks inside a real app screen queued
 forever. `QCoreApplication::sendPostedEvents` (already interposed for the nav
 driver) now also drains the NACI queue on the GUI thread, with a reentrancy
-guard. Interactive payload-menu mode is unchanged (it still acts on the socket
+guard. Interactive script-page mode is unchanged (it still acts on the socket
 thread). No new Qt symbol interposition; the existing, verified hook is reused.
 
-### 3b. COMPOSE / STATUSBAR are no longer payload-menu-only
+### 3b. COMPOSE / STATUSBAR are no longer script-page-only
 
 r19 and the first r20 boot set `NAC_RT_COMPOSE=1`/`NAC_RT_STATUSBAR_SHOW=1`
-without a payload menu. The bridge used to gate both on `interactive_mode`
+without the script page. The bridge used to gate both on `interactive_mode`
 (which only `NAC_RT_PAYLOAD_MENU>=1` sets), so the HMI silently streamed only
 the capture-gated carousel/welcome window: no sidebars, no composed frames, and
 the first `NAC_RT_CAPTURE_SKIP carousel_test=1 … rendered=(nil)` proved it. In

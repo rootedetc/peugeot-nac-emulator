@@ -298,7 +298,7 @@ written to a FIFO; `--reattach --run-dir DIR` re-reads the markers from that log
    rootfs is opened `snapshot=on` and read-only, `systemd` files are only read,
    the two drop-ins live in the guest's `/run` tmpfs, and no NAND/eMMC/SWL
    content, bootloader or OCOTP state is touched. `firmware/`, `patched/`,
-   `payload-menu/` and `repos/` are never written.
+   `repos/` is never written.
 9. Wall-clock behaviour under TCG is not meaningful: the guest clock jumps
    between boots, so every wait in this lane counts attempts/ticks, not seconds.
 

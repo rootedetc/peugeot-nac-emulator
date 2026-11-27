@@ -226,8 +226,8 @@ Targets by phase:
 - P3 Nav: `NavigationApp`, `libNavKit.NDS.so` init crash, GenKit config and
   persistence keys, and the `org.genivi.navigationcore.*` D-Bus provider
   interfaces (mock services at interface level, never fake map pixels).
-- P6 payload lane: FOM popup path (`sltRequestShowFOMPopup`) and payload-menu
-  integration; use the existing proofs, extend carefully.
+- P6 injection surface: stock popup path (`sltRequestShowFOMPopup`) and the
+  emulator's script page; use the existing proofs, extend carefully.
 
 REA tool examples: `open_binary(path)`, `analyze_function(symbol/address)`,
 `decompile_all(output_directory=...)`, `search_strings/search_bytes`,
@@ -266,16 +266,14 @@ Monorepo now (`GOALS.md` §4), split before public release into:
 decomp, REA workflows), `nac-exploit-lab` (PoCs, gadget descriptors, benches),
 `nac-payloads` (artifacts/manifests/installers), optional `nac-dossier`
 (public-safe docs). Keep new artifacts in the directory that will become their
-future repo; do not put exploit code under `emulator-rt/`, no firmware-derived
-binaries in `payload-menu/`.
+future repo; do not put research code under `emulator-rt/`, no firmware-derived
+binaries in the repo.
 
 ## §6 — Reference documents worth reading before the relevant task
 
 - `notes/STATUS-2026-11-27.md` — blockers B1–B6 with concrete next steps.
 - `notes/RE-LUC-CHAIN-2026-11-26.md` — master/NSC/NSM/LUC/persistence + RCT
   format.
-- `notes/EXPLOIT-AND-PAYLOADS.md` — USB serial overflow, FOM popup, payload
-  menu.
 - `notes/BOOT-SPEED-2026-11-25.md` — benchmark plan/results.
 - `notes/UPSTREAM-WATCH-2026-11-27.md` — public projects we should reuse/diff
   (jcmfernandes exploit lab, mxtpasontop emulator, Steprant verifier analysis).

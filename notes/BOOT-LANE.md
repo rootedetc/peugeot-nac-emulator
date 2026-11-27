@@ -437,7 +437,7 @@ Guard/pid files: `/tmp/nac/.regreply-armed`, `/tmp/nac-regreply.pid`,
 - **Not modified:** the 5 probe scripts (no task required it; they keep using
   `dbus-send --system` and grep `/tmp/nac-dlt-receive.log`, which the DLT fix still
   populates), `emulator-rt/guest-src/*`, `tools/*`, `firmware/`, `repos/`,
-  `patched/`, `payload-menu/`.
+  `patched/`.
 
 `sh -n` on all 7 in-scope scripts: **OK**. The `NAC_RT_APPS` CSV→ports loop and the
 `.regreply-armed` guard were simulated with `sh -c` and behave as specified.

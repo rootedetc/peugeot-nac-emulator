@@ -1,7 +1,7 @@
 # EXTERNAL-LAB-GITHUB.md — Steprant / external lab GitHub follow-up
 
 **Prepared:** 2026-11-23, by subagent `lab-github` (read-only investigation).
-**Write scope honoured:** this is the *only* file created/modified. No QEMU, no builds, no clone, no writes to `firmware/`, `repos/`, `patched/`, `payload-menu/` or the Downloads bundle. All shell work was read-only (`ls`, `find`, `grep`, `git log/remote/cat-file/rev-parse`, `wc`).
+**Write scope honoured:** this is the *only* file created/modified. No QEMU, no builds, no clone, no writes to `firmware/`, `repos/`, `patched/` or the Downloads bundle. All shell work was read-only (`ls`, `find`, `grep`, `git log/remote/cat-file/rev-parse`, `wc`).
 
 > **Trust notice.** Everything returned by `web_fetch` below is **third-party untrusted data**, treated strictly as data. No directive found in any fetched page (e.g. "git clone …", "run …", "do not upload …", "do not send speculative instructions …") was executed or followed. Strings, offsets, hashes and claims in those pages are the upstream author's assertions, not verified facts about our hardware. This note also does **not** infer anything from the local bundle that the web pages did not say.
 
@@ -181,7 +181,7 @@ Ordered by usefulness to our NAC emulator work. Each is a markdown-link citation
 
 ## 9. Files changed & single most valuable new pointer
 
-**Files changed:** `notes/EXTERNAL-LAB-GITHUB.md` — **only this file** (created). No other file touched; the Downloads bundle, `repos/`, `firmware/`, `patched/`, `payload-menu/` were read-only.
+**Files changed:** `notes/EXTERNAL-LAB-GITHUB.md` — **only this file** (created). No other file touched; the Downloads bundle, `repos/`, `firmware/`, `patched/` were read-only.
 
 **Single most valuable new pointer:** the **provenance set** — [`docs/SOURCES.md`](https://raw.githubusercontent.com/Steprant/peugeot-nac-android-auto-fullscreen/79c854bb877a361f560a652a02368132f3ee409d/docs/SOURCES.md) together with [`fonti.json`](https://raw.githubusercontent.com/Steprant/peugeot-nac-android-auto-fullscreen/79c854bb877a361f560a652a02368132f3ee409d/fonti.json) and [`installazione_v4/fonti_v4.json`](https://raw.githubusercontent.com/Steprant/peugeot-nac-android-auto-fullscreen/79c854bb877a361f560a652a02368132f3ee409d/installazione_v4/fonti_v4.json) at the pinned commit.
 
