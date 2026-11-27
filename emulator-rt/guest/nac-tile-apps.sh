@@ -155,7 +155,7 @@ start_nav_stack() {
               # PCL resolves the RCT by sd_pid_get_unit: without the fake
               # cgroup the seeded /Data/mnt-wt/navkit rows are never found
               # (the B3 "error -32"). NAC_RT_SEED_RCT_NAV provides the rows.
-              /bin/sh /tmp/nac/nac-fake-unit.sh navkit.service \
+              /bin/sh /tmp/nac/nac-spy-exec.sh /bin/sh /tmp/nac/nac-fake-unit.sh navkit.service \
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   NAVKIT_REFLECTION_PORT=uds:///run/navkit \
@@ -175,7 +175,7 @@ start_nav_stack() {
               # genkit.service is the shipped owner of the
               # org.genivi.navigationcore.* D-Bus names; same RCT-unit reason
               # as NavKitApp above.
-              /bin/sh /tmp/nac/nac-fake-unit.sh genkit.service \
+              /bin/sh /tmp/nac/nac-spy-exec.sh /bin/sh /tmp/nac/nac-fake-unit.sh genkit.service \
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &

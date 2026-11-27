@@ -89,6 +89,9 @@ static int matches(const char *iface, const char *member)
      * requestHide(i), sgnShowing/sgnHiding/sgnShowResult/sgnHideResult,
      * sgnFocusGained/sgnFocusLost) - see notes/re/display-config-contract.md */
     if (strstr(iface, "screenmanagerserver")) return 1;
+    /* T-NAV-1 observables: PAS registration (pclInitLibrary ->
+     * persIpcRegisterToPAS -> org.genivi.persistence.admin D-Bus calls) */
+    if (strstr(iface, "persistence.admin")) return 1;
     return 0;
 }
 
@@ -139,6 +142,10 @@ __attribute__((constructor)) static void run(void)
         "type='signal',interface='org.ovip.uifwk.screenmanagerserver'", 0);
     dbus_bus_add_match(g_conn,
         "type='method_call',interface='org.ovip.uifwk.screenmanagerserver'", 0);
+    dbus_bus_add_match(g_conn,
+        "type='signal',interface='org.genivi.persistence.admin'", 0);
+    dbus_bus_add_match(g_conn,
+        "type='method_call',interface='org.genivi.persistence.admin'", 0);
     dbus_connection_add_filter(g_conn, (void *)watch_filter, 0, 0);
     printf("NAC_DBUS_WATCH match_rules_added filter=on\n");
     {
