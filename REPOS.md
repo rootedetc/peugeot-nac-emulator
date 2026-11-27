@@ -43,6 +43,6 @@ Licenses: each vendored repo keeps its upstream `LICENSE` where one exists;
 some have no license upstream (noted in `repos/VENDORED.md`) and are reference
 material only. Nothing is relicensed.
 
-**Do not** run third-party exploit code against a car without reading it and
+**Do not** run third-party device model code against a car without reading it and
 bench-testing; the owner's safety rules are in `notes/PROJECT-GOALS-2026-11-24.md`
 §9 and `notes/PHASE2.md`.

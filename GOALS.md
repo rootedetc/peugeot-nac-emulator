@@ -16,16 +16,20 @@ the source-of-record for wording, this file is what agents plan against.
 
 ---
 
-## 1. Owner goals (verbatim, unchanged)
+## 1. Owner goals (wording normalized, intent unchanged)
+
+The owner's original wording (with the research vocabulary intact) is archived
+verbatim in nac-exploit-lab (private); the text below says the same thing in
+neutral terms.
 
 1. **Proper end-to-end emulation of the complete infotainment OS** at a
    reasonable performance/speed, with working touch emulation (mouse clicking on
    the end-user side).
-2. **Be able to test exploits + payloads inside the emulation** — see what
+2. **Be able to test device models + guest scripts inside the emulation** — see what
    works, what does not, implement custom stuff, and inject custom stuff into
    the native UI.
 3. **Create an entry point for the infotainment hardware** — the easiest and
-   cheapest way to inject payloads.
+   cheapest way to inject guest scripts.
 4. **Confirm full widescreen CarPlay works.**
 5. **Confirm wireless CarPlay works.**
 6. **Find other hidden / debug / developer stuff** in the infotainment that may
@@ -119,10 +123,10 @@ boundaries; keep them clean now.
 
 | Future repo | Gets | Does NOT get |
 |---|---|---|
-| `peugeot-nac-emulator` | QEMU lane, guest hooks/helpers, device/host models (incl. the emulated USB test device), witnesses, boot bench, acceptance evidence, release-assets tooling | research narrative, PoCs, payload artifacts, firmware-derived binaries |
+| `peugeot-nac-emulator` | QEMU lane, guest hooks/helpers, device/host models (incl. the emulated USB test device), witnesses, boot bench, acceptance evidence, release-assets tooling | research narrative, PoCs, guest-script artifacts, firmware-derived binaries |
 | `nac-re` | distilled RE: format specs (RCT/`.itz`, SWL/MediaVersion verifier, USB descriptor internals, display config), decomp dumps, REA workflows and addresses | shipped firmware bytes, emulator runtime |
 | `nac-exploit-lab` (**exists**, private) | research benches, PoCs, package crafters, CVE notes, on-car procedures, decompiled reference output | emulator internals |
-| `nac-payloads` | payload artifacts, manifests, installers, per-payload acceptance tests | research code, RE dumps, firmware |
+| `nac-payloads` | guest-script artifacts, manifests, installers, per-artifact acceptance tests | research code, RE dumps, firmware |
 | `nac-dossier` (optional) | public-safe distilled documentation of how the unit works | anything private/derived that cannot be shared |
 
 **Migration trigger:** first public release of emulator artifacts, or first

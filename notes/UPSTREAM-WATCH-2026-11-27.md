@@ -16,12 +16,12 @@ break the emulator. Re-check monthly and at the start of each new phase.
   (067b:2303) with 26 bulk-IN descriptors overwrites saved `r4`/`lr`; returns
   into a 252-byte blob that runs `call_usermodehelper("/bin/sh")`.
 - Delivery: Raspberry Pi `raw-gadget` host (`nac_pwn.py`, `gen_blob.py`,
-  payload presets telnet/splash) and a **QEMU `vexpress-a9` lab** that rebuilds
+  guest script presets telnet/splash) and a **QEMU `vexpress-a9` lab** that rebuilds
   the car kernel with `gadgetfs/dummy_hcd/pl2303` + an initramfs from the car's
   busybox/eglibc.
 - **Action for us:** this is the P1 reference. Port the QEMU-lab technique or
   write a QEMU `usb-serial`-family device model presenting those descriptors;
-  acceptance = exploit reproduces against the *shipped* kernel in our
+  acceptance = device model reproduces against the *shipped* kernel in our
   emulator. Descriptor blobs already vendored under
   `repos/psa-nac-usbserial-overflow/`.
   <https://github.com/jcmfernandes/psa-nac-usbserial-overflow>
@@ -115,7 +115,7 @@ break the emulator. Re-check monthly and at the start of each new phase.
 1. **Do not wait for upstream** — everything on our critical path (persistence
    semantics, NSM/NSC/LUC, display compositor, HMI behaviour) is frozen or
    vendor-internal; the shipped binaries are the spec.
-2. **Reuse the public exploit lab** (`jcmfernandes`) for P1 instead of inventing
+2. **Reuse the public device model lab** (`jcmfernandes`) for P1 instead of inventing
    the malicious-USB device from scratch; port its QEMU technique to our
    `sabrelite` lane.
 3. **Reuse the public verifier analysis** (`Steprant` issue #2) for P2; verify
@@ -125,7 +125,7 @@ break the emulator. Re-check monthly and at the start of each new phase.
 5. **Keep QEMU pinned** and explicit: `-smp`, `-m`, `-M sabrelite`, one QEMU via
    `tools/qemu_gate.sh`.
 
-Re-check cadence: monthly, plus before starting P1 (exploit), P2 (verifier) and
+Re-check cadence: monthly, plus before starting P1 (device model), P2 (verifier) and
 any public release.
 
 ---

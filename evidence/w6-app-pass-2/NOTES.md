@@ -9,7 +9,7 @@ output during the app-wait window and QEMU sat in the kernel idle loop
 the run was killed for hygiene. No pass/fail claim is made for this run.
 
 Two consecutive attempts (`w6-app-pass-1`, this one) hit this idle stall while
-`w6-app-lucshow-6` succeeded with the same payload and flags, so it is a
+`w6-app-lucshow-6` succeeded with the same guest script and flags, so it is a
 flaky lab/infra stall (host load from parallel stock-lane runs and TCG), not a
 regression of the Apps-show fix. Next cycle: retry the pass with the host idle,
 and prefer a shorter probe/DLT tail to keep the boot lighter.

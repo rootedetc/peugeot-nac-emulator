@@ -38,5 +38,5 @@ NAC_RT_DBUS_TRACE=0 NAC_RT_DBUS_WATCH=1 \
 SIX_TILES=nav SIX_EVIDENCE=evidence/nav-rct-2 SIX_APP_WAIT=240 \
 SIX_DEADLINE=1500 python3 -u tools/six_tile_witness.py
 ```
-Host: 5-vCPU sandbox, QEMU 7.2.22 (`/tmp/q` prefix), fresh zig-built payload,
+Host: 5-vCPU sandbox, QEMU 7.2.22 (`/tmp/q` prefix), fresh zig-built guest script,
 snapshot=on. `vehicle_tested=false, installable=false`. nav open=false.

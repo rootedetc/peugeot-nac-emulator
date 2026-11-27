@@ -40,7 +40,7 @@ Observations from the shipped set (all 4 variants):
   (shipped values: `shared`, `0.1.0`);
 - every resource object has exactly `size` + `data`;
 - sizes are small (125×1B, 11×2B, 1×16B in the SD eMMC-only variant) and
-  hold boolean/flag-style `01` payloads — the factory "configurable default"
+  hold boolean/flag-style `01` guest scripts — the factory "configurable default"
   set (dealer settings), consistent with `persadmin_tool -rt ConfigDefault`;
 - `ResourceID` naming follows the `ERG_*` convention also seen in
   `libsecuUtils.so` (`ERG_OIP_SECURITY_CRYPTOKEY`,

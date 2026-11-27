@@ -178,7 +178,7 @@ so `QMetaType::metaObjectForType(id)` is also null), `typeToSignature(CallerRefe
 **Signature CallerReference needs:** as a QObject-derived D-Bus-call handle it would marshall as a single object
 path **`o`** (the caller's path, i.e. `arg << QDBusObjectPath(...)`), or a custom struct — whichever
 `operator<<`/`operator>>` pair is registered. None exists in the firmware, so any marshall operators must be
-supplied externally (payload) via `QDBusMetaType::registerMarshallOperators`.
+supplied externally (guest script) via `QDBusMetaType::registerMarshallOperators`.
 
 ---
 
@@ -206,7 +206,7 @@ idempotent thanks to the `__cxa_guard` in `qt_plugin_instance` @0x32f80 — a pr
 later plugin-loader call return the same singleton). But step 1 **alone is not sufficient for the D-Bus relay**
 of the by-value `CallerReference` parameter: `QDBusMetaType::typeToSignature` requires
 `registerMarshallOperators` (marshall != 0) for the type id, otherwise it returns 0 and the relay aborts with
-"Type not registered with QtDBus in parameter list: CallerReference". So a payload that only calls
+"Type not registered with QtDBus in parameter list: CallerReference". So a guest script that only calls
 `qt_plugin_instance` (whenever) fixes `QMetaType::type("CallerReference")` but must additionally register
 marshall operators (step 2, signature `o`/struct) to make `CApplicationControlService::registerApplication`
 actually relay over D-Bus.

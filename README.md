@@ -72,7 +72,7 @@ sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
 | Path | What |
 |---|---|
 | `run-real.sh` | one-command real-OS lane (combined HMI + on-demand apps) |
-| `run-*.sh` | earlier witnesses (carousel, WHD, nav, payload, shell) |
+| `run-*.sh` | earlier witnesses (carousel, WHD, nav, guest script, shell) |
 | `tools/` | host Python/Swift tools: QEMU driver, viewer, multistream, tile router, witnesses, asset checker, boot-bundle scripts |
 | `ASSETS.md` | what is out-of-band, sizes, and the remote bundle/no-mount options |
 | `RELEASE-ASSETS.md` | the private `boot-assets` release: bundle + Zig assets, hashes, commands |

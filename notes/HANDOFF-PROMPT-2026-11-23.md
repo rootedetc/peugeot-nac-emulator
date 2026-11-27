@@ -75,7 +75,7 @@ is opt-in diagnostic only and **OFF by default** — keep it that way.
 2. `notes/REAL-APPS.md` — §3h is the **8-layer root cause** of the app-launch
    blocker; **§3i is the r18 breakthrough** (first real app pixels).
 3. `notes/README.md` — index of all 30 notes.
-4. `HANDOFF.md` — earlier scope (carousel / payloads / input); its "all
+4. `HANDOFF.md` — earlier scope (carousel / guest scripts / input); its "all
    achieved" TL;DR covers only the *old* scope.
 5. `notes/RE-REGDONE.md`, `notes/RE-APPSHOW.md`, `notes/RE-STATUSLINE.md`,
    `notes/RE-HMIAFKW.md`, `notes/BOOT-LANE.md`, `notes/VIEWER-MULTISTREAM.md`,
@@ -89,7 +89,7 @@ is opt-in diagnostic only and **OFF by default** — keep it that way.
   (`BaseScreen::setFocusIndex` → `BaseButton::activate` → QTimer →
   `released`/`clicked` → QML `onClicked` → `CCarouselHandler::
   applicationChanged`). `./run-carousel-test.sh` prints `WITNESS PASS`.
-- Runtime **payload toggles** (SETTINGS → PATCHES & PAYLOADS) work and revert.
+- Runtime **guest script toggles** (SETTINGS → PATCHES & PAYLOADS) work and revert.
 - Real system bus, NSM, UIFwk master, CarInfo, `HMISystemApplication`,
   `SettingsApp` run in the lane.
 - **r18 BREAKTHROUGH: a real app screen renders.** `evidence/r18/app-live.png`
@@ -221,7 +221,7 @@ the threshold.**
 - Do **not** re-stage / rebuild / re-run anything for the
   `~/Downloads/NAC_Fullscreen_Lab_44.07.33.32/` bundle. Reviewed 2026-11-23: it
   is a portable subset of `repos/peugeot-nac-android-auto-fullscreen/`
-  (already cloned) and **already fully integrated** into the payload lane
+  (already cloned) and **already fully integrated** into the guest-script lane
   (`tools/stage_aa_candidate.py` → `emulator-rt/guest/aa-candidate/r3/` →
   `aa-fullscreen-real.sh` → `run-payload-test.sh`,
   `PAYLOAD WITNESS PASS (real)`). Both patched libs are byte-identical to our

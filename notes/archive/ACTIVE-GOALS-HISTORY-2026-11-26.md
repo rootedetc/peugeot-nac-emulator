@@ -139,7 +139,7 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
   verified: `tools/fetch_boot_bundle.sh` + `tools/fetch_prebuilt_initrd.sh`
   + Zig 0.14.1 from the release (`tools/zig/zig`). `check_assets.py --staged`
   → ASSETS OK. `NAC_RT_MINIMAL=1 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py`
-  rebuilt the guest payload and both initrds cleanly. `sh tools/check_host.sh`
+  rebuilt the guest guest script and both initrds cleanly. `sh tools/check_host.sh`
   → HOST CHECKS PASS.
 - QEMU: no sudo → 50+ Debian trixie .debs downloaded with user apt lists and
   extracted into `~/.local/qemu`; `qemu-system-arm` 10.0.13 runs via wrapper
@@ -258,7 +258,7 @@ BLOCKED. A PASS needs markers + stream + PNG + HOME.
 | G1f | Navigation tile | W4 | BLOCKED | same; nav starter launched but no LAUNCH marker in dan (extra.cmd backlog); focused probe next |
 | G1g | Status-line clock/temp | W5 | BLOCKED | SHM group 0/1 writes, QML text empty; force helper boot PARTIAL |
 | G1h | Stock-systemd entire OS | W5 | PARTIAL PASS | 0 failed units, carousel + sidebars/art; clock text missing |
-| G2 | Payload/exploit lane + native UI | lead | PASS/PARTIAL | FOM popup PASS (`evidence/r28`); manager planned |
+| G2 | Guest script/device model lane + native UI | lead | PASS/PARTIAL | FOM popup PASS (`evidence/r28`); manager planned |
 | G3 | Hardware entry point | lead | TODO | Pi Zero 2 W plan; needs bench |
 | G4 | Widescreen CarPlay | lead | BLOCKED | needs iPhone + car/bench |
 | G5 | Wireless CarPlay | lead | BLOCKED | needs phone/BT/WLAN/car |

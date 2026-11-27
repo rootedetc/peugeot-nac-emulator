@@ -575,7 +575,7 @@ documented offscreen substitute.
    master/HMI/system-app offscreen, and boot 3 proves the HMI process + its
    internal service are live. `DispMgrDaemon`/`SurfaceManager` are
    condition-skipped without a display; `--with-display` packs the diagnostic
-   Mesa/Xvfb payload and runs the stock HMI with `minimalegl` on Xvfb :0. Live
+   Mesa/Xvfb guest script and runs the stock HMI with `minimalegl` on Xvfb :0. Live
    HMI **pixels** still need that full `--with-display` witness and a
    boot-time cost measurement for the ~90 MB copy.
 3. **Stock target chain.** `default.target -> focussed.target` does not pull

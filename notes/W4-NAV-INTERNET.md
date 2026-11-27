@@ -222,7 +222,7 @@ in the firmware update we boot, and not in `ui-app-data-resource.tar.gz`
 the shipped NavigationApp and its QML still start and register their screens.
 `/usr/share/navkit/data/home/SceneRenderer` (renderer resources) is present.
 
-Update 2026-11-25: the SWL payload
+Update 2026-11-25: the SWL guest script
 `…/NAC_B2/OVIP/nav-app-data-resource.tar.gz` (15,594 bytes) ships a **16 KB
 placeholder** `./media/nav/map/PSA.NKS` plus `media/nav/mapupdates/`. It is
 copied to `emulator-rt/guest/assets/nav-app-data-resource.tar.gz` and extracted

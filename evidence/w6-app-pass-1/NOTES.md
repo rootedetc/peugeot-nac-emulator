@@ -9,6 +9,6 @@ a frame. Killed for hygiene; no pass/fail claim is made for this run.
 
 The Apps tile **open** result stands from `w6-app-lucshow-6` (pixels 4316,
 connected frame). This run is an infrastructure stall (TCG/console), not a
-regression: the same payload works in the previous boot. Retry next cycle.
+regression: the same guest script works in the previous boot. Retry next cycle.
 
 vehicle_tested=false, installable=false.

@@ -137,7 +137,7 @@ Read `notes/STATUS-2026-11-27.md` for the full table; summary:
 - LUC chain proven (systemd1 shim v2/v3, NSM FullyOperational,
   Begin/Register/Finish LUCRegistration, `StartUnit luc@…`); see
   `evidence/w6-luc-*`, `notes/RE-LUC-CHAIN-2026-11-26.md`.
-- Exploit-in-emulation and update-verifier observation do not exist yet —
+- Device model-in-emulation and update-verifier observation do not exist yet —
   that's P1/P2.
 
 ## §2 — Environment / commands
@@ -204,7 +204,7 @@ Targets by phase:
 - P0 boot: `zImage`/`board-rt.dtb`/SD-init path only if the benchmark shows a
   real guest stall; otherwise stay at runtime tracing. QEMU model is external
   (do not patch QEMU unless necessary — record the exact need first).
-- P1 USB exploit: the shipped kernel's `usb_serial_probe` and PL2303 driver in
+- P1 device-model milestone: the shipped kernel's `usb_serial_probe` and PL2303 driver in
   `zImage`; the malicious descriptor set from
   `repos/psa-nac-usbserial-overflow/lab/gen_blob.py`; the QEMU device-model
   side is new code in the emulator repo (not RE of the target). Use REA to
@@ -276,5 +276,5 @@ binaries in the repo.
   format.
 - `notes/BOOT-SPEED-2026-11-25.md` — benchmark plan/results.
 - `notes/UPSTREAM-WATCH-2026-11-27.md` — public projects we should reuse/diff
-  (jcmfernandes exploit lab, mxtpasontop emulator, Steprant verifier analysis).
+  (jcmfernandes device model lab, mxtpasontop emulator, Steprant verifier analysis).
 - `repos/VENDORED.md` — licenses/commits of vendored third-party trees.

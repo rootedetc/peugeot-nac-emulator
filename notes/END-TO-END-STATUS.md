@@ -70,7 +70,7 @@ the W1–W6 workstreams and the stock-systemd lane work. `vehicle_tested=false`,
 1. **HmiAfwk/status line:** use `V:s:HMIInternalApplication` on the real stock master, verify `/com/ovip/afw/HmiAfwk/*`, and get a PNG with clock/temperature text. This is the current W5 task.
 2. **Nav/Internet:** rerun the W4 `requestShow` test on the stable carousel; stage a mock `PSA.NKS`/GPS for nav. Current W4 task.
 3. **Stock display:** sidebars/art now render; only clock/temp text and HMI Type=notify readiness remain.
-4. **Radio data:** finish the tunerTuneInformation/deserializeListMessages field layout and the `0xd1 0x04` poll payload.
+4. **Radio data:** finish the tunerTuneInformation/deserializeListMessages field layout and the `0xd1 0x04` poll guest script.
 5. **Acceptance:** run all six tiles on the stable defaults (Media/Phone/Settings/Drive PASS, Apps/Nav pending), then the stock lane. Only mark a tile PASS with a saved PNG + markers.
 
 ## Repro

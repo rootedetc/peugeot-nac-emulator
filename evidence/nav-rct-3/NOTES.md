@@ -49,4 +49,4 @@ CPersistenceSetting::CPersistenceSetting(...): Error -32 when registering callba
 
 Command: same as nav-rct-2 with the run-3 lane rebuild (fake-unit nav
 launch), `SIX_EVIDENCE=evidence/nav-rct-3`.
-Host: 5-vCPU sandbox, QEMU 7.2.22, fresh payload, snapshot=on.
+Host: 5-vCPU sandbox, QEMU 7.2.22, fresh guest script, snapshot=on.

@@ -1,6 +1,6 @@
 # ASSETS — files intentionally not in git
 
-This repository contains **source, notes, tools, evidence (PNG/log), payload
+This repository contains **source, notes, tools, evidence (PNG/log), guest script
 research and decompilation**. It does **not** contain the Peugeot firmware,
 firmware images, third-party clones, local toolchains or raw PPM evidence:
 those are large and/or proprietary. This file lists exactly what must be

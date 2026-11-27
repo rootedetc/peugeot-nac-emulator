@@ -92,7 +92,7 @@ sh tools/check_host.sh
    (`evidence/w6-app-home-dbg7/NOTES.md` has the exact command), then read the
    `SIX_WATCH_HOME` section of console-final.log for screenmanagerserver
    requestShow/hide + sgnFocus* after the HOME click.
-3. Payload regression: `NAC_RT_ASSETS_STAGED=1 NAC_RT_SMP=4 NAC_RT_QUIET_KERNEL=1
+3. Guest script regression: `NAC_RT_ASSETS_STAGED=1 NAC_RT_SMP=4 NAC_RT_QUIET_KERNEL=1
    ./run-payload-test.sh` (expects `PAYLOAD WITNESS PASS`).
 4. Stock-lane CarPlay state: `NAC_FULLOS_QUIET=1 NAC_RT_SMP=4 python3 -u
    tools/stock_full_boot.py --with-display --timeout 2400 --evidence
@@ -377,7 +377,7 @@ none left running.
 - **T-CARPLAY-2:** carplay-stock-3 PARTIAL no-claim (`evidence/carplay-stock-3/`):
   stock HMI master/app units fail on this contended sandbox (same as -1/-2), so
   the carplay unit is never reached. Retry on the owner Mac/cold host.
-- **T-PAYLOAD-1 host side fixed:** payload_witness now appends `--headless` on
+- **T-PAYLOAD-1 host side fixed:** guest script_witness now appends `--headless` on
   Linux; the AA stager's 3 pinned inputs were restored read-only from
   rootfs-sd.img + ui-app-data-resource.tar.gz (sha256 match the pins); candidate
   stages OK (`/nac/aa-candidate/r3`). Runtime run blocked this window by host
@@ -390,5 +390,5 @@ none left running.
   work), so the official 6.3 GB SWL tar cannot be fetched here — T-VERIFY-1's
   benign-oracle package must be crafted locally (SWL fragment TOC: magic
   0x69696969, [1]=0x02000000, [2]=0; parse in decomp/swl-manager.c FUN_00084b90).
-  `pip install capstone` works and disassembles the ARM payloads (host objdump
+  `pip install capstone` works and disassembles the ARM guest scripts (host objdump
   is x86-only).

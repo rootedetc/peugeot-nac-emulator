@@ -94,10 +94,10 @@ frame.
 PASS with carousel + real sidebars/status-bar art; clock/temp text empty.
 Internet/Navigation blocked on screen registration. HmiAfwk provider unresolved.
 
-### G2 — Test exploits/payloads inside emulation
-Acceptance: stock FOM popup injects arbitrary title/message/image; payload menu
-applies/reverts; custom native/QML payload manager works without NAND writes.
-**Current:** FOM PASS (`evidence/r28`); payload lane exists; native payload
+### G2 — Test device models/guest scripts inside emulation
+Acceptance: stock FOM popup injects arbitrary title/message/image; script page
+applies/reverts; custom native/QML guest-script manager works without NAND writes.
+**Current:** FOM PASS (`evidence/r28`); guest-script lane exists; native guest script
 manager still planned.
 
 ### G3 — Cheapest hardware entry point
@@ -120,7 +120,7 @@ reversibility; useful surfaces verified in the emulator first.
 **Current:** FOM popup + diagnosis inventory started.
 
 **Definition of done:** G1 acceptance passes and `tools/full_os_witness.py`
-returns 0 with all six tiles + status line + stock lane; G2 payload manager usable
+returns 0 with all six tiles + status line + stock lane; G2 guest-script manager usable
 in the guest; G3–G6 have honest evidence or explicit hardware-blocked status.
 
 ---
@@ -217,7 +217,7 @@ and outside temperature text visible in a carousel PNG; no fake SHM-only claim.
 
 ### P1 — Radio/Audio data (deferred but useful)
 - Finish `tunerTuneInformation`/`deserializeListMessages` and the `d1 04` poll
-  payload; capture AudioApp frame.
+  guest script; capture AudioApp frame.
 
 ### P2 — Acceptance, docs, CarPlay
 - `./run-full.sh` with all six tiles; `tools/full_os_witness.py`.

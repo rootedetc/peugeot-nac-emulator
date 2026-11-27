@@ -33,7 +33,7 @@ This was proven independently by `notes/COMBINED-AUDIT.md` §1.
 **Fix:** app children explicitly clear every HMI-only knob
 (`NAC_RT_PEUGEOT_WELCOME=0`, `NAC_RT_CAROUSEL_TEST=0`, `NAC_RT_CAROUSEL_KEEP_OPEN=0`,
 `NAC_RT_TRACE_HMI=0`, `NAC_RT_SUPPRESS_ONOFF=0`, `NAC_RT_WELCOME_TEST=0`,
-payload/compose/shell/nav/statusbar/wm/epoch = 0). They keep `NAC_RT_W/H`,
+guest script/compose/shell/nav/statusbar/wm/epoch = 0). They keep `NAC_RT_W/H`,
 `NAC_RT_SCREEN=all`, `NAC_RT_STREAM`, the Qt/QML/DBus/LD_PRELOAD env and the
 `software_display` Mesa env. A one-shot `NAC_RT_CAPTURE_SKIP …` marker now
 records the gate inputs if a future lane drops frames again.
@@ -85,8 +85,8 @@ the capture-gated carousel/welcome window: no sidebars, no composed frames, and
 the first `NAC_RT_CAPTURE_SKIP carousel_test=1 … rendered=(nil)` proved it. In
 r20 `compose_mode` and `statbar_show_mode` now depend only on their own env
 flags; the existing interactive lanes are unchanged (`PAYLOAD_MENU` still sets
-`interactive_mode`, which keeps the payload/shell input paths). This lets the
-combined lane run the real stock mouse path with payloads off.
+`interactive_mode`, which keeps the guest script/shell input paths). This lets the
+combined lane run the real stock mouse path with guest scripts off.
 
 ### 3c. r20: first composed frame, real app in the centre, and the stock status-line group plugin crash
 

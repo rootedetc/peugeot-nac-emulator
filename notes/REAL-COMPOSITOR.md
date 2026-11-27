@@ -92,7 +92,7 @@ absent because the backing services are absent*, not because the UI is fake.
   → popups. Non-black pixels of each window are composited over the lower
   layers (the stock QML draws its content on the dark frame; black is what the
   car's compositor leaves transparent).
-- The composed frame is cached (`cached_frame`) so the payload page's BACK
+- The composed frame is cached (`cached_frame`) so the script page's BACK
   restores the real composed screen, and it is sent as the same `NACF` stream.
 - Stale surfaces: when the carousel (HMI_2115) renders, the welcome surface is
   dropped (`NAC_RT_COMPOSE_DROP role=welcome`) so its logo does not show
@@ -153,7 +153,7 @@ focus window and then to any live compositor window.
    (`NAC_MENU_NAV_RESULT seq=1 tile=0 ok=1`, T2 run) and starts that stock
    app-switch wait; while the missing master/app services never answer, the
    HMI GUI thread stays inside that wait, so *later* tile activations queue as
-   `NAC_MENU_NAV_REQUEST` without a delivery. Payload-page clicks are unaffected
+   `NAC_MENU_NAV_REQUEST` without a delivery. Guest script-page clicks are unaffected
    (they are handled on the socket thread). Fixing this needs the real
    master/app services, not more bridge code.
 2. The status-bar **group data** (clock/temperature/climate/…) needs the

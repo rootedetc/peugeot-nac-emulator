@@ -28,7 +28,7 @@ top 86 px of both sidebars are black, no temperature/clock pixels).
   (same for group 1 / SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml)
   ```
   The earlier empty `arg0=s:` was the HMI's own empty ClientId; the explicit
-  descriptor fixes the wire payload.
+  descriptor fixes the wire guest script.
 * CarInfo clock data is valid: `NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1`.
 * SettingsSharedMemory temperature is written:
   `NAC_SETTINGS_SHM state=write shmid=0 avail=0 temp=185 old_avail=0 old_temp=0`

@@ -1,7 +1,7 @@
 # w6-app-home-dbg12 / dbg13 — app-stall chain narrowed to the master race, then a new abort
 
 **Date:** 2026-11-27 22:00–22:20 CET · **Host:** owner Mac, Homebrew QEMU 11.1.3,
-fresh guest payload rebuilt from the current tree (`prepare_rt.py`), dbg5 env,
+fresh guest guest script rebuilt from the current tree (`prepare_rt.py`), dbg5 env,
 snapshot=on. `vehicle_tested=false`, `installable=false`.
 
 Both runs are **no-claim**: no apps PASS, and no HOME verdict (the tile never

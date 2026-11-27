@@ -277,7 +277,7 @@ Env knobs: `NAC_RT_RADIO_AUDIO=0`, `NAC_RT_RADIO_AUDIO_APPS=1`,
 Host prerequisites: assets present, `tools/check_assets.py` OK, one QEMU at a
 time through `tools/qemu_gate.sh`.
 
-Build the guest payload (once the shared `prepare_rt.py` symlink issue in §8
+Build the guest guest script (once the shared `prepare_rt.py` symlink issue in §8
 is resolved, or with the W3 append helper during development):
 
 ```sh
@@ -396,7 +396,7 @@ Remaining data gap / next targeted step:
    app's exact field consumption (the large `tunerTuneInformation` parser and
    `deserializeListMessages` station/preset layouts) still needs one RE pass;
    it is not a one-line mock fix. The app also keeps polling `d1 04`; the
-   extended `0xE1 04` parser needs its real payload fields.
+   extended `0xE1 04` parser needs its real guest script fields.
 2. AudioApp depends on optional AFW domain services
    (`IResourcesResetClient`, `IAppExportService`, CarEasyApps audio) that the
    AEC-debug lane skips; start/observe them in the Audio lane.
@@ -440,7 +440,7 @@ Next targeted RE for the data gap (all in `libRadioServicesPlugin.so`):
   and `tunerPresetListStatus` 0x42).
 * `initDeserializeHashExtended` `0x2afa0` and
   `CTunerExtendedImpl::deserializeAndSendDBusMessage` `0x2bd08` (accepts
-  status headers `0xE1`, `0x60`, `0x20`): the `d1 04` poll's real payload.
+  status headers `0xE1`, `0x60`, `0x20`): the `d1 04` poll's real guest script.
 
 `libRadioServicesPlugin.so` `CDBusSerializer::initDeserializeHash` builds a
 `QHash<quint8, parser>`; the map above was recovered by resolving each

@@ -64,7 +64,7 @@ date-and-time, DisplayConfigurationService, dbus-daemon.
 NSM, NSC, HMI LUC, ApplicationFwkCore, DisplayConfigurationService, UIFwk
 master, HMI app, HMISystemApplication, CarInfo, date-and-time and dlt all
 active/running. `nac-xvfb`, `ovip-core-ssw-display-manager` and
-`ovip-sys-hmi-uifwksurfacemanager` are inactive/dead: the first has no payload
+`ovip-sys-hmi-uifwksurfacemanager` are inactive/dead: the first has no guest script
 in this image, the other two are condition-skipped without Xvfb :0.
 
 This is the Level-B milestone: the **stock systemd owns the boot**, the real

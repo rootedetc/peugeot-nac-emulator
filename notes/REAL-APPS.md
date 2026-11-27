@@ -461,7 +461,7 @@ AFW registration family that blocks the real app processes.
 Working, real (no emulator-drawn UI): stock Peugeot welcome -> real WHD
 carousel in the native viewer; real compositor with the two stock 320x720
 status-bar screens attached/shown; real status-bar art (`Pixel_hd`); genuine
-touch clicks drive the stock navigation path and the stock payload page; the
+touch clicks drive the stock navigation path and the stock script page; the
 real bus + NSM + AppFwk + master + display services + CarInfo + Settings app +
 HMISystemApplication + NSC are started and observable; real app processes
 (MediaApp) launch in the app lane, create their Qt/EGL window and register

@@ -4,7 +4,7 @@
 
 > **Current state (2026-11-22 late session): the emulator goal is COMPLETE as
 > far as safely possible.** The real HMI renders at the car's WHD 1920x720
-> geometry (UiKit `category=WHD(2)`), is clickable, has a payload page, and
+> geometry (UiKit `category=WHD(2)`), is clickable, has a script page, and
 > factory carousel tiles now run the genuine stock navigation chain on the Qt
 > GUI thread. What remains unproven is documented (factory WHD sidebar
 > *pixels*, the visible app switch, on-car deployment). Full details:

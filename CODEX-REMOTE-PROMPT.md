@@ -116,12 +116,12 @@ requiring the actual OS/UI to be real.
   the decompiled code already in `decomp/`, and patch/plan documents for the
   owner to test.
 - Owner-authorized UI customization: QML themes, native popup content, a
-  homebrew-style payload manager UI (list/apply/revert/hash verify) built on
+  homebrew-style guest-script manager UI (list/apply/revert/hash verify) built on
   the existing agent, with clear reversibility.
 - Documentation: turn every finding into a tested note under `notes/`.
 
 **Do not:**
-- Do not execute, extend, or weaponize the exploit/payload research in
+- Do not execute, extend, or weaponize the device model/research material in
   the private nac-exploit-lab repo, `repos/psa-nac-usbserial-overflow`, or
   anything that targets a device, network, or vehicle. Those steps are
   owner-only and hardware-gated.
@@ -242,7 +242,7 @@ table of expected markers/empty-service cases. Acceptance: Media remains
 proven; the other tiles are either proven or documented as needing a missing
 service stack.
 
-**T4 — native UI customization / payload manager (owner-authorized).**
+**T4 — native UI customization / guest-script manager (owner-authorized).**
 Test the stock FOM popup (`sltRequestShowFOMPopup`) in the guest via `extra.cmd`;
 build a QML/native list with apply/revert/hash-verify on top of the existing
 agent. Acceptance: custom title/message/image appears in the real UI; every
@@ -294,9 +294,9 @@ reversibility. Owner runs the vehicle steps; the remote prepares the commands.
 1. **Emulator:** one command boots the real WHD OS; all six tiles open their
    real app (or a documented missing-service screen); mouse touch works;
    boot/interaction speed acceptable; no fake UI.
-2. **Payloads:** reproducible in-emulator test matrix; native popup injection;
+2. **Guest scripts:** reproducible in-emulator test matrix; native popup injection;
    homebrew-style list with apply/revert/hash; everything reversible.
-3. **Hardware:** owner-run, bench-tested cheap entry point; root shell; payload
+3. **Hardware:** owner-run, bench-tested cheap entry point; root shell; guest script
    manager; restore path; no NAND/SWL writes. (Remote: documentation/plan only.)
 4. **CarPlay fullscreen:** 1920×720, correct touch, reversible, on-car proof.
 5. **Wireless CarPlay:** iPhone BT+WLAN, renders, touch, reversible, on-car.

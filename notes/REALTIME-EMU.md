@@ -31,7 +31,7 @@ NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=1 ./run-visible-emu.sh --mode hmi   # 
 | `NAC_RT_W=800 NAC_RT_H=480 ./run-menu-test.sh` | **MENU WITNESS PASS** | `/tmp/w-menu2.log`, `/tmp/nac-visible-p5al546f/console.log` |
 | `NAC_RT_W=800 NAC_RT_H=480 ./run-payload-test.sh` | **PAYLOAD WITNESS PASS (real)** — candidate bind + cfg + marker, then true in-guest revert (stock sha, `MOUNT=0`) | `/tmp/w-payload5.log`, `/tmp/nac-visible-vb4gh2ie/console.log:558-591` |
 | `./run-carousel-test.sh` | **WITNESS PASS** (legacy stock-activation path, real AppKit window capture) | `/tmp/w-carousel2.log`, `/tmp/nac-visible-e7kb4x14/console.log`, `/tmp/nac-carousel-macos-window.png` |
-| real-window compositor + real status bars | **implemented & runtime-verified**: real `Pixel_hd` art staged, stock `ScreenManager::requestShow` loads/attaches `LWHDScreenUILogicZ5_QMLTYPE_7`/`RWHDScreenUILogicZ5_QMLTYPE_33`, compositor places real windows at `[WHD]` geometry; click test `NAV_RESULT ok=1` + payload apply/BACK PASS | `notes/REAL-COMPOSITOR.md`, `/tmp/t2e.log`, `/tmp/nac-visible-5eyxxc4e/console.log:404-585`, `/tmp/nac-visible-ox9mc3a0/console.log:563-574` |
+| real-window compositor + real status bars | **implemented & runtime-verified**: real `Pixel_hd` art staged, stock `ScreenManager::requestShow` loads/attaches `LWHDScreenUILogicZ5_QMLTYPE_7`/`RWHDScreenUILogicZ5_QMLTYPE_33`, compositor places real windows at `[WHD]` geometry; click test `NAV_RESULT ok=1` + guest script apply/BACK PASS | `notes/REAL-COMPOSITOR.md`, `/tmp/t2e.log`, `/tmp/nac-visible-5eyxxc4e/console.log:404-585`, `/tmp/nac-visible-ox9mc3a0/console.log:563-574` |
 | factory WHD sidebars | **unproven** — bars register; class-verified attach = `Image_QMLTYPE_0` (mismatch); no status-bar window renders | §"Sidebars" above, `NAC_RT_STATUSBAR_ATTACH_MISMATCH` |
 | visible app switch after a tile activation | **not expected** — `ONOFF_0017_PleaseWait` appears, target app not running | `nac-exploit-lab (private)` §8.1 |
 
@@ -51,7 +51,7 @@ What follows `NAC_RT_W/H` (default **1920/720**): the EGL pbuffer
 (`NAC_RT_PBUFFER_CREATED=1920x720`), the private Xvfb screen
 (`${NAC_RT_W}x${NAC_RT_H}x24`), the streamed `NACF` frames (4.1 MB/frame, well
 inside the viewer's 24 MB cap), the viewer window (`--scale 2` = half size by
-default now), the bridge's payload page and every witness's click mapping.
+default now), the bridge's script page and every witness's click mapping.
 
 What does **not** need an override: the factory QML. `ScreenInfo::setResolution`
 matches the QScreen size against `UiKitSettings::screenResolutions()`, whose
@@ -114,7 +114,7 @@ stays unproven**. `run-whd-test.sh` prints the honest
 category: `NAC_RT_SCREENINFO ... category=WHD(2)` (enum corrected — see the
 display-geometry section above).
 
-**Interactive payload menu (2026-11-22, `NAC_RT_PAYLOAD_MENU=1`):** `./run-emu.sh`
+**Interactive script page (2026-11-22, `NAC_RT_PAYLOAD_MENU=1`):** `./run-emu.sh`
 boots the real firmware HMI, shows the genuine Peugeot welcome and factory
 `MenuPopup_GeneralMenuLogic` carousel, and accepts real host mouse clicks as
 touches. Clicking the carousel's **bottom-left tile** (x 0..310, y 320..480 of
@@ -122,7 +122,7 @@ the SD 800x480 layout — x 0..744, y 480..720 at WHD 1920x720; labelled
 "Climate" in this build — the emulated general menu has no dedicated Settings
 tile) opens a native-looking
 `SETTINGS / PATCHES & PAYLOADS` page rendered inside the HMI process; clicking a
-row applies or reverts that payload in the guest and the ON/OFF pill plus status
+row applies or reverts that guest script in the guest and the ON/OFF pill plus status
 line update immediately; **BACK** returns to the factory carousel. Other tiles
 show a hint. See `nac-exploit-lab (private)` for the architecture, why input is
 handled on the stream thread, and the honest limitations.
@@ -136,7 +136,7 @@ before touching `nac_stream_bridge.c` or `nac_hmi_trace.h`.
 
 Run one at a time. The runner builds the initrd with `tools/prepare_rt.py`, reserves a free `127.0.0.1` port **before** boot, starts `tools/qemu_rt3.py`, and opens the native macOS **NAC Viewer** (AppKit, compiled with Apple's `swiftc`). Close the window or press Ctrl-C to stop that VM. If Stage Manager groups it off to the left, select the NAC Viewer tile. `--tk` retains the legacy viewer for diagnostics only; Aqua Tk 8.5 decoded and saved the frame on this Mac but its actual window still painted white. `--skip-build` reuses the current initrd; `--scale 2` halves the display size; `--snapshot /tmp/nac.ppm` saves the latest successfully displayed frame without using macOS Screen Recording. The runner prints a fresh `/tmp/nac-visible-*` directory containing `console.log`, `qemu-stderr.log` and `qmp.sock`. `--console-commands` opts into the local `extra.cmd` diagnostic file in that directory; it is not needed for mouse input.
 
-In **portal** mode, click the **Display** or **About** tab. Host mouse events travel back over the same socket as NACI and become Qt mouse events in the guest. This mode uses the firmware's own Qt 5.5/QtWebKit in QEMU to render the bundled offline menu. It does **not** start the vendor WebPortal service, use URL_PSA, or run vehicle payloads. **hmi** mode with the `run-emu.sh`/`run-carousel.sh` diagnostics now DOES show the real factory Peugeot welcome and the genuine clickable carousel (with the Settings/payload menu) — but it is still the diagnostic initramfs/chroot, not a stock-systemd boot; see `HANDOFF.md` and `nac-exploit-lab (private)`. **Probe** mode runs only the finite GL smoke test and holds its last bars after disconnect; the bars are not interactive.
+In **portal** mode, click the **Display** or **About** tab. Host mouse events travel back over the same socket as NACI and become Qt mouse events in the guest. This mode uses the firmware's own Qt 5.5/QtWebKit in QEMU to render the bundled offline menu. It does **not** start the vendor WebPortal service, use URL_PSA, or run vehicle guest scripts. **hmi** mode with the `run-emu.sh`/`run-carousel.sh` diagnostics now DOES show the real factory Peugeot welcome and the genuine clickable carousel (with the Settings/script page) — but it is still the diagnostic initramfs/chroot, not a stock-systemd boot; see `HANDOFF.md` and `nac-exploit-lab (private)`. **Probe** mode runs only the finite GL smoke test and holds its last bars after disconnect; the bars are not interactive.
 
 The viewer distinguishes **No frame received** (booting/listener/transport) from **Black frame received** (the guest really sent a black image). It keeps the last complete frame even if the guest closes right after transmitting it, accepts reconnects, and sends input only to the connection that supplied the displayed frame. Do not put a separate `dump_multi.py` listener on the viewer port; use `--snapshot` instead. If an old QEMU from a previous launcher is still running, stop it before booting a new one. Probe and stock HMI can be slow under TCG; look at the printed console log instead of opening another console client.
 
@@ -432,7 +432,7 @@ arm-none-eabi-ld --hash-style=both --allow-shlib-undefined -z now -s \
 file guest/nac/nac-uinput   # expect: ELF 32-bit LSB executable, ARM, EABI5
 ```
 
-Deliver into the guest by appending to a copy of the boot initramfs with the already-cross-platform `repos/psa_NAC-emulator/tools/pack_initrd.py` (pure-python newc packer; concatenates payload onto `images/earlyaudio-dynamic-emmc.cpio` and gzips — the kernel accepts gzipped cpio), then boot with `-initrd images/rt.cpio.gz`. Guest-side, `tools/enter-guest.sh` shows the mount/chroot dance (rootfs on `/dev/mmcblk3` via QEMU `sd-bus` = usdhc4 @0x0219c000; `insmod` mmc modules first; feed serial char-by-char — UART FIFO drops fast input, see `tools/qemu_drive.py::send`).
+Deliver into the guest by appending to a copy of the boot initramfs with the already-cross-platform `repos/psa_NAC-emulator/tools/pack_initrd.py` (pure-python newc packer; concatenates guest script onto `images/earlyaudio-dynamic-emmc.cpio` and gzips — the kernel accepts gzipped cpio), then boot with `-initrd images/rt.cpio.gz`. Guest-side, `tools/enter-guest.sh` shows the mount/chroot dance (rootfs on `/dev/mmcblk3` via QEMU `sd-bus` = usdhc4 @0x0219c000; `insmod` mmc modules first; feed serial char-by-char — UART FIFO drops fast input, see `tools/qemu_drive.py::send`).
 
 ---
 
@@ -509,7 +509,7 @@ Port of `repos/psa_NAC-emulator/guest-src/egl_bridge.c`, changing only the sink:
 - `eglCreateWindowSurface(display,cfg,window==NULL,attr)` → `eglCreatePbufferSurface` WxH from `NAC_STREAM_W/H` (default 800×480).
 - `QGuiApplication::platformNativeInterface` fallback (copy verbatim from `egl_bridge.c` — fixes the fontconfig null deref under minimalegl).
 - `eglSwapBuffers`: call real swap, then — throttled (every swap or ≥100 ms apart) — state-preserving `glReadPixels` (save/restore FBO, PACK_BUFFER, ROW_LENGTH/SKIP, UNPACK_ALIGNMENT exactly like `capture_surface()` in `egl_bridge.c`) → RLE-encode RGBA → write packet to the stream fd (opened from `NAC_STREAM_DEV`, default `/dev/ttyACM0`):
-  - frame packet: `"NACF" u32 seq u32 w u32 h u32 fmt(0=RGBA,1=RGB565,2=RLE-RGBA) u32 raw_len u32 len` + payload.
+  - frame packet: `"NACF" u32 seq u32 w u32 h u32 fmt(0=RGBA,1=RGB565,2=RLE-RGBA) u32 raw_len u32 len` + payload data.
 - input thread on the same fd: parse `"NACI" u32 type(1=move,2=press,3=release) i32 x i32 y` → `dlsym(RTLD_NEXT,"_ZN22QWindowSystemInterface17handleMouseEventEP7QWindowRK6QPointFRS2_8QFlagsIN2Qt11MouseButtonEE…")` (resolve the exact Qt 5.5 mangled signature from `usr/lib/libQt5Gui.so.5.5.0` at build time, same way `qt_render_probe.c` resolves Qt ABI symbols) → window from `QGuiApplication::topLevelWindows()` → synthesize press/move/release. Keep a second helper `nac-uinput` (Option C) that writes the same packets to `/dev/uinput` instead.
 
 Boot-side guest script `guest/rt-start.sh` = merge of `guest/hmi-start.sh` + `guest/hmi-display-start.sh` + `guest/software-display.sh`: tmpfs mounts, unpack `readwrite-data.tar.gz` + `ui-app-data-resource.tar.gz` (decrypt with `openssl smime -decrypt -in SWL/…/1010110/NAC_B2/OVIP/readwrite-data.tar.gz -inkey repos/psa-nac-firmware-reverse-engineering/Firmware_Keys/WAVE4/44.07.33-32-r0.key`, exactly `prepare_ui.py:85-92`), private dbus, console-logger bind mount (`guest-src/console_logger.c`), `dlt-daemon` with `WATCHDOG_USEC=20000000`, start NSM/AppFwkCore/UIFwkMasterProcess(-platform offscreen)/SurfaceManager, wait for `org.ovip.uifwk` via `dbus-send … NameHasOwner`, disable the Internet group plugin (crashes without InternetDataService, per `hmi-display-start.sh`), start Xvfb, then launch `HMIInternalApplication` with the env above. `insmod cdc-acm usbhid hid hid-generic evdev mousedev` early so `/dev/ttyACM0` and `/dev/input/eventX` appear.
@@ -569,7 +569,7 @@ import socket, struct, tkinter as tk, json, sys
 - enter-guest.sh: add wait loop for /dev/mmcblk* (card probe takes guest-seconds under TCG); file has no shebang — invoke via `/bin/sh /nac/enter-guest.sh`.
 - Bridge build: `tools/zig/zig cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os -fno-stack-protector -nostdlib -fPIC -shared` (needs ZIG_CACHE_DIR/ZIG_GLOBAL_CACHE_DIR in /tmp under sandbox). All undefined syms verified present in firmware libc-2.18/libpthread-2.18/libdl-2.18. Interposed syms confirmed GLOBAL in the .so: eglSwapBuffers, _ZN14QOpenGLContext11swapBuffersEP8QSurface, _ZN15QGuiApplication23platformNativeInterfaceEv.
 - Qt 5.5.0 input injection: dlsym RTLD_DEFAULT `_ZN22QWindowSystemInterface16handleMouseEventEP7QWindowRK7QPointFS4_6QFlagsIN2Qt11MouseButtonEES5_INS6_16KeyboardModifierEENS6_16MouseEventSourceE` = (QWindow*, const QPointF&, const QPointF&, MouseButtons, KeyboardModifiers, MouseEventSource); QPointF = 2 doubles passed by ref. Window captured via swapBuffers hook (QSurface* == QWindow*). Geometry comes from eglQuerySurface on the pbuffer => NAC_RT_W/H=1920x720 gives true WHD layout.
-- Payload: emulator-rt/guest (mesa 114 libs + Xvfb/xkbcomp/xkb tree, assets tars, libNacStreamBridge.so, scripts) packed by tools/prepare_rt.py into emulator-rt/images/rt.cpio.gz (~48MB). Launch: tools/qemu_rt2.py; viewer: /usr/bin/python3 tools/rt_viewer.py --port 5555 --scale 2.
+- Guest script: emulator-rt/guest (mesa 114 libs + Xvfb/xkbcomp/xkb tree, assets tars, libNacStreamBridge.so, scripts) packed by tools/prepare_rt.py into emulator-rt/images/rt.cpio.gz (~48MB). Launch: tools/qemu_rt2.py; viewer: /usr/bin/python3 tools/rt_viewer.py --port 5555 --scale 2.
 - Protocol: guest->host "NACF" u32 seq u32 w u32 h u32 len + RGB24 top-down, per eglSwapBuffers; host->guest "NACI" u8 type(0 move/1 press/2 release) u32 x u32 y.
 - Guest boot status: NAC_ROOTFS_OK, NAC_RT_NET_READY, NAC_RT_START_END all seen; waiting on org.ovip.uifwk D-Bus name before HMI launch (slow under TCG).
 

@@ -365,7 +365,7 @@ symbols must remain dynamically exported (`nm -D` check in build.sh).
   as `g_galcore_fd`.
 - `access("/dev/galcore", 6)` → `return 0` (the plugin's `0x1609c` check).
 - `ioctl(g_galcore_fd, 0x7530|0x7531, &wrapper32)` → parse the 32-byte wrapper,
-  write a plausible version payload (`5,0,11,41671`) at `outPtr+0x20..0x2c`,
+  write a plausible version guest script (`5,0,11,41671`) at `outPtr+0x20..0x2c`,
   `return 0`. **Never** dereference a GPU address, never forward.
 - `mmap(g_galcore_fd, …)` → anonymous `mmap(MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)`.
 - `close` / `munmap` → release the backing fd / real `munmap`.
@@ -426,7 +426,7 @@ symbols must remain dynamically exported (`nm -D` check in build.sh).
 
 `notes/REALTIME-EMU.md` documents two observed layouts:
 - §6.3: `"NACF" u32 seq u32 w u32 h u32 fmt(0=RGBA,1=RGB565,2=RLE-RGBA)
-  u32 raw_len u32 len + payload`, payload top-down.
+  u32 raw_len u32 len + guest script`, guest script top-down.
 - §9: `"NACF" u32 seq u32 w u32 h u32 len + RGB24 top-down`, guest→host over a
   TCP socket (`10.0.2.2:5555` via FEC/slirp), host→guest `"NACI"` input packets.
 

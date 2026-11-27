@@ -688,7 +688,7 @@ These cost hours in earlier sessions. Verified on this exact firmware/Mac.
   master's `PleaseWait` wait screen appears, then nothing, because the target
   application process is not running in this diagnostic boot.
 - **On-car deployment** (`notes/PHASE2.md`): the on-car agent (zig → ARM32,
-  symbols verified), its 7 payload JSONs, idempotent scripts, ES5 `menu.html`
+  symbols verified), its 7 guest-script JSONs, idempotent scripts, ES5 `menu.html`
   and the ≤100-byte `URL_PSA` bootstrap already exist and were
   host-functional-tested; the material now lives in nac-exploit-lab (private).
   Still open: bench validation on QEMU, then the vehicle procedure
