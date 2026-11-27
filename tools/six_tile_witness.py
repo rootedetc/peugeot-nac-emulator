@@ -426,6 +426,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       f'focus={server.focus}', flush=True)
                 return None
             check_tile(tile)
+            # B2 observable: dump the D-Bus watch log AFTER the HOME clicks so
+            # any screenmanagerserver requestShow/hide + sgnFocus*/sgnShow* that
+            # the real master issued in reaction is captured (unbuffered log).
+            send_cmd('echo SIX_WATCH_HOME; /bin/busybox grep -aE '
+                     '"sgnShowMainScreen|sgnFocus|sgnShow|sgnHide|requestShow|'
+                     'requestHide|screenmanagerserver|NAC_DBUS_" '
+                     '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
+                     'echo SIX_WATCH_HOME_END')
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
             rec['home'] = getattr(server, 'focus', None) in (None, 'hmi')
             rec['open'] = rec['pixels'] >= rec['threshold']
