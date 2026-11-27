@@ -42,7 +42,12 @@ NB=com.ovip.interHMI.Communication
 # Diagnostic knobs are exported by hmi-start.sh (boot env) because extra.cmd
 # runs in the initramfs shell, which does not inherit rt-start.sh's environment.
 # The file is RAM-only and absent in normal boots, so defaults stay untouched.
-[ -f /tmp/nac-tile-diag.env ] && . /tmp/nac-tile-diag.env
+if [ -f /tmp/nac-tile-diag.env ]; then
+    . /tmp/nac-tile-diag.env
+    # The child wrappers (nac-fake-unit.sh, nac-spy-exec.sh) are separate
+    # processes and only see exported variables; sourcing alone is not enough.
+    export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL
+fi
 
 # tile port binary
 PORTS='media 5556 /usr/bin/ovip/Media/MediaApp
