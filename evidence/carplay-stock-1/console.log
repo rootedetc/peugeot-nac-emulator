@@ -1,0 +1,3621 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L2x0 series cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x00000000, AUX_CTRL 0x00000000, Cache size: 65536 B
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.128220] Calibrating delay loop... 2105.34 BogoMIPS (lpj=2105344)
+[    1.199701] pid_max: default: 32768 minimum: 301
+[    1.218631] Mount-cache hash table entries: 512
+[    1.522872] Initializing cgroup subsys devices
+[    1.524519] Initializing cgroup subsys freezer
+[    1.525704] Initializing cgroup subsys blkio
+[    1.535143] CPU: Testing write buffer coherency: ok
+[    1.678262] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    1.694272] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.897217] CPU1: Booted secondary processor
+[    2.560103] CPU1: thread -1, cpu 1, socket 0, mpidr 80000001
+[    2.618768] CPU2: Booted secondary processor
+[    3.955626] CPU2: thread -1, cpu 2, socket 0, mpidr 80000002
+[    3.987789] CPU3: Booted secondary processor
+[    5.527141] CPU3: thread -1, cpu 3, socket 0, mpidr 80000003
+[    5.535004] Brought up 4 CPUs
+[    5.538138] SMP: Total of 4 processors activated (23724.03 BogoMIPS).
+[    5.539018] CPU: All CPU(s) started in SVC mode.
+[    5.721959] devtmpfs: initialized
+[    5.968167] pinctrl core: initialized pinctrl subsystem
+[    6.084703] regulator-dummy: no parameters
+[    6.227735] NET: Registered protocol family 16
+[    6.539127] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    6.671091] Use WDOG1 as reset source
+[    7.256621] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    7.316533] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    7.340962] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    7.358789] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    7.388213] cpu: 725 <--> 1450 mV at 1100 mV 
+[    7.416215] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    7.445805] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    7.485880] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    7.526537] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    7.618650] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    7.738024] imx_mmdc_probe: failed to enable automatic power saving
+[    7.747666] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    7.769366] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    8.080079] hw-breakpoint: debug architecture 0x4 unsupported.
+[    8.113520] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    8.566993] bio: create slab <bio-0> at 0
+[    8.677481] polling=1 (default setting)
+[    8.687646] stmp_reset_block(c0870000): module reset timeout
+[    8.695609] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    8.739345] 3P3V: 3300 mV 
+[    8.753419] usb_otg_vbus: 5000 mV 
+[    8.766117] usb_vbus: 5000 mV 
+[    8.849616] usbcore: registered new interface driver usbfs
+[    8.861556] usbcore: registered new interface driver hub
+[    8.878498] usbcore: registered new device driver usb
+[    8.888563] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    8.889514] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    8.891478] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    8.891758] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    8.958969] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    8.962886] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    8.964825] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    8.966197] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    8.966927] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    8.967190] i2c i2c-0: bus clockfree enabled, mode 1
+[    8.967723] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    8.971798] i2c i2c-0: bus_clock_free start, mode 1
+[    8.973838] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    9.000916] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    9.001228] i2c i2c-0: bus_clock_free end
+[    9.002428] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    9.002658] i2c i2c-0: IMX I2C adapter registered
+[    9.030027] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    9.103138] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    9.104527] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    9.104823] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    9.105135] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    9.105324] i2c i2c-1: bus clockfree enabled, mode 1
+[    9.105513] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    9.105847] i2c i2c-1: bus_clock_free start, mode 1
+[    9.106223] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    9.123370] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    9.123610] i2c i2c-1: bus_clock_free end
+[    9.123901] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    9.124077] i2c i2c-1: IMX I2C adapter registered
+[    9.146841] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    9.173944] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    9.176058] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    9.176326] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    9.176587] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    9.176764] i2c i2c-2: bus clockfree enabled, mode 1
+[    9.176962] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    9.177256] i2c i2c-2: bus_clock_free start, mode 1
+[    9.177607] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    9.200428] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    9.200740] i2c i2c-2: bus_clock_free end
+[    9.201115] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    9.201294] i2c i2c-2: IMX I2C adapter registered
+[    9.212994] Linux video capture interface: v2.00
+[    9.230838] pps_core: LinuxPPS API ver. 1 registered
+[    9.231257] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    9.240402] PTP clock support registered
+[    9.263032] MMC: reserving 4 slots for of aliases
+[    9.341404] Advanced Linux Sound Architecture Driver Initialized.
+[    9.555651] pureg-dummy: no parameters
+[    9.599443] Switching to clocksource mxc_timer1
+[    9.930649] NET: Registered protocol family 2
+[   10.040310] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[   10.044899] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[   10.049265] TCP: Hash tables configured (established 8192 bind 8192)
+[   10.055514] TCP: reno registered
+[   10.057559] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[   10.059642] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[   10.094084] NET: Registered protocol family 1
+[   10.146850] Unpacking initramfs...
+[   13.903217] Freeing initrd memory: 3092K (88000000 - 88305000)
+[   13.928645] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[   13.973543] Bus freq driver module loaded
+[   14.053092] futex hash table entries: 1024 (order: 4, 65536 bytes)
+[   14.772698] VFS: Disk quotas dquot_6.5.2
+[   14.791315] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[   14.814287] msgmni has been set to 2019
+[   14.892698] io scheduler noop registered
+[   14.893750] io scheduler deadline registered
+[   14.915055] io scheduler cfq registered (default)
+[   14.918526] trc: Inited dev node
+[   14.961470] trc: device node allocated successfully!
+[   14.963547] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[   14.964153] [SpyShm]:driver init
+[   14.969122] [SpyShm]:driver probe
+[   14.970461] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[   15.010320] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[   15.129909] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[   15.316105] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   15.316753] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   15.317176] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[   15.318071] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   15.318550] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   15.318904] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   15.319255] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   15.319555] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   15.319844] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   15.320142] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[   15.320438] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   15.320730] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   15.321058] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   15.322490] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   15.322796] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   15.323679] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   15.324054] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[   15.324399] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[   15.324699] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[   15.324989] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[   15.325282] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   15.325569] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   15.325883] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   15.326174] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   15.326465] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[   15.362816] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[   15.648964] imx-sdma 20ec000.sdma: initialized
+[   15.688384] Serial: IMX driver
+[   15.707728] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[   16.020526] console [ttymxc0] enabled
+[   16.049941] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[   16.069541] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[   16.090809] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[   16.110784] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[   16.158065] imx sema4 driver is registered.
+[   16.198706] libphy: Fixed MDIO Bus: probed
+[   16.201568] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[   16.204005] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[   16.249628] NXPDBG hw_detect 0
+[   16.251724] Variant : HW2020 without USB HUB controller
+[   16.275909] NXPDBG en-usb4-gpios number 58 
+[   16.289005] NXPDBG: GPIO value 1 
+[   16.294162] ovipusbhubgpio registered
+[   16.334238] usb_diag: version 1.1.10
+[   16.422234] hrtimer: interrupt took 12337333 ns
+[   16.514158] usbdiag:registered to usbmon successfully
+[   16.526727] usbcore: registered new interface driver usbdiag_conti
+[   16.536550] usbdiag:ready for ATB
+[   16.705779] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[   16.849979] ci_hdrc ci_hdrc.0: doesn't support gadget
+[   16.858910] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[   16.869049] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[   16.878912] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[   16.882081] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[   16.957723] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[   16.966939] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[   17.082189] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[   17.145129] usb usb1: default language 0x0409
+[   17.158392] usb usb1: udev 1, busnum 1, minor = 0
+[   17.161385] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[   17.163013] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   17.164599] usb usb1: Product: EHCI Host Controller
+[   17.165788] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   17.167572] usb usb1: SerialNumber: ci_hdrc.0
+[   17.205341] usb usb1: usb_probe_device
+[   17.211299] usb usb1: configuration #1 chosen from 1 choice
+[   17.230923] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[   17.256764] hub 1-0:1.0: usb_probe_interface
+[   17.259979] hub 1-0:1.0: usb_probe_interface - got id
+[   17.265398] hub 1-0:1.0: USB hub found
+[   17.277770] hub 1-0:1.0: 1 port detected
+[   17.280258] hub 1-0:1.0: standalone hub
+[   17.282246] hub 1-0:1.0: no power switching (usb 1.0)
+[   17.283604] hub 1-0:1.0: individual port over-current protection
+[   17.285292] hub 1-0:1.0: Single TT
+[   17.287363] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[   17.288957] hub 1-0:1.0: power on to power good time: 20ms
+[   17.297035] hub 1-0:1.0: local power source is good
+[   17.316165] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[   17.451263] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[   17.533951] ci_hdrc ci_hdrc.1: doesn't support gadget
+[   17.537952] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[   17.541990] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[   17.545796] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[   17.548264] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[   17.552731] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[   17.590389] hub 1-0:1.0: hub_suspend
+[   17.614380] usb usb1: bus auto-suspend, wakeup 1
+[   17.618243] ci_hdrc ci_hdrc.0: suspend root hub
+[   17.660458] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[   17.664675] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[   17.695771] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[   17.709612] usb usb2: default language 0x0409
+[   17.716533] usb usb2: udev 1, busnum 2, minor = 128
+[   17.718480] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[   17.722587] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   17.725896] usb usb2: Product: EHCI Host Controller
+[   17.728300] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   17.736168] usb usb2: SerialNumber: ci_hdrc.1
+[   17.766642] usb usb2: usb_probe_device
+[   17.771965] usb usb2: configuration #1 chosen from 1 choice
+[   17.777415] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[   17.795319] hub 2-0:1.0: usb_probe_interface
+[   17.799353] hub 2-0:1.0: usb_probe_interface - got id
+[   17.801792] hub 2-0:1.0: USB hub found
+[   17.807083] hub 2-0:1.0: 1 port detected
+[   17.809952] hub 2-0:1.0: standalone hub
+[   17.812200] hub 2-0:1.0: no power switching (usb 1.0)
+[   17.814065] hub 2-0:1.0: individual port over-current protection
+[   17.820265] hub 2-0:1.0: Single TT
+[   17.823212] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[   17.824534] hub 2-0:1.0: power on to power good time: 20ms
+[   17.827308] hub 2-0:1.0: local power source is good
+[   17.830612] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[   18.038291] ci_hdrc ci_hdrc.2: doesn't support gadget
+[   18.038653] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[   18.042741] hub 2-0:1.0: hub_suspend
+[   18.044276] usb usb2: bus auto-suspend, wakeup 1
+[   18.044508] ci_hdrc ci_hdrc.1: suspend root hub
+[   18.052599] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[   18.056125] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[   18.058044] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[   18.062535] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[   18.102423] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[   18.106306] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[   18.268004] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[   18.276720] usb usb3: default language 0x0409
+[   18.281436] usb usb3: udev 1, busnum 3, minor = 256
+[   18.283587] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[   18.285792] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   18.288535] usb usb3: Product: EHCI Host Controller
+[   18.290466] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   18.293965] usb usb3: SerialNumber: ci_hdrc.2
+[   18.324380] usb usb3: usb_probe_device
+[   18.329416] usb usb3: configuration #1 chosen from 1 choice
+[   18.334427] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[   18.353930] hub 3-0:1.0: usb_probe_interface
+[   18.355490] hub 3-0:1.0: usb_probe_interface - got id
+[   18.357981] hub 3-0:1.0: USB hub found
+[   18.363088] hub 3-0:1.0: 1 port detected
+[   18.365020] hub 3-0:1.0: standalone hub
+[   18.366614] hub 3-0:1.0: no power switching (usb 1.0)
+[   18.369290] hub 3-0:1.0: individual port over-current protection
+[   18.371266] hub 3-0:1.0: Single TT
+[   18.372845] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[   18.375392] hub 3-0:1.0: power on to power good time: 20ms
+[   18.379560] hub 3-0:1.0: local power source is good
+[   18.383660] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[   18.416395] i2c /dev entries driver
+[   18.510200] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[   18.517971] hub 3-0:1.0: hub_suspend
+[   18.523437] usb usb3: bus auto-suspend, wakeup 1
+[   18.524673] ci_hdrc ci_hdrc.2: suspend root hub
+[   18.568584] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[   18.674581] TCP: cubic registered
+[   18.677229] NET: Registered protocol family 17
+[   18.695396] Key type dns_resolver registered
+[   18.721557] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[   19.534633] registered taskstats version 1
+[   19.544935] regulator-dummy: disabling
+[   19.577511] imx mcc test is registered.
+[   19.614958] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[   19.645943] clk: Not disabling unused clocks
+[   19.649307] ALSA device list:
+[   19.653306]   No soundcards found.
+[   19.767469] Kernel initialized
+[   19.774733] Rootfs mounted
+[   20.417805] Freeing unused kernel memory: 192K (80430000 - 80460000)
+NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1
+[   24.563825] [full-os] Starting initRamFS ...
+[   26.161474] sdhci: Secure Digital Host Controller Interface driver
+[   26.164100] sdhci: Copyright(c) Pierre Ossman
+[   26.216025] sdhci-pltfm: SDHCI platform and OF driver helper
+[   26.308288] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[   26.417531] mmc0: no vqmmc regulator found
+[   26.421565] mmc0: no vmmc regulator found
+[   26.893036] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[   27.418147] mmc0: req failed (CMD5): -110, retrying...
+[   27.421420] mmc0: req failed (CMD5): -110, retrying...
+[   27.423504] mmc0: req failed (CMD5): -110, retrying...
+[   27.425383] mmc_wait_for_cmd returned err:-110 loop: 100
+[   28.581466] mmc0: host does not support reading read-only switch. assuming write-enable.
+[   28.991713] mmc0: new high speed SD card at address 4567
+[   29.063936] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[   29.097041] mmcblk3: mmc0:4567 QEMU! 1.00 GiB 
+[   29.782471]  mmcblk3: unknown partition table
+NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init
+[   33.537555] EXT4-fs (mmcblk3): couldn't mount as ext3 due to feature incompatibilities
+[   33.620731] EXT4-fs (mmcblk3): couldn't mount as ext2 due to feature incompatibilities
+[   34.321173] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_FULLOS_INITRD_ROOTFS mounted=1
+NAC_FULLOS_STAGE_BEGIN pid=546
+NAC_FULLOS_STAGE_ETC copy=1 entries=454
+NAC_FULLOS_STAGE_ETC overlay=1
+NAC_FULLOS_STAGE_MASKS applied=1
+NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system
+NAC_FULLOS_STAGE_SCRIPTS installed=1
+NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac
+NAC_FULLOS_STAGE_DISPLAY payload=0 reason=no-payload
+NAC_FULLOS_STAGE_COMPOSE=stock-wayland
+NAC_FULLOS_STAGE_READY
+NAC_FULLOS_STAGE_DONE
+[  141.176987] [early Audio] Switching root (init:/sbin/init)
+[  147.504505] EarlyInit:EnterEarlyInit:readfile() /etc/early-init.confEarlyInit:processLine system: /usr/bin/early-init.shsh: /usr/bin/early-init.sh: not found
+EarlyInit:system failed 127EarlyInit:Done[  154.843335] systemd[1]: kill_set_default_kill_signal_last_from_string , DefaultKillSignalLast: SIGABRT, value: 6
+[  156.213672] IIOV: version OIP_SSW 3.1.0
+[  163.820459] IIOV: can not determine DFT variant 0 0 0 FILE
+[1;31m/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.[0m
+preload_units: unit_pack_file = /tmp/sys-uni
+No unit_pack_file available
+systemd 204 running in system mode. (-PAM -LIBWRAP -AUDIT -SELINUX -IMA -SYSVINIT -LIBCRYPTSETUP -GCRYPT +ACL -XZ)
+
+Welcome to [1mLinux[0m!
+
+Set hostname to <imx6x-std>.
+Initializing machine ID from random generator.
+Installed transient /etc/machine-id file.
+Inserted module 'autofs4'
+[  167.144379] NET: Registered protocol family 10
+Inserted module 'ipv6'
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+Found ordering cycle on nac-prepare.service/start
+Walked on cycle path to systemd-journald.socket/start
+Walked on cycle path to nac-prepare.service/start
+Breaking ordering cycle by deleting job systemd-journald.socket/start
+[1;31mJob systemd-journald.socket/start deleted to break ordering cycle starting with nac-prepare.service/start[0m
+         Expecting device dev-ttymxc0.device...
+[[32m  OK  [0m] Reached target Paths.
+[[32m  OK  [0m] Reached target Timers.
+         Starting Apply Kernel Variables...
+         Starting Create static device nodes in /dev...
+         Mounting POSIX Message Queue File System...
+[[32m  OK  [0m] Listening on udev Kernel Socket.
+[[32m  OK  [0m] Listening on udev Control Socket.
+[[32m  OK  [0m] Reached target Sockets.
+         Starting udev Coldplug all Devices...
+         Starting NAC full-OS prepare (tmpfs data roots, stock D-Bus)...
+         Starting Sync file for HMI panel caching...
+[[32m  OK  [0m] Reached target Local File Systems.
+NAC_FULLOS_PREPARE_BEGIN pid=673
+[[32m  OK  [0m] Started Sync file for HMI panel caching.
+[  182.133623] systemd-sysctl[669]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+[[0m[31m*     [0m] (1 of 6) A start job is running for NAC full-OS prep...s, stock D-Bus)NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted
+[K[[32m  OK  [0m] Mounted POSIX Message Queue File System.
+[[32m  OK  [0m] Started Create static device nodes in /dev.
+[[32m  OK  [0m] Started Apply Kernel Variables.
+NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already
+NAC_FULLOS_PREPARE_TAR state=absent reason=no-display-payload
+NAC_FULLOS_PREPARE_LO rc=0
+[[1;31m*[0m[31m*    [0m] (1 of 3) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 3) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 3) A start job is running for udev Coldplug all Devices[K[[32m  OK  [0m] Started udev Coldplug all Devices.
+[  193.998275] libphy: fec_enet_mii_bus: probed
+[  194.087882] fec 2188000.ethernet eth0: registered PHC device 0
+[  195.351841] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+[  195.378787] IPv6: ADDRCONF(NETDEV_UP): eth0: link is not ready
+NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2
+NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket
+NAC_FULLOS_DBUS_PID pid=1032
+[  [31m*[1;31m*[0m[31m* [0m] (2 of 2) A start job is running for dev-ttymxc0.device[  197.635096] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+[  197.651557] IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+NAC_FULLOS_DBUS_SOCKET present=1 waited=2s
+NAC_FULLOS_DBUS_PIDFILE source=pidof pid=1032
+[K[   [31m*[1;31m*[0m[31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[    [31m*[1;31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)Job dev-ttymxc0.device/start timed out.
+[K[[1;31m TIME [0m] Timed out waiting for device dev-ttymxc0.device.
+[[1;33mDEPEND[0m] Dependency failed for Serial Getty on ttymxc0.
+[[32m  OK  [0m] Reached target Login Prompts.
+[     [31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[    [31m*[1;31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[0m[31m*     [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[    [31m*[1;31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[     [31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[    [31m*[1;31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[0m[31m*     [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[    [31m*[1;31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[     [31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[    [31m*[1;31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[0m[31m*     [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[    [31m*[1;31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[     [31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[    [31m*[1;31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)[K[[0m[31m*     [0m] A start job is running for NAC full-OS prepare (tmpf...s, stock D-Bus)NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=0s
+NAC_FULLOS_PREPARE_DONE
+[K[[32m  OK  [0m] Started NAC full-OS prepare (tmpfs data roots, stock D-Bus).
+         Starting GENIVI DLT logging daemon...
+[[32m  OK  [0m] Listening on D-Bus System Message Bus Socket.
+         Starting udev Kernel Device Manager...
+         Starting Recreate Volatile Files and Directories...
+         Starting D-Bus System Message Bus...
+[ 1007.068026] systemd-udevd[1041]: starting version 204
+[[32m  OK  [0m] Started udev Kernel Device Manager.
+         Starting NAC full-OS slirp network (eth0 10.0.2.15)...
+[ 1007.380599] systemd-tmpfiles[1051]: Two or more conflicting lines for /tmp/oip-media configured, ignoring.
+[ 1007.513266] systemd-tmpfiles[1051]: Two or more conflicting lines for /var/volatile/run configured, ignoring.
+[ 1008.175243] systemd-tmpfiles[1051]: readlink(/var/log) failed: Invalid argument
+[ 1008.363947] systemd-tmpfiles[1051]: readlink(/var/run) failed: Invalid argument
+[ 1008.369432] systemd-tmpfiles[1051]: readlink(/var/tmp) failed: Invalid argument
+[[32m  OK  [0m] Started Recreate Volatile Files and Directories.
+NAC_FULLOS_NET_BEGIN pid=1052
+[ 1010.825116] systemd-udevd[1041]: specified user 'dev_vlow' unknown
+[[32m  OK  [0m] Started D-Bus System Message Bus.
+NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s
+         Starting Node Startup Controller (NSC)...
+SCFG[1045]: mainAug 21 2023 08:51:51
+[ 1004.125399]~DLT~ 1045~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[ 1004.425626]~DLT~ 1045~WARNING  ~No application registered while trying to register ContextID  PCL!
+         Starting LUC HMI...
+[ 1007.296852]~DLT~ 1045~WARNING  ~No application registered while trying to register ContextID PCOM!
+[[32m  OK  [0m] Started LUC HMI.
+         Starting NAC mock vehicle/status hook (W2)...
+[[32m  OK  [0m] Started NAC mock vehicle/status hook (W2).
+         Starting NodeStateManager (NSM)...
+         Starting NAC mock radio/audio hook (W3)...
+[[32m  OK  [0m] Started NAC mock radio/audio hook (W3).
+         Starting NAC mock navigation hook (W4)...
+[[32m  OK  [0m] Started NAC mock navigation hook (W4).
+         Starting NAC mock network hook (W4)...
+[[32m  OK  [0m] Started NAC mock network hook (W4).
+         Starting "Application Framework Core Process"...
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+[[32m  OK  [0m] Reached target System Initialization.
+[[32m  OK  [0m] Reached target Basic System.
+         Starting Display Configuration Service...
+         Starting "Car Info Manager"...
+NAC_MOCK_NET_WORKER_PID=1076
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+         Starting Set date and time...
+[[32m  OK  [0m] Reached target Multi-User System.
+[[32m  OK  [0m] Reached target NAC full-OS QEMU target (stock systemd + stock units).
+NAC_MOCK_VEHICLE_STARTED pid=1105
+NAC_MOCK_STATUSLINE_HOOK started pid=1105
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_MOCK_NET_WORKER_PID=1126
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+[ 1046.061472] pps: probe called
+[ 1046.075395] pps: Successfull GPIO request.
+[ 1046.083423] pps: Successfull GPIO set as input request.
+[ 1046.230990] pps: Successfull GPIO export request.
+[ 1046.240999] pps: GPIO 95 mapped to IRQ 255
+[ 1046.273436] pps: success, Irq 255, gpio 95 obtained
+[ 1046.413927] pps: PPS GPS timestamping module completely loaded.
+
+[ 1046.457637] ntw: rtp version: 1.1.16[ 1046.471927] Latency ringbuffer activated
+[ 1046.745025] pps: PPS GPS timestamping module loading...
+[ 1047.145490] circ: Max entry size = 256
+[ 1047.217944] circ: Total memory = 65536
+[ 1047.229817] circ: Using static memory
+[ 1049.329589] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+[ 1049.443219] spi_imx: probe of 2008000.ecspi failed with error -22
+[ 1049.479637] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+[ 1050.153283] mxc_asrc 2034000.asrc: mxc_asrc registered
+[ 1051.196843] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[ 1051.210160] imx-sdma 20ec000.sdma: SDMA registers dump:
+[ 1051.213634] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[ 1051.217425] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[ 1051.219140] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[ 1051.222494] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[ 1051.227099] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[ 1051.231327] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[ 1051.236621] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[ 1051.240810] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[ 1051.244103] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[ 1051.247702] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[ 1051.251094] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[ 1051.254795] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[ 1051.257138] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[ 1051.259766] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[ 1051.261474] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[ 1051.266369] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[ 1051.269328] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[ 1051.272825] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[ 1051.275700] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[ 1051.280149] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[ 1051.284302] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[ 1051.298958] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[ 1051.306548] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[ 1051.849715] spi_imx 200c000.ecspi: error in TX dma configuration.
+[ 1051.906238] spi_imx 200c000.ecspi: dma setup error,use pio instead
+[ 1051.932825] mxc_vpu 2040000.vpu: VPU initialized
+[ 1059.063079] spi_imx 200c000.ecspi: probed
+[ 1059.077744] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+[ 1059.094153] spi_imx 2010000.ecspi: imx6 optimized driver used
+[ 1059.102978] spi_imx 2010000.ecspi: imx6 optimized irq
+[ 1059.262117] spi_imx 2010000.ecspi: dma setup, master is dma capable
+[ 1065.307523] spi_imx 2010000.ecspi: probed
+[ 1065.381931] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+[ 1065.402361] of_dma_request_slave_channel: dma-names property missing or empty
+[ 1065.410010] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+[ 1065.423904] spi_imx 2018000.ecspi: dma setup error,use pio instead
+[ 1066.632367] Exception: Occurred for PID 1045 (/usr/bin/sem_cfg)
+Exception: Occurred for PID 1045 (/usr/bin/sem_cfg)
+[ 1068.000127] ntw: pers_vuc_init
+[ 1068.168569] spi_imx 2018000.ecspi: probed
+[ 1068.826028] spi_slave: delay_tx_us = 150
+[ 1069.709465] imx_thermal tempmon.11: no trip point specified, using default value 85000 in millicelsius
+[ 1069.719582] imx_thermal tempmon.11: invalid sensor calibration data
+[ 1069.722368] imx_thermal tempmon.11: failed to get sensor data
+[ 1069.725959] imx_thermal: probe of tempmon.11 failed with error -22
+[ 1069.790791] spi_slave: starting rtp_parser
+[ 1070.411080] ntw: amp_vuc_init
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=7c8e35239d911295bb32709700000424
+[ 1072.019593] ntw: done init
+[ 1072.868836] caam 2100000.caam: device ID = 0x00000000 (Era -524)
+[ 1072.878274] caam 2100000.caam: job rings = 2, qi = 0
+1(systemd)---1040(sh)---1045(sem_cfg)
+[ 1084.306194] Exception: Starting wd_trigger@1045.service for PID: 1045
+[ 1087.346347] systemd-sysctl[1481]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+[ 1088.788519] imx-spdif sound-spdif.26:  dit-hifi <-> 2004000.spdif mapping ok
+[ 1089.730817] imx-generic-ssi sound_bluetooth.21:  bluetooth <-> 2028000.ssi mapping ok
+[ 1091.324858] ovip-sys-process-udev.sh: add 'EXCLUDED': rx-0 
+[ 1091.464388] ovip-sys-process-udev.sh: -> Ethernet adapter: : SubSystem: queues
+[ 1091.471369] ovip-sys-process-udev.sh: -> Device ignored
+[ 1091.673436] imx-generic-ssi sound_texttospeech.23:  texttospeech <-> 202c000.ssi mapping ok
+[ 1093.200390] snd-soc-dummy snd-soc-dummy: ASoC: Failed to create platform debugfs directory
+[ 1093.450888] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[ 1093.867983] imx-generic-ssi sound_soundgenerator_microphone.25:  snd-soc-dummy-dai <-> asrc_p2p.4 mapping ok
+[ 1093.887441] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=7c8e35239d911295bb32709700000424
+NAC_MOCK_VEHICLE_VALUES published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+[ 1096.836648] DBG sensor data is at b10d2f00
+[ 1096.919574] adv7182 1-0021: allways-powered setting is not found
+[ 1097.395182] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1097.399371] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1097.403382] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+[ 1097.408333] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[ 1097.409804] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[ 1097.894222] caam_jr 2101000.jr0: failed to flush job ring 0
+[ 1097.899738] caam_jr: probe of 2101000.jr0 failed with error -5
+[ 1097.904397] caam_jr 2102000.jr1: failed to flush job ring 1
+[ 1097.906254] caam_jr: probe of 2102000.jr1 failed with error -5
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+[ 1102.166595] i2c i2c-1: Timeout!
+[ 1102.184315] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1102.193965] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1102.288214] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+[ 1102.573951] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[ 1102.579939] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=2s
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+[ 1107.760444] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1107.773250] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1107.797042] i2c i2c-1: i2c_imx_check_bus data   0: 52 
+[ 1107.806437] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[ 1107.809401] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+[ 1109.963375] Exception: Occurred for PID 1061 (/usr/lib/node-startup-controller-1/node-startup-controller)
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+pas-daemon.service: main process exited, code=exited, status=1/FAILURE
+Unit pas-daemon.service entered failed state.
+Triggering OnFailure= dependencies of pas-daemon.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Exception: Occurred for PID 1061 (/usr/lib/node-startup-controller-1/node-startup-controller)
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+[ 1112.474771] i2c i2c-1: Timeout!
+[ 1112.483961] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1112.492587] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1112.506482] i2c i2c-1: i2c_imx_check_bus data   0: 52 
+[ 1112.518361] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[ 1112.527779] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[ 1112.565855] systemd-udevd[1041]: worker [1089] /devices/soc0/soc.1/2100000.aips-bus/219c000.usdhc/mmc_host/mmc0/mmc0:4567/block/mmcblk3 timeout; kill it
+[ 1112.713049] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1112.724407] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1112.738264] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[ 1112.739570] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+[ 1112.741755] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+[ 1112.902742] systemd-udevd[1041]: seq 718 '/devices/soc0/soc.1/2100000.aips-bus/219c000.usdhc/mmc_host/mmc0/mmc0:4567/block/mmcblk3' killed
+[ 1112.926214] systemd-udevd[1041]: worker [1106] /devices/soc0/soc.1/2100000.aips-bus/21a4000.i2c/i2c-1/1-0021 timeout; kill it
+[ 1112.951840] systemd-udevd[1041]: seq 724 '/devices/soc0/soc.1/2100000.aips-bus/21a4000.i2c/i2c-1/1-0021' killed
+[ 1113.061855] systemd-udevd[1041]: worker [1089] terminated by signal 9 (Killed)
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+[ 1115.510085] i2c i2c-1: Timeout!
+[ 1117.470353] i2c_imx_check_bus: 7 callbacks suppressed
+[ 1117.478784] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[ 1117.499953] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[ 1117.526092] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+1(systemd)---1061(node-startup-co)
+[ 1119.412433] Exception: Starting wd_trigger@1061.service for PID: 1061
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service operation timed out. Aborting with crashDump.
+[ 1122.242210] i2c i2c-1: Timeout!
+[ 1122.279458] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1122.287837] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1122.293665] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[ 1122.296641] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[ 1122.308139] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[ 1122.503273] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1122.509297] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1123.124424] Exception: Occurred for PID 1078 (/usr/bin/ovip/AppFwk/ApplicationFwkCore)
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+Exception: Occurred for PID 1078 (/usr/bin/ovip/AppFwk/ApplicationFwkCore)
+[ 1125.973522] i2c i2c-1: Timeout!
+[ 1125.982777] i2c_imx_check_bus: 3 callbacks suppressed
+[ 1125.987945] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1125.993768] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1125.999347] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 1126.003244] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 1126.007942] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 1126.372426] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1126.404066] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1126.412762] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[ 1126.417872] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+[ 1126.435232] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+1(systemd)---1078(ApplicationFwkC)
+[ 1127.826102] Exception: Starting wd_trigger@1078.service for PID: 1078
+ovip-sys-hmi-uifwkappprocess.service operation timed out. Aborting with crashDump.
+[ 1129.261844] Exception: Occurred for PID 1083 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+Exception: Occurred for PID 1083 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)
+[ 1130.368424] i2c i2c-1: Timeout!
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+1(systemd)---1083(HMIInternalAppl)
+[ 1133.187854] Exception: Starting wd_trigger@1083.service for PID: 1083
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+[ 1139.295341] i2c i2c-1: Timeout!
+[ 1139.302381] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1139.305635] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1139.309022] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1139.316116] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[ 1139.321611] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+[ 1139.325913] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+[ 1139.495594] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1139.500582] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1139.506404] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 1139.510224] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 1139.515209] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+[ 1144.523740] i2c i2c-1: Timeout!
+[ 1144.591360] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1144.800349] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1144.821221] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 1144.832981] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 1144.849266] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+[ 1145.026118] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1145.048809] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1145.055743] i2c i2c-1: i2c_imx_check_bus data   0: 5A 
+[ 1145.057487] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+[ 1145.096791] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+[ 1148.545222] i2c i2c-1: Timeout!
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service FINAL_SIGABRT timed out. Terminating.
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+[ 1152.401080] i2c i2c-1: Timeout!
+[ 1152.422321] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1152.552160] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1152.563213] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1152.575501] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[ 1152.594221] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+[ 1152.602493] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+[ 1155.397571] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1155.411426] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1155.526843] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[ 1155.529596] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+[ 1155.536730] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service FINAL_SIGABRT timed out. Terminating.
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+[ 1159.231475] i2c i2c-1: Timeout!
+[ 1159.236435] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1159.243822] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1159.245340] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[ 1159.247898] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+[ 1159.251830] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+[ 1159.764414] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1159.772779] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1159.782540] i2c i2c-1: i2c_imx_check_bus data   0: 5F 
+[ 1159.792246] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+[ 1159.794239] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1045, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+[ 1163.390341] i2c i2c-1: Timeout!
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=7c8e35239d911295bb32709700000424
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+NAC_MOCK_VEHICLE_PEER_CONNECT
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+[ 1167.228410] i2c i2c-1: Timeout!
+[ 1167.257368] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1167.282109] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1167.299939] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1167.312789] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 1167.314919] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 1167.320592] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 1167.653861] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1167.661184] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1167.673959] i2c i2c-1: i2c_imx_check_bus data   0: B6 
+[ 1167.681072] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+[ 1167.699776] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+[ 1171.255129] i2c i2c-1: Timeout!
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+[ 1175.579194] i2c i2c-1: Timeout!
+[ 1175.588167] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1175.608736] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1175.635647] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1175.641939] i2c i2c-1: i2c_imx_check_bus data   0: C0 
+[ 1175.646555] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[ 1175.648799] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[ 1175.796706] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1175.803268] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1175.822444] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 1175.829657] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 1175.832895] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1179.378340] i2c i2c-1: Timeout!
+Time has been changed
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+[ 1183.358618] i2c i2c-1: Timeout!
+[ 1183.365334] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1183.368219] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1183.373673] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1183.376657] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 1183.382649] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 1183.403786] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[ 1183.646911] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1183.657054] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1183.665932] i2c i2c-1: i2c_imx_check_bus data   0: D9 
+[ 1183.672860] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[ 1183.674100] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+Time has been changed
+[ 1187.814445] i2c i2c-1: Timeout!
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+Time has been changed
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+[ 1191.507546] i2c i2c-1: Timeout!
+[ 1191.518041] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1191.521382] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1191.532611] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1191.535116] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 1191.536285] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+[ 1191.538165] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+[ 1191.736653] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1191.747207] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1191.749124] i2c i2c-1: i2c_imx_check_bus data   0: E0 
+[ 1191.753251] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[ 1191.756535] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-core-ssw-application-framework.service: Got notification message from PID 1078, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+[ 1195.252336] i2c i2c-1: Timeout!
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+[ 1199.391415] i2c i2c-1: Timeout!
+[ 1199.402239] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1199.405605] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1199.414688] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1199.421362] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[ 1199.428187] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 1199.433754] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[ 1199.606545] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1199.616898] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1199.665412] i2c i2c-1: i2c_imx_check_bus data   0: 17 
+[ 1199.676282] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[ 1199.678610] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+Time has been changed
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkappprocess.service: Got notification message from PID 1083, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+[ 1204.426796] i2c i2c-1: Timeout!
+[ 1204.432342] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1204.434491] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1204.437037] i2c i2c-1: i2c_imx_check_bus data   0: 17 
+[ 1204.438790] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[ 1204.439875] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[ 1204.563760] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1204.571230] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1204.576509] i2c i2c-1: i2c_imx_check_bus data   0: 13 
+[ 1204.578270] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+[ 1204.579921] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1208.085599] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+[ 1210.588878] usb usb1: usb auto-resume
+[ 1210.592590] ci_hdrc ci_hdrc.0: resume root hub
+[ 1210.613415] hub 1-0:1.0: hub_resume
+[ 1210.698099] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1210.865449] hub 1-0:1.0: hub_suspend
+[ 1210.886647] usb usb1: bus auto-suspend, wakeup 1
+[ 1210.896267] ci_hdrc ci_hdrc.0: suspend root hub
+[ 1211.174838] usb usb1: usb auto-resume
+[ 1211.185108] ci_hdrc ci_hdrc.0: resume root hub
+[ 1211.188291] usb usb2: usb auto-resume
+[ 1211.189495] ci_hdrc ci_hdrc.1: resume root hub
+[ 1211.191150] hub 2-0:1.0: hub_resume
+[ 1211.195390] hub 1-0:1.0: hub_resume
+[ 1211.236599] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1211.259526] hub 2-0:1.0: hub_suspend
+[ 1211.280542] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1211.289298] usb usb2: bus auto-suspend, wakeup 1
+[ 1211.292997] ci_hdrc ci_hdrc.1: suspend root hub
+[ 1211.328144] hub 1-0:1.0: hub_suspend
+[ 1211.336087] usb usb1: bus auto-suspend, wakeup 1
+[ 1211.338852] ci_hdrc ci_hdrc.0: suspend root hub
+[ 1211.389419] usb usb2: usb auto-resume
+[ 1211.402812] ci_hdrc ci_hdrc.1: resume root hub
+[ 1211.407010] hub 2-0:1.0: hub_resume
+[ 1211.513921] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1211.525541] hub 2-0:1.0: hub_suspend
+[ 1211.588856] usb usb2: bus auto-suspend, wakeup 1
+[ 1211.594413] ci_hdrc ci_hdrc.1: suspend root hub
+Time has been changed
+Time has been changed
+[ 1213.099523] i2c i2c-1: Timeout!
+[ 1213.116891] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1213.122467] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1213.133026] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1213.136021] i2c i2c-1: i2c_imx_check_bus data   0: 03 
+[ 1213.137224] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[ 1213.139162] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[ 1213.338150] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1213.344765] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1213.350281] i2c i2c-1: i2c_imx_check_bus data   0: 04 
+[ 1213.357365] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+[ 1213.358881] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+[ 1213.362125] usb usb2: usb auto-resume
+[ 1213.364207] ci_hdrc ci_hdrc.1: resume root hub
+[ 1213.365552] hub 2-0:1.0: hub_resume
+[ 1213.369334] usb usb1: usb auto-resume
+[ 1213.370459] ci_hdrc ci_hdrc.0: resume root hub
+[ 1213.371686] hub 1-0:1.0: hub_resume
+[ 1213.417820] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1213.428863] hub 1-0:1.0: hub_suspend
+[ 1213.437362] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1213.453556] usb usb1: bus auto-suspend, wakeup 1
+[ 1213.457002] ci_hdrc ci_hdrc.0: suspend root hub
+[ 1213.472700] hub 2-0:1.0: hub_suspend
+[ 1213.472993] usb usb3: usb auto-resume
+[ 1213.473401] ci_hdrc ci_hdrc.2: resume root hub
+[ 1213.476438] hub 3-0:1.0: hub_resume
+[ 1213.494545] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1213.504091] usb usb2: bus auto-suspend, wakeup 1
+[ 1213.508296] hub 3-0:1.0: hub_suspend
+[ 1213.512708] ci_hdrc ci_hdrc.1: suspend root hub
+[ 1213.586604] usb usb3: bus auto-suspend, wakeup 1
+[ 1213.609341] ci_hdrc ci_hdrc.2: suspend root hub
+[ 1213.785850] usb usb3: usb auto-resume
+[ 1213.794526] ci_hdrc ci_hdrc.2: resume root hub
+[ 1213.825626] hub 3-0:1.0: hub_resume
+Time has been changed
+[ 1213.853857] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1213.866776] hub 3-0:1.0: hub_suspend
+[ 1213.870861] usb usb3: bus auto-suspend, wakeup 1
+[ 1213.872056] ci_hdrc ci_hdrc.2: suspend root hub
+[ 1213.920847] usb usb3: usb auto-resume
+[ 1213.924027] ci_hdrc ci_hdrc.2: resume root hub
+[ 1213.932608] hub 3-0:1.0: hub_resume
+[ 1214.009017] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1214.021842] hub 3-0:1.0: hub_suspend
+[ 1214.085098] usb usb3: bus auto-suspend, wakeup 1
+[ 1214.087191] ci_hdrc ci_hdrc.2: suspend root hub
+[ 1214.091566] usb usb3: usb auto-resume
+[ 1214.270025] ci_hdrc ci_hdrc.2: resume root hub
+[ 1214.272634] hub 3-0:1.0: hub_resume
+[ 1214.278555] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1214.283411] hub 3-0:1.0: hub_suspend
+[ 1214.310137] usb usb3: bus auto-suspend, wakeup 1
+[ 1214.313753] ci_hdrc ci_hdrc.2: suspend root hub
+Time has been changed
+[ 1217.343857] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+[ 1222.424044] i2c i2c-1: Timeout!
+[ 1222.429224] i2c_imx_check_bus: 10 callbacks suppressed
+[ 1222.433110] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1222.435681] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1222.439672] i2c i2c-1: i2c_imx_check_bus data   0: 1D 
+[ 1222.442490] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[ 1222.444265] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[ 1223.271570] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1223.378920] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1223.385005] sched: RT throttling activated
+[ 1223.410288] i2c i2c-1: i2c_imx_check_bus data   0: 0C 
+[ 1223.416125] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[ 1223.418069] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[ 1223.535082] [sched_delayed] Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1229.763641] i2c i2c-1: Timeout!
+[ 1229.769905] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1229.780620] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1229.787791] i2c i2c-1: i2c_imx_check_bus data   0: 0C 
+[ 1229.802879] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[ 1229.810593] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+Time has been changed
+[ 1229.950658] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[ 1230.045410] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[ 1230.068107] i2c i2c-1: i2c_imx_check_bus data   0: 0D 
+[ 1230.072813] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[ 1230.077160] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1233.321688] i2c i2c-1: Timeout!
+[ 1233.475965] i2c_imx_check_bus: 5 callbacks suppressed
+[ 1233.479397] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000002 SCL:0 & SDA:0
+[ 1233.483458] i2c i2c-1: i2c_imx_check_bus msg 1/2 W addr:21, flags 0000 len:  1 done:  0
+[ 1233.486193] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[ 1233.488563] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[ 1233.490632] i2c i2c-1: i2c_imx_check_bus msg 2/2 R addr:21, flags 0001 len:  1 done:  0
+[ 1233.495308] i2c i2c-1: i2c_imx_check_bus data   0: ?? 
+[ 1233.498925] i2c i2c-1: i2c_imx_check_bus data   0: ?? 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1245.482300] i2c i2c-1: Timeout!
+[ 1245.489707] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[ 1245.492338] i2c i2c-1: i2c_imx_check_bus msg 1/2 W addr:21, flags 0000 len:  1 done:  0
+[ 1245.494204] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[ 1245.495878] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[ 1245.497918] i2c i2c-1: i2c_imx_check_bus msg 2/2 R addr:21, flags 0001 len:  1 done:  0
+[ 1245.499694] i2c i2c-1: i2c_imx_check_bus data   0: ?? 
+[ 1245.501683] i2c i2c-1: i2c_imx_check_bus data   0: ?? 
+[ 1245.840474] systemd-udevd[1041]: worker [1106] terminated by signal 9 (Killed)
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+ovip-core-ssw-application-framework.service stopping timed out (2). Killing.
+Unit ovip-core-ssw-application-framework.service entered failed state.
+Triggering OnFailure= dependencies of ovip-core-ssw-application-framework.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Time has been changed
+Time has been changed
+Read : 4 MB   ==> 2.89%   Time has been changed
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkappprocess.service stopping timed out (2). Killing.
+Time has been changed
+Unit ovip-sys-hmi-uifwkappprocess.service entered failed state.
+Triggering OnFailure= dependencies of ovip-sys-hmi-uifwkappprocess.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Read : 8 MB   ==> 1.64%   Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+dlt.service operation timed out. Aborting with crashDump.
+[ 1303.833175] Exception: Occurred for PID 1040 (/bin/sh-cmkdir -p /tmp/dltoffline; timeout -t 15 -s SIGABRT /usr/bin/sem_cfg ; if [ ! -f /tmp/dlt-runtime.cfg ]; then echo "LoggingMode=3" > /tmp/dlt-runtime.cfg; fi)
+Exception: Occurred for PID 1040 (/bin/sh-cmkdir -p /tmp/dltoffline; timeout -t 15 -s SIGABRT /usr/bin/sem_cfg ; if [ ! -f /tmp/dlt-runtime.cfg ]; then echo "LoggingMode=3" > /tmp/dlt-runtime.cfg; fi)
+ovip-sys-hmi-uifwkmasterprocess.service operation timed out. Aborting with crashDump.
+Time has been changed
+[ 1306.205831] Exception: Occurred for PID 2411 (/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess-platformoffscreen)
+Time has been changed
+Exception: Occurred for PID 2411 (/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess-platformoffscreen)
+1(systemd)---1040(sh)
+[ 1308.228058] Exception: Starting wd_trigger@1040.service for PID: 1040
+1(systemd)---2411(UIFwkMasterProc)
+[ 1309.941289] Exception: Starting wd_trigger@2411.service for PID: 2411
+Time has been changed
+Read : 12 MB   ==> 1.37%   dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+dlt.service FINAL_SIGABRT timed out. Terminating.
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Read : 16 MB   ==> 1.13%   ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service FINAL_SIGABRT timed out. Terminating.
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Read : 20 MB   ==> 0.99%   Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+dlt.service: Got notification message from PID 1040, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+Read : 24 MB   ==> 0.89%   ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+[ 1379.702577] usb usb1: usb auto-resume
+[ 1379.709570] ci_hdrc ci_hdrc.0: resume root hub
+[ 1379.739186] hub 1-0:1.0: hub_resume
+[ 1379.770293] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1379.779099] hub 1-0:1.0: hub_suspend
+[ 1379.786072] usb usb1: bus auto-suspend, wakeup 1
+[ 1379.791668] ci_hdrc ci_hdrc.0: suspend root hub
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+[ 1380.147555] usb usb1: usb auto-resume
+[ 1380.152671] ci_hdrc ci_hdrc.0: resume root hub
+[ 1380.157394] hub 1-0:1.0: hub_resume
+Time has been changed
+[ 1380.213911] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1380.267264] hub 1-0:1.0: hub_suspend
+[ 1380.278819] usb usb1: bus auto-suspend, wakeup 1
+[ 1380.284293] ci_hdrc ci_hdrc.0: suspend root hub
+[ 1380.488856] usb usb2: usb auto-resume
+[ 1380.500489] ci_hdrc ci_hdrc.1: resume root hub
+[ 1380.511432] hub 2-0:1.0: hub_resume
+[ 1380.598222] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1380.684299] hub 2-0:1.0: hub_suspend
+[ 1380.693224] usb usb2: bus auto-suspend, wakeup 1
+[ 1380.697242] ci_hdrc ci_hdrc.1: suspend root hub
+[ 1380.761723] usb usb3: usb auto-resume
+[ 1380.809866] ci_hdrc ci_hdrc.2: resume root hub
+[ 1380.822524] hub 3-0:1.0: hub_resume
+[ 1380.828965] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1380.854233] hub 3-0:1.0: hub_suspend
+[ 1380.869813] usb usb3: bus auto-suspend, wakeup 1
+[ 1380.874261] ci_hdrc ci_hdrc.2: suspend root hub
+[ 1380.957938] usb usb3: usb auto-resume
+[ 1380.966604] ci_hdrc ci_hdrc.2: resume root hub
+[ 1380.968481] hub 3-0:1.0: hub_resume
+Time has been changed
+[ 1381.014539] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1381.072151] hub 3-0:1.0: hub_suspend
+[ 1381.086329] usb usb3: bus auto-suspend, wakeup 1
+[ 1381.091805] ci_hdrc ci_hdrc.2: suspend root hub
+ovip-sys-hmi-uifwkmasterprocess.service: Got notification message from PID 2411, but reception only permitted for PID 0
+Time has been changed
+Time has been changed
+ovip-sys-hmi-uifwkmasterprocess.service stopping timed out (2). Killing.
+Triggering OnFailure= dependencies of ovip-sys-hmi-systemapp.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Unit ovip-sys-hmi-uifwkmasterprocess.service entered failed state.
+Triggering OnFailure= dependencies of ovip-sys-hmi-uifwkmasterprocess.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_BROKER_BEGIN pid=3140
+Time has been changed
+Time has been changed
+[ 1397.917078] usb usb1: usb auto-resume
+[ 1397.930005] ci_hdrc ci_hdrc.0: resume root hub
+[ 1397.942203] hub 1-0:1.0: hub_resume
+[ 1398.073387] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1398.087269] hub 1-0:1.0: hub_suspend
+[ 1398.095972] usb usb1: bus auto-suspend, wakeup 1
+[ 1398.123413] ci_hdrc ci_hdrc.0: suspend root hub
+[ 1398.254814] usb usb2: usb auto-resume
+[ 1398.266798] ci_hdrc ci_hdrc.1: resume root hub
+[ 1398.270170] hub 2-0:1.0: hub_resume
+[ 1398.326572] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1398.371108] hub 2-0:1.0: hub_suspend
+[ 1398.377869] usb usb2: bus auto-suspend, wakeup 1
+[ 1398.379064] ci_hdrc ci_hdrc.1: suspend root hub
+[ 1398.448908] usb usb3: usb auto-resume
+[ 1398.454600] ci_hdrc ci_hdrc.2: resume root hub
+[ 1398.466339] hub 3-0:1.0: hub_resume
+[ 1398.628378] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 1398.727419] hub 3-0:1.0: hub_suspend
+[ 1398.750180] usb usb3: bus auto-suspend, wakeup 1
+[ 1398.758667] ci_hdrc ci_hdrc.2: suspend root hub
+Time has been changed
+Time has been changed
+Time has been changed
+Read : 28 MB   ==> 0.82%   Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+dlt.service stopping timed out (2). Killing.
+dlt.service: control process exited, code=killed status=9
+Read : 32 MB   ==> 0.76%   Unit dlt.service entered failed state.
+Triggering OnFailure= dependencies of dlt.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Time has been changed
+Time has been changed
+Read : 32 MB   ==> 0.80%                                                                                  Compressed 34349056 bytes into 273957 bytes ==> 0.80%
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+src/cortex_elf.c: cannot read file
+src/cortex_elf.c: cannot read file
+Time has been changed
+Time has been changed
+Read : 0 MB   ==> 18.35%                                                                                  Compressed 61440 bytes into 11277 bytes ==> 18.35%
+[ 1441.460104] Exception: Crash in node-startup-co<1061>, thread 1061, signal 11, pc 3552aac8, lr 3552a938
+Exception: Crash in node-startup-co<1061>, thread 1061, signal 11, pc 3552aac8, lr 3552a938
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1450.124224] Exception: Crash in sem_cfg<1045>, thread 1045, signal 6, pc 350314d0, lr 350314c4
+Exception: Crash in sem_cfg<1045>, thread 1045, signal 6, pc 350314d0, lr 350314c4
+Time has been changed
+src/cortex_elf.c: cannot read file
+src/cortex_elf.c: cannot read file
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Read : 0 MB   ==> 34.59%                                                                                  Compressed 61440 bytes into 21250 bytes ==> 34.59%
+Time has been changed
+Time has been changed
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.node-startup-co-11.00h18m39s460-full.tar
+[ 1461.793853] Exception: Report written to /tmp/crash_reports/tmp/crash.node-startup-co-11.00h18m39s460-full.tar
+node-startup-controller.service: main process exited, code=dumped, status=11/SEGV
+src/cortex_elf.c: cannot read file
+src/cortex_elf.c: cannot read file
+Unit node-startup-controller.service entered failed state.
+Triggering OnFailure= dependencies of node-startup-controller.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Read : 0 MB   ==> 50.48%                                                                                  Compressed 61440 bytes into 31013 bytes ==> 50.48%
+Time has been changed
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.sem_cfg-6.00h18m13s260-full.tar
+[ 1470.476481] Exception: Crash in ApplicationFwkC<1078>, thread 1078, signal 6, pc 34f493c8, lr 34f49c94
+Exception: Crash in ApplicationFwkC<1078>, thread 1078, signal 6, pc 34f493c8, lr 34f49c94
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1476.161234] Exception: Crash in HMIInternalAppl<1083>, thread 1083, signal 6, pc 34f59910, lr 34f46de0
+Exception: Crash in HMIInternalAppl<1083>, thread 1083, signal 6, pc 34f59910, lr 34f46de0
+[ 1477.540719] Exception: Report written to /tmp/crash_reports/tmp/crash.sem_cfg-6.00h18m13s260-full.tar
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.ApplicationFwkC-6.00h18m47s000-full.tar
+Time has been changed
+Time has been changed
+[ 1481.570218] Exception: Report written to /tmp/crash_reports/tmp/crash.ApplicationFwkC-6.00h18m47s000-full.tar
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+src/cortex_elf.c: cannot read file
+src/cortex_elf.c: cannot read file
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Read : 0 MB   ==> 6.64%   Exception: Report written to /tmp/crash_reports/tmp/crash.HMIInternalAppl-6.00h18m49s480-full.tar
+                                                                               Compressed 65536 bytes into 4349 bytes ==> 6.64%
+Time has been changed
+Time has been changed
+[ 1489.526865] Exception: Report written to /tmp/crash_reports/tmp/crash.HMIInternalAppl-6.00h18m49s480-full.tar
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1494.070162] Exception: Crash in sh<1040>, thread 1040, signal 6, pc 3500c3fc, lr 0003e9fc
+src/cortex_elf.c: cannot read file
+src/cortex_elf.c: cannot read file
+Exception: Crash in sh<1040>, thread 1040, signal 6, pc 3500c3fc, lr 0003e9fc
+Read : 0 MB   ==> 44.89%                                                                                  Compressed 61440 bytes into 27579 bytes ==> 44.89%
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1501.039950] Exception: Crash in UIFwkMasterProc<2411>, thread 2411, signal 6, pc 37597bd8, lr 3759313c
+Exception: Crash in UIFwkMasterProc<2411>, thread 2411, signal 6, pc 37597bd8, lr 3759313c
+Time has been changed
+Time has been changed
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.sh-6.00h21m44s620-full.tar
+Time has been changed
+[ 1506.963365] Exception: Report written to /tmp/crash_reports/tmp/crash.sh-6.00h21m44s620-full.tar
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.UIFwkMasterProc-6.00h21m52s570-full.tar
+Time has been changed
+Time has been changed
+[ 1512.563011] Exception: Report written to /tmp/crash_reports/tmp/crash.UIFwkMasterProc-6.00h21m52s570-full.tar
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_BROKER_MASTER owner=0 wait=60s
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMIAFKW_PIDS master=0 hmi=0
+Time has been changed
+NAC_FULLOS_HMIAFKW_BEFORE
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s
+Time has been changed
+Time has been changed
+NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+nac-broker.service operation timed out. Aborting with crashDump.
+[ 2288.232614] Exception: Occurred for PID 9156 (/bin/sh/run/nac-full/broker.sh)
+[ 2288.368149] Exception: Occurred for PID 3140 (/bin/sh/run/nac-full/broker.sh)
+[ 2288.801899] Exception: Occurred for PID 9166 (cat/proc/1/comm)
+Exception: Occurred for PID 9156 (/bin/sh/run/nac-full/broker.sh)
+Exception: Occurred for PID 3140 (/bin/sh/run/nac-full/broker.sh)
+Exception: Occurred for PID 9166 (cat/proc/1/comm)
+Time has been changed
+1(systemd)---3140(sh)
+[ 2292.508136] Exception: Starting wd_trigger@3140.service for PID: 3140
+Time has been changed
+1(systemd)---3140(sh)---9156(sh)
+[ 2294.807627] Exception: Starting wd_trigger@9156.service for PID: 9156
+Time has been changed
+Time has been changed
+1(systemd)---3140(sh)---9156(sh)---9166(cat)
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+[ 2297.556031] Exception: Starting wd_trigger@9166.service for PID: 9166
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+NAC_MOCK_BROKER_GATE_GIVEUP
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service FINAL_SIGABRT timed out. Terminating.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+[ 2353.702599] usb usb1: usb auto-resume
+[ 2353.706448] ci_hdrc ci_hdrc.0: resume root hub
+[ 2353.712120] hub 1-0:1.0: hub_resume
+[ 2353.720967] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2353.741742] hub 1-0:1.0: hub_suspend
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+[ 2353.884189] usb usb1: bus auto-suspend, wakeup 1
+[ 2353.905646] ci_hdrc ci_hdrc.0: suspend root hub
+[ 2354.013891] usb usb2: usb auto-resume
+[ 2354.023574] ci_hdrc ci_hdrc.1: resume root hub
+[ 2354.029190] hub 2-0:1.0: hub_resume
+[ 2354.128096] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2354.142146] hub 2-0:1.0: hub_suspend
+Time has been changed
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.[ 2354.219412] usb usb3: usb auto-resume
+[ 2354.224977] ci_hdrc ci_hdrc.2: resume root hub
+[ 2354.230108] hub 3-0:1.0: hub_resume
+
+Time has been changed
+[ 2354.681868] usb usb2: bus auto-suspend, wakeup 1
+[ 2354.695740] ci_hdrc ci_hdrc.1: suspend root hub
+[ 2354.713532] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2354.717490] hub 3-0:1.0: hub_suspend
+[ 2354.721247] usb usb3: bus auto-suspend, wakeup 1
+[ 2354.722453] ci_hdrc ci_hdrc.2: suspend root hub
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+nac-broker.service: Got notification message from PID 3140, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+nac-broker.service: Got notification message from PID 9156, but reception is disabled.
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+[ 2360.013728] usb usb1: usb auto-resume
+[ 2360.045550] ci_hdrc ci_hdrc.0: resume root hub
+[ 2360.049745] hub 1-0:1.0: hub_resume
+[ 2360.101718] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2360.109389] hub 1-0:1.0: hub_suspend
+[ 2360.123337] usb usb1: bus auto-suspend, wakeup 1
+[ 2360.129071] ci_hdrc ci_hdrc.0: suspend root hub
+Time has been changed
+[ 2360.480643] usb usb1: usb auto-resume
+[ 2360.493496] ci_hdrc ci_hdrc.0: resume root hub
+[ 2360.495882] hub 1-0:1.0: hub_resume
+[ 2360.508157] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2360.513889] hub 1-0:1.0: hub_suspend
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+[ 2360.595924] usb usb1: bus auto-suspend, wakeup 1
+[ 2360.603808] ci_hdrc ci_hdrc.0: suspend root hub
+[ 2360.871452] usb usb1: usb auto-resume
+[ 2360.875299] ci_hdrc ci_hdrc.0: resume root hub
+[ 2360.877017] hub 1-0:1.0: hub_resume
+[ 2361.063726] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2361.129056] hub 1-0:1.0: hub_suspend
+[ 2361.135634] usb usb1: bus auto-suspend, wakeup 1
+[ 2361.137581] ci_hdrc ci_hdrc.0: suspend root hub
+[ 2361.296603] usb usb2: usb auto-resume
+[ 2361.302003] ci_hdrc ci_hdrc.1: resume root hub
+[ 2361.308587] hub 2-0:1.0: hub_resume
+[ 2361.401222] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2361.420804] hub 2-0:1.0: hub_suspend
+[ 2361.463813] usb usb3: usb auto-resume
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+[ 2361.478881] ci_hdrc ci_hdrc.2: resume root hub
+[ 2361.493716] hub 3-0:1.0: hub_resume
+[ 2361.500772] usb usb2: bus auto-suspend, wakeup 1
+[ 2361.507316] ci_hdrc ci_hdrc.1: suspend root hub
+[ 2361.513746] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2361.562021] hub 3-0:1.0: hub_suspend
+[ 2361.656609] usb usb3: bus auto-suspend, wakeup 1
+[ 2361.661887] ci_hdrc ci_hdrc.2: suspend root hub
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+Time has been changed
+nac-broker.service: Got notification message from PID 9166, but reception is disabled.
+[ 2363.699444] usb usb3: usb auto-resume
+[ 2363.704326] ci_hdrc ci_hdrc.2: resume root hub
+[ 2363.709137] hub 3-0:1.0: hub_resume
+[ 2363.842230] hub 3-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[ 2363.865974] hub 3-0:1.0: hub_suspend
+[ 2363.873389] usb usb3: bus auto-suspend, wakeup 1
+[ 2363.882278] ci_hdrc ci_hdrc.2: suspend root hub
+Time has been changed
+Read : 0 MB   ==> 7.85%                                                                                  Compressed 212992 bytes into 16714 bytes ==> 7.85%
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 2371.734377] Exception: Crash in cat<9166>, thread 9166, signal 6, pc 3502fa1c, lr 00015738
+Exception: Crash in cat<9166>, thread 9166, signal 6, pc 3502fa1c, lr 00015738
+Time has been changed
+Time has been changed
+Time has been changed
+Read : 0 MB   ==> 9.74%                                                                                  Compressed 348160 bytes into 33907 bytes ==> 9.74%
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 2381.956892] Exception: Crash in sh<9156>, thread 9156, signal 6, pc 00041a40, lr 000419e4
+Exception: Crash in sh<9156>, thread 9156, signal 6, pc 00041a40, lr 000419e4
+Time has been changed
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.cat-6.00h38m14s590-full.tar
+Time has been changed
+Time has been changed
+Time has been changed
+[ 2387.883630] Exception: Report written to /tmp/crash_reports/tmp/crash.cat-6.00h38m14s590-full.tar
+Read : 0 MB   ==> 8.49%                                                                                  Compressed 348160 bytes into 29556 bytes ==> 8.49%
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[ 2394.490750] Exception: Crash in sh<3140>, thread 3140, signal 6, pc 3502f988, lr 0001564c
+Exception: Crash in sh<3140>, thread 3140, signal 6, pc 3502f988, lr 0001564c
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.sh-6.00h38m11s520-full.tar
+Time has been changed
+Time has been changed
+[ 2397.229335] Exception: Report written to /tmp/crash_reports/tmp/crash.sh-6.00h38m11s520-full.tar
+Time has been changed
+Time has been changed
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.sh-6.00h38m08s520-full.tar
+Time has been changed
+[ 2404.185754] Exception: Report written to /tmp/crash_reports/tmp/crash.sh-6.00h38m08s520-full.tar
+Unit nac-broker.service entered failed state.
+Time has been changed
+NAC_FULLOS_REPORT_BEGIN pid=9924 uptime=2396.41
+Time has been changed
+NAC_FULLOS_HOSTNAME name=imx6x-std
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_SYSTEM state=unknown waited=60s
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_NET_HMI_READY wait=240s
+Time has been changed
+NAC_MOCK_NET_KEYFILE=missing
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS (stock nav map, not in the update)
+Time has been changed
+Time has been changed
+NAC_MOCK_NET_HMI_READY wait=240s
+NAC_MOCK_NET_KEYFILE=missing
+Time has been changed
+Time has been changed
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS (stock nav map, not in the update)
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_REPORT_WAIT master_nsm_attempts=60 waited=300s
+NAC_FULLOS_MULTIUSER active=active
+NAC_FULLOS_NET iface=eth0 present=1
+Time has been changed
+Time has been changed
+NAC_FULLOS_FAILED unit=dlt.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED unit=nac-broker.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED unit=node-startup-controller.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED unit=ovip-core-ssw-application-framework.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED unit=ovip-sys-hmi-uifwkappprocess.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED unit=ovip-sys-hmi-uifwkmasterprocess.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED_COUNT n=6
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=multi-user.target active=active sub=active
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=nac-prepare.service active=active sub=exited
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=nac-xvfb.service active=inactive sub=dead
+Time has been changed
+NAC_FULLOS_UNIT unit=dbus.service active=active sub=running
+NAC_FULLOS_UNIT unit=node-state-manager.service active=active sub=running
+NAC_FULLOS_UNIT unit=node-startup-controller.service active=failed sub=failed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-start-luc.service active=active sub=running
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=ovip-core-ssw-application-framework.service active=failed sub=failed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=ovip-core-ssw-display-config.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=ovip-core-ssw-display-manager.service active=inactive sub=dead
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwksurfacemanager.service active=inactive sub=dead
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkmasterprocess.service active=failed sub=failed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkappprocess.service active=failed sub=failed
+Time has been changed
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-systemapp.service active=inactive sub=dead
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=ovip-core-ssw-carinfo.service active=active sub=running
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=date-and-time.service active=active sub=running
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=dlt.service active=failed sub=failed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=nac-hmi-assets.service active=inactive sub=dead
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=nac-broker.service active=failed sub=failed
+Time has been changed
+NAC_FULLOS_NAME name=org.freedesktop.DBus owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk owner=0
+Time has been changed
+Time has been changed
+NAC_FULLOS_NAME name=org.ovip.uifwk.hmilc owner=0
+NAC_FULLOS_NAME name=com.ovip.uifwk.internalApplicationService owner=0
+NAC_FULLOS_NAME name=org.genivi.NodeStateManager owner=1
+Time has been changed
+Time has been changed
+NAC_FULLOS_NAME name=org.freedesktop.systemd1 owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1
+Time has been changed
+Time has been changed
+NAC_FULLOS_NAME name=com.contiautomotive.carinfo owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayConfigurationService owner=0
+Time has been changed
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayManager owner=0
+Time has been changed
+NAC_FULLOS_NAME name=com.ovip.afw.ApplicationExecutionControl owner=0
+Time has been changed
+Time has been changed
+NAC_FULLOS_NAME name=com.contiautomotive.sensor owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensorserver owner=1
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=NodeStateManager pid=1069 comm=NodeStateManage
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=node-startup-controller pid=0 comm=-
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=ApplicationFwkCore pid=0 comm=-
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=UIFwkMasterProcess pid=0 comm=-
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=HMIInternalApplication pid=0 comm=-
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=HMISystemApplication pid=0 comm=-
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=CarInfo pid=1080 comm=CarInfoThread
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=date-and-time pid=1081 comm=date-and-time
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=DispMgrDaemon pid=0 comm=-
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROC pattern=DisplayConfigurationService pid=0 comm=-
+NAC_FULLOS_PROC pattern=dbus-daemon pid=1032 comm=dbus-daemon
+Time has been changed
+Time has been changed
+NAC_FULLOS_MOCK unit=nac-mock-vehicle.service active=active
+Time has been changed
+Time has been changed
+NAC_FULLOS_MOCK unit=nac-mock-radio.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-nav.service active=active
+Time has been changed
+Time has been changed
+NAC_FULLOS_MOCK unit=nac-mock-net.service active=active
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_MOCK_READY unit=nac-mock-vehicle.service marker=NAC_MOCK_VEHICLE_READY line=-
+Time has been changed
+NAC_FULLOS_MOCK_READY unit=nac-mock-radio.service marker=NAC_MOCK_RADIO_SERVICE_READY line=-
+Time has been changed
+NAC_FULLOS_MOCK_READY unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-net.service marker=NAC_MOCK_NET_HOOK line=-
+NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service
+Time has been changed
+NAC_FULLOS_MOCK_JOURNAL_END
+Time has been changed
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-vehicle.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-radio.service active=active
+Time has been changed
+Time has been changed
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-nav.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-net.service active=active
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROCSTATE pattern=DispMgrDaemon pid=0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROCSTATE pattern=SurfaceManager pid=0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROCSTATE pattern=UIFwkMasterProcess pid=0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROCSTATE pattern=HMIInternalApplication pid=0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROCSTATE pattern=CarInfo pid=1080 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x16ab420 0x1 0x377 0x74c05540 0x1 0x16a2130 0x7e85e218 0x350314d4 stack=?
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_PROCSTATE pattern=date-and-time pid=1081 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x360e60 0x1 0xffffffff 0x360e40 0x1 0x35d150 0x7ea4a338 0x350314d4 stack=?
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMI_STREAM connected=0 line=-
+Time has been changed
+Time has been changed
+NAC_FULLOS_SHM_BEGIN
+       key      shmid perms       size  cpid  lpid nattch   uid   gid  cuid  cgid      atime      dtime      ctime        rss       swap
+NAC_FULLOS_SHM_END
+NAC_FULLOS_HMIAFKW_BEGIN
+NAC_FULLOS_HMIAFKW_DB_QSF present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMIAFKW_PROC tag=UIFwkMasterProcess pid=0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMIAFKW_PROC tag=HMIInternalApplication pid=0
+NAC_FULLOS_HMIAFKW_MISSING internalapp=0 settings=0 datetime=0
+NAC_FULLOS_HMIAFKW_END
+NAC_FULLOS_CRASH_REPORT_BEGIN
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+/tmp/crash_reports/crash.sh-6.00h38m08s520-full.tar
+/tmp/crash_reports/crash.sh-6.00h38m11s520-full.tar
+/tmp/crash_reports/crash.cat-6.00h38m14s590-full.tar
+/tmp/crash_reports/crash.UIFwkMasterProc-6.00h21m52s570-full.tar
+/tmp/crash_reports/crash.sh-6.00h21m44s620-full.tar
+/tmp/crash_reports/crash.HMIInternalAppl-6.00h18m49s480-full.tar
+/tmp/crash_reports/crash.ApplicationFwkC-6.00h18m47s000-full.tar
+/tmp/crash_reports/crash.sem_cfg-6.00h18m13s260-full.tar
+/tmp/crash_reports/crash.node-startup-co-11.00h18m39s460-full.tar
+NAC_FULLOS_CRASH_REPORT_END
+NAC_FULLOS_DLT_BEGIN
+NAC_FULLOS_DLT_END
+Time has been changed
+Time has been changed
+NAC_FULLOS_READY verdict=no-master failed_units=6
+NAC_FULLOS_REPORT_DONE
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed

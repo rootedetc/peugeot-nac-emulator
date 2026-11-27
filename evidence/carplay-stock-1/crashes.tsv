@@ -1,0 +1,9 @@
+node-startup-co	pid=1061	signal=11	pc=3552aac8	lr=3552a938
+sem_cfg	pid=1045	signal=6	pc=350314d0	lr=350314c4
+ApplicationFwkC	pid=1078	signal=6	pc=34f493c8	lr=34f49c94
+HMIInternalAppl	pid=1083	signal=6	pc=34f59910	lr=34f46de0
+sh	pid=1040	signal=6	pc=3500c3fc	lr=0003e9fc
+UIFwkMasterProc	pid=2411	signal=6	pc=37597bd8	lr=3759313c
+cat	pid=9166	signal=6	pc=3502fa1c	lr=00015738
+sh	pid=9156	signal=6	pc=00041a40	lr=000419e4
+sh	pid=3140	signal=6	pc=3502f988	lr=0001564c
