@@ -94,7 +94,36 @@ ovip-core-ssw-display-config.service ovip-core-ssw-display-manager.service
 ovip-sys-hmi-uifwksurfacemanager.service
 ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service
 ovip-sys-hmi-systemapp.service ovip-core-ssw-carinfo.service
-date-and-time.service dlt.service nac-hmi-assets.service nac-broker.service"
+date-and-time.service dlt.service nac-hmi-assets.service nac-broker.service
+ovip-sys-conn-carplayapplication.service"
+# T-CARPLAY-2: the CarPlay unit is WantedBy=unfocussed.target, which this lane
+# does not pull, so without an explicit start it is merely "unknown". Start the
+# SHIPPED service (the offscreen QPA comes from the zz- drop-in) and report the
+# real state it reaches. Observation only: no phone is simulated, no UI drawn.
+# The unit itself is not in this lane's unit pack (`preload_units` loads a
+# curated set), so `systemctl start` cannot find it (active=unknown). Run the
+# SHIPPED binary directly instead: this is observation of the real artifact,
+# with the same offscreen QPA substitution the master/app use. No phone is
+# simulated and no UI is drawn.
+if [ "${NAC_FULLOS_CARPLAY:-1}" = "1" ] && [ -x /usr/share/ovip/CarPlayApplication/CarPlayApplication ]; then
+    DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
+    QT_QPA_PLATFORM=offscreen HOME=/home/root XDG_RUNTIME_DIR=/tmp \
+        /usr/share/ovip/CarPlayApplication/CarPlayApplication -platform offscreen \
+        >/tmp/nac-carplay-direct.log 2>&1 &
+    _cp=$!
+    sleep "${NAC_FULLOS_CARPLAY_SETTLE:-8}"
+    if kill -0 "$_cp" 2>/dev/null; then
+        echo "NAC_FULLOS_CARPLAY_DIRECT state=alive pid=$_cp"
+    else
+        wait "$_cp" 2>/dev/null
+        echo "NAC_FULLOS_CARPLAY_DIRECT state=exited rc=$?"
+    fi
+    echo "NAC_FULLOS_CARPLAY_LOG_BEGIN"
+    tail -n 20 /tmp/nac-carplay-direct.log 2>/dev/null
+    echo "NAC_FULLOS_CARPLAY_LOG_END"
+fi
+
 for unit in $watched; do
     line=$(systemctl is-active "$unit" 2>/dev/null | head -n 1)
     # systemd 204's systemctl has no --value; show prints Property=Value.
@@ -123,6 +152,9 @@ bus_check org.genivi.NodeStateManager
 bus_check org.freedesktop.systemd1
 bus_check com.contiautomotive.InfrastructureServices.DateAndTime
 bus_check com.contiautomotive.carinfo
+# T-CARPLAY-2: the shipped CarPlay stack's own service name (goal 4/5/7
+# observation; no phone, no fake UI).
+bus_check com.ovip.carplay.CarPlayQtService
 bus_check com.contiautomotive.DisplayConfigurationService
 bus_check com.contiautomotive.DisplayManager
 bus_check com.ovip.afw.ApplicationExecutionControl

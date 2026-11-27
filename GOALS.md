@@ -90,7 +90,10 @@ the reviewed note `notes/CARPLAY-FEASIBILITY-2026-11-27.md` (wired NCM
 `g_ffs` gadget path + MFi-coprocessor iAP2 + fixed 7SD/7HD screen types all
 verified statically in the shipped stack; stack-update verdict: not
 achievable; levers: dongle in front, emulator phone-side harness, bounded
-efficiency knobs); details in
+efficiency knobs). **Runtime observation started 2026-11-27:** the shipped
+`CarPlayApplication` starts and stays alive in the stock lane with the offscreen
+QPA (`evidence/carplay-stock-mac1/NOTES.md`); no live owner of
+`com.ovip.carplay.CarPlayQtService` yet and no phone session attempted. Details in
 `notes/UPSTREAM-WATCH-2026-11-27.md` §5. Verified constraints: CarPlay needs an
 Apple MFi authentication coprocessor + licensed Communication plug-in; the head
 unit cannot be "updated" from public artifacts. Realistic levers: (a) a
