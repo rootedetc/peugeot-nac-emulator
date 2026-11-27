@@ -41,6 +41,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(USBNacOvflowState, USB_NAC_OVFLOW)
 struct USBNacOvflowState {
     USBDevice dev;
     char *blob_file;
+    char *speed; /* "full" (real PL2303) or "high" (chipidea ports are HS-only) */
     uint8_t *dev_desc;
     uint8_t *cfg_desc;
     uint32_t dev_len;
@@ -65,8 +66,13 @@ static void usb_nac_ovflow_realize(USBDevice *udev, Error **errp)
     uint32_t off, total;
     GError *gerr = NULL;
 
-    udev->speed = USB_SPEED_FULL;
-    udev->speedmask = USB_SPEED_MASK_FULL;
+    if (!g_strcmp0(s->speed, "high")) {
+        udev->speed = USB_SPEED_HIGH;
+        udev->speedmask = USB_SPEED_MASK_HIGH;
+    } else {
+        udev->speed = USB_SPEED_FULL;
+        udev->speedmask = USB_SPEED_MASK_FULL;
+    }
 
     if (!s->blob_file) {
         error_setg(errp, "usb-nac-overflow: 'blob' property is required");
@@ -85,13 +91,14 @@ static void usb_nac_ovflow_realize(USBDevice *udev, Error **errp)
         return;
     }
     off = 4;
-    if (data[off] != 9 || data[off + 1] != USB_DT_CONFIG) {
+    if ((uint8_t)data[off] != 9 || (uint8_t)data[off + 1] != USB_DT_CONFIG) {
         error_setg(errp, "usb-nac-overflow: blob '%s': no config descriptor "
                    "at offset 4", s->blob_file);
         g_free(data);
         return;
     }
-    total = data[off + 2] | ((uint32_t)data[off + 3] << 8);
+    /* gchar is signed on x86: mask before widening or wTotalLength goes negative */
+    total = (uint8_t)data[off + 2] | ((uint32_t)(uint8_t)data[off + 3] << 8);
     if ((gsize)off + total + 18 > len) {
         error_setg(errp, "usb-nac-overflow: blob '%s': config wTotalLength "
                    "%u exceeds file size %u", s->blob_file, total,
@@ -102,8 +109,8 @@ static void usb_nac_ovflow_realize(USBDevice *udev, Error **errp)
     s->cfg_len = total;
     s->cfg_desc = g_memdup2(data + off, total);
     off += total;
-    s->dev_len = data[off];
-    if (s->dev_len < 18 || data[off + 1] != USB_DT_DEVICE ||
+    s->dev_len = (uint8_t)data[off];
+    if (s->dev_len < 18 || (uint8_t)data[off + 1] != USB_DT_DEVICE ||
         (gsize)off + s->dev_len > len) {
         error_setg(errp, "usb-nac-overflow: blob '%s': bad device descriptor "
                    "at offset %u", s->blob_file, off);
@@ -128,7 +135,10 @@ static void usb_nac_ovflow_handle_control(USBDevice *udev, USBPacket *p,
         udev->addr = value;
         break;
     case DeviceOutRequest | USB_REQ_SET_CONFIGURATION:
-        udev->config = value;
+        /* accepted; the raw blob has a single configuration. QEMU >= 8
+         * tracks the selected config in udev->config as a USBDescConfig
+         * pointer for desc-based devices; a raw-blob device has no desc, so
+         * there is nothing to store. */
         break;
     case DeviceOutRequest | USB_REQ_CLEAR_FEATURE:
         break;
@@ -169,14 +179,16 @@ static void usb_nac_ovflow_handle_data(USBDevice *udev, USBPacket *p)
 
 static Property usb_nac_ovflow_properties[] = {
     DEFINE_PROP_STRING("blob", USBNacOvflowState, blob_file),
+    DEFINE_PROP_STRING("speed", USBNacOvflowState, speed),
     DEFINE_PROP_END_OF_LIST(),
 };
 
-static void usb_nac_ovflow_class_init(ObjectClass *klass, const void *data)
+static void usb_nac_ovflow_class_init(ObjectClass *klass, void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
     USBDeviceClass *uc = USB_DEVICE_CLASS(klass);
 
+    (void)data;
     uc->realize = usb_nac_ovflow_realize;
     uc->unrealize = usb_nac_ovflow_unrealize;
     uc->handle_control = usb_nac_ovflow_handle_control;

@@ -1,0 +1,3 @@
+USB-OVERFLOW-RUN qemu=/tmp/qsrc/qemu-7.2.0/build/qemu-system-arm bus=usb-bus.3 blob=/tmp/nac-ovf-marker.bin
+USB-OVERFLOW-RUN shell prompt reached; insmodding shipped modules
+USB-OVERFLOW-RAN marker observed on /dev/console
