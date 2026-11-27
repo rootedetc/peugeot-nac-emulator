@@ -25,6 +25,7 @@ extern Ptr dbus_bus_get(int, Ptr);
 extern int dbus_bus_add_match(Ptr, const char *, Ptr);
 extern int fflush(void *);
 extern int setvbuf(void *, char *, int, unsigned long);
+extern void *stdout;
 extern int dbus_connection_read_write_dispatch(Ptr, int);
 extern Ptr dbus_connection_add_filter(Ptr, void *, Ptr, Ptr);
 extern int dbus_message_get_type(Ptr);
