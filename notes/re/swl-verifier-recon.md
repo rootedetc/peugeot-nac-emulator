@@ -68,3 +68,48 @@ Useful strings in `libsecuUtils.so`:
 
 Out of scope: any attempt to forge signatures for on-car install;
 `installable=false` stands. This lane is verifier-observation only.
+
+## Addendum (local agent, 2026-11-27 late): the official package IS available locally
+
+The cloud session could not fetch the official package (sandbox proxy); on the
+owner Mac it is already on disk and extracted, so the runtime half of T-VERIFY-1
+no longer needs any download:
+
+- archive: `firmware/w4-44.07.33.32/PSA_ovip-int-firmware-version_44-07-33-32_NAC-r0_NAC_EUR_WAVE4.tar` (5.9 GB)
+- extracted tree: `firmware/w4-44.07.33.32/extract/SWL/001315031692686757/` with
+  `MediaHeader/MediaVersion.ini`, `HashList.ini`, `Firmware/`, `Certificates/`
+- `Certificates/`: `PSA-OVIP-CS-G1.crt`, `PSA-OVIP-CS-G1.crl`, `PSA-OVIP-G1.crl`
+
+**Why `CMS_verify` is the oracle — confirmed from the artifact itself.**
+`MediaHeader/MediaVersion.ini` is an **S/MIME signed message**, not a plain INI:
+
+```
+MIME-Version: 1.0
+Content-Type: multipart/signed; protocol="application/x-pkcs7-signature"; micalg=sha1; boundary="----8212EAF7EA49C9AE393CA672E4932A94"
+
+------8212EAF7EA49C9AE393CA672E4932A94
+[MediaHeader]
+MediaVersion=001315031692686757
+MediaCreationDate=20260127153530
+Description=44.07.33.32_NAC-r0
+HashListChecksum=4215b23fa1a94f373fa9b0e8b111d57478f72b757fff1f463f8037e1404a4b4b
+------8212EAF7EA49C9AE393CA672E4932A94
+Content-Type: application/x-pkcs7-signature; name="smime.p7s"
+```
+
+So the detached/multipart PKCS#7 is exactly what the shipped `CMS_verify` call in
+`libsecuUtils.so` consumes, and the `HashListChecksum` covers `HashList.ini`
+(whose entries are `[$(MEDIA_ROOT)/SWL/<id>/Firmware/...]` + `Hash =` per file).
+
+**Consequence for the runtime test:** a *value-only* MediaVersion edit (e.g.
+`Description=`) invalidates the PKCS#7 signature and must fail at CMS before the
+hash list is even consulted, while keeping the signature block intact makes it a
+different failure — that gives two distinguishable console oracles
+(`CMS_verify failed using flags <N>`, `Invalid signature TOC entry length`,
+`HashList file not available!`) without ever forging anything.
+
+Still required to run it: expose the tree to the guest (the stock lane has no
+second drive/share today) — add a read-only share or a small virtual disk holding
+`SWL/<id>/{MediaHeader,HashList.ini,Certificates}` plus the `MediaVersion` gate,
+and drive `com.contiautomotive.SwLoading.*`. Snapshot=on, no shipped bytes
+written; `installable=false` stands.
