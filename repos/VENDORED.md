@@ -8,7 +8,7 @@ They are included so a fresh checkout has the tools/docs it needs.
 | Directory | Upstream | Vendored commit | License | Purpose |
 |---|---|---|---|---|
 | `psa_NAC-emulator` | https://github.com/mxtpasontop/psa_NAC-emulator | `472cb17` | see `LICENSE` | QEMU/offscreen reference; `tools/dtb.py` + `render-packages.json` (the deb list is also vendored in `emulator-rt/debs`) |
-| `psa-nac-usbserial-overflow` | https://github.com/jcmfernandes/psa-nac-usbserial-overflow | `122112f` | see `LICENSE` | owner's hardware entry-point research (`nac_pwn.py`, `lab/gen_blob.py`); documentation/reference only for the remote agent |
+| `psa-nac-usbserial-overflow` | https://github.com/jcmfernandes/psa-nac-usbserial-overflow | `122112f` | see `LICENSE` | **moved 2026-11-28 to `nac-exploit-lab/repos/` (private)** — owner's hardware entry-point research (`nac_pwn.py`, `lab/gen_blob.py`); no longer part of this tree |
 | `peugeot-nac-android-auto-fullscreen` | https://github.com/Steprant/peugeot-nac-android-auto-fullscreen | `e8945ba` (bundle pin `79c854b`) | see `LICENSE` | Android Auto fullscreen candidate; the staged r3 bytes are already in `emulator-rt/build/aa-candidate/r3` |
 | `psa-nac-firmware-reverse-engineering` | https://github.com/ludwig-v/psa-nac-firmware-reverse-engineering | `4ce14d0` | see `LICENSE` | firmware/SWL reverse-engineering notes/tools |
 | `psa-seedkey-algorithm` | https://github.com/ludwig-v/psa-seedkey-algorithm | `5aef511` | see `LICENSE` | diagnostic seed/key algorithm |

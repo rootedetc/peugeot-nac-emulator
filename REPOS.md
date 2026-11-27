@@ -8,7 +8,7 @@ docs it needs without cloning anything.
 ```text
 repos/
 ├── psa_NAC-emulator/                 # QEMU/offscreen reference, tools/dtb.py
-├── psa-nac-usbserial-overflow/       # owner's hardware entry-point research
+│   (psa-nac-usbserial-overflow moved 2026-11-28 → nac-exploit-lab/repos/, private)
 ├── peugeot-nac-android-auto-fullscreen/
 ├── psa-nac-firmware-reverse-engineering/
 ├── psa-seedkey-algorithm/
@@ -26,7 +26,7 @@ repos/
 | Repo | Vendored commit | Role |
 |---|---|---|
 | [`mxtpasontop/psa_NAC-emulator`](https://github.com/mxtpasontop/psa_NAC-emulator) | `472cb17` | QEMU/offscreen reference; `tools/dtb.py` used by `tools/qemu_prep.py`; its `render-packages.json` is also vendored in `emulator-rt/debs`. |
-| [`jcmfernandes/psa-nac-usbserial-overflow`](https://github.com/jcmfernandes/psa-nac-usbserial-overflow) | `122112f` | **Hardware entry point:** `exploit/nac_pwn.py`, `lab/gen_blob.py`; 26 bulk-IN descriptor overflow → root shell. Reference/documentation only for the remote agent. |
+| [`jcmfernandes/psa-nac-usbserial-overflow`](https://github.com/jcmfernandes/psa-nac-usbserial-overflow) | `122112f` | **Moved 2026-11-28** to `nac-exploit-lab/repos/` (private): hardware entry-point research (`nac_pwn.py`, `lab/gen_blob.py`). Reference only; the offline blob tooling locates it via `NAC_LAB_DIR`. |
 | [`Steprant/peugeot-nac-android-auto-fullscreen`](https://github.com/Steprant/peugeot-nac-android-auto-fullscreen) | `e8945ba` (pin `79c854b`) | AA fullscreen candidate; the staged r3 bytes are already in `emulator-rt/build/aa-candidate/r3`. **AA, not CarPlay.** |
 | [`ludwig-v/psa-nac-firmware-reverse-engineering`](https://github.com/ludwig-v/psa-nac-firmware-reverse-engineering) | `4ce14d0` | Firmware/SWL reverse-engineering notes/tools. |
 | [`ludwig-v/psa-seedkey-algorithm`](https://github.com/ludwig-v/psa-seedkey-algorithm) | `5aef511` | Diagnostic seed/key algorithm. |

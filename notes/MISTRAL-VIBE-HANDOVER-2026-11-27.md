@@ -42,7 +42,7 @@ the local agent. Never claim a runtime result you did not observe.
       changes/bench plan for the owner Mac; verify host checks pass.
   P1  Make the documented USB serial-overflow exploit reproducible in the
       emulator: design/implement a QEMU malicious-USB device model (descriptors
-      from repos/psa-nac-usbserial-overflow/lab/gen_blob.py) so the SHIPPED
+      from ../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py) so the SHIPPED
       kernel's usb_serial_probe() overflow runs in the guest. You can write the
       device model + tests + docs offline; the owner/local agent runs it.
       Public reference: https://github.com/jcmfernandes/psa-nac-usbserial-overflow
@@ -154,7 +154,7 @@ DELIVERABLES PER WORK BLOCK
      `shared_public`, `install` rules). Deliverable: `notes/re/` spec + a
      synthetic install fixture that the local agent can test.
    - **T-EXPLOIT-1 design** — QEMU malicious-USB device model: study
-     `repos/psa-nac-usbserial-overflow/lab/gen_blob.py` + `nac_pwn.py`, then
+     `../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py` + `nac_pwn.py`, then
      write the device-model skeleton, descriptor injection, and a host-side
      test that verifies the descriptor set byte-for-byte. Runtime proof is
      local-only; mark pending.

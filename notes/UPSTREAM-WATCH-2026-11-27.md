@@ -23,7 +23,7 @@ break the emulator. Re-check monthly and at the start of each new phase.
   write a QEMU `usb-serial`-family device model presenting those descriptors;
   acceptance = device model reproduces against the *shipped* kernel in our
   emulator. Descriptor blobs already vendored under
-  `repos/psa-nac-usbserial-overflow/`.
+  `../nac-exploit-lab/repos/psa-nac-usbserial-overflow/`.
   <https://github.com/jcmfernandes/psa-nac-usbserial-overflow>
 
 ### `mxtpasontop/psa_NAC-emulator` — last commit 2026-11-21, validation 2026-11-15 ⭐

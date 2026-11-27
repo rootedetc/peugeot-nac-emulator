@@ -41,7 +41,7 @@ Your mission for the next few days, in priority order:
       Mac; keep the stock lane at 0 failed units).
   P1  Make the documented USB serial-overflow exploit REPRODUCIBLE IN THE
       EMULATOR: model the malicious USB device in QEMU (descriptors from
-      repos/psa-nac-usbserial-overflow/lab/gen_blob.py) so the SHIPPED kernel's
+      ../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py) so the SHIPPED kernel's
       usb_serial_probe() overflow executes inside the guest and a guest-side
       code-execution/UMH marker proves control. Public reference:
       https://github.com/jcmfernandes/psa-nac-usbserial-overflow (QEMU vexpress
@@ -206,7 +206,7 @@ Targets by phase:
   (do not patch QEMU unless necessary — record the exact need first).
 - P1 device-model milestone: the shipped kernel's `usb_serial_probe` and PL2303 driver in
   `zImage`; the malicious descriptor set from
-  `repos/psa-nac-usbserial-overflow/lab/gen_blob.py`; the QEMU device-model
+  `../nac-exploit-lab/repos/psa-nac-usbserial-overflow/lab/gen_blob.py`; the QEMU device-model
   side is new code in the emulator repo (not RE of the target). Use REA to
   confirm the vulnerable function/offset and the return-pivot blob layout
   (`call_usermodehelper` target `0x8003e7c0` assumed from the public write-up —

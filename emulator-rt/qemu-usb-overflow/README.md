@@ -3,14 +3,14 @@
 Emulator-side device model that makes the documented NAC Wave 4
 `usb_serial_probe()` stack overflow reproducible inside QEMU against the
 **shipped** kernel — the emulator counterpart of the Pi/raw-gadget lab in
-`repos/psa-nac-usbserial-overflow/`. It belongs to the emulator lane by
+`nac-exploit-lab/repos/psa-nac-usbserial-overflow/` (private). It belongs to the emulator lane by
 GOALS.md §4 (future `peugeot-nac-emulator` repo gets device models, including
 the malicious-USB one). It models the *attacker's USB device*, never the
 target; the overflow runs in the guest's own stock `usbserial.ko`.
 
 Per GOALS repo strategy this directory is emulator tooling, not an exploit
 PoC: the gadget/payload blobs and the car-side raw-gadget tooling stay in the
-vendored research repo / future exploit-lab repo.
+private nac-exploit-lab repo.
 
 Files:
 

@@ -136,7 +136,10 @@ binaries anywhere in the repo; RE findings written as text/specs in
 `notes/re/` (create when needed); `repos/` vendored third-party trees are
 temporary and move to a `tools/fetch_repos.sh` pin file at the split.
 **Done 2026-11-27:** `REPORT.md`, `notes/EXPLOIT-AND-PAYLOADS.md`, `poc/` and
-`payload-menu/` moved to `nac-exploit-lab` (private). Details: nac-exploit-lab
+`payload-menu/` moved to `nac-exploit-lab` (private). **Done 2026-11-28:** the
+vendored `repos/psa-nac-usbserial-overflow/` tree moved there too
+(`nac-exploit-lab/repos/`); `tools/gen_usb_overflow_blob.py` locates it via
+`NAC_LAB_DIR` (default: the sibling checkout). Details: nac-exploit-lab
 repo (private).
 
 **Rule for agents:** when you create a new artifact, put it in the directory
