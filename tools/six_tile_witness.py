@@ -372,6 +372,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     now = time.monotonic()
             ok = click(server, 120, 360)
             print(f'SIX {tile} HOME click queued={ok} focus={server.focus}', flush=True)
+            st['home_queued'] = bool(ok)
             st['stage'] = 4
             st['t0'] = now
             st['home_clicked_at'] = now
@@ -435,6 +436,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                      '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
                      'echo SIX_WATCH_HOME_END')
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
+            # Record the two facts the HOME verdict depends on so the evidence
+            # is self-describing: a rejected click (queued=False) never reached
+            # the guest, and focus=None is also the pre-focus default. The
+            # verdict semantics are unchanged here (open+PASS gating is a
+            # separate, deliberate change: see STATUS-2026-11-27 B2 caveat).
+            rec['home_queued'] = bool(st.get('home_queued', False))
+            rec['home_focus'] = getattr(server, 'focus', None)
             rec['home'] = getattr(server, 'focus', None) in (None, 'hmi')
             rec['open'] = rec['pixels'] >= rec['threshold']
             print(f'SIX {tile} home={rec["home"]} open={rec["open"]} '
