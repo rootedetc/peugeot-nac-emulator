@@ -110,7 +110,7 @@ broker_call() {   # method [spec ...]
     spec="$DEST|$BPATH|$BIFACE.$method"
     for s in "$@"; do spec="$spec|$s"; done
     DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" NAC_DBUS_CALL="$spec" \
-        LD_PRELOAD="$CALL" /bin/busybox true >/dev/null 2>&1
+        LD_PRELOAD="$CALL" /usr/bin/timeout 30 /bin/busybox true >/dev/null 2>&1
     echo "NAC_FULLOS_BROKER_CALL method=$method args=$*"
 }
 
@@ -167,12 +167,15 @@ statusline_shm() {   # read|write -> real StatusLineSharedMemory records
     NAC_STATUSLINE_OWNER="$APP" \
     NAC_STATUSLINE_TIME="$QML_TIME" \
     NAC_STATUSLINE_TEMP="$QML_TEMP" \
-    LD_PRELOAD="$SHM" /bin/busybox true
+    LD_PRELOAD="$SHM" /usr/bin/timeout 20 /bin/busybox true || \
+        echo "NAC_FULLOS_STATUSLINE_SHM_TIMEOUT mode=$1"
 }
 
 settings_shm() {     # write the SettingsSharedMemory temperature inputs
     [ -r "$SHM" ] || return 0
-    NAC_STATUSLINE_MODE=settings-write LD_PRELOAD="$SHM" /bin/busybox true
+    NAC_STATUSLINE_MODE=settings-write LD_PRELOAD="$SHM" \
+        /usr/bin/timeout 20 /bin/busybox true || \
+        echo "NAC_FULLOS_STATUSLINE_SHM_TIMEOUT mode=settings-write"
 }
 
 internal_introspect() {
@@ -202,8 +205,12 @@ echo "NAC_FULLOS_BROKER_BEGIN pid=$$"
 [ -r "$CALL" ] || { echo "NAC_FULLOS_BROKER_MISSING path=$CALL"; exit 0; }
 
 # The master registers org.ovip.uifwk + /Public/Broker in sltHMIMasterInitialized.
+# Under TCG the master can take minutes to open /Public/Broker; the old 60 s
+# cap made this unit give up just before the master was usable (stock-lane
+# PASS with organ.ovip.uifwk owned but nac-broker.service failed).
+MWAIT=${NAC_FULLOS_BROKER_MASTER_SECS:-240}
 i=0
-while [ "$i" -lt 60 ]; do
+while [ "$i" -lt "$MWAIT" ]; do
     if owned "$DEST" && /usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
             --dest="$DEST" "$BPATH" org.freedesktop.DBus.Introspectable.Introspect \
             >/dev/null 2>&1; then
@@ -232,7 +239,8 @@ hmi_afwk_state
 # broker's sltAddStatusLineGroup(v,i,s) slot.
 hmi=""
 i=0
-while [ "$i" -lt 90 ]; do
+HWAIT=${NAC_FULLOS_BROKER_HMI_SECS:-240}
+while [ "$i" -lt "$HWAIT" ]; do
     hmi=$(proc_pid HMIInternalApplication)
     if [ -n "${hmi:-}" ] && owned "$IDEST"; then
         break
@@ -286,7 +294,11 @@ statusline_shm write
 statusline_shm read
 
 # Keep the group delivery fresh while the HMI creates/attaches the status-bar
-# screens. Bounded by SECS.
+# screens. Opt-in (default 0): the loop's per-tick introspection + SHM calls can
+# block for minutes under TCG, which made the whole unit hit its start timeout
+# and fail *after* the groups had already been delivered. The first delivery
+# above is the unit's job; refresh is an experiment, not a requirement.
+SECS=${NAC_FULLOS_BROKER_REFRESH_SECS:-0}
 n=0
 while [ "$n" -lt "$SECS" ]; do
     n=$((n + 2))

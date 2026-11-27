@@ -237,7 +237,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         # Environment= lines win, so append the override.
         variant_text += '\nEnvironment=NAC_RT_DBUS_TRACE=0\n'
     builder.add_file(
-        'nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/90-nac-qemu.conf',
+        'nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf',
         variant_text.encode(), 0o644)
 
     # /init must be the LAST record so it owns the kernel's first-process path.

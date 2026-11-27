@@ -13,7 +13,7 @@ systemd sees:
 /run/systemd/system/nac-report.service|.timer    unit matrix + D-Bus owners
 /run/systemd/system/nac-xvfb.service             only with --with-display
 /run/systemd/system/nac-mocks.target             W2-W4 hook units
-/run/systemd/system/<stock unit>.d/90-nac-qemu.conf
+/run/systemd/system/<stock unit>.d/zz-nac-qemu.conf
 /run/systemd/system/<hardware unit> -> /dev/null masks
 /run/nac-full/{prepare,report,xvfb}.sh
 /run/nac-full/mocks/<hook>.sh

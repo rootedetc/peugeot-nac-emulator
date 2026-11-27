@@ -21,5 +21,7 @@ StandardError=tty
 TTYPath=/dev/console
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=NAC_FULLOS_BROKER_SECS=90
+Environment=NAC_FULLOS_BROKER_MASTER_SECS=240
+Environment=NAC_FULLOS_BROKER_HMI_SECS=240
 ExecStart=/bin/sh /run/nac-full/broker.sh
 TimeoutStartSec=900s

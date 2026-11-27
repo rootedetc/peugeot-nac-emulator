@@ -204,7 +204,7 @@ Guest (RAM only):
 /nac-full/run/systemd/system/{nac-full-os.target,nac-prepare.service,
     nac-report.service,nac-report.timer,nac-xvfb.service,nac-mocks.target,
     nac-mock-{vehicle,radio,nav,net}.service}
-/nac-full/run/systemd/system/<stock unit>.d/90-nac-qemu.conf
+/nac-full/run/systemd/system/<stock unit>.d/zz-nac-qemu.conf
 /nac-full/scripts/{prepare,report,xvfb}.sh
 /nac-full/scripts/mocks/<hook>.sh
 /run/nac-etc-systemd/                              # tmpfs copy of /etc/systemd/system
