@@ -459,6 +459,8 @@ def main():
     # runner (two full rebuilds per witness run under TCG cost minutes).
     sys.argv = ['run-emu.sh', '--mode', 'hmi', '--console-commands', '--skip-build',
                 '--snapshot', '/tmp/nac-payload-live.ppm']
+    if sys.platform != 'darwin':
+        sys.argv.append('--headless')
     return run_visible_emu.main()
 
 
