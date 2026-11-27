@@ -347,8 +347,26 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['stage'] = 3
                 st['t0'] = now
             elif now - st['t0'] > APP_WAIT:
-                send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
-                         f'echo SIX_LOG_END_{tile}')
+                # A tile can stall *after* its first render calls with no
+                # further output. The app log alone then cannot say whether
+                # the process is blocked in userspace, stuck in a D-Bus
+                # round-trip, or simply never shown. Dump process state, the
+                # kernel wait channel, open fds and the D-Bus watch tail.
+                send_cmd(
+                    f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; echo SIX_LOG_END_{tile}; '
+                    f'echo SIX_PS_{tile}; ps -eo pid,ppid,stat,comm 2>/dev/null | head -40; echo SIX_PS_END_{tile}; '
+                    f'echo SIX_WCHAN_{tile}; '
+                    f'p=$(pidof InternetApplication 2>/dev/null); '
+                    f'if [ -n "$p" ]; then echo pid=$p; cat /proc/$p/comm 2>/dev/null; '
+                    f'/bin/busybox grep -aE State /proc/$p/status 2>/dev/null; '
+                    f'echo -n wchan=; cat /proc/$p/wchan 2>/dev/null; echo; '
+                    f'ls -l /proc/$p/fd 2>/dev/null | head -14; fi; '
+                    f'echo SIX_WCHAN_END_{tile}; '
+                    f'echo SIX_WATCH_TIMEOUT_{tile}; '
+                    f'/bin/busybox grep -a sgnShowMainScreen /tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
+                    f'/bin/busybox grep -a NAC_DBUS_ /tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
+                    f'echo SIX_WATCH_TIMEOUT_END_{tile}'
+                )
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-timeout')
                 print(f'SIX {tile} APP TIMEOUT pixels={px} {info}', flush=True)
                 rec['errors'].append(f'app timeout pixels={px}')

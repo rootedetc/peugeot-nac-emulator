@@ -144,6 +144,26 @@ show_master_or_reclick() {   # tile
     # arrives, so try the same stock master method before giving up. No pixels
     # are drawn here; this only drives the real broker.
     if [ "${NAC_TILE_MASTER_LUC:-1}" = 1 ]; then
+        # The stock master registers org.ovip.uifwk only after its NSM/LUC init,
+        # which under TCG lands tens of seconds after the carousel is clickable.
+        # The old code fired sltLUCEnable once, immediately: on a fast host that
+        # raced the master, the call returned ServiceUnknown, nothing ever
+        # retried, and the app sat in its event loop forever with no frame
+        # (w6-app-home-dbg9/dbg10/dbg12: app alive, wchan=poll_schedule_timeout,
+        # no sgnShowMainScreen). Wait for the real name here, then retry once.
+        mw=0
+        mlimit=${NAC_TILE_MASTER_WAIT_SECS:-240}
+        while [ "$mw" -lt "$mlimit" ]; do
+            if dbus-send --system --print-reply --reply-timeout=2000 \
+                    --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+                    org.freedesktop.DBus.NameHasOwner "string:org.ovip.uifwk" 2>/dev/null |
+                    grep -q 'boolean true'; then
+                break
+            fi
+            mw=$((mw + 1))
+            sleep 1
+        done
+        echo "NAC_TILE_MASTER_WAIT tile=$1 wait=${mw}s limit=${mlimit}s"
         dbus-send --system --type=method_call --print-reply --reply-timeout=3000             --dest=org.ovip.uifwk /Public/Broker             org.ovip.uifwk.clientbroker.sltLUCEnable 2>&1 | head -n 2 |
             while IFS= read -r l; do echo "NAC_TILE_MASTER_LUC_ENABLE reply=$l"; done
     fi
