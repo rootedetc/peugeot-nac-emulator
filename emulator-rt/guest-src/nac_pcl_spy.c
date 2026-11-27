@@ -20,6 +20,8 @@ typedef int (*RegFn)(int *, char *, int, int);
 typedef void *(*BusFn)(int, void *, void **);
 typedef void *(*ProxyFn)(void *, int, const char *, const char *, const char *,
                          void *, void **);
+typedef char *(*AddrFn)(int, void *, void **);
+typedef void *(*ConnFn)(const char *, int, void *, void *, void **);
 
 int pclInitLibrary(char *app, int shutdown_mode)
 {
@@ -67,5 +69,31 @@ void *g_dbus_proxy_new_sync(void *conn, int flags, const char *name,
     rc = real ? real(conn, flags, name, path, iface, cancellable, error) : 0;
     fprintf(stderr, "NAC_PCL_SPY g_dbus_proxy_new_sync name=%s path=%s proxy=%p\n",
             name ? name : "?", path ? path : "?", rc);
+    return rc;
+}
+
+char *g_dbus_address_get_for_bus_sync(int bus_type, void *cancellable, void **error)
+{
+    static AddrFn real;
+    char *rc;
+    if (!real)
+        real = (AddrFn)dlsym((void *)-1, "g_dbus_address_get_for_bus_sync");
+    rc = real ? real(bus_type, cancellable, error) : 0;
+    fprintf(stderr, "NAC_PCL_SPY g_dbus_address_get_for_bus_sync type=%d addr=%s\n",
+            bus_type, rc ? rc : "(null)");
+    return rc;
+}
+
+void *g_dbus_connection_new_for_address_sync(const char *addr, int flags,
+                                             void *observer, void *cancellable,
+                                             void **error)
+{
+    static ConnFn real;
+    void *rc;
+    if (!real)
+        real = (ConnFn)dlsym((void *)-1, "g_dbus_connection_new_for_address_sync");
+    rc = real ? real(addr, flags, observer, cancellable, error) : 0;
+    fprintf(stderr, "NAC_PCL_SPY g_dbus_connection_new_for_address_sync addr=%s flags=%d conn=%p\n",
+            addr ? addr : "(null)", flags, rc);
     return rc;
 }
