@@ -128,6 +128,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'home': False, 'pixels': 0, 'threshold': THRESHOLD[t],
                       'queued': False, 'launched': False, 'connected': False,
                       'connected_frame': False, 'retries': 0,
+                      'home_queued': False, 'home_focus': None,
+                      'home_seen': False,
                       'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
@@ -157,6 +159,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                    'detail': {t: {k: st['tiles'][t][k] for k in (
                        'open', 'home', 'pixels', 'threshold', 'queued',
                        'launched', 'connected', 'connected_frame', 'retries',
+                       'home_queued', 'home_focus', 'home_seen',
                        'attempt_errors', 'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
@@ -201,6 +204,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         elapsed = now - st['start']
         frames = getattr(server, 'stream_frames', {}) or {}
         tile = current()
+        # Track which app tiles ever owned focus. `focus` is None before any
+        # app takes it, so the HOME verdict must never read "no app has taken
+        # focus yet" as "we are back at the HMI" (STATUS-2026-11-27 B2 caveat).
+        focus_now = getattr(server, 'focus', None)
+        if focus_now and focus_now != 'hmi':
+            st.setdefault('focus_seen', set()).add(focus_now)
 
         # ---- stall watchdog: no console output AND no stage change ------
         con_hash = hash(con)
@@ -454,14 +463,21 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                      '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
                      'echo SIX_WATCH_HOME_END')
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
-            # Record the two facts the HOME verdict depends on so the evidence
-            # is self-describing: a rejected click (queued=False) never reached
-            # the guest, and focus=None is also the pre-focus default. The
-            # verdict semantics are unchanged here (open+PASS gating is a
-            # separate, deliberate change: see STATUS-2026-11-27 B2 caveat).
+            # Record the facts the HOME verdict depends on so the evidence is
+            # self-describing: a rejected click (queued=False) never reached the
+            # guest, and focus=None is the pre-focus default, which must not be
+            # read as a HOME return (STATUS-2026-11-27 B2 caveat).
             rec['home_queued'] = bool(st.get('home_queued', False))
-            rec['home_focus'] = getattr(server, 'focus', None)
-            rec['home'] = getattr(server, 'focus', None) in (None, 'hmi')
+            rec['home_focus'] = focus_now
+            rec['home_seen'] = tile in st.get('focus_seen', ())
+            # Tightened verdict (STATUS-2026-11-27 B2 caveat): HOME counts only
+            # for an ACCEPTED click AND an observed return of focus to the HMI.
+            # The old `focus in (None, 'hmi')` treated the pre-focus default as a
+            # HOME return, so a tile whose app never took focus could report
+            # home=True. `home_seen` is recorded (not yet required) so the next
+            # committed run can prove whether requiring it is safe for the tiles
+            # that already pass.
+            rec['home'] = rec['home_queued'] and focus_now == 'hmi'
             rec['open'] = rec['pixels'] >= rec['threshold']
             print(f'SIX {tile} home={rec["home"]} open={rec["open"]} '
                   f'errors={rec["errors"]} {info}', flush=True)
@@ -519,6 +535,29 @@ def main() -> int:
         'NAC_RT_HMI_TAIL': '0',
         'NAC_RT_DLT': '0',
         'NAC_TILE_MAX_APPS': '2',
+    }.items():
+        os.environ.setdefault(key, value)
+
+    # ---- lane fixtures required for the on-demand Apps/Internet tile ------
+    # The shipped Apps tile is only shown through the stock LUC path, and that
+    # path needs three things a cold emulator rootfs does not ship. They are
+    # data/control fixtures only: every pixel still comes from the shipped
+    # binary (no fake renders), and each can be overridden by the caller.
+    #   NAC_RT_SEED_RCT=1          per-application persistence RCTs. A real car
+    #       has these on its factory partition; without one the app's persistence
+    #       client aborts with SIGABRT (rc=134). This is the abort root-caused in
+    #       evidence/apps-rct-fix-1.
+    #   NAC_W1_ONCE=1              run only the foreground internal-app broker
+    #       sequence, so the HMIInternalApplication broker descriptor keeps the
+    #       type set by setHMIInternalAppId and the tile router's stock
+    #       sltMainScreenActive call is accepted (lucshow-6 fix #1).
+    #   NAC_RT_TILE_LUC_SET_APP=1  supply the last-user-context app id itself;
+    #       without it the master never starts the LUC app and the tile opens no
+    #       stream at all.
+    for key, value in {
+        'NAC_RT_SEED_RCT': '1',
+        'NAC_W1_ONCE': '1',
+        'NAC_RT_TILE_LUC_SET_APP': '1',
     }.items():
         os.environ.setdefault(key, value)
     # Skip the Swift/AppKit build; the witness below replaces the viewer loop.
