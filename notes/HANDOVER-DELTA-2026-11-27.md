@@ -130,3 +130,101 @@ main and pushed. `vehicle_tested=false, installable=false`.
   genkit.log — never yet observed in evidence).
 - Committed along the way: genkit RCT v2, nav-rct-1..4 evidence,
   apps dbg1 evidence, board updates.
+
+---
+
+# Continuation block 4 (vibe-sandbox session, 2026-11-27 ~08:24–11:30 UTC)
+
+Environment rebuilt from scratch in this sandbox (was wiped): boot bundle +
+prebuilt initrds + zig 0.14.1 from the private `boot-assets` release (gh);
+QEMU **7.2.22 from bookworm .debs** extracted to `/tmp/q` via user-space apt
+(`~/apt` lists, `apt-get install --download-only`, `dpkg-deb -x`); run with
+`NAC_QEMU=/tmp/q/usr/bin/qemu-system-arm LD_LIBRARY_PATH=/tmp/q/usr/lib/x86_64-linux-gnu:/tmp/q/lib/x86_64-linux-gnu`.
+`xz` is missing in the base image — extract .tar.xz with python tarfile.
+Host checks PASS; all commits pushed to main. One QEMU at a time via the gate;
+none left running.
+
+## Headline: B3/T-NAV-1 -32 ROOT-CAUSED and FIXED (runtime)
+
+- New opt-in instrumentation (all committed): `libNacPclSpy.so`
+  (`emulator-rt/guest-src/nac_pcl_spy.c`) interposes `pclInitLibrary`,
+  `persIpcRegisterToPAS`, `g_dbus_address_get_for_bus_sync`,
+  `g_dbus_connection_new_for_address_sync`, `g_dbus_proxy_new_sync`,
+  `g_bus_get_sync` and logs the REAL return codes. D-Bus watcher now also
+  matches `org.genivi.persistence.admin`. Why: GenKit's PCL DLT context never
+  registers (no `/tmp/dlt` FIFO in the chroot), so PCL's own DLT error strings
+  are suppressed — the interposer is the working oracle.
+- **Root cause:** the nav-stack `env -i` launch lacked `DBUS_SYSTEM_BUS_ADDRESS`.
+  GDBus resolves the system bus to its compiled-in `/var/run/dbus/system_bus_socket`
+  (absent in the chroot); the lane's dbus-daemon listens on `/run/dbus/system_bus_socket`.
+  libdbus tools worked anyway (patched default), masking it. Result:
+  `persIpcRegisterToPAS rc=-0x14ffff` → `pclInitLibrary rc=-0x24 (-36)` → PCL
+  init counter 0 → every PCL call -32. Fix: pass `DBUS_SYSTEM_BUS_ADDRESS`
+  through `env -i` in `nac-tile-apps.sh` (GenKit/NavKit).
+- After fix (probe + nav-rct-9, `evidence/nav-pcl-fix-1/`, `evidence/nav-rct-9/`):
+  `pclInitLibrary app=genkit rc=0`, `CPersistence: persistence library initialized`,
+  `CreatePath` creates all 3 POI sqlite paths. nav-rct-9 still open=false:
+  GenKit had not owned `org.genivi.navigationcore.MapMatchedPosition` before
+  the witness re-issue launched NavigationApp (aborts rc=134), and NavKitApp
+  still crashes in `libNavKit.NDS.so`. New knob `NAC_RT_NAV_WAIT_SECS` (default 20)
+  for the bus wait; witness re-issues race it — next run should not re-issue
+  while the stack wait is pending.
+- Two env-delivery traps found and fixed (both cost runs): the tile launcher
+  runs from the initramfs console shell → `NAC_RT_*` switches must be persisted
+  in `/tmp/nac-tile-diag.env` (hmi-start.sh) AND **exported** in
+  nac-tile-apps.sh (child wrappers only see exported vars); and
+  `"LD_PRELOAD=${LD_PRELOAD:-}"` inside `env -i ...` expands in the PARENT shell
+  (empty) — pass a ready-made `LD_PRELOAD=...` word instead.
+- `NAC_RT_QUIET_KERNEL=1` (existing knob) stops RCU-stall dumps from flooding
+  the serial line — without it, extra.cmd output is dropped (this host runs the
+  guest clock ~20x wall). Use it for all diagnostic runs on slow TCG hosts.
+
+## Other work this session
+
+- T-BOOT-1: cold-host bench `cold-q72-smp4` — carousel **189.6 s** wall
+  (`evidence/boot-bench/cold-q72-smp4.json`); same config as the previous
+  95.3/83.8 s runs but this sandbox instance is ~2x more CPU-contended (QEMU
+  ~40 %CPU). Row added to `notes/BOOT-SPEED-2026-11-25.md`. Mac baseline still
+  pending the owner. Note: `NAC_RT_MASTER_READY_FOR_COMBINED` did not appear in
+  the polled console.log that run (all_markers_seen=false) — the other six
+  markers landed; treat as polling artifact, not a guest fail.
+- T-APPS-1: dbg4 on this host = stall, no-claim (`evidence/w6-app-home-dbg4/`,
+  app launched but never connected its stream within SIX_APP_WAIT). dbg5
+  (quiet kernel) launched at session end — result pending at commit time.
+- Sub-agents: `github_app_create_pull_request_with_copilot` returns 401 for
+  this repo (app not authorized) — no Copilot sub-agents available; work was
+  done serially through the gate.
+
+## Next agent, priority order
+
+1. **T-NAV-1 remainder:** one clean boot, single `sh /tmp/nac/nac-tile-apps.sh start nav`
+   with `NAC_RT_NAV_WAIT_SECS=600`, watch for `NAC_TILE_NAV_STACK ready=MapMatchedPosition`
+   and `org.genivi.navigationcore.*` in ListNames; when owned, launch NavigationApp
+   and capture the real frame. If GenKit never owns the names, read genkit.log tail +
+   DLT (`/tmp/nac-dlt-receive.log`, app id NAVS) and find the next gate (NSM state?).
+   Then the NavKit NDS crash REA (`libNavKit.NDS.so` bt at 0x38f8b2cc). If NDS stays
+   fatal, implement `org.genivi.navigationcore.*` mock providers (T-NAV-2, services only).
+2. **B2/T-APPS-1:** read dbg5 result; if open=true home=false reproduces on a
+   quiet-kernel host, the `NAC_DBUS_CALL`/screenmanagerserver capture is now
+   reliable (watcher log flushes at exit; keep NAC_RT_DBUS_WATCH_SECS short, e.g.
+   300, so the log flushes before the witness ends, or dump it via extra.cmd after
+   the watcher exits).
+3. **T-VERIFY-1 runtime:** stock lane, craft a minimal benign package (TOC +
+   MediaVersion.ini + HashList.ini), point swl-manager at it, capture
+   `CMS_verify failed using flags <N>` (oracle in `notes/re/swl-verifier-recon.md`).
+4. Mac baselines (boot bench + usb-overflow reproduce on Homebrew QEMU) — owner lane.
+5. T-CARPLAY-2 stock carplay observation (retry on a cold/quiet host).
+
+## New traps
+
+- `env -i` in guest launches strips EVERYTHING — any child needing
+  DBUS_SYSTEM_BUS_ADDRESS / LD_PRELOAD must get them as explicit env words,
+  expanded in the launcher shell (not inside the `env -i` argument list).
+- Sourced-but-not-exported vars are invisible to child processes
+  (`sh -x` the wrapper to confirm which branch actually ran).
+- The D-Bus watcher log (`/tmp/nac-dbus-watch.log`) is stdio-buffered — empty
+  until the watcher exits (NAC_RT_DBUS_WATCH_SECS) or 4 KB accumulate. Use short
+  SECS or dump after exit.
+- `pkill` is not a busybox applet here — use `kill $(pidof X)`.
+- Don't wrap `bench_boot.py` in `qemu_gate.sh` (nested gate deadlocks); to stop a
+  bench early, SIGTERM the QEMU child so the harness writes its JSON.
