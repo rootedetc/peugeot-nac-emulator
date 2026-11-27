@@ -47,3 +47,6 @@ id_rsa*
 /rt.cpio.gz
 /rt-stock.cpio.gz
 /zig-*-linux-*.tar.xz
+
+# minimal-variant build outputs (never committed; see tools/prepare_rt.py)
+/emulator-rt/build/*.minimal.so

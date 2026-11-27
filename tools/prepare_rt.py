@@ -412,7 +412,13 @@ def copy_payload():
     print("payload copied")
 
 def build_bridge():
-    out = GUEST / "libNacStreamBridge.so"
+    # NAC_RT_MINIMAL compiles the in-guest crash reporter out. That variant must
+    # NEVER replace the tracked full-build artifact: doing exactly that (02f5fe3)
+    # left the committed binary different from a clean rebuild of the same
+    # sources and silently removed the crash reporter from every later payload.
+    # Minimal builds land in build/ only; the packed payload keeps the full .so.
+    minimal = bool(os.environ.get("NAC_RT_MINIMAL"))
+    out = (EMU / "build/libNacStreamBridge.minimal.so") if minimal else (GUEST / "libNacStreamBridge.so")
     env = dict(os.environ)
     env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
     env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
@@ -423,7 +429,7 @@ def build_bridge():
           "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
           "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
           "-fPIC"]
-    if os.environ.get("NAC_RT_MINIMAL"):
+    if minimal:
         cc.append("-DNAC_RT_MINIMAL")
     cc += ["-c", "-o", str(obj), str(EMU / "guest-src/nac_stream_bridge.c")]
     r = subprocess.run(cc, env=env, capture_output=True, text=True)
@@ -442,9 +448,11 @@ def build_bridge():
         raise SystemExit("bridge link failed")
     # Keep the stock-lane helper copy in sync automatically: stock_full_boot
     # packs emulator-rt/guest/stock-overlay/helpers/, not the diagnostic tree.
-    stock_copy = EMU / "guest/stock-overlay/helpers/libNacStreamBridge.so"
-    if stock_copy.parent.is_dir():
-        shutil.copyfile(out, stock_copy)
+    # Only the full build may touch either tracked path.
+    if not minimal:
+        stock_copy = EMU / "guest/stock-overlay/helpers/libNacStreamBridge.so"
+        if stock_copy.parent.is_dir():
+            shutil.copyfile(out, stock_copy)
     print("bridge built:", out, out.stat().st_size, "bytes")
 
 def build_afw_init():
