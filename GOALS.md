@@ -51,7 +51,7 @@ commands, reaches a usable full HMI. Status is the 2026-11-27 snapshot; see
 
 | # | Criterion | Status 2026-11-27 |
 |---|---|---|
-| D0 | **Engineering budget (added 2026-11-27):** cold boot → carousel ≤ **90 s** on the owner Mac, measured by `tools/bench_boot.py`; no manual guest commands | 🔴 not met; cloud `-smp 4` measured 104 s, Mac baseline unmeasured |
+| D0 | **Engineering budget (added 2026-11-27):** cold boot → carousel ≤ **90 s** on the owner Mac, measured by `tools/bench_boot.py`; no manual guest commands | 🟢 **met 2026-11-27 on the owner Mac:** two consecutive runs **65.5 s / 78.1 s** to `NAC_RT_COMBINED_CAROUSEL_READY`, all 7 markers, no manual guest commands (`evidence/boot-bench/mac-d0-boot{1,2}.json`; Homebrew QEMU 11.1.3, 10 vCPU, invoked with `NAC_RT_SMP=4 NAC_RT_NO_TABLET=1 NAC_RT_DBUS_TRACE=0` — the JSON's `env` field records only `NAC_RT_SMP`). Cloud reference 95.3/83.8 s. Open: stock-lane PASS with 0 failed units on this host (the other half of P0) |
 | D1 | Real WHD carousel + both status bars, real clock/date and temperature text | 🟡 carousel real; status-bar group data live but not visible / clock pending |
 | D2 | All six tiles open their **shipped** binaries and show a real app screen: Media, Phone, Navigation, Applications/Internet, Settings, Drive | 🟡 Media/Phone/Settings/Drive PASS; Apps opens a real frame (scripted HOME return pending); Nav still aborts |
 | D3 | Sidebar HOME returns to the carousel; app switching and relaunch work | 🟢 for the four working tiles + interactive lane; 🔴 Apps tile HOME in the scripted witness |
