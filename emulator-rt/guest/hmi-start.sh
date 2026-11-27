@@ -60,8 +60,9 @@ mount -t tmpfs tmpfs /dev/shm
 # initramfs shell, which does not inherit this environment. Persist the two
 # trace switches in RAM so the launcher can pick them up; normal boots keep
 # both at 0 and the launcher behaviour is byte-identical.
-printf 'NAC_TILE_DBUS_TRACE=%s\nNAC_TILE_QML_TRACE=%s\nNAC_TILE_QT_DEBUG=%s\n' \
+printf 'NAC_TILE_DBUS_TRACE=%s\nNAC_TILE_QML_TRACE=%s\nNAC_TILE_QT_DEBUG=%s\nNAC_RT_FAKE_UNITS=%s\nNAC_RT_STAT_SPY=%s\nNAC_RT_STAT_SPY_ALL=%s\n' \
     "${NAC_RT_DBUS_TRACE:-0}" "${NAC_RT_APP_QML_TRACE:-0}" "${NAC_RT_APP_QT_DEBUG:-0}" \
+    "${NAC_RT_FAKE_UNITS:-0}" "${NAC_RT_STAT_SPY:-0}" "${NAC_RT_STAT_SPY_ALL:-0}" \
     > /tmp/nac-tile-diag.env 2>/dev/null
 
 # ---- AEC / persistence writable staging (PRIMARY fix for real-app exit) ----
