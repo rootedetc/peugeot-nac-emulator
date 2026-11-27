@@ -448,9 +448,10 @@ class ViewerServer:
                     try:
                         st.input.flush(st.conn)
                     except OSError:
-                        # Drain inbound frames, but never resume after an
-                        # interrupted packet.
-                        st.input = None
+                        # Never resume after an interrupted packet, but do not
+                        # leave input permanently dead either: force a clean
+                        # reconnect that rebuilds the queue.
+                        self._input_fault(st, 'input flush error; reconnecting')
             for st in self._order:
                 if st.conn is None:
                     continue
@@ -548,6 +549,21 @@ class ViewerServer:
             raise KeyError("unknown stream %r (streams: %r)" % (name, self.streams))
         return st
 
+    def _input_fault(self, st, reason):
+        """Recover from a failed NACI send instead of bricking host input.
+
+        A send error is transient (the guest is busy launching an app, or the
+        socket buffer is momentarily full). The previous behaviour nulled
+        ``st.input`` and left the connection open, so nothing ever rebuilt the
+        queue: every later click was rejected and a HOME press could never
+        reach the guest -- exactly the apps-tile `queued=False focus=apps`
+        signature in the B2 runs. Drop the interrupted packet and force a clean
+        reconnect instead; the guest's input thread re-connects and re-sends
+        its cached frame, which rebuilds the queue.
+        """
+        st.input = None
+        self._disconnect_stream(st, reason)
+
     def can_queue(self, x, y, scale=1):
         """True when queue_input(x, y) would currently be accepted.
 
@@ -622,9 +638,7 @@ class ViewerServer:
                     try:
                         queue.flush(conn)
                     except OSError:
-                        # Original semantics: drop the input half but keep the
-                        # connection and the held frame (no disconnect here).
-                        st.input = None
+                        self._input_fault(st, 'input flush error; reconnecting')
                         return False
                     if queue.pending:
                         time.sleep(0.002)
@@ -676,8 +690,8 @@ class ViewerServer:
                     try:
                         queue.flush(conn)
                     except OSError:
-                        # Same transport-only failure handling as queue_click_burst.
-                        st.input = None
+                        # Same failure handling as queue_click_burst.
+                        self._input_fault(st, 'input flush error; reconnecting')
                         return False
                     if queue.pending:
                         time.sleep(0.002)
