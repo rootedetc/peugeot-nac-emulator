@@ -1,0 +1,8 @@
+NAC hmi: listening on 127.0.0.1:56602 streams=['hmi']; logs in /tmp/nac-visible-4xk3s9nj
+QEMU pid 36342; diagnostic lane
+Console: /tmp/nac-visible-4xk3s9nj/console.log
+QMP: /tmp/nac-visible-4xk3s9nj/qmp.sock
+waiting for initramfs shell
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-4xk3s9nj/extra.cmd
+Guest launcher exited (1); logs in /tmp/nac-visible-4xk3s9nj

@@ -53,7 +53,7 @@ S_ROWS = {                        # row index -> SD centre y; with NAC_PAYLOADS=
 }
 EVIDENCE = {name: Path(f'/tmp/nac-payload-{name}.ppm')
             for name in ('carousel', 'menu', 'applied', 'reverted')}
-DEADLINE_SECONDS = 900.0
+DEADLINE_SECONDS = float(os.environ.get('NAC_WITNESS_DEADLINE', '900'))
 GUEST_WAIT = float(os.environ.get('NAC_WITNESS_GUEST_WAIT', '60'))
 BURST_GAP_MS = float(os.environ.get('NAC_WITNESS_NAV_GAP', '35'))
 # Same screen classes the other witnesses use (fractions of the frame area).
