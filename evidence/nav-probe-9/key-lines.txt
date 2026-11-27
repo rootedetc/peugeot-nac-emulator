@@ -1,0 +1,23 @@
+chroot /mnt/root /bin/sh -c 'echo P9C_BEGIN; grep -a "NAC_PCL_SPY" /tmp/nac-
+NAC_FAKE_UNIT ok unit=genkit.service pid=8452 path=/system/genkit.service
+NAC_FAKE_UNIT ok unit=navkit.service pid=8260 path=/system/navkit.service
+NAC_PCL_SPY g_bus_own_name type=1 name=com.tomtom.lifecyclemanager.Consumer id=1
+NAC_PCL_SPY g_bus_own_name type=1 name=com.tomtom.weather.WeatherInfo id=2
+NAC_PCL_SPY g_dbus_address_get_for_bus_sync type=1 addr=unix:path=/run/dbus/system_bus_socket
+NAC_PCL_SPY g_dbus_connection_new_for_address_sync addr=unix:path=/run/dbus/system_bus_socket flags=9 conn=0x7400b408
+NAC_PCL_SPY g_dbus_connection_new_for_address_sync addr=unix:path=/run/dbus/system_bus_socket flags=9 conn=0x75606008
+NAC_PCL_SPY g_dbus_proxy_call_sync dest=org.genivi.NodeStateManager iface=org.genivi.NodeStateManager.Consumer member=RegisterShutdownClient ok=0x72e04c08
+NAC_PCL_SPY g_dbus_proxy_call_sync dest=org.genivi.persistence.admin iface=org.genivi.persistence.admin member=RegisterPersAdminNotification ok=0x74c01460
+NAC_PCL_SPY g_dbus_proxy_call_sync dest=org.genivi.persistence.admin iface=org.genivi.persistence.admin member=RegisterPersAdminNotification ok=0x75c07300
+NAC_PCL_SPY pclInitLibrary app=genkit shutdown=0 rc=0 (0x0)
+NAC_PCL_SPY pclInitLibrary app=navkit shutdown=3 rc=0 (0x0)
+NAC_PCL_SPY persIpcRegisterToPAS app=genkit rc=0 (0x0)
+NAC_PCL_SPY persIpcRegisterToPAS app=navkit rc=0 (0x0)
+tart nav >/tmp/nav-start.log 2>&1 & ); sleep 100; echo PCL; grep -a "NAC_PCL_SPY
+===
+NAC_TILE_NAV_STACK launch=NavKitApp
+NAC_TILE_NAV_STACK launch=GenKit
+NAC_TILE_NAV_STACK timeout=MapMatchedPosition
+NAC_TILE_APP_LAUNCH tile=nav pid=18130 port=5557 bin=/usr/bin/ovip/Nav/NavigationApp
+NAC_TILE_APP_EXIT tile=nav rc=134
+NAC_TILE_APP_DIED tile=nav bus=com.ovip.NavigationApplicationService.INavigation
