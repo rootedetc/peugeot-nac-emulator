@@ -1,70 +1,88 @@
-# HANDOVER-DELTA — 2026-11-27 (vibe-cloud session)
+# HANDOVER-DELTA — 2026-11-27 (vibe-cloud session, final)
 
-For the next agent (local owner Mac lane). Board: `notes/STATUS-2026-11-27.md`.
+For the next agent (owner Mac lane or another cloud session). Board:
+`notes/STATUS-2026-11-27.md`. Host checks PASS. All work committed on
+main and pushed. `vehicle_tested=false, installable=false`.
 
-## What changed (all committed on main, host checks PASS)
+## Headline results this session
 
-1. **P0 boot bench:** `NAC_RT_NO_TABLET=1` knob added to `tools/qemu_rt3.py`
-   (boot-bench plan row 4, previously blocked on "needs a knob"). Headless
-   witnesses never inject input, so the usb-tablet can be dropped to measure
-   its cost. Default unchanged (tablet on).
-2. **P1 USB-overflow lane (T-EXPLOIT-1/2):**
-   - `emulator-rt/qemu-usb-overflow/dev-nac-usb-overflow.c` — QEMU device
-     model `usb-nac-overflow` serving a raw descriptor blob verbatim over
-     EP0 (trailing `extra` blob preserved; bulk stalled; `attached`
-     QMP-settable for hot-plug). Build/usage: README next to it.
-   - `tools/gen_usb_overflow_blob.py` — emulator presets
-     (`marker`, `umh-probe`, `reboot`) pinned to the shipped-kernel UMH
-     address 0x8003e7c0; wraps the vendored `gen_blob.py` unchanged.
-   - `tests/test_usb_overflow_blob.py` — 8 offline parity tests (blob layout
-     as the C model parses it, PL2303 IDs, kernel-walker landings, hijack
-     chunk gadget, trailing-blob integrity, presets/tool round-trip);
-     run by `sh tools/check_host.sh`.
-   - `notes/USB-OVERFLOW-EMU-RUNBOOK.md` — full runtime procedure.
-   - `evidence/usb-overflow-static/NOTES.md` — shipped `usbserial.ko`
-     (SHA-256 `827f0d08…`, extracted from rootfs-sd.img via debugfs)
-     disassembled: `usb_serial_probe` frame matches the documented car
-     offsets byte-for-byte (push 0xd0c, `sub sp,#0xac`, store `sp+104+4i`
-     at 0xed4, epilogue 0x1700) → slot 17/25 landing applies to the emulator
-     guest too. Chipidea host is built-in (car.config), QEMU ≥9 models
-     i.MX6 chipidea (`usb-bus.0..3`), all four usb@ nodes in board-rt.dtb.
-3. **P2 verifier recon (T-VERIFY-1 seed):** `notes/re/swl-verifier-recon.md`
-   — swl-manager + libsecuUtils.so + ProdSwlUtils extracted and SHA-256
-   pinned; `CMS_verify failed using flags ` string is the runtime oracle.
-4. Housekeeping: `.gitignore` now covers the fetched boot-bundle assets at
-   repo root; STATUS/INDEX updated (T-EXPLOIT-1 claimed→delivered-offline,
-   T-EXPLOIT-2 offline half marked done, T-VERIFY-1 recon noted).
+1. **P1 RUNTIME PASS — USB-serial overflow executed by the shipped kernel
+   in QEMU** (`evidence/usb-overflow-emu/`, 2/2 consecutive runs). QEMU
+   `usb-nac-overflow` device model served the crafted 26-bulk-IN blob;
+   `pl2303.ko` bind → `usb_serial_probe()` overflow → hijacked LR → UMH
+   marker `NAC_USB_OVERFLOW_RAN` on the guest console. GOALS P1 acceptance
+   marked met; STATUS B5 resolved.
+2. **Boot budget**: two consecutive cloud boots to carousel **95.3 s /
+   83.8 s** with `NAC_RT_SMP=4 NAC_RT_NO_TABLET=1 NAC_RT_DBUS_TRACE=0`
+   (`evidence/boot-bench/cloud-q72-smp4*.json`); run2 ≤ the 90 s D0 budget.
+3. **The cloud sandbox now runs the whole lane**: zig 0.14.1 extracted
+   (all guest shims built, `prepare_rt.py` green), and a from-source
+   QEMU 7.2 with the device model was compiled there. Environment recipe:
+   debs from deb.debian.org extracted under `/tmp/q` (bookworm libs +
+   dev headers, pkgconf via pkgconf-bin, relocated .pc files), meson/ninja
+   via pip, QEMU orig tarball + blob placeholders (see
+   `evidence/usb-overflow-emu/NOTES.md`).
 
-## What is pending (runtime, owner Mac / any Linux host)
+## Committed work (beyond the above)
 
-- Compile QEMU with `dev-nac-usb-overflow.c` and run the marker preset
-  through `notes/USB-OVERFLOW-EMU-RUNBOOK.md` → guest
-  `NAC_USB_OVERFLOW_RAN` marker on /dev/console; evidence under
-  `evidence/usb-overflow-emu/`. One QEMU via the gate, snapshot=on.
-- Verify 0x8003e7c0 == `call_usermodehelper` in the running shipped kernel
-  before any preset beyond `marker` (see runbook "Helper address").
-- Boot bench rows: run `tools/bench_boot.py` matrix on the Mac
-  (SMP 1/2/4, thread, mem, `NAC_RT_NO_TABLET=1`), fill the results table in
-  `notes/BOOT-SPEED-2026-11-25.md`.
-- T-VERIFY-1 runtime half: feed swl-manager the invalid official package,
-  capture the printed CMS flags.
+- CarPlay feasibility note (T-CARPLAY-1 done):
+  `notes/CARPLAY-FEASIBILITY-2026-11-27.md` + shipped-stack RE pins
+  (wired `g_ffs` NCM gadget path, MFi-coprocessor iAP2 strings, fixed
+  7SD/7HD screen types, no wireless machinery; verdicts per owner goal).
+- T-RE-1 done offline: RCT resource-install JSON schema
+  (`notes/re/rct-resource-install-schema.md`,
+  `tools/resource_install_fixture.py`, tests) + live-confirmed
+  `persadmin_tool -h` in the guest (`evidence/pers-tool-runtime/`).
+- T-RE-2 done: display-config/screen-zone contract
+  (`notes/re/display-config-contract.md` + verbatim
+  `screenmanagerserver` introspection XML; found `requestShow(i,u token)`
+  and the B2 focus signals).
+- SWL verifier recon (`notes/re/swl-verifier-recon.md`): CMS flags console
+  oracle found.
+- Nav lane (T-NAV-1, runtime experiments `nav-rct-1/2/3`): genkit/navkit
+  RCT presets + assets + guest seeding verified in-guest
+  (`NAC_RCT_SEED units=... genkit navkit navapp`); nav stack launched
+  under fake-unit cgroups; NavigationApp still aborts — next RE target
+  pinpointed: **GenKit's own `CPersistencePaths::CreatePath` returns -32
+  before any RCT lookup** (its `CPersistence::KApplicationName` is a
+  static, not sd_pid_get_unit — strings `GenKit`/`genkit` present).
+- Witness tooling: stall watchdog `SIX_STALL` (T-APPS-2); nav-tile
+  death dumps genkit/navkit logs; D-Bus watcher now logs
+  `screenmanagerserver` signals AND method calls (B2 observables;
+  guest .so rebuilt and verified ARM ELF).
 
-## New traps / notes
+## What is left (next agent, priority order)
 
-- `/bin` in rootfs-sd.img is a symlink to `/usr/bin` — debugfs dumps need the
-  `/usr/bin` path. `debugfs -R "dump …" $IMG` works without root.
-- `objdump` in the sandbox can't do ARM; `pip install --user capstone` +
-  `.text` at file offset 0x34 works for module disasm (script shape in the
-  evidence NOTES.md).
-- gen_blob blob format: the 252-byte `extra` blob is itself the kernel
-  walker's *final descriptor landing* (bLength 0xFC), not bytes after the
-  walk — don't "fix" it in tests.
-- The device model was written against QEMU ≥7 USB API (bus.c/dev-storage.c
-  conventions, checked against upstream master); it has **not been
-  compiled** (no QEMU source/toolchain in the cloud sandbox) — expect only
-  trivial include-path tweaks at most.
+1. **B2/T-APPS-1**: run the apps tile with `NAC_RT_DBUS_WATCH=1` and read
+   the `NAC_DBUS_CALL`/`sgnFocus*` lines for the screenmanagerserver —
+   we now have the token/focus observables; map why the sidebar HOME
+   click does not return focus after a LUC app.
+2. **T-NAV-1**: RE `CPersistencePaths::CreatePath` in GenKit (binary
+   SHA-256 `3d58c6ad71ca6bb899f3a4fd7c09f7900e4fdf9513eaf8ba3bf96ae8923e3790`)
+   — find the path string + its -32 error enum, create the missing dir
+   in the lane (opt-in), re-run the nav tile; else implement the
+   `org.genivi.navigationcore.*` mock providers (T-NAV-2, services only).
+3. **T-VERIFY-1 runtime**: craft a benign package tar (fixture builder
+   exists), mount/point swl-manager at it in the guest, capture the
+   `CMS_verify failed using flags <N>` console line.
+4. **T-CARPLAY-2**: boot the stock lane and observe the shipped CarPlay
+   service state (`ovip-sys-conn-carplayapplication.service`, cgroups,
+   `com.ovip.carplay.CarPlayQtService`) without any phone.
+5. Mac baselines: boot bench on the owner Mac + reproduce the
+   usb-overflow run on Homebrew QEMU (build recipe committed).
+6. T-CARPLAY-3 (harness): per feasibility note §4 — needs a chipidea
+   UDC-side QEMU model (new work item) or protocol-lib-only fallback.
 
-## Honesty
+## New traps
 
-`vehicle_tested=false`, `installable=false`. No QEMU run, no firmware writes;
-all USB-overflow claims above are static/offline, labelled as such.
+- Do NOT wrap `bench_boot.py` in `tools/qemu_gate.sh` yourself — it nests
+  its own gate and deadlocks (use bench_boot directly).
+- `NAC_RT_*` envs cross to the guest only via the whitelist in
+  `tools/qemu_rt3.py` (~line 634) — a new knob must be added there or the
+  guest never sees it (this cost one nav run).
+- QEMU ≥ 7: `USBDevice.config` is `const USBDescConfig *`; `gchar` is
+  signed on x86 (mask before widening); chipidea ports are HS-only (use
+  the device's `speed=high`).
+- Debian .pc files hardcode /usr — relocate them when extracting dev
+  debs to a prefix (script pattern in the session notes).
+- One QEMU at a time; all QEMUs were terminated at session end.
