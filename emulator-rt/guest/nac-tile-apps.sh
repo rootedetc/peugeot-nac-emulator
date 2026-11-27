@@ -152,6 +152,14 @@ show_master_or_reclick() {   # tile
 start_nav_stack() {
     [ "${NAC_TILE_NAV_STACK:-1}" = 1 ] || return 0
     [ -x /usr/bin/NavKitApp ] || return 0
+    # LD_PRELOAD for the STAT_SPY must be expanded HERE (this shell has the
+    # exported switches); inside `env -i ... "LD_PRELOAD=${LD_PRELOAD:-}"` it
+    # would expand in this shell anyway, but going through spy-exec first made
+    # it empty in the child. Pass it as a ready-made env word instead.
+    nac_ld=
+    if [ "${NAC_RT_STAT_SPY:-0}" = "1" ] && [ -e /tmp/nac/libNacStatSpy.so ]; then
+        nac_ld="LD_PRELOAD=/tmp/nac/libNacStatSpy.so"
+    fi
     /bin/mkdir -p /media/datastore_rw/nav/navengine/etc /media/nav/map 2>/dev/null
     /bin/cp -a /etc/navkit/. /media/datastore_rw/nav/navengine/etc/ 2>/dev/null
     if [ -z "$(app_pid /usr/bin/NavKitApp)" ]; then
@@ -160,10 +168,10 @@ start_nav_stack() {
               # PCL resolves the RCT by sd_pid_get_unit: without the fake
               # cgroup the seeded /Data/mnt-wt/navkit rows are never found
               # (the B3 "error -32"). NAC_RT_SEED_RCT_NAV provides the rows.
-              /bin/sh /tmp/nac/nac-spy-exec.sh /bin/sh /tmp/nac/nac-fake-unit.sh navkit.service \
+              /bin/sh /tmp/nac/nac-fake-unit.sh navkit.service \
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                  NAVKIT_REFLECTION_PORT=uds:///run/navkit "LD_PRELOAD=${LD_PRELOAD:-}" \
+                  NAVKIT_REFLECTION_PORT=uds:///run/navkit $nac_ld \
                   /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
           else
               /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
@@ -180,10 +188,10 @@ start_nav_stack() {
               # genkit.service is the shipped owner of the
               # org.genivi.navigationcore.* D-Bus names; same RCT-unit reason
               # as NavKitApp above.
-              /bin/sh /tmp/nac/nac-spy-exec.sh /bin/sh /tmp/nac/nac-fake-unit.sh genkit.service \
+              /bin/sh /tmp/nac/nac-fake-unit.sh genkit.service \
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                  "LD_PRELOAD=${LD_PRELOAD:-}" \
+                  $nac_ld \
                   /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           else
               /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
