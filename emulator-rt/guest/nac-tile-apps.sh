@@ -46,7 +46,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     . /tmp/nac-tile-diag.env
     # The child wrappers (nac-fake-unit.sh, nac-spy-exec.sh) are separate
     # processes and only see exported variables; sourcing alone is not enough.
-    export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL
+    export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
 fi
 
 # tile port binary
@@ -201,7 +201,10 @@ start_nav_stack() {
           fi )
         echo "NAC_TILE_NAV_STACK launch=GenKit"
     fi
-    wait_owner org.genivi.navigationcore.MapMatchedPosition 20 \
+    # GenKit's PCL init + provider registration takes minutes under TCG;
+    # NAC_TILE_NAV_WAIT_SECS (default 20) extends the bus-name wait.
+    wait_owner org.genivi.navigationcore.MapMatchedPosition \
+        "${NAC_RT_NAV_WAIT_SECS:-20}" /usr/bin/GenKit \
         && echo "NAC_TILE_NAV_STACK ready=MapMatchedPosition" \
         || echo "NAC_TILE_NAV_STACK timeout=MapMatchedPosition"
 }
