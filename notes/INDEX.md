@@ -14,6 +14,7 @@ wins; fix the lane note or mark it historical.
 | `notes/INDEX.md` | This file |
 | `notes/CLOUD-AI-HANDOVER-2026-11-27.md` | Paste-ready generic handover prompt for a cloud AI + detail |
 | `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md` | Mistral Vibe Cloud-specific paste-ready prompt (offline-first: REA/specs/code, runtime pending) |
+| `notes/HANDOVER-DELTA-2026-11-27.md` | Session handoff log; **the "HANDOFF TO A LOCAL AI" block at the top is the newest session summary** (env recipes, next commands, traps), continuation blocks 4–5 below it |
 | `notes/MISTRAL-PROJECT-INSTRUCTIONS.md` | Standing project instructions for Mistral (put in project settings, applies every session) |
 | `notes/UPSTREAM-WATCH-2026-11-27.md` | Public ecosystem / upstream dependency scan (links, dates, impact) |
 | `notes/PROJECT-GOALS-2026-11-24.md` | Source-of-record: owner goals verbatim (§0), per-goal status history |

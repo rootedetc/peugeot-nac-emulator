@@ -1,4 +1,112 @@
 # HANDOVER-DELTA — 2026-11-27 (vibe-cloud session, final)
+# HANDOFF TO A LOCAL AI — end of vibe-sandbox session 2026-11-27 (main @ 9bd635c)
+
+> This block is the newest entry in this file. Read order: `AGENTS.md` →
+> `GOALS.md` → `notes/STATUS-2026-11-27.md` → **the HANDOFF TO A LOCAL AI block
+> right below (newest)**, then continuation blocks 4–5 at the bottom of this file →
+> `notes/CLOUD-AI-HANDOVER-2026-11-27.md` → `notes/INDEX.md`.
+> Honesty invariants (always): `vehicle_tested=false`, `installable=false`;
+> QEMU `snapshot=on` only; never write firmware/NAND/eMMC/SWL or shipped
+> QML/binary bytes; no fabricated evidence; no fake renders; one QEMU at a time
+> through `sh tools/qemu_gate.sh`; never leave QEMU running; `git pull --rebase`
+> before work, small commits, never force-push; do not publish anything.
+
+## 1. Where things stand (verified this session)
+
+- **B3/T-NAV-1 -32 ROOT-CAUSED + FIXED (runtime-proven)**: GenKit's PCL init
+  failed because GDBus defaulted to `/var/run/dbus/system_bus_socket` (absent in
+  the chroot) while the lane bus is `/run/dbus/system_bus_socket` →
+  `persIpcRegisterToPAS` -0x14ffff → `pclInitLibrary` -0x24 → all PCL calls -32.
+  Fix committed: `DBUS_SYSTEM_BUS_ADDRESS` through the nav `env -i`, diag.env
+  persistence+export, `libNacPclSpy.so` interposer, unbuffered D-Bus watcher.
+  After fix: `pclInitLibrary app=genkit rc=0`, CreatePath ok ×3
+  (`evidence/nav-pcl-fix-1/`, `nav-rct-9/`, `nav-probe-9/`).
+- **Next nav blocker pinned**: NavKitApp SIGSEGV at `libNavKit.NDS.so+0x38f8b2cc`
+  (needs device `emulator-fdt.txt`); GenKit owns tomtom names but never
+  `org.genivi.navigationcore.*` (gated on NDS). sha256 pins in
+  `evidence/nav-probe-9/NOTES.md`.
+- **B2/T-APPS-1**: clean repros `open=true home=false` (`evidence/w6-app-home-dbg5/`,
+  `dbg7/`); open-stage watch capture shows `sgnShowMainScreen` for the LUC app,
+  no screenmanagerserver traffic. Witness now dumps the watch log after HOME
+  clicks too — needs one clean (non-stalled) run.
+- **T-BOOT-1**: sandbox bench `cold-q72-smp4` = carousel 189.6 s (contended host;
+  previous settled runs 83.8–95.3 s). Mac baseline still to measure.
+- **T-CARPLAY-2**: carplay-stock-3 PARTIAL no-claim — stock HMI lane fails on
+  contended sandboxes; retry on the owner Mac (cold).
+- **T-PAYLOAD-1**: host side ready (headless witness on Linux; AA stager inputs
+  restored with sha256 pins). Runtime rerun on a settled host.
+- **T-VERIFY-1**: recon done (`notes/re/swl-verifier-recon.md`); runtime package
+  must be crafted locally (CloudFront is proxy-blocked in the sandbox; SWL
+  fragment TOC magic 0x69696969, `[1]=0x02000000`, `[2]=0`, parse at
+  `decomp/swl-manager.c` FUN_00084b90). Oracle: `CMS_verify failed using flags <N>`
+  on the guest console.
+
+## 2. Environment recipes
+
+**Owner Mac (already set up there):** Homebrew QEMU, firmware tree in place.
+`git pull --rebase`; `sh tools/check_host.sh`; `./run-real.sh --scale 2`;
+witnesses `./run-*-test.sh`; gate `sh tools/qemu_gate.sh <cmd>`.
+
+**Fresh Linux sandbox (proven this session):**
+```sh
+git clone <repo> && cd <repo>          # gh auth as the owner
+gh release download boot-assets -R rootedetc/peugeot-nac-emulator   # all assets
+sh tools/fetch_boot_bundle.sh          # verifies sha256, unpacks firmware/
+sh tools/fetch_prebuilt_initrd.sh      # emulator-rt/images/rt*.cpio.gz
+# zig 0.14.1 from the release asset zig-x86_64-linux-0.14.1.tar.xz -> tools/zig/
+#   (base image lacks xz: extract with python tarfile 'r:xz')
+# QEMU 7.2.22 without sudo: bookworm user-apt lists + dpkg-deb -x into /tmp/q:
+#   sources: deb http://deb.debian.org/debian bookworm main
+#   apt-get -o Dir::State::lists=$HOME/apt/lists -o Dir::Cache=$HOME/apt/cache \
+#     install --download-only qemu-system-arm ; extract all debs to /tmp/q
+export NAC_QEMU=/tmp/q/usr/bin/qemu-system-arm
+export LD_LIBRARY_PATH=/tmp/q/usr/lib/x86_64-linux-gnu:/tmp/q/lib/x86_64-linux-gnu
+NAC_RT_ASSETS_STAGED=1 NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py   # rebuild guest
+sh tools/check_host.sh
+```
+
+## 3. Next actions (priority order, exact commands)
+
+1. Nav acceptance: `NAC_RT_QUIET_KERNEL=1 NAC_RT_NAV_WAIT_SECS=600 NAC_RT_SMP=4 …
+   SIX_TILES=nav SIX_EVIDENCE=evidence/nav-rct-10 SIX_APP_WAIT=600 SIX_DEADLINE=3200
+   sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py`
+   (full env in `evidence/nav-rct-9/NOTES.md`). Watch for
+   `NAC_TILE_NAV_STACK ready=MapMatchedPosition`. If GenKit still never owns the
+   names: Ghidra REA of libNavKit.NDS.so (sha ff996fbe…) FDT parse + 0x38f8b2cc
+   caller; else T-NAV-2 mock `org.genivi.navigationcore.*` providers (services
+   only, never fake map pixels).
+2. B2 capture: apps witness with `NAC_RT_QUIET_KERNEL=1 NAC_RT_DBUS_WATCH=1 …`
+   (`evidence/w6-app-home-dbg7/NOTES.md` has the exact command), then read the
+   `SIX_WATCH_HOME` section of console-final.log for screenmanagerserver
+   requestShow/hide + sgnFocus* after the HOME click.
+3. Payload regression: `NAC_RT_ASSETS_STAGED=1 NAC_RT_SMP=4 NAC_RT_QUIET_KERNEL=1
+   ./run-payload-test.sh` (expects `PAYLOAD WITNESS PASS`).
+4. Stock-lane CarPlay state: `NAC_FULLOS_QUIET=1 NAC_RT_SMP=4 python3 -u
+   tools/stock_full_boot.py --with-display --timeout 2400 --evidence
+   evidence/carplay-stock-4` — needs a settled host (HMI units fail when contended).
+5. Boot bench on the Mac: `python3 tools/bench_boot.py --label mac-smp4 --env
+   NAC_RT_SMP=4 --deadline 2400` (never wrap bench_boot in qemu_gate.sh).
+6. T-VERIFY-1 runtime: craft minimal SWL fixture per §1, mount at /media/<dev> in
+   the stock lane, drive `com.contiautomotive.SwLoading.*` (CheckForMedia /
+   StartUpdate), capture `CMS_verify failed using flags <N>`.
+
+## 4. Traps (learned the hard way — do not rediscover)
+
+- Guest `env -i` launches strip everything: pass `DBUS_SYSTEM_BUS_ADDRESS` /
+  `LD_PRELOAD` as ready-made env words expanded in the LAUNCHER shell, not inside
+  the `env -i` argument list.
+- Console-shell-launched scripts (nac-tile-apps.sh) only see what hmi-start.sh
+  persists in `/tmp/nac-tile-diag.env` — AND the vars must be `export`ed there
+  for child wrappers to see them.
+- Use `NAC_RT_QUIET_KERNEL=1` on slow TCG hosts: without it, RCU-stall dumps
+  flood the serial line and extra.cmd output gets dropped.
+- D-Bus watch log is now unbuffered (fflush per line) — readable mid-run.
+- `pkill` doesn't exist in the guest — use `kill $(pidof X)`.
+- To stop a bench early, SIGTERM the QEMU child (so bench_boot.py writes its JSON).
+- Host objdump is x86-only; use `pip install capstone` for ARM disassembly.
+- Sandbox proxy blocks general curl (only gh releases + deb.debian.org work).
+
+
 
 For the next agent (owner Mac lane or another cloud session). Board:
 `notes/STATUS-2026-11-27.md`. Host checks PASS. All work committed on

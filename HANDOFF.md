@@ -1,13 +1,18 @@
 # HANDOFF — Peugeot NAC emulator project (READ THIS FIRST)
 
-> **START HERE (2026-11-27).** The current entry points are
-> [`GOALS.md`](GOALS.md) (canonical goals, Definition of Done, operating rules,
-> monorepo-now/repos-later strategy),
-> [`notes/STATUS-2026-11-27.md`](notes/STATUS-2026-11-27.md) (verified state,
-> blockers, task queue) and
-> [`notes/CLOUD-AI-HANDOVER-2026-11-27.md`](notes/CLOUD-AI-HANDOVER-2026-11-27.md)
-> (paste-ready cloud handover). [`notes/INDEX.md`](notes/INDEX.md) says which
-> notes are current vs historical.
+> **START HERE (2026-11-27, end of vibe-sandbox session, main @ 9bd635c).** Read in
+> this order: (1) [`GOALS.md`](GOALS.md) — canonical goals/DoD/rules;
+> (2) [`notes/STATUS-2026-11-27.md`](notes/STATUS-2026-11-27.md) — verified state,
+> blockers B1–B6, task queue (rows claimed `[~] vibe-sandbox`);
+> (3) [`notes/HANDOVER-DELTA-2026-11-27.md`](notes/HANDOVER-DELTA-2026-11-27.md) —
+> latest session record, **continuation blocks 4–5 at the bottom are the newest**:
+> nav -32 root cause fixed, B2 repros, exact next commands, sandbox recipe;
+> (4) [`notes/CLOUD-AI-HANDOVER-2026-11-27.md`](notes/CLOUD-AI-HANDOVER-2026-11-27.md)
+> — paste-ready cloud handover with the full env bootstrap;
+> (5) [`notes/INDEX.md`](notes/INDEX.md) — which notes are current vs historical.
+> For a local AI on the owner Mac: the environment is already set up there
+> (Homebrew QEMU, firmware tree); boot with `./run-real.sh --scale 2`, witnesses
+> via `run-*-test.sh`, one QEMU at a time via `sh tools/qemu_gate.sh`.
 >
 > **Everything below is historical context (2026-11-23/24).** Its "what works"
 > and status claims are superseded by the files above — do not plan from it.
