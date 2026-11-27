@@ -1,19 +1,25 @@
-/* nac_pcl_spy.c - opt-in diagnostic preload that logs the real PCL init result.
+/* nac_pcl_spy.c - opt-in diagnostic preload that logs the real PCL init path.
  *
  * Why: the -32 chain ("PCL not initialized" from pclLifecycleSet when the init
- * counter is 0) only shows the symptom. pclInitLibrary's own return code names
- * the failing step (invalid arg -0x3eb, IPC/PAS registration -0x24, shutdown-
- * client thread -0x23, mutex). GenKit's PCL DLT context registration fails in
- * this lane (no /tmp/dlt FIFO), so those DLT strings never surface; this
- * interposer logs the return code to stderr instead. Observes and forwards
- * only: the real pclInitLibrary always runs. Preloaded opt-in via
- * NAC_RT_STAT_SPY=1 next to libNacStatSpy.so (nav stack launches).
+ * counter is 0) only shows the symptom. GenKit's PCL DLT context registration
+ * fails in this lane (no /tmp/dlt FIFO), so pclInitLibrary's own DLT strings
+ * never surface. This interposer logs return codes to stderr instead:
+ *   pclInitLibrary         - the overall rc (-0x24 = IPC/PAS registration failed)
+ *   persIpcRegisterToPAS   - exported by libpers_common.so.2, rc names the step
+ *   g_bus_get_sync         - NULL => the PCL D-Bus thread could not connect
+ *   g_dbus_proxy_new_sync  - NULL + name/path => PersAdmin proxy creation failed
+ * Observes and forwards only: every real function always runs. Preloaded
+ * opt-in via NAC_RT_STAT_SPY=1 next to libNacStatSpy.so (nav stack launches).
  */
 extern int fprintf(void *, const char *, ...);
 extern void *stderr;
 extern void *dlsym(void *, const char *);
 
 typedef int (*InitFn)(char *, int);
+typedef int (*RegFn)(int *, char *, int, int);
+typedef void *(*BusFn)(int, void *, void **);
+typedef void *(*ProxyFn)(void *, int, const char *, const char *, const char *,
+                         void *, void **);
 
 int pclInitLibrary(char *app, int shutdown_mode)
 {
@@ -24,5 +30,42 @@ int pclInitLibrary(char *app, int shutdown_mode)
     rc = real ? real(app, shutdown_mode) : -1;
     fprintf(stderr, "NAC_PCL_SPY pclInitLibrary app=%s shutdown=%d rc=%d (0x%x)\n",
             app ? app : "(null)", shutdown_mode, rc, (unsigned int)rc);
+    return rc;
+}
+
+int persIpcRegisterToPAS(int *cb, char *app, int a, int b)
+{
+    static RegFn real;
+    int rc;
+    if (!real)
+        real = (RegFn)dlsym((void *)-1, "persIpcRegisterToPAS");
+    rc = real ? real(cb, app, a, b) : -1;
+    fprintf(stderr, "NAC_PCL_SPY persIpcRegisterToPAS app=%s rc=%d (0x%x)\n",
+            app ? app : "(null)", rc, (unsigned int)rc);
+    return rc;
+}
+
+void *g_bus_get_sync(int bus_type, void *cancellable, void **error)
+{
+    static BusFn real;
+    void *rc;
+    if (!real)
+        real = (BusFn)dlsym((void *)-1, "g_bus_get_sync");
+    rc = real ? real(bus_type, cancellable, error) : 0;
+    fprintf(stderr, "NAC_PCL_SPY g_bus_get_sync type=%d conn=%p\n", bus_type, rc);
+    return rc;
+}
+
+void *g_dbus_proxy_new_sync(void *conn, int flags, const char *name,
+                            const char *path, const char *iface,
+                            void *cancellable, void **error)
+{
+    static ProxyFn real;
+    void *rc;
+    if (!real)
+        real = (ProxyFn)dlsym((void *)-1, "g_dbus_proxy_new_sync");
+    rc = real ? real(conn, flags, name, path, iface, cancellable, error) : 0;
+    fprintf(stderr, "NAC_PCL_SPY g_dbus_proxy_new_sync name=%s path=%s proxy=%p\n",
+            name ? name : "?", path ? path : "?", rc);
     return rc;
 }
