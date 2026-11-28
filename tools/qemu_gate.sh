@@ -11,10 +11,15 @@
 set -eu
 LOCK=${NAC_QEMU_GATE:-/tmp/nac-qemu-gate.lock}
 while ! mkdir "$LOCK" 2>/dev/null; do
-    if [ -f "$LOCK/pid" ] && ! kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then
-        echo "qemu-gate: clearing stale lock $LOCK" >&2
-        rm -rf "$LOCK"
-        continue
+    if [ -f "$LOCK/pid" ]; then
+        p=$(cat "$LOCK/pid" 2>/dev/null)
+        # A zombie holder still answers kill -0 but will never run again
+        # (unreaped by the sandbox init); treat State Z as stale too.
+        if ! kill -0 "$p" 2>/dev/null || grep -q '^State:.*Z' "/proc/$p/status" 2>/dev/null; then
+            echo "qemu-gate: clearing stale lock $LOCK (pid $p)" >&2
+            rm -rf "$LOCK"
+            continue
+        fi
     fi
     sleep 5
 done
