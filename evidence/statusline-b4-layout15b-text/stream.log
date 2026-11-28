@@ -1,0 +1,19 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:57135
+disconnected
+connected peer=127.0.0.1:57143
+disconnected
+connected peer=127.0.0.1:57154
+disconnected
+connected peer=127.0.0.1:57180
+disconnected
+connected peer=127.0.0.1:57197
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+disconnected
+connected peer=127.0.0.1:57211
+disconnected
+connected peer=127.0.0.1:57288
+disconnected
+connected peer=127.0.0.1:57355
+disconnected
