@@ -9,6 +9,11 @@
 #
 # Everything is RAM/disposable: QEMU snapshot=on, guest writes only to the
 # initramfs overlay/tmpfs, no NAND/eMMC, no SWL, no firmware edits.
+# Scoped instant-lane exception (notes/instant-boot-2026-11-28.md): --snapshot /
+# --resume boot the SD slot from emulator-rt/images/nac-instant.qcow2 whose
+# BACKING FILE is the read-only firmware rootfs-sd.img — QEMU opens backing
+# files read-only, the base is never written (sha256 recorded before/after in
+# every evidence JSON), and all guest writes stay in the gitignored overlay.
 # vehicle_tested=false, installable=false.
 #
 # Usage:
@@ -66,16 +71,24 @@ done
 if [ "$SNAPSHOT" = 1 ]; then
     exec /usr/bin/python3 -u tools/instant_boot.py --mode create --label "${NAC_RT_SNAPSHOT_LABEL:-manual}" --tag "$TAG" --overlay "$OVERLAY"
 fi
-# --resume: interactive boot from the snapshot. The overlay must exist and
-# contain the tag; otherwise fall back to the cold lane with an explicit note.
+# --resume: interactive boot from the snapshot. ONE pinned launch manifest:
+# the same profile tools/instant_boot.py captured at --snapshot time is
+# exported here (export-profile) and the manifest is verified (mode check)
+# before QEMU starts; any drift (qemu build, SMP/RAM/tablet, base or initrd
+# digest, overlay backing chain, missing tag) aborts the resume.
 if [ "$RESUME" = 1 ]; then
-    if [ ! -f "$OVERLAY" ] || ! qemu-img snapshot -l "$OVERLAY" 2>/dev/null | grep -qw "$TAG"; then
-        echo "run-real.sh --resume: no snapshot '$TAG' in $OVERLAY" >&2
+    if [ ! -f "$OVERLAY" ]; then
+        echo "run-real.sh --resume: no overlay $OVERLAY" >&2
         echo "  create it first: ./run-real.sh --snapshot   (cold boot once, then savevm)" >&2
         exit 2
     fi
+    eval "$(/usr/bin/python3 -u tools/instant_boot.py --mode export-profile --tag "$TAG" --overlay "$OVERLAY" | grep '^NAC_RT_')"
     export NAC_RT_DISK_OVERLAY="$OVERLAY"
     export NAC_RT_LOADVM="$TAG"
+    /usr/bin/python3 -u tools/instant_boot.py --mode check --tag "$TAG" --overlay "$OVERLAY" || {
+        echo "run-real.sh --resume: manifest check failed; re-create with ./run-real.sh --snapshot" >&2
+        exit 2
+    }
     echo "run-real.sh --resume: -loadvm $TAG from $OVERLAY (base rootfs-sd.img stays read-only)" >&2
 fi
 
