@@ -1153,6 +1153,34 @@ def verdict(markers: dict) -> tuple[str, list[str], list[str]]:
     return ('PASS' if not problems else 'PARTIAL'), problems, warnings
 
 
+def port_is_free(port: int) -> bool:
+    import socket
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(('127.0.0.1', port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+def wait_for_port_free(port: int, timeout: float = 120.0, interval: float = 2.0) -> None:
+    """Block until 127.0.0.1:port can be bound, or timeout (best effort)."""
+    deadline = time.monotonic() + timeout
+    announced = False
+    while time.monotonic() < deadline:
+        if port_is_free(port):
+            if announced:
+                print(f'stream port {port} free again')
+            return
+        if not announced:
+            print(f'stream port {port} still bound by another listener; waiting')
+            announced = True
+        time.sleep(interval)
+
+
 def run_boot(args) -> int:
     if args.skip_build:
         if not IMAGE.is_file():
@@ -1199,11 +1227,16 @@ def run_boot(args) -> int:
     console = Serial(out_dir / 'console.log', live=args.live)
     listener = None
     if args.with_display and not args.no_stream:
+        # A previous lane's listener can outlive its QEMU by a few seconds and
+        # keep 127.0.0.1:5555 bound; the gate does not cover that. Wait for the
+        # port instead of losing the whole bounded run to a stale bind.
+        wait_for_port_free(args.stream_port, timeout=120)
         listener = FrameListener(args.stream_port, out_dir)
         try:
             listener.start()
         except OSError as exc:
-            raise SystemExit(f'cannot listen on 127.0.0.1:{args.stream_port}: {exc}')
+            raise SystemExit(f'cannot listen on 127.0.0.1:{args.stream_port}: {exc} '
+                             '(still bound after waiting 120 s)')
         print(f'stream listener: 127.0.0.1:{args.stream_port} (guest 10.0.2.2)')
     err = (out_dir / 'qemu-stderr.log').open('xb')
     proc = subprocess.Popen(cmd, cwd=str(FW), stdin=subprocess.DEVNULL,
