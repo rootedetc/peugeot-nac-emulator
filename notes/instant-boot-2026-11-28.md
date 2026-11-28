@@ -169,7 +169,12 @@ accepts input), `run-real.sh` still parses. Full suite:
   both the overlay graph (create-1, 404 MiB VM state) — sd-card/slirp are
   snapshot-capable in QEMU 11.1.3.
 * Gate/port contention from parallel lanes: runs wait for ports 5555-5561 and
-  then `tools/qemu_gate.sh`; wait seconds are recorded in each evidence JSON,
+  then the QEMU gate; wait seconds are recorded in each evidence JSON,
   honestly, and are not included in the boot/restore measurements. One run
   (smoke-1) was aborted by the operator when a cross-lane one-QEMU violation
-  occurred; nothing of ours was left running.
+  occurred; nothing of ours was left running. `bench_boot.acquire_gate()` now
+  enforces the hardened gate rule from main (3c89d3d): never acquire while an
+  orphan `qemu-system-arm` runs without the lock; clear a stale lock only when
+  no QEMU is alive. Gate queue per the operator 2026-11-28: data-lane climate
+  witness -> home-bar witness -> this lane's smoke-1 / create-2 / resume-1 /
+  resume-2; nothing starts before the explicit gate release.
