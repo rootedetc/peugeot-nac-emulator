@@ -3,9 +3,11 @@
 
 The shipped firmware renders every pixel.  Two diagnostic-only features in
 emulator-rt/guest-src/nac_stream_bridge.c can paint over the shipped frame
-(the payload menu and the WHDSHELL per-tile "app page").  They are opt-in and
-must stay off in the 1:1 lane; if a future change enables them in the launcher
-or a witness, this test fails before an evidence run can claim 1:1.
+(the payload menu and the WHDSHELL per-tile "app page").  They are compiled
+out of the 1:1 bridge (`#ifdef NAC_BRIDGE_DIAG_MENU`), opt-in only in a
+separately named research artifact, and must stay off in the 1:1 lane; if a
+future change enables them in the launcher or a witness, this test fails
+before an evidence run can claim 1:1.
 
 This is a static contract test: it does not start QEMU and does not inspect
 pixels.  Runtime pixel provenance is covered by the fidelity audit note.
@@ -84,6 +86,8 @@ class TestCompileContract(unittest.TestCase):
         prep = (ROOT / "tools/prepare_rt.py").read_text()
         self.assertIn("NAC_BRIDGE_DIAG_MENU", prep)
         self.assertIn("libNacStreamBridge.diag.so", prep)
+        self.assertIn('"-DNAC_BRIDGE_DIAG_MENU"', prep)
+        self.assertIn('default_defines = ["-DNAC_RT_MINIMAL"] if minimal else []', prep)
         self.assertRegex(prep, r"diag_guest\s*=\s*GUEST / \"libNacStreamBridge.diag.so\"")
         start = (ROOT / "emulator-rt/guest/rt-start.sh").read_text()
         self.assertIn("libNacStreamBridge.diag.so", start)
@@ -124,7 +128,8 @@ class TestNoFakeUiInOneToOneLane(unittest.TestCase):
     def test_bridge_pages_remain_opt_in(self):
         src = (ROOT / "emulator-rt/guest-src/nac_stream_bridge.c").read_text()
         # The fake page is only reached from shell_mode, and shell_mode is
-        # itself derived from the payload menu level AND the WHDSHELL env.
+        # itself derived from the payload menu level AND the WHDSHELL env,
+        # all inside the compile-time guard (see TestCompileContract).
         self.assertIn('getenv("NAC_RT_PAYLOAD_MENU")', src)
         self.assertIn('env_flag("NAC_RT_WHDSHELL")', src)
         self.assertRegex(
