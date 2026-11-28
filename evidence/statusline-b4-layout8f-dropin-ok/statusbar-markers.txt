@@ -1,0 +1,33 @@
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:03
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:42
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_25 item=0x229d158 window=0x1c169b0
+NAC_RT_STATUSBAR_SHARED_LAYOUT window=0x1c16140 carousel_x=320
+NAC_RT_STATUSBAR_REPARENT side=LW item=0x229d158 parent=0x2270410
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x229daa0 visibility=1 group=0x2306c68 item=0x2308410 item_vis=1 opacity=1.00 size=190x85 parent=0x229daa0 item_window=0x1c16140 loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0x229df00 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x22fceb8 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x22fe6f0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x231baf0 window=0x231bac8
+NAC_RT_STATUSLINE_FORCE api=0x22fe0d0 time=1 temp=1
+NAC_RT_STATUSBAR_REPARENT side=RW item=0x231baf0 parent=0x2270410
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x231c118 visibility=1 group=0x2301510 item=0x2320268 item_vis=1 opacity=1.00 size=320x85 parent=0x231c118 item_window=0x1c16140 loader_window=0x1c16140
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x231eea8 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x229daa0 visibility=1 group=0x2306c68 item=0x2308410 item_vis=1 opacity=1.00 size=190x85 parent=0x229daa0 item_window=0x1c16140 loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0x229df00 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x22fceb8 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x22fe6f0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x231c118 visibility=1 group=0x2301510 item=0x2320268 item_vis=1 opacity=1.00 size=320x85 parent=0x231c118 item_window=0x1c16140 loader_window=0x1c16140
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x231eea8 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_STATUSBAR_FRAME seq=3 window=0x1c16140 size=1920x720
+NAC_RT_GROUP_DUMP swap=4 lw=0x229d158 rw=0x231baf0
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x229daa0 visibility=1 group=0x2306c68 item=0x2308410 item_vis=1 opacity=1.00 size=190x85 parent=0x229daa0 item_window=0x1c16140 loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0x229df00 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x22fceb8 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x22fe6f0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x231c118 visibility=1 group=0x2301510 item=0x2320268 item_vis=1 opacity=1.00 size=320x85 parent=0x231c118 item_window=0x1c16140 loader_window=0x1c16140
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x231eea8 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x1c16140

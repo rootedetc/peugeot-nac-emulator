@@ -1,0 +1,20 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:49449
+disconnected
+connected peer=127.0.0.1:49453
+disconnected
+connected peer=127.0.0.1:49465
+disconnected
+connected peer=127.0.0.1:49483
+disconnected
+connected peer=127.0.0.1:49505
+disconnected
+connected peer=127.0.0.1:49522
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=3 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout8f-dropin-ok/frame-1920x720-seq3-seq3.ppm png=evidence/statusline-b4-layout8f-dropin-ok/frame-1920x720-seq3-seq3.png
+disconnected
+connected peer=127.0.0.1:49563
+disconnected

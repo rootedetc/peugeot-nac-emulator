@@ -119,6 +119,7 @@ class Builder:
     def __init__(self):
         self.ino = 5000
         self.parts: list[bytes] = []
+        self._dirs: set[str] = set()
 
     def next(self):
         self.ino += 1
@@ -126,14 +127,33 @@ class Builder:
 
     def add_dir(self, name: str, mode: int = 0o755):
         name = name.rstrip('/') + '/'
+        if name in self._dirs:
+            return
+        self._dirs.add(name)
         self.parts.append(cpio_record(name, mode=stat.S_IFDIR | mode,
                                       nlink=2, ino=self.next()))
 
+    def add_parents(self, name: str):
+        """Emit directory entries for every missing parent of name.
+
+        The kernel's initramfs extractor does not mkdir -p: a file whose parent
+        directory has no entry in the archive is dropped while unpacking (with a
+        warning the console does not show). Every build-time drop-in added with
+        add_file() over an existing unit tree was lost this way, which is how the
+        stock lane ran the stock ExecStart for an entire night."""
+        parts = name.split('/')[:-1]
+        acc = ''
+        for part in parts:
+            acc = f'{acc}/{part}' if acc else part
+            self.add_dir(acc)
+
     def add_file(self, name: str, data: bytes, mode: int = 0o644):
+        self.add_parents(name)
         self.parts.append(cpio_record(name, data, mode=stat.S_IFREG | mode,
                                       ino=self.next()))
 
     def add_symlink(self, name: str, target: str):
+        self.add_parents(name)
         self.parts.append(cpio_record(name, target.encode('latin-1'),
                                       mode=stat.S_IFLNK | 0o777, ino=self.next()))
 
