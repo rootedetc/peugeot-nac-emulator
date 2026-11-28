@@ -329,7 +329,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         ck = re.findall(r'CKey::save\(([^)]*)\)\s*:\s*(TRUE|FALSE)', con_all)
         if ck:
             ckey_save = ck[-1][1].lower()
-        elif 'not in PRCT' in con_all:
+        elif 'resource not in PRCT' in con_all:
             ckey_save = 'prct-fail'
         else:
             ckey_save = 'na'
@@ -443,34 +443,68 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return finish('timeout-carousel', False)
 
         elif st['stage'] == 9:
-            # Pre-tile preflight (mailbox is free: no tile command yet).
+            # Pre-tile preflight (mailbox free: no tile command yet).
             #
             # GATE: the app cannot be shown unless the master owns
             # org.ovip.uifwk when the tile's pre-launch sltMainScreenActive
-            # calls arrive. apps-m3 failed only because the master was late or
-            # absent under host load, so poll for up to SIX_PREFLIGHT_WAIT
-            # (default 120 s) INSIDE the guest, then decide. Absent after the
-            # bound = no-claim, without clicking.
-            #
-            # The same command also captures the master log tail and the DLT
-            # lines for CKey::save / not-in-PRCT, because those decide whether
-            # writeLastUserContext sets mRequestedAppId once the master is up.
+            # calls arrive. Poll from the HOST, not with a guest sleep loop:
+            # under TCG a guest 'sleep 10' can take 20-30 s, so a guest-side
+            # 120 s loop outlives the witness's wait and returns nothing
+            # (apps-m4). One short probe per tick keeps a real 120 s bound.
+            # Absent after the bound = no-claim, without clicking.
             pre_wait = int(os.environ.get('SIX_PREFLIGHT_WAIT', '120'))
-            if 'preflight_sent' not in st:
-                st['preflight_prev'] = console().count('SIX_PREFLIGHT_BEGIN')
-                owned_probe = ('DBUS_SYSTEM_BUS_ADDRESS='
-                               'unix:path=/run/dbus/system_bus_socket '
-                               '/usr/bin/dbus-send --system --print-reply '
-                               '--reply-timeout=1500 --dest=org.freedesktop.DBus '
-                               '/org/freedesktop/DBus org.freedesktop.DBus.'
-                               'NameHasOwner string:org.ovip.uifwk 2>/dev/null | '
-                               '/bin/busybox grep -o "boolean true"')
+            if 'pre_deadline' not in st:
+                st['pre_deadline'] = now + pre_wait
+                st['pre_poll_at'] = 0.0
+                st['pre_owned'] = None
+                print('SIX PREFLIGHT window=%ds' % pre_wait, flush=True)
+            if st['pre_owned'] is None:
+                if now >= st.get('pre_poll_at', 0.0):
+                    # The state token must NOT appear literally in the command
+                    # text (the echoed command would then match): build it from
+                    # variables, so only the guest output matches the regex.
+                    st['pre_owned_prev'] = len(
+                        re.findall(r'PRE_MASTER_STATE=(OWNED|ABSENT)',
+                                   console()))
+                    send_cmd('echo PRE_PROBE_BEGIN; '
+                             'o=$(DBUS_SYSTEM_BUS_ADDRESS='
+                             'unix:path=/run/dbus/system_bus_socket '
+                             '/usr/bin/dbus-send --system --print-reply '
+                             '--reply-timeout=1500 --dest=org.freedesktop.DBus '
+                             '/org/freedesktop/DBus org.freedesktop.DBus.'
+                             'NameHasOwner string:org.ovip.uifwk 2>/dev/null | '
+                             '/bin/busybox grep -o "boolean true"); '
+                             'y=OWNED; n=ABSENT; '
+                             'if [ -n "$o" ]; then echo PRE_MASTER_STATE=$y; '
+                             'else echo PRE_MASTER_STATE=$n; fi; '
+                             'echo PRE_PROBE_END')
+                    st['pre_poll_at'] = now + 6
+                    st['pre_poll_sent'] = now
+                    return None
+                hits = re.findall(r'PRE_MASTER_STATE=(OWNED|ABSENT)', console())
+                if len(hits) > st.get('pre_owned_prev', -1):
+                    if hits[-1] == 'OWNED':
+                        st['pre_owned'] = True
+                        st['master_owned'] = True
+                        print('SIX PREFLIGHT master_owned=yes after %.0fs'
+                              % (now - (st['pre_deadline'] - pre_wait)),
+                              flush=True)
+                    elif now >= st['pre_deadline']:
+                        st['pre_owned'] = False
+                        st['master_owned'] = False
+                        print('SIX PREFLIGHT NO-MASTER after %ds; no click, '
+                              'no-claim' % pre_wait, flush=True)
+                        return finish('no-master', False)
+                    else:
+                        st['pre_poll_at'] = now + 6
+                    return None
+                if now - st.get('pre_poll_sent', now) > 25:
+                    st['pre_poll_at'] = now   # probe lost; re-send
+                return None
+            # Master owned: one evidence command (master log + DLT/CKey::save).
+            if 'pre_evidence_sent' not in st:
                 send_cmd('echo SIX_PREFLIGHT_BEGIN; '
-                         'i=0; while [ "$i" -lt %d ]; do '
-                         'own=$(%s); [ -n "$own" ] && break; '
-                         'i=$((i+10)); sleep 10; done; '
-                         'echo PRE_MASTER_OWNED=$(%s); '
-                         'echo PRE_MASTER_WAIT_S=$i; '
+                         'echo PRE_MASTER_OWNED=boolean true; '
                          'echo PRE_MASTER_PID=$(/bin/busybox pidof '
                          'UIFwkMasterProcess 2>/dev/null); '
                          'echo PRE_MASTER_LOG; wc -l /tmp/nac-hmi-master.log '
@@ -479,29 +513,19 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          '"not in PRCT|CKey::save|startLUCApp|notifyAlive|'
                          'mRequestedAppId|ERG_OVIP_HMI_LAST_APP" '
                          '/tmp/nac-dlt-receive.log 2>/dev/null | tail -25; '
-                         'echo SIX_PREFLIGHT_END'
-                         % (pre_wait, owned_probe, owned_probe))
-                st['preflight_sent'] = now
+                         'echo SIX_PREFLIGHT_END')
+                st['pre_evidence_sent'] = now
                 return None
-            fresh = console().count('SIX_PREFLIGHT_BEGIN') > st.get(
-                'preflight_prev', -1)
-            if not fresh and now - st['preflight_sent'] < pre_wait + 40:
+            if console().count('SIX_PREFLIGHT_END') == 0 and now - st['pre_evidence_sent'] < 40:
                 return None
             block = console_block(console(), 'SIX_PREFLIGHT_BEGIN',
                                   'SIX_PREFLIGHT_END')
             st['preflight'] = block[-4000:]
-            st['master_owned'] = 'PRE_MASTER_OWNED=boolean true' in block
             lines = [line.strip() for line in block.splitlines()
                      if line.strip().startswith(
                          ('PRE_MASTER', 'not in PRCT', 'CKey::save',
                           'startLUCApp'))]
             print('SIX PREFLIGHT ' + ' | '.join(lines)[:1200], flush=True)
-            if not st['master_owned']:
-                # No click: without the master the LUC calls can only return
-                # ServiceUnknown and the run would prove nothing.
-                print('SIX PREFLIGHT NO-MASTER after %ds; no click, no-claim'
-                      % pre_wait, flush=True)
-                return finish('no-master', False)
             st['stage'] = 1
             st['t0'] = 0.0
 
