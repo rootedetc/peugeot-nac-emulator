@@ -657,6 +657,45 @@ def build_dbus_call():
     print("libNacDbusCall built:", out, out.stat().st_size, "bytes")
 
 
+def build_home_trace():
+    """Opt-in, inert-by-default trace of the stock HOME input-command path in
+    the real UIFwkMasterProcess (ClientBroker::sltForceInputNotification ->
+    HMIMaster::forceInputNotification -> CommandManager hooks).
+
+    Every original is resolved with dlsym(RTLD_NEXT, ...) and only called when
+    non-NULL, so a renamed symbol cannot break the master. Built like the other
+    -nostdlib guest preloads (libc + libdl only); the master's stderr carries
+    the NAC_HOME_TRACE lines into /tmp/nac-hmi-master.log."""
+    out = GUEST / "libNacHomeTrace.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/home_trace.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_home_trace.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-home-trace compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "lib/libc.so.6", rootfs / "lib/libdl.so.2"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-home-trace: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-home-trace link failed")
+    print("libNacHomeTrace built:", out, out.stat().st_size, "bytes")
+
+
 def build_hmi_register():
     """HMI preload that traces the stock QSF lookups (opt-in) and can print the
     process maps. It is preloaded into HMIInternalApplication by the display
@@ -1040,6 +1079,7 @@ def run_all():
     copy_payload()
     build_bridge()
     build_dbus_call()
+    build_home_trace()
     build_hmi_register()
     build_navcore_mock()
     build_afw_init()

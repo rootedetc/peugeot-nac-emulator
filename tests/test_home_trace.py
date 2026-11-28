@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Contract tests for the opt-in HOME-path trace shim (no QEMU, no guest).
+
+`emulator-rt/guest-src/nac_home_trace.c` is preloaded into the REAL
+UIFwkMasterProcess only when `NAC_HOME_TRACE=1`. It logs which shipped function
+ran on the HOME command path, because `sltForceInputNotification(0x20)` can
+answer `reply=ok` from the ClientBroker and still never reach
+`HMIMaster::forceInputNotification` (the BrokerDescriptor+0x20 precondition in
+ClientBroker::sltForceInputNotification @0x3778b560).
+
+These tests pin the log format, the exact interposed symbols, the inert-by-
+default gate, the dlsym(RTLD_NEXT) null guard, the guest build/link and the
+opt-in wiring (master only; the normal and DBUS_TRACE preloads unchanged).
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "emulator-rt/guest-src/nac_home_trace.c"
+PREPARE = ROOT / "tools/prepare_rt.py"
+HMI_START = ROOT / "emulator-rt/guest/hmi-start.sh"
+QEMU_RT3 = ROOT / "tools/qemu_rt3.py"
+
+MARKERS = (
+    "NAC_HOME_TRACE loaded=1 pid=%d",
+    "NAC_HOME_TRACE broker_entry self=%p cid=%p cmd=%d real=%d",
+    "NAC_HOME_TRACE force_input self=%p cmd=%d real=%d",
+    "NAC_HOME_TRACE trigger_keyboard self=%p cmd=%d real=%d",
+    "NAC_HOME_TRACE trigger_filters self=%p cmd=%d flag=%d real=%d",
+    "NAC_HOME_TRACE trigger_command self=%p bytes=%02x%02x%02x%02x real=%d",
+    "NAC_HOME_TRACE emit_input_cmd self=%p cmd=%d real=%d",
+)
+
+SYMBOLS = (
+    "_ZN12ClientBroker25sltForceInputNotificationE12QDBusVarianti",
+    "_ZN9HMIMaster22forceInputNotificationEi",
+    "_ZN14CommandManager22triggerKeyboardCommandEi",
+    "_ZN14CommandManager14triggerFiltersEib",
+    "_ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE",
+    "_ZN14CommandManager27sltEmitInputCommandReceivedEi",
+)
+
+
+class TraceSourceTest(unittest.TestCase):
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_log_format_is_pinned(self):
+        for marker in MARKERS:
+            self.assertIn(marker, self.src, marker)
+        # field order must match the documented ladder
+        self.assertIn("broker_entry self=%p cid=%p cmd=%d real=%d", self.src)
+        self.assertIn("trigger_command self=%p bytes=%02x%02x%02x%02x real=%d",
+                      self.src)
+
+    def test_interposes_the_exact_shipped_symbols(self):
+        for name in SYMBOLS:
+            self.assertIn('__asm__("%s")' % name, self.src, name)
+
+    def test_inert_by_default(self):
+        self.assertIn('getenv("NAC_HOME_TRACE")', self.src)
+        self.assertIn("cached = (e && e[0] == '1' && e[1] == '\\0') ? 1 : 0",
+                      self.src)
+        # the constructor logs only under the opt-in
+        self.assertIn("if (trace_on()) {", self.src)
+
+    def test_missing_symbol_cannot_break_the_master(self):
+        # every original comes from RTLD_NEXT and is only called when non-NULL
+        self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
+        # one central resolver, used by every hook
+        self.assertEqual(self.src.count("resolve(&real_"), 6)
+        self.assertGreaterEqual(self.src.count("if (real)"), 6)
+        self.assertNotIn("real(self", self.src)
+        self.assertIn("((void (*)(void *, void *, int))real)(self, cid, cmd)",
+                      self.src)
+
+    def test_no_fake_behaviour_only_logging(self):
+        # no drawing, no Qt/dbus, no writes into the frame
+        for banned in ("glDraw", "QPainter", "dbus_", "eglSwapBuffers"):
+            self.assertNotIn(banned, self.src)
+
+
+class WiringTest(unittest.TestCase):
+    def test_guest_build_links_libc_and_libdl(self):
+        text = PREPARE.read_text()
+        start = text.index("def build_home_trace():")
+        end = text.index("\ndef ", start + 10)
+        body = text[start:end]
+        self.assertIn("nac_home_trace.c", body)
+        self.assertIn("libNacHomeTrace.so", body)
+        self.assertIn("libdl.so.2", body)
+        self.assertIn("libc.so.6", body)
+        self.assertIn("    build_home_trace()", text)
+
+    def test_master_only_opt_in_preload(self):
+        text = HMI_START.read_text()
+        self.assertIn('[ "$name" = master ]', text)
+        self.assertIn('"${NAC_HOME_TRACE:-0}" = "1"', text)
+        self.assertIn("libNacHomeTrace.so", text)
+        # the existing paths must be unchanged when the trace is off
+        self.assertIn('env LD_PRELOAD="${home_trace:+$home_trace:}'
+                      '/tmp/nac/libNacStreamBridge.so"', text)
+        self.assertIn('"$@" >"/tmp/nac-hmi-$name.log" 2>&1 &', text)
+
+    def test_env_reaches_the_guest(self):
+        text = QEMU_RT3.read_text()
+        self.assertIn("'NAC_HOME_TRACE'", text)
+
+    def test_witness_can_enable_it_and_dumps_the_markers(self):
+        text = (ROOT / "tools/six_tile_witness.py").read_text()
+        self.assertIn("SIX_HOME_TRACE", text)
+        self.assertIn("os.environ['NAC_HOME_TRACE'] = '1'", text)
+        self.assertIn("NAC_HOME_TRACE", text)
+        # the master-log greps must include the shim markers
+        self.assertGreaterEqual(text.count("NAC_HOME_TRACE\""), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
