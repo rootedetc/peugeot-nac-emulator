@@ -58,7 +58,7 @@ def any_qemu_alive():
     running — that is the orphan case that previously allowed two QEMUs.
     """
     try:
-        out = subprocess.run(['pgrep', '-f', 'qemu-system-arm'],
+        out = subprocess.run(['pgrep', '-x', 'qemu-system-arm'],
                              capture_output=True, text=True, timeout=10)
         return bool(out.stdout.strip())
     except (OSError, subprocess.SubprocessError):
