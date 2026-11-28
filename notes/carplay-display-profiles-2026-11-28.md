@@ -112,6 +112,21 @@ The shim rewrites these four arguments; everything downstream is the shipped cod
   and prints `NAC_FULLOS_CARPLAY_PROFILE profile=… preload=…`.
 - `tests/test_carplay_profile.py` — 33 offline tests (see §0.5).
 
+**Fact (offline image matrix, `evidence/carplay-profile-2026-11-28/offline-image-matrix.txt`):**
+
+| build | records | `zz-nac-carplay.conf` | shim in `nac-full/helpers` | shim in diag `/nac` |
+|---|---|---|---|---|
+| display=0, no profile | 208 | absent | absent | absent |
+| display=0, `full` | 210 | present (`Environment=NAC_CARPLAY_PROFILE=full`) | present, sha256 `c907a56d…` = committed | absent |
+| display=1, no profile | 767 | absent | absent | **present** (inert: no env → no preload) |
+| display=1, `full` | 769 | present (+`NAC_FULLOS_CARPLAY_SETTLE`) | present, same sha | present |
+
+`tools/prepare_rt.py` packs every `emulator-rt/guest/` file into the diagnostic
+payload, so with `--with-display` the shim rides in `/nac` regardless; the
+**drop-in is the real gate** (no `NAC_CARPLAY_*` env → `report.sh` never
+preloads). Packed `report.sh` and helper `.so` are byte-identical to the repo
+sources in every build.
+
 ## 4. How to run (emulator, dry-run — no iPhone needed to see the marker)
 
 **Fact (2026-11-28, from committed run artifacts): the marker needs the display
