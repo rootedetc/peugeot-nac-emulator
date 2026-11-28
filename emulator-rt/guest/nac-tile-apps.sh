@@ -419,6 +419,29 @@ start_one() {   # tile
     [ -e /tmp/nac/libNacStrlenGuard.so ] && preload="/tmp/nac/libNacStrlenGuard.so:$preload"
     [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e /tmp/nac/libNacCrash.so ] &&
         preload="/tmp/nac/libNacCrash.so:$preload"
+    # The stock master shows an app only after HMIMaster::notifyAlive() matches
+    # mRequestedAppId (the Last User Context app id). On a real car that string
+    # comes from persistence, written when the HMI activates an app's main
+    # screen (ClientBroker::sltMainScreenActive -> setMainScreenActive ->
+    # writeLastUserContext). This emulator has no factory persistence, so the
+    # opt-in NAC_TILE_LUC_SET_APP=1 reproduces exactly that stock broker call
+    # *before* the app registers (so its own sltAlive matches and the master's
+    # own startLUCApp -> sgnShowMainScreen path runs). Only the missing user
+    # context data is supplied; the show itself is the shipped code.
+    if [ -e /tmp/nac/luc-show-enabled ]; then
+        case "$t" in
+            apps) nac_unit=ovip-sys-conn-internet-app.service ;;
+            nav)  nac_unit=navapp.service ;;
+            *)    nac_unit="" ;;
+        esac
+        if [ -n "$nac_unit" ]; then
+            spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltMainScreenActive|V:s:HMIInternalApplication|s:$nac_unit"
+            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" NAC_DBUS_CALL="$spec" \
+                LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true \
+                >/dev/null 2>&1
+            echo "NAC_TILE_LUC_SET_APP tile=$t unit=$nac_unit"
+        fi
+    fi
     (
         cd "${bin%/*}" 2>/dev/null || cd /
         /bin/busybox env -i \
@@ -451,29 +474,6 @@ start_one() {   # tile
     ) &
     echo $! > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$! port=$port bin=$bin"
-    # The stock master shows an app only after HMIMaster::notifyAlive() matches
-    # mRequestedAppId (the Last User Context app id). On a real car that string
-    # comes from persistence, written when the HMI activates an app's main
-    # screen (ClientBroker::sltMainScreenActive -> setMainScreenActive ->
-    # writeLastUserContext). This emulator has no factory persistence, so the
-    # opt-in NAC_TILE_LUC_SET_APP=1 reproduces exactly that stock broker call
-    # *before* the app registers (so its own sltAlive matches and the master's
-    # own startLUCApp -> sgnShowMainScreen path runs). Only the missing user
-    # context data is supplied; the show itself is the shipped code.
-    if [ -e /tmp/nac/luc-show-enabled ]; then
-        case "$t" in
-            apps) nac_unit=ovip-sys-conn-internet-app.service ;;
-            nav)  nac_unit=navapp.service ;;
-            *)    nac_unit="" ;;
-        esac
-        if [ -n "$nac_unit" ]; then
-            spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltMainScreenActive|V:s:HMIInternalApplication|s:$nac_unit"
-            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" NAC_DBUS_CALL="$spec" \
-                LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true \
-                >/dev/null 2>&1
-            echo "NAC_TILE_LUC_SET_APP tile=$t unit=$nac_unit"
-        fi
-    fi
 }
 
 owner_or_fail() {   # tile bus
