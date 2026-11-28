@@ -407,8 +407,9 @@ class WitnessHomeWiringTest(unittest.TestCase):
         """apps-m3 failed only because the master was late: wait, then decide."""
         text = WITNESS.read_text()
         self.assertIn("SIX_PREFLIGHT_WAIT", text)
-        self.assertIn('while [ "$i" -lt %d ]', text)
-        self.assertIn("PRE_MASTER_WAIT_S", text)
+        self.assertIn("PRE_MASTER_STATE=$y", text)
+        self.assertNotIn("echo PRE_MASTER_STATE=OWNED", text)
+        self.assertIn("st['pre_deadline']", text)
         self.assertIn("finish('no-master', False)", text)
         self.assertIn("tag in ('stalled', 'no-master')", text)
         # The click must not happen without the master.
