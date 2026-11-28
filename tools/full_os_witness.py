@@ -174,9 +174,15 @@ def validate_screen_evidence(name: str, directory: Path) -> list[str]:
     src = proof.get('source')
     if src not in PIXEL_SOURCES:
         fails.append(f'{name}: pixel source {src!r} is not glReadPixels')
-    if proof.get('stream') in (None, '', 'app0') and name not in ('carousel', 'statusline'):
-        # app0/appN are convention names; an unset stream is never acceptable.
-        fails.append(f'{name}: stream is unset ({proof.get("stream")!r})')
+    stream = proof.get('stream')
+    if not stream:
+        # An unset stream means the capture was not attributed to a real
+        # stream; never accept it (the audit's "missing/unset stream" case).
+        fails.append(f'{name}: stream is unset ({stream!r})')
+    elif name in ('carousel', 'statusline') and stream != 'hmi':
+        fails.append(f'{name}: shell screen must come from the hmi stream, not {stream!r}')
+    elif name not in ('carousel', 'statusline') and stream == 'hmi':
+        fails.append(f'{name}: app screen cannot be proven from the hmi stream')
     if (proof.get('w'), proof.get('h')) != (1920, 720):
         fails.append(f'{name}: frame is {proof.get("w")}x{proof.get("h")}, not 1920x720')
     expect = proof.get('sha256') or ''
