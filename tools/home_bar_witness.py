@@ -2,22 +2,16 @@
 """One gated acceptance run for the host physical-button bar (one tile).
 
 This drives the SAME records the window writes (tools/home_bar.py -> BarState):
-a tile press queued into the guest's real launcher. It is not a fake: the tile
-frame is the shipped app's own pixels.
+a tile press queued into the guest's real launcher, then the stock HOME input
+command (ClientBroker sltForceInputNotification 0x20). It is not a fake: the
+tile frame is the shipped app's own pixels, and the HOME verdict is the guest
+HMI's own carousel request, not host focus.
 
-HOME is the vehicle input command 0x20. The stock QEMU-side entry point is
-the HMI client broker's sltForceInputNotification("HMIInternalApplication", 32)
-on org.ovip.uifwk /Public/Broker (signature verified in 44.07.33.32
-libHMIMasterLib: introspection `v` applicationId + `i` descriptor, NoReply),
-which lands in CommandManager -> CCarouselHandler::sltInputCommandReceived ->
-ScreenManager::requestShow(HMI_2115). No lane provides that injector yet, so
-this witness records the gap, probes the broker read-only, and fails closed
-instead of pressing a screen click: (120,150) is the notification/settings
-icon on 44.07, a different control.
-
-When home_bar maps HOME to the injector, the same run switches to the full
-guest proof with no edits: guest ack + a NEW
-`NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml`.
+HOME never goes in as a screen click: (120,150) is the notification/settings
+icon on 44.07, a different control. The guest agent sends the broker call
+(`sh /tmp/nac/nac-home-bar.sh home`), which must reply ok, and the proof is a
+strictly larger COUNT of `MenuPopup_GeneralMenuLogic` requestShow lines in the
+shipped HMI log after the command.
 
 Run it only under the QEMU gate, with no other QEMU alive:
 
@@ -28,10 +22,12 @@ Checks (fail-closed):
   1. boot: NAC_RT_COMBINED_CAROUSEL_READY appears.
   2. tile: the guest acked the press (NAC_HOME_BAR_ACK) AND the tile's own
      stream produced a non-black frame AND the viewer focused that stream.
-  3. HOME: with no injector `home_attempted=false`, so the run cannot pass;
-     the summary records why and whether the guest bus owns org.ovip.uifwk.
-     With an injector: guest ack + the new carousel show above. Host focus is
-     recorded, never required, and never counts as proof.
+  3. HOME: the guest acked the stock command, the injector's broker reply was
+     ok, and the shipped HMI log's counted
+     `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml` total is
+     strictly larger than before the command
+     (home_proof=guest-hmi-carousel-show). Host focus is recorded, never
+     required. If no injector exists the run records the gap and fails closed.
 AC is recorded, never claimed: with no ClimateApplication owner the button must
 report unavailable, and this witness has no AC pass criterion.
 
@@ -43,6 +39,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -57,6 +54,8 @@ import run_visible_emu  # noqa: E402
 
 BOOT_MARKER = 'NAC_RT_COMBINED_CAROUSEL_READY'
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
+HBW_BASE_RE = re.compile(r'HBW_BASE_COUNT=(\d+)')
+HBW_HOME_RE = re.compile(r'HBW_HOME_COUNT=(\d+)')
 HMI_LOG = '/tmp/nac-combined-hmi.log'
 TILES = ('media', 'apps')
 PORTS = '5555-5561'
@@ -104,7 +103,8 @@ def home_plan() -> dict:
 
 
 def verdict(*, tile, boot, tile_ack, tile_frame, tile_focus, home_ack,
-            home_focus_hmi, guest_home_show, home_attempted=True):
+            home_focus_hmi, guest_home_show, home_attempted=True,
+            home_reply_ok=True):
     """Fail-closed pass rule (pure; covered by tests/test_home_bar_witness.py).
 
     ``home_attempted=False`` means no stock 0x20 input-command injector exists,
@@ -119,9 +119,10 @@ def verdict(*, tile, boot, tile_ack, tile_frame, tile_focus, home_ack,
         'home_ack': bool(home_ack),
         'home_focus_hmi': bool(home_focus_hmi),
         'guest_home_show': bool(guest_home_show),
+        'home_reply_ok': bool(home_reply_ok),
     }
     required = ('boot', 'tile_ack', 'tile_frame', 'tile_focus',
-                'home_ack', 'guest_home_show')
+                'home_ack', 'home_reply_ok', 'guest_home_show')
     missing = [name for name in required if not checks[name]]
     if not home_attempted:
         missing.append('home_not_attempted')
@@ -296,20 +297,18 @@ class Witness:
             self.write()
             self.snapshot('02-after-tile-no-home')
         else:
-            # The real path: baseline the shipped HMI log, press through the
-            # stock 0x20 command, then require a NEW carousel show.
-            self.send_diag('echo HBW_BASE_BEGIN; wc -l <%s; echo HBW_BASE_END'
-                           % HMI_LOG)
-            base_block = ''
-            if pump_until(lambda: self.console_block('HBW_BASE_BEGIN',
-                                                     'HBW_BASE_END'),
-                          30, 'hmi_log_baseline'):
-                base_block = self.console_block('HBW_BASE_BEGIN', 'HBW_BASE_END')
-            try:
-                base_lines = int(base_block.strip().splitlines()[-1].strip())
-            except (ValueError, IndexError):
-                base_lines = None
-            self.summary['hmi_base_lines'] = base_lines
+            # The real path: count the shipped HMI log's carousel shows, press
+            # through the stock 0x20 command, then require a strictly larger
+            # count - a NEW requestShow, not one that was already there.
+            base_count = None
+            self.send_diag('echo HBW_BASE_COUNT=$(/bin/busybox grep -ac "%s" %s '
+                           '2>/dev/null)' % (HOME_SHOW_MARKER, HMI_LOG))
+            if pump_until(lambda: HBW_BASE_RE.search(self.console_text()),
+                          30, 'hmi_show_baseline'):
+                base_count = int(HBW_BASE_RE.findall(self.console_text())[-1])
+            home['base_shows'] = base_count
+            self.summary['hmi_base_shows'] = base_count
+            self.write()
 
             self.state.press('HOME')
             home['pressed'] = True
@@ -319,24 +318,26 @@ class Witness:
                 'HOME_guest_ack'))
             home['window_status'] = self.state.home_status()
             home['focus_after'] = getattr(server, 'focus', None)
+            # The injector reports the broker's own reply. A mailbox ack only
+            # means the command line ran; a failed broker call is not a press.
+            home['reply_ok'] = home['window_status'].startswith('HOME: delivered')
             self.set_check('home_ack', home['guest_ack'])
+            self.set_check('home_reply_ok', home['reply_ok'])
             # Host focus is recorded, never required: the carousel show is
             # proved by the guest HMI's own requestShow, not by the viewer.
             self.set_check('home_focus_hmi', home['focus_after'] == 'hmi')
 
             guest_show = False
-            if base_lines is not None:
-                self.send_diag(
-                    'echo HBW_HMI_BEGIN; tail -n +%d %s 2>/dev/null | '
-                    '/bin/busybox grep -a "NAC_HMI_TRACE requestShow" | '
-                    'tail -20; echo HBW_HMI_END' % (base_lines + 1, HMI_LOG))
-                if pump_until(lambda: self.console_block('HBW_HMI_BEGIN',
-                                                         'HBW_HMI_END'),
-                              45, 'guest_home_show_block'):
-                    block = self.console_block('HBW_HMI_BEGIN', 'HBW_HMI_END')
-                    home['hmi_tail'] = [line.strip() for line in
-                                        block.splitlines() if line.strip()][:20]
-                    guest_show = HOME_SHOW_MARKER in block
+            if base_count is not None:
+                self.send_diag('echo HBW_HOME_COUNT=$(/bin/busybox grep -ac '
+                               '"%s" %s 2>/dev/null)'
+                               % (HOME_SHOW_MARKER, HMI_LOG))
+                if pump_until(lambda: HBW_HOME_RE.search(self.console_text()),
+                              45, 'guest_home_show_count'):
+                    count = int(HBW_HOME_RE.findall(self.console_text())[-1])
+                    home['shows_after'] = count
+                    guest_show = count > base_count
+                    self.markers['home_counts'] = [base_count, count]
             self.set_check('guest_home_show', guest_show)
             self.write()
             self.snapshot('02-home')
@@ -360,7 +361,8 @@ class Witness:
             home_ack=self.summary['checks'].get('home_ack'),
             home_focus_hmi=self.summary['checks'].get('home_focus_hmi'),
             guest_home_show=self.summary['checks'].get('guest_home_show'),
-            home_attempted=home['attempted'])
+            home_attempted=home['attempted'],
+            home_reply_ok=home.get('reply_ok', False))
         self.summary.update(result)
         self.summary['seconds'] = round(time.monotonic() - self.start, 1)
         self.write()

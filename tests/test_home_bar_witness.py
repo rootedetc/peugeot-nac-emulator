@@ -42,7 +42,7 @@ class VerdictTest(unittest.TestCase):
 
     def test_each_required_check_is_fail_closed(self):
         for name in ("boot", "tile_ack", "tile_frame", "tile_focus",
-                     "home_ack", "guest_home_show"):
+                     "home_ack", "home_reply_ok", "guest_home_show"):
             result = w.verdict(**dict(GOOD, **{name: False}))
             self.assertFalse(result["pass"], name)
             self.assertEqual(result["missing"], [name], name)
@@ -77,23 +77,24 @@ class VerdictTest(unittest.TestCase):
 
 class HomePlanTest(unittest.TestCase):
     def test_home_plan_reports_the_available_transport(self):
-        import home_bar as hb
         plan = w.home_plan()
-        self.assertEqual(plan["kind"], "unavailable")
-        self.assertEqual(plan["reason"], "no_input_command_injector")
+        self.assertEqual(plan["kind"], "guest")
+        self.assertEqual(plan["action"], "home")
+        self.assertEqual(plan["hmi_command"], 0x20)
         self.assertNotIn("x", plan)
 
-    def test_home_plan_follows_the_window_when_an_injector_lands(self):
+    def test_home_plan_still_fails_closed_without_an_injector(self):
         import home_bar as hb
         original = hb.button_action
 
         def fake(button):
-            return {"kind": "guest", "action": "home", "stream": None,
-                    "hmi_command": 0x20, "why": "stock 0x20"}
+            return {"kind": "unavailable", "stream": None,
+                    "reason": "no_input_command_injector",
+                    "stock_path": "x", "why": "no injector"}
 
         hb.button_action = fake
         try:
-            self.assertEqual(w.home_plan()["kind"], "guest")
+            self.assertEqual(w.home_plan()["kind"], "unavailable")
         finally:
             hb.button_action = original
 
