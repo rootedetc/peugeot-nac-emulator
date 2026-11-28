@@ -42,9 +42,10 @@ opt-in `LD_PRELOAD` shim. **No shipped firmware/QML/binary byte is modified.**
    `emulator-rt/guest/stock-overlay/report.sh` (prepends `LD_PRELOAD` +
    `NAC_CARPLAY_*` to the shipped-binary direct run only when set).
    `tools/prepare_rt.py` builds the shim (`build_carplay_profile()`).
-5. **Tests:** `python3 tests/test_carplay_profile.py` — 24 offline tests, all
+5. **Tests:** `python3 tests/test_carplay_profile.py` — 33 offline tests, all
    passing 2026-11-28: profile resolution/limits/fail-safe, C-table↔Python-table
-   sync, shipped-lib dynsym/interposability/sha256 pin, built-shim export, CLI.
+   sync, shipped-lib dynsym/interposability/sha256 pin, built-shim export, CLI,
+   stock-lane marker wiring and image/drop-in validation.
 
 ## 1. Profile table
 
@@ -109,19 +110,59 @@ The shim rewrites these four arguments; everything downstream is the shipped cod
 - `emulator-rt/guest/stock-overlay/report.sh` — CarPlay direct-run block prepends
   `LD_PRELOAD=/tmp/nac/libNacCarPlayProfile.so` + `NAC_CARPLAY_*` only when set,
   and prints `NAC_FULLOS_CARPLAY_PROFILE profile=… preload=…`.
-- `tests/test_carplay_profile.py` — 24 offline tests (see §0.5).
+- `tests/test_carplay_profile.py` — 33 offline tests (see §0.5).
 
 ## 4. How to run (emulator, dry-run — no iPhone needed to see the marker)
+
+**Fact (2026-11-28, from committed run artifacts): the marker needs the display
+lane.** `NAC_CARPLAY_PROFILE_APPLIED` is emitted from
+`setClientProperties`, which the AL only reaches via
+`CarPlayHMIUIFwkAdaptor::initialize` → `setScreenSize` → `configureDipo`, i.e.
+after the HMI library has initialised against the UIFwk master. In the
+no-display stock lane there is no `UIFwkMasterProcess`
+(`evidence/m5-20261128-172802/procs.tsv`), the shipped `CarPlayApplication`
+**SIGSEGVs** within seconds (`crashes.tsv`: pid 28405, `signal=11`,
+`pc=0x37686820`) and its log holds only `Time has been changed`. So run with
+`--with-display` — the configuration where `carplay-stock-mac1/mac2` reached
+PASS in 76 s.
 
 ```sh
 # build the guest runtime incl. the shim (once)
 NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py     # or full prepare_rt.py
 
-# bake profile=full into the stock full-OS lane and boot it under the gate
-sh tools/qemu_gate.sh -- python3 tools/stock_full_boot.py --with-display   # with env:
-eval "$(tools/carplay_profile.sh env full)"        # before stock_full_boot.py
-# then in the captured console: grep NAC_CARPLAY_PROFILE /tmp/nac-carplay-direct.log path
-# (report.sh tails the last 20 lines of /tmp/nac-carplay-direct.log)
+# boot the stock full-OS lane with display, profile=full baked in (gate is
+# acquired by the tool itself; one QEMU at a time)
+NAC_CARPLAY_PROFILE=full NAC_FULLOS_CARPLAY_SETTLE=240 \
+  python3 tools/stock_full_boot.py --with-display --timeout 2400 --frame-wait 120 \
+  --evidence evidence/carplay-profile-2026-11-28/full-run1
+```
+
+The run's console then carries, in this order:
+
+```
+NAC_FULLOS_CARPLAY_PROFILE profile=full preload=/tmp/nac/libNacCarPlayProfile.so
+NAC_FULLOS_CARPLAY_SETTLE waited=<n>s budget=240s
+NAC_FULLOS_CARPLAY_DIRECT state=alive pid=<pid>          <- shipped app still up
+NAC_FULLOS_CARPLAY_LOADED_COUNT n=1
+NAC_FULLOS_CARPLAY_APPLIED_COUNT n=1
+NAC_FULLOS_CARPLAY_INVALID_COUNT n=0
+NAC_FULLOS_CARPLAY_ERROR_COUNT n=0
+NAC_FULLOS_CARPLAY_GEOM width=1920 height=720 physW=292 physH=109
+```
+
+`report.sh` polls for the marker (default budget 150 s, `NAC_FULLOS_CARPLAY_SETTLE`
+overrides it) instead of sampling at 8 s, because the AL gets there only after
+the HMI adaptor is up. The stock lane (no `NAC_CARPLAY_*`) keeps its original
+8 s window and prints no profile markers. `APPLIED_COUNT n=0` with
+`DIRECT state=alive` means the shipped app ran but never reached
+`setClientProperties` — a no-claim, not a pass.
+
+Read the `orig_*` fields in the APPLIED line, not just the new ones: the
+emulator's stock values are not necessarily the panel's. If the guest reports
+hardware `"AIO"`, `configureDipo` skips the 1200-px cap and the *stock* width
+may already be 1920 while the physical mm stay 153x87 — then the profile still
+changes the declared display (292x109), which is the field that drives UI
+scale. Never edit shipped bytes to make the numbers look better.
 
 # or one-shot inside a booted stock guest (same path as report.sh):
 tools/carplay_profile.sh guest-command full        # paste the printed command
@@ -129,7 +170,9 @@ tools/carplay_profile.sh guest-command full        # paste the printed command
 #         NAC_CARPLAY_PROFILE_APPLIED profile=full width=1920 height=720 physW=292 physH=109 orig_width=1200 …
 ```
 
-Revert (default): `tools/carplay_profile.sh revert` — no env, no preload.
+Revert (default): `tools/carplay_profile.sh revert` — kills a manual run,
+restarts the shipped unit, prints a marker-count check. Nothing on disk was
+changed, so there is nothing else to undo.
 
 ## 5. Real-unit command (try FIRST for fullscreen; bench/rooted unit only)
 
@@ -154,14 +197,19 @@ Exact text also printed by `tools/carplay_profile.sh real-unit-command full`.
 ## 6. Proven vs inferred
 
 - **Fact:** symbol/vaddr/bind/type, absence of `DT_SYMBOLIC`/`BIND_NOW`, PLT call
-  chain, `CE_CONF_DisplayProps` layout, shim build + exports, 24/24 offline tests,
-  env wiring code paths (py_compile + `--inventory` static run).
+  chain, `CE_CONF_DisplayProps` layout, shim build + exports (byte-identical on
+  rebuild), 33/33 offline tests, env wiring code paths (`--check`, `build_image()`
+  + cpio inspection: profile image packs the drop-in + shim, default image packs
+  neither), and the display-lane requirement from committed artifacts (§4).
 - **Inference:** stock declares 1200x720@153x87 mm (or 183x109 for "DS") on this
   panel — from `configureDipo`'s `0x4b0` force + `setScreenType` mm table; the
   phone-side effect of each profile (canvas size, UI scale) follows from the
   declared fields but has **not** been observed with a phone.
-- **Unproven:** anything end-to-end in QEMU with a real session (gate held by the
-  data lane; dry-run only), and anything on a real vehicle.
+- **Unproven:** the emulator dry-run itself — no `NAC_CARPLAY_PROFILE_APPLIED`
+  has been captured yet (the gate was never released to this lane; one
+  accidental flagless boot happened, recorded as no-claim in
+  `evidence/m5-20261128-180721/NOTES.md`), and anything at all on a real
+  vehicle. `vehicle_tested=false`, `installable=false`.
 
 ## 7. Fallback (documented, NOT used)
 
