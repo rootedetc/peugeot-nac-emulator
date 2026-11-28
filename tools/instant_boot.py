@@ -339,48 +339,49 @@ def queue_guest_command(command: str, run_dir=None) -> Path:
     return path
 
 
-def park_stream(server, out=None) -> dict:
-    """Park the guest stream and wait for the host-observable acknowledgement.
-
-    Called before savevm (create/smoke): the bridge closes the stream socket,
-    keeps the cached real frame and stops reconnecting, so the snapshot holds
-    no live TCP fd that a restored slirp can never tear down.
+def park_request(out=None) -> dict:
+    """Start the capture barrier: queue the park command (non-blocking).
 
     The bridge's own NAC_RT_STREAM_PARKED marker lands in the guest-local HMI
     log (hmi-start.sh redirects the HMI's stderr there; NAC_RT_HMI_TAIL=0 keeps
     it off the UART), so the console can never confirm the park. The honest
     host-side acknowledgement is the effect: the HMI connection DROPS (EOF at
-    the viewer) while the touch command is in flight.
+    the viewer) — which the WITNESS LOOP must observe, i.e. the park wait has
+    to stay inside the poll loop and never block it (a blocking 20 s wait never
+    ran server.poll(), so the EOF was invisible and smoke-5/6 reported
+    park-failed while the bridge may have been parked all along).
     """
     out = out or sys.stdout
     info: dict = {'requested': True, 'command': f'touch {PARK_FILE}',
                   'parked': False, 'seconds': 0.0,
-                  'ack': 'hmi-socket-dropped'}
-    hmi = hmi_stream(server)
-    if hmi is None:
-        info['error'] = 'no hmi stream to park'
-        print(f'INSTANT park: {info["error"]}', file=out, flush=True)
-        return info
-    t0 = time.monotonic()
+                  'ack': 'hmi-socket-dropped', 't_request': time.monotonic()}
     try:
         queue_guest_command(f'touch {PARK_FILE}')
     except (OSError, TypeError) as exc:
         info['error'] = f'{type(exc).__name__}: {exc}'
         print(f'INSTANT park: mailbox error {info["error"]}', file=out, flush=True)
-        return info
-    deadline = t0 + PARK_WAIT_S
-    while time.monotonic() < deadline:
-        if getattr(hmi, 'conn', None) is None:
-            info['parked'] = True
-            break
-        time.sleep(0.05)
-    info['seconds'] = round(time.monotonic() - t0, 2)
-    if not info['parked']:
+    return info
+
+
+def park_poll(info: dict, server) -> str | None:
+    """Advance the park stage once per poll(); 'parked'/'failed'/None."""
+    if info.get('parked'):
+        return 'parked'
+    hmi = hmi_stream(server)
+    if hmi is not None and getattr(hmi, 'conn', None) is None:
+        info['parked'] = True
+        info['seconds'] = round(time.monotonic() - info['t_request'], 2)
+        print(f'INSTANT park: parked=True dt={info["seconds"]:.2f}s '
+              f'ack=hmi-socket-dropped', flush=True)
+        return 'parked'
+    waited = time.monotonic() - info['t_request']
+    if waited > PARK_WAIT_S:
         info['error'] = (f'hmi stream still connected {PARK_WAIT_S:.0f}s after the '
                          f'touch command (bridge latch not confirmed)')
-    print(f'INSTANT park: parked={info["parked"]} dt={info["seconds"]:.2f}s '
-          f'{info.get("error") or ""}'.rstrip(), flush=True)
-    return info
+        print(f'INSTANT park: parked=False dt={waited:.2f}s {info["error"]}',
+              flush=True)
+        return 'failed'
+    return None
 
 
 def unpark_stream(out=None) -> dict:
@@ -818,10 +819,16 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and st['savevm'] is None):
                 if now - st['t_first_frame'] < 3.0:
                     return None  # let the stream settle before saving state
-                # capture barrier: park the guest stream so the snapshot has no
-                # live TCP fd (review 7b015b5). Resume releases the park.
-                st['park'] = park_stream(server)
-                if not st['park'].get('parked'):
+                # capture barrier (review 7b015b5): park the guest stream so the
+                # snapshot has no live TCP fd; resume releases the park. Same
+                # non-blocking stage as smoke.
+                if st['park'] is None:
+                    st['park'] = park_request()
+                    return None
+                verdict = park_poll(st['park'], server)
+                if verdict is None:
+                    return None
+                if verdict == 'failed':
                     return finish('park-failed')
                 print(f'INSTANT create: savevm {tag} at t={now:.2f}s', flush=True)
                 st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
@@ -863,9 +870,16 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 if st['t_first_frame'] is not None and st['t_carousel_marker'] is not None:
                     if now - st['t_first_frame'] < 3.0:
                         return None
-                    # capture barrier: no live TCP fd in the saved VM state
-                    st['park'] = park_stream(server)
-                    if not st['park'].get('parked'):
+                    # capture barrier: no live TCP fd in the saved VM state.
+                    # Non-blocking stage (smoke-6 lesson): the drop is observed
+                    # by the poll loop, never by a blocking wait.
+                    if st['park'] is None:
+                        st['park'] = park_request()
+                        return None
+                    verdict = park_poll(st['park'], server)
+                    if verdict is None:
+                        return None
+                    if verdict == 'failed':
                         return finish('park-failed')
                     print(f'INSTANT smoke: savevm {tag} at t={now:.2f}s', flush=True)
                     st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
