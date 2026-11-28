@@ -79,11 +79,22 @@ class GeneratedAssets(unittest.TestCase):
         return out
 
     def test_seed_values_match_the_shipped_document_exactly(self):
+        registry = spec.registry_defaults()
         for unit, (tag, _declared, seeds) in self.specs.items():
             lines = self._seed_lines(tag)
             self.assertEqual(sorted(lines), sorted(seeds), unit)
             for key, raw in lines.items():
-                self.assertEqual(raw, self.factory[key], f'{unit}:{key}')
+                if key in self.factory:
+                    self.assertEqual(raw, self.factory[key], f'{unit}:{key}')
+                    continue
+                # Climate fixture choice: every seeded registry key is a
+                # single-byte resource the registry defines, set to 01 as the
+                # documented emulator assumption (never claimed as the car's
+                # coding).
+                self.assertEqual(tag, 'climate', f'{unit}:{key}')
+                self.assertIn(key, spec.CLIMATE_FIXTURE_PRESENT)
+                self.assertEqual(registry[key][0], 1)
+                self.assertEqual(raw, b'\x01')
 
     def test_rct_rows_declare_every_key_with_room_for_the_payload(self):
         for unit, (tag, declared, seeds) in self.specs.items():
@@ -110,9 +121,13 @@ class GeneratedAssets(unittest.TestCase):
         # loads through QSF does use PCL, and it declares the three climate
         # telecoding keys without payloads (the shipped factory document has no
         # climate value).
-        self.assertEqual(self._seed_lines('climate'), {})
         _, declared, seeds = self.specs['ovip-sys-veh-climate']
-        self.assertEqual(seeds, ())
+        # The only seeded climate values are the documented emulator fixture
+        # choice (01 on the features the owner's photos show); everything else
+        # stays at the shipped 00.
+        self.assertEqual(set(seeds), set(spec.CLIMATE_FIXTURE_PRESENT))
+        self.assertEqual(self._seed_lines('climate'),
+                         {k: b'\x01' for k in spec.CLIMATE_FIXTURE_PRESENT})
         # Declared = the three keys captured from InternetApplication plus
         # every climate resource the shipped registry CSV defines. Nothing
         # else, and no value: the registry's own default is 00 (absent).

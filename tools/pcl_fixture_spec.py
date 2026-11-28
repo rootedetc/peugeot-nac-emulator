@@ -120,6 +120,32 @@ def registry_defaults(path=REGISTRY_CSV):
     return out
 
 
+# --- EMULATOR FIXTURE CHOICE, NOT THE CAR'S CODING -----------------------
+# The 49 climate resources ship as 00 (absent) and the factory JSON has no
+# climate key, so the AC layout stays off. For the emulator we set 01 on the
+# single-byte keys for the features the owner's photos visibly show, and leave
+# 00 on everything else. This is a deliberate fixture assumption (a "present"
+# encoding is not documented in any shipped artifact) - it is NOT a value read
+# from the car. The owner can later replace these with bytes read from his unit
+# through the diagnosis path; the keys and sizes do not change.
+CLIMATE_FIXTURE_PRESENT = (
+    'ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000',        # fan +/- (centre)
+    'ERG_OVIP_DFQ_BTEL_AIRFLOW_BY_LEVEL_000',      # airflow level steps
+    'ERG_OVIP_DFY_BTEL_CLIM_AUTO_000',             # AUTO tab
+    'ERG_OVIP_D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000',   # air recycling
+    'ERG_OVIP_EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1',  # three seat buttons
+    'ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000',       # status-line group
+    'ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000',       # off button
+    'ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000',    # airflow direction
+    'ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001',      # zone type (left+right)
+    'ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000',       # climate activated
+)
+# Left at the shipped 00 because the photos show none of them: rear seat,
+# mono mode, energy saver, ioniser/clean cabin, fragrance, precondition timers
+# and recall info. A/C has no telecoding key in this registry at all - that
+# flag can only come from the signal plane (documented gap).
+
+
 def load_factory(path=FACTORY_DOC):
     return rct.load_resource_document(str(path))
 
@@ -169,7 +195,7 @@ def app_specs(factory):
             'climate',
             tuple(dict.fromkeys(CLIMATE_PCL_KEYS +
                                 tuple(registry_defaults().keys()))),
-            ()),
+            CLIMATE_FIXTURE_PRESENT),
     }
 
 
@@ -180,7 +206,8 @@ def build(outdir, factory_path=FACTORY_DOC):
 
     written = []
     for unit, (tag, declared, seeds) in app_specs(factory).items():
-        missing = [k for k in seeds if k not in factory]
+        allowed = set(factory) | set(registry_defaults())
+        missing = [k for k in seeds if k not in allowed]
         if missing:
             raise SystemExit(f'{unit}: keys absent from the shipped factory '
                              'document: ' + ', '.join(missing))
@@ -192,14 +219,23 @@ def build(outdir, factory_path=FACTORY_DOC):
             if k in factory:
                 resource_data[k] = factory[k]
             elif k in registry:
-                # shipped default payload, padded to the declared size
+                # shipped default payload, padded to the declared size; the
+                # documented emulator choice sets 01 on the visible features
                 size, data = registry[k]
+                if k in seeds and size == 1:
+                    data = b'\x01'
                 resource_data[k] = data + b'\x00' * (size - len(data))
             else:
                 resource_data[k] = b'\x00' * 4096
         rct.build(str(outdir / f'rct-factory-{tag}.itz'), unit,
                   resource_data=resource_data)
-        lines = [f'{k}\t{factory[k].hex()}' for k in seeds]
+        registry = registry_defaults() if tag == 'climate' else {}
+        lines = []
+        for k in seeds:
+            if k in factory:
+                lines.append(f'{k}\t{factory[k].hex()}')
+            elif k in registry:
+                lines.append(f'{k}\t{"01" if registry[k][0] == 1 else registry[k][1].hex()}')
         text = f'# app: {unit}\n' + '\n'.join(lines) + '\n'
         (outdir / f'pcl-{tag}.txt').write_text(text)
         written.append((unit, tag, len(lines)))

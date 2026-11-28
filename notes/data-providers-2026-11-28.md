@@ -372,6 +372,21 @@ conflated:
   the owner's car has the AC screen, so its unit carries non-zero codes, but
   no shipped document says what value means present. Any non-zero byte we
   write is an invented value and must be labelled as such.
+
+  **Emulator fixture choice (not the car's coding).** For the emulator the
+  climate RCT sets `01` on ten single-byte keys whose features the owner's
+  photos show — `DFZ_BTEL_AIRFLOW_BY_INC_000`, `DFQ_BTEL_AIRFLOW_BY_LEVEL_000`,
+  `DFY_BTEL_CLIM_AUTO_000`, `D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000`,
+  `EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1`, `E85_BTEL_CLIM_STATUSLINE_000`,
+  `E8M_BTEL_CLIM_OFF_BUTTON_000`, `DFW_BTEL_AIRFLOW_DIR_ADJUST_000`,
+  `DBD_BTEL_ATT_DG_TYPE_CLIM_001`, `DG5_BTEL_CLIM_ACTIVATION_000` — and leaves
+  `00` on everything the photos do not show (rear, mono, energy saver,
+  ioniser/clean cabin, fragrance, precondition timers, recall info, the two
+  multi-byte calibration blobs). `A/C` has no telecoding key in this registry
+  at all, so that flag can only come from the signal plane. These `01`s are an
+  assumption about the encoding; they are **not** values read from the owner's
+  car and must never be reported as such. `CLIMATE_FIXTURE_PRESENT` in
+  `tools/pcl_fixture_spec.py` is the single place that defines them.
 * **Vehicle signals**. The app also processes `ST_CLIM_*_CFG` /
   `INFO_CLIM_*_CFG` signals, which is where `featurePresence` is updated from
   at runtime.

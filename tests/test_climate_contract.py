@@ -136,9 +136,18 @@ class EmulatorEntryPoints(unittest.TestCase):
         seed = REPO / 'emulator-rt' / 'guest' / 'assets' / 'pcl-climate.txt'
         if not seed.exists():
             self.skipTest('guest assets not generated')
-        self.assertEqual(
-            [l for l in seed.read_text().splitlines()
-             if l and not l.startswith('#')], [])
+        seeded = [l.split('\t') for l in seed.read_text().splitlines()
+                  if l and not l.startswith('#')]
+        # The only climate values are the documented emulator fixture choice:
+        # 01 on ten single-byte registry keys the owner's photos show.
+        import importlib.util
+        sp = importlib.util.spec_from_file_location(
+            'pclfixture', REPO / 'tools' / 'pcl_fixture_spec.py')
+        mod = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(mod)
+        self.assertEqual({k for k, _v in seeded},
+                         set(mod.CLIMATE_FIXTURE_PRESENT))
+        self.assertTrue(all(v == '01' for _k, v in seeded))
         self.assertTrue((REPO / 'emulator-rt' / 'guest' / 'assets' /
                          'rct-factory-climate.itz').exists())
 
