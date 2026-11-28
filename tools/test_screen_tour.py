@@ -143,6 +143,34 @@ class CaptureTests(unittest.TestCase):
             path.write_bytes(Frame(12, 1920, 720, b'\x01\x02\x03' * (1920 * 720)).ppm())
             self.assertFalse(tour.ppm_matches(path, digest, 8000))
 
+    def test_summary_requires_guest_observed_home(self):
+        path = [(self.row, {'xy': [568, 120]})]
+
+        def summary(**detail):
+            return {'pass': True, 'drawn_page': False,
+                    'screen_tour': {'captured': [{'screen': self.row['qml']}],
+                                    'error': None},
+                    'detail': {'media': dict({'home': True, 'home_queued': True,
+                                              'home_proof': 'guest-hmi-carousel-show'},
+                                             **detail)}}
+
+        self.assertEqual((True, None), tour.summary_verdict(summary(), path))
+        self.assertTrue(tour.summary_verdict(summary(home_proof='guest-marker'), path)[0])
+        for bad in ({'home_proof': 'host-focus-only (rejected)'},
+                    {'home_proof': 'none'}, {'home': False}, {'home_queued': False}):
+            with self.subTest(**bad):
+                self.assertFalse(tour.summary_verdict(summary(**bad), path)[0])
+        for key, value in (('pass', False), ('drawn_page', True)):
+            broken = summary()
+            broken[key] = value
+            self.assertFalse(tour.summary_verdict(broken, path)[0])
+        broken = summary()
+        broken['screen_tour']['captured'] = []
+        self.assertFalse(tour.summary_verdict(broken, path)[0])
+        broken = summary()
+        broken['screen_tour']['error'] = 'timeout-tour'
+        self.assertFalse(tour.summary_verdict(broken, path)[0])
+
 
 if __name__ == '__main__':
     unittest.main()

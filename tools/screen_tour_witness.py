@@ -164,6 +164,33 @@ def ppm_matches(path, digest, threshold):
     return (w, h, sha) == (1920, 720, digest) and nonblack >= threshold
 
 
+HOME_PROOFS = ('guest-hmi-carousel-show', 'guest-marker')
+
+
+def summary_verdict(summary, path):
+    """Accept a run only with captured screens and a guest-observed HOME.
+
+    HOME is the stock input command (ClientBroker sltForceInputNotification
+    0x20), so the witness must report the guest's reply and a counted
+    `requestShow name=MenuPopup_GeneralMenuLogic.qml` above the pre-command
+    baseline. `guest-marker` is the alternative; host focus alone is never
+    accepted.
+    """
+    captured = [r['screen'] for r in summary['screen_tour']['captured']]
+    if captured != [row['qml'] for row, _ in path] or summary['screen_tour'].get('error'):
+        return False, 'captured screens do not match the requested route'
+    if summary.get('pass') is not True or summary.get('drawn_page'):
+        return False, 'run did not pass or drew an emulator page'
+    if not summary.get('detail'):
+        return False, 'no tile detail in summary'
+    for stream, detail in summary['detail'].items():
+        if not (detail.get('home') and detail.get('home_queued')):
+            return False, f'{stream}: HOME command not acknowledged by the guest'
+        if detail.get('home_proof') not in HOME_PROOFS:
+            return False, f'{stream}: HOME not observed by the guest'
+    return True, None
+
+
 class Tour:
     """Drive a linear route inside the already-running tile witness."""
     def __init__(self, path, evidence, threshold, click, send_cmd):
@@ -303,12 +330,13 @@ def main():
         return child.returncode
     try:
         summary = json.loads((ev / 'summary.json').read_text())
-        captured = [r['screen'] for r in summary['screen_tour']['captured']]
-        if summary['pass'] is True and captured == [row['qml'] for row, _ in path]:
+        ok, reason = summary_verdict(summary, path)
+        if ok:
             return 0
+        print(f'screen tour failed: {reason}', file=sys.stderr)
     except (OSError, ValueError, TypeError, KeyError):
-        pass
-    print('screen tour failed: missing or incomplete successful run summary', file=sys.stderr)
+        print('screen tour failed: missing or incomplete successful run summary',
+              file=sys.stderr)
     return 1
 
 
