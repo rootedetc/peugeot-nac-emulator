@@ -29,7 +29,7 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 | Stock popup injection | **Works** | Real `sltRequestShowFOMPopup` over the carousel (`evidence/r28`) |
 | USB device-model fault injection | **Works** | Shipped kernel reached the designated probe path (`evidence/usb-overflow-emu/`) |
 | Update-package verifier | **Not implemented** | Offline recon only (`notes/re/swl-verifier-recon.md`) |
-| CarPlay (wired/wireless/newer) | **Research/RE in progress** | Shipped stack is a USB/MFi receiver; research on dongle/phone-side harness and newer-CarPlay patch feasibility is running (`notes/carplay-research-2026-11-28.md`, `notes/re/carplay-re-2026-11-28.md`) |
+| CarPlay (wired/wireless/newer) | **Research done; test needed** | Wired with a real iPhone should work on the shipped USB/MFi receiver (prove cable/port first); wireless needs a U2W dongle (e.g. Carlinkit 5.0) — no wireless transport in the NAC firmware; newer CarPlay cannot be patched, only fronted by a dongle. `notes/carplay-research-2026-11-28.md`; static RE in `notes/re/carplay-re-2026-11-28.md` |
 
 Static screen denominator: **485 shipped `*SkinLogic*.qml` screens** across
 1156 QML files. The screen-tour harness exists; runtime coverage is still
@@ -188,6 +188,7 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 8. [`notes/boot-2026-11-28.md`](notes/boot-2026-11-28.md) — boot phase split and measured matrix.
 9. [`notes/virtualization-2026-11-28.md`](notes/virtualization-2026-11-28.md) — why AArch32 EL1/KVM is not available on this Mac, and what alternatives exist.
 10. [`notes/UX-LOGS-VEHICLE-2026-11-28.md`](notes/UX-LOGS-VEHICLE-2026-11-28.md) — ICE profile, EV-skip inventory, live log window.
+11. [`notes/carplay-research-2026-11-28.md`](notes/carplay-research-2026-11-28.md) — wired/wireless/newer CarPlay options, dongles and MFi constraints.
 
 ## Safety
 
