@@ -171,3 +171,16 @@ class CliTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class VehicleMockRegisterLogTest(unittest.TestCase):
+    """The sensor ids a client registers are diagnostic evidence (no values)."""
+
+    def test_register_log_is_bounded_and_present(self):
+        src = (ROOT / 'emulator-rt/guest-src/nac_mock_vehicle.c').read_text()
+        self.assertIn('NAC_MOCK_VEHICLE_REGISTER n=%d ids=', src)
+        self.assertIn('int lim = n < 32 ? n : 32;', src)
+        # registered ids must not be turned into values by this log
+        start = src.index('static void register_ids')
+        body = src[start:start + 1200]
+        self.assertNotIn('signal_value', body)
