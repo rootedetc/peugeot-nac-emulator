@@ -1,0 +1,166 @@
+{
+  "tiles": [
+    "media",
+    "nav",
+    "settings",
+    "phone",
+    "apps",
+    "drive"
+  ],
+  "pass": false,
+  "detail": {
+    "media": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 8000,
+      "queued": true,
+      "launched": true,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 1,
+      "home_queued": false,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "attempt_errors": [
+        {
+          "attempt": 1,
+          "errors": [
+            "app timeout pixels=0"
+          ],
+          "pixels": 0
+        }
+      ],
+      "errors": [
+        "app timeout pixels=0",
+        "Aborted",
+        "no stream connect marker"
+      ]
+    },
+    "nav": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 3000,
+      "queued": true,
+      "launched": false,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 1,
+      "home_queued": false,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "attempt_errors": [
+        {
+          "attempt": 1,
+          "errors": [
+            "app died before bus ownership"
+          ],
+          "pixels": 0
+        }
+      ],
+      "errors": [
+        "app died before bus ownership",
+        "no stream connect marker"
+      ]
+    },
+    "settings": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 3000,
+      "queued": true,
+      "launched": false,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 1,
+      "home_queued": false,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "attempt_errors": [
+        {
+          "attempt": 1,
+          "errors": [
+            "app died before bus ownership"
+          ],
+          "pixels": 0
+        }
+      ],
+      "errors": [
+        "app died before bus ownership",
+        "no stream connect marker"
+      ]
+    },
+    "phone": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 1,
+      "home_queued": false,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "attempt_errors": [
+        {
+          "attempt": 1,
+          "errors": [
+            "app timeout pixels=0"
+          ],
+          "pixels": 0
+        }
+      ],
+      "errors": [
+        "app timeout pixels=0",
+        "no stream connect marker"
+      ]
+    },
+    "apps": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 1,
+      "home_queued": false,
+      "home_focus": null,
+      "home_seen": false,
+      "attempt_errors": [
+        {
+          "attempt": 1,
+          "errors": [
+            "app timeout pixels=0"
+          ],
+          "pixels": 0
+        }
+      ],
+      "errors": []
+    },
+    "drive": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 3000,
+      "queued": false,
+      "launched": false,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": null,
+      "home_seen": false,
+      "attempt_errors": [],
+      "errors": []
+    }
+  },
+  "evidence": "evidence/w6-sbx3",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-28T02:43:59"
+}
