@@ -46,6 +46,17 @@ extern int dbus_message_set_no_reply(pointer, int);
 extern int dbus_connection_send(pointer, pointer, uint32_t *);
 extern void dbus_connection_flush(pointer);
 extern void dbus_message_unref(pointer);
+extern int dbus_message_get_type(pointer);
+extern void dbus_error_init(void *);
+extern pointer dbus_connection_send_with_reply_and_block(pointer, pointer, int, void *);
+
+/* Real DBusError layout (dbus 1.8, stable ABI). */
+typedef struct {
+    const char *name;
+    const char *message;
+    unsigned int dummy1:1, dummy2:1, dummy3:1, dummy4:1, dummy5:1;
+    void *padding1;
+} DBusError;
 
 #define TYPE_STRING 's'
 #define TYPE_INT32 'i'
@@ -176,6 +187,27 @@ __attribute__((constructor)) static void nac_dbus_call_ctor(void)
         }
     }
     uint32_t serial = 0;
+    const char *wait_s = getenv("NAC_DBUS_CALL_WAIT_MS");
+    int wait_ms = wait_s ? (int)strtol(wait_s, 0, 10) : 0;
+    if (wait_ms > 0) {
+        /* Opt-in reply wait (NAC_DBUS_CALL_WAIT_MS>0): block for the method
+         * return / error and print it, so the caller can log the real D-Bus
+         * result (ok vs ServiceUnknown etc.) instead of a blind send. */
+        DBusError err;
+        pointer reply;
+        dbus_error_init(&err);
+        reply = dbus_connection_send_with_reply_and_block(conn, msg, wait_ms, &err);
+        if (!reply) {
+            printf("REPLY error=%s msg=%s\n",
+                   err.name ? err.name : "org.freedesktop.DBus.Error.Failed",
+                   err.message ? err.message : "");
+        } else {
+            printf("REPLY ok type=%d\n", dbus_message_get_type(reply));
+            dbus_message_unref(reply);
+        }
+        dbus_message_unref(msg);
+        _exit(0);
+    }
     dbus_message_set_no_reply(msg, 1);
     if (!dbus_connection_send(conn, msg, &serial)) {
         fprintf(stderr, "nac-dbus-call: send failed\n");
