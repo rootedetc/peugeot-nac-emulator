@@ -280,6 +280,17 @@ static int stream_sock = -1;
 static unsigned int frame_seq;
 static int buttons_state; /* Qt::MouseButton bit mask, left = 1 */
 static int stream_w, stream_h;
+/* Instant-boot capture barrier (review 7b015b5, "park the connection"):
+ * a savevm with a live stream socket captures a fd whose restored slirp
+ * connection never delivers a FIN, so recv() sees EAGAIN forever and the idle
+ * HMI (no swap -> no send) never reconnects. With NAC_RT_STREAM_PARK=1 the
+ * presence of /tmp/nac/stream-park parks the bridge: the socket is closed, no
+ * reconnect/send happens, and the cached real frame is retained. The host
+ * removes the marker after the restore; the bridge then reconnects by itself
+ * and re-sends the cached frame. */
+static volatile int stream_parked;
+static int stream_park_wanted;
+static const char *const stream_park_path = "/tmp/nac/stream-park";
 
 static int stream_connect(void) {
     const char *spec = getenv("NAC_RT_STREAM");
@@ -410,6 +421,7 @@ static void stream_unlock(void) { __sync_lock_release(&stream_spin); }
 
 /* Caller holds stream_lock. */
 static void send_frame_packet(const unsigned char *rgb, int w, int h) {
+    if (stream_parked) return;  /* capture barrier: never revive the socket */
     if (stream_sock < 0) stream_sock = stream_connect();
     if (stream_sock < 0) return;
     __SIZE_TYPE__ payload = (__SIZE_TYPE__)w * h * 3;
@@ -433,7 +445,7 @@ static void send_frame_packet(const unsigned char *rgb, int w, int h) {
         }
         close(stream_sock); stream_sock = -1;
         fprintf(stderr, "NAC_RT_STREAM_LOST attempt=%d\n", attempt);
-        if (attempt == 0) {
+        if (attempt == 0 && !stream_parked) {
             stream_sock = stream_connect();
             if (stream_sock < 0) return;
         }
@@ -2297,7 +2309,33 @@ static void *input_thread(void *arg) {
     (void)arg;
     unsigned char buf[16];
     __SIZE_TYPE__ have = 0;
+    {   /* capture-barrier knob, read once (never forwarded as a guest env) */
+        const char *p = getenv("NAC_RT_STREAM_PARK");
+        stream_park_wanted = (p && *p && *p != '0');
+        if (stream_park_wanted)
+            fprintf(stderr, "NAC_RT_STREAM_PARK_ENABLED path=%s\n", stream_park_path);
+    }
     while (1) {
+        if (stream_park_wanted && access(stream_park_path, 0) == 0) {
+            if (!stream_parked) {
+                stream_lock();
+                if (stream_sock >= 0) {
+                    extern int shutdown(int, int);
+                    shutdown(stream_sock, 2);
+                    close(stream_sock);
+                    stream_sock = -1;
+                }
+                stream_parked = 1;
+                stream_unlock();
+                fprintf(stderr, "NAC_RT_STREAM_PARKED path=%s\n", stream_park_path);
+            }
+            usleep(100000);
+            continue;
+        }
+        if (stream_parked) {
+            stream_parked = 0;
+            fprintf(stderr, "NAC_RT_STREAM_UNPARKED path=%s\n", stream_park_path);
+        }
         int sock = stream_sock;
         if (sock < 0) {
             /* The HMI stops swapping once the scene is idle, so the compose

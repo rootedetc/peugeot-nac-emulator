@@ -370,8 +370,12 @@ def _watch_extra(proc, run_dir, chroot, delay):
     threading.Thread(target=sender, name='guest-extra-sender', daemon=True).start()
     stamp = None
     print(f'Optional guest command file: {extra}', flush=True)
+    first = True
     while proc.poll() is None:
-        time.sleep(1)
+        # First poll is fast: a restore-time release command (stream unpark) or
+        # an early witness command must not wait a full second.
+        time.sleep(0.05 if first else 1)
+        first = False
         try:
             observed = extra.stat().st_mtime_ns
         except FileNotFoundError:
@@ -634,6 +638,17 @@ def boot(qemu, run_dir, assignments, diagnostics, stock_init=False, *,
             print(f'loadvm {loadvm_tag()!r}: resumed guest, not re-sending the guest entry',
                   file=out, flush=True)
             if diagnostics:
+                # A fresh process starts from a parked capture (capture barrier):
+                # release it through the mailbox so the restored bridge
+                # reconnects and re-sends the cached real frame on its own.
+                stage = run_dir / 'extra.cmd'
+                try:
+                    if not stage.exists() or not stage.read_text().strip():
+                        stage.write_text('rm -f /tmp/nac/stream-park\n')
+                        print('capture barrier: staged the stream unpark release',
+                              file=out, flush=True)
+                except OSError:
+                    pass
                 _watch_extra(proc, run_dir, True, .015)
             return proc.wait()
         if mode == 'diagnostic':
