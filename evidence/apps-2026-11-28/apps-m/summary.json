@@ -1,0 +1,50 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": true,
+      "home": false,
+      "pixels": 4316,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": "apps",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "none",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 340207,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "apps",
+        "sequence": 13,
+        "sha256": "d4629442166be408b050dc20d3500f605ee4f3d5595ce31fedf751167a87ba9f",
+        "png": "evidence/apps-2026-11-28/apps-m/01-apps-open.png",
+        "ppm": "evidence/apps-2026-11-28/apps-m/01-apps-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": []
+    }
+  },
+  "evidence": "evidence/apps-2026-11-28/apps-m",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-28T19:09:28"
+}
