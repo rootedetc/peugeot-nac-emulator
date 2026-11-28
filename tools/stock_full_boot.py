@@ -248,7 +248,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
                          (OVERLAY / script).read_bytes(), 0o755)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
     builder.add_file('nac-full/README.md', (OVERLAY / 'README.md').read_bytes(), 0o644)
-    builder.add_file('nac-full/mask.list', (OVERLAY / 'mask.list').read_bytes(), 0o644)
+    builder.add_file('nac-full/mask.list', mask_text(), 0o644)
 
     # The HMI ExecStart variant is selected at build time (same file name).
     variant = 'hmi-app-xvfb.conf' if with_display else 'hmi-app-offscreen.conf'
@@ -260,6 +260,11 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
                                             f'NAC_RT_STREAM=10.0.2.2:{stream_port}')
     if with_display and os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1':
         variant_text += '\nEnvironment=NAC_RT_STATUSBAR_SHARED_LAYOUT=1\n'
+    if with_display and os.environ.get('NAC_RT_HMI_MAPS') == '1':
+        # One maps table per HMI process start, on the serial channel: the only
+        # way to tie a crash pc/lr (or a NAC_RT_GROUP pointer) to a module, since
+        # the stock crash report has no maps member and ASLR moves the bases.
+        variant_text += '\nEnvironment=NAC_HMI_MAPS=1\n'
     if os.environ.get('NAC_FULLOS_QUIET') == '1':
         # The variant defaults NAC_RT_DBUS_TRACE=1, which floods the serial
         # console and slows TCG boots badly on loaded hosts. Later
@@ -337,6 +342,26 @@ def exec_path(data: dict) -> str:
         return ''
     token = value.split()[0]
     return token if token.startswith('/') else ''
+
+
+def mask_text() -> bytes:
+    """mask.list exactly as packed into the image.
+
+    NAC_RT_DATETIME_DAEMON=0 adds the stock clock daemon to the mask set. In this
+    lane its CarInfo SetTime round-trip feeds back into another client's clock
+    write, so systemd logs "Time has been changed" thousands of times on the
+    115200 console and starves the HMI start. The mock vehicle sets a valid clock
+    once at boot, and CarInfo keeps serving it. hmi-start.sh reads the same knob
+    for the diagnostic lane, which starts the daemon itself."""
+    text = (OVERLAY / 'mask.list').read_text()
+    if os.environ.get('NAC_RT_DATETIME_DAEMON') == '0':
+        text = text.rstrip('\n') + (
+            '\n\n# ---- clock feedback loop (NAC_RT_DATETIME_DAEMON=0) ---------------\n'
+            '# CarInfo SetTime round-trips while another client writes the clock\n'
+            '# back; each jump makes systemd log "Time has been changed" and the\n'
+            '# flood starves the HMI start. Masked for the bounded B4 capture only.\n'
+            'date-and-time.service\n')
+    return text.encode()
 
 
 def mask_list() -> list[str]:
@@ -1362,6 +1387,9 @@ def main() -> int:
     if (os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1'
             and (not args.with_display or args.no_stream or args.frame_wait <= 0 or args.timeout <= 0)):
         ap.error('shared status-bar layout requires display, stream and positive time bounds')
+    for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS'):
+        if os.environ.get(knob) not in (None, '', '0', '1'):
+            ap.error(f'{knob} must be 0 or 1')
 
     if not args.no_gate:
         ensure_gate()
