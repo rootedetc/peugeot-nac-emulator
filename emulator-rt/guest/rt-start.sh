@@ -80,7 +80,7 @@ bridge_so() {
     fi
     printf '%s' /tmp/nac/libNacStreamBridge.so
 }
-BRIDGE_SO=$(bridge_so)
+BRIDGE_SO=$(bridge_so) || { echo "NAC_RT_BRIDGE selection failed; refusing to start without a bridge" >&2; exit 2; }
 
 # LD_PRELOAD chain for the HMI process. The stream bridge is always last.
 # NAC_RT_STATUSLINE_FORCE=1 additionally preloads libNacStatuslineForce.so,
