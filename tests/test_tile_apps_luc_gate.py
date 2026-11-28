@@ -423,6 +423,18 @@ class WitnessHomeWiringTest(unittest.TestCase):
         self.assertIn("low = line.lower()", text)
         self.assertIn("elif 'reply=' in low:", text)
 
+    def test_early_guest_exit_still_writes_evidence(self):
+        """A failed boot must leave summary.json + the master/DLT dump."""
+        text = WITNESS.read_text()
+        self.assertIn("if not st.get('finished'):", text)
+        self.assertIn("finish('guest-exit', False)", text)
+        self.assertIn("if st.get('finished'):", text)          # idempotent
+        self.assertIn("except OSError as exc:  # noqa: BLE001 - dead guest/run dir",
+                      text)
+        self.assertIn("SIX evidence dump skipped", text)
+        self.assertIn("SIX_MASTER_TAIL", text)                 # master log dump
+        self.assertIn("SIX_DLT", text)
+
     def test_six_diag_zero_is_off(self):
         """SIX_DIAG=0 used to be truthy and overwrote a pending tile start."""
         text = WITNESS.read_text()

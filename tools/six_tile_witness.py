@@ -223,10 +223,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         return SELECTED[st['idx']] if st['idx'] < total else None
 
     def finish(tag: str, ok: bool) -> int:
+        if st.get('finished'):
+            return 0 if st.get('pass') else 1
+        st['finished'] = True
         st['pass'] = bool(ok)
         dump_console(tag)
         save(server, 'zz-final')
-        send_cmd('echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.log; '
+        try:
+            send_cmd('echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.log; '
                  'echo SIX_HMI_GROUPS; grep -aE "NAC_RT_GROUP|NAC_RT_STATUSBAR_(ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|'
                  'NAC_RT_STATUSLINE_FORCE|NAC_RT_SCREENAREA" /tmp/nac-combined-hmi.log 2>/dev/null | tail -300; '
                  'echo SIX_HMI_GROUPS_END; '
@@ -252,7 +256,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                  'echo SIX_LIST; sh /tmp/nac/nac-tile-apps.sh list; '
                  'echo SIX_PS; ps 2>/dev/null | grep -aE "HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb" | head -20; '
                  'echo SIX_DONE')
-        time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '20')))
+        except OSError as exc:  # noqa: BLE001 - dead guest/run dir
+            print(f'SIX evidence dump skipped: {exc!r}', flush=True)
+        else:
+            time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '20')))
         dump_console(tag + '-end')
         rcu_stall = 'rcu_preempt detected stalls on CPUs/tasks:' in console()
         # Fail closed on any emulator-drawn page: the payload page
@@ -1004,6 +1011,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
 
     rc = HEADLESS_LOOP(
         server, None, scale=1, snapshot_path=None, poll_child=observe)
+    if not st.get('finished'):
+        # The guest/viewer stopped before any verdict (early exit, crash,
+        # killed QEMU). Still write summary.json and dump the console so the
+        # boot's master-log/DLT evidence survives a failed boot.
+        print(f'SIX guest exited before a verdict (rc={rc}); writing evidence',
+              flush=True)
+        return finish('guest-exit', False)
     return 0 if rc == 0 else (rc or 1)
 
 
