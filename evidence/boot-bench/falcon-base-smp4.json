@@ -1,0 +1,23 @@
+{
+  "label": "falcon-base-smp4",
+  "rc": 130,
+  "deadline": 600.0,
+  "env": {
+    "NAC_RT_SMP": "4"
+  },
+  "markers": {
+    "NAC_RT_NET_READY": 22.2,
+    "NAC_HMI_START_BEGIN": 22.2,
+    "NAC_RT_MASTER_READY_FOR_COMBINED": 47.9,
+    "NAC_RT_COMBINED_PORTS": 47.9,
+    "NAC_RT_COMBINED_HMI_PID": 50.5,
+    "NAC_RT_COMBINED_HMI_READY": 64.6,
+    "NAC_RT_COMBINED_CAROUSEL_READY": 66.6
+  },
+  "all_markers_seen": true,
+  "wall_seconds": 71.6,
+  "witness_log": "/Users/marko/.zeron/worktrees/peugeot/quiet-falcon/evidence/boot-bench/falcon-base-smp4.witness.log",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-28T14:48:03"
+}

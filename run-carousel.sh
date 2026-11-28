@@ -16,6 +16,9 @@
 #           + activateCurrentFocusItem -> BaseButton::activate -> the button's
 #           own QTimer -> released/clicked -> QML onClicked ->
 #           CCarouselHandler::applicationChanged). See notes/NAV-PAYLOADS-EMU.md.
+#   Bridge:  this lane needs the DIAGNOSTIC bridge (payload page + WHD shell).
+#           The 1:1 artifact has that drawing compiled out. Build it first:
+#             NAC_RT_MINIMAL=1 NAC_BRIDGE_DIAG_MENU=1 python3 tools/prepare_rt.py
 #   Bottom-left tile (SETTINGS / CLIMATE): opens the native-looking SETTINGS /
 #           PATCHES & PAYLOADS page. Touch a row to apply or revert a payload in
 #           the guest; BACK returns to the carousel. That tile keeps the payload
@@ -39,6 +42,7 @@
 set -eu
 cd -- "$(dirname "$0")"
 export PYTHONDONTWRITEBYTECODE=1
+. tools/require_diag_bridge.sh
 # NAC_RT_NAVIGATE=1: carousel tiles drive the stock navigation/activation path
 # on the GUI thread; the bottom-left tile still opens the payload page
 # (NAC_RT_PAYLOAD_MENU=1). Nothing here changes when NAC_RT_NAVIGATE is unset.

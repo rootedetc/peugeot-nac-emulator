@@ -417,43 +417,70 @@ def build_bridge():
     # left the committed binary different from a clean rebuild of the same
     # sources and silently removed the crash reporter from every later payload.
     # Minimal builds land in build/ only; the packed payload keeps the full .so.
+    #
+    # NAC_BRIDGE_DIAG_MENU is the opt-in research build: it compiles the
+    # bridge-painted payload menu / WHD shell back in and writes a SEPARATE
+    # artifact (libNacStreamBridge.diag.so). The 1:1 artifact never receives
+    # that code: without the flag the drawing translation units are #ifdef'd
+    # out of the source, and the default output path is never touched by the
+    # diag build.
     minimal = bool(os.environ.get("NAC_RT_MINIMAL"))
-    out = (EMU / "build/libNacStreamBridge.minimal.so") if minimal else (GUEST / "libNacStreamBridge.so")
+    diag = bool(os.environ.get("NAC_BRIDGE_DIAG_MENU"))
     env = dict(os.environ)
     env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
     env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
     env["TMPDIR"] = "/tmp"
-    obj = EMU / "build/bridge.o"
-    obj.parent.mkdir(exist_ok=True)
-    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
-          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
-          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
-          "-fPIC"]
-    if minimal:
-        cc.append("-DNAC_RT_MINIMAL")
-    cc += ["-c", "-o", str(obj), str(EMU / "guest-src/nac_stream_bridge.c")]
-    r = subprocess.run(cc, env=env, capture_output=True, text=True)
-    if r.returncode != 0:
-        print(r.stdout); print(r.stderr)
-        raise SystemExit("bridge compile failed")
-    # link with raw lld, mimicking the repo's GNU arm-none-eabi-ld invocation
-    # NOTE: no -z now — lld's BIND_NOW output segfaults eglibc 2.18 ld.so during
-    # relocation processing (verified in-guest: -z now => SIGSEGV, lazy => OK)
-    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
-          "--hash-style=both", "--allow-shlib-undefined",
-          "-o", str(out), str(obj)]
-    r = subprocess.run(ld, env=env, capture_output=True, text=True)
-    if r.returncode != 0:
-        print(r.stdout); print(r.stderr)
-        raise SystemExit("bridge link failed")
+    cc_base = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+               "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+               "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+               "-fPIC"]
+    ld_base = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+               "--hash-style=both", "--allow-shlib-undefined"]
+
+    def compile_link(obj, out, defines, label):
+        cc = list(cc_base) + list(defines) + [
+            "-c", "-o", str(obj), str(EMU / "guest-src/nac_stream_bridge.c")]
+        r = subprocess.run(cc, env=env, capture_output=True, text=True)
+        if r.returncode != 0:
+            print(r.stdout); print(r.stderr)
+            raise SystemExit(f"bridge compile failed ({label})")
+        # NOTE: no -z now — lld's BIND_NOW output segfaults eglibc 2.18 ld.so
+        # during relocation processing (verified in-guest: -z now => SIGSEGV,
+        # lazy => OK)
+        ld = list(ld_base) + ["-o", str(out), str(obj)]
+        r = subprocess.run(ld, env=env, capture_output=True, text=True)
+        if r.returncode != 0:
+            print(r.stdout); print(r.stderr)
+            raise SystemExit(f"bridge link failed ({label})")
+        print(f"bridge built ({label}):", out, out.stat().st_size, "bytes")
+        return out
+
+    # The 1:1 artifact (or the minimal diagnostic variant in build/).
+    default_out = ((EMU / "build/libNacStreamBridge.minimal.so") if minimal
+                   else (GUEST / "libNacStreamBridge.so"))
+    default_defines = ["-DNAC_RT_MINIMAL"] if minimal else []
+    compile_link(EMU / "build/bridge.o", default_out, default_defines, "default")
     # Keep the stock-lane helper copy in sync automatically: stock_full_boot
     # packs emulator-rt/guest/stock-overlay/helpers/, not the diagnostic tree.
-    # Only the full build may touch either tracked path.
+    # Only the full default build may touch either tracked path.
     if not minimal:
         stock_copy = EMU / "guest/stock-overlay/helpers/libNacStreamBridge.so"
         if stock_copy.parent.is_dir():
-            shutil.copyfile(out, stock_copy)
-    print("bridge built:", out, out.stat().st_size, "bytes")
+            shutil.copyfile(default_out, stock_copy)
+
+    if diag:
+        diag_build = EMU / "build/libNacStreamBridge.diag.so"
+        compile_link(EMU / "build/bridge.diag.o", diag_build,
+                     ["-DNAC_BRIDGE_DIAG_MENU"], "diag")
+        # The guest payload packs emulator-rt/guest/*; the diag artifact lives
+        # beside the default one under a DIFFERENT name and is only selected by
+        # an explicit NAC_RT_BRIDGE=diag in the guest lane.
+        diag_guest = GUEST / "libNacStreamBridge.diag.so"
+        shutil.copyfile(diag_build, diag_guest)
+        print("NAC_BRIDGE_DIAG_MENU=1 artifact=" + str(diag_build) +
+              " guest=" + str(diag_guest) +
+              " note=diag-only-never-the-default-libNacStreamBridge.so")
+
 
 def build_afw_init():
     """Guest preload that runs the stock AFW extension qt_plugin_instance ctors
@@ -953,9 +980,18 @@ def run_all():
 
 
 if __name__ == '__main__':
+    import sys
     # Parallel workstreams may all rebuild the guest; serialize the whole
     # build/pack so two Zig/cpio runs cannot race the same output tree.
     IMG.mkdir(parents=True, exist_ok=True)
     with (IMG / '.prepare.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        # Compile-only path for the 1:1/diag bridge contract checks. It never
+        # repacks rt.cpio.gz; the research launchers still require a full
+        # prepare_rt.py run before booting.
+        if '--bridge-only' in sys.argv:
+            build_bridge()
+            print('bridge-only build done (payload NOT repacked; run without '
+                  '--bridge-only before booting)')
+            raise SystemExit(0)
         run_all()

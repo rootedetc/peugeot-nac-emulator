@@ -9,10 +9,12 @@
 # Evidence: /tmp/nac-whd-{carousel,settings,toggled,back}.ppm and
 # /tmp/nac-whd-live.ppm. Prints "WHD WITNESS NOTE: ..." when the sidebar
 # columns are not proven to come from factory status bars.
+# Requires the diagnostic bridge: NAC_RT_MINIMAL=1 NAC_BRIDGE_DIAG_MENU=1 python3 tools/prepare_rt.py
 # See notes/REALTIME-EMU.md.
 set -eu
 cd -- "$(dirname "$0")"
 export PYTHONDONTWRITEBYTECODE=1
+. tools/require_diag_bridge.sh
 # Navigation stays off here (the witness drives the payload page only); the
 # WHD + navigation combination is covered by ./run-nav-test.sh.
 export NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=1 NAC_RT_CAROUSEL_TEST=1 \

@@ -1,5 +1,6 @@
 #!/bin/sh
 # Automated witness for the WHD shell mode (NAC_RT_WHDSHELL=1).
+# Requires the diagnostic bridge: NAC_RT_MINIMAL=1 NAC_BRIDGE_DIAG_MENU=1 python3 tools/prepare_rt.py
 #
 # Boots the real firmware HMI and drives paced NACI clicks through the same
 # ViewerServer path a host mouse click takes. In WHD shell mode the bridge
@@ -36,6 +37,7 @@
 set -eu
 cd -- "$(dirname -- "$0")"
 export PYTHONDONTWRITEBYTECODE=1
+. tools/require_diag_bridge.sh
 # Interactive HMI + stock carousel + native tile navigation + the new shell
 # composite. NAC_RT_NAVIGATE=1 is what makes a tile click publish the stock
 # activation request; NAC_RT_WHDSHELL=1 turns on the 1920x720 shell frame.

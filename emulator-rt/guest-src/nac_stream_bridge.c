@@ -338,6 +338,7 @@ static int send_all(int s, const void *buf, __SIZE_TYPE__ len) {
  * HMI-restart request. Both are EMU-ONLY harnesses, not vehicle procedures;
  * the labels say so, and hmi-restart.sh refuses unless the supervisor was
  * started with NAC_RT_PAYLOAD_RESTART=1. */
+#ifdef NAC_BRIDGE_DIAG_MENU
 #define NAC_PAYLOADS 9
 static const char *payload_ids[NAC_PAYLOADS] = {
     "aa-fullscreen", "carplay-fullscreen", "carplay-bt", "unionfs-overlay",
@@ -349,14 +350,21 @@ static const char *payload_labels[NAC_PAYLOADS] = {
     "RUNTIME UNIONFS OVERLAY", "ROOT TELNETD :23", "SPLASH SCREEN SWAP",
     "REBOOT CHAIN TEST", "AA REAL CANDIDATE *EMU ONLY", "HMI RESTART *EMU ONLY S3"
 };
+#endif /* NAC_BRIDGE_DIAG_MENU */
 static volatile int stream_spin;
+#ifdef NAC_BRIDGE_DIAG_MENU
 static volatile int screen_mode;      /* 0 = factory carousel, 1 = payload menu */
+#endif
+#ifdef NAC_BRIDGE_DIAG_MENU
 /* menu_button: NAC_RT_PAYLOAD_MENU=2 -> the payload page owns a small
  * bottom-left carousel button instead of taking over the whole Settings tile,
  * so every factory tile stays a normal carousel tile. */
 static int menu_button;
+#endif
 static int interactive_mode;          /* NAC_RT_PAYLOAD_MENU=1 or 2 */
+#ifdef NAC_BRIDGE_DIAG_MENU
 static int menu_level;                /* 1 = Settings tile opens the page, 2 = page owns a button */
+#endif
 /* Native tile navigation (NAC_RT_NAVIGATE=1): carousel tile clicks go through
  * the stock focus/activate channel on the Qt GUI thread instead of the
  * carousel hint overlay. Off by default, so without the variable the
@@ -364,10 +372,14 @@ static int menu_level;                /* 1 = Settings tile opens the page, 2 = p
 static int nav_mode;                  /* NAC_RT_NAVIGATE=1 */
 static int nav_tick_ms;               /* NAC_RT_NAV_TICK_MS (GUI-side burst pacing, default 60) */
 static int nav_ttl_ms;                /* NAC_RT_NAV_TTL_MS  (request lifetime, default 1500) */
+#ifdef NAC_BRIDGE_DIAG_MENU
 static char menu_status[96] = "SELECT A PATCH TO TOGGLE";
+#endif
 static unsigned char *cached_frame;   /* last factory frame, RGB24 */
 static int cached_w, cached_h;
+#ifdef NAC_BRIDGE_DIAG_MENU
 static int pending_press, pending_x, pending_y;
+#endif
 
 static void stream_lock(void) {
     while (__sync_lock_test_and_set(&stream_spin, 1))
@@ -418,6 +430,7 @@ static void cache_frame(const unsigned char *rgb, int w, int h) {
     stream_unlock();
 }
 
+#ifdef NAC_BRIDGE_DIAG_MENU
 static void menu_rect(unsigned char *rgb, int w, int h, int x, int y, int rw, int rh,
                       unsigned char r, unsigned char g, unsigned char b) {
     if (x < 0) { rw += x; x = 0; }
@@ -475,6 +488,7 @@ static void payload_status(const char *id, char *buf, int size) {
     }
     fclose(f);
 }
+#endif /* NAC_BRIDGE_DIAG_MENU */
 
 /* ---- SD-relative menu geometry (one definition for painters AND hit tests) ----
  * The page was authored on the SD 800x480 layout. Every length is expressed in
@@ -495,14 +509,17 @@ static int carousel_tile_at(int x, int y, int cw, int ch);  /* with the nav driv
  * The no-argument wrappers keep the non-shell paths byte-identical. */
 static int px_scale_for(int w, int v) { return v * w / NAC_RT_SD_W; }
 static int py_scale_for(int h, int v) { return v * h / NAC_RT_SD_H; }
+#ifdef NAC_BRIDGE_DIAG_MENU
 static int px_scale(int v) { return px_scale_for(rt_width(), v); }
 static int py_scale(int v) { return py_scale_for(rt_height(), v); }
+#endif
 
 /* Text cells. `menu_text()` draws a 5x7 glyph with `scale`-sized pixels and
  * advances 6*scale per character, so scale 1 = 6x8 px and scale 2 = 12x16 px.
  * The original SD page used scale 1 for the footer hint and scale 2 for every
  * label. Both helpers reproduce those exact values at 800x480 and then follow
  * the smaller frame axis, so text cannot outgrow a very wide/short frame. */
+#ifdef NAC_BRIDGE_DIAG_MENU
 static int text_unit_for(int w, int h) {   /* small text: SD uses scale 1 */
     int unit = py_scale_for(h, 1);
     int by_width = px_scale_for(w, 1);
@@ -598,6 +615,7 @@ static struct menu_geometry menu_geometry(int w, int h) {
 static int menu_row_top(const struct menu_geometry *g, int index) {
     return g->row_y0 + index * g->row_pitch;
 }
+#endif /* NAC_BRIDGE_DIAG_MENU */
 
 /* ---------------------------------------------------------------------------
  * WHD shell composition (NAC_RT_WHDSHELL=1, set by run-carousel.sh)
@@ -618,11 +636,14 @@ static int menu_row_top(const struct menu_geometry *g, int index) {
  * test (this also fixes the old WHD bug where the right carousel column landed
  * in the dead zone because the map was scaled by the full frame).
  * ------------------------------------------------------------------------- */
+#ifdef NAC_BRIDGE_DIAG_MENU
 static int shell_mode;                 /* env NAC_RT_WHDSHELL */
+#endif
 static int compose_mode;               /* env NAC_RT_COMPOSE: real-window compositor */
 static int statbar_show_mode;          /* env NAC_RT_STATUSBAR_SHOW: show the
                                         * REAL registered status-bar screens via
                                         * the stock ScreenManager */
+#ifdef NAC_BRIDGE_DIAG_MENU
 static int shell_logged;               /* one-shot NAC_RT_WHDSHELL marker */
 static int app_page = -1;              /* screen_mode==2 page (0..5) */
 static const char *app_ids[6] = {
@@ -631,7 +652,9 @@ static const char *app_ids[6] = {
 static const char *app_titles[6] = {
     "MUSIC", "PHONE", "NAVIGATION", "APPLICATIONS", "CLIMATE", "VEHICLE"
 };
+#endif /* NAC_BRIDGE_DIAG_MENU */
 
+#ifdef NAC_BRIDGE_DIAG_MENU
 /* Frame-space rectangle that carries the factory content. */
 static void layout_for_frame(int fw, int fh, int *x0, int *y0, int *cw, int *ch) {
     *x0 = 0; *y0 = 0; *cw = fw; *ch = fh;
@@ -712,6 +735,7 @@ static void shell_sidebars(unsigned char *rgb, int w, int h, int x0, int y0, int
     shell_text_centered(rgb, w, h, rx, rightw, h - 20, "NO VEHICLE", 1, 0x5a, 0x6a, 0x80);
     (void)y0; (void)ch;
 }
+#endif /* NAC_BRIDGE_DIAG_MENU */
 
 /* ---- software compositor for the REAL HMI windows (NAC_RT_COMPOSE=1) ------
  * The stock HMI creates its WHD screen as several full-screen QQuickWindows
@@ -842,11 +866,17 @@ static void comp_recompose_and_send(int fw, int fh) {
         }
     }
     cache_frame(comp_canvas, fw, fh);
+#ifdef NAC_BRIDGE_DIAG_MENU
     if (screen_mode == 0) {
         stream_lock();
         send_frame_packet(comp_canvas, fw, fh);
         stream_unlock();
     }
+#else
+    stream_lock();
+    send_frame_packet(comp_canvas, fw, fh);
+    stream_unlock();
+#endif
     if ((++comp_frames % 30) == 1)
         fprintf(stderr, "NAC_RT_COMPOSE_FRAME n=%u surfaces=%d content=%dx%d@%d,0\n",
                 comp_frames, comp_surface_count, content_w, content_h, content_x);
@@ -910,6 +940,7 @@ static void comp_flush_after_grab(void) {
     comp_recompose_and_send(rt_width(), rt_height());
 }
 
+#ifdef NAC_BRIDGE_DIAG_MENU
 /* Send a CONTENT-sized frame, composited into the WHD shell when needed. */
 static void present_content(const unsigned char *content, int cw, int ch) {
     int fw = rt_width(), fh = rt_height();
@@ -940,9 +971,13 @@ static void present_content(const unsigned char *content, int cw, int ch) {
     stream_unlock();
     free(rgb);
 }
+#endif /* NAC_BRIDGE_DIAG_MENU */
 
-/* Send a full factory frame (content is at the frame origin in the pbuffer). */
+/* Send a full factory frame (content is at the frame origin in the pbuffer).
+ * Without NAC_BRIDGE_DIAG_MENU this is a straight pass-through of the real
+ * frame; the shell/placement variant is diagnostic-only. */
 static void present_factory(const unsigned char *frame, int fw, int fh) {
+#ifdef NAC_BRIDGE_DIAG_MENU
     int x0, y0, cw, ch;
     layout_for_frame(fw, fh, &x0, &y0, &cw, &ch);
     if (!shell_mode || (x0 == 0 && y0 == 0 && cw == fw && ch == fh) ||
@@ -964,8 +999,14 @@ static void present_factory(const unsigned char *frame, int fw, int fh) {
                frame + (__SIZE_TYPE__)y * fw * 3, (__SIZE_TYPE__)cw * 3);
     present_content(content, cw, ch);
     free(content);
+#else
+    stream_lock();
+    send_frame_packet(frame, fw, fh);
+    stream_unlock();
+#endif
 }
 
+#ifdef NAC_BRIDGE_DIAG_MENU
 /* One visible page per carousel tile: the user can always see that the click
  * did something. The real Media/Phone/etc processes are not part of this
  * diagnostic boot, so the page says so explicitly and shows the stock
@@ -1252,6 +1293,7 @@ static void menu_action(int type, unsigned int x, unsigned int y) {
         fprintf(stderr, "NAC_MENU_HINT x=%d y=%d\n", px, py);
     }
 }
+#endif /* NAC_BRIDGE_DIAG_MENU */
 
 /* Received-time clock: CLOCK_MONOTONIC when the C library resolves it (the
  * guest glibc 2.18 does), else the process CPU clock, which only makes the
@@ -1319,7 +1361,9 @@ static int statbar_requested;             /* real status bars requested once */
 static int nav_woke_once;                 /* at least one wake posted */
 static void *nav_release_button;          /* tile of the last delivery, detached later */
 static int nav_release_pending;
+#ifdef NAC_BRIDGE_DIAG_MENU
 static char nav_hint_line[96];            /* failure text painted on the carousel */
+#endif
 
 #define NAC_NAV_DEFAULT_TICK_MS 60
 #define NAC_NAV_DEFAULT_TTL_MS 1500
@@ -1358,7 +1402,9 @@ static void nav_init(void) {
     /* NAC_RT_PAYLOAD_MENU=2: the payload page gets its own carousel button so
      * the factory Settings/Climate tile keeps its normal meaning. Clicking the
      * page button opens it again and BACK returns like before. */
+#ifdef NAC_BRIDGE_DIAG_MENU
     menu_button = menu_level >= 2;
+#endif
     nav_mode = 1;
     nav_tick_ms = env_millis("NAC_RT_NAV_TICK_MS", NAC_NAV_DEFAULT_TICK_MS);
     nav_ttl_ms = env_millis("NAC_RT_NAV_TTL_MS", NAC_NAV_DEFAULT_TTL_MS);
@@ -1367,9 +1413,14 @@ static void nav_init(void) {
     if (nav_ttl_ms < 100) nav_ttl_ms = 100;
     if (nav_ttl_ms > 15000) nav_ttl_ms = 15000;
     if (nav_ttl_ms <= nav_tick_ms) nav_ttl_ms = nav_tick_ms * 2;
+#ifdef NAC_BRIDGE_DIAG_MENU
     fprintf(stderr, "NAC_MENU_NAV_ENABLED tick_ms=%d ttl_ms=%d payload_menu=%d%s\n",
             nav_tick_ms, nav_ttl_ms, menu_level,
             menu_button ? " (carousel button owns the page)" : " (bottom-left tile owns the page)");
+#else
+    fprintf(stderr, "NAC_MENU_NAV_ENABLED tick_ms=%d ttl_ms=%d payload_menu=0 note=diag-menu-not-compiled\n",
+            nav_tick_ms, nav_ttl_ms);
+#endif
 }
 
 /* Publish a tile request (socket thread). Newest wins. */
@@ -1388,6 +1439,7 @@ static void nav_request(int tile, int px, int py) {
 /* Blocking QTimer::singleShot(ms, receiver, slot) on the GUI thread. The
  * fire-time check keeps the bound tight under TCG (Qt timers have ~5% slack,
  * and a coarse re-arm would leave requests in the slot for a long time). */
+#ifdef NAC_BRIDGE_DIAG_MENU
 static int nav_ui_wait_ms(int total_ms) {
     void (*start_timer)(void *, int) = dlsym((void *)0, "_ZN6QTimer5startEi");
     void *(*timer_ctor)(void *, void *) = dlsym((void *)0, "_ZN6QTimerC1EP7QObject");
@@ -1433,6 +1485,7 @@ static void nav_hint(const char *line, int hold_ms) {
     free(rgb);
     if (hold_ms > 0) nav_ui_wait_ms(hold_ms);   /* let the viewer show it */
 }
+#endif /* NAC_BRIDGE_DIAG_MENU */
 
 /* The carousel tile map, exactly as the stock non-interactive witness uses it:
  * SD 800x480 layout of MenuPopup_GeneralMenuLogic.qml
@@ -1757,6 +1810,7 @@ static void deliver_nav_requests(void) {
     nav_release_pending = 1;
     fprintf(stderr, "NAC_MENU_NAV_RESULT seq=%d tile=%d ok=0 why=%s\n",
             seq, tile, why ? why : "fail");
+#ifdef NAC_BRIDGE_DIAG_MENU
     if (!strncmp(why ? why : "", "no_screen", 10)) {
         snprintf(nav_hint_line, sizeof(nav_hint_line),
                  "NAVIGATION: NO LIVE CAROUSEL SCREEN (BOTTOM-LEFT TILE = PATCHES)");
@@ -1781,6 +1835,10 @@ static void deliver_nav_requests(void) {
     } else {
         fprintf(stderr, "NAC_MENU_NAV_HINT_PAGE mode=%d skipped=1\n", screen_mode);
     }
+#else
+    fprintf(stderr, "NAC_MENU_NAV_FAIL tile=%d why=%s note=diag-hint-not-compiled\n",
+            tile, why ? why : "fail");
+#endif
 }
 
 static void stream_frame(void *display, void *surface) {
@@ -1909,7 +1967,11 @@ static void stream_frame(void *display, void *surface) {
          * which stays live even when the HMI stops swapping. present_factory()
          * composites the WHD shell (content centred, sidebars drawn) and takes
          * the stream lock itself. */
+#ifdef NAC_BRIDGE_DIAG_MENU
         if (screen_mode == 0) present_factory(rgb, w, h);
+#else
+        present_factory(rgb, w, h);
+#endif
         free(rgb);
     }
     free(pixels);
@@ -2261,7 +2323,9 @@ static void *input_thread(void *arg) {
                  * during run-nav-test. The bridge handles menu/nav actions
                  * itself; raw injection stays for the non-interactive witness
                  * (delivered on the GUI thread from eglSwapBuffers). */
+#ifdef NAC_BRIDGE_DIAG_MENU
                 menu_action((int)type, x, y);
+#endif
             }
             pos += 13;
         }
@@ -2320,6 +2384,7 @@ unsigned eglSwapBuffers(void *display, void *surface) {
     static unsigned swap_count;
     if (!swap_entered) {
         swap_entered = 1;
+#ifdef NAC_BRIDGE_DIAG_MENU
         const char *v = getenv("NAC_RT_PAYLOAD_MENU");
         menu_level = 0;
         if (v && v[0] >= '1' && v[0] <= '9' && !v[1]) menu_level = v[0] - '0';
@@ -2328,6 +2393,17 @@ unsigned eglSwapBuffers(void *display, void *surface) {
          * per-tile emulator pages. Opt-in (run-carousel.sh sets it) so every
          * existing witness keeps its pre-shell frames byte-for-byte. */
         shell_mode = interactive_mode && env_flag("NAC_RT_WHDSHELL");
+#else
+        /* The payload menu and the WHD shell are research tooling, not part of
+         * the 1:1 bridge. They are compiled out by default; an env request is
+         * logged once and ignored so a stale launcher cannot silently expect a
+         * page that this artifact cannot draw. */
+        interactive_mode = 0;
+        if (getenv("NAC_RT_PAYLOAD_MENU") || env_flag("NAC_RT_WHDSHELL")) {
+            fprintf(stderr, "NAC_DIAG_MENU_UNAVAILABLE feature=payload-menu|whdshell "
+                            "note=build_with_NAC_BRIDGE_DIAG_MENU reason=not_compiled_in\n");
+        }
+#endif
         /* COMPOSE and STATUSBAR_SHOW are real-window composition modes, not
          * payload-menu features. The r20 combined lane needs them with the
          * payload menu OFF so tile clicks keep the raw stock mouse path
@@ -2337,15 +2413,19 @@ unsigned eglSwapBuffers(void *display, void *surface) {
         statbar_show_mode = env_flag("NAC_RT_STATUSBAR_SHOW");
         compose_mode = env_flag("NAC_RT_COMPOSE");
         if (env_flag("NAC_RT_X11_STREAM")) compose_mode = 0; /* X root frame wins */
+#ifdef NAC_BRIDGE_DIAG_MENU
         if (compose_mode && shell_mode) shell_mode = 0;   /* real bars win */
+#endif
         if (statbar_show_mode)
             fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_REQUESTED=1\n");
         if (compose_mode)
             fprintf(stderr, "NAC_RT_COMPOSE=1 note=software-compositor-real-windows\n");
+#ifdef NAC_BRIDGE_DIAG_MENU
         if (interactive_mode)
             fprintf(stderr, "NAC_PAYLOAD_MENU_ENABLED level=%d%s\n", menu_level,
                     menu_level >= 2 ? " (page owns a carousel button)" : "");
         if (shell_mode) fprintf(stderr, "NAC_RT_WHDSHELL_REQUEST=1\n");
+#endif
         /* The sabrelite RTC starts at 1970; use the host epoch passed by the
          * launcher so the shell clock and guest log times are meaningful.
          * CLOCK_MONOTONIC (nav pacing) is unaffected by a wall-clock step. */

@@ -3,6 +3,9 @@
 #
 #   ./run-restart-test.sh     # expect "RESTART WITNESS PASS", exit 0
 #
+# This lane builds/uses the DIAGNOSTIC bridge (payload page); the 1:1 bridge
+# has that drawing compiled out. See tools/require_diag_bridge.sh.
+#
 # Boots the emulator with the restart lane enabled, applies the AA fullscreen
 # research candidate, requests one restart from the payload page, and requires
 # the request marker, the supervised relaunch, a SECOND stream connection and a
@@ -24,5 +27,6 @@ export NAC_RT_W="${NAC_RT_W:-1920}" NAC_RT_H="${NAC_RT_H:-720}"
 
 /usr/bin/python3 tools/stage_aa_candidate.py --check >/dev/null 2>&1 || \
     /usr/bin/python3 tools/stage_aa_candidate.py
-NAC_RT_MINIMAL=1 /usr/bin/python3 tools/prepare_rt.py
+NAC_RT_MINIMAL=1 NAC_BRIDGE_DIAG_MENU=1 /usr/bin/python3 tools/prepare_rt.py
+. tools/require_diag_bridge.sh
 exec /usr/bin/python3 -u tools/restart_witness.py "$@"

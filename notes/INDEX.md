@@ -35,10 +35,13 @@ at nac-exploit-lab.
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
 | `notes/STATUS-2026-11-28.md` | **Current board:** measured boot baseline, lanes, 1:1 + boot-speed queue |
+| `notes/debug-2026-11-28.md` | Apps-witness code audit (stream-connect, RCU stalls, HOME verdict) |
+| `notes/plan-2026-11-28.md` | Runtime verification plan: official package, B2/B4 session, capture recipe |
+| `notes/fidelity-2026-11-28.md` | 1:1 fidelity audit: pixel provenance, 28-row screen matrix, fail-closed harness |
+| `notes/re-2026-11-28.md` | HmiAfwk in-process correction, navcore provider, climate/media/settings D-Bus map, host-draw audit |
 | `notes/STATUS-2026-11-27.md` | Previous board: verified state, blockers B1–B6, known traps (still the detail reference) |
 | `notes/INDEX.md` | This file |
-| `notes/CLOUD-AI-HANDOVER-2026-11-27.md` | Paste-ready generic handover prompt for a cloud AI + detail |
-| `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md` | Mistral Vibe Cloud-specific paste-ready prompt (offline-first: REA/specs/code, runtime pending) |
+| `notes/CLOUD-AI-HANDOVER-2026-11-27.md` | Paste-ready generic handover prompt for a cloud AI + detail || `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md` | Mistral Vibe Cloud-specific paste-ready prompt (offline-first: REA/specs/code, runtime pending) |
 | `notes/HANDOVER-DELTA-2026-11-27.md` | Session handoff log; **the "HANDOFF TO A LOCAL AI" block at the top is the newest session summary** (env recipes, next commands, traps), continuation blocks 4–5 below it |
 | `notes/MISTRAL-PROJECT-INSTRUCTIONS.md` | Standing project instructions for Mistral (put in project settings, applies every session) |
 | `notes/UPSTREAM-WATCH-2026-11-27.md` | Public ecosystem / upstream dependency scan (links, dates, impact) |
