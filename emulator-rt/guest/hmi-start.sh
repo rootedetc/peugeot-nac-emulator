@@ -364,7 +364,16 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
     if [ "${NAC_RT_LUC_ONLY:-0}" = "1" ]; then
         echo NAC_RT_LUC_ONLY_SIDEBARS_SKIPPED
     else
-    start_native datetime /usr/bin/date-and-time
+    # NAC_RT_DATETIME_DAEMON=0 skips the stock date-and-time daemon. Its
+    # CarInfo SetTime round-trip can feed back into another client's clock
+    # write and make systemd log "Time has been changed" thousands of times,
+    # which floods the 115200 console and starves the HMI start. The mock
+    # vehicle already sets a valid clock once at boot.
+    if [ "${NAC_RT_DATETIME_DAEMON:-1}" = "1" ]; then
+        start_native datetime /usr/bin/date-and-time
+    else
+        echo NAC_RT_DATETIME_DAEMON_SKIPPED
+    fi
     # CarInfo is the real provider of com.contiautomotive.carinfo, which the
     # Qt Service Framework maps to com.ovip.afw.carinfo.DateTime (clock) and the
     # odometer interface. Unit: ovip-core-ssw-carinfo.service (ExecStart=/usr/bin/CarInfo).

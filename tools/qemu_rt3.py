@@ -777,6 +777,7 @@ def main():
     for name in ('STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT',
                  'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP',
                  'HMI_TAIL', 'DLT', 'STATUSLINE_FORCE', 'DISPMGR_EARLY', 'MASTER_EARLY',
+                 'DATETIME_DAEMON',
                  'VERBOSE', 'EV_ENABLED'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
