@@ -97,6 +97,7 @@ extern void dbus_error_free(void *);
 extern int dbus_connection_read_write(pointer, int);
 extern pointer dbus_connection_pop_message(pointer);
 extern pointer dbus_connection_send_with_reply_and_block(pointer, pointer, int, void *);
+extern int dbus_bus_name_has_owner(pointer, const char *, void *);
 extern int dbus_message_set_no_reply(pointer, int);
 extern int dbus_connection_send(pointer, pointer, uint32_t *);
 extern void dbus_connection_flush(pointer);
@@ -890,20 +891,40 @@ static void kick_carinfo_clock(void)
     if (!msg) return;
     dbus_message_iter_init_append(msg, &it);
     if (append_variant_struct_clock(&it)) {
-        dbus_connection_send(g_sys_conn, msg, 0);
-        dbus_connection_flush(g_sys_conn);
-        /* The kick runs every ~30 s; gate the log line so the serial console
-         * is not flooded (tty input buffer overflows drop extra.cmd lines). */
         static int verbose = -1;
         if (verbose < 0) {
             const char *v = getenv("NAC_RT_MOCK_VERBOSE");
             verbose = (v && v[0] == '1' && !v[1]);
         }
-        if (verbose)
-            fprintf(stderr,
-                    "NAC_MOCK_STATUSLINE_CLOCK_SET y=%04d-%02d-%02d %02d:%02d:%02d\n",
-                    tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
-                    tm.tm_hour, tm.tm_min, tm.tm_sec);
+        if (verbose) {
+            /* NameHasOwner plus the SetTime reply separate 'CarInfo absent'
+             * from 'CarInfo owns the name but does not answer'. */
+            nac_slot nerr;
+            int owned;
+            dbus_error_init(&nerr);
+            owned = dbus_bus_name_has_owner(g_sys_conn, CARINFO_DEST, &nerr);
+            fprintf(stderr, "NAC_MOCK_STATUSLINE_CARINFO_NAME owner=%d\n", owned);
+            if (dbus_error_is_set(&nerr)) dbus_error_free(&nerr);
+        }
+        {
+            /* A synchronous reply is the only way to see a rejection; 8 s
+             * tolerates a TCG-starved event loop. */
+            nac_slot serr;
+            pointer sret;
+            dbus_error_init(&serr);
+            sret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 8000, &serr);
+            if (verbose) {
+                struct nac_error_head *eh = (struct nac_error_head *)&serr;
+                fprintf(stderr,
+                        "NAC_MOCK_STATUSLINE_CLOCK_SET y=%04d-%02d-%02d %02d:%02d:%02d ok=%d%s%s\n",
+                        tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+                        tm.tm_hour, tm.tm_min, tm.tm_sec, sret ? 1 : 0,
+                        sret ? "" : " error=",
+                        sret ? "" : (eh->name ? eh->name : "(none)"));
+            }
+            if (sret) dbus_message_unref(sret);
+            if (dbus_error_is_set(&serr)) dbus_error_free(&serr);
+        }
     }
     dbus_message_unref(msg);
 
@@ -912,7 +933,7 @@ static void kick_carinfo_clock(void)
     msg = dbus_message_new_method_call(CARINFO_DEST, CARINFO_DATETIME_PATH,
                                        CARINFO_DATETIME_IFACE, "GetDateTimeStatus");
     if (!msg) return;
-    ret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 1500, &err);
+    ret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 8000, &err);
     dbus_message_unref(msg);
     {
         static int verbose = -1;
