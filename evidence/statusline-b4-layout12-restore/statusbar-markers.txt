@@ -1,0 +1,19 @@
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:08
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:07
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1[  438.115836] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_25 item=0xef36a8 window=0xefbaa0
+NAC_RT_STATUSBAR_SHARED_LAYOUT window=0x829d90 carousel_x=320 carousel_pos=320,0 carousel_size=1280x720 content_pos=-320,0 content_size=1920x720
+NAC_RT_STATUSBAR_REPARENT side=LW item=0xef36a8 parent=0xe61508
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x8136b0 visibility=1 group=0x118e410 item=0x1190f48 item_vis=1 opacity=1.00 size=190x85 parent=0x8136b0 item_window=0x829d90 loader_window=0x829d90 item_pos=25,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0x1181098 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x829d90 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x1185370 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x829d90 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x11854d8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x829d90 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x11a42f8 window=0x11a41c8
+NAC_RT_STATUSLINE_FORCE api=0x1185500 time=1 temp=1
+NAC_RT_STATUSBAR_REPARENT side=RW item=0x11a42f8 parent=0xe61508
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x11a4940 visibility=1 group=0x118b228 item=0x11a8a68 item_vis=1 opacity=1.00 size=320x85 parent=0x11a4940 item_window=0x829d90 loader_window=0x829d90 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x11a76d0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x829d90 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0

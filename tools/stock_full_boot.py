@@ -335,6 +335,12 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
                                             f'NAC_RT_STREAM=10.0.2.2:{stream_port}')
     if with_display and os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1':
         variant_text += '\nEnvironment=NAC_RT_STATUSBAR_SHARED_LAYOUT=1\n'
+    if with_display and os.environ.get('NAC_RT_SIDEBAR_FRAMES') == '1':
+        variant_text += '\nEnvironment=NAC_RT_SIDEBAR_FRAMES=1\n'
+    if with_display and os.environ.get('NAC_RT_ITEM_TREE') == '1':
+        variant_text += '\nEnvironment=NAC_RT_ITEM_TREE=1\n'
+    if with_display and os.environ.get('NAC_RT_ITEM_TEXT') == '1':
+        variant_text += '\nEnvironment=NAC_RT_ITEM_TEXT=1\n'
     if with_display and os.environ.get('NAC_RT_HMI_MAPS') == '1':
         # One maps table per HMI process start, on the serial channel: the only
         # way to tie a crash pc/lr (or a NAC_RT_GROUP pointer) to a module, since
@@ -746,6 +752,8 @@ class FrameListener:
         self.png_path = None
         self.nonblack_frames = []
         self.sidebar_ink: dict[int, int] = {}
+        self.side_frames: dict[int, tuple[Path, Path | None]] = {}
+        self.sidebar_saves = 0
         self.frame_pairs: dict[int, tuple[Path, Path]] = {}
         self.last_nonblack_path = None
         self.last_nonblack_png = None
@@ -829,6 +837,13 @@ class FrameListener:
         dims = f'{width}x{height}'
         self._log(f'frame seq={seq} dims={dims} bytes={len(payload)} nonzero_bytes={nonzero}')
         if self.frames > self.max_frames:
+            return
+        if not (width == 1920 and height == 720) and self.sidebar_saves < 16:
+            self.sidebar_saves += 1
+            frame = self._save(seq, width, height, payload, f'side-{width}x{height}')
+            png = self._to_png(frame)
+            self.side_frames[seq] = (frame, png)
+            self._log(f'side frame seq={seq} dims={width}x{height} frame={frame} png={png}')
             return
         whd = width == 1920 and height == 720
         if self.first_path is None:
@@ -1515,7 +1530,8 @@ def main() -> int:
     if (os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1'
             and (not args.with_display or args.no_stream or args.frame_wait <= 0 or args.timeout <= 0)):
         ap.error('shared status-bar layout requires display, stream and positive time bounds')
-    for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4'):
+    for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4',
+                 'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 
