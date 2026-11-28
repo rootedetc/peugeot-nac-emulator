@@ -449,7 +449,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if frame is not None and px >= rec['threshold'] and now - st['t0'] > 8:
                 server.set_focus(tile)
                 time.sleep(1.5)
-                send_cmd(f'echo SIX_LOG_{tile}; tail -80 /tmp/nac-tile-apps/{tile}.log; '
+                send_cmd(f'echo SIX_LOG_{tile}; /bin/busybox grep -aE '
+                         f'"NAC_RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#" '
+                         f'/tmp/nac-tile-apps/{tile}.log 2>/dev/null | tail -6; '
+                         f'tail -60 /tmp/nac-tile-apps/{tile}.log; '
                          f'echo SIX_LOG_END_{tile}')
                 # capture the master's show signal AND the screenmanagerserver
                 # traffic (requestShow/sgnShowing/sgnFocus* — the B2 observables)
@@ -531,7 +534,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['hmi_base_ok'] = False
             was_focused = server.focus == tile
             st['home_show_baseline'] = console().count(HOME_SHOW_MARKER)
-            ok = click(server, 120, 360)
+            # The stock WHD HOME control is the icon at the top of the left
+            # sidebar (the old witness used (120,360) and needed a top-icon
+            # retry when the mid-sidebar press was swallowed by the LUC app).
+            # Aim the primary press at the real icon so the guest HMI itself
+            # issues the carousel requestShow.
+            ok = click(server, 120, 150)
             print(f'SIX {tile} HOME click queued={ok} focus={server.focus}', flush=True)
             rec['home_queued'] = bool(ok and was_focused)
             st['stage'] = 4
