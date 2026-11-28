@@ -392,12 +392,17 @@ class ViewerServer:
                 self._disconnect_stream(st, reason)
                 st.latest = None
                 st.frame_generation = 0
+            # The barrier epoch is the generation BEFORE the bump: the first
+            # connection accepted after the barrier lands on epoch+1, so the
+            # smoke interaction's strict `generation > epoch` fresh-check
+            # accepts exactly the first post-barrier frame.
+            epoch = self.generation
             self._generation += 1
             self.generation = self._generation
             self.focus = None
             self._composite_sig = None
             self._rebuild_composite()
-            return self._generation
+            return epoch
 
     def close(self):
         with self._lock:
@@ -745,13 +750,15 @@ class ViewerServer:
     def save_ppm(self, path):
         """Atomically dump the composited frame as a binary PPM."""
         if self.composited_frame is None:
-            raise RuntimeError("no composited frame to save yet")
+            print('save_ppm: no composited frame yet; nothing to save', file=sys.stderr)
+            return
         save_ppm(self.composited_frame, path)
 
     def save_png(self, path):
         """Atomically dump the composited frame as a PNG."""
         if self.composited_frame is None:
-            raise RuntimeError("no composited frame to save yet")
+            print('save_png: no composited frame yet; nothing to save', file=sys.stderr)
+            return
         save_png(self.composited_frame, path)
 
     def dump_stream_frames(self, directory):

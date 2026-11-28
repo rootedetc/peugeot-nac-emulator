@@ -333,7 +333,14 @@ class TestDropAllStreams(unittest.TestCase):
             gen_before = server.generation
 
             epoch = server.drop_all_streams('test loadvm')
-            self.assertGreater(epoch, gen_before)
+            # Barrier contract: drop_all_streams returns the generation AS OF
+            # the barrier (pre-bump). Everything accepted afterwards must be
+            # strictly newer -- the first post-barrier connection lands on
+            # epoch+1, so the production fresh-check `generation > epoch`
+            # accepts exactly the first frame after the restore. (The old
+            # assertGreater here encoded the post-bump value, which rejected
+            # that first frame and starved the smoke interaction.)
+            self.assertGreaterEqual(epoch, gen_before)
             self.assertIsNone(server.latest_frame, 'held frame must be cleared at the barrier')
             self.assertFalse(server.can_queue(10, 10), 'stale epoch must not accept input')
             hold.set()
