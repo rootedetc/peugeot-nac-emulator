@@ -1,6 +1,6 @@
 """Offline tests for tools/sidebar_frame_witness.py (T-BOOT-4 pixel gate).
 
-No QEMU and no sockets: synthetic Frames exercise the pixel counters and the
+Synthetic Frames exercise the pixel counters and the
 fail-closed verdict. The no-frame case is the regression that produced a
 zero-pixel baseline: the witness must refuse it, not count it as a capture.
 """
@@ -60,10 +60,10 @@ class FrameSelectionTest(unittest.TestCase):
         server = SimpleNamespace(stream_frames={'hmi': named}, latest_frame=latest)
         self.assertIs(w.hmi_frame(server), named)
 
-    def test_latest_frame_is_the_fallback(self):
+    def test_composited_frame_is_never_a_fallback(self):
         latest = sidebar_frame()
         server = SimpleNamespace(stream_frames={}, latest_frame=latest)
-        self.assertIs(w.hmi_frame(server), latest)
+        self.assertIsNone(w.hmi_frame(server))
 
     def test_black_or_wrong_size_frame_is_rejected(self):
         self.assertIsNone(w.hmi_frame(SimpleNamespace(

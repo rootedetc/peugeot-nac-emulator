@@ -65,17 +65,10 @@ def region_nonblack(frame, x0, x1):
 
 
 def hmi_frame(server):
-    """The live HMI frame: the named stream first, latest_frame as fallback.
-
-    six_tile_witness reads server.latest_frame; the named stream is stricter
-    (it is the raw HMI surface, not a composite) and is preferred here. Both
-    exist in single-port mode; the fallback keeps the witness working if the
-    stream name is not registered.
-    """
-    for frame in (server.stream_frames.get('hmi'), server.latest_frame):
-        if frame is not None and (frame.width, frame.height) == (1920, 720) \
-                and not frame.black:
-            return frame
+    """Return a complete, nonblack frame from the named raw HMI stream."""
+    frame = server.stream_frames.get('hmi')
+    if frame is not None and (frame.width, frame.height) == (1920, 720) and not frame.black:
+        return frame
     return None
 
 
@@ -183,7 +176,8 @@ def main() -> int:
                 time.sleep(0.05)
             if CAROUSEL not in phases:
                 print(f'tboot4 {args.label}: carousel marker NOT seen', flush=True)
-            if args.dump_guest_log and CAROUSEL in phases:
+            carousel_at = time.monotonic() if CAROUSEL in phases else None
+            if args.dump_guest_log and carousel_at is not None:
                 (run_dir / 'extra.cmd').write_text(
                     'tail -n 120 /tmp/nac-combined-hmi.log\n')
                 dump_end = time.monotonic() + 5
@@ -195,9 +189,7 @@ def main() -> int:
             # bounded failure (--frame-timeout), never a 300 s gate hold.
             frame = None
             first_frame_at = None
-            carousel_at = time.monotonic() if CAROUSEL in phases else None
-            frame_deadline = (carousel_at or t0) + args.frame_timeout
-            while time.monotonic() < deadline:
+            while carousel_at is not None and time.monotonic() < deadline:
                 server.poll()
                 seen = hmi_frame(server)
                 if seen is not None:
@@ -209,7 +201,7 @@ def main() -> int:
                               f'{round(first_frame_at - t0, 1)}s', flush=True)
                     if time.monotonic() - first_frame_at >= args.settle:
                         break
-                elif carousel_at is not None and time.monotonic() >= frame_deadline:
+                elif time.monotonic() - carousel_at >= args.frame_timeout:
                     print(f'tboot4 {args.label}: NO FRAME within '
                           f'{args.frame_timeout:.0f}s of carousel', flush=True)
                     break
@@ -254,6 +246,9 @@ def main() -> int:
             if missing:
                 verdict['reason'] = 'missing_markers'
                 verdict['missing_markers'] = missing
+                verdict['pass'] = False
+            if args.baseline:
+                verdict['baseline'] = str(args.baseline)
             result['sidebar_verdict'] = verdict
             result['pass'] = passed
             result['status'] = server.status()
