@@ -618,7 +618,7 @@ def main():
         ap.error('NAC_GUEST_ENTRY must be a .sh basename')
     if os.environ.get('NAC_RT_MODE') not in (None, 'portal', 'probe', 'hmi', 'app', 'combined'):
         ap.error('NAC_RT_MODE must be portal, probe, hmi, app, or combined')
-    for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU',
+    for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU', 'BRIDGE',
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
                  'STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
                  'STATUSLINE_FORCE', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
@@ -668,6 +668,9 @@ def main():
         value = assignments.get('NAC_RT_' + name)
         if value is not None and (not re.fullmatch(r'[0-9]{1,5}', value) or not low <= int(value) <= high):
             ap.error(f'NAC_RT_{name} must be between {low} and {high}')
+    bridge = os.environ.get('NAC_RT_BRIDGE')
+    if bridge is not None and bridge not in ('default', 'diag'):
+        ap.error('NAC_RT_BRIDGE must be default or diag')
     menu = assignments.get('NAC_RT_PAYLOAD_MENU')
     if menu is not None and menu not in ('0', '1', '2'):
         ap.error('NAC_RT_PAYLOAD_MENU must be 0, 1, or 2')

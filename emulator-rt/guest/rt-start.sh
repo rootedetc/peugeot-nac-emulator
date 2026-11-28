@@ -60,6 +60,28 @@ wait_for_name() {
     return 1
 }
 
+# Select the stream bridge. The 1:1 lane always uses the default artifact,
+# which is compiled without the emulator-drawn payload/WHDSHELL pages.
+# The research lanes set NAC_RT_BRIDGE=diag after building the separate
+# artifact with NAC_BRIDGE_DIAG_MENU=1; a missing diag artifact is a hard error
+# (never a silent fallback to the default bridge).
+bridge_so() {
+    if [ "${NAC_RT_BRIDGE:-default}" = "diag" ]; then
+        if [ -e /tmp/nac/libNacStreamBridge.diag.so ]; then
+            printf '%s' /tmp/nac/libNacStreamBridge.diag.so
+            return 0
+        fi
+        echo "NAC_DIAG_MENU_UNAVAILABLE reason=no_diag_artifact hint=build_with_NAC_BRIDGE_DIAG_MENU" >&2
+        return 1
+    fi
+    if [ "${NAC_RT_BRIDGE:-default}" != "default" ]; then
+        echo "NAC_RT_BRIDGE must be default or diag (got ${NAC_RT_BRIDGE})" >&2
+        return 1
+    fi
+    printf '%s' /tmp/nac/libNacStreamBridge.so
+}
+BRIDGE_SO=$(bridge_so)
+
 # LD_PRELOAD chain for the HMI process. The stream bridge is always last.
 # NAC_RT_STATUSLINE_FORCE=1 additionally preloads libNacStatuslineForce.so,
 # which drives the real stock StatusLineApi::sltTimeGroupVisible/
@@ -68,9 +90,9 @@ wait_for_name() {
 hmi_preload() {
     if [ "${NAC_RT_STATUSLINE_FORCE:-0}" = "1" ] && [ -e /tmp/nac/libNacStatuslineForce.so ]; then
         echo "NAC_RT_STATUSLINE_FORCE_PRELOAD=1"
-        printf '%s' "/tmp/nac/libNacStatuslineForce.so:/tmp/nac/libNacStreamBridge.so"
+        printf '%s' "/tmp/nac/libNacStatuslineForce.so:$BRIDGE_SO"
     else
-        printf '%s' "/tmp/nac/libNacStreamBridge.so"
+        printf '%s' "$BRIDGE_SO"
     fi
 }
 

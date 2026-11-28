@@ -18,6 +18,9 @@
 # The HMI must NOT restart in this lane: the restart lane is opt-in and lives
 # in ./run-restart-test.sh (NAC_RT_PAYLOAD_RESTART=1).
 #
+# This lane builds/uses the DIAGNOSTIC bridge (payload page); the 1:1 bridge
+# has that drawing compiled out. See tools/require_diag_bridge.sh.
+#
 # Evidence: /tmp/nac-payload-{carousel,menu,applied,reverted}.ppm and the run
 # console log. TCG is slow: 900 s deadline in the witness.
 set -eu
@@ -35,5 +38,6 @@ unset NAC_RT_PAYLOAD_RESTART
     /usr/bin/python3 tools/stage_aa_candidate.py
 # 2. Pack the payload for the boot (prepare_rt.py copies the verified bundle);
 #    run_visible_emu also calls it, this makes failures visible early.
-NAC_RT_MINIMAL=1 /usr/bin/python3 tools/prepare_rt.py
+NAC_RT_MINIMAL=1 NAC_BRIDGE_DIAG_MENU=1 /usr/bin/python3 tools/prepare_rt.py
+. tools/require_diag_bridge.sh
 exec /usr/bin/python3 -u tools/payload_witness.py "$@"

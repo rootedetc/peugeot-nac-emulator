@@ -18,10 +18,12 @@
 #   ./run-nav-test.sh                              # WHD 1920x720
 #   NAC_RT_W=800 NAC_RT_H=480 ./run-nav-test.sh    # SD
 # Evidence: /tmp/nac-nav-{carousel,menu,toggled,back}.ppm + the run console log.
+# Requires the diagnostic bridge: NAC_RT_MINIMAL=1 NAC_BRIDGE_DIAG_MENU=1 python3 tools/prepare_rt.py
 # See notes/NAV-PAYLOADS-EMU.md.
 set -eu
 cd -- "$(dirname -- "$0")"
 export PYTHONDONTWRITEBYTECODE=1
+. tools/require_diag_bridge.sh
 export NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=1 NAC_RT_CAROUSEL_TEST=1 \
        NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC_RT_PAYLOAD_MENU=1
 export NAC_RT_NAVIGATE=1
