@@ -166,6 +166,18 @@ class TileRouter:
                 'echo NAC_TILE_ROUTER_QUEUED tile=%s seq=%d # router\n'
                 % (tile, tile, self._seq))
 
+    def reset(self) -> None:
+        """Restore barrier: clear pending press, launch debounce and focus.
+
+        Used by the instant-boot smoke test at the in-process loadvm boundary
+        so no pre-restore gesture or focus switch can leak into the restored
+        epoch (the guest must re-request everything through fresh input).
+        """
+        self._press = None
+        self._last_launch.clear()
+        self.server.set_focus('hmi')
+        self.log('NAC_TILE_ROUTER reset (restore barrier)')
+
     def launch(self, tile: str, *, now: float | None = None) -> bool:
         import time
         now = time.monotonic() if now is None else now

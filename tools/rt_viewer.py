@@ -378,6 +378,27 @@ class ViewerServer:
         else:
             self._disconnect_stream(stream, reason)
 
+    def drop_all_streams(self, reason):
+        """Restore barrier for in-process loadvm (instant-boot smoke test).
+
+        Closes every guest socket and clears all held raw frames, so a stale
+        frame retained before the restore can never be presented as a fresh
+        post-load frame: only connections accepted after this call bump the
+        generation, and queue_input keeps refusing until such a connection
+        actually streams a frame. Returns the new epoch (server generation).
+        """
+        with self._lock:
+            for st in self._order:
+                self._disconnect_stream(st, reason)
+                st.latest = None
+                st.frame_generation = 0
+            self._generation += 1
+            self.generation = self._generation
+            self.focus = None
+            self._composite_sig = None
+            self._rebuild_composite()
+            return self._generation
+
     def close(self):
         with self._lock:
             self._disconnect("listener closed")

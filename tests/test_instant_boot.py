@@ -1,0 +1,521 @@
+"""Offline tests for the instant-boot (QEMU savevm/loadvm) lane.
+
+No QEMU is started here. Covered:
+
+* tools/qemu_rt3.py host knobs: NAC_RT_DISK_OVERLAY switches the SD drive to a
+  qcow2 overlay without snapshot=on (the base keeps its read-only snapshot=on
+  default), NAC_RT_LOADVM appends -loadvm <tag>, and invalid values are
+  rejected before any QEMU exists.
+* tools/instant_boot.py: overlay creation over the read-only firmware base
+  (backing chain + base untouched), snapshot tag listing, lane_env per mode.
+* tools/qmp_client.py against a fake QMP server: greeting/capabilities, event
+  skipping, human-monitor-command success, and the exact error text of a failed
+  savevm (the sd-card/slirp failure mode is surfaced verbatim).
+* run-real.sh still parses (sh -n) with the new --resume/--snapshot options.
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import qemu_rt3  # noqa: E402
+import instant_boot  # noqa: E402
+from qmp_client import QmpClient, QmpError  # noqa: E402
+
+TEST_OVERLAY = ROOT / 'emulator-rt/images/.test-instant-boot.qcow2'
+
+
+class EnvGuard:
+    """Save/restore the NAC_RT_DISK_OVERLAY / NAC_RT_LOADVM knobs."""
+
+    KEYS = ('NAC_RT_DISK_OVERLAY', 'NAC_RT_LOADVM')
+
+    def __enter__(self):
+        self.saved = {k: os.environ.get(k) for k in self.KEYS}
+        for k in self.KEYS:
+            os.environ.pop(k, None)
+        return self
+
+    def __exit__(self, *exc):
+        for k in self.KEYS:
+            os.environ.pop(k, None)
+        for k, v in self.saved.items():
+            if v is not None:
+                os.environ[k] = v
+
+
+def argv_with(env):
+    with EnvGuard():
+        os.environ.update(env)
+        return qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/initrd'), Path('/dtb'))
+
+
+class TestQemuArgvKnobs(unittest.TestCase):
+    def test_cold_default_keeps_snapshot_on_base(self):
+        argv = argv_with({})
+        drive = argv[argv.index('-drive') + 1]
+        self.assertIn('snapshot=on', drive)
+        self.assertIn('format=raw', drive)
+        self.assertIn(str(qemu_rt3.ROOTFS_SD), drive)
+        self.assertNotIn('-loadvm', argv)
+
+    def test_overlay_replaces_drive_and_drops_snapshot(self):
+        TEST_OVERLAY.parent.mkdir(parents=True, exist_ok=True)
+        TEST_OVERLAY.write_bytes(b'')  # existence is what qemu_rt3 validates
+        try:
+            argv = argv_with({'NAC_RT_DISK_OVERLAY': str(TEST_OVERLAY)})
+            drive = argv[argv.index('-drive') + 1]
+            self.assertIn(str(TEST_OVERLAY), drive)
+            self.assertIn('format=qcow2', drive)
+            self.assertNotIn('snapshot=on', drive)
+            # base image must not appear as the drive file any more
+            self.assertNotIn(str(qemu_rt3.ROOTFS_SD), drive)
+        finally:
+            TEST_OVERLAY.unlink(missing_ok=True)
+
+    def test_loadvm_appended_and_tag_validated(self):
+        TEST_OVERLAY.write_bytes(b'')
+        try:
+            argv = argv_with({'NAC_RT_DISK_OVERLAY': str(TEST_OVERLAY),
+                              'NAC_RT_LOADVM': 'nacready'})
+            self.assertEqual(argv[argv.index('-loadvm') + 1], 'nacready')
+            with self.assertRaises(SystemExit):
+                argv_with({'NAC_RT_LOADVM': 'bad tag;rm'})
+        finally:
+            TEST_OVERLAY.unlink(missing_ok=True)
+
+    def test_overlay_validation(self):
+        with self.assertRaises(SystemExit):  # under firmware/
+            with EnvGuard():
+                os.environ['NAC_RT_DISK_OVERLAY'] = str(qemu_rt3.FW / 'x.qcow2')
+                qemu_rt3.disk_overlay()
+        with self.assertRaises(SystemExit):  # wrong suffix
+            with EnvGuard():
+                os.environ['NAC_RT_DISK_OVERLAY'] = '/tmp/x.img'
+                qemu_rt3.disk_overlay()
+        with self.assertRaises(SystemExit):  # outside the repo
+            with EnvGuard():
+                os.environ['NAC_RT_DISK_OVERLAY'] = '/tmp/x.qcow2'
+                qemu_rt3.disk_overlay()
+        with self.assertRaises(SystemExit):  # missing file
+            with EnvGuard():
+                os.environ['NAC_RT_DISK_OVERLAY'] = str(ROOT / 'emulator-rt/images/.nope.qcow2')
+                qemu_rt3.disk_overlay()
+
+
+class TestOverlayManagement(unittest.TestCase):
+    def test_ensure_overlay_backed_by_readonly_base(self):
+        overlay = ROOT / 'emulator-rt/images/.test-instant-overlay.qcow2'
+        try:
+            base_stat = qemu_rt3.ROOTFS_SD.stat()
+            instant_boot.ensure_overlay(overlay, create=True)
+            self.assertTrue(overlay.is_file())
+            info = subprocess.run(['qemu-img', 'info', str(overlay)],
+                                  capture_output=True, text=True, check=True).stdout
+            self.assertIn('file format: qcow2', info)
+            self.assertIn(str(qemu_rt3.ROOTFS_SD), info)  # backing file
+            self.assertIn('backing file format: raw', info)
+            # the base was not modified by creating/using the overlay
+            after = qemu_rt3.ROOTFS_SD.stat()
+            self.assertEqual((base_stat.st_size, base_stat.st_mtime_ns),
+                             (after.st_size, after.st_mtime_ns))
+            self.assertFalse(instant_boot.snapshot_present(overlay, 'nacready'))
+            subprocess.run(['qemu-img', 'snapshot', '-c', 'nacready', str(overlay)],
+                           check=True)
+            self.assertTrue(instant_boot.snapshot_present(overlay, 'nacready'))
+            subprocess.run(['qemu-img', 'snapshot', '-d', 'nacready', str(overlay)],
+                           check=True)
+            self.assertFalse(instant_boot.snapshot_present(overlay, 'nacready'))
+        finally:
+            overlay.unlink(missing_ok=True)
+
+    def test_ensure_overlay_refuses_to_create_when_not_allowed(self):
+        overlay = ROOT / 'emulator-rt/images/.test-should-not-exist.qcow2'
+        with self.assertRaises(SystemExit):
+            instant_boot.ensure_overlay(overlay, create=False)
+        self.assertFalse(overlay.exists())
+
+
+class TestLaneEnv(unittest.TestCase):
+    def test_modes(self):
+        overlay = ROOT / 'emulator-rt/images/x.qcow2'
+        with EnvGuard():
+            cold = instant_boot.lane_env('cold', overlay, 'nacready')
+            self.assertNotIn('NAC_RT_DISK_OVERLAY', cold)
+            self.assertNotIn('NAC_RT_LOADVM', cold)
+            create = instant_boot.lane_env('create', overlay, 'nacready')
+            self.assertEqual(create['NAC_RT_DISK_OVERLAY'], str(overlay))
+            self.assertNotIn('NAC_RT_LOADVM', create)
+            resume = instant_boot.lane_env('resume', overlay, 'nacready')
+            self.assertEqual(resume['NAC_RT_DISK_OVERLAY'], str(overlay))
+            self.assertEqual(resume['NAC_RT_LOADVM'], 'nacready')
+            self.assertEqual(resume['NAC_RT_MODE'] if 'NAC_RT_MODE' in resume else 'combined',
+                             'combined') if 'NAC_RT_MODE' in resume else None
+            for env in (cold, create, resume):
+                self.assertEqual(env['NAC_RT_W'], '1920')
+                self.assertEqual(env['NAC_RT_PAYLOAD_MENU'], '0')
+
+
+class FakeQmp(threading.Thread):
+    """A minimal QMP server: greeting, capabilities, scripted command replies."""
+
+    def __init__(self, path, replies):
+        super().__init__(daemon=True)
+        self.path = path
+        self.replies = list(replies)  # list of dicts sent in order per command
+        self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.listener.bind(str(path))
+        self.listener.listen(1)
+
+    def run(self):
+        conn, _ = self.listener.accept()
+        f = conn.makefile('rw')
+        f.write(json.dumps({'QMP': {'version': {'qemu': {'major': 11}}}}) + '\n')
+        f.flush()
+        for line in f:
+            req = json.loads(line)
+            if req['execute'] == 'qmp_capabilities':
+                f.write(json.dumps({'return': {}}) + '\n')
+            else:
+                reply = self.replies.pop(0) if self.replies else {'return': {}}
+                if reply.get('event_first'):
+                    f.write(json.dumps({'event': 'STOP', 'data': {}}) + '\n')
+                f.write(json.dumps(reply['msg']) + '\n')
+            f.flush()
+        conn.close()
+
+
+class TestQmpClient(unittest.TestCase):
+    def test_human_monitor_and_error_text(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'qmp.sock'
+            server = FakeQmp(path, [
+                {'msg': {'return': 'State saved to snapshot "nacready"\n'}, 'event_first': True},
+                {'msg': {'error': {'class': 'GenericError',
+                                   'desc': "Device 'sd-card' does not support savevm"}}},
+            ])
+            server.start()
+            with QmpClient(path, timeout=10) as qmp:
+                out = qmp.human_monitor('savevm nacready')
+                self.assertIn('nacready', out)
+                with self.assertRaises(QmpError) as ctx:
+                    qmp.human_monitor('savevm nacready')
+                self.assertIn("Device 'sd-card' does not support savevm", str(ctx.exception))
+                self.assertEqual(ctx.exception.error['class'], 'GenericError')
+            server.join(timeout=5)
+
+    def test_query_snapshots(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'qmp.sock'
+            server = FakeQmp(path, [
+                {'msg': {'return': [{'name': 'nacready', 'vm_state_size': 123}]}},
+            ])
+            server.start()
+            with QmpClient(path, timeout=10) as qmp:
+                snaps = qmp.query_snapshots()
+                self.assertEqual(snaps[0]['name'], 'nacready')
+            server.join(timeout=5)
+
+
+class TestHelpersAndScript(unittest.TestCase):
+    def test_nonblack_and_console_block(self):
+        class F:
+            pixels = bytes([0, 0, 0, 1, 2, 3, 0, 0, 0])
+        self.assertEqual(instant_boot.nonblack(F()), 1)
+        self.assertEqual(instant_boot.nonblack(None), 0)
+        text = 'xx IB_BASE_BEGIN\n42\nIB_BASE_END yy'
+        self.assertEqual(instant_boot.console_block(text, 'IB_BASE_BEGIN', 'IB_BASE_END'),
+                         '\n42\n')
+
+    def test_run_real_sh_parses(self):
+        out = subprocess.run(['sh', '-n', str(ROOT / 'run-real.sh')],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        text = (ROOT / 'run-real.sh').read_text()
+        self.assertIn('--resume)', text)
+        self.assertIn('--snapshot)', text)
+
+
+class TestParseInfoSnapshots(unittest.TestCase):
+    SAMPLE = ('List of snapshots present on all disks:\r\n'
+              'ID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n'
+              '--      nacready          404 MiB 2026-11-28 16:43:38  0000:01:08.139         --\r\n')
+
+    def test_parses_vm_state_size(self):
+        parsed = instant_boot.parse_info_snapshots(self.SAMPLE, 'nacready')
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed['vm_state_bytes'], 404 * 1024 * 1024)
+        self.assertEqual(parsed['vm_clock'], '0000:01:08.139')
+
+    def test_missing_tag_or_zero_size_rejected(self):
+        self.assertIsNone(instant_boot.parse_info_snapshots(self.SAMPLE, 'other'))
+        zero = self.SAMPLE.replace('404 MiB', '0 KiB')
+        parsed = instant_boot.parse_info_snapshots(zero, 'nacready')
+        self.assertEqual(parsed['vm_state_bytes'], 0)  # caller requires > 0
+
+
+class TestDropAllStreams(unittest.TestCase):
+    def test_restore_barrier_blocks_stale_and_accepts_fresh(self):
+        import socket
+        import threading
+        from rt_viewer import FRAME_HEADER, ViewerServer
+
+        def send_frame(sock, width=4, height=4, seq=1):
+            pixels = bytes((width * height * 3))
+            sock.sendall(FRAME_HEADER.pack(b'NACF', seq, width, height, len(pixels)) + pixels)
+
+        def pump(server, predicate, timeout=5.0):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                server.poll()
+                if predicate():
+                    return True
+                time.sleep(0.01)
+            return False
+
+        with ViewerServer(port=0) as server:
+            hold = threading.Event()
+
+            def guest():
+                with socket.create_connection(('127.0.0.1', server.port)) as sock:
+                    send_frame(sock)
+                    hold.wait(8)
+
+            t = threading.Thread(target=guest, daemon=True)
+            t.start()
+            self.assertTrue(pump(server, lambda: server.latest_frame is not None))
+            self.assertTrue(server.can_queue(10, 10))
+            gen_before = server.generation
+
+            epoch = server.drop_all_streams('test loadvm')
+            self.assertGreater(epoch, gen_before)
+            self.assertIsNone(server.latest_frame, 'held frame must be cleared at the barrier')
+            self.assertFalse(server.can_queue(10, 10), 'stale epoch must not accept input')
+            hold.set()
+
+            # fresh connection after the barrier -> new generation, input works
+            with socket.create_connection(('127.0.0.1', server.port)) as sock:
+                send_frame(sock, seq=2)
+                self.assertTrue(pump(server, lambda: server.latest_frame is not None
+                                     and server.generation > epoch))
+                self.assertTrue(server.can_queue(10, 10))
+
+
+class TestRouterReset(unittest.TestCase):
+    def test_reset_clears_press_debounce_and_focus(self):
+        import nac_tile_router
+
+        class FakeServer:
+            def __init__(self):
+                self.focus = 'media'
+                self.streams = ()
+                self.latest_frame = None
+
+            def set_focus(self, name):
+                self.focus = name
+
+        server = FakeServer()
+        with tempfile.TemporaryDirectory() as td:
+            router = nac_tile_router.TileRouter(server, Path(td), log=lambda *a: None)
+            router._press = (10, 10, 'hmi')
+            router._last_launch['media'] = time.monotonic()
+            router.reset()
+            self.assertIsNone(router._press)
+            self.assertEqual(router._last_launch, {})
+            self.assertEqual(server.focus, 'hmi')
+
+
+class TestManifest(unittest.TestCase):
+    def setUp(self):
+        self.overlay = ROOT / 'emulator-rt/images/.test-manifest.qcow2'
+        self._sha = instant_boot.sha256_of
+        self._qemu = instant_boot.qemu_version_line
+        instant_boot.sha256_of = lambda p: 'deadbeef'
+        instant_boot.qemu_version_line = lambda: 'QEMU emulator version 11.1.3 (test)'
+        self._env = {k: os.environ.get(k) for k in
+                     ('NAC_RT_SMP', 'NAC_RT_MEM', 'NAC_RT_NO_TABLET')}
+        os.environ['NAC_RT_SMP'] = '4'
+        os.environ['NAC_RT_MEM'] = '1G'
+        os.environ['NAC_RT_NO_TABLET'] = '1'
+
+    def tearDown(self):
+        instant_boot.sha256_of = self._sha
+        instant_boot.qemu_version_line = self._qemu
+        for k, v in self._env.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+        self.overlay.unlink(missing_ok=True)
+        instant_boot.manifest_path(self.overlay).unlink(missing_ok=True)
+
+    def test_build_and_verify_roundtrip_plus_mismatch_rejection(self):
+        instant_boot.ensure_overlay(self.overlay, create=True)
+        manifest = instant_boot.build_manifest(self.overlay, 'nacready')
+        instant_boot.manifest_path(self.overlay).write_text(json.dumps(manifest))
+        subprocess.run(['qemu-img', 'snapshot', '-c', 'nacready', str(self.overlay)], check=True)
+        got, failures = instant_boot.verify_manifest(self.overlay, 'nacready')
+        self.assertEqual(failures, [], failures)
+        self.assertEqual(got['smp'], '4')
+        # wrong tag refused
+        _, failures = instant_boot.verify_manifest(self.overlay, 'othertag')
+        self.assertTrue(any('tag' in f for f in failures))
+        # topology drift in the captured manifest refused
+        data = json.loads(instant_boot.manifest_path(self.overlay).read_text())
+        data['smp'] = '2'
+        instant_boot.manifest_path(self.overlay).write_text(json.dumps(data))
+        _, failures = instant_boot.verify_manifest(self.overlay, 'nacready')
+        self.assertTrue(any('smp' in f for f in failures), failures)
+        # missing manifest refused
+        instant_boot.manifest_path(self.overlay).unlink()
+        _, failures = instant_boot.verify_manifest(self.overlay, 'nacready')
+        self.assertTrue(any('no manifest' in f for f in failures))
+
+
+class TestSmokeLaneEnv(unittest.TestCase):
+    def test_smoke_uses_stock_base_without_overlay_or_loadvm(self):
+        with EnvGuard():
+            env = instant_boot.lane_env('smoke', None, 'smoke')
+            self.assertNotIn('NAC_RT_DISK_OVERLAY', env)
+            self.assertNotIn('NAC_RT_LOADVM', env)
+            self.assertEqual(env['NAC_RT_SMP'], '4')
+            self.assertEqual(env['NAC_RT_NO_TABLET'], '1')
+
+
+class _FakeFrame:
+    def __init__(self, w, h, seq=1, fill=1):
+        self.width, self.height, self.sequence = w, h, seq
+        self.pixels = bytes([fill]) * (w * h * 3)
+
+
+class _FakeStream:
+    def __init__(self, name, gen=1):
+        self.name = name
+        self.generation = gen
+        self.frame_generation = gen
+
+
+class _FakeServer:
+    """Just enough ViewerServer for instant_boot.Interaction (no sockets)."""
+
+    def __init__(self):
+        self._streams = {'hmi': _FakeStream('hmi'), 'media': _FakeStream('media')}
+        self.stream_frames = {'hmi': _FakeFrame(1920, 720)}
+        self.focus = 'hmi'
+        self.queued = []
+        self.can = True
+
+    def can_queue(self, x, y, scale=1):
+        return self.can and self._streams['hmi'].frame_generation == self._streams['hmi'].generation
+
+    def queue_input(self, kind, x, y, scale=1):
+        if not self.can_queue(x, y):
+            return False
+        self.queued.append((kind, x, y))
+        return True
+
+
+class TestInteractionMachine(unittest.TestCase):
+    """The resume/smoke interaction proof, offline: non-blocking stages, fresh
+    generation required, real app frame + guest HOME delta verdict."""
+
+    def setUp(self):
+        self._state = dict(instant_boot.STATE)
+        self.tmp = tempfile.TemporaryDirectory()
+        run_dir = Path(self.tmp.name)
+        (run_dir / 'console.log').write_text('boot\n')
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update({'run_dir': str(run_dir), 'tile': 'media'})
+        self.run_dir = run_dir
+
+    def tearDown(self):
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update(self._state)
+        self.tmp.cleanup()
+
+    def _con(self):
+        return (self.run_dir / 'console.log').read_text()
+
+    def _append(self, text):
+        with (self.run_dir / 'console.log').open('a') as f:
+            f.write(text + '\n')
+
+    def test_full_click_home_flow_nonblocking(self):
+        server = _FakeServer()
+        server._streams['hmi'].generation = 5
+        server._streams['hmi'].frame_generation = 5
+        inter = instant_boot.Interaction(server, 'media', epoch=4, base_rel=time.monotonic())
+        st = {}
+        verdict = None
+        # stage wait_input: fresh gen > epoch + can_queue -> input ready, click
+        for _ in range(50):
+            verdict = inter.step(st)
+            if verdict is not None or inter.stage != 'wait_input':
+                break
+            time.sleep(0.01)
+        self.assertEqual(inter.stage, 'app_frame')
+        self.assertIsNotNone(st.get('t_input_ready_s'))
+        self.assertTrue(inter.click['queued'])
+        self.assertEqual(len(server.queued), 3)  # move/press/release
+        # the router markers are emitted at click time, before the app frame
+        self._append('NAC_TILE_ROUTER_QUEUED tile=media seq=1')
+        self._append('NAC_TILE_APP_LAUNCH tile=media pid=1 port=5556')
+        # app frame arrives on the media stream
+        server.stream_frames['media'] = _FakeFrame(1280, 720, seq=9)
+        server._streams['media'].generation = 2
+        server._streams['media'].frame_generation = 2
+        for _ in range(50):
+            verdict = inter.step(st)
+            if inter.stage != 'app_frame':
+                break
+            time.sleep(0.01)
+        self.assertEqual(inter.stage, 'home_click')
+        self.assertGreaterEqual(inter.click['app_pixels'], instant_boot.APP_NONBLACK_MIN)
+        # HOME click while app focused
+        server.focus = 'media'
+        for _ in range(50):
+            verdict = inter.step(st)
+            if inter.stage != 'home_click':
+                break
+            time.sleep(0.01)
+        self.assertEqual(inter.stage, 'home_proof')
+        self.assertTrue(inter.home['queued'])
+        # guest proof: a NEW carousel requestShow after the pre-click baseline
+        server.focus = 'hmi'
+        self._append(instant_boot.HOME_SHOW_MARKER + ' id=0x1')
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and verdict is None:
+            verdict = inter.step(st)
+            time.sleep(0.05)
+        self.assertEqual(verdict, 'ok', inter.home)
+        self.assertEqual(inter.home['proof'], 'guest-hmi-carousel-show')
+        self.assertTrue(inter.click['open'])
+        self.assertTrue(inter.home['pass'])
+
+    def test_stale_epoch_is_not_input_ready(self):
+        server = _FakeServer()
+        server._streams['hmi'].generation = 3
+        server._streams['hmi'].frame_generation = 3   # no frame on the NEW conn yet
+        inter = instant_boot.Interaction(server, 'media', epoch=3, base_rel=time.monotonic())
+        inter.input_deadline = 0.2
+        st = {}
+        verdict = None
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and verdict is None:
+            verdict = inter.step(st)
+            time.sleep(0.02)
+        self.assertEqual(verdict, 'fail')
+        self.assertIsNone(st.get('t_input_ready_s'))
+        self.assertEqual(server.queued, [], 'no click may be sent on a stale epoch')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -98,6 +98,52 @@ def kernel_args():
 ROOTFS_SD = IMG / 'rootfs-sd.img'
 USBTABLET = ['-device', 'usb-tablet,bus=usb-bus.3']
 
+# Host-side instant-boot knobs (never forwarded into the guest env):
+#   NAC_RT_DISK_OVERLAY=<qcow2>  boot the SD slot from a persistent qcow2
+#                                overlay whose backing file is the read-only
+#                                firmware rootfs-sd.img (base never written;
+#                                guest writes land in the overlay only).
+#   NAC_RT_LOADVM=<tag>          start QEMU with -loadvm <tag> (internal
+#                                snapshot of that overlay).
+SNAPSHOT_TAG = re.compile(r'[A-Za-z0-9_.-]{1,64}')
+
+
+def disk_overlay():
+    """Validated NAC_RT_DISK_OVERLAY path, or None.
+
+    The overlay must live inside the repo (never under firmware/), must be a
+    .qcow2 file, and must already exist (tools/instant_boot.py creates it with
+    qemu-img; an interactive `run-real.sh --resume` never creates one silently).
+    """
+    raw = os.environ.get('NAC_RT_DISK_OVERLAY')
+    if not raw:
+        return None
+    path = Path(raw)
+    if not path.is_absolute():
+        path = ROOT / path
+    path = path.resolve()
+    if path.suffix != '.qcow2':
+        raise SystemExit(f'NAC_RT_DISK_OVERLAY must end in .qcow2, got {raw!r}')
+    if FW in path.parents or path == FW:
+        raise SystemExit(f'NAC_RT_DISK_OVERLAY must not live under firmware/: {path}')
+    if ROOT not in path.parents:
+        raise SystemExit(f'NAC_RT_DISK_OVERLAY must live inside the repo {ROOT}: {path}')
+    if not path.is_file():
+        raise SystemExit(f'NAC_RT_DISK_OVERLAY {path} does not exist; create it with '
+                         f'"qemu-img create -f qcow2 -b {ROOTFS_SD} -F raw {path}" '
+                         f'(or run: python3 tools/instant_boot.py --mode create)')
+    return path
+
+
+def loadvm_tag():
+    """Validated NAC_RT_LOADVM snapshot tag, or None."""
+    tag = os.environ.get('NAC_RT_LOADVM')
+    if not tag:
+        return None
+    if not SNAPSHOT_TAG.fullmatch(tag):
+        raise SystemExit(f'NAC_RT_LOADVM must match {SNAPSHOT_TAG.pattern}, got {tag!r}')
+    return tag
+
 
 def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
               rootfs_sd=None):
@@ -137,15 +183,29 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
             '-kernel', str(IMG / 'zImage'), '-dtb', str(dtb), '-initrd', str(initrd),
             '-append', kernel_args()]
     if sd is not False:
-        # The firmware SD image is only ever opened read-only + snapshot=on.
-        argv += ['-drive', f'file={sd},if=none,id=nacroot,format=raw,snapshot=on',
-                 '-device', 'sd-card,drive=nacroot,bus=sd-bus']
+        overlay = disk_overlay()
+        if overlay is not None:
+            # Instant-boot path: the SD slot is a persistent qcow2 overlay
+            # backed by the read-only firmware image (backing files are opened
+            # read-only by QEMU), so savevm/loadvm have a writable image to
+            # keep their internal snapshot in and the base is never written.
+            argv += ['-drive', f'file={overlay},if=none,id=nacroot,format=qcow2',
+                     '-device', 'sd-card,drive=nacroot,bus=sd-bus']
+        else:
+            # The firmware SD image is only ever opened read-only + snapshot=on.
+            argv += ['-drive', f'file={sd},if=none,id=nacroot,format=raw,snapshot=on',
+                     '-device', 'sd-card,drive=nacroot,bus=sd-bus']
     if tablet and os.environ.get('NAC_RT_NO_TABLET') == '1':
         # Boot-bench knob (issue #1 row 4): headless witnesses never inject
         # input, so the usb-tablet device can be dropped to measure its cost.
         tablet = False
     if tablet:
         argv += USBTABLET
+    loadvm = loadvm_tag()
+    if loadvm is not None:
+        # Resume from an internal snapshot taken by a previous run of this
+        # same overlay (see tools/instant_boot.py --mode create).
+        argv += ['-loadvm', loadvm]
     return argv
 
 
@@ -405,6 +465,16 @@ def boot(qemu, run_dir, assignments, diagnostics, stock_init=False, *,
         reader.start()
         print(f'QEMU pid {proc.pid}; {mode} lane', file=out, flush=True)
         print(f'Console: {console}\nQMP: {qmp}', file=out, flush=True)
+        if mode == 'diagnostic' and loadvm_tag():
+            # -loadvm resumes the guest deep inside rt-start.sh: the initramfs
+            # shell prompt never appears on the fresh console and the guest
+            # entry must NOT be sent again (the lane is already running), so
+            # only the extra.cmd diagnostics loop stays.
+            print(f'loadvm {loadvm_tag()!r}: resumed guest, not re-sending the guest entry',
+                  file=out, flush=True)
+            if diagnostics:
+                _watch_extra(proc, run_dir, True, .015)
+            return proc.wait()
         if mode == 'diagnostic':
             print('waiting for initramfs shell', file=out, flush=True)
             deadline = time.monotonic() + 480
@@ -687,6 +757,13 @@ def main():
     bridge = os.environ.get('NAC_RT_BRIDGE')
     if bridge is not None and bridge not in ('default', 'diag'):
         ap.error('NAC_RT_BRIDGE must be default or diag')
+    # Host-side instant-boot knobs: validate here so a typo fails before the
+    # workspace lock is taken (qemu_argv validates again when building argv).
+    try:
+        disk_overlay()
+        loadvm_tag()
+    except SystemExit as exc:
+        ap.error(str(exc))
     menu = assignments.get('NAC_RT_PAYLOAD_MENU')
     if menu is not None and menu not in ('0', '1', '2'):
         ap.error('NAC_RT_PAYLOAD_MENU must be 0, 1, or 2')

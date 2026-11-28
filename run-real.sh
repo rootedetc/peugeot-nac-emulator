@@ -9,6 +9,11 @@
 #
 # Everything is RAM/disposable: QEMU snapshot=on, guest writes only to the
 # initramfs overlay/tmpfs, no NAND/eMMC, no SWL, no firmware edits.
+# Scoped instant-lane exception (notes/instant-boot-2026-11-28.md): --snapshot /
+# --resume boot the SD slot from emulator-rt/images/nac-instant.qcow2 whose
+# BACKING FILE is the read-only firmware rootfs-sd.img — QEMU opens backing
+# files read-only, the base is never written (sha256 recorded before/after in
+# every evidence JSON), and all guest writes stay in the gitignored overlay.
 # vehicle_tested=false, installable=false.
 #
 # Usage:
@@ -31,6 +36,15 @@
 # frame) that drives the same stock paths a mouse click does. The default lane
 # (neither flag) is unchanged.
 #
+#   ./run-real.sh --snapshot      # cold boot once, then QMP savevm <tag> into the
+#                                 # qcow2 overlay (emulator-rt/images/nac-instant.qcow2,
+#                                 # gitignored; firmware base never written) and exit
+#   ./run-real.sh --resume        # interactive boot from that snapshot (-loadvm):
+#                                 # real restored VM state, first carousel frame in
+#                                 # seconds instead of ~65 s (see
+#                                 # notes/instant-boot-2026-11-28.md)
+#   NAC_RT_SNAPSHOT_TAG=<tag>     # snapshot tag for --snapshot/--resume (default nacready)
+#
 # Click map (WHD): Media top-left, Phone top-right, Nav middle-left,
 # Apps/Internet middle-right, Settings bottom-left, Drive bottom-right.
 # A click on the left/right sidebar while an app is shown returns to the HMI
@@ -48,20 +62,28 @@ LOGS=0
 HOME_BAR=0
 RUN_DIR=
 APP_PATH=/usr/bin/ovip/Media/MediaApp
+RESUME=0
+SNAPSHOT=0
+TAG=${NAC_RT_SNAPSHOT_TAG:-nacready}
+OVERLAY="$PWD/emulator-rt/images/nac-instant.qcow2"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --build) BUILD=1; shift ;;
         --combined) MODE=combined; shift ;;
         --app) MODE=app; shift ;;
+        --resume) RESUME=1; shift ;;
+        --snapshot) SNAPSHOT=1; shift ;;
         --scale) SCALE=$2; shift 2 ;;
         --scale=*) SCALE=${1#--scale=}; shift ;;
         --app-path) APP_PATH=$2; shift 2 ;;
         --logs) LOGS=1; shift ;;
         --home-bar) HOME_BAR=1; shift ;;
+        --snapshot) SNAPSHOT=1; shift ;;
+        --resume) RESUME=1; shift ;;
         --run-dir) RUN_DIR=$2; shift 2 ;;
         --run-dir=*) RUN_DIR=${1#--run-dir=}; shift ;;
-        -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
         *) echo "run-real.sh: unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -97,6 +119,33 @@ if [ "$LOGS" = 1 ]; then
     /usr/bin/python3 tools/log_window.py --run-dir "$RUN_DIR" \
         >"$RUN_DIR/log_window.log" 2>&1 &
     echo "run-real.sh: live log window pid $! (run dir $RUN_DIR)" >&2
+fi
+
+# ---- instant-boot snapshot management --------------------------------------
+# --snapshot: automated create run (owns the QEMU gate, headless witness, QMP
+# savevm once the real carousel is up + a real frame arrived, then exits).
+if [ "$SNAPSHOT" = 1 ]; then
+    exec /usr/bin/python3 -u tools/instant_boot.py --mode create --label "${NAC_RT_SNAPSHOT_LABEL:-manual}" --tag "$TAG" --overlay "$OVERLAY"
+fi
+# --resume: interactive boot from the snapshot. ONE pinned launch manifest:
+# the same profile tools/instant_boot.py captured at --snapshot time is
+# exported here (export-profile) and the manifest is verified (mode check)
+# before QEMU starts; any drift (qemu build, SMP/RAM/tablet, base or initrd
+# digest, overlay backing chain, missing tag) aborts the resume.
+if [ "$RESUME" = 1 ]; then
+    if [ ! -f "$OVERLAY" ]; then
+        echo "run-real.sh --resume: no overlay $OVERLAY" >&2
+        echo "  create it first: ./run-real.sh --snapshot   (cold boot once, then savevm)" >&2
+        exit 2
+    fi
+    eval "$(/usr/bin/python3 -u tools/instant_boot.py --mode export-profile --tag "$TAG" --overlay "$OVERLAY" | grep '^NAC_RT_')"
+    export NAC_RT_DISK_OVERLAY="$OVERLAY"
+    export NAC_RT_LOADVM="$TAG"
+    /usr/bin/python3 -u tools/instant_boot.py --mode check --tag "$TAG" --overlay "$OVERLAY" || {
+        echo "run-real.sh --resume: manifest check failed; re-create with ./run-real.sh --snapshot" >&2
+        exit 2
+    }
+    echo "run-real.sh --resume: -loadvm $TAG from $OVERLAY (base rootfs-sd.img stays read-only)" >&2
 fi
 
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------

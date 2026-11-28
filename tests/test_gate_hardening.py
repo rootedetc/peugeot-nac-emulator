@@ -1,0 +1,124 @@
+"""Tests for the hardened QEMU gate in tools/bench_boot.py (offline, no QEMU).
+
+The hardened tools/qemu_gate.sh (main, 2026-11-28) refuses to acquire or clear
+the lock while any qemu-system-arm process is alive, which stops the
+orphan-QEMU race. bench_boot.acquire_gate() implements the same rule for the
+Python lanes (instant-boot included): orphan wait, and stale locks are only
+cleared when no QEMU is alive.
+"""
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+
+import bench_boot  # noqa: E402
+
+
+class TestAnyQemuAlive(unittest.TestCase):
+    def test_pgrep_result_parsed(self):
+        with mock.patch('subprocess.run') as run:
+            run.return_value = mock.Mock(stdout='1234\n', returncode=0)
+            self.assertTrue(bench_boot.any_qemu_alive())
+            run.return_value = mock.Mock(stdout='', returncode=1)
+            self.assertFalse(bench_boot.any_qemu_alive())
+
+    def test_proc_fallback_when_pgrep_missing(self):
+        def fake_run(*a, **k):
+            raise OSError('no pgrep')
+        with mock.patch('subprocess.run', side_effect=fake_run), \
+                mock.patch('os.listdir', return_value=['1', 'self', '999']), \
+                mock.patch('builtins.open', mock.mock_open(read_data=b'qemu-system-arm\n')):
+            self.assertTrue(bench_boot.any_qemu_alive())
+        with mock.patch('subprocess.run', side_effect=OSError), \
+                mock.patch('os.listdir', return_value=['1']), \
+                mock.patch('builtins.open', mock.mock_open(read_data=b'python3\n')):
+            self.assertFalse(bench_boot.any_qemu_alive())
+
+
+class TestAcquireGateHardening(unittest.TestCase):
+    def test_never_acquires_while_orphan_qemu_alive(self):
+        with tempfile.TemporaryDirectory() as td:
+            lock = Path(td) / 'gate.lock'
+            with mock.patch.dict(os.environ, {'NAC_QEMU_GATE': str(lock)}), \
+                    mock.patch.object(bench_boot, 'any_qemu_alive', return_value=True):
+                acquired = []
+
+                def worker():
+                    acquired.append(bench_boot.acquire_gate())
+
+                t = threading.Thread(target=worker, daemon=True)
+                t.start()
+                t.join(timeout=2.0)
+                self.assertTrue(t.is_alive(), 'gate must wait while an orphan QEMU is alive')
+                self.assertFalse(lock.exists())
+                self.assertEqual(acquired, [])
+
+    def test_acquires_once_no_qemu_alive(self):
+        with tempfile.TemporaryDirectory() as td:
+            lock = Path(td) / 'gate.lock'
+            state = {'alive': True}
+            with mock.patch.dict(os.environ, {'NAC_QEMU_GATE': str(lock)}), \
+                    mock.patch.object(bench_boot, 'any_qemu_alive',
+                                      side_effect=lambda: state['alive']):
+                result = {}
+
+                def worker():
+                    result['gate'] = bench_boot.acquire_gate()
+
+                t = threading.Thread(target=worker, daemon=True)
+                t.start()
+                t.join(timeout=2.0)
+                self.assertTrue(t.is_alive())
+                state['alive'] = False
+                t.join(timeout=5.0)
+                self.assertFalse(t.is_alive())
+                gate, waited = result['gate']
+                self.assertEqual(gate, lock)
+                self.assertTrue(lock.is_dir())
+                self.assertEqual((lock / 'pid').read_text().strip(), str(os.getpid()))
+                bench_boot.release_gate(gate)
+                self.assertFalse(lock.exists())
+
+    def test_stale_lock_not_cleared_while_qemu_alive(self):
+        with tempfile.TemporaryDirectory() as td:
+            lock = Path(td) / 'gate.lock'
+            lock.mkdir()
+            (lock / 'pid').write_text('999999')  # pid that does not exist
+            with mock.patch.dict(os.environ, {'NAC_QEMU_GATE': str(lock)}), \
+                    mock.patch.object(bench_boot, 'any_qemu_alive', return_value=True), \
+                    mock.patch('os.kill', side_effect=ProcessLookupError):
+                acquired = []
+
+                def worker():
+                    acquired.append(bench_boot.acquire_gate())
+
+                t = threading.Thread(target=worker, daemon=True)
+                t.start()
+                t.join(timeout=2.0)
+                self.assertTrue(t.is_alive(), 'must not clear a stale lock while a QEMU lives')
+                self.assertTrue(lock.exists(), 'stale lock must be kept while a QEMU is alive')
+                self.assertEqual(acquired, [])
+
+    def test_stale_lock_cleared_when_no_qemu_alive(self):
+        with tempfile.TemporaryDirectory() as td:
+            lock = Path(td) / 'gate.lock'
+            lock.mkdir()
+            (lock / 'pid').write_text('999999')
+            with mock.patch.dict(os.environ, {'NAC_QEMU_GATE': str(lock)}), \
+                    mock.patch.object(bench_boot, 'any_qemu_alive', return_value=False), \
+                    mock.patch('os.kill', side_effect=ProcessLookupError):
+                gate, waited = bench_boot.acquire_gate()
+                self.assertEqual(gate, lock)
+                self.assertTrue(lock.is_dir())
+                self.assertEqual((lock / 'pid').read_text().strip(), str(os.getpid()))
+                bench_boot.release_gate(gate)
+
+
+if __name__ == '__main__':
+    unittest.main()
