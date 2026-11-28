@@ -531,16 +531,23 @@ start_one() {   # tile
                 sleep 1
             done
             echo "NAC_TILE_PRE_MASTER_WAIT tile=$t wait=${pw}s limit=${pwlimit}s owned=$(name_owned org.ovip.uifwk && echo 1 || echo 0)"
+            # Send the stock call up to NAC_TILE_PRE_RETRIES times, 1s apart,
+            # logging every D-Bus return - do NOT stop at the first ok:
+            # setMainScreenActive assigns mRequestedAppId only after
+            # CKey::save succeeds (notes/RE-LUC-CHAIN-2026-11-26.md), and that
+            # save is intermittent, so every landed delivery raises the
+            # chance the value is set before the app's sltAlive
+            # (apps-l-aborted, which fired 10 pre-launch calls, showed the app;
+            # apps-l with a single call did not).
             pr=0
             prmax=${NAC_TILE_PRE_RETRIES:-10}
             while [ "$pr" -lt "$prmax" ]; do
                 pr=$((pr + 1))
-                msa_r=$(slt_msa "$t" "$nac_unit" "pre$pr")
-                echo "$msa_r"
-                case "$msa_r" in *"reply=ok") break ;; esac
+                slt_msa "$t" "$nac_unit" "pre$pr"
                 sleep 1
             done
             echo "NAC_TILE_LUC_SET_APP tile=$t unit=$nac_unit attempts=$pr"
+            sleep ${NAC_TILE_PRE_SETTLE_SECS:-2}
         fi
     fi
     (
