@@ -28,10 +28,26 @@ def read(path):
 
 
 class ButtonPlanTest(unittest.TestCase):
-    def test_home_is_the_stock_sidebar_click(self):
+    def test_home_is_the_stock_0x20_input_command_not_a_click(self):
         action = hb.button_action("HOME")
-        self.assertEqual(action["kind"], "click")
-        self.assertEqual((action["x"], action["y"]), (120, 150))
+        # (120,150) is the notification/settings icon on 44.07, not HOME: a
+        # click there would press a different control, so no coordinate may
+        # ever appear in the HOME plan.
+        self.assertEqual(action["kind"], "unavailable")
+        self.assertNotIn("x", action)
+        self.assertNotIn("y", action)
+        self.assertEqual(action["reason"], "no_input_command_injector")
+        self.assertEqual(action["hmi_command"], 0x20)
+        self.assertIn("sltInputCommandReceived", action["stock_path"])
+        self.assertIn("HMI_2115", action["stock_path"])
+        # The QEMU-side entry point is the stock client broker call, verified
+        # in 44.07.33.32 libHMIMasterLib (embedded introspection XML).
+        self.assertEqual(
+            action["injector"],
+            "org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker"
+            ".sltForceInputNotification(v:s=HMIInternalApplication, i:32)")
+        self.assertIn("org.ovip.uifwk.clientbroker", action["stock_path"])
+        self.assertIn("/Public/Broker", action["stock_path"])
         self.assertIsNone(action["stream"])
         self.assertIsNone(hb.guest_command("HOME", 1, "abc123"))
 
@@ -67,11 +83,6 @@ class ButtonPlanTest(unittest.TestCase):
             hb.button_action("CLIMATE")
         with self.assertRaises(ValueError):
             hb.button_action("BACK")
-
-    def test_map_point_identity_and_scaling(self):
-        self.assertEqual(hb.map_point(120, 150, 1920, 720), (120, 150))
-        self.assertEqual(hb.map_point(120, 150, 960, 360), (60, 75))
-        self.assertEqual(hb.map_point(5000, 5000, 1920, 720), (1919, 719))
 
     def test_probe_command_is_read_only(self):
         command = hb.probe_command(11, "abc123")
@@ -193,10 +204,16 @@ class GuestQueueTest(unittest.TestCase):
         self.assertIsNone(q.current)
         self.assertIn("mailbox_write", q.history[0].error)
 
+    def test_non_hex_ack_token_is_refused(self):
+        with self.assertRaises(ValueError):
+            hb.GuestQueue(self.run_dir, token="hbw1tch")
+        self.assertEqual(hb.GuestQueue(self.run_dir, token="ab0c0de").token,
+                         "ab0c0de")
+
     def test_home_never_reaches_the_guest_mailbox(self):
-        self.q.press("HOME", now=0)
+        self.assertFalse(self.q.press("HOME", now=0))
         self.assertIsNone(self.q.current)
-        self.assertEqual(self.q.history[0].error, "host_only_button")
+        self.assertEqual(self.q.history[0].error, "not_a_guest_button")
         self.assertFalse(self.mailbox.exists())
 
 
@@ -234,12 +251,11 @@ class HomeBarHostTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.run_dir = Path(self.tmp.name)
-        self.state = hb.BarState(self.run_dir, token="abc123", click_timeout=2.0)
+        self.state = hb.BarState(self.run_dir, token="abc123", control_timeout=2.0)
         self.clock = Clock()
         self.server = FakeServer()
         self.host = hb.HomeBarHost(self.run_dir, self.server, clock=self.clock,
-                                   click_gap=0.06, retry_gap=0.01,
-                                   retry_seconds=1.0, log=lambda *a: None)
+                                   log=lambda *a: None)
 
     def tearDown(self):
         self.host.close()
@@ -250,66 +266,39 @@ class HomeBarHostTest(unittest.TestCase):
         self.state.tick(now, console_lines=[], ack_lines=lines)
         return lines
 
-    def test_home_click_is_paced_press_then_release(self):
-        self.state.press("HOME", now=0)
-        self.host.on_tick()                    # press
-        self.assertEqual(self.server.calls, [("ok", 1, 120, 150)])
-        self.clock.now = 0.02
-        self.host.on_tick()                    # still inside the click gap
-        self.assertEqual(len(self.server.calls), 1)
-        self.clock.now = 0.10
-        self.host.on_tick()                    # release
-        self.assertEqual(self.server.calls,
-                         [("ok", 1, 120, 150), ("ok", 2, 120, 150)])
-        self.assertTrue(self.drain_acks())
-        self.assertEqual(self.state.click.last_click["button"], "HOME")
-        self.assertTrue(self.state.click.last_click["queued"])
-
-    def test_home_click_scales_to_the_live_frame(self):
-        class Frame:
-            width, height = 960, 360
-        self.server.latest_frame = Frame()
+    def test_home_press_sends_nothing_to_the_viewer_or_the_guest(self):
+        # HOME is the stock 0x20 vehicle input command. With no injector the
+        # press must report the gap and must not substitute a screen click.
         self.state.press("HOME", now=0)
         self.host.on_tick()
-        self.clock.now = 0.1
+        self.clock.now = 0.2
         self.host.on_tick()
-        self.assertEqual([(x, y) for _k, _e, x, y in self.server.calls],
-                         [(60, 75), (60, 75)])
+        self.assertEqual(self.server.calls, [])
+        self.assertEqual(self.server.focus, "media")
+        control = self.run_dir / "home-bar/control.jsonl"
+        self.assertFalse(control.exists() and control.read_text().strip())
+        self.assertFalse((self.run_dir / "extra.cmd").exists())
 
-    def test_rejected_press_is_retried(self):
-        self.server.fail_first = 2
+    def test_home_status_reports_the_missing_injector(self):
         self.state.press("HOME", now=0)
-        self.host.on_tick()                    # rejected
-        self.clock.now = 0.02
-        self.host.on_tick()                    # rejected
-        self.clock.now = 0.04
-        self.host.on_tick()                    # accepted press
-        self.assertEqual([c[0] for c in self.server.calls], ["fail", "fail", "ok"])
+        status = self.state.home_status()
+        self.assertIn("unavailable", status)
+        self.assertIn("0x20", status)
+        self.assertNotIn("delivered", status)
 
-    def test_click_fails_when_the_stream_never_queues(self):
-        self.server.fail_first = 10_000
-        self.state.press("HOME", now=0)
+    def test_a_click_record_is_refused_by_the_viewer(self):
+        # Nothing in this lane writes one; if a stale window does, the viewer
+        # must refuse it instead of pressing whatever is at that coordinate.
+        with (self.run_dir / "home-bar/control.jsonl").open("a") as handle:
+            handle.write(json.dumps({"op": "click", "seq": 9, "token": "abc123",
+                                     "button": "HOME", "x": 120, "y": 150}) + "\n")
         self.host.on_tick()
-        self.clock.now = 2.0
-        self.host.on_tick()                    # past retry_seconds
-        self.assertIsNone(self.host._current)
-        self.assertEqual(self.host.stats["clicks_failed"], 1)
-        self.drain_acks(now=2.0)
-        self.assertFalse(self.state.click.last_click["queued"])
-        self.assertEqual(self.state.click.last_click["error"], "not_queued")
-
-    def test_stream_reconnect_restarts_the_click(self):
-        self.state.press("HOME", now=0)
-        self.host.on_tick()                    # press on generation 1
-        self.server.generation = 2             # guest reconnected
-        self.clock.now = 0.10
-        self.host.on_tick()                    # detect: schedule a fresh press
-        self.clock.now = 0.12
-        self.host.on_tick()                    # press again on generation 2
-        self.assertEqual([c[1] for c in self.server.calls], [1, 1])
-        self.clock.now = 0.20
-        self.host.on_tick()                    # release pairs on generation 2
-        self.assertEqual([c[1] for c in self.server.calls], [1, 1, 2])
+        self.assertEqual(self.server.calls, [])
+        self.assertEqual(self.host.stats["unknown"], 1)
+        acks = [json.loads(line) for line in
+                (self.run_dir / "home-bar/ack.jsonl").read_text().splitlines()]
+        self.assertFalse(acks[-1]["queued"])
+        self.assertIn("unsupported op", acks[-1]["error"])
 
     def test_tile_button_focuses_then_queues_the_real_launcher(self):
         self.state.press("NAV", now=0)
@@ -335,27 +324,13 @@ class HomeBarHostTest(unittest.TestCase):
         self.assertFalse(attached)
         self.assertIn("not attached", status)
 
-    def test_no_ack_from_viewer_is_reported_and_retried(self):
-        # No HomeBarHost ticking: the click times out, is re-sent (new seq) and
-        # finally reported as not delivered instead of silently succeeding.
-        self.state.press("HOME", now=0)
-        for now in (2.5, 5.5):
-            self.state.tick(now)
-        controls = [json.loads(line) for line in
-                    read(self.run_dir / "home-bar/control.jsonl").splitlines()]
-        self.assertEqual(len(controls), 3)
-        self.assertEqual({row["op"] for row in controls}, {"click"})
-        seqs = [row["seq"] for row in controls]
-        self.assertEqual(len(set(seqs)), 3)
-        self.state.tick(8.5)
-        self.assertEqual(self.state.click.last_click["error"], "viewer_did_not_ack")
-
     def test_unknown_control_op_is_ignored(self):
         with (self.run_dir / "home-bar/control.jsonl").open("a") as handle:
             handle.write('{"op": "explode"}\n')
             handle.write("not json\n")
         self.host.on_tick()
-        self.assertIsNone(self.host._current)
+        self.assertEqual(self.host.stats["focus"], 0)
+        self.assertEqual(self.host.stats["unknown"], 1)
 
 
 class DiscoveryTest(unittest.TestCase):
