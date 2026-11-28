@@ -38,14 +38,58 @@ extern int dbus_message_iter_init(Ptr, Iter *);
 extern int dbus_message_iter_get_arg_type(Iter *);
 extern void dbus_message_iter_get_basic(Iter *, void *);
 extern int dbus_message_iter_next(Iter *);
+extern void dbus_message_iter_recurse(Iter *, Iter *);
 
 #define BUS_SYSTEM 1
 #define TYPE_STRING 's'
 #define TYPE_OBJPATH 'o'
 #define TYPE_UINT32 'u'
 #define TYPE_INT32 'i'
+#define TYPE_VARIANT 'v'
+#define TYPE_STRUCT '('
 
 static Ptr g_conn;
+
+/* ClientBroker client ids travel as `v` (QDBusVariant) - the HMI calls
+ * allocateBroker/sltStartSession/sltRegisterInputCommand with a variant that
+ * wraps the ClientId string. Log one level into a variant (and, for the input
+ * line, the struct members) or the id stays invisible and a HOME command can
+ * never be matched to the registered client. */
+static void print_value(Iter *it, int depth)
+{
+    int t = dbus_message_iter_get_arg_type(it);
+    if (t == TYPE_STRING) {
+        const char *s = 0;
+        dbus_message_iter_get_basic(it, &s);
+        printf("s'%s'", s ? s : "");
+    } else if (t == TYPE_OBJPATH) {
+        const char *s = 0;
+        dbus_message_iter_get_basic(it, &s);
+        printf("o'%s'", s ? s : "");
+    } else if (t == TYPE_UINT32) {
+        U32 v = 0;
+        dbus_message_iter_get_basic(it, &v);
+        printf("u%u", v);
+    } else if (t == TYPE_INT32) {
+        int v = 0;
+        dbus_message_iter_get_basic(it, &v);
+        printf("i%d", v);
+    } else if ((t == TYPE_VARIANT || t == TYPE_STRUCT) && depth < 3) {
+        Iter sub;
+        int n = 0;
+        printf("%c", t);
+        dbus_message_iter_recurse(it, &sub);
+        printf(t == TYPE_VARIANT ? "[" : "(");
+        do {
+            if (n) printf(",");
+            print_value(&sub, depth + 1);
+            ++n;
+        } while (n < 6 && dbus_message_iter_next(&sub));
+        printf(t == TYPE_VARIANT ? "]" : ")");
+    } else {
+        printf("<type%c>", t ? t : '?');
+    }
+}
 
 static void log_args(Ptr msg)
 {
@@ -53,26 +97,8 @@ static void log_args(Ptr msg)
     int n = 0;
     if (!dbus_message_iter_init(msg, &it)) return;
     do {
-        int t = dbus_message_iter_get_arg_type(&it);
-        if (t == TYPE_STRING) {
-            const char *s = 0;
-            dbus_message_iter_get_basic(&it, &s);
-            printf(" arg%d=s'%s'", n, s ? s : "");
-        } else if (t == TYPE_OBJPATH) {
-            const char *s = 0;
-            dbus_message_iter_get_basic(&it, &s);
-            printf(" arg%d=o'%s'", n, s ? s : "");
-        } else if (t == TYPE_UINT32) {
-            U32 v = 0;
-            dbus_message_iter_get_basic(&it, &v);
-            printf(" arg%d=u%u", n, v);
-        } else if (t == TYPE_INT32) {
-            int v = 0;
-            dbus_message_iter_get_basic(&it, &v);
-            printf(" arg%d=i%d", n, v);
-        } else {
-            printf(" arg%d=<type%c>", n, t ? t : '?');
-        }
+        printf(" arg%d=", n);
+        print_value(&it, 0);
         ++n;
         if (n >= 4) break;
     } while (dbus_message_iter_next(&it));
@@ -137,6 +163,11 @@ __attribute__((constructor)) static void run(void)
     /* broad matches; the log filter below keeps only the LUC-relevant ones */
     dbus_bus_add_match(g_conn,
         "type='signal',interface='org.ovip.uifwk.clientbroker'", 0);
+    /* Method calls too: allocateBroker/sltStartSession/sltRegisterInputCommand
+     * carry the ClientId and the registered input/output lines, which is what a
+     * HOME command has to match. Root may eavesdrop; the filter only logs. */
+    dbus_bus_add_match(g_conn,
+        "type='method_call',interface='org.ovip.uifwk.clientbroker'", 0);
     dbus_bus_add_match(g_conn,
         "type='signal',interface='org.genivi.NodeStateManager.LifeCycleConsumer'", 0);
     dbus_bus_add_match(g_conn,
