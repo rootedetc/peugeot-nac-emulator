@@ -113,13 +113,21 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
     smp = os.environ.get('NAC_RT_SMP') or '1'
     tcg_thread = os.environ.get('NAC_RT_TCG_THREAD') or 'multi'
     mem = os.environ.get('NAC_RT_MEM') or '1G'
+    tb_size = os.environ.get('NAC_RT_TB_SIZE')
     if not re.fullmatch(r'[1-9][0-9]?', smp):
         raise SystemExit(f'NAC_RT_SMP must be 1..99, got {smp!r}')
     if tcg_thread not in ('multi', 'single'):
         raise SystemExit(f'NAC_RT_TCG_THREAD must be multi|single, got {tcg_thread!r}')
     if not re.fullmatch(r'[0-9]+[MG]', mem):
         raise SystemExit(f'NAC_RT_MEM must look like 1G/2048M, got {mem!r}')
-    argv = [qemu, '-M', 'sabrelite', '-accel', f'tcg,thread={tcg_thread}',
+    # TCG translation-block cache in MiB (QEMU -accel tcg,...,tb-size=N). The
+    # default is QEMU's own; only an explicit, bounded value is forwarded.
+    accel = f'tcg,thread={tcg_thread}'
+    if tb_size:
+        if not re.fullmatch(r'[1-9][0-9]{0,3}', tb_size) or not 1 <= int(tb_size) <= 4096:
+            raise SystemExit(f'NAC_RT_TB_SIZE must be 1..4096 (MiB), got {tb_size!r}')
+        accel += f',tb-size={tb_size}'
+    argv = [qemu, '-M', 'sabrelite', '-accel', accel,
             '-smp', smp, '-m', mem,
             '-device', 'loader,addr=0x02098000,data=0x349,data-len=4',
             '-display', 'none', '-monitor', 'none', '-nic', nic,
