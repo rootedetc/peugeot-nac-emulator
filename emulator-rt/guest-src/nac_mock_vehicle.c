@@ -628,6 +628,18 @@ static void conn_remove(pointer conn)
 static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
 {
     int i;
+    if (on && n > 0) {
+        /* Which sensor ids a client asks for is the only way to see what the
+         * shipped app expects (CarInfo's date/time set, the HMI clock). Print
+         * one bounded line per registration call; values still come from the
+         * signal table, nothing is guessed here. */
+        int lim = n < 32 ? n : 32;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_REGISTER n=%d ids=", n);
+        for (i = 0; i < lim; i++)
+            fprintf(stderr, "%s%d", i ? "," : "", ids[i]);
+        if (n > lim) fprintf(stderr, ",...");
+        fprintf(stderr, "\n");
+    }
     for (i = 0; i < n; i++) {
         int id = ids[i];
         if (id < 0 || id >= MAX_IDS) continue;
