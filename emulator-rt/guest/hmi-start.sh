@@ -8,6 +8,9 @@ export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 # variables at that same socket: Qt clients asking for the session bus and the
 # libdbus regreply helper must land on the same bus as the system services.
 nac_bus_addr=$DBUS_SYSTEM_BUS_ADDRESS
+# T-BOOT-4: 1 when UIFwkMasterProcess was started right after the bus (see the
+# opt-in block below); the historical late start is then skipped.
+master_early=0
 
 # One-shot regreply arming, shared with rt-start.sh. The guard file makes a
 # double arm (hmi-start.sh early + rt-start.sh app/combined lane) impossible.
@@ -203,6 +206,52 @@ if [ "${NAC_RT_DISPMGR_EARLY:-0}" = "1" ]; then
     start_native dispmgr /usr/bin/DispMgrDaemon
     echo NAC_RT_DISPMGR_EARLY_STARTED
 fi
+# AFW ProfileManagement stand-in (user-switch detection). Moved above the
+# early-master block so T-BOOT-4 can start it before UIFwkMasterProcess; the
+# late call site reuses it (pid guard) when T-BOOT-4 is off.
+start_profile_mock() {
+    [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_SKIPPED; return 0; }
+    [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_AFW_REAL; return 0; }
+    [ -e /tmp/nac/libNacProfileMock.so ] || { echo NAC_RT_PROFILE_MOCK_MISSING; return 0; }
+    if [ -f /tmp/nac-profile-mock.pid ] &&
+       kill -0 "$(cat /tmp/nac-profile-mock.pid 2>/dev/null)" 2>/dev/null; then
+        echo NAC_RT_PROFILE_MOCK_ALREADY
+        return 0
+    fi
+    DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+        LD_PRELOAD=/tmp/nac/libNacProfileMock.so \
+        /bin/busybox sleep 86400 >/tmp/nac-profile-mock.log 2>&1 &
+    echo $! >/tmp/nac-profile-mock.pid
+    echo NAC_RT_PROFILE_MOCK_STARTED
+}
+# T-BOOT-4 (opt-in, default off): start the real UIFwkMasterProcess right after
+# the bus and the Qt font probe, so its ~10 s init overlaps the lifecycle stack
+# and the four offscreen sidebar Qt apps (started below) instead of following
+# them. The four sidebar apps are already background processes, so they run
+# concurrently; the explicit bounded waits at the end of this script cover
+# master name + sidebar providers. Deliberately limited to lanes without
+# persistence seeding (SEED_RCT/SEED_HMI_LUC=0) and to the debug AEC reply
+# service (AEC_DEBUG=1), because those prerequisites are staged later in the
+# historical order; any other combination keeps the old order and says so.
+case "${NAC_RT_MODE:-hmi}" in
+app|combined)
+    if [ "${NAC_RT_MASTER_EARLY:-0}" = "1" ]; then
+        if [ "${NAC_RT_AEC_DEBUG:-1}" != "1" ]; then
+            echo NAC_RT_MASTER_EARLY_SKIPPED reason=aec_debug
+        elif [ "${NAC_RT_SEED_RCT:-0}" = "1" ] || [ "${NAC_RT_SEED_HMI_LUC:-0}" = "1" ]; then
+            echo NAC_RT_MASTER_EARLY_SKIPPED reason=persistence_seed
+        else
+            master_early=1
+            start_profile_mock
+            start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
+                /bin/sh /tmp/nac/nac-fake-unit.sh \
+                ovip-sys-hmi-uifwkmasterprocess.service \
+                /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+            echo NAC_RT_MASTER_EARLY_STARTED
+        fi
+    fi
+    ;;
+esac
 # Optional: arm the forged-reply helper here (before the app lane) instead of
 # in rt-start.sh. The guard file keeps it to exactly one arm per boot.
 [ "${NAC_RT_REGREPLY_EARLY:-0}" = "1" ] && arm_regreply
@@ -489,26 +538,13 @@ echo $! >/tmp/nac-aec-check.pid
 # onUserChangeDetected -> sltHMIMasterInitialized path and registers
 # org.ovip.uifwk + /Public/Broker + the HmiAfwk settings objects.
 # Default-on: the mock initializes the master without breaking the carousel;
-# set NAC_RT_PROFILE_MOCK=0 to disable.
-start_profile_mock() {
-    [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_SKIPPED; return 0; }
-    [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_AFW_REAL; return 0; }
-    [ -e /tmp/nac/libNacProfileMock.so ] || { echo NAC_RT_PROFILE_MOCK_MISSING; return 0; }
-    if [ -f /tmp/nac-profile-mock.pid ] &&
-       kill -0 "$(cat /tmp/nac-profile-mock.pid 2>/dev/null)" 2>/dev/null; then
-        echo NAC_RT_PROFILE_MOCK_ALREADY
-        return 0
-    fi
-    DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
-        LD_PRELOAD=/tmp/nac/libNacProfileMock.so \
-        /bin/busybox sleep 86400 >/tmp/nac-profile-mock.log 2>&1 &
-    echo $! >/tmp/nac-profile-mock.pid
-    echo NAC_RT_PROFILE_MOCK_STARTED
-}
-
-case "${NAC_RT_MODE:-hmi}" in
-    app|combined) start_profile_mock ;;
-esac
+# set NAC_RT_PROFILE_MOCK=0 to disable. The definition now lives above the
+# T-BOOT-4 early block; call it here only when the early start did not run.
+if [ "$master_early" != "1" ]; then
+    case "${NAC_RT_MODE:-hmi}" in
+        app|combined) start_profile_mock ;;
+    esac
+fi
     if [ "${NAC_RT_SEED_HMI_LUC:-0}" = "1" ]; then
         # Data fixture only: the Last User Context file the stock HMI master
         # writes itself in production (writeLastUserContext ->
@@ -586,10 +622,14 @@ esac
         done
         echo "NAC_RCT_SEED units=$nac_rct_units"
     fi
-    start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
-        /bin/sh /tmp/nac/nac-fake-unit.sh \
-        ovip-sys-hmi-uifwkmasterprocess.service \
-        /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+    if [ "$master_early" = "1" ]; then
+        echo NAC_RT_MASTER_EARLY_REUSED
+    else
+        start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
+            /bin/sh /tmp/nac/nac-fake-unit.sh \
+            ovip-sys-hmi-uifwkmasterprocess.service \
+            /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+    fi
 
 # ---- NSM lifecycle drive (the master's init gate) -------------------------
 # UIFwkMasterProcess registers org.ovip.uifwk and publishes the HmiAfwk
@@ -647,5 +687,27 @@ fi
 if [ "${NAC_RT_HMI_TAIL:-1}" = "1" ]; then
     tail -n +1 -f /tmp/nac-hmi-master.log &
     echo $! >/tmp/nac-hmi-tail.pid
+fi
+# T-BOOT-4: wait for both sides before returning to rt-start.sh. The master
+# wait does not delay the boot (rt-start waits for the same name next) and
+# makes the early start measurable. The sidebar waits are bounded and only
+# logged: a missing optional provider must not become a boot failure.
+if [ "$master_early" = "1" ]; then
+    if wait_for_name org.ovip.uifwk 120; then
+        echo NAC_RT_MASTER_EARLY_READY
+    else
+        echo NAC_RT_MASTER_EARLY_TIMEOUT
+    fi
+    nac_side_names=0
+    wait_for_name com.contiautomotive.carinfo 20 && nac_side_names=$((nac_side_names+1))
+    wait_for_name com.ovip.interHMI.Communication.SettingsHMI 20 && nac_side_names=$((nac_side_names+1))
+    nac_side_pids=0
+    for nac_side in datetime carinfo systemapp settingsapp; do
+        if [ -s "/tmp/nac-hmi-$nac_side.pid" ] &&
+           kill -0 "$(cat "/tmp/nac-hmi-$nac_side.pid")" 2>/dev/null; then
+            nac_side_pids=$((nac_side_pids+1))
+        fi
+    done
+    echo "NAC_RT_SIDEBAR_EARLY names=$nac_side_names pids=$nac_side_pids"
 fi
 echo NAC_HMI_START_END

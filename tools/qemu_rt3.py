@@ -643,7 +643,8 @@ def main():
                  'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  'NAVCORE_MOCK', 'NAVCORE_MOCK_TRACE', 'NAVCORE_LAT', 'NAVCORE_LON',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS',
-                 'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY'):
+                 'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
+                 'MASTER_EARLY'):
         key = 'NAC_RT_' + name
         if os.environ.get(key):
             assignments[key] = os.environ[key]
@@ -693,7 +694,7 @@ def main():
         ap.error('NAC_RT_APP must be an absolute path with safe characters')
     for name in ('STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT',
                  'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP',
-                 'HMI_TAIL', 'DLT', 'STATUSLINE_FORCE', 'DISPMGR_EARLY'):
+                 'HMI_TAIL', 'DLT', 'STATUSLINE_FORCE', 'DISPMGR_EARLY', 'MASTER_EARLY'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')
