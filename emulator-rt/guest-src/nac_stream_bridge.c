@@ -352,7 +352,9 @@ static const char *payload_labels[NAC_PAYLOADS] = {
 };
 #endif /* NAC_BRIDGE_DIAG_MENU */
 static volatile int stream_spin;
+#ifdef NAC_BRIDGE_DIAG_MENU
 static volatile int screen_mode;      /* 0 = factory carousel, 1 = payload menu */
+#endif
 #ifdef NAC_BRIDGE_DIAG_MENU
 /* menu_button: NAC_RT_PAYLOAD_MENU=2 -> the payload page owns a small
  * bottom-left carousel button instead of taking over the whole Settings tile,
@@ -864,11 +866,17 @@ static void comp_recompose_and_send(int fw, int fh) {
         }
     }
     cache_frame(comp_canvas, fw, fh);
+#ifdef NAC_BRIDGE_DIAG_MENU
     if (screen_mode == 0) {
         stream_lock();
         send_frame_packet(comp_canvas, fw, fh);
         stream_unlock();
     }
+#else
+    stream_lock();
+    send_frame_packet(comp_canvas, fw, fh);
+    stream_unlock();
+#endif
     if ((++comp_frames % 30) == 1)
         fprintf(stderr, "NAC_RT_COMPOSE_FRAME n=%u surfaces=%d content=%dx%d@%d,0\n",
                 comp_frames, comp_surface_count, content_w, content_h, content_x);
@@ -1959,7 +1967,11 @@ static void stream_frame(void *display, void *surface) {
          * which stays live even when the HMI stops swapping. present_factory()
          * composites the WHD shell (content centred, sidebars drawn) and takes
          * the stream lock itself. */
+#ifdef NAC_BRIDGE_DIAG_MENU
         if (screen_mode == 0) present_factory(rgb, w, h);
+#else
+        present_factory(rgb, w, h);
+#endif
         free(rgb);
     }
     free(pixels);
