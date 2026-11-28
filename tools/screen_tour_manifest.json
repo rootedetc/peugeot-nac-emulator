@@ -4453,7 +4453,18 @@
           "target_type": "qml_id",
           "xy": null,
           "action": "requestShow(prScreenID_Z1_16)",
-          "source": "HMIApplications/Media/qml/MediaHMILib/MEDIA_0001SkinLogic.qml"
+          "source": "HMIApplications/Media/qml/MediaHMILib/MEDIA_0001SkinLogic.qml",
+          "geometry": {
+            "parent_layout": "contentArea fills its UiKit slot",
+            "item_xywh": [
+              "dpiPx(330)",
+              "dpiPx(300)",
+              "dpiPx(190)",
+              "IconLabelButton implicit height"
+            ],
+            "remaining": "UiKit content slot origin, DPI and implicit height; playByModeAvailable and showTrackSlider",
+            "status": "unproven"
+          }
         },
         {
           "kind": "click",
@@ -4463,7 +4474,18 @@
           "target_type": "qml_id",
           "xy": null,
           "action": "requestShow(prScreenID_Z1_16)",
-          "source": "HMIApplications/Media/qml/MediaHMILib/MEDIA_0001SkinLogicDS.qml"
+          "source": "HMIApplications/Media/qml/MediaHMILib/MEDIA_0001SkinLogicDS.qml",
+          "geometry": {
+            "parent_layout": "contentArea fills its UiKit slot",
+            "item_xywh": [
+              "(parent.width - width) / 2",
+              "primarySecondaryInfoLoader.bottom",
+              "dpiPx(190)",
+              "IconLabelButton implicit height"
+            ],
+            "remaining": "UiKit content slot, loader geometry, DPI and implicit height; playByModeAvailable",
+            "status": "unproven"
+          }
         }
       ],
       "data": [
@@ -8246,7 +8268,18 @@
           "target_type": "qml_id",
           "xy": null,
           "action": "requestShow(Screen_RADIO_0056)",
-          "source": "HMIApplications/Radio/qml/RadioHMILib/RADIO_0007SkinLogic.qml"
+          "source": "HMIApplications/Radio/qml/RadioHMILib/RADIO_0007SkinLogic.qml",
+          "geometry": {
+            "parent_layout": "First ColumnScreen leftButtons item, leftButtonAreaWidth = dpiPx(170)",
+            "item_xywh": [
+              "leftButtons layout x",
+              "leftButtons layout y",
+              "parent.width",
+              "IconLabelButton implicit height"
+            ],
+            "remaining": "UiKit left-button layout and DPI; Radio has no tile stream",
+            "status": "unproven"
+          }
         }
       ],
       "data": [
@@ -8628,7 +8661,18 @@
           "target_type": "qml_id",
           "xy": null,
           "action": "requestShow(prScreenID_Z4_0)",
-          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml"
+          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
+          "geometry": {
+            "parent_layout": "groupSubSettings Column at content slot left and vertically centered",
+            "item_xywh": [
+              "0",
+              "0",
+              "dpiPx(262)",
+              "dpiPx(70)"
+            ],
+            "remaining": "UiKit content slot geometry and DPI; hasMultipleAmbiances changes column height",
+            "status": "unproven"
+          }
         },
         {
           "kind": "click",
@@ -8638,7 +8682,18 @@
           "target_type": "qml_id",
           "xy": null,
           "action": "requestShow(prScreenID_Z4_0)",
-          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogicDS.qml"
+          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogicDS.qml",
+          "geometry": {
+            "parent_layout": "groupSubSettings Column inset by Style.ambiance.global_margin_4 and vertically centered",
+            "item_xywh": [
+              "0",
+              "0",
+              "dpiPx(262)",
+              "dpiPx(68)"
+            ],
+            "remaining": "UiKit slot geometry, style margin and DPI; hasMultipleAmbiances changes column height",
+            "status": "unproven"
+          }
         }
       ],
       "data": [
@@ -8666,7 +8721,18 @@
           "target_type": "qml_id",
           "xy": null,
           "action": "requestShow(prScreenID_Z1_55)",
-          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml"
+          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+          "geometry": {
+            "parent_layout": "SmartGrid in SecondaryScreen, three items in upper row",
+            "item_xywh": [
+              "SmartGrid cell x",
+              "SmartGrid cell y",
+              "TwoToneButton layout width",
+              "TwoToneButton layout height"
+            ],
+            "remaining": "UiKit grid layout and visibility of preceding controls; getCombinePersoAvailable",
+            "status": "unproven"
+          }
         }
       ],
       "data": [
@@ -10180,7 +10246,24 @@
           "target_type": "qml_id",
           "xy": null,
           "action": "requestShow(HMI_2114)",
-          "source": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/LWHDScreenUILogicZ5.qml"
+          "source": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/LWHDScreenUILogicZ5.qml",
+          "geometry": {
+            "parent_layout": "320 px left sidebar, Column spacing 0; previous Row height 86",
+            "item_xywh": [
+              "-100",
+              "0",
+              "420",
+              "114"
+            ],
+            "remaining": "Fixed visible WHD rectangle; sidebar input and popup capture require a driver",
+            "status": "proven",
+            "whd_bounds": [
+              0,
+              86,
+              320,
+              114
+            ]
+          }
         },
         {
           "kind": "click",
@@ -10190,7 +10273,18 @@
           "target_type": "qml_id",
           "xy": null,
           "action": "requestShow(HMI_2114)",
-          "source": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/ScreenUILogicZ5.qml"
+          "source": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/ScreenUILogicZ5.qml",
+          "geometry": {
+            "parent_layout": "SD status-row layout",
+            "item_xywh": [
+              "row layout x",
+              "row layout y",
+              "implicitWidth dpiPx(80)",
+              "implicitHeight parent.height"
+            ],
+            "remaining": "SD recording lane and visibility of preceding groups; isNotificationButtonVisible",
+            "status": "unproven"
+          }
         },
         {
           "kind": "service",
