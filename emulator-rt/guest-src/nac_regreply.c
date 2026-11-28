@@ -472,7 +472,7 @@ __attribute__((constructor)) static void nac_regreply_ctor(void)
         if (monitor_conn)
             dbus_connection_read_write(monitor_conn, 0);
         waited++;
-        if (waited == 10 || waited % 1000 == 0)
+        if (waited == 10 || waited % 6000 == 0)
             fprintf(stderr, "REGREPLY_TICK ticks=%ld seen=%d answered=%d\n",
                     waited, seen, answered);
 

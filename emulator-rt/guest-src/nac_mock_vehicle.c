@@ -136,7 +136,7 @@ struct nac_error_head { const char *name; const char *message; };
 #define MAX_CONNS 16
 #define MAX_IDS 1024
 #define MAX_WATCHES 16
-#define MAX_EXTRA 32
+#define MAX_EXTRA 128
 #define SENSOR_BUS_ADDR "unix:path=/tmp/nac-sensor-bus"
 #define SENSOR_OBJECT "/com/contiautomotive/sensor"
 #define SENSOR_SERVER_OBJECT "/com/contiautomotive/sensorserver"
@@ -235,6 +235,7 @@ static void watch_remove(void *watch, void *data)
 static void watch_toggle(void *watch, void *data) { (void)watch; (void)data; }
 
 /* ------------------------------------------------------------- signal data */
+static int g_default_signals;
 static unsigned char signal_value(int id)
 {
     static int clock_ready;
@@ -271,6 +272,14 @@ static unsigned char signal_value(int id)
     default: break;
     }
     (void)clock_ready;
+    if (g_default_signals) {
+        /* Opt-in diagnostic default (NAC_MOCK_VEHICLE_DEFAULT=1): any
+         * registered id the mock does not model returns a plausible byte.
+         * Climate/vehicle screens then have data instead of zeros. The value
+         * is a mock input, not a CAN contract; explicit NAC_MOCK_VEHICLE_SIGNALS extras win. */
+        if (id >= 600 && id < 700) return 10;  /* mid climate temperature level */
+        return 1;                              /* presence/step flags */
+    }
     return 0;
 }
 
@@ -929,6 +938,10 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     (void)it;
     if (secs <= 0) return;
     g_verbose = verbose_env && verbose_env[0] == '1';
+    {
+        const char *def_env = getenv("NAC_MOCK_VEHICLE_DEFAULT");
+        g_default_signals = def_env && def_env[0] == '1';
+    }
     if (clock_env && clock_env[0] == '0') g_clock_enabled = 0;
     if (broker_env && broker_env[0] == '0') g_broker_enabled = 0;
     if (rounds_env) g_broker_max_rounds = (int)strtol(rounds_env, 0, 10);
