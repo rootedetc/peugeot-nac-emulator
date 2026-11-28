@@ -907,6 +907,7 @@ def main():
                  'NAC_STATUSLINE_FORCE_SECS', 'NAC_MOCK_VEHICLE_CLOCK',
                  'NAC_MOCK_VEHICLE_POWERTRAIN', 'NAC_MOCK_VEHICLE_SIGNALS',
                  'NAC_MOCK_VEHICLE_VERBOSE', 'NAC_MOCK_VEHICLE_DEFAULT',
+                 'NAC_MOCK_VEHICLE_TAGIDS',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
