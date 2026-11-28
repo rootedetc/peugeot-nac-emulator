@@ -59,6 +59,8 @@ extern int dbus_message_iter_get_arg_type(void *);
 extern void dbus_message_iter_get_basic(void *, void *);
 extern int dbus_message_iter_init_append(pointer, void *);
 extern int dbus_message_iter_append_basic(void *, int, const void *);
+extern int dbus_message_iter_open_container(void *, int, const char *, void *);
+extern int dbus_message_iter_close_container(void *, void *);
 
 #define BUS_SYSTEM 1
 #define DBUS_TYPE_STRING 's'
@@ -127,6 +129,22 @@ static void send_msg(pointer msg)
 static void reply_empty(pointer call)
 {
     send_msg(dbus_message_new_method_return(call));
+}
+
+/* Empty a{qv}: the shipped CNavigationCoreSessionWrapper::GetAllSessions()
+ * (and Routing GetAllRoutes) return TSessionsList, i.e. a D-Bus map<uint16,
+ * variant>.  An empty method return makes the shipped client throw
+ * InvalidSignature ("expected a{qv}"); an empty map is the correct data
+ * answer for a lane with no sessions/routes yet. */
+static void reply_empty_map(pointer call)
+{
+    pointer msg = dbus_message_new_method_return(call);
+    Iter it, arr;
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, &it);
+    dbus_message_iter_open_container(&it, DBUS_TYPE_ARRAY, "{qv}", &arr);
+    dbus_message_iter_close_container(&it, &arr);
+    send_msg(msg);
 }
 
 /* GPS fixture: a fixed point (default: Peugeot Sochaux plant) so the shipped
@@ -214,7 +232,8 @@ static void handle_call(pointer call)
     if (!iface || !member) { reply_empty(call); return; }
 
     if (strcmp(iface, "org.genivi.navigationcore.Session") == 0 &&
-        strcmp(member, "createSession") == 0) {
+        (strcmp(member, "createSession") == 0 ||
+         strcmp(member, "CreateSession") == 0)) {
         pointer msg = dbus_message_new_method_return(call);
         Iter it;
         u32 handle = g_next_session++;
@@ -226,15 +245,42 @@ static void handle_call(pointer call)
         return;
     }
     if (strcmp(iface, "org.genivi.navigationcore.Session") == 0 &&
-        strcmp(member, "destroySession") == 0) {
+        (strcmp(member, "destroySession") == 0 ||
+         strcmp(member, "DeleteSession") == 0)) {
         u32 handle = read_u32_arg(call);
         fprintf(stderr, "NAC_NAVCORE_SESSION_DESTROY handle=%u\n", handle);
         reply_empty(call);
         return;
     }
+    /* The shipped plugin wraps the GENIVI v3 members in CamelCase
+     * (CNavigationCoreSessionWrapper::sltGetAllSessions() returns TSessionsList
+     * = a{qv}); the lowercase names are kept for the documented mock contract. */
+    if (strcmp(iface, "org.genivi.navigationcore.Session") == 0 &&
+        (strcmp(member, "GetAllSessions") == 0 ||
+         strcmp(member, "getAllSessions") == 0)) {
+        reply_empty_map(call);
+        return;
+    }
+    if (strcmp(iface, "org.genivi.navigationcore.Routing") == 0 &&
+        (strcmp(member, "GetAllRoutes") == 0 ||
+         strcmp(member, "getAllRoutes") == 0)) {
+        reply_empty_map(call);
+        return;
+    }
+    if (strcmp(iface, "org.genivi.navigationcore.MapMatchedPosition") == 0 &&
+        (strcmp(member, "GetAddress") == 0 ||
+         strcmp(member, "getAddress") == 0)) {
+        /* CNavigationCoreMapMatchedPositionWrapper::sltGetAddress(TUshortList)
+         * returns an address map (wire a{qv}); an empty map is the data-only
+         * answer while the lane has no geocoded address. */
+        reply_empty_map(call);
+        return;
+    }
     if (strcmp(iface, "org.genivi.navigationcore.MapMatchedPosition") == 0 &&
         (strcmp(member, "getPosition") == 0 ||
-         strcmp(member, "getMapMatchedPosition") == 0)) {
+         strcmp(member, "getMapMatchedPosition") == 0 ||
+         strcmp(member, "GetPosition") == 0 ||
+         strcmp(member, "GetMapMatchedPosition") == 0)) {
         reply_position(call);
         return;
     }
