@@ -597,11 +597,22 @@ fi
                 *" navapp "*) ;; *) nac_rct_units="$nac_rct_units navapp" ;;
             esac
         fi
+        # NAC_RT_SEED_RCT_FACTORY=1 gives the apps an RCT that declares the
+        # shipped factory telecoding resources (tools/pcl_fixture_spec.py) so
+        # libNacPclSeed.so can write their values through the real PCL API.
+        if [ "${NAC_RT_SEED_RCT_FACTORY:-0}" = "1" ]; then
+            for nac_u in ovip-sys-media-app ovip-sys-veh-climate; do
+                case " $nac_rct_units " in
+                    *" $nac_u "*) ;; *) nac_rct_units="$nac_rct_units $nac_u" ;;
+                esac
+            done
+        fi
         for nac_u in $nac_rct_units; do
             # The master also needs the resources it owns (Last-App-Id key and
             # the HMI LUC file); genkit/navkit get their own declared
             # resources (see above); the other units only need a valid RCT file
             # so the client library's existence gate passes.
+            nac_rct_tag=
             case "$nac_u" in
                 ovip-sys-hmi-uifwkmasterprocess)
                     nac_rct=/tmp/nac/assets/rct-localdb.itz ;;
@@ -609,9 +620,19 @@ fi
                     nac_rct=/tmp/nac/assets/rct-nav-genkit.itz ;;
                 navkit)
                     nac_rct=/tmp/nac/assets/rct-nav-navkit.itz ;;
+                ovip-sys-conn-internet-app) nac_rct_tag=internet ;;
+                ovip-sys-hmi-settings-app)  nac_rct_tag=settings ;;
+                ovip-sys-media-app)         nac_rct_tag=media ;;
+                ovip-sys-veh-climate)       nac_rct_tag=climate ;;
                 *)
                     nac_rct=/tmp/nac/assets/rct-empty.itz ;;
             esac
+            if [ -n "$nac_rct_tag" ]; then
+                nac_rct=/tmp/nac/assets/rct-factory-$nac_rct_tag.itz
+                # No factory fixture for this build: fall back to the empty
+                # RCT (valid file, app writes its own resources).
+                [ -f "$nac_rct" ] || nac_rct=/tmp/nac/assets/rct-empty.itz
+            fi
             for nac_d in /Data/mnt-wt /Data/mnt-rd /Data/mnt-c; do
                 for nac_sub in "" /node /defaultData /user/1 /shared_public; do
                     mkdir -p "$nac_d/$nac_u$nac_sub" 2>/dev/null

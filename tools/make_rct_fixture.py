@@ -26,6 +26,7 @@ This is a data fixture for emulator use only (vehicle_tested=false,
 installable=false).
 """
 import argparse
+import json
 import sqlite3
 import struct
 import sys
@@ -120,7 +121,45 @@ PRESETS = {
 }
 
 
-def build(path, app, extra_rows=()):
+def load_resource_document(path):
+    """Read a shipped `configurableDefaultData-*` document.
+
+    Layout (notes/re/rct-resource-install-schema.md):
+        {"config_appl": "shared", "version": "0.1.0",
+         "resources": {"<ResourceID>": {"size": "<n>", "data": "<hex>"}}}
+
+    Returns {resource_id: raw_bytes}. Values are the factory/dealer telecoding
+    bytes the car has on its persistency partition; the emulator ships the
+    document but never installs it (no factory /Data partition).
+    """
+    with open(path, 'r', encoding='utf-8') as fh:
+        doc = json.load(fh)
+    resources = doc.get('resources')
+    if not isinstance(resources, dict):
+        raise SystemExit(f'{path}: not a resource-installation document '
+                         '(no "resources" object)')
+    out = {}
+    for rid, val in resources.items():
+        if not isinstance(val, dict):
+            raise SystemExit(f'{path}: {rid}: value is not an object')
+        try:
+            size = int(val['size'])
+            raw = bytes.fromhex(val['data'])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SystemExit(f'{path}: {rid}: bad size/data ({exc})')
+        if len(raw) != size:
+            raise SystemExit(f'{path}: {rid}: size {size} != len(data) {len(raw)}')
+        out[rid] = raw
+    return out
+
+
+def build(path, app, extra_rows=(), resource_data=None):
+    """Create a valid RCT (LocalDB) sqlite file.
+
+    `resource_data` maps a resource ID to its payload size; the row only
+    declares the resource (PersistenceConfigurationKey_s). The payload itself
+    is written at runtime through the real PCL API, never stored here.
+    """
     con = sqlite3.connect(path)
     con.execute("PRAGMA page_size=4096")
     con.execute("CREATE TABLE IF NOT EXISTS LocalDB ("
@@ -134,6 +173,10 @@ def build(path, app, extra_rows=()):
             rows.setdefault(key, dict(type_=1))
         else:
             rows.setdefault(key, dict(type_=0))
+    for key, raw in (resource_data or {}).items():
+        # Declared resource with room for the exact factory payload. The 212-byte
+        # blob is the resource definition; the value is written later via PCL.
+        rows[key] = dict(type_=0, max_size=max(len(raw), 1))
     for key, opts in rows.items():
         blob = cfg_blob(responsible=app, **opts)
         con.execute("INSERT OR REPLACE INTO LocalDB "
@@ -154,9 +197,28 @@ def main():
     ap.add_argument("--preset", choices=sorted(PRESETS),
                     help="per-unit resource preset (overrides --app)")
     ap.add_argument("--resource", action="append", default=[])
+    ap.add_argument("--from-json", action="append", default=[],
+                    metavar="DOC",
+                    help="import every resource of a shipped "
+                         "configurableDefaultData-* document as a declared RCT "
+                         "row (payload still written through PCL)")
+    ap.add_argument("--data", action="append", default=[],
+                    metavar="KEY=HEX",
+                    help="declare KEY with room for the HEX payload")
     a = ap.parse_args()
     app, preset_rows = PRESETS[a.preset] if a.preset else (a.app, ())
-    build(a.out, app, list(preset_rows) + list(a.resource))
+    resource_data = {}
+    for doc in a.from_json:
+        resource_data.update(load_resource_document(doc))
+    for item in a.data:
+        key, sep, hexdata = item.partition('=')
+        if not sep or not key:
+            ap.error(f'--data expects KEY=HEX, got {item!r}')
+        try:
+            resource_data[key] = bytes.fromhex(hexdata)
+        except ValueError:
+            ap.error(f'--data {key}: not valid hex')
+    build(a.out, app, list(preset_rows) + list(a.resource), resource_data)
     with open(a.out, "rb") as fh:
         head = fh.read(16)
     print(f"RCT fixture: {a.out} app={app} magic={head!r}")

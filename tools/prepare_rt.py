@@ -692,6 +692,21 @@ def build_navcore_mock():
         raise SystemExit("nac-navcore-mock link failed")
     print("libNacNavcoreMock built:", out, out.stat().st_size, "bytes")
 
+def build_pcl_seed():
+    """Guest helper that writes persistence keys via the real PCL client.
+
+    Data-only: the RCT row (tools/make_rct_fixture.py) declares the resource,
+    pclKeyWriteData() writes the payload. Opt-in via NAC_RT_PCL_FIXTURE=1 +
+    services.d/17-pcl-fixture.sh. Contract: tools/pcl_fixture_spec.py.
+    """
+    script = EMU / "guest-src/build_pcl_seed.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("pcl seed build failed")
+    print((r.stdout.strip().splitlines() or ["libNacPclSeed built"])[-1])
+
+
 def record(name, data=b'', mode=stat.S_IFREG | 0o755, inode=1):
     name = name.encode() + b'\0'
     fields = [inode, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name), 0]
@@ -967,6 +982,7 @@ def run_all():
     build_dbus_watch()
     build_stat_spy()
     build_pcl_spy()
+    build_pcl_seed()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')
