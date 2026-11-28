@@ -250,6 +250,27 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     builder.add_file('nac-full/README.md', (OVERLAY / 'README.md').read_bytes(), 0o644)
     builder.add_file('nac-full/mask.list', (OVERLAY / 'mask.list').read_bytes(), 0o644)
 
+    # Wireless-CarPlay protocol harness (opt-in, RAM-only). Adds the harness
+    # guest script, a oneshot unit that runs it after the emulated network is
+    # up, and the nac-full-os.target drop-in that wants it. Nothing is added to
+    # the default image: without NAC_FULLOS_CARPLAY_HARNESS=1 the stock lane's
+    # unit set and boot are byte-identical to before.
+    if os.environ.get('NAC_FULLOS_CARPLAY_HARNESS') == '1':
+        harness = ROOT / 'tools/carplay-wireless-harness'
+        for name in ('guest-setup.sh', 'carplay-wireless-harness.service'):
+            if not (harness / name).is_file():
+                raise SystemExit(f'{harness / name} is missing')
+        builder.add_file(
+            'nac-full/scripts/carplay-wireless-harness.sh',
+            (harness / 'guest-setup.sh').read_bytes().replace(b'\r\n', b'\n'), 0o755)
+        builder.add_file(
+            'nac-full/run/systemd/system/carplay-wireless-harness.service',
+            (harness / 'carplay-wireless-harness.service').read_bytes()
+            .replace(b'\r\n', b'\n'), 0o644)
+        builder.add_file(
+            'nac-full/run/systemd/system/nac-full-os.target.d/zz-carplay-harness.conf',
+            b'[Unit]\nWants=carplay-wireless-harness.service\n', 0o644)
+
     # The HMI ExecStart variant is selected at build time (same file name).
     variant = 'hmi-app-xvfb.conf' if with_display else 'hmi-app-offscreen.conf'
     variant_text = (OVERLAY / 'variants' / variant).read_text()
@@ -1054,7 +1075,8 @@ def run_boot(args) -> int:
                 if seq is not None and console.has(b'NAC_FULLOS_REPORT_DONE'):
                     stopped = 'report-done+statusbar-frame'
                     break
-            if console.has(b'NAC_FULLOS_REPORT_DONE') and not statusbar_mode:
+            if (not args.hold) and console.has(b'NAC_FULLOS_REPORT_DONE') \
+                    and not statusbar_mode:
                 if report_at is None:
                     report_at = time.monotonic()
                     stopped = 'report-done'
@@ -1076,6 +1098,11 @@ def run_boot(args) -> int:
                 stopped = f'qemu-exit-{proc.returncode}'
                 break
             time.sleep(1)
+    except KeyboardInterrupt:
+        # --hold hosts stop the boot with SIGINT once their probe is done; the
+        # finally below still terminates QEMU and the console artifacts are
+        # written after it, exactly as for the other stop reasons.
+        stopped = 'sigint'
     finally:
         if proc.poll() is None:
             proc.terminate()
@@ -1333,6 +1360,11 @@ def main() -> int:
     ap.add_argument('--run-dir', type=Path, help='QEMU run directory (fresh)')
     ap.add_argument('--evidence', type=Path, help='evidence directory')
     ap.add_argument('--live', action='store_true', help='echo the serial console')
+    ap.add_argument('--hold', action='store_true',
+                    help='keep QEMU alive after NAC_FULLOS_REPORT_DONE so a host '
+                         'probe can run against the live guest; stop on panic, '
+                         'rescue shell, QEMU exit or --timeout (SIGINT ends it '
+                         'cleanly and still writes console.txt/markers.json)')
     ap.add_argument('--skip-build', action='store_true',
                     help='reuse rt-stock-full.cpio.gz if it exists')
     ap.add_argument('--no-gate', action='store_true',

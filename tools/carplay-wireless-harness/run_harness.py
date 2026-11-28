@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""run_harness.py — one gated wireless-CarPlay protocol-harness run.
+
+Orchestrates exactly one boot and stops there:
+
+  1. boot the stock-systemd lane (rt-stock-full.cpio.gz: firmware initramfs +
+     stock systemd 204 PID 1) with the opt-in harness unit built in
+     (NAC_FULLOS_CARPLAY_HARNESS=1 -> carplay-wireless-harness.service);
+  2. the guest unit runs guest-setup.sh: unmask mdnsd, point NME's wifi
+     transport at eth0 via /etc/airplay.conf, start mdnsd + oip-pi-dipo
+     (conn_DigitalIPodOut -> libNmeCarPlay), report listeners/D-Bus/dipo log;
+  3. while QEMU is still live, run host_probe.py against 10.0.2.15:5353 and the
+     advertised AirPlay port;
+  4. stop QEMU (SIGINT -> stock_full_boot's finally), verify no qemu remains,
+     and write summary.json plus the raw markers/probe text under evidence/.
+
+It must be started while holding tools/qemu_gate.sh (run-gated.sh does that),
+and it refuses to start if any qemu-system-arm is already running.
+
+Honest scope (written into every summary): proves the shipped *code path* over
+emulated ethernet; no radio (no SDIO model), no MFi/iAP2, no H.264, no real
+iPhone, vehicle_tested=false, installable=false.
+"""
+import argparse
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HARNESS = ROOT / "tools/carplay-wireless-harness"
+STOCK_BOOT = ROOT / "tools/stock_full_boot.py"
+
+
+def qemu_pids():
+    try:
+        out = subprocess.run(["pgrep", "-x", "qemu-system-arm"],
+                             capture_output=True, text=True)
+        return [p for p in out.stdout.split() if p.strip()]
+    except OSError:
+        return []
+
+
+def gate_pid():
+    lock = Path(os.environ.get("NAC_QEMU_GATE", "/tmp/nac-qemu-gate.lock"))
+    try:
+        return (lock / "pid").read_text().strip()
+    except OSError:
+        return None
+
+
+def read_tail(path, offset):
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(offset)
+            data = fh.read()
+    except OSError:
+        return offset, b""
+    return offset + len(data), data
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--evidence", type=Path,
+                    default=ROOT / "evidence/carplay-wireless-2026-11-28/run-1")
+    ap.add_argument("--timeout", type=int, default=1800,
+                    help="max wall-clock seconds for the boot (TCG is slow)")
+    ap.add_argument("--wait", type=int, default=1200,
+                    help="seconds to wait for 'CWH DONE' before probing anyway")
+    ap.add_argument("--probe-attempts", type=int, default=3)
+    ap.add_argument("--probe-interval", type=float, default=5.0)
+    ap.add_argument("--guest", default="10.0.2.15")
+    ap.add_argument("--skip-build", action="store_true")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="print the planned invocation and exit (no QEMU)")
+    args = ap.parse_args()
+
+    env = dict(os.environ)
+    env.update({
+        "NAC_FULLOS_CARPLAY_HARNESS": "1",
+        "NAC_FULLOS_QUIET": "1",
+        "NAC_RT_QUIET_KERNEL": "1",
+        "NAC_RT_SMP": env.get("NAC_RT_SMP", "4"),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    cmd = [sys.executable, "-u", str(STOCK_BOOT),
+           "--evidence", str(args.evidence),
+           "--timeout", str(args.timeout),
+           "--hold", "--no-gate"]
+    if args.skip_build:
+        cmd.append("--skip-build")
+
+    if args.dry_run:
+        print("env:", {k: v for k, v in env.items()
+                       if k.startswith(("NAC_", "PYTHON"))})
+        print("cmd:", " ".join(cmd))
+        return 0
+
+    print(f"gate holder pid: {gate_pid() or 'UNKNOWN (not under tools/qemu_gate.sh?)'}",
+          flush=True)
+    running = qemu_pids()
+    if running:
+        print(f"refusing: qemu-system-arm already running (pids {running})", flush=True)
+        return 2
+
+    args.evidence.mkdir(parents=True, exist_ok=True)
+    (args.evidence / "harness-argv.txt").write_text(" ".join(cmd) + "\n")
+    (args.evidence / "harness-env.txt").write_text(
+        "\n".join(f"{k}={v}" for k, v in sorted(env.items())
+                  if k.startswith(("NAC_", "PYTHON"))) + "\n")
+
+    console = args.evidence / "console.log"
+    console.unlink(missing_ok=True)
+    child_log = args.evidence / "stock-boot.log"
+    with child_log.open("w") as cl:
+        child = subprocess.Popen(cmd, cwd=str(ROOT), env=env,
+                                 stdout=cl, stderr=subprocess.STDOUT)
+    driver_log = (args.evidence / "driver.log").open("w")
+
+    def emit(line):
+        print(line, flush=True)
+        driver_log.write(line + "\n")
+        driver_log.flush()
+
+    markers = []
+    ready = done = found = False
+    offset = 0
+    pending = ""
+    stopped = "not-started"
+    probe_out, probe_rc = "", None
+    deadline = time.monotonic() + args.wait
+
+    try:
+        while time.monotonic() < deadline:
+            offset, data = read_tail(console, offset)
+            if data:
+                pending += data.decode("utf-8", "replace")
+                complete = pending.split("\n")
+                pending = complete.pop()          # keep the partial tail
+                for guest_line in complete:
+                    if not guest_line.strip():
+                        continue
+                    emit("GUEST " + guest_line)
+                    if "CWH " in guest_line:
+                        markers.append(guest_line.strip())
+                    if "CWH READY" in guest_line:
+                        ready = True
+                    if "CWH DONE" in guest_line:
+                        done = True
+            if done:
+                stopped = "cwh-done"
+                break
+            if child.poll() is not None:
+                stopped = f"child-exit-{child.returncode}"
+                break
+            time.sleep(0.5)
+        else:
+            stopped = "timeout"
+
+        # Probe the live guest (QEMU is still up thanks to --hold).
+        if child.poll() is None:
+            probe_cmd = [sys.executable, "-u", str(HARNESS / "host_probe.py"),
+                         "--guest", args.guest,
+                         "--attempts", str(args.probe_attempts),
+                         "--interval", str(args.probe_interval)]
+            emit("probe: " + " ".join(probe_cmd))
+            try:
+                probe = subprocess.run(probe_cmd, capture_output=True, text=True,
+                                       timeout=max(90, args.probe_attempts * 45))
+                probe_out, probe_rc = probe.stdout + probe.stderr, probe.returncode
+            except subprocess.TimeoutExpired as exc:
+                probe_out, probe_rc = f"probe timeout: {exc}", 124
+            (args.evidence / "probe.txt").write_text(probe_out)
+            for line in probe_out.splitlines():
+                emit("PROBE " + line)
+            for line in probe_out.splitlines():
+                if line.startswith("RESULT "):
+                    try:
+                        found = bool(json.loads(line[len("RESULT "):]).get("found"))
+                    except ValueError:
+                        pass
+        else:
+            emit("guest not live at probe time; no probe run")
+    finally:
+        if child.poll() is None:
+            # SIGINT reaches stock_full_boot's try/finally, which terminates
+            # QEMU and still writes console.txt/markers.json.
+            try:
+                child.send_signal(signal.SIGINT)
+                child.wait(timeout=150)
+            except subprocess.TimeoutExpired:
+                child.terminate()
+                try:
+                    child.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+        driver_log.close()
+
+        # Leave no QEMU behind (the gate rule).
+        leftover = qemu_pids()
+        if leftover:
+            print(f"cleaning up leftover qemu-system-arm pids {leftover}", flush=True)
+            for pid in leftover:
+                for sig in (signal.SIGTERM, signal.SIGKILL):
+                    try:
+                        os.kill(int(pid), sig)
+                        time.sleep(1)
+                    except (OSError, ValueError):
+                        break
+
+    for line in child_log.read_text(errors="replace").splitlines():
+        emit("BOOT " + line)
+
+    (args.evidence / "guest-cwh.txt").write_text("\n".join(markers) + "\n")
+    summary = {
+        "lane": "stock-systemd rt-stock-full.cpio.gz (firmware initramfs + systemd 204)",
+        "opt_in": "NAC_FULLOS_CARPLAY_HARNESS=1 (carplay-wireless-harness.service)",
+        "gate_holder_pid": gate_pid(),
+        "stopped": stopped,
+        "guest_ready": ready,
+        "guest_done": done,
+        "markers": markers,
+        "probe_exit": probe_rc,
+        "probe_found": found,
+        "qemu_left_behind": qemu_pids(),
+        "claims": {
+            "code_path_only": True,
+            "radio": "absent (no SDIO/Wi-Fi model in QEMU sabrelite)",
+            "mfi_iap2": "untested",
+            "h264_audio": "untested",
+            "real_iphone": "none",
+            "vehicle_tested": False,
+            "installable": False,
+        },
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    (args.evidence / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+
+    print(f"\nharness stopped={stopped} ready={ready} done={done} "
+          f"probe_found={found} qemu_left={summary['qemu_left_behind']}", flush=True)
+    print(f"evidence: {args.evidence}", flush=True)
+    if not done:
+        return 2
+    return 0 if found else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
