@@ -441,11 +441,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if frame is not None and px >= rec['threshold'] and now - st['t0'] > 8:
                 server.set_focus(tile)
                 time.sleep(1.5)
-                send_cmd(f'echo SIX_LOG_{tile}; tail -80 /tmp/nac-tile-apps/{tile}.log; '
-                         f'echo SIX_LOG_END_{tile}')
-                # capture the master's show signal AND the screenmanagerserver
-                # traffic (requestShow/sgnShowing/sgnFocus* — the B2 observables)
-                send_cmd('echo SIX_WATCH; /bin/busybox grep -aE '
+                # ONE extra.cmd per guest poll: the mailbox is single-slot, so
+                # sending the app-log fetch and the D-Bus watch as two commands
+                # meant the guest executed only the second one (apps-smp1-d:
+                # zero SIX_LOG_apps markers). Bundle them.
+                send_cmd(f'echo SIX_LOG_{tile}; tail -120 /tmp/nac-tile-apps/{tile}.log; '
+                         f'echo SIX_LOG_END_{tile}; '
+                         'echo SIX_WATCH; /bin/busybox grep -aE '
                          '"sgnShowMainScreen|NAC_DBUS_" '
                          '/tmp/nac-dbus-watch.log 2>/dev/null | tail -60; '
                          'echo SIX_WATCH_HEAD; /bin/busybox head -8 '
@@ -592,23 +594,19 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       f'focus={server.focus}', flush=True)
                 return None
             check_tile(tile)
-            # B2 observable: dump the D-Bus watch log AFTER the HOME clicks so
-            # any screenmanagerserver requestShow/hide + sgnFocus*/sgnShow* that
-            # the real master issued in reaction is captured (unbuffered log).
-            send_cmd('echo SIX_WATCH_HOME; /bin/busybox grep -aE '
-                     '"sgnShowMainScreen|sgnFocus|sgnShow|sgnHide|requestShow|'
-                     'requestHide|screenmanagerserver|NAC_DBUS_" '
-                     '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
-                     'echo SIX_WATCH_HOME_END')
-            # Guest-side HOME proof: the stock HMI must show the carousel again
-            # AFTER the click. The host router's set_focus('hmi') is routing,
-            # not observation, so it is deliberately not accepted as evidence.
-            # The HMI log is not on the serial console, so fetch only the lines
-            # appended after the pre-click baseline.
+            # B2 observable + guest HOME proof in ONE extra.cmd: the mailbox is
+            # single-slot, so two sends in a row lose the first (the old code
+            # lost SIX_WATCH_HOME). The D-Bus watch is dumped AFTER the HOME
+            # clicks; the HMI log fetch uses the pre-click line baseline.
             if 'hmi_home_sent' not in st:
                 base = int(st.get('hmi_base') or 0)
                 st['hmi_home_prev'] = console().count('SIX_HMI_HOME_BEGIN')
-                send_cmd(f'echo SIX_HMI_HOME_BEGIN; '
+                send_cmd('echo SIX_WATCH_HOME; /bin/busybox grep -aE '
+                         '"sgnShowMainScreen|sgnFocus|sgnShow|sgnHide|requestShow|'
+                         'requestHide|screenmanagerserver|NAC_DBUS_" '
+                         '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
+                         'echo SIX_WATCH_HOME_END; '
+                         f'echo SIX_HMI_HOME_BEGIN; '
                          f'tail -n +{base + 1} /tmp/nac-combined-hmi.log 2>/dev/null | '
                          f'/bin/busybox grep -a "NAC_HMI_TRACE requestShow" | tail -20; '
                          f'echo SIX_HMI_HOME_END')

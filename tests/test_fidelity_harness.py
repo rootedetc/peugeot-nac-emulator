@@ -104,5 +104,43 @@ class ConsoleBlockTest(unittest.TestCase):
         self.assertNotIn(marker, app_show + '\n')
 
 
+class MailboxBundlingTest(unittest.TestCase):
+    """extra.cmd is a single-slot mailbox: two send_cmd calls in a row lose the
+    first. The app-log fetch + D-Bus watch (open stage) and the D-Bus watch +
+    HMI HOME trace (stage 4) must each be ONE command."""
+
+    @staticmethod
+    def _calls(src: str):
+        calls = []
+        i = 0
+        while True:
+            i = src.find('send_cmd(', i)
+            if i < 0:
+                return calls
+            j = i + len('send_cmd(')
+            depth = 1
+            k = j
+            while k < len(src) and depth:
+                if src[k] == '(':
+                    depth += 1
+                elif src[k] == ')':
+                    depth -= 1
+                k += 1
+            calls.append(src[j:k])
+            i = k
+
+    def test_open_stage_bundles_log_and_watch(self):
+        src = (ROOT / 'tools/six_tile_witness.py').read_text()
+        hits = [c for c in self._calls(src)
+                if 'SIX_LOG_{tile}' in c and 'echo SIX_WATCH;' in c]
+        self.assertEqual(len(hits), 1, 'open-stage send_cmd must bundle log+watch')
+
+    def test_home_stage_bundles_watch_and_hmi_trace(self):
+        src = (ROOT / 'tools/six_tile_witness.py').read_text()
+        hits = [c for c in self._calls(src)
+                if 'SIX_WATCH_HOME' in c and 'SIX_HMI_HOME_BEGIN' in c]
+        self.assertEqual(len(hits), 1, 'HOME send_cmd must bundle watch+HMI trace')
+
+
 if __name__ == '__main__':
     unittest.main()
