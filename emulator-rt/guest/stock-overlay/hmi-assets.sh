@@ -98,13 +98,27 @@ groups_src=/usr/lib/ovip/GroupsPlugins
 groups_tmp=/tmp/nac-groups-plugins
 if [ -d "$groups_src" ]; then
     mkdir -p "$groups_tmp" 2>/dev/null
-    for f in "$groups_src"/libInternalApplicationGroupPlugin.so* \
-             "$groups_src"/libGroupsPluginInterface.so*; do
-        [ -f "$f" ] || continue
-        cp -Lf "$f" "$groups_tmp/${f##*/}" 2>/dev/null
+    set -- libInternalApplicationGroupPlugin libGroupsPluginInterface
+    groups_mode=internal-only
+    case " $(cat /proc/cmdline) " in
+        *" nac.statusbar_columns=1 "*)
+            set -- "$@" libClimateApplicationGroupPlugin libPhoneApplicationGroupPlugin \
+                libHMINavStatusLineExtensionPlugin
+            groups_mode=whd-columns
+            ;;
+    esac
+    for plugin do
+        staged=0
+        for f in "$groups_src/$plugin".so*; do
+            [ -f "$f" ] || continue
+            if cp -Lf "$f" "$groups_tmp/${f##*/}" 2>/dev/null; then
+                staged=1
+            fi
+        done
+        echo "NAC_FULLOS_HMI_ASSETS_GROUP plugin=$plugin staged=$staged"
     done
     if mount --bind "$groups_tmp" "$groups_src" 2>/dev/null; then
-        echo "NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only"
+        echo "NAC_FULLOS_HMI_ASSETS_GROUPS=$groups_mode"
     else
         echo "NAC_FULLOS_HMI_ASSETS_GROUPS=bind-failed"
     fi

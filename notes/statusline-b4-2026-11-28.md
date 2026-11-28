@@ -132,3 +132,41 @@ command above wires those checks together.
 Offline checks: `python3 -m unittest discover -s tests -p test_statusbar_capture.py`
 and `python3 tools/test_qemu_rt3_stock.py`. The former checks sequence and
 pointer rejection plus exact RGB preservation through the PPM/PNG writer.
+
+### Follow-up on GLM RE and optional external groups
+
+`notes/re/glm-re-2026-11-28.md` at `8683d95` corroborates the Ready/hash
+gate. Its verdict also describes the clock component as never Ready,
+but the same section identifies the live clock child in mac7. That child
+and its Label establish that component creation succeeded in the recorded
+run. `ASN_getDateTime` feeds the already-created TimeGroup, and
+`stream04_at0x107b2.qml:74,135` binds **label visibility**, after QML
+creation. The pins identify no dependency from the returned date-time
+value to `QQmlComponent::status()`. Keep the existing CarInfo feed and
+observe its status before changing data or ordering. Shared-layout stock
+captures now request the existing CarInfo diagnostics. Look for
+`NAC_MOCK_STATUSLINE_CLOCK_SET` (a send attempt) and
+`NAC_MOCK_STATUSLINE_DATETIME_STATUS value=…` or `error=…`. A send attempt
+alone does not establish a successful call or a readable clock.
+
+The baseline command above leaves the unrelated external plugins out.
+To exercise their stock bindings in a separate bounded capture using the
+pre-staged default bridge:
+
+```sh
+NAC_FULLOS_QUIET=1 NAC_RT_SMP=4 NAC_RT_STATUSBAR_SHARED_LAYOUT=1 \
+  NAC_RT_STATUSBAR_COLUMNS=1 \
+  sh tools/qemu_gate.sh python3 tools/stock_full_boot.py --with-display \
+  --timeout 2400 --frame-wait 240 --evidence evidence/statusline-b4-whd-columns
+```
+
+The stock harness stages only the additional ClimateApplication,
+PhoneApplication, and HMINavStatusLineExtension group plugins in the RAM
+view. The Internet plugin stays excluded. Require three
+`NAC_FULLOS_HMI_ASSETS_GROUP plugin=… staged=1` lines and
+`NAC_FULLOS_HMI_ASSETS_GROUPS=whd-columns` for staging. Require actual
+non-null group/item and matching parent/window on the corresponding
+`NAC_RT_GROUP` entries for attachment. The left phone/nav slot follows
+the stock conditional binding, including the B0 null route. The external
+plugins' service dependencies and successful initialization remain
+unverified. The clock and temperature PNG requirement is unchanged.
