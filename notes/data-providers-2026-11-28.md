@@ -421,6 +421,37 @@ id. The telecoding-key column is matched by name against the QML flag; the
 app's DLT log is the only thing that can promote a row to proven.
 
 
+### C.8 Run log 2026-11-28/29 — five boots, still no AC frame
+
+| run | result | what it proved |
+|---|---|---|
+| run1 | carousel + launch, `NAC_TILE_APP_TIMEOUT` | app starts, no domain; the `6181`-px "frame" was the app bridge mirroring the root |
+| run2 | LUC context ok, 10/10 `sltMainScreenActive reply=ok`, `NAC_TILE_APP_DIED` (60 s fast-fail) | boot-time LUC unit is what the master needs; the process left within a minute |
+| run3 | `NAC_TILE_APP_TIMEOUT` (process alive 2x150 s), no domain | same binary alive without the fake-unit cgroup; PCL unit resolution changes lifetime |
+| run5 | app registered **24 ids** and looped ~3526 `setSignals` (mock dropped them), no domain, probes starved | the sensor write path must be a real data plane; the console flood hides everything |
+| run6 | clean entry (996 B), 24-id registration captured, **no app frames**, no domain | entry-line cap is ~1024 B; the guest shell stops consuming `extra.cmd` after the tile start |
+
+Still open (morning):
+1. The guest shell stops reading `extra.cmd` after the tile start, so no probe
+   (and no DLT grep) executes. Next step is to move the diagnostics off the
+   console: have the launcher/witness write the probe results into the app
+   stream or a file the host can read, rather than typing them.
+2. run6 produced no climate stream frames at all; run5's mirror proved the
+   bridge connects. Compare `NAC_RT_STREAM_CONNECTED` between the two runs.
+3. `setSignals` is now stored by the mock (real state, reply unchanged), but the
+   log line is verbose-gated; either log it unconditionally with a count, or
+   expose the stored values through `getSignals` and watch the app's reaction.
+
+Walk-up command (unchanged; run it only when the gate is held):
+
+```sh
+cd <worktree> && NAC_RT_DLT=1 NAC_RT_PCL_FIXTURE=1 NAC_RT_SEED_RCT_FACTORY=1 \
+sh tools/qemu_gate.sh python3 -u tools/climate_witness.py \
+  --out evidence/climate-2026-11-28/run7 --secs 900 \
+  --luc-unit ovip-sys-veh-climate
+```
+
+
 ## D. Internet (G6) — first provider that can fill a real panel
 
 ### D.1 Pinned data interfaces

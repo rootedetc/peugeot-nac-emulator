@@ -155,6 +155,11 @@ struct nac_error_head { const char *name; const char *message; };
 #define CLOCK_BASE_EPOCH 1795513260L /* 2026-11-24 09:41:00 UTC */
 
 struct extra_sig { int id; unsigned char value; };
+/* A value a client wrote with setSignals: (id, value, bytes) exactly as the
+ * shipped TSignalList entry carries it. Kept separate from the mock's own
+ * table so the next getSignals/newSignalNotification shows the client's write
+ * instead of dropping it. */
+struct set_sig { int id; int value; int len; unsigned char data[16]; };
 struct watch_slot { pointer watch; };
 struct peer_conn {
     pointer conn;
@@ -170,6 +175,8 @@ static struct watch_slot g_watches[MAX_WATCHES];
 static int g_nwatches;
 static struct peer_conn g_conns[MAX_CONNS];
 static struct extra_sig g_extra[MAX_EXTRA];
+static struct set_sig g_set[MAX_EXTRA];
+static int g_nset;
 static int g_tagids;   /* NAC_MOCK_VEHICLE_TAGIDS=1 */
 static int g_nextra;
 static long long g_t0_ms;
@@ -255,6 +262,9 @@ static unsigned char signal_value(int id)
     int i;
     for (i = 0; i < g_nextra; i++)
         if (g_extra[i].id == id) return g_extra[i].value;
+    /* a client's own write wins over the mock's generic defaults */
+    for (i = 0; i < g_nset; i++)
+        if (g_set[i].id == id && g_set[i].len > 0) return g_set[i].data[0];
     switch (id) {
     case 405: return 185;      /* outside temperature: tenths of degC (18.5) */
     case 571: return 0x1f;     /* units/language availability bits          */
@@ -590,6 +600,60 @@ static int parse_int_array(pointer call, int *ids, int max)
     return n;
 }
 
+/* setSignals(TSignalList): the same (iiay) structs the server sends in
+ * newSignalNotification. Storing them makes a write visible to the next
+ * getSignals/newSignalNotification instead of being dropped; the reply stays
+ * empty, exactly like the shipped server's void status. */
+static int store_signal_list(pointer call)
+{
+    nac_slot it, arr, st, sub;
+    int n = 0;
+    if (!dbus_message_iter_init(call, &it)) return 0;
+    if (dbus_message_iter_get_arg_type(&it) != DBUS_TYPE_ARRAY) return 0;
+    dbus_message_iter_recurse(&it, &arr);
+    while (dbus_message_iter_get_arg_type(&arr) == DBUS_TYPE_STRUCT) {
+        int32_t id = -1;
+        int32_t value = 0;
+        int len = 0, j, slot = -1;
+        unsigned char bytes[16];
+        dbus_message_iter_recurse(&arr, &st);
+        if (dbus_message_iter_get_arg_type(&st) == DBUS_TYPE_INT32) {
+            dbus_message_iter_get_basic(&st, &id);
+            dbus_message_iter_next(&st);
+        }
+        if (dbus_message_iter_get_arg_type(&st) == DBUS_TYPE_INT32) {
+            dbus_message_iter_get_basic(&st, &value);
+            dbus_message_iter_next(&st);
+        }
+        if (dbus_message_iter_get_arg_type(&st) == DBUS_TYPE_ARRAY) {
+            unsigned char b = 0;
+            dbus_message_iter_recurse(&st, &sub);
+            while (dbus_message_iter_get_arg_type(&sub) == DBUS_TYPE_BYTE &&
+                   len < (int)sizeof(bytes)) {
+                dbus_message_iter_get_basic(&sub, &b);
+                bytes[len++] = b;
+                if (!dbus_message_iter_next(&sub)) break;
+            }
+        }
+        if (id >= 0 && id < MAX_IDS) {
+            for (j = 0; j < g_nset; j++)
+                if (g_set[j].id == (int)id) { slot = j; break; }
+            if (slot < 0 && g_nset < MAX_EXTRA) {
+                slot = g_nset++;
+                g_set[slot].id = (int)id;
+            }
+            if (slot >= 0) {
+                g_set[slot].value = (int)value;
+                g_set[slot].len = len;
+                for (j = 0; j < len; j++) g_set[slot].data[j] = bytes[j];
+                n++;
+            }
+        }
+        if (!dbus_message_iter_next(&arr)) break;
+    }
+    return n;
+}
+
 static struct peer_conn *conn_for(pointer conn)
 {
     int i;
@@ -714,6 +778,13 @@ static int handle_method(pointer conn, pointer msg)
     }
 
     /* ---- ISensorServer methods ---------------------------------------- */
+    if (cstreq(member, "setSignals")) {
+        int written = store_signal_list(msg);
+        if (g_verbose)
+            fprintf(stderr, "NAC_MOCK_VEHICLE_SET n=%d total=%d\n",
+                    written, g_nset);
+        return send_reply_empty(conn, msg);
+    }
     if (cstreq(member, "registerFor") || cstreq(member, "unRegisterFor")) {
         n = parse_int_array(msg, ids, 256);
         if (pc) register_ids(pc, ids, n, cstreq(member, "registerFor"));
