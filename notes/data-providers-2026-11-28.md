@@ -247,6 +247,71 @@ its LUC show. The launcher therefore drives the master's `sltLUCEnable` +
 the stock LUC registration for `luc@ovip-sys-veh-climate.service` before
 waiting for the domain name; do not wait for the domain service first.
 
+### C.5 Verified runtime state (runs 2026-11-28 run1–run3) — AC still not open
+
+This section is the honest state after four boots. It supersedes any earlier
+"run1 opened the carousel" wording: the carousel frame was never the AC screen.
+
+**Fixed and proven.**
+* The master's Last User Context now names this unit. `NAC_RT_SEED_HMI_LUC_UNIT`
+  = `ovip-sys-veh-climate` writes `luc@ovip-sys-veh-climate.service` into
+  `…/hmi-ovip-luc-application.txt`; read back from the guest in run2.
+* The stock broker accepts the climate app unit before launch:
+  `NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre1..pre10
+  reply=ok`, plus the post-launch re-arm (`NAC_TILE_LUC_REARM`,
+  `NAC_TILE_MASTER_LUC_ENABLE reply=method return`).
+* The app itself starts and registers: `REGREPLY SENT … onRegisterApplication`
+  (AEC), `NAC_MOCK_VEHICLE_REGISTER ids=482,646,650,653,654,655,656,
+  718,719,720,741`, seven `NAC_HMI_TRACE register prScreenID_*`, and its stream
+  bridge connects (`NAC_RT_STREAM_CONNECTED=10.0.2.2:5662`).
+* PCL writes work through the real client (`pclKeyWriteData` returns the byte
+  count, so success is `rc>0`): run2 read back `hex=01` / `hex=0b01` for all
+  nine internet factory values.
+
+**Still blocking.** The app never owns `com.ovip.hmi.ClimateHMIService` (or
+`com.ovip.hmi.ClimateService`), so the shipped
+`/OClimateHMIService.sltShowClimateScreen(0)` cannot be sent, and no AC frame
+exists. `NAC_TILE_APP_TIMEOUT` (run3) and `NAC_TILE_APP_DIED` (run2) are two
+different observations of the same miss:
+
+| run | launch → marker | marker | meaning |
+|---|---|---|---|
+| 2 | ~60 s | `NAC_TILE_APP_DIED` | `wait_owner` fast-fail: the binary was absent from `/proc/*/comm` for ≥60 s, i.e. the process really left |
+| 3 | 150 s | `NAC_TILE_APP_TIMEOUT` | the process stayed alive for the whole window (fast-fail never fired) and still did not take the name |
+
+The only launcher difference between 2 and 3 is that run3 runs the app inside
+`nac-fake-unit.sh ovip-sys-veh-climate.service`, so `sd_pid_get_unit()` resolves
+the unit whose RCT the boot fixture writes (`libDiagnosisService` inits PCL from
+it). That is the likely reason for the lifetime change; it is recorded as an
+observation, not a proven cause.
+
+**Evidence gap (now fixed in the harness).** In runs 1–3 the app's own log never
+reached the evidence: the launch subshell kept the console's stdout open, so
+the interactive shell never returned from `start climate` and every queued
+diagnostic died behind it. The launch subshell now redirects to `/dev/null`,
+writes its exit report to `/tmp/nac-tile-exit.log`, and the witness backgrounds
+the launcher (`>/tmp/nac-tile-start.log`) so probes actually run.
+
+**Static findings for the next attempt.**
+* `QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave2` is a dead string: no `Wave2` (or
+  `Wave1`) directory exists in the rootfs or in `ui-app-data-resource.tar.gz`,
+  and no climate QML imports it. Drive uses the same nonexistent path and
+  renders, so it is not the cause. Do not "fix" it by editing QML.
+* The primary AC screen `CLIMATE_0062SkinLogic.qml` imports only `QtQuick`,
+  `QtQuick.Layouts`, `UiKit`, `ClimateApi` — all present in
+  `/usr/lib/qt5/qml`.
+* `import ClimateGroup` appears in 10 *group* screens (heated seats, Z5 clean
+  cabin, climate logic). That type is registered only by
+  `/usr/lib/ovip/GroupsPlugins/libClimateApplicationGroupPlugin.so`, and
+  `NAC_RT_GROUP_PLUGINS=internal` bind-mounts a filtered directory over
+  `/usr/lib/ovip/GroupsPlugins` that keeps only the InternalApplication plugin.
+  So those group screens cannot load in this lane. It is a real gap, but the
+  primary screen does not import it, so it does not explain the missing
+  adaptor; staging the plugin (master-safe, after the master's own plugin load)
+  is a candidate for filling the group seats/air-quality widgets later.
+* QML lives under `/media/datastore/ui/HMIApplications/Vehicle/ClimateHMILib/qml/`,
+  not under `/usr/lib/qt5/qml`.
+
 ## D. Internet (G6) — first provider that can fill a real panel
 
 ### D.1 Pinned data interfaces

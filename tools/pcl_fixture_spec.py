@@ -123,6 +123,13 @@ def app_specs(factory):
         'ovip-sys-hmi-settings-app': (
             'settings', SETTINGS_PCL_KEYS, ()),
         'ovip-sys-media-app': ('media', MEDIA_PCL_KEYS, ()),
+        # Climate: the app imports no pcl* symbol, but the DiagnosisService it
+        # loads through QSF does (pclInitLibrary + PRIVACY_MODE/SOUND/OBC_PAGE
+        # callbacks), so the unit needs a real RCT. The shipped factory
+        # document carries no climate telecoding value (checked: 136 resources,
+        # no key matching CLIM/CLIMAT/THERM), so these three are declared
+        # without a payload.
+        'ovip-sys-veh-climate': ('climate', CLIMATE_PCL_KEYS, ()),
     }
 
 
