@@ -212,19 +212,68 @@ queueing behind parallel lanes and are recorded, not counted, below):
 | cold-smp4 (stock snapshot=on base) | **75.75 s** | 76.47 s | port_wait 90 s, gate_wait 0 s |
 | create-1 (overlay) | 65.16 s | 67.08 s | savevm `nacready` at 68.21 s, took 0.4 s, **VM state 404 MiB** (`info snapshots` + `qemu-img snapshot -l` agree), base sha256 unchanged (`rootfs_base_untouched: true`) |
 
-Restore measurements (smoke same-process load, and the two fresh-process
-`-loadvm` resumes) are **pending the QEMU gate** (climate run3 holds it); the
-smoke-1 attempts so far produced no restore number: the first was killed by the
-operator when a cross-lane one-QEMU violation was broken, the second stalled at
-guest entry (see the two fixes above). A restore run proves the tile app and
-records `home_*=false/none`; it does not claim HOME.
+## State after smoke-7 — 2026-11-28 21:00 (standing down from QEMU, lead's order)
 
-## Ready to run (after the gate is explicitly released)
+**Proven (evidence, no claims beyond it):**
+
+* Cold boot to the real carousel on this topology: 75.75–83.5 s
+  (cold-smp4, create-1, smoke-2/5/6/7 all reached `NAC_RT_COMBINED_CAROUSEL_READY`
+  and a real 1920x720 non-black HMI frame).
+* `savevm`: **0.33 s** (smoke-2) / **0.39 s** (smoke-3), validated by
+  `info snapshots` VM_SIZE (404–423 MiB) + `query-status: running`.
+* `loadvm` (same process, after the host restore barrier
+  `drop_all_streams` + `TileRouter.reset`): **0.18 s**, return text clean,
+  `query-status: running` (smoke-2, smoke-3).
+* Restore-barrier + freshness mechanics: pre-bump server epoch recorded,
+  per-stream `stream_generation('hmi')` baseline, input refuses stale epochs,
+  fresh connections accepted (`TestDropAllStreams`, `TestStreamPark`).
+* Park env path landed on main (`f7d4c71`: rt-start.sh forwards
+  `NAC_RT_STREAM_PARK` into the HMI env; bridge latch + mailbox release built
+  and packed). **Not yet observed passing at runtime.**
+* Evidence survives every exit path (fallback JSONs captured smoke-4's
+  external kill; SIGTERM recorder landed after it).
+
+**Blocked — the two remaining gaps, both no-claim:**
+
+1. **Post-restore tile interaction** depends on the app-show path (master
+   `sgnShowMainScreen` after the launcher's LUC arm) — the same B2 blocker the
+   apps lane owns. No smoke run has yet reached a post-restore click.
+2. **create/resume stalls when the HMI stream does not deliver a frame:**
+   smoke-7 reached the carousel marker but the HMI stream churned 14
+   connections (generations 0–13) without ever delivering a non-black frame,
+   so the park was never attempted; the lead killed it after 9 min of idle
+   REGREPLY ticks. Same for the earlier HMI-never-started flake (smoke-1
+   attempt 2, smoke-4: `master=none hmi=none`). The park stage is also now
+   non-blocking (smoke-6 lesson: a blocking park wait starved `server.poll()`
+   and could never see the drop).
+
+**Run-by-run (exact markers, all JSONs in `evidence/instant-boot-2026-11-28/`):**
+
+| run | reason | frame | carousel marker | savevm | loadvm | park | notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| smoke-1 (18:07) | killed by operator (cross-lane one-QEMU violation) | — | — | — | — | — | pre-fix harness; console kept as `instant-smoke-smoke-1-console.log` |
+| smoke-1 (18:29, rerun) | killed at guest entry (`/ # export P` stall) | — | — | — | — | — | entry handshake bug → fixed (`tests/test_guest_entry_handshake.py`) |
+| smoke-2 (18:55) | `interaction-incomplete` (no-claim) | 76.57 s | 78.38 s | 0.33 s | 0.18 s | — | barrier epoch 36 (global) vs HMI gens 0–6 → epoch bug → fixed |
+| smoke-3 (19:10) | `interaction-incomplete` (no-claim) | 71.43 s | 73.14 s | 0.39 s | 0.18 s | — | ran pre-epoch-fix code (`restore_epoch: 6` vs server 36); no post-load frame (idle HMI never reconnects) → park work started |
+| smoke-4 (19:19) | `witness-did-not-write-evidence` (no-claim) | — | — | — | — | — | killed by external cross-lane SIGTERM at 430 s; HMI never started (`master=none hmi=none`, pre-existing flake) → SIGTERM recorder added |
+| smoke-5 (19:31) | `park-failed` (no-claim) | 80.68 s | 82.96 s | — | — | parked=False, 20.02 s, `no NAC_RT_STREAM_PARKED within 20s` | markers unreachable (guest-local HMI log) → ack switched to socket drop |
+| smoke-6 (20:38) | `park-failed` (no-claim) | 83.50 s | 85.09 s | — | — | parked=False, 20.01 s, `hmi stream still connected` | env knob not forwarded (`f7d4c71` fixed) AND blocking park wait starved poll → park is now a non-blocking stage |
+| smoke-7 (20:45) | `guest-exited` (no-claim, killed by lead at ~9 min) | — (stream churned gens 0–13, no non-black frame) | 76.66 s | — | — | not attempted (needs frame) | HMI connected/disconnected 14× without a frame — the create/resume stall family |
+
+**Next (queued, lead's go required):** smoke-8 = the same flow on the current
+HEAD (non-blocking park stage + forwarded env). If park passes → savevm →
+barrier → loadvm → mailbox unpark → cached-frame reconnect → tile → counted
+0x20 HOME → reload; then create-2 / resume-1 / resume-2. The HMI-stream stall
+family (frame never arrives / HMI never starts) is shared with the apps lane's
+B2 work and gates every restore claim.
+
+
+## Ready to run (lead's explicit go required — see "State after smoke-7")
 
 ```sh
-# payload (guest injector + dbus call lib + bridge):
-NAC_RT_MINIMAL=1 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
-python3 tools/instant_boot.py --mode smoke  --label smoke-3   # same-process save/load + tile + 0x20 HOME + reload
+# payload (bridge latch + rt-start env forward):
+NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
+python3 tools/instant_boot.py --mode smoke  --label smoke-8   # park -> savevm -> loadvm -> unpark -> tile -> 0x20 HOME -> reload
 python3 tools/instant_boot.py --mode create --label create-2   # re-capture on the rebuilt runtime
 python3 tools/instant_boot.py --mode resume --label resume-1   # fresh-process -loadvm, tile + 0x20 HOME
 python3 tools/instant_boot.py --mode resume --label resume-2   # second fresh-process restore
@@ -240,7 +289,7 @@ focus or a `(120,150)` click.
 
 ## Tests
 
-`tests/test_instant_boot.py` (24 tests, no QEMU): argv knobs (overlay replaces
+`tests/test_instant_boot.py` (30 tests, no QEMU): argv knobs (overlay replaces
 the `snapshot=on` base drive, `-loadvm` appended, invalid knobs rejected before
 lock), overlay backing chain + base file untouched (size+mtime), snapshot
 create/list/delete round-trip, `lane_env` per mode incl. smoke, fake-QMP
@@ -248,8 +297,11 @@ savevm success and verbatim error text, `info snapshots` VM_SIZE parser
 (404 MiB sample; zero/missing tag rejected), `ViewerServer.drop_all_streams`
 restore barrier (held frame cleared, stale epoch refuses input, fresh
 connection accepted, per-stream generation baseline unchanged by the barrier
-and advanced by the next accept), `TileRouter.reset`, manifest build/verify
-round-trip + tag/topology/missing-manifest rejection, the offline `Interaction`
+and advanced by the next accept), `TileRouter.reset`, the park stage
+(`park_request`/`park_poll`: socket-drop ack, pending without sleeping — the
+smoke-6 contract —, timeout fail-closed, no-hmi fail-closed), manifest
+build/verify round-trip + tag/topology/missing-manifest rejection, the offline
+`Interaction`
 machine (tile click → real app frame → tile open; `sh
 /tmp/nac/nac-home-cmd.sh 32` written to the mailbox; broker `sent=1 reply=ok`
 + counted requestShow → `home_pass`; no new requestShow or a broker error →
@@ -261,7 +313,7 @@ first smoke-1 JSON, `write_evidence` flushes any shape and never raises),
 handshake against a fake tty — happy path (one line, `NAC_ROOTFS_OK` confirms),
 stalled UART retried without a duplicate `enter-guest.sh`, dead input path
 returns False instead of continuing, completed-but-unconfirmed line is not
-retyped. Full suite: `python3 -m unittest discover -s tests` (271 tests,
+retyped. Full suite: `python3 -m unittest discover -s tests` (284 tests,
 9 skipped) + `python3 -m unittest discover -s tools -p 'test_*.py'` (14 tests,
 1 skipped) — OK.
 

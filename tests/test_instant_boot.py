@@ -415,21 +415,13 @@ class TestStreamPark(unittest.TestCase):
     def test_park_requires_the_hmi_socket_to_drop(self):
         server = _FakeServer()
         hmi = server._streams['hmi']
-
-        def bridge():   # the guest bridge: close the socket when parked
-            deadline = time.monotonic() + 3
-            while time.monotonic() < deadline:
-                try:
-                    cmd = (self.run_dir / 'extra.cmd').read_text().strip()
-                except OSError:
-                    cmd = ''
-                if cmd == f'touch {instant_boot.PARK_FILE}':
-                    hmi.conn = None   # host sees EOF
-                    return
-                time.sleep(0.01)
-
-        threading.Thread(target=bridge, daemon=True).start()
-        info = instant_boot.park_stream(server)
+        info = instant_boot.park_request()
+        # the stage stays pending while the poll loop runs; the drop is only
+        # visible once server.poll() processed the EOF (simulated here by the
+        # fake bridge closing the socket between polls)
+        self.assertIsNone(instant_boot.park_poll(info, server))
+        hmi.conn = None   # host sees EOF
+        self.assertEqual(instant_boot.park_poll(info, server), 'parked')
         self.assertTrue(info['parked'])
         self.assertEqual(info['ack'], 'hmi-socket-dropped')
         self.assertEqual((self.run_dir / 'extra.cmd').read_text().strip(),
@@ -437,16 +429,28 @@ class TestStreamPark(unittest.TestCase):
 
     def test_park_timeout_is_reported_not_claimed(self):
         server = _FakeServer()
-        info = instant_boot.park_stream(server)
+        info = instant_boot.park_request()
+        info['t_request'] -= instant_boot.PARK_WAIT_S + 0.1
+        self.assertEqual(instant_boot.park_poll(info, server), 'failed')
         self.assertFalse(info['parked'])
         self.assertIn('still connected', info['error'])
 
-    def test_park_without_an_hmi_stream_fails_closed(self):
+    def test_park_stage_never_blocks_the_poll_loop(self):
+        # the smoke-6 lesson, as a contract: park_poll must return without
+        # sleeping while the socket is still connected
+        server = _FakeServer()
+        info = instant_boot.park_request()
+        t0 = time.monotonic()
+        self.assertIsNone(instant_boot.park_poll(info, server))
+        self.assertLess(time.monotonic() - t0, 0.5)
+
+    def test_park_without_an_hmi_stream_times_out_fail_closed(self):
         server = _FakeServer()
         del server._streams['hmi']
-        info = instant_boot.park_stream(server)
+        info = instant_boot.park_request()
+        info['t_request'] -= instant_boot.PARK_WAIT_S + 0.1
+        self.assertEqual(instant_boot.park_poll(info, server), 'failed')
         self.assertFalse(info['parked'])
-        self.assertIn('no hmi stream', info['error'])
 
     def test_unpark_writes_the_release_command(self):
         info = instant_boot.unpark_stream()
