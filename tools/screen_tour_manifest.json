@@ -1435,7 +1435,7 @@
     },
     "HMIApplications/Conn/AddressBook/qml/AddressBookHMILib/PHONE_0008SkinLogic.qml": {
       "qml": "HMIApplications/Conn/AddressBook/qml/AddressBookHMILib/PHONE_0008SkinLogic.qml",
-      "title": "",
+      "title": "PHONE_0008SkinLogic",
       "title_key": " ",
       "lane": "phone",
       "skin_logic": true,
@@ -2318,35 +2318,8 @@
     },
     "HMIApplications/Conn/Internet/qml/InternetHMILib/INTERNET_0005SkinLogic.qml": {
       "qml": "HMIApplications/Conn/Internet/qml/InternetHMILib/INTERNET_0005SkinLogic.qml",
-      "title": "Secondary panel title",
-      "title_key": "internet_2300_Label_SecondaryPanelTitle",
-      "lane": "apps",
-      "skin_logic": true,
-      "stream": "apps",
-      "scope": "tour",
-      "parent": null,
-      "entries": [
-        {
-          "kind": "unresolved",
-          "parent": null,
-          "status": "unproven",
-          "target": null,
-          "xy": null,
-          "action": null,
-          "source": "HMIApplications/Conn/Internet/qml/InternetHMILib/INTERNET_0005SkinLogic.qml"
-        }
-      ],
-      "data": [
-        "InternetDataService, connectivity/Wi-Fi and application content"
-      ],
-      "qml_apis": [
-        "InternetApi"
-      ]
-    },
-    "HMIApplications/Conn/Internet/qml/InternetHMILib/INTERNET_0006SkinLogic.qml": {
-      "qml": "HMIApplications/Conn/Internet/qml/InternetHMILib/INTERNET_0006SkinLogic.qml",
       "title": "Connected applications",
-      "title_key": null,
+      "title_key": "internet_2300_Label_SecondaryPanelTitle",
       "lane": "apps",
       "skin_logic": true,
       "stream": "apps",
@@ -2364,6 +2337,33 @@
           ],
           "action": "LUC sgnShowMainScreen",
           "source": "notes/SIX-TILE-SHOW-PATHS.md"
+        }
+      ],
+      "data": [
+        "InternetDataService, connectivity/Wi-Fi and application content"
+      ],
+      "qml_apis": [
+        "InternetApi"
+      ]
+    },
+    "HMIApplications/Conn/Internet/qml/InternetHMILib/INTERNET_0006SkinLogic.qml": {
+      "qml": "HMIApplications/Conn/Internet/qml/InternetHMILib/INTERNET_0006SkinLogic.qml",
+      "title": "Internet 0006",
+      "title_key": null,
+      "lane": "apps",
+      "skin_logic": true,
+      "stream": "apps",
+      "scope": "tour",
+      "parent": null,
+      "entries": [
+        {
+          "kind": "unresolved",
+          "parent": null,
+          "status": "unproven",
+          "target": null,
+          "xy": null,
+          "action": null,
+          "source": "HMIApplications/Conn/Internet/qml/InternetHMILib/INTERNET_0006SkinLogic.qml"
         }
       ],
       "data": [
@@ -8236,16 +8236,17 @@
       "skin_logic": true,
       "stream": null,
       "scope": "adjacent",
-      "parent": null,
+      "parent": "HMIApplications/Radio/qml/RadioHMILib/RADIO_0007SkinLogic.qml",
       "entries": [
         {
-          "kind": "unresolved",
-          "parent": null,
+          "kind": "click",
+          "parent": "HMIApplications/Radio/qml/RadioHMILib/RADIO_0007SkinLogic.qml",
           "status": "unproven",
-          "target": null,
+          "target": "radio_3027_Button_MenuPanel_AddToFavorite",
+          "target_type": "qml_id",
           "xy": null,
-          "action": null,
-          "source": "HMIApplications/Radio/qml/RadioHMILib/RADIO_0056SkinLogic.qml"
+          "action": "requestShow(Screen_RADIO_0056)",
+          "source": "HMIApplications/Radio/qml/RadioHMILib/RADIO_0007SkinLogic.qml"
         }
       ],
       "data": [
@@ -8655,16 +8656,17 @@
       "skin_logic": true,
       "stream": "settings",
       "scope": "tour",
-      "parent": null,
+      "parent": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
       "entries": [
         {
-          "kind": "unresolved",
-          "parent": null,
+          "kind": "click",
+          "parent": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
           "status": "unproven",
-          "target": null,
+          "target": "settings_options_combine_perso",
+          "target_type": "qml_id",
           "xy": null,
-          "action": null,
-          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml"
+          "action": "requestShow(prScreenID_Z1_55)",
+          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml"
         }
       ],
       "data": [
@@ -10171,6 +10173,26 @@
       "parent": null,
       "entries": [
         {
+          "kind": "click",
+          "parent": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/LWHDScreenUILogicZ5.qml",
+          "status": "unproven",
+          "target": "notificationButton",
+          "target_type": "qml_id",
+          "xy": null,
+          "action": "requestShow(HMI_2114)",
+          "source": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/LWHDScreenUILogicZ5.qml"
+        },
+        {
+          "kind": "click",
+          "parent": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/ScreenUILogicZ5.qml",
+          "status": "unproven",
+          "target": "notificationButton",
+          "target_type": "qml_id",
+          "xy": null,
+          "action": "requestShow(HMI_2114)",
+          "source": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/ScreenUILogicZ5.qml"
+        },
+        {
           "kind": "service",
           "parent": null,
           "status": "unproven",
@@ -10781,7 +10803,7 @@
     },
     "HMIApplications/Vehicle/ClimateHMILib/qml/ClimateHMILib/CLIMATE_2260SkinLogic.qml": {
       "qml": "HMIApplications/Vehicle/ClimateHMILib/qml/ClimateHMILib/CLIMATE_2260SkinLogic.qml",
-      "title": "",
+      "title": "CLIMATE_2260SkinLogic",
       "title_key": " ",
       "lane": "climate",
       "skin_logic": true,
@@ -11630,7 +11652,7 @@
     },
     "HMIApplications/Vehicle/DriveHMILib/qml/DriveHMILib/DRIVE_0161SkinLogic.qml": {
       "qml": "HMIApplications/Vehicle/DriveHMILib/qml/DriveHMILib/DRIVE_0161SkinLogic.qml",
-      "title": "",
+      "title": "DRIVE_0161SkinLogic",
       "title_key": " ",
       "lane": "drive",
       "skin_logic": true,
@@ -11682,7 +11704,7 @@
     },
     "HMIApplications/Vehicle/DriveHMILib/qml/DriveHMILib/DRIVE_0163SkinLogic.qml": {
       "qml": "HMIApplications/Vehicle/DriveHMILib/qml/DriveHMILib/DRIVE_0163SkinLogic.qml",
-      "title": "",
+      "title": "DRIVE_0163SkinLogic",
       "title_key": " ",
       "lane": "drive",
       "skin_logic": true,
@@ -11871,7 +11893,7 @@
     },
     "HMIApplications/Vehicle/DriveHMILib/qml/DriveHMILib/DRIVE_0251SkinLogic.qml": {
       "qml": "HMIApplications/Vehicle/DriveHMILib/qml/DriveHMILib/DRIVE_0251SkinLogic.qml",
-      "title": "",
+      "title": "DRIVE_0251SkinLogic",
       "title_key": " ",
       "lane": "drive",
       "skin_logic": true,

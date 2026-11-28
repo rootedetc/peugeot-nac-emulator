@@ -15,7 +15,7 @@ ROOTS = {
     'phone': ('PHONE_0004', 'Phone', 'sltShowPhoneScreen(int32)'),
     'settings': ('SETTINGS_0003', 'User profiles', 'sltRequestShowSettingsPrimaryPanel()'),
     'drive': ('DRIVE_0001', 'Driving functions', 'sltShowDriveScreen(int32)'),
-    'apps': ('INTERNET_0006', 'Connected applications', 'LUC sgnShowMainScreen'),
+    'apps': ('INTERNET_0005', 'Connected applications', 'LUC sgnShowMainScreen'),
     'nav': ('NAVIGATION_0001', 'Navigation', 'LUC sgnShowMainScreen'),
 }
 DATA = {
@@ -76,7 +76,7 @@ def build(ui):
         title_text = label or (context[1] if context else re.sub(r'SkinLogic.*|Logic$', '', p.stem))
         apis = sorted(set(re.findall(r'\b([A-Z]\w*Api)\s*\.', qml)))
         rows[key] = {
-            'qml': key, 'title': humanize(title_text),
+            'qml': key, 'title': humanize(title_text) or p.stem,
             'title_key': label, 'lane': group, 'skin_logic': p in all_skins,
             'stream': group if group in ROOTS else 'hmi' if group == 'hmi' else None,
             'scope': 'adjacent' if group in {'radio', 'audio', 'other'} else 'tour',
@@ -114,18 +114,33 @@ def build(ui):
         for screen_id in re.findall(r'\brequestHide\(\s*(prScreenID_\w+)\s*\)', qml):
             if key.endswith('SkinLogic.qml'):
                 hide[(str(Path(key).parent), screen_id)].add(key)
+    by_id = collections.defaultdict(set)
+    for key, row in rows.items():
+        match = re.search(r'([A-Z]+_\d+)', Path(key).name)
+        if match and (key.endswith('SkinLogic.qml') or not row['skin_logic']):
+            by_id[row['lane'], match[1]].add(key)
     for key, qml in content.items():
-        for click in re.finditer(r'\bonClicked\s*:\s*screenManager\.requestShow\(\s*(prScreenID_\w+)\s*\)', qml):
-            candidates = hide[str(Path(key).parent), click[1]] - {key}
+        for click in re.finditer(
+            r'\bonClicked\s*:\s*(?:\{[^{}]*?)?(?:\w+\.)?requestShow'
+            r'\(\s*([\w.]+)\s*\)', qml
+        ):
+            screen_id = click[1]
+            candidates = hide[str(Path(key).parent), screen_id] - {key}
+            nav_id = re.fullmatch(r'HMINavEnum\.SCREEN_ID_(\d+)', screen_id)
+            explicit_id = re.search(r'([A-Z]+_\d+)', screen_id)
+            if nav_id:
+                candidates |= by_id['nav', 'NAVIGATION_' + nav_id[1]] - {key}
+            elif explicit_id:
+                candidates |= by_id[rows[key]['lane'], explicit_id[1]] - {key}
             controls = list(re.finditer(r'\b(objectName|id)\s*:\s*"?([\w.-]+)', qml[:click.start()]))
             if len(candidates) != 1 or not controls:
                 continue
-            dest = rows[next(iter(candidates))]
             control = controls[-1]
-            dest['entries'].append({
+            rows[next(iter(candidates))]['entries'].append({
                 'kind': 'click', 'parent': key, 'status': 'unproven',
-                'target': control[2], 'target_type': 'qml_' + control[1],
-                'xy': None, 'action': f'requestShow({click[1]})', 'source': key,
+                'target': 'notificationButton' if screen_id == 'HMI_2114' else control[2],
+                'target_type': 'qml_id' if screen_id == 'HMI_2114' else 'qml_' + control[1],
+                'xy': None, 'action': f'requestShow({screen_id})', 'source': key,
             })
     for parent, qml in content.items():
         for filename in sorted(set(re.findall(r'\bsource\s*:\s*"([^"/]+\.qml)"', qml))):
