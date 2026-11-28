@@ -873,6 +873,51 @@ static void comp_blit(struct comp_surface *srf, unsigned char *dst, int cw, int 
     }
 }
 
+/* Per-sidebar capture at the window's own size. The compositor already holds a
+ * full-surface RGBA image per grabbed QQuickWindow, so the status bars can be
+ * streamed as their own frames instead of only inside the composited 1920-wide
+ * surface (where the stock scene's content offset can hide them). Opt-in. */
+static int sidebar_frames_enabled(void)
+{
+    const char *v = getenv("NAC_RT_SIDEBAR_FRAMES");
+    return v && v[0] == '1';
+}
+
+static void send_sidebar_frames(void)
+{
+    static unsigned int sent;
+    const int limit = 8;
+    if (!sidebar_frames_enabled() || sent >= limit) return;
+    for (int i = 0; i < comp_surface_count && sent < limit; ++i) {
+        struct comp_surface *srf = &comp_surfaces[i];
+        const char *side = 0;
+        unsigned char *canvas;
+        if (!srf->has || !srf->rgba || srf->w <= 0 || srf->h <= 0) continue;
+        if (srf->role == 3) side = "LW";
+        else if (srf->role == 4) side = "RW";
+        else continue;
+        canvas = malloc((__SIZE_TYPE__)srf->w * srf->h * 3);
+        if (!canvas) continue;
+        for (int y = 0; y < srf->h; ++y) {
+            const unsigned char *src = srf->rgba + (__SIZE_TYPE__)y * srf->w * 4;
+            unsigned char *drow = canvas + (__SIZE_TYPE__)y * srf->w * 3;
+            for (int x = 0; x < srf->w; ++x) {
+                const unsigned char *p = src + (__SIZE_TYPE__)x * 4;
+                drow[x * 3 + 0] = p[0];
+                drow[x * 3 + 1] = p[1];
+                drow[x * 3 + 2] = p[2];
+            }
+        }
+        stream_lock();
+        fprintf(stderr, "NAC_RT_STATUSBAR_SIDEFRAME side=%s window=%p size=%dx%d seq=%u importance=8\n",
+                side, srf->win, srf->w, srf->h, frame_seq);
+        send_frame_packet(canvas, srf->w, srf->h);
+        stream_unlock();
+        free(canvas);
+        sent++;
+    }
+}
+
 /* Recompose the frame from the stored real surfaces and stream it. GUI thread
  * (swap) only; takes the stream lock itself. */
 static void comp_recompose_and_send(int fw, int fh) {
@@ -919,6 +964,7 @@ static void comp_recompose_and_send(int fw, int fh) {
     }
     send_frame_packet(comp_canvas, fw, fh);
     stream_unlock();
+    send_sidebar_frames();
 #endif
     if ((++comp_frames % 30) == 1)
         fprintf(stderr, "NAC_RT_COMPOSE_FRAME n=%u surfaces=%d content=%dx%d@%d,0\n",
