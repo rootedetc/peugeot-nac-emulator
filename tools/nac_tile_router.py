@@ -161,8 +161,13 @@ class TileRouter:
 
     def command_for(self, tile: str) -> str:
         self._seq += 1
-        return ('sh /tmp/nac/nac-tile-apps.sh start %s 2>&1 | '
-                '/bin/busybox tee -a /tmp/nac-tile-apps.log & '
+        # Run the launcher in the FOREGROUND with its output on the serial
+        # console. The launcher backgrounds the app itself and returns, so this
+        # does not block the shell; backgrounding the whole pipeline here sent
+        # every marker (NAC_TILE_APP_LAUNCH/SHOWN/HOME_CMD) to the log file
+        # instead of the console, which made witnesses wait for markers they
+        # could never see and re-issue the launch into a single-slot mailbox.
+        return ('sh /tmp/nac/nac-tile-apps.sh start %s 2>&1; '
                 'echo NAC_TILE_ROUTER_QUEUED tile=%s seq=%d # router\n'
                 % (tile, tile, self._seq))
 
