@@ -403,6 +403,20 @@ class WitnessHomeWiringTest(unittest.TestCase):
         self.assertIn("elif st['stage'] == 9:", text)
         self.assertIn("summary['preflight']", text)
 
+    def test_preflight_retries_for_a_late_master_then_no_claims(self):
+        """apps-m3 failed only because the master was late: wait, then decide."""
+        text = WITNESS.read_text()
+        self.assertIn("SIX_PREFLIGHT_WAIT", text)
+        self.assertIn('while [ "$i" -lt %d ]', text)
+        self.assertIn("PRE_MASTER_WAIT_S", text)
+        self.assertIn("finish('no-master', False)", text)
+        self.assertIn("tag in ('stalled', 'no-master')", text)
+        # The click must not happen without the master.
+        self.assertIn("SIX PREFLIGHT NO-MASTER", text)
+        self.assertIn("'master_owned': st.get('master_owned', 'na')", text)
+        self.assertIn("'ckey_save': ckey_save", text)
+        self.assertIn("SIX_DLT_HOME", text)
+
     def test_slt_msa_error_replies_are_counted(self):
         text = WITNESS.read_text()
         self.assertIn("low = line.lower()", text)
