@@ -29,7 +29,7 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 | Stock popup injection | **Works** | Real `sltRequestShowFOMPopup` over the carousel (`evidence/r28`) |
 | USB device-model fault injection | **Works** | Shipped kernel reached the designated probe path (`evidence/usb-overflow-emu/`) |
 | Update-package verifier | **Not implemented** | Offline recon only (`notes/re/swl-verifier-recon.md`) |
-| CarPlay (wired/wireless/newer) | **Feasibility only** | Fixed 7SD/7HD screen types, MFi iAP2; stack update not achievable (`notes/CARPLAY-FEASIBILITY-2026-11-27.md`) |
+| CarPlay (wired/wireless/newer) | **Research/RE in progress** | Shipped stack is a USB/MFi receiver; research on dongle/phone-side harness and newer-CarPlay patch feasibility is running (`notes/carplay-research-2026-11-28.md`, `notes/re/carplay-re-2026-11-28.md`) |
 
 Static screen denominator: **485 shipped `*SkinLogic*.qml` screens** across
 1156 QML files. The screen-tour harness exists; runtime coverage is still
@@ -86,6 +86,13 @@ the stream.
 6. **RE when needed.** GLM 5.3 on `opencode`/`mistral-vibe-2` with the REA skill
    and Ghidra, targeting the NDS map contract, status-line GroupLoader and
    screen data bindings.
+7. **AC/climate content.** Real thermal/airq providers so the shipped climate
+   screen opens with setpoints, fan, mode and temperatures — no host-drawn UI.
+8. **Physical quick-switch bar.** A separate window with HOME/AC/NAV/PHONE/
+   MEDIA/SETTINGS/DRIVE/APPS buttons that drive the stock input/show paths.
+9. **CarPlay.** Online research and GLM/REA static RE of the shipped CarPlay
+   receiver: transport, MFi/iAP2, Bluetooth/wireless, dongle and newer-CarPlay
+   patch feasibility.
 
 ## Blockers that need data or a decision
 
