@@ -24,15 +24,15 @@ records gate/port waits separately from the measured times):
           (all viewer sockets dropped, held frames cleared, router reset),
           then loadvm in the SAME QEMU process. Measures load-request -> fresh
           post-restore carousel frame -> input-ready, proves a real tile click
-          + real app frame (HOME is fail-closed, see Interaction), then loads
-          once more after the interaction to catch rollback contamination.
+          + real app frame, then the stock HOME input command 0x20 through the
+          guest broker with a counted guest requestShow proof, then loads once
+          more after the interaction to catch rollback contamination.
   resume  fresh process on the same overlay with -loadvm <tag> (cross-process
           restore). Verifies the pinned manifest first (qemu version, SMP, RAM,
           tablet, base/initrd digests, backing chain, tag present) and refuses
           any mismatch. Measures QEMU start -> first real carousel frame ->
-          input-ready, then the same tile proof (no HOME click: (120,150) is
-          not a HOME control on 44.07; home_attempted=false/home_proof=none
-          until the stock 0x20 injector lands).
+          input-ready, then the same tile + 0x20 HOME proof (never a click:
+          (120,150) is the notification/settings area on 44.07).
   check   no QEMU: verify the manifest + snapshot tag only (used by
           run-real.sh --resume before the interactive boot).
   export-profile  print the pinned lane profile as KEY=VALUE shell lines, so
@@ -71,11 +71,19 @@ DEFAULT_TAG = 'nacready'
 SMOKE_TAG = 'smoke'
 DEFAULT_EVIDENCE = ROOT / 'evidence/instant-boot-2026-11-28'
 CAROUSEL_MARKER = 'NAC_RT_COMBINED_CAROUSEL_READY'
-# Guest-side HOME proof markers, reserved for the stock 0x20 injector
-# (sltForceInputNotification V:s:HMIInternalApplication i:32). No HOME click is
-# sent before it exists: (120,150) is not a HOME control on 44.07.
+# HOME is the stock vehicle input command 0x20, delivered through the guest
+# mailbox: ClientBroker sltForceInputNotification(V:s:HMIInternalApplication,
+# i:32). The guest broker must answer REPLY ok and the HMI must then run its own
+# requestShow(HMI_2115/MenuPopup_GeneralMenuLogic). No screen click is involved:
+# (120,150) is the notification/settings icon area, not a HOME control.
+HOME_CMD = 'sh /tmp/nac/nac-home-cmd.sh 32'
+HOME_CMD_FILE = 'extra.cmd'
+HOME_CMD_SENT = 'NAC_TILE_HOME_CMD sent=1'
+HOME_CMD_FAILED = 'NAC_TILE_HOME_CMD sent=0'
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
-HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'
+HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'   # host-router HOME, not used (no click)
+HOME_WAIT_S = 45.0          # SIX_HOME_WAIT=40 in the apps lane
+APP_FRAME_WAIT_S = 180.0    # app start under TCG/SMP=4 (apps lane allows 240 s)
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
@@ -102,6 +110,11 @@ PINNED_PROFILE = {
     'NAC_RT_SEED_RCT': '1', 'NAC_W1_ONCE': '1',
     'NAC_RT_TILE_LUC_SET_APP': '1', 'NAC_RT_APP_SERVICES': '1',
     'NAC_W1_BROKER_HOOK': '1', 'NAC_TILE_MAX_APPS': '2',
+    # apps-lane launcher prerequisites (notes/apps-2026-11-28.md): the tile
+    # launcher only arms after a stock sltMainScreenActive reply=ok, which
+    # needs the HMI LUC seed, the fake RCT units and the systemd shim.
+    'NAC_RT_SEED_HMI_LUC': '1', 'NAC_RT_FAKE_UNITS': '1',
+    'NAC_RT_SYSTEMD_SHIM': '1',
 }
 
 STATE: dict = {}
@@ -445,20 +458,18 @@ def wait_for_ports(ports, timeout=5400.0, interval=15.0):
 
 
 class Interaction:
-    """Shared tile-click proof for resume and smoke modes (HOME is fail-closed).
+    """Shared tile-click + stock HOME proof for resume and smoke modes.
 
     The restore is proven interactive by a real Media-tile click through the
     real NACI path: the shipped app stream must produce new non-black pixels
     and the guest must log the router/launch markers.
 
-    HOME is deliberately NOT clicked: (120,150) is the notification/settings
-    icon area on 44.07, not a HOME control, so clicking it and counting a
-    carousel requestShow was fail-open (the same bug the apps/home-bar lanes
-    removed). Until the stock 0x20 broker input command
-    (sltForceInputNotification V:s:HMIInternalApplication i:32) is available,
-    ``home_attempted`` stays False and ``home_proof`` stays 'none'; a HOME
-    claim requires a NEW guest requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)
-    after that injector, never host focus and never a blind click.
+    HOME is the stock vehicle input command 0x20, never a screen click:
+    `sh /tmp/nac/nac-home-cmd.sh 32` goes through the guest mailbox, the guest
+    ClientBroker must answer `reply=ok`, and the HMI must then run a NEW counted
+    `requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)`. (120,150) is the
+    notification/settings icon area on 44.07, so the old click+requestShow
+    verdict was fail-open and is gone. Host focus is recorded, never required.
 
     Non-blocking throughout (review fix 3): every wait is a state checked once
     per poll() iteration; nothing sleeps inside the loop that owns server.poll().
@@ -467,7 +478,7 @@ class Interaction:
     def __init__(self, server, tile: str, epoch: int, base_rel):
         self.server = server
         self.tile = tile
-        self.epoch = epoch            # viewer generation at the restore barrier
+        self.epoch = epoch            # HMI stream generation at the restore barrier
         self.base_rel = base_rel      # monotonic() origin for post-restore times
         self.stage = 'wait_input'
         self.click: dict = {}
@@ -522,24 +533,60 @@ class Interaction:
                 c['app_launched'] = f'NAC_TILE_APP_LAUNCH tile={self.tile}' in con
                 c['open'] = bool(px >= APP_NONBLACK_MIN
                                  and c['router_queued'] and c['app_launched'])
-                # HOME: fail closed. No click is sent -- see the class docstring.
-                h.update({
-                    'attempted': False,
-                    'proof': 'none',
-                    'pass': False,
-                    'control': 'unavailable',
-                    'control_note': ('(120,150) is not a HOME control on 44.07; '
-                                     'needs the stock 0x20 sltForceInputNotification '
-                                     'injector (apps lane)'),
-                    'required_for_full_claim': True,
-                })
-                self.stage = 'done'
                 print(f'INSTANT app frame tile={self.tile} px={px} t={self.rel():.2f}s '
-                      f'open={c["open"]} home_attempted=False home_proof=none',
-                      flush=True)
-                return 'ok'
-            if self.rel() > self.input_ready_at + 60:
+                      f'open={c["open"]}', flush=True)
+                self.stage = 'home_cmd'
+                return None
+            if self.rel() > self.input_ready_at + APP_FRAME_WAIT_S:
                 return 'fail'
+            return None
+        if self.stage == 'home_cmd':
+            # Stock HOME input command 0x20 via the guest mailbox. No click.
+            h['base_shows'] = con.count(HOME_SHOW_MARKER)
+            h['base_sent_marker'] = con.count(HOME_CMD_SENT)
+            h['base_failed_marker'] = con.count(HOME_CMD_FAILED)
+            h['command'] = HOME_CMD
+            h['attempted'] = True
+            h['focus'] = server.focus
+            run_dir = STATE.get('run_dir')
+            try:
+                (Path(run_dir) / HOME_CMD_FILE).write_text(HOME_CMD + '\n')
+                h['queued'] = True
+            except (OSError, TypeError) as exc:
+                h['queued'] = False
+                h['proof'] = 'none'
+                h['pass'] = False
+                h['error'] = f'{type(exc).__name__}: {exc}'
+            h['t_s'] = round(self.rel(), 2)
+            h['sent_at'] = self.rel()
+            print(f'INSTANT HOME 0x20 cmd queued={h.get("queued")} '
+                  f'focus={server.focus} t={self.rel():.2f}s', flush=True)
+            self.stage = 'home_proof'
+            return None if h.get('queued') else 'fail'
+        if self.stage == 'home_proof':
+            shows = con.count(HOME_SHOW_MARKER)
+            sent = con.count(HOME_CMD_SENT) > h['base_sent_marker']
+            failed = con.count(HOME_CMD_FAILED) > h['base_failed_marker']
+            h['cmd_reply_ok'] = sent
+            h['shows_after'] = shows
+            h['shows_delta'] = shows - h['base_shows']
+            h['focus_after'] = server.focus
+            if h.get('proof') is None:
+                if sent and shows > h['base_shows']:
+                    h['proof'] = 'guest-hmi-carousel-show'
+                elif failed:
+                    h['proof'] = 'none'
+                    h['error'] = 'guest broker reply not ok'
+                elif self.rel() - h['sent_at'] > HOME_WAIT_S:
+                    h['proof'] = 'none'
+                    h['error'] = 'no new counted requestShow after the 0x20 command'
+            if h.get('proof') is not None:
+                h['pass'] = h['proof'] == 'guest-hmi-carousel-show'
+                c['open'] = bool(c.get('app_pixels', 0) >= APP_NONBLACK_MIN
+                                 and c.get('router_queued') and c.get('app_launched'))
+                print(f'INSTANT home 0x20 proof={h["proof"]} pass={h["pass"]} '
+                      f'open={c["open"]} error={h.get("error")}', flush=True)
+                return 'ok' if (c['open'] and h['pass']) else 'fail'
             return None
         if self.stage == 'done':
             return 'ok'
@@ -600,21 +647,22 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if mode == 'resume' and st.get('t_first_frame') is not None:
                 result['qemu_start_to_first_frame_s'] = st['t_first_frame']
                 result['qemu_start_to_input_ready_s'] = st.get('t_input_ready_s')
-            # HOME is fail-closed until the stock 0x20 injector exists: report
-            # the fields explicitly so no reader can mistake host focus or a
-            # blind (120,150) click for a HOME proof.
+            # HOME is the stock 0x20 vehicle input command, never a click:
+            # report the injector reply and the counted requestShow delta.
             click = (st.get('interaction') or {}).get('click') or {}
             home = (st.get('interaction') or {}).get('home') or {}
             result['home_attempted'] = bool(home.get('attempted', False))
             result['home_proof'] = home.get('proof', 'none')
             result['home_pass'] = bool(home.get('pass', False))
-            result['home_control'] = home.get('control', 'unavailable')
+            result['home_control'] = home.get('control', 'stock-0x20')
+            result['home_command'] = home.get('command')
+            result['home_reply_ok'] = bool(home.get('cmd_reply_ok', False))
+            result['home_shows_delta'] = home.get('shows_delta')
             if mode in ('resume', 'smoke'):
                 tile_open = bool(click.get('open') and click.get('queued'))
                 result['tile_interaction_pass'] = tile_open
                 result['full_interaction_pass'] = bool(tile_open and result['home_pass'])
-                result['claim'] = ('tile-open+input-ready; HOME not attempted '
-                                   '(0x20 injector pending)'
+                result['claim'] = ('tile-open+input-ready; HOME unproven'
                                    if tile_open and not result['home_pass']
                                    else ('tile+HOME' if result['full_interaction_pass']
                                          else 'no tile proof'))
@@ -725,9 +773,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if st['loadvm'] is None:
                 # host restore barrier: drop every guest socket, clear held
                 # frames and the router, then load in the SAME QEMU process.
-                st['restore_epoch'] = server.drop_all_streams('instant smoke loadvm')
+                st['restore_server_epoch'] = server.drop_all_streams('instant smoke loadvm')
                 for router in STATE.get('routers', ()):
                     router.reset()
+                # Freshness baseline for the HMI stream: its own accept counter
+                # (server.generation also counts other streams and the barrier
+                # bump, which is why smoke-2 compared 36 against 0..6).
+                st['restore_epoch'] = server.stream_generation('hmi')
                 t_load = time.monotonic()
                 st['t_load_request_s'] = 0.0  # clock starts at the load request
                 st['loadvm'] = do_loadvm(Path(STATE['run_dir']), tag)
@@ -771,9 +823,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                         # return to the captured carousel, not the app state.
                         # No interaction is re-run after the reload, so the
                         # fresh-frame check is not contaminated by a new click.
-                        st['restore_epoch'] = server.drop_all_streams('instant smoke reload')
+                        st['restore_server_epoch'] = server.drop_all_streams('instant smoke reload')
                         for router in STATE.get('routers', ()):
                             router.reset()
+                        st['restore_epoch'] = server.stream_generation('hmi')
                         t_reload = time.monotonic()
                         st['reload'] = {'t_request_s': round(t_reload - t_qemu, 3)}
                         st['reload'].update(do_loadvm(Path(STATE['run_dir']), tag))

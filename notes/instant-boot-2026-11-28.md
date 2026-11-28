@@ -38,16 +38,15 @@ frame, boot stage or marker is faked; the firmware base image is never written.
     first real carousel frame**, then proves the restored guest is interactive:
     Media tile click at `whd_center('media')` through the real NACI path (real
     HMI reaction + host tile router starts the shipped MediaApp), requires a
-    real app-stream frame (nonblack ≥ 8000, sha256 recorded). **HOME is
-    fail-closed**: no click is sent, because `(120,150)` is the notification/
-    settings icon area on 44.07, not a HOME control (blind click + carousel
-    `requestShow` was fail-open — the same bug the apps/home-bar lanes removed).
-    The evidence always carries `home_attempted=false`, `home_proof=none`,
-    `home_pass=false`, `home_control=unavailable`; a HOME claim needs the stock
-    0x20 broker input command
-    (`sltForceInputNotification V:s:HMIInternalApplication i:32`) plus a NEW
-    guest `requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)`, which is the apps
-    lane's pending injector.
+    real app-stream frame (nonblack ≥ 8000, sha256 recorded). **HOME is the
+    stock vehicle input command 0x20**, never a screen click: `(120,150)` is the
+    notification/settings icon area on 44.07. The witness sends
+    `sh /tmp/nac/nac-home-cmd.sh 32` through the guest mailbox
+    (`sltForceInputNotification V:s:HMIInternalApplication i:32`), requires the
+    guest broker's `reply=ok`, then a NEW counted guest
+    `requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)` after it. The evidence
+    records `home_attempted`, `home_reply_ok`, `home_shows_delta`,
+    `home_proof` and `home_pass`; host focus is recorded, never required.
 * `run-real.sh --snapshot` = automated create; `run-real.sh --resume` =
   interactive boot from the snapshot (falls back with an error if the tag is
   missing; cold path unchanged: `./run-real.sh`).
@@ -113,18 +112,17 @@ cross-process `--resume` until three fixes land. Status on this branch:
    `info snapshots` VM_SIZE > 0 (a bare QMP return or an existing tag is not
    accepted); loadvm return text + `query-status` recorded; the 5 s budget is
    scored load-request → first post-epoch frame → input-ready; both restores
-   require a fresh guest app launch + real app frame. HOME is a **separate,
-   fail-closed** field (`home_attempted=false`, `home_proof=none`,
-   `home_pass=false`) until the 0x20 injector exists — a blind `(120,150)` click
-   is no longer sent; `--no-click` resume is timing-only. Gate/port waits are
-   recorded separately and never counted as boot time.
+   require a fresh guest app launch + real app frame, then the stock 0x20 HOME
+   command with the broker reply and a counted requestShow delta.
+   `--no-click` resume is timing-only. Gate/port waits are recorded separately
+   and never counted as boot time.
 
 Same-process smoke test (`--mode smoke`) implements the review's step 1:
 cold boot on the stock `snapshot=on` graph → savevm (validated) → host
 restore barrier → `loadvm` in the SAME QEMU process → fresh-frame/input-ready
-timing → real tile click + app frame (HOME fail-closed, not clicked) → a second
-`loadvm` after the interaction (rollback-contamination check; the post-reload
-phase only waits for the restored carousel frame, no second click).
+timing → real tile click + app frame → 0x20 HOME with counted guest proof → a
+second `loadvm` after the interaction (rollback-contamination check; the
+post-reload phase only waits for the restored carousel frame, no second click).
 
 ### Evidence and entry-handshake fixes (2026-11-28, after the first smoke-1)
 
@@ -155,17 +153,30 @@ phase only waits for the restored carousel frame, no second click).
   typed twice, so a retry cannot start a second `enter-guest.sh`. Tests:
   `tests/test_guest_entry_handshake.py` (fake tty: happy path, stalled-then-
   retried, dead input path, completed-but-unconfirmed).
-* **HOME click removed (fail-closed).** The resume/smoke interaction used to
-  click `(120,150)` and accept a carousel `requestShow` as HOME. On 44.07 that
-  point is the notification/settings icon area, not a HOME control, so the
-  verdict was fail-open (the same bug the apps/home-bar lanes removed). The
-  click is gone: `Interaction` ends at the real tile app frame and records
-  `home_attempted=false`, `home_proof=none`, `home_pass=false`,
-  `home_control=unavailable`, with `tile_interaction_pass` /
-  `full_interaction_pass` and an explicit `claim` string in the JSON. The
-  smoke reload no longer re-clicks: after the second `loadvm` it only requires
-  the restored carousel frame (fresh generation, non-black), so the rollback
-  check is not contaminated. A HOME claim waits for the stock 0x20 injector.
+* **HOME is the stock 0x20 command (fixed the fail-open click).** The
+  resume/smoke interaction used to click `(120,150)` and accept a carousel
+  `requestShow` as HOME. On 44.07 that point is the notification/settings icon
+  area, not a HOME control, so the verdict was fail-open (the same bug the
+  apps/home-bar lanes removed). `Interaction` now sends
+  `sh /tmp/nac/nac-home-cmd.sh 32` through the guest mailbox
+  (`sltForceInputNotification V:s:HMIInternalApplication i:32`), requires the
+  guest broker's `reply=ok` marker, then a **counted** NEW guest
+  `requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)` after it. Evidence:
+  `home_attempted`, `home_command`, `home_reply_ok`, `home_shows_delta`,
+  `home_proof`, `home_pass`, `tile_interaction_pass`, `full_interaction_pass`
+  and an explicit `claim` string. The smoke reload no longer re-clicks: after
+  the second `loadvm` it only requires the restored carousel frame (fresh
+  generation, non-black), so the rollback check is not contaminated.
+* **Freshness baseline fixed (smoke-2 starved).** The barrier epoch was the
+  global `ViewerServer.generation` (36) while the check compared it with the
+  HMI stream's own accept counter (0..6), so input-ready could never fire and
+  no click was ever sent. `drop_all_streams` still returns the pre-bump server
+  epoch (evidence), and the smoke interaction now takes its baseline from
+  `ViewerServer.stream_generation('hmi')` — the next reconnect lands on
+  baseline+1 and its frame must be `frame_generation == generation`. The
+  launcher prerequisites are now in `PINNED_PROFILE` too
+  (`NAC_RT_SEED_HMI_LUC`, `NAC_RT_FAKE_UNITS`, `NAC_RT_SYSTEMD_SHIM`), because
+  the shipped launcher only arms after a stock `sltMainScreenActive` reply=ok.
 
 ## Measurements — 2026-11-28 (Apple M-series, QEMU 11.1.3 TCG, pinned SMP=4, 1G, no tablet)
 
@@ -187,33 +198,38 @@ records `home_*=false/none`; it does not claim HOME.
 ## Ready to run (after the gate is explicitly released)
 
 ```sh
-python3 tools/instant_boot.py --mode smoke  --label smoke-1   # same-process save/load + tile + reload
-python3 tools/instant_boot.py --mode create --label create-2   # re-capture on the rebuilt bridge runtime
-python3 tools/instant_boot.py --mode resume --label resume-1   # fresh-process -loadvm, tile proof
+# payload (guest injector + dbus call lib + bridge):
+NAC_RT_MINIMAL=1 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
+python3 tools/instant_boot.py --mode smoke  --label smoke-3   # same-process save/load + tile + 0x20 HOME + reload
+python3 tools/instant_boot.py --mode create --label create-2   # re-capture on the rebuilt runtime
+python3 tools/instant_boot.py --mode resume --label resume-1   # fresh-process -loadvm, tile + 0x20 HOME
 python3 tools/instant_boot.py --mode resume --label resume-2   # second fresh-process restore
 ```
 
 Claim rule (from the review, updated 2026-11-28): no <30 s claim until two
 fresh-process restores each reach a current-generation, input-ready real
-carousel within 5 s AND each opens a real tile app. The full `tile+HOME` claim
-additionally needs a guest-proven HOME from the stock 0x20 injector
-(`sltForceInputNotification V:s:HMIInternalApplication i:32`) → NEW
-`requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)`; it cannot be made from
-host focus or a `(120,150)` click, so `home_pass` stays false until then.
+carousel within 5 s AND each opens a real tile app AND each returns HOME with
+the stock 0x20 command (`sltForceInputNotification V:s:HMIInternalApplication
+i:32`, broker `reply=ok`) and a NEW counted
+`requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)`. It cannot be made from host
+focus or a `(120,150)` click.
 
 ## Tests
 
-`tests/test_instant_boot.py` (22 tests, no QEMU): argv knobs (overlay replaces
+`tests/test_instant_boot.py` (24 tests, no QEMU): argv knobs (overlay replaces
 the `snapshot=on` base drive, `-loadvm` appended, invalid knobs rejected before
 lock), overlay backing chain + base file untouched (size+mtime), snapshot
 create/list/delete round-trip, `lane_env` per mode incl. smoke, fake-QMP
 savevm success and verbatim error text, `info snapshots` VM_SIZE parser
 (404 MiB sample; zero/missing tag rejected), `ViewerServer.drop_all_streams`
 restore barrier (held frame cleared, stale epoch refuses input, fresh
-connection accepted), `TileRouter.reset`, manifest build/verify round-trip +
-tag/topology/missing-manifest rejection, the offline `Interaction` machine
-(tile click → real app frame → `ok`; no HOME click is queued, `home_attempted`
-false / `home_proof` none / `home_pass` false; stale epoch never accepts input),
+connection accepted, per-stream generation baseline unchanged by the barrier
+and advanced by the next accept), `TileRouter.reset`, manifest build/verify
+round-trip + tag/topology/missing-manifest rejection, the offline `Interaction`
+machine (tile click → real app frame → tile open; `sh
+/tmp/nac/nac-home-cmd.sh 32` written to the mailbox; broker `sent=1 reply=ok`
++ counted requestShow → `home_pass`; no new requestShow or a broker error →
+fail; no `(120,150)` click is ever queued; stale epoch never accepts input),
 evidence JSON safety (`json_safe` for the set that lost the
 first smoke-1 JSON, `write_evidence` flushes any shape and never raises),
 `run-real.sh` still parses.
@@ -221,8 +237,8 @@ first smoke-1 JSON, `write_evidence` flushes any shape and never raises),
 handshake against a fake tty — happy path (one line, `NAC_ROOTFS_OK` confirms),
 stalled UART retried without a duplicate `enter-guest.sh`, dead input path
 returns False instead of continuing, completed-but-unconfirmed line is not
-retyped. Full suite: `python3 -m unittest discover -s tests` (235 tests,
-9 skipped) + `python3 -m unittest discover -s tools -p 'test_*.py'` (13 tests,
+retyped. Full suite: `python3 -m unittest discover -s tests` (271 tests,
+9 skipped) + `python3 -m unittest discover -s tools -p 'test_*.py'` (14 tests,
 1 skipped) — OK.
 
 

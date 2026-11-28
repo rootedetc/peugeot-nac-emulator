@@ -404,6 +404,19 @@ class ViewerServer:
             self._rebuild_composite()
             return epoch
 
+    def stream_generation(self, name):
+        """Per-stream accept counter (increments on every new connection).
+
+        This is the freshness baseline for a same-process restore: record it
+        after the barrier and require a LARGER value later. It is deliberately
+        not `self.generation`, which counts every stream's accepts and the
+        barrier bump, so comparing the two is apples-to-oranges (smoke-2:
+        epoch=36 vs hmi generations 0..6 -> input-ready could never fire).
+        """
+        with self._lock:
+            st = self._streams.get(name)
+            return st.generation if st is not None else 0
+
     def close(self):
         with self._lock:
             self._disconnect("listener closed")

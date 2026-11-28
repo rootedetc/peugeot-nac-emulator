@@ -331,6 +331,7 @@ class TestDropAllStreams(unittest.TestCase):
             self.assertTrue(pump(server, lambda: server.latest_frame is not None))
             self.assertTrue(server.can_queue(10, 10))
             gen_before = server.generation
+            hmi_before = server.stream_generation('hmi')
 
             epoch = server.drop_all_streams('test loadvm')
             # Barrier contract: drop_all_streams returns the generation AS OF
@@ -341,6 +342,11 @@ class TestDropAllStreams(unittest.TestCase):
             # assertGreater here encoded the post-bump value, which rejected
             # that first frame and starved the smoke interaction.)
             self.assertGreaterEqual(epoch, gen_before)
+            # The smoke freshness baseline is the PER-STREAM counter: the
+            # barrier must not move it (the next accept does), because
+            # comparing a stream's 0..N counter with server.generation (36 in
+            # smoke-2) can never become "newer".
+            self.assertEqual(server.stream_generation('hmi'), hmi_before)
             self.assertIsNone(server.latest_frame, 'held frame must be cleared at the barrier')
             self.assertFalse(server.can_queue(10, 10), 'stale epoch must not accept input')
             hold.set()
@@ -351,6 +357,7 @@ class TestDropAllStreams(unittest.TestCase):
                 self.assertTrue(pump(server, lambda: server.latest_frame is not None
                                      and server.generation > epoch))
                 self.assertTrue(server.can_queue(10, 10))
+                self.assertGreater(server.stream_generation('hmi'), hmi_before)
 
 
 class TestRouterReset(unittest.TestCase):
@@ -472,6 +479,8 @@ class TestInteractionMachine(unittest.TestCase):
 
     def setUp(self):
         self._state = dict(instant_boot.STATE)
+        self._home_wait = instant_boot.HOME_WAIT_S
+        instant_boot.HOME_WAIT_S = 0.4
         self.tmp = tempfile.TemporaryDirectory()
         run_dir = Path(self.tmp.name)
         (run_dir / 'console.log').write_text('boot\n')
@@ -480,6 +489,7 @@ class TestInteractionMachine(unittest.TestCase):
         self.run_dir = run_dir
 
     def tearDown(self):
+        instant_boot.HOME_WAIT_S = self._home_wait
         instant_boot.STATE.clear()
         instant_boot.STATE.update(self._state)
         self.tmp.cleanup()
@@ -491,47 +501,101 @@ class TestInteractionMachine(unittest.TestCase):
         with (self.run_dir / 'console.log').open('a') as f:
             f.write(text + '\n')
 
-    def test_tile_open_proven_and_home_click_removed(self):
+    def _advance_to_home_cmd(self, inter, server, st):
+        # wait_input -> click
+        for _ in range(50):
+            inter.step(st)
+            if inter.stage != 'wait_input':
+                break
+            time.sleep(0.01)
+        self.assertEqual(inter.stage, 'app_frame')
+        self.assertEqual(len(server.queued), 3)  # tile move/press/release
+        # router markers + real app frame
+        self._append('NAC_TILE_ROUTER_QUEUED tile=media seq=1')
+        self._append('NAC_TILE_APP_LAUNCH tile=media pid=1 port=5556')
+        server.stream_frames['media'] = _FakeFrame(1280, 720, seq=9)
+        server._streams['media'].generation = 2
+        server._streams['media'].frame_generation = 2
+        for _ in range(50):
+            inter.step(st)
+            if inter.stage != 'app_frame':
+                break
+            time.sleep(0.01)
+        self.assertEqual(inter.stage, 'home_cmd')
+
+    def test_tile_open_and_stock_0x20_home_proof(self):
         server = _FakeServer()
         server._streams['hmi'].generation = 5
         server._streams['hmi'].frame_generation = 5
         inter = instant_boot.Interaction(server, 'media', epoch=4, base_rel=time.monotonic())
         st = {}
-        verdict = None
-        # stage wait_input: fresh gen > epoch + can_queue -> input ready, click
-        for _ in range(50):
-            verdict = inter.step(st)
-            if verdict is not None or inter.stage != 'wait_input':
-                break
-            time.sleep(0.01)
-        self.assertEqual(inter.stage, 'app_frame')
+        self._advance_to_home_cmd(inter, server, st)
         self.assertIsNotNone(st.get('t_input_ready_s'))
         self.assertTrue(inter.click['queued'])
-        self.assertEqual(len(server.queued), 3)  # tile move/press/release
-        # the router markers are emitted at click time, before the app frame
-        self._append('NAC_TILE_ROUTER_QUEUED tile=media seq=1')
-        self._append('NAC_TILE_APP_LAUNCH tile=media pid=1 port=5556')
-        # app frame arrives on the media stream -> tile proof is complete
-        server.stream_frames['media'] = _FakeFrame(1280, 720, seq=9)
-        server._streams['media'].generation = 2
-        server._streams['media'].frame_generation = 2
+        self.assertTrue(inter.click['open'])
+        # HOME is the stock 0x20 command through the guest mailbox, not a click
+        verdict = inter.step(st)
+        self.assertIsNone(verdict)
+        self.assertEqual(inter.stage, 'home_proof')
+        self.assertEqual((self.run_dir / 'extra.cmd').read_text().strip(),
+                         instant_boot.HOME_CMD)
+        self.assertNotIn((0, 120, 150), server.queued)
+        # guest proof: broker REPLY ok AND a NEW counted requestShow
+        self._append('NAC_TILE_HOME_CMD sent=1 command=32 '
+                     'client=HMIInternalApplication reply=ok')
+        self._append(instant_boot.HOME_SHOW_MARKER + ' id=0x2')
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and verdict is None:
             verdict = inter.step(st)
             time.sleep(0.01)
-        self.assertEqual(verdict, 'ok', inter.click)
-        self.assertEqual(inter.stage, 'done')
-        self.assertTrue(inter.click['open'])
-        self.assertGreaterEqual(inter.click['app_pixels'], instant_boot.APP_NONBLACK_MIN)
-        # HOME is fail-closed: no blind (120,150) click, no host-focus claim
-        self.assertFalse(inter.home['attempted'])
-        self.assertEqual(inter.home['proof'], 'none')
-        self.assertFalse(inter.home['pass'])
-        self.assertNotIn((0, 120, 150), server.queued)
+        self.assertEqual(verdict, 'ok', inter.home)
+        self.assertTrue(inter.home['attempted'])
+        self.assertTrue(inter.home['cmd_reply_ok'])
+        self.assertEqual(inter.home['proof'], 'guest-hmi-carousel-show')
+        self.assertTrue(inter.home['pass'])
+        self.assertEqual(inter.home['shows_delta'], 1)
         self.assertEqual(len(server.queued), 3, 'only the tile click may be sent')
-        # re-stepping never turns the tile proof into a HOME claim or a click
-        self.assertEqual(inter.step(st), 'ok')
-        self.assertEqual(len(server.queued), 3)
+
+    def test_home_without_new_requestshow_is_a_fail(self):
+        server = _FakeServer()
+        server._streams['hmi'].generation = 5
+        server._streams['hmi'].frame_generation = 5
+        inter = instant_boot.Interaction(server, 'media', epoch=4, base_rel=time.monotonic())
+        st = {}
+        self._advance_to_home_cmd(inter, server, st)
+        inter.step(st)
+        # the broker answers ok, but the HMI never opens the carousel again
+        self._append('NAC_TILE_HOME_CMD sent=1 command=32 '
+                     'client=HMIInternalApplication reply=ok')
+        verdict = None
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and verdict is None:
+            verdict = inter.step(st)
+            time.sleep(0.02)
+        self.assertEqual(verdict, 'fail')
+        self.assertFalse(inter.home['pass'])
+        self.assertEqual(inter.home['proof'], 'none')
+        self.assertTrue(inter.click['open'], 'the tile proof itself still stands')
+
+    def test_home_broker_error_is_a_fail_without_host_focus(self):
+        server = _FakeServer()
+        server._streams['hmi'].generation = 5
+        server._streams['hmi'].frame_generation = 5
+        inter = instant_boot.Interaction(server, 'media', epoch=4, base_rel=time.monotonic())
+        st = {}
+        self._advance_to_home_cmd(inter, server, st)
+        inter.step(st)
+        self._append('NAC_TILE_HOME_CMD sent=0 command=32 '
+                     'client=HMIInternalApplication reply=error=ServiceUnknown')
+        verdict = None
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and verdict is None:
+            verdict = inter.step(st)
+            time.sleep(0.02)
+        self.assertEqual(verdict, 'fail')
+        self.assertFalse(inter.home['pass'])
+        self.assertEqual(inter.home['proof'], 'none')
+        self.assertIn('broker', inter.home.get('error', ''))
 
     def test_stale_epoch_is_not_input_ready(self):
         server = _FakeServer()
