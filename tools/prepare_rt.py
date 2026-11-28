@@ -978,6 +978,25 @@ def build_luc_seed():
     print((r.stdout.strip().splitlines() or ["libNacLucSeed built"])[-1])
 
 
+def sync_stock_helpers():
+    """Keep the stock lane's helper copies identical to the guest payload.
+
+    stock_full_boot packs stock-overlay/helpers/, and stage.sh copies /nac/ into
+    /tmp/nac first and the helpers tree over it, so a helper that exists in both
+    places is won by the helpers copy. That copy is tracked in git and is not
+    rebuilt by anything else, so it silently pinned the pre-540c07b vehicle mock
+    (every-30 s CarInfo SetTime, console flood) while the payload carried the fix.
+    Copy each built guest .so over its helpers counterpart instead of drifting."""
+    helpers = EMU / "guest/stock-overlay/helpers"
+    if not helpers.is_dir():
+        return
+    for src in sorted(GUEST.glob("*.so")):
+        dst = helpers / src.name
+        if dst.is_file() and dst.read_bytes() != src.read_bytes():
+            shutil.copyfile(src, dst)
+            print("stock helper synced:", dst.name, src.stat().st_size, "bytes")
+
+
 def run_all():
     extract_debs()
     copy_payload()
@@ -1003,6 +1022,7 @@ def run_all():
     # r20: one-shot fontconfig first-run serialiser for the combined lane.
     build_qt_helper('font_prewarm.c', 'font-prewarm')
     build_min_test()
+    sync_stock_helpers()
     pack_initrd()
     pack_stock_initrd()
     print("RT payload ready (diagnostic rt.cpio.gz + stock-lane rt-stock.cpio.gz)")
