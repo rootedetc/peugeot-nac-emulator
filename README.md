@@ -147,8 +147,9 @@ python3 tools/nac_multistream.py
 python3 tools/nac_tile_router.py
 ```
 
-Boot benchmark (one real boot, all seven markers; SMP=2 is the measured
-fastest config on the owner Mac, and `run-real.sh` now defaults to it):
+Boot benchmark (one real boot, all seven markers; SMP=2 is the fastest
+measured carousel config, while `run-real.sh` stays at SMP=1 until tile
+launch is proven at SMP=2):
 
 ```sh
 python3 tools/bench_boot.py --label my-run --deadline 600 \

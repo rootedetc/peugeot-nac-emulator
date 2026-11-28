@@ -87,11 +87,11 @@ fi
 
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------
 export NAC_RT_W=1920 NAC_RT_H=720
-# Default CPU count for the interactive combined lane. Measured on the owner
-# Mac: SMP=2 is a consistent 54.7/58.9 s to carousel with byte-identical
-# sidebars, faster than SMP=4 (63-80 s) and SMP=1; see
-# notes/boot-2026-11-28.md §8.3. Override with NAC_RT_SMP if needed.
-export NAC_RT_SMP="${NAC_RT_SMP:-2}"
+# Default CPU count for the interactive combined lane. Keep 1 for reliability:
+# SMP=2 boots faster (54.7/58.9 s measured) but an SMP=2 media-tile test timed
+# out before the app swapped, so it is not the interactive default until the
+# tile launch is proven at SMP=2. Override with NAC_RT_SMP=2/4 for benchmarks.
+export NAC_RT_SMP="${NAC_RT_SMP:-1}"
 export NAC_RT_AEC_DEBUG=1
 dbus_trace_explicit=${NAC_RT_DBUS_TRACE:+1}
 dlt_explicit=${NAC_RT_DLT:+1}
