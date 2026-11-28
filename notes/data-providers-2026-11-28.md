@@ -247,6 +247,180 @@ its LUC show. The launcher therefore drives the master's `sltLUCEnable` +
 the stock LUC registration for `luc@ovip-sys-veh-climate.service` before
 waiting for the domain name; do not wait for the domain service first.
 
+### C.5 Verified runtime state (runs 2026-11-28 run1–run3) — AC still not open
+
+This section is the honest state after four boots. It supersedes any earlier
+"run1 opened the carousel" wording: the carousel frame was never the AC screen.
+
+**Fixed and proven.**
+* The master's Last User Context now names this unit. `NAC_RT_SEED_HMI_LUC_UNIT`
+  = `ovip-sys-veh-climate` writes `luc@ovip-sys-veh-climate.service` into
+  `…/hmi-ovip-luc-application.txt`; read back from the guest in run2.
+* The stock broker accepts the climate app unit before launch:
+  `NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre1..pre10
+  reply=ok`, plus the post-launch re-arm (`NAC_TILE_LUC_REARM`,
+  `NAC_TILE_MASTER_LUC_ENABLE reply=method return`).
+* The app itself starts and registers: `REGREPLY SENT … onRegisterApplication`
+  (AEC), `NAC_MOCK_VEHICLE_REGISTER ids=482,646,650,653,654,655,656,
+  718,719,720,741`, seven `NAC_HMI_TRACE register prScreenID_*`, and its stream
+  bridge connects (`NAC_RT_STREAM_CONNECTED=10.0.2.2:5662`).
+* PCL writes work through the real client (`pclKeyWriteData` returns the byte
+  count, so success is `rc>0`): run2 read back `hex=01` / `hex=0b01` for all
+  nine internet factory values.
+
+**Still blocking.** The app never owns `com.ovip.hmi.ClimateHMIService` (or
+`com.ovip.hmi.ClimateService`), so the shipped
+`/OClimateHMIService.sltShowClimateScreen(0)` cannot be sent, and no AC frame
+exists. `NAC_TILE_APP_TIMEOUT` (run3) and `NAC_TILE_APP_DIED` (run2) are two
+different observations of the same miss:
+
+| run | launch → marker | marker | meaning |
+|---|---|---|---|
+| 2 | ~60 s | `NAC_TILE_APP_DIED` | `wait_owner` fast-fail: the binary was absent from `/proc/*/comm` for ≥60 s, i.e. the process really left |
+| 3 | 150 s | `NAC_TILE_APP_TIMEOUT` | the process stayed alive for the whole window (fast-fail never fired) and still did not take the name |
+
+The only launcher difference between 2 and 3 is that run3 runs the app inside
+`nac-fake-unit.sh ovip-sys-veh-climate.service`, so `sd_pid_get_unit()` resolves
+the unit whose RCT the boot fixture writes (`libDiagnosisService` inits PCL from
+it). That is the likely reason for the lifetime change; it is recorded as an
+observation, not a proven cause.
+
+**Evidence gap (now fixed in the harness).** In runs 1–3 the app's own log never
+reached the evidence: the launch subshell kept the console's stdout open, so
+the interactive shell never returned from `start climate` and every queued
+diagnostic died behind it. The launch subshell now redirects to `/dev/null`,
+writes its exit report to `/tmp/nac-tile-exit.log`, and the witness backgrounds
+the launcher (`>/tmp/nac-tile-start.log`) so probes actually run.
+
+**Static findings for the next attempt.**
+* `QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave2` is a dead string: no `Wave2` (or
+  `Wave1`) directory exists in the rootfs or in `ui-app-data-resource.tar.gz`,
+  and no climate QML imports it. Drive uses the same nonexistent path and
+  renders, so it is not the cause. Do not "fix" it by editing QML.
+* The primary AC screen `CLIMATE_0062SkinLogic.qml` imports only `QtQuick`,
+  `QtQuick.Layouts`, `UiKit`, `ClimateApi` — all present in
+  `/usr/lib/qt5/qml`.
+* `import ClimateGroup` appears in 10 *group* screens (heated seats, Z5 clean
+  cabin, climate logic). That type is registered only by
+  `/usr/lib/ovip/GroupsPlugins/libClimateApplicationGroupPlugin.so`, and
+  `NAC_RT_GROUP_PLUGINS=internal` bind-mounts a filtered directory over
+  `/usr/lib/ovip/GroupsPlugins` that keeps only the InternalApplication plugin.
+  So those group screens cannot load in this lane. It is a real gap, but the
+  primary screen does not import it, so it does not explain the missing
+  adaptor; staging the plugin (master-safe, after the master's own plugin load)
+  is a candidate for filling the group seats/air-quality widgets later.
+* QML lives under `/media/datastore/ui/HMIApplications/Vehicle/ClimateHMILib/qml/`,
+  not under `/usr/lib/qt5/qml`.
+
+### C.6 Acceptance target — the owner's real-unit photos
+
+Reference: `evidence/reference-real-ui-2026-11-28/04-climate.jpeg` and
+`05-climate2.jpeg` (owner's car; `vehicle_tested=false`). The AC screen shows:
+
+| region | real unit |
+|---|---|
+| centre, upper | fan `+` / fan icon / fan `−` (airflow by increment) |
+| centre, lower | setpoint `20.5` with up/down steppers |
+| right column | three seat-heat buttons (driver, both, passenger) |
+| bottom bar | tabs `OPTIONS` / `A/C` / `AUTO` (the app's own QML) |
+| status line | left band `20.5` + fan icon, right band clock `18:57`, `20.5`, `AUTO`, phone/battery |
+
+What that means for this lane:
+
+1. **The status line is not the app.** The bands are the master's; the app's
+   own stream is the centre surface only. Measured on the run2/run3 mirror
+   frames the band signature is `left=2100 centre=4081 right=0 bottom=3281
+   top=0` (the tiles, not the sidebars), so an AC frame is expected to differ
+   from that signature in the centre and bottom. A status-line capture with
+   `20.5` in the left band is a separate (B4) deliverable, not part of the AC
+   frame; `climate_witness.py` now prints the band counts with every snapshot
+   so the two can be compared honestly.
+2. **Every control in the layout is gated by a vehicle-configuration signal**,
+   not by PCL telecoding. The shipped QML reads `ClimateApi.featurePresence.*`,
+   and the app fills it from sensor signals:
+   `ST_CLIM_AIRFLOW_BY_INC_CFG` (fan +/− and the setpoint stepper),
+   `ST_CLIM_AIRFLOW_BY_LEVEL_CFG`, `ST_CLIM_AC_MAX_CFG`,
+   `INFO_CLIM_HEATED_SEAT_CFG` (the three seat buttons),
+   `INFO_CLIM_STATUSLINE_CFG`, `INFO_CLIM_OFF_BUTTON_CFG_*`, plus
+   `ST_CLIM_ACMAX` / `ST_CLIM_AIRFLOW_LEVEL` / `ST_CLIM_AIRFLOW_DIRECTION_*`.
+   With those flags absent the screen renders its shell and the controls stay
+   hidden — the same failure mode as the Internet panel. The signal ids come
+   from the app's own `SensorFwkServiceProxy::registerFor` list captured at
+   runtime (`482,646,650,653,654,655,656,718,719,720,741`); which id is which
+   flag must be read from the app's log/model, never assumed.
+3. `ClimateApi.frontLeftTemperature.temperatureType` starts `Off`, which blanks
+   the setpoint even when the frame is otherwise correct.
+
+### C.7 Feature map — what the AC layout depends on, and what is not yet proven
+
+Two mechanisms feed `ClimateApi.featurePresence.*`, and they must not be
+conflated:
+
+* **Telecoding (PCL)**. The factory document carries no climate key, but the
+  unit ships its build registry:
+  `usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv`. It defines 49
+  climate resources with byte sizes and a shipped default of **`00` (absent)**
+  for every one of them — `ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000`,
+  `ERG_OVIP_DFQ_BTEL_AIRFLOW_BY_LEVEL_000`, `ERG_OVIP_DFY_BTEL_CLIM_AUTO_000`,
+  `ERG_OVIP_EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1`,
+  `ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000`,
+  `ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000`,
+  `ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000`,
+  `ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001`, … The climate RCT now declares
+  exactly those keys with those sizes and defaults (`registry_defaults()` in
+  `tools/pcl_fixture_spec.py`). **What is missing is the "present" encoding**:
+  the owner's car has the AC screen, so its unit carries non-zero codes, but
+  no shipped document says what value means present. Any non-zero byte we
+  write is an invented value and must be labelled as such.
+
+  **Emulator fixture choice (not the car's coding).** For the emulator the
+  climate RCT sets `01` on ten single-byte keys whose features the owner's
+  photos show — `DFZ_BTEL_AIRFLOW_BY_INC_000`, `DFQ_BTEL_AIRFLOW_BY_LEVEL_000`,
+  `DFY_BTEL_CLIM_AUTO_000`, `D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000`,
+  `EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1`, `E85_BTEL_CLIM_STATUSLINE_000`,
+  `E8M_BTEL_CLIM_OFF_BUTTON_000`, `DFW_BTEL_AIRFLOW_DIR_ADJUST_000`,
+  `DBD_BTEL_ATT_DG_TYPE_CLIM_001`, `DG5_BTEL_CLIM_ACTIVATION_000` — and leaves
+  `00` on everything the photos do not show (rear, mono, energy saver,
+  ioniser/clean cabin, fragrance, precondition timers, recall info, the two
+  multi-byte calibration blobs). `A/C` has no telecoding key in this registry
+  at all, so that flag can only come from the signal plane. These `01`s are an
+  assumption about the encoding; they are **not** values read from the owner's
+  car and must never be reported as such. `CLIMATE_FIXTURE_PRESENT` in
+  `tools/pcl_fixture_spec.py` is the single place that defines them.
+* **Vehicle signals**. The app also processes `ST_CLIM_*_CFG` /
+  `INFO_CLIM_*_CFG` signals, which is where `featurePresence` is updated from
+  at runtime.
+
+`tools/climate_signal_map.py` prints the mapping and the measurement plan:
+
+| QML flag | telecoding key (shipped) | size | shipped default | signal name | name in app | id |
+|---|---|---|---|---|---|---|
+| airflowByLevelByIncDec | ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000 | 1 | 00 | ST_CLIM_AIRFLOW_BY_INC_CFG | yes | unproven |
+| airFlowLevel0 | - | - | - | ST_CLIM_AIRFLOW_LEVEL | yes | unproven |
+| autoMode | ERG_OVIP_DFY_BTEL_CLIM_AUTO_000 | 1 | 00 | ST_CLIM_AUTO_CFG | yes | unproven |
+| airConditioning | - | - | - | ST_CLIM_AIR_CONDITIONING | yes | unproven |
+| cleanCabin | ERG_OVIP_E83_BTEL_CLIM_IONISOR_CFGS_000 | 1 | 00 | INFO_AirQuality_CFG | yes | unproven |
+| airRecycling | ERG_OVIP_D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000 | 1 | 00 | ST_CLIM_AIR_RECYCLING_CFG | yes | unproven |
+| maxAirConditioning | - | - | - | ST_CLIM_AC_MAX_CFG | yes | unproven |
+| typingMode | - | - | - | ST_CLIM_TYPING_CFG | yes | unproven |
+| rearOnMode | - | - | - | ST_CLIM_REAR_ONOFF_CFG | yes | unproven |
+| rearLock | - | - | - | ST_CLIM_REAR_LOCK_CFG | yes | unproven |
+| monoMode | - | - | - | ST_CLIM_MONO_CFG | yes | unproven |
+| energySaver | - | - | - | ST_CLIM_ENERGY_SAVER_CFG | yes | unproven |
+| climateProgrammingEnabled | ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000 | 1 | 00 | ST_CLIM_ACTIVATION_ENABLE | yes | unproven |
+| heatedSeat | ERG_OVIP_EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1 | 1 | 00 | INFO_CLIM_HEATED_SEAT_CFG | yes | unproven |
+| statusline | ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000 | 1 | 00 | INFO_CLIM_STATUSLINE_CFG | yes | unproven |
+| offButton | ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000 | 1 | 00 | INFO_CLIM_OFF_BUTTON_CFG_PRESENT | yes | unproven |
+| airflowDirectionAdjust | ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000 | 1 | 00 | ST_CLIM_AIRFLOW_DIRECTION_ADJUST_CFG | yes | unproven |
+| zoneType | ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001 | 1 | 00 | ST_CLIM_DIST_CFG | yes | unproven |
+
+The **id column is unproven on purpose**. The mapping is measured, not
+guessed: `--signals` publishes a distinct value per registered id and the app
+logs `Received signal <NAME> with value: N` (DTL), so the value identifies the
+id. The telecoding-key column is matched by name against the QML flag; the
+app's DLT log is the only thing that can promote a row to proven.
+
+
 ## D. Internet (G6) — first provider that can fill a real panel
 
 ### D.1 Pinned data interfaces

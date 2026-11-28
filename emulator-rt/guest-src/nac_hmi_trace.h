@@ -18,6 +18,7 @@ static int hmi_carousel_test_enabled(void) {
 static void *hmi_welcome_id, *hmi_carousel_id, *hmi_requested_id, *hmi_welcome_window, *hmi_carousel_window;
 static void *hmi_popup_id, *hmi_popup_window;
 static void *hmi_carousel_item;
+static double hmi_content_x;
 /* Real uifwk ScreenManager instance (first argument of registerScreen) and the
  * ScreenIDs the HMI registered for the two WHD status bars. The bridge uses
  * them to ask the STOCK screen manager to show the REAL status-bar QML screens
@@ -433,15 +434,20 @@ static int hmi_first_zone_area(const void *list, int *zone, int rect[4]) {
  * calls its two visibility slots. No UI is drawn here. */
 static void hmi_force_statusline_visibility(void)
 {
-    static int done;
+    /* Once is not enough: the stock QML creates the clock/temperature Labels
+     * asynchronously and their visibility is bound to data availability, so a
+     * single call at attach time can land before the labels exist (the item
+     * tree shows Label_QMLTYPE_9 children with vis=0). The caller retries a
+     * bounded number of times across the first post-attach swaps. */
+    static int calls;
     void *lib;
     void *(*instance)(void);
     void *(*get_api)(void);
     void (*time_vis)(void *, int);
     void (*temp_vis)(void *, int);
     void *api;
-    if (done) return;
-    done = 1;
+    if (calls >= 6) return;   /* bounded retries, see the call sites */
+    ++calls;
     lib = dlopen("/usr/lib/ovip/HMIInternal/InternalAppApi/libInternalAppApi.so.1.0.0",
                  2 /*RTLD_NOW*/ | 0x100 /*RTLD_GLOBAL*/);
     if (!lib) lib = dlopen("libInternalAppApi.so.1", 2 | 0x100);
@@ -467,6 +473,91 @@ static void hmi_force_statusline_visibility(void)
 
 typedef struct { int ref, alloc, begin, end; void *array[1]; } hmi_qlistdata;
 typedef struct { hmi_qlistdata *d; } hmi_qlist;
+/* Child tree of one status-line item: the panels paint in the last frame but
+ * carry no text, so the question is whether the labels exist as children (and
+ * are clipped or unpopulated) or were never created. Best effort with the Qt
+ * ABI already used above: class name, geometry, visibility, opacity, and the
+ * text of QQuickText children when that accessor is available. */
+typedef struct { void *d; } hmi_qstring;
+typedef struct { int ref, size, alloc; long offset; } hmi_qstringdata;
+
+static void hmi_qstring_copy(hmi_qstring *str, char *out, unsigned int cap)
+{
+    const hmi_qstringdata *d = str ? (const hmi_qstringdata *)str->d : 0;
+    unsigned int n = d && d->size > 0 ? (unsigned int)d->size : 0, i;
+    const unsigned short *chars;
+    if (n >= cap) n = cap - 1;
+    if (n) {
+        chars = (const unsigned short *)((const char *)d + d->offset);
+        for (i = 0; i < n; ++i) out[i] = chars[i] < 128 && chars[i] >= 32 ? (char)chars[i] : '?';
+    }
+    out[n] = 0;
+}
+
+static int hmi_dump_item_tree(void *item, const char *tag, int depth, int budget)
+{
+    void *(*meta_object)(void *) = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
+    const char *(*class_name)(const void *) = dlsym((void *)0, "_ZNK11QMetaObject9classNameEv");
+    void (*child_items)(hmi_qlist *, const void *) = dlsym((void *)0, "_ZNK10QQuickItem10childItemsEv");
+    void (*destroy_list)(hmi_qlist *) = dlsym((void *)0, "_ZN5QListIP10QQuickItemED1Ev");
+    double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+    double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+    double (*wid)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+    double (*hei)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+    int (*is_visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
+    double (*opacity)(void *) = dlsym((void *)0, "_ZNK10QQuickItem7opacityEv");
+    /* No QQuickText::text() here: it returns QString by value and guessing that
+     * ABI from a -nostdlib caller SEGV'd the HMI in layout11. Class, geometry,
+     * visibility and opacity are enough to tell "child missing" from "child
+     * clipped", and are all plain scalar accessors. */
+    const char *cls = "-";
+    hmi_qstring (*text_of)(const void *) = 0;
+    void (*destroy_text)(hmi_qstring *) = 0;
+    char text[80] = "<unread>";
+    const char *text_env = getenv("NAC_RT_ITEM_TEXT");
+    int want_text = text_env && text_env[0] == '1';
+    hmi_qlist list = {0};
+    if (!item || depth > 3 || budget <= 0) return budget;
+    if (meta_object && class_name) {
+        void *meta = meta_object(item);
+        if (meta) cls = class_name(meta);
+    }
+    /* Text only for real text items, and only behind its own knob: the earlier
+     * attempt crashed by asking QQuickText::text() of non-text items. QString in
+     * this Qt is a single pointer, so the by-value return is ABI-safe; the data
+     * block is still sanity-checked before it is read. */
+    if (want_text && (strstr(cls, "Label") || strstr(cls, "Text"))) {
+        text_of = dlsym((void *)0, "_ZNK10QQuickText4textEv");
+        destroy_text = dlsym((void *)0, "_ZN7QStringD1Ev");
+        if (text_of && destroy_text) {
+            hmi_qstring str = text_of(item);
+            const hmi_qstringdata *td = (const hmi_qstringdata *)str.d;
+            if (!str.d) {
+                text[0] = 0;
+            } else if (td->size >= 0 && td->size <= 256 && td->offset >= 0
+                       && td->offset <= 8192) {
+                hmi_qstring_copy(&str, text, sizeof text);
+            }
+            destroy_text(&str);
+        }
+    }
+    fprintf(stderr, "NAC_RT_ITEM tag=%s depth=%d item=%p class=%s pos=%.0f,%.0f size=%.0fx%.0f "
+            "vis=%d opacity=%.2f text=\"%s\"\n",
+            tag, depth, item, cls,
+            pos_x ? pos_x(item) : -1.0, pos_y ? pos_y(item) : -1.0,
+            wid ? wid(item) : -1.0, hei ? hei(item) : -1.0,
+            is_visible ? is_visible(item) : -1, opacity ? opacity(item) : -1.0, text);
+    budget--;
+    if (!child_items || !destroy_list) return budget;
+    child_items(&list, item);
+    if (list.d) {
+        for (int i = list.d->begin; i < list.d->end && budget > 0; ++i)
+            budget = hmi_dump_item_tree(list.d->array[i], tag, depth + 1, budget);
+    }
+    destroy_list(&list);
+    return budget;
+}
+
 static void hmi_probe_loader(void *obj, const char *side, int depth, int index)
 {
     int (*get_visibility)(void *) = dlsym((void *)0, "_ZN11GroupLoader13getVisibilityEv");
@@ -480,21 +571,48 @@ static void hmi_probe_loader(void *obj, const char *side, int depth, int index)
     int item_vis = -1;
     double item_op = -1.0;
     double item_w = -1.0, item_h = -1.0;
+    double item_x = -1.0, item_y = -1.0, item_z = -1.0;
+    double loader_x = -1.0, loader_y = -1.0;
     if (it) {
         int (*is_visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
         double (*opacity)(void *) = dlsym((void *)0, "_ZNK10QQuickItem7opacityEv");
         double (*width)(void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
         double (*height)(void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+        /* Position is the one thing the 8f run could not answer: a visible,
+         * fully opaque, correctly parented row can still sit outside the
+         * captured surface. x/y are plain accessors on QQuickItem in this Qt. */
+        double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+        double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+        double (*pos_z)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1zEv");
         if (is_visible) item_vis = is_visible(it);
         if (opacity) item_op = opacity(it);
         if (width) item_w = width(it);
         if (height) item_h = height(it);
+        if (pos_x) item_x = pos_x(it);
+        if (pos_y) item_y = pos_y(it);
+        if (pos_z) item_z = pos_z(it);
+    }
+    if (obj) {
+        double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+        double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+        if (pos_x) loader_x = pos_x(obj);
+        if (pos_y) loader_y = pos_y(obj);
     }
     fprintf(stderr, "NAC_RT_GROUP side=%s depth=%d index=%d loader=%p visibility=%d group=%p "
-            "item=%p item_vis=%d opacity=%.2f size=%.0fx%.0f parent=%p item_window=%p loader_window=%p\n",
+            "item=%p item_vis=%d opacity=%.2f size=%.0fx%.0f parent=%p item_window=%p loader_window=%p "
+            "item_pos=%.0f,%.0f item_z=%.0f loader_pos=%.0f,%.0f in_frame=%d\n",
             side, depth, index, obj, vis, grp, it, item_vis, item_op, item_w, item_h,
             it && parent_item ? parent_item(it) : 0, it && window ? window(it) : 0,
-            window ? window(obj) : 0);
+            window ? window(obj) : 0,
+            item_x, item_y, item_z, loader_x, loader_y,
+            (item_x >= 0.0 && item_y >= 0.0 && item_x < 1920.0 && item_y < 720.0) ? 1 : 0);
+    /* Only the two required rows, and only when the group dump is on: a full
+     * tree for every loader would flood the console. */
+    {
+        const char *dump = getenv("NAC_RT_ITEM_TREE");
+        if (it && dump && !strcmp(dump, "1") && index == 0 && depth <= 2)
+            hmi_dump_item_tree(it, side, 0, 40);
+    }
 }
 
 static void hmi_walk_group_loaders(void *root, const char *side, int depth)
@@ -689,10 +807,43 @@ static void hmi_reparent_statusbar(void *item, int right) {
         double (*width)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
         if (hmi_carousel_item_w == 1280 && parent_item && width &&
             parent_item(hmi_carousel_item) == content && width(content) == 1920.0) {
+            /* The stock scene keeps its content item at x=-320 (its own
+             * centring for a 1280-wide carousel window), and setX() on that
+             * anchored item is ignored. So every child we place is offset by
+             * -content_x to land on the intended surface coordinate: the
+             * carousel at surface 320 and the factory sidebar children at
+             * surface 0/1600. */
+            {
+                double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+                hmi_content_x = pos_x ? pos_x(content) : 0.0;
+            }
+            /* No offset here: the stock scene keeps the carousel at surface 0 by
+             * shifting its content by -carousel_x (measured: carousel 320 ->
+             * content -320; carousel 640 -> content -640), so compensating in
+             * content coordinates just moves the target with us. */
             set_x(hmi_carousel_item, 320.0);
             hmi_whd_shared_window = hmi_carousel_window;
-            fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT window=%p carousel_x=320\n",
-                    hmi_whd_shared_window);
+            {
+                /* Log what the carousel actually is after the move: a capture
+                 * showing tiles at x=0..320 means the item is still at 0 in the
+                 * surface, however the marker reads. */
+                double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+                double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+                double (*wid)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+                double (*hei)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+                fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT window=%p carousel_x=320 "
+                        "carousel_pos=%.0f,%.0f carousel_size=%.0fx%.0f "
+                        "content_pos=%.0f,%.0f content_size=%.0fx%.0f\n",
+                        hmi_whd_shared_window,
+                        pos_x ? pos_x(hmi_carousel_item) : -1.0,
+                        pos_y ? pos_y(hmi_carousel_item) : -1.0,
+                        wid ? wid(hmi_carousel_item) : -1.0,
+                        hei ? hei(hmi_carousel_item) : -1.0,
+                        pos_x ? pos_x(content) : -1.0,
+                        pos_y ? pos_y(content) : -1.0,
+                        wid ? wid(content) : -1.0,
+                        hei ? hei(content) : -1.0);
+            }
         } else {
             fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT state=unsupported carousel_width=%d\n",
                     hmi_carousel_item_w);
@@ -759,6 +910,14 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     /* The GroupLoaders are created asynchronously after the sidebar item
      * attaches; keep a bounded post-attach dump so a witness can see the real
      * group pointer / visibility / item instead of guessing from pixels. */
+    /* Late labels: re-send the status-line visibility signal for a few frames
+     * after attach so asynchronously created clock/temperature Labels can pick
+     * it up (their visibility is bound to provider availability). */
+    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()) {
+        static int force_tick;
+        if (++force_tick % 12 == 0 && force_tick <= 96)
+            hmi_force_statusline_visibility();
+    }
     if (getenv("NAC_RT_GROUP_DUMP") && (hmi_sidebar_lw_item || hmi_sidebar_rw_item) && hmi_trace_enabled()) {
         static int dump_tick;
         if (++dump_tick % 20 == 0 && dump_tick <= 400) {

@@ -119,6 +119,7 @@ class Builder:
     def __init__(self):
         self.ino = 5000
         self.parts: list[bytes] = []
+        self._dirs: set[str] = set()
 
     def next(self):
         self.ino += 1
@@ -126,14 +127,33 @@ class Builder:
 
     def add_dir(self, name: str, mode: int = 0o755):
         name = name.rstrip('/') + '/'
+        if name in self._dirs:
+            return
+        self._dirs.add(name)
         self.parts.append(cpio_record(name, mode=stat.S_IFDIR | mode,
                                       nlink=2, ino=self.next()))
 
+    def add_parents(self, name: str):
+        """Emit directory entries for every missing parent of name.
+
+        The kernel's initramfs extractor does not mkdir -p: a file whose parent
+        directory has no entry in the archive is dropped while unpacking (with a
+        warning the console does not show). Every build-time drop-in added with
+        add_file() over an existing unit tree was lost this way, which is how the
+        stock lane ran the stock ExecStart for an entire night."""
+        parts = name.split('/')[:-1]
+        acc = ''
+        for part in parts:
+            acc = f'{acc}/{part}' if acc else part
+            self.add_dir(acc)
+
     def add_file(self, name: str, data: bytes, mode: int = 0o644):
+        self.add_parents(name)
         self.parts.append(cpio_record(name, data, mode=stat.S_IFREG | mode,
                                       ino=self.next()))
 
     def add_symlink(self, name: str, target: str):
+        self.add_parents(name)
         self.parts.append(cpio_record(name, target.encode('latin-1'),
                                       mode=stat.S_IFLNK | 0o777, ino=self.next()))
 
@@ -196,6 +216,40 @@ def carplay_env_lines(env) -> list[str]:
     return [f'{k}={v}' for k, v in resolved['env'].items()]
 
 
+def carplay_settle_line(env) -> list[str]:
+    """Bounded wait budget for the shim's APPLIED marker inside the guest.
+
+    report.sh polls for the marker (the shipped AL only calls
+    setClientProperties after the HMI adaptor initialises) and defaults to
+    150 s; this lets a host run widen or shorten that window. Validated here
+    so a typo fails the build instead of silently bounding the run.
+    """
+    settle = env.get('NAC_FULLOS_CARPLAY_SETTLE')
+    if not settle:
+        return []
+    if not settle.isdigit() or not 1 <= int(settle) <= 900:
+        raise SystemExit('NAC_FULLOS_CARPLAY_SETTLE must be an integer 1..900 '
+                         f'(got {settle!r})')
+    return [f'NAC_FULLOS_CARPLAY_SETTLE={int(settle)}']
+
+
+def carplay_unit_text(text: str, lines: list[str]) -> str:
+    """Insert Environment= assignments into OUR OWN nac-report.service unit.
+
+    The drop-in `nac-report.service.d/zz-nac-carplay.conf` is the tidy way to
+    carry the profile, but it was never proven inside this guest: the first
+    dry-run (evidence/carplay-profile-2026-11-28/full-run1) reached the CarPlay
+    block with the shim staged and no profile applied, i.e. the guard's env half
+    was empty. The unit file itself unambiguously loads (it is what runs), so
+    the profile is also baked in here — still our own overlay file, never a
+    shipped byte."""
+    block = ''.join(f'Environment={line}\n' for line in lines)
+    marker = '[Service]\n'
+    if marker not in text:
+        raise SystemExit('nac-report.service has no [Service] section')
+    return text.replace(marker, marker + block, 1)
+
+
 def patched_xvfb() -> bytes:
     """Copy the payload Xvfb and point its compiled-in XKB bin dir at /tmp/xbi.
 
@@ -248,7 +302,28 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
                          (OVERLAY / script).read_bytes(), 0o755)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
     builder.add_file('nac-full/README.md', (OVERLAY / 'README.md').read_bytes(), 0o644)
-    builder.add_file('nac-full/mask.list', (OVERLAY / 'mask.list').read_bytes(), 0o644)
+    builder.add_file('nac-full/mask.list', mask_text(), 0o644)
+
+    # Wireless-CarPlay protocol harness (opt-in, RAM-only). Adds the harness
+    # guest script, a oneshot unit that runs it after the emulated network is
+    # up, and the nac-full-os.target drop-in that wants it. Nothing is added to
+    # the default image: without NAC_FULLOS_CARPLAY_HARNESS=1 the stock lane's
+    # unit set and boot are byte-identical to before.
+    if os.environ.get('NAC_FULLOS_CARPLAY_HARNESS') == '1':
+        harness = ROOT / 'tools/carplay-wireless-harness'
+        for name in ('guest-setup.sh', 'carplay-wireless-harness.service'):
+            if not (harness / name).is_file():
+                raise SystemExit(f'{harness / name} is missing')
+        builder.add_file(
+            'nac-full/scripts/carplay-wireless-harness.sh',
+            (harness / 'guest-setup.sh').read_bytes().replace(b'\r\n', b'\n'), 0o755)
+        builder.add_file(
+            'nac-full/run/systemd/system/carplay-wireless-harness.service',
+            (harness / 'carplay-wireless-harness.service').read_bytes()
+            .replace(b'\r\n', b'\n'), 0o644)
+        builder.add_file(
+            'nac-full/run/systemd/system/nac-full-os.target.d/zz-carplay-harness.conf',
+            b'[Unit]\nWants=carplay-wireless-harness.service\n', 0o644)
 
     # The HMI ExecStart variant is selected at build time (same file name).
     variant = 'hmi-app-xvfb.conf' if with_display else 'hmi-app-offscreen.conf'
@@ -260,6 +335,17 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
                                             f'NAC_RT_STREAM=10.0.2.2:{stream_port}')
     if with_display and os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1':
         variant_text += '\nEnvironment=NAC_RT_STATUSBAR_SHARED_LAYOUT=1\n'
+    if with_display and os.environ.get('NAC_RT_SIDEBAR_FRAMES') == '1':
+        variant_text += '\nEnvironment=NAC_RT_SIDEBAR_FRAMES=1\n'
+    if with_display and os.environ.get('NAC_RT_ITEM_TREE') == '1':
+        variant_text += '\nEnvironment=NAC_RT_ITEM_TREE=1\n'
+    if with_display and os.environ.get('NAC_RT_ITEM_TEXT') == '1':
+        variant_text += '\nEnvironment=NAC_RT_ITEM_TEXT=1\n'
+    if with_display and os.environ.get('NAC_RT_HMI_MAPS') == '1':
+        # One maps table per HMI process start, on the serial channel: the only
+        # way to tie a crash pc/lr (or a NAC_RT_GROUP pointer) to a module, since
+        # the stock crash report has no maps member and ASLR moves the bases.
+        variant_text += '\nEnvironment=NAC_HMI_MAPS=1\n'
     if os.environ.get('NAC_FULLOS_QUIET') == '1':
         # The variant defaults NAC_RT_DBUS_TRACE=1, which floods the serial
         # console and slows TCG boots badly on loaded hosts. Later
@@ -275,6 +361,9 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     # observes. Validated here so a typo fails the build, not the guest.
     carplay = carplay_env_lines(os.environ)
     if carplay:
+        # Only meaningful when a profile is requested, so it is not packed
+        # into the stock image.
+        carplay.extend(carplay_settle_line(os.environ))
         builder.add_file(
             'nac-full/run/systemd/system/nac-report.service.d/zz-nac-carplay.conf',
             ('[Service]\n' + ''.join(f'Environment={line}\n' for line in carplay)).encode(),
@@ -287,6 +376,12 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
             raise SystemExit(f'{shim} is missing; run tools/prepare_rt.py first')
         builder.add_file('nac-full/helpers/libNacCarPlayProfile.so',
                          shim.read_bytes(), 0o755)
+        # Second channel for the same env, in the unit file we own. The
+        # drop-in alone did not reach report.sh in the first dry-run.
+        unit = OVERLAY / 'run/systemd/system/nac-report.service'
+        builder.add_file('nac-full/run/systemd/system/nac-report.service',
+                         carplay_unit_text(unit.read_text(), carplay).encode(),
+                         0o644)
 
     # /init must be the LAST record so it owns the kernel's first-process path.
     builder.add_file('init', (OVERLAY / 'init').read_bytes(), 0o755)
@@ -337,6 +432,26 @@ def exec_path(data: dict) -> str:
         return ''
     token = value.split()[0]
     return token if token.startswith('/') else ''
+
+
+def mask_text() -> bytes:
+    """mask.list exactly as packed into the image.
+
+    NAC_RT_DATETIME_DAEMON=0 adds the stock clock daemon to the mask set. In this
+    lane its CarInfo SetTime round-trip feeds back into another client's clock
+    write, so systemd logs "Time has been changed" thousands of times on the
+    115200 console and starves the HMI start. The mock vehicle sets a valid clock
+    once at boot, and CarInfo keeps serving it. hmi-start.sh reads the same knob
+    for the diagnostic lane, which starts the daemon itself."""
+    text = (OVERLAY / 'mask.list').read_text()
+    if os.environ.get('NAC_RT_DATETIME_DAEMON') == '0':
+        text = text.rstrip('\n') + (
+            '\n\n# ---- clock feedback loop (NAC_RT_DATETIME_DAEMON=0) ---------------\n'
+            '# CarInfo SetTime round-trips while another client writes the clock\n'
+            '# back; each jump makes systemd log "Time has been changed" and the\n'
+            '# flood starves the HMI start. Masked for the bounded B4 capture only.\n'
+            'date-and-time.service\n')
+    return text.encode()
 
 
 def mask_list() -> list[str]:
@@ -636,6 +751,9 @@ class FrameListener:
         self.first_nonblack_path = None
         self.png_path = None
         self.nonblack_frames = []
+        self.sidebar_ink: dict[int, int] = {}
+        self.side_frames: dict[int, tuple[Path, Path | None]] = {}
+        self.sidebar_saves = 0
         self.frame_pairs: dict[int, tuple[Path, Path]] = {}
         self.last_nonblack_path = None
         self.last_nonblack_png = None
@@ -720,12 +838,20 @@ class FrameListener:
         self._log(f'frame seq={seq} dims={dims} bytes={len(payload)} nonzero_bytes={nonzero}')
         if self.frames > self.max_frames:
             return
+        if not (width == 1920 and height == 720) and self.sidebar_saves < 16:
+            self.sidebar_saves += 1
+            frame = self._save(seq, width, height, payload, f'side-{width}x{height}')
+            png = self._to_png(frame)
+            self.side_frames[seq] = (frame, png)
+            self._log(f'side frame seq={seq} dims={width}x{height} frame={frame} png={png}')
+            return
         whd = width == 1920 and height == 720
         if self.first_path is None:
             self.first_path = self._save(seq, width, height, payload, 'first')
         if whd:
             self.last_path = self._save(seq, width, height, payload, 'last-1920x720')
             if nonzero:
+                self.sidebar_ink[seq] = self._sidebar_ink(width, height, payload)
                 frame = self._save(seq, width, height, payload, f'1920x720-seq{seq}')
                 self.nonblack_frames.append(str(frame))
                 self.last_nonblack_path = frame
@@ -737,6 +863,23 @@ class FrameListener:
                     self.png_path = self.last_nonblack_png
                 self._log(f'selected seq={seq} dims={dims} nonzero_bytes={nonzero} '
                           f'frame={frame} png={self.last_nonblack_png}')
+
+    @staticmethod
+    def _sidebar_ink(width: int, height: int, payload: bytes, threshold: int = 40) -> int:
+        """Non-dark pixels in the two status-line bands.
+
+        The selector used to take the first non-black frame, which is how seq1
+        (empty sidebars) hid a later frame that actually painted them."""
+        ink = 0
+        stride = width * 3
+        for y in range(0, height, 4):
+            row = payload[y * stride:(y + 1) * stride]
+            for x in list(range(0, 320, 4)) + list(range(max(1600, 0), width, 4)):
+                o = x * 3
+                r, g, b = row[o], row[o + 1], row[o + 2]
+                if r > threshold or g > threshold or b > threshold:
+                    ink += 1
+        return ink
 
     def _save(self, seq: int, width: int, height: int, payload: bytes, label: str) -> Path:
         path = self.out_dir / f'frame-{label}-seq{seq}.ppm'
@@ -912,12 +1055,14 @@ STATUSBAR_EVIDENCE = re.compile(
     r'NAC_MOCK_STATUSLINE_(?:CLOCK_SET|DATETIME_STATUS))(?=\s|=|$)')
 
 
-def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]]) -> tuple[int | None, str]:
+def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]],
+                      ink: dict[int, int] | None = None) -> tuple[int | None, str]:
     attached = set()
     reparented = set()
     forced = False
     shared = None
     live_groups = set()
+    candidates: list[int] = []
     missing = 'missing shared-layout marker'
     for line in text.splitlines():
         marker = STATUSBAR_EVIDENCE.search(line)
@@ -951,7 +1096,12 @@ def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]]) -> tuple[i
                 continue
             seq = data.get('seq', '')
             if data.get('size') == '1920x720' and seq.isdecimal() and int(seq) in pairs:
-                return int(seq), 'visual review required'
+                candidates.append(int(seq))
+    if candidates:
+        # Prefer the frame with the most status-line ink: the sidebars attach
+        # late, so the first eligible frame is usually the empty ones.
+        best = max(candidates, key=lambda s: (ink or {}).get(s, 0))
+        return best, 'visual review required'
     if shared:
         if not {'LW', 'RW'} <= attached:
             missing = 'missing sidebar attach marker'
@@ -1029,9 +1179,15 @@ def run_boot(args) -> int:
     extra += ' systemd.log_target=console systemd.show_status=1'
     statusbar_mode = (args.with_display and
                       os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1')
-    if statusbar_mode:
+    # The b4 cmdline flag used to be implied by shared layout. A/B attribution
+    # needs them independent: NAC_RT_STATUSBAR_B4=1|0 sets the flag explicitly,
+    # and unset keeps the historical default (on whenever shared layout is on).
+    b4_flag = os.environ.get('NAC_RT_STATUSBAR_B4')
+    if b4_flag is None:
+        b4_flag = '1' if statusbar_mode else '0'
+    if b4_flag == '1':
         extra += ' nac.statusbar_b4=1'
-        if os.environ.get('NAC_RT_STATUSBAR_COLUMNS') == '1':
+        if statusbar_mode and os.environ.get('NAC_RT_STATUSBAR_COLUMNS') == '1':
             extra += ' nac.statusbar_columns=1'
     cmd[at + 1] += extra
     (out_dir / 'qemu-argv.txt').write_text(' '.join(cmd) + '\n')
@@ -1064,11 +1220,12 @@ def run_boot(args) -> int:
             if statusbar_mode and listener is not None:
                 with console.lock:
                     serial_tail = console.tail.decode('utf-8', 'replace')
-                seq, _ = statusbar_capture(serial_tail, listener.frame_pairs)
+                seq, _ = statusbar_capture(serial_tail, listener.frame_pairs, listener.sidebar_ink)
                 if seq is not None and console.has(b'NAC_FULLOS_REPORT_DONE'):
                     stopped = 'report-done+statusbar-frame'
                     break
-            if console.has(b'NAC_FULLOS_REPORT_DONE') and not statusbar_mode:
+            if (not args.hold) and console.has(b'NAC_FULLOS_REPORT_DONE') \
+                    and not statusbar_mode:
                 if report_at is None:
                     report_at = time.monotonic()
                     stopped = 'report-done'
@@ -1090,6 +1247,11 @@ def run_boot(args) -> int:
                 stopped = f'qemu-exit-{proc.returncode}'
                 break
             time.sleep(1)
+    except KeyboardInterrupt:
+        # --hold hosts stop the boot with SIGINT once their probe is done; the
+        # finally below still terminates QEMU and the console artifacts are
+        # written after it, exactly as for the other stop reasons.
+        stopped = 'sigint'
     finally:
         if proc.poll() is None:
             proc.terminate()
@@ -1151,7 +1313,8 @@ def run_boot(args) -> int:
 
     if statusbar_mode:
         pairs = listener.frame_pairs if listener is not None else {}
-        seq, reason = statusbar_capture(text, pairs)
+        ink = listener.sidebar_ink if listener is not None else {}
+        seq, reason = statusbar_capture(text, pairs, ink)
         capture = {'g3': 'NO_CLAIM', 'reason': reason, 'seq': seq,
                    'stopped': stopped, 'capture_timeout_seconds': capture_timeout}
         if seq is None:
@@ -1347,6 +1510,11 @@ def main() -> int:
     ap.add_argument('--run-dir', type=Path, help='QEMU run directory (fresh)')
     ap.add_argument('--evidence', type=Path, help='evidence directory')
     ap.add_argument('--live', action='store_true', help='echo the serial console')
+    ap.add_argument('--hold', action='store_true',
+                    help='keep QEMU alive after NAC_FULLOS_REPORT_DONE so a host '
+                         'probe can run against the live guest; stop on panic, '
+                         'rescue shell, QEMU exit or --timeout (SIGINT ends it '
+                         'cleanly and still writes console.txt/markers.json)')
     ap.add_argument('--skip-build', action='store_true',
                     help='reuse rt-stock-full.cpio.gz if it exists')
     ap.add_argument('--no-gate', action='store_true',
@@ -1362,6 +1530,10 @@ def main() -> int:
     if (os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1'
             and (not args.with_display or args.no_stream or args.frame_wait <= 0 or args.timeout <= 0)):
         ap.error('shared status-bar layout requires display, stream and positive time bounds')
+    for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4',
+                 'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT'):
+        if os.environ.get(knob) not in (None, '', '0', '1'):
+            ap.error(f'{knob} must be 0 or 1')
 
     if not args.no_gate:
         ensure_gate()

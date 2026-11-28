@@ -1,0 +1,3 @@
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only

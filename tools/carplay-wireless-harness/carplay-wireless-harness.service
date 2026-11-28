@@ -1,0 +1,30 @@
+# carplay-wireless-harness.service — RAM-only guest unit for the wireless-CarPlay
+# protocol harness (see tools/carplay-wireless-harness/README.md).
+#
+# Not part of the stock lane's default boot: tools/stock_full_boot.py adds this
+# file (and the nac-full-os.target drop-in that wants it) to rt-stock-full.cpio.gz
+# only when NAC_FULLOS_CARPLAY_HARNESS=1. The image is RAM/initramfs; no stock
+# unit on the SD rootfs is modified and QEMU runs with snapshot=on.
+#
+# Runs after the emulated network (nac-net.service -> eth0 10.0.2.15) so mdnsd
+# has an interface to advertise on. RemainAfterExit keeps the unit's cgroup alive
+# while the receivers it started keep running.
+[Unit]
+Description=Wireless-CarPlay protocol harness (emulator, RAM-only)
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+Wants=nac-net.service
+After=nac-net.service multi-user.target dbus.service
+Before=nac-report.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+TimeoutStartSec=300
+ExecStart=/run/nac-full/scripts/carplay-wireless-harness.sh
+
+[Install]
+WantedBy=nac-full-os.target

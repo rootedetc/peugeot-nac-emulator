@@ -1,0 +1,16 @@
+{
+  "port": 5555,
+  "connected": true,
+  "frames": 0,
+  "bytes": 480,
+  "first_seq": null,
+  "last_seq": null,
+  "first_ppm": null,
+  "last_1920x720_ppm": null,
+  "nonblack_1920x720_ppm": null,
+  "nonblack_1920x720_png": null,
+  "nonblack_frames": [],
+  "last_nonblack_1920x720_ppm": null,
+  "last_nonblack_1920x720_png": null,
+  "error": null
+}

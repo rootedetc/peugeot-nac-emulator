@@ -657,6 +657,44 @@ def build_dbus_call():
     print("libNacDbusCall built:", out, out.stat().st_size, "bytes")
 
 
+def build_hmi_register():
+    """HMI preload that traces the stock QSF lookups (opt-in) and can print the
+    process maps. It is preloaded into HMIInternalApplication by the display
+    variant. It had no builder in the tree, which is how the stale-helper class
+    of bug could hide a source change; build it here like libNacDbusCall.so."""
+    out = GUEST / "libNacHmiRegister.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/hmi_register.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_hmi_register.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-hmi-register compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    # dlsym lives in libdl on glibc 2.18; keep the DT_NEEDED entry the shipped
+    # artifact had instead of relying on the host process having loaded it.
+    libs = [rootfs / "usr/lib/libdbus-1.so.3", rootfs / "lib/libc.so.6",
+            rootfs / "lib/libdl.so.2"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-hmi-register: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-hmi-register link failed")
+    print("libNacHmiRegister built:", out, out.stat().st_size, "bytes")
+
+
 def build_navcore_mock():
     """Data-only provider for org.genivi.navigationcore.* (lane-re 2026-11-28).
 
@@ -978,11 +1016,31 @@ def build_luc_seed():
     print((r.stdout.strip().splitlines() or ["libNacLucSeed built"])[-1])
 
 
+def sync_stock_helpers():
+    """Keep the stock lane's helper copies identical to the guest payload.
+
+    stock_full_boot packs stock-overlay/helpers/, and stage.sh copies /nac/ into
+    /tmp/nac first and the helpers tree over it, so a helper that exists in both
+    places is won by the helpers copy. That copy is tracked in git and is not
+    rebuilt by anything else, so it silently pinned the pre-540c07b vehicle mock
+    (every-30 s CarInfo SetTime, console flood) while the payload carried the fix.
+    Copy each built guest .so over its helpers counterpart instead of drifting."""
+    helpers = EMU / "guest/stock-overlay/helpers"
+    if not helpers.is_dir():
+        return
+    for src in sorted(GUEST.glob("*.so")):
+        dst = helpers / src.name
+        if dst.is_file() and dst.read_bytes() != src.read_bytes():
+            shutil.copyfile(src, dst)
+            print("stock helper synced:", dst.name, src.stat().st_size, "bytes")
+
+
 def run_all():
     extract_debs()
     copy_payload()
     build_bridge()
     build_dbus_call()
+    build_hmi_register()
     build_navcore_mock()
     build_afw_init()
     build_regreply()
@@ -1003,6 +1061,7 @@ def run_all():
     # r20: one-shot fontconfig first-run serialiser for the combined lane.
     build_qt_helper('font_prewarm.c', 'font-prewarm')
     build_min_test()
+    sync_stock_helpers()
     pack_initrd()
     pack_stock_initrd()
     print("RT payload ready (diagnostic rt.cpio.gz + stock-lane rt-stock.cpio.gz)")

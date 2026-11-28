@@ -1,0 +1,4 @@
+sem_cfg	pid=1093	signal=6	pc=34ff206c	lr=353e6674
+sh	pid=2850	signal=6	pc=3502f988	lr=0001564c
+sh	pid=12581	signal=6	pc=3502f988	lr=0001564c
+cat	pid=12622	signal=6	pc=34f40d40	lr=00000000

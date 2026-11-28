@@ -101,9 +101,14 @@ Expected evidence for the first probe:
   followed by `NAC_TOUR_GL_FRAME seq=<n>`. The raw Media frame must carry
   that exact sequence, and its PPM must match the recorded SHA-256 and
   meet the Media threshold of 8,000 nonblack pixels.
-- The sidebar HOME click queues successfully, viewer focus returns to HMI,
-  and the guest reports a fresh `requestShow name=MenuPopup_GeneralMenuLogic.qml`
-  or `NAC_TILE_HOME_GUEST`. A passing run ends with `SIX DONE pass=True`.
+- HOME is the vehicle's own input command, not a screen control: the runner
+  sends the stock `sh /tmp/nac/nac-home-cmd.sh 32` (broker
+  `sltForceInputNotification` V:s:HMIInternalApplication i:32 -> CommandManager
+  -> `requestShow(HMI_2115)`) and requires `NAC_TILE_HOME_CMD sent=1 ... reply=ok`.
+  The proof is counted, not inferred: `requestShow name=MenuPopup_GeneralMenuLogic.qml`
+  occurrences in the HMI log must be strictly larger than the count taken
+  before the command. `NAC_TILE_HOME_GUEST` is the alternative marker; host
+  viewer focus is never evidence. A passing run ends with `SIX DONE pass=True`.
 
 The largest known data gap is the **NDS map dataset** for the 117 Nav
 SkinLogic files. The Nav work reported in `db572e3` reached the shipped

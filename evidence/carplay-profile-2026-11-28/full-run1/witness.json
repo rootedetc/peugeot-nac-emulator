@@ -1,0 +1,32 @@
+{
+  "verdict": "NO_CLAIM",
+  "reasons": [
+    "NAC_CARPLAY_PROFILE_APPLIED never appeared: the shipped AL did not reach setClientProperties",
+    "no GEOM marker (geometry unreadable)"
+  ],
+  "profile": null,
+  "preload": null,
+  "wait": {},
+  "app": {
+    "state": "alive",
+    "pid": "13354"
+  },
+  "counts": {
+    "LOADED": -1,
+    "APPLIED": -1,
+    "INVALID": -1,
+    "ERROR": -1
+  },
+  "raw_counts": {
+    "LOADED": 0,
+    "APPLIED": 0,
+    "INVALID": 0,
+    "ERROR": 0
+  },
+  "geometry": {},
+  "honesty": {
+    "vehicle_tested": false,
+    "installable": false
+  },
+  "console": "evidence/carplay-profile-2026-11-28/full-run1/console.log"
+}

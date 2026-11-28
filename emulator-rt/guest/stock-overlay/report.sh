@@ -115,15 +115,29 @@ if [ "${NAC_FULLOS_CARPLAY:-1}" = "1" ] && [ -x /usr/share/ovip/CarPlayApplicati
     # NAC_CARPLAY_PROFILE_APPLIED; it is staged into /tmp/nac by
     # stock_full_boot.py when a profile is requested.
     _cp_preload=
+    # Resolve the staged shim from either place it can land (/tmp/nac from
+    # nac-full/helpers and the diagnostic /nac payload; /nac as a fallback if
+    # the copy is skipped), then report the guard state unconditionally: after
+    # a no-profile result this line is the evidence for WHICH half failed.
+    _cp_shim=
+    for _p in /tmp/nac/libNacCarPlayProfile.so /nac/libNacCarPlayProfile.so; do
+        if [ -e "$_p" ]; then _cp_shim=$_p; break; fi
+    done
+    _cp_env="${NAC_CARPLAY_PROFILE:-}"
+    for _k in NAC_CARPLAY_W NAC_CARPLAY_H NAC_CARPLAY_PHYS_W NAC_CARPLAY_PHYS_H; do
+        eval "_v=\${$_k:-}"
+        [ -n "$_v" ] && _cp_env="$_cp_env $_k=$_v"
+    done
+    echo "NAC_FULLOS_CARPLAY_GUARD env=[${_cp_env:-none}] shim=${_cp_shim:-none}"
     if [ -n "${NAC_CARPLAY_PROFILE:-}${NAC_CARPLAY_W:-}${NAC_CARPLAY_H:-}${NAC_CARPLAY_PHYS_W:-}${NAC_CARPLAY_PHYS_H:-}" ] \
-        && [ -e /tmp/nac/libNacCarPlayProfile.so ]; then
-        _cp_preload="LD_PRELOAD=/tmp/nac/libNacCarPlayProfile.so \
+        && [ -n "$_cp_shim" ]; then
+        _cp_preload="LD_PRELOAD=$_cp_shim \
 NAC_CARPLAY_PROFILE=${NAC_CARPLAY_PROFILE:-} \
 NAC_CARPLAY_W=${NAC_CARPLAY_W:-} \
 NAC_CARPLAY_H=${NAC_CARPLAY_H:-} \
 NAC_CARPLAY_PHYS_W=${NAC_CARPLAY_PHYS_W:-} \
 NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
-        echo "NAC_FULLOS_CARPLAY_PROFILE profile=${NAC_CARPLAY_PROFILE:-explicit-only} preload=/tmp/nac/libNacCarPlayProfile.so"
+        echo "NAC_FULLOS_CARPLAY_PROFILE profile=${NAC_CARPLAY_PROFILE:-explicit-only} preload=$_cp_shim"
     fi
     env $_cp_preload \
     DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
@@ -132,7 +146,27 @@ NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
         /usr/share/ovip/CarPlayApplication/CarPlayApplication -platform offscreen \
         >/tmp/nac-carplay-direct.log 2>&1 &
     _cp=$!
-    sleep "${NAC_FULLOS_CARPLAY_SETTLE:-8}"
+    # Stock lane: fixed 8 s liveness window, unchanged.
+    # Profile lane: the shim marker appears only after the shipped AL has
+    # initialised the HMI adaptor (CarPlayHMIUIFwkAdaptor::initialize ->
+    # setScreenSize -> configureDipo -> setClientProperties), which is well
+    # past that window (a bare stock run logs nothing but "Time has been
+    # changed" in 8 s). Poll for the marker instead of guessing, bounded by
+    # NAC_FULLOS_CARPLAY_SETTLE (default 150 s) so a broken boot still ends.
+    if [ -n "$_cp_preload" ]; then
+        _budget=${NAC_FULLOS_CARPLAY_SETTLE:-150}
+        _waited=0
+        while [ "$_waited" -lt "$_budget" ]; do
+            grep -q 'NAC_CARPLAY_PROFILE_APPLIED' /tmp/nac-carplay-direct.log 2>/dev/null && break
+            kill -0 "$_cp" 2>/dev/null || break
+            sleep 5
+            _waited=$((_waited + 5))
+        done
+        sleep 2
+        echo "NAC_FULLOS_CARPLAY_SETTLE waited=${_waited}s budget=${_budget}s"
+    else
+        sleep "${NAC_FULLOS_CARPLAY_SETTLE:-8}"
+    fi
     if kill -0 "$_cp" 2>/dev/null; then
         echo "NAC_FULLOS_CARPLAY_DIRECT state=alive pid=$_cp"
     else
@@ -142,6 +176,17 @@ NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
     echo "NAC_FULLOS_CARPLAY_LOG_BEGIN"
     tail -n 20 /tmp/nac-carplay-direct.log 2>/dev/null
     echo "NAC_FULLOS_CARPLAY_LOG_END"
+    if [ -n "$_cp_preload" ]; then
+        # Deterministic proof lines for the profile run. One short marker per
+        # line because the emulated UART wraps at ~80 columns, so a long
+        # marker would be unparseable in console.log.
+        echo "NAC_FULLOS_CARPLAY_LOADED_COUNT n=$(grep -c 'NAC_CARPLAY_PROFILE_LOADED' /tmp/nac-carplay-direct.log 2>/dev/null || true)"
+        echo "NAC_FULLOS_CARPLAY_APPLIED_COUNT n=$(grep -c 'NAC_CARPLAY_PROFILE_APPLIED' /tmp/nac-carplay-direct.log 2>/dev/null || true)"
+        echo "NAC_FULLOS_CARPLAY_INVALID_COUNT n=$(grep -c 'NAC_CARPLAY_PROFILE_INVALID' /tmp/nac-carplay-direct.log 2>/dev/null || true)"
+        echo "NAC_FULLOS_CARPLAY_ERROR_COUNT n=$(grep -c 'NAC_CARPLAY_PROFILE_ERROR' /tmp/nac-carplay-direct.log 2>/dev/null || true)"
+        _geom=$(sed -n 's/.*NAC_CARPLAY_PROFILE_APPLIED profile=[^ ]* width=\([0-9]*\) height=\([0-9]*\) physW=\([0-9]*\) physH=\([0-9]*\).*/width=\1 height=\2 physW=\3 physH=\4/p' /tmp/nac-carplay-direct.log 2>/dev/null | head -n 1)
+        [ -n "$_geom" ] && echo "NAC_FULLOS_CARPLAY_GEOM $_geom"
+    fi
 fi
 
 for unit in $watched; do
@@ -150,6 +195,42 @@ for unit in $watched; do
     sub=$(systemctl show -p SubState "$unit" 2>/dev/null | sed -n 's/^SubState=//p' | head -n 1)
     echo "NAC_FULLOS_UNIT unit=${unit} active=${line:-unknown} sub=${sub:-?}"
 done
+
+# Effective HMI app unit settings: B4 runs show no HMI output at all, so record
+# what systemd will actually execute (drop-ins and stock unit merged) before
+# blaming the app. Bounded: one property block per line, never the full dump.
+if systemctl show -p ExecStart ovip-sys-hmi-uifwkappprocess.service >/dev/null 2>&1; then
+    for _prop in ExecStart Environment User StandardError StandardOutput NotifyAccess; do
+        _val=$(systemctl show -p "$_prop" ovip-sys-hmi-uifwkappprocess.service 2>/dev/null \
+               | sed -n "s/^${_prop}=//p" | head -n 1 | cut -c1-400)
+        echo "NAC_FULLOS_HMI_UNIT prop=${_prop} value=${_val:-?}"
+    done
+    # A/B runs showed the stock ExecStart and stock environment, i.e. our
+    # drop-in was not in effect. Record whether it exists on disk and whether
+    # /etc/systemd/system is the staged bind mount, so the next run decides
+    # between "copy/mount missing" and "systemd ignored the drop-in".
+    echo "NAC_FULLOS_HMI_UNIT etc_mount=$(awk '$2=="/etc/systemd/system"{print $1" "$3}' /proc/mounts 2>/dev/null | head -n 1)"
+    _ddir=/etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d
+    echo "NAC_FULLOS_HMI_UNIT dropin_dir=$(ls -1 "$_ddir" 2>/dev/null | tr '\n' ',' | cut -c1-200)"
+    if [ -f "$_ddir/zz-nac-qemu.conf" ]; then
+        echo "NAC_FULLOS_HMI_UNIT dropin_present=1 bytes=$(wc -c <"$_ddir/zz-nac-qemu.conf" 2>/dev/null)"
+        echo "NAC_FULLOS_HMI_UNIT dropin_execstart=$(sed -n 's/^ExecStart=\(.*\)/\1/p' "$_ddir/zz-nac-qemu.conf" 2>/dev/null | tail -n 1 | cut -c1-160)"
+    else
+        echo "NAC_FULLOS_HMI_UNIT dropin_present=0"
+    fi
+    # What systemd itself loaded (DropInPaths exists on 208+; older units print ?).
+    echo "NAC_FULLOS_HMI_UNIT dropin_paths=$(systemctl show -p DropInPaths ovip-sys-hmi-uifwkappprocess.service 2>/dev/null | sed -n 's/^DropInPaths=//p' | cut -c1-300)"
+    # The staged tree itself, independent of the /etc bind.
+    echo "NAC_FULLOS_HMI_UNIT run_dir=$(ls -la /run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d 2>/dev/null | tr '\n' '|' | cut -c1-300)"
+    echo "NAC_FULLOS_HMI_UNIT staged_dir=$(ls -la /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d 2>/dev/null | tr '\n' '|' | cut -c1-400)"
+    _hmi_pid=$(pidof HMIInternalApplication 2>/dev/null | cut -d' ' -f1)
+    if [ -n "${_hmi_pid:-}" ] && [ -r "/proc/${_hmi_pid}/cmdline" ]; then
+        echo "NAC_FULLOS_HMI_UNIT cmdline=$(tr '\0' ' ' <"/proc/${_hmi_pid}/cmdline" | cut -c1-300)"
+        echo "NAC_FULLOS_HMI_UNIT environ_preload=$(tr '\0' '\n' <"/proc/${_hmi_pid}/environ" 2>/dev/null | grep -a '^LD_PRELOAD=' | cut -c1-200)"
+    else
+        echo "NAC_FULLOS_HMI_UNIT cmdline=not-running"
+    fi
+fi
 
 # D-Bus names. These are the names W1-W4 and the W5 gate key on; a name is
 # only ever reported from the daemon's own NameHasOwner reply.

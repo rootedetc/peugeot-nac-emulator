@@ -45,12 +45,54 @@ def nonblack(frame):
     return sum(1 for i in range(0, len(p), 3) if p[i:i + 3] != b'\x00\x00\x00')
 
 
+def bands(frame):
+    """Non-black pixel count per layout region of the frame.
+
+    The owner's real-unit photos (evidence/reference-real-ui-2026-11-28/04,05)
+    put the fan control and setpoint in the centre, the three seat-heat buttons
+    in the right column and the OPTIONS / A/C / AUTO bar along the bottom, with
+    the status line's two side bands kept. This is a measurement, not a verdict:
+    it says which regions carry pixels so the reference layout can be matched.
+    """
+    if frame is None:
+        return {}
+    w, h = frame.width, frame.height
+    p = frame.pixels
+    regions = {
+        'left': (0.00, 0.30, 0.0, 1.0),
+        'centre': (0.30, 0.70, 0.0, 1.0),
+        'right': (0.70, 1.00, 0.0, 1.0),
+        'bottom': (0.0, 1.0, 0.85, 1.0),
+        'top': (0.0, 1.0, 0.0, 0.15),
+    }
+    out = {}
+    for name, (x0, x1, y0, y1) in regions.items():
+        n = 0
+        for y in range(int(y0 * h), int(y1 * h)):
+            row = y * w * 3
+            for x in range(int(x0 * w), int(x1 * w)):
+                i = row + x * 3
+                if p[i:i + 3] != b'\x00\x00\x00':
+                    n += 1
+        out[name] = n
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
     ap.add_argument('--secs', type=float, default=420,
                     help='total budget after the viewer starts')
     ap.add_argument('--settle', type=float, default=8)
+    ap.add_argument('--show-retries', type=int, default=3,
+                    help='bounded sltShowClimateScreen retries while the app '
+                         'is up but has not swapped a frame')
+    ap.add_argument('--luc-unit', default='ovip-sys-veh-climate',
+                    help='Last User Context app unit seeded for the master at '
+                         'boot (hmi-ovip-luc-application.txt). The app only '
+                         'builds its HMI after the master starts it as the LUC '
+                         'app, and the master only does that when this id '
+                         'matches the app unit (notes/RE-LUC-CHAIN-2026-11-26).')
     ap.add_argument('--mode', choices=('combined', 'app'), default='combined',
                     help='combined: HMI + tile launcher (stock show path); '
                          'app: the ClimateApplication binary alone (HMI start '
@@ -64,7 +106,34 @@ def main():
         shutil.rmtree(run_dir)
 
     state = {'t0': None, 'stage': 0, 'sent_start': 0.0, 'show_retry': 0,
-             'saved': 0, 'cmds': 0, 'diag_sent': False}
+             'saved': 0, 'cmds': 0, 'diag_sent': False, 'probe': 0}
+
+    # Short guest probes after the launch. The serial console mangles long
+    # command lines (the boot's REGREPLY/mock traffic interleaves the input),
+    # so each probe is one short command and they are spaced out. Together
+    # they answer the only question a miss leaves open: did the master run
+    # the app's onStartApplication (the LUC context matched), and what did the
+    # app itself log?
+    probes = (
+        (6, 'ls /usr/lib/qt5/qml/Wave2; echo RCP=$?'),
+        (8, 'ls /media/datastore/ui/HMIApplications/Vehicle/ClimateHMILib/qml'),
+        (11, 'cat /Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/node/'
+             'hmi-ovip-luc-application.txt'),
+        (14, 'tail -14 /tmp/nac-tile-start.log'),
+        (26, 'tail -40 /tmp/nac-tile-apps/climate.log'),
+        (40, 'tail -6 /tmp/nac-tile-app-watch.log'),
+        (55, 'tail -20 /tmp/nac-tile-start.log'),
+        (70, 'tail -60 /tmp/nac-dbus-watch.log'),
+        (90, 'tail -60 /tmp/nac-tile-apps/climate.log'),
+        (110, 'tail -20 /tmp/nac-tile-start.log'),
+        (135, 'tail -6 /tmp/nac-tile-app-watch.log'),
+        (160, 'tail -80 /tmp/nac-tile-apps/climate.log'),
+        (175, 'tail -200 /tmp/nac-dlt-receive.log'),
+        (200, 'tail -30 /tmp/nac-tile-start.log'),
+        (250, 'tail -100 /tmp/nac-tile-apps/climate.log'),
+        (300, 'tail -40 /tmp/nac-tile-exit.log'),
+        (360, 'tail -30 /tmp/nac-tile-start.log'),
+    )
 
     def console():
         try:
@@ -98,8 +167,10 @@ def main():
             'NAC_MOCK_VEHICLE_CALL' in l) + '\n')
         (out / f'dbus-calls-{tag}.txt').write_text('\n'.join(
             l for l in lines if 'NAC_DBUS_CALL' in l) + '\n')
+        b = bands(frame)
         print(f'CLIMATE SNAPSHOT {tag} nonblack={nonblack(frame)} '
-              f'size={frame.width if frame else 0}x{frame.height if frame else 0}',
+              f'size={frame.width if frame else 0}x{frame.height if frame else 0} '
+              + ' '.join(f'{k}={v}' for k, v in b.items()),
               flush=True)
 
     def witness(server, binary, *, scale, snapshot_path, poll_child):
@@ -162,54 +233,56 @@ def main():
                 state['sent_start'] = elapsed
 
             if state['stage'] == 1 and elapsed - state['sent_start'] >= 5:
-                send_cmd('echo CLIMATE_START; '
-                         'sh /tmp/nac/nac-tile-apps.sh start climate '
-                         '2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log; '
-                         'echo CLIMATE_START_DONE')
+                # Run the launcher in the BACKGROUND and write its output to
+                # a RAM file. In the foreground pipeline the app's own subshell
+                # held the console's stdout open, so the interactive shell
+                # never returned and every queued diagnostic was stuck behind
+                # it (run3: probes echoed, no output). Markers are read back by
+                # the probes below.
+                send_cmd('sh /tmp/nac/nac-tile-apps.sh start climate '
+                         '>/tmp/nac-tile-start.log 2>&1 & echo CLIMATE_START_BG')
                 state['stage'] = 2
                 state['t_app'] = elapsed
 
-            if (state['stage'] == 2 and not state['diag_sent']
-                    and launched and elapsed - state['t_app'] >= 12):
-                # Dump the guest-side truth even if no frame arrives: the app
-                # log says whether onStartApplication ran, and the passive
-                # watcher shows the master's show signal / client ids.
-                state['diag_sent'] = True
-                send_cmd(
-                    'echo CLIMATE_DIAG_BEGIN; '
-                    'echo --- app-log; tail -200 /tmp/nac-tile-apps/climate.log 2>/dev/null; '
-                    'echo --- dbus-watch; tail -120 /tmp/nac-dbus-watch.log 2>/dev/null; '
-                    'echo --- procs; ps 2>/dev/null | /bin/busybox grep -a ClimateApplication; '
-                    'echo --- names; dbus-send --system --print-reply --reply-timeout=2000 '
-                    '--dest=org.freedesktop.DBus /org/freedesktop/DBus '
-                    'org.freedesktop.DBus.ListNames 2>/dev/null | '
-                    '/bin/busybox grep -aE "Climate|thermal|airq|uifwk" ; '
-                    'echo CLIMATE_DIAG_END')
-
-            if state['stage'] == 2 and elapsed - state['t_app'] >= 60:
-                # The domain show is idempotent; retry once if the app is up
-                # but the screen did not swap (e.g. a lost console command).
-                if launched and not shown and state['show_retry'] < 2:
+            if state['stage'] == 2 and launched:
+                age = elapsed - state['t_app']
+                while (state['probe'] < len(probes)
+                       and age >= probes[state['probe']][0]):
+                    print(f'CLIMATE PROBE {probes[state["probe"]][0]}s',
+                          flush=True)
+                    send_cmd(probes[state['probe']][1])
+                    state['probe'] += 1
+                # The domain show is idempotent; retry it while the app is up
+                # but the screen did not swap (a lost console command or a
+                # slow QML load). Bounded by --show-retries.
+                due = state.get('next_retry', state['t_app'] + 90)
+                if (age >= due and not shown
+                        and state['show_retry'] < a.show_retries):
                     state['show_retry'] += 1
-                    send_cmd('echo CLIMATE_SHOW_RETRY; '
-                             'sh /tmp/nac/nac-tile-apps.sh show climate; '
-                             'echo CLIMATE_SHOW_RETRY_DONE')
-                state['t_app'] = elapsed
+                    send_cmd('sh /tmp/nac/nac-tile-apps.sh show climate')
+                    state['next_retry'] = elapsed + 45
 
             if frame is not None and not state['saved'] and state['stage'] >= 2:
                 nb = nonblack(frame)
                 hmi = (getattr(server, 'stream_frames', {}) or {}).get('hmi')
                 same = bool(hmi is not None and frame.pixels == hmi.pixels)
-                print(f'CLIMATE FRAME nb={nb} same_as_hmi={same}', flush=True)
-                if same:
-                    state['saved'] = 1
-                    print('CLIMATE STREAM_MIRRORS_HMI (no app frame)', flush=True)
-                elif nb > 4000:
+                # The app's bridge streams the current root (the master's
+                # carousel) until the app draws its own screen. Run1 and run2
+                # both "captured" that mirror: same 6181 non-black pixels,
+                # same picture as the HMI. So a frame only counts as the AC
+                # screen after the shipped show landed AND it is not the HMI
+                # frame.
+                stock_show = 'NAC_TILE_APP_SHOW tile=climate' in con
+                print(f'CLIMATE FRAME nb={nb} same_as_hmi={same} '
+                      f'stock_show={stock_show}', flush=True)
+                if not state.get('mirror_saved') and nb > 4000:
+                    state['mirror_saved'] = 1
+                    snapshot(server, frame, '00-before-show')
+                if stock_show and not same and nb > 4000:
                     state['saved'] = 1
                     snapshot(server, frame, '01-climate')
-                    # Short console commands: the serial console mangles long
-                    # lines (REGREPLY/mock traffic interleaves the input).
-                    send_cmd('grep -a STREAM_CONNECTED /tmp/nac-tile-apps/climate.log | tail -5')
+                    send_cmd('grep -a "onStartApplication\\|ClimateHMIService" '
+                             '/tmp/nac-tile-apps/climate.log')
                     time.sleep(a.settle)
                     snapshot(server, frame, '02-climate-final')
                     return 0
@@ -249,17 +322,54 @@ def main():
         'NAC_RT_LUC_SESSION': '1',
         'NAC_RT_FAKE_UNITS': '1',
         'NAC_RT_SEED_HMI_LUC': '1',
+        # The master only runs CClimateAppLogicMain::onStartApplication() (and
+        # with it the ClimateHMIService adaptor) when its Last User Context app
+        # id matches this unit. The default boot seed names the internet app,
+        # which is why the 2026-11-28 run1 app was alive and registered but
+        # never owned com.ovip.hmi.ClimateHMIService.
+        'NAC_RT_SEED_HMI_LUC_UNIT': a.luc_unit,
         'NAC_RT_SEED_RCT': '1',
+        # Gives ovip-sys-veh-climate a valid RCT (factory tag if generated,
+        # else the empty one) so libDiagnosisService's PCL init has a real
+        # table. No climate telecoding value exists in the shipped factory
+        # document, so nothing is invented for this unit.
+        'NAC_RT_SEED_RCT_FACTORY': '1',
+        # PCL factory fixture through the real client (17-pcl-fixture.sh):
+        # internet gets its nine shipped values; climate seeds nothing because
+        # the shipped factory document has no climate key, but the run proves
+        # the unit's RCT + PCL init path (the DiagnosisService plugin uses it).
+        'NAC_RT_PCL_FIXTURE': '1',
+        'NAC_TILE_CLIMATE_WAIT_SECS': '150',
+        # The fast-fail check in wait_owner kills the 150 s budget if the
+        # binary is not in ps 3 s after launch; under TCG the exec alone takes
+        # ~20 s for this app (run1: sensors registered 20 s after launch).
+        'NAC_TILE_FAIL_FAST_SECS': '60',
         'NAC_RT_APP_SERVICES': '1',
         'NAC_W1_BROKER_HOOK': '1',
         'NAC_W1_ONCE': '1',
         'NAC_RT_TILE_LUC_SET_APP': '1',
-        'NAC_RT_DLT': '0',
+        'NAC_RT_DLT': '1',
         'NAC_RT_DBUS_TRACE': '1',
         # Data-only: every registered-but-unmodelled sensor id returns a
         # plausible byte (10 = mid climate level for 600..699, 1 otherwise).
         # Explicit NAC_MOCK_VEHICLE_SIGNALS entries override it.
+        # Value-tagged publish for the ids the climate app registers
+        # (tools/climate_signal_map.py): each id gets a distinct byte so the
+        # app's own DLT line "Received signal <NAME> with value: N" measures
+        # the id -> signal mapping instead of us guessing an enum. All values
+        # are non-zero, so the CFG flags read as present.
+        'NAC_MOCK_VEHICLE_SIGNALS': (
+            '482=1,646=2,650=3,653=4,654=5,655=6,656=7,718=8,719=9,720=10,'
+            '741=11'),
         'NAC_MOCK_VEHICLE_DEFAULT': '1',
+        # If the app ever exits by signal, the crash reporter prints the
+        # SIGSEGV PC/LR/SP + mapped library to the app log instead of a silent
+        # disappearance.
+        'NAC_RT_CRASH_PRELOAD': '1',
+        # If the exit is a QML/plugin abort, QT prints which import failed
+        # (hmi-start.sh persists both switches for the launcher).
+        'NAC_RT_APP_QML_TRACE': '1',
+        'NAC_RT_APP_QT_DEBUG': '1',
         'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT),
     })
     if a.mode == 'app':

@@ -42,9 +42,10 @@ opt-in `LD_PRELOAD` shim. **No shipped firmware/QML/binary byte is modified.**
    `emulator-rt/guest/stock-overlay/report.sh` (prepends `LD_PRELOAD` +
    `NAC_CARPLAY_*` to the shipped-binary direct run only when set).
    `tools/prepare_rt.py` builds the shim (`build_carplay_profile()`).
-5. **Tests:** `python3 tests/test_carplay_profile.py` — 24 offline tests, all
+5. **Tests:** `python3 tests/test_carplay_profile.py` — 33 offline tests, all
    passing 2026-11-28: profile resolution/limits/fail-safe, C-table↔Python-table
-   sync, shipped-lib dynsym/interposability/sha256 pin, built-shim export, CLI.
+   sync, shipped-lib dynsym/interposability/sha256 pin, built-shim export, CLI,
+   stock-lane marker wiring and image/drop-in validation.
 
 ## 1. Profile table
 
@@ -109,19 +110,74 @@ The shim rewrites these four arguments; everything downstream is the shipped cod
 - `emulator-rt/guest/stock-overlay/report.sh` — CarPlay direct-run block prepends
   `LD_PRELOAD=/tmp/nac/libNacCarPlayProfile.so` + `NAC_CARPLAY_*` only when set,
   and prints `NAC_FULLOS_CARPLAY_PROFILE profile=… preload=…`.
-- `tests/test_carplay_profile.py` — 24 offline tests (see §0.5).
+- `tests/test_carplay_profile.py` — 33 offline tests (see §0.5).
+
+**Fact (offline image matrix, `evidence/carplay-profile-2026-11-28/offline-image-matrix.txt`):**
+
+| build | records | `zz-nac-carplay.conf` | shim in `nac-full/helpers` | shim in diag `/nac` |
+|---|---|---|---|---|
+| display=0, no profile | 208 | absent | absent | absent |
+| display=0, `full` | 210 | present (`Environment=NAC_CARPLAY_PROFILE=full`) | present, sha256 `c907a56d…` = committed | absent |
+| display=1, no profile | 767 | absent | absent | **present** (inert: no env → no preload) |
+| display=1, `full` | 769 | present (+`NAC_FULLOS_CARPLAY_SETTLE`) | present, same sha | present |
+
+`tools/prepare_rt.py` packs every `emulator-rt/guest/` file into the diagnostic
+payload, so with `--with-display` the shim rides in `/nac` regardless; the
+**drop-in is the real gate** (no `NAC_CARPLAY_*` env → `report.sh` never
+preloads). Packed `report.sh` and helper `.so` are byte-identical to the repo
+sources in every build.
 
 ## 4. How to run (emulator, dry-run — no iPhone needed to see the marker)
+
+**Fact (2026-11-28, from committed run artifacts): the marker needs the display
+lane.** `NAC_CARPLAY_PROFILE_APPLIED` is emitted from
+`setClientProperties`, which the AL only reaches via
+`CarPlayHMIUIFwkAdaptor::initialize` → `setScreenSize` → `configureDipo`, i.e.
+after the HMI library has initialised against the UIFwk master. In the
+no-display stock lane there is no `UIFwkMasterProcess`
+(`evidence/m5-20261128-172802/procs.tsv`), the shipped `CarPlayApplication`
+**SIGSEGVs** within seconds (`crashes.tsv`: pid 28405, `signal=11`,
+`pc=0x37686820`) and its log holds only `Time has been changed`. So run with
+`--with-display` — the configuration where `carplay-stock-mac1/mac2` reached
+PASS in 76 s.
 
 ```sh
 # build the guest runtime incl. the shim (once)
 NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py     # or full prepare_rt.py
 
-# bake profile=full into the stock full-OS lane and boot it under the gate
-sh tools/qemu_gate.sh -- python3 tools/stock_full_boot.py --with-display   # with env:
-eval "$(tools/carplay_profile.sh env full)"        # before stock_full_boot.py
-# then in the captured console: grep NAC_CARPLAY_PROFILE /tmp/nac-carplay-direct.log path
-# (report.sh tails the last 20 lines of /tmp/nac-carplay-direct.log)
+# boot the stock full-OS lane with display, profile=full baked in (gate is
+# acquired by the tool itself; one QEMU at a time)
+NAC_CARPLAY_PROFILE=full NAC_FULLOS_CARPLAY_SETTLE=240 \
+  python3 tools/stock_full_boot.py --with-display --timeout 2400 --frame-wait 120 \
+  --evidence evidence/carplay-profile-2026-11-28/full-run1
+```
+
+The run's console then carries, in this order:
+
+```
+NAC_FULLOS_CARPLAY_PROFILE profile=full preload=/tmp/nac/libNacCarPlayProfile.so
+NAC_FULLOS_CARPLAY_SETTLE waited=<n>s budget=240s
+NAC_FULLOS_CARPLAY_DIRECT state=alive pid=<pid>          <- shipped app still up
+NAC_FULLOS_CARPLAY_LOADED_COUNT n=1
+NAC_FULLOS_CARPLAY_APPLIED_COUNT n=1
+NAC_FULLOS_CARPLAY_INVALID_COUNT n=0
+NAC_FULLOS_CARPLAY_ERROR_COUNT n=0
+NAC_FULLOS_CARPLAY_GEOM width=1920 height=720 physW=292 physH=109
+```
+
+`report.sh` polls for the marker (default budget 150 s, `NAC_FULLOS_CARPLAY_SETTLE`
+overrides it) instead of sampling at 8 s, because the AL gets there only after
+the HMI adaptor is up. The stock lane (no `NAC_CARPLAY_*`) keeps its original
+8 s window and prints no profile markers. `APPLIED_COUNT n=0` with
+`DIRECT state=alive` means the shipped app ran but never reached
+`setClientProperties` — a no-claim, not a pass.
+
+Read the `orig_*` fields in the APPLIED line, not just the new ones: the
+emulator's stock values are not necessarily the panel's. If the guest reports
+hardware `"AIO"`, `configureDipo` skips the 1200-px cap and the *stock* width
+may already be 1920 while the physical mm stay 153x87 — then the profile still
+changes the declared display (292x109), which is the field that drives UI
+scale. Never edit shipped bytes to make the numbers look better.
 
 # or one-shot inside a booted stock guest (same path as report.sh):
 tools/carplay_profile.sh guest-command full        # paste the printed command
@@ -129,7 +185,93 @@ tools/carplay_profile.sh guest-command full        # paste the printed command
 #         NAC_CARPLAY_PROFILE_APPLIED profile=full width=1920 height=720 physW=292 physH=109 orig_width=1200 …
 ```
 
-Revert (default): `tools/carplay_profile.sh revert` — no env, no preload.
+Revert (default): `tools/carplay_profile.sh revert` — kills a manual run,
+restarts the shipped unit, prints a marker-count check. Nothing on disk was
+changed, so there is nothing else to undo.
+
+## 4a. Dry-run log: full-run1 = NO_CLAIM (2026-11-28)
+
+First gated run (`evidence/carplay-profile-2026-11-28/full-run1`, display lane,
+`NAC_RT_SMP=4`, image `99f7cae8…`): the shipped `CarPlayApplication` **started
+and stayed alive** (`NAC_FULLOS_CARPLAY_DIRECT state=alive pid=13354`) with the
+HMI dependency up (`org.ovip.uifwk owner=1`, `UIFwkMasterProcess pid=2324`), but
+**no `NAC_CARPLAY_PROFILE_*` marker appeared** — `report.sh`'s guard was false,
+so nothing was preloaded and `setClientProperties` was never observed.
+`tools/carplay_profile_witness.py` says `NO_CLAIM`; the run itself was PARTIAL
+for the known reason (`frames=0` in the software-compose path, no
+DisplayManager/DisplayConfiguration name owner).
+
+The console cannot say *which* half of the guard failed (the drop-in's
+`Environment=` reaching the unit vs. the `.so` being visible at `/tmp/nac`), so
+two changes followed: the guard inputs are now printed unconditionally
+(`NAC_FULLOS_CARPLAY_GUARD env=[…] shim=…`), the shim is resolved from `/tmp/nac`
+or `/nac`, and the profile env is **also** baked into our own
+`nac-report.service` unit — still our overlay, never a shipped byte. Details and
+the three possible next outcomes: `evidence/carplay-profile-2026-11-28/full-run1/NOTES.md`.
+
+## 4b. Status: emulator proof blocked on B7 (stock-lane HMI), not on the shim
+
+The board records **B7: the stock lane's HMI does not come up on this host**
+(`ovip-sys-hmi-uifwkappprocess` fails, no HMI stream frames; layout2..5 show the
+same failure at 19:58–20:27, i.e. before full-run1). full-run1 is consistent
+with that and is a **no-claim for a lane-level reason**:
+
+- `ovip-sys-hmi-uifwkappprocess.service` failed (`main process exited,
+  status=1/FAILURE`), `com.ovip.uifwk.internalApplicationService owner=0`,
+  `frames=0`. Without `HMIInternalApplication` the shipped
+  `CarPlayHMIUIFwkAdaptor::initialize()` cannot complete, so
+  `setClientProperties` — the single call this lane shapes — is unreachable no
+  matter what the shim does.
+- Crash entries in that run are `sem_cfg` and `sh` (signal 6), **not**
+  `CarPlayApplication`.
+- Correction to the first reading of the run: the shipped
+  `CarPlayApplication` **did start and stay alive**
+  (`NAC_FULLOS_CARPLAY_DIRECT state=alive pid=13354`). What never happened is
+  the profile applying.
+
+The guard being false in that boot is a separate, orthogonal observation: the
+profile env / staged shim did not reach `report.sh`, independent of the HMI
+failure. Both halves are now instrumented and double-covered
+(`NAC_FULLOS_CARPLAY_GUARD`, shim from `/tmp/nac` or `/nac`, env baked into
+`nac-report.service` as well as its drop-in).
+
+**So: the 1920x720/292x109 claim remains unproven, blocked on B7.** The shim's
+own evidence (symbol, PLT interposability, table sync, packed image, byte-identical
+`c907a56d…`) is unaffected. Re-run the same command when B7 is fixed.
+
+## 4c. Second proof path: the COMBINED lane (works while the stock lane is broken)
+
+The stock systemd lane is blocked on B7 (§4b), but the combined lane
+(`run-real.sh` / `tools/run_visible_emu.py`: real HMI + real app child) has a
+working master. The profile can be proven there too, and this is now wired:
+
+- `tools/qemu_rt3.py` forwards `NAC_CARPLAY_{PROFILE,W,H,PHYS_W,PHYS_H}` into
+  the guest env after validating them with `carplay_profiles.resolve_profile`
+  (a typo fails on the host, not silently in the guest).
+- `emulator-rt/guest/rt-start.sh` preloads `/tmp/nac/libNacCarPlayProfile.so`
+  in front of the stream bridge for the app child, **only** when one of those
+  vars is set; with no `NAC_CARPLAY_*` the `LD_PRELOAD` is exactly the bridge as
+  before (default lane byte-behaviour unchanged). It logs
+  `NAC_RT_CARPLAY_PRELOAD=…` or `NAC_RT_CARPLAY_SHIM_MISSING`.
+- `tools/carplay_combined_witness.py` boots that lane with
+  `NAC_RT_APPS=/usr/share/ovip/CarPlayApplication/CarPlayApplication`,
+  `NAC_CARPLAY_PROFILE=full`, reads the app's own log
+  (`/tmp/nac-combined-app-1.log`) through the console mailbox and passes only
+  on `NAC_CARPLAY_PROFILE_APPLIED` plus the applied geometry.
+
+**What that proves (and what it does not):** it proves, in the guest, that the
+SHIPPED CarPlay AL reached the interposed `setClientProperties` and then
+carried the applied display numbers onward — i.e. the shim works and the
+declared geometry is 1920x720 / 292x109 mm rather than stock. It does **not**
+prove a phone session: no iPhone is attached, no CarPlay/AirPlay link is
+established, and the `/info displays[0]` payload never reaches a device. The
+real-unit command (§5) stays the end-to-end proof.
+
+Run it (gate + `NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py` first):
+
+```sh
+python3 tools/carplay_combined_witness.py    # evidence/carplay-combined/
+```
 
 ## 5. Real-unit command (try FIRST for fullscreen; bench/rooted unit only)
 
@@ -154,14 +296,19 @@ Exact text also printed by `tools/carplay_profile.sh real-unit-command full`.
 ## 6. Proven vs inferred
 
 - **Fact:** symbol/vaddr/bind/type, absence of `DT_SYMBOLIC`/`BIND_NOW`, PLT call
-  chain, `CE_CONF_DisplayProps` layout, shim build + exports, 24/24 offline tests,
-  env wiring code paths (py_compile + `--inventory` static run).
+  chain, `CE_CONF_DisplayProps` layout, shim build + exports (byte-identical on
+  rebuild), 41/41 offline tests, env wiring code paths (`--check`, `build_image()`
+  + cpio inspection: profile image packs the drop-in + shim, default image packs
+  neither), and the display-lane requirement from committed artifacts (§4).
 - **Inference:** stock declares 1200x720@153x87 mm (or 183x109 for "DS") on this
   panel — from `configureDipo`'s `0x4b0` force + `setScreenType` mm table; the
   phone-side effect of each profile (canvas size, UI scale) follows from the
   declared fields but has **not** been observed with a phone.
-- **Unproven:** anything end-to-end in QEMU with a real session (gate held by the
-  data lane; dry-run only), and anything on a real vehicle.
+- **Unproven:** the profile actually applying in the guest. `full-run1`
+  (2026-11-28) reached the CarPlay block with the shipped app alive but applied
+  nothing (§4a), so `NAC_CARPLAY_PROFILE_APPLIED` has **never** been captured;
+  the 1920x720/292x109 declaration is unproven, and so is everything on a real
+  vehicle. `vehicle_tested=false`, `installable=false`.
 
 ## 7. Fallback (documented, NOT used)
 

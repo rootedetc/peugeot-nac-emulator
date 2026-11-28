@@ -1,0 +1,18 @@
+{
+  "port": 5555,
+  "connected": true,
+  "frames": 2,
+  "bytes": 8294860,
+  "first_seq": 0,
+  "last_seq": 1,
+  "first_ppm": "evidence/statusline-b4-layout11-offset/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "evidence/statusline-b4-layout11-offset/frame-last-1920x720-seq1.ppm",
+  "nonblack_1920x720_ppm": "evidence/statusline-b4-layout11-offset/frame-1920x720-seq1-seq1.ppm",
+  "nonblack_1920x720_png": "evidence/statusline-b4-layout11-offset/frame-1920x720-seq1-seq1.png",
+  "nonblack_frames": [
+    "evidence/statusline-b4-layout11-offset/frame-1920x720-seq1-seq1.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "evidence/statusline-b4-layout11-offset/frame-1920x720-seq1-seq1.ppm",
+  "last_nonblack_1920x720_png": "evidence/statusline-b4-layout11-offset/frame-1920x720-seq1-seq1.png",
+  "error": null
+}

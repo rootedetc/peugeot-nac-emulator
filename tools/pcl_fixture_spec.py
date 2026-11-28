@@ -83,6 +83,68 @@ CLIMATE_PCL_KEYS = (
 
 PRIVACY_KEY = 'ERG_OVIP_PRIVACY_MODE_VALUE'   # libSettingsAppLogic 0x36bf094c
 
+# The shipped factory telecoding document has no climate key at all, but the
+# unit ships the *registry* for this build:
+#   usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv
+# It lists every climate telecoding resource with its byte size and its shipped
+# default ("00" for all of them = absent). Declaring exactly those keys (and no
+# other) gives the app's DiagnosisService a real table; the payloads stay the
+# shipped defaults, which is why they are declared but not seeded with a
+# "present" encoding - that encoding is not in any shipped document.
+REGISTRY_CSV = (REPO / 'firmware' / 'w4-44.07.33.32' / 'unpacked' /
+                'rootfs-nand' / 'ubifs-root' / 'usr' / 'share' / 'ovip' /
+                'Si' / 'OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv')
+
+
+def registry_defaults(path=REGISTRY_CSV):
+    """key -> (size, default_bytes) for the climate telecoding resources."""
+    import csv
+    import re as _re
+    if not path.exists():
+        return {}
+    out = {}
+    with path.open(encoding='latin-1', newline='') as fh:
+        for row in csv.reader(fh, delimiter=';'):
+            if len(row) < 19 or not row[1].startswith('ERG_'):
+                continue
+            key = row[1]
+            if not (_re.search(r'CLIM|AIRFLOW|HEATED_SEAT|AirQuality', key)):
+                continue
+            try:
+                size = int(row[3])
+            except ValueError:
+                continue
+            m = _re.search(r'"data":"([0-9a-fA-F]*)"', row[18])
+            data = bytes.fromhex(m.group(1)) if m else b''
+            out[key] = (size, data[:size])
+    return out
+
+
+# --- EMULATOR FIXTURE CHOICE, NOT THE CAR'S CODING -----------------------
+# The 49 climate resources ship as 00 (absent) and the factory JSON has no
+# climate key, so the AC layout stays off. For the emulator we set 01 on the
+# single-byte keys for the features the owner's photos visibly show, and leave
+# 00 on everything else. This is a deliberate fixture assumption (a "present"
+# encoding is not documented in any shipped artifact) - it is NOT a value read
+# from the car. The owner can later replace these with bytes read from his unit
+# through the diagnosis path; the keys and sizes do not change.
+CLIMATE_FIXTURE_PRESENT = (
+    'ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000',        # fan +/- (centre)
+    'ERG_OVIP_DFQ_BTEL_AIRFLOW_BY_LEVEL_000',      # airflow level steps
+    'ERG_OVIP_DFY_BTEL_CLIM_AUTO_000',             # AUTO tab
+    'ERG_OVIP_D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000',   # air recycling
+    'ERG_OVIP_EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1',  # three seat buttons
+    'ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000',       # status-line group
+    'ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000',       # off button
+    'ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000',    # airflow direction
+    'ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001',      # zone type (left+right)
+    'ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000',       # climate activated
+)
+# Left at the shipped 00 because the photos show none of them: rear seat,
+# mono mode, energy saver, ioniser/clean cabin, fragrance, precondition timers
+# and recall info. A/C has no telecoding key in this registry at all - that
+# flag can only come from the signal plane (documented gap).
+
 
 def load_factory(path=FACTORY_DOC):
     return rct.load_resource_document(str(path))
@@ -123,6 +185,17 @@ def app_specs(factory):
         'ovip-sys-hmi-settings-app': (
             'settings', SETTINGS_PCL_KEYS, ()),
         'ovip-sys-media-app': ('media', MEDIA_PCL_KEYS, ()),
+        # Climate: the app imports no pcl* symbol, but the DiagnosisService it
+        # loads through QSF does (pclInitLibrary + PRIVACY_MODE/SOUND/OBC_PAGE
+        # callbacks), so the unit needs a real RCT. The shipped factory
+        # document carries no climate telecoding value (checked: 136 resources,
+        # no key matching CLIM/CLIMAT/THERM), so these three are declared
+        # without a payload.
+        'ovip-sys-veh-climate': (
+            'climate',
+            tuple(dict.fromkeys(CLIMATE_PCL_KEYS +
+                                tuple(registry_defaults().keys()))),
+            CLIMATE_FIXTURE_PRESENT),
     }
 
 
@@ -133,18 +206,36 @@ def build(outdir, factory_path=FACTORY_DOC):
 
     written = []
     for unit, (tag, declared, seeds) in app_specs(factory).items():
-        missing = [k for k in seeds if k not in factory]
+        allowed = set(factory) | set(registry_defaults())
+        missing = [k for k in seeds if k not in allowed]
         if missing:
             raise SystemExit(f'{unit}: keys absent from the shipped factory '
                              'document: ' + ', '.join(missing))
         # RCT: declare with room for the factory payload, or 4096 bytes for a
         # declared-but-unseeded key (the app writes its own state later).
+        registry = registry_defaults() if tag == 'climate' else {}
         resource_data = {}
         for k in declared:
-            resource_data[k] = factory.get(k) or b'\x00' * 4096
+            if k in factory:
+                resource_data[k] = factory[k]
+            elif k in registry:
+                # shipped default payload, padded to the declared size; the
+                # documented emulator choice sets 01 on the visible features
+                size, data = registry[k]
+                if k in seeds and size == 1:
+                    data = b'\x01'
+                resource_data[k] = data + b'\x00' * (size - len(data))
+            else:
+                resource_data[k] = b'\x00' * 4096
         rct.build(str(outdir / f'rct-factory-{tag}.itz'), unit,
                   resource_data=resource_data)
-        lines = [f'{k}\t{factory[k].hex()}' for k in seeds]
+        registry = registry_defaults() if tag == 'climate' else {}
+        lines = []
+        for k in seeds:
+            if k in factory:
+                lines.append(f'{k}\t{factory[k].hex()}')
+            elif k in registry:
+                lines.append(f'{k}\t{"01" if registry[k][0] == 1 else registry[k][1].hex()}')
         text = f'# app: {unit}\n' + '\n'.join(lines) + '\n'
         (outdir / f'pcl-{tag}.txt').write_text(text)
         written.append((unit, tag, len(lines)))
