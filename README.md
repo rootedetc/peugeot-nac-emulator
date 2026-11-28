@@ -103,6 +103,10 @@ the stream.
 9. **CarPlay.** Online research and GLM/REA static RE of the shipped CarPlay
    receiver: transport, MFi/iAP2, Bluetooth/wireless, dongle and newer-CarPlay
    patch feasibility.
+10. **CarPlay display profiles.** Fullscreen/windowed and logical-scale
+    experiments through the shipped display-config APIs (`setIsHDScreen`,
+    `setMirroring*`, `CE_CONF_Display*`), aiming at a larger CarPlay surface and
+    a denser UI instead of the small side-barred box.
 
 ## Blockers that need data or a decision
 
