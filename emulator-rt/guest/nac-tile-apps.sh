@@ -166,6 +166,25 @@ show_master_or_reclick() {   # tile
         echo "NAC_TILE_MASTER_WAIT tile=$1 wait=${mw}s limit=${mlimit}s"
         dbus-send --system --type=method_call --print-reply --reply-timeout=3000             --dest=org.ovip.uifwk /Public/Broker             org.ovip.uifwk.clientbroker.sltLUCEnable 2>&1 | head -n 2 |
             while IFS= read -r l; do echo "NAC_TILE_MASTER_LUC_ENABLE reply=$l"; done
+        # The app's own LUCHandler only calls sltLUCRequested/sltShowMainScreen
+        # when the master's LUC start actually fires for this client. In this
+        # lane the boot-time LUC replay (96-luc-seed.sh) happens long before the
+        # on-demand app exists, and sltLUCEnable is one-shot, so a slow boot
+        # leaves the app alive but never shown (apps-smp1-a/b: registration
+        # complete, no sltShowMainScreen, no swap). Re-drive the SAME stock LUC
+        # registration API now that the app is registered: BeginLUCRegistration
+        # -> RegisterWithLUC -> FinishLUCRegistration through libNacLucSeed,
+        # then the shipped NSC restarts and replays luc@<unit> through the
+        # systemd1 shim. Data/control only; every pixel stays shipped.
+        if [ "$1" = apps ] && [ -e /tmp/nac/luc-show-enabled ] &&
+           [ -x /tmp/nac/libNacLucSeed.so ] &&
+           [ -f /tmp/nac/services.d/96-luc-seed.sh ]; then
+            NAC_RT_SEED_LUC=1 \
+            NAC_RT_SEED_LUC_UNIT=luc@ovip-sys-conn-internet-app.service \
+                sh /tmp/nac/services.d/96-luc-seed.sh \
+                >/tmp/nac-luc-reseed.log 2>&1
+            echo "NAC_TILE_LUC_RESEED tile=$1 unit=luc@ovip-sys-conn-internet-app.service"
+        fi
     fi
 }
 
