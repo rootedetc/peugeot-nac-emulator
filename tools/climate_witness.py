@@ -45,6 +45,39 @@ def nonblack(frame):
     return sum(1 for i in range(0, len(p), 3) if p[i:i + 3] != b'\x00\x00\x00')
 
 
+def bands(frame):
+    """Non-black pixel count per layout region of the frame.
+
+    The owner's real-unit photos (evidence/reference-real-ui-2026-11-28/04,05)
+    put the fan control and setpoint in the centre, the three seat-heat buttons
+    in the right column and the OPTIONS / A/C / AUTO bar along the bottom, with
+    the status line's two side bands kept. This is a measurement, not a verdict:
+    it says which regions carry pixels so the reference layout can be matched.
+    """
+    if frame is None:
+        return {}
+    w, h = frame.width, frame.height
+    p = frame.pixels
+    regions = {
+        'left': (0.00, 0.30, 0.0, 1.0),
+        'centre': (0.30, 0.70, 0.0, 1.0),
+        'right': (0.70, 1.00, 0.0, 1.0),
+        'bottom': (0.0, 1.0, 0.85, 1.0),
+        'top': (0.0, 1.0, 0.0, 0.15),
+    }
+    out = {}
+    for name, (x0, x1, y0, y1) in regions.items():
+        n = 0
+        for y in range(int(y0 * h), int(y1 * h)):
+            row = y * w * 3
+            for x in range(int(x0 * w), int(x1 * w)):
+                i = row + x * 3
+                if p[i:i + 3] != b'\x00\x00\x00':
+                    n += 1
+        out[name] = n
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
@@ -134,8 +167,10 @@ def main():
             'NAC_MOCK_VEHICLE_CALL' in l) + '\n')
         (out / f'dbus-calls-{tag}.txt').write_text('\n'.join(
             l for l in lines if 'NAC_DBUS_CALL' in l) + '\n')
+        b = bands(frame)
         print(f'CLIMATE SNAPSHOT {tag} nonblack={nonblack(frame)} '
-              f'size={frame.width if frame else 0}x{frame.height if frame else 0}',
+              f'size={frame.width if frame else 0}x{frame.height if frame else 0} '
+              + ' '.join(f'{k}={v}' for k, v in b.items()),
               flush=True)
 
     def witness(server, binary, *, scale, snapshot_path, poll_child):

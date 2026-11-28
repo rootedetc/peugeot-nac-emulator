@@ -312,6 +312,45 @@ the launcher (`>/tmp/nac-tile-start.log`) so probes actually run.
 * QML lives under `/media/datastore/ui/HMIApplications/Vehicle/ClimateHMILib/qml/`,
   not under `/usr/lib/qt5/qml`.
 
+### C.6 Acceptance target — the owner's real-unit photos
+
+Reference: `evidence/reference-real-ui-2026-11-28/04-climate.jpeg` and
+`05-climate2.jpeg` (owner's car; `vehicle_tested=false`). The AC screen shows:
+
+| region | real unit |
+|---|---|
+| centre, upper | fan `+` / fan icon / fan `−` (airflow by increment) |
+| centre, lower | setpoint `20.5` with up/down steppers |
+| right column | three seat-heat buttons (driver, both, passenger) |
+| bottom bar | tabs `OPTIONS` / `A/C` / `AUTO` (the app's own QML) |
+| status line | left band `20.5` + fan icon, right band clock `18:57`, `20.5`, `AUTO`, phone/battery |
+
+What that means for this lane:
+
+1. **The status line is not the app.** The bands are the master's; the app's
+   own stream is the centre surface only. Measured on the run2/run3 mirror
+   frames the band signature is `left=2100 centre=4081 right=0 bottom=3281
+   top=0` (the tiles, not the sidebars), so an AC frame is expected to differ
+   from that signature in the centre and bottom. A status-line capture with
+   `20.5` in the left band is a separate (B4) deliverable, not part of the AC
+   frame; `climate_witness.py` now prints the band counts with every snapshot
+   so the two can be compared honestly.
+2. **Every control in the layout is gated by a vehicle-configuration signal**,
+   not by PCL telecoding. The shipped QML reads `ClimateApi.featurePresence.*`,
+   and the app fills it from sensor signals:
+   `ST_CLIM_AIRFLOW_BY_INC_CFG` (fan +/− and the setpoint stepper),
+   `ST_CLIM_AIRFLOW_BY_LEVEL_CFG`, `ST_CLIM_AC_MAX_CFG`,
+   `INFO_CLIM_HEATED_SEAT_CFG` (the three seat buttons),
+   `INFO_CLIM_STATUSLINE_CFG`, `INFO_CLIM_OFF_BUTTON_CFG_*`, plus
+   `ST_CLIM_ACMAX` / `ST_CLIM_AIRFLOW_LEVEL` / `ST_CLIM_AIRFLOW_DIRECTION_*`.
+   With those flags absent the screen renders its shell and the controls stay
+   hidden — the same failure mode as the Internet panel. The signal ids come
+   from the app's own `SensorFwkServiceProxy::registerFor` list captured at
+   runtime (`482,646,650,653,654,655,656,718,719,720,741`); which id is which
+   flag must be read from the app's log/model, never assumed.
+3. `ClimateApi.frontLeftTemperature.temperatureType` starts `Off`, which blanks
+   the setpoint even when the frame is otherwise correct.
+
 ## D. Internet (G6) — first provider that can fill a real panel
 
 ### D.1 Pinned data interfaces
