@@ -2,7 +2,7 @@
 # nac-tile-apps.sh — on-demand real app launcher/show for the combined lane.
 #
 # Usage: nac-tile-apps.sh start|show|kill|stopall|list|diag [tile]
-#   tile: media nav settings phone apps drive
+#   tile: media nav settings phone apps drive climate
 #
 # Every app is the SHIPPED binary, launched with the same environment the
 # proven app lane uses (rt-start.sh `app` branch). This script does not draw
@@ -13,8 +13,9 @@
 # NAC_RT_NAVIGATE=0 so a host click keeps the raw stock mouse path.
 #
 # Ports match tools/nac_tile_router.py: HMI 5555, media 5556, nav 5557,
-# settings 5558, phone 5559, apps 5560, drive 5561. The host viewer binds one
-# listener per stream before boot; an app started later connects to its port.
+# settings 5558, phone 5559, apps 5560, drive 5561, climate 5562. The host
+# viewer binds one listener per stream before boot; an app started later
+# connects to its port.
 #
 # Env knobs: NAC_TILE_MAX_APPS (default 2, LRU eviction), NAC_TILE_WAIT_SECS
 # (default 240, wait for the app's bus name), NAC_TILE_APPS_LOG (default
@@ -47,7 +48,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     # The child wrappers (nac-fake-unit.sh, nac-spy-exec.sh) are separate
     # processes and only see exported variables; sourcing alone is not enough.
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
-    export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND
+    export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
 # /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
@@ -57,12 +58,13 @@ if [ "${NAC_RT_TILE_LUC_SET_APP:-0}" = 1 ]; then
 fi
 
 # tile port binary
-PORTS='media 5556 /usr/bin/ovip/Media/MediaApp
+PORTS="media 5556 /usr/bin/ovip/Media/MediaApp
 nav 5557 /usr/bin/ovip/Nav/NavigationApp
 settings 5558 /usr/bin/ovip/Settings/SettingsApp
 phone 5559 /usr/bin/ovip/Conn/PhoneApplication
 apps 5560 /usr/bin/ovip/Conn/InternetApplication
-drive 5561 /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication'
+drive 5561 /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
+climate ${NAC_TILE_CLIMATE_PORT:-5562} /usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication"
 
 field() {   # tile port|bin|name
     echo "$PORTS" | while read -r t p b; do
@@ -156,6 +158,7 @@ tile_unit() {   # tile -> LUC unit string (empty when the tile has none)
     case "$1" in
         apps) echo ovip-sys-conn-internet-app.service ;;
         nav)  echo navapp.service ;;
+        climate) echo ovip-sys-veh-climate.service ;;
         *)    echo "" ;;
     esac
 }
@@ -442,7 +445,7 @@ app_diag() {   # tile|all
     t=${1:-all}
     echo "NAC_APP_DIAG_BEGIN tile=$t"
     if [ "$t" = all ]; then
-        for x in media nav settings phone apps drive; do app_diag_one "$x"; done
+        for x in media nav settings phone apps drive climate; do app_diag_one "$x"; done
     else
         app_diag_one "$t"
     fi
@@ -501,6 +504,8 @@ start_one() {   # tile
     [ "${NAC_TILE_DBUS_TRACE:-0}" = 1 ] && dbustrace=1
     case "$t" in
         settings) qtp=/usr/lib/ovip/AppFwk/Domains/HLS:$qtp ;;
+        climate) qml=/usr/lib/qt5/qml/Wave2:/usr/lib/qt5/qml
+                 qtp=$qtp:/usr/lib/qt5/plugins ;;
         drive) qml=/usr/lib/qt5/qml/Wave2:/usr/lib/qt5/qml
                qtp=$qtp:/usr/lib/qt5/plugins ;;
     esac
@@ -588,7 +593,7 @@ start_one() {   # tile
         rc=$?
         echo "NAC_TILE_APP_EXIT tile=$t rc=$rc" >>"$work/$t.log"
         echo "NAC_TILE_APP_EXIT tile=$t rc=$rc"
-    ) &
+    ) >>"$work/$t.log" 2>&1 &
     echo $! > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$! port=$port bin=$bin"
     # ICE gate assertion (owner's car is not an EV): the shipped Drive app
@@ -670,6 +675,50 @@ show_one() {   # tile
         else
             return 1
         fi
+        ;;
+    climate)
+        # ClimateApp is a LastContextStart app: its HMI (and the
+        # ClimateHMIService adaptor it loads through QSF) is created from
+        # CClimateAppLogicMain::onStartApplication(), which the stock master
+        # triggers with its LUC show. There is no early domain service, so do
+        # not wait for one first - drive the master's LUC path, re-deliver the
+        # stock LUC registration for THIS unit, then send the shipped domain
+        # entry point once the app has published it.
+        show_master_or_reclick climate
+        if [ -e /tmp/nac/luc-show-enabled ] && \
+           [ -f /tmp/nac/services.d/96-luc-seed.sh ]; then
+            NAC_RT_SEED_LUC=1 \
+            NAC_RT_SEED_LUC_UNIT=luc@ovip-sys-veh-climate.service \
+                sh /tmp/nac/services.d/96-luc-seed.sh \
+                >/tmp/nac-luc-climate.log 2>&1
+            echo "NAC_TILE_LUC_RESEED tile=climate unit=luc@ovip-sys-veh-climate.service"
+        fi
+        # Re-fire the stock user-switch source (AFW ProfileManagement mock) now
+        # that the LUC context points at the climate unit. The master's
+        # HMIMaster::onUserChangeDetected -> startLUCApp -> sgnShowMainScreen
+        # path is the trigger ClimateApp waits for before it builds its HMI.
+        if [ -e /tmp/nac/libNacProfileMock.so ]; then
+            old_pm=$(cat /tmp/nac-profile-mock.pid 2>/dev/null)
+            [ -n "$old_pm" ] && kill "$old_pm" 2>/dev/null
+            sleep 1
+            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
+                LD_PRELOAD=/tmp/nac/libNacProfileMock.so \
+                /bin/busybox sleep 300 >/tmp/nac-profile-mock.log 2>&1 &
+            echo $! >/tmp/nac-profile-mock.pid
+            echo "NAC_TILE_PROFILE_RESWITCH tile=climate pid=$!"
+        fi
+        # Bounded: a blocking 240 s wait would serialize the console command
+        # channel (extra.cmd) and hide the diagnostics that explain a miss.
+        climate_wait=$WAIT_SECS
+        WAIT_SECS=${NAC_TILE_CLIMATE_WAIT_SECS:-45}
+        owner_or_fail climate com.ovip.hmi.ClimateHMIService
+        climate_rc=$?
+        WAIT_SECS=$climate_wait
+        [ "$climate_rc" = 0 ] || return 1
+        # Stock entry point of the AC screen (adaptor XML in
+        # libClimateHMIServiceAdaptor.so): purpose 0 = normal/open.
+        show_domain climate com.ovip.hmi.ClimateHMIService /OClimateHMIService \
+            com.ovip.hmi.ClimateHMIService.sltShowClimateScreen int32:0
         ;;
     nav)
         if owner_or_fail nav com.ovip.NavigationApplicationService.INavigation; then
