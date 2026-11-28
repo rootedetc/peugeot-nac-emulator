@@ -17,6 +17,14 @@
 #   ./run-real.sh --scale 1       # native-size window (default 2 = half size)
 #   ./run-real.sh --app           # the simpler proven single-app lane (no HMI)
 #   ./run-real.sh --combined      # same as default (kept explicit)
+#   ./run-real.sh --snapshot      # cold boot once, then QMP savevm <tag> into the
+#                                 # qcow2 overlay (emulator-rt/images/nac-instant.qcow2,
+#                                 # gitignored; firmware base never written) and exit
+#   ./run-real.sh --resume        # interactive boot from that snapshot (-loadvm):
+#                                 # real restored VM state, first carousel frame in
+#                                 # seconds instead of ~65 s (see
+#                                 # notes/instant-boot-2026-11-28.md)
+#   NAC_RT_SNAPSHOT_TAG=<tag>     # snapshot tag for --snapshot/--resume (default nacready)
 #
 # Click map (WHD): Media top-left, Phone top-right, Nav middle-left,
 # Apps/Internet middle-right, Settings bottom-left, Drive bottom-right.
@@ -32,19 +40,44 @@ MODE=combined
 BUILD=0
 SCALE=2
 APP_PATH=/usr/bin/ovip/Media/MediaApp
+RESUME=0
+SNAPSHOT=0
+TAG=${NAC_RT_SNAPSHOT_TAG:-nacready}
+OVERLAY="$PWD/emulator-rt/images/nac-instant.qcow2"
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --build) BUILD=1; shift ;;
         --combined) MODE=combined; shift ;;
         --app) MODE=app; shift ;;
+        --resume) RESUME=1; shift ;;
+        --snapshot) SNAPSHOT=1; shift ;;
         --scale) SCALE=$2; shift 2 ;;
         --scale=*) SCALE=${1#--scale=}; shift ;;
         --app-path) APP_PATH=$2; shift 2 ;;
-        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
         *) echo "run-real.sh: unknown option: $1" >&2; exit 2 ;;
     esac
 done
+
+# ---- instant-boot snapshot management --------------------------------------
+# --snapshot: automated create run (owns the QEMU gate, headless witness, QMP
+# savevm once the real carousel is up + a real frame arrived, then exits).
+if [ "$SNAPSHOT" = 1 ]; then
+    exec /usr/bin/python3 -u tools/instant_boot.py --mode create --label "${NAC_RT_SNAPSHOT_LABEL:-manual}" --tag "$TAG" --overlay "$OVERLAY"
+fi
+# --resume: interactive boot from the snapshot. The overlay must exist and
+# contain the tag; otherwise fall back to the cold lane with an explicit note.
+if [ "$RESUME" = 1 ]; then
+    if [ ! -f "$OVERLAY" ] || ! qemu-img snapshot -l "$OVERLAY" 2>/dev/null | grep -qw "$TAG"; then
+        echo "run-real.sh --resume: no snapshot '$TAG' in $OVERLAY" >&2
+        echo "  create it first: ./run-real.sh --snapshot   (cold boot once, then savevm)" >&2
+        exit 2
+    fi
+    export NAC_RT_DISK_OVERLAY="$OVERLAY"
+    export NAC_RT_LOADVM="$TAG"
+    echo "run-real.sh --resume: -loadvm $TAG from $OVERLAY (base rootfs-sd.img stays read-only)" >&2
+fi
 
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------
 export NAC_RT_W=1920 NAC_RT_H=720
