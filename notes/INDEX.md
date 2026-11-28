@@ -72,7 +72,10 @@ at nac-exploit-lab.
   `W3-RADIO-AUDIO.md`, `W4-NAV-INTERNET.md`, `W5-FULL-OS.md`,
   `W6-ACCEPTANCE.md`
 - CarPlay lane: `CARPLAY-FEASIBILITY-2026-11-27.md` (goal 7 verdicts,
-  shipped-stack RE pins, phone-harness design)
+  shipped-stack RE pins, phone-harness design); `carplay-research-2026-11-28.md`
+  (public projects, wireless options); `carplay-toyota-fullscreen-2026-11-28.md`
+  (Toyota windowed/expand = native CarPlay view areas; NAC display-props/scale
+  profiles, no in-session resize in the shipped stack)
 - RE specs: `re/` (distilled static-RE specs with artifact SHA-256 pins;
   current: `re/swl-verifier-recon.md` update-verifier recon,
   `re-2026-11-28.md` HmiAfwk in-process correction + navcore provider contract
