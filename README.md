@@ -29,7 +29,7 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 | Stock popup injection | **Works** | Real `sltRequestShowFOMPopup` over the carousel (`evidence/r28`) |
 | USB device-model fault injection | **Works** | Shipped kernel reached the designated probe path (`evidence/usb-overflow-emu/`) |
 | Update-package verifier | **Not implemented** | Offline recon only (`notes/re/swl-verifier-recon.md`) |
-| CarPlay (wired/wireless/newer) | **Native wireless enablement in progress** | Wired with a real iPhone should work (prove cable/port first). Wireless: firmware ships Cinemo NME AirPlay/Bonjour/Wi-Fi + `wifimgr` + CSR 9300 SDIO modules; hardware DTB enables the radio, but config keys default off and `libATPPluginController.so` is missing (app logs fallback). Native enablement is the goal; U2W dongle is fallback. `notes/carplay-wireless-2026-11-28.md`; newer CarPlay cannot be patched, only fronted by a dongle. |
+| CarPlay (wired/wireless/newer) | **Native wireless + display profiles in progress** | Wired with a real iPhone should work (prove cable/port first). Wireless: firmware ships Cinemo NME AirPlay/Bonjour/Wi-Fi + `wifimgr` + CSR 9300 SDIO; config keys default off, `libATPPluginController.so` missing. Display: NAC's `configureDipo()` forces CarPlay width to 1200 on 1920 panels; a profile shim is being built for fullscreen/scale. Toyota's expand button is native CarPlay R15+ view areas, which this AL lacks. `notes/carplay-toyota-fullscreen-2026-11-28.md`, `notes/carplay-wireless-2026-11-28.md` |
 
 Static screen denominator: **485 shipped `*SkinLogic*.qml` screens** across
 1156 QML files. The screen-tour harness exists; runtime coverage is still
@@ -205,6 +205,7 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 11. [`notes/UX-LOGS-VEHICLE-2026-11-28.md`](notes/UX-LOGS-VEHICLE-2026-11-28.md) — ICE profile, EV-skip inventory, live log window.
 12. [`notes/carplay-research-2026-11-28.md`](notes/carplay-research-2026-11-28.md) — wired/wireless/newer CarPlay options, dongles and MFi constraints.
 13. [`notes/carplay-wireless-2026-11-28.md`](notes/carplay-wireless-2026-11-28.md) — shipped NME AirPlay/Bonjour/Wi-Fi stack, CSR SDIO radio, config keys and the real-unit test.
+14. [`notes/carplay-toyota-fullscreen-2026-11-28.md`](notes/carplay-toyota-fullscreen-2026-11-28.md) — Toyota-style window/fullscreen: native CarPlay R15+ view areas vs the NAC AL, and the resolution/scale profile matrix.
 
 ## Safety
 
