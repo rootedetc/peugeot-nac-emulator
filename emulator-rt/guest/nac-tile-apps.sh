@@ -652,14 +652,24 @@ start_one() {   # tile
         rc=$?
         t_end=$(/bin/busybox date +%s)
         # A silent exit must explain itself: rc plus how long the process
-        # lived, then the app's own first and last lines. Short reads, so the
-        # serial console does not mangle them.
-        echo "NAC_TILE_APP_EXIT tile=$t rc=$rc secs=$((t_end - ${t_start:-0}))"
-        echo "NAC_TILE_APP_LOG_HEAD tile=$t"
-        /bin/busybox head -20 "$work/$t.log" 2>/dev/null
-        echo "NAC_TILE_APP_LOG_TAIL tile=$t"
-        /bin/busybox tail -40 "$work/$t.log" 2>/dev/null
-    ) &
+        # lived, then the app's own first and last lines. This goes to its own
+        # RAM file (read by a witness probe) because this subshell must NOT
+        # keep the caller's stdout open: while it held the console pipe, the
+        # interactive shell never returned from `start` and every queued
+        # diagnostic was stuck behind it (run3).
+        {
+            echo "NAC_TILE_APP_EXIT tile=$t rc=$rc secs=$((t_end - ${t_start:-0}))"
+            echo "NAC_TILE_APP_LOG_HEAD tile=$t"
+            /bin/busybox head -20 "$work/$t.log" 2>/dev/null
+            echo "NAC_TILE_APP_LOG_TAIL tile=$t"
+            /bin/busybox tail -40 "$work/$t.log" 2>/dev/null
+        } >>/tmp/nac-tile-exit.log 2>&1
+        # One line straight to the serial console: this subshell's stdout is
+        # /dev/null (so it cannot hold the caller's pipe), but other lanes
+        # still need the exit code visible on the console.
+        echo "NAC_TILE_APP_EXIT tile=$t rc=$rc secs=$((t_end - ${t_start:-0}))" \
+            >>/dev/console 2>/dev/null
+    ) >/dev/null 2>&1 &
     apppid=$!
     echo $apppid > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"

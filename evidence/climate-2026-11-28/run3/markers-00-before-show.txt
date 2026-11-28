@@ -1,0 +1,164 @@
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+NAC_RT_PORT=5655 NAC_RT_MODE=combined NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=
+1 NAC_RT_CAROUSEL_TEST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC
+1 NAC_RT_COMPOSE=1 NAC_RT_APPS=auto NAC_RT_DBUS_TRACE=1 NAC_R
+T_SMP=1 NAC_RT_TCG_THREAD=multi NAC_RT_HMI_PORT=5655 NAC_RT_APP_PORT_BASE=5662 N
+AC_RT_SCREEN_DEBUG=1 NAC_RT_SIDEBAR_SETTINGS_APP=0 NAC_RT_GROUP_PLUGINS=internal
+ NAC_RT_HMI_TAIL=0 NAC_RT_DLT=0 NAC_RT_APP_SERVICES=1 NAC_RT_SYSTEMD_SHIM=1 NAC_
+RT_SEED_LUC=1 NAC_RT_LUC_SESSION=1 NAC_RT_SEED_RCT=1 NAC_RT_SEED_RCT_FACTORY=1 N
+AC_RT_PCL_FIXTURE=1 NAC_RT_TILE_LUC_SET_APP=1 NAC_RT_DBUS_WATCH=1 NAC_RT_FAKE_UN
+ITS=1 NAC_RT_SEED_HMI_LUC=1 NAC_RT_SEED_HMI_LUC_UNIT=ovip-sys-veh-climate NAC_RT
+_TILE_CLIMATE_PORT=5662 NAC_MOCK_VEHICLE_DEFAULT=1 NAC_W1_BROKER_HOOK=1 NAC_W1_O
+NCE=1 NAC_RT_EPOCH=1795887034 /bin/sh /nac/enter-guest.sh &
+NAC_RT_VEHICLE_PROFILE kind=auto ev=1
+NAC_RT_NET_READY
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_SYSTEMD_SHIM_STARTED
+NAC_RT_LUCMGR_SKIPPED_IN_SHIM_LANE
+NAC_RT_LUCMGR_DIRECT_SKIPPED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_MOCK_VEHICLE_STARTED pid=630
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=79f642963265f6a9bfa7c573000002d8
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=79f642963265f6a9bfa7c573000002d8
+NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_RT_PERSIST_START persadm
+NAC_RT_PERSIST_START perscache
+NAC_RT_PROFILE_STARTED
+NAC_RT_REGREPLY_ARMED
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_HMI_LUC_SEED unit=luc@ovip-sys-veh-climate.service
+NAC_TILE_LUC_SET_APP_ENABLED
+NAC_RCT_SEED units=ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app ovip-sys-media-app ovip-sys-veh-climate
+NAC_RT_NSM_DRIVE_SKIPPED
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=org.freedesktop.DBus.Properties member=GetAll
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=79f642963265f6a9bfa7c573000002d8
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+NAC_RT_AFW_LOG_BEGIN
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-veh-climate
+NAC_RT_AEC_LS_END
+NAC_RT_DISPCFG_FAIL
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=79f642963265f6a9bfa7c573000002d8
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_RT_DISPMGR_TIMEOUT
+NAC_RT_MASTER_READY_FOR_COMBINED
+NAC_RT_REGREPLY_ALREADY_ARMED
+NAC_RT_SERVICE_HOOK 05-hmi-register.sh
+NAC_RT_SERVICE_HOOK 15-app-services.sh
+NAC_RT_SERVICE_HOOK 16-sol-broker-probe.sh
+NAC_RT_SERVICE_HOOK 17-pcl-fixture.sh
+NAC_PCL_FIXTURE_START unit=ovip-sys-veh-climate tag=climate file=/tmp/nac/assets/pcl-climate.txt
+NAC_PCL_SEED_INIT app=ovip-sys-veh-climate rc=0
+NAC_PCL_SEED_DONE app=ovip-sys-veh-climate ok=0 fail=0
+NAC_PCL_FIXTURE_END unit=ovip-sys-veh-climate
+NAC_PCL_FIXTURE_DONE apps=ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-media-app ovip-sys-veh-climate
+NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+NAC_MOCK_VEHICLE_ALREADY_RUNNING pid=630
+NAC_RT_SERVICE_HOOK 30-radio-audio.sh
+NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+NAC_RT_SERVICE_HOOK 41-navcore-mock.sh
+NAC_RT_SERVICE_HOOK 93-dbus-watch.sh
+NAC_RT_SERVICE_HOOK 94-luc-session.sh
+NAC_RT_SERVICE_HOOK 95-x11-grab.sh
+NAC_RT_SERVICE_HOOK 96-luc-seed.sh
+NAC_RT_SERVICE_HOOK 97-luc-drive.sh
+NAC_RT_SERVICE_HOOK 98-luc-probe.sh
+NAC_RT_SERVICE_HOOK 99-app-diag.sh
+NAC_RT_COMBINED_PORTS hmi=5655 app_base=5662
+NAC_RT_OPT_EXTRACT_RC=0
+NAC_RT_FACTORY_WELCOME_ASSET_STAGED
+NAC_RT_FACTORY_PEUGEOT_WELCOME_BOUND
+NAC_RT_PIXEL_AMBIANCE_STAGED=18
+NAC_RT_WHD_ASSETS_STAGED=12
+NAC_RT_FONT_PREWARM_RC=0
+NAC_RT_COMBINED_HMI_PID=1837
+NAC_RT_COMBINED_HMI_READY=1 first_swap_wait=36s
+NAC_RT_COMBINED_APPS_ONDEMAND=1
+NAC_RT_COMBINED_APPS_COUNT=0
+NAC_RT_COMBINED_CAROUSEL_READY
+NAC_RT_AEC_DB_CHECK=ABSENT after=120s
+NAC_RT_AFW_LOG_BEGIN
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-veh-climate
+NAC_RT_AEC_LS_END
+h start climate 2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log; echo CLIMATE_
+NAC_TILE_PRE_MASTER_WAIT tile=climate wait=0s limit=30s owned=1
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre1 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre2 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre3 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre4 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre5 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre6 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre7 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre8 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre9 reply=ok
+NAC_TILE_SLT_MSA tile=climate unit=ovip-sys-veh-climate.service tag=pre10 reply=ok
+NAC_TILE_LUC_SET_APP tile=climate unit=ovip-sys-veh-climate.service attempts=10
+NAC_TILE_APP_LAUNCH tile=climate pid=2743 port=5662 bin=/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication
+NAC_TILE_FAKE_UNIT tile=climate unit=ovip-sys-veh-climate.service
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=79f642963265f6a9bfa7c573000002d8
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=11 total=11 ids=482,646,650,653,654,655,656,718,719,720,741
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_UNHANDLED member=setSignals

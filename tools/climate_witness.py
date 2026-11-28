@@ -82,15 +82,24 @@ def main():
     # the app's onStartApplication (the LUC context matched), and what did the
     # app itself log?
     probes = (
-        (8, 'cat /Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/node/'
-            'hmi-ovip-luc-application.txt'),
-        (20, 'tail -60 /tmp/nac-tile-apps/climate.log'),
-        (35, 'ps'),
-        (50, 'tail -40 /tmp/nac-dbus-watch.log'),
-        (70, 'tail -120 /tmp/nac-tile-apps/climate.log'),
-        (95, 'tail -12 /tmp/nac-tile-app-watch.log'),
-        (120, 'tail -200 /tmp/nac-tile-apps/climate.log'),
-        (150, 'tail -20 /tmp/nac-tile-apps.log'),
+        (6, 'ls /usr/lib/qt5/qml/Wave2; echo RCP=$?'),
+        (8, 'ls /media/datastore/ui/HMIApplications/Vehicle/ClimateHMILib/qml'),
+        (11, 'cat /Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/node/'
+             'hmi-ovip-luc-application.txt'),
+        (14, 'tail -14 /tmp/nac-tile-start.log'),
+        (26, 'tail -40 /tmp/nac-tile-apps/climate.log'),
+        (40, 'tail -6 /tmp/nac-tile-app-watch.log'),
+        (55, 'tail -20 /tmp/nac-tile-start.log'),
+        (70, 'tail -60 /tmp/nac-dbus-watch.log'),
+        (90, 'tail -60 /tmp/nac-tile-apps/climate.log'),
+        (110, 'tail -20 /tmp/nac-tile-start.log'),
+        (135, 'tail -6 /tmp/nac-tile-app-watch.log'),
+        (160, 'tail -80 /tmp/nac-tile-apps/climate.log'),
+        (175, 'tail -60 /tmp/nac-dlt-receive.log'),
+        (200, 'tail -30 /tmp/nac-tile-start.log'),
+        (250, 'tail -100 /tmp/nac-tile-apps/climate.log'),
+        (300, 'tail -40 /tmp/nac-tile-exit.log'),
+        (360, 'tail -30 /tmp/nac-tile-start.log'),
     )
 
     def console():
@@ -189,10 +198,14 @@ def main():
                 state['sent_start'] = elapsed
 
             if state['stage'] == 1 and elapsed - state['sent_start'] >= 5:
-                send_cmd('echo CLIMATE_START; '
-                         'sh /tmp/nac/nac-tile-apps.sh start climate '
-                         '2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log; '
-                         'echo CLIMATE_START_DONE')
+                # Run the launcher in the BACKGROUND and write its output to
+                # a RAM file. In the foreground pipeline the app's own subshell
+                # held the console's stdout open, so the interactive shell
+                # never returned and every queued diagnostic was stuck behind
+                # it (run3: probes echoed, no output). Markers are read back by
+                # the probes below.
+                send_cmd('sh /tmp/nac/nac-tile-apps.sh start climate '
+                         '>/tmp/nac-tile-start.log 2>&1 & echo CLIMATE_START_BG')
                 state['stage'] = 2
                 state['t_app'] = elapsed
 
@@ -300,7 +313,7 @@ def main():
         'NAC_W1_BROKER_HOOK': '1',
         'NAC_W1_ONCE': '1',
         'NAC_RT_TILE_LUC_SET_APP': '1',
-        'NAC_RT_DLT': '0',
+        'NAC_RT_DLT': '1',
         'NAC_RT_DBUS_TRACE': '1',
         # Data-only: every registered-but-unmodelled sensor id returns a
         # plausible byte (10 = mid climate level for 600..699, 1 otherwise).
