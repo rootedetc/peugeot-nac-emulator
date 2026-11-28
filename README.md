@@ -117,11 +117,12 @@ python3 tools/nac_multistream.py
 python3 tools/nac_tile_router.py
 ```
 
-Boot benchmark (one real boot, all seven markers):
+Boot benchmark (one real boot, all seven markers; SMP=2 is the measured
+fastest config on the owner Mac, and `run-real.sh` now defaults to it):
 
 ```sh
 python3 tools/bench_boot.py --label my-run --deadline 600 \
-  --env NAC_RT_SMP=4 --env NAC_RT_NO_TABLET=1 --env NAC_RT_DBUS_TRACE=0
+  --env NAC_RT_SMP=2 --env NAC_RT_NO_TABLET=1 --env NAC_RT_DBUS_TRACE=0
 ```
 
 Six-tile / screen witness:
