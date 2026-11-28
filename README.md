@@ -29,7 +29,7 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 | Stock popup injection | **Works** | Real `sltRequestShowFOMPopup` over the carousel (`evidence/r28`) |
 | USB device-model fault injection | **Works** | Shipped kernel reached the designated probe path (`evidence/usb-overflow-emu/`) |
 | Update-package verifier | **Not implemented** | Offline recon only (`notes/re/swl-verifier-recon.md`) |
-| CarPlay (wired/wireless/newer) | **Research done; wireless investigation open** | Wired with a real iPhone should work on the shipped USB/MFi receiver (prove cable/port first). Wireless: the firmware **does** ship a Cinemo NME AirPlay/Bonjour/Wi-Fi receiver + `wifimgr` + CSR/SDIO modules; radio/config enablement is unproven (new lane). U2W dongle (Carlinkit 5.0) is the fallback. Newer CarPlay cannot be patched, only fronted by a dongle. `notes/carplay-research-2026-11-28.md`, `notes/re/carplay-re-2026-11-28.md` |
+| CarPlay (wired/wireless/newer) | **Wireless stack found; radio/config unproven** | Wired with a real iPhone should work (prove cable/port first). Wireless: firmware ships Cinemo NME AirPlay/Bonjour/Wi-Fi + `wifimgr` + CSR 9300 SDIO modules; hardware DTB enables the SDIO radio, but the emulator has no unifi SDIO model and the config keys default off. Next: real-unit Bonjour/`ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000` test. `notes/carplay-wireless-2026-11-28.md`; U2W dongle is the fallback. Newer CarPlay cannot be patched, only fronted by a dongle. |
 
 Static screen denominator: **485 shipped `*SkinLogic*.qml` screens** across
 1156 QML files. The screen-tour harness exists; runtime coverage is still
@@ -200,6 +200,7 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 10. [`notes/alt-emulators-2026-11-28.md`](notes/alt-emulators-2026-11-28.md) — Dynarmic/Renode/SkyEye/Simics/gem5/Corellium survey and decision matrix.
 11. [`notes/UX-LOGS-VEHICLE-2026-11-28.md`](notes/UX-LOGS-VEHICLE-2026-11-28.md) — ICE profile, EV-skip inventory, live log window.
 12. [`notes/carplay-research-2026-11-28.md`](notes/carplay-research-2026-11-28.md) — wired/wireless/newer CarPlay options, dongles and MFi constraints.
+13. [`notes/carplay-wireless-2026-11-28.md`](notes/carplay-wireless-2026-11-28.md) — shipped NME AirPlay/Bonjour/Wi-Fi stack, CSR SDIO radio, config keys and the real-unit test.
 
 ## Safety
 
