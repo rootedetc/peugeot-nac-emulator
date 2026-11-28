@@ -107,6 +107,37 @@ def snapshot_present(overlay: Path, tag: str) -> bool:
                           snapshot_list(overlay), re.M))
 
 
+def wait_for_ports(ports, timeout=5400.0, interval=15.0):
+    """Block until all lane ports are bindable (parallel lanes share 5555-5561).
+
+    Returns the wait seconds. The tile router and the guest nac-tile-apps.sh
+    are pinned to 5555-5561, so this lane must not pick different ports.
+    """
+    import socket as _socket
+    start = time.monotonic()
+    announced = 0.0
+    while True:
+        busy = []
+        for port in ports:
+            s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+            try:
+                s.bind(('127.0.0.1', port))
+            except OSError:
+                busy.append(port)
+            finally:
+                s.close()
+        if not busy:
+            return time.monotonic() - start
+        waited = time.monotonic() - start
+        if waited - announced >= 60:
+            announced = waited
+            print(f'instant: waiting for lane ports {busy} to be released; '
+                  f'{waited:.0f}s so far', flush=True)
+        if waited > timeout:
+            raise SystemExit(f'lane ports {busy} still busy after {timeout:.0f}s')
+        time.sleep(interval)
+
+
 # ------------------------------------------------------------------- env ----
 def lane_env(mode: str, overlay: Path, tag: str) -> dict:
     """run-real.sh combined-lane env + witness fixtures; snapshot knobs per mode."""
@@ -230,6 +261,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             'env': bench_boot.env_snapshot(os.environ),
             'host': bench_boot.host_snapshot(),
             'gate_wait_seconds': round(STATE['gate_wait'], 1),
+            'port_wait_seconds': round(STATE.get('port_wait', 0.0), 1),
             'evidence': str(ev),
             'vehicle_tested': False, 'installable': False,
             'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
@@ -420,11 +452,17 @@ def main() -> int:
                        f'create it first: python3 tools/instant_boot.py --mode create '
                        f'--label <name>\nsnapshots:\n{snapshot_list(overlay)}')
 
+    # The combined lane's tile router + guest nac-tile-apps.sh are pinned to
+    # 5555-5561, so wait for a parallel lane's viewer to release those ports
+    # BEFORE taking the QEMU gate (otherwise the ViewerServer bind fails).
+    port_wait = wait_for_ports([5555 + i for i in range(7)],
+                               timeout=float(os.environ.get('IB_PORT_WAIT', '5400')))
     gate, gate_wait = bench_boot.acquire_gate()
     base_sha = sha256_of(qemu_rt3.ROOTFS_SD) if args.mode == 'create' else None
     STATE.update(mode=args.mode, label=args.label, tag=args.tag, overlay=overlay,
                  evidence=ev, deadline=args.deadline, no_click=args.no_click,
-                 tile=args.tile, gate_wait=gate_wait, base_sha256=base_sha)
+                 tile=args.tile, gate_wait=gate_wait, base_sha256=base_sha,
+                 port_wait=port_wait)
     env = lane_env(args.mode, overlay, args.tag)
     env['NAC_QEMU_GATE_HELD'] = '1'
     os.environ.update({k: v for k, v in env.items() if k.startswith('NAC_RT_') or k == 'NAC_QEMU_GATE_HELD'})
