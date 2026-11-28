@@ -49,6 +49,12 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
     export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND
 fi
+# apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
+# /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
+# create the marker here so every LUC-context path below sees it.
+if [ "${NAC_RT_TILE_LUC_SET_APP:-0}" = 1 ]; then
+    : > /tmp/nac/luc-show-enabled 2>/dev/null
+fi
 
 # tile port binary
 PORTS='media 5556 /usr/bin/ovip/Media/MediaApp
@@ -139,6 +145,50 @@ show_domain() {   # tile dest object_path interface.method [args...]
     echo "NAC_TILE_APP_SHOW tile=$t via=domain dest=$d path=$p method=$m"
 }
 
+name_owned() {   # bus-name -> status 0 iff the name has an owner
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null |
+        grep -q 'boolean true'
+}
+
+tile_unit() {   # tile -> LUC unit string (empty when the tile has none)
+    case "$1" in
+        apps) echo ovip-sys-conn-internet-app.service ;;
+        nav)  echo navapp.service ;;
+        *)    echo "" ;;
+    esac
+}
+
+tile_app_bus() {   # tile -> the app's own well-known bus name (apps only)
+    case "$1" in
+        apps) echo com.ovip.hmi.internet.InternetDataService ;;
+        *)    echo "" ;;
+    esac
+}
+
+luc_set_app_enabled() {
+    [ "${NAC_RT_TILE_LUC_SET_APP:-0}" = 1 ] && return 0
+    [ -e /tmp/nac/luc-show-enabled ] && return 0
+    return 1
+}
+
+slt_msa() {   # tile unit tag - stock sltMainScreenActive, logs the D-Bus return
+    msa_spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltMainScreenActive|V:s:HMIInternalApplication|s:$2"
+    msa_out=$(DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" NAC_DBUS_CALL="$msa_spec" \
+        NAC_DBUS_CALL_WAIT_MS=${NAC_DBUS_CALL_WAIT_MS:-3000} \
+        LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true 2>&1)
+    if echo "$msa_out" | grep -q 'REPLY ok'; then
+        echo "NAC_TILE_SLT_MSA tile=$1 unit=$2 tag=$3 reply=ok"
+    elif echo "$msa_out" | grep -q 'REPLY error='; then
+        echo "NAC_TILE_SLT_MSA tile=$1 unit=$2 tag=$3 $(echo "$msa_out" | grep -o 'REPLY error=[^ ]*' | head -n 1)"
+    elif echo "$msa_out" | grep -q '^SENT '; then
+        echo "NAC_TILE_SLT_MSA tile=$1 unit=$2 tag=$3 reply=sent-no-wait"
+    else
+        echo "NAC_TILE_SLT_MSA tile=$1 unit=$2 tag=$3 reply=no-output"
+    fi
+}
+
 # Nav/Internet have no shipped D-Bus show method; the stock path is the
 # master's ScreenManager requestShow after the app has registered its screen.
 # Until a shm-id helper exists, report the honest state instead of a fake show.
@@ -149,49 +199,86 @@ show_master_or_reclick() {   # tile
     # HMI normally calls sltLUCEnable(); in this lane no user-switch/LUC context
     # arrives, so try the same stock master method before giving up. No pixels
     # are drawn here; this only drives the real broker.
-    if [ "${NAC_TILE_MASTER_LUC:-1}" = 1 ]; then
-        # The stock master registers org.ovip.uifwk only after its NSM/LUC init,
-        # which under TCG lands tens of seconds after the carousel is clickable.
-        # The old code fired sltLUCEnable once, immediately: on a fast host that
-        # raced the master, the call returned ServiceUnknown, nothing ever
-        # retried, and the app sat in its event loop forever with no frame
-        # (w6-app-home-dbg9/dbg10/dbg12: app alive, wchan=poll_schedule_timeout,
-        # no sgnShowMainScreen). Wait for the real name here, then retry once.
-        mw=0
-        mlimit=${NAC_TILE_MASTER_WAIT_SECS:-60}
-        while [ "$mw" -lt "$mlimit" ]; do
-            if dbus-send --system --print-reply --reply-timeout=2000 \
-                    --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-                    org.freedesktop.DBus.NameHasOwner "string:org.ovip.uifwk" 2>/dev/null |
-                    grep -q 'boolean true'; then
-                break
-            fi
-            mw=$((mw + 1))
-            sleep 1
-        done
-        echo "NAC_TILE_MASTER_WAIT tile=$1 wait=${mw}s limit=${mlimit}s"
-        dbus-send --system --type=method_call --print-reply --reply-timeout=3000             --dest=org.ovip.uifwk /Public/Broker             org.ovip.uifwk.clientbroker.sltLUCEnable 2>&1 | head -n 2 |
+    [ "${NAC_TILE_MASTER_LUC:-1}" = 1 ] || return 0
+    luc_unit=$(tile_unit "$1")
+    app_bus=$(tile_app_bus "$1")
+    # Wait for the real master bus name first (bounded). apps-k (2026-11-28):
+    # the master process existed from t=20s but never owned org.ovip.uifwk on a
+    # starved boot, so every broker call returned ServiceUnknown and the app
+    # sat in poll_schedule_timeout with no frame. The old fixed 60s limit was
+    # not enough on a slow boot either.
+    mw=0
+    mlimit=${NAC_TILE_MASTER_WAIT_SECS:-120}
+    while [ "$mw" -lt "$mlimit" ]; do
+        name_owned org.ovip.uifwk && break
+        mw=$((mw + 1))
+        sleep 1
+    done
+    echo "NAC_TILE_MASTER_WAIT tile=$1 wait=${mw}s limit=${mlimit}s owned=$(name_owned org.ovip.uifwk && echo 1 || echo 0)"
+    # Bounded wait KEYED ON THE APP'S OWN STATE, not a fixed sleep: the app's
+    # well-known bus name (or its sltAlive/sltApplicationIdAvailable trace in
+    # its log) proves the shipped registration finished.
+    rw=0
+    rlimit=${NAC_TILE_REG_WAIT_SECS:-60}
+    while [ "$rw" -lt "$rlimit" ]; do
+        if { [ -n "$app_bus" ] && name_owned "$app_bus"; } ||
+           grep -aqE 'method=sltAlive|method=sltApplicationIdAvailable' \
+                "$work/$1.log" 2>/dev/null; then
+            echo "NAC_TILE_APP_REGISTERED tile=$1 after=${rw}s"
+            break
+        fi
+        rw=$((rw + 2))
+        sleep 2
+    done
+    if [ "$rw" -ge "$rlimit" ]; then
+        echo "NAC_TILE_APP_REGISTERED tile=$1 timeout=${rlimit}s"
+    fi
+    # Re-arm the STOCK LUC context, bounded, until the app performs its own
+    # first swap. apps-i/j/k (2026-11-28, lead's counts): the pass had
+    # sltMainScreenActive=2 with sltLUCRequested=0 - the gate is the context
+    # call LANDING while the master owns the name and the app is alive, not a
+    # LUC request. Each attempt drives the same stock interfaces the shipped
+    # master answers: sltLUCEnable -> sltMainScreenActive(V:s:HMIInternalApplication
+    # s:<unit>) -> (apps) the stock NSC LUC registration sequence. Every call's
+    # D-Bus return is logged via NAC_TILE_SLT_MSA / MASTER_LUC_ENABLE. The app
+    # must still show itself (its own NAC_RT_GLDIAG swap# /
+    # NAC_RT_STREAM_CONNECTED); no show is faked and no verdict rule changes.
+    n=0
+    nmax=${NAC_TILE_LUC_REARM_MAX:-3}
+    while [ "$n" -lt "$nmax" ]; do
+        n=$((n + 1))
+        dbus-send --system --type=method_call --print-reply --reply-timeout=3000 \
+            --dest=org.ovip.uifwk /Public/Broker \
+            org.ovip.uifwk.clientbroker.sltLUCEnable 2>&1 | head -n 2 |
             while IFS= read -r l; do echo "NAC_TILE_MASTER_LUC_ENABLE reply=$l"; done
-        # The app's own LUCHandler only calls sltLUCRequested/sltShowMainScreen
-        # when the master's LUC start actually fires for this client. In this
-        # lane the boot-time LUC replay (96-luc-seed.sh) happens long before the
-        # on-demand app exists, and sltLUCEnable is one-shot, so a slow boot
-        # leaves the app alive but never shown (apps-smp1-a/b: registration
-        # complete, no sltShowMainScreen, no swap). Re-drive the SAME stock LUC
-        # registration API now that the app is registered: BeginLUCRegistration
-        # -> RegisterWithLUC -> FinishLUCRegistration through libNacLucSeed,
-        # then the shipped NSC restarts and replays luc@<unit> through the
-        # systemd1 shim. Data/control only; every pixel stays shipped.
-        if [ "$1" = apps ] && [ -e /tmp/nac/luc-show-enabled ] &&
+        echo "NAC_TILE_LUC_REARM tile=$1 attempt=$n unit=$luc_unit"
+        if [ -n "$luc_unit" ] && luc_set_app_enabled; then
+            slt_msa "$1" "$luc_unit" "rearm$n"
+            echo "NAC_TILE_LUC_SET_APP tile=$1 unit=$luc_unit attempt=$n"
+        fi
+        if [ "$1" = apps ] && luc_set_app_enabled &&
            [ -x /tmp/nac/libNacLucSeed.so ] &&
            [ -f /tmp/nac/services.d/96-luc-seed.sh ]; then
             NAC_RT_SEED_LUC=1 \
             NAC_RT_SEED_LUC_UNIT=luc@ovip-sys-conn-internet-app.service \
                 sh /tmp/nac/services.d/96-luc-seed.sh \
                 >/tmp/nac-luc-reseed.log 2>&1
-            echo "NAC_TILE_LUC_RESEED tile=$1 unit=luc@ovip-sys-conn-internet-app.service"
+            echo "NAC_TILE_LUC_RESEED tile=$1 unit=luc@ovip-sys-conn-internet-app.service attempt=$n"
         fi
-    fi
+        sw=0
+        swait=${NAC_TILE_SHOW_WAIT_SECS:-20}
+        while [ "$sw" -lt "$swait" ]; do
+            if grep -aqE 'NAC_RT_GLDIAG swap#|NAC_RT_STREAM_CONNECTED' \
+                    "$work/$1.log" 2>/dev/null; then
+                echo "NAC_TILE_APP_SHOWN tile=$1 attempt=$n after=${sw}s"
+                return 0
+            fi
+            sw=$((sw + 2))
+            sleep 2
+        done
+        echo "NAC_TILE_LUC_REARM_WAIT tile=$1 attempt=$n shown=0 wait=${sw}s"
+    done
+    echo "NAC_TILE_LUC_REARM_EXHAUSTED tile=$1 attempts=$nmax"
 }
 
 start_nav_stack() {
@@ -436,18 +523,39 @@ start_one() {   # tile
     # *before* the app registers (so its own sltAlive matches and the master's
     # own startLUCApp -> sgnShowMainScreen path runs). Only the missing user
     # context data is supplied; the show itself is the shipped code.
-    if [ -e /tmp/nac/luc-show-enabled ]; then
-        case "$t" in
-            apps) nac_unit=ovip-sys-conn-internet-app.service ;;
-            nav)  nac_unit=navapp.service ;;
-            *)    nac_unit="" ;;
-        esac
+    # apps-i/j/k (2026-11-28, lead's counts): the call only has an effect when
+    # the master ALREADY owns org.ovip.uifwk when it is sent (apps-i: 2 landed
+    # calls -> PASS; apps-j: 1, apps-k: 0 -> no stream). So wait for the master
+    # name (bounded) and retry the stock call until the broker answers ok
+    # BEFORE launching the app; every attempt's D-Bus return is logged.
+    if luc_set_app_enabled; then
+        nac_unit=$(tile_unit "$t")
         if [ -n "$nac_unit" ]; then
-            spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltMainScreenActive|V:s:HMIInternalApplication|s:$nac_unit"
-            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" NAC_DBUS_CALL="$spec" \
-                LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true \
-                >/dev/null 2>&1
-            echo "NAC_TILE_LUC_SET_APP tile=$t unit=$nac_unit"
+            pw=0
+            pwlimit=${NAC_TILE_PRE_WAIT_SECS:-30}
+            while [ "$pw" -lt "$pwlimit" ]; do
+                name_owned org.ovip.uifwk && break
+                pw=$((pw + 1))
+                sleep 1
+            done
+            echo "NAC_TILE_PRE_MASTER_WAIT tile=$t wait=${pw}s limit=${pwlimit}s owned=$(name_owned org.ovip.uifwk && echo 1 || echo 0)"
+            # Send the stock call up to NAC_TILE_PRE_RETRIES times, 1s apart,
+            # logging every D-Bus return - do NOT stop at the first ok:
+            # setMainScreenActive assigns mRequestedAppId only after
+            # CKey::save succeeds (notes/RE-LUC-CHAIN-2026-11-26.md), and that
+            # save is intermittent, so every landed delivery raises the
+            # chance the value is set before the app's sltAlive
+            # (apps-l-aborted, which fired 10 pre-launch calls, showed the app;
+            # apps-l with a single call did not).
+            pr=0
+            prmax=${NAC_TILE_PRE_RETRIES:-10}
+            while [ "$pr" -lt "$prmax" ]; do
+                pr=$((pr + 1))
+                slt_msa "$t" "$nac_unit" "pre$pr"
+                sleep 1
+            done
+            echo "NAC_TILE_LUC_SET_APP tile=$t unit=$nac_unit attempts=$pr"
+            sleep ${NAC_TILE_PRE_SETTLE_SECS:-2}
         fi
     fi
     (
