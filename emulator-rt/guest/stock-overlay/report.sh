@@ -106,6 +106,26 @@ ovip-sys-conn-carplayapplication.service"
 # with the same offscreen QPA substitution the master/app use. No phone is
 # simulated and no UI is drawn.
 if [ "${NAC_FULLOS_CARPLAY:-1}" = "1" ] && [ -x /usr/share/ovip/CarPlayApplication/CarPlayApplication ]; then
+    # T-CARPLAY-7: opt-in display profile. When NAC_CARPLAY_PROFILE (or an
+    # explicit NAC_CARPLAY_W/H/PHYS_W/PHYS_H) is set and the shim was staged
+    # at /tmp/nac/libNacCarPlayProfile.so, preload it into the SHIPPED binary.
+    # No NAC_CARPLAY_* set -> no preload, byte-identical stock behaviour.
+    # The shim only rewrites the args of setClientProperties (see
+    # emulator-rt/guest-src/nac_carplay_profile.c) and logs
+    # NAC_CARPLAY_PROFILE_APPLIED; it is staged into /tmp/nac by
+    # stock_full_boot.py when a profile is requested.
+    _cp_preload=
+    if [ -n "${NAC_CARPLAY_PROFILE:-}${NAC_CARPLAY_W:-}${NAC_CARPLAY_H:-}${NAC_CARPLAY_PHYS_W:-}${NAC_CARPLAY_PHYS_H:-}" ] \
+        && [ -e /tmp/nac/libNacCarPlayProfile.so ]; then
+        _cp_preload="LD_PRELOAD=/tmp/nac/libNacCarPlayProfile.so \
+NAC_CARPLAY_PROFILE=${NAC_CARPLAY_PROFILE:-} \
+NAC_CARPLAY_W=${NAC_CARPLAY_W:-} \
+NAC_CARPLAY_H=${NAC_CARPLAY_H:-} \
+NAC_CARPLAY_PHYS_W=${NAC_CARPLAY_PHYS_W:-} \
+NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
+        echo "NAC_FULLOS_CARPLAY_PROFILE profile=${NAC_CARPLAY_PROFILE:-explicit-only} preload=/tmp/nac/libNacCarPlayProfile.so"
+    fi
+    env $_cp_preload \
     DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
     QT_QPA_PLATFORM=offscreen HOME=/home/root XDG_RUNTIME_DIR=/tmp \

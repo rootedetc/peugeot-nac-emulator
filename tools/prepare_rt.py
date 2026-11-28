@@ -931,6 +931,18 @@ def build_pcl_spy():
     print((r.stdout.strip().splitlines() or ["libNacPclSpy built"])[-1])
 
 
+def build_carplay_profile():
+    """Opt-in LD_PRELOAD that applies a NAC_CARPLAY_PROFILE display profile
+    inside the shipped CarPlayApplication (T-CARPLAY-7; runtime shim only,
+    no firmware bytes touched)."""
+    script = EMU / "guest-src/build_carplay_profile.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("carplay profile shim build failed")
+    print((r.stdout.strip().splitlines() or ["libNacCarPlayProfile built"])[-1])
+
+
 def build_dbus_watch():
     """Passive diagnostic D-Bus signal watcher (LUC/show visibility)."""
     script = EMU / "guest-src/build_dbus_watch.sh"
@@ -967,6 +979,7 @@ def run_all():
     build_dbus_watch()
     build_stat_spy()
     build_pcl_spy()
+    build_carplay_profile()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')
