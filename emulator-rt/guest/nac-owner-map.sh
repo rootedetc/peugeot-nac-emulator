@@ -3,41 +3,42 @@
 set -eu
 
 fail() {
-    printf '%s\n' "NAC_OWNER_MAP_ERROR $*" >&2
+    printf '%s\n' "NAC_OWNER_MAP_REFUSED reason=$1" >&2
     exit 1
 }
 
-[ "$#" -eq 2 ] || fail 'usage: nac-owner-map.sh /mnt/owner-nav /path/to/owner-nav.sha256'
+[ "$#" -eq 2 ] || fail invalid_arguments
 share=$1
 manifest=$2
 target=/media/nav/map
 config=/media/datastore_rw/nav/navengine/etc/deauville-genkit-config.xml
 placeholder=272ca8426f698ca28802bb75016c3d081460e9ee87581d87444ed75ea3070203
 
-[ "$share" = /mnt/owner-nav ] || fail 'expected the dedicated /mnt/owner-nav share'
-[ "$(readlink -f "$share")" = "$share" ] || fail 'share path resolves elsewhere'
-[ -d "$share/map" ] && [ ! -L "$share/map" ] || fail 'expected an installed map directory'
-[ -s "$manifest" ] || fail 'missing SHA-256 manifest'
+[ "$share" = /mnt/owner-nav ] || fail invalid_share_path
+[ "$(readlink -f "$share" 2>/dev/null)" = "$share" ] || fail invalid_share_path
+[ -d "$share/map" ] && [ ! -L "$share/map" ] || fail missing_map
+[ -s "$manifest" ] || fail missing_manifest
 
 # Check the live guest mounts. The host launcher must independently use snapshot=on.
 awk '$2 == "/media" && $3 == "tmpfs" { ok = 1 } END { exit !ok }' /proc/mounts ||
-    fail '/media must be tmpfs'
+    fail media_not_tmpfs
 awk -v path="$share" '$2 == path && $4 ~ /(^|,)ro(,|$)/ { ok = 1 } END { exit !ok }' /proc/mounts ||
-    fail 'owner share must be mounted read-only'
+    fail share_not_read_only
 if awk '$2 == "/media/nav" || index($2, "/media/nav/") == 1 { found = 1 }
         END { exit !found }' /proc/mounts; then
-    fail 'existing /media/nav mount or submount'
+    fail nav_already_mounted
 fi
-[ -d "$target" ] && [ "$(readlink -f "$target")" = "$target" ] ||
-    fail 'expected the real placeholder staging directory'
-[ -f "$config" ] && cmp -s "$config" /etc/navkit/deauville-genkit-config.xml ||
-    fail 'staged GenKit configuration differs from stock or is missing'
+[ -d "$target" ] && [ "$(readlink -f "$target" 2>/dev/null)" = "$target" ] ||
+    fail invalid_target
+[ -f "$config" ] && [ -f /etc/navkit/deauville-genkit-config.xml ] || fail missing_config
+cmp -s "$config" /etc/navkit/deauville-genkit-config.xml ||
+    fail config_mismatch
 grep -Eq 'name="map_base_path"[[:space:]]+value="/media/nav/map"' "$config" ||
-    fail 'stock GenKit configuration does not point at the bind target'
+    fail invalid_map_base
 
 for process in NavKitApp GenKit NavigationApp; do
     if pidof "$process" >/dev/null 2>&1; then
-        fail "$process already running"
+        fail nav_already_running
     fi
 done
 
@@ -45,23 +46,23 @@ done
 # inventory check. The shipped engine decides schema and product compatibility.
 map="$share/map"
 if [ -s "$map/PSA.NKS" ]; then
-    checksum=$(sha256sum "$map/PSA.NKS")
-    [ "${checksum%% *}" != "$placeholder" ] || fail 'PSA.NKS is the firmware placeholder'
+    checksum=$(sha256sum "$map/PSA.NKS" 2>/dev/null) || fail container_unreadable
+    [ "${checksum%% *}" != "$placeholder" ] || fail placeholder_container
 else
-    root=$(find "$map" -type f -iname ROOT.NDS -size +0c -print)
-    product=$(find "$map" -type f -iname PRODUCT.NDS -size +0c -print)
-    [ -n "$root" ] && [ -n "$product" ] || fail 'missing PSA.NKS or ROOT.NDS and PRODUCT.NDS'
+    root=$(find "$map" -type f -iname ROOT.NDS -size +0c -print 2>/dev/null) || fail container_unreadable
+    product=$(find "$map" -type f -iname PRODUCT.NDS -size +0c -print 2>/dev/null) || fail container_unreadable
+    [ -n "$root" ] && [ -n "$product" ] || fail missing_container
 fi
 
-manifest=$(readlink -f "$manifest")
-(cd "$share" && sha256sum -c "$manifest" >/dev/null) || fail 'owner map manifest mismatch'
-manifest_checksum=$(sha256sum "$manifest")
+manifest=$(readlink -f "$manifest" 2>/dev/null) || fail missing_manifest
+(cd "$share" && sha256sum -c "$manifest" >/dev/null 2>&1) || fail hash_mismatch
+manifest_checksum=$(sha256sum "$manifest" 2>/dev/null) || fail missing_manifest
 
-mount --bind "$map" "$target" || fail 'bind failed'
-if ! mount -o remount,bind,ro "$target" ||
+mount --bind "$map" "$target" 2>/dev/null || fail bind_failed
+if ! mount -o remount,bind,ro "$target" 2>/dev/null ||
    ! awk -v path="$target" '$2 == path && $4 ~ /(^|,)ro(,|$)/ { ok = 1 } END { exit !ok }' /proc/mounts; then
-    umount "$target" || fail 'read-only verification failed and unmount failed'
-    fail 'read-only verification failed'
+    umount "$target" 2>/dev/null || fail unbind_failed
+    fail bind_not_read_only
 fi
 
 printf '%s\n' "NAC_OWNER_MAP_READY target=$target ro=1 manifest_sha256=${manifest_checksum%% *}"
