@@ -351,6 +351,76 @@ What that means for this lane:
 3. `ClimateApi.frontLeftTemperature.temperatureType` starts `Off`, which blanks
    the setpoint even when the frame is otherwise correct.
 
+### C.7 Feature map — what the AC layout depends on, and what is not yet proven
+
+Two mechanisms feed `ClimateApi.featurePresence.*`, and they must not be
+conflated:
+
+* **Telecoding (PCL)**. The factory document carries no climate key, but the
+  unit ships its build registry:
+  `usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv`. It defines 49
+  climate resources with byte sizes and a shipped default of **`00` (absent)**
+  for every one of them — `ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000`,
+  `ERG_OVIP_DFQ_BTEL_AIRFLOW_BY_LEVEL_000`, `ERG_OVIP_DFY_BTEL_CLIM_AUTO_000`,
+  `ERG_OVIP_EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1`,
+  `ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000`,
+  `ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000`,
+  `ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000`,
+  `ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001`, … The climate RCT now declares
+  exactly those keys with those sizes and defaults (`registry_defaults()` in
+  `tools/pcl_fixture_spec.py`). **What is missing is the "present" encoding**:
+  the owner's car has the AC screen, so its unit carries non-zero codes, but
+  no shipped document says what value means present. Any non-zero byte we
+  write is an invented value and must be labelled as such.
+
+  **Emulator fixture choice (not the car's coding).** For the emulator the
+  climate RCT sets `01` on ten single-byte keys whose features the owner's
+  photos show — `DFZ_BTEL_AIRFLOW_BY_INC_000`, `DFQ_BTEL_AIRFLOW_BY_LEVEL_000`,
+  `DFY_BTEL_CLIM_AUTO_000`, `D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000`,
+  `EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1`, `E85_BTEL_CLIM_STATUSLINE_000`,
+  `E8M_BTEL_CLIM_OFF_BUTTON_000`, `DFW_BTEL_AIRFLOW_DIR_ADJUST_000`,
+  `DBD_BTEL_ATT_DG_TYPE_CLIM_001`, `DG5_BTEL_CLIM_ACTIVATION_000` — and leaves
+  `00` on everything the photos do not show (rear, mono, energy saver,
+  ioniser/clean cabin, fragrance, precondition timers, recall info, the two
+  multi-byte calibration blobs). `A/C` has no telecoding key in this registry
+  at all, so that flag can only come from the signal plane. These `01`s are an
+  assumption about the encoding; they are **not** values read from the owner's
+  car and must never be reported as such. `CLIMATE_FIXTURE_PRESENT` in
+  `tools/pcl_fixture_spec.py` is the single place that defines them.
+* **Vehicle signals**. The app also processes `ST_CLIM_*_CFG` /
+  `INFO_CLIM_*_CFG` signals, which is where `featurePresence` is updated from
+  at runtime.
+
+`tools/climate_signal_map.py` prints the mapping and the measurement plan:
+
+| QML flag | telecoding key (shipped) | size | shipped default | signal name | name in app | id |
+|---|---|---|---|---|---|---|
+| airflowByLevelByIncDec | ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000 | 1 | 00 | ST_CLIM_AIRFLOW_BY_INC_CFG | yes | unproven |
+| airFlowLevel0 | - | - | - | ST_CLIM_AIRFLOW_LEVEL | yes | unproven |
+| autoMode | ERG_OVIP_DFY_BTEL_CLIM_AUTO_000 | 1 | 00 | ST_CLIM_AUTO_CFG | yes | unproven |
+| airConditioning | - | - | - | ST_CLIM_AIR_CONDITIONING | yes | unproven |
+| cleanCabin | ERG_OVIP_E83_BTEL_CLIM_IONISOR_CFGS_000 | 1 | 00 | INFO_AirQuality_CFG | yes | unproven |
+| airRecycling | ERG_OVIP_D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000 | 1 | 00 | ST_CLIM_AIR_RECYCLING_CFG | yes | unproven |
+| maxAirConditioning | - | - | - | ST_CLIM_AC_MAX_CFG | yes | unproven |
+| typingMode | - | - | - | ST_CLIM_TYPING_CFG | yes | unproven |
+| rearOnMode | - | - | - | ST_CLIM_REAR_ONOFF_CFG | yes | unproven |
+| rearLock | - | - | - | ST_CLIM_REAR_LOCK_CFG | yes | unproven |
+| monoMode | - | - | - | ST_CLIM_MONO_CFG | yes | unproven |
+| energySaver | - | - | - | ST_CLIM_ENERGY_SAVER_CFG | yes | unproven |
+| climateProgrammingEnabled | ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000 | 1 | 00 | ST_CLIM_ACTIVATION_ENABLE | yes | unproven |
+| heatedSeat | ERG_OVIP_EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1 | 1 | 00 | INFO_CLIM_HEATED_SEAT_CFG | yes | unproven |
+| statusline | ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000 | 1 | 00 | INFO_CLIM_STATUSLINE_CFG | yes | unproven |
+| offButton | ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000 | 1 | 00 | INFO_CLIM_OFF_BUTTON_CFG_PRESENT | yes | unproven |
+| airflowDirectionAdjust | ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000 | 1 | 00 | ST_CLIM_AIRFLOW_DIRECTION_ADJUST_CFG | yes | unproven |
+| zoneType | ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001 | 1 | 00 | ST_CLIM_DIST_CFG | yes | unproven |
+
+The **id column is unproven on purpose**. The mapping is measured, not
+guessed: `--signals` publishes a distinct value per registered id and the app
+logs `Received signal <NAME> with value: N` (DTL), so the value identifies the
+id. The telecoding-key column is matched by name against the QML flag; the
+app's DLT log is the only thing that can promote a row to proven.
+
+
 ## D. Internet (G6) — first provider that can fill a real panel
 
 ### D.1 Pinned data interfaces

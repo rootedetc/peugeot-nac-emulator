@@ -129,14 +129,25 @@ class EmulatorEntryPoints(unittest.TestCase):
         # not; the unit needs a valid RCT. The shipped factory document carries
         # no climate value, so nothing is seeded.
         spec = read_text('tools/pcl_fixture_spec.py')
-        self.assertIn("'ovip-sys-veh-climate': ('climate', "
-                      "CLIMATE_PCL_KEYS, ())", spec)
+        # Declared from the shipped registry CSV, seeded with nothing.
+        self.assertIn("'ovip-sys-veh-climate': (", spec)
+        self.assertIn('registry_defaults()', spec)
+        self.assertIn('OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv', spec)
         seed = REPO / 'emulator-rt' / 'guest' / 'assets' / 'pcl-climate.txt'
         if not seed.exists():
             self.skipTest('guest assets not generated')
-        self.assertEqual(
-            [l for l in seed.read_text().splitlines()
-             if l and not l.startswith('#')], [])
+        seeded = [l.split('\t') for l in seed.read_text().splitlines()
+                  if l and not l.startswith('#')]
+        # The only climate values are the documented emulator fixture choice:
+        # 01 on ten single-byte registry keys the owner's photos show.
+        import importlib.util
+        sp = importlib.util.spec_from_file_location(
+            'pclfixture', REPO / 'tools' / 'pcl_fixture_spec.py')
+        mod = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(mod)
+        self.assertEqual({k for k, _v in seeded},
+                         set(mod.CLIMATE_FIXTURE_PRESENT))
+        self.assertTrue(all(v == '01' for _k, v in seeded))
         self.assertTrue((REPO / 'emulator-rt' / 'guest' / 'assets' /
                          'rct-factory-climate.itz').exists())
 
