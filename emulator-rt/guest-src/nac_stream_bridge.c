@@ -874,6 +874,16 @@ static void comp_recompose_and_send(int fw, int fh) {
     }
 #else
     stream_lock();
+    if (hmi_whd_shared_window && hmi_last_rendered == hmi_whd_shared_window &&
+        hmi_sidebar_lw_item && hmi_sidebar_rw_item) {
+        static unsigned int witnessed_swaps;
+        if (witnessed_swaps++ < 16) {
+            hmi_dump_group_loaders(hmi_sidebar_lw_item);
+            hmi_dump_group_loaders(hmi_sidebar_rw_item);
+            fprintf(stderr, "NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d\n",
+                    frame_seq, hmi_whd_shared_window, fw, fh);
+        }
+    }
     send_frame_packet(comp_canvas, fw, fh);
     stream_unlock();
 #endif

@@ -590,6 +590,7 @@ class FrameListener:
         self.first_nonblack_path = None
         self.png_path = None
         self.nonblack_frames = []
+        self.frame_pairs: dict[int, tuple[Path, Path]] = {}
         self.last_nonblack_path = None
         self.last_nonblack_png = None
         self.error = None
@@ -661,6 +662,9 @@ class FrameListener:
             self._log('disconnected')
 
     def _frame(self, seq: int, width: int, height: int, payload: bytes):
+        if width <= 0 or height <= 0 or len(payload) != width * height * 3:
+            self._log(f'invalid-rgb24 seq={seq} dims={width}x{height} bytes={len(payload)}')
+            return
         self.frames += 1
         if self.first_seq is None:
             self.first_seq = seq
@@ -680,9 +684,11 @@ class FrameListener:
                 self.nonblack_frames.append(str(frame))
                 self.last_nonblack_path = frame
                 self.last_nonblack_png = self._to_png(frame)
+                if self.last_nonblack_png is not None:
+                    self.frame_pairs[seq] = (frame, self.last_nonblack_png)
                 if self.first_nonblack_path is None:
                     self.first_nonblack_path = frame
-                    self.png_path = self._to_png(frame)
+                    self.png_path = self.last_nonblack_png
                 self._log(f'selected seq={seq} dims={dims} nonzero_bytes={nonzero} '
                           f'frame={frame} png={self.last_nonblack_png}')
 
@@ -693,11 +699,12 @@ class FrameListener:
 
     def _to_png(self, ppm: Path) -> Path | None:
         data = ppm.read_bytes()
-        parts = data.split(None, 4)
-        if len(parts) < 5:
+        # _save writes a fixed three-line header. RGB may start with
+        # whitespace bytes, which must stay in the image.
+        magic, size, maximum, rgb = data.split(b'\n', 3)
+        width, height = map(int, size.split())
+        if magic != b'P6' or maximum != b'255' or len(rgb) != width * height * 3:
             return None
-        width, height = int(parts[1]), int(parts[2])
-        rgb = parts[4]
         rows = bytearray()
         stride = width * 3
         for y in range(height):
@@ -838,6 +845,63 @@ def fields(rest: str) -> dict:
     return out
 
 
+STATUSBAR_EVIDENCE = re.compile(
+    r'(?:NAC_RT_STATUSBAR_(?:ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|'
+    r'NAC_RT_STATUSLINE_FORCE|NAC_RT_GROUP(?:_DUMP)?)(?=\s|$)')
+
+
+def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]]) -> tuple[int | None, str]:
+    attached = set()
+    reparented = set()
+    forced = False
+    shared = None
+    live_groups = set()
+    missing = 'missing shared-layout marker'
+    for line in text.splitlines():
+        marker = STATUSBAR_EVIDENCE.search(line)
+        if not marker:
+            continue
+        data = fields(line[marker.end():])
+        side = data.get('side')
+        key = marker.group()
+        if key == 'NAC_RT_STATUSBAR_ATTACH':
+            attached.add(side)
+        elif key == 'NAC_RT_STATUSBAR_REPARENT':
+            reparented.add(side)
+        elif key == 'NAC_RT_STATUSLINE_FORCE':
+            forced |= data.get('time') == data.get('temp') == '1'
+        elif key == 'NAC_RT_STATUSBAR_SHARED_LAYOUT' and data.get('carousel_x') == '320':
+            shared = data.get('window')
+        elif key == 'NAC_RT_GROUP' and side in ('LW', 'RW'):
+            depth = '2' if side == 'LW' else '1'
+            if data.get('depth') == depth and data.get('index') == '0':
+                if (shared and data.get('item_window') == data.get('loader_window') == shared
+                        and data.get('group', '').startswith('0x')
+                        and data.get('item', '').startswith('0x')
+                        and data.get('parent') == data.get('loader')
+                        and data.get('item_vis') == '1'):
+                    live_groups.add(side)
+                else:
+                    live_groups.discard(side)
+        elif key == 'NAC_RT_STATUSBAR_FRAME' and shared and data.get('window') == shared:
+            if (not {'LW', 'RW'} <= attached or not {'LW', 'RW'} <= reparented
+                    or not forced or live_groups != {'LW', 'RW'}):
+                continue
+            seq = data.get('seq', '')
+            if data.get('size') == '1920x720' and seq.isdecimal() and int(seq) in pairs:
+                return int(seq), 'visual review required'
+    if shared:
+        if not {'LW', 'RW'} <= attached:
+            missing = 'missing sidebar attach marker'
+        elif not {'LW', 'RW'} <= reparented or not forced:
+            missing = 'missing reparent or status-line force marker'
+        elif live_groups != {'LW', 'RW'}:
+            missing = 'missing visible clock or temperature group on the shared window'
+        else:
+            missing = 'no matching non-black 1920x720 PPM and PNG from a shared-window swap'
+    return None, missing
+
+
 def verdict(markers: dict) -> tuple[str, list[str], list[str]]:
     key = markers['by_key']
     problems = []
@@ -905,7 +969,10 @@ def run_boot(args) -> int:
     (out_dir / 'qemu-argv.txt').write_text(' '.join(cmd) + '\n')
     print(f'run dir: {run_dir}')
     print(f'evidence: {out_dir}')
-    print(f'timeout: {args.timeout}s (TCG)')
+    statusbar_mode = (args.with_display and
+                      os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1')
+    capture_timeout = min(args.timeout, args.frame_wait, 240) if statusbar_mode else args.timeout
+    print(f'timeout: {capture_timeout}s (TCG)')
 
     console = Serial(out_dir / 'console.log', live=args.live)
     listener = None
@@ -923,12 +990,19 @@ def run_boot(args) -> int:
     thread = threading.Thread(target=_reader, args=(proc, console), daemon=True)
     thread.start()
     started = time.monotonic()
-    deadline = started + args.timeout
-    stopped = 'timeout'
+    deadline = started + capture_timeout
+    stopped = 'statusbar-frame-timeout' if statusbar_mode else 'timeout'
     report_at = None
     try:
         while time.monotonic() < deadline:
-            if console.has(b'NAC_FULLOS_REPORT_DONE'):
+            if statusbar_mode and listener is not None:
+                with console.lock:
+                    serial_tail = console.tail.decode('utf-8', 'replace')
+                seq, _ = statusbar_capture(serial_tail, listener.frame_pairs)
+                if seq is not None and console.has(b'NAC_FULLOS_REPORT_DONE'):
+                    stopped = 'report-done+statusbar-frame'
+                    break
+            if console.has(b'NAC_FULLOS_REPORT_DONE') and not statusbar_mode:
                 if report_at is None:
                     report_at = time.monotonic()
                     stopped = 'report-done'
@@ -1008,6 +1082,22 @@ def run_boot(args) -> int:
         else:
             print(f'stream: connected={stream["connected"]} frames={stream["frames"]} '
                   f'bytes={stream["bytes"]}')
+
+    if statusbar_mode:
+        pairs = listener.frame_pairs if listener is not None else {}
+        seq, reason = statusbar_capture(text, pairs)
+        capture = {'g3': 'NO_CLAIM', 'reason': reason, 'seq': seq,
+                   'stopped': stopped, 'capture_timeout_seconds': capture_timeout}
+        if seq is None:
+            result = 'PARTIAL'
+            problems.append(f'B4 NO_CLAIM ({stopped}): {reason}')
+        else:
+            ppm, png = pairs[seq]
+            capture.update(ppm=ppm.name, png=png.name)
+        (out_dir / 'statusbar-capture.json').write_text(json.dumps(capture, indent=2) + '\n')
+        evidence_lines = [line for line in text.splitlines() if STATUSBAR_EVIDENCE.search(line)]
+        (out_dir / 'statusbar-markers.txt').write_text('\n'.join(evidence_lines) + '\n')
+        print(f'B4 NO_CLAIM: {reason} (statusbar-capture.json)')
 
     rows = []
     for rest in markers['by_key'].get('NAC_FULLOS_UNIT', []):
@@ -1202,6 +1292,10 @@ def main() -> int:
         return write_inventory(EVIDENCE / 'm5-static')
     if args.check:
         return static_check()
+
+    if (os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1'
+            and (not args.with_display or args.no_stream or args.frame_wait <= 0 or args.timeout <= 0)):
+        ap.error('shared status-bar layout requires display, stream and positive time bounds')
 
     if not args.no_gate:
         ensure_gate()

@@ -102,3 +102,33 @@ item, loader pointer equal to the item's parent, and item/loader window
 equal to the shared window. Empty climate loaders are expected. Require
 a later stock frame with legible HH:MM and temperature, and confirm the
 carousel remains centered. The pointer markers alone cannot pass G3.
+
+### Bounded evidence capture
+
+The command above is unchanged. Shared-layout mode caps the entire QEMU
+capture at the lesser of `--timeout`, `--frame-wait`, and 240 wall-clock
+seconds. This budget starts at launch, including if the guest never reports
+or swaps. QEMU teardown and evidence writing follow the bounded capture.
+
+Each of the first 16 eligible shared-window swaps logs the group snapshot
+and `NAC_RT_STATUSBAR_FRAME seq=… window=… size=1920x720`. The listener
+requires an exact RGB24 payload and writes a lossless PPM/PNG pair. The
+harness matches the frame sequence to both attached/reparented sidebars,
+the force marker and the live clock/temperature group ownership. Read
+`statusbar-markers.txt` for the extracted markers and
+`statusbar-capture.json` for the selected pair or the reason no candidate
+was found. Missing evidence yields a partial stock result and
+`NO_CLAIM`. A matching pair remains `NO_CLAIM` until visual inspection
+confirms readable HH:MM and temperature in that full PNG.
+
+The combined lane can provide the same Qt pointers using
+`NAC_RT_STATUSBAR_SHARED_LAYOUT=1 NAC_RT_STATUSBAR_REPARENT=1 NAC_RT_GROUP_DUMP=1`
+with tracing and composition on. Its HMI log and `SIX_DIAG=1` dump carry
+the same frame sequence and pointer markers. A combined capture only
+qualifies if its raw 1920×720 RGB24 frame (saved to PPM) and lossless PNG
+match that sequence and the PNG passes the same visual check. The stock
+command above wires those checks together.
+
+Offline checks: `python3 -m unittest discover -s tests -p test_statusbar_capture.py`
+and `python3 tools/test_qemu_rt3_stock.py`. The former checks sequence and
+pointer rejection plus exact RGB preservation through the PPM/PNG writer.

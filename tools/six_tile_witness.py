@@ -209,7 +209,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         dump_console(tag)
         save(server, 'zz-final')
         send_cmd('echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.log; '
-                 'echo SIX_HMI_GROUPS; grep -aE "NAC_RT_GROUP|NAC_RT_STATUSBAR_ATTACH|'
+                 'echo SIX_HMI_GROUPS; grep -aE "NAC_RT_GROUP|NAC_RT_STATUSBAR_(ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|'
                  'NAC_RT_STATUSLINE_FORCE|NAC_RT_SCREENAREA" /tmp/nac-combined-hmi.log 2>/dev/null | tail -300; '
                  'echo SIX_HMI_GROUPS_END; '
                  'echo SIX_HMILOG; tail -120 /tmp/nac-combined-hmi.log 2>/dev/null; '
