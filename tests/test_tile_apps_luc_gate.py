@@ -423,6 +423,14 @@ class WitnessHomeWiringTest(unittest.TestCase):
         self.assertIn("low = line.lower()", text)
         self.assertIn("elif 'reply=' in low:", text)
 
+    def test_clientbroker_call_evidence_is_dumped(self):
+        """The watcher now decodes clientbroker calls: keep the ClientId +
+        registered input line in the evidence."""
+        text = WITNESS.read_text()
+        self.assertIn("SIX_WATCH_CB", text)
+        self.assertIn("allocateBroker|sltStartSession|setHMIInternalAppId|"
+                      "'\n                 'sltRegisterInputCommand", text)
+
     def test_early_guest_exit_still_writes_evidence(self):
         """A failed boot must leave summary.json + the master/DLT dump."""
         text = WITNESS.read_text()
