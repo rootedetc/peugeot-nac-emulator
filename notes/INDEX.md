@@ -37,6 +37,8 @@ at nac-exploit-lab.
 | `notes/STATUS-2026-11-28.md` | **Current board:** measured boot baseline, lanes, 1:1 + boot-speed queue |
 | `notes/boot-2026-11-28.md` | Boot-speed lane: phase split, tb-size matrix, bench gate-wait fix, next targets |
 | `notes/virtualization-2026-11-28.md` | Why ARMv7 cannot be hardware-virtualized on Apple Silicon; KVM/translator options; TCG+savevm verdict |
+| `notes/alt-emulators-2026-11-28.md` | Alternative ARMv7/i.MX6 emulators and JITs: Dynarmic, Renode, SkyEye, Simics, gem5, Corellium; no faster path |
+| `notes/instant-boot-review-2026-11-28.md` | Sol design review of savevm/loadvm: storage, stale streams, input/evidence, go/no-go |
 | `notes/UX-LOGS-VEHICLE-2026-11-28.md` | ICE vehicle profile, EV-skip inventory, live log window and verbose mode |
 | `notes/debug-2026-11-28.md` | Apps-witness code audit (stream-connect, RCU stalls, HOME verdict) |
 | `notes/plan-2026-11-28.md` | Runtime verification plan: official package, B2/B4 session, capture recipe |
