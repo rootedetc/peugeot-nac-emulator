@@ -24,8 +24,8 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 | Status line clock/temperature | **Partial** | Clock provider live; group loaders still `item=(nil)`; shared-layout patch staged |
 | App content (media library, settings, climate, connectivity) | **In progress** | The apps are real but data-starved; providers are being wired through the real PCL/D-Bus interfaces |
 | Instant usable boot (<30 s) | **In progress** | QEMU savevm/loadvm of the real carousel + stream reconnect |
-| EV/BEV/PHEV-specific UI | **In progress** | ICE-car gate (`NAC_RT_VEHICLE=ice`) so EV-only screens/services are skipped |
-| Live log window / verbose boot | **In progress** | `run-real.sh --logs`, live console/HMI/app/D-Bus tails |
+| EV/BEV/PHEV-specific UI | **Implemented, runtime check pending** | `NAC_RT_VEHICLE=ice` / `NAC_RT_NO_EV=1`; ICE mock profile and EV hook skip; 100 offline tests pass |
+| Live log window / verbose boot | **Implemented, runtime check pending** | `./run-real.sh --logs` opens Tk tabs for console/HMI/tiles/D-Bus; `NAC_RT_VERBOSE=1` enables the sources |
 | Stock popup injection | **Works** | Real `sltRequestShowFOMPopup` over the carousel (`evidence/r28`) |
 | USB device-model fault injection | **Works** | Shipped kernel reached the designated probe path (`evidence/usb-overflow-emu/`) |
 | Update-package verifier | **Not implemented** | Offline recon only (`notes/re/swl-verifier-recon.md`) |
@@ -34,6 +34,23 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 Static screen denominator: **485 shipped `*SkinLogic*.qml` screens** across
 1156 QML files. The screen-tour harness exists; runtime coverage is still
 early, so “all screens” is a tracked goal, not a claim.
+
+### Performance model (why TCG, not a hypervisor VM)
+
+The guest is the real 32-bit ARMv7 i.MX6 firmware. Apple Silicon does not
+expose AArch32 at EL1, and Hypervisor.framework only provides AArch64 vCPUs,
+so `qemu-system-arm -accel hvf` cannot run this kernel on this Mac. Linux KVM
+*can* run 32-bit guests on AArch32-capable CPUs (for example Cortex-A72 /
+Raspberry Pi 4), but the shipped NAC kernel is not a KVM guest: its config has
+no PSCI, no ARM arch timer and no virtio-mmio, and QEMU's only KVM-capable ARM
+machine is `virt`; `sabrelite` is a fixed Cortex-A9 model. Booting the real
+image under KVM would require a new kernel, device tree and drivers — a port,
+not a faster VM. No full-system ARMv7 translator with near-native performance
+was found.
+
+The practical speed path is therefore **TCG plus QEMU savevm/loadvm**: keep the
+real OS and real device models, and restore a fully booted carousel instead of
+cold-booting it. Details and sources: `notes/virtualization-2026-11-28.md`.
 
 ## What you can do today
 
@@ -100,6 +117,12 @@ NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
 # 2. run the real OS with the carousel + on-demand apps
 ./run-real.sh
 
+# live log window (console/HMI/tiles/D-Bus) + verbose guest sources
+./run-real.sh --logs
+
+# owner's car profile: ICE, skip EV/BEV/PHEV-only hooks and screens
+NAC_RT_VEHICLE=ice ./run-real.sh
+
 # simpler single-app lane
 ./run-real.sh --app
 ```
@@ -155,6 +178,8 @@ sh tools/qemu_gate.sh env SIX_TILES=media,phone,settings,drive,apps \
 6. [`notes/fidelity-2026-11-28.md`](notes/fidelity-2026-11-28.md) — pixel provenance audit and screen matrix.
 7. [`notes/re-2026-11-28.md`](notes/re-2026-11-28.md) — HmiAfwk/navcore/service maps.
 8. [`notes/boot-2026-11-28.md`](notes/boot-2026-11-28.md) — boot phase split and measured matrix.
+9. [`notes/virtualization-2026-11-28.md`](notes/virtualization-2026-11-28.md) — why AArch32 EL1/KVM is not available on this Mac, and what alternatives exist.
+10. [`notes/UX-LOGS-VEHICLE-2026-11-28.md`](notes/UX-LOGS-VEHICLE-2026-11-28.md) — ICE profile, EV-skip inventory, live log window.
 
 ## Safety
 

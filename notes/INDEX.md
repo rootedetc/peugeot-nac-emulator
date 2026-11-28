@@ -36,6 +36,8 @@ at nac-exploit-lab.
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
 | `notes/STATUS-2026-11-28.md` | **Current board:** measured boot baseline, lanes, 1:1 + boot-speed queue |
 | `notes/boot-2026-11-28.md` | Boot-speed lane: phase split, tb-size matrix, bench gate-wait fix, next targets |
+| `notes/virtualization-2026-11-28.md` | Why ARMv7 cannot be hardware-virtualized on Apple Silicon; KVM/translator options; TCG+savevm verdict |
+| `notes/UX-LOGS-VEHICLE-2026-11-28.md` | ICE vehicle profile, EV-skip inventory, live log window and verbose mode |
 | `notes/debug-2026-11-28.md` | Apps-witness code audit (stream-connect, RCU stalls, HOME verdict) |
 | `notes/plan-2026-11-28.md` | Runtime verification plan: official package, B2/B4 session, capture recipe |
 | `notes/fidelity-2026-11-28.md` | 1:1 fidelity audit: pixel provenance, 28-row screen matrix, fail-closed harness |
