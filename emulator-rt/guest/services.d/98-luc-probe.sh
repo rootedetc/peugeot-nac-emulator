@@ -96,6 +96,15 @@ nac_luc_logs() {
 }
 
 (
+    # NAC_RT_LUC_PROBE_SILENT=1 keeps the same read-only lifecycle calls but
+    # sends the very large log dumps to /tmp/nac-luc-probe.log instead of the
+    # 115200 UART, where they starve the HMI start on TCG. The calls are
+    # unchanged; only their output destination is. Fetch the file afterwards
+    # for the same evidence.
+    if [ "${NAC_RT_LUC_PROBE_SILENT:-0}" = "1" ]; then
+        exec >>/tmp/nac-luc-probe.log 2>&1
+        echo "NAC_LUC_PROBE_SILENT_BEGIN uptime=$(cut -d' ' -f1 /proc/uptime)"
+    fi
     i=0
     while [ "$i" -lt 60 ]; do
         owned=$(dbus-send --system --print-reply --reply-timeout=1000 \
