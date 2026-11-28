@@ -745,6 +745,7 @@ class FrameListener:
         self.first_nonblack_path = None
         self.png_path = None
         self.nonblack_frames = []
+        self.sidebar_ink: dict[int, int] = {}
         self.frame_pairs: dict[int, tuple[Path, Path]] = {}
         self.last_nonblack_path = None
         self.last_nonblack_png = None
@@ -835,6 +836,7 @@ class FrameListener:
         if whd:
             self.last_path = self._save(seq, width, height, payload, 'last-1920x720')
             if nonzero:
+                self.sidebar_ink[seq] = self._sidebar_ink(width, height, payload)
                 frame = self._save(seq, width, height, payload, f'1920x720-seq{seq}')
                 self.nonblack_frames.append(str(frame))
                 self.last_nonblack_path = frame
@@ -846,6 +848,23 @@ class FrameListener:
                     self.png_path = self.last_nonblack_png
                 self._log(f'selected seq={seq} dims={dims} nonzero_bytes={nonzero} '
                           f'frame={frame} png={self.last_nonblack_png}')
+
+    @staticmethod
+    def _sidebar_ink(width: int, height: int, payload: bytes, threshold: int = 40) -> int:
+        """Non-dark pixels in the two status-line bands.
+
+        The selector used to take the first non-black frame, which is how seq1
+        (empty sidebars) hid a later frame that actually painted them."""
+        ink = 0
+        stride = width * 3
+        for y in range(0, height, 4):
+            row = payload[y * stride:(y + 1) * stride]
+            for x in list(range(0, 320, 4)) + list(range(max(1600, 0), width, 4)):
+                o = x * 3
+                r, g, b = row[o], row[o + 1], row[o + 2]
+                if r > threshold or g > threshold or b > threshold:
+                    ink += 1
+        return ink
 
     def _save(self, seq: int, width: int, height: int, payload: bytes, label: str) -> Path:
         path = self.out_dir / f'frame-{label}-seq{seq}.ppm'
@@ -1021,12 +1040,14 @@ STATUSBAR_EVIDENCE = re.compile(
     r'NAC_MOCK_STATUSLINE_(?:CLOCK_SET|DATETIME_STATUS))(?=\s|=|$)')
 
 
-def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]]) -> tuple[int | None, str]:
+def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]],
+                      ink: dict[int, int] | None = None) -> tuple[int | None, str]:
     attached = set()
     reparented = set()
     forced = False
     shared = None
     live_groups = set()
+    candidates: list[int] = []
     missing = 'missing shared-layout marker'
     for line in text.splitlines():
         marker = STATUSBAR_EVIDENCE.search(line)
@@ -1060,7 +1081,12 @@ def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]]) -> tuple[i
                 continue
             seq = data.get('seq', '')
             if data.get('size') == '1920x720' and seq.isdecimal() and int(seq) in pairs:
-                return int(seq), 'visual review required'
+                candidates.append(int(seq))
+    if candidates:
+        # Prefer the frame with the most status-line ink: the sidebars attach
+        # late, so the first eligible frame is usually the empty ones.
+        best = max(candidates, key=lambda s: (ink or {}).get(s, 0))
+        return best, 'visual review required'
     if shared:
         if not {'LW', 'RW'} <= attached:
             missing = 'missing sidebar attach marker'
@@ -1179,7 +1205,7 @@ def run_boot(args) -> int:
             if statusbar_mode and listener is not None:
                 with console.lock:
                     serial_tail = console.tail.decode('utf-8', 'replace')
-                seq, _ = statusbar_capture(serial_tail, listener.frame_pairs)
+                seq, _ = statusbar_capture(serial_tail, listener.frame_pairs, listener.sidebar_ink)
                 if seq is not None and console.has(b'NAC_FULLOS_REPORT_DONE'):
                     stopped = 'report-done+statusbar-frame'
                     break
@@ -1272,7 +1298,8 @@ def run_boot(args) -> int:
 
     if statusbar_mode:
         pairs = listener.frame_pairs if listener is not None else {}
-        seq, reason = statusbar_capture(text, pairs)
+        ink = listener.sidebar_ink if listener is not None else {}
+        seq, reason = statusbar_capture(text, pairs, ink)
         capture = {'g3': 'NO_CLAIM', 'reason': reason, 'seq': seq,
                    'stopped': stopped, 'capture_timeout_seconds': capture_timeout}
         if seq is None:
