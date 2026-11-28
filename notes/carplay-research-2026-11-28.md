@@ -27,10 +27,7 @@ run against a real iPhone, and no dongle was purchased or tested for this note.
    fix if it does not work is the cable and the correct USB-A data port, not the
    firmware. **Fact** for the stack contents; **field report** for cable/port
    failures.
-2. **Wireless CarPlay cannot be enabled in the NAC firmware.** The unit has no
-   Wi-Fi access point, no 5 GHz radio for CarPlay, and no wireless bootstrap
-   (BT-to-Wi-Fi handoff, Bonjour, AirPlay tunnel) in the shipped artifacts.
-   **Fact** (static RE, absence of strings) + **Fact** (WWDC17 requirements).
+2. **Wireless: the firmware does contain a Cinemo NME AirPlay receiver and a Wi-Fi stack; the earlier “no wireless machinery” claim was wrong.** `libNmeCarPlay.so` has `AirPlayReceiverServer`, Bonjour registration, a Wi-Fi transport, H.264 and `GetIAPWifiUrl`; the rootfs also ships `usr/sbin/wifimgr`, `wifi.service`, `libAfwWifiFrameworkService.so`, and CSR/SDIO modules (`unifi_sdio`, `csr_sdio_mmc`, `sdio_uif_csr`, `hydra_*`). `/etc/airplay.conf` is referenced but absent from the read-only tree (likely generated at runtime). Whether the unit’s Wi-Fi hardware is present/enabled, whether `CarPlayApplication` starts the AirPlay receiver, and what telecoding/settings gate wireless CarPlay are **unproven** and are now a dedicated investigation lane. The WWDC17 BT-discovery + Wi-Fi-5GHz transport requirement still stands; the question is whether the NAC has the radio and the config, not whether the code exists.
 3. **The only low-risk way to get wireless/modern CarPlay in front of the NAC is
    a “U2W” dongle** (wired-CarPlay-to-wireless, e.g. Carlinkit 5.0 / CPC200-2air,
    or a CatPlay-flashed Carlinkit Mini Ultra). It emulates the iPhone to the NAC
