@@ -629,6 +629,42 @@ def build_dbus_call():
         raise SystemExit("nac-dbus-call link failed")
     print("libNacDbusCall built:", out, out.stat().st_size, "bytes")
 
+
+def build_navcore_mock():
+    """Data-only provider for org.genivi.navigationcore.* (lane-re 2026-11-28).
+
+    Same -nostdlib/glibc-2.18 ABI as libNacDbusCall.so.  Opt-in at runtime via
+    NAC_RT_NAVCORE_MOCK=1 (services.d/41-navcore-mock.sh); the helper itself
+    no-ops unless NAC_NAVCORE_MOCK=1.  Contract: tools/navcore_mock_spec.py."""
+    out = GUEST / "libNacNavcoreMock.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/navcore_mock.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_navcore_mock.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-navcore-mock compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "usr/lib/libdbus-1.so.3", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-navcore-mock: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-navcore-mock link failed")
+    print("libNacNavcoreMock built:", out, out.stat().st_size, "bytes")
+
 def record(name, data=b'', mode=stat.S_IFREG | 0o755, inode=1):
     name = name.encode() + b'\0'
     fields = [inode, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name), 0]
@@ -893,6 +929,7 @@ def run_all():
     copy_payload()
     build_bridge()
     build_dbus_call()
+    build_navcore_mock()
     build_afw_init()
     build_regreply()
     build_profile_mock()
