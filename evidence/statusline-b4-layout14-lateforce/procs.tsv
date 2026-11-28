@@ -1,0 +1,10 @@
+NodeStateManager	1266	NodeStateManage
+node-startup-controller	8734	node-startup-co
+ApplicationFwkCore	1276	ApplicationFwkC
+UIFwkMasterProcess	2574	UIFwkMasterProc
+HMIInternalApplication	3224	HMIInternalAppl
+HMISystemApplication	3227	HMISystemApplic
+date-and-time	1261	date-and-time
+DispMgrDaemon	0	-
+DisplayConfigurationService	0	-
+dbus-daemon	1216	dbus-daemon

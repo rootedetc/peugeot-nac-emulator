@@ -1,0 +1,20 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:53239
+disconnected
+connected peer=127.0.0.1:53240
+disconnected
+connected peer=127.0.0.1:53252
+disconnected
+connected peer=127.0.0.1:53296
+disconnected
+connected peer=127.0.0.1:53313
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=1 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout14-lateforce/frame-1920x720-seq1-seq1.ppm png=evidence/statusline-b4-layout14-lateforce/frame-1920x720-seq1-seq1.png
+disconnected
+connected peer=127.0.0.1:53338
+disconnected
+connected peer=127.0.0.1:53408
+disconnected
+connected peer=127.0.0.1:53464
+disconnected

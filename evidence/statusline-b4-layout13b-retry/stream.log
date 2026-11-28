@@ -1,0 +1,31 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:52902
+disconnected
+connected peer=127.0.0.1:52906
+disconnected
+connected peer=127.0.0.1:52913
+disconnected
+connected peer=127.0.0.1:52927
+disconnected
+connected peer=127.0.0.1:52937
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=1 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq1-seq1.ppm png=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq1-seq1.png
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=2 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq2-seq2.ppm png=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=3 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq3-seq3.ppm png=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq3-seq3.png
+frame seq=4 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=5 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=5 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq5-seq5.ppm png=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq5-seq5.png
+frame seq=6 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=7 dims=1920x720 bytes=4147200 nonzero_bytes=994890
+selected seq=7 dims=1920x720 nonzero_bytes=994890 frame=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq7-seq7.ppm png=evidence/statusline-b4-layout13b-retry/frame-1920x720-seq7-seq7.png
+frame seq=8 dims=1920x720 bytes=4147200 nonzero_bytes=0
+disconnected
+connected peer=127.0.0.1:52954
+disconnected
+connected peer=127.0.0.1:53029
+disconnected
+connected peer=127.0.0.1:53090
+disconnected

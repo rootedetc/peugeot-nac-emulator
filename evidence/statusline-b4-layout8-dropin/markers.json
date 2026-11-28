@@ -1,0 +1,534 @@
+{
+  "lines": [
+    "NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1",
+    "NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init",
+    "NAC_FULLOS_INITRD_ROOTFS mounted=1",
+    "NAC_FULLOS_STAGE_BEGIN pid=601",
+    "NAC_FULLOS_STAGE_ETC copy=1 entries=454",
+    "NAC_FULLOS_STAGE_ETC overlay=1",
+    "NAC_FULLOS_STAGE_MASKS applied=1",
+    "NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system",
+    "NAC_FULLOS_STAGE_SCRIPTS installed=1",
+    "NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac",
+    "NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac",
+    "NAC_FULLOS_STAGE_READY",
+    "NAC_FULLOS_STAGE_DONE",
+    "NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted",
+    "NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted",
+    "NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted",
+    "NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already",
+    "NAC_FULLOS_PREPARE_LO rc=0",
+    "NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2",
+    "NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket",
+    "NAC_FULLOS_DBUS_PID pid=1095",
+    "NAC_FULLOS_DBUS_PIDFILE source=/tmp/system_bus-tmp.pid pid=1095",
+    "NAC_FULLOS_PREPARE_DONE",
+    "NAC_FULLOS_HMI_ASSETS_BEGIN",
+    "NAC_FULLOS_XVFB_BEGIN pid=1109",
+    "NAC_FULLOS_NET_BEGIN pid=1145",
+    "NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s",
+    "NAC_FULLOS_HMI_ASSETS_OPT rc=1",
+    "NAC_FULLOS_HMI_ASSETS_WELCOME staged=1",
+    "NAC_FULLOS_XVFB_LIBS dir=/tmp/nac-mesa-client",
+    "NAC_FULLOS_XVFB_EXEC /tmp/nac/Xvfb :0 -screen 0 1920x720x24 -nolisten tcp -ac -xkbdir /tmp/nac/mesa/share/X11/xkb",
+    "NAC_FULLOS_HMI_ASSETS_AMBIANCE staged=18",
+    "NAC_FULLOS_HMI_ASSETS_WH_ART staged=12",
+    "NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1",
+    "NAC_FULLOS_XVFB_READY display=:0 pid=2209 waited=2s[  464.954801] i2c i2c-1: i2c_imx_check_bus data   0: 60",
+    "NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1",
+    "NAC_FULLOS_HMI_ASSETS_DONE",
+    "NAC_FULLOS_BROKER_BEGIN pid=3071",
+    "NAC_FULLOS_BROKER_MASTER owner=1 wait=4s",
+    "NAC_FULLOS_HMIAFKW_PIDS master=2554 hmi=2325",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=75961000-75a0c000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=75a0c000-75a13000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=master pid=2554 base=75a13000-75a16000 lib=libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAPS tag=master pid=2554 entries=12",
+    "NAC_FULLOS_HMIAFKW_DB tag=master pid=2554 fd=12 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db",
+    "NAC_FULLOS_HMIAFKW_DB tag=master pid=2554 open=1",
+    "NAC_FULLOS_HMIAFKW_BEFORE",
+    "NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0",
+    "NAC_FULLOS_REPORT_BEGIN pid=12789 uptime=1536.35",
+    "NAC_FULLOS_HOSTNAME name=imx6x-std",
+    "NAC_FULLOS_SYSTEM state=unknown waited=60s",
+    "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s",
+    "NAC_FULLOS_MULTIUSER active=active",
+    "NAC_FULLOS_NET iface=eth0 present=1",
+    "NAC_FULLOS_FAILED unit=nac-broker.service load=loaded active=failed sub=failed",
+    "NAC_FULLOS_FAILED unit=node-startup-controller.service load=loaded active=failed sub=failed",
+    "NAC_FULLOS_FAILED unit=ovip-sys-hmi-uifwkappprocess.service load=loaded active=failed sub=failed",
+    "NAC_FULLOS_FAILED_COUNT n=3",
+    "NAC_FULLOS_CARPLAY_GUARD env=[none] shim=/tmp/nac/libNacCarPlayProfile.so",
+    "NAC_FULLOS_CARPLAY_DIRECT state=alive pid=13112",
+    "NAC_FULLOS_CARPLAY_LOG_BEGIN",
+    "NAC_FULLOS_CARPLAY_LOG_END",
+    "NAC_FULLOS_UNIT unit=multi-user.target active=active sub=active",
+    "NAC_FULLOS_UNIT unit=nac-prepare.service active=active sub=exited",
+    "NAC_FULLOS_UNIT unit=nac-xvfb.service active=active sub=exited",
+    "NAC_FULLOS_UNIT unit=dbus.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=node-state-manager.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=node-startup-controller.service active=failed sub=failed",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-start-luc.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-application-framework.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-display-config.service active=inactive sub=dead",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-display-manager.service active=inactive sub=dead",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwksurfacemanager.service active=inactive sub=dead",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkappprocess.service active=failed sub=failed",
+    "NAC_FULLOS_UNIT unit=ovip-sys-hmi-systemapp.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=ovip-core-ssw-carinfo.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=date-and-time.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=dlt.service active=active sub=running",
+    "NAC_FULLOS_UNIT unit=nac-hmi-assets.service active=active sub=exited",
+    "NAC_FULLOS_UNIT unit=nac-broker.service active=failed sub=failed",
+    "NAC_FULLOS_UNIT unit=ovip-sys-conn-carplayapplication.service active=unknown sub=dead",
+    "NAC_FULLOS_HMI_UNIT prop=ExecStart value={ path=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication ; argv[]=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform wayland ; ignore_errors=no ; start_time=[Thu 1970-01-01 02:37:40 GMT-2:30] ; stop_time=[n/a] ; pid=2325 ; code=(null) ; status=0/0 }",
+    "NAC_FULLOS_HMI_UNIT prop=Environment value=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework HOME=/home/root XDG_RUNTIME_DIR=/tmp OVIP_UIFWK_WELCOME_ANIMATION=0",
+    "NAC_FULLOS_HMI_UNIT prop=User value=stdOVIPuser",
+    "NAC_FULLOS_HMI_UNIT prop=StandardError value=inherit",
+    "NAC_FULLOS_HMI_UNIT prop=StandardOutput value=journal",
+    "NAC_FULLOS_HMI_UNIT prop=NotifyAccess value=main",
+    "NAC_FULLOS_HMI_UNIT etc_mount=tmpfs tmpfs",
+    "NAC_FULLOS_HMI_UNIT dropin_dir=00-ovip-sys-hmi-uifwkappprocess-cgroup.conf,restrict.conf,",
+    "NAC_FULLOS_HMI_UNIT dropin_present=0",
+    "NAC_FULLOS_NAME name=org.freedesktop.DBus owner=1",
+    "NAC_FULLOS_NAME name=org.ovip.uifwk owner=1",
+    "NAC_FULLOS_NAME name=org.ovip.uifwk.hmilc owner=1",
+    "NAC_FULLOS_NAME name=com.ovip.uifwk.internalApplicationService owner=0",
+    "NAC_FULLOS_NAME name=org.genivi.NodeStateManager owner=1",
+    "NAC_FULLOS_NAME name=org.freedesktop.systemd1 owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.carinfo owner=1",
+    "NAC_FULLOS_NAME name=com.ovip.carplay.CarPlayQtService owner=0",
+    "NAC_FULLOS_NAME name=com.contiautomotive.DisplayConfigurationService owner=0",
+    "NAC_FULLOS_NAME name=com.contiautomotive.DisplayManager owner=0",
+    "NAC_FULLOS_NAME name=com.ovip.afw.ApplicationExecutionControl owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.sensor owner=1",
+    "NAC_FULLOS_NAME name=com.contiautomotive.sensorserver owner=1",
+    "NAC_FULLOS_PROC pattern=NodeStateManager pid=1132 comm=NodeStateManage",
+    "NAC_FULLOS_PROC pattern=node-startup-controller pid=13585 comm=node-startup-co",
+    "NAC_FULLOS_PROC pattern=ApplicationFwkCore pid=1144 comm=ApplicationFwkC",
+    "NAC_FULLOS_PROC pattern=UIFwkMasterProcess pid=2554 comm=UIFwkMasterProc",
+    "NAC_FULLOS_PROC pattern=HMIInternalApplication pid=0 comm=-",
+    "NAC_FULLOS_PROC pattern=HMISystemApplication pid=3068 comm=HMISystemApplic",
+    "NAC_FULLOS_PROC pattern=CarInfo pid=1147 comm=CarInfoThread",
+    "NAC_FULLOS_PROC pattern=date-and-time pid=1148 comm=date-and-time",
+    "NAC_FULLOS_PROC pattern=DispMgrDaemon pid=0 comm=-",
+    "NAC_FULLOS_PROC pattern=DisplayConfigurationService pid=0 comm=-",
+    "NAC_FULLOS_PROC pattern=dbus-daemon pid=1095 comm=dbus-daemon",
+    "NAC_FULLOS_MOCK unit=nac-mock-vehicle.service active=active",
+    "NAC_FULLOS_MOCK unit=nac-mock-radio.service active=active",
+    "NAC_FULLOS_MOCK unit=nac-mock-nav.service active=active",
+    "NAC_FULLOS_MOCK unit=nac-mock-net.service active=active",
+    "NAC_FULLOS_MOCK_READY unit=nac-mock-vehicle.service marker=NAC_MOCK_VEHICLE_READY line=-",
+    "NAC_FULLOS_MOCK_READY unit=nac-mock-radio.service marker=NAC_MOCK_RADIO_SERVICE_READY line=-",
+    "NAC_FULLOS_MOCK_READY unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-",
+    "NAC_FULLOS_MOCK_READY unit=nac-mock-net.service marker=NAC_MOCK_NET_HOOK line=-",
+    "NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service",
+    "NAC_FULLOS_MOCK_JOURNAL_END",
+    "NAC_FULLOS_MOCK_FINAL unit=nac-mock-vehicle.service active=active",
+    "NAC_FULLOS_MOCK_FINAL unit=nac-mock-radio.service active=active",
+    "NAC_FULLOS_MOCK_FINAL unit=nac-mock-nav.service active=active",
+    "NAC_FULLOS_MOCK_FINAL unit=nac-mock-net.service active=active",
+    "NAC_FULLOS_PROCSTATE pattern=DispMgrDaemon pid=0",
+    "NAC_FULLOS_PROCSTATE pattern=SurfaceManager pid=0",
+    "NAC_FULLOS_PROCSTATE pattern=UIFwkMasterProcess pid=2554 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x7f7850 0x5 0x5e0b3 0x793b70 0x5 0x794580 0x7e9dc778 0x350314d4 stack=?",
+    "NAC_FULLOS_PROCSTATE pattern=HMIInternalApplication pid=0",
+    "NAC_FULLOS_PROCSTATE pattern=CarInfo pid=1147 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1be9b88 0x1 0x7cc 0x74c05528 0x1 0x1be2130 0x7ea7e218 0x350314d4 stack=?",
+    "NAC_FULLOS_PROCSTATE pattern=date-and-time pid=1148 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1ce4e60 0x1 0xffffffff 0x1ce4e40 0x1 0x1ce1150 0x7e91e338 0x350314d4 stack=?",
+    "NAC_FULLOS_HMI_STREAM connected=0 line=-",
+    "NAC_FULLOS_SHM_BEGIN",
+    "NAC_FULLOS_SHM_END",
+    "NAC_FULLOS_HMIAFKW_BEGIN",
+    "NAC_FULLOS_HMIAFKW_DB_QSF present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db",
+    "NAC_FULLOS_HMIAFKW_PROC tag=UIFwkMasterProcess pid=2554",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=75961000-75a0c000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=75a0c000-75a13000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2554 base=75a13000-75a16000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+    "NAC_FULLOS_HMIAFKW_PROC tag=HMIInternalApplication pid=0",
+    "NAC_FULLOS_HMIAFKW_MISSING internalapp=0 settings=0 datetime=0",
+    "NAC_FULLOS_HMIAFKW_END",
+    "NAC_FULLOS_CRASH_REPORT_BEGIN",
+    "NAC_FULLOS_CRASH_REPORT file=/tmp/crash_reports/crash.HMIInternalAppl-6.00h09m26s800-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_BEGIN file=/tmp/crash_reports/crash.HMIInternalAppl-6.00h09m26s800-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_END",
+    "NAC_FULLOS_CRASH_REPORT file=/tmp/crash_reports/crash.node-startup-co-11.00h06m52s250-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_BEGIN file=/tmp/crash_reports/crash.node-startup-co-11.00h06m52s250-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_END",
+    "NAC_FULLOS_CRASH_REPORT file=/tmp/crash_reports/crash.sem_cfg-6.00h06m31s480-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_BEGIN file=/tmp/crash_reports/crash.sem_cfg-6.00h06m31s480-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_END",
+    "NAC_FULLOS_CRASH_REPORT file=/tmp/crash_reports/crash.sh-6.00h24m59s600-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_BEGIN file=/tmp/crash_reports/crash.sh-6.00h24m59s600-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_END",
+    "NAC_FULLOS_CRASH_REPORT file=/tmp/crash_reports/crash.sleep-6.00h24m59s800-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_BEGIN file=/tmp/crash_reports/crash.sleep-6.00h24m59s800-full.tar",
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_END",
+    "NAC_FULLOS_CRASH_REPORT_END",
+    "NAC_FULLOS_DLT_BEGIN",
+    "NAC_FULLOS_DLT_FILE /tmp/dltoffline/dlt_offlinetrace_20261124_121326.dlt",
+    "NAC_FULLOS_DLT_END",
+    "NAC_FULLOS_READY verdict=no-systemd failed_units=3",
+    "NAC_FULLOS_REPORT_DONE"
+  ],
+  "by_key": {
+    "NAC_FULLOS_INITRD_ENTRY": [
+      "init=stock-overlay/init pid=1"
+    ],
+    "NAC_FULLOS_INITRD_ROOT": [
+      "root=mmcblk3 init=/sbin/init"
+    ],
+    "NAC_FULLOS_INITRD_ROOTFS": [
+      "mounted=1"
+    ],
+    "NAC_FULLOS_STAGE_BEGIN": [
+      "pid=601"
+    ],
+    "NAC_FULLOS_STAGE_ETC": [
+      "copy=1 entries=454",
+      "overlay=1",
+      "bind=1 path=/mnt/root/etc/systemd/system"
+    ],
+    "NAC_FULLOS_STAGE_MASKS": [
+      "applied=1"
+    ],
+    "NAC_FULLOS_STAGE_SCRIPTS": [
+      "installed=1"
+    ],
+    "NAC_FULLOS_STAGE_HELPERS": [
+      "installed=1 path=/tmp/nac"
+    ],
+    "NAC_FULLOS_STAGE_DISPLAY": [
+      "payload=1 path=/tmp/nac"
+    ],
+    "NAC_FULLOS_STAGE_READY": [
+      ""
+    ],
+    "NAC_FULLOS_STAGE_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_PREPARE_TMPFS": [
+      "path=/var state=mounted",
+      "path=/Data state=mounted",
+      "path=/media state=mounted",
+      "path=/dev/shm state=already"
+    ],
+    "NAC_FULLOS_PREPARE_LO": [
+      "rc=0"
+    ],
+    "NAC_FULLOS_PREPARE_NET": [
+      "eth0_rc=0 host=10.0.2.2"
+    ],
+    "NAC_FULLOS_DBUS_START": [
+      "addr=unix:path=/run/dbus/system_bus_socket"
+    ],
+    "NAC_FULLOS_DBUS_PID": [
+      "pid=1095"
+    ],
+    "NAC_FULLOS_DBUS_PIDFILE": [
+      "source=/tmp/system_bus-tmp.pid pid=1095"
+    ],
+    "NAC_FULLOS_PREPARE_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_HMI_ASSETS_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_XVFB_BEGIN": [
+      "pid=1109"
+    ],
+    "NAC_FULLOS_NET_BEGIN": [
+      "pid=1145"
+    ],
+    "NAC_FULLOS_NET_READY": [
+      "iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_OPT": [
+      "rc=1"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_WELCOME": [
+      "staged=1"
+    ],
+    "NAC_FULLOS_XVFB_LIBS": [
+      "dir=/tmp/nac-mesa-client"
+    ],
+    "NAC_FULLOS_XVFB_EXEC": [
+      "/tmp/nac/Xvfb :0 -screen 0 1920x720x24 -nolisten tcp -ac -xkbdir /tmp/nac/mesa/share/X11/xkb"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_AMBIANCE": [
+      "staged=18"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_WH_ART": [
+      "staged=12"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_GROUP": [
+      "plugin=libInternalApplicationGroupPlugin staged=1",
+      "plugin=libGroupsPluginInterface staged=1"
+    ],
+    "NAC_FULLOS_XVFB_READY": [
+      "display=:0 pid=2209 waited=2s[  464.954801] i2c i2c-1: i2c_imx_check_bus data   0: 60"
+    ],
+    "NAC_FULLOS_HMI_ASSETS_DONE": [
+      ""
+    ],
+    "NAC_FULLOS_BROKER_BEGIN": [
+      "pid=3071"
+    ],
+    "NAC_FULLOS_BROKER_MASTER": [
+      "owner=1 wait=4s"
+    ],
+    "NAC_FULLOS_HMIAFKW_PIDS": [
+      "master=2554 hmi=2325"
+    ],
+    "NAC_FULLOS_HMIAFKW_MAP": [
+      "tag=master pid=2554 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=master pid=2554 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=master pid=2554 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0",
+      "tag=master pid=2554 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0",
+      "tag=master pid=2554 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0",
+      "tag=master pid=2554 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0",
+      "tag=master pid=2554 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=master pid=2554 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=master pid=2554 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0",
+      "tag=master pid=2554 base=75961000-75a0c000 lib=libqsqlite.so",
+      "tag=master pid=2554 base=75a0c000-75a13000 lib=libqsqlite.so",
+      "tag=master pid=2554 base=75a13000-75a16000 lib=libqsqlite.so",
+      "tag=UIFwkMasterProcess pid=2554 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=UIFwkMasterProcess pid=2554 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=UIFwkMasterProcess pid=2554 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0",
+      "tag=UIFwkMasterProcess pid=2554 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=UIFwkMasterProcess pid=2554 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=UIFwkMasterProcess pid=2554 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0",
+      "tag=UIFwkMasterProcess pid=2554 base=75961000-75a0c000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+      "tag=UIFwkMasterProcess pid=2554 base=75a0c000-75a13000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so",
+      "tag=UIFwkMasterProcess pid=2554 base=75a13000-75a16000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so"
+    ],
+    "NAC_FULLOS_HMIAFKW_MAPS": [
+      "tag=master pid=2554 entries=12"
+    ],
+    "NAC_FULLOS_HMIAFKW_DB": [
+      "tag=master pid=2554 fd=12 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db",
+      "tag=master pid=2554 open=1"
+    ],
+    "NAC_FULLOS_HMIAFKW_BEFORE": [
+      ""
+    ],
+    "NAC_FULLOS_HMIAFKW_STATE": [
+      "internal=0 settings=0 com=0"
+    ],
+    "NAC_FULLOS_REPORT_BEGIN": [
+      "pid=12789 uptime=1536.35"
+    ],
+    "NAC_FULLOS_HOSTNAME": [
+      "name=imx6x-std"
+    ],
+    "NAC_FULLOS_SYSTEM": [
+      "state=unknown waited=60s"
+    ],
+    "NAC_FULLOS_REPORT_WAIT": [
+      "master_nsm_attempts=0 waited=0s"
+    ],
+    "NAC_FULLOS_MULTIUSER": [
+      "active=active"
+    ],
+    "NAC_FULLOS_NET": [
+      "iface=eth0 present=1"
+    ],
+    "NAC_FULLOS_FAILED": [
+      "unit=nac-broker.service load=loaded active=failed sub=failed",
+      "unit=node-startup-controller.service load=loaded active=failed sub=failed",
+      "unit=ovip-sys-hmi-uifwkappprocess.service load=loaded active=failed sub=failed"
+    ],
+    "NAC_FULLOS_FAILED_COUNT": [
+      "n=3"
+    ],
+    "NAC_FULLOS_CARPLAY_GUARD": [
+      "env=[none] shim=/tmp/nac/libNacCarPlayProfile.so"
+    ],
+    "NAC_FULLOS_CARPLAY_DIRECT": [
+      "state=alive pid=13112"
+    ],
+    "NAC_FULLOS_CARPLAY_LOG_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_CARPLAY_LOG_END": [
+      ""
+    ],
+    "NAC_FULLOS_UNIT": [
+      "unit=multi-user.target active=active sub=active",
+      "unit=nac-prepare.service active=active sub=exited",
+      "unit=nac-xvfb.service active=active sub=exited",
+      "unit=dbus.service active=active sub=running",
+      "unit=node-state-manager.service active=active sub=running",
+      "unit=node-startup-controller.service active=failed sub=failed",
+      "unit=ovip-sys-hmi-start-luc.service active=active sub=running",
+      "unit=ovip-core-ssw-application-framework.service active=active sub=running",
+      "unit=ovip-core-ssw-display-config.service active=inactive sub=dead",
+      "unit=ovip-core-ssw-display-manager.service active=inactive sub=dead",
+      "unit=ovip-sys-hmi-uifwksurfacemanager.service active=inactive sub=dead",
+      "unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running",
+      "unit=ovip-sys-hmi-uifwkappprocess.service active=failed sub=failed",
+      "unit=ovip-sys-hmi-systemapp.service active=active sub=running",
+      "unit=ovip-core-ssw-carinfo.service active=active sub=running",
+      "unit=date-and-time.service active=active sub=running",
+      "unit=dlt.service active=active sub=running",
+      "unit=nac-hmi-assets.service active=active sub=exited",
+      "unit=nac-broker.service active=failed sub=failed",
+      "unit=ovip-sys-conn-carplayapplication.service active=unknown sub=dead"
+    ],
+    "NAC_FULLOS_HMI_UNIT": [
+      "prop=ExecStart value={ path=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication ; argv[]=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform wayland ; ignore_errors=no ; start_time=[Thu 1970-01-01 02:37:40 GMT-2:30] ; stop_time=[n/a] ; pid=2325 ; code=(null) ; status=0/0 }",
+      "prop=Environment value=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework HOME=/home/root XDG_RUNTIME_DIR=/tmp OVIP_UIFWK_WELCOME_ANIMATION=0",
+      "prop=User value=stdOVIPuser",
+      "prop=StandardError value=inherit",
+      "prop=StandardOutput value=journal",
+      "prop=NotifyAccess value=main",
+      "etc_mount=tmpfs tmpfs",
+      "dropin_dir=00-ovip-sys-hmi-uifwkappprocess-cgroup.conf,restrict.conf,",
+      "dropin_present=0"
+    ],
+    "NAC_FULLOS_NAME": [
+      "name=org.freedesktop.DBus owner=1",
+      "name=org.ovip.uifwk owner=1",
+      "name=org.ovip.uifwk.hmilc owner=1",
+      "name=com.ovip.uifwk.internalApplicationService owner=0",
+      "name=org.genivi.NodeStateManager owner=1",
+      "name=org.freedesktop.systemd1 owner=1",
+      "name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1",
+      "name=com.contiautomotive.carinfo owner=1",
+      "name=com.ovip.carplay.CarPlayQtService owner=0",
+      "name=com.contiautomotive.DisplayConfigurationService owner=0",
+      "name=com.contiautomotive.DisplayManager owner=0",
+      "name=com.ovip.afw.ApplicationExecutionControl owner=1",
+      "name=com.contiautomotive.sensor owner=1",
+      "name=com.contiautomotive.sensorserver owner=1"
+    ],
+    "NAC_FULLOS_PROC": [
+      "pattern=NodeStateManager pid=1132 comm=NodeStateManage",
+      "pattern=node-startup-controller pid=13585 comm=node-startup-co",
+      "pattern=ApplicationFwkCore pid=1144 comm=ApplicationFwkC",
+      "pattern=UIFwkMasterProcess pid=2554 comm=UIFwkMasterProc",
+      "pattern=HMIInternalApplication pid=0 comm=-",
+      "pattern=HMISystemApplication pid=3068 comm=HMISystemApplic",
+      "pattern=CarInfo pid=1147 comm=CarInfoThread",
+      "pattern=date-and-time pid=1148 comm=date-and-time",
+      "pattern=DispMgrDaemon pid=0 comm=-",
+      "pattern=DisplayConfigurationService pid=0 comm=-",
+      "pattern=dbus-daemon pid=1095 comm=dbus-daemon"
+    ],
+    "NAC_FULLOS_MOCK": [
+      "unit=nac-mock-vehicle.service active=active",
+      "unit=nac-mock-radio.service active=active",
+      "unit=nac-mock-nav.service active=active",
+      "unit=nac-mock-net.service active=active"
+    ],
+    "NAC_FULLOS_MOCK_READY": [
+      "unit=nac-mock-vehicle.service marker=NAC_MOCK_VEHICLE_READY line=-",
+      "unit=nac-mock-radio.service marker=NAC_MOCK_RADIO_SERVICE_READY line=-",
+      "unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-",
+      "unit=nac-mock-net.service marker=NAC_MOCK_NET_HOOK line=-"
+    ],
+    "NAC_FULLOS_MOCK_JOURNAL_BEGIN": [
+      "unit=nac-mock-vehicle.service"
+    ],
+    "NAC_FULLOS_MOCK_JOURNAL_END": [
+      ""
+    ],
+    "NAC_FULLOS_MOCK_FINAL": [
+      "unit=nac-mock-vehicle.service active=active",
+      "unit=nac-mock-radio.service active=active",
+      "unit=nac-mock-nav.service active=active",
+      "unit=nac-mock-net.service active=active"
+    ],
+    "NAC_FULLOS_PROCSTATE": [
+      "pattern=DispMgrDaemon pid=0",
+      "pattern=SurfaceManager pid=0",
+      "pattern=UIFwkMasterProcess pid=2554 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x7f7850 0x5 0x5e0b3 0x793b70 0x5 0x794580 0x7e9dc778 0x350314d4 stack=?",
+      "pattern=HMIInternalApplication pid=0",
+      "pattern=CarInfo pid=1147 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1be9b88 0x1 0x7cc 0x74c05528 0x1 0x1be2130 0x7ea7e218 0x350314d4 stack=?",
+      "pattern=date-and-time pid=1148 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1ce4e60 0x1 0xffffffff 0x1ce4e40 0x1 0x1ce1150 0x7e91e338 0x350314d4 stack=?"
+    ],
+    "NAC_FULLOS_HMI_STREAM": [
+      "connected=0 line=-"
+    ],
+    "NAC_FULLOS_SHM_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_SHM_END": [
+      ""
+    ],
+    "NAC_FULLOS_HMIAFKW_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_HMIAFKW_DB_QSF": [
+      "present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db"
+    ],
+    "NAC_FULLOS_HMIAFKW_PROC": [
+      "tag=UIFwkMasterProcess pid=2554",
+      "tag=HMIInternalApplication pid=0"
+    ],
+    "NAC_FULLOS_HMIAFKW_MISSING": [
+      "internalapp=0 settings=0 datetime=0"
+    ],
+    "NAC_FULLOS_HMIAFKW_END": [
+      ""
+    ],
+    "NAC_FULLOS_CRASH_REPORT_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_CRASH_REPORT": [
+      "file=/tmp/crash_reports/crash.HMIInternalAppl-6.00h09m26s800-full.tar",
+      "file=/tmp/crash_reports/crash.node-startup-co-11.00h06m52s250-full.tar",
+      "file=/tmp/crash_reports/crash.sem_cfg-6.00h06m31s480-full.tar",
+      "file=/tmp/crash_reports/crash.sh-6.00h24m59s600-full.tar",
+      "file=/tmp/crash_reports/crash.sleep-6.00h24m59s800-full.tar"
+    ],
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_BEGIN": [
+      "file=/tmp/crash_reports/crash.HMIInternalAppl-6.00h09m26s800-full.tar",
+      "file=/tmp/crash_reports/crash.node-startup-co-11.00h06m52s250-full.tar",
+      "file=/tmp/crash_reports/crash.sem_cfg-6.00h06m31s480-full.tar",
+      "file=/tmp/crash_reports/crash.sh-6.00h24m59s600-full.tar",
+      "file=/tmp/crash_reports/crash.sleep-6.00h24m59s800-full.tar"
+    ],
+    "NAC_FULLOS_CRASH_REPORT_MEMBERS_END": [
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "NAC_FULLOS_CRASH_REPORT_END": [
+      ""
+    ],
+    "NAC_FULLOS_DLT_BEGIN": [
+      ""
+    ],
+    "NAC_FULLOS_DLT_FILE": [
+      "/tmp/dltoffline/dlt_offlinetrace_20261124_121326.dlt"
+    ],
+    "NAC_FULLOS_DLT_END": [
+      ""
+    ],
+    "NAC_FULLOS_READY": [
+      "verdict=no-systemd failed_units=3"
+    ],
+    "NAC_FULLOS_REPORT_DONE": [
+      ""
+    ]
+  }
+}

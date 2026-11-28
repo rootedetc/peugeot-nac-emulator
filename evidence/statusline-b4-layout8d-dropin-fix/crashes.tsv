@@ -1,0 +1,6 @@
+node-startup-co	pid=1255	signal=11	pc=3552aac8	lr=3552a938
+sem_cfg	pid=1240	signal=6	pc=35584f6c	lr=34f4f8c0
+sh	pid=1231	signal=6	pc=3500c3fc	lr=0003e9fc
+HMIInternalAppl	pid=2422	signal=6	pc=34fe9e00	lr=34fa3318
+sh	pid=3149	signal=6	pc=3502f988	lr=0001564c
+sh	pid=12824	signal=6	pc=00044fbc	lr=00044fbc

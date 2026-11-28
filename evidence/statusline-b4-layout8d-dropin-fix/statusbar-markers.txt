@@ -1,0 +1,7 @@
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:12
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:07[  373.493460] systemd-udevd[1237]: worker [1388] /devices/soc0/soc.1/2100000.aips-bus/219c000.usdhc/mmc_host/mmc0/mmc0:2a70/block/mmcblk3 timeout; kill it
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only

@@ -1,0 +1,13 @@
+node-startup-co	pid=1258	signal=11	pc=3552aac8	lr=3552a938
+sem_cfg	pid=1233	signal=6	pc=354206a8	lr=353c8ee0
+, thread , signal , , 
+Exception: Crash in , thread , signal , , 
+
+Read : 0 MB   ==> 37.72%   
+                                                                               
+Compressed 61440 bytes into 23178 bytes ==> 37.72%
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1513.089227] Exception: Crash in sem_dm_server	pid=8275	signal=6	pc=000c9c68	lr=34f89610
+sem_dm_server	pid=8275	signal=6	pc=000c9c68	lr=34f89610

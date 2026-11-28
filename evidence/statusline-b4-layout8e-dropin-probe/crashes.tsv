@@ -1,0 +1,6 @@
+sem_cfg	pid=1231	signal=6	pc=354206a8	lr=353c8ee0
+node-startup-co	pid=1250	signal=11	pc=3552aac8	lr=3552a938
+HMIInternalAppl	pid=2441	signal=6	pc=34fea0f4	lr=35e869fc
+sh	pid=3302	signal=6	pc=3502f988	lr=0001564c
+cat	pid=12963	signal=6	pc=35074770	lr=34f71970
+sh	pid=12939	signal=6	pc=3502f988	lr=0001564c
