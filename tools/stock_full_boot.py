@@ -213,6 +213,23 @@ def carplay_settle_line(env) -> list[str]:
     return [f'NAC_FULLOS_CARPLAY_SETTLE={int(settle)}']
 
 
+def carplay_unit_text(text: str, lines: list[str]) -> str:
+    """Insert Environment= assignments into OUR OWN nac-report.service unit.
+
+    The drop-in `nac-report.service.d/zz-nac-carplay.conf` is the tidy way to
+    carry the profile, but it was never proven inside this guest: the first
+    dry-run (evidence/carplay-profile-2026-11-28/full-run1) reached the CarPlay
+    block with the shim staged and no profile applied, i.e. the guard's env half
+    was empty. The unit file itself unambiguously loads (it is what runs), so
+    the profile is also baked in here — still our own overlay file, never a
+    shipped byte."""
+    block = ''.join(f'Environment={line}\n' for line in lines)
+    marker = '[Service]\n'
+    if marker not in text:
+        raise SystemExit('nac-report.service has no [Service] section')
+    return text.replace(marker, marker + block, 1)
+
+
 def patched_xvfb() -> bytes:
     """Copy the payload Xvfb and point its compiled-in XKB bin dir at /tmp/xbi.
 
@@ -307,6 +324,12 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
             raise SystemExit(f'{shim} is missing; run tools/prepare_rt.py first')
         builder.add_file('nac-full/helpers/libNacCarPlayProfile.so',
                          shim.read_bytes(), 0o755)
+        # Second channel for the same env, in the unit file we own. The
+        # drop-in alone did not reach report.sh in the first dry-run.
+        unit = OVERLAY / 'run/systemd/system/nac-report.service'
+        builder.add_file('nac-full/run/systemd/system/nac-report.service',
+                         carplay_unit_text(unit.read_text(), carplay).encode(),
+                         0o644)
 
     # /init must be the LAST record so it owns the kernel's first-process path.
     builder.add_file('init', (OVERLAY / 'init').read_bytes(), 0o755)

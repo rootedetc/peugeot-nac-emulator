@@ -115,15 +115,29 @@ if [ "${NAC_FULLOS_CARPLAY:-1}" = "1" ] && [ -x /usr/share/ovip/CarPlayApplicati
     # NAC_CARPLAY_PROFILE_APPLIED; it is staged into /tmp/nac by
     # stock_full_boot.py when a profile is requested.
     _cp_preload=
+    # Resolve the staged shim from either place it can land (/tmp/nac from
+    # nac-full/helpers and the diagnostic /nac payload; /nac as a fallback if
+    # the copy is skipped), then report the guard state unconditionally: after
+    # a no-profile result this line is the evidence for WHICH half failed.
+    _cp_shim=
+    for _p in /tmp/nac/libNacCarPlayProfile.so /nac/libNacCarPlayProfile.so; do
+        if [ -e "$_p" ]; then _cp_shim=$_p; break; fi
+    done
+    _cp_env="${NAC_CARPLAY_PROFILE:-}"
+    for _k in NAC_CARPLAY_W NAC_CARPLAY_H NAC_CARPLAY_PHYS_W NAC_CARPLAY_PHYS_H; do
+        eval "_v=\${$_k:-}"
+        [ -n "$_v" ] && _cp_env="$_cp_env $_k=$_v"
+    done
+    echo "NAC_FULLOS_CARPLAY_GUARD env=[${_cp_env:-none}] shim=${_cp_shim:-none}"
     if [ -n "${NAC_CARPLAY_PROFILE:-}${NAC_CARPLAY_W:-}${NAC_CARPLAY_H:-}${NAC_CARPLAY_PHYS_W:-}${NAC_CARPLAY_PHYS_H:-}" ] \
-        && [ -e /tmp/nac/libNacCarPlayProfile.so ]; then
-        _cp_preload="LD_PRELOAD=/tmp/nac/libNacCarPlayProfile.so \
+        && [ -n "$_cp_shim" ]; then
+        _cp_preload="LD_PRELOAD=$_cp_shim \
 NAC_CARPLAY_PROFILE=${NAC_CARPLAY_PROFILE:-} \
 NAC_CARPLAY_W=${NAC_CARPLAY_W:-} \
 NAC_CARPLAY_H=${NAC_CARPLAY_H:-} \
 NAC_CARPLAY_PHYS_W=${NAC_CARPLAY_PHYS_W:-} \
 NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
-        echo "NAC_FULLOS_CARPLAY_PROFILE profile=${NAC_CARPLAY_PROFILE:-explicit-only} preload=/tmp/nac/libNacCarPlayProfile.so"
+        echo "NAC_FULLOS_CARPLAY_PROFILE profile=${NAC_CARPLAY_PROFILE:-explicit-only} preload=$_cp_shim"
     fi
     env $_cp_preload \
     DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \

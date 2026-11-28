@@ -260,6 +260,15 @@ class StockLaneWiringTest(unittest.TestCase):
         self.assertIn("_budget=${NAC_FULLOS_CARPLAY_SETTLE:-150}", self.text)
         self.assertIn("grep -q 'NAC_CARPLAY_PROFILE_APPLIED'", self.text)
 
+    def test_guard_state_is_always_reported(self):
+        # full-run1 reached the CarPlay block with the app alive but no profile:
+        # this line is what distinguishes "env missing" from "shim missing".
+        self.assertIn('NAC_FULLOS_CARPLAY_GUARD env=[', self.text)
+
+    def test_shim_resolved_from_both_staging_paths(self):
+        self.assertIn('/tmp/nac/libNacCarPlayProfile.so', self.text)
+        self.assertIn('/nac/libNacCarPlayProfile.so', self.text)
+
     def test_profile_markers_are_emitted(self):
         for marker in ('LOADED_COUNT', 'APPLIED_COUNT', 'INVALID_COUNT',
                        'ERROR_COUNT', 'GEOM'):
@@ -309,6 +318,20 @@ class StockImageWiringTest(unittest.TestCase):
         for bad in ('0', '901', 'abc', '1e3', '-5'):
             with self.assertRaises(SystemExit):
                 self.sfb.carplay_settle_line({'NAC_FULLOS_CARPLAY_SETTLE': bad})
+
+    def test_unit_gets_the_env_as_a_second_channel(self):
+        # The drop-in alone did not reach report.sh in full-run1; the unit file
+        # we own is what actually runs, so it must carry the same assignments.
+        unit = (ROOT / 'emulator-rt/guest/stock-overlay/run/systemd/system/'
+                'nac-report.service').read_text()
+        out = self.sfb.carplay_unit_text(
+            unit, ['NAC_CARPLAY_PROFILE=full', 'NAC_FULLOS_CARPLAY_SETTLE=240'])
+        self.assertIn('[Service]\nEnvironment=NAC_CARPLAY_PROFILE=full\n'
+                      'Environment=NAC_FULLOS_CARPLAY_SETTLE=240\n'
+                      'Type=oneshot\n', out)
+        self.assertIn('ExecStart=/run/nac-full/report.sh', out)
+        with self.assertRaises(SystemExit):
+            self.sfb.carplay_unit_text('no service section\n', ['X=1'])
 
 
 WITNESS = ROOT / 'tools/carplay_profile_witness.py'
