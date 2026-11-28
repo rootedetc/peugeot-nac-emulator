@@ -243,6 +243,173 @@ class BuiltShimTest(unittest.TestCase):
         self.assertEqual(hits[0][2], 2, 'STT_FUNC')
 
 
+REPORT_SH = ROOT / 'emulator-rt/guest/stock-overlay/report.sh'
+
+
+class StockLaneWiringTest(unittest.TestCase):
+    """The emulator dry-run reads its proof from the serial console, so the
+    stock-lane wiring that emits it is pinned here (offline, no QEMU)."""
+
+    def setUp(self):
+        self.text = REPORT_SH.read_text()
+
+    def test_profile_branch_polls_for_applied(self):
+        # configureDipo -> setClientProperties happens after the HMI adaptor
+        # initialises, well past the 8 s stock window; the lane must wait for
+        # the marker (bounded), not guess a shorter sleep.
+        self.assertIn("_budget=${NAC_FULLOS_CARPLAY_SETTLE:-150}", self.text)
+        self.assertIn("grep -q 'NAC_CARPLAY_PROFILE_APPLIED'", self.text)
+
+    def test_guard_state_is_always_reported(self):
+        # full-run1 reached the CarPlay block with the app alive but no profile:
+        # this line is what distinguishes "env missing" from "shim missing".
+        self.assertIn('NAC_FULLOS_CARPLAY_GUARD env=[', self.text)
+
+    def test_shim_resolved_from_both_staging_paths(self):
+        self.assertIn('/tmp/nac/libNacCarPlayProfile.so', self.text)
+        self.assertIn('/nac/libNacCarPlayProfile.so', self.text)
+
+    def test_profile_markers_are_emitted(self):
+        for marker in ('LOADED_COUNT', 'APPLIED_COUNT', 'INVALID_COUNT',
+                       'ERROR_COUNT', 'GEOM'):
+            self.assertIn(f'NAC_FULLOS_CARPLAY_{marker}', self.text)
+
+    def test_stock_path_keeps_the_8s_window(self):
+        # Default lane behaviour must not change: the profile poll is opt-in.
+        self.assertIn('sleep "${NAC_FULLOS_CARPLAY_SETTLE:-8}"', self.text)
+
+    def test_geometry_marker_fits_the_uart(self):
+        # console.log is the evidence file and the emulated UART wraps at ~80
+        # columns, so the widest emitted line must stay below it.
+        line = ('NAC_FULLOS_CARPLAY_GEOM '
+                'width=1920 height=720 physW=292 physH=109')
+        self.assertLess(len(line), 80)
+        self.assertIn('NAC_FULLOS_CARPLAY_GEOM $_geom', self.text)
+
+
+class StockImageWiringTest(unittest.TestCase):
+    """tools/stock_full_boot.py bakes the profile into nac-report.service."""
+
+    def setUp(self):
+        import stock_full_boot
+        self.sfb = stock_full_boot
+
+    def test_env_lines_carry_the_profile(self):
+        self.assertEqual(self.sfb.carplay_env_lines({'NAC_CARPLAY_PROFILE': 'full'}),
+                         ['NAC_CARPLAY_PROFILE=full'])
+
+    def test_no_profile_means_no_drop_in(self):
+        self.assertEqual(self.sfb.carplay_env_lines({}), [])
+
+    def test_explicit_override_is_forwarded(self):
+        lines = self.sfb.carplay_env_lines({'NAC_CARPLAY_W': '1920',
+                                            'NAC_CARPLAY_PHYS_H': '109'})
+        self.assertEqual(lines, ['NAC_CARPLAY_W=1920',
+                                 'NAC_CARPLAY_PHYS_H=109'])
+
+    def test_invalid_profile_refuses_the_build(self):
+        with self.assertRaises(SystemExit):
+            self.sfb.carplay_env_lines({'NAC_CARPLAY_PROFILE': 'bogus'})
+
+    def test_settle_budget_is_optional_and_validated(self):
+        self.assertEqual(self.sfb.carplay_settle_line({}), [])
+        self.assertEqual(self.sfb.carplay_settle_line({'NAC_FULLOS_CARPLAY_SETTLE': '240'}),
+                         ['NAC_FULLOS_CARPLAY_SETTLE=240'])
+        for bad in ('0', '901', 'abc', '1e3', '-5'):
+            with self.assertRaises(SystemExit):
+                self.sfb.carplay_settle_line({'NAC_FULLOS_CARPLAY_SETTLE': bad})
+
+    def test_unit_gets_the_env_as_a_second_channel(self):
+        # The drop-in alone did not reach report.sh in full-run1; the unit file
+        # we own is what actually runs, so it must carry the same assignments.
+        unit = (ROOT / 'emulator-rt/guest/stock-overlay/run/systemd/system/'
+                'nac-report.service').read_text()
+        out = self.sfb.carplay_unit_text(
+            unit, ['NAC_CARPLAY_PROFILE=full', 'NAC_FULLOS_CARPLAY_SETTLE=240'])
+        self.assertIn('[Service]\nEnvironment=NAC_CARPLAY_PROFILE=full\n'
+                      'Environment=NAC_FULLOS_CARPLAY_SETTLE=240\n'
+                      'Type=oneshot\n', out)
+        self.assertIn('ExecStart=/run/nac-full/report.sh', out)
+        with self.assertRaises(SystemExit):
+            self.sfb.carplay_unit_text('no service section\n', ['X=1'])
+
+
+WITNESS = ROOT / 'tools/carplay_profile_witness.py'
+
+PASS_CONSOLE = """\
+NAC_FULLOS_CARPLAY_PROFILE profile=full preload=/tmp/nac/libNacCarPlayProfile.so
+NAC_FULLOS_CARPLAY_SETTLE waited=45s budget=240s
+NAC_FULLOS_CARPLAY_DIRECT state=alive pid=2951
+NAC_FULLOS_CARPLAY_LOADED_COUNT n=1
+NAC_FULLOS_CARPLAY_APPLIED_COUNT n=1
+NAC_FULLOS_CARPLAY_INVALID_COUNT n=0
+NAC_FULLOS_CARPLAY_ERROR_COUNT n=0
+NAC_FULLOS_CARPLAY_GEOM width=1920 height=720 physW=292 physH=109
+NAC_FULLOS_REPORT_DONE
+"""
+
+
+class WitnessTest(unittest.TestCase):
+    """tools/carplay_profile_witness.py turns a console.log into a verdict."""
+
+    def verdict(self, text: str) -> dict:
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import carplay_profile_witness as w
+        return w.verdict(w.parse(text))
+
+    def test_pass_geometry(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False) as fh:
+            fh.write(PASS_CONSOLE)
+            path = fh.name
+        try:
+            r = subprocess.run([sys.executable, str(WITNESS), path],
+                               capture_output=True, text=True)
+        finally:
+            os.unlink(path)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('"verdict": "PASS"', r.stdout)
+        self.assertIn('"width": 1920', r.stdout)
+        self.assertIn('"physW": 292', r.stdout)
+
+    def test_no_applied_is_no_claim(self):
+        text = PASS_CONSOLE.replace('APPLIED_COUNT n=1', 'APPLIED_COUNT n=0')
+        text = '\n'.join(line for line in text.splitlines() if 'GEOM' not in line)
+        v = self.verdict(text + '\n')
+        self.assertEqual(v['verdict'], 'NO_CLAIM')
+        self.assertTrue(any('APPLIED never appeared' in r for r in v['reasons']))
+
+    def test_dead_app_is_no_claim(self):
+        text = PASS_CONSOLE.replace('state=alive pid=2951', 'state=exited rc=139')
+        v = self.verdict(text)
+        self.assertEqual(v['verdict'], 'NO_CLAIM')
+        self.assertTrue(any('exited rc=139' in r for r in v['reasons']))
+
+    def test_missing_symbol_is_no_claim(self):
+        text = PASS_CONSOLE.replace('ERROR_COUNT n=0', 'ERROR_COUNT n=1')
+        v = self.verdict(text)
+        self.assertEqual(v['verdict'], 'NO_CLAIM')
+        self.assertTrue(any('symbol was not found' in r for r in v['reasons']))
+
+    def test_carriage_returns_and_ansi_are_stripped(self):
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import tempfile
+        import carplay_profile_witness as w
+        raw = PASS_CONSOLE.replace('\n', '\r\n').replace(
+            'NAC_FULLOS_CARPLAY_GEOM', '\x1b[32mNAC_FULLOS_CARPLAY_GEOM\x1b[0m')
+        with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False,
+                                         newline='') as fh:
+            fh.write(raw)
+            path = fh.name
+        try:
+            text = w.read_console(Path(path))
+        finally:
+            os.unlink(path)
+        self.assertNotIn('\r', text)
+        self.assertNotIn('\x1b', text)
+        self.assertEqual(w.verdict(w.parse(text))['verdict'], 'PASS')
+
+
 class CliTest(unittest.TestCase):
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT / 'tools/carplay_profiles.py'),
