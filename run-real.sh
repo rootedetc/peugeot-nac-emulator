@@ -79,6 +79,7 @@ if [ -z "$RUN_DIR" ] && [ "$LOGS" = 1 ]; then
     RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nac-logs-XXXXXX")
 fi
 if [ "$LOGS" = 1 ]; then
+    mkdir -p "$RUN_DIR"
     /usr/bin/python3 tools/log_window.py --run-dir "$RUN_DIR" \
         >"$RUN_DIR/log_window.log" 2>&1 &
     echo "run-real.sh: live log window pid $! (run dir $RUN_DIR)" >&2
