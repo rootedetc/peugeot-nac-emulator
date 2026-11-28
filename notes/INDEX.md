@@ -75,7 +75,10 @@ at nac-exploit-lab.
   shipped-stack RE pins, phone-harness design); `carplay-research-2026-11-28.md`
   (public projects, wireless options); `carplay-toyota-fullscreen-2026-11-28.md`
   (Toyota windowed/expand = native CarPlay view areas; NAC display-props/scale
-  profiles, no in-session resize in the shipped stack)
+  profiles, no in-session resize in the shipped stack);
+  `carplay-newer-stack-research-2026-11-28.md` (transplant verdict: Apple
+  plug-in is licensed source, not swappable; open receivers can implement view
+  areas; HMI-chrome fullscreen + display profiles is the realistic NAC path)
 - RE specs: `re/` (distilled static-RE specs with artifact SHA-256 pins;
   current: `re/swl-verifier-recon.md` update-verifier recon,
   `re-2026-11-28.md` HmiAfwk in-process correction + navcore provider contract
