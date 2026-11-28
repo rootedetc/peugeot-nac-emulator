@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Offline tests for tools/home_bar_witness.py (no QEMU).
+
+The witness itself needs a gated boot; its fail-closed verdict, argument
+wiring, console-block parsing and evidence writing are pure and tested here.
+"""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import home_bar_witness as w  # noqa: E402
+
+GOOD = dict(tile="media", boot=True, tile_ack=True, tile_frame=True,
+            tile_focus=True, home_ack=True, home_focus_hmi=True,
+            guest_home_show=True)
+
+
+class VerdictTest(unittest.TestCase):
+    def test_full_guest_proof_passes(self):
+        result = w.verdict(**GOOD)
+        self.assertTrue(result["pass"])
+        self.assertEqual(result["missing"], [])
+        self.assertEqual(result["home_proof"], "guest-hmi-carousel-show")
+
+    def test_host_focus_alone_never_passes(self):
+        kwargs = dict(GOOD, guest_home_show=False)
+        result = w.verdict(**kwargs)
+        self.assertFalse(result["pass"])
+        self.assertEqual(result["missing"], ["guest_home_show"])
+        self.assertEqual(result["home_proof"], "host-focus-only")
+
+    def test_guest_show_without_ack_still_fails(self):
+        result = w.verdict(**dict(GOOD, home_ack=False))
+        self.assertFalse(result["pass"])
+        self.assertIn("home_ack", result["missing"])
+        self.assertEqual(result["home_proof"], "guest-hmi-carousel-show")
+
+    def test_each_required_check_is_fail_closed(self):
+        for name in ("boot", "tile_ack", "tile_frame", "tile_focus",
+                     "home_ack", "home_focus_hmi", "guest_home_show"):
+            result = w.verdict(**dict(GOOD, **{name: False}))
+            self.assertFalse(result["pass"], name)
+            self.assertEqual(result["missing"], [name], name)
+
+    def test_nothing_delivered_is_no_proof(self):
+        result = w.verdict(tile="apps", boot=False, tile_ack=False,
+                           tile_frame=False, tile_focus=False, home_ack=False,
+                           home_focus_hmi=False, guest_home_show=False)
+        self.assertFalse(result["pass"])
+        self.assertEqual(result["home_proof"], "none")
+
+
+class WiringTest(unittest.TestCase):
+    def test_build_argv_matches_the_real_lane(self):
+        class Args:
+            scale = 2
+        with tempfile.TemporaryDirectory() as td:
+            class _W:
+                run_dir = Path(td)
+            argv = w.build_argv(_W(), Args())
+        self.assertIn("--mode", argv)
+        self.assertEqual(argv[argv.index("--mode") + 1], "combined")
+        self.assertIn("--tile-router", argv)
+        self.assertIn("--headless", argv)
+        self.assertIn("--skip-build", argv)
+        self.assertIn("--console-commands", argv)
+        self.assertEqual(argv[argv.index("--ports") + 1], "5555-5561")
+        names = argv[argv.index("--stream-names") + 1]
+        for name in ("hmi", "media", "nav", "settings", "phone", "apps", "drive"):
+            self.assertIn("=" + name, names + ",")
+
+    def test_marker_constants_are_the_documented_stock_paths(self):
+        self.assertEqual(w.BOOT_MARKER, "NAC_RT_COMBINED_CAROUSEL_READY")
+        self.assertIn("MenuPopup_GeneralMenuLogic.qml", w.HOME_SHOW_MARKER)
+        self.assertEqual(w.HMI_LOG, "/tmp/nac-combined-hmi.log")
+        self.assertEqual(w.TILES, ("media", "apps"))
+
+    def test_witness_never_draws(self):
+        source = (ROOT / "tools/home_bar_witness.py").read_text()
+        for forbidden in ("QPainter", "draw_text", "fillRect", "putpixel"):
+            self.assertNotIn(forbidden, source)
+
+
+class EvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.out = Path(self.tmp.name) / "ev"
+
+        class Args:
+            tile = "media"
+            out = self.out
+            run_dir = Path(self.tmp.name) / "lane"
+            scale = 2
+
+        self.args = Args()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_console_block_takes_the_newest_complete_block(self):
+        wit = w.Witness(self.args)
+        (wit.run_dir).mkdir(parents=True, exist_ok=True)
+        (wit.run_dir / "console.log").write_text(
+            "noise\nA_BEGIN\nold\nA_END\nmore\nA_BEGIN\nnew show\nA_END\ntail\n")
+        self.assertIn("new show", wit.console_block("A_BEGIN", "A_END"))
+        self.assertNotIn("old", wit.console_block("A_BEGIN", "A_END"))
+        self.assertEqual(wit.console_block("MISSING", "A_END"), "")
+
+    def test_incomplete_block_is_empty(self):
+        wit = w.Witness(self.args)
+        wit.run_dir.mkdir(parents=True, exist_ok=True)
+        (wit.run_dir / "console.log").write_text("A_BEGIN\npartial\n")
+        self.assertEqual(wit.console_block("A_BEGIN", "A_END"), "")
+
+    def test_set_check_writes_summary_each_step(self):
+        wit = w.Witness(self.args)
+        wit.set_check("boot", True)
+        summary = json.loads((self.out / "summary.json").read_text())
+        self.assertEqual(summary["checks"], {"boot": True})
+        self.assertFalse(summary["pass"])
+        self.assertFalse(summary["ac_claim"])
+        wit.set_check("tile_ack", False)
+        summary = json.loads((self.out / "summary.json").read_text())
+        self.assertEqual(summary["checks"]["tile_ack"], False)
+
+    def test_send_diag_uses_a_non_window_token(self):
+        wit = w.Witness(self.args)
+        wit.run_dir.mkdir(parents=True, exist_ok=True)
+        wit.send_diag("echo hello")
+        command = (wit.run_dir / "extra.cmd").read_text()
+        self.assertIn("echo hello", command)
+        self.assertIn("HBW_ACK 1", command)
+        self.assertNotIn("NAC_HOME_BAR_ACK", command)
+
+
+if __name__ == "__main__":
+    unittest.main()
