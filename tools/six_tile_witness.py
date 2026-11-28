@@ -17,6 +17,7 @@ vehicle_tested=false, installable=false.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -52,6 +53,58 @@ THRESHOLD = {
     'media': 8000, 'nav': 3000, 'settings': 3000,
     'phone': 2000, 'apps': 2000, 'drive': 3000,
 }
+# The stock HMI's own show trace for the carousel screen. HOME is only proven
+# when a NEW occurrence appears after the HOME click: the host tile router also
+# calls server.set_focus('hmi') (that is routing, not evidence), so host focus
+# alone must never turn a HOME verdict true. See notes/fidelity-2026-11-28.md.
+HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
+HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'
+HOME_WAIT = float(os.environ.get('SIX_HOME_WAIT', '25'))
+
+
+def home_verdict(*, home_queued: bool, focus_now, guest_home: bool) -> bool:
+    """Fail-closed HOME rule.
+
+    Host focus is necessary for the viewer to route the next click, but it is
+    not evidence: nac_tile_router.on_event() calls server.set_focus('hmi')
+    itself on a sidebar click. A PASS therefore needs a guest-observed show of
+    the stock carousel after the click.
+    """
+    return bool(home_queued and focus_now == 'hmi' and guest_home)
+
+
+def home_proof(*, home_queued: bool, focus_now, guest_marker: bool,
+               guest_shows: int, baseline: int) -> str:
+    if guest_marker:
+        return 'guest-marker'
+    if guest_shows > baseline:
+        return 'guest-hmi-carousel-show'
+    if home_queued and focus_now == 'hmi':
+        return 'host-focus-only (rejected)'
+    return 'none'
+
+
+def open_verdict(*, pixels: int, threshold: int, bridge_loaded: bool,
+                 gl_swap: bool, capture_skip: bool, frame: dict, tile: str) -> bool:
+    """A tile is OPEN only with a real app-stream frame from a GL swap.
+
+    The markers are produced inside the shipped process by the preloaded
+    bridge (NAC_RT_BRIDGE_LOADED, eglSwapBuffers -> NAC_RT_GLDIAG), so a
+    host-drawn page or a pre-rendered PNG cannot satisfy them.
+    """
+    frame = frame or {}
+    return bool(pixels >= threshold and bridge_loaded and gl_swap
+                and not capture_skip
+                and frame.get('w') == 1920 and frame.get('h') == 720
+                and frame.get('stream') == tile
+                and frame.get('sha256'))
+
+
+def console_block(text: str, start: str, end: str) -> str:
+    """The newest `<start> ... <end>` block in the serial console, or ''."""
+    if start not in text:
+        return ''
+    return text.rsplit(start, 1)[-1].split(end, 1)[0]
 
 
 def console() -> str:
@@ -109,7 +162,16 @@ def save(server, name: str) -> dict:
     (EV / f'{name}.ppm').write_bytes(f.ppm())
     return {'nonblack': nonblack(f), 'w': f.width, 'h': f.height,
             'left': region_nonblack(f, 0, 320),
-            'right': region_nonblack(f, 1600, 1920)}
+            'right': region_nonblack(f, 1600, 1920),
+            # Machine-checkable pixel provenance for tools/full_os_witness.py:
+            # the exact stream/sequence and a hash of the raw RGB bytes that
+            # produced this PNG. A still captured by any other path cannot
+            # reproduce these fields.
+            'stream': getattr(server, 'focus', None) or 'hmi',
+            'sequence': f.sequence,
+            'sha256': hashlib.sha256(f.pixels).hexdigest(),
+            'png': str(EV / f'{name}.png'),
+            'ppm': str(EV / f'{name}.ppm')}
 
 
 def click(server, x: int, y: int) -> bool:
@@ -129,7 +191,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'queued': False, 'launched': False, 'connected': False,
                       'connected_frame': False, 'retries': 0,
                       'home_queued': False, 'home_focus': None,
-                      'home_seen': False,
+                      'home_seen': False, 'home_guest': False,
+                      'home_proof': 'none',
+                      'bridge_loaded': False, 'gl_swap': False,
+                      'capture_skip': False, 'frame': None,
                       'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
@@ -156,7 +221,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '12')))
         dump_console(tag + '-end')
         rcu_stall = 'rcu_preempt detected stalls on CPUs/tasks:' in console()
+        # Fail closed on any emulator-drawn page: the payload page
+        # (NAC_RT_PAYLOAD_MENU) and the WHD shell sidebars are bridge-rendered
+        # diagnostics, never acceptable as infotainment-screen evidence (G8).
+        con_all = console()
+        drawn_page = ('NAC_PAYLOAD_MENU_ENABLED' in con_all
+                      or 'NAC_RT_WHDSHELL_REQUEST=1' in con_all
+                      or 'PORTAL_MENU' in con_all)
+        if drawn_page:
+            ok = False
         summary = {'tiles': SELECTED, 'pass': ok,
+                   'drawn_page': drawn_page,
                    'no_claim': not ok and (tag == 'stalled' or rcu_stall),
                    'rcu_stall': rcu_stall,
                    'smp': os.environ.get('NAC_RT_SMP') or '1',
@@ -164,8 +239,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                    'detail': {t: {k: st['tiles'][t][k] for k in (
                        'open', 'home', 'pixels', 'threshold', 'queued',
                        'launched', 'connected', 'connected_frame', 'retries',
-                       'home_queued', 'home_focus', 'home_seen',
-                       'attempt_errors', 'errors')} for t in SELECTED},
+                       'home_queued', 'home_focus', 'home_seen', 'home_guest',
+                       'home_proof', 'bridge_loaded', 'gl_swap', 'capture_skip',
+                       'frame', 'attempt_errors', 'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
                    'finished': time.strftime('%Y-%m-%dT%H:%M:%S')}
@@ -194,6 +270,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         # A stream that delivered real frames counts as connected even if the
         # connect marker scrolled out of the tailed app-log window.
         rec['connected'] = rec.get('connected') or ('NAC_RT_STREAM_CONNECTED' in log)
+        # Pixel provenance: only the shipped binary, with the bridge preloaded,
+        # can emit these markers. `NAC_RT_GLDIAG swap#` is printed from inside
+        # eglSwapBuffers after glReadPixels; a host-side or pre-rendered image
+        # cannot produce it in the app's own log.
+        rec['bridge_loaded'] = rec.get('bridge_loaded') or ('NAC_RT_BRIDGE_LOADED' in log)
+        rec['gl_swap'] = rec.get('gl_swap') or ('NAC_RT_GLDIAG swap#' in log)
+        rec['capture_skip'] = rec.get('capture_skip') or ('NAC_RT_CAPTURE_SKIP' in log)
         for bad in ('Aborted', 'Segmentation fault', 'NAC_TILE_APP_START_FAIL',
                     'NAC_TILE_APP_TIMEOUT', 'NAC_TILE_APP_NO_BUS'):
             if bad in log:
@@ -369,6 +452,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          '/tmp/nac-dbus-watch.log 2>/dev/null; '
                          'echo SIX_WATCH_END')
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-open')
+                rec['frame'] = info
                 print(f'SIX {tile} open pixels={px} {info} focus={server.focus}', flush=True)
                 st['stage'] = 3
                 st['t0'] = now
@@ -414,7 +498,31 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 while not can(120, 360) and now < wait_until:
                     time.sleep(1.0)
                     now = time.monotonic()
+            # The HMI's own stderr goes to /tmp/nac-combined-hmi.log, not the
+            # serial console. Fetch its line count BEFORE the click so the
+            # post-click fetch can prove a NEW carousel show (not a startup
+            # one). extra.cmd is a lossy single-slot channel: re-issue until
+            # the block appears.
+            if 'hmi_base_sent' not in st:
+                st['hmi_base_prev'] = console().count('SIX_HMI_BASE_BEGIN')
+                send_cmd('echo SIX_HMI_BASE_BEGIN; wc -l < /tmp/nac-combined-hmi.log 2>/dev/null; '
+                         'echo SIX_HMI_BASE_END')
+                st['hmi_base_sent'] = now
+                return None
+            fresh = console().count('SIX_HMI_BASE_BEGIN') > st.get('hmi_base_prev', 0)
+            base_block = console_block(console(), 'SIX_HMI_BASE_BEGIN', 'SIX_HMI_BASE_END')
+            try:
+                if not fresh:
+                    raise ValueError('baseline block not echoed yet')
+                st['hmi_base'] = int(base_block.strip().split()[-1])
+                st['hmi_base_ok'] = True
+            except (IndexError, ValueError):
+                if now - st['hmi_base_sent'] < 20:
+                    return None
+                st['hmi_base'] = 0   # no baseline: the proof still needs a post-click show
+                st['hmi_base_ok'] = False
             was_focused = server.focus == tile
+            st['home_show_baseline'] = console().count(HOME_SHOW_MARKER)
             ok = click(server, 120, 360)
             print(f'SIX {tile} HOME click queued={ok} focus={server.focus}', flush=True)
             rec['home_queued'] = bool(ok and was_focused)
@@ -447,7 +555,16 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['queued'] = False
                 rec['home'] = False
                 rec['home_queued'] = False
+                rec['home_guest'] = False
+                rec['home_proof'] = 'none'
+                rec['frame'] = None
+                rec['bridge_loaded'] = False
+                rec['gl_swap'] = False
+                rec['capture_skip'] = False
                 st['home_retry'] = False
+                for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok', 'hmi_home_sent',
+                            'home_show_baseline'):
+                    st.pop(key, None)
                 st['t0'] = 0.0
                 st['stage'] = 1
             else:
@@ -483,6 +600,32 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                      'requestHide|screenmanagerserver|NAC_DBUS_" '
                      '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
                      'echo SIX_WATCH_HOME_END')
+            # Guest-side HOME proof: the stock HMI must show the carousel again
+            # AFTER the click. The host router's set_focus('hmi') is routing,
+            # not observation, so it is deliberately not accepted as evidence.
+            # The HMI log is not on the serial console, so fetch only the lines
+            # appended after the pre-click baseline.
+            if 'hmi_home_sent' not in st:
+                base = int(st.get('hmi_base') or 0)
+                st['hmi_home_prev'] = console().count('SIX_HMI_HOME_BEGIN')
+                send_cmd(f'echo SIX_HMI_HOME_BEGIN; '
+                         f'tail -n +{base + 1} /tmp/nac-combined-hmi.log 2>/dev/null | '
+                         f'/bin/busybox grep -a "NAC_HMI_TRACE requestShow" | tail -20; '
+                         f'echo SIX_HMI_HOME_END')
+                st['hmi_home_sent'] = now
+                return None
+            home_block = console_block(console(), 'SIX_HMI_HOME_BEGIN', 'SIX_HMI_HOME_END')
+            home_fresh = console().count('SIX_HMI_HOME_BEGIN') > st.get('hmi_home_prev', 0)
+            if not (home_fresh and home_block) and now - st['hmi_home_sent'] < HOME_WAIT:
+                return None
+            con_now = console()
+            shows_now = con_now.count(HOME_SHOW_MARKER)
+            guest_marker = HOME_GUEST_MARKER in con_now
+            guest_hmi = (bool(st.get('hmi_base_ok')) and home_fresh
+                        and HOME_SHOW_MARKER in home_block)
+            guest_home = guest_hmi or guest_marker or shows_now > st.get('home_show_baseline', 0)
+            if rec['home_queued'] and not guest_home and now - st['t0'] < HOME_WAIT:
+                return None   # give the real HMI time to request the carousel
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
             # Record the facts the HOME verdict depends on so the evidence is
             # self-describing: a rejected click (queued=False) never reached the
@@ -490,17 +633,28 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # read as a HOME return (STATUS-2026-11-27 B2 caveat).
             rec['home_focus'] = focus_now
             rec['home_seen'] = tile in st.get('focus_seen', ())
-            # Tightened verdict (STATUS-2026-11-27 B2 caveat): HOME counts only
-            # for an ACCEPTED click AND an observed return of focus to the HMI.
-            # The old `focus in (None, 'hmi')` treated the pre-focus default as a
-            # HOME return, so a tile whose app never took focus could report
-            # home=True. `home_seen` is recorded (not yet required) so the next
-            # committed run can prove whether requiring it is safe for the tiles
-            # that already pass.
-            rec['home'] = rec['home_queued'] and focus_now == 'hmi'
-            rec['open'] = rec['pixels'] >= rec['threshold']
-            print(f'SIX {tile} home={rec["home"]} open={rec["open"]} '
-                  f'errors={rec["errors"]} {info}', flush=True)
+            rec['home_guest'] = bool(guest_home)
+            rec['home_proof'] = home_proof(
+                home_queued=rec['home_queued'], focus_now=focus_now,
+                guest_marker=guest_marker,
+                guest_shows=shows_now + (1 if guest_hmi else 0),
+                baseline=st.get('home_show_baseline', 0))
+            # Fail-closed HOME verdict: accepted click AND host focus AND a
+            # guest-observed carousel show. Host focus alone (the old rule) is
+            # set by nac_tile_router.on_event -> set_focus('hmi') and proves
+            # nothing about the guest.
+            rec['home'] = home_verdict(
+                home_queued=rec['home_queued'], focus_now=focus_now,
+                guest_home=rec['home_guest'])
+            rec['open'] = open_verdict(
+                pixels=rec['pixels'], threshold=rec['threshold'],
+                bridge_loaded=rec['bridge_loaded'], gl_swap=rec['gl_swap'],
+                capture_skip=rec['capture_skip'],
+                frame=rec.get('frame') or {}, tile=tile)
+            if rec['home_queued'] and not rec['home_guest']:
+                rec['errors'].append('HOME not observed by guest (host focus only)')
+            print(f'SIX {tile} home={rec["home"]} home_proof={rec["home_proof"]} '
+                  f'open={rec["open"]} errors={rec["errors"]} {info}', flush=True)
             send_cmd(f'sh /tmp/nac/nac-tile-apps.sh kill {tile} 2>/dev/null; echo SIX_KILLED_{tile}')
             st['idx'] += 1
             st['stage'] = 5
@@ -510,6 +664,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # Let the killed app disconnect, then settle before the next tile.
             if now - st['t0'] < 6:
                 return None
+            for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok', 'hmi_home_sent',
+                        'home_show_baseline', 'home_retry'):
+                st.pop(key, None)
             st['t0'] = 0.0
             st['stage'] = 1
 
@@ -550,6 +707,9 @@ def main() -> int:
         'NAC_RT_SUPPRESS_ONOFF': '1', 'NAC_RT_PEUGEOT_WELCOME': '1',
         'NAC_RT_TRACE_HMI': '1', 'NAC_RT_SCREEN_DEBUG': '1',
         'NAC_RT_DBUS_TRACE': '1', 'NAC_RT_AEC_DEBUG': '1',
+        # The passive watcher is read-only and gives the HOME/evidence dump the
+        # master's own signals; without it a HOME claim has no bus evidence.
+        'NAC_RT_DBUS_WATCH': '1',
         'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
         'NAC_RT_GROUP_PLUGINS': 'internal',
         'NAC_RT_HMI_TAIL': '0',
