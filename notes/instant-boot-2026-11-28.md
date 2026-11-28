@@ -177,6 +177,30 @@ post-reload phase only waits for the restored carousel frame, no second click).
   launcher prerequisites are now in `PINNED_PROFILE` too
   (`NAC_RT_SEED_HMI_LUC`, `NAC_RT_FAKE_UNITS`, `NAC_RT_SYSTEMD_SHIM`), because
   the shipped launcher only arms after a stock `sltMainScreenActive` reply=ok.
+* **Stream parking (capture barrier, review 7b015b5).** smoke-3 restored
+  cleanly (savevm 0.39 s, loadvm 0.18 s, VMState valid, `query-status: running`)
+  but no post-load frame ever arrived: the idle HMI has nothing new to render,
+  so it never swaps or sends, and the restored fd sits on a slirp connection
+  that never delivers a FIN — recv() sees EAGAIN forever and the reconnect path
+  is never exercised. Fix: the bridge latches on `/tmp/nac/stream-park` when
+  `NAC_RT_STREAM_PARK=1`, closes the socket, keeps the cached real frame and
+  prints `NAC_RT_STREAM_PARKED`; create/smoke park **before** `savevm`, so the
+  snapshot holds no live TCP fd. After the restore the host removes the marker
+  through the guest mailbox (not the stream); the bridge prints
+  `NAC_RT_STREAM_UNPARKED`, reconnects on its own and re-sends the cached frame
+  — no new swap required. Fresh-process resume stages the same release on the
+  `-loadvm` path (first mailbox poll is 50 ms). Tests: `TestStreamPark`
+  (socket-drop ack, timeout reported not claimed, no-hmi fail-closed, release
+  command, bridge-marker drift guard).
+* **Park acknowledgement is the host-observable socket drop (smoke-5).** The
+  bridge's `NAC_RT_STREAM_PARKED`/`NAC_RT_STREAM_CONNECTED` markers are
+  invisible from the host console: `hmi-start.sh` redirects the HMI's stderr to
+  the guest-local `/tmp/nac-hmi-hmi.log` and `NAC_RT_HMI_TAIL=0` keeps it off
+  the UART (this also explains the `STREAM_CONNECTED: 0` counts in every smoke
+  JSON despite live streams). `park_stream(server)` therefore waits for the
+  real effect — the HMI connection DROPS at the viewer within the 20 s bound
+  (`reason: park-failed` otherwise, no non-park fallback) — and records
+  `ack: hmi-socket-dropped`.
 
 ## Measurements — 2026-11-28 (Apple M-series, QEMU 11.1.3 TCG, pinned SMP=4, 1G, no tablet)
 

@@ -339,17 +339,28 @@ def queue_guest_command(command: str, run_dir=None) -> Path:
     return path
 
 
-def park_stream(out=None) -> dict:
-    """Park the guest stream and wait for the bridge's acknowledgement.
+def park_stream(server, out=None) -> dict:
+    """Park the guest stream and wait for the host-observable acknowledgement.
 
     Called before savevm (create/smoke): the bridge closes the stream socket,
     keeps the cached real frame and stops reconnecting, so the snapshot holds
     no live TCP fd that a restored slirp can never tear down.
+
+    The bridge's own NAC_RT_STREAM_PARKED marker lands in the guest-local HMI
+    log (hmi-start.sh redirects the HMI's stderr there; NAC_RT_HMI_TAIL=0 keeps
+    it off the UART), so the console can never confirm the park. The honest
+    host-side acknowledgement is the effect: the HMI connection DROPS (EOF at
+    the viewer) while the touch command is in flight.
     """
     out = out or sys.stdout
     info: dict = {'requested': True, 'command': f'touch {PARK_FILE}',
-                  'parked': False, 'seconds': 0.0}
-    base = console().count(PARK_MARKER)
+                  'parked': False, 'seconds': 0.0,
+                  'ack': 'hmi-socket-dropped'}
+    hmi = hmi_stream(server)
+    if hmi is None:
+        info['error'] = 'no hmi stream to park'
+        print(f'INSTANT park: {info["error"]}', file=out, flush=True)
+        return info
     t0 = time.monotonic()
     try:
         queue_guest_command(f'touch {PARK_FILE}')
@@ -359,13 +370,14 @@ def park_stream(out=None) -> dict:
         return info
     deadline = t0 + PARK_WAIT_S
     while time.monotonic() < deadline:
-        if console().count(PARK_MARKER) > base:
+        if getattr(hmi, 'conn', None) is None:
             info['parked'] = True
             break
         time.sleep(0.05)
     info['seconds'] = round(time.monotonic() - t0, 2)
     if not info['parked']:
-        info['error'] = f'no {PARK_MARKER} within {PARK_WAIT_S:.0f}s'
+        info['error'] = (f'hmi stream still connected {PARK_WAIT_S:.0f}s after the '
+                         f'touch command (bridge latch not confirmed)')
     print(f'INSTANT park: parked={info["parked"]} dt={info["seconds"]:.2f}s '
           f'{info.get("error") or ""}'.rstrip(), flush=True)
     return info
@@ -808,7 +820,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     return None  # let the stream settle before saving state
                 # capture barrier: park the guest stream so the snapshot has no
                 # live TCP fd (review 7b015b5). Resume releases the park.
-                st['park'] = park_stream()
+                st['park'] = park_stream(server)
                 if not st['park'].get('parked'):
                     return finish('park-failed')
                 print(f'INSTANT create: savevm {tag} at t={now:.2f}s', flush=True)
@@ -852,7 +864,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     if now - st['t_first_frame'] < 3.0:
                         return None
                     # capture barrier: no live TCP fd in the saved VM state
-                    st['park'] = park_stream()
+                    st['park'] = park_stream(server)
                     if not st['park'].get('parked'):
                         return finish('park-failed')
                     print(f'INSTANT smoke: savevm {tag} at t={now:.2f}s', flush=True)

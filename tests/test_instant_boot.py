@@ -384,6 +384,85 @@ class TestRouterReset(unittest.TestCase):
             self.assertEqual(server.focus, 'hmi')
 
 
+class TestStreamPark(unittest.TestCase):
+    """Capture barrier: park before savevm, release through the mailbox.
+
+    The bridge's PARKED marker lands in the guest-local HMI log (stderr
+    redirect), so the driver waits for the host-observable effect: the HMI
+    connection drops.
+    """
+
+    def setUp(self):
+        self._state = dict(instant_boot.STATE)
+        self._wait = instant_boot.PARK_WAIT_S
+        instant_boot.PARK_WAIT_S = 1.0
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run_dir = Path(self.tmp.name)
+        (self.run_dir / 'console.log').write_text('boot\n')
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update({'run_dir': str(self.run_dir)})
+
+    def tearDown(self):
+        instant_boot.PARK_WAIT_S = self._wait
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update(self._state)
+        self.tmp.cleanup()
+
+    def _console_append(self, text):
+        with (self.run_dir / 'console.log').open('a') as f:
+            f.write(text + '\n')
+
+    def test_park_requires_the_hmi_socket_to_drop(self):
+        server = _FakeServer()
+        hmi = server._streams['hmi']
+
+        def bridge():   # the guest bridge: close the socket when parked
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                try:
+                    cmd = (self.run_dir / 'extra.cmd').read_text().strip()
+                except OSError:
+                    cmd = ''
+                if cmd == f'touch {instant_boot.PARK_FILE}':
+                    hmi.conn = None   # host sees EOF
+                    return
+                time.sleep(0.01)
+
+        threading.Thread(target=bridge, daemon=True).start()
+        info = instant_boot.park_stream(server)
+        self.assertTrue(info['parked'])
+        self.assertEqual(info['ack'], 'hmi-socket-dropped')
+        self.assertEqual((self.run_dir / 'extra.cmd').read_text().strip(),
+                         f'touch {instant_boot.PARK_FILE}')
+
+    def test_park_timeout_is_reported_not_claimed(self):
+        server = _FakeServer()
+        info = instant_boot.park_stream(server)
+        self.assertFalse(info['parked'])
+        self.assertIn('still connected', info['error'])
+
+    def test_park_without_an_hmi_stream_fails_closed(self):
+        server = _FakeServer()
+        del server._streams['hmi']
+        info = instant_boot.park_stream(server)
+        self.assertFalse(info['parked'])
+        self.assertIn('no hmi stream', info['error'])
+
+    def test_unpark_writes_the_release_command(self):
+        info = instant_boot.unpark_stream()
+        self.assertTrue(info['sent'])
+        self.assertEqual((self.run_dir / 'extra.cmd').read_text().strip(),
+                         f'rm -f {instant_boot.PARK_FILE}')
+
+    def test_bridge_source_uses_the_same_markers(self):
+        # drift guard: the guest bridge latches on the file and prints exactly
+        # the markers the driver waits for
+        src = (ROOT / 'emulator-rt/guest-src/nac_stream_bridge.c').read_text()
+        for token in (instant_boot.PARK_FILE, instant_boot.PARK_MARKER,
+                      instant_boot.UNPARK_MARKER, 'NAC_RT_STREAM_PARK'):
+            self.assertIn(token, src)
+
+
 class TestManifest(unittest.TestCase):
     def setUp(self):
         self.overlay = ROOT / 'emulator-rt/images/.test-manifest.qcow2'
@@ -451,6 +530,7 @@ class _FakeStream:
         self.name = name
         self.generation = gen
         self.frame_generation = gen
+        self.conn = object()   # a live connection (None only once parked)
 
 
 class _FakeServer:
