@@ -65,10 +65,38 @@ def region_nonblack(frame, x0, x1):
 
 
 def hmi_frame(server):
-    frame = server.stream_frames.get('hmi')
-    if frame is not None and (frame.width, frame.height) == (1920, 720) and not frame.black:
-        return frame
+    """The live HMI frame: the named stream first, latest_frame as fallback.
+
+    six_tile_witness reads server.latest_frame; the named stream is stricter
+    (it is the raw HMI surface, not a composite) and is preferred here. Both
+    exist in single-port mode; the fallback keeps the witness working if the
+    stream name is not registered.
+    """
+    for frame in (server.stream_frames.get('hmi'), server.latest_frame):
+        if frame is not None and (frame.width, frame.height) == (1920, 720) \
+                and not frame.black:
+            return frame
     return None
+
+
+def sidebar_verdict(stats, base=None, min_pixels=1000, ratio=0.9):
+    """Fail-closed T-BOOT-4 sidebar gate (pure; used by the witness + tests)."""
+    if not stats or stats.get('w', 0) <= 0:
+        return {'pass': False, 'reason': 'no_frame'}
+    low = [k for k in ('left', 'right') if stats[k] <= min_pixels]
+    if low:
+        return {'pass': False, 'reason': 'sidebar_blank', 'blank': low}
+    verdict = {'pass': True, 'reason': 'ok', 'baseline': None}
+    if base is not None:
+        verdict['baseline_left'] = base['left']
+        verdict['baseline_right'] = base['right']
+        verdict['left_ratio'] = round(stats['left'] / base['left'], 4) if base['left'] else 0
+        verdict['right_ratio'] = round(stats['right'] / base['right'], 4) if base['right'] else 0
+        if any(base[k] <= min_pixels or stats[k] < base[k] * ratio
+               for k in ('left', 'right')):
+            verdict['pass'] = False
+            verdict['reason'] = 'baseline_low'
+    return verdict
 
 
 def frame_stats(frame):
@@ -93,6 +121,9 @@ def main() -> int:
     ap.add_argument('--settle', type=float, default=8.0,
                     help='seconds after CAROUSEL_READY before the capture (8)')
     ap.add_argument('--deadline', type=float, default=300.0)
+    ap.add_argument('--frame-timeout', type=float, default=45.0,
+                    help='max seconds after CAROUSEL_READY to wait for a '
+                         'first non-black 1920x720 frame (45)')
     ap.add_argument('--dump-guest-log', action='store_true',
                     help='dump /tmp/nac-combined-hmi.log to the console after carousel')
     ap.add_argument('--port', type=int, default=5555,
@@ -159,13 +190,28 @@ def main() -> int:
                 while time.monotonic() < min(dump_end, deadline):
                     server.poll()
                     time.sleep(0.05)
-            # Let the sidebars/clock paint after the capture window attaches.
-            settle_end = time.monotonic() + args.settle
+            # Wait for the capture window AND a first non-black 1920x720 frame,
+            # then settle so the sidebars/clock paint. A missing frame is a
+            # bounded failure (--frame-timeout), never a 300 s gate hold.
             frame = None
-            while CAROUSEL in phases and time.monotonic() < deadline:
+            first_frame_at = None
+            carousel_at = time.monotonic() if CAROUSEL in phases else None
+            frame_deadline = (carousel_at or t0) + args.frame_timeout
+            while time.monotonic() < deadline:
                 server.poll()
-                frame = hmi_frame(server)
-                if frame is not None and time.monotonic() >= settle_end:
+                seen = hmi_frame(server)
+                if seen is not None:
+                    frame = seen
+                    if first_frame_at is None:
+                        first_frame_at = time.monotonic()
+                        print(f'tboot4 {args.label}: first frame '
+                              f'seq={seen.sequence} at '
+                              f'{round(first_frame_at - t0, 1)}s', flush=True)
+                    if time.monotonic() - first_frame_at >= args.settle:
+                        break
+                elif carousel_at is not None and time.monotonic() >= frame_deadline:
+                    print(f'tboot4 {args.label}: NO FRAME within '
+                          f'{args.frame_timeout:.0f}s of carousel', flush=True)
                     break
                 if child.poll() is not None:
                     break
@@ -200,24 +246,21 @@ def main() -> int:
                 'installable': False,
                 'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
             }
-            passed = (all(marker in phases for marker in DEFAULT_MARKERS)
-                      and all(stats[k] > 1000 for k in ('left', 'right')))
-            if args.baseline:
-                base = json.loads(args.baseline.read_text())['frame']
-                passed = passed and all(base[k] > 1000 and stats[k] >= base[k] * 0.9
-                         for k in ('left', 'right'))
-                verdict = {
-                    'baseline': str(args.baseline),
-                    'baseline_left': base['left'], 'baseline_right': base['right'],
-                    'left_ratio': round(stats['left'] / base['left'], 4) if base['left'] else 0,
-                    'right_ratio': round(stats['right'] / base['right'], 4) if base['right'] else 0,
-                    'pass': passed,
-                }
-                result['sidebar_verdict'] = verdict
-                print(f'TBOOT4 {args.label} sidebar_pass={passed} '
-                      f'left={stats["left"]} right={stats["right"]} '
-                      f'baseline=({base["left"]},{base["right"]})', flush=True)
+            base = (json.loads(args.baseline.read_text())['frame']
+                    if args.baseline else None)
+            verdict = sidebar_verdict(stats, base)
+            missing = [m for m in DEFAULT_MARKERS if m not in phases]
+            passed = verdict['pass'] and not missing
+            if missing:
+                verdict['reason'] = 'missing_markers'
+                verdict['missing_markers'] = missing
+            result['sidebar_verdict'] = verdict
             result['pass'] = passed
+            result['status'] = server.status()
+            result['frames'] = server.frames
+            print(f'TBOOT4 {args.label} sidebar_pass={passed} '
+                  f'reason={verdict["reason"]} left={stats["left"]} '
+                  f'right={stats["right"]}', flush=True)
             args.json.write_text(json.dumps(result, indent=2) + '\n')
             print(f"TBOOT4 {args.label} frame={json.dumps(stats, sort_keys=True)}",
                   flush=True)
