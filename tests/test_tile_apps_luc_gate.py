@@ -394,6 +394,20 @@ class WitnessHomeWiringTest(unittest.TestCase):
         self.assertIn("SIX_MASTER_TAIL", text)
         self.assertIn("CKey::save", text)
 
+    def test_master_preflight_runs_before_the_tile(self):
+        """A failed show must be attributable: master ownership + CKey::save."""
+        text = WITNESS.read_text()
+        self.assertIn("SIX_PREFLIGHT_BEGIN", text)
+        self.assertIn("PRE_MASTER_OWNED", text)
+        self.assertIn("not in PRCT|CKey::save|startLUCApp", text)
+        self.assertIn("elif st['stage'] == 9:", text)
+        self.assertIn("summary['preflight']", text)
+
+    def test_slt_msa_error_replies_are_counted(self):
+        text = WITNESS.read_text()
+        self.assertIn("low = line.lower()", text)
+        self.assertIn("elif 'reply=' in low:", text)
+
     def test_six_diag_zero_is_off(self):
         """SIX_DIAG=0 used to be truthy and overwrote a pending tile start."""
         text = WITNESS.read_text()

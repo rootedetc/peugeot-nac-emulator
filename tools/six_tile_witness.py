@@ -280,6 +280,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
                    'finished': time.strftime('%Y-%m-%dT%H:%M:%S')}
+        if st.get('preflight'):
+            summary['preflight'] = st['preflight'][-2000:]
         if tour is not None:
             summary['screen_tour'] = {'captured': tour.results,
                                       'requested': [row['qml'] for row, _ in tour.path],
@@ -308,9 +310,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         for line in con_all.splitlines():
             if f'NAC_TILE_SLT_MSA tile={tile} ' not in line:
                 continue
-            if 'reply=ok' in line:
+            low = line.lower()
+            if 'reply=ok' in low:
                 msa_ok += 1
-            elif 'reply=' in line:
+            elif 'reply=' in low:
                 msa_other += 1
         for line in con_all.splitlines():
             if f'NAC_TILE_LUC_SET_APP tile={tile} ' not in line:
@@ -419,11 +422,52 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['boot_s'] = round(now - (RUN_T0 if RUN_T0 is not None
                                             else st['start']), 1)
                 st['idx'] = 0
-                st['stage'] = 1
+                st['stage'] = 9   # preflight, then 1
                 st['t0'] = now
             elif elapsed > DEADLINE:
                 print('SIX TIMEOUT before carousel', flush=True)
                 return finish('timeout-carousel', False)
+
+        elif st['stage'] == 9:
+            # Pre-tile preflight (mailbox is free: no tile command yet). The
+            # app show needs the master to own org.ovip.uifwk and its
+            # CKey::save(HmiSessionState) to succeed; capture both here, so a
+            # later failure is not guessed at. One command, then wait.
+            if 'preflight_sent' not in st:
+                st['preflight_prev'] = console().count('SIX_PREFLIGHT_BEGIN')
+                send_cmd('echo SIX_PREFLIGHT_BEGIN; '
+                         'echo PRE_MASTER_OWNED=$(DBUS_SYSTEM_BUS_ADDRESS='
+                         'unix:path=/run/dbus/system_bus_socket /usr/bin/dbus-send '
+                         '--system --print-reply --reply-timeout=1500 '
+                         '--dest=org.freedesktop.DBus /org/freedesktop/DBus '
+                         'org.freedesktop.DBus.NameHasOwner '
+                         'string:org.ovip.uifwk 2>/dev/null | /bin/busybox grep '
+                         '-o "boolean true"); '
+                         'echo PRE_MASTER_PID=$(/bin/busybox pidof '
+                         'UIFwkMasterProcess 2>/dev/null); '
+                         'echo PRE_MASTER_LOG; wc -l /tmp/nac-hmi-master.log '
+                         '2>&1; tail -n 20 /tmp/nac-hmi-master.log 2>/dev/null; '
+                         'echo PRE_DLT; /bin/busybox grep -aE '
+                         '"not in PRCT|CKey::save|startLUCApp|notifyAlive|'
+                         'mRequestedAppId|ERG_OVIP_HMI_LAST_APP" '
+                         '/tmp/nac-dlt-receive.log 2>/dev/null | tail -25; '
+                         'echo SIX_PREFLIGHT_END')
+                st['preflight_sent'] = now
+                return None
+            fresh = console().count('SIX_PREFLIGHT_BEGIN') > st.get(
+                'preflight_prev', -1)
+            if not fresh and now - st['preflight_sent'] < 40:
+                return None
+            block = console_block(console(), 'SIX_PREFLIGHT_BEGIN',
+                                  'SIX_PREFLIGHT_END')
+            st['preflight'] = block[-4000:]
+            print('SIX PREFLIGHT ' + ' | '.join(
+                line.strip() for line in block.splitlines()
+                if line.strip().startswith(('PRE_MASTER', 'not in PRCT',
+                                            'CKey::save', 'startLUCApp')))[:800],
+                flush=True)
+            st['stage'] = 1
+            st['t0'] = 0.0
 
         elif st['stage'] == 1:
             tile = current()
@@ -593,11 +637,21 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     f'/bin/busybox grep -a sgnShowMainScreen /tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
                     f'/bin/busybox grep -a NAC_DBUS_ /tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
                     f'echo SIX_WATCH_TIMEOUT_END_{tile}; '
+                    f'echo SIX_MASTER_PATH_{tile}; '
+                    f'ls -l /tmp/nac-hmi-master.log 2>&1; '
+                    f'wc -l /tmp/nac-hmi-master.log 2>&1; '
+                    f'mp=$(pidof UIFwkMasterProcess 2>/dev/null); echo master_pid=$mp; '
+                    f'[ -n "$mp" ] && ls -l /proc/$mp/fd/1 /proc/$mp/fd/2 2>&1; '
+                    f'echo SIX_MASTER_PATH_END_{tile}; '
                     f'echo SIX_MASTER_TIMEOUT_{tile}; /bin/busybox grep -aE '
                     f'"CKey::save|startLUCApp|notifyAlive|writeLastUserContext|'
                     f"sgnShowMainScreen|sltMainScreenActive|forceInputNotification"
                     f'" /tmp/nac-hmi-master.log 2>/dev/null | tail -40; '
-                    f'echo SIX_MASTER_TIMEOUT_END_{tile}'
+                    f'echo SIX_MASTER_TIMEOUT_END_{tile}; '
+                    f'echo SIX_DLT_TIMEOUT_{tile}; /bin/busybox grep -aE '
+                    f'"CKey::save|writeLastUserContext|startLUCApp|notifyAlive|'
+                    f'LUCRegister|LUC" /tmp/nac-dlt-receive.log 2>/dev/null | tail -40; '
+                    f'echo SIX_DLT_TIMEOUT_END_{tile}'
                 )
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-timeout')
                 print(f'SIX {tile} APP TIMEOUT pixels={px} {info}', flush=True)
