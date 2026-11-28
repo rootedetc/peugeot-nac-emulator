@@ -33,8 +33,9 @@ at nac-exploit-lab.
 
 | File | What it is |
 |---|---|
-| `GOALS.md` (repo root) | Canonical goals, DoD with status, capability ladder, repo strategy (monorepo now → 4 repos before public release), operating rules, lanes |
-| `notes/STATUS-2026-11-27.md` | Verified state, blockers B1–B6, task queue, known traps |
+| `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
+| `notes/STATUS-2026-11-28.md` | **Current board:** measured boot baseline, lanes, 1:1 + boot-speed queue |
+| `notes/STATUS-2026-11-27.md` | Previous board: verified state, blockers B1–B6, known traps (still the detail reference) |
 | `notes/INDEX.md` | This file |
 | `notes/CLOUD-AI-HANDOVER-2026-11-27.md` | Paste-ready generic handover prompt for a cloud AI + detail |
 | `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md` | Mistral Vibe Cloud-specific paste-ready prompt (offline-first: REA/specs/code, runtime pending) |
