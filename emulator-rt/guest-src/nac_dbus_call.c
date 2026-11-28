@@ -49,6 +49,7 @@ extern void dbus_message_unref(pointer);
 extern int dbus_message_get_type(pointer);
 extern void dbus_error_init(void *);
 extern pointer dbus_connection_send_with_reply_and_block(pointer, pointer, int, void *);
+extern int fflush(void *);
 
 /* Real DBusError layout (dbus 1.8, stable ABI). */
 typedef struct {
@@ -206,6 +207,7 @@ __attribute__((constructor)) static void nac_dbus_call_ctor(void)
             dbus_message_unref(reply);
         }
         dbus_message_unref(msg);
+        fflush(0);   /* stdout is pipe-buffered under command substitution */
         _exit(0);
     }
     dbus_message_set_no_reply(msg, 1);
@@ -216,5 +218,6 @@ __attribute__((constructor)) static void nac_dbus_call_ctor(void)
     dbus_connection_flush(conn);
     printf("SENT %s.%s %s\n", interface, dot + 1, dest);
     dbus_message_unref(msg);
+    fflush(0);
     _exit(0);
 }
