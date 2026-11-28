@@ -31,7 +31,8 @@ start_tail() {  # tag file
     /bin/busybox grep -qxF "$key" "$seen" 2>/dev/null && return 0
     printf '%s\n' "$key" >>"$seen" 2>/dev/null
     # One tail per source; awk prefixes every line and flushes it immediately
-    # (busybox 1.21 awk has fflush(), verified in the shipped /bin/busybox).
+    # (busybox 1.21 awk implements fflush(); if a build drops it, lines arrive
+    # in buffered batches instead, never lost).
     ( /bin/busybox tail -n +1 -f "$2" 2>/dev/null \
         | /bin/busybox awk -v tag="$1" '{ print tag " " $0; fflush() }' ) &
 }

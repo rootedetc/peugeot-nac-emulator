@@ -52,8 +52,9 @@ NAC_RT_VEHICLE=ice ./run-real.sh --logs   # ICE + live log window
    `com.contiautomotive.sensor` / `.sensorserver` names. With `ice` it logs
    `NAC_MOCK_VEHICLE_POWERTRAIN kind=ice ev=0 hybrid_present=0
    electric_motor_present=0` and keeps publishing only the non-EV signal ids it
-   already published (405/571–577/734–740). `auto` keeps the exact old values
-   and adds only the marker.
+   already published (405/571–577/734–740). `auto` keeps the same signal values
+   and the same mock behaviour; the only addition is the profile marker (and a
+   `powertrain:` field in the existing VALUES line).
 2. **EV-only service hooks are skipped.** The loader is
    `emulator-rt/guest/service-hooks.sh` (sourced by `rt-start.sh`, still
    in-process so hook visibility is unchanged). A hook declares its scope in
@@ -118,15 +119,26 @@ resolved profile marker + mock powertrain marker (A.4). What is **not**
 claimed: that a particular EV screen is hidden by this gate — it is not
 selectable in this lane in the first place.
 
-### A.4 Runtime check
+### A.4 Runtime check (not run in this session)
 
-One guest boot through the gate with
-`NAC_RT_VEHICLE=ice NAC_RT_VERBOSE=1`, evidence in
-`evidence/ux-logs-2026-11-28/` (console + boot-bench JSON). Confirmed markers:
+A gated guest boot was queued with
+`NAC_RT_VEHICLE=ice NAC_RT_VERBOSE=1`, but `tools/qemu_gate.sh` stayed held by
+another lane's `six_tile_witness.py` run for the whole session, so the queued
+check was cancelled rather than risk a second QEMU. **No runtime claim is made
+here.** What is verified without QEMU:
 
-* `NAC_RT_VEHICLE_PROFILE kind=ice ev=0 source=env`
-* `NAC_MOCK_VEHICLE_POWERTRAIN kind=ice ev=0 hybrid_present=0 electric_motor_present=0`
-* `NAC_RT_LOG_MIRROR_STARTED …` and tagged `[[HMI]]` lines on the console.
+* the payload packs `service-hooks.sh`, `verbose-log-mirror.sh` and the
+  rebuilt `libNacMockVehicle.so` (`gzip -dc rt.cpio.gz | strings` checks);
+* `libNacMockVehicle.so` cross-compiles with the knob (`build_mock_vehicle.sh`);
+* all touched shell scripts pass `sh -n`;
+* the resolver, the real hook loader and the log tailer/multiplexer pass
+  `python3 -m unittest discover -s tests` (100 tests, 9 skipped).
+
+The next gated boot with `NAC_RT_VEHICLE=ice` should print
+`NAC_RT_VEHICLE_PROFILE kind=ice ev=0 source=env` and
+`NAC_MOCK_VEHICLE_POWERTRAIN kind=ice ev=0 hybrid_present=0 …`; opening the
+Drive tile should then print `NAC_TILE_EV_PANEL_ABSENT` (or `_PRESENT`, which
+would mean the shipped selector needs a real telecoding value seeded).
 
 ---
 
