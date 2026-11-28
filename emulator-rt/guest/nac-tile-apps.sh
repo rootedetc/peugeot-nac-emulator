@@ -535,11 +535,18 @@ start|show)
         (
             if ! mkdir "$work/.lock" 2>/dev/null; then
                 echo "NAC_TILE_APP_BUSY tile=$t"
-                exit 0
+                exit 3
             fi
             trap 'rmdir "$work/.lock" 2>/dev/null' EXIT INT TERM
             start_one "$t"
         )
+        start_rc=$?
+        # A second `start` that lost the lock must not fall through to
+        # show_one: the first starter may still be waiting for its stack (nav
+        # waits up to NAC_RT_NAV_WAIT_SECS for MapMatchedPosition), so the app
+        # binary is not launched yet and owner_or_fail would report a false
+        # NAC_TILE_APP_DIED. The first command owns the show.
+        [ "$start_rc" = 3 ] && exit 0
         show_one "$t"
     else
         show_one "$t"

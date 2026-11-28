@@ -313,11 +313,22 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and f'NAC_TILE_APP_LAUNCH tile={tile}' not in con):
                 # extra.cmd is a lossy serial channel (the console is flooded
                 # by kernel stall dumps); re-issue the idempotent launch every
-                # 30 s until the marker shows up.
-                rec['last_reissue'] = now
-                send_cmd(f'sh /tmp/nac/nac-tile-apps.sh start {tile} '
-                         f'2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log')
-                print(f'SIX {tile} re-issued launch after missing marker', flush=True)
+                # 30 s until the marker shows up. Exception: nav's launcher is
+                # still waiting for GenKit's MapMatchedPosition name inside the
+                # same `start` call (NAC_TILE_NAV_STACK), so a second start can
+                # only be refused as BUSY; give the first one its wait.
+                stack_pending = (tile == 'nav'
+                                 and 'NAC_TILE_NAV_STACK launch=' in con
+                                 and 'NAC_TILE_NAV_STACK ready=' not in con
+                                 and 'NAC_TILE_NAV_STACK timeout=' not in con)
+                if not stack_pending:
+                    rec['last_reissue'] = now
+                    send_cmd(f'sh /tmp/nac/nac-tile-apps.sh start {tile} '
+                             f'2>&1 | /bin/busybox tee -a /tmp/nac-tile-apps.log')
+                    print(f'SIX {tile} re-issued launch after missing marker', flush=True)
+                else:
+                    rec['last_reissue'] = now
+                    print(f'SIX {tile} stack wait in progress; not re-issuing', flush=True)
             if (os.environ.get('SIX_HMI_RECLICK') and rec['launched']
                     and not st.get('reclicked') and now - st['t0'] > 25
                     and f'NAC_TILE_APP_SHOW_SENT tile={tile}' in con):
@@ -329,7 +340,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     'hmi', x, y)
                 st['reclicked'] = True
                 print(f'SIX {tile} HMI re-click queued={ok}', flush=True)
-            if (f'NAC_TILE_APP_DIED tile={tile}' in con and now - st['t0'] > 8):
+            if (f'NAC_TILE_APP_DIED tile={tile}' in con
+                    and rec['launched'] and now - st['t0'] > 8):
                 nav_logs = ('; head -60 /tmp/nac-tile-apps/genkit.log 2>/dev/null; '
                             'echo ---; tail -40 /tmp/nac-tile-apps/genkit.log 2>/dev/null; '
                             'echo ---; tail -40 /tmp/nac-tile-apps/navkit.log 2>/dev/null; '
