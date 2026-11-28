@@ -1,0 +1,64 @@
+{
+  "label": "tboot4-early",
+  "env": {
+    "NAC_RT_APPS": "0",
+    "NAC_RT_CAROUSEL_KEEP_OPEN": "1",
+    "NAC_RT_CAROUSEL_TEST": "1",
+    "NAC_RT_COMPOSE": "1",
+    "NAC_RT_DBUS_TRACE": "0",
+    "NAC_RT_DLT": "0",
+    "NAC_RT_H": "720",
+    "NAC_RT_HMI_PORT": "5555",
+    "NAC_RT_HMI_TAIL": "0",
+    "NAC_RT_MASTER_EARLY": "1",
+    "NAC_RT_MODE": "combined",
+    "NAC_RT_PEUGEOT_WELCOME": "1",
+    "NAC_RT_PORT": "5555",
+    "NAC_RT_STATUSBAR_SHOW": "1",
+    "NAC_RT_SUPPRESS_ONOFF": "1",
+    "NAC_RT_W": "1920"
+  },
+  "host": {
+    "machine": "arm64",
+    "ncpu": 10,
+    "qemu_version": "QEMU emulator version 11.1.3"
+  },
+  "gate_wait_seconds": 0.0,
+  "phases": {
+    "NAC_ROOTFS_OK": 19.2,
+    "NAC_RT_NET_READY": 19.7,
+    "NAC_HMI_START_BEGIN": 19.7,
+    "NAC_RT_MASTER_EARLY_STARTED": 22.7,
+    "NAC_RT_MASTER_EARLY_REUSED": 26.7,
+    "NAC_RT_SIDEBAR_SERVICES_STARTED": 26.7,
+    "NAC_RT_MASTER_EARLY_READY": 27.7,
+    "NAC_RT_SIDEBAR_EARLY": 29.3,
+    "NAC_HMI_START_END": 29.3,
+    "NAC_RT_MASTER_READY_FOR_COMBINED": 41.9,
+    "NAC_RT_COMBINED_HMI_PID": 42.9,
+    "NAC_RT_COMBINED_HMI_READY": 51.9,
+    "NAC_RT_COMBINED_CAROUSEL_READY": 57.5
+  },
+  "settle_seconds": 8.0,
+  "frame": {
+    "w": 0,
+    "h": 0,
+    "left": 0,
+    "right": 0,
+    "nonblack": 0,
+    "sha256": null,
+    "sequence": null
+  },
+  "png": "evidence/tboot4/early.png",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-28T15:48:52",
+  "sidebar_verdict": {
+    "baseline": "evidence/tboot4/base.json",
+    "baseline_left": 168267,
+    "baseline_right": 167624,
+    "left_ratio": 0.0,
+    "right_ratio": 0.0,
+    "pass": false
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "label": "round2-base-r1",
+  "rc": 130,
+  "deadline": 600.0,
+  "gate_wait_seconds": 14.0,
+  "env": {
+    "NAC_RT_APPS": "0",
+    "NAC_RT_CAROUSEL_KEEP_OPEN": "1",
+    "NAC_RT_CAROUSEL_TEST": "1",
+    "NAC_RT_COMPOSE": "1",
+    "NAC_RT_DBUS_TRACE": "0",
+    "NAC_RT_DLT": "0",
+    "NAC_RT_H": "720",
+    "NAC_RT_HMI_TAIL": "0",
+    "NAC_RT_NO_TABLET": "1",
+    "NAC_RT_PEUGEOT_WELCOME": "1",
+    "NAC_RT_SMP": "4",
+    "NAC_RT_STATUSBAR_SHOW": "1",
+    "NAC_RT_SUPPRESS_ONOFF": "1",
+    "NAC_RT_W": "1920"
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "27.0.0",
+    "ncpu": 10,
+    "qemu": "qemu-system-arm",
+    "qemu_version": "QEMU emulator version 11.1.3"
+  },
+  "markers": {
+    "NAC_RT_NET_READY": 20.2,
+    "NAC_HMI_START_BEGIN": 20.2,
+    "NAC_RT_MASTER_READY_FOR_COMBINED": 44.9,
+    "NAC_RT_COMBINED_PORTS": 44.9,
+    "NAC_RT_COMBINED_HMI_PID": 46.4,
+    "NAC_RT_COMBINED_HMI_READY": 59.5,
+    "NAC_RT_COMBINED_CAROUSEL_READY": 61.5
+  },
+  "phase_markers": {
+    "NAC_ROOTFS_OK": 19.7,
+    "NAC_RT_SYSTEMD_USER_TIMEOUT": 33.8,
+    "NAC_RT_NSC_STARTED": 33.8,
+    "NAC_RT_SIDEBAR_SERVICES_STARTED": 33.8,
+    "NAC_RT_AEC_DEBUG_SERVICE_ARMED": 33.8,
+    "NAC_RT_PROFILE_MOCK_STARTED": 33.8,
+    "NAC_RT_REGREPLY_ARMED": 33.8,
+    "NAC_HMI_START_END": 33.8,
+    "NAC_RT_DISPCFG_FAIL": 37.3,
+    "NAC_RT_DISPMGR_TIMEOUT": 43.3,
+    "NAC_RT_FONT_PREWARM_RC": 46.4,
+    "NAC_RT_COMBINED_APPS_COUNT": 59.5
+  },
+  "all_markers_seen": true,
+  "wall_seconds": 66.6,
+  "witness_log": "/Users/marko/.local/share/opencode/worktree/b7cbce/falcon-boot/evidence/boot-bench/round2-base-r1.witness.log",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-28T15:31:21"
+}
