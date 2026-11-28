@@ -1,0 +1,52 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": true,
+      "home": false,
+      "pixels": 4316,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 340207,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "apps",
+        "sequence": 11,
+        "sha256": "6de32040e4cd622975d70209b5c1024358260ae1070cdd8d21b9f1bf7c3e5a62",
+        "png": "evidence/apps-2026-11-28/apps-l/01-apps-open.png",
+        "ppm": "evidence/apps-2026-11-28/apps-l/01-apps-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "evidence/apps-2026-11-28/apps-l",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-28T17:36:34"
+}

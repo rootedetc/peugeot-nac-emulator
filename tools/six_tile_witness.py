@@ -42,6 +42,10 @@ if BAD:
 EV = Path(os.environ.get('SIX_EVIDENCE', ROOT / 'evidence' / 'r25'))
 EV.mkdir(parents=True, exist_ok=True)
 STATE: dict = {}
+# Monotonic time the QEMU process is spawned (set in main, just before
+# run_visible_emu.main()). boot_time_s in the per-run summary is measured from
+# here to the guest's own NAC_RT_COMBINED_CAROUSEL_READY marker.
+RUN_T0: float | None = None
 REAL_POPEN = run_visible_emu.subprocess.Popen
 DEADLINE = float(os.environ.get('SIX_DEADLINE', '1800'))
 # Stall watchdog (T-APPS-2): witness runs occasionally hang after a tile
@@ -265,9 +269,61 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                                       'requested': [row['qml'] for row, _ in tour.path],
                                       'error': tour.error or (None if ok else tag)}
         (EV / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+        for t in SELECTED:
+            print(run_summary(t), flush=True)
         print('SIX SUMMARY ' + json.dumps(summary['detail'], sort_keys=True), flush=True)
         print(f'SIX DONE pass={ok}', flush=True)
         return 0 if ok else 1
+
+    def run_summary(tile: str) -> str:
+        """One console line per tile with the facts a 3/3 verdict is read from.
+
+        Deliberately built from the same markers the verdicts use, so the line
+        cannot claim more than the evidence: slt_msa_replies counts real
+        `reply=ok` answers (the pre-launch gate also prints its own ok=N),
+        app_launch is the launcher marker, slt_alive is the app's own log line,
+        swap is the in-process NAC_RT_GLDIAG marker, stream_connected is the
+        app log's NAC_RT_STREAM_CONNECTED (or a delivered frame), pixels is the
+        captured non-black count of the app stream.
+        """
+        rec = st['tiles'][tile]
+        con_all = console()
+        msa_ok = msa_other = 0
+        for line in con_all.splitlines():
+            if f'NAC_TILE_SLT_MSA tile={tile} ' not in line:
+                continue
+            if 'reply=ok' in line:
+                msa_ok += 1
+            elif 'reply=' in line:
+                msa_other += 1
+        for line in con_all.splitlines():
+            if f'NAC_TILE_LUC_SET_APP tile={tile} ' not in line:
+                continue
+            m = re.search(r'\bok=(\d+)', line)
+            if m:
+                msa_ok = max(msa_ok, int(m.group(1)))
+        applog = (rec.get('app_log') or '') + con_all[-40000:]
+        fields = {
+            'tile': tile,
+            'boot_time_s': st.get('boot_s', 'na'),
+            'tile_click_queued': rec.get('clicked', False),
+            'slt_msa_replies': msa_ok,
+            'slt_msa_non_ok': msa_other,
+            'app_launch': rec.get('launched', False),
+            'slt_alive': ('method=sltAlive' in applog),
+            'swap': rec.get('gl_swap', False),
+            'stream_connected': rec.get('connected', False),
+            'pixels': rec.get('pixels', 0),
+            'home_proof': rec.get('home_proof', 'none'),
+            'home_guest': rec.get('home_guest', False),
+            'open': rec.get('open', False),
+            'home': rec.get('home', False),
+        }
+        order = ('tile', 'boot_time_s', 'tile_click_queued', 'slt_msa_replies',
+                 'slt_msa_non_ok', 'app_launch', 'slt_alive', 'swap',
+                 'stream_connected', 'pixels', 'home_proof', 'home_guest',
+                 'open', 'home')
+        return 'SIX RUN SUMMARY ' + ' '.join(f'{k}={fields[k]}' for k in order)
 
     def app_log_tail(tile: str) -> str:
         con = console()
@@ -343,6 +399,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                         return finish('timeout-tour-trace', False)
                     return None
                 print('SIX carousel ready', flush=True)
+                st['boot_s'] = round(now - (RUN_T0 if RUN_T0 is not None
+                                            else st['start']), 1)
                 st['idx'] = 0
                 st['stage'] = 1
                 st['t0'] = now
@@ -540,30 +598,35 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     time.sleep(1.0)
                     now = time.monotonic()
             # The HMI's own stderr goes to /tmp/nac-combined-hmi.log, not the
-            # serial console. Fetch its line count BEFORE the click so the
-            # post-click fetch can prove a NEW carousel show (not a startup
-            # one). extra.cmd is a lossy single-slot channel: re-issue until
-            # the block appears.
+            # serial console. Count the carousel requestShow lines in that file
+            # BEFORE the click and again after it: a strictly larger count is
+            # the guest-observed HOME proof. Counting (not a line-offset tail)
+            # is immune to UART-interleaved command echoes, and a garbled or
+            # missing baseline fails closed instead of counting startup shows
+            # (apps-i's HOME block was fetched with `tail -n +3` after a
+            # corrupted baseline; this rule cannot reproduce that).
             if 'hmi_base_sent' not in st:
-                st['hmi_base_prev'] = console().count('SIX_HMI_BASE_BEGIN')
-                send_cmd('echo SIX_HMI_BASE_BEGIN; wc -l < /tmp/nac-combined-hmi.log 2>/dev/null; '
+                st['hmi_base_prev'] = len(
+                    re.findall(r'SIX_HMI_BASE_COUNT=(\d+)', console()))
+                send_cmd('echo SIX_HMI_BASE_BEGIN; '
+                         'echo "SIX_HMI_BASE_COUNT=$('
+                         '/bin/busybox grep -ac "' + HOME_SHOW_MARKER + '" '
+                         '/tmp/nac-combined-hmi.log 2>/dev/null)"; '
                          'echo SIX_HMI_BASE_END')
                 st['hmi_base_sent'] = now
                 return None
-            fresh = console().count('SIX_HMI_BASE_BEGIN') > st.get('hmi_base_prev', 0)
-            base_block = console_block(console(), 'SIX_HMI_BASE_BEGIN', 'SIX_HMI_BASE_END')
-            try:
-                if not fresh:
-                    raise ValueError('baseline block not echoed yet')
-                st['hmi_base'] = int(base_block.strip().split()[-1])
+            base_hits = re.findall(r'SIX_HMI_BASE_COUNT=(\d+)', console())
+            fresh = len(base_hits) > st.get('hmi_base_prev', -1)
+            if fresh:
+                st['hmi_base'] = int(base_hits[-1])
                 st['hmi_base_ok'] = True
-            except (IndexError, ValueError):
-                if now - st['hmi_base_sent'] < 20:
-                    return None
-                st['hmi_base'] = 0   # no baseline: the proof still needs a post-click show
+            elif now - st['hmi_base_sent'] < 20:
+                return None
+            else:
+                st['hmi_base'] = None   # no baseline: the proof fails closed
                 st['hmi_base_ok'] = False
             was_focused = server.focus == tile
-            st['home_show_baseline'] = console().count(HOME_SHOW_MARKER)
+            st['home_show_baseline'] = st.get('hmi_base') or 0
             # The stock WHD HOME control is the icon at the top of the left
             # sidebar (the old witness used (120,360) and needed a top-icon
             # retry when the mid-sidebar press was swallowed by the LUC app).
@@ -641,31 +704,37 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # B2 observable + guest HOME proof in ONE extra.cmd: the mailbox is
             # single-slot, so two sends in a row lose the first (the old code
             # lost SIX_WATCH_HOME). The D-Bus watch is dumped AFTER the HOME
-            # clicks; the HMI log fetch uses the pre-click line baseline.
+            # clicks; the carousel-show count is taken from the HMI's own log
+            # and compared with the strict pre-click count.
             if 'hmi_home_sent' not in st:
-                base = int(st.get('hmi_base') or 0)
-                st['hmi_home_prev'] = console().count('SIX_HMI_HOME_BEGIN')
+                st['hmi_home_prev'] = len(
+                    re.findall(r'SIX_HMI_HOME_COUNT=(\d+)', console()))
                 send_cmd('echo SIX_WATCH_HOME; /bin/busybox grep -aE '
                          '"sgnShowMainScreen|sgnFocus|sgnShow|sgnHide|requestShow|'
                          'requestHide|screenmanagerserver|NAC_DBUS_" '
                          '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
                          'echo SIX_WATCH_HOME_END; '
-                         f'echo SIX_HMI_HOME_BEGIN; '
-                         f'tail -n +{base + 1} /tmp/nac-combined-hmi.log 2>/dev/null | '
-                         f'/bin/busybox grep -a "NAC_HMI_TRACE requestShow" | tail -20; '
-                         f'echo SIX_HMI_HOME_END')
+                         'echo SIX_HMI_HOME_BEGIN; '
+                         'echo "SIX_HMI_HOME_COUNT=$('
+                         '/bin/busybox grep -ac "' + HOME_SHOW_MARKER + '" '
+                         '/tmp/nac-combined-hmi.log 2>/dev/null)"; '
+                         'echo SIX_HMI_HOME_END')
                 st['hmi_home_sent'] = now
                 return None
-            home_block = console_block(console(), 'SIX_HMI_HOME_BEGIN', 'SIX_HMI_HOME_END')
-            home_fresh = console().count('SIX_HMI_HOME_BEGIN') > st.get('hmi_home_prev', 0)
-            if not (home_fresh and home_block) and now - st['hmi_home_sent'] < HOME_WAIT:
+            home_hits = re.findall(r'SIX_HMI_HOME_COUNT=(\d+)', console())
+            home_fresh = len(home_hits) > st.get('hmi_home_prev', -1)
+            if not home_fresh and now - st['hmi_home_sent'] < HOME_WAIT:
                 return None
             con_now = console()
-            shows_now = con_now.count(HOME_SHOW_MARKER)
+            shows_now = int(home_hits[-1]) if home_fresh else None
             guest_marker = HOME_GUEST_MARKER in con_now
             guest_hmi = (bool(st.get('hmi_base_ok')) and home_fresh
-                        and HOME_SHOW_MARKER in home_block)
-            guest_home = guest_hmi or guest_marker or shows_now > st.get('home_show_baseline', 0)
+                         and shows_now is not None
+                         and shows_now > int(st.get('hmi_base') or 0))
+            # Fail closed: only a guest-observed marker or a strictly larger
+            # counted carousel-show total counts. A missing/garbled baseline
+            # (hmi_base_ok False) can never be turned into a HOME PASS.
+            guest_home = guest_hmi or guest_marker
             if rec['home_queued'] and not guest_home and now - st['t0'] < HOME_WAIT:
                 return None   # give the real HMI time to request the carousel
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
@@ -679,7 +748,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             rec['home_proof'] = home_proof(
                 home_queued=rec['home_queued'], focus_now=focus_now,
                 guest_marker=guest_marker,
-                guest_shows=shows_now + (1 if guest_hmi else 0),
+                guest_shows=(shows_now or 0) + (1 if guest_hmi else 0),
                 baseline=st.get('home_show_baseline', 0))
             # Fail-closed HOME verdict: accepted click AND host focus AND a
             # guest-observed carousel show. Host focus alone (the old rule) is
@@ -802,6 +871,8 @@ def main() -> int:
                 '--scale', '1']
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
+    global RUN_T0
+    RUN_T0 = time.monotonic()
     return run_visible_emu.main()
 
 
