@@ -3,14 +3,17 @@
 
 One QEMU boot; every tile is clicked through the real NACI path, the real
 shipped app is started by the host tile router, its real stream is captured,
-then a sidebar click returns HOME and the app is killed before the next tile.
+then the stock HOME input command (ClientBroker sltForceInputNotification 0x20)
+returns the carousel and the app is killed before the next tile.
 
 Evidence (default evidence/r25): 00-carousel.png, NN-<tile>-open.png,
 NN-<tile>-home.png, per-tile app logs, console logs, summary.json.
 
 This is a witness, not a screenshot generator: PASS requires the router
 marker, a real app-stream frame above a tile threshold, the app log's
-NAC_RT_STREAM_CONNECTED, and a HOME return. Visual review of the PNGs is still
+NAC_RT_STREAM_CONNECTED, and a HOME return proven by a strictly larger counted
+`NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml` total in the
+shipped HMI log after the stock command. Visual review of the PNGs is still
 required before claiming a screen is correct.
 
 vehicle_tested=false, installable=false.
@@ -59,9 +62,10 @@ THRESHOLD = {
     'phone': 2000, 'apps': 2000, 'drive': 3000,
 }
 # The stock HMI's own show trace for the carousel screen. HOME is only proven
-# when a NEW occurrence appears after the HOME click: the host tile router also
-# calls server.set_focus('hmi') (that is routing, not evidence), so host focus
-# alone must never turn a HOME verdict true. See notes/fidelity-2026-11-28.md.
+# when the counted occurrences of this line in the HMI log are STRICTLY larger
+# after the stock HOME input command: the host viewer also sets focus to 'hmi'
+# (that is routing, not evidence), so host focus alone must never turn a HOME
+# verdict true. See notes/fidelity-2026-11-28.md and notes/apps-2026-11-28.md.
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
 HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'
 HOME_WAIT = float(os.environ.get('SIX_HOME_WAIT', '25'))
@@ -70,10 +74,11 @@ HOME_WAIT = float(os.environ.get('SIX_HOME_WAIT', '25'))
 def home_verdict(*, home_queued: bool, focus_now, guest_home: bool) -> bool:
     """Fail-closed HOME rule.
 
-    Host focus is necessary for the viewer to route the next click, but it is
-    not evidence: nac_tile_router.on_event() calls server.set_focus('hmi')
-    itself on a sidebar click. A PASS therefore needs a guest-observed show of
-    the stock carousel after the click.
+    ``home_queued`` now means the guest acknowledged the stock HOME input
+    command (ClientBroker sltForceInputNotification 0x20, reply=ok), not a
+    host-only focus switch. Host focus is still necessary for the viewer to
+    show the HMI stream, but it is not evidence. A PASS therefore needs a
+    guest-observed show of the stock carousel after the command.
     """
     return bool(home_queued and focus_now == 'hmi' and guest_home)
 
@@ -315,14 +320,15 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             'stream_connected': rec.get('connected', False),
             'pixels': rec.get('pixels', 0),
             'home_proof': rec.get('home_proof', 'none'),
+            'home_cmd': rec.get('home_queued', False),
             'home_guest': rec.get('home_guest', False),
             'open': rec.get('open', False),
             'home': rec.get('home', False),
         }
         order = ('tile', 'boot_time_s', 'tile_click_queued', 'slt_msa_replies',
                  'slt_msa_non_ok', 'app_launch', 'slt_alive', 'swap',
-                 'stream_connected', 'pixels', 'home_proof', 'home_guest',
-                 'open', 'home')
+                 'stream_connected', 'pixels', 'home_proof', 'home_cmd',
+                 'home_guest', 'open', 'home')
         return 'SIX RUN SUMMARY ' + ' '.join(f'{k}={fields[k]}' for k in order)
 
     def app_log_tail(tile: str) -> str:
@@ -625,16 +631,50 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             else:
                 st['hmi_base'] = None   # no baseline: the proof fails closed
                 st['hmi_base_ok'] = False
-            was_focused = server.focus == tile
             st['home_show_baseline'] = st.get('hmi_base') or 0
-            # The stock WHD HOME control is the icon at the top of the left
-            # sidebar (the old witness used (120,360) and needed a top-icon
-            # retry when the mid-sidebar press was swallowed by the LUC app).
-            # Aim the primary press at the real icon so the guest HMI itself
-            # issues the carousel requestShow.
-            ok = click(server, 120, 150)
-            print(f'SIX {tile} HOME click queued={ok} focus={server.focus}', flush=True)
-            rec['home_queued'] = bool(ok and was_focused)
+            # HOME is the vehicle's own input command, not a screen click: the
+            # shipped ClientBroker sltForceInputNotification(0x20) reaches
+            # CCarouselHandler::sltInputCommandReceived -> requestShow(HMI_2115).
+            # The 320 px sidebars have no HOME icon on this firmware (they hold
+            # notification/settings), so the old (120,150) click was not HOME.
+            # home_queued is now "the guest acknowledged the stock command",
+            # which is stronger than a NACI click: the reply is the master's.
+            if 'home_cmd_sent' not in st:
+                st['home_cmd_prev'] = len(
+                    re.findall(r'NAC_TILE_HOME_CMD sent=', console()))
+                # 32 (0x20) is the HMI command CCarouselHandler maps to
+                # requestShow(HMI_2115). Extra candidates may be listed for a
+                # lab measurement (e.g. 36, the HMI's registered input code);
+                # the verdict still needs a new requestShow, so a wrong
+                # candidate cannot pass.
+                st['home_cmd_cands'] = [
+                    c.strip() for c in os.environ.get(
+                        'NAC_HOME_CMD_CANDIDATES', '32').split(',') if c.strip()]
+                st['home_cmd_i'] = 0
+                cand = st['home_cmd_cands'][0]
+                send_cmd('echo SIX_HOME_CMD_BEGIN; '
+                         'if [ -f /tmp/nac/nac-home-cmd.sh ]; then '
+                         'sh /tmp/nac/nac-home-cmd.sh ' + cand + '; else '
+                         'echo NAC_TILE_HOME_CMD_MISSING '
+                         'path=/tmp/nac/nac-home-cmd.sh; fi; '
+                         'echo SIX_HOME_CMD_END')
+                st['home_cmd_sent'] = now
+                return None
+            home_cmd = console_block(console(), 'SIX_HOME_CMD_BEGIN', 'SIX_HOME_CMD_END')
+            cmd_ok = 'NAC_TILE_HOME_CMD sent=1' in home_cmd
+            if not home_cmd and now - st['home_cmd_sent'] < 15:
+                return None
+            was_focused = server.focus == tile
+            st['home_cmd_ok'] = bool(cmd_ok)
+            st['home_cmd_attempts'] = 1
+            if cmd_ok:
+                # The master switches the LUC app; return the viewer to the HMI
+                # frame (host routing only - the verdict still needs a NEW
+                # guest requestShow counted below).
+                server.set_focus('hmi')
+            rec['home_queued'] = bool(cmd_ok)
+            print(f'SIX {tile} HOME command ok={cmd_ok} '
+                  f'focus={server.focus}', flush=True)
             st['stage'] = 4
             st['t0'] = now
             st['home_clicked_at'] = now
@@ -671,7 +711,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['gl_swap'] = False
                 rec['capture_skip'] = False
                 st['home_retry'] = False
-                for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok', 'hmi_home_sent',
+                for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
+                            'hmi_home_sent', 'home_cmd_sent', 'home_cmd_ok',
+                            'home_cmd_attempts', 'home_cmd_cands', 'home_cmd_i',
                             'home_show_baseline'):
                     st.pop(key, None)
                 st['t0'] = 0.0
@@ -684,21 +726,6 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             tile = current()
             rec = st['tiles'][tile]
             if now - st['t0'] < 5:
-                return None
-            if (getattr(server, 'focus', None) not in (None, 'hmi')
-                    and not st.get('home_retry')):
-                # A full-content LUC app owns the content zone after it is
-                # shown; the generic mid-sidebar click can be swallowed. The
-                # stock WHD HOME button is the icon at the top of the left
-                # sidebar - click that real control once before giving up.
-                was_focused = server.focus == tile
-                ok = click(server, 120, 150)
-                rec['home_queued'] |= bool(ok and was_focused)
-                st['home_retry'] = True
-                st['home_clicked_at'] = now
-                st['t0'] = now
-                print(f'SIX {tile} HOME retry click=(120,150) queued={ok} '
-                      f'focus={server.focus}', flush=True)
                 return None
             check_tile(tile)
             # B2 observable + guest HOME proof in ONE extra.cmd: the mailbox is
@@ -735,6 +762,26 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # counted carousel-show total counts. A missing/garbled baseline
             # (hmi_base_ok False) can never be turned into a HOME PASS.
             guest_home = guest_hmi or guest_marker
+            # Bounded re-press of the same stock command (a real user pressing
+            # HOME again) while no new carousel show has appeared. The proof
+            # stays anchored to the FIRST pre-command count.
+            if (rec['home_queued'] and not guest_home
+                    and st.get('home_cmd_attempts', 1) < int(
+                        os.environ.get('NAC_HOME_CMD_RETRIES', '2'))
+                    and now - st['home_clicked_at'] >= 10):
+                st['home_cmd_attempts'] = st.get('home_cmd_attempts', 1) + 1
+                st['home_clicked_at'] = now
+                st.pop('hmi_home_sent', None)
+                cands = st.get('home_cmd_cands') or ['32']
+                st['home_cmd_i'] = st.get('home_cmd_i', 0) + 1
+                cand = cands[st['home_cmd_i'] % len(cands)]
+                send_cmd('echo SIX_HOME_CMD_BEGIN; '
+                         'sh /tmp/nac/nac-home-cmd.sh ' + cand +
+                         '; echo SIX_HOME_CMD_END')
+                print(f'SIX {tile} HOME command retry '
+                      f'#{st["home_cmd_attempts"] - 1} candidate={cand}', flush=True)
+                st['t0'] = now
+                return None
             if rec['home_queued'] and not guest_home and now - st['t0'] < HOME_WAIT:
                 return None   # give the real HMI time to request the carousel
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
@@ -775,8 +822,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # Let the killed app disconnect, then settle before the next tile.
             if now - st['t0'] < 6:
                 return None
-            for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok', 'hmi_home_sent',
-                        'home_show_baseline', 'home_retry'):
+            for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
+                        'hmi_home_sent', 'home_cmd_sent', 'home_show_baseline',
+                        'home_retry', 'home_cmd_cands', 'home_cmd_i',
+                        'home_cmd_ok', 'home_cmd_attempts', 'home_clicked_at'):
                 st.pop(key, None)
             st['t0'] = 0.0
             st['stage'] = 1

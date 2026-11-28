@@ -28,15 +28,16 @@ def read(path):
 
 
 class ButtonPlanTest(unittest.TestCase):
-    def test_home_is_the_stock_0x20_input_command_not_a_click(self):
+    def test_home_is_the_stock_0x20_input_command(self):
         action = hb.button_action("HOME")
         # (120,150) is the notification/settings icon on 44.07, not HOME: a
         # click there would press a different control, so no coordinate may
         # ever appear in the HOME plan.
-        self.assertEqual(action["kind"], "unavailable")
+        self.assertEqual(action["kind"], "guest")
+        self.assertEqual(action["action"], "home")
+        self.assertEqual(action["stream"], "hmi")   # viewer returns to the HMI
         self.assertNotIn("x", action)
         self.assertNotIn("y", action)
-        self.assertEqual(action["reason"], "no_input_command_injector")
         self.assertEqual(action["hmi_command"], 0x20)
         self.assertIn("sltInputCommandReceived", action["stock_path"])
         self.assertIn("HMI_2115", action["stock_path"])
@@ -46,10 +47,15 @@ class ButtonPlanTest(unittest.TestCase):
             action["injector"],
             "org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker"
             ".sltForceInputNotification(v:s=HMIInternalApplication, i:32)")
-        self.assertIn("org.ovip.uifwk.clientbroker", action["stock_path"])
-        self.assertIn("/Public/Broker", action["stock_path"])
-        self.assertIsNone(action["stream"])
-        self.assertIsNone(hb.guest_command("HOME", 1, "abc123"))
+        command = hb.guest_command("HOME", 1, "abc123")
+        self.assertIn("sh /tmp/nac/nac-home-bar.sh home", command)
+        self.assertIn("NAC_HOME_BAR_ACK seq=1 token=abc123 button=HOME", command)
+        agent = read(GUEST_AGENT)
+        self.assertIn("nac-home-cmd.sh", agent)
+        injector = read(ROOT / "emulator-rt/guest/nac-home-cmd.sh")
+        self.assertIn("sltForceInputNotification", injector)
+        self.assertIn("V:s:$client", injector)
+        self.assertIn("i:$cmd", injector)
 
     def test_tiles_use_the_real_launcher_and_focus_their_stream(self):
         expected = {"NAV": "nav", "PHONE": "phone", "MEDIA": "media",
@@ -210,10 +216,28 @@ class GuestQueueTest(unittest.TestCase):
         self.assertEqual(hb.GuestQueue(self.run_dir, token="ab0c0de").token,
                          "ab0c0de")
 
-    def test_home_never_reaches_the_guest_mailbox(self):
-        self.assertFalse(self.q.press("HOME", now=0))
+    def test_home_uses_the_stock_command_mailbox(self):
+        self.q.press("HOME", now=0)
+        command = self.mailbox.read_text()
+        self.assertIn("nac-home-bar.sh home", command)
+        self.assertIn("NAC_HOME_BAR_ACK", command)
+        self.assertNotIn("extra.cmd", command)
+        # The status only claims delivery once the injector's real reply is in
+        # the console.
+        self.q.tick(0.1, ["NAC_TILE_HOME_CMD sent=1 command=32 "
+                          "client=HMIInternalApplication reply=ok"])
+        self.assertIn("delivered", self.q.home_state)
+        self.q.tick(0.2, ["NAC_TILE_HOME_CMD sent=0 command=32 "
+                          "client=HMIInternalApplication "
+                          "REPLY error=org.freedesktop.DBus.Error.ServiceUnknown"])
+        self.assertIn("FAILED", self.q.home_state)
+
+    def test_a_click_never_reaches_the_guest_mailbox(self):
+        # No button maps to a screen click any more; an unknown one is refused
+        # outright rather than silently doing nothing.
+        with self.assertRaises(ValueError):
+            self.q.press("BACK", now=0)
         self.assertIsNone(self.q.current)
-        self.assertEqual(self.q.history[0].error, "not_a_guest_button")
         self.assertFalse(self.mailbox.exists())
 
 
@@ -248,6 +272,11 @@ class Clock:
 
 
 class HomeBarHostTest(unittest.TestCase):
+    def _click(self, now=0.0):
+        # The click transport is no longer a button path (HOME is the stock
+        # input command); it stays covered by injecting the same record the
+        # viewer control channel accepts.
+        self.state.click.send_click(self.state._next_seq(), "HOME", 120, 150, now)
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.run_dir = Path(self.tmp.name)
@@ -266,25 +295,34 @@ class HomeBarHostTest(unittest.TestCase):
         self.state.tick(now, console_lines=[], ack_lines=lines)
         return lines
 
-    def test_home_press_sends_nothing_to_the_viewer_or_the_guest(self):
-        # HOME is the stock 0x20 vehicle input command. With no injector the
-        # press must report the gap and must not substitute a screen click.
+    def test_home_press_drives_the_guest_command_and_focuses_hmi(self):
+        # HOME is the stock 0x20 input command: the press goes to the guest
+        # injector, and the viewer only gets a focus request (never a click).
         self.state.press("HOME", now=0)
-        self.host.on_tick()
-        self.clock.now = 0.2
+        self.assertIn("nac-home-bar.sh home", read(self.run_dir / "extra.cmd"))
         self.host.on_tick()
         self.assertEqual(self.server.calls, [])
-        self.assertEqual(self.server.focus, "media")
-        control = self.run_dir / "home-bar/control.jsonl"
-        self.assertFalse(control.exists() and control.read_text().strip())
-        self.assertFalse((self.run_dir / "extra.cmd").exists())
+        self.assertEqual(self.server.focus, "hmi")
+        records = [json.loads(line) for line in
+                   read(self.run_dir / "home-bar/control.jsonl").splitlines()]
+        self.assertEqual([r["op"] for r in records], ["focus"])
+        self.assertNotIn("click", {r["op"] for r in records})
 
     def test_home_status_reports_the_missing_injector(self):
-        self.state.press("HOME", now=0)
         status = self.state.home_status()
-        self.assertIn("unavailable", status)
-        self.assertIn("0x20", status)
-        self.assertNotIn("delivered", status)
+        self.assertEqual(status, "HOME: not pressed yet")
+
+    def test_home_status_mirrors_the_injector_reply(self):
+        self.state.press("HOME", now=0)
+        self.state.tick(0.1, console_lines=[
+            "NAC_TILE_HOME_CMD sent=1 command=32 "
+            "client=HMIInternalApplication reply=ok"])
+        self.assertEqual(self.state.home_status(),
+                         "HOME: delivered (stock ClientBroker reply=ok)")
+        self.state.tick(0.2, console_lines=[
+            "NAC_TILE_HOME_CMD sent=0 command=32 "
+            "client=HMIInternalApplication REPLY error=ServiceUnknown"])
+        self.assertIn("FAILED", self.state.home_status())
 
     def test_a_click_record_is_refused_by_the_viewer(self):
         # Nothing in this lane writes one; if a stale window does, the viewer
@@ -464,6 +502,22 @@ class GuestAgentTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("NAC_HOME_BAR_TILE tile=media", result.stdout)
         self.assertIn("FAKE_LAUNCH start media", result.stdout)
+
+    def test_home_runs_the_stock_command_injector(self):
+        injector = self.base / "nac-home-cmd.sh"
+        injector.write_text("#!/bin/sh\necho 'NAC_TILE_HOME_CMD sent=1 "
+                            "command=32 client=HMIInternalApplication reply=ok'\n")
+        injector.chmod(0o755)
+        result = self.run_agent("home", env_extra={"NAC_HOME_BAR_HOME_CMD": str(injector)})
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("NAC_HOME_BAR_HOME exec=" + str(injector), result.stdout)
+        self.assertIn("NAC_TILE_HOME_CMD sent=1", result.stdout)
+
+    def test_home_reports_a_missing_injector(self):
+        result = self.run_agent("home", env_extra={
+            "NAC_HOME_BAR_HOME_CMD": str(self.base / "absent.sh")})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("NAC_HOME_BAR_HOME_MISSING", result.stdout)
 
     def test_ac_unavailable_without_a_service_owner(self):
         result = self.run_agent("climate", env_extra={"OWNED": "false"})

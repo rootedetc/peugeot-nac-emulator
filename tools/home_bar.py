@@ -7,16 +7,14 @@ HOST window that emulates those buttons. It is an external input surface: it
 never draws into the emulated 1920x720 frame. Every resulting screen still comes
 from the shipped OS:
 
-  HOME   the stock vehicle input command, NOT a screen click. The HOME key is
-         hmiCommand 0x20; in the car CommandManager/CommandReader read it from
-         /dev/vuc_key, and under QEMU the equivalent stock entry point is the
-         HMI client broker's sltForceInputNotification("HMIInternalApplication",
-         32). Either way it lands in CCarouselHandler::sltInputCommandReceived
-         (getHmiCommand()==0x20) -> ScreenManager::requestShow(HMI_2115). No
-         lane provides that injector yet, so the button reports the gap instead
-         of pressing something else. (120,150) is NOT HOME on 44.07: that spot
-         is the notification/settings icon, and a click there is a different
-         control.
+  HOME   the stock HOME input command (0x20), via the shipped ClientBroker:
+         sltForceInputNotification("HMIInternalApplication", 32) ->
+         HMIMaster::forceInputNotification -> CommandManager::triggerCommand ->
+         CCarouselHandler::sltInputCommandReceived -> requestShow(HMI_2115).
+         The guest agent drives it (nac-home-bar.sh home -> nac-home-cmd.sh), so
+         a press is only reported delivered when the broker replies ok. The
+         320 px sidebars have no HOME control on this firmware: a (120,150)
+         click is the notification/settings icon, not HOME.
   AC     the shipped ClimateApplication's own domain show method,
          com.ovip.hmi.ClimateHMIService /OClimateHMIService
          sltShowClimateScreen(int32:0). No lane starts that app yet, so the
@@ -58,8 +56,8 @@ import time
 
 from log_window import FileTailer
 
-# Stock WHD geometry (1920x720 frame). No HOME click coordinate exists: see
-# button_action("HOME") — the real HOME is the 0x20 vehicle input command.
+# Stock WHD geometry (1920x720 frame). No HOME click coordinate exists: HOME
+# is the 0x20 input command (see button_action("HOME")).
 WHD_W, WHD_H = 1920, 720
 HOME_INPUT_COMMAND = 0x20
 # The stock QEMU-side entry point, verified in 44.07.33.32
@@ -129,11 +127,10 @@ def button_action(button: str) -> dict:
     """
     button = str(button).upper()
     if button == "HOME":
-        return {"kind": "unavailable", "stream": None,
-                "reason": "no_input_command_injector",
+        return {"kind": "guest", "action": "home", "stream": "hmi",
                 "hmi_command": HOME_INPUT_COMMAND, "injector": HOME_INJECTOR,
                 "stock_path": HOME_STOCK_PATH,
-                "why": "stock 0x20 vehicle input command (no injector yet)"}
+                "why": "stock ClientBroker sltForceInputNotification(0x20 HOME)"}
     if button == "AC":
         return {"kind": "guest", "action": "climate", "stream": None,
                 "why": "shipped ClimateApplication sltShowClimateScreen(0)"}
@@ -147,8 +144,9 @@ def button_action(button: str) -> dict:
 def guest_command(button: str, seq: int, token: str) -> str | None:
     """The exact console-mailbox line for one press (None for non-guest buttons).
 
-    HOME returns None: it is the 0x20 vehicle input command and never travels
-    as a console command or a screen click (see button_action).
+    HOME rides this same mailbox: the guest agent turns `home` into the shipped
+    ClientBroker call and prints the broker's real reply, so the bar can show
+    what happened instead of assuming it.
 
     The trailing echo runs immediately after the launcher is backgrounded, so
     it is the delivery acknowledgement the host queue waits for before sending
@@ -162,6 +160,9 @@ def guest_command(button: str, seq: int, token: str) -> str | None:
     if action["action"] == "climate":
         body = "climate"
         log = "/tmp/nac-home-bar.log"
+    elif action["action"] == "home":
+        body = "home"
+        log = "/tmp/nac-home-cmd.log"
     else:
         tile = TILE_BUTTONS[str(button).upper()]
         body = "tile " + tile
@@ -329,6 +330,7 @@ class GuestQueue:
         self.last_result = ""
         self.rejected = 0
         self.ac_state = "unknown"
+        self.home_state = "unknown"
         self.markers: deque[str] = deque(maxlen=40)
         self.log = log or (lambda *a: None)
 
@@ -411,6 +413,17 @@ class GuestQueue:
             self.log("HOME_BAR_PRESS_FAILED button=%s reason=%s" % (item.button, error))
 
     def _consume(self, line: str, now: float) -> None:
+        # The stock HOME injector reports its real D-Bus return in the console;
+        # surface it in the bar's status instead of claiming the press worked.
+        if "NAC_TILE_HOME_CMD" in line:
+            text = line.strip()
+            if "sent=1" in text and "reply=ok" in text:
+                self.home_state = "delivered (stock ClientBroker reply=ok)"
+            elif "sent=0" in text:
+                self.home_state = "FAILED " + text
+            elif "MISSING" in text:
+                self.home_state = "FAILED guest injector missing"
+            return
         match = ACK_RE.search(line)
         if match:
             seq, token = int(match.group(1)), match.group(2)
@@ -738,8 +751,11 @@ class BarState:
         return "  ".join(parts)
 
     def home_status(self) -> str:
-        # HOME is the stock 0x20 vehicle input command (see button_action), not
-        # a click. Until an injector exists this line must never imply success.
+        # HOME is the stock 0x20 input command (see button_action), never a
+        # click. The guest injector prints the broker's real reply; report that
+        # instead of assuming the press worked.
+        if self.guest.home_state != "unknown":
+            return "HOME: " + self.guest.home_state
         if self.home_unavailable:
             return ("HOME: unavailable: no stock 0x20 input-command injector "
                     "(/dev/vuc_key -> sltInputCommandReceived)")

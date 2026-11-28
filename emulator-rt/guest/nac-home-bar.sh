@@ -13,11 +13,16 @@
 #
 # Usage:
 #   nac-home-bar.sh tile <media|nav|settings|phone|apps|drive>
+#   nac-home-bar.sh home             stock HOME input command (0x20)
 #   nac-home-bar.sh climate          real ClimateApplication show path
 #   nac-home-bar.sh climate-status   probe only (read-only)
 #
 # Buttons and their real stock path:
-#   HOME          host side: stock WHD sidebar HOME NACI click (no guest cmd)
+#   HOME          the stock input command: ClientBroker sltForceInputNotification
+#                 (HMIInternalApplication, 32=0x20) -> HMIMaster ->
+#                 CommandManager -> CCarouselHandler requestShow(HMI_2115).
+#                 Implemented by /tmp/nac/nac-home-cmd.sh; the sidebar has no
+#                 HOME control on this firmware.
 #   AC            com.ovip.hmi.ClimateHMIService /OClimateHMIService
 #                 sltShowClimateScreen(int32:0) in the shipped ClimateApplication
 #   NAV..APPS     /tmp/nac/nac-tile-apps.sh start <tile> (the existing real
@@ -38,6 +43,7 @@ DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-$NAC_BUS}
 export DBUS_SYSTEM_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS
 
 TILE_APPS=${NAC_HOME_BAR_TILE_APPS:-/tmp/nac/nac-tile-apps.sh}
+HOME_CMD=${NAC_HOME_BAR_HOME_CMD:-/tmp/nac/nac-home-cmd.sh}
 CLIMATE_BUS=com.ovip.hmi.ClimateHMIService
 CLIMATE_PATH=/OClimateHMIService
 CLIMATE_IFACE=com.ovip.hmi.ClimateHMIService
@@ -64,6 +70,16 @@ tile() {   # tile
     fi
     echo "NAC_HOME_BAR_TILE tile=$t launcher=$TILE_APPS"
     exec /bin/sh "$TILE_APPS" start "$t"
+}
+
+home_command() {
+    if [ -f "$HOME_CMD" ]; then
+        echo "NAC_HOME_BAR_HOME exec=$HOME_CMD"
+        /bin/sh "$HOME_CMD"
+        return $?
+    fi
+    echo "NAC_HOME_BAR_HOME_MISSING path=$HOME_CMD"
+    return 1
 }
 
 climate_show() {
@@ -142,10 +158,11 @@ case "$1" in
         [ -n "$2" ] || { echo "NAC_HOME_BAR_USAGE tile <tile>"; exit 2; }
         tile "$2"
         ;;
+    home) home_command ;;
     climate) climate ;;
     climate-status) climate_status ;;
     *)
-        echo "NAC_HOME_BAR_USAGE: $0 tile <tile>|climate|climate-status"
+        echo "NAC_HOME_BAR_USAGE: $0 tile <tile>|home|climate|climate-status"
         exit 2
         ;;
 esac
