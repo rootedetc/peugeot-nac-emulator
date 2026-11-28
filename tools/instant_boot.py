@@ -123,6 +123,7 @@ def lane_env(mode: str, overlay: Path, tag: str) -> dict:
         'NAC_RT_PAYLOAD_MENU': '0', 'NAC_RT_NAVIGATE': '0', 'NAC_RT_WHDSHELL': '0',
         'NAC_RT_SIDEBAR_SETTINGS_APP': '0', 'NAC_RT_APPS': 'auto',
         'NAC_RT_DBUS_TRACE': '0', 'NAC_RT_DLT': '0', 'NAC_RT_HMI_TAIL': '0',
+        'NAC_RT_NO_TABLET': '1',  # same as the boot-bench baseline (notes/boot-2026-11-28.md)
         'NAC_RT_TRACE_HMI': '1', 'NAC_RT_SCREEN_DEBUG': '1', 'NAC_RT_DBUS_WATCH': '1',
         # data/control fixtures the shipped apps need (six_tile_witness lane)
         'NAC_RT_SEED_RCT': '1', 'NAC_W1_ONCE': '1',
