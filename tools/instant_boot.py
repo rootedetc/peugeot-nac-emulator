@@ -24,13 +24,15 @@ records gate/port waits separately from the measured times):
           (all viewer sockets dropped, held frames cleared, router reset),
           then loadvm in the SAME QEMU process. Measures load-request -> fresh
           post-restore carousel frame -> input-ready, proves a real tile click
-          + app frame + guest-observed HOME, then loads once more after the
-          interaction to catch rollback contamination.
+          + real app frame, then the stock HOME input command 0x20 through the
+          guest broker with a counted guest requestShow proof, then loads once
+          more after the interaction to catch rollback contamination.
   resume  fresh process on the same overlay with -loadvm <tag> (cross-process
           restore). Verifies the pinned manifest first (qemu version, SMP, RAM,
           tablet, base/initrd digests, backing chain, tag present) and refuses
           any mismatch. Measures QEMU start -> first real carousel frame ->
-          input-ready, then the same tile/HOME interaction proof.
+          input-ready, then the same tile + 0x20 HOME proof (never a click:
+          (120,150) is the notification/settings area on 44.07).
   check   no QEMU: verify the manifest + snapshot tag only (used by
           run-real.sh --resume before the interactive boot).
   export-profile  print the pinned lane profile as KEY=VALUE shell lines, so
@@ -45,8 +47,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -68,8 +72,25 @@ DEFAULT_TAG = 'nacready'
 SMOKE_TAG = 'smoke'
 DEFAULT_EVIDENCE = ROOT / 'evidence/instant-boot-2026-11-28'
 CAROUSEL_MARKER = 'NAC_RT_COMBINED_CAROUSEL_READY'
+# HOME is the stock vehicle input command 0x20, delivered through the guest
+# mailbox: ClientBroker sltForceInputNotification(V:s:HMIInternalApplication,
+# i:32). The guest broker must answer REPLY ok and the HMI must then run its own
+# requestShow(HMI_2115/MenuPopup_GeneralMenuLogic). No screen click is involved:
+# (120,150) is the notification/settings icon area, not a HOME control.
+HOME_CMD = 'sh /tmp/nac/nac-home-cmd.sh 32'
+HOME_CMD_SENT = 'NAC_TILE_HOME_CMD sent=1'
+HOME_CMD_FAILED = 'NAC_TILE_HOME_CMD sent=0'
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
-HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'
+HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'   # host-router HOME, not used (no click)
+HOME_WAIT_S = 45.0          # SIX_HOME_WAIT=40 in the apps lane
+APP_FRAME_WAIT_S = 180.0    # app start under TCG/SMP=4 (apps lane allows 240 s)
+# Stream parking (capture barrier, review 7b015b5): the bridge closes its
+# socket while /tmp/nac/stream-park exists and reconnects + re-sends the cached
+# frame when the host removes it after the restore.
+PARK_FILE = '/tmp/nac/stream-park'
+PARK_MARKER = 'NAC_RT_STREAM_PARKED'
+UNPARK_MARKER = 'NAC_RT_STREAM_UNPARKED'
+PARK_WAIT_S = 20.0
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
@@ -96,9 +117,70 @@ PINNED_PROFILE = {
     'NAC_RT_SEED_RCT': '1', 'NAC_W1_ONCE': '1',
     'NAC_RT_TILE_LUC_SET_APP': '1', 'NAC_RT_APP_SERVICES': '1',
     'NAC_W1_BROKER_HOOK': '1', 'NAC_TILE_MAX_APPS': '2',
+    # apps-lane launcher prerequisites (notes/apps-2026-11-28.md): the tile
+    # launcher only arms after a stock sltMainScreenActive reply=ok, which
+    # needs the HMI LUC seed, the fake RCT units and the systemd shim.
+    'NAC_RT_SEED_HMI_LUC': '1', 'NAC_RT_FAKE_UNITS': '1',
+    'NAC_RT_SYSTEMD_SHIM': '1',
+    # capture barrier: the bridge parks its stream while /tmp/nac/stream-park
+    # exists, so savevm never captures a live (unreconnectable) TCP fd.
+    'NAC_RT_STREAM_PARK': '1',
 }
 
 STATE: dict = {}
+
+
+# ---------------------------------------------------------------- evidence ---
+def json_safe(value):
+    """Recursively convert a value into something json.dumps() accepts.
+
+    The witness keeps a Python ``set`` of HMI stream generations. One such set
+    inside ``phases`` made json.dumps() raise at the very end of a run, so the
+    evidence JSON was silently lost (smoke-1, 2026-11-28). Every evidence field
+    now passes through here: sets/frozensets become sorted lists, Paths become
+    strings, bytes become hex, and non-finite floats become None.
+    """
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {str(k): json_safe(v) for k, v in value.items()}
+    if isinstance(value, (set, frozenset)):
+        return sorted((json_safe(v) for v in value), key=repr)
+    if isinstance(value, (list, tuple)):
+        return [json_safe(v) for v in value]
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (bytes, bytearray)):
+        return value.hex()
+    return str(value)
+
+
+def write_evidence(path: Path, data: dict) -> str | None:
+    """Write one evidence JSON; never raises, returns an error string or None.
+
+    Called on every exit path (normal finish, witness exception, and the
+    launcher's fallback) so a run can never end without its evidence file.
+    """
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(json_safe(data), indent=2, allow_nan=False) + '\n')
+        return None
+    except (OSError, TypeError, ValueError) as exc:
+        err = f'{type(exc).__name__}: {exc}'
+        print(f'instant: evidence write failed for {path}: {err}', file=sys.stderr, flush=True)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({
+                'mode': json_safe(data.get('mode')),
+                'label': json_safe(data.get('label')),
+                'reason': json_safe(data.get('reason')),
+                'evidence_write_error': err,
+            }, indent=2) + '\n')
+        except (OSError, TypeError, ValueError):
+            pass
+        return err
 
 
 # ---------------------------------------------------------------- overlay ---
@@ -243,6 +325,78 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
 
 
 # -------------------------------------------------------------- witness -----
+def queue_guest_command(command: str, run_dir=None) -> Path:
+    """Write one command into the guest mailbox (qemu_rt3 delivers it).
+
+    The mailbox is the bounded host->guest control path that does NOT use the
+    stream socket: `_watch_extra` types the line on the serial console.
+    """
+    d = run_dir if run_dir is not None else STATE.get('run_dir')
+    if not d:
+        raise OSError('no run directory yet; the guest mailbox is not available')
+    path = Path(d) / 'extra.cmd'
+    path.write_text(command + '\n')
+    return path
+
+
+def park_stream(server, out=None) -> dict:
+    """Park the guest stream and wait for the host-observable acknowledgement.
+
+    Called before savevm (create/smoke): the bridge closes the stream socket,
+    keeps the cached real frame and stops reconnecting, so the snapshot holds
+    no live TCP fd that a restored slirp can never tear down.
+
+    The bridge's own NAC_RT_STREAM_PARKED marker lands in the guest-local HMI
+    log (hmi-start.sh redirects the HMI's stderr there; NAC_RT_HMI_TAIL=0 keeps
+    it off the UART), so the console can never confirm the park. The honest
+    host-side acknowledgement is the effect: the HMI connection DROPS (EOF at
+    the viewer) while the touch command is in flight.
+    """
+    out = out or sys.stdout
+    info: dict = {'requested': True, 'command': f'touch {PARK_FILE}',
+                  'parked': False, 'seconds': 0.0,
+                  'ack': 'hmi-socket-dropped'}
+    hmi = hmi_stream(server)
+    if hmi is None:
+        info['error'] = 'no hmi stream to park'
+        print(f'INSTANT park: {info["error"]}', file=out, flush=True)
+        return info
+    t0 = time.monotonic()
+    try:
+        queue_guest_command(f'touch {PARK_FILE}')
+    except (OSError, TypeError) as exc:
+        info['error'] = f'{type(exc).__name__}: {exc}'
+        print(f'INSTANT park: mailbox error {info["error"]}', file=out, flush=True)
+        return info
+    deadline = t0 + PARK_WAIT_S
+    while time.monotonic() < deadline:
+        if getattr(hmi, 'conn', None) is None:
+            info['parked'] = True
+            break
+        time.sleep(0.05)
+    info['seconds'] = round(time.monotonic() - t0, 2)
+    if not info['parked']:
+        info['error'] = (f'hmi stream still connected {PARK_WAIT_S:.0f}s after the '
+                         f'touch command (bridge latch not confirmed)')
+    print(f'INSTANT park: parked={info["parked"]} dt={info["seconds"]:.2f}s '
+          f'{info.get("error") or ""}'.rstrip(), flush=True)
+    return info
+
+
+def unpark_stream(out=None) -> dict:
+    """Release the capture barrier after a restore (guest reconnects itself)."""
+    out = out or sys.stdout
+    info: dict = {'command': f'rm -f {PARK_FILE}', 'sent': False}
+    try:
+        queue_guest_command(f'rm -f {PARK_FILE}')
+        info['sent'] = True
+    except (OSError, TypeError) as exc:
+        info['error'] = f'{type(exc).__name__}: {exc}'
+    print(f'INSTANT unpark: sent={info["sent"]} {info.get("error") or ""}'.rstrip(),
+          file=out, flush=True)
+    return info
+
+
 def console() -> str:
     d = STATE.get('run_dir')
     try:
@@ -386,7 +540,18 @@ def wait_for_ports(ports, timeout=5400.0, interval=15.0):
 
 
 class Interaction:
-    """Shared tile-click + HOME proof for resume and smoke modes.
+    """Shared tile-click + stock HOME proof for resume and smoke modes.
+
+    The restore is proven interactive by a real Media-tile click through the
+    real NACI path: the shipped app stream must produce new non-black pixels
+    and the guest must log the router/launch markers.
+
+    HOME is the stock vehicle input command 0x20, never a screen click:
+    `sh /tmp/nac/nac-home-cmd.sh 32` goes through the guest mailbox, the guest
+    ClientBroker must answer `reply=ok`, and the HMI must then run a NEW counted
+    `requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)`. (120,150) is the
+    notification/settings icon area on 44.07, so the old click+requestShow
+    verdict was fail-open and is gone. Host focus is recorded, never required.
 
     Non-blocking throughout (review fix 3): every wait is a state checked once
     per poll() iteration; nothing sleeps inside the loop that owns server.poll().
@@ -395,7 +560,7 @@ class Interaction:
     def __init__(self, server, tile: str, epoch: int, base_rel):
         self.server = server
         self.tile = tile
-        self.epoch = epoch            # viewer generation at the restore barrier
+        self.epoch = epoch            # HMI stream generation at the restore barrier
         self.base_rel = base_rel      # monotonic() origin for post-restore times
         self.stage = 'wait_input'
         self.click: dict = {}
@@ -448,49 +613,64 @@ class Interaction:
                 c['app_stream_gen'] = getattr(server._streams.get(self.tile), 'generation', None)
                 c['router_queued'] = f'NAC_TILE_ROUTER_QUEUED tile={self.tile}' in con
                 c['app_launched'] = f'NAC_TILE_APP_LAUNCH tile={self.tile}' in con
-                print(f'INSTANT app frame tile={self.tile} px={px} t={self.rel():.2f}s',
-                      flush=True)
-                self.stage = 'home_click'
-            elif self.rel() > self.input_ready_at + 60:
+                c['open'] = bool(px >= APP_NONBLACK_MIN
+                                 and c['router_queued'] and c['app_launched'])
+                print(f'INSTANT app frame tile={self.tile} px={px} t={self.rel():.2f}s '
+                      f'open={c["open"]}', flush=True)
+                self.stage = 'home_cmd'
+                return None
+            if self.rel() > self.input_ready_at + APP_FRAME_WAIT_S:
                 return 'fail'
             return None
-        if self.stage == 'home_click':
-            # HOME: sidebar click (120,150) while the app is focused. Guest proof
-            # = a NEW carousel requestShow after the pre-click console baseline
-            # (same pattern as six_tile_witness / notes/fidelity-2026-11-28).
-            h['base_console_shows'] = con.count(HOME_SHOW_MARKER)
-            h['base_guest_marker'] = con.count(HOME_GUEST_MARKER)
-            was_focused = server.focus == self.tile
-            ok = click(server, 120, 150)
-            h['queued'] = bool(ok and was_focused)
+        if self.stage == 'home_cmd':
+            # Stock HOME input command 0x20 via the guest mailbox. No click.
+            h['base_shows'] = con.count(HOME_SHOW_MARKER)
+            h['base_sent_marker'] = con.count(HOME_CMD_SENT)
+            h['base_failed_marker'] = con.count(HOME_CMD_FAILED)
+            h['command'] = HOME_CMD
+            h['attempted'] = True
+            h['focus'] = server.focus
+            try:
+                queue_guest_command(HOME_CMD)
+                h['queued'] = True
+            except (OSError, TypeError) as exc:
+                h['queued'] = False
+                h['proof'] = 'none'
+                h['pass'] = False
+                h['error'] = f'{type(exc).__name__}: {exc}'
             h['t_s'] = round(self.rel(), 2)
             h['sent_at'] = self.rel()
-            print(f'INSTANT HOME click (120,150) queued={h["queued"]} '
+            print(f'INSTANT HOME 0x20 cmd queued={h.get("queued")} '
                   f'focus={server.focus} t={self.rel():.2f}s', flush=True)
             self.stage = 'home_proof'
-            return None
+            return None if h.get('queued') else 'fail'
         if self.stage == 'home_proof':
-            if self.rel() - h['sent_at'] < 4:
-                return None
-            con_now = console()
-            shows = con_now.count(HOME_SHOW_MARKER)
-            guest = con_now.count(HOME_GUEST_MARKER)
-            if shows > h['base_console_shows']:
-                h['proof'] = 'guest-hmi-carousel-show'
-            elif guest > h['base_guest_marker']:
-                h['proof'] = 'guest-marker'
-            elif self.rel() - h['sent_at'] > float(os.environ.get('IB_HOME_WAIT', '60')):
-                h['proof'] = 'none'
+            shows = con.count(HOME_SHOW_MARKER)
+            sent = con.count(HOME_CMD_SENT) > h['base_sent_marker']
+            failed = con.count(HOME_CMD_FAILED) > h['base_failed_marker']
+            h['cmd_reply_ok'] = sent
+            h['shows_after'] = shows
+            h['shows_delta'] = shows - h['base_shows']
             h['focus_after'] = server.focus
-            h['shows_now'] = shows
+            if h.get('proof') is None:
+                if sent and shows > h['base_shows']:
+                    h['proof'] = 'guest-hmi-carousel-show'
+                elif failed:
+                    h['proof'] = 'none'
+                    h['error'] = 'guest broker reply not ok'
+                elif self.rel() - h['sent_at'] > HOME_WAIT_S:
+                    h['proof'] = 'none'
+                    h['error'] = 'no new counted requestShow after the 0x20 command'
             if h.get('proof') is not None:
-                h['pass'] = bool(h.get('queued') and h.get('focus_after') in (None, 'hmi')
-                                 and h.get('proof') in ('guest-hmi-carousel-show', 'guest-marker'))
+                h['pass'] = h['proof'] == 'guest-hmi-carousel-show'
                 c['open'] = bool(c.get('app_pixels', 0) >= APP_NONBLACK_MIN
                                  and c.get('router_queued') and c.get('app_launched'))
-                print(f'INSTANT home={h} open={c["open"]}', flush=True)
+                print(f'INSTANT home 0x20 proof={h["proof"]} pass={h["pass"]} '
+                      f'open={c["open"]} error={h.get("error")}', flush=True)
                 return 'ok' if (c['open'] and h['pass']) else 'fail'
             return None
+        if self.stage == 'done':
+            return 'ok'
         return 'fail'
 
 
@@ -506,12 +686,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
     st = {
         't_first_frame': None, 't_carousel_marker': None,
         'savevm': None, 'loadvm': None, 'restore_epoch': None,
+        'restore_server_epoch': None, 'park': None, 'unpark': None,
         't_load_request_s': None, 't_load_return_s': None,
         't_first_frame_after_load_s': None, 't_input_ready_s': None,
         'reload': None, 'interaction': None,
         'hmi_generations': set(), 'reconnect_markers': {},
         'done': False,
     }
+    if mode == 'resume':
+        # A fresh process always starts from a parked capture: release the
+        # barrier through the guest mailbox as soon as the console is up.
+        st['unpark'] = unpark_stream()
     inter: Interaction | None = None
 
     def rel() -> float:
@@ -519,48 +704,86 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
 
     def finish(reason: str) -> int:
         st['done'] = True
-        if inter is not None:
-            st['interaction'] = {'click': inter.click, 'home': inter.home,
-                                 'input_ready_at': inter.input_ready_at}
-        result = {
-            'mode': mode, 'label': label, 'tag': tag,
-            'overlay': str(STATE.get('overlay') or ''),
-            'loadvm': os.environ.get('NAC_RT_LOADVM'),
-            'reason': reason,
-            't_first_carousel_frame_s': st['t_first_frame'],
-            't_carousel_marker_s': st['t_carousel_marker'],
-            'phases': {k: v for k, v in st.items() if k != 'done'},
-            'manifest_verified': STATE.get('manifest_verified'),
-            'env': bench_boot.env_snapshot(os.environ),
-            'host': bench_boot.host_snapshot(),
-            'gate_wait_seconds': round(STATE['gate_wait'], 1),
-            'port_wait_seconds': round(STATE.get('port_wait', 0.0), 1),
-            'evidence': str(ev),
-            'vehicle_tested': False, 'installable': False,
-            'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
-        }
-        if st.get('t_load_return_s') is not None and st.get('t_input_ready_s') is not None:
-            result['load_to_input_ready_s'] = round(st['t_input_ready_s']
-                                                    - st['t_load_return_s'], 3)
-            result['within_5s_budget'] = bool(result['load_to_input_ready_s'] <= RESTORE_BUDGET_S)
-        if mode == 'resume' and st.get('t_first_frame') is not None:
-            result['qemu_start_to_first_frame_s'] = st['t_first_frame']
-            result['qemu_start_to_input_ready_s'] = st.get('t_input_ready_s')
-        if STATE.get('base_sha256'):
-            result['rootfs_base_sha256_before'] = STATE['base_sha256']
-            result['rootfs_base_sha256_after'] = STATE.get('base_sha256_after')
-            result['rootfs_base_untouched'] = (
-                STATE['base_sha256'] == STATE.get('base_sha256_after'))
-        if STATE.get('manifest') is not None:
-            result['manifest'] = STATE['manifest']
-        if mode == 'create' and STATE.get('snapshots_after') is not None:
-            result['qemu_img_snapshot_l'] = STATE['snapshots_after']
-        (ev / f'instant-{mode}-{label}.json').write_text(json.dumps(result, indent=2) + '\n')
-        print('INSTANT DONE ' + json.dumps(
-            {k: result.get(k) for k in ('mode', 'label', 'reason', 't_first_carousel_frame_s',
-                                        't_carousel_marker_s', 'load_to_input_ready_s',
-                                        'within_5s_budget', 'phases')},
-            sort_keys=True, default=str)[:2000], flush=True)
+        result: dict = {}
+        try:
+            if inter is not None:
+                st['interaction'] = {'click': inter.click, 'home': inter.home,
+                                     'input_ready_at': inter.input_ready_at}
+            result = {
+                'mode': mode, 'label': label, 'tag': tag,
+                'overlay': str(STATE.get('overlay') or ''),
+                'loadvm': os.environ.get('NAC_RT_LOADVM'),
+                'reason': reason,
+                't_first_carousel_frame_s': st['t_first_frame'],
+                't_carousel_marker_s': st['t_carousel_marker'],
+                'phases': {k: v for k, v in st.items() if k != 'done'},
+                'manifest_verified': STATE.get('manifest_verified'),
+                'env': bench_boot.env_snapshot(os.environ),
+                'host': bench_boot.host_snapshot(),
+                'gate_wait_seconds': round(STATE['gate_wait'], 1),
+                'port_wait_seconds': round(STATE.get('port_wait', 0.0), 1),
+                'evidence': str(ev),
+                'vehicle_tested': False, 'installable': False,
+                'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
+            }
+            if st.get('t_load_return_s') is not None and st.get('t_input_ready_s') is not None:
+                result['load_to_input_ready_s'] = round(st['t_input_ready_s']
+                                                        - st['t_load_return_s'], 3)
+                result['within_5s_budget'] = bool(result['load_to_input_ready_s'] <= RESTORE_BUDGET_S)
+            if mode == 'resume' and st.get('t_first_frame') is not None:
+                result['qemu_start_to_first_frame_s'] = st['t_first_frame']
+                result['qemu_start_to_input_ready_s'] = st.get('t_input_ready_s')
+            # HOME is the stock 0x20 vehicle input command, never a click:
+            # report the injector reply and the counted requestShow delta.
+            click = (st.get('interaction') or {}).get('click') or {}
+            home = (st.get('interaction') or {}).get('home') or {}
+            result['home_attempted'] = bool(home.get('attempted', False))
+            result['home_proof'] = home.get('proof', 'none')
+            result['home_pass'] = bool(home.get('pass', False))
+            result['home_control'] = home.get('control', 'stock-0x20')
+            result['home_command'] = home.get('command')
+            result['home_reply_ok'] = bool(home.get('cmd_reply_ok', False))
+            result['home_shows_delta'] = home.get('shows_delta')
+            if mode in ('resume', 'smoke'):
+                tile_open = bool(click.get('open') and click.get('queued'))
+                result['tile_interaction_pass'] = tile_open
+                result['full_interaction_pass'] = bool(tile_open and result['home_pass'])
+                result['claim'] = ('tile-open+input-ready; HOME unproven'
+                                   if tile_open and not result['home_pass']
+                                   else ('tile+HOME' if result['full_interaction_pass']
+                                         else 'no tile proof'))
+            if STATE.get('base_sha256'):
+                result['rootfs_base_sha256_before'] = STATE['base_sha256']
+                result['rootfs_base_sha256_after'] = STATE.get('base_sha256_after')
+                result['rootfs_base_untouched'] = (
+                    STATE['base_sha256'] == STATE.get('base_sha256_after'))
+            if STATE.get('manifest') is not None:
+                result['manifest'] = STATE['manifest']
+            if st.get('park') is not None:
+                result['stream_park'] = st['park']
+            if st.get('unpark') is not None:
+                result['stream_unpark'] = st['unpark']
+            if mode == 'create' and STATE.get('snapshots_after') is not None:
+                result['qemu_img_snapshot_l'] = STATE['snapshots_after']
+            if STATE.get('sigterm'):
+                result['sigterm'] = STATE['sigterm']
+            write_evidence(ev / f'instant-{mode}-{label}.json', result)
+        except Exception as exc:  # noqa: BLE001 - evidence must survive a build error
+            print(f'INSTANT witness result build failed: {exc!r}', flush=True)
+            result = {'mode': mode, 'label': label, 'tag': tag, 'reason': reason,
+                      'evidence_build_error': f'{type(exc).__name__}: {exc}'}
+            if STATE.get('sigterm'):
+                result['sigterm'] = STATE['sigterm']
+            write_evidence(ev / f'instant-{mode}-{label}.json', result)
+        finally:
+            # never let the console line be the only surviving artifact
+            print('INSTANT DONE ' + json.dumps(
+                json_safe({k: result.get(k) for k in ('mode', 'label', 'reason',
+                                                      't_first_carousel_frame_s',
+                                                      't_carousel_marker_s',
+                                                      'load_to_input_ready_s',
+                                                      'within_5s_budget', 'phases')}),
+                sort_keys=True)[:2000], flush=True)
         return 0 if reason == 'ok' else 1
 
     def step() -> int | None:
@@ -595,6 +818,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and st['savevm'] is None):
                 if now - st['t_first_frame'] < 3.0:
                     return None  # let the stream settle before saving state
+                # capture barrier: park the guest stream so the snapshot has no
+                # live TCP fd (review 7b015b5). Resume releases the park.
+                st['park'] = park_stream(server)
+                if not st['park'].get('parked'):
+                    return finish('park-failed')
                 print(f'INSTANT create: savevm {tag} at t={now:.2f}s', flush=True)
                 st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
                 STATE['manifest'] = build_manifest(STATE['overlay'], tag)
@@ -626,7 +854,6 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if verdict is not None:
                 try:
                     server.save_png(ev / f'{label}-app.png')
-                    server.save_png(ev / f'{label}-home.png')
                     server.dump_stream_frames(ev / f'{label}-streams')
                 except OSError:
                     pass
@@ -636,6 +863,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 if st['t_first_frame'] is not None and st['t_carousel_marker'] is not None:
                     if now - st['t_first_frame'] < 3.0:
                         return None
+                    # capture barrier: no live TCP fd in the saved VM state
+                    st['park'] = park_stream(server)
+                    if not st['park'].get('parked'):
+                        return finish('park-failed')
                     print(f'INSTANT smoke: savevm {tag} at t={now:.2f}s', flush=True)
                     st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
                     print(f'INSTANT smoke savevm valid={st["savevm"].get("valid")}', flush=True)
@@ -645,9 +876,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if st['loadvm'] is None:
                 # host restore barrier: drop every guest socket, clear held
                 # frames and the router, then load in the SAME QEMU process.
-                st['restore_epoch'] = server.drop_all_streams('instant smoke loadvm')
+                st['restore_server_epoch'] = server.drop_all_streams('instant smoke loadvm')
                 for router in STATE.get('routers', ()):
                     router.reset()
+                # Freshness baseline for the HMI stream: its own accept counter
+                # (server.generation also counts other streams and the barrier
+                # bump, which is why smoke-2 compared 36 against 0..6).
+                st['restore_epoch'] = server.stream_generation('hmi')
                 t_load = time.monotonic()
                 st['t_load_request_s'] = 0.0  # clock starts at the load request
                 st['loadvm'] = do_loadvm(Path(STATE['run_dir']), tag)
@@ -657,6 +892,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 print(f'INSTANT smoke loadvm return={st["loadvm"].get("loadvm_return")!r} '
                       f'err={st["loadvm"].get("loadvm_error")} '
                       f'dt={st["t_load_return_s"]:.2f}s (load-relative)', flush=True)
+                # release the capture barrier through the guest mailbox (not the
+                # stream): the restored bridge reconnects itself and re-sends the
+                # cached real frame, which is what proves the restore live.
+                st['unpark'] = unpark_stream()
                 inter = Interaction(server, STATE['tile'], epoch=st['restore_epoch'],
                                     base_rel=t_load)
                 # rebase the post-load clock onto the load request (review: start
@@ -679,46 +918,59 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 verdict = inter.step(st)
                 if verdict is not None:
                     if st['reload'] is None and verdict == 'ok':
+                        # Tile proof done (HOME is not attempted: fail-closed).
+                        st['interaction'] = {'click': inter.click, 'home': inter.home,
+                                             'input_ready_at': inter.input_ready_at}
+                        try:
+                            server.save_png(ev / f'{label}-app.png')
+                            server.dump_stream_frames(ev / f'{label}-streams')
+                        except OSError:
+                            pass
                         # second load AFTER the app interaction: rollback must
                         # return to the captured carousel, not the app state.
-                        st['restore_epoch'] = server.drop_all_streams('instant smoke reload')
+                        # No interaction is re-run after the reload, so the
+                        # fresh-frame check is not contaminated by a new click.
+                        st['restore_server_epoch'] = server.drop_all_streams('instant smoke reload')
                         for router in STATE.get('routers', ()):
                             router.reset()
+                        st['restore_epoch'] = server.stream_generation('hmi')
                         t_reload = time.monotonic()
                         st['reload'] = {'t_request_s': round(t_reload - t_qemu, 3)}
                         st['reload'].update(do_loadvm(Path(STATE['run_dir']), tag))
                         st['reload']['t_return_s'] = round(time.monotonic() - t_qemu, 3)
-                        inter = Interaction(server, STATE['tile'],
-                                            epoch=st['restore_epoch'], base_rel=t_reload)
-                        st['reload']['interaction'] = 'pending'
+                        st['reload']['interaction'] = 'not re-run (rollback check only)'
+                        inter = None
                         return None
                     if st['reload'] is not None:
-                        # after reload, require a fresh carousel frame again
-                        if (hmi is not None and hmi.generation > st['restore_epoch']
-                                and hmi.frame_generation == hmi.generation
-                                and frames.get('hmi') is not None
-                                and nonblack(frames.get('hmi')) >= FRAME_NONBLACK_MIN):
-                            st['reload']['fresh_carousel_after_reload'] = True
-                            st['reload']['t_s'] = round(inter.rel(), 3)
-                            try:
-                                server.save_png(ev / f'{label}-after-reload.png')
-                            except OSError:
-                                pass
-                            return finish('ok' if st['reload'].get('fresh_carousel_after_reload')
-                                          else 'reload-failed')
-                        if verdict == 'fail' or inter.rel() > 30:
-                            return finish('reload-failed')
-                        return None
+                        return finish('reload-failed')
+            if inter is None and st.get('reload') is not None:
+                # post-reload: a fresh post-epoch connection must carry the real
+                # carousel again (rollback, not the app state left behind).
+                if (hmi is not None and hmi.generation > st['restore_epoch']
+                        and hmi.frame_generation == hmi.generation
+                        and frames.get('hmi') is not None
+                        and nonblack(frames.get('hmi')) >= FRAME_NONBLACK_MIN):
+                    st['reload']['fresh_carousel_after_reload'] = True
+                    st['reload']['t_s'] = round(now - st['reload']['t_request_s'], 3)
                     try:
-                        server.save_png(ev / f'{label}-app.png')
-                        server.save_png(ev / f'{label}-home.png')
-                        server.dump_stream_frames(ev / f'{label}-streams')
+                        server.save_png(ev / f'{label}-after-reload.png')
                     except OSError:
                         pass
-                    within = (st.get('t_input_ready_s') is not None
-                              and st.get('t_load_return_s') is not None
-                              and st['t_input_ready_s'] - st['t_load_return_s'] <= RESTORE_BUDGET_S)
-                    return finish('ok' if (verdict == 'ok' and within) else 'interaction-incomplete')
+                    return finish('ok' if st['reload'].get('fresh_carousel_after_reload')
+                                  else 'reload-failed')
+                if now - st['reload']['t_request_s'] > 60:
+                    return finish('reload-failed')
+                return None
+            if inter is not None:
+                try:
+                    server.save_png(ev / f'{label}-app.png')
+                    server.dump_stream_frames(ev / f'{label}-streams')
+                except OSError:
+                    pass
+                within = (st.get('t_input_ready_s') is not None
+                          and st.get('t_load_return_s') is not None
+                          and st['t_input_ready_s'] - st['t_load_return_s'] <= RESTORE_BUDGET_S)
+                return finish('ok' if (verdict == 'ok' and within) else 'interaction-incomplete')
         if now > deadline:
             return finish('timeout')
         return None
@@ -748,6 +1000,28 @@ def export_profile(overlay: Path | None, tag: str | None, resume: bool) -> int:
     return 0
 
 
+def install_sigterm_recorder() -> None:
+    """Record an external SIGTERM in STATE before the default exit.
+
+    smoke-4 (2026-11-28) was killed by a cross-lane SIGTERM at 430 s and the
+    fallback JSON could only say 'witness-did-not-write-evidence'; the kill
+    itself was invisible. qemu_rt3/run_visible_emu replace SIGTERM with a
+    SystemExit, so install ours LAST (it runs first) and chain to whatever was
+    installed before.
+    """
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def interrupt(signum, _frame):
+        STATE['sigterm'] = {'at': time.strftime('%Y-%m-%dT%H:%M:%S'),
+                            'elapsed_s': round(time.monotonic()
+                                               - STATE.get('t_qemu', time.monotonic()), 1)}
+        print(f'INSTANT SIGTERM received {STATE["sigterm"]}', file=sys.stderr, flush=True)
+        if callable(previous) and previous not in (signal.SIG_IGN, signal.SIG_DFL):
+            previous(signum, _frame)
+
+    signal.signal(signal.SIGTERM, interrupt)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -762,6 +1036,7 @@ def main() -> int:
     ap.add_argument('--tile', default='media', choices=('media', 'phone', 'settings', 'drive', 'apps', 'nav'))
     ap.add_argument('--no-click', action='store_true', help='resume: timing-only result, skip the tile click proof')
     args = ap.parse_args()
+    install_sigterm_recorder()
     tag = args.tag or (SMOKE_TAG if args.mode == 'smoke' else DEFAULT_TAG)
     if not qemu_rt3.SNAPSHOT_TAG.fullmatch(tag):
         ap.error(f'--tag must match {qemu_rt3.SNAPSHOT_TAG.pattern}')
@@ -841,6 +1116,7 @@ def main() -> int:
                 '--scale', '1']
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
+    evidence_path = ev / f'instant-{args.mode}-{args.label}.json'
     try:
         rc = run_visible_emu.main()
     finally:
@@ -850,22 +1126,44 @@ def main() -> int:
             if args.mode == 'create':
                 STATE['snapshots_after'] = snapshot_list(overlay)
             # the JSON is written by the witness; patch the extra fields in now
-            p = ev / f'instant-{args.mode}-{args.label}.json'
-            if p.exists():
-                data = json.loads(p.read_text())
+            if evidence_path.exists():
+                try:
+                    data = json.loads(evidence_path.read_text())
+                except (OSError, ValueError):
+                    data = {}
                 data['rootfs_base_sha256_before'] = base_sha
                 data['rootfs_base_sha256_after'] = STATE['base_sha256_after']
                 data['rootfs_base_untouched'] = base_sha == STATE['base_sha256_after']
                 if args.mode == 'create':
                     data['qemu_img_snapshot_l'] = STATE['snapshots_after']
-                p.write_text(json.dumps(data, indent=2) + '\n')
+                write_evidence(evidence_path, data)
+        run_dir = STATE.get('run_dir')
+        if run_dir:
+            try:
+                shutil.copy(Path(run_dir) / 'console.log',
+                            ev / f'instant-{args.mode}-{args.label}-console.log')
+            except OSError:
+                pass
+        # Every exit path (including a witness crash before finish()) leaves a
+        # JSON behind: the run's configuration and the failure it reached.
+        if not evidence_path.exists():
+            write_evidence(evidence_path, {
+                'mode': args.mode, 'label': args.label, 'tag': tag,
+                'reason': 'witness-did-not-write-evidence',
+                'overlay': str(overlay),
+                'loadvm': os.environ.get('NAC_RT_LOADVM'),
+                'run_dir': run_dir,
+                'env': bench_boot.env_snapshot(os.environ),
+                'host': bench_boot.host_snapshot(),
+                'gate_wait_seconds': round(STATE.get('gate_wait', 0.0), 1),
+                'port_wait_seconds': round(STATE.get('port_wait', 0.0), 1),
+                'rootfs_base_sha256_before': base_sha,
+                'rootfs_base_sha256_after': STATE.get('base_sha256_after'),
+                'rootfs_base_untouched': (base_sha == STATE.get('base_sha256_after')),
+                'vehicle_tested': False, 'installable': False,
+                'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
+            })
         bench_boot.release_gate(gate)
-    run_dir = STATE.get('run_dir')
-    if run_dir:
-        try:
-            shutil.copy(Path(run_dir) / 'console.log', ev / f'instant-{args.mode}-{args.label}-console.log')
-        except OSError:
-            pass
     return rc if isinstance(rc, int) else 1
 
 
