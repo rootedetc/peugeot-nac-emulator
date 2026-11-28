@@ -210,13 +210,23 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         add_diag_nac(builder)
         builder.add_file('nac-full/with-display', b'1\n', 0o644)
 
-    # Guest scripts and unit tree.
-    builder.add_tree(OVERLAY / 'run', 'nac-full/run')
+    # Guest scripts and unit tree. The opt-in app-watch diagnostic
+    # (NAC_FULLOS_APP_WATCH=1) adds its unit + script; it is excluded from the
+    # default image so the stock lane's observable unit set is unchanged.
+    app_watch = os.environ.get('NAC_FULLOS_APP_WATCH') == '1'
+    if not app_watch:
+        exclude = {'nac-app-watch.service'}
+    else:
+        exclude = set()
+    builder.add_tree(OVERLAY / 'run', 'nac-full/run', skip=exclude)
     builder.add_tree(OVERLAY / 'scripts', 'nac-full/scripts')
     builder.add_tree(OVERLAY / 'helpers', 'nac-full/helpers')
     builder.add_file('nac-full/helpers/Xvfb', patched_xvfb(), 0o755)
-    for script in ('prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh',
-                   'crash-extract.sh', 'hmi-assets.sh', 'broker.sh'):
+    scripts = ['prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh',
+               'crash-extract.sh', 'hmi-assets.sh', 'broker.sh']
+    if app_watch:
+        scripts.append('app-watch.sh')
+    for script in scripts:
         builder.add_file(f'nac-full/scripts/{script}',
                          (OVERLAY / script).read_bytes(), 0o755)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)

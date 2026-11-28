@@ -96,7 +96,12 @@ wait_owner() {   # bus seconds [binary]
             | grep -q 'boolean true' && return 0
         # A binary that already exited cannot ever own the name; fail fast so
         # the caller can report the app log instead of waiting the full timeout.
-        if [ "$i" -ge 3 ] && [ -n "$3" ] && [ -z "$(app_pid "$3")" ]; then
+        # The 3 s default assumes the app binary is visible in ps within 3 s;
+        # under a very slow single-vCPU TCG host the exec alone takes minutes,
+        # so the fast-fail delay is a knob (NAC_TILE_FAIL_FAST_SECS) for slow
+        # lanes.
+        if [ "$i" -ge "${NAC_TILE_FAIL_FAST_SECS:-3}" ] && [ -n "$3" ] \
+                && [ -z "$(app_pid "$3")" ]; then
             return 2
         fi
         i=$((i+1))
