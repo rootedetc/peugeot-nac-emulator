@@ -21,6 +21,15 @@ class ManifestTests(unittest.TestCase):
         if UI.is_dir():
             self.assertEqual(self.manifest, build(UI))
 
+    def test_screen_lookup_fails_closed(self):
+        names = [key for key in self.rows if Path(key).name == 'MEDIA_0001SkinLogic.qml']
+        self.assertEqual(1, len(names))
+        self.assertEqual(names[0], tour.match_screen(self.rows, 'MEDIA_0001SkinLogic.qml'))
+        with self.assertRaisesRegex(ValueError, 'no screen matches'):
+            tour.match_screen(self.rows, 'ABSENT_0001SkinLogic.qml')
+        with self.assertRaisesRegex(ValueError, '2 screens match'):
+            tour.match_screen({'a/X_1.qml': {}, 'b/X_1.qml': {}}, 'X_1.qml')
+
     def test_unresolved_and_unproven_are_not_runnable(self):
         for kind in ('unresolved', 'click', 'service'):
             names = [key for key, row in self.rows.items()

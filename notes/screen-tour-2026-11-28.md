@@ -63,10 +63,21 @@ From the repository root, rebuild the guest runtime to include the
 opt-in capture sequence trace. Use a fresh evidence directory.
 
 ```sh
-NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
+python3 tools/prepare_rt.py
 python3 tools/screen_tour_witness.py --run --screen MEDIA_0001SkinLogic.qml \
-  --evidence evidence/screen-tour-media-1
+  --evidence evidence/screen-tour-media-2
 ```
+
+The first command must be the **full** build, not `NAC_RT_MINIMAL=1`. The
+guest loads `/tmp/nac/libNacStreamBridge.so`, packed from
+`emulator-rt/guest/`, and only the default build writes that path: the
+minimal variant lands in `emulator-rt/build/libNacStreamBridge.minimal.so`
+and never reaches the payload. A minimal-only build therefore packs a bridge
+without `NAC_TOUR_GL_FRAME`, and the run fails closed at the
+post-show GL-sequence check even though every click and `requestShow` was
+fine. The trace line itself is compiled unconditionally (non-diag) and is
+printed only when the guest sees `/tmp/nac/screen-tour-trace`, which the
+runner touches after `NAC_RT_COMBINED_CAROUSEL_READY`.
 
 The runner acquires `tools/qemu_gate.sh` and delegates boot, tile input and
 guest HOME verification to `six_tile_witness.py`. For every step it
