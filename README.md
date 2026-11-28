@@ -26,10 +26,11 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 | Instant usable boot (<30 s) | **In progress** | QEMU savevm/loadvm of the real carousel + stream reconnect |
 | EV/BEV/PHEV-specific UI | **Implemented, runtime check pending** | `NAC_RT_VEHICLE=ice` / `NAC_RT_NO_EV=1`; ICE mock profile and EV hook skip; 100 offline tests pass |
 | Live log window / verbose boot | **Implemented, runtime check pending** | `./run-real.sh --logs` opens Tk tabs for console/HMI/tiles/D-Bus; `NAC_RT_VERBOSE=1` enables the sources |
+| Physical quick-switch bar | **Implemented, runtime check pending** | `./run-real.sh --home-bar` (or `tools/home_bar.py`); HOME/AC/NAV/PHONE/MEDIA/SETTINGS/DRIVE/APPS drive the stock paths; AC waits for the climate service |
 | Stock popup injection | **Works** | Real `sltRequestShowFOMPopup` over the carousel (`evidence/r28`) |
 | USB device-model fault injection | **Works** | Shipped kernel reached the designated probe path (`evidence/usb-overflow-emu/`) |
 | Update-package verifier | **Not implemented** | Offline recon only (`notes/re/swl-verifier-recon.md`) |
-| CarPlay (wired/wireless/newer) | **Native wireless = config-gated; proof pending** | Wireless code and radio ship: Cinemo NME AirPlay/Bonjour/Wi-Fi, `wifimgr`, CSR 9300 SDIO, `mdnsd`, `oip-pi-dipo`. All gates default `00`, above all `ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000` + AP mode; `libATPPluginController.so` is not required. Read-only runbook/readout + gated reversible writes. Display profiles (fullscreen/scale) in progress. `notes/carplay-wireless-2026-11-28.md`, `notes/carplay-wireless-enablement-2026-11-28.md`, `notes/carplay-wireless-runbook.md` |
+| CarPlay (wired/wireless/newer) | **Native wireless = config-gated; fullscreen via profiles** | Wireless code/radio ship; gates default `00` (`ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000`); read-only unit readout + gated enable. Newer-stack transplant: **no** — Apple's plug-in is licensed source, no separable binary to swap; the NAC AL/NME has **zero view-area strings**, so no native in-CarPlay chevron. Realistic path: HMI-chrome fullscreen + display-profile shim (1920×720/scale). |
 
 Static screen denominator: **485 shipped `*SkinLogic*.qml` screens** across
 1156 QML files. The screen-tour harness exists; runtime coverage is still
@@ -141,6 +142,9 @@ NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
 # live log window (console/HMI/tiles/D-Bus) + verbose guest sources
 ./run-real.sh --logs
 
+# physical quick-switch bar window (HOME/AC/NAV/PHONE/MEDIA/SETTINGS/DRIVE/APPS)
+./run-real.sh --home-bar
+
 # owner's car profile: ICE, skip EV/BEV/PHEV-only hooks and screens
 NAC_RT_VEHICLE=ice ./run-real.sh
 
@@ -203,6 +207,7 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 9. [`notes/virtualization-2026-11-28.md`](notes/virtualization-2026-11-28.md) — why AArch32 EL1/KVM is not available on this Mac, and what alternatives exist.
 10. [`notes/alt-emulators-2026-11-28.md`](notes/alt-emulators-2026-11-28.md) — Dynarmic/Renode/SkyEye/Simics/gem5/Corellium survey and decision matrix.
 11. [`notes/UX-LOGS-VEHICLE-2026-11-28.md`](notes/UX-LOGS-VEHICLE-2026-11-28.md) — ICE profile, EV-skip inventory, live log window.
+12. [`notes/home-bar-2026-11-28.md`](notes/home-bar-2026-11-28.md) — physical quick-switch bar: button mapping, input paths, AC dependency.
 12. [`notes/carplay-research-2026-11-28.md`](notes/carplay-research-2026-11-28.md) — wired/wireless/newer CarPlay options, dongles and MFi constraints.
 13. [`notes/carplay-wireless-2026-11-28.md`](notes/carplay-wireless-2026-11-28.md) — shipped NME AirPlay/Bonjour/Wi-Fi stack, CSR SDIO radio, config keys and the real-unit test.
 14. [`notes/carplay-toyota-fullscreen-2026-11-28.md`](notes/carplay-toyota-fullscreen-2026-11-28.md) — Toyota-style window/fullscreen: native CarPlay R15+ view areas vs the NAC AL, and the resolution/scale profile matrix.
