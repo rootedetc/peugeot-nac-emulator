@@ -62,6 +62,9 @@ ROOTFS = FW / 'unpacked/rootfs-nand/ubifs-root'
 EVIDENCE = ROOT / 'evidence'
 GATE = ROOT / 'tools/qemu_gate.sh'
 
+sys.path.insert(0, str(ROOT / 'tools'))
+import carplay_profiles  # noqa: E402  (T-CARPLAY-7: shared profile table)
+
 TRAILER = b'TRAILER!!!'
 MAGIC = b'070701'
 
@@ -179,6 +182,20 @@ def add_diag_nac(builder: Builder):
     print(f'  + {count} diagnostic /nac records (Mesa/Xvfb/HMI payload)')
 
 
+def carplay_env_lines(env) -> list[str]:
+    """T-CARPLAY-7: validate NAC_CARPLAY_* from the host env and return the
+    Environment= assignments to drop into nac-report.service. Empty when no
+    profile is requested (default = stock behaviour, nothing preloaded)."""
+    resolved = carplay_profiles.resolve_profile(env)
+    for err in resolved['errors']:
+        print(f'carplay: {err}', file=sys.stderr)
+    if resolved['errors']:
+        raise SystemExit('refusing to build the image with an invalid '
+                         'NAC_CARPLAY_* value (fail-safe to stock instead: '
+                         'unset the variable)')
+    return [f'{k}={v}' for k, v in resolved['env'].items()]
+
+
 def patched_xvfb() -> bytes:
     """Copy the payload Xvfb and point its compiled-in XKB bin dir at /tmp/xbi.
 
@@ -251,6 +268,25 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     builder.add_file(
         'nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf',
         variant_text.encode(), 0o644)
+
+    # T-CARPLAY-7: CarPlay display profiles (opt-in). The NAC_CARPLAY_* vars
+    # are forwarded into nac-report.service's environment so report.sh can
+    # preload libNacCarPlayProfile.so into the SHIPPED CarPlayApplication it
+    # observes. Validated here so a typo fails the build, not the guest.
+    carplay = carplay_env_lines(os.environ)
+    if carplay:
+        builder.add_file(
+            'nac-full/run/systemd/system/nac-report.service.d/zz-nac-carplay.conf',
+            ('[Service]\n' + ''.join(f'Environment={line}\n' for line in carplay)).encode(),
+            0o644)
+        # Stage the runtime shim into /tmp/nac (via nac-full/helpers, which
+        # stage.sh copies in both display and no-display lanes). Only packed
+        # when a profile is requested: the default image stays byte-identical.
+        shim = ROOT / 'emulator-rt/guest/libNacCarPlayProfile.so'
+        if not shim.is_file():
+            raise SystemExit(f'{shim} is missing; run tools/prepare_rt.py first')
+        builder.add_file('nac-full/helpers/libNacCarPlayProfile.so',
+                         shim.read_bytes(), 0o755)
 
     # /init must be the LAST record so it owns the kernel's first-process path.
     builder.add_file('init', (OVERLAY / 'init').read_bytes(), 0o755)
