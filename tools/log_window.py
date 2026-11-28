@@ -267,12 +267,15 @@ def _build_gui(run_dir: Path, console: Path, from_start: bool) -> int:
     def refresh_tab(name: str, lines: list[str]) -> None:
         text = views[name]
         needle = filter_vars[name].get().strip()
-        if last_filters[name] != needle:
+        filter_changed = last_filters[name] != needle
+        if filter_changed:
             last_filters[name] = needle
             rendered[name] = 0
         start = rendered[name]
         if needle:
             # A filter needs the whole visible buffer, not only the new tail.
+            if not filter_changed and rendered[name] == len(lines):
+                return
             start = 0
         new = lines[start:]
         if needle:
