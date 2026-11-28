@@ -128,7 +128,10 @@ def main():
         (110, 'tail -20 /tmp/nac-tile-start.log'),
         (135, 'tail -6 /tmp/nac-tile-app-watch.log'),
         (160, 'tail -80 /tmp/nac-tile-apps/climate.log'),
-        (175, 'tail -200 /tmp/nac-dlt-receive.log'),
+        (175, 'grep -a Received /tmp/nac-dlt-receive.log | tail -24'),
+        (190, 'grep -ai presence /tmp/nac-dlt-receive.log | tail -12'),
+        (197, 'grep -ai diagnos /tmp/nac-dlt-receive.log | tail -12'),
+        (205, 'grep -ac Received /tmp/nac-dlt-receive.log'),
         (200, 'tail -30 /tmp/nac-tile-start.log'),
         (250, 'tail -100 /tmp/nac-tile-apps/climate.log'),
         (300, 'tail -40 /tmp/nac-tile-exit.log'),
@@ -297,6 +300,18 @@ def main():
                 return 1
             time.sleep(0.05)
 
+    # The guest entry line is typed into the serial console shell, whose input
+    # buffer is ~1024 bytes; run5 aborted at 1108 ("serial echo stalled"). Warn
+    # before booting instead of discovering it from a failed handshake.
+    forwarded = sum(len(k) + len(v) + 1 for k, v in os.environ.items()
+                    if k.startswith(('NAC_RT_', 'NAC_MOCK_'))
+                    or k in ('NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
+                             'NAC_TILE_MASTER_LUC'))
+    if forwarded > 900:
+        print(f'CLIMATE WARNING guest entry ~{forwarded} bytes '
+              '(serial shell input buffer ~1024); trim env before booting',
+              flush=True)
+
     run_visible_emu.run_headless_viewer = witness
     run_visible_emu.run_native_viewer = witness
 
@@ -313,7 +328,7 @@ def main():
         'NAC_RT_TRACE_HMI': '1', 'NAC_RT_SCREEN_DEBUG': '1',
         'NAC_RT_AEC_DEBUG': '1', 'NAC_RT_DBUS_WATCH': '1',
         'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
-        'NAC_RT_GROUP_PLUGINS': 'internal', 'NAC_RT_HMI_TAIL': '0',
+        'NAC_RT_HMI_TAIL': '0',
         'NAC_RT_SKIP_BUILD': '1',
         'NAC_RT_SMP': '1',
         'NAC_RT_TCG_THREAD': 'multi',
@@ -353,23 +368,24 @@ def main():
         # Data-only: every registered-but-unmodelled sensor id returns a
         # plausible byte (10 = mid climate level for 600..699, 1 otherwise).
         # Explicit NAC_MOCK_VEHICLE_SIGNALS entries override it.
-        # Value-tagged publish for the ids the climate app registers
-        # (tools/climate_signal_map.py): each id gets a distinct byte so the
-        # app's own DLT line "Received signal <NAME> with value: N" measures
-        # the id -> signal mapping instead of us guessing an enum. All values
-        # are non-zero, so the CFG flags read as present.
-        'NAC_MOCK_VEHICLE_SIGNALS': (
-            '482=1,646=2,650=3,653=4,654=5,655=6,656=7,718=8,719=9,720=10,'
-            '741=11'),
+        # Value-tagged publish: the mock gives every id a client registers the
+        # value of its position in that registration (1..n), so the app's own
+        # DLT line "Received signal <NAME> with value: N" measures the
+        # id -> signal mapping instead of us guessing an enum. All values are
+        # non-zero, so the CFG flags read as present. Kept as a short env word:
+        # the guest entry line must stay under the serial shell's ~1024-byte
+        # input buffer (run5 aborted at 1108 bytes with the explicit id list).
+        'NAC_MOCK_VEHICLE_TAGIDS': '1',
         'NAC_MOCK_VEHICLE_DEFAULT': '1',
         # If the app ever exits by signal, the crash reporter prints the
         # SIGSEGV PC/LR/SP + mapped library to the app log instead of a silent
         # disappearance.
         'NAC_RT_CRASH_PRELOAD': '1',
-        # If the exit is a QML/plugin abort, QT prints which import failed
-        # (hmi-start.sh persists both switches for the launcher).
-        'NAC_RT_APP_QML_TRACE': '1',
-        'NAC_RT_APP_QT_DEBUG': '1',
+        # QML/plugin tracing is deliberately NOT enabled here: the guest entry
+        # line must stay inside the serial shell's ~1024-byte input buffer, and
+        # the app's own qDebug/qWarning lines already land in the DLT capture.
+        # Enable NAC_RT_APP_QML_TRACE/NAC_RT_APP_QT_DEBUG only when a run has
+        # room to spare.
         'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT),
     })
     if a.mode == 'app':

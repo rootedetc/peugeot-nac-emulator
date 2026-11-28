@@ -36,6 +36,10 @@
  * returns. No guest file is modified. Env:
  *   NAC_MOCK_VEHICLE_SECS      lifetime (default 36000)
  *   NAC_MOCK_VEHICLE_SIGNALS   extra "id=value,id=value" 1-byte overrides
+ *   NAC_MOCK_VEHICLE_TAGIDS    1 = every id a client registers gets the value
+ *                              of its position in that registration (1..n), so
+ *                              "Received signal <NAME> with value: k" in the
+ *                              app log measures the id -> signal map
  *   NAC_MOCK_VEHICLE_CLOCK     0 disables CarInfo SetTime kick (default 1)
  *   NAC_MOCK_VEHICLE_POWERTRAIN auto|ice|bev|phev|hev (default auto)
  *   NAC_MOCK_VEHICLE_VERBOSE   1 logs every handled call (default 0)
@@ -165,6 +169,7 @@ static struct watch_slot g_watches[MAX_WATCHES];
 static int g_nwatches;
 static struct peer_conn g_conns[MAX_CONNS];
 static struct extra_sig g_extra[MAX_EXTRA];
+static int g_tagids;   /* NAC_MOCK_VEHICLE_TAGIDS=1 */
 static int g_nextra;
 static long long g_t0_ms;
 static long long g_last_notify_ms;
@@ -628,6 +633,20 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
         if (id < 0 || id >= MAX_IDS) continue;
         if (on && !pc->registered[id]) { pc->registered[id] = 1; pc->nreg++; }
         if (!on && pc->registered[id]) { pc->registered[id] = 0; pc->nreg--; }
+        if (on && g_tagids) {
+            /* Value tag = position in this registration call. The app logs
+             * each received signal with its value, so the value identifies
+             * the id without us guessing an enum. */
+            int j, slot = -1;
+            for (j = 0; j < g_nextra; j++)
+                if (g_extra[j].id == id) { slot = j; break; }
+            if (slot < 0 && g_nextra < MAX_EXTRA) {
+                slot = g_nextra++;
+                g_extra[slot].id = id;
+            }
+            if (slot >= 0)
+                g_extra[slot].value = (unsigned char)((i + 1) & 0xff);
+        }
     }
     fprintf(stderr, "NAC_MOCK_VEHICLE_REGISTER peer=%d on=%d n=%d total=%d ids=",
             pc->is_peer, on, n, pc->nreg);
@@ -948,6 +967,10 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     {
         const char *def_env = getenv("NAC_MOCK_VEHICLE_DEFAULT");
         g_default_signals = def_env && def_env[0] == '1';
+    }
+    {
+        const char *tag_env = getenv("NAC_MOCK_VEHICLE_TAGIDS");
+        g_tagids = tag_env && tag_env[0] == '1';
     }
     if (clock_env && clock_env[0] == '0') g_clock_enabled = 0;
     {

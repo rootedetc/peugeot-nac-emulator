@@ -914,6 +914,7 @@ def main():
                  'NAC_MOCK_VEHICLE_CLOCK_KICKS',
                  'NAC_MOCK_VEHICLE_POWERTRAIN', 'NAC_MOCK_VEHICLE_SIGNALS',
                  'NAC_MOCK_VEHICLE_VERBOSE', 'NAC_MOCK_VEHICLE_DEFAULT',
+                 'NAC_MOCK_VEHICLE_TAGIDS',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE'):
         if os.environ.get(name) is not None:
