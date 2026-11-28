@@ -368,11 +368,12 @@ class TestManifest(unittest.TestCase):
         # wrong tag refused
         _, failures = instant_boot.verify_manifest(self.overlay, 'othertag')
         self.assertTrue(any('tag' in f for f in failures))
-        # topology drift refused
-        os.environ['NAC_RT_SMP'] = '2'
+        # topology drift in the captured manifest refused
+        data = json.loads(instant_boot.manifest_path(self.overlay).read_text())
+        data['smp'] = '2'
+        instant_boot.manifest_path(self.overlay).write_text(json.dumps(data))
         _, failures = instant_boot.verify_manifest(self.overlay, 'nacready')
         self.assertTrue(any('smp' in f for f in failures), failures)
-        os.environ['NAC_RT_SMP'] = '4'
         # missing manifest refused
         instant_boot.manifest_path(self.overlay).unlink()
         _, failures = instant_boot.verify_manifest(self.overlay, 'nacready')

@@ -198,15 +198,20 @@ def verify_manifest(overlay: Path, tag: str) -> tuple[dict, list]:
         failures.append(f'manifest tag {manifest.get("tag")!r} != requested {tag!r}')
     if manifest.get('qemu') != qemu_version_line():
         failures.append(f'qemu version changed: {manifest.get("qemu")!r} -> {qemu_version_line()!r}')
-    for key, env in (('smp', 'NAC_RT_SMP'), ('mem', 'NAC_RT_MEM')):
-        want = manifest.get(key)
-        have = os.environ.get(env, '1' if key == 'smp' else '1G')
-        if str(want) != str(have):
-            failures.append(f'{key}: manifest {want!r} != current {env}={have!r}')
-    tablet_now = os.environ.get('NAC_RT_NO_TABLET') != '1'
-    if bool(manifest.get('tablet')) != tablet_now:
-        failures.append(f'tablet: manifest {manifest.get("tablet")} != current {tablet_now} '
-                        f'(NAC_RT_NO_TABLET={os.environ.get("NAC_RT_NO_TABLET")!r})')
+    # topology is pinned by PINNED_PROFILE (lane_env forces it), so the manifest
+    # must equal the pinned profile; ambient env drift is reported separately
+    pinned_smp = PINNED_PROFILE['NAC_RT_SMP']
+    pinned_mem = PINNED_PROFILE['NAC_RT_MEM']
+    pinned_tablet = PINNED_PROFILE['NAC_RT_NO_TABLET'] != '1'
+    if str(manifest.get('smp')) != pinned_smp:
+        failures.append(f'smp: manifest {manifest.get("smp")!r} != pinned {pinned_smp!r}')
+    if str(manifest.get('mem')) != pinned_mem:
+        failures.append(f'mem: manifest {manifest.get("mem")!r} != pinned {pinned_mem!r}')
+    if bool(manifest.get('tablet')) != pinned_tablet:
+        failures.append(f'tablet: manifest {manifest.get("tablet")} != pinned {pinned_tablet}')
+    for k, v in (manifest.get('profile') or {}).items():
+        if PINNED_PROFILE.get(k) != v:
+            failures.append(f'profile {k}: manifest {v!r} != pinned {PINNED_PROFILE.get(k)!r}')
     base_sha = sha256_of(qemu_rt3.ROOTFS_SD)
     if manifest.get('rootfs_base_sha256') != base_sha:
         failures.append('rootfs-sd.img sha256 changed since capture')
@@ -219,10 +224,6 @@ def verify_manifest(overlay: Path, tag: str) -> tuple[dict, list]:
         failures.append(f'overlay {overlay} is no longer backed by {qemu_rt3.ROOTFS_SD}')
     if not snapshot_present(overlay, tag):
         failures.append(f'overlay has no snapshot tag {tag!r}:\n{snapshot_list(overlay)}')
-    for key, env in (('profile', None),):
-        for k, v in (manifest.get('profile') or {}).items():
-            if os.environ.get(k, v) != v and k in PINNED_PROFILE:
-                failures.append(f'profile {k}: manifest {v!r} != current {os.environ.get(k)!r}')
     return manifest, failures
 
 
@@ -233,7 +234,7 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
     for key in ('NAC_RT_DISK_OVERLAY', 'NAC_RT_LOADVM'):
         env.pop(key, None)
     for key, value in PINNED_PROFILE.items():
-        env.setdefault(key, value)
+        env[key] = value  # pinned, not setdefault: ambient drift must not happen
     if mode in ('create', 'resume') and overlay is not None:
         env['NAC_RT_DISK_OVERLAY'] = str(overlay)
     if mode == 'resume':
