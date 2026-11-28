@@ -103,6 +103,16 @@ def validate_manifest(manifest):
         raise ValueError('SkinLogic denominator mismatch')
 
 
+def match_screen(rows, needle):
+    """Resolve one manifest row by exact path or unique basename."""
+    matches = [key for key in rows if needle in (key, Path(key).name)]
+    if not matches:
+        raise ValueError(f'no screen matches {needle!r}')
+    if len(matches) != 1:
+        raise ValueError(f'{len(matches)} screens match {needle!r}; use the exact path')
+    return matches[0]
+
+
 def route(manifest, screen):
     """Find a unique runnable path or fail before booting."""
     rows = manifest['screens']
@@ -272,10 +282,7 @@ def main():
         if not args.screen and not args.run:
             print(f'{len(manifest["screens"])} rows, {manifest["skin_logic_total"]} SkinLogic files')
             return 0
-        matches = [k for k in manifest['screens'] if args.screen in (k, Path(k).name)]
-        if len(matches) != 1:
-            raise ValueError('specify one unambiguous --screen')
-        path = route(manifest, matches[0])
+        path = route(manifest, match_screen(manifest['screens'], args.screen))
         if not args.run:
             print(' -> '.join(row['qml'] for row, _ in path))
             return 0
