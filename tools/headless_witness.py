@@ -12,12 +12,15 @@ from rt_viewer import save_png, save_ppm
 
 
 def run_headless_viewer(server, binary=None, *, scale=1, snapshot_path=None,
-                        poll_child=None, timeout=None, interval=0.015):
+                        poll_child=None, timeout=None, interval=0.015,
+                        on_tick=None):
     del binary, scale  # Signature matches the native viewer for witness reuse.
     last_frame = None
     start = time.monotonic()
     try:
         while True:
+            if on_tick is not None:
+                on_tick()
             server.poll()
             frame = server.latest_frame
             if frame is not None:

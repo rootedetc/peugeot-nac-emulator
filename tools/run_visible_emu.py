@@ -166,7 +166,7 @@ def main():
             # every witness run stay byte-identical; while it is on, any number
             # of bar windows can attach later.
             host = None
-            if args.home_bar and not args.headless:
+            if args.home_bar:
                 from home_bar import HomeBarHost
                 host = HomeBarHost(run_dir, server, log=lambda m: print(m, flush=True))
                 print(f'NAC home-bar: host control channel {run_dir / "home-bar"} '

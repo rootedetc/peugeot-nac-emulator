@@ -531,16 +531,18 @@ class GuestAgentTest(unittest.TestCase):
 class ViewerHookTest(unittest.TestCase):
     """The viewer loops must expose the on_tick hook the host needs."""
 
-    def test_tk_and_native_viewers_accept_on_tick(self):
+    def test_all_three_viewer_loops_accept_on_tick(self):
         import inspect
+        import headless_witness
         import rt_viewer
         import rt_viewer_mac
-        tk_params = inspect.signature(rt_viewer.run_viewer).parameters
-        native = inspect.signature(rt_viewer_mac.run_native_viewer).parameters
-        self.assertIn("on_tick", tk_params)
-        self.assertIn("on_tick", native)
-        self.assertIsNone(tk_params["on_tick"].default)
-        self.assertIsNone(native["on_tick"].default)
+        loops = (rt_viewer.run_viewer,
+                 rt_viewer_mac.run_native_viewer,
+                 headless_witness.run_headless_viewer)
+        for loop in loops:
+            params = inspect.signature(loop).parameters
+            self.assertIn("on_tick", params, loop)
+            self.assertIsNone(params["on_tick"].default, loop)
 
     def test_launcher_wires_the_host_and_closes_it(self):
         source = read(ROOT / "tools/run_visible_emu.py")
