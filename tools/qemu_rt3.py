@@ -416,12 +416,29 @@ def _shutdown(proc, reader):
         proc.stdout.close()
 
 
+# The initramfs shell reads the entry line from the serial console; its input
+# buffer is ~1024 bytes. A longer line is echoed up to the cap and then
+# silently loses its tail, which reads as "serial echo stalled" and costs a
+# whole boot (climate run6). Fail before QEMU starts instead.
+ENTRY_LINE_LIMIT = 1015
+
+
 def guest_entry_command(assignments):
     """The exact line the diagnostic lane types into the initramfs shell."""
-    return ('export PATH=/bin:/sbin:/usr/bin:/usr/sbin; ' +
-            '[ -c /dev/null ] || /bin/mount -t devtmpfs devtmpfs /dev; ' +
-            ' '.join(f'{k}={shlex.quote(v)}' for k, v in assignments.items()) +
-            ' /bin/sh /nac/enter-guest.sh &')
+    command = ('export PATH=/bin:/sbin:/usr/bin:/usr/sbin; ' +
+               '[ -c /dev/null ] || /bin/mount -t devtmpfs devtmpfs /dev; ' +
+               ' '.join(f'{k}={shlex.quote(v)}'
+                        for k, v in assignments.items()) +
+               ' /bin/sh /nac/enter-guest.sh &')
+    if len(command) > ENTRY_LINE_LIMIT:
+        raise SystemExit(
+            f'guest entry line is {len(command)} bytes; the serial shell '
+            f'accepts about {ENTRY_LINE_LIMIT}. Trim NAC_RT_*/NAC_MOCK_* env '
+            '(the longest entries are listed first):\n  ' +
+            '\n  '.join(f'{k}={v}' for k, v in sorted(
+                assignments.items(),
+                key=lambda kv: -(len(kv[0]) + len(kv[1])))[:8]))
+    return command
 
 
 # ---------------------------------------------------------- guest entry -----
@@ -1039,6 +1056,9 @@ def main():
     stock_image = _stock_image_for(args)
     sidecar = stock_image is not None and not args.no_stock_sidecar
     try:
+        # Fail on an over-long guest entry line BEFORE QEMU starts: the
+        # serial shell silently drops the tail and the boot is wasted.
+        guest_entry_command(assignments)
         # Do not concurrently run two ARM/TCG sessions for this project.
         with (RT / '.qemu-rt.lock').open('a') as lock:
             try:

@@ -325,8 +325,9 @@ def main():
         'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
         'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',
         'NAC_RT_SUPPRESS_ONOFF': '1', 'NAC_RT_PEUGEOT_WELCOME': '1',
-        'NAC_RT_TRACE_HMI': '1', 'NAC_RT_SCREEN_DEBUG': '1',
-        'NAC_RT_AEC_DEBUG': '1', 'NAC_RT_DBUS_WATCH': '1',
+        'NAC_RT_TRACE_HMI': '1',
+        # NAC_RT_SCREEN_DEBUG and NAC_RT_DBUS_WATCH are off: the entry line is
+        # capped at ~1024 bytes and the DLT capture carries the same events.
         'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
         'NAC_RT_HMI_TAIL': '0',
         'NAC_RT_SKIP_BUILD': '1',
@@ -376,11 +377,15 @@ def main():
         # the guest entry line must stay under the serial shell's ~1024-byte
         # input buffer (run5 aborted at 1108 bytes with the explicit id list).
         'NAC_MOCK_VEHICLE_TAGIDS': '1',
+        # run5 was drowned by ~7000 verbose CALL/UNHANDLED lines (the guest
+        # shell never got to run a probe). Register lines are unconditional,
+        # so the id list is still captured; the call flood is not.
+        'NAC_MOCK_VEHICLE_VERBOSE': '0',
         'NAC_MOCK_VEHICLE_DEFAULT': '1',
-        # If the app ever exits by signal, the crash reporter prints the
-        # SIGSEGV PC/LR/SP + mapped library to the app log instead of a silent
-        # disappearance.
-        'NAC_RT_CRASH_PRELOAD': '1',
+        # Crash reporter stays OFF: the guest entry line must stay under the
+        # serial shell's ~1024-byte input buffer (run6 attempt 1: 1038 bytes),
+        # and the app has never died by signal in this lane. Turn it on only
+        # for a dedicated crash hunt.
         # QML/plugin tracing is deliberately NOT enabled here: the guest entry
         # line must stay inside the serial shell's ~1024-byte input buffer, and
         # the app's own qDebug/qWarning lines already land in the DLT capture.
