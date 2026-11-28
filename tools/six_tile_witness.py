@@ -239,7 +239,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                  'echo SIX_NAVCORE_END; '
                  'echo SIX_MASTER; /bin/busybox grep -aE '
                  '"forceInputNotification|triggerKeyboardCommand|triggerFilters|'
-                 'sltEmitInputCmdReceived|sltInputCmdReceived|inputCmd|ClientBroker" '
+                 'sltEmitInputCmdReceived|sltInputCmdReceived|inputCmd|ClientBroker|'
+                 'NAC_HOME_TRACE" '
                  '/tmp/nac-hmi-master.log 2>/dev/null | tail -60; '
                  'echo SIX_MASTER_END; '
                  'echo SIX_MASTER_TAIL; tail -n 150 /tmp/nac-hmi-master.log '
@@ -888,7 +889,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          'echo SIX_MASTER_HOME; /bin/busybox grep -aE '
                          '"forceInputNotification|triggerKeyboardCommand|'
                          'triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|'
-                         'ClientBroker" /tmp/nac-hmi-master.log 2>/dev/null | tail -30; '
+                         'ClientBroker|NAC_HOME_TRACE" '
+                         '/tmp/nac-hmi-master.log 2>/dev/null | tail -30; '
                          'echo SIX_MASTER_HOME_END; '
                          'echo SIX_DLT_HOME; /bin/busybox grep -aE '
                          '"CKey::save|not in PRCT|startLUCApp|notifyAlive|'
@@ -1063,6 +1065,11 @@ def main() -> int:
     if 'apps' in SELECTED:
         os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
         os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
+    # Opt-in HOME-path trace in the real master (ClientBroker ->
+    # HMIMaster::forceInputNotification -> CommandManager). The shim is inert
+    # unless NAC_HOME_TRACE=1; the guest forwards it verbatim.
+    if os.environ.get('SIX_HOME_TRACE', '0') not in ('', '0'):
+        os.environ['NAC_HOME_TRACE'] = '1'
     # Skip the Swift/AppKit build; the witness below replaces the viewer loop.
     run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
     if sys.platform == 'darwin':

@@ -187,10 +187,23 @@ echo HMI_QT_PROBE_STATUS=$?
 start_native() {
     name=$1
     shift
+    # Opt-in, inert by default: trace the stock HOME input-command path inside
+    # the real master only (NAC_HOME_TRACE=1). The .so resolves its originals
+    # with dlsym(RTLD_NEXT) and does nothing when the symbol is missing, so it
+    # cannot break the master; without the env it is not preloaded at all.
+    home_trace=
+    if [ "$name" = master ] && [ "${NAC_HOME_TRACE:-0}" = "1" ] \
+            && [ -e /tmp/nac/libNacHomeTrace.so ]; then
+        home_trace=/tmp/nac/libNacHomeTrace.so
+        echo "NAC_HOME_TRACE_PRELOAD path=$home_trace"
+    fi
     if [ "${NAC_RT_DBUS_TRACE:-0}" = "1" ]; then
         # Diagnostic D-Bus call tracing: the same bridge .so also carries the
         # QDBusMessage::createMethodCall pass-through logger.
-        env LD_PRELOAD=/tmp/nac/libNacStreamBridge.so "$@" >"/tmp/nac-hmi-$name.log" 2>&1 &
+        env LD_PRELOAD="${home_trace:+$home_trace:}/tmp/nac/libNacStreamBridge.so" \
+            "$@" >"/tmp/nac-hmi-$name.log" 2>&1 &
+    elif [ -n "$home_trace" ]; then
+        env LD_PRELOAD="$home_trace" "$@" >"/tmp/nac-hmi-$name.log" 2>&1 &
     else
         "$@" >"/tmp/nac-hmi-$name.log" 2>&1 &
     fi
