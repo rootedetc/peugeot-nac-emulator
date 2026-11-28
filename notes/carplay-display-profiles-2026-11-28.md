@@ -1,0 +1,173 @@
+# CarPlay display profiles on the NAC Wave 4 1920x720 panel (T-CARPLAY-7)
+
+**Date:** 2026-11-28 · **Status:** implemented, offline-tested, NOT booted in QEMU
+(gate held by the data lane), no iPhone, no vehicle.
+**Scope:** selectable CarPlay display profiles (declared pixel canvas + physical mm)
+for the shipped `CarPlayApplication` on the 1920x720 NAC Wave 4 panel, via an
+opt-in `LD_PRELOAD` shim. **No shipped firmware/QML/binary byte is modified.**
+**Honesty:** `vehicle_tested=false`, `installable=false`. Claims are labelled
+**Fact** (read from shipped bytes/decomp or executed in tests), **Inference**,
+**Unproven**.
+
+---
+
+## 0. Bottom line
+
+1. **Fact (tested offline):** the shipped `libCarPlayAL.so.1.0.0` exports
+   `connsvc::carplay::al::CCarPlayConfigurationManager::setClientProperties(quint32,quint32,quint32,quint32)`
+   as `STB_GLOBAL STT_FUNC` at vaddr `0x37d5e4fc` and has **no `DT_SYMBOLIC` /
+   `DT_BIND_NOW` / `DF_NOW`**, so it is called through a lazy PLT
+   (`configureDipo` @ `0x37d5111c` → `bl 0x37d3c888` → JMPREL #739) and an
+   `LD_PRELOAD` definition **wins the global lookup** (verified by parsing
+   `.dynsym`/`.dynamic` of the shipped file in `tests/test_carplay_profile.py`).
+2. **Fact (static RE):** that call is the single funnel through which the phone
+   learns the display geometry: `setClientProperties(w, h, physW, physH)` fills
+   `CE_CONF_DisplayProps` = `{type=4, fps=30, heightPixels@+8, widthPixels@+0xc,
+   heightPhysical(mm)@+0x10, widthPhysical(mm)@+0x14, uuid@+0x18}` and forwards it
+   to CEDC/DIPO, which publishes it as `/info displays[0]` to the phone.
+   So rewriting the 4 arguments at this one call site changes the whole declared
+   display — pixels *and* physical mm (which drive UI scale).
+3. **Implemented:** `emulator-rt/guest-src/nac_carplay_profile.c` (zig-built to
+   `emulator-rt/guest/libNacCarPlayProfile.so`) interposes exactly that symbol,
+   applies a profile from `NAC_CARPLAY_PROFILE` / `NAC_CARPLAY_W/H/PHYS_W/PHYS_H`,
+   logs `NAC_CARPLAY_PROFILE_APPLIED …` with original values, then calls the real
+   function via `dlsym(RTLD_NEXT)`. No-op (byte-identical stock) when no
+   `NAC_CARPLAY_*` is set. Invalid input is logged (`NAC_CARPLAY_PROFILE_INVALID`)
+   and ignored — fail-safe to stock.
+4. **Controls:** `tools/carplay_profile.sh` (`list|validate|env|guest-command|
+   real-unit-command|revert`), canonical table in `tools/carplay_profiles.py`,
+   stock-lane wiring in `tools/stock_full_boot.py` (validated env →
+   `nac-report.service.d/zz-nac-carplay.conf` + shim staged to `/tmp/nac` only
+   when a profile is requested; default image unchanged) and
+   `emulator-rt/guest/stock-overlay/report.sh` (prepends `LD_PRELOAD` +
+   `NAC_CARPLAY_*` to the shipped-binary direct run only when set).
+   `tools/prepare_rt.py` builds the shim (`build_carplay_profile()`).
+5. **Tests:** `python3 tests/test_carplay_profile.py` — 24 offline tests, all
+   passing 2026-11-28: profile resolution/limits/fail-safe, C-table↔Python-table
+   sync, shipped-lib dynsym/interposability/sha256 pin, built-shim export, CLI.
+
+## 1. Profile table
+
+Panel (Fact, from the lane's own 1920x720 Xvfb/display config): **1920x720 px,
+292x109 mm**.
+
+| profile   | widthPixels | heightPixels | widthPhysical (mm) | heightPhysical (mm) | intent |
+|-----------|------------:|-------------:|-------------------:|--------------------:|--------|
+| `full`    | 1920 | 720 | 292 | 109 | true fullscreen canvas at the panel's real size (denser UI than stock window) |
+| `compact` | 1200 | 720 | 292 | 109 | today's 1200x720 window declared over the full 292x109 mm → lower px/mm, smaller UI, more content |
+| `hd`      | 1280 | 720 | 292 | 109 | classic HD canvas, full physical width |
+| `dense`   | 1920 | 720 | 153 | 87 | full canvas at small physical size → high px/mm → forced dense scale (the shipped trick) |
+| `stock`   | passthrough | passthrough | passthrough | passthrough | byte-identical shipped behaviour |
+
+Explicit overrides win per field: `NAC_CARPLAY_W/H` (1..8192), `NAC_CARPLAY_PHYS_W/PHYS_H`
+(1..2000 mm). Env: `NAC_CARPLAY_PROFILE=full|compact|hd|dense|stock`.
+
+**Inferred stock declaration on this panel** (static RE of `configureDipo` +
+`identifyDisplayType` + `setScreenType`): 1920 px wide → eEcranType 4 (5 if the
+model string contains "DS"), and for types 4/5 `configureDipo` forces the declared
+width to `0x4b0` = **1200x720** at **153x87 mm** (type 5: 183x109 mm). That is why
+stock CarPlay is a small window on the 1920x720 panel.
+
+## 2. Call path (all vaddrs in `libCarPlayAL.so.1.0.0`, sha256
+`d413022b0a324ac14c890c90892cc3ba246786a1d2e7e36a366f03d4d7c18377`, 1,374,068 B)
+
+- `CCarPlayManagerModel::setScreenSize(w,h)` @ `0x37d51668` → stores `w@+0xab4`, `h@+0xab8`; w>800 → `setIsHDScreenPresent(true)`
+- `CCarPlayManagerModel::configureDipo()` @ `0x37d5111c` (exported, size 1356):
+  `getScreenType(this+0xaac, &t, this+0xabc, this+0xac0)` fills physical-mm
+  out-params; if `getEcranType()` ∈ {4,5} → `mov r0,#0x4b0` @ `0x37d514a0`,
+  `str r0,[r4,#0xab4]` @ `0x37d514a4` (force width 1200)
+- then `ldr r0,[r4,#0xab4]; ldr r1,[r4,#0xab8]; ldr r2,[r4,#0xabc]; ldr r3,[r4,#0xac0]`
+  and `bl 0x37d3c888` (PLT stub @ `0x37d511dc`, JMPREL entry 739) →
+  **`CCarPlayConfigurationManager::setClientProperties(w,h,physW,physH)` @ `0x37d5e4fc`** (size 4268)
+- `setClientProperties` builds `CE_CONF_DisplayProps` (layout above), debug-logs
+  `widthPixels/highPixels/widthPhysical/heightPhysical`, and forwards via
+  `m_pIServiceConfiguration` vtable `+0x3c` → `setVideoConfiguration()`.
+  Arg order = **(width, height, physW, physH)** → struct `+0xc/+0x08/+0x14/+0x10`.
+
+The shim rewrites these four arguments; everything downstream is the shipped code.
+
+## 3. Files
+
+- `emulator-rt/guest-src/nac_carplay_profile.c` — the shim (profile table embedded;
+  `tests/` locks it to the Python table). Constructor parses env once; interposed
+  symbol defined via `__asm__` name; real function via `dlsym((void*)-1, …)`.
+- `emulator-rt/guest-src/build_carplay_profile.sh` — zig build
+  (`arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -nostdlib -fPIC`, linked with
+  `zig ld.lld -m armelf_linux_eabi -shared --hash-style=both --allow-shlib-undefined`
+  against the rootfs `libdl-2.18.so` + `libc.so.6`) → `emulator-rt/guest/libNacCarPlayProfile.so`
+  (6588 B, ET_DYN EM_ARM; defines the mangled symbol GLOBAL FUNC, imports only
+  `getenv/fprintf/stderr/dlsym` — verified by test).
+- `tools/prepare_rt.py` — `build_carplay_profile()` in the build list.
+- `tools/carplay_profiles.py` — canonical table, resolver, validation, and the
+  exact command text (`list|validate-cmd|env|guest-command|real-unit-command|table|resolve|exports`).
+- `tools/carplay_profile.sh` — thin CLI over the above (`list|validate|env|guest-command|real-unit-command|revert`).
+- `tools/stock_full_boot.py` — `carplay_env_lines()` validates `NAC_CARPLAY_*` at
+  image-build time (invalid → build refuses, fail-safe to stock) and emits
+  `nac-full/run/systemd/system/nac-report.service.d/zz-nac-carplay.conf`
+  + stages the shim into `nac-full/helpers/` **only when a profile is set**
+  (default image byte-identical).
+- `emulator-rt/guest/stock-overlay/report.sh` — CarPlay direct-run block prepends
+  `LD_PRELOAD=/tmp/nac/libNacCarPlayProfile.so` + `NAC_CARPLAY_*` only when set,
+  and prints `NAC_FULLOS_CARPLAY_PROFILE profile=… preload=…`.
+- `tests/test_carplay_profile.py` — 24 offline tests (see §0.5).
+
+## 4. How to run (emulator, dry-run — no iPhone needed to see the marker)
+
+```sh
+# build the guest runtime incl. the shim (once)
+NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py     # or full prepare_rt.py
+
+# bake profile=full into the stock full-OS lane and boot it under the gate
+sh tools/qemu_gate.sh -- python3 tools/stock_full_boot.py --with-display   # with env:
+eval "$(tools/carplay_profile.sh env full)"        # before stock_full_boot.py
+# then in the captured console: grep NAC_CARPLAY_PROFILE /tmp/nac-carplay-direct.log path
+# (report.sh tails the last 20 lines of /tmp/nac-carplay-direct.log)
+
+# or one-shot inside a booted stock guest (same path as report.sh):
+tools/carplay_profile.sh guest-command full        # paste the printed command
+# expect: NAC_CARPLAY_PROFILE_LOADED profile=full active=1 w=1920 h=720 physW=292 physH=109
+#         NAC_CARPLAY_PROFILE_APPLIED profile=full width=1920 height=720 physW=292 physH=109 orig_width=1200 …
+```
+
+Revert (default): `tools/carplay_profile.sh revert` — no env, no preload.
+
+## 5. Real-unit command (try FIRST for fullscreen; bench/rooted unit only)
+
+**Fact:** the unit runs `ovip-sys-conn-carplayapplication.service`
+(`ExecStart=/usr/share/ovip/CarPlayApplication/CarPlayApplication -platform wayland`).
+**Unproven on a real NAC** — `vehicle_tested=false`, `installable=false`.
+
+```sh
+# stage the shim once: scp emulator-rt/guest/libNacCarPlayProfile.so root@<unit>:/tmp/
+systemctl stop ovip-sys-conn-carplayapplication.service
+LD_PRELOAD=/tmp/libNacCarPlayProfile.so NAC_CARPLAY_PROFILE=full \
+  /usr/share/ovip/CarPlayApplication/CarPlayApplication -platform wayland \
+  2>&1 | tee /tmp/carplay-profile.log &
+# plug the phone, then:
+grep NAC_CARPLAY_PROFILE_APPLIED /tmp/carplay-profile.log
+# revert:
+systemctl start ovip-sys-conn-carplayapplication.service
+```
+
+Exact text also printed by `tools/carplay_profile.sh real-unit-command full`.
+
+## 6. Proven vs inferred
+
+- **Fact:** symbol/vaddr/bind/type, absence of `DT_SYMBOLIC`/`BIND_NOW`, PLT call
+  chain, `CE_CONF_DisplayProps` layout, shim build + exports, 24/24 offline tests,
+  env wiring code paths (py_compile + `--inventory` static run).
+- **Inference:** stock declares 1200x720@153x87 mm (or 183x109 for "DS") on this
+  panel — from `configureDipo`'s `0x4b0` force + `setScreenType` mm table; the
+  phone-side effect of each profile (canvas size, UI scale) follows from the
+  declared fields but has **not** been observed with a phone.
+- **Unproven:** anything end-to-end in QEMU with a real session (gate held by the
+  data lane; dry-run only), and anything on a real vehicle.
+
+## 7. Fallback (documented, NOT used)
+
+If LD_PRELOAD interposition were ever defeated (e.g. a future build adds
+`DT_BIND_NOW`), the alternative would be an in-memory patch of the `mov r0,#0x4b0`
+at `0x37d514a0` inside `configureDipo` — still no on-disk byte change, but it would
+not cover the physical-mm args, so the shim is strictly better. A shipped-byte
+patch would be unavoidable only if both failed; in that case stop and document
+per the repo rules.
