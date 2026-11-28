@@ -522,25 +522,12 @@ static int hmi_dump_item_tree(void *item, const char *tag, int depth, int budget
         void *meta = meta_object(item);
         if (meta) cls = class_name(meta);
     }
-    /* Text only for real text items, and only behind its own knob: the earlier
-     * attempt crashed by asking QQuickText::text() of non-text items. QString in
-     * this Qt is a single pointer, so the by-value return is ABI-safe; the data
-     * block is still sanity-checked before it is read. */
-    if (want_text && (strstr(cls, "Label") || strstr(cls, "Text"))) {
-        text_of = dlsym((void *)0, "_ZNK10QQuickText4textEv");
-        destroy_text = dlsym((void *)0, "_ZN7QStringD1Ev");
-        if (text_of && destroy_text) {
-            hmi_qstring str = text_of(item);
-            const hmi_qstringdata *td = (const hmi_qstringdata *)str.d;
-            if (!str.d) {
-                text[0] = 0;
-            } else if (td->size >= 0 && td->size <= 256 && td->offset >= 0
-                       && td->offset <= 8192) {
-                hmi_qstring_copy(&str, text, sizeof text);
-            }
-            destroy_text(&str);
-        }
-    }
+    /* No text read: NAC_RT_ITEM_TEXT=1 SEGV'd the HMI in layout15/15b (crash
+     * before the RW sidebar attached, only two QObject nodes dumped), so the
+     * QString accessor is not safe from this -nostdlib preload however it is
+     * guarded. Visibility is the usable signal: a Label that is laid out with
+     * vis=0 means its data binding is false, which is a provider problem. */
+    (void)want_text;
     fprintf(stderr, "NAC_RT_ITEM tag=%s depth=%d item=%p class=%s pos=%.0f,%.0f size=%.0fx%.0f "
             "vis=%d opacity=%.2f text=\"%s\"\n",
             tag, depth, item, cls,
