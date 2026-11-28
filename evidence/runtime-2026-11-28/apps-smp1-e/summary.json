@@ -1,0 +1,19 @@
+{
+  "tiles": ["apps"],
+  "pass": false,
+  "aborted": true,
+  "no_claim": true,
+  "reason": "owner-ordered handoff abort before any tile result",
+  "detail": {
+    "apps": {
+      "open": false,
+      "pixels": 0,
+      "home": false,
+      "home_proof": "none",
+      "errors": ["aborted before tile click"]
+    }
+  },
+  "evidence": "evidence/runtime-2026-11-28/apps-smp1-e",
+  "vehicle_tested": false,
+  "installable": false
+}
