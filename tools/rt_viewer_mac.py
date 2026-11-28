@@ -15,7 +15,7 @@ def build_native_viewer(run_dir):
     return binary
 
 
-def run_native_viewer(server, binary, *, scale, snapshot_path, poll_child):
+def run_native_viewer(server, binary, *, scale, snapshot_path, poll_child, on_tick=None):
     front = subprocess.Popen([str(binary), str(scale)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              bufsize=0)
     try:
@@ -29,6 +29,8 @@ def run_native_viewer(server, binary, *, scale, snapshot_path, poll_child):
             code = poll_child()
             if code is not None:
                 return code
+            if on_tick is not None:
+                on_tick()
             server.poll()
             current = server.latest_frame
             if not sections and current is not None and current is not offered:

@@ -820,12 +820,15 @@ def save_png(frame, path):
     _atomic_write(path, data)
 
 
-def run_viewer(server, *, scale=1, on_close=None, snapshot_path=None, poll_child=None):
+def run_viewer(server, *, scale=1, on_close=None, snapshot_path=None, poll_child=None,
+               on_tick=None):
     """Run Tk on the main thread using an already-bound ViewerServer.
 
     The caller owns the server. poll_child may be a Popen.poll-like callback;
     return its exit code if it exits, otherwise None on window close. on_close
     is called when the UI ends. snapshot_path automatically tracks new frames.
+    on_tick is called once per poll on the UI thread (the physical-button bar
+    injects its HOME clicks there, so they are ordered with real mouse input).
     """
     if not isinstance(scale, int) or scale < 1:
         raise ValueError("scale must be a positive integer")
@@ -852,6 +855,8 @@ def run_viewer(server, *, scale=1, on_close=None, snapshot_path=None, poll_child
         nonlocal displayed, image, last_render, last_status, child_status, generation, pressed
         nonlocal snapshot_failed, error, child_deadline
         try:
+            if on_tick is not None:
+                on_tick()
             server.poll()
             if generation != server.generation or not server.connected:
                 generation = server.generation

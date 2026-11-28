@@ -47,6 +47,9 @@ def main():
     ap.add_argument('--tk', action='store_true', help='use the legacy Tk frontend instead of native AppKit')
     ap.add_argument('--skip-build', action='store_true', default=os.environ.get('NAC_RT_SKIP_BUILD') == '1', help='reuse an already built initrd (env NAC_RT_SKIP_BUILD=1)')
     ap.add_argument('--console-commands', action='store_true', help='enable local extra.cmd guest diagnostics')
+    ap.add_argument('--home-bar', action='store_true', default=os.environ.get('NAC_RT_HOME_BAR') == '1',
+                    help='enable the host physical-button-bar control channel '
+                         '(tools/home_bar.py); env NAC_RT_HOME_BAR=1')
     ap.add_argument('--tile-router', action='store_true',
                     help='combined lane: a centre-zone carousel click starts/shows the '
                          'real app for that tile via nac-tile-apps.sh and focuses its '
@@ -156,11 +159,26 @@ def main():
             elif args.console_commands:
                 cmd.append('--console-commands')
             label = 'stock-systemd' if args.stock else args.mode
+            # Host-side physical-button bar (tools/home_bar.py) end of the
+            # control channel. It only injects NACI clicks / sets stream focus
+            # on the UI thread; nothing is drawn into the emulated frame.
+            # Opt-in (--home-bar / NAC_RT_HOME_BAR=1) so the default lane and
+            # every witness run stay byte-identical; while it is on, any number
+            # of bar windows can attach later.
+            host = None
+            if args.home_bar:
+                from home_bar import HomeBarHost
+                host = HomeBarHost(run_dir, server, log=lambda m: print(m, flush=True))
+                print(f'NAC home-bar: host control channel {run_dir / "home-bar"} '
+                      f'(attach: python3 tools/home_bar.py --run-dir {run_dir})',
+                      flush=True)
             print(f'NAC {label}: listening on 127.0.0.1:{listening} '
                   f'streams={server.streams}; logs in {run_dir}', flush=True)
             child = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True)
             try:
                 options = dict(scale=args.scale, snapshot_path=args.snapshot, poll_child=child.poll)
+                if host is not None:
+                    options['on_tick'] = host.on_tick
                 if args.headless:
                     result = run_headless_viewer(server, None, **options)
                 elif native:
@@ -174,6 +192,8 @@ def main():
                     return result
                 return 0
             finally:
+                if host is not None:
+                    host.close()
                 if child.poll() is None:
                     child.terminate()
                     try:
