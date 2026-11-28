@@ -76,6 +76,32 @@ static int trace_name(const void *descriptor, const char *accessor,
     return ok;
 }
 
+static void dump_maps(void)
+{
+    /* Resolve crash pc/lr and the status-line group pointers offline: the HMI's
+     * own /proc/self/maps is the only table that ties an address printed on the
+     * serial console to a module. The stock exception handler's report has no
+     * maps member, and ASLR makes addresses differ between boots, so print the
+     * table once at process start on the serial channel (stderr, not the
+     * journal). Opt-in: the shipped default behaviour is unchanged. */
+    const char *on = getenv("NAC_HMI_MAPS");
+    FILE *maps;
+    char line[512];
+    int pid = getpid(), n = 0;
+    if (!on || strcmp(on, "1")) return;
+    maps = fopen("/proc/self/maps", "r");
+    if (!maps) {
+        fprintf(stderr, "NAC_HMI_MAPS pid=%d state=unavailable\n", pid);
+        return;
+    }
+    while (n < 400 && fgets(line, sizeof(line), maps)) {
+        fprintf(stderr, "NAC_HMI_MAPS pid=%d %s", pid, line);
+        n++;
+    }
+    fclose(maps);
+    fprintf(stderr, "NAC_HMI_MAPS_END pid=%d count=%d\n", pid, n);
+}
+
 static void trace_resources(const char *phase)
 {
     FILE *maps = fopen("/proc/self/maps", "r");
@@ -238,6 +264,7 @@ __attribute__((constructor)) static void run(void)
     int structure = !wire || strcmp(wire, "string");
     Ptr bus;
     int ok = 0;
+    dump_maps();
     if (!base) return;
     if (!id || !*id) id = "HMIInternalApplication";
     bus = dbus_bus_get(1, 0);

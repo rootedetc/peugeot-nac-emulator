@@ -1,0 +1,15 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:60852
+disconnected
+connected peer=127.0.0.1:60858
+disconnected
+connected peer=127.0.0.1:60868
+disconnected
+connected peer=127.0.0.1:60878
+disconnected
+connected peer=127.0.0.1:60895
+disconnected
+connected peer=127.0.0.1:60933
+disconnected
+connected peer=127.0.0.1:60974
+disconnected
