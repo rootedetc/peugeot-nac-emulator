@@ -1,0 +1,11 @@
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:02
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:36
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_25 item=0x2214778 window=0x18bbdd0
+NAC_RT_STATUSBAR_SHARED_LAYOUT window=0x1956380 carousel_x=320 carousel_pos=640,0 carousel_size=1280x720 content_pos=-640,0 content_size=1920x720
+NAC_RT_STATUSBAR_REPARENT side=LW item=0x2214778 parent=0x1964340
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x19d0920 visibility=1 group=0x22dfcf8 item=0x22e1198 item_vis=1 opacity=1.00 size=190x85 parent=0x19d0920 item_window=0x1956380 loader_window=0x1956380 item_pos=25,0 item_z=0 loader_pos=0,0 in_frame=1

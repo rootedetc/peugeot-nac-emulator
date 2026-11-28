@@ -501,8 +501,10 @@ static int hmi_dump_item_tree(void *item, const char *tag, int depth, int budget
     double (*hei)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
     int (*is_visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
     double (*opacity)(void *) = dlsym((void *)0, "_ZNK10QQuickItem7opacityEv");
-    hmi_qstring (*text_of)(const void *) = dlsym((void *)0, "_ZNK10QQuickText4textEv");
-    void (*destroy_text)(hmi_qstring *) = dlsym((void *)0, "_ZN7QStringD1Ev");
+    /* No QQuickText::text() here: it returns QString by value and guessing that
+     * ABI from a -nostdlib caller SEGV'd the HMI in layout11. Class, geometry,
+     * visibility and opacity are enough to tell "child missing" from "child
+     * clipped", and are all plain scalar accessors. */
     const char *cls = "-";
     char text[80] = "";
     hmi_qlist list = {0};
@@ -510,12 +512,6 @@ static int hmi_dump_item_tree(void *item, const char *tag, int depth, int budget
     if (meta_object && class_name) {
         void *meta = meta_object(item);
         if (meta) cls = class_name(meta);
-    }
-    if (text_of && destroy_text) {
-        hmi_qstring str = {0};
-        str = text_of(item);
-        hmi_qstring_copy(&str, text, sizeof text);
-        destroy_text(&str);
     }
     fprintf(stderr, "NAC_RT_ITEM tag=%s depth=%d item=%p class=%s pos=%.0f,%.0f size=%.0fx%.0f "
             "vis=%d opacity=%.2f text=\"%s\"\n",
@@ -585,7 +581,7 @@ static void hmi_probe_loader(void *obj, const char *side, int depth, int index)
     /* Only the two required rows, and only when the group dump is on: a full
      * tree for every loader would flood the console. */
     {
-        const char *dump = getenv("NAC_RT_GROUP_DUMP");
+        const char *dump = getenv("NAC_RT_ITEM_TREE");
         if (it && dump && !strcmp(dump, "1") && index == 0 && depth <= 2)
             hmi_dump_item_tree(it, side, 0, 40);
     }
@@ -793,7 +789,11 @@ static void hmi_reparent_statusbar(void *item, int right) {
                 double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
                 hmi_content_x = pos_x ? pos_x(content) : 0.0;
             }
-            set_x(hmi_carousel_item, 320.0 - hmi_content_x);
+            /* No offset here: the stock scene keeps the carousel at surface 0 by
+             * shifting its content by -carousel_x (measured: carousel 320 ->
+             * content -320; carousel 640 -> content -640), so compensating in
+             * content coordinates just moves the target with us. */
+            set_x(hmi_carousel_item, 320.0);
             hmi_whd_shared_window = hmi_carousel_window;
             {
                 /* Log what the carousel actually is after the move: a capture
@@ -822,7 +822,7 @@ static void hmi_reparent_statusbar(void *item, int right) {
         }
     }
     set_parent(item, content);
-    set_x(item, (right ? 1600.0 : 0.0) - hmi_content_x);
+    set_x(item, right ? 1600.0 : 0.0);
     set_y(item, 0.0);
     set_z(item, 1000.0);
     if (update) update(item);
