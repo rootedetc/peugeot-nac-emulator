@@ -245,6 +245,42 @@ class TestHelpersAndScript(unittest.TestCase):
         self.assertIn('--snapshot)', text)
 
 
+class TestEvidenceJsonSafety(unittest.TestCase):
+    """Regression for the smoke-1 lost evidence: a JSON-unsafe field must never
+    kill the evidence write (the witness keeps a set of stream generations)."""
+
+    def test_json_safe_handles_the_smoke1_shape(self):
+        phases = {'hmi_generations': {9, 3, 5}, 'reconnect_markers': {},
+                  't_first_frame_after_load_s': 1.25, 'reload': None}
+        safe = instant_boot.json_safe({'phases': phases, 'path': Path('/x'),
+                                       'raw': b'\x01\x02', 'nan': float('nan')})
+        # must not raise (this is what json.dump(result) used to do)
+        dumped = json.dumps(safe, allow_nan=False)
+        back = json.loads(dumped)
+        self.assertEqual(back['phases']['hmi_generations'], [3, 5, 9])
+        self.assertEqual(back['path'], '/x')
+        self.assertEqual(back['raw'], '0102')
+        self.assertIsNone(back['nan'])
+
+    def test_write_evidence_flushes_sets_on_every_exit(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'nested' / 'instant-smoke-smoke-1.json'
+            result = {'mode': 'smoke', 'label': 'smoke-1', 'reason': 'ok',
+                      'phases': {'hmi_generations': {4, 2}, 'done': False}}
+            self.assertIsNone(instant_boot.write_evidence(path, result))
+            data = json.loads(path.read_text())
+            self.assertEqual(data['phases']['hmi_generations'], [2, 4])
+            self.assertEqual(data['reason'], 'ok')
+
+    def test_write_evidence_never_raises(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)  # a directory: open() fails with IsADirectoryError
+            err = instant_boot.write_evidence(path, {'mode': 'smoke',
+                                                     'phases': {'gens': {1}}})
+            self.assertIsNotNone(err)
+            self.assertIn('Error', err)
+
+
 class TestParseInfoSnapshots(unittest.TestCase):
     SAMPLE = ('List of snapshots present on all disks:\r\n'
               'ID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n'
@@ -448,7 +484,7 @@ class TestInteractionMachine(unittest.TestCase):
         with (self.run_dir / 'console.log').open('a') as f:
             f.write(text + '\n')
 
-    def test_full_click_home_flow_nonblocking(self):
+    def test_tile_open_proven_and_home_click_removed(self):
         server = _FakeServer()
         server._streams['hmi'].generation = 5
         server._streams['hmi'].frame_generation = 5
@@ -464,41 +500,31 @@ class TestInteractionMachine(unittest.TestCase):
         self.assertEqual(inter.stage, 'app_frame')
         self.assertIsNotNone(st.get('t_input_ready_s'))
         self.assertTrue(inter.click['queued'])
-        self.assertEqual(len(server.queued), 3)  # move/press/release
+        self.assertEqual(len(server.queued), 3)  # tile move/press/release
         # the router markers are emitted at click time, before the app frame
         self._append('NAC_TILE_ROUTER_QUEUED tile=media seq=1')
         self._append('NAC_TILE_APP_LAUNCH tile=media pid=1 port=5556')
-        # app frame arrives on the media stream
+        # app frame arrives on the media stream -> tile proof is complete
         server.stream_frames['media'] = _FakeFrame(1280, 720, seq=9)
         server._streams['media'].generation = 2
         server._streams['media'].frame_generation = 2
-        for _ in range(50):
-            verdict = inter.step(st)
-            if inter.stage != 'app_frame':
-                break
-            time.sleep(0.01)
-        self.assertEqual(inter.stage, 'home_click')
-        self.assertGreaterEqual(inter.click['app_pixels'], instant_boot.APP_NONBLACK_MIN)
-        # HOME click while app focused
-        server.focus = 'media'
-        for _ in range(50):
-            verdict = inter.step(st)
-            if inter.stage != 'home_click':
-                break
-            time.sleep(0.01)
-        self.assertEqual(inter.stage, 'home_proof')
-        self.assertTrue(inter.home['queued'])
-        # guest proof: a NEW carousel requestShow after the pre-click baseline
-        server.focus = 'hmi'
-        self._append(instant_boot.HOME_SHOW_MARKER + ' id=0x1')
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 5
         while time.monotonic() < deadline and verdict is None:
             verdict = inter.step(st)
-            time.sleep(0.05)
-        self.assertEqual(verdict, 'ok', inter.home)
-        self.assertEqual(inter.home['proof'], 'guest-hmi-carousel-show')
+            time.sleep(0.01)
+        self.assertEqual(verdict, 'ok', inter.click)
+        self.assertEqual(inter.stage, 'done')
         self.assertTrue(inter.click['open'])
-        self.assertTrue(inter.home['pass'])
+        self.assertGreaterEqual(inter.click['app_pixels'], instant_boot.APP_NONBLACK_MIN)
+        # HOME is fail-closed: no blind (120,150) click, no host-focus claim
+        self.assertFalse(inter.home['attempted'])
+        self.assertEqual(inter.home['proof'], 'none')
+        self.assertFalse(inter.home['pass'])
+        self.assertNotIn((0, 120, 150), server.queued)
+        self.assertEqual(len(server.queued), 3, 'only the tile click may be sent')
+        # re-stepping never turns the tile proof into a HOME claim or a click
+        self.assertEqual(inter.step(st), 'ok')
+        self.assertEqual(len(server.queued), 3)
 
     def test_stale_epoch_is_not_input_ready(self):
         server = _FakeServer()

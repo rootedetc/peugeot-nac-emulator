@@ -38,10 +38,16 @@ frame, boot stage or marker is faked; the firmware base image is never written.
     first real carousel frame**, then proves the restored guest is interactive:
     Media tile click at `whd_center('media')` through the real NACI path (real
     HMI reaction + host tile router starts the shipped MediaApp), requires a
-    real app-stream frame (nonblack ≥ 8000, sha256 recorded), then a sidebar
-    HOME click (120,150) with the guest-observed proof: a NEW
-    `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml` after the
-    pre-click console baseline (same pattern as `tools/six_tile_witness.py`).
+    real app-stream frame (nonblack ≥ 8000, sha256 recorded). **HOME is
+    fail-closed**: no click is sent, because `(120,150)` is the notification/
+    settings icon area on 44.07, not a HOME control (blind click + carousel
+    `requestShow` was fail-open — the same bug the apps/home-bar lanes removed).
+    The evidence always carries `home_attempted=false`, `home_proof=none`,
+    `home_pass=false`, `home_control=unavailable`; a HOME claim needs the stock
+    0x20 broker input command
+    (`sltForceInputNotification V:s:HMIInternalApplication i:32`) plus a NEW
+    guest `requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)`, which is the apps
+    lane's pending injector.
 * `run-real.sh --snapshot` = automated create; `run-real.sh --resume` =
   interactive boot from the snapshot (falls back with an error if the tag is
   missing; cold path unchanged: `./run-real.sh`).
@@ -107,15 +113,59 @@ cross-process `--resume` until three fixes land. Status on this branch:
    `info snapshots` VM_SIZE > 0 (a bare QMP return or an existing tag is not
    accepted); loadvm return text + `query-status` recorded; the 5 s budget is
    scored load-request → first post-epoch frame → input-ready; both restores
-   require a fresh guest app launch + real app frame + correlated guest HOME
-   (console requestShow delta); `--no-click` resume is timing-only. Gate/port
-   waits are recorded separately and never counted as boot time.
+   require a fresh guest app launch + real app frame. HOME is a **separate,
+   fail-closed** field (`home_attempted=false`, `home_proof=none`,
+   `home_pass=false`) until the 0x20 injector exists — a blind `(120,150)` click
+   is no longer sent; `--no-click` resume is timing-only. Gate/port waits are
+   recorded separately and never counted as boot time.
 
 Same-process smoke test (`--mode smoke`) implements the review's step 1:
 cold boot on the stock `snapshot=on` graph → savevm (validated) → host
 restore barrier → `loadvm` in the SAME QEMU process → fresh-frame/input-ready
-timing → real tile click + app frame + guest HOME → a second `loadvm` after
-the interaction (rollback-contamination check).
+timing → real tile click + app frame (HOME fail-closed, not clicked) → a second
+`loadvm` after the interaction (rollback-contamination check; the post-reload
+phase only waits for the restored carousel frame, no second click).
+
+### Evidence and entry-handshake fixes (2026-11-28, after the first smoke-1)
+
+* **Lost evidence (fixed).** The first smoke-1 attempt died at the very end
+  without a JSON: the witness result carried a Python `set`
+  (`phases.hmi_generations`), so `json.dumps` raised and the evidence file was
+  never written (console + PNG survived). Every evidence field now goes through
+  `instant_boot.json_safe()` (set/frozenset → sorted list, Path → str, bytes →
+  hex, non-finite float → None) and `instant_boot.write_evidence()` writes the
+  JSON on **every** exit path: witness `finish()` writes inside
+  `try/finally`, a failed result build still writes a minimal JSON, the witness
+  exception handler calls `finish('exception')`, and `main()` writes a fallback
+  JSON (mode/label/tag/reason/run_dir/env/gate+port waits/base digests) if the
+  witness crashed before writing one. Regression tests:
+  `tests/test_instant_boot.py::TestEvidenceJsonSafety`.
+* **Guest entry stall (fixed).** The first smoke-1 stalled *before* guest
+  entry: the initramfs console froze at `/ # export P` — only 8 bytes of the
+  ~1 kB entry line reached the guest, the terminating newline never arrived and
+  the guest sat idle (no `NAC_ROOTFS_OK`, no sdhci/mmc probe, no marker; the
+  guest was not hung, just waiting at a partial shell line). `qemu_rt3.boot()`
+  now performs an entry handshake instead of typing the line as one burst:
+  a pre-flight newline must return a shell prompt, the line is typed in 16-byte
+  echo-paced chunks (the console must grow after each chunk), the terminating
+  newline must return a prompt, and an attempt that did not land is retried up
+  to 3× (`^C` + newline back to a clean prompt). Success requires a guest-side
+  marker (`NAC_ROOTFS_OK` from `enter-guest.sh` after the SD mount, then
+  `NAC_RT_NET_READY` / `NAC_HMI_START_BEGIN`); a line that completed is never
+  typed twice, so a retry cannot start a second `enter-guest.sh`. Tests:
+  `tests/test_guest_entry_handshake.py` (fake tty: happy path, stalled-then-
+  retried, dead input path, completed-but-unconfirmed).
+* **HOME click removed (fail-closed).** The resume/smoke interaction used to
+  click `(120,150)` and accept a carousel `requestShow` as HOME. On 44.07 that
+  point is the notification/settings icon area, not a HOME control, so the
+  verdict was fail-open (the same bug the apps/home-bar lanes removed). The
+  click is gone: `Interaction` ends at the real tile app frame and records
+  `home_attempted=false`, `home_proof=none`, `home_pass=false`,
+  `home_control=unavailable`, with `tile_interaction_pass` /
+  `full_interaction_pass` and an explicit `claim` string in the JSON. The
+  smoke reload no longer re-clicks: after the second `loadvm` it only requires
+  the restored carousel frame (fresh generation, non-black), so the rollback
+  check is not contaminated. A HOME claim waits for the stock 0x20 injector.
 
 ## Measurements — 2026-11-28 (Apple M-series, QEMU 11.1.3 TCG, pinned SMP=4, 1G, no tablet)
 
@@ -128,27 +178,32 @@ queueing behind parallel lanes and are recorded, not counted, below):
 | create-1 (overlay) | 65.16 s | 67.08 s | savevm `nacready` at 68.21 s, took 0.4 s, **VM state 404 MiB** (`info snapshots` + `qemu-img snapshot -l` agree), base sha256 unchanged (`rootfs_base_untouched: true`) |
 
 Restore measurements (smoke same-process load, and the two fresh-process
-`-loadvm` resumes with click+HOME each) are **pending the QEMU gate release**;
-the smoke-1 attempt was aborted by the operator mid-boot when a cross-lane
-one-QEMU violation was broken (our QEMU was killed; nothing of ours left
-running).
+`-loadvm` resumes) are **pending the QEMU gate** (climate run3 holds it); the
+smoke-1 attempts so far produced no restore number: the first was killed by the
+operator when a cross-lane one-QEMU violation was broken, the second stalled at
+guest entry (see the two fixes above). A restore run proves the tile app and
+records `home_*=false/none`; it does not claim HOME.
 
 ## Ready to run (after the gate is explicitly released)
 
 ```sh
-python3 tools/instant_boot.py --mode smoke  --label smoke-1   # same-process save/load + interaction + reload
+python3 tools/instant_boot.py --mode smoke  --label smoke-1   # same-process save/load + tile + reload
 python3 tools/instant_boot.py --mode create --label create-2   # re-capture on the rebuilt bridge runtime
-python3 tools/instant_boot.py --mode resume --label resume-1   # fresh-process -loadvm, click+HOME
+python3 tools/instant_boot.py --mode resume --label resume-1   # fresh-process -loadvm, tile proof
 python3 tools/instant_boot.py --mode resume --label resume-2   # second fresh-process restore
 ```
 
-Claim rule (from the review): no <30 s claim until two fresh-process restores
-each reach a current-generation, input-ready real carousel within 5 s AND each
-opens a real tile app and returns HOME with guest-observed proof.
+Claim rule (from the review, updated 2026-11-28): no <30 s claim until two
+fresh-process restores each reach a current-generation, input-ready real
+carousel within 5 s AND each opens a real tile app. The full `tile+HOME` claim
+additionally needs a guest-proven HOME from the stock 0x20 injector
+(`sltForceInputNotification V:s:HMIInternalApplication i:32`) → NEW
+`requestShow(HMI_2115/MenuPopup_GeneralMenuLogic)`; it cannot be made from
+host focus or a `(120,150)` click, so `home_pass` stays false until then.
 
 ## Tests
 
-`tests/test_instant_boot.py` (19 tests, no QEMU): argv knobs (overlay replaces
+`tests/test_instant_boot.py` (22 tests, no QEMU): argv knobs (overlay replaces
 the `snapshot=on` base drive, `-loadvm` appended, invalid knobs rejected before
 lock), overlay backing chain + base file untouched (size+mtime), snapshot
 create/list/delete round-trip, `lane_env` per mode incl. smoke, fake-QMP
@@ -157,9 +212,19 @@ savevm success and verbatim error text, `info snapshots` VM_SIZE parser
 restore barrier (held frame cleared, stale epoch refuses input, fresh
 connection accepted), `TileRouter.reset`, manifest build/verify round-trip +
 tag/topology/missing-manifest rejection, the offline `Interaction` machine
-(full click→app→HOME flow with guest requestShow delta; stale epoch never
-accepts input), `run-real.sh` still parses. Full suite:
-`python3 -m unittest discover -s tests` (91 tests) + `tools/` (12) — OK.
+(tile click → real app frame → `ok`; no HOME click is queued, `home_attempted`
+false / `home_proof` none / `home_pass` false; stale epoch never accepts input),
+evidence JSON safety (`json_safe` for the set that lost the
+first smoke-1 JSON, `write_evidence` flushes any shape and never raises),
+`run-real.sh` still parses.
+`tests/test_guest_entry_handshake.py` (4 tests, no QEMU): the initramfs entry
+handshake against a fake tty — happy path (one line, `NAC_ROOTFS_OK` confirms),
+stalled UART retried without a duplicate `enter-guest.sh`, dead input path
+returns False instead of continuing, completed-but-unconfirmed line is not
+retyped. Full suite: `python3 -m unittest discover -s tests` (235 tests,
+9 skipped) + `python3 -m unittest discover -s tools -p 'test_*.py'` (13 tests,
+1 skipped) — OK.
+
 
 ## Risks / failure modes handled
 

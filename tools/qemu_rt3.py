@@ -72,9 +72,23 @@ SIDECAR_MARKERS = (
 SIDECAR_STAGES = ('initrd', 'galcore', 'catchup', 'stack', 'display', 'hmi')
 
 
-def send(proc, command, delay=0.03):
-    # The emulated UART drops bursts. Keep stdio pipes and pace by character.
-    for byte in (command + '\n').encode('ascii'):
+def send(proc, command, delay=None):
+    send_bytes(proc, (command + '\n').encode('ascii'), delay)
+
+
+# Seconds per byte on the emulated 115200 UART. The guest tty drops characters
+# when a line is delivered as one long burst (see ENTRY_* below).
+ENTRY_PACE = 0.03
+
+
+def send_bytes(proc, data, delay=None):
+    """Write raw bytes to the guest console, paced one byte at a time.
+
+    The emulated UART/guest tty loses characters on bursts; keep the per-byte
+    pacing (tests set ENTRY_PACE = 0).
+    """
+    delay = ENTRY_PACE if delay is None else delay
+    for byte in data:
         proc.stdin.write(bytes((byte,)))
         proc.stdin.flush()
         time.sleep(delay)
@@ -234,6 +248,7 @@ class SerialLog:
     def __init__(self, log=None, initial=b''):
         self.log = log
         self.tail = initial[-self.TAIL:]
+        self.received = len(self.tail)
         self.pipe_down = False
         self.lock = threading.Lock()
 
@@ -243,11 +258,19 @@ class SerialLog:
                 self.log.write(data)
                 self.log.flush()
             self.tail = (self.tail + data)[-self.TAIL:]
+            self.received += len(data)
 
     def attach(self, data):
         """Continue from a saved console log (re-attach after a lost session)."""
         with self.lock:
             self.tail = (self.tail + data)[-self.TAIL:]
+            self.received += len(data)
+
+    def since(self, mark):
+        """Bytes received since a prior `received` value (marker handshakes)."""
+        with self.lock:
+            head = self.received - len(self.tail)
+            return self.tail[max(0, mark - head):]
 
     def contains(self, pattern):
         with self.lock:
@@ -391,12 +414,150 @@ def guest_entry_command(assignments):
             ' /bin/sh /nac/enter-guest.sh &')
 
 
-def send_guest_entry(proc, assignments):
-    """Send the diagnostic guest entry over the initramfs' stdio console."""
-    command = guest_entry_command(assignments)
-    if proc.stdin is None:
+# ---------------------------------------------------------- guest entry -----
+# The diagnostic initramfs shell occasionally stops consuming serial input in
+# the middle of the entry line (2026-11-28 smoke-1: console frozen at
+# "/ # export P", the ~1 kB line never completed, the guest sat idle forever).
+# The line is therefore typed in short echo-paced chunks: after every chunk the
+# console must grow, the terminating newline must return a shell prompt, and the
+# line is retried (up to ENTRY_ATTEMPTS) when the guest shows it did not land.
+# Only a guest-side marker counts as success: NAC_ROOTFS_OK (enter-guest.sh
+# mounted the SD rootfs) or the first rt-start marker.
+ENTRY_ATTEMPTS = 3
+ENTRY_CHUNK = 16
+ENTRY_ECHO_TIMEOUT = 10.0        # per chunk: console must echo it
+ENTRY_PROMPT_TIMEOUT = 25.0      # shell prompt after a newline / after the line
+ENTRY_MARKER_TIMEOUT = 180.0     # rootfs probe + chroot under TCG
+ENTRY_CANCEL_TIMEOUT = 5.0       # ^C + newline back to a clean prompt
+ENTRY_MARKERS = tuple(re.compile(p) for p in (
+    rb'NAC_ROOTFS_OK', rb'NAC_RT_NET_READY', rb'NAC_HMI_START_BEGIN'))
+
+
+def _entry_prompt(serial_log, mark):
+    return re.search(SHELL_PROMPT, serial_log.since(mark)) is not None
+
+
+def _entry_wait_prompt(serial_log, mark, timeout, proc):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _entry_prompt(serial_log, mark):
+            return True
+        if proc.poll() is not None:
+            return False
+        time.sleep(0.02)
+    return _entry_prompt(serial_log, mark)
+
+
+def _entry_wait_growth(serial_log, mark, wake, timeout, proc):
+    """Wait until the console received `wake` new bytes after `mark` (echo)."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if serial_log.received - mark >= wake:
+            return True
+        if proc.poll() is not None:
+            return False
+        time.sleep(0.02)
+    return serial_log.received - mark >= wake
+
+
+def _entry_marker(serial_log, mark):
+    for pattern in ENTRY_MARKERS:
+        match = pattern.search(serial_log.since(mark))
+        if match:
+            return match.group(0).decode('ascii', 'replace')
+    return None
+
+
+def _entry_cancel(proc, serial_log):
+    """Interrupt and clear a partially typed line, back to a clean prompt."""
+    try:
+        send_bytes(proc, b'\x03')
+        time.sleep(0.2)
+        send_bytes(proc, b'\n')
+    except (BrokenPipeError, OSError):
         return
-    send(proc, command)
+    _entry_wait_prompt(serial_log, serial_log.received, ENTRY_CANCEL_TIMEOUT, proc)
+
+
+def send_guest_entry(proc, assignments, serial_log=None, out=None):
+    """Type the diagnostic guest entry and prove the guest ran it.
+
+    Returns True when a guest-side entry marker was seen, False when every
+    attempt failed. The caller must treat False as a failed boot: the guest is
+    sitting at an initramfs shell (no silent continuation).
+    """
+    if proc.stdin is None:
+        return True
+    command = guest_entry_command(assignments)
+    payload = command.encode('ascii')
+    if serial_log is None:  # legacy callers: one paced line, no handshake
+        send_bytes(proc, payload + b'\n')
+        return True
+    log = out or sys.stdout
+
+    def say(message):
+        print(f'guest entry: {message}', file=log, flush=True)
+
+    total = len(payload)
+    for attempt in range(1, ENTRY_ATTEMPTS + 1):
+        # 1. Pre-flight: a bare newline must earn a prompt, i.e. the serial
+        #    input path is alive before the long line is committed.
+        mark = serial_log.received
+        send_bytes(proc, b'\n')
+        if not _entry_wait_prompt(serial_log, mark, ENTRY_PROMPT_TIMEOUT, proc):
+            say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: no shell prompt after a '
+                f'probe newline (serial input not responding)')
+            _entry_cancel(proc, serial_log)
+            continue
+
+        # 2. Type the line in echo-paced chunks; advance only when the console
+        #    shows the previous chunk arrived.
+        mark = serial_log.received
+        sent = 0
+        stalled = False
+        for start in range(0, total, ENTRY_CHUNK):
+            chunk = payload[start:start + ENTRY_CHUNK]
+            send_bytes(proc, chunk)
+            sent = start + len(chunk)
+            if not _entry_wait_growth(serial_log, mark, 1, ENTRY_ECHO_TIMEOUT, proc):
+                stalled = True
+                break
+            mark = serial_log.received
+        if stalled:
+            say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: serial echo stalled after '
+                f'{sent}/{total} bytes; discarding the partial line')
+            _entry_cancel(proc, serial_log)
+            continue
+
+        # 3. Terminate the line. A new prompt proves a complete line was
+        #    accepted by the shell (the entry itself runs in the background).
+        mark = serial_log.received
+        send_bytes(proc, b'\n')
+        if not _entry_wait_prompt(serial_log, mark, ENTRY_PROMPT_TIMEOUT, proc):
+            say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: entry newline not accepted '
+                f'(console still at the partial line); retrying')
+            _entry_cancel(proc, serial_log)
+            continue
+
+        # 4. Wait for guest proof. A completed line means enter-guest.sh is
+        #    running (SD probe can take a while); never type it twice.
+        marker = _entry_marker(serial_log, mark)
+        if marker is None:
+            deadline = time.monotonic() + ENTRY_MARKER_TIMEOUT
+            while time.monotonic() < deadline:
+                marker = _entry_marker(serial_log, mark)
+                if marker is not None or proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+        if marker is not None:
+            say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: guest confirmed the entry '
+                f'({marker}) after {total} bytes')
+            return True
+        say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: line accepted but no guest entry '
+            f'marker within {ENTRY_MARKER_TIMEOUT:.0f}s; not retyping it')
+        return False
+    say(f'guest entry did not reach the guest after {ENTRY_ATTEMPTS} attempts')
+    return False
 
 
 def boot(qemu, run_dir, assignments, diagnostics, stock_init=False, *,
@@ -483,7 +644,10 @@ def boot(qemu, run_dir, assignments, diagnostics, stock_init=False, *,
                     raise RuntimeError(f'QEMU exited ({proc.returncode}); see {errors}')
                 if time.monotonic() > deadline:
                     raise RuntimeError(f'initramfs shell timed out; see {console}')
-            send_guest_entry(proc, assignments)
+            if not send_guest_entry(proc, assignments, serial_log, out):
+                raise RuntimeError(
+                    'guest entry did not reach the initramfs shell (serial input '
+                    f'stalled or the shell rejected the line); see {console}')
             print('Guest entry launched', file=out, flush=True)
             if diagnostics:
                 _watch_extra(proc, run_dir, True, .015)
