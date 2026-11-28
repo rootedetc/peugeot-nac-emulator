@@ -75,7 +75,16 @@ hmi_preload() {
 }
 
 start_display_stack() {
-    start_native dispmgr /usr/bin/DispMgrDaemon
+    # NAC_RT_DISPMGR_EARLY=1 already started it in hmi-start.sh (right after
+    # the bus) to overlap its TCG init with the rest of the staging. Measured
+    # neutral on the 2026-11-28 owner-Mac host; default stays 0.
+    if [ "${NAC_RT_DISPMGR_EARLY:-0}" = "1" ] &&
+       [ -s /tmp/nac-hmi-dispmgr.pid ] &&
+       kill -0 "$(cat /tmp/nac-hmi-dispmgr.pid)" 2>/dev/null; then
+        echo NAC_RT_DISPMGR_EARLY_REUSED
+    else
+        start_native dispmgr /usr/bin/DispMgrDaemon
+    fi
     # The display-configuration service only starts when its own guard file is
     # absent, exactly like the stock unit's ConditionPathExists.
     if [ "${NAC_RT_DISPCFG:-1}" != 0 ] && [ ! -e /run/prohibit_service_start ]; then
