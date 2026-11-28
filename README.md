@@ -52,6 +52,16 @@ The practical speed path is therefore **TCG plus QEMU savevm/loadvm**: keep the
 real OS and real device models, and restore a fully booted carousel instead of
 cold-booting it. Details and sources: `notes/virtualization-2026-11-28.md`.
 
+A survey of alternative emulators/JITs (`notes/alt-emulators-2026-11-28.md`)
+found no usable faster full-system path: Dynarmic is a fast A32 JIT but
+user-mode only (no EL1/MMU/board); Renode has a Cortex-A9 model but no i.MX6
+board or display/IPU/GPU and defaults to ~100 MIPS; SkyEye has an IMX6Q CPU
+model but Linux/Windows-only, no display/IPU/GPU; Simics/gem5/OVP/Imperas/Arm
+Fast Models lack the i.MX6 board and native macOS; Corellium is ARM64/Android
+app translation, not an ARMv7 kernel/i.MX6 model. A custom Dynarmic+QEMU port
+is estimated at 12–24 person-months for 1.5–3× TCG, still without the Vivante
+GPU/IPU, and still 2–4× slower than native.
+
 ## What you can do today
 
 - Boot the real OS and click the carousel; both sidebars render and HOME works.
@@ -187,8 +197,9 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 7. [`notes/re-2026-11-28.md`](notes/re-2026-11-28.md) — HmiAfwk/navcore/service maps.
 8. [`notes/boot-2026-11-28.md`](notes/boot-2026-11-28.md) — boot phase split and measured matrix.
 9. [`notes/virtualization-2026-11-28.md`](notes/virtualization-2026-11-28.md) — why AArch32 EL1/KVM is not available on this Mac, and what alternatives exist.
-10. [`notes/UX-LOGS-VEHICLE-2026-11-28.md`](notes/UX-LOGS-VEHICLE-2026-11-28.md) — ICE profile, EV-skip inventory, live log window.
-11. [`notes/carplay-research-2026-11-28.md`](notes/carplay-research-2026-11-28.md) — wired/wireless/newer CarPlay options, dongles and MFi constraints.
+10. [`notes/alt-emulators-2026-11-28.md`](notes/alt-emulators-2026-11-28.md) — Dynarmic/Renode/SkyEye/Simics/gem5/Corellium survey and decision matrix.
+11. [`notes/UX-LOGS-VEHICLE-2026-11-28.md`](notes/UX-LOGS-VEHICLE-2026-11-28.md) — ICE profile, EV-skip inventory, live log window.
+12. [`notes/carplay-research-2026-11-28.md`](notes/carplay-research-2026-11-28.md) — wired/wireless/newer CarPlay options, dongles and MFi constraints.
 
 ## Safety
 
