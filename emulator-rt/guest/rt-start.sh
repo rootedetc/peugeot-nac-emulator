@@ -544,9 +544,10 @@ case "${NAC_RT_MODE:-hmi}" in
         # after its first render in NAC_RT_CAROUSEL_TEST mode; the bridge logs
         # 'carousel_capture_window' at WINDOW_ATTACH. Bounded; the marker is
         # echoed on the serial console for host witnesses.
+        #
         (
             carousel_wait=0
-            while [ "$carousel_wait" -lt 600 ]; do
+            while [ "$carousel_wait" -lt "${NAC_RT_COMBINED_CAROUSEL_WAIT:-600}" ]; do
                 if grep -q 'carousel_capture_window' /tmp/nac-combined-hmi.log 2>/dev/null; then
                     echo NAC_RT_COMBINED_CAROUSEL_READY
                     exit 0
