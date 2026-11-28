@@ -891,6 +891,20 @@ def fields(rest: str) -> dict:
     return out
 
 
+def non_null_ptr(value: str | None) -> bool:
+    """True only for a real pointer string from the bridge's %p.
+
+    glibc prints NULL as ``(nil)``, but a zero-padded or hand-written ``0x0``
+    must not count as attached either: the value is parsed, not prefix-matched.
+    """
+    if not value or not value.startswith('0x'):
+        return False
+    try:
+        return int(value[2:], 16) != 0
+    except ValueError:
+        return False
+
+
 STATUSBAR_EVIDENCE = re.compile(
     r'(?:NAC_RT_STATUSBAR_(?:ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|'
     r'NAC_RT_STATUSLINE_FORCE|NAC_RT_GROUP(?:_DUMP)?|'
@@ -924,8 +938,8 @@ def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]]) -> tuple[i
             depth = '2' if side == 'LW' else '1'
             if data.get('depth') == depth and data.get('index') == '0':
                 if (shared and data.get('item_window') == data.get('loader_window') == shared
-                        and data.get('group', '').startswith('0x')
-                        and data.get('item', '').startswith('0x')
+                        and non_null_ptr(data.get('group'))
+                        and non_null_ptr(data.get('item'))
                         and data.get('parent') == data.get('loader')
                         and data.get('item_vis') == '1'):
                     live_groups.add(side)
