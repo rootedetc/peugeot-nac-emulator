@@ -128,6 +128,11 @@ class SeederContract(unittest.TestCase):
         self.assertIn('pclKeyWriteData(0, key, 0, 0, raw, (unsigned int)n)', src)
         self.assertIn('NAC_PCL_SEED_WRITE', src)
         self.assertIn('NAC_PCL_SEED_DONE', src)
+        # pclKeyWriteData returns the byte count it stored (rc=1 for a 1-byte
+        # value, rc=2 for 0b01), so success is rc>0; only a negative code is a
+        # failure (run2: ok=9 fail=0 with the internet fixture).
+        self.assertIn('if (rc > 0) ok++; else fail++;', src)
+        self.assertNotIn('if (rc == 0) ok++;', src)
 
     def test_build_links_the_guest_persistence_client(self):
         build = (REPO / 'emulator-rt' / 'guest-src' /

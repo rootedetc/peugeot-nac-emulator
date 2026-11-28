@@ -154,9 +154,12 @@ __attribute__((constructor)) static void nac_pcl_seed_main(void)
             continue;
         }
         rc = pclKeyWriteData(0, key, 0, 0, raw, (unsigned int)n);
-        fprintf(stderr, "NAC_PCL_SEED_WRITE app=%s key=%s len=%d rc=%d\n",
-                app, key, n, rc);
-        if (rc == 0) ok++; else fail++;
+        /* pclKeyWriteData returns the number of bytes stored (measured in the
+         * runtime lane: rc=1 for a 1-byte value, rc=2 for 0b01), not 0. Only a
+         * negative code is a failure; rc == 0 stored nothing and counts as one. */
+        fprintf(stderr, "NAC_PCL_SEED_WRITE app=%s key=%s len=%d rc=%d %s\n",
+                app, key, n, rc, rc > 0 ? "ok" : "fail");
+        if (rc > 0) ok++; else fail++;
         if (!rb || rb[0] != '0') {
             int size = pclKeyGetSize(0, key, 0, 0);
             if (size > 0) {
