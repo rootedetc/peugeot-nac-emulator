@@ -105,8 +105,15 @@ class GeneratedAssets(unittest.TestCase):
 
     def test_media_has_no_invented_values(self):
         self.assertEqual(self._seed_lines('media'), {})
-        # ClimateApplication imports no pcl* symbol, so it has no fixture.
-        self.assertNotIn('ovip-sys-veh-climate', self.specs)
+        # ClimateApplication imports no pcl* symbol, so nothing is seeded for
+        # its unit either; the RCT exists only because the DiagnosisService it
+        # loads through QSF does use PCL, and it declares the three climate
+        # telecoding keys without payloads (the shipped factory document has no
+        # climate value).
+        self.assertEqual(self._seed_lines('climate'), {})
+        _, declared, seeds = self.specs['ovip-sys-veh-climate']
+        self.assertEqual(seeds, ())
+        self.assertEqual(set(declared), set(spec.CLIMATE_PCL_KEYS))
 
     def test_settings_privacy_is_declared_but_not_seeded(self):
         _, declared, seeds = self.specs['ovip-sys-hmi-settings-app']

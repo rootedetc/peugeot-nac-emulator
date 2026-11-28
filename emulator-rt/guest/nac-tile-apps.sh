@@ -727,41 +727,45 @@ show_one() {   # tile
         # ClimateApp is a LastContextStart app: its HMI (and the
         # ClimateHMIService adaptor it loads through QSF) is created from
         # CClimateAppLogicMain::onStartApplication(), which the stock master
-        # triggers with its LUC show. There is no early domain service, so do
-        # not wait for one first - drive the master's LUC path, re-deliver the
-        # stock LUC registration for THIS unit, then send the shipped domain
-        # entry point once the app has published it.
-        show_master_or_reclick climate
-        if [ -e "$NAC_DIR/luc-show-enabled" ] && \
-           [ -f "$NAC_DIR/services.d/96-luc-seed.sh" ]; then
-            NAC_RT_SEED_LUC=1 \
-            NAC_RT_SEED_LUC_UNIT=luc@ovip-sys-veh-climate.service \
-                sh "$NAC_DIR/services.d/96-luc-seed.sh" \
-                >"${NAC_TILE_CLIMATE_RESEED_LOG:-/tmp/nac-luc-climate.log}" 2>&1
-            echo "NAC_TILE_LUC_RESEED tile=climate unit=luc@ovip-sys-veh-climate.service"
-        fi
-        # Re-fire the stock user-switch source (AFW ProfileManagement mock) now
-        # that the LUC context points at the climate unit. The master's
-        # HMIMaster::onUserChangeDetected -> startLUCApp -> sgnShowMainScreen
-        # path is the trigger ClimateApp waits for before it builds its HMI.
-        if [ -e "$NAC_DIR/libNacProfileMock.so" ]; then
-            old_pm=$(cat /tmp/nac-profile-mock.pid 2>/dev/null)
-            [ -n "$old_pm" ] && kill "$old_pm" 2>/dev/null
-            sleep 1
-            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
-                LD_PRELOAD="$NAC_DIR/libNacProfileMock.so" \
-                /bin/busybox sleep 300 >/tmp/nac-profile-mock.log 2>&1 &
-            echo $! >/tmp/nac-profile-mock.pid
-            echo "NAC_TILE_PROFILE_RESWITCH tile=climate pid=$!"
-        fi
-        # Bounded: a blocking 240 s wait would serialize the console command
-        # channel (extra.cmd) and hide the diagnostics that explain a miss.
+        # runs only when its Last User Context app id matches this unit
+        # (HMIMaster::notifyAlive -> mRequestedAppId.indexOf(unit) ->
+        # startLUCApp -> sgnShowMainScreen, notes/RE-LUC-CHAIN-2026-11-26.md).
+        # The app publishes nothing before that, so the primary source is the
+        # boot-time LUC context (NAC_RT_SEED_HMI_LUC_UNIT=ovip-sys-veh-climate);
+        # this branch waits for the domain name it then creates and only falls
+        # back to driving the stock broker when the context did not match.
         climate_wait=$WAIT_SECS
-        WAIT_SECS=${NAC_TILE_CLIMATE_WAIT_SECS:-45}
-        owner_or_fail climate com.ovip.hmi.ClimateHMIService
-        climate_rc=$?
+        WAIT_SECS=${NAC_TILE_CLIMATE_WAIT_SECS:-150}
+        if ! owner_or_fail climate com.ovip.hmi.ClimateHMIService; then
+            echo "NAC_TILE_CLIMATE_LUC_FALLBACK tile=climate"
+            show_master_or_reclick climate
+            if [ -e "$NAC_DIR/luc-show-enabled" ] && \
+               [ -f "$NAC_DIR/services.d/96-luc-seed.sh" ]; then
+                NAC_RT_SEED_LUC=1 \
+                NAC_RT_SEED_LUC_UNIT=luc@ovip-sys-veh-climate.service \
+                    sh "$NAC_DIR/services.d/96-luc-seed.sh" \
+                    >"${NAC_TILE_CLIMATE_RESEED_LOG:-/tmp/nac-luc-climate.log}" 2>&1
+                echo "NAC_TILE_LUC_RESEED tile=climate unit=luc@ovip-sys-veh-climate.service"
+            fi
+            # Re-fire the stock user-switch source (AFW ProfileManagement mock)
+            # now that the LUC context points at the climate unit.
+            if [ -e "$NAC_DIR/libNacProfileMock.so" ]; then
+                old_pm=$(cat /tmp/nac-profile-mock.pid 2>/dev/null)
+                [ -n "$old_pm" ] && kill "$old_pm" 2>/dev/null
+                sleep 1
+                DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
+                    LD_PRELOAD="$NAC_DIR/libNacProfileMock.so" \
+                    /bin/busybox sleep 300 >/tmp/nac-profile-mock.log 2>&1 &
+                echo $! >/tmp/nac-profile-mock.pid
+                echo "NAC_TILE_PROFILE_RESWITCH tile=climate pid=$!"
+            fi
+            WAIT_SECS=${NAC_TILE_CLIMATE_WAIT_SECS:-150}
+            owner_or_fail climate com.ovip.hmi.ClimateHMIService || {
+                WAIT_SECS=$climate_wait
+                return 1
+            }
+        fi
         WAIT_SECS=$climate_wait
-        [ "$climate_rc" = 0 ] || return 1
         # Stock entry point of the AC screen (adaptor XML in
         # libClimateHMIServiceAdaptor.so): purpose 0 = normal/open.
         show_domain climate com.ovip.hmi.ClimateHMIService /OClimateHMIService \

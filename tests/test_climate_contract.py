@@ -91,10 +91,56 @@ class EmulatorEntryPoints(unittest.TestCase):
         self.assertIn('sltShowClimateScreen int32:0', s)
         self.assertIn('/OClimateHMIService', s)
 
+    def test_launcher_maps_the_climate_luc_unit(self):
+        # The master only starts the LUC app whose id matches the app unit
+        # (HMIMaster::notifyAlive -> mRequestedAppId -> startLUCApp), so the
+        # tile must carry the shipped unit string.
+        s = read_text('emulator-rt/guest/nac-tile-apps.sh')
+        self.assertRegex(s, r'climate\)\s*echo ovip-sys-veh-climate\.service')
+
+    def test_launcher_waits_for_the_domain_before_rearming(self):
+        # Same shape as the apps fix: wait for the app's own bus name first,
+        # and only fall back to driving the stock broker (pre-launch
+        # sltMainScreenActive + bounded master wait + post-launch re-arm).
+        s = read_text('emulator-rt/guest/nac-tile-apps.sh')
+        branch = s.split('    climate)\n', 1)[1].split('\n    nav)', 1)[0]
+        self.assertLess(branch.index('owner_or_fail climate '
+                                     'com.ovip.hmi.ClimateHMIService'),
+                        branch.index('show_master_or_reclick climate'))
+        self.assertIn('NAC_TILE_CLIMATE_WAIT_SECS', branch)
+
     def test_witness_uses_the_same_entry_point(self):
         s = read_text('tools/climate_witness.py')
         self.assertIn("start climate", s)
         self.assertIn("'climate'", s)
+
+    def test_witness_seeds_the_climate_luc_context(self):
+        # Root cause of the 2026-11-28 run1 miss: the master's Last User
+        # Context still named the internet app, so it never ran
+        # onStartApplication for this unit and the app never created the
+        # ClimateHMIService adaptor.
+        s = read_text('tools/climate_witness.py')
+        self.assertIn("'NAC_RT_SEED_HMI_LUC_UNIT': a.luc_unit", s)
+        self.assertIn("default='ovip-sys-veh-climate'", s)
+        self.assertIn("'NAC_RT_PCL_FIXTURE': '1'", s)
+        self.assertIn("'NAC_RT_SEED_RCT_FACTORY': '1'", s)
+
+    def test_climate_rct_fixture_is_declared_without_values(self):
+        # libDiagnosisService (QSF plugin) uses PCL even though the app does
+        # not; the unit needs a valid RCT. The shipped factory document carries
+        # no climate value, so nothing is seeded.
+        spec = read_text('tools/pcl_fixture_spec.py')
+        self.assertIn("'ovip-sys-veh-climate': ('climate', "
+                      "CLIMATE_PCL_KEYS, ())", spec)
+        seed = REPO / 'emulator-rt' / 'guest' / 'assets' / 'pcl-climate.txt'
+        if not seed.exists():
+            self.skipTest('guest assets not generated')
+        self.assertEqual(
+            [l for l in seed.read_text().splitlines()
+             if l and not l.startswith('#')], [])
+        self.assertTrue((REPO / 'emulator-rt' / 'guest' / 'assets' /
+                         'rct-factory-climate.itz').exists())
+
 
     def test_vehicle_mock_can_carry_climate_values(self):
         s = read_text('emulator-rt/guest-src/nac_mock_vehicle.c')

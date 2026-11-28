@@ -17,7 +17,9 @@
 # Env:
 #   NAC_RT_PCL_FIXTURE=1            enable
 #   NAC_RT_PCL_FIXTURE_APPS        space-separated units (default: the four
-#                                  units the fixtures were generated for)
+#                                  units the fixtures were generated for;
+#                                  climate seeds nothing - it has no factory
+#                                  value - but its run proves PCL init/RCT)
 #   NAC_RT_PCL_FIXTURE_WAIT        seconds to wait for pers_admin_svc (30)
 #   NAC_RT_PCL_PRIVACY_BYTE        optional 0..255 byte for
 #                                  ERG_OVIP_PRIVACY_MODE_VALUE (mapping to the
@@ -56,7 +58,7 @@ if ! pidof pers_admin_svc >/dev/null 2>&1; then
 fi
 echo "NAC_PCL_FIXTURE_PERSADMIN wait=${n}s"
 
-apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-media-app"}
+apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-media-app ovip-sys-veh-climate"}
 for unit in $apps; do
     tag=$(nac_pcl_tag "$unit")
     if [ -z "$tag" ]; then

@@ -51,6 +51,15 @@ def main():
     ap.add_argument('--secs', type=float, default=420,
                     help='total budget after the viewer starts')
     ap.add_argument('--settle', type=float, default=8)
+    ap.add_argument('--show-retries', type=int, default=3,
+                    help='bounded sltShowClimateScreen retries while the app '
+                         'is up but has not swapped a frame')
+    ap.add_argument('--luc-unit', default='ovip-sys-veh-climate',
+                    help='Last User Context app unit seeded for the master at '
+                         'boot (hmi-ovip-luc-application.txt). The app only '
+                         'builds its HMI after the master starts it as the LUC '
+                         'app, and the master only does that when this id '
+                         'matches the app unit (notes/RE-LUC-CHAIN-2026-11-26).')
     ap.add_argument('--mode', choices=('combined', 'app'), default='combined',
                     help='combined: HMI + tile launcher (stock show path); '
                          'app: the ClimateApplication binary alone (HMI start '
@@ -64,7 +73,22 @@ def main():
         shutil.rmtree(run_dir)
 
     state = {'t0': None, 'stage': 0, 'sent_start': 0.0, 'show_retry': 0,
-             'saved': 0, 'cmds': 0, 'diag_sent': False}
+             'saved': 0, 'cmds': 0, 'diag_sent': False, 'probe': 0}
+
+    # Short guest probes after the launch. The serial console mangles long
+    # command lines (the boot's REGREPLY/mock traffic interleaves the input),
+    # so each probe is one short command and they are spaced out. Together
+    # they answer the only question a miss leaves open: did the master run
+    # the app's onStartApplication (the LUC context matched), and what did the
+    # app itself log?
+    probes = (
+        (8, 'cat /Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/node/'
+            'hmi-ovip-luc-application.txt'),
+        (20, 'tail -60 /tmp/nac-tile-apps/climate.log'),
+        (45, 'tail -30 /tmp/nac-dbus-watch.log'),
+        (75, 'tail -120 /tmp/nac-tile-apps/climate.log'),
+        (110, 'tail -60 /tmp/nac-combined-app-1.log'),
+    )
 
     def console():
         try:
@@ -169,32 +193,23 @@ def main():
                 state['stage'] = 2
                 state['t_app'] = elapsed
 
-            if (state['stage'] == 2 and not state['diag_sent']
-                    and launched and elapsed - state['t_app'] >= 12):
-                # Dump the guest-side truth even if no frame arrives: the app
-                # log says whether onStartApplication ran, and the passive
-                # watcher shows the master's show signal / client ids.
-                state['diag_sent'] = True
-                send_cmd(
-                    'echo CLIMATE_DIAG_BEGIN; '
-                    'echo --- app-log; tail -200 /tmp/nac-tile-apps/climate.log 2>/dev/null; '
-                    'echo --- dbus-watch; tail -120 /tmp/nac-dbus-watch.log 2>/dev/null; '
-                    'echo --- procs; ps 2>/dev/null | /bin/busybox grep -a ClimateApplication; '
-                    'echo --- names; dbus-send --system --print-reply --reply-timeout=2000 '
-                    '--dest=org.freedesktop.DBus /org/freedesktop/DBus '
-                    'org.freedesktop.DBus.ListNames 2>/dev/null | '
-                    '/bin/busybox grep -aE "Climate|thermal|airq|uifwk" ; '
-                    'echo CLIMATE_DIAG_END')
-
-            if state['stage'] == 2 and elapsed - state['t_app'] >= 60:
-                # The domain show is idempotent; retry once if the app is up
-                # but the screen did not swap (e.g. a lost console command).
-                if launched and not shown and state['show_retry'] < 2:
+            if state['stage'] == 2 and launched:
+                age = elapsed - state['t_app']
+                while (state['probe'] < len(probes)
+                       and age >= probes[state['probe']][0]):
+                    print(f'CLIMATE PROBE {probes[state["probe"]][0]}s',
+                          flush=True)
+                    send_cmd(probes[state['probe']][1])
+                    state['probe'] += 1
+                # The domain show is idempotent; retry it while the app is up
+                # but the screen did not swap (a lost console command or a
+                # slow QML load). Bounded by --show-retries.
+                due = state.get('next_retry', state['t_app'] + 90)
+                if (age >= due and not shown
+                        and state['show_retry'] < a.show_retries):
                     state['show_retry'] += 1
-                    send_cmd('echo CLIMATE_SHOW_RETRY; '
-                             'sh /tmp/nac/nac-tile-apps.sh show climate; '
-                             'echo CLIMATE_SHOW_RETRY_DONE')
-                state['t_app'] = elapsed
+                    send_cmd('sh /tmp/nac/nac-tile-apps.sh show climate')
+                    state['next_retry'] = elapsed + 45
 
             if frame is not None and not state['saved'] and state['stage'] >= 2:
                 nb = nonblack(frame)
@@ -249,7 +264,28 @@ def main():
         'NAC_RT_LUC_SESSION': '1',
         'NAC_RT_FAKE_UNITS': '1',
         'NAC_RT_SEED_HMI_LUC': '1',
+        # The master only runs CClimateAppLogicMain::onStartApplication() (and
+        # with it the ClimateHMIService adaptor) when its Last User Context app
+        # id matches this unit. The default boot seed names the internet app,
+        # which is why the 2026-11-28 run1 app was alive and registered but
+        # never owned com.ovip.hmi.ClimateHMIService.
+        'NAC_RT_SEED_HMI_LUC_UNIT': a.luc_unit,
         'NAC_RT_SEED_RCT': '1',
+        # Gives ovip-sys-veh-climate a valid RCT (factory tag if generated,
+        # else the empty one) so libDiagnosisService's PCL init has a real
+        # table. No climate telecoding value exists in the shipped factory
+        # document, so nothing is invented for this unit.
+        'NAC_RT_SEED_RCT_FACTORY': '1',
+        # PCL factory fixture through the real client (17-pcl-fixture.sh):
+        # internet gets its nine shipped values; climate seeds nothing because
+        # the shipped factory document has no climate key, but the run proves
+        # the unit's RCT + PCL init path (the DiagnosisService plugin uses it).
+        'NAC_RT_PCL_FIXTURE': '1',
+        'NAC_TILE_CLIMATE_WAIT_SECS': '150',
+        # The fast-fail check in wait_owner kills the 150 s budget if the
+        # binary is not in ps 3 s after launch; under TCG the exec alone takes
+        # ~20 s for this app (run1: sensors registered 20 s after launch).
+        'NAC_TILE_FAIL_FAST_SECS': '60',
         'NAC_RT_APP_SERVICES': '1',
         'NAC_W1_BROKER_HOOK': '1',
         'NAC_W1_ONCE': '1',
