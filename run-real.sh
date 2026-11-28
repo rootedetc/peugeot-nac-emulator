@@ -17,6 +17,13 @@
 #   ./run-real.sh --scale 1       # native-size window (default 2 = half size)
 #   ./run-real.sh --app           # the simpler proven single-app lane (no HMI)
 #   ./run-real.sh --combined      # same as default (kept explicit)
+#   ./run-real.sh --logs          # + live log window (verbose guest log mirror)
+#   NAC_RT_VEHICLE=ice ./run-real.sh   # explicit ICE profile (owner's car):
+#                                      # no EV hook/provider, mock reports ICE
+#
+# --logs starts tools/log_window.py against the run directory and enables
+# NAC_RT_VERBOSE=1 for the guest (DLT + HMI_TAIL + DBUS_TRACE + the tagged
+# log mirror). The default lane (no --logs) is unchanged.
 #
 # Click map (WHD): Media top-left, Phone top-right, Nav middle-left,
 # Apps/Internet middle-right, Settings bottom-left, Drive bottom-right.
@@ -31,6 +38,8 @@ export PYTHONDONTWRITEBYTECODE=1
 MODE=combined
 BUILD=0
 SCALE=2
+LOGS=0
+RUN_DIR=
 APP_PATH=/usr/bin/ovip/Media/MediaApp
 
 while [ "$#" -gt 0 ]; do
@@ -41,10 +50,39 @@ while [ "$#" -gt 0 ]; do
         --scale) SCALE=$2; shift 2 ;;
         --scale=*) SCALE=${1#--scale=}; shift ;;
         --app-path) APP_PATH=$2; shift 2 ;;
-        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+        --logs) LOGS=1; shift ;;
+        --run-dir) RUN_DIR=$2; shift 2 ;;
+        --run-dir=*) RUN_DIR=${1#--run-dir=}; shift ;;
+        -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
         *) echo "run-real.sh: unknown option: $1" >&2; exit 2 ;;
     esac
 done
+
+# ---- vehicle profile (owner's car is ICE) -----------------------------------
+# Unset keeps the historical neutral mock (auto). NAC_RT_VEHICLE=ice (or
+# NAC_RT_NO_EV=1) exports the resolved kind/EV flag for the guest, which skips
+# EV-only service hooks and tells the mock vehicle helper to report an ICE
+# powertrain. No shipped QML or binary is touched.
+if [ -n "${NAC_RT_VEHICLE:-}" ] || [ -n "${NAC_RT_NO_EV:-}" ]; then
+    vehicle_env=$(/usr/bin/python3 tools/vehicle_profile.py --sh) || exit 2
+    eval "$vehicle_env"
+fi
+
+# ---- live log window (--logs) -----------------------------------------------
+if [ "$LOGS" = 1 ]; then
+    export NAC_RT_VERBOSE="${NAC_RT_VERBOSE:-1}"
+    # The D-Bus tab needs the opt-in watcher (93-dbus-watch.sh); only the
+    # --logs lane turns it on by default, the normal lane stays untouched.
+    if [ -z "${NAC_RT_DBUS_WATCH:-}" ]; then export NAC_RT_DBUS_WATCH=1; fi
+fi
+if [ -z "$RUN_DIR" ] && [ "$LOGS" = 1 ]; then
+    RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nac-logs-XXXXXX")
+fi
+if [ "$LOGS" = 1 ]; then
+    /usr/bin/python3 tools/log_window.py --run-dir "$RUN_DIR" \
+        >"$RUN_DIR/log_window.log" 2>&1 &
+    echo "run-real.sh: live log window pid $! (run dir $RUN_DIR)" >&2
+fi
 
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------
 export NAC_RT_W=1920 NAC_RT_H=720
@@ -54,6 +92,9 @@ export NAC_RT_W=1920 NAC_RT_H=720
 # notes/boot-2026-11-28.md §8.3. Override with NAC_RT_SMP if needed.
 export NAC_RT_SMP="${NAC_RT_SMP:-2}"
 export NAC_RT_AEC_DEBUG=1
+dbus_trace_explicit=${NAC_RT_DBUS_TRACE:+1}
+dlt_explicit=${NAC_RT_DLT:+1}
+hmi_tail_explicit=${NAC_RT_HMI_TAIL:+1}
 export NAC_RT_DBUS_TRACE="${NAC_RT_DBUS_TRACE:-1}"
 export NAC_RT_SCREEN_DEBUG="${NAC_RT_SCREEN_DEBUG:-1}"
 # Keep the interactive lane's serial input reliable: the daemonized DLT client
@@ -61,6 +102,15 @@ export NAC_RT_SCREEN_DEBUG="${NAC_RT_SCREEN_DEBUG:-1}"
 # Set NAC_RT_DLT=1 / NAC_RT_HMI_TAIL=1 to restore the raw log streams.
 export NAC_RT_DLT="${NAC_RT_DLT:-0}"
 export NAC_RT_HMI_TAIL="${NAC_RT_HMI_TAIL:-0}"
+# NAC_RT_VERBOSE=1 turns on the verbose sources for one run: DLT, the HMI
+# master tail and the D-Bus call trace (unless explicitly overridden above),
+# plus the guest's tagged log mirror read by tools/log_window.py --logs.
+export NAC_RT_VERBOSE="${NAC_RT_VERBOSE:-0}"
+if [ "$NAC_RT_VERBOSE" = 1 ]; then
+    [ -n "$dlt_explicit" ] || export NAC_RT_DLT=1
+    [ -n "$hmi_tail_explicit" ] || export NAC_RT_HMI_TAIL=1
+    [ -n "$dbus_trace_explicit" ] || export NAC_RT_DBUS_TRACE=1
+fi
 
 # ---- app lane: exactly the proven r18 lane ----------------------------------
 if [ "$MODE" = app ]; then
@@ -68,6 +118,7 @@ if [ "$MODE" = app ]; then
     echo "run-real.sh: single-app lane (real $APP_PATH, no HMI sidebars)" >&2
     set -- --mode app --console-commands --scale "$SCALE"
     [ "$BUILD" = 1 ] || set -- "$@" --skip-build
+    if [ -n "$RUN_DIR" ]; then set -- "$@" --run-dir "$RUN_DIR"; fi
     exec /usr/bin/python3 -u tools/run_visible_emu.py "$@"
 fi
 
@@ -99,4 +150,5 @@ set -- --mode combined --console-commands --tile-router \
     --stream-names 5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive \
     --scale "$SCALE"
 [ "$BUILD" = 1 ] || set -- "$@" --skip-build
+if [ -n "$RUN_DIR" ]; then set -- "$@" --run-dir "$RUN_DIR"; fi
 exec /usr/bin/python3 -u tools/run_visible_emu.py "$@"

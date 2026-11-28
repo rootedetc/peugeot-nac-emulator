@@ -47,6 +47,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     # The child wrappers (nac-fake-unit.sh, nac-spy-exec.sh) are separate
     # processes and only see exported variables; sourcing alone is not enough.
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
+    export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND
 fi
 
 # tile port binary
@@ -482,6 +483,33 @@ start_one() {   # tile
     ) &
     echo $! > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$! port=$port bin=$bin"
+    # ICE gate assertion (owner's car is not an EV): the shipped Drive app
+    # registers its hybrid panels only when the vehicle-data/telecoding plane
+    # says hybrid present. With NAC_RT_EV_ENABLED=0 that plane stays non-EV; this
+    # bounded watcher proves the shipped app did not register them (real app
+    # log, no QML patching). Diagnostic only: it never changes the app.
+    if [ "$t" = drive ] && [ "${NAC_RT_EV_ENABLED:-1}" = "0" ]; then
+        (
+            i=0
+            while [ "$i" -lt 60 ]; do
+                if grep -q 'Hybrid0110PanelID is registered' "$work/drive.log" 2>/dev/null; then
+                    echo "NAC_TILE_EV_PANEL_PRESENT tile=drive profile=ice"
+                    exit 0
+                fi
+                if grep -q 'Hybrid0110PanelID is not registered' "$work/drive.log" 2>/dev/null; then
+                    echo "NAC_TILE_EV_PANEL_ABSENT tile=drive profile=ice"
+                    exit 0
+                fi
+                if [ -s "$work/drive.log" ] && ! kill -0 "$(cat "$work/$t.pid" 2>/dev/null)" 2>/dev/null; then
+                    echo "NAC_TILE_EV_PANEL_UNKNOWN tile=drive reason=app_exited"
+                    exit 0
+                fi
+                i=$((i+1))
+                sleep 1
+            done
+            echo "NAC_TILE_EV_PANEL_UNKNOWN tile=drive reason=no_marker_60s"
+        ) &
+    fi
 }
 
 owner_or_fail() {   # tile bus

@@ -365,8 +365,10 @@ start_service_hooks() {
         # The gated loader is sourced in-process, so hooks keep the exact
         # environment/function visibility they had when rt-start.sh sourced
         # them directly.
-        NAC_RT_SERVICES_D="$d" NAC_RT_EV_ENABLED="${NAC_RT_EV_ENABLED:-1}" \
-            . /tmp/nac/service-hooks.sh
+        NAC_RT_SERVICES_D="$d"
+        NAC_RT_EV_ENABLED="${NAC_RT_EV_ENABLED:-1}"
+        export NAC_RT_SERVICES_D NAC_RT_EV_ENABLED
+        . /tmp/nac/service-hooks.sh
         nac_start_service_hooks
         return 0
     fi
