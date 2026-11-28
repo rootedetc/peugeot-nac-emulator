@@ -434,15 +434,20 @@ static int hmi_first_zone_area(const void *list, int *zone, int rect[4]) {
  * calls its two visibility slots. No UI is drawn here. */
 static void hmi_force_statusline_visibility(void)
 {
-    static int done;
+    /* Once is not enough: the stock QML creates the clock/temperature Labels
+     * asynchronously and their visibility is bound to data availability, so a
+     * single call at attach time can land before the labels exist (the item
+     * tree shows Label_QMLTYPE_9 children with vis=0). The caller retries a
+     * bounded number of times across the first post-attach swaps. */
+    static int calls;
     void *lib;
     void *(*instance)(void);
     void *(*get_api)(void);
     void (*time_vis)(void *, int);
     void (*temp_vis)(void *, int);
     void *api;
-    if (done) return;
-    done = 1;
+    if (calls >= 6) return;   /* bounded retries, see the call sites */
+    ++calls;
     lib = dlopen("/usr/lib/ovip/HMIInternal/InternalAppApi/libInternalAppApi.so.1.0.0",
                  2 /*RTLD_NOW*/ | 0x100 /*RTLD_GLOBAL*/);
     if (!lib) lib = dlopen("libInternalAppApi.so.1", 2 | 0x100);
@@ -506,12 +511,35 @@ static int hmi_dump_item_tree(void *item, const char *tag, int depth, int budget
      * visibility and opacity are enough to tell "child missing" from "child
      * clipped", and are all plain scalar accessors. */
     const char *cls = "-";
-    char text[80] = "";
+    hmi_qstring (*text_of)(const void *) = 0;
+    void (*destroy_text)(hmi_qstring *) = 0;
+    char text[80] = "<unread>";
+    const char *text_env = getenv("NAC_RT_ITEM_TEXT");
+    int want_text = text_env && text_env[0] == '1';
     hmi_qlist list = {0};
     if (!item || depth > 3 || budget <= 0) return budget;
     if (meta_object && class_name) {
         void *meta = meta_object(item);
         if (meta) cls = class_name(meta);
+    }
+    /* Text only for real text items, and only behind its own knob: the earlier
+     * attempt crashed by asking QQuickText::text() of non-text items. QString in
+     * this Qt is a single pointer, so the by-value return is ABI-safe; the data
+     * block is still sanity-checked before it is read. */
+    if (want_text && (strstr(cls, "Label") || strstr(cls, "Text"))) {
+        text_of = dlsym((void *)0, "_ZNK10QQuickText4textEv");
+        destroy_text = dlsym((void *)0, "_ZN7QStringD1Ev");
+        if (text_of && destroy_text) {
+            hmi_qstring str = text_of(item);
+            const hmi_qstringdata *td = (const hmi_qstringdata *)str.d;
+            if (!str.d) {
+                text[0] = 0;
+            } else if (td->size >= 0 && td->size <= 256 && td->offset >= 0
+                       && td->offset <= 8192) {
+                hmi_qstring_copy(&str, text, sizeof text);
+            }
+            destroy_text(&str);
+        }
     }
     fprintf(stderr, "NAC_RT_ITEM tag=%s depth=%d item=%p class=%s pos=%.0f,%.0f size=%.0fx%.0f "
             "vis=%d opacity=%.2f text=\"%s\"\n",
@@ -882,6 +910,14 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     /* The GroupLoaders are created asynchronously after the sidebar item
      * attaches; keep a bounded post-attach dump so a witness can see the real
      * group pointer / visibility / item instead of guessing from pixels. */
+    /* Late labels: re-send the status-line visibility signal for a few frames
+     * after attach so asynchronously created clock/temperature Labels can pick
+     * it up (their visibility is bound to provider availability). */
+    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()) {
+        static int force_tick;
+        if (++force_tick % 12 == 0 && force_tick <= 96)
+            hmi_force_statusline_visibility();
+    }
     if (getenv("NAC_RT_GROUP_DUMP") && (hmi_sidebar_lw_item || hmi_sidebar_rw_item) && hmi_trace_enabled()) {
         static int dump_tick;
         if (++dump_tick % 20 == 0 && dump_tick <= 400) {
