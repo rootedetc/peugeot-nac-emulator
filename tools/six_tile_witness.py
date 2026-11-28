@@ -155,7 +155,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                  'echo SIX_DONE')
         time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '12')))
         dump_console(tag + '-end')
+        rcu_stall = 'rcu_preempt detected stalls on CPUs/tasks:' in console()
         summary = {'tiles': SELECTED, 'pass': ok,
+                   'no_claim': not ok and (tag == 'stalled' or rcu_stall),
+                   'rcu_stall': rcu_stall,
+                   'smp': os.environ.get('NAC_RT_SMP') or '1',
+                   'tcg_thread': os.environ.get('NAC_RT_TCG_THREAD') or 'multi',
                    'detail': {t: {k: st['tiles'][t][k] for k in (
                        'open', 'home', 'pixels', 'threshold', 'queued',
                        'launched', 'connected', 'connected_frame', 'retries',
@@ -397,9 +402,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 while not can(120, 360) and now < wait_until:
                     time.sleep(1.0)
                     now = time.monotonic()
+            was_focused = server.focus == tile
             ok = click(server, 120, 360)
             print(f'SIX {tile} HOME click queued={ok} focus={server.focus}', flush=True)
-            st['home_queued'] = bool(ok)
+            rec['home_queued'] = bool(ok and was_focused)
             st['stage'] = 4
             st['t0'] = now
             st['home_clicked_at'] = now
@@ -428,6 +434,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['resent'] = False
                 rec['queued'] = False
                 rec['home'] = False
+                rec['home_queued'] = False
                 st['home_retry'] = False
                 st['t0'] = 0.0
                 st['stage'] = 1
@@ -446,11 +453,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # shown; the generic mid-sidebar click can be swallowed. The
                 # stock WHD HOME button is the icon at the top of the left
                 # sidebar - click that real control once before giving up.
-                click(server, 120, 150)
+                was_focused = server.focus == tile
+                ok = click(server, 120, 150)
+                rec['home_queued'] |= bool(ok and was_focused)
                 st['home_retry'] = True
                 st['home_clicked_at'] = now
                 st['t0'] = now
-                print(f'SIX {tile} HOME retry click=(120,150) '
+                print(f'SIX {tile} HOME retry click=(120,150) queued={ok} '
                       f'focus={server.focus}', flush=True)
                 return None
             check_tile(tile)
@@ -467,7 +476,6 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # self-describing: a rejected click (queued=False) never reached the
             # guest, and focus=None is the pre-focus default, which must not be
             # read as a HOME return (STATUS-2026-11-27 B2 caveat).
-            rec['home_queued'] = bool(st.get('home_queued', False))
             rec['home_focus'] = focus_now
             rec['home_seen'] = tile in st.get('focus_seen', ())
             # Tightened verdict (STATUS-2026-11-27 B2 caveat): HOME counts only
@@ -560,6 +568,12 @@ def main() -> int:
         'NAC_RT_TILE_LUC_SET_APP': '1',
     }.items():
         os.environ.setdefault(key, value)
+    # The working reference lane (w6-app-lucshow-6) also ran the app-service
+    # hooks and the foreground W1 broker registration; without them the apps
+    # context call is skipped and the app never reaches its first swap.
+    if 'apps' in SELECTED:
+        os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
+        os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
     # Skip the Swift/AppKit build; the witness below replaces the viewer loop.
     run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
     if sys.platform == 'darwin':
