@@ -65,7 +65,9 @@ at nac-exploit-lab.
 - CarPlay lane: `CARPLAY-FEASIBILITY-2026-11-27.md` (goal 7 verdicts,
   shipped-stack RE pins, phone-harness design)
 - RE specs: `re/` (distilled static-RE specs with artifact SHA-256 pins;
-  current: `re/swl-verifier-recon.md` update-verifier recon)
+  current: `re/swl-verifier-recon.md` update-verifier recon,
+  `re-2026-11-28.md` HmiAfwk in-process correction + navcore provider contract
+  + climate/media/settings D-Bus map + host-draw audit)
 - RE misc: `RE-CALLERREF*.md`, `RE-HANDSHAKE-FIX.md`, `FINDINGS.md`,
   `PHASE2.md`, `NAC-CAROUSEL-INPUT-ABI.md`
 - Historical boards (superseded by STATUS): `ACTIVE-GOALS.md` (now a pointer),
