@@ -7,10 +7,14 @@ HOST window that emulates those buttons. It is an external input surface: it
 never draws into the emulated 1920x720 frame. Every resulting screen still comes
 from the shipped OS:
 
-  HOME   the same stock WHD sidebar HOME control the viewer's mouse path uses:
-         a NACI click at (120,150) in 1920x720 frame space, injected into the
-         lane viewer (which forwards it to the real HMI, and returns focus to
-         the carousel like the carousel router does for a sidebar click).
+  HOME   the stock vehicle input command, NOT a screen click. In the car the
+         HOME key arrives as hmiCommand 0x20 on the InputEvents channel:
+         CommandManager/CommandReader read it from /dev/vuc_key and
+         CCarouselHandler::sltInputCommandReceived routes getHmiCommand()==0x20
+         to ScreenManager::requestShow(HMI_2115). No lane provides that
+         injector yet, so the button reports the gap instead of pressing
+         something else. (120,150) is NOT HOME on 44.07: that spot is the
+         notification/settings icon, and a click there is a different control.
   AC     the shipped ClimateApplication's own domain show method,
          com.ovip.hmi.ClimateHMIService /OClimateHMIService
          sltShowClimateScreen(int32:0). No lane starts that app yet, so the
@@ -23,8 +27,8 @@ Two channels, both host-side files in the run directory (no guest UI):
   <run-dir>/extra.cmd                 existing single-slot console mailbox ->
                                       guest `nac-home-bar.sh`; ack-paced so no
                                       press is lost.
-  <run-dir>/home-bar/control.jsonl    HOME clicks / stream focus -> the lane
-                                      viewer (tools/run_visible_emu.py).
+  <run-dir>/home-bar/control.jsonl    stream focus requests -> the lane viewer
+                                      (tools/run_visible_emu.py).
   <run-dir>/home-bar/ack.jsonl        viewer acknowledgements (host -> here).
   <run-dir>/home-bar/viewer.json      viewer heartbeat ("attached?").
 
@@ -52,10 +56,13 @@ import time
 
 from log_window import FileTailer
 
-# Stock WHD geometry. The sidebar HOME control is the icon at the top of the
-# left 320 px sidebar; six_tile_witness.py uses the same point.
+# Stock WHD geometry (1920x720 frame). No HOME click coordinate exists: see
+# button_action("HOME") — the real HOME is the 0x20 vehicle input command.
 WHD_W, WHD_H = 1920, 720
-HOME_CLICK = (120, 150)
+HOME_INPUT_COMMAND = 0x20
+HOME_STOCK_PATH = ("CommandManager/CommandReader (/dev/vuc_key) -> "
+                   "CCarouselHandler::sltInputCommandReceived "
+                   "getHmiCommand()==0x20 -> ScreenManager::requestShow(HMI_2115)")
 
 BUTTONS = ("HOME", "AC", "NAV", "PHONE", "MEDIA", "SETTINGS", "DRIVE", "APPS")
 TILE_BUTTONS = {
@@ -99,14 +106,17 @@ AC_STATE_MARKERS = (
 def button_action(button: str) -> dict:
     """The real stock path one physical button must drive.
 
-    ``kind`` is ``click`` (host NACI click through the lane viewer) or ``guest``
-    (a command executed by the guest agent through the console mailbox).
+    ``kind`` is ``guest`` (a command executed by the guest agent through the
+    console mailbox) or ``unavailable`` (the stock path exists but no lane
+    provides it yet; pressing must report the gap, never substitute another
+    control).
     """
     button = str(button).upper()
     if button == "HOME":
-        return {"kind": "click", "x": HOME_CLICK[0], "y": HOME_CLICK[1],
-                "stream": None,
-                "why": "stock WHD sidebar HOME control (NACI click)"}
+        return {"kind": "unavailable", "stream": None,
+                "reason": "no_input_command_injector",
+                "hmi_command": HOME_INPUT_COMMAND, "stock_path": HOME_STOCK_PATH,
+                "why": "stock 0x20 vehicle input command (no injector yet)"}
     if button == "AC":
         return {"kind": "guest", "action": "climate", "stream": None,
                 "why": "shipped ClimateApplication sltShowClimateScreen(0)"}
@@ -118,7 +128,10 @@ def button_action(button: str) -> dict:
 
 
 def guest_command(button: str, seq: int, token: str) -> str | None:
-    """The exact console-mailbox line for one press (None for host-only HOME).
+    """The exact console-mailbox line for one press (None for non-guest buttons).
+
+    HOME returns None: it is the 0x20 vehicle input command and never travels
+    as a console command or a screen click (see button_action).
 
     The trailing echo runs immediately after the launcher is backgrounded, so
     it is the delivery acknowledgement the host queue waits for before sending
@@ -151,13 +164,6 @@ def probe_command(seq: int, token: str) -> str:
             "echo NAC_HOME_BAR_ACK seq=%(seq)d token=%(token)s button=AC_PROBE"
             % {"agent": GUEST_SCRIPT, "seq": seq, "token": token})
 
-
-def map_point(x: int, y: int, frame_w: int, frame_h: int) -> tuple[int, int]:
-    """Scale a 1920x720 WHD point onto the frame actually on screen."""
-    if frame_w <= 0 or frame_h <= 0:
-        return int(x), int(y)
-    return (min(frame_w - 1, int(x) * frame_w // WHD_W),
-            min(frame_h - 1, int(y) * frame_h // WHD_H))
 
 
 def write_mailbox(run_dir: Path, command: str) -> Path:
@@ -311,7 +317,16 @@ class GuestQueue:
 
     # -- public ------------------------------------------------------------
     def press(self, button, now: float | None = None) -> bool:
-        return self._enqueue(GuestItem(button=str(button).upper()), now)
+        button = str(button).upper()
+        if button_action(button)["kind"] != "guest":
+            # HOME (and anything else non-guest) never uses the guest mailbox.
+            self.rejected += 1
+            self.history.appendleft(GuestItem(
+                button=button, done=True, ok=False, error="not_a_guest_button"))
+            self.log("HOME_BAR_PRESS_FAILED button=%s reason=not_a_guest_button"
+                     % button)
+            return False
+        return self._enqueue(GuestItem(button=button), now)
 
     def probe_ac(self, now: float | None = None) -> bool:
         return self._enqueue(GuestItem(button="AC_PROBE", probe=True), now)
@@ -357,8 +372,8 @@ class GuestQueue:
         command = (probe_command(self.seq, self.token) if item.probe
                    else guest_command(item.button, self.seq, self.token))
         if command is None:
-            # HOME is a host-side NACI click, never a guest command.
-            self._complete(item, False, "host_only_button")
+            # Defensive only: press() refuses non-guest buttons before enqueue.
+            self._complete(item, False, "not_a_guest_button")
             return
         try:
             write_mailbox(self.run_dir, command)
@@ -437,8 +452,12 @@ class ControlChannel:
         return record if isinstance(record, dict) else None
 
 
-class ClickQueue:
-    """HOME clicks and focus requests for the lane viewer (ack-tracked)."""
+class ControlQueue:
+    """Stream-focus requests for the lane viewer (ack-tracked, advisory).
+
+    There is deliberately no click transport here: HOME is the stock 0x20
+    vehicle input command, and no verified screen coordinate exists for it.
+    """
 
     def __init__(self, channel: ControlChannel, token: str, *, next_seq=None,
                  ack_timeout=8.0, retries=2, log=None):
@@ -451,17 +470,10 @@ class ClickQueue:
         self.log = log or (lambda *a: None)
         self.pending: dict[int, dict] = {}
         self.history: deque[dict] = deque(maxlen=50)
-        self.last_click: dict | None = None
 
     def _default_seq(self) -> int:
         self._seq += 1
         return self._seq
-
-    def send_click(self, seq: int, button: str, x: int, y: int, now: float) -> None:
-        record = {"op": "click", "seq": seq, "token": self.token,
-                  "button": button, "x": int(x), "y": int(y)}
-        self.channel.send(record)
-        self._track(record, now)
 
     def send_focus(self, seq: int, button: str, stream: str, now: float) -> None:
         record = {"op": "focus", "seq": seq, "token": self.token,
@@ -484,75 +496,35 @@ class ClickQueue:
                 continue
             for seq in list(entry["seqs"]):
                 self.pending.pop(seq, None)
-            entry["ack"] = record
-            if entry["op"] == "click":
-                self.last_click = {
-                    "button": entry["record"]["button"],
-                    "queued": bool(record.get("queued")),
-                    "focus": record.get("focus"),
-                    "error": record.get("error", ""),
-                    "at": now}
-                if not record.get("queued"):
-                    self.log("HOME_BAR_CLICK_REJECTED button=%s error=%s"
-                             % (entry["record"]["button"], record.get("error", "")))
             self.history.appendleft(entry)
-        # Focus requests are advisory; expire them silently. Clicks retry.
+        # Focus requests are advisory; expire them silently.
         for entry in list({id(e): e for e in self.pending.values()}.values()):
-            if now - entry["sent_at"] <= self.ack_timeout:
-                continue
-            if entry["op"] != "click":
+            if now - entry["sent_at"] > self.ack_timeout:
                 for seq in list(entry["seqs"]):
                     self.pending.pop(seq, None)
-                continue
-            if entry["attempts"] <= self.retries:
-                self._resend(entry, now)
-                continue
-            for seq in list(entry["seqs"]):
-                self.pending.pop(seq, None)
-            self.last_click = {"button": entry["record"]["button"],
-                               "queued": False, "focus": None,
-                               "error": "viewer_did_not_ack", "at": now}
-            self.log("HOME_BAR_CLICK_FAILED button=%s reason=viewer_did_not_ack"
-                     % entry["record"]["button"])
-
-    def _resend(self, entry: dict, now: float) -> None:
-        record = dict(entry["record"], seq=self.next_seq())
-        self.channel.send(record)
-        entry["record"] = record
-        entry["attempts"] += 1
-        entry["sent_at"] = now
-        entry["seqs"].append(record["seq"])
-        self.pending[record["seq"]] = entry
 
     def depth(self) -> int:
         return len(self.pending)
 
 
 class HomeBarHost:
-    """Lane-viewer end: inject HOME clicks into NACI and apply stream focus.
+    """Lane-viewer end: apply stream-focus requests from the button bar.
 
-    Called from the viewer's own loop (Tk pump or native AppKit loop), i.e. on
-    the same thread as real mouse input, so the tile router sees the injected
-    press/release exactly like a human click.
+    There is no click injection: HOME is the stock 0x20 vehicle input command
+    (CommandManager/CommandReader -> CCarouselHandler::sltInputCommandReceived
+    -> ScreenManager::requestShow(HMI_2115)), and no lane provides that
+    injector yet. A host click would be a different control.
     """
 
-    def __init__(self, run_dir, server, *, log=print, clock=time.monotonic,
-                 click_gap=0.06, retry_gap=0.1, retry_seconds=10.0,
-                 max_restarts=2):
+    def __init__(self, run_dir, server, *, log=print, clock=time.monotonic):
         self.channel = ControlChannel(run_dir).open()
         self.server = server
         self.log = log
         self.clock = clock
-        self.click_gap = float(click_gap)
-        self.retry_gap = float(retry_gap)
-        self.retry_seconds = float(retry_seconds)
-        self.max_restarts = int(max_restarts)
         self._tail = FileTailer(self.channel.control, from_start=True)
-        self._actions: deque[dict] = deque()
-        self._current: dict | None = None
         self._heartbeat_at = 0.0
         self._closed = False
-        self.stats = {"clicks": 0, "clicks_failed": 0, "focus": 0}
+        self.stats = {"focus": 0, "unknown": 0}
         self._heartbeat(clock(), force=True)
 
     # -- loop hook ---------------------------------------------------------
@@ -564,13 +536,7 @@ class HomeBarHost:
         for line in self._tail.read_new():
             record = _parse_json(line)
             if record is not None:
-                self._actions.append(record)
-        if self._current is None and self._actions:
-            self._current = self._begin(self._actions.popleft(), now)
-        action = self._current
-        if action is None or now < action["next_at"]:
-            return
-        self._step(action, now)
+                self._apply(record, now)
 
     def close(self) -> None:
         if self._closed:
@@ -584,7 +550,7 @@ class HomeBarHost:
             pass
 
     # -- actions -----------------------------------------------------------
-    def _begin(self, record: dict, now: float) -> dict | None:
+    def _apply(self, record: dict, now: float) -> None:
         op = record.get("op")
         if op == "focus":
             stream = record.get("stream")
@@ -592,68 +558,17 @@ class HomeBarHost:
                 focus = self.server.set_focus(stream)
             except (KeyError, ValueError) as exc:
                 self._ack(record, False, "focus: %s" % exc, now)
-                return None
+                return
             self.stats["focus"] += 1
             self._ack(record, True, "", now, focus=focus, stream=stream)
             self.log("HOME_BAR_FOCUS stream=%s focus=%s" % (stream, focus))
-            return None
-        if op == "click":
-            return {"record": record, "phase": "press", "attempts": 0,
-                    "restarts": 0, "generation": None,
-                    "next_at": now, "deadline": now + self.retry_seconds}
-        self.log("HOME_BAR_CONTROL_UNKNOWN op=%r" % (op,))
-        return None
-
-    def _step(self, action: dict, now: float) -> None:
-        record = action["record"]
-        frame = getattr(self.server, "latest_frame", None)
-        fw = getattr(frame, "width", WHD_W) if frame is not None else WHD_W
-        fh = getattr(frame, "height", WHD_H) if frame is not None else WHD_H
-        fx, fy = map_point(record.get("x", HOME_CLICK[0]),
-                           record.get("y", HOME_CLICK[1]), fw, fh)
-        event = 1 if action["phase"] == "press" else 2
-        if (action["phase"] == "release"
-                and getattr(self.server, "generation", 0) != action["generation"]):
-            # The stream reconnected between press and release: a release on a
-            # new connection would never pair with the press. Restart the click.
-            if action["restarts"] >= self.max_restarts:
-                self._fail(action, "stream_reconnected_mid_click", now)
-                return
-            action["restarts"] += 1
-            action["phase"] = "press"
-            action["attempts"] = 0
-            action["next_at"] = now + self.retry_gap
             return
-        try:
-            ok = self.server.queue_input(event, fx, fy, 1)
-        except (KeyError, ValueError, OSError) as exc:
-            self._fail(action, "queue_input: %s" % exc, now)
-            return
-        if not ok:
-            action["attempts"] += 1
-            if now > action["deadline"]:
-                self._fail(action, "not_queued", now)
-            else:
-                action["next_at"] = now + self.retry_gap
-            return
-        if action["phase"] == "press":
-            action["generation"] = getattr(self.server, "generation", 0)
-            action["phase"] = "release"
-            action["attempts"] = 0
-            action["next_at"] = now + self.click_gap
-            return
-        self.stats["clicks"] += 1
-        self._ack(record, True, "", now, focus=getattr(self.server, "focus", None))
-        self.log("HOME_BAR_CLICK button=%s at=%d,%d focus=%s"
-                 % (record.get("button"), fx, fy, getattr(self.server, "focus", None)))
-        self._current = None
-
-    def _fail(self, action: dict, error: str, now: float) -> None:
-        self.stats["clicks_failed"] += 1
-        self._ack(action["record"], False, error, now)
-        self.log("HOME_BAR_CLICK_FAILED button=%s reason=%s"
-                 % (action["record"].get("button"), error))
-        self._current = None
+        # A click record is refused loudly: no verified HOME coordinate exists,
+        # so executing one would press whatever control happens to be there.
+        self.stats["unknown"] += 1
+        self.log("HOME_BAR_CONTROL_REFUSED op=%r (HOME is the 0x20 input command)"
+                 % (op,))
+        self._ack(record, False, "unsupported op %r" % (op,), now)
 
     def _ack(self, record: dict, queued: bool, error: str, now: float, **extra) -> None:
         ack = {"op": record.get("op"), "seq": record.get("seq"),
@@ -693,7 +608,7 @@ class BarState:
     """Button presses, the two queues and the text shown in the window."""
 
     def __init__(self, run_dir, *, token=None, ack_timeout=25.0,
-                 click_timeout=8.0, retries=2, log=None):
+                 control_timeout=8.0, retries=2, log=None):
         self.log = log or (lambda *a: None)
         self.token = token or ("%06x" % ((os.getpid() ^ int(time.time())) & 0xFFFFFF))
         self.events: deque[str] = deque(maxlen=200)
@@ -703,10 +618,12 @@ class BarState:
         self.guest = GuestQueue(self.run_dir, token=self.token,
                                 ack_timeout=ack_timeout, retries=retries,
                                 log=self._event)
-        self.click = ClickQueue(self.channel, self.token, next_seq=self._next_seq,
-                                ack_timeout=click_timeout, retries=retries,
-                                log=self._event)
+        self.control = ControlQueue(self.channel, self.token,
+                                    next_seq=self._next_seq,
+                                    ack_timeout=control_timeout, retries=retries,
+                                    log=self._event)
         self.probed_ac = False
+        self.home_unavailable = ""
 
     def _attach(self, run_dir: Path) -> None:
         self.run_dir = Path(run_dir)
@@ -717,7 +634,7 @@ class BarState:
     def retarget(self, run_dir) -> None:
         self._attach(Path(run_dir))
         self.guest.run_dir = self.run_dir
-        self.click.channel = self.channel
+        self.control.channel = self.channel
         self.probed_ac = False
         self._event("HOME_BAR_RETARGET run_dir=%s" % self.run_dir)
 
@@ -736,12 +653,15 @@ class BarState:
         action = button_action(button)
         self._event("HOME_BAR_PRESS button=%s via=%s" % (button, action["why"]))
         if action["stream"]:
-            self.click.send_focus(self._next_seq(), button, action["stream"], now)
-        if action["kind"] == "click":
-            self.click.send_click(self._next_seq(), button,
-                                  action["x"], action["y"], now)
-        else:
+            self.control.send_focus(self._next_seq(), button, action["stream"], now)
+        if action["kind"] == "guest":
             self.guest.press(button, now)
+        elif action["kind"] == "unavailable":
+            # Never substitute a different control (e.g. a sidebar click at the
+            # notification/settings icon). Record the gap and move on.
+            self.home_unavailable = action["reason"]
+            self._event("HOME_BAR_UNAVAILABLE button=%s reason=%s path=%s"
+                        % (button, action["reason"], action["stock_path"]))
         return action
 
     def probe_ac(self, now: float | None = None, *, force: bool = False) -> None:
@@ -760,15 +680,16 @@ class BarState:
                 and any(BOOT_READY_MARKER in line for line in console_lines)):
             self.probe_ac(now)
         self.guest.tick(now, console_lines)
-        self.click.tick(now, ack_lines)
+        self.control.tick(now, ack_lines)
 
     # -- status text -------------------------------------------------------
     def viewer_status(self, now_wall: float | None = None) -> tuple[str, bool]:
         now_wall = time.time() if now_wall is None else now_wall
         beat = self.channel.read_heartbeat()
         if not beat:
-            return ("viewer: not attached (no heartbeat; HOME needs the lane "
-                    "viewer - start with ./run-real.sh --home-bar)"), False
+            return ("viewer: not attached (no heartbeat; tile stream focus "
+                    "needs the lane viewer - start with "
+                    "./run-real.sh --home-bar)"), False
         if beat.get("stopped"):
             return "viewer: stopped", False
         age = now_wall - float(beat.get("t") or 0)
@@ -799,13 +720,13 @@ class BarState:
             parts.append("rejected=%d" % self.guest.rejected)
         return "  ".join(parts)
 
-    def click_status(self) -> str:
-        click = self.click.last_click
-        if not click:
-            return "HOME: not pressed yet"
-        if click["queued"]:
-            return "HOME: delivered (focus=%s)" % (click.get("focus") or "hmi")
-        return "HOME: NOT delivered (%s)" % (click.get("error") or "rejected")
+    def home_status(self) -> str:
+        # HOME is the stock 0x20 vehicle input command (see button_action), not
+        # a click. Until an injector exists this line must never imply success.
+        if self.home_unavailable:
+            return ("HOME: unavailable: no stock 0x20 input-command injector "
+                    "(/dev/vuc_key -> sltInputCommandReceived)")
+        return "HOME: not pressed yet"
 
     def ac_status(self) -> str:
         if self.guest.ac_state == "unknown":
@@ -814,7 +735,7 @@ class BarState:
 
     def status_lines(self) -> list[str]:
         return [self.lane_status(), self.viewer_status()[0],
-                self.guest_status(), self.click_status(), self.ac_status()]
+                self.guest_status(), self.home_status(), self.ac_status()]
 
 
 # --------------------------------------------------------------------------

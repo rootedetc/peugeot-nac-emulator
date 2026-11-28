@@ -47,6 +47,18 @@ class VerdictTest(unittest.TestCase):
             self.assertFalse(result["pass"], name)
             self.assertEqual(result["missing"], [name], name)
 
+    def test_home_not_attempted_always_fails_closed(self):
+        # No stock 0x20 input-command injector: HOME was never pressed, so even
+        # a perfect tile must not pass and the proof may not be host focus.
+        result = w.verdict(**dict(GOOD, home_attempted=False))
+        self.assertFalse(result["pass"])
+        self.assertIn("home_not_attempted", result["missing"])
+        self.assertEqual(result["home_proof"], "none")
+        self.assertFalse(result["home_attempted"])
+
+    def test_home_attempted_defaults_true(self):
+        self.assertTrue(w.verdict(**GOOD)["home_attempted"])
+
     def test_nothing_delivered_is_no_proof(self):
         result = w.verdict(tile="apps", boot=False, tile_ack=False,
                            tile_frame=False, tile_focus=False, home_ack=False,
@@ -97,6 +109,16 @@ class WiringTest(unittest.TestCase):
         self.assertEqual(env["NAC_RT_APP_SERVICES"], "1")
         self.assertEqual(env["NAC_W1_BROKER_HOOK"], "1")
         self.assertEqual(w.lane_env("media").get("NAC_W1_BROKER_HOOK"), None)
+
+    def test_witness_never_injects_a_screen_click(self):
+        # The old (120,150) sidebar click is a different control on 44.07; the
+        # witness must only read the guest and record the HOME gap.
+        source = (ROOT / "tools/home_bar_witness.py").read_text()
+        for forbidden in ("queue_input", "last_click", "state.click",
+                          "send_click", "(120, 150)", "120, 150"):
+            self.assertNotIn(forbidden, source, forbidden)
+        self.assertIn("home_attempted=False", source)
+        self.assertIn("/dev/vuc_key", source)
 
     def test_witness_never_draws(self):
         source = (ROOT / "tools/home_bar_witness.py").read_text()
