@@ -390,5 +390,132 @@ class TestSmokeLaneEnv(unittest.TestCase):
             self.assertEqual(env['NAC_RT_NO_TABLET'], '1')
 
 
+class _FakeFrame:
+    def __init__(self, w, h, seq=1, fill=1):
+        self.width, self.height, self.sequence = w, h, seq
+        self.pixels = bytes([fill]) * (w * h * 3)
+
+
+class _FakeStream:
+    def __init__(self, name, gen=1):
+        self.name = name
+        self.generation = gen
+        self.frame_generation = gen
+
+
+class _FakeServer:
+    """Just enough ViewerServer for instant_boot.Interaction (no sockets)."""
+
+    def __init__(self):
+        self._streams = {'hmi': _FakeStream('hmi'), 'media': _FakeStream('media')}
+        self.stream_frames = {'hmi': _FakeFrame(1920, 720)}
+        self.focus = 'hmi'
+        self.queued = []
+        self.can = True
+
+    def can_queue(self, x, y, scale=1):
+        return self.can and self._streams['hmi'].frame_generation == self._streams['hmi'].generation
+
+    def queue_input(self, kind, x, y, scale=1):
+        if not self.can_queue(x, y):
+            return False
+        self.queued.append((kind, x, y))
+        return True
+
+
+class TestInteractionMachine(unittest.TestCase):
+    """The resume/smoke interaction proof, offline: non-blocking stages, fresh
+    generation required, real app frame + guest HOME delta verdict."""
+
+    def setUp(self):
+        self._state = dict(instant_boot.STATE)
+        self.tmp = tempfile.TemporaryDirectory()
+        run_dir = Path(self.tmp.name)
+        (run_dir / 'console.log').write_text('boot\n')
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update({'run_dir': str(run_dir), 'tile': 'media'})
+        self.run_dir = run_dir
+
+    def tearDown(self):
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update(self._state)
+        self.tmp.cleanup()
+
+    def _con(self):
+        return (self.run_dir / 'console.log').read_text()
+
+    def _append(self, text):
+        with (self.run_dir / 'console.log').open('a') as f:
+            f.write(text + '\n')
+
+    def test_full_click_home_flow_nonblocking(self):
+        server = _FakeServer()
+        server._streams['hmi'].generation = 5
+        server._streams['hmi'].frame_generation = 5
+        inter = instant_boot.Interaction(server, 'media', epoch=4, base_rel=time.monotonic())
+        st = {}
+        verdict = None
+        # stage wait_input: fresh gen > epoch + can_queue -> input ready, click
+        for _ in range(50):
+            verdict = inter.step(st)
+            if verdict is not None or inter.stage != 'wait_input':
+                break
+            time.sleep(0.01)
+        self.assertEqual(inter.stage, 'app_frame')
+        self.assertIsNotNone(st.get('t_input_ready_s'))
+        self.assertTrue(inter.click['queued'])
+        self.assertEqual(len(server.queued), 3)  # move/press/release
+        # the router markers are emitted at click time, before the app frame
+        self._append('NAC_TILE_ROUTER_QUEUED tile=media seq=1')
+        self._append('NAC_TILE_APP_LAUNCH tile=media pid=1 port=5556')
+        # app frame arrives on the media stream
+        server.stream_frames['media'] = _FakeFrame(1280, 720, seq=9)
+        server._streams['media'].generation = 2
+        server._streams['media'].frame_generation = 2
+        for _ in range(50):
+            verdict = inter.step(st)
+            if inter.stage != 'app_frame':
+                break
+            time.sleep(0.01)
+        self.assertEqual(inter.stage, 'home_click')
+        self.assertGreaterEqual(inter.click['app_pixels'], instant_boot.APP_NONBLACK_MIN)
+        # HOME click while app focused
+        server.focus = 'media'
+        for _ in range(50):
+            verdict = inter.step(st)
+            if inter.stage != 'home_click':
+                break
+            time.sleep(0.01)
+        self.assertEqual(inter.stage, 'home_proof')
+        self.assertTrue(inter.home['queued'])
+        # guest proof: a NEW carousel requestShow after the pre-click baseline
+        server.focus = 'hmi'
+        self._append(instant_boot.HOME_SHOW_MARKER + ' id=0x1')
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and verdict is None:
+            verdict = inter.step(st)
+            time.sleep(0.05)
+        self.assertEqual(verdict, 'ok', inter.home)
+        self.assertEqual(inter.home['proof'], 'guest-hmi-carousel-show')
+        self.assertTrue(inter.click['open'])
+        self.assertTrue(inter.home['pass'])
+
+    def test_stale_epoch_is_not_input_ready(self):
+        server = _FakeServer()
+        server._streams['hmi'].generation = 3
+        server._streams['hmi'].frame_generation = 3   # no frame on the NEW conn yet
+        inter = instant_boot.Interaction(server, 'media', epoch=3, base_rel=time.monotonic())
+        inter.input_deadline = 0.2
+        st = {}
+        verdict = None
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and verdict is None:
+            verdict = inter.step(st)
+            time.sleep(0.02)
+        self.assertEqual(verdict, 'fail')
+        self.assertIsNone(st.get('t_input_ready_s'))
+        self.assertEqual(server.queued, [], 'no click may be sent on a stale epoch')
+
+
 if __name__ == '__main__':
     unittest.main()
