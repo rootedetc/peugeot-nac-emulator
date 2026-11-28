@@ -45,15 +45,21 @@ def cfg_blob(policy=1, storage=0, type_=0, permission=0, max_size=4096,
 
 
 DEFAULT_RESOURCES = {
-    # HMIMaster::writeLastUserContext()'s Last-App-Id key.
-    "ERG_OVIP_HMI_LAST_APP_ID": dict(type_=0),
+    # HMIMaster::writeLastUserContext()'s Last-App-Id key. Declared SHARED
+    # (storage=1): PCL refuses to create a shared resource that is absent from
+    # the PRCT ("resource not in PRCT - not allowed to create shared resource"),
+    # and CKey::save failing there is exactly what leaves mRequestedAppId unset
+    # (sltMainScreenActive answers ok, no app is ever shown).
+    "ERG_OVIP_HMI_LAST_APP_ID": dict(type_=0, storage=1),
     # HMIMaster::writeLastUserContext()'s validity flag (bool key). Missing
     # only logs a warning in the shipped code, but declare it for completeness.
-    "ERG_OVIP_HMI_LAST_APP_ID_VALID": dict(type_=0),
+    "ERG_OVIP_HMI_LAST_APP_ID_VALID": dict(type_=0, storage=1),
     # Generated HMI LUC file written by writeLastUnitNameContext (pclFileCreatePath).
-    "hmi-ovip-luc-application.txt": dict(type_=1),
-    # NSM ApplicationMode persistence key (read at boot; local node key).
-    "ERG_PKV_NSM_CURRENT_APPMODE": dict(type_=0),
+    "hmi-ovip-luc-application.txt": dict(type_=1, storage=1),
+    # NSM ApplicationMode persistence key (read at boot). The shipped NSM logs
+    # "resource not in PRCT - not allowed to create shared resource" for this
+    # key, i.e. it is a shared resource: declare it shared.
+    "ERG_PKV_NSM_CURRENT_APPMODE": dict(type_=0, storage=1),
 }
 
 # GenKit (unit `genkit.service`, owner of the org.genivi.navigationcore.*
