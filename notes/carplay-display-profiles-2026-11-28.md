@@ -239,6 +239,40 @@ failure. Both halves are now instrumented and double-covered
 own evidence (symbol, PLT interposability, table sync, packed image, byte-identical
 `c907a56d…`) is unaffected. Re-run the same command when B7 is fixed.
 
+## 4c. Second proof path: the COMBINED lane (works while the stock lane is broken)
+
+The stock systemd lane is blocked on B7 (§4b), but the combined lane
+(`run-real.sh` / `tools/run_visible_emu.py`: real HMI + real app child) has a
+working master. The profile can be proven there too, and this is now wired:
+
+- `tools/qemu_rt3.py` forwards `NAC_CARPLAY_{PROFILE,W,H,PHYS_W,PHYS_H}` into
+  the guest env after validating them with `carplay_profiles.resolve_profile`
+  (a typo fails on the host, not silently in the guest).
+- `emulator-rt/guest/rt-start.sh` preloads `/tmp/nac/libNacCarPlayProfile.so`
+  in front of the stream bridge for the app child, **only** when one of those
+  vars is set; with no `NAC_CARPLAY_*` the `LD_PRELOAD` is exactly the bridge as
+  before (default lane byte-behaviour unchanged). It logs
+  `NAC_RT_CARPLAY_PRELOAD=…` or `NAC_RT_CARPLAY_SHIM_MISSING`.
+- `tools/carplay_combined_witness.py` boots that lane with
+  `NAC_RT_APPS=/usr/share/ovip/CarPlayApplication/CarPlayApplication`,
+  `NAC_CARPLAY_PROFILE=full`, reads the app's own log
+  (`/tmp/nac-combined-app-1.log`) through the console mailbox and passes only
+  on `NAC_CARPLAY_PROFILE_APPLIED` plus the applied geometry.
+
+**What that proves (and what it does not):** it proves, in the guest, that the
+SHIPPED CarPlay AL reached the interposed `setClientProperties` and then
+carried the applied display numbers onward — i.e. the shim works and the
+declared geometry is 1920x720 / 292x109 mm rather than stock. It does **not**
+prove a phone session: no iPhone is attached, no CarPlay/AirPlay link is
+established, and the `/info displays[0]` payload never reaches a device. The
+real-unit command (§5) stays the end-to-end proof.
+
+Run it (gate + `NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py` first):
+
+```sh
+python3 tools/carplay_combined_witness.py    # evidence/carplay-combined/
+```
+
 ## 5. Real-unit command (try FIRST for fullscreen; bench/rooted unit only)
 
 **Fact:** the unit runs `ovip-sys-conn-carplayapplication.service`

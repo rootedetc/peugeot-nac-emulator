@@ -47,6 +47,12 @@ FW = ROOT / 'firmware/w4-44.07.33.32/emulator'
 IMG = FW / 'images'
 RT = ROOT / 'emulator-rt/images'
 
+# T-CARPLAY-7: the guest-side CarPlay display-profile contract (canonical table
+# and limits live in tools/carplay_profiles.py). Forwarded into the guest env
+# only when set, after validation here.
+CARPLAY_ENV_KEYS = ('NAC_CARPLAY_PROFILE', 'NAC_CARPLAY_W', 'NAC_CARPLAY_H',
+                    'NAC_CARPLAY_PHYS_W', 'NAC_CARPLAY_PHYS_H')
+
 # Guest console prompt of the diagnostic initramfs shell. Stock lanes never
 # reach it (systemd owns the console), so it is only waited for there.
 SHELL_PROMPT = rb'(?:^|\n)/ # '
@@ -910,6 +916,18 @@ def main():
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
+    # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by
+    # libNacCarPlayProfile.so (app lane, via rt-start.sh) and by report.sh
+    # (stock lane). Validated with the same resolver the image builder uses, so
+    # a typo fails here instead of silently describing the wrong display.
+    carplay_vars = {k: os.environ[k] for k in CARPLAY_ENV_KEYS if os.environ.get(k)}
+    if carplay_vars:
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import carplay_profiles  # noqa: PLC0415 - host-side validator only
+        resolved = carplay_profiles.resolve_profile(carplay_vars)
+        if resolved['errors']:
+            ap.error('invalid CarPlay profile env: ' + '; '.join(resolved['errors']))
+        assignments.update(carplay_vars)
     # Host wall-clock epoch for the guest (the sabrelite RTC boots at 1970). The
     # bridge sets the guest clock once at the first frame so the WHD shell clock
     # and the guest logs carry real dates. Not a host env passthrough: always

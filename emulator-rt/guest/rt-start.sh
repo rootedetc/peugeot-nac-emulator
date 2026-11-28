@@ -624,6 +624,22 @@ case "${NAC_RT_MODE:-hmi}" in
         ) &
         # App lane(s): NAC_RT_APPS = comma-separated real binary paths.
         # Each app gets its own port (5556, 5557, ...) and its own log file.
+        #
+        # T-CARPLAY-7: opt-in CarPlay display-profile shim for the app child.
+        # The host forwards NAC_CARPLAY_* (tools/qemu_rt3.py); when any is set
+        # and the shim was staged in /tmp/nac, it is preloaded in front of the
+        # stream bridge. Both are LD_PRELOAD entries; only the shim defines
+        # setClientProperties, so the order is informational. Default (no
+        # NAC_CARPLAY_*): LD_PRELOAD is exactly the bridge, as before.
+        carplay_ld=/tmp/nac/libNacStreamBridge.so
+        if [ -n "${NAC_CARPLAY_PROFILE:-}${NAC_CARPLAY_W:-}${NAC_CARPLAY_H:-}${NAC_CARPLAY_PHYS_W:-}${NAC_CARPLAY_PHYS_H:-}" ]; then
+            if [ -e /tmp/nac/libNacCarPlayProfile.so ]; then
+                carplay_ld="/tmp/nac/libNacCarPlayProfile.so:$carplay_ld"
+                echo "NAC_RT_CARPLAY_PRELOAD=$carplay_ld profile=${NAC_CARPLAY_PROFILE:-explicit-only}"
+            else
+                echo "NAC_RT_CARPLAY_SHIM_MISSING path=/tmp/nac/libNacCarPlayProfile.so"
+            fi
+        fi
         apps_csv=${NAC_RT_APPS:-/usr/bin/ovip/Media/MediaApp}
         case "$apps_csv" in
         auto|ondemand)
@@ -661,7 +677,7 @@ case "${NAC_RT_MODE:-hmi}" in
                 NAC_RT_DBUS_TRACE=${NAC_RT_DBUS_TRACE:-0} \
                 NAC_RT_STREAM=10.0.2.2:$app_port NAC_RT_W=$NAC_RT_W NAC_RT_H=$NAC_RT_H \
                 NAC_RT_SCREEN=all NAC_RT_SCREEN_DEBUG=${NAC_RT_SCREEN_DEBUG:-0} \
-                NAC_QT_NATIVE_INTERFACE_FALLBACK=1 LD_PRELOAD=/tmp/nac/libNacStreamBridge.so \
+                NAC_QT_NATIVE_INTERFACE_FALLBACK=1 LD_PRELOAD="$carplay_ld" \
                 "$app_path" -platform minimalegl \
                 >"/tmp/nac-combined-app-$n.log" 2>&1 &
             ap=$!
