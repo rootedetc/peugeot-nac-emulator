@@ -354,14 +354,38 @@ start_dlt_capture() {
 # stack. Each file is sourced after the real master is up and must return
 # promptly (start long-lived helpers in the background). This keeps parallel
 # workstreams out of the shared startup file.
+#
+# Vehicle gate (2026-11-28): the loader lives in service-hooks.sh so it can be
+# tested offline. A hook that declares "# NAC_RT_HOOK_VEHICLE=ev" is skipped
+# when the resolved profile is ICE (NAC_RT_EV_ENABLED=0). The owner's car is
+# ICE; see tools/vehicle_profile.py and notes/UX-LOGS-VEHICLE-2026-11-28.md.
 start_service_hooks() {
     d=${NAC_RT_SERVICES_D:-/tmp/nac/services.d}
+    if [ -f /tmp/nac/service-hooks.sh ]; then
+        # The gated loader is sourced in-process, so hooks keep the exact
+        # environment/function visibility they had when rt-start.sh sourced
+        # them directly.
+        NAC_RT_SERVICES_D="$d" NAC_RT_EV_ENABLED="${NAC_RT_EV_ENABLED:-1}" \
+            . /tmp/nac/service-hooks.sh
+        nac_start_service_hooks
+        return 0
+    fi
+    # Fallback for an older payload (no service-hooks.sh): unchanged loop.
     for f in "$d"/*.sh; do
         [ -f "$f" ] || continue
         echo "NAC_RT_SERVICE_HOOK ${f##*/}"
         . "$f"
     done
 }
+
+# Verbose log mirror (opt-in): tags the guest logs into the serial console so
+# tools/log_window.py can show live per-source tabs. Exit immediately when
+# NAC_RT_VERBOSE is not 1, so the default lane is byte-identical.
+if [ "${NAC_RT_VERBOSE:-0}" = "1" ] && [ -f /tmp/nac/verbose-log-mirror.sh ]; then
+    /bin/sh /tmp/nac/verbose-log-mirror.sh &
+    echo "NAC_RT_VERBOSE_MIRROR pid=$!"
+fi
+echo "NAC_RT_VEHICLE_PROFILE kind=${NAC_RT_VEHICLE_KIND:-auto} ev=${NAC_RT_EV_ENABLED:-1}"
 
 case "${NAC_RT_MODE:-hmi}" in
     portal)

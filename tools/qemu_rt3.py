@@ -40,6 +40,8 @@ import tempfile
 import threading
 import time
 
+from vehicle_profile import VehicleProfileError, resolve as resolve_vehicle_profile
+
 ROOT = Path(__file__).resolve().parents[1]
 FW = ROOT / 'firmware/w4-44.07.33.32/emulator'
 IMG = FW / 'images'
@@ -644,7 +646,8 @@ def main():
                  'NAVCORE_MOCK', 'NAVCORE_MOCK_TRACE', 'NAVCORE_LAT', 'NAVCORE_LON',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
-                 'MASTER_EARLY'):
+                 'MASTER_EARLY', 'VERBOSE', 'VEHICLE', 'NO_EV', 'VEHICLE_KIND',
+                 'VEHICLE_SOURCE', 'EV_ENABLED'):
         key = 'NAC_RT_' + name
         if os.environ.get(key):
             assignments[key] = os.environ[key]
@@ -653,6 +656,7 @@ def main():
     # round without editing the hook (NAC_MOCK_BROKER=0, rounds=0..5).
     for name in ('NAC_MOCK_BROKER', 'NAC_MOCK_BROKER_ROUNDS',
                  'NAC_STATUSLINE_FORCE_SECS', 'NAC_MOCK_VEHICLE_CLOCK',
+                 'NAC_MOCK_VEHICLE_POWERTRAIN',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
@@ -694,10 +698,21 @@ def main():
         ap.error('NAC_RT_APP must be an absolute path with safe characters')
     for name in ('STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT',
                  'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP',
-                 'HMI_TAIL', 'DLT', 'STATUSLINE_FORCE', 'DISPMGR_EARLY', 'MASTER_EARLY'):
+                 'HMI_TAIL', 'DLT', 'STATUSLINE_FORCE', 'DISPMGR_EARLY', 'MASTER_EARLY',
+                 'VERBOSE', 'EV_ENABLED'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')
+    # Vehicle profile: fail here, not silently in the guest, when the knobs
+    # contradict each other (NAC_RT_NO_EV=1 with an EV NAC_RT_VEHICLE).
+    try:
+        resolve_vehicle_profile(assignments.get('NAC_RT_VEHICLE'),
+                                assignments.get('NAC_RT_NO_EV'))
+    except VehicleProfileError as exc:
+        ap.error(str(exc))
+    kind = assignments.get('NAC_RT_VEHICLE_KIND')
+    if kind is not None and kind not in ('auto', 'ice', 'bev', 'phev', 'hev'):
+        ap.error('NAC_RT_VEHICLE_KIND must be auto, ice, bev, phev or hev')
     for name, low, high in (('MASTER_WAIT_ATTEMPTS', 1, 10000),
                             ('MASTER_WAIT_TIMEOUT_MS', 100, 60000)):
         value = assignments.get('NAC_RT_' + name)

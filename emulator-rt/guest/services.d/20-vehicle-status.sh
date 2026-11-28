@@ -20,6 +20,9 @@ NAC_MOCK_VEHICLE_CLOCK=${NAC_MOCK_VEHICLE_CLOCK:-1}
 # data path; repeating allocate/startSession every few seconds wedges the
 # master. 0 disables, max 5.
 NAC_MOCK_BROKER_ROUNDS=${NAC_MOCK_BROKER_ROUNDS:-1}
+# Vehicle profile (tools/vehicle_profile.py): "auto" keeps the historical
+# neutral mock; "ice" is the owner's car and reports no EV powertrain.
+NAC_MOCK_VEHICLE_POWERTRAIN=${NAC_MOCK_VEHICLE_POWERTRAIN:-auto}
 
 if [ ! -e /tmp/nac/libNacMockVehicle.so ]; then
     echo "NAC_MOCK_VEHICLE_MISSING path=/tmp/nac/libNacMockVehicle.so"
@@ -42,6 +45,7 @@ rm -f /tmp/nac-sensor-bus 2>/dev/null
 NAC_MOCK_VEHICLE_SECS="$NAC_MOCK_VEHICLE_SECS" \
 NAC_MOCK_VEHICLE_SIGNALS="$NAC_MOCK_VEHICLE_SIGNALS" \
 NAC_MOCK_VEHICLE_CLOCK="$NAC_MOCK_VEHICLE_CLOCK" \
+NAC_MOCK_VEHICLE_POWERTRAIN="$NAC_MOCK_VEHICLE_POWERTRAIN" \
 NAC_MOCK_VEHICLE_VERBOSE="${NAC_MOCK_VEHICLE_VERBOSE:-1}" \
 NAC_MOCK_BROKER_ROUNDS="$NAC_MOCK_BROKER_ROUNDS" \
 LD_PRELOAD=/tmp/nac/libNacMockVehicle.so \

@@ -37,6 +37,7 @@
  *   NAC_MOCK_VEHICLE_SECS      lifetime (default 36000)
  *   NAC_MOCK_VEHICLE_SIGNALS   extra "id=value,id=value" 1-byte overrides
  *   NAC_MOCK_VEHICLE_CLOCK     0 disables CarInfo SetTime kick (default 1)
+ *   NAC_MOCK_VEHICLE_POWERTRAIN auto|ice|bev|phev|hev (default auto)
  *   NAC_MOCK_VEHICLE_VERBOSE   1 logs every handled call (default 0)
  *
  * Markers: NAC_MOCK_VEHICLE_* and NAC_MOCK_STATUSLINE_*.
@@ -48,6 +49,7 @@ extern FILE *stderr;
 extern char *getenv(const char *);
 extern void *memset(void *, int, unsigned int);
 extern int strcmp(const char *, const char *);
+extern int strcasecmp(const char *, const char *);
 extern long strtol(const char *, char **, int);
 extern long time(long *);
 struct tm { int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst; long tm_gmtoff; const char *tm_zone; };
@@ -176,6 +178,10 @@ static int g_broker_gate_last_state = -1;
 static int g_broker_traffic_sent;
 static int g_verbose;
 static int g_clock_enabled = 1;
+/* Vehicle powertrain profile (tools/vehicle_profile.py). "auto" is the
+ * historical neutral mock; "ice" is the owner's car: no EV/BEV/PHEV/HEV
+ * powertrain is reported, so an EV-only consumer never gets an EV signal. */
+static const char *g_powertrain = "auto";
 
 struct timespec { long tv_sec; long tv_nsec; };
 extern int clock_gettime(int, struct timespec *);
@@ -901,6 +907,12 @@ static void new_peer_connection(pointer server, pointer conn, void *data)
 }
 
 /* --------------------------------------------------------------- ctor */
+static int powertrain_is_ev(void)
+{
+    return !strcasecmp(g_powertrain, "bev") || !strcasecmp(g_powertrain, "phev") ||
+           !strcasecmp(g_powertrain, "hev");
+}
+
 __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
 {
     const char *secs_env = getenv("NAC_MOCK_VEHICLE_SECS");
@@ -909,6 +921,7 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     const char *rounds_env = getenv("NAC_MOCK_BROKER_ROUNDS");
     const char *verbose_env = getenv("NAC_MOCK_VEHICLE_VERBOSE");
     const char *extra_env = getenv("NAC_MOCK_VEHICLE_SIGNALS");
+    const char *powertrain_env = getenv("NAC_MOCK_VEHICLE_POWERTRAIN");
     long secs = secs_env ? strtol(secs_env, 0, 10) : 36000;
     nac_slot err, it;
     const char *ename;
@@ -919,6 +932,16 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     if (clock_env && clock_env[0] == '0') g_clock_enabled = 0;
     if (broker_env && broker_env[0] == '0') g_broker_enabled = 0;
     if (rounds_env) g_broker_max_rounds = (int)strtol(rounds_env, 0, 10);
+    if (powertrain_env && powertrain_env[0]) {
+        if (!strcasecmp(powertrain_env, "ice") || !strcasecmp(powertrain_env, "bev") ||
+            !strcasecmp(powertrain_env, "phev") || !strcasecmp(powertrain_env, "hev") ||
+            !strcasecmp(powertrain_env, "auto"))
+            g_powertrain = powertrain_env;
+        else
+            fprintf(stderr,
+                    "NAC_MOCK_VEHICLE_POWERTRAIN_INVALID value=%s default=auto\n",
+                    powertrain_env);
+    }
     if (g_broker_max_rounds < 0) g_broker_max_rounds = 0;
     if (g_broker_max_rounds > 5) g_broker_max_rounds = 5;
     g_t0_ms = mono_ms();
@@ -989,10 +1012,22 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
             "names=com.contiautomotive.sensor,com.contiautomotive.sensorserver "
             "peer=%s\n", dbus_server_get_address(g_server));
     fprintf(stderr,
-            "NAC_MOCK_VEHICLE_VALUES published=ext_temp:18.5C(temp_id405),"
+            "NAC_MOCK_VEHICLE_POWERTRAIN kind=%s ev=%s hybrid_present=%s "
+            "electric_motor_present=%s source=%s\n",
+            g_powertrain,
+            cstreq(g_powertrain, "auto") ? "unknown" :
+                (powertrain_is_ev() ? "1" : "0"),
+            cstreq(g_powertrain, "auto") ? "unknown" :
+                (powertrain_is_ev() ? "1" : "0"),
+            cstreq(g_powertrain, "auto") ? "unknown" :
+                (powertrain_is_ev() ? "1" : "0"),
+            cstreq(g_powertrain, "auto") ? "default" : "NAC_RT_VEHICLE");
+    fprintf(stderr,
+            "NAC_MOCK_VEHICLE_VALUES powertrain:%s published=ext_temp:18.5C(temp_id405),"
             "temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),"
             "driving_state:run intended=speed:0->60km/h,fuel:62%%,range:380km,"
-            "odometer:42123km,coolant:90C,doors:closed,climate:21C\n");
+            "odometer:42123km,coolant:90C,doors:closed,climate:21C\n",
+            g_powertrain);
 
     start = mono_ms();
     g_last_clock_ms = 0;
