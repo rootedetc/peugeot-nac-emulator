@@ -245,5 +245,149 @@ class TestHelpersAndScript(unittest.TestCase):
         self.assertIn('--snapshot)', text)
 
 
+class TestParseInfoSnapshots(unittest.TestCase):
+    SAMPLE = ('List of snapshots present on all disks:\r\n'
+              'ID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n'
+              '--      nacready          404 MiB 2026-11-28 16:43:38  0000:01:08.139         --\r\n')
+
+    def test_parses_vm_state_size(self):
+        parsed = instant_boot.parse_info_snapshots(self.SAMPLE, 'nacready')
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed['vm_state_bytes'], 404 * 1024 * 1024)
+        self.assertEqual(parsed['vm_clock'], '0000:01:08.139')
+
+    def test_missing_tag_or_zero_size_rejected(self):
+        self.assertIsNone(instant_boot.parse_info_snapshots(self.SAMPLE, 'other'))
+        zero = self.SAMPLE.replace('404 MiB', '0 KiB')
+        parsed = instant_boot.parse_info_snapshots(zero, 'nacready')
+        self.assertEqual(parsed['vm_state_bytes'], 0)  # caller requires > 0
+
+
+class TestDropAllStreams(unittest.TestCase):
+    def test_restore_barrier_blocks_stale_and_accepts_fresh(self):
+        import socket
+        import threading
+        from rt_viewer import FRAME_HEADER, ViewerServer
+
+        def send_frame(sock, width=4, height=4, seq=1):
+            pixels = bytes((width * height * 3))
+            sock.sendall(FRAME_HEADER.pack(b'NACF', seq, width, height, len(pixels)) + pixels)
+
+        def pump(server, predicate, timeout=5.0):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                server.poll()
+                if predicate():
+                    return True
+                time.sleep(0.01)
+            return False
+
+        with ViewerServer(port=0) as server:
+            hold = threading.Event()
+
+            def guest():
+                with socket.create_connection(('127.0.0.1', server.port)) as sock:
+                    send_frame(sock)
+                    hold.wait(8)
+
+            t = threading.Thread(target=guest, daemon=True)
+            t.start()
+            self.assertTrue(pump(server, lambda: server.latest_frame is not None))
+            self.assertTrue(server.can_queue(10, 10))
+            gen_before = server.generation
+
+            epoch = server.drop_all_streams('test loadvm')
+            self.assertGreater(epoch, gen_before)
+            self.assertIsNone(server.latest_frame, 'held frame must be cleared at the barrier')
+            self.assertFalse(server.can_queue(10, 10), 'stale epoch must not accept input')
+            hold.set()
+
+            # fresh connection after the barrier -> new generation, input works
+            with socket.create_connection(('127.0.0.1', server.port)) as sock:
+                send_frame(sock, seq=2)
+                self.assertTrue(pump(server, lambda: server.latest_frame is not None
+                                     and server.generation > epoch))
+                self.assertTrue(server.can_queue(10, 10))
+
+
+class TestRouterReset(unittest.TestCase):
+    def test_reset_clears_press_debounce_and_focus(self):
+        import nac_tile_router
+
+        class FakeServer:
+            def __init__(self):
+                self.focus = 'media'
+                self.streams = ()
+                self.latest_frame = None
+
+            def set_focus(self, name):
+                self.focus = name
+
+        server = FakeServer()
+        with tempfile.TemporaryDirectory() as td:
+            router = nac_tile_router.TileRouter(server, Path(td), log=lambda *a: None)
+            router._press = (10, 10, 'hmi')
+            router._last_launch['media'] = time.monotonic()
+            router.reset()
+            self.assertIsNone(router._press)
+            self.assertEqual(router._last_launch, {})
+            self.assertEqual(server.focus, 'hmi')
+
+
+class TestManifest(unittest.TestCase):
+    def setUp(self):
+        self.overlay = ROOT / 'emulator-rt/images/.test-manifest.qcow2'
+        self._sha = instant_boot.sha256_of
+        self._qemu = instant_boot.qemu_version_line
+        instant_boot.sha256_of = lambda p: 'deadbeef'
+        instant_boot.qemu_version_line = lambda: 'QEMU emulator version 11.1.3 (test)'
+        self._env = {k: os.environ.get(k) for k in
+                     ('NAC_RT_SMP', 'NAC_RT_MEM', 'NAC_RT_NO_TABLET')}
+        os.environ['NAC_RT_SMP'] = '4'
+        os.environ['NAC_RT_MEM'] = '1G'
+        os.environ['NAC_RT_NO_TABLET'] = '1'
+
+    def tearDown(self):
+        instant_boot.sha256_of = self._sha
+        instant_boot.qemu_version_line = self._qemu
+        for k, v in self._env.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+        self.overlay.unlink(missing_ok=True)
+        instant_boot.manifest_path(self.overlay).unlink(missing_ok=True)
+
+    def test_build_and_verify_roundtrip_plus_mismatch_rejection(self):
+        instant_boot.ensure_overlay(self.overlay, create=True)
+        manifest = instant_boot.build_manifest(self.overlay, 'nacready')
+        instant_boot.manifest_path(self.overlay).write_text(json.dumps(manifest))
+        subprocess.run(['qemu-img', 'snapshot', '-c', 'nacready', str(self.overlay)], check=True)
+        got, failures = instant_boot.verify_manifest(self.overlay, 'nacready')
+        self.assertEqual(failures, [], failures)
+        self.assertEqual(got['smp'], '4')
+        # wrong tag refused
+        _, failures = instant_boot.verify_manifest(self.overlay, 'othertag')
+        self.assertTrue(any('tag' in f for f in failures))
+        # topology drift refused
+        os.environ['NAC_RT_SMP'] = '2'
+        _, failures = instant_boot.verify_manifest(self.overlay, 'nacready')
+        self.assertTrue(any('smp' in f for f in failures), failures)
+        os.environ['NAC_RT_SMP'] = '4'
+        # missing manifest refused
+        instant_boot.manifest_path(self.overlay).unlink()
+        _, failures = instant_boot.verify_manifest(self.overlay, 'nacready')
+        self.assertTrue(any('no manifest' in f for f in failures))
+
+
+class TestSmokeLaneEnv(unittest.TestCase):
+    def test_smoke_uses_stock_base_without_overlay_or_loadvm(self):
+        with EnvGuard():
+            env = instant_boot.lane_env('smoke', None, 'smoke')
+            self.assertNotIn('NAC_RT_DISK_OVERLAY', env)
+            self.assertNotIn('NAC_RT_LOADVM', env)
+            self.assertEqual(env['NAC_RT_SMP'], '4')
+            self.assertEqual(env['NAC_RT_NO_TABLET'], '1')
+
+
 if __name__ == '__main__':
     unittest.main()
