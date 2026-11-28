@@ -123,6 +123,12 @@ __attribute__((constructor)) static void init_crash_handler(void) {
 #define MSG_NOSIGNAL 0x4000
 #define SOL_SOCKET 1
 #define SO_SNDTIMEO 21
+#define SO_RCVTIMEO 20
+#define SO_KEEPALIVE 9
+#define IPPROTO_TCP 6
+#define TCP_KEEPIDLE 4
+#define TCP_KEEPINTVL 5
+#define TCP_KEEPCNT 6
 struct in_addr { unsigned int s_addr; };
 struct sockaddr_in { unsigned short sin_family; unsigned short sin_port; struct in_addr sin_addr; char sin_zero[8]; };
 struct timeval { long tv_sec; long tv_usec; };
@@ -301,6 +307,21 @@ static int stream_connect(void) {
      * short stall instead of tearing the connection down after 300 ms. */
     struct timeval tv; tv.tv_sec = 3; tv.tv_usec = 0;
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    /* Instant-boot liveness (review 7b015b5 P0#2): after a QEMU loadvm the
+     * guest TCP state is rewound, so the fd can point at a connection whose
+     * host peer is gone with no FIN ever arriving. A blocked recv() would then
+     * sleep forever on the idle carousel (no eglSwapBuffers -> no send path).
+     * Bound it independently of application data: recv wakes every second
+     * (SO_RCVTIMEO) and TCP keepalive (1 s idle, 1 s interval, 2 probes)
+     * declares the dead peer within ~3 s, after which recv returns an error
+     * and the existing reconnect path re-sends the cached frame. */
+    tv.tv_sec = 1; tv.tv_usec = 0;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    int one = 1;
+    setsockopt(s, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
+    setsockopt(s, IPPROTO_TCP, TCP_KEEPIDLE, &one, sizeof(one));
+    setsockopt(s, IPPROTO_TCP, TCP_KEEPINTVL, &one, sizeof(one));
+    { int two = 2; setsockopt(s, IPPROTO_TCP, TCP_KEEPCNT, &two, sizeof(two)); }
     if (connect(s, &addr, sizeof(addr)) != 0) {
         extern int *__errno_location(void);
         static int fail_count;
@@ -2295,14 +2316,41 @@ static void *input_thread(void *arg) {
             continue;
         }
         int n = recv(sock, buf + have, sizeof(buf) - have, 0);
-        if (n <= 0) {
+        if (n < 0) {
+            extern int *__errno_location(void);
+            int e = *__errno_location();
+            /* SO_RCVTIMEO (set in stream_connect) makes an IDLE but healthy
+             * connection return EAGAIN every second; that is only a wake-up so
+             * the loop can re-check stream_sock, never a disconnect. Anything
+             * else (ETIMEDOUT from keepalive on a rewound/restored connection,
+             * ECONNRESET, EPIPE, ...) is a real death. */
+            if (e == 11 /* EAGAIN == EWOULDBLOCK on Linux */) {
+                continue;  /* idle wake-up, connection still alive */
+            }
             have = 0;
+            fprintf(stderr, "NAC_RT_STREAM_DEAD errno=%d (recv)\n", e);
             /* The host viewer drops an idle stream (socket error / flush
-             * error). The GUI thread may never send again while the scene is
-             * idle, so the death must be detected here: reset the fd so the
-             * sock<0 branch reconnects and re-sends the cached frame.
-             * shutdown() instead of close(2): the GUI thread owns the fd and
-             * must not see it reused; shutdown just makes its sends fail. */
+             * error), or a loadvm rewound this fd onto a dead peer. The GUI
+             * thread may never send again while the scene is idle, so the
+             * death must be detected here: reset the fd so the sock<0 branch
+             * reconnects and re-sends the cached frame. shutdown() instead of
+             * close(2): the GUI thread owns the fd and must not see it reused;
+             * shutdown just makes its sends fail. */
+            stream_lock();
+            if (stream_sock == sock) {
+                extern int shutdown(int, int);
+                shutdown(sock, 2);
+                stream_sock = -1;
+            }
+            stream_unlock();
+            usleep(500000);
+            continue;
+        }
+        if (n == 0) {
+            have = 0;
+            /* EOF: peer closed (host restore barrier or viewer exit). Same
+             * reset path as a socket error. */
+            fprintf(stderr, "NAC_RT_STREAM_EOF (recv)\n");
             stream_lock();
             if (stream_sock == sock) {
                 extern int shutdown(int, int);
