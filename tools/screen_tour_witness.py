@@ -15,6 +15,7 @@ from pathlib import Path
 from build_screen_tour import MANIFEST, ROOTS
 from full_os_witness import ppm_sha256
 from nac_tile_router import whd_center
+from nac_multistream import transform_click_x
 from rt_viewer import save_png
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,24 @@ SHOW = re.compile(r'^NAC_HMI_TRACE requestShow name=(\S+) id=(\S+)$', re.M)
 GL = re.compile(r'^NAC_TOUR_GL_FRAME seq=(\d+)$', re.M)
 BAD_LOG = re.compile(r'NAC_RT_CAPTURE_SKIP|NAC_PAYLOAD_MENU_ENABLED|NAC_RT_WHDSHELL_REQUEST=1'
                      r'|PORTAL_MENU|NAC_TILE_APP_EXIT|Segmentation fault|Aborted')
+
+
+def click_in_item(entry, transform):
+    """Check WHD input against the reviewed app-local hit rectangle."""
+    xy = entry.get('xy')
+    rect = entry.get('item_bounds')
+    if (entry.get('status') != CALIBRATED or transform != 'subtract320'
+            or not isinstance(xy, list) or len(xy) != 2
+            or not isinstance(rect, list) or len(rect) != 4
+            or any(type(value) is not int for value in xy + rect)):
+        return False
+    x, y = xy
+    left, top, width, height = rect
+    local_x = transform_click_x(x, transform)
+    return (320 <= x < 1600 and width > 0 and height > 0
+            and 0 <= left < left + width <= 1920
+            and 0 <= top < top + height <= 720
+            and left <= local_x < left + width and top <= y < top + height)
 
 
 def validate_manifest(manifest):
@@ -76,7 +95,7 @@ def validate_manifest(manifest):
                 if (kind != 'click' or stream not in ROOTS or parent is None
                         or rows[parent].get('stream') != stream
                         or not entry['target'] or not entry['action']
-                        or not entry['source'] or xy is None or not 320 <= xy[0] < 1600):
+                        or not entry['source'] or not click_in_item(entry, 'subtract320')):
                     raise ValueError(f'{key}: invalid reviewed app coordinate')
             elif status != 'unproven':
                 raise ValueError(f'{key}: unknown entry status')
@@ -187,6 +206,9 @@ class Tour:
             self.error = getattr(self, 'last_error', None) or 'timeout or app lost focus'
             return True
         if self.phase == 'baseline':
+            if not click_in_item(entry, getattr(server, 'click_transform', None)):
+                self.error = 'unproven click, incompatible WHD transform or click outside item'
+                return True
             count = self.poll_log(now, console, f'wc -l < {self.log_path}')
             if count is None:
                 return False

@@ -55,7 +55,7 @@ class CaptureTests(unittest.TestCase):
     def test_frame_identity_and_freshness(self):
         self.assertIsNone(self.check_frame())
         for args in (
-            {'queued': False}, {'stream': 'hmi'}, {'frame': None},
+            {'queued': False}, {'stream': 'hmi'}, {'frame': None}, {'log': 'NAC_TOUR_GL_FRAME seq=12'},
             {'previous': self.frame}, {'log': self.log.replace('seq=12', 'seq=11')},
             {'log': '\n'.join(reversed(self.log.splitlines()))},
             {'log': self.log.replace('MEDIA_0001', 'MEDIA_0006')},
@@ -68,9 +68,10 @@ class CaptureTests(unittest.TestCase):
 
     def test_traverse_parent_then_child(self):
         child = dict(self.row, qml='Media/MEDIA_0093SkinLogic.qml')
-        path = [(self.row, {'xy': [750, 270]}), (child, {'xy': [600, 380]})]
+        path = [(self.row, {'xy': [750, 270]}), (child, {'xy': [600, 380], 'status': tour.CALIBRATED, 'item_bounds': [270, 370, 30, 30]})]
         commands, clicks = [], []
-        server = SimpleNamespace(focus='media', stream_frames={'media': self.frame})
+        server = SimpleNamespace(focus='media', click_transform='subtract320',
+                                 stream_frames={'media': self.frame})
 
         def click(s, x, y):
             self.assertIs(s, server)
@@ -99,6 +100,25 @@ class CaptureTests(unittest.TestCase):
             self.assertTrue(witness.step(server, 7, self.reply(witness, right)))
             self.assertEqual([self.row['qml'], child['qml']], [r['screen'] for r in witness.results])
             self.assertTrue((Path(directory) / '02-MEDIA_0093SkinLogic/screen.png').is_file())
+
+    def test_child_click_rejected_before_sending(self):
+        for status, xy, transform in (
+            ('unproven', [600, 380], 'subtract320'),
+            (tour.CALIBRATED, [620, 380], 'subtract320'),
+            (tour.CALIBRATED, [600, 400], 'subtract320'),
+            (tour.CALIBRATED, [600, 380], 'none'),
+        ):
+            with self.subTest(status=status, xy=xy, transform=transform):
+                entry = {'status': status, 'xy': xy, 'item_bounds': [270, 370, 30, 30]}
+                server = SimpleNamespace(focus='media', click_transform=transform,
+                                         stream_frames={'media': self.frame})
+                calls = []
+                witness = tour.Tour([(self.row, entry)], Path('.'), 8000,
+                                    lambda *args: calls.append(args), calls.append)
+                witness.phase = 'baseline'
+                self.assertTrue(witness.step(server, 0, ''))
+                self.assertIn('click', witness.error)
+                self.assertEqual([], calls)
 
     @staticmethod
     def reply(witness, log):

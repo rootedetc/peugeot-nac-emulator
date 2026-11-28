@@ -34,6 +34,67 @@ DATA = {
 }
 
 
+# Coordinates are relative to the named layout parent unless a fixed sidebar
+# rectangle can be composed all the way to WHD space.
+CLICK_GEOMETRY = {
+    'MEDIA_0001SkinLogic.qml': (
+        'contentArea fills its UiKit slot',
+        ['dpiPx(330)', 'dpiPx(300)', 'dpiPx(190)', 'IconLabelButton implicit height'],
+        'UiKit content slot origin, DPI and implicit height; playByModeAvailable and showTrackSlider',
+    ),
+    'MEDIA_0001SkinLogicDS.qml': (
+        'contentArea fills its UiKit slot',
+        ['(parent.width - width) / 2', 'primarySecondaryInfoLoader.bottom',
+         'dpiPx(190)', 'IconLabelButton implicit height'],
+        'UiKit content slot, loader geometry, DPI and implicit height; playByModeAvailable',
+    ),
+    'SETTINGS_0003SkinLogic.qml': (
+        'groupSubSettings Column at content slot left and vertically centered',
+        ['0', '0', 'dpiPx(262)', 'dpiPx(70)'],
+        'UiKit content slot geometry and DPI; hasMultipleAmbiances changes column height',
+    ),
+    'SETTINGS_0003SkinLogicDS.qml': (
+        'groupSubSettings Column inset by Style.ambiance.global_margin_4 and vertically centered',
+        ['0', '0', 'dpiPx(262)', 'dpiPx(68)'],
+        'UiKit slot geometry, style margin and DPI; hasMultipleAmbiances changes column height',
+    ),
+    'SETTINGS_0006SkinLogic.qml': (
+        'SmartGrid in SecondaryScreen, three items in upper row',
+        ['SmartGrid cell x', 'SmartGrid cell y', 'TwoToneButton layout width',
+         'TwoToneButton layout height'],
+        'UiKit grid layout and visibility of preceding controls; getCombinePersoAvailable',
+    ),
+    'RADIO_0007SkinLogic.qml': (
+        'First ColumnScreen leftButtons item, leftButtonAreaWidth = dpiPx(170)',
+        ['leftButtons layout x', 'leftButtons layout y', 'parent.width',
+         'IconLabelButton implicit height'],
+        'UiKit left-button layout and DPI; Radio has no tile stream',
+    ),
+    'LWHDScreenUILogicZ5.qml': (
+        '320 px left sidebar, Column spacing 0; previous Row height 86',
+        ['-100', '0', '420', '114'],
+        'Fixed visible WHD rectangle; sidebar input and popup capture require a driver',
+    ),
+    'ScreenUILogicZ5.qml': (
+        'SD status-row layout',
+        ['row layout x', 'row layout y', 'implicitWidth dpiPx(80)', 'implicitHeight parent.height'],
+        'SD recording lane and visibility of preceding groups; isNotificationButtonVisible',
+    ),
+}
+
+
+def click_geometry(parent):
+    name = Path(parent).name
+    if name not in CLICK_GEOMETRY:
+        return {}
+    layout, item_rect, remaining = CLICK_GEOMETRY[name]
+    geometry = {'parent_layout': layout, 'item_xywh': item_rect, 'remaining': remaining,
+                'status': 'unproven'}
+    if name == 'LWHDScreenUILogicZ5.qml':
+        geometry.update(status='proven', whd_bounds=[0, 86, 320, 114])
+    return geometry
+
+
 def lane(parts):
     app = parts[1]
     if app == 'Conn':
@@ -141,6 +202,7 @@ def build(ui):
                 'target': 'notificationButton' if screen_id == 'HMI_2114' else control[2],
                 'target_type': 'qml_id' if screen_id == 'HMI_2114' else 'qml_' + control[1],
                 'xy': None, 'action': f'requestShow({screen_id})', 'source': key,
+                'geometry': click_geometry(key),
             })
     for parent, qml in content.items():
         for filename in sorted(set(re.findall(r'\bsource\s*:\s*"([^"/]+\.qml)"', qml))):

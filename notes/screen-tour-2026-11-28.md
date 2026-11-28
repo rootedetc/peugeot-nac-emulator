@@ -36,10 +36,26 @@ corresponding group files were absent from this extraction. Climate and
 service-driven popups still require live providers and reviewed entry
 triggers. The current runner executes one tile-to-screen route per boot.
 It rejects unresolved edges and requires reviewed WHD coordinates for each
-same-app subpage click. A manifest override can record calibrated
-coordinates with `status: reviewed_coordinates` on a `click` entry.
-The QML object ID and its source identify what to look for while calibrating.
-Sidebar and service-driven routes require additional drivers.
+same-app subpage click. A manifest override requires
+`status: reviewed_coordinates`, a WHD click `xy`, and `item_bounds`
+as app-local `[x, y, width, height]`. The runner checks the point after
+the viewer's `subtract320` transform and checks it again before sending NACI.
+The right and bottom edges are exclusive. Sidebar and service-driven
+routes require additional drivers.
+
+## Offline calibration
+
+| Destination | QML geometry and remaining dependency | Verdict |
+|---|---|---|
+| `MEDIA_0093` | Standard parent fills the UiKit content slot. The item starts at `dpiPx(330), dpiPx(300)`, width `dpiPx(190)`, with implicit height. DS centers it and uses `primarySecondaryInfoLoader.bottom`. Need the slot origin, DPI, item height, and the active source feature flag. | Unproven |
+| `RADIO_0056` | First `leftButtons` item in a `ColumnScreen`, using its parent's width. `leftButtonAreaWidth` is `dpiPx(170)`. Need the UiKit parent placement and button height. Radio has no tile stream. | Unproven |
+| `SETTINGS_0013` | First item in a vertically centered column, `262 × 70` DPI units. DS uses `262 × 68` and a style margin. Need the content slot rectangle, DPI, and `hasMultipleAmbiances`. | Unproven |
+| `SETTINGS_0014` | Fourth declared button in a three-item upper-row `SmartGrid`. Need the grid cell geometry, visibility of preceding items, and `getCombinePersoAvailable()`. | Unproven |
+| `HMI_2114` | WHD local item is `[-100, 0, 420, 114]` in a parent at `[0, 86]`. The visible left-sidebar intersection is `[0, 86, 320, 114]`, center `(160, 143)`. The SD variant uses a state-dependent layout. | WHD geometry proven statically. Both routes remain unproven. |
+
+The shipped QML tree contains no QML definitions for the imported UiKit
+`PrimaryScreen`, `ColumnScreen`, and `IconLabelButton` types. Their unresolved
+geometry stays symbolic in the manifest. No subpage has been marked runnable.
 
 ## First runtime probe
 
@@ -63,6 +79,20 @@ size and nonblack threshold. A successful run requires all steps plus the
 original witness HOME and G8 checks. This is a trace-and-frame assertion.
 Screen-specific content assertions, such as a rendered clock value or a
 navigation route, remain separate acceptance work.
+
+Expected evidence for the first probe:
+
+- Guest console shows `NAC_RT_COMBINED_CAROUSEL_READY`, then `TOUR_TRACE_READY`.
+- The tile witness reports the Media click with `queued=True`.
+- The Media app log includes `NAC_RT_BRIDGE_LOADED` and `NAC_RT_GLDIAG swap#`.
+  The per-step `guest.log` must include
+  `NAC_HMI_TRACE requestShow name=MEDIA_0001SkinLogic.qml id=<non-null>`,
+  followed by `NAC_TOUR_GL_FRAME seq=<n>`. The raw Media frame must carry
+  that exact sequence, and its PPM must match the recorded SHA-256 and
+  meet the Media threshold of 8,000 nonblack pixels.
+- The sidebar HOME click queues successfully, viewer focus returns to HMI,
+  and the guest reports a fresh `requestShow name=MenuPopup_GeneralMenuLogic.qml`
+  or `NAC_TILE_HOME_GUEST`. A passing run ends with `SIX DONE pass=True`.
 
 The largest known data gap is the **NDS map dataset** for the 117 Nav
 SkinLogic files. The Nav work reported in `db572e3` reached the shipped
