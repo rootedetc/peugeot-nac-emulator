@@ -18,12 +18,18 @@
 #   ./run-real.sh --app           # the simpler proven single-app lane (no HMI)
 #   ./run-real.sh --combined      # same as default (kept explicit)
 #   ./run-real.sh --logs          # + live log window (verbose guest log mirror)
+#   ./run-real.sh --home-bar      # + host window with the physical buttons
+#                                 #   (HOME, AC, NAV, PHONE, MEDIA, SETTINGS,
+#                                 #   DRIVE, APPS) driving the real stock paths
 #   NAC_RT_VEHICLE=ice ./run-real.sh   # explicit ICE profile (owner's car):
 #                                      # no EV hook/provider, mock reports ICE
 #
 # --logs starts tools/log_window.py against the run directory and enables
 # NAC_RT_VERBOSE=1 for the guest (DLT + HMI_TAIL + DBUS_TRACE + the tagged
-# log mirror). The default lane (no --logs) is unchanged.
+# log mirror). --home-bar starts tools/home_bar.py against the same run
+# directory: it is an external input surface (no pixels inside the emulated
+# frame) that drives the same stock paths a mouse click does. The default lane
+# (neither flag) is unchanged.
 #
 # Click map (WHD): Media top-left, Phone top-right, Nav middle-left,
 # Apps/Internet middle-right, Settings bottom-left, Drive bottom-right.
@@ -39,6 +45,7 @@ MODE=combined
 BUILD=0
 SCALE=2
 LOGS=0
+HOME_BAR=0
 RUN_DIR=
 APP_PATH=/usr/bin/ovip/Media/MediaApp
 
@@ -51,9 +58,10 @@ while [ "$#" -gt 0 ]; do
         --scale=*) SCALE=${1#--scale=}; shift ;;
         --app-path) APP_PATH=$2; shift 2 ;;
         --logs) LOGS=1; shift ;;
+        --home-bar) HOME_BAR=1; shift ;;
         --run-dir) RUN_DIR=$2; shift 2 ;;
         --run-dir=*) RUN_DIR=${1#--run-dir=}; shift ;;
-        -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
         *) echo "run-real.sh: unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -75,8 +83,14 @@ if [ "$LOGS" = 1 ]; then
     # --logs lane turns it on by default, the normal lane stays untouched.
     if [ -z "${NAC_RT_DBUS_WATCH:-}" ]; then export NAC_RT_DBUS_WATCH=1; fi
 fi
-if [ -z "$RUN_DIR" ] && [ "$LOGS" = 1 ]; then
-    RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nac-logs-XXXXXX")
+if [ -z "$RUN_DIR" ] && { [ "$LOGS" = 1 ] || [ "$HOME_BAR" = 1 ]; }; then
+    if [ "$LOGS" = 1 ]; then
+        RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nac-logs-XXXXXX")
+    else
+        # Keep the lane directory discoverable by tools/home_bar.py (its
+        # auto-detect looks for the newest live nac-visible-*/nac-logs-*).
+        RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nac-visible-XXXXXX")
+    fi
 fi
 if [ "$LOGS" = 1 ]; then
     mkdir -p "$RUN_DIR"
@@ -115,6 +129,10 @@ fi
 
 # ---- app lane: exactly the proven r18 lane ----------------------------------
 if [ "$MODE" = app ]; then
+    if [ "$HOME_BAR" = 1 ]; then
+        echo "run-real.sh: --home-bar needs the combined lane (--app has no" \
+             "carousel/sidebars); button bar skipped" >&2
+    fi
     export NAC_RT_APP="$APP_PATH"
     echo "run-real.sh: single-app lane (real $APP_PATH, no HMI sidebars)" >&2
     set -- --mode app --console-commands --scale "$SCALE"
@@ -145,6 +163,20 @@ echo "  real: stock HMI carousel + status-bar windows; shipped app binaries" >&2
 echo "  debug stand-in: AEC registration service (NAC_RT_AEC_DEBUG=1)" >&2
 echo "  absent: radio antenna, car bus, winston GPU compositor (host composes)" >&2
 echo "  vehicle_tested=false  installable=false" >&2
+
+# ---- physical quick-switch button bar (--home-bar) --------------------------
+# A separate HOST window (tools/home_bar.py): it injects the stock sidebar HOME
+# click through the lane viewer and queues the other buttons into the guest's
+# real launcher. It never draws into the emulated frame. The viewer's end of the
+# control channel is enabled by this flag (NAC_RT_HOME_BAR=1), so more bar
+# windows can attach later: python3 tools/home_bar.py --run-dir <dir>
+if [ "$HOME_BAR" = 1 ]; then
+    export NAC_RT_HOME_BAR=1
+    mkdir -p "$RUN_DIR"
+    /usr/bin/python3 tools/home_bar.py --run-dir "$RUN_DIR" \
+        >"$RUN_DIR/home_bar.log" 2>&1 &
+    echo "run-real.sh: physical button bar pid $! (run dir $RUN_DIR)" >&2
+fi
 
 set -- --mode combined --console-commands --tile-router \
     --ports 5555-5561 \
