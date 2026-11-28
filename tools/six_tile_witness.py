@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -236,11 +237,21 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                  'echo SIX_NAVCORE; grep -a NAC_NAVCORE_NAME_OWNED /tmp/nac-navcore-mock.log 2>/dev/null; '
                  'echo SIX_NAVCORE_CALLS; grep -a NAC_NAVCORE_CALL /tmp/nac-navcore-mock.log 2>/dev/null | tail -120; '
                  'echo SIX_NAVCORE_END; '
+                 'echo SIX_MASTER; /bin/busybox grep -aE '
+                 '"forceInputNotification|triggerKeyboardCommand|triggerFilters|'
+                 'sltEmitInputCmdReceived|sltInputCmdReceived|inputCmd|ClientBroker" '
+                 '/tmp/nac-hmi-master.log 2>/dev/null | tail -60; '
+                 'echo SIX_MASTER_END; '
+                 'echo SIX_MASTER_TAIL; tail -n 150 /tmp/nac-hmi-master.log '
+                 '2>/dev/null; echo SIX_MASTER_TAIL_END; '
+                 'echo SIX_SHOWS; /bin/busybox grep -a "NAC_HMI_TRACE requestShow" '
+                 '/tmp/nac-combined-hmi.log 2>/dev/null | tail -40; '
+                 'echo SIX_SHOWS_END; '
                  'echo SIX_DLT; tail -120 /tmp/nac-dlt-receive.log 2>/dev/null; '
                  'echo SIX_LIST; sh /tmp/nac/nac-tile-apps.sh list; '
                  'echo SIX_PS; ps 2>/dev/null | grep -aE "HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb" | head -20; '
                  'echo SIX_DONE')
-        time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '12')))
+        time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '20')))
         dump_console(tag + '-end')
         rcu_stall = 'rcu_preempt detected stalls on CPUs/tasks:' in console()
         # Fail closed on any emulator-drawn page: the payload page
@@ -453,7 +464,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         elif st['stage'] == 2:
             tile = current()
             rec = st['tiles'][tile]
-            if (os.environ.get('SIX_DIAG') and not st.get('diag_sent')
+            # SIX_DIAG=0 must mean OFF: the mailbox is single-slot and a diag
+            # command can overwrite a tile start the guest has not read yet
+            # (apps-m2 stall, climate run4). Any value other than ''/'0'/'no'
+            # is on.
+            if (os.environ.get('SIX_DIAG', '0').strip().lower()
+                    not in ('', '0', 'no', 'false') and not st.get('diag_sent')
                     and now - st['t0'] > float(os.environ.get('SIX_DIAG_AT', '25'))):
                 st['diag_sent'] = True
                 send_cmd('echo SIX_DIAG; for p in $(/bin/busybox pidof SettingsApp '
@@ -576,7 +592,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     f'echo SIX_WATCH_TIMEOUT_{tile}; '
                     f'/bin/busybox grep -a sgnShowMainScreen /tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
                     f'/bin/busybox grep -a NAC_DBUS_ /tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
-                    f'echo SIX_WATCH_TIMEOUT_END_{tile}'
+                    f'echo SIX_WATCH_TIMEOUT_END_{tile}; '
+                    f'echo SIX_MASTER_TIMEOUT_{tile}; /bin/busybox grep -aE '
+                    f'"CKey::save|startLUCApp|notifyAlive|writeLastUserContext|'
+                    f"sgnShowMainScreen|sltMainScreenActive|forceInputNotification"
+                    f'" /tmp/nac-hmi-master.log 2>/dev/null | tail -40; '
+                    f'echo SIX_MASTER_TIMEOUT_END_{tile}'
                 )
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-timeout')
                 print(f'SIX {tile} APP TIMEOUT pixels={px} {info}', flush=True)
@@ -660,10 +681,18 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          'echo SIX_HOME_CMD_END')
                 st['home_cmd_sent'] = now
                 return None
-            home_cmd = console_block(console(), 'SIX_HOME_CMD_BEGIN', 'SIX_HOME_CMD_END')
-            cmd_ok = 'NAC_TILE_HOME_CMD sent=1' in home_cmd
-            if not home_cmd and now - st['home_cmd_sent'] < 15:
+            # Parse the injector's own marker, never a BEGIN/END block: the
+            # echoed command text contains both sentinels, so a block can be
+            # the command line itself (apps-m attempt 1 read sent=0 that way
+            # while the console showed reply=ok).
+            hits = re.findall(r'NAC_TILE_HOME_CMD sent=(\d+) command=(\d+)',
+                              console())
+            fresh_cmd = len(hits) > st.get('home_cmd_prev', -1)
+            if not fresh_cmd and now - st['home_cmd_sent'] < 15:
                 return None
+            cmd_ok = bool(fresh_cmd and hits and hits[-1][0] == '1')
+            st['home_cmd_last'] = ('sent=%s command=%s' % hits[-1]
+                                   if fresh_cmd and hits else 'no-output')
             was_focused = server.focus == tile
             st['home_cmd_ok'] = bool(cmd_ok)
             st['home_cmd_attempts'] = 1
@@ -674,6 +703,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 server.set_focus('hmi')
             rec['home_queued'] = bool(cmd_ok)
             print(f'SIX {tile} HOME command ok={cmd_ok} '
+                  f'reply={st.get("home_cmd_last", "?")} '
                   f'focus={server.focus}', flush=True)
             st['stage'] = 4
             st['t0'] = now
@@ -741,6 +771,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          'requestHide|screenmanagerserver|NAC_DBUS_" '
                          '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
                          'echo SIX_WATCH_HOME_END; '
+                         'echo SIX_MASTER_HOME; /bin/busybox grep -aE '
+                         '"forceInputNotification|triggerKeyboardCommand|'
+                         'triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|'
+                         'ClientBroker" /tmp/nac-hmi-master.log 2>/dev/null | tail -30; '
+                         'echo SIX_MASTER_HOME_END; '
                          'echo SIX_HMI_HOME_BEGIN; '
                          'echo "SIX_HMI_HOME_COUNT=$('
                          '/bin/busybox grep -ac "' + HOME_SHOW_MARKER + '" '
@@ -795,7 +830,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             rec['home_proof'] = home_proof(
                 home_queued=rec['home_queued'], focus_now=focus_now,
                 guest_marker=guest_marker,
-                guest_shows=(shows_now or 0) + (1 if guest_hmi else 0),
+                # Only a valid counted delta may label the proof; a stale or
+                # missing count must not print guest-hmi-carousel-show while
+                # home_guest is False (apps-m2 did).
+                guest_shows=shows_now if guest_hmi else 0,
                 baseline=st.get('home_show_baseline', 0))
             # Fail-closed HOME verdict: accepted click AND host focus AND a
             # guest-observed carousel show. Host focus alone (the old rule) is

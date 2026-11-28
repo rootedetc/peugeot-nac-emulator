@@ -388,10 +388,29 @@ class HomeCommandTest(unittest.TestCase):
 
 
 class WitnessHomeWiringTest(unittest.TestCase):
+    def test_proof_label_cannot_contradict_the_verdict(self):
+        text = WITNESS.read_text()
+        self.assertIn("guest_shows=shows_now if guest_hmi else 0", text)
+        self.assertIn("SIX_MASTER_TAIL", text)
+        self.assertIn("CKey::save", text)
+
+    def test_six_diag_zero_is_off(self):
+        """SIX_DIAG=0 used to be truthy and overwrote a pending tile start."""
+        text = WITNESS.read_text()
+        self.assertIn("os.environ.get('SIX_DIAG', '0').strip().lower()", text)
+        self.assertIn("('', '0', 'no', 'false')", text)
+
+    def test_witness_imports_every_module_it_uses(self):
+        """A missing `import re` crashed a live apps-m run at the HOME stage."""
+        text = WITNESS.read_text()
+        for module in ("hashlib", "json", "os", "re", "shutil", "sys", "time"):
+            self.assertIn("\nimport %s\n" % module, "\n" + text, module)
+        self.assertRegex(text, r"\nimport re\n")
+
     def test_witness_uses_the_stock_home_command_not_a_sidebar_click(self):
         text = WITNESS.read_text()
         self.assertIn("nac-home-cmd.sh", text)
-        self.assertIn("NAC_TILE_HOME_CMD sent=1", text)
+        self.assertIn("NAC_TILE_HOME_CMD sent=(\\d+) command=(\\d+)", text)
         self.assertNotIn("click(server, 120, 150)", text)
         self.assertIn("cmd_ok", text)
         self.assertIn("st['home_cmd_attempts']", text)
