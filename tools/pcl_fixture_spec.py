@@ -83,6 +83,42 @@ CLIMATE_PCL_KEYS = (
 
 PRIVACY_KEY = 'ERG_OVIP_PRIVACY_MODE_VALUE'   # libSettingsAppLogic 0x36bf094c
 
+# The shipped factory telecoding document has no climate key at all, but the
+# unit ships the *registry* for this build:
+#   usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv
+# It lists every climate telecoding resource with its byte size and its shipped
+# default ("00" for all of them = absent). Declaring exactly those keys (and no
+# other) gives the app's DiagnosisService a real table; the payloads stay the
+# shipped defaults, which is why they are declared but not seeded with a
+# "present" encoding - that encoding is not in any shipped document.
+REGISTRY_CSV = (REPO / 'firmware' / 'w4-44.07.33.32' / 'unpacked' /
+                'rootfs-nand' / 'ubifs-root' / 'usr' / 'share' / 'ovip' /
+                'Si' / 'OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv')
+
+
+def registry_defaults(path=REGISTRY_CSV):
+    """key -> (size, default_bytes) for the climate telecoding resources."""
+    import csv
+    import re as _re
+    if not path.exists():
+        return {}
+    out = {}
+    with path.open(encoding='latin-1', newline='') as fh:
+        for row in csv.reader(fh, delimiter=';'):
+            if len(row) < 19 or not row[1].startswith('ERG_'):
+                continue
+            key = row[1]
+            if not (_re.search(r'CLIM|AIRFLOW|HEATED_SEAT|AirQuality', key)):
+                continue
+            try:
+                size = int(row[3])
+            except ValueError:
+                continue
+            m = _re.search(r'"data":"([0-9a-fA-F]*)"', row[18])
+            data = bytes.fromhex(m.group(1)) if m else b''
+            out[key] = (size, data[:size])
+    return out
+
 
 def load_factory(path=FACTORY_DOC):
     return rct.load_resource_document(str(path))
@@ -129,7 +165,11 @@ def app_specs(factory):
         # document carries no climate telecoding value (checked: 136 resources,
         # no key matching CLIM/CLIMAT/THERM), so these three are declared
         # without a payload.
-        'ovip-sys-veh-climate': ('climate', CLIMATE_PCL_KEYS, ()),
+        'ovip-sys-veh-climate': (
+            'climate',
+            tuple(dict.fromkeys(CLIMATE_PCL_KEYS +
+                                tuple(registry_defaults().keys()))),
+            ()),
     }
 
 
@@ -146,9 +186,17 @@ def build(outdir, factory_path=FACTORY_DOC):
                              'document: ' + ', '.join(missing))
         # RCT: declare with room for the factory payload, or 4096 bytes for a
         # declared-but-unseeded key (the app writes its own state later).
+        registry = registry_defaults() if tag == 'climate' else {}
         resource_data = {}
         for k in declared:
-            resource_data[k] = factory.get(k) or b'\x00' * 4096
+            if k in factory:
+                resource_data[k] = factory[k]
+            elif k in registry:
+                # shipped default payload, padded to the declared size
+                size, data = registry[k]
+                resource_data[k] = data + b'\x00' * (size - len(data))
+            else:
+                resource_data[k] = b'\x00' * 4096
         rct.build(str(outdir / f'rct-factory-{tag}.itz'), unit,
                   resource_data=resource_data)
         lines = [f'{k}\t{factory[k].hex()}' for k in seeds]

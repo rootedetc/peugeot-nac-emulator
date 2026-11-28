@@ -128,7 +128,7 @@ def main():
         (110, 'tail -20 /tmp/nac-tile-start.log'),
         (135, 'tail -6 /tmp/nac-tile-app-watch.log'),
         (160, 'tail -80 /tmp/nac-tile-apps/climate.log'),
-        (175, 'tail -60 /tmp/nac-dlt-receive.log'),
+        (175, 'tail -200 /tmp/nac-dlt-receive.log'),
         (200, 'tail -30 /tmp/nac-tile-start.log'),
         (250, 'tail -100 /tmp/nac-tile-apps/climate.log'),
         (300, 'tail -40 /tmp/nac-tile-exit.log'),
@@ -353,6 +353,14 @@ def main():
         # Data-only: every registered-but-unmodelled sensor id returns a
         # plausible byte (10 = mid climate level for 600..699, 1 otherwise).
         # Explicit NAC_MOCK_VEHICLE_SIGNALS entries override it.
+        # Value-tagged publish for the ids the climate app registers
+        # (tools/climate_signal_map.py): each id gets a distinct byte so the
+        # app's own DLT line "Received signal <NAME> with value: N" measures
+        # the id -> signal mapping instead of us guessing an enum. All values
+        # are non-zero, so the CFG flags read as present.
+        'NAC_MOCK_VEHICLE_SIGNALS': (
+            '482=1,646=2,650=3,653=4,654=5,655=6,656=7,718=8,719=9,720=10,'
+            '741=11'),
         'NAC_MOCK_VEHICLE_DEFAULT': '1',
         # If the app ever exits by signal, the crash reporter prints the
         # SIGSEGV PC/LR/SP + mapped library to the app log instead of a silent

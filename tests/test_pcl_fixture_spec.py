@@ -113,7 +113,23 @@ class GeneratedAssets(unittest.TestCase):
         self.assertEqual(self._seed_lines('climate'), {})
         _, declared, seeds = self.specs['ovip-sys-veh-climate']
         self.assertEqual(seeds, ())
-        self.assertEqual(set(declared), set(spec.CLIMATE_PCL_KEYS))
+        # Declared = the three keys captured from InternetApplication plus
+        # every climate resource the shipped registry CSV defines. Nothing
+        # else, and no value: the registry's own default is 00 (absent).
+        self.assertTrue(set(spec.CLIMATE_PCL_KEYS) <= set(declared))
+        registry = spec.registry_defaults()
+        self.assertTrue(registry, 'shipped registry CSV missing')
+        self.assertEqual(set(declared) - set(spec.CLIMATE_PCL_KEYS),
+                         set(registry) - set(spec.CLIMATE_PCL_KEYS))
+
+    def test_climate_registry_sizes_match_the_shipped_defaults(self):
+        # The RCT row must have room for exactly the size the registry
+        # declares, and the shipped default payload must fit.
+        registry = spec.registry_defaults()
+        self.assertIn('ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000', registry)
+        size, data = registry['ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000']
+        self.assertEqual(size, 1)
+        self.assertEqual(data, b'\x00')
 
     def test_settings_privacy_is_declared_but_not_seeded(self):
         _, declared, seeds = self.specs['ovip-sys-hmi-settings-app']
