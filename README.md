@@ -16,11 +16,11 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 
 | Area | State | Notes |
 |---|---|---|
-| Real firmware boots to the WHD carousel | **Works** | 63–80 s cold under TCG; all 7 boot markers, no manual guest commands |
+| Real firmware boots to the WHD carousel | **Works** | 54.7/58.9 s boot-only at SMP=2; all 7 markers, no manual guest commands |
 | Carousel, both sidebars, mouse-as-touch | **Works** | Real shipped HMI; sidebar HOME works |
 | Media / Phone / Settings / Drive tiles | **Works, HOME re-proof pending** | Real shipped app frames; strict guest-home proof still being re-captured |
 | Applications/Internet tile | **Full PASS, flaky** | `open=true`, `home=true`, `guest-hmi-carousel-show`; a second run timed out — LUC timing fix in progress |
-| Navigation | **Blocked on map data** | D-Bus/navcore/show path proven; `libNavKit.NDS.so` crashes without the car's map dataset |
+| Navigation | **Blocked** | D-Bus/navcore/show path proven; a null profile-manager dependency causes the crash; map data is still needed for content |
 | Status line clock/temperature | **Partial** | Clock provider live; group loaders still `item=(nil)`; shared-layout patch staged |
 | App content (media library, settings, climate, connectivity) | **In progress** | The apps are real but data-starved; providers are being wired through the real PCL/D-Bus interfaces |
 | Instant usable boot (<30 s) | **In progress** | QEMU savevm/loadvm of the real carousel + stream reconnect |
@@ -96,14 +96,14 @@ the stream.
 
 ## Blockers that need data or a decision
 
-- **Nav map.** `libNavKit.NDS.so` needs the real NAC cartography. The official
-  update tar contains none; `/media/nav/map/PSA.NKS` is a 16 KB placeholder.
+- **Nav map.** `libNavKit.NDS.so` needs the real NAC cartography. The current crash involves a null profile-manager dependency; map data is
+  still needed for content. The official update tar contains none; `/media/nav/map/PSA.NKS` is a 16 KB placeholder.
   Export the installed `/media/nav/map` tree from a matching W4 backup to
   `~/nac-owner-nav/map` and provide the absolute parent path. The helper and
   read-only bind spec are in `notes/re/nds-map-2026-11-28.md`.
 - **Cold boot under TCG.** The unit's native 8.5–10 s boot becomes 60–80 s in
   software emulation. Hardware acceleration does not cover this ARMv7 guest on
-  Apple Silicon, so the usable-boot target is met by suspend/resume, with cold
+  Apple Silicon, so the usable-boot target is being pursued through suspend/resume, with cold
   boot optimized separately.
 - **Firmware/assets are not in git.** The kernel, rootfs, app data and Zig
   toolchain are supplied out of band; see `FIRMWARE.md` and `ASSETS.md`.
@@ -115,7 +115,7 @@ tested), Zig 0.14.1 at `tools/zig/zig`, and the firmware assets.
 
 ```sh
 # 0. host setup and assets (firmware is not in git)
-python3 tools/setup_remote.sh
+sh tools/setup_remote.sh
 python3 tools/check_assets.py --staged
 
 # 1. build the guest runtime (builds the ARM bridge/helpers, packs the initrd)
@@ -159,7 +159,7 @@ python3 tools/bench_boot.py --label my-run --deadline 600 \
 Six-tile / screen witness:
 
 ```sh
-sh tools/qemu_gate.sh env SIX_TILES=media,phone,settings,drive,apps \
+sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
   SIX_EVIDENCE=evidence/my-six-tile python3 -u tools/six_tile_witness.py
 ```
 
