@@ -218,6 +218,18 @@ if systemctl show -p ExecStart ovip-sys-hmi-uifwkappprocess.service >/dev/null 2
     else
         echo "NAC_FULLOS_HMI_UNIT dropin_present=0"
     fi
+    # What systemd itself loaded (DropInPaths exists on 208+; older units print ?).
+    echo "NAC_FULLOS_HMI_UNIT dropin_paths=$(systemctl show -p DropInPaths ovip-sys-hmi-uifwkappprocess.service 2>/dev/null | sed -n 's/^DropInPaths=//p' | cut -c1-300)"
+    # The staged tree itself, independent of the /etc bind.
+    echo "NAC_FULLOS_HMI_UNIT run_dir=$(ls -la /run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d 2>/dev/null | tr '\n' '|' | cut -c1-300)"
+    echo "NAC_FULLOS_HMI_UNIT staged_dir=$(ls -la /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d 2>/dev/null | tr '\n' '|' | cut -c1-400)"
+    _hmi_pid=$(pidof HMIInternalApplication 2>/dev/null | cut -d' ' -f1)
+    if [ -n "${_hmi_pid:-}" ] && [ -r "/proc/${_hmi_pid}/cmdline" ]; then
+        echo "NAC_FULLOS_HMI_UNIT cmdline=$(tr '\0' ' ' <"/proc/${_hmi_pid}/cmdline" | cut -c1-300)"
+        echo "NAC_FULLOS_HMI_UNIT environ_preload=$(tr '\0' '\n' <"/proc/${_hmi_pid}/environ" 2>/dev/null | grep -a '^LD_PRELOAD=' | cut -c1-200)"
+    else
+        echo "NAC_FULLOS_HMI_UNIT cmdline=not-running"
+    fi
 fi
 
 # D-Bus names. These are the names W1-W4 and the W5 gate key on; a name is

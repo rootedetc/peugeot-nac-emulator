@@ -59,10 +59,38 @@ else
     stock_count=$($BB ls /run/nac-etc-systemd 2>/dev/null | $BB wc -l)
     echo "NAC_FULLOS_STAGE_ETC copy=1 entries=${stock_count}"
 
-    # W5 units, drop-ins and .wants links. cp -a merges directories; new unit
-    # names do not collide with stock ones.
-    $BB cp -a /nac-full/run/systemd/system/. /run/nac-etc-systemd/ 2>/dev/null
-    echo "NAC_FULLOS_STAGE_ETC overlay=1"
+    # W5 units, drop-ins and .wants links. Busybox cp -a does NOT merge into an
+    # existing directory, and the stock tree already contains every
+    # <unit>.service.d, so a recursive copy silently dropped all 13
+    # zz-nac-qemu.conf drop-ins. The stock unit then ran with its stock
+    # ExecStart/Environment: no LD_PRELOAD bridge, no -platform minimalegl and no
+    # status-line env, which is the B7 failure. Copy entry by entry so that
+    # existing directories are merged instead of skipped.
+    # No shell arithmetic here: the stock initramfs ash is built without math
+    # support, so $(( )) aborts stage.sh (that is a one-way trip to the rescue
+    # shell). Count with wc instead.
+    # Plain globbing, two levels: <unit> at the root, <unit>.d/<conf> and
+    # <target>.wants/<link> one level down. busybox find returns nothing for
+    # "\\( -type f -o -type l \\)" in this initramfs and ash has no math, so
+    # neither find nor $(( )) is usable; a copy failure is reported explicitly.
+    echo "NAC_FULLOS_STAGE_ETC src_root=$($BB ls -1 /nac-full/run/systemd/system 2>/dev/null | $BB wc -l | $BB tr -d ' ') src_unitd=$($BB ls -1 /nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d 2>/dev/null | $BB tr '\n' ',' )"
+    for overlay_src in /nac-full/run/systemd/system/* /nac-full/run/systemd/system/*/*; do
+        $BB test -e "$overlay_src" || continue
+        $BB test -d "$overlay_src" && continue
+        rel=${overlay_src#/nac-full/run/systemd/system/}
+        overlay_dst=/run/nac-etc-systemd/$rel
+        case "$rel" in
+            */*) $BB mkdir -p "${overlay_dst%/*}" 2>/dev/null ;;
+        esac
+        $BB cp -a "$overlay_src" "$overlay_dst" 2>/dev/null ||
+            echo "NAC_FULLOS_STAGE_OVERLAY_FAIL file=$rel"
+    done
+    echo "NAC_FULLOS_STAGE_ETC overlay=1 dirs=$($BB ls -d /run/nac-etc-systemd/*.d 2>/dev/null | $BB wc -l | $BB tr -d ' ')"
+    if $BB test -f /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf; then
+        echo "NAC_FULLOS_STAGE_ETC hmi_dropin=1"
+    else
+        echo "NAC_FULLOS_STAGE_ETC hmi_dropin=0"
+    fi
 
     # Masks: replace the stock file with the systemd mask idiom. The list lives
     # outside the copied tree because a mask must remove, not merge.

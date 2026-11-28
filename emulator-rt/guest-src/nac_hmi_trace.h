@@ -480,21 +480,41 @@ static void hmi_probe_loader(void *obj, const char *side, int depth, int index)
     int item_vis = -1;
     double item_op = -1.0;
     double item_w = -1.0, item_h = -1.0;
+    double item_x = -1.0, item_y = -1.0, item_z = -1.0;
+    double loader_x = -1.0, loader_y = -1.0;
     if (it) {
         int (*is_visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
         double (*opacity)(void *) = dlsym((void *)0, "_ZNK10QQuickItem7opacityEv");
         double (*width)(void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
         double (*height)(void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+        /* Position is the one thing the 8f run could not answer: a visible,
+         * fully opaque, correctly parented row can still sit outside the
+         * captured surface. x/y are plain accessors on QQuickItem in this Qt. */
+        double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+        double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+        double (*pos_z)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1zEv");
         if (is_visible) item_vis = is_visible(it);
         if (opacity) item_op = opacity(it);
         if (width) item_w = width(it);
         if (height) item_h = height(it);
+        if (pos_x) item_x = pos_x(it);
+        if (pos_y) item_y = pos_y(it);
+        if (pos_z) item_z = pos_z(it);
+    }
+    if (obj) {
+        double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+        double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+        if (pos_x) loader_x = pos_x(obj);
+        if (pos_y) loader_y = pos_y(obj);
     }
     fprintf(stderr, "NAC_RT_GROUP side=%s depth=%d index=%d loader=%p visibility=%d group=%p "
-            "item=%p item_vis=%d opacity=%.2f size=%.0fx%.0f parent=%p item_window=%p loader_window=%p\n",
+            "item=%p item_vis=%d opacity=%.2f size=%.0fx%.0f parent=%p item_window=%p loader_window=%p "
+            "item_pos=%.0f,%.0f item_z=%.0f loader_pos=%.0f,%.0f in_frame=%d\n",
             side, depth, index, obj, vis, grp, it, item_vis, item_op, item_w, item_h,
             it && parent_item ? parent_item(it) : 0, it && window ? window(it) : 0,
-            window ? window(obj) : 0);
+            window ? window(obj) : 0,
+            item_x, item_y, item_z, loader_x, loader_y,
+            (item_x >= 0.0 && item_y >= 0.0 && item_x < 1920.0 && item_y < 720.0) ? 1 : 0);
 }
 
 static void hmi_walk_group_loaders(void *root, const char *side, int depth)
@@ -691,8 +711,27 @@ static void hmi_reparent_statusbar(void *item, int right) {
             parent_item(hmi_carousel_item) == content && width(content) == 1920.0) {
             set_x(hmi_carousel_item, 320.0);
             hmi_whd_shared_window = hmi_carousel_window;
-            fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT window=%p carousel_x=320\n",
-                    hmi_whd_shared_window);
+            {
+                /* Log what the carousel actually is after the move: a capture
+                 * showing tiles at x=0..320 means the item is still at 0 in the
+                 * surface, however the marker reads. */
+                double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+                double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+                double (*wid)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+                double (*hei)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+                fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT window=%p carousel_x=320 "
+                        "carousel_pos=%.0f,%.0f carousel_size=%.0fx%.0f "
+                        "content_pos=%.0f,%.0f content_size=%.0fx%.0f\n",
+                        hmi_whd_shared_window,
+                        pos_x ? pos_x(hmi_carousel_item) : -1.0,
+                        pos_y ? pos_y(hmi_carousel_item) : -1.0,
+                        wid ? wid(hmi_carousel_item) : -1.0,
+                        hei ? hei(hmi_carousel_item) : -1.0,
+                        pos_x ? pos_x(content) : -1.0,
+                        pos_y ? pos_y(content) : -1.0,
+                        wid ? wid(content) : -1.0,
+                        hei ? hei(content) : -1.0);
+            }
         } else {
             fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT state=unsupported carousel_width=%d\n",
                     hmi_carousel_item_w);
