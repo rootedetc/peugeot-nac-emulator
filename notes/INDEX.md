@@ -39,6 +39,15 @@ at nac-exploit-lab.
 | `notes/virtualization-2026-11-28.md` | Why ARMv7 cannot be hardware-virtualized on Apple Silicon; KVM/translator options; TCG+savevm verdict |
 | `notes/alt-emulators-2026-11-28.md` | Alternative ARMv7/i.MX6 emulators and JITs: Dynarmic, Renode, SkyEye, Simics, gem5, Corellium; no faster path |
 | `notes/instant-boot-review-2026-11-28.md` | Sol design review of savevm/loadvm: storage, stale streams, input/evidence, go/no-go |
+| `notes/instant-boot-2026-11-28.md` | Instant boot: savevm/loadvm, pinned manifest, bounded stream reconnect |
+| `notes/data-providers-2026-11-28.md` | Media/Settings/Climate/Internet data contracts; PCL factory-fixture write path |
+| `notes/apps-2026-11-28.md` | Apps tile: LUC gate fixes, per-run results, HOME correction |
+| `notes/home-bar-2026-11-28.md` | Physical quick-switch bar: mapping, stock input paths, HOME via 0x20, AC dependency |
+| `notes/screen-tour-2026-11-28.md` | 505-entry screen manifest + fail-closed tour witness |
+| `notes/carplay-display-profiles-2026-11-28.md` | CarPlay fullscreen/scale profile shim (`libNacCarPlayProfile.so`) |
+| `notes/carplay-wireless-enablement-2026-11-28.md` | DIPO/Wi-Fi startup chain + telecoding key matrix |
+| `notes/carplay-wireless-runbook.md` | Read-only real-unit recon, Bonjour test, gated reversible enablement |
+| `notes/re/nds-map-2026-11-28.md` | NDS map contract, PSA.NKS role, owner-map staging helper |
 | `notes/UX-LOGS-VEHICLE-2026-11-28.md` | ICE vehicle profile, EV-skip inventory, live log window and verbose mode |
 | `notes/debug-2026-11-28.md` | Apps-witness code audit (stream-connect, RCU stalls, HOME verdict) |
 | `notes/plan-2026-11-28.md` | Runtime verification plan: official package, B2/B4 session, capture recipe |
