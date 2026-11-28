@@ -1,0 +1,141 @@
+"""Offline contract tests for the PCL data fixtures (data-services lane).
+
+Every payload must come from the shipped factory telecoding document; the tests
+also check the RCT row header (PersistenceConfigurationKey_s) that the runtime
+PCL client requires, and that the deliberately-unseeded areas stay unseeded.
+"""
+import sqlite3
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'tools'))
+
+import pcl_fixture_spec as spec  # noqa: E402
+
+ASSETS = REPO / 'emulator-rt' / 'guest' / 'assets'
+
+PERS_MAX = 64
+CFG_SIZE = 20 + 3 * PERS_MAX   # PersistenceConfigurationKey_s = 212 bytes
+
+
+def read_rct_rows(path):
+    con = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+    try:
+        rows = con.execute('SELECT ResourceID, DataSize, Data FROM LocalDB').fetchall()
+    finally:
+        con.close()
+    return {rid: (size, blob) for rid, size, blob in rows}
+
+
+class FactoryDocument(unittest.TestCase):
+    def setUp(self):
+        if not spec.FACTORY_DOC.exists():
+            self.skipTest('firmware rootfs not staged')
+        self.factory = spec.load_factory()
+
+    def test_internet_keys_are_shipped_factory_resources(self):
+        for key in spec.INTERNET_FACTORY_KEYS:
+            self.assertIn(key, self.factory, key)
+
+    def test_settings_keys_have_no_factory_value(self):
+        # SettingsAppLogic reads these, but the shipped telecoding document does
+        # not carry them; the fixture must not invent payloads.
+        for key in spec.SETTINGS_PCL_KEYS:
+            self.assertNotIn(key, self.factory, key)
+
+    def test_no_factory_value_for_documented_gaps(self):
+        # The privacy byte and the climate flags are not part of the shipped
+        # telecoding document: the fixtures must not invent them.
+        for key in (spec.PRIVACY_KEY,) + spec.CLIMATE_PCL_KEYS:
+            self.assertNotIn(key, self.factory, key)
+        # Media device-memory keys are not telecoding either (only the CD
+        # option ACS_BTEL_CDC_000 overlaps); none of them may carry values.
+        for key in spec.MEDIA_PCL_KEYS:
+            if key == 'ERG_OVIP_ACS_BTEL_CDC_000':
+                continue
+            self.assertNotIn(key, self.factory, key)
+
+
+class GeneratedAssets(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not spec.FACTORY_DOC.exists():
+            raise unittest.SkipTest('firmware rootfs not staged')
+        cls.factory = spec.load_factory()
+        cls.specs = spec.app_specs(cls.factory)
+
+    def _seed_lines(self, tag):
+        path = ASSETS / f'pcl-{tag}.txt'
+        self.assertTrue(path.exists(), path)
+        out = {}
+        for line in path.read_text().splitlines():
+            if not line or line.startswith('#'):
+                continue
+            key, hexdata = line.split('\t')
+            out[key] = bytes.fromhex(hexdata)
+        return out
+
+    def test_seed_values_match_the_shipped_document_exactly(self):
+        for unit, (tag, _declared, seeds) in self.specs.items():
+            lines = self._seed_lines(tag)
+            self.assertEqual(sorted(lines), sorted(seeds), unit)
+            for key, raw in lines.items():
+                self.assertEqual(raw, self.factory[key], f'{unit}:{key}')
+
+    def test_rct_rows_declare_every_key_with_room_for_the_payload(self):
+        for unit, (tag, declared, seeds) in self.specs.items():
+            path = ASSETS / f'rct-factory-{tag}.itz'
+            self.assertTrue(path.exists(), path)
+            rows = read_rct_rows(path)
+            for key in declared:
+                self.assertIn(key, rows, f'{unit}:{key}')
+                size, blob = rows[key]
+                self.assertEqual(size, CFG_SIZE)
+                policy, storage, rtype, perm, max_size = struct.unpack_from(
+                    '<iiiii', blob, 0)
+                self.assertEqual(rtype, 0)      # key resource
+                self.assertEqual(perm, 0)       # read/write
+                payload = self.factory.get(key, b'')
+                self.assertGreaterEqual(max_size, len(payload))
+                responsible = blob[20:20 + PERS_MAX].split(b'\0')[0]
+                self.assertEqual(responsible.decode(), unit)
+
+    def test_media_has_no_invented_values(self):
+        self.assertEqual(self._seed_lines('media'), {})
+        # ClimateApplication imports no pcl* symbol, so it has no fixture.
+        self.assertNotIn('ovip-sys-veh-climate', self.specs)
+
+    def test_settings_privacy_is_declared_but_not_seeded(self):
+        _, declared, seeds = self.specs['ovip-sys-hmi-settings-app']
+        self.assertIn(spec.PRIVACY_KEY, declared)
+        self.assertNotIn(spec.PRIVACY_KEY, seeds)
+
+
+class SeederContract(unittest.TestCase):
+    def test_seeder_source_uses_the_real_pcl_symbols(self):
+        src = (REPO / 'emulator-rt' / 'guest-src' / 'nac_pcl_seed.c').read_text()
+        self.assertIn('pclInitLibrary', src)
+        self.assertIn('pclKeyWriteData(0, key, 0, 0, raw, (unsigned int)n)', src)
+        self.assertIn('NAC_PCL_SEED_WRITE', src)
+        self.assertIn('NAC_PCL_SEED_DONE', src)
+
+    def test_build_links_the_guest_persistence_client(self):
+        build = (REPO / 'emulator-rt' / 'guest-src' /
+                 'build_pcl_seed.sh').read_text()
+        self.assertIn('libpersistence_client_library.so.7', build)
+        self.assertIn('libNacPclSeed.so', build)
+
+    def test_hook_is_opt_in_and_waits_for_pers_admin(self):
+        hook = (REPO / 'emulator-rt' / 'guest' / 'services.d' /
+                '17-pcl-fixture.sh').read_text()
+        self.assertIn('NAC_RT_PCL_FIXTURE:-0', hook)
+        self.assertIn('pidof pers_admin_svc', hook)
+        self.assertIn('libNacPclSeed.so', hook)
+        self.assertIn('NAC_PCL_FIXTURE_DONE', hook)
+
+
+if __name__ == '__main__':
+    unittest.main()

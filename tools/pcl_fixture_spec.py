@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""PCL data fixtures for the shipped apps (data only, no UI).
+
+The emulator artifacts ship the factory telecoding document
+`/usr/share/ovip/Si/configurableDefaultData-factory-settings-nac-eu-hd.json_NAND-eMMC`
+(136 resources, each `{"size": "...", "data": "<hex>"}`), but there is no
+factory `/Data` persistency partition, so the apps read nothing from PCL.
+
+This tool turns the *shipped* document (plus keys whose literals were captured
+from the shipped app binaries) into, per application unit:
+
+  * `rct-factory-<tag>.itz` - a valid PCL RCT (SQLite LocalDB) that declares
+    every resource with the exact factory payload size and the unit in the
+    `responsible` field;
+  * `pcl-<tag>.txt`         - one `KEY<TAB><hex>` line per value, written at
+    runtime by `libNacPclSeed.so` through the real `pclKeyWriteData()`.
+
+No value is invented here: every payload comes from the shipped factory
+document. Keys the document does not carry (media device memory, the privacy
+selection byte, climate activation) are declared but *not* seeded; see
+`notes/data-providers-2026-11-28.md`.
+
+Offline only. Run:  python3 tools/pcl_fixture_spec.py --out emulator-rt/guest/assets
+"""
+import argparse
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'tools'))
+
+import make_rct_fixture as rct  # noqa: E402
+
+FACTORY_DOC = (REPO / 'firmware' / 'w4-44.07.33.32' / 'unpacked' /
+               'rootfs-nand' / 'ubifs-root' / 'usr' / 'share' / 'ovip' / 'Si' /
+               'configurableDefaultData-factory-settings-nac-eu-hd.json_NAND-eMMC')
+
+# Resource literals captured from the shipped InternetApplication
+# (strings: "CWifiPersistenceClient::read*State(). Failed readData for ...";
+# also the PCL-key list in notes/re/nds-map-2026-11-28.md).
+INTERNET_FACTORY_KEYS = (
+    'ERG_DUU_BTEL_HW_WIFI_000',            # wifi module presence
+    'ERG_E2R_BTEL_OPTION_WIFI_000',        # wifi option
+    'ERG_DTU_BTEL_CONNECT_WIFI_CLI_000',   # wifi client capability
+    'ERG_DTW_BTEL_CONNECT_WIFI_AP_000',    # wifi access-point capability
+    'ERG_DUZ_BTEL_DIAG_ML_ON_OFF_000',     # MirrorLink on/off
+    'ERG_OVIP_BZ3_BTEL_ATT_DG_INTERNET_000',       # internet browser
+    'ERG_OVIP_EHT_BTEL_CONF_WEB_PORTAL_001',       # web portal
+    'ERG_OVIP_D2E_BTEL_ATT_DG_CONF_INTERNET_001',  # internet configuration
+    'ERG_DUH_BTEL_OBC_000',                # trip computer (My Apps tab)
+)
+
+# Keys that are real but have no factory value: declared in the RCT only.
+# Media persistence (libMediaAppLogic.so.1.0.0): remembered devices, USB
+# mapping, last source and play modes. The media *library* itself is owned by
+# the MMS service (`/usr/bin/mms`, com.contiautomotive.Multimedia), not PCL;
+# that is a documented gap (notes/data-providers-2026-11-28.md).
+MEDIA_PCL_KEYS = (
+    'ERG_OVIP_ENT_LAST_CONNECTED_DEVICES',
+    'ERG_OVIP_ENT_USB_MAPPING',
+    'ERG_OVIP_ENT_DEVS_IDS_MAPPING',
+    'ERG_OVIP_ENT_USB_SERIAL_NUM',
+    'ERG_OVIP_ENT_LOCAL_DEV_PLAYMODE_INFO',
+    'ERG_OVIP_ENT_REMOTE_DEV_PLAYMODE_INFO',
+    'ERG_WAVE2_ENT_LAST_USB_SOURCE',
+    'ERG_PSA_NAC_WAVE2_MEDIA_SEARCH_ENABLED',
+    'ERG_OVIP_ACS_BTEL_CDC_000',
+    'ERG_OIP_MMS_CURRENT_LANGUAGE',
+    'ERG_OIP_MMS_SUPPORTED_LANGUAGES',
+)
+
+# Climate: ClimateApplication imports NO pcl* symbols (checked: 0 imports), so
+# there is no climate PCL fixture. The temperature unit comes from the master's
+# com.ovip.afw.HmiAfwk.SettingsInterface (B4); thermal.sem/shm and
+# com.vehicle.airq are SEM/shared-memory planes whose layout is not proven yet
+# (notes/data-providers-2026-11-28.md). Only the activation/feature flags
+# captured from InternetApplication are declared.
+CLIMATE_PCL_KEYS = (
+    'ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000',
+    'ERG_OVIP_E83_BTEL_CLIM_IONISOR_CFGS_000',
+    'ERG_OVIP_E84_BTEL_FRAGRANCE_CFG_000',
+)
+
+PRIVACY_KEY = 'ERG_OVIP_PRIVACY_MODE_VALUE'   # libSettingsAppLogic 0x36bf094c
+
+
+def load_factory(path=FACTORY_DOC):
+    return rct.load_resource_document(str(path))
+
+
+# Keys libSettingsAppLogic.so.1.0.0 reads through the real PCL API. None of
+# them is in the shipped factory telecoding document, so they are declared in
+# the RCT but never seeded with an invented value.
+SETTINGS_PCL_KEYS = (
+    'ERG_OVIP_PRIVACY_MODE_VALUE',
+    'ERG_OVIP_DAT_DG_LUM_MANAGEMENT',
+    'ERG_OVIP_EIO_BTEL_PERSO_CFG_000',
+    'ERG_OVIP_COMBINE_PERSO_FIELD_P1',
+    'ERG_OVIP_COMBINE_PERSO_FIELD_P2',
+    'ERG_OVIP_WAIT_TIME',
+    'ERG_OVIP_CHANGE_THEME_TOMEOUT',
+    'ERG_DSH_BTEL_AMBIANCE_DEFAULT_000',
+    'ERG_OVIP_DBZ_BTEL_ATT_DG_ECRAN_SECOND_000',
+    'ERG_OVIP_ELI_BTEL_PRIVACY_MODE_CFG_000_1',
+)
+
+# The factory telecoding keys for language/theme/ambiance/luminosity are read
+# by the UIFwk MASTER and DispMgrDaemon at process start, not by SettingsApp.
+# Seeding them from a post-master hook would be too late, so this lane leaves
+# them out (documented gap: a pre-master seeder or the real factory install).
+
+
+def app_specs(factory):
+    """unit -> (tag, declared_keys, seed_keys).
+
+    declared_keys always go into the unit's RCT; seed_keys are the subset with
+    a payload from the shipped factory document.
+    """
+    return {
+        'ovip-sys-conn-internet-app': (
+            'internet', INTERNET_FACTORY_KEYS + CLIMATE_PCL_KEYS,
+            INTERNET_FACTORY_KEYS),
+        'ovip-sys-hmi-settings-app': (
+            'settings', SETTINGS_PCL_KEYS, ()),
+        'ovip-sys-media-app': ('media', MEDIA_PCL_KEYS, ()),
+    }
+
+
+def build(outdir, factory_path=FACTORY_DOC):
+    factory = load_factory(factory_path)
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    written = []
+    for unit, (tag, declared, seeds) in app_specs(factory).items():
+        missing = [k for k in seeds if k not in factory]
+        if missing:
+            raise SystemExit(f'{unit}: keys absent from the shipped factory '
+                             'document: ' + ', '.join(missing))
+        # RCT: declare with room for the factory payload, or 4096 bytes for a
+        # declared-but-unseeded key (the app writes its own state later).
+        resource_data = {}
+        for k in declared:
+            resource_data[k] = factory.get(k) or b'\x00' * 4096
+        rct.build(str(outdir / f'rct-factory-{tag}.itz'), unit,
+                  resource_data=resource_data)
+        lines = [f'{k}\t{factory[k].hex()}' for k in seeds]
+        text = f'# app: {unit}\n' + '\n'.join(lines) + '\n'
+        (outdir / f'pcl-{tag}.txt').write_text(text)
+        written.append((unit, tag, len(lines)))
+    return written
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--out', default=str(REPO / 'emulator-rt' / 'guest' / 'assets'))
+    ap.add_argument('--factory-doc', default=str(FACTORY_DOC))
+    a = ap.parse_args()
+    for unit, tag, n in build(a.out, a.factory_doc):
+        print(f'pcl fixture: {unit} -> rct-factory-{tag}.itz, '
+              f'pcl-{tag}.txt ({n} values)')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

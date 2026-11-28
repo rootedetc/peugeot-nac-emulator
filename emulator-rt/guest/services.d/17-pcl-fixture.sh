@@ -1,0 +1,99 @@
+#!/bin/sh
+# 17-pcl-fixture.sh - write the real PCL data a car has on its factory
+# persistency partition (data only, no UI).
+#
+# The emulator ships the factory telecoding document
+#   /usr/share/ovip/Si/configurableDefaultData-factory-settings-nac-eu-hd.json_*
+# but no /Data partition, so every app's PCL read fails/returns nothing. This
+# hook writes the shipped values through the real persistence client API:
+#
+#   RCT row  : pre-seeded by hmi-start (NAC_RT_SEED_RCT=1 +
+#              NAC_RT_SEED_RCT_FACTORY=1 -> rct-factory-<tag>.itz)
+#   payload  : libNacPclSeed.so -> pclKeyWriteData(0, key, 0, 0, buf, len)
+#
+# Files come from tools/pcl_fixture_spec.py, packed under /tmp/nac/assets/.
+# Opt-in. Markers: NAC_PCL_FIXTURE_*, NAC_PCL_SEED_*.
+#
+# Env:
+#   NAC_RT_PCL_FIXTURE=1            enable
+#   NAC_RT_PCL_FIXTURE_APPS        space-separated units (default: the four
+#                                  units the fixtures were generated for)
+#   NAC_RT_PCL_FIXTURE_WAIT        seconds to wait for pers_admin_svc (30)
+#   NAC_RT_PCL_PRIVACY_BYTE        optional 0..255 byte for
+#                                  ERG_OVIP_PRIVACY_MODE_VALUE (mapping to the
+#                                  three Settings choices is UNVERIFIED; no
+#                                  default is written)
+
+[ "${NAC_RT_PCL_FIXTURE:-0}" = "1" ] || { echo NAC_PCL_FIXTURE_SKIPPED; return 0; }
+
+NAC_PCL_SEED=/tmp/nac/libNacPclSeed.so
+NAC_PCL_DIR=/tmp/nac/assets
+[ -e "$NAC_PCL_SEED" ] || { echo "NAC_PCL_FIXTURE_NO_SEEDER path=$NAC_PCL_SEED"; return 0; }
+
+nac_pcl_tag() {
+    case "$1" in
+        ovip-sys-conn-internet-app) echo internet ;;
+        ovip-sys-hmi-settings-app)  echo settings ;;
+        ovip-sys-media-app)         echo media ;;
+        ovip-sys-veh-climate)       echo climate ;;
+        *) echo "" ;;
+    esac
+}
+
+# libpersistence_client_library registers with the persistence administrator;
+# without it every pcl* call fails with -36/-1001. app_services() started it
+# before the HMI, so this is a short wait, not a dependency.
+n=0
+wait_max=${NAC_RT_PCL_FIXTURE_WAIT:-30}
+while [ "$n" -lt "$wait_max" ]; do
+    pidof pers_admin_svc >/dev/null 2>&1 && break
+    n=$((n+1))
+    sleep 1
+done
+if ! pidof pers_admin_svc >/dev/null 2>&1; then
+    echo "NAC_PCL_FIXTURE_NO_PERSADMIN wait=${n}s"
+    return 0
+fi
+echo "NAC_PCL_FIXTURE_PERSADMIN wait=${n}s"
+
+apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-media-app"}
+for unit in $apps; do
+    tag=$(nac_pcl_tag "$unit")
+    if [ -z "$tag" ]; then
+        echo "NAC_PCL_FIXTURE_UNKNOWN_UNIT unit=$unit"
+        continue
+    fi
+    seed="$NAC_PCL_DIR/pcl-$tag.txt"
+    if [ ! -f "$seed" ]; then
+        echo "NAC_PCL_FIXTURE_NO_FILE unit=$unit path=$seed"
+        continue
+    fi
+    # Optional settings privacy byte: appended to a RAM copy only when the
+    # operator supplies it (the byte -> radio-button mapping is not proven).
+    if [ "$tag" = "settings" ] && [ -n "${NAC_RT_PCL_PRIVACY_BYTE:-}" ]; then
+        seed=/tmp/nac-pcl-settings.txt
+        cp "$NAC_PCL_DIR/pcl-settings.txt" "$seed" 2>/dev/null
+        printf 'ERG_OVIP_PRIVACY_MODE_VALUE\t%s\n' \
+            "$NAC_RT_PCL_PRIVACY_BYTE" >> "$seed"
+        echo "NAC_PCL_FIXTURE_PRIVACY byte=$NAC_RT_PCL_PRIVACY_BYTE (mapping unverified)"
+    fi
+    echo "NAC_PCL_FIXTURE_START unit=$unit tag=$tag file=$seed"
+    LD_PRELOAD="$NAC_PCL_SEED" \
+        NAC_PCL_SEED_APP="$unit" \
+        NAC_PCL_SEED_FILE="$seed" \
+        /bin/busybox sleep 2 &
+    seed_pid=$!
+    n=0
+    while kill -0 "$seed_pid" 2>/dev/null && [ "$n" -lt 20 ]; do
+        n=$((n+1))
+        sleep 1
+    done
+    if kill -0 "$seed_pid" 2>/dev/null; then
+        echo "NAC_PCL_FIXTURE_TIMEOUT unit=$unit wait=${n}s"
+        kill -9 "$seed_pid" 2>/dev/null
+    fi
+    wait "$seed_pid" 2>/dev/null
+    echo "NAC_PCL_FIXTURE_END unit=$unit"
+done
+echo "NAC_PCL_FIXTURE_DONE apps=$apps"
+return 0
