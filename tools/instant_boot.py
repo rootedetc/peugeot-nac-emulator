@@ -155,16 +155,6 @@ def nonblack(frame) -> int:
     return sum(1 for i in range(0, len(p), 3) if p[i:i + 3] != b'\x00\x00\x00')
 
 
-def send_cmd(text: str) -> None:
-    d = STATE.get('run_dir')
-    if not d:
-        return
-    target = Path(d) / 'extra.cmd'
-    staged = Path(d) / ('extra.cmd.new.%d' % os.getpid())
-    staged.write_text(text + '\n')
-    os.replace(staged, target)
-
-
 def console_block(text: str, start: str, end: str) -> str:
     if start not in text:
         return ''
@@ -339,50 +329,36 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     c['app_launched'] = f'NAC_TILE_APP_LAUNCH tile={STATE["tile"]}' in con
                     print(f'INSTANT resume app frame tile={STATE["tile"]} px={px} '
                           f't={rel():.2f}s', flush=True)
-                    # baseline for the guest HOME proof, then HOME click
-                    send_cmd('echo IB_BASE_BEGIN; /bin/busybox grep -ac '
-                             f'"{HOME_SHOW_MARKER}" /tmp/nac-combined-hmi.log 2>/dev/null; '
-                             'echo IB_BASE_END')
-                    h['base_sent'] = True
                 return None
-            if h.get('base_sent') and 'base' not in h:
-                block = console_block(console(), 'IB_BASE_BEGIN', 'IB_BASE_END')
-                m = re.search(r'(\d+)', block)
-                if m:
-                    h['base'] = int(m.group(1))
-                    h['base_console_shows'] = console().count(HOME_SHOW_MARKER)
-                    was_focused = server.focus == STATE['tile']
-                    ok = click(server, 120, 150)
-                    h['queued'] = bool(ok and was_focused)
-                    h['t_s'] = round(rel(), 2)
-                    print(f'INSTANT resume HOME click (120,150) queued={h["queued"]} '
-                          f'focus={server.focus} t={rel():.2f}s', flush=True)
-                    h['sent_at'] = rel()
+            if 'sent_at' not in h:
+                # HOME: sidebar click (120,150) while the app is focused. The
+                # guest proof is the same console delta six_tile_witness uses:
+                # a NEW NAC_HMI_TRACE requestShow of the carousel QML after the
+                # pre-click baseline (same pattern as notes/fidelity-2026-11-28).
+                h['base_console_shows'] = console().count(HOME_SHOW_MARKER)
+                h['base_guest_marker'] = console().count(HOME_GUEST_MARKER)
+                was_focused = server.focus == STATE['tile']
+                ok = click(server, 120, 150)
+                h['queued'] = bool(ok and was_focused)
+                h['t_s'] = round(rel(), 2)
+                h['sent_at'] = rel()
+                print(f'INSTANT resume HOME click (120,150) queued={h["queued"]} '
+                      f'focus={server.focus} t={rel():.2f}s', flush=True)
                 return None
-            if 'sent_at' in h and h.get('proof') is None:
+            if h.get('proof') is None:
                 if rel() - h['sent_at'] < 4:
                     return None
-                if rel() - h.get('last_poll', 0) >= 5:
-                    h['last_poll'] = rel()
-                    send_cmd('echo IB_NOW_BEGIN; /bin/busybox grep -ac '
-                             f'"{HOME_SHOW_MARKER}" /tmp/nac-combined-hmi.log 2>/dev/null; '
-                             'echo IB_NOW_END')
-                block = console_block(console(), 'IB_NOW_BEGIN', 'IB_NOW_END')
-                m = re.search(r'(\d+)', block)
-                now_count = int(m.group(1)) if m else None
-                guest_marker = HOME_GUEST_MARKER in console()
-                console_shows = console().count(HOME_SHOW_MARKER)
-                if (now_count is not None and h.get('base') is not None
-                        and now_count > h['base']):
+                con_now = console()
+                shows = con_now.count(HOME_SHOW_MARKER)
+                guest = con_now.count(HOME_GUEST_MARKER)
+                if shows > h['base_console_shows']:
                     h['proof'] = 'guest-hmi-carousel-show'
-                elif guest_marker:
+                elif guest > h['base_guest_marker']:
                     h['proof'] = 'guest-marker'
-                elif console_shows > h.get('base_console_shows', 0):
-                    h['proof'] = 'console-carousel-show'
                 elif rel() - h['sent_at'] > float(os.environ.get('IB_HOME_WAIT', '60')):
                     h['proof'] = 'none'
                 h['focus_after'] = server.focus
-                h['hmi_log_shows_now'] = now_count
+                h['shows_now'] = shows
             if h.get('proof') is not None:
                 try:
                     server.save_png(ev / f'{label}-home.png')
