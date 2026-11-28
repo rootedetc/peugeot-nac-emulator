@@ -1,63 +1,160 @@
 #!/bin/sh
-# guest-setup.sh — GATED guest-side setup for the wireless-CarPlay protocol harness.
+# guest-setup.sh — guest-side setup for the wireless-CarPlay protocol harness.
 #
-# Run INSIDE a gated QEMU stock-lane boot (via emulator-rt/guest/enter-guest-rt.sh),
-# only after the data lane releases tools/qemu_gate.sh. Everything here is
-# RAM-only (/run, tmpfs) or a runtime systemd action: the stock rootfs is
-# mounted read-only and is never written; QEMU runs with snapshot=on, so a
-# reboot is a complete revert.
+# Runs as root INSIDE the stock-systemd lane (rt-stock-full.cpio.gz, systemd 204
+# PID 1) when the image was built with NAC_FULLOS_CARPLAY_HARNESS=1; the packed
+# copy is /run/nac-full/scripts/carplay-wireless-harness.sh and the unit that
+# runs it is carplay-wireless-harness.service (see this directory's README).
+#
+# Everything here is RAM-only: /run (tmpfs), the RAM copy of /etc/systemd/system
+# that stage.sh bind-mounts, a runtime /etc/airplay.conf, and runtime systemd
+# actions. QEMU runs with snapshot=on, so a reboot is a complete revert. No
+# firmware/QML/binary byte is modified.
 #
 # What it does:
-#   1. unmask mdnsd.service if the stock overlay masked it (mask.list), reload systemd;
-#   2. start the shipped wireless path: mdnsd, oip-pi-dipo (conn_DigitalIPodOut ->
-#      libNmeCarPlay), and ovip-sys-conn-carplayapplication (CarPlayApplication);
-#   3. optionally place an /etc/airplay.conf (bind-mount a /run copy over the
-#      read-only path) pointing the NME wifi transport at the emulated eth0;
-#   4. report status. eth0 (10.0.2.15, slirp) is configured by stock net.sh.
+#   0. report the environment it actually got (systemd up? eth0 addressed?);
+#   1. unmask mdnsd.service (the stock overlay masks it) and reload systemd;
+#   2. point the NME wifi transport at the emulated eth0 via /etc/airplay.conf
+#      (absent from the RO rootfs; NME's built-in default is eth3);
+#   3. start mdnsd (Apple mDNSResponder), then oip-pi-dipo (conn_DigitalIPodOut
+#      -> libNmeCarPlay: AirPlay receiver + CarPlayBonjourService), falling back
+#      to the unit's own ExecStart if the shipped unit cannot start (its
+#      Requires=wayland/mms/firewall cannot hold in the emulator);
+#   4. best-effort start of ovip-sys-conn-carplayapplication (GUI shell; its
+#      Requires=hfc.service and wayland cannot hold here — recorded, no claim);
+#   5. settle, then report listeners, processes, D-Bus names and the raw
+#      dipo log so the host can tell "advertised" from "NME refused the iface".
 #
-# Note: wifi.service/wifimgr will still fail in the emulator (no /dev/unifiudi0,
-# headless DTB disables the usdhc SDIO slot) — that is expected and is itself
-# evidence that the emulator has no radio. The harness exercises the CEDC/
-# Bonjour/AirPlay code over emulated Ethernet instead.
+# Markers (grep-able, host driver waits on them):
+#   CWH_BEGIN / CWH_STEP / CWH_* evidence lines / CWH_READY / CWH_DONE
 set -u
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export LANG=C LC_ALL=C
 
-say() { echo "carplay-wireless-harness: $*"; }
+RUNDIR=/run/carplay-wireless
+say() { echo "CWH $*"; }
 
-# 1. unmask mdnsd if masked (mask symlinks to /dev/null live in /run/systemd/system)
-if [ -L /run/systemd/system/mdnsd.service ] && [ ! -e /run/systemd/system/mdnsd.service ]; then
-    rm -f /run/systemd/system/mdnsd.service
-    say "unmasked mdnsd.service"
+mkdir -p "$RUNDIR" 2>/dev/null
+echo "CWH_BEGIN pid=$$"
+
+# ------------------------------------------------------------------ 0. env
+if [ -d /run/systemd/system ] && [ "$(cat /proc/1/comm 2>/dev/null)" = "systemd" ]; then
+    say "STEP env systemd=1 pid1=$(cat /proc/1/comm 2>/dev/null)"
+else
+    say "STEP env systemd=0 pid1=$(cat /proc/1/comm 2>/dev/null) (harness expects the stock-systemd lane)"
 fi
+if [ -e /sys/class/net/eth0 ]; then
+    say "NET eth0_present=1 addr=$(ifconfig eth0 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p' | head -n 1)"
+else
+    say "NET eth0_present=0"
+fi
+
+# ------------------------------------------------------- 1. unmask mdnsd
+# The mask is a symlink to /dev/null in the RAM copy of /etc/systemd/system
+# (stage.sh bind-mounts it); removing it writes only to tmpfs.
+for p in /etc/systemd/system/mdnsd.service /run/systemd/system/mdnsd.service; do
+    if [ -L "$p" ]; then
+        tgt=$(readlink "$p" 2>/dev/null)
+        if [ "$tgt" = "/dev/null" ]; then
+            rm -f "$p" && say "STEP unmask path=$p result=removed"
+        else
+            say "STEP unmask path=$p result=not-a-mask target=$tgt"
+        fi
+    fi
+done
 systemctl daemon-reload 2>/dev/null || true
 
-# 2. start the shipped wireless/CarPlay services (runtime only, reversible)
-for u in mdnsd.service oip-pi-dipo.service ovip-sys-conn-carplayapplication.service; do
-    systemctl start "$u" 2>/dev/null && say "started $u" || say "start $u failed (see systemctl status)"
-done
-
-# 3. optional airplay.conf: NME reads /etc/airplay.conf; absent in the RO tree
-#    (runtime file on EFS on a real unit). Bind a /run copy over the RO path.
-#    Key namespace is slash-style (libNmeBaseClasses: CarPlay/WifiTransportName,
-#    CarPlay/IAP/FilePath, CarPlay/Bonjour/ZeroconfType) — format inferred, verify
-#    via DLT at runtime; NME falls back to built-in defaults if the file is missing.
-if [ "${HARNESS_AIRPLAY_CONF:-1}" = "1" ] && [ ! -e /etc/airplay.conf ]; then
-    cat > /run/airplay.conf <<'EOF'
-# carplay-wireless harness: point the NME wifi transport at emulated eth0.
-# Inferred key namespace (slashes) from libNmeBaseClasses.so strings; the real
-# unit's file lives on EFS and may use a different layout — verify with DLT.
+# ------------------------------------------- 2. /etc/airplay.conf -> eth0
+# NME reads /etc/airplay.conf (literal in libNmeCarPlay.so). It is absent from
+# the RO rootfs; libNmeBaseClasses.so's defaults are CarPlay/WifiTransportName=
+# eth3 and CarPlay/Bonjour/ZeroconfType=DNSResponder. The SD rootfs is mounted
+# from a snapshot, so creating/bind-mounting this file is discarded at reboot.
+if [ ! -e /etc/airplay.conf ]; then
+    : > /etc/airplay.conf 2>/dev/null && say "STEP airplay_conf target=absent created=1"
+else
+    say "STEP airplay_conf target=present created=0"
+fi
+cat > /run/airplay.conf <<'EOF'
+# carplay-wireless harness: NME wifi transport on the emulated ethernet.
+# Slash-key namespace taken from libNmeBaseClasses.so defaults.
 CarPlay/WifiTransportName=eth0
-CarPlay/Bonjour/ZeroconfType=dnsresponder
+CarPlay/Bonjour/ZeroconfType=DNSResponder
 EOF
-    mount --bind /run/airplay.conf /etc/airplay.conf 2>/dev/null \
-        && say "bind-mounted /run/airplay.conf -> /etc/airplay.conf" \
-        || say "could not bind airplay.conf (NME will use built-in defaults)"
+if mount --bind /run/airplay.conf /etc/airplay.conf 2>/dev/null; then
+    say "AIRPLAY_CONF bind=1 iface=eth0 keys=WifiTransportName,ZeroconfType"
+else
+    say "AIRPLAY_CONF bind=0 note=NME falls back to built-in default (eth3)"
 fi
 
-# 4. report
-say "--- status ---"
-systemctl is-active mdnsd.service oip-pi-dipo.service ovip-sys-conn-carplayapplication.service 2>/dev/null
-ip -o addr show eth0 2>/dev/null || ifconfig eth0 2>/dev/null | head -2
-dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames 2>/dev/null \
-    | grep -o -E 'com\.contiautomotive\.cedc|com\.ovip\.carplay\.CarPlayQtService' | sort -u
-say "done; from the host run: python3 tools/carplay-wireless-harness/host_probe.py --guest 10.0.2.15"
+# ------------------------------------------------------------ 3. mdnsd
+systemctl start mdnsd.service 2>/dev/null
+say "UNIT mdnsd.service state=$(systemctl is-active mdnsd.service 2>/dev/null)"
+if [ -f /var/run/mdnsd.pid ]; then
+    say "MDNSD pid=$(cat /var/run/mdnsd.pid 2>/dev/null)"
+fi
+
+# ------------------------------------------------- 4. dipo -> libNmeCarPlay
+dipo_state=inactive
+systemctl start oip-pi-dipo.service 2>/dev/null
+dipo_state=$(systemctl is-active oip-pi-dipo.service 2>/dev/null)
+say "UNIT oip-pi-dipo.service state=${dipo_state:-unknown}"
+if [ "$dipo_state" != "active" ] && [ "$dipo_state" != "activating" ]; then
+    # The shipped unit Requires=mdnsd wayland mms oip-pi-dynamicfirewall
+    # iptables; wayland is masked in this lane and the rest are absent in the
+    # emulator. Run the unit's own ExecStart directly so the network path can
+    # still be observed. This is a runtime action, not a unit/firmware edit.
+    say "STEP dipo_unit_failed=1 fallback=direct_exec exec='/usr/bin/conn_DigitalIPodOut debug'"
+    ( /usr/bin/conn_DigitalIPodOut debug >"$RUNDIR/dipo.log" 2>&1 & echo $! >"$RUNDIR/dipo.pid" )
+    sleep 1
+    if [ -s "$RUNDIR/dipo.pid" ]; then
+        say "DIPO direct pid=$(cat "$RUNDIR/dipo.pid" 2>/dev/null)"
+    fi
+fi
+
+# ------------------------------------- 5. CarPlayApplication (GUI, best effort)
+systemctl start ovip-sys-conn-carplayapplication.service 2>/dev/null
+say "UNIT ovip-sys-conn-carplayapplication.service state=$(systemctl is-active ovip-sys-conn-carplayapplication.service 2>/dev/null)"
+
+# ------------------------------------------------------------ 6. settle + report
+sleep 20
+
+say "PROCS $(ps 2>/dev/null | grep -E 'conn_DigitalIPodOut|mdnsd|CarPlayApplication' | grep -v grep | tr '\n' '|')"
+
+if command -v netstat >/dev/null 2>&1; then
+    say "LISTEN_BEGIN"
+    netstat -lnup 2>/dev/null | grep -E ':5353|:7000|udp|tcp' | head -n 20
+    say "LISTEN_END"
+elif command -v ss >/dev/null 2>&1; then
+    say "LISTEN_BEGIN"
+    ss -lnup 2>/dev/null | head -n 20
+    say "LISTEN_END"
+else
+    say "LISTEN_UNAVAILABLE no=netstat,ss"
+fi
+
+names=$(dbus-send --system --print-reply --reply-timeout=3000 \
+    --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus.ListNames 2>/dev/null |
+    grep -oE 'com\.contiautomotive\.cedc|com\.ovip\.carplay\.CarPlayQtService' | sort -u | tr '\n' ',')
+if [ -n "$names" ]; then
+    say "DBUS_NAMES $names"
+else
+    say "DBUS_NAMES none"
+fi
+
+if [ -f "$RUNDIR/dipo.log" ]; then
+    say "DIPO_LOG_BEGIN"
+    tail -n 40 "$RUNDIR/dipo.log" 2>/dev/null
+    say "DIPO_LOG_END"
+fi
+
+if [ -d /run/systemd/system ]; then
+    say "JOURNAL_BEGIN"
+    journalctl -u mdnsd.service -u oip-pi-dipo.service -n 20 --no-pager 2>/dev/null |
+        tail -n 25
+    say "JOURNAL_END"
+fi
+
+say "READY iface=eth0 guestside=1 radio=absent claim=none"
+say "DONE"
+exit 0
