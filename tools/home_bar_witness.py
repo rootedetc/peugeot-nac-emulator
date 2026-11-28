@@ -51,6 +51,35 @@ STREAM_NAMES = ('5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,'
                 '5560=apps,5561=drive')
 
 
+def lane_env(tile):
+    """The combined lane's own environment (same knobs six_tile_witness uses).
+
+    ``setdefault`` semantics: a caller can still tone down a debug switch. The
+    TRACE_HMI=1 is what writes the HMI's `requestShow` lines that prove HOME
+    from the guest side; HMI_TAIL/DLT stay off so the UART is not flooded and
+    the extra.cmd mailbox keeps its bandwidth.
+    """
+    env = {
+        'NAC_RT_W': '1920', 'NAC_RT_H': '720',
+        'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
+        'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',
+        'NAC_RT_SUPPRESS_ONOFF': '1', 'NAC_RT_PEUGEOT_WELCOME': '1',
+        'NAC_RT_TRACE_HMI': '1', 'NAC_RT_SCREEN_DEBUG': '1',
+        'NAC_RT_DBUS_TRACE': '1', 'NAC_RT_AEC_DEBUG': '1',
+        'NAC_RT_DBUS_WATCH': '1',
+        'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
+        'NAC_RT_GROUP_PLUGINS': 'internal',
+        'NAC_RT_HMI_TAIL': '0', 'NAC_RT_DLT': '0',
+        'NAC_TILE_MAX_APPS': '2',
+        'NAC_RT_SEED_RCT': '1', 'NAC_W1_ONCE': '1',
+        'NAC_RT_TILE_LUC_SET_APP': '1',
+        'NAC_RT_HOME_BAR': '1',
+    }
+    if tile == 'apps':
+        env.update({'NAC_RT_APP_SERVICES': '1', 'NAC_W1_BROKER_HOOK': '1'})
+    return env
+
+
 def verdict(*, tile, boot, tile_ack, tile_frame, tile_focus, home_ack,
             home_focus_hmi, guest_home_show):
     """Fail-closed pass rule (pure; covered by tests/test_home_bar_witness.py)."""
@@ -82,7 +111,9 @@ class Witness:
         self.run_dir = Path(args.run_dir) if args.run_dir else Path(
             tempfile.mkdtemp(prefix='nac-visible-', dir='/tmp'))
         self.console = self.run_dir / 'console.log'
-        self.state = home_bar.BarState(self.run_dir, token='hbw1tch')
+        # Hex only: the guest ack regex accepts hex tokens (see GuestQueue).
+        token = '%06x' % ((os.getpid() ^ int(time.time())) & 0xFFFFFF)
+        self.state = home_bar.BarState(self.run_dir, token=token)
         self.summary = {'tile': args.tile, 'checks': {}, 'markers': {},
                         'frames': {}, 'ac_claim': False, 'pass': False,
                         'run_dir': str(self.run_dir)}
@@ -163,7 +194,7 @@ class Witness:
                     self.note('qemu exited while waiting for %s' % label)
                     self.summary['reason'] = 'qemu_exited_waiting_' + label
                     self.write()
-                    return None
+                    return 2
                 time.sleep(0.02)
             self.note('timeout %s' % label)
             return None
@@ -296,6 +327,10 @@ def main(argv=None):
         ap.error('%s already contains qmp.sock; use a fresh run directory'
                  % args.run_dir)
 
+    payload = ROOT / 'emulator-rt/images/rt.cpio.gz'
+    if not payload.is_file():
+        ap.error('%s is missing; build the guest payload first: '
+                 'NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py' % payload)
     witness = Witness(args)
     witness.start = time.monotonic()
     deadline = witness.start + args.deadline
@@ -307,19 +342,24 @@ def main(argv=None):
         return witness.drive(server, on_tick=on_tick, poll_child=poll_child,
                              deadline=deadline)
 
-    os.environ['NAC_RT_HOME_BAR'] = '1'
-    os.environ.setdefault('NAC_RT_APPS', 'auto')
     os.environ.setdefault('NAC_RT_VEHICLE', 'ice')
     # run-real.sh resolves the profile on the host; do the same so the guest
     # sees NAC_RT_VEHICLE_KIND / NAC_RT_EV_ENABLED for the owner's ICE car.
     from vehicle_profile import resolve as resolve_vehicle
     os.environ.update(resolve_vehicle(os.environ.get('NAC_RT_VEHICLE'),
                                       os.environ.get('NAC_RT_NO_EV')).env())
+    # Lane knobs exactly once, before the guest command line is built.
+    for key, value in lane_env(args.tile).items():
+        os.environ.setdefault(key, value)
+    # The witness is meaningless without the viewer end of the control channel.
+    os.environ['NAC_RT_HOME_BAR'] = '1'
     run_visible_emu.run_headless_viewer = loop
     sys.argv = build_argv(witness, args)
     code = 2
     try:
         code = run_visible_emu.main()
+        if code is None:      # the viewer loop ended without a verdict
+            code = 2
     except Exception as exc:  # noqa: BLE001 - the evidence must still land
         witness.summary['exception'] = repr(exc)
         code = 2

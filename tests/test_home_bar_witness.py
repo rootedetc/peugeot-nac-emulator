@@ -80,6 +80,24 @@ class WiringTest(unittest.TestCase):
         self.assertEqual(w.HMI_LOG, "/tmp/nac-combined-hmi.log")
         self.assertEqual(w.TILES, ("media", "apps"))
 
+    def test_lane_env_proves_home_and_keeps_the_uart_quiet(self):
+        env = w.lane_env("media")
+        self.assertEqual(env["NAC_RT_TRACE_HMI"], "1")   # guest HOME proof
+        self.assertEqual(env["NAC_RT_HMI_TAIL"], "0")    # no UART flood
+        self.assertEqual(env["NAC_RT_DLT"], "0")
+        self.assertEqual(env["NAC_RT_CAROUSEL_TEST"], "1")
+        self.assertEqual(env["NAC_RT_CAROUSEL_KEEP_OPEN"], "1")
+        self.assertEqual(env["NAC_RT_APPS"], "auto")
+        self.assertEqual(env["NAC_RT_HOME_BAR"], "1")
+        self.assertEqual(env["NAC_RT_SEED_RCT"], "1")
+        self.assertNotIn("NAC_RT_APP_SERVICES", env)
+
+    def test_apps_tile_adds_the_luc_fixtures(self):
+        env = w.lane_env("apps")
+        self.assertEqual(env["NAC_RT_APP_SERVICES"], "1")
+        self.assertEqual(env["NAC_W1_BROKER_HOOK"], "1")
+        self.assertEqual(w.lane_env("media").get("NAC_W1_BROKER_HOOK"), None)
+
     def test_witness_never_draws(self):
         source = (ROOT / "tools/home_bar_witness.py").read_text()
         for forbidden in ("QPainter", "draw_text", "fillRect", "putpixel"):
@@ -127,6 +145,10 @@ class EvidenceTest(unittest.TestCase):
         wit.set_check("tile_ack", False)
         summary = json.loads((self.out / "summary.json").read_text())
         self.assertEqual(summary["checks"]["tile_ack"], False)
+
+    def test_witness_ack_token_is_hex(self):
+        wit = w.Witness(self.args)
+        self.assertRegex(wit.state.token, r"^[0-9a-f]{1,32}$")
 
     def test_send_diag_uses_a_non_window_token(self):
         wit = w.Witness(self.args)
