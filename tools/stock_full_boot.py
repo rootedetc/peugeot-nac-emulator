@@ -231,6 +231,8 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         # port. The default is still 5555, the documented stable-lane value.
         variant_text = variant_text.replace('NAC_RT_STREAM=10.0.2.2:5555',
                                             f'NAC_RT_STREAM=10.0.2.2:{stream_port}')
+    if with_display and os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1':
+        variant_text += '\nEnvironment=NAC_RT_STATUSBAR_SHARED_LAYOUT=1\n'
     if os.environ.get('NAC_FULLOS_QUIET') == '1':
         # The variant defaults NAC_RT_DBUS_TRACE=1, which floods the serial
         # console and slows TCG boots badly on loaded hosts. Later
