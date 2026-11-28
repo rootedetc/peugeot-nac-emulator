@@ -29,7 +29,7 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 | Stock popup injection | **Works** | Real `sltRequestShowFOMPopup` over the carousel (`evidence/r28`) |
 | USB device-model fault injection | **Works** | Shipped kernel reached the designated probe path (`evidence/usb-overflow-emu/`) |
 | Update-package verifier | **Not implemented** | Offline recon only (`notes/re/swl-verifier-recon.md`) |
-| CarPlay (wired/wireless/newer) | **Wireless stack found; radio/config unproven** | Wired with a real iPhone should work (prove cable/port first). Wireless: firmware ships Cinemo NME AirPlay/Bonjour/Wi-Fi + `wifimgr` + CSR 9300 SDIO modules; hardware DTB enables the SDIO radio, but the emulator has no unifi SDIO model and the config keys default off. Next: real-unit Bonjour/`ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000` test. `notes/carplay-wireless-2026-11-28.md`; U2W dongle is the fallback. Newer CarPlay cannot be patched, only fronted by a dongle. |
+| CarPlay (wired/wireless/newer) | **Native wireless enablement in progress** | Wired with a real iPhone should work (prove cable/port first). Wireless: firmware ships Cinemo NME AirPlay/Bonjour/Wi-Fi + `wifimgr` + CSR 9300 SDIO modules; hardware DTB enables the radio, but config keys default off and `libATPPluginController.so` is missing (app logs fallback). Native enablement is the goal; U2W dongle is fallback. `notes/carplay-wireless-2026-11-28.md`; newer CarPlay cannot be patched, only fronted by a dongle. |
 
 Static screen denominator: **485 shipped `*SkinLogic*.qml` screens** across
 1156 QML files. The screen-tour harness exists; runtime coverage is still
