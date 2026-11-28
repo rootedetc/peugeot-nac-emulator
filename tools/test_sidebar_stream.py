@@ -35,3 +35,7 @@ class SidebarFrameTest(unittest.TestCase):
                 self.assertEqual(stats['sequence'], 7)
                 self.assertEqual(stats['left'], 320 * 720)
                 self.assertEqual(stats['right'], 320 * 720)
+
+
+if __name__ == "__main__":
+    unittest.main()
