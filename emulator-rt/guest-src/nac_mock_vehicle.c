@@ -169,6 +169,7 @@ static int g_nextra;
 static long long g_t0_ms;
 static long long g_last_notify_ms;
 static long long g_last_clock_ms;
+static int g_clock_kicks;
 static long long g_last_broker_ms;
 static int g_broker_enabled = 1;
 static int g_broker_rounds;
@@ -178,6 +179,12 @@ static int g_broker_gate_last_state = -1;
 static int g_broker_traffic_sent;
 static int g_verbose;
 static int g_clock_enabled = 1;
+/* CarInfo's SetTime makes the kernel print "Time has been changed" for every
+ * call. On a stock-lane boot that flood (thousands of lines) starves the HMI
+ * start and the serial input. A single kick at boot is enough: the guest clock
+ * then free-runs, and the HMI reads it from CarInfo. Raise the count only for
+ * deliberate clock-behaviour tests. */
+static int g_clock_kicks_max = 1;
 /* Vehicle powertrain profile (tools/vehicle_profile.py). "auto" is the
  * historical neutral mock; "ice" is the owner's car: no EV/BEV/PHEV/HEV
  * powertrain is reported, so an EV-only consumer never gets an EV signal. */
@@ -943,6 +950,10 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         g_default_signals = def_env && def_env[0] == '1';
     }
     if (clock_env && clock_env[0] == '0') g_clock_enabled = 0;
+    {
+        const char *k = getenv("NAC_MOCK_VEHICLE_CLOCK_KICKS");
+        if (k && k[0] >= '0' && k[0] <= '9') g_clock_kicks_max = (int)(k[0] - '0');
+    }
     if (broker_env && broker_env[0] == '0') g_broker_enabled = 0;
     if (rounds_env) g_broker_max_rounds = (int)strtol(rounds_env, 0, 10);
     if (powertrain_env && powertrain_env[0]) {
@@ -1105,9 +1116,10 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
             notify_all();
             g_last_notify_ms = now;
         }
-        if (now - g_last_clock_ms >= 30000) {
+        if (now - g_last_clock_ms >= 30000 &&
+            g_clock_kicks < g_clock_kicks_max) {
             g_last_clock_ms = now;
-            if (g_clock_enabled) kick_carinfo_clock();
+            if (g_clock_enabled) { kick_carinfo_clock(); g_clock_kicks++; }
         }
         if (g_broker_enabled && g_broker_rounds < g_broker_max_rounds &&
             g_broker_gate_attempts < 40 && now - g_last_broker_ms >= 30000) {
