@@ -125,8 +125,7 @@ class EmulatorEntryPoints(unittest.TestCase):
         self.assertIn("'NAC_RT_PCL_FIXTURE': '1'", s)
         self.assertIn("'NAC_RT_SEED_RCT_FACTORY': '1'", s)
 
-    def test_climate_rct_fixture_is_declared_without_values(self):
-        # libDiagnosisService (QSF plugin) uses PCL even though the app does
+    def test_climate_rct_fixture_is_declared_without_values(self):        # libDiagnosisService (QSF plugin) uses PCL even though the app does
         # not; the unit needs a valid RCT. The shipped factory document carries
         # no climate value, so nothing is seeded.
         spec = read_text('tools/pcl_fixture_spec.py')
@@ -147,6 +146,65 @@ class EmulatorEntryPoints(unittest.TestCase):
         self.assertIn('NAC_MOCK_VEHICLE_SIGNALS', s)
         # The post-capture value run needs more than the original 32 slots.
         self.assertIn('#define MAX_EXTRA 128', s)
+
+
+class OwnerReferenceLayout(unittest.TestCase):
+    """Facts from the owner's real-unit photos (04-climate / 05-climate2).
+
+    Pinned so a later lane cannot "fix" the empty AC panel by editing QML, by
+    inventing a Wave2 import path, or by treating the master's status line as
+    part of the app frame.
+    """
+
+    QML_TAR = REPO / 'emulator-rt' / 'guest' / 'assets' / 'ui-app-data-resource.tar.gz'
+
+    def _qml(self, name):
+        import tarfile
+        if not self.QML_TAR.exists():
+            self.skipTest('guest assets not staged')
+        member = ('./media/datastore/ui/HMIApplications/Vehicle/ClimateHMILib/'
+                  'qml/ClimateHMILib/' + name)
+        with tarfile.open(self.QML_TAR) as tf:
+            return tf.extractfile(member).read().decode()
+
+    def test_primary_screen_imports_only_present_modules(self):
+        qml = self._qml('CLIMATE_0062SkinLogic.qml')
+        imports = [l.split()[1] for l in qml.splitlines()
+                   if l.startswith('import ')]
+        self.assertEqual(set(imports),
+                         {'QtQuick', 'QtQuick.Layouts', 'UiKit', 'ClimateApi'})
+        # QML2_IMPORT_PATH names Wave2 but no such module exists; nothing
+        # imports it, so it is a dead string and not the cause of a blank AC.
+        self.assertNotIn('Wave2', qml)
+
+    def test_layout_controls_are_gated_by_feature_presence(self):
+        qml = self._qml('CLIMATE_0062SkinLogic.qml')
+        self.assertIn('ClimateApi.featurePresence.airflowByLevelByIncDec', qml)
+        self.assertIn('ClimateApi.fanSpeed', qml)
+        self.assertIn('ClimateApi.frontLeftTemperature.temperatureType', qml)
+
+    def test_feature_presence_comes_from_vehicle_config_signals(self):
+        d = read_bytes(APP)
+        for sig in (b'ST_CLIM_AIRFLOW_BY_INC_CFG',
+                    b'ST_CLIM_AIRFLOW_BY_LEVEL_CFG',
+                    b'INFO_CLIM_HEATED_SEAT_CFG',
+                    b'INFO_CLIM_STATUSLINE_CFG'):
+            self.assertIn(sig, d)
+
+    def test_group_screens_need_the_hidden_group_plugin(self):
+        # ClimateGroup is registered by the group plugin that
+        # NAC_RT_GROUP_PLUGINS=internal hides; only the group screens import it.
+        self.assertNotIn('ClimateGroup', self._qml('CLIMATE_0062SkinLogic.qml'))
+        self.assertIn('import ClimateGroup',
+                      self._qml('CLIMATE_COMMON_0001_Group_ClimateLogic.qml'))
+
+    def test_witness_reports_band_counts(self):
+        # The status line is the master's, so the app frame is compared by band
+        # signature rather than by claiming the sidebars are in it.
+        s = read_text('tools/climate_witness.py')
+        self.assertIn('def bands(', s)
+        self.assertIn("'bottom': (0.0, 1.0, 0.85, 1.0)", s)
+
 
 
 if __name__ == '__main__':
