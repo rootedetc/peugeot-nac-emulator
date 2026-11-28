@@ -1,0 +1,24 @@
+{
+  "hmi": {
+    "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/falcon-runtime/evidence/statusline-b4-combined1/streams-01-carousel/hmi.ppm",
+    "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/falcon-runtime/evidence/statusline-b4-combined1/streams-01-carousel/hmi.png",
+    "width": 1920,
+    "height": 720,
+    "sequence": 4
+  },
+  "app0": {
+    "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/falcon-runtime/evidence/statusline-b4-combined1/streams-01-carousel/app0.ppm",
+    "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/falcon-runtime/evidence/statusline-b4-combined1/streams-01-carousel/app0.png",
+    "width": 1920,
+    "height": 720,
+    "sequence": 0
+  },
+  "_composite": {
+    "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/falcon-runtime/evidence/statusline-b4-combined1/streams-01-carousel/composite.ppm",
+    "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/falcon-runtime/evidence/statusline-b4-combined1/streams-01-carousel/composite.png",
+    "width": 1920,
+    "height": 720,
+    "focus": null,
+    "view_mode": "composite"
+  }
+}

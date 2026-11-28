@@ -196,6 +196,30 @@ for unit in $watched; do
     echo "NAC_FULLOS_UNIT unit=${unit} active=${line:-unknown} sub=${sub:-?}"
 done
 
+# Effective HMI app unit settings: B4 runs show no HMI output at all, so record
+# what systemd will actually execute (drop-ins and stock unit merged) before
+# blaming the app. Bounded: one property block per line, never the full dump.
+if systemctl show -p ExecStart ovip-sys-hmi-uifwkappprocess.service >/dev/null 2>&1; then
+    for _prop in ExecStart Environment User StandardError StandardOutput NotifyAccess; do
+        _val=$(systemctl show -p "$_prop" ovip-sys-hmi-uifwkappprocess.service 2>/dev/null \
+               | sed -n "s/^${_prop}=//p" | head -n 1 | cut -c1-400)
+        echo "NAC_FULLOS_HMI_UNIT prop=${_prop} value=${_val:-?}"
+    done
+    # A/B runs showed the stock ExecStart and stock environment, i.e. our
+    # drop-in was not in effect. Record whether it exists on disk and whether
+    # /etc/systemd/system is the staged bind mount, so the next run decides
+    # between "copy/mount missing" and "systemd ignored the drop-in".
+    echo "NAC_FULLOS_HMI_UNIT etc_mount=$(awk '$2=="/etc/systemd/system"{print $1" "$3}' /proc/mounts 2>/dev/null | head -n 1)"
+    _ddir=/etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d
+    echo "NAC_FULLOS_HMI_UNIT dropin_dir=$(ls -1 "$_ddir" 2>/dev/null | tr '\n' ',' | cut -c1-200)"
+    if [ -f "$_ddir/zz-nac-qemu.conf" ]; then
+        echo "NAC_FULLOS_HMI_UNIT dropin_present=1 bytes=$(wc -c <"$_ddir/zz-nac-qemu.conf" 2>/dev/null)"
+        echo "NAC_FULLOS_HMI_UNIT dropin_execstart=$(sed -n 's/^ExecStart=\(.*\)/\1/p' "$_ddir/zz-nac-qemu.conf" 2>/dev/null | tail -n 1 | cut -c1-160)"
+    else
+        echo "NAC_FULLOS_HMI_UNIT dropin_present=0"
+    fi
+fi
+
 # D-Bus names. These are the names W1-W4 and the W5 gate key on; a name is
 # only ever reported from the daemon's own NameHasOwner reply.
 bus_check() {

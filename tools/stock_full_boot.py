@@ -1118,9 +1118,15 @@ def run_boot(args) -> int:
     extra += ' systemd.log_target=console systemd.show_status=1'
     statusbar_mode = (args.with_display and
                       os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1')
-    if statusbar_mode:
+    # The b4 cmdline flag used to be implied by shared layout. A/B attribution
+    # needs them independent: NAC_RT_STATUSBAR_B4=1|0 sets the flag explicitly,
+    # and unset keeps the historical default (on whenever shared layout is on).
+    b4_flag = os.environ.get('NAC_RT_STATUSBAR_B4')
+    if b4_flag is None:
+        b4_flag = '1' if statusbar_mode else '0'
+    if b4_flag == '1':
         extra += ' nac.statusbar_b4=1'
-        if os.environ.get('NAC_RT_STATUSBAR_COLUMNS') == '1':
+        if statusbar_mode and os.environ.get('NAC_RT_STATUSBAR_COLUMNS') == '1':
             extra += ' nac.statusbar_columns=1'
     cmd[at + 1] += extra
     (out_dir / 'qemu-argv.txt').write_text(' '.join(cmd) + '\n')
@@ -1462,7 +1468,7 @@ def main() -> int:
     if (os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1'
             and (not args.with_display or args.no_stream or args.frame_wait <= 0 or args.timeout <= 0)):
         ap.error('shared status-bar layout requires display, stream and positive time bounds')
-    for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS'):
+    for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 
