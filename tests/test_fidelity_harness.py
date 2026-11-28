@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import full_os_witness as fow  # noqa: E402
-from six_tile_witness import home_proof, home_verdict, open_verdict  # noqa: E402
+from six_tile_witness import (console_block, home_proof, home_verdict,
+                               open_verdict)  # noqa: E402
 
 
 GOOD_FRAME = {'w': 1920, 'h': 720, 'stream': 'media',
@@ -81,6 +82,26 @@ class OpenVerdictTest(unittest.TestCase):
 class MatrixSelfTest(unittest.TestCase):
     def test_full_os_self_test(self):
         self.assertEqual(fow.run_self_test(verbose=False), 0)
+
+
+class ConsoleBlockTest(unittest.TestCase):
+    def test_newest_block_wins(self):
+        text = ('SIX_HMI_BASE_BEGIN\n100\nSIX_HMI_BASE_END\n'
+                'noise\n'
+                'SIX_HMI_BASE_BEGIN\n120\nSIX_HMI_BASE_END\n')
+        self.assertEqual(console_block(text, 'SIX_HMI_BASE_BEGIN',
+                                       'SIX_HMI_BASE_END').strip(), '120')
+
+    def test_missing_block_is_empty(self):
+        self.assertEqual(console_block('nothing', 'SIX_HMI_BASE_BEGIN',
+                                       'SIX_HMI_BASE_END'), '')
+
+    def test_post_click_block_distinguishes_carousel_show(self):
+        marker = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
+        app_show = 'NAC_HMI_TRACE requestShow name=MEDIA_0001SkinLogic.qml'
+        block = app_show + '\n' + marker + '\n'
+        self.assertIn(marker, block)
+        self.assertNotIn(marker, app_show + '\n')
 
 
 if __name__ == '__main__':

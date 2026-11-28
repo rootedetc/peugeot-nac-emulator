@@ -100,6 +100,13 @@ def open_verdict(*, pixels: int, threshold: int, bridge_loaded: bool,
                 and frame.get('sha256'))
 
 
+def console_block(text: str, start: str, end: str) -> str:
+    """The newest `<start> ... <end>` block in the serial console, or ''."""
+    if start not in text:
+        return ''
+    return text.rsplit(start, 1)[-1].split(end, 1)[0]
+
+
 def console() -> str:
     d = STATE.get('run_dir')
     try:
@@ -491,6 +498,29 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 while not can(120, 360) and now < wait_until:
                     time.sleep(1.0)
                     now = time.monotonic()
+            # The HMI's own stderr goes to /tmp/nac-combined-hmi.log, not the
+            # serial console. Fetch its line count BEFORE the click so the
+            # post-click fetch can prove a NEW carousel show (not a startup
+            # one). extra.cmd is a lossy single-slot channel: re-issue until
+            # the block appears.
+            if 'hmi_base_sent' not in st:
+                st['hmi_base_prev'] = console().count('SIX_HMI_BASE_BEGIN')
+                send_cmd('echo SIX_HMI_BASE_BEGIN; wc -l < /tmp/nac-combined-hmi.log 2>/dev/null; '
+                         'echo SIX_HMI_BASE_END')
+                st['hmi_base_sent'] = now
+                return None
+            fresh = console().count('SIX_HMI_BASE_BEGIN') > st.get('hmi_base_prev', 0)
+            base_block = console_block(console(), 'SIX_HMI_BASE_BEGIN', 'SIX_HMI_BASE_END')
+            try:
+                if not fresh:
+                    raise ValueError('baseline block not echoed yet')
+                st['hmi_base'] = int(base_block.strip().split()[-1])
+                st['hmi_base_ok'] = True
+            except (IndexError, ValueError):
+                if now - st['hmi_base_sent'] < 20:
+                    return None
+                st['hmi_base'] = 0   # no baseline: the proof still needs a post-click show
+                st['hmi_base_ok'] = False
             was_focused = server.focus == tile
             st['home_show_baseline'] = console().count(HOME_SHOW_MARKER)
             ok = click(server, 120, 360)
@@ -532,6 +562,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['gl_swap'] = False
                 rec['capture_skip'] = False
                 st['home_retry'] = False
+                for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok', 'hmi_home_sent',
+                            'home_show_baseline'):
+                    st.pop(key, None)
                 st['t0'] = 0.0
                 st['stage'] = 1
             else:
@@ -570,10 +603,27 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # Guest-side HOME proof: the stock HMI must show the carousel again
             # AFTER the click. The host router's set_focus('hmi') is routing,
             # not observation, so it is deliberately not accepted as evidence.
+            # The HMI log is not on the serial console, so fetch only the lines
+            # appended after the pre-click baseline.
+            if 'hmi_home_sent' not in st:
+                base = int(st.get('hmi_base') or 0)
+                st['hmi_home_prev'] = console().count('SIX_HMI_HOME_BEGIN')
+                send_cmd(f'echo SIX_HMI_HOME_BEGIN; '
+                         f'tail -n +{base + 1} /tmp/nac-combined-hmi.log 2>/dev/null | '
+                         f'/bin/busybox grep -a "NAC_HMI_TRACE requestShow" | tail -20; '
+                         f'echo SIX_HMI_HOME_END')
+                st['hmi_home_sent'] = now
+                return None
+            home_block = console_block(console(), 'SIX_HMI_HOME_BEGIN', 'SIX_HMI_HOME_END')
+            home_fresh = console().count('SIX_HMI_HOME_BEGIN') > st.get('hmi_home_prev', 0)
+            if not (home_fresh and home_block) and now - st['hmi_home_sent'] < HOME_WAIT:
+                return None
             con_now = console()
             shows_now = con_now.count(HOME_SHOW_MARKER)
             guest_marker = HOME_GUEST_MARKER in con_now
-            guest_home = shows_now > st.get('home_show_baseline', 0) or guest_marker
+            guest_hmi = (bool(st.get('hmi_base_ok')) and home_fresh
+                        and HOME_SHOW_MARKER in home_block)
+            guest_home = guest_hmi or guest_marker or shows_now > st.get('home_show_baseline', 0)
             if rec['home_queued'] and not guest_home and now - st['t0'] < HOME_WAIT:
                 return None   # give the real HMI time to request the carousel
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
@@ -587,7 +637,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             rec['home_proof'] = home_proof(
                 home_queued=rec['home_queued'], focus_now=focus_now,
                 guest_marker=guest_marker,
-                guest_shows=shows_now,
+                guest_shows=shows_now + (1 if guest_hmi else 0),
                 baseline=st.get('home_show_baseline', 0))
             # Fail-closed HOME verdict: accepted click AND host focus AND a
             # guest-observed carousel show. Host focus alone (the old rule) is
@@ -614,6 +664,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # Let the killed app disconnect, then settle before the next tile.
             if now - st['t0'] < 6:
                 return None
+            for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok', 'hmi_home_sent',
+                        'home_show_baseline', 'home_retry'):
+                st.pop(key, None)
             st['t0'] = 0.0
             st['stage'] = 1
 

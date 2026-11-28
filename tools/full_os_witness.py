@@ -211,8 +211,9 @@ def validate_matrix(evidence: Path, screen_dirs: dict[str, Path], tiles: dict[st
         kind = SCREENS.get(name, ('extra', '', True))[0]
         if kind == 'tile':
             summary = tiles.get(name)
-            if summary is None:
-                rows[name] = {'status': 'UNCOVERED', 'fails': ['tile witness not run']}
+            if summary is None or summary.get('error'):
+                rows[name] = {'status': 'UNCOVERED',
+                              'fails': [(summary or {}).get('error', 'tile witness not run')]}
                 ok = False
                 continue
             fails = validate_tile_evidence(name, summary, evidence / name)
@@ -267,8 +268,9 @@ def run_target(target: str, evidence: Path, app_wait: float) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--tiles', default=','.join(ALL_TILES),
-                    help='comma-separated tile targets (media,phone,settings,drive,nav,apps)')
+    ap.add_argument('--tiles', default=None,
+                    help='comma-separated tile targets (media,phone,settings,drive,nav,apps); '
+                         'default: all six, or only the tile rows named by --screens in --matrix mode')
     ap.add_argument('--levels', default='a', help='reserved: a=diagnostic, b=stock-systemd')
     ap.add_argument('--evidence', type=Path, default=ROOT / 'evidence' / 'full')
     ap.add_argument('--app-wait', type=float, default=120.0)
@@ -286,7 +288,9 @@ def main() -> int:
     if args.self_test:
         return run_self_test()
 
-    targets = tuple(t for t in args.tiles.split(',') if t)
+    targets = tuple(t for t in (args.tiles or '').split(',') if t)
+    if args.tiles is None:
+        targets = () if args.matrix else ALL_TILES
     unknown = [t for t in targets if t not in ALL_TILES]
     if unknown:
         ap.error(f'unknown target(s): {unknown}')
