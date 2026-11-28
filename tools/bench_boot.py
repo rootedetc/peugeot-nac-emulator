@@ -18,6 +18,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
+import shutil
 import signal
 import subprocess
 import sys
@@ -37,16 +39,50 @@ DEFAULT_MARKERS = (
 )
 
 
+def env_snapshot(env):
+    """Every NAC_RT_* setting that reaches the guest/qemu_rt3, sorted.
+
+    The old JSON echoed only NAC_RT_SMP, so a run's real configuration (MEM,
+    TB_SIZE, QUIET_KERNEL, ...) could not be reproduced from its evidence.
+    Only the boot lane's own NAC_RT_ namespace is recorded: no generic host
+    environment, therefore no secrets (tokens/keys never live there).
+    """
+    return {k: env[k] for k in sorted(env) if k.startswith('NAC_RT_')}
+
+
+def host_snapshot():
+    """Minimal host identity for cross-host comparisons (no user paths)."""
+    qemu = os.environ.get('NAC_QEMU') or shutil.which('qemu-system-arm') or 'qemu-system-arm'
+    version = None
+    try:
+        out = subprocess.run([qemu, '--version'], capture_output=True, text=True,
+                             timeout=10)
+        version = (out.stdout or out.stderr).splitlines()[0].strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {
+        'machine': platform.machine(),
+        'release': platform.release(),
+        'ncpu': os.cpu_count(),
+        'qemu': os.path.basename(qemu),
+        'qemu_version': version,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--label', required=True, help='run label; result at evidence/boot-bench/<label>.json')
     ap.add_argument('--deadline', type=float, default=float(os.environ.get('BENCH_DEADLINE', '1800')))
     ap.add_argument('--markers', default=','.join(DEFAULT_MARKERS))
+    ap.add_argument('--watch', default='',
+                    help='extra phase markers to timestamp in "phase_markers" '
+                         '(comma-separated; NOT part of the acceptance set)')
     ap.add_argument('--env', action='append', default=[],
                     help='KEY=VALUE forwarded to the guest env (repeatable)')
     args = ap.parse_args()
     markers = [m for m in args.markers.split(',') if m]
+    watch = [m for m in args.watch.split(',') if m and m not in markers]
 
     out_dir = ROOT / 'evidence' / 'boot-bench'
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -87,6 +123,7 @@ def main() -> int:
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     seen: dict[str, float] = {}
+    phase: dict[str, float] = {}
     log_path = out_dir / f'{args.label}.witness.log'
     run_dir: Path | None = None
     stdout_fd = proc.stdout.fileno() if proc.stdout is not None else None
@@ -124,6 +161,10 @@ def main() -> int:
                             if m not in seen and m in text:
                                 seen[m] = round(now, 1)
                                 print(f'BENCH {args.label} marker={m} t={now:.1f}s', flush=True)
+                        for m in watch:
+                            if m not in phase and m in text:
+                                phase[m] = round(now, 1)
+                                print(f'BENCH {args.label} phase={m} t={now:.1f}s', flush=True)
                 if all(m in seen for m in markers):
                     if all_seen_at is None:
                         all_seen_at = time.monotonic()
@@ -151,8 +192,10 @@ def main() -> int:
         'label': args.label,
         'rc': rc,
         'deadline': args.deadline,
-        'env': {k: env[k] for k in ('NAC_RT_SMP', 'NAC_RT_TCG_THREAD', 'NAC_RT_MEM') if k in env},
+        'env': env_snapshot(env),
+        'host': host_snapshot(),
         'markers': seen,
+        'phase_markers': phase,
         'all_markers_seen': all(m in seen for m in markers),
         'wall_seconds': round(time.monotonic() - t0, 1),
         'witness_log': str(log_path),
