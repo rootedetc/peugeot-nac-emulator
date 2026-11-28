@@ -50,6 +50,7 @@ import json
 import math
 import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -77,13 +78,19 @@ CAROUSEL_MARKER = 'NAC_RT_COMBINED_CAROUSEL_READY'
 # requestShow(HMI_2115/MenuPopup_GeneralMenuLogic). No screen click is involved:
 # (120,150) is the notification/settings icon area, not a HOME control.
 HOME_CMD = 'sh /tmp/nac/nac-home-cmd.sh 32'
-HOME_CMD_FILE = 'extra.cmd'
 HOME_CMD_SENT = 'NAC_TILE_HOME_CMD sent=1'
 HOME_CMD_FAILED = 'NAC_TILE_HOME_CMD sent=0'
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
 HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'   # host-router HOME, not used (no click)
 HOME_WAIT_S = 45.0          # SIX_HOME_WAIT=40 in the apps lane
 APP_FRAME_WAIT_S = 180.0    # app start under TCG/SMP=4 (apps lane allows 240 s)
+# Stream parking (capture barrier, review 7b015b5): the bridge closes its
+# socket while /tmp/nac/stream-park exists and reconnects + re-sends the cached
+# frame when the host removes it after the restore.
+PARK_FILE = '/tmp/nac/stream-park'
+PARK_MARKER = 'NAC_RT_STREAM_PARKED'
+UNPARK_MARKER = 'NAC_RT_STREAM_UNPARKED'
+PARK_WAIT_S = 20.0
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
@@ -115,6 +122,9 @@ PINNED_PROFILE = {
     # needs the HMI LUC seed, the fake RCT units and the systemd shim.
     'NAC_RT_SEED_HMI_LUC': '1', 'NAC_RT_FAKE_UNITS': '1',
     'NAC_RT_SYSTEMD_SHIM': '1',
+    # capture barrier: the bridge parks its stream while /tmp/nac/stream-park
+    # exists, so savevm never captures a live (unreconnectable) TCP fd.
+    'NAC_RT_STREAM_PARK': '1',
 }
 
 STATE: dict = {}
@@ -315,6 +325,66 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
 
 
 # -------------------------------------------------------------- witness -----
+def queue_guest_command(command: str, run_dir=None) -> Path:
+    """Write one command into the guest mailbox (qemu_rt3 delivers it).
+
+    The mailbox is the bounded host->guest control path that does NOT use the
+    stream socket: `_watch_extra` types the line on the serial console.
+    """
+    d = run_dir if run_dir is not None else STATE.get('run_dir')
+    if not d:
+        raise OSError('no run directory yet; the guest mailbox is not available')
+    path = Path(d) / 'extra.cmd'
+    path.write_text(command + '\n')
+    return path
+
+
+def park_stream(out=None) -> dict:
+    """Park the guest stream and wait for the bridge's acknowledgement.
+
+    Called before savevm (create/smoke): the bridge closes the stream socket,
+    keeps the cached real frame and stops reconnecting, so the snapshot holds
+    no live TCP fd that a restored slirp can never tear down.
+    """
+    out = out or sys.stdout
+    info: dict = {'requested': True, 'command': f'touch {PARK_FILE}',
+                  'parked': False, 'seconds': 0.0}
+    base = console().count(PARK_MARKER)
+    t0 = time.monotonic()
+    try:
+        queue_guest_command(f'touch {PARK_FILE}')
+    except (OSError, TypeError) as exc:
+        info['error'] = f'{type(exc).__name__}: {exc}'
+        print(f'INSTANT park: mailbox error {info["error"]}', file=out, flush=True)
+        return info
+    deadline = t0 + PARK_WAIT_S
+    while time.monotonic() < deadline:
+        if console().count(PARK_MARKER) > base:
+            info['parked'] = True
+            break
+        time.sleep(0.05)
+    info['seconds'] = round(time.monotonic() - t0, 2)
+    if not info['parked']:
+        info['error'] = f'no {PARK_MARKER} within {PARK_WAIT_S:.0f}s'
+    print(f'INSTANT park: parked={info["parked"]} dt={info["seconds"]:.2f}s '
+          f'{info.get("error") or ""}'.rstrip(), flush=True)
+    return info
+
+
+def unpark_stream(out=None) -> dict:
+    """Release the capture barrier after a restore (guest reconnects itself)."""
+    out = out or sys.stdout
+    info: dict = {'command': f'rm -f {PARK_FILE}', 'sent': False}
+    try:
+        queue_guest_command(f'rm -f {PARK_FILE}')
+        info['sent'] = True
+    except (OSError, TypeError) as exc:
+        info['error'] = f'{type(exc).__name__}: {exc}'
+    print(f'INSTANT unpark: sent={info["sent"]} {info.get("error") or ""}'.rstrip(),
+          file=out, flush=True)
+    return info
+
+
 def console() -> str:
     d = STATE.get('run_dir')
     try:
@@ -548,9 +618,8 @@ class Interaction:
             h['command'] = HOME_CMD
             h['attempted'] = True
             h['focus'] = server.focus
-            run_dir = STATE.get('run_dir')
             try:
-                (Path(run_dir) / HOME_CMD_FILE).write_text(HOME_CMD + '\n')
+                queue_guest_command(HOME_CMD)
                 h['queued'] = True
             except (OSError, TypeError) as exc:
                 h['queued'] = False
@@ -605,12 +674,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
     st = {
         't_first_frame': None, 't_carousel_marker': None,
         'savevm': None, 'loadvm': None, 'restore_epoch': None,
+        'restore_server_epoch': None, 'park': None, 'unpark': None,
         't_load_request_s': None, 't_load_return_s': None,
         't_first_frame_after_load_s': None, 't_input_ready_s': None,
         'reload': None, 'interaction': None,
         'hmi_generations': set(), 'reconnect_markers': {},
         'done': False,
     }
+    if mode == 'resume':
+        # A fresh process always starts from a parked capture: release the
+        # barrier through the guest mailbox as soon as the console is up.
+        st['unpark'] = unpark_stream()
     inter: Interaction | None = None
 
     def rel() -> float:
@@ -673,13 +747,21 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     STATE['base_sha256'] == STATE.get('base_sha256_after'))
             if STATE.get('manifest') is not None:
                 result['manifest'] = STATE['manifest']
+            if st.get('park') is not None:
+                result['stream_park'] = st['park']
+            if st.get('unpark') is not None:
+                result['stream_unpark'] = st['unpark']
             if mode == 'create' and STATE.get('snapshots_after') is not None:
                 result['qemu_img_snapshot_l'] = STATE['snapshots_after']
+            if STATE.get('sigterm'):
+                result['sigterm'] = STATE['sigterm']
+            write_evidence(ev / f'instant-{mode}-{label}.json', result)
         except Exception as exc:  # noqa: BLE001 - evidence must survive a build error
             print(f'INSTANT witness result build failed: {exc!r}', flush=True)
             result = {'mode': mode, 'label': label, 'tag': tag, 'reason': reason,
                       'evidence_build_error': f'{type(exc).__name__}: {exc}'}
-        try:
+            if STATE.get('sigterm'):
+                result['sigterm'] = STATE['sigterm']
             write_evidence(ev / f'instant-{mode}-{label}.json', result)
         finally:
             # never let the console line be the only surviving artifact
@@ -724,6 +806,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and st['savevm'] is None):
                 if now - st['t_first_frame'] < 3.0:
                     return None  # let the stream settle before saving state
+                # capture barrier: park the guest stream so the snapshot has no
+                # live TCP fd (review 7b015b5). Resume releases the park.
+                st['park'] = park_stream()
+                if not st['park'].get('parked'):
+                    return finish('park-failed')
                 print(f'INSTANT create: savevm {tag} at t={now:.2f}s', flush=True)
                 st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
                 STATE['manifest'] = build_manifest(STATE['overlay'], tag)
@@ -764,6 +851,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 if st['t_first_frame'] is not None and st['t_carousel_marker'] is not None:
                     if now - st['t_first_frame'] < 3.0:
                         return None
+                    # capture barrier: no live TCP fd in the saved VM state
+                    st['park'] = park_stream()
+                    if not st['park'].get('parked'):
+                        return finish('park-failed')
                     print(f'INSTANT smoke: savevm {tag} at t={now:.2f}s', flush=True)
                     st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
                     print(f'INSTANT smoke savevm valid={st["savevm"].get("valid")}', flush=True)
@@ -789,6 +880,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 print(f'INSTANT smoke loadvm return={st["loadvm"].get("loadvm_return")!r} '
                       f'err={st["loadvm"].get("loadvm_error")} '
                       f'dt={st["t_load_return_s"]:.2f}s (load-relative)', flush=True)
+                # release the capture barrier through the guest mailbox (not the
+                # stream): the restored bridge reconnects itself and re-sends the
+                # cached real frame, which is what proves the restore live.
+                st['unpark'] = unpark_stream()
                 inter = Interaction(server, STATE['tile'], epoch=st['restore_epoch'],
                                     base_rel=t_load)
                 # rebase the post-load clock onto the load request (review: start
@@ -893,6 +988,28 @@ def export_profile(overlay: Path | None, tag: str | None, resume: bool) -> int:
     return 0
 
 
+def install_sigterm_recorder() -> None:
+    """Record an external SIGTERM in STATE before the default exit.
+
+    smoke-4 (2026-11-28) was killed by a cross-lane SIGTERM at 430 s and the
+    fallback JSON could only say 'witness-did-not-write-evidence'; the kill
+    itself was invisible. qemu_rt3/run_visible_emu replace SIGTERM with a
+    SystemExit, so install ours LAST (it runs first) and chain to whatever was
+    installed before.
+    """
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def interrupt(signum, _frame):
+        STATE['sigterm'] = {'at': time.strftime('%Y-%m-%dT%H:%M:%S'),
+                            'elapsed_s': round(time.monotonic()
+                                               - STATE.get('t_qemu', time.monotonic()), 1)}
+        print(f'INSTANT SIGTERM received {STATE["sigterm"]}', file=sys.stderr, flush=True)
+        if callable(previous) and previous not in (signal.SIG_IGN, signal.SIG_DFL):
+            previous(signum, _frame)
+
+    signal.signal(signal.SIGTERM, interrupt)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -907,6 +1024,7 @@ def main() -> int:
     ap.add_argument('--tile', default='media', choices=('media', 'phone', 'settings', 'drive', 'apps', 'nav'))
     ap.add_argument('--no-click', action='store_true', help='resume: timing-only result, skip the tile click proof')
     args = ap.parse_args()
+    install_sigterm_recorder()
     tag = args.tag or (SMOKE_TAG if args.mode == 'smoke' else DEFAULT_TAG)
     if not qemu_rt3.SNAPSHOT_TAG.fullmatch(tag):
         ap.error(f'--tag must match {qemu_rt3.SNAPSHOT_TAG.pattern}')
