@@ -50,6 +50,31 @@ def env_snapshot(env):
     return {k: env[k] for k in sorted(env) if k.startswith('NAC_RT_')}
 
 
+def any_qemu_alive():
+    """True if any qemu-system-arm process is alive (hardened-gate rule).
+
+    Mirrors tools/qemu_gate.sh (main, hardened 2026-11-28): the gate must never
+    be acquired, and a stale lock must never be cleared, while a QEMU is still
+    running — that is the orphan case that previously allowed two QEMUs.
+    """
+    try:
+        out = subprocess.run(['pgrep', '-f', 'qemu-system-arm'],
+                             capture_output=True, text=True, timeout=10)
+        return bool(out.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        # pgrep missing: fall back to a /proc scan
+        for entry in os.listdir('/proc'):
+            if not entry.isdigit():
+                continue
+            try:
+                with open(f'/proc/{entry}/comm', 'rb') as f:
+                    if f.read().strip() == b'qemu-system-arm':
+                        return True
+            except OSError:
+                continue
+        return False
+
+
 def acquire_gate():
     """Take the shared QEMU gate here, before t0, and return (lock_dir, waited).
 
@@ -57,12 +82,25 @@ def acquire_gate():
     the timed region, so a queued run recorded other lanes' QEMU time as boot
     time (e.g. 551 s marker timestamps for a ~62 s boot). Holding the gate in
     the bench makes t0 == gate acquired == QEMU start and reports the queue
-    wait separately. Stale-lock handling matches tools/qemu_gate.sh.
+    wait separately. Stale-lock handling matches the hardened
+    tools/qemu_gate.sh: a stale lock is only cleared when NO qemu-system-arm
+    process is alive, and the gate is never acquired while an orphan QEMU runs.
     """
     lock = Path(os.environ.get('NAC_QEMU_GATE', '/tmp/nac-qemu-gate.lock'))
     start = time.monotonic()
     announced = 0.0
     while True:
+        if any_qemu_alive() and not lock.exists():
+            # Orphan path (hardened rule): a QEMU is running without the lock.
+            # Wait for it to exit; never start a second QEMU. When the lock
+            # exists, the mkdir loop below serializes us against the holder.
+            waited = time.monotonic() - start
+            if waited - announced >= 15:
+                announced = waited
+                print(f'bench: qemu-system-arm is running without the gate lock; '
+                      f'waiting for it to exit ({waited:.0f}s so far)', flush=True)
+            time.sleep(2)
+            continue
         try:
             lock.mkdir()
         except FileExistsError:
@@ -75,6 +113,13 @@ def acquire_gate():
                 try:
                     os.kill(pid, 0)
                 except ProcessLookupError:
+                    if any_qemu_alive():
+                        # Hardened rule: stale lock but a QEMU is still running —
+                        # do NOT clear it (that is the two-QEMU orphan case).
+                        print(f'bench: stale gate {lock} (pid {pid} gone) but a QEMU '
+                              f'is still running; waiting', flush=True)
+                        time.sleep(2)
+                        continue
                     print(f'bench: clearing stale qemu gate {lock} (pid {pid} gone)',
                           flush=True)
                     shutil.rmtree(lock, ignore_errors=True)
