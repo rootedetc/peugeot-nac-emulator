@@ -35,6 +35,11 @@ fi
 
 rm -f /tmp/nac-sensor-bus 2>/dev/null
 
+# The bounded B4 witness records what the stock CarInfo service reports.
+case " $(cat /proc/cmdline) " in
+    *" nac.statusbar_b4=1 "*) export NAC_RT_MOCK_VERBOSE=1 ;;
+esac
+
 NAC_MOCK_VEHICLE_SECS="$NAC_MOCK_VEHICLE_SECS" \
 NAC_MOCK_VEHICLE_SIGNALS="$NAC_MOCK_VEHICLE_SIGNALS" \
 NAC_MOCK_VEHICLE_CLOCK="$NAC_MOCK_VEHICLE_CLOCK" \

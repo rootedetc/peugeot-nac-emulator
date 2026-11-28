@@ -893,7 +893,9 @@ def fields(rest: str) -> dict:
 
 STATUSBAR_EVIDENCE = re.compile(
     r'(?:NAC_RT_STATUSBAR_(?:ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|'
-    r'NAC_RT_STATUSLINE_FORCE|NAC_RT_GROUP(?:_DUMP)?)(?=\s|$)')
+    r'NAC_RT_STATUSLINE_FORCE|NAC_RT_GROUP(?:_DUMP)?|'
+    r'NAC_FULLOS_HMI_ASSETS_GROUPS?|'
+    r'NAC_MOCK_STATUSLINE_(?:CLOCK_SET|DATETIME_STATUS))(?=\s|=|$)')
 
 
 def statusbar_capture(text: str, pairs: dict[int, tuple[Path, Path]]) -> tuple[int | None, str]:
@@ -1011,12 +1013,16 @@ def run_boot(args) -> int:
     at = cmd.index('-append')
     extra = ' systemd.unit=nac-full-os.target systemd.log_level=info'
     extra += ' systemd.log_target=console systemd.show_status=1'
+    statusbar_mode = (args.with_display and
+                      os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1')
+    if statusbar_mode:
+        extra += ' nac.statusbar_b4=1'
+        if os.environ.get('NAC_RT_STATUSBAR_COLUMNS') == '1':
+            extra += ' nac.statusbar_columns=1'
     cmd[at + 1] += extra
     (out_dir / 'qemu-argv.txt').write_text(' '.join(cmd) + '\n')
     print(f'run dir: {run_dir}')
     print(f'evidence: {out_dir}')
-    statusbar_mode = (args.with_display and
-                      os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1')
     capture_timeout = min(args.timeout, args.frame_wait, 240) if statusbar_mode else args.timeout
     print(f'timeout: {capture_timeout}s (TCG)')
 
