@@ -28,12 +28,23 @@ def read(path):
 
 
 class ButtonPlanTest(unittest.TestCase):
-    def test_home_is_the_stock_sidebar_click(self):
+    def test_home_is_the_stock_input_command(self):
         action = hb.button_action("HOME")
-        self.assertEqual(action["kind"], "click")
-        self.assertEqual((action["x"], action["y"]), (120, 150))
-        self.assertIsNone(action["stream"])
-        self.assertIsNone(hb.guest_command("HOME", 1, "abc123"))
+        self.assertEqual(action["kind"], "guest")
+        self.assertEqual(action["action"], "home")
+        self.assertEqual(action["stream"], "hmi")   # viewer returns to the HMI
+        command = hb.guest_command("HOME", 1, "abc123")
+        self.assertIn("sh /tmp/nac/nac-home-bar.sh home", command)
+        self.assertIn("NAC_HOME_BAR_ACK seq=1 token=abc123 button=HOME", command)
+        # The stock command lives in the guest injector, which uses the shipped
+        # ClientBroker surface (not a screen click).
+        agent = read(GUEST_AGENT)
+        self.assertIn("nac-home-cmd.sh", agent)
+        injector = read(ROOT / "emulator-rt/guest/nac-home-cmd.sh")
+        self.assertIn("sltForceInputNotification", injector)
+        self.assertIn("V:s:$client", injector)
+        self.assertIn("i:$cmd", injector)
+        self.assertIn("NAC_HOME_CMD:-32", injector)
 
     def test_tiles_use_the_real_launcher_and_focus_their_stream(self):
         expected = {"NAV": "nav", "PHONE": "phone", "MEDIA": "media",
@@ -193,11 +204,21 @@ class GuestQueueTest(unittest.TestCase):
         self.assertIsNone(q.current)
         self.assertIn("mailbox_write", q.history[0].error)
 
-    def test_home_never_reaches_the_guest_mailbox(self):
+    def test_home_uses_the_stock_command_mailbox(self):
         self.q.press("HOME", now=0)
-        self.assertIsNone(self.q.current)
-        self.assertEqual(self.q.history[0].error, "host_only_button")
-        self.assertFalse(self.mailbox.exists())
+        command = self.mailbox.read_text()
+        self.assertIn("nac-home-bar.sh home", command)
+        self.assertIn("NAC_HOME_BAR_ACK", command)
+        self.assertNotIn("extra.cmd", command)
+        # The status only claims delivery once the injector's real reply is in
+        # the console.
+        self.q.tick(0.1, ["NAC_TILE_HOME_CMD sent=1 command=32 "
+                          "client=HMIInternalApplication reply=ok"])
+        self.assertIn("delivered", self.q.home_state)
+        self.q.tick(0.2, ["NAC_TILE_HOME_CMD sent=0 command=32 "
+                          "client=HMIInternalApplication "
+                          "REPLY error=org.freedesktop.DBus.Error.ServiceUnknown"])
+        self.assertIn("FAILED", self.q.home_state)
 
 
 class FakeServer:
@@ -231,6 +252,11 @@ class Clock:
 
 
 class HomeBarHostTest(unittest.TestCase):
+    def _click(self, now=0.0):
+        # The click transport is no longer a button path (HOME is the stock
+        # input command); it stays covered by injecting the same record the
+        # viewer control channel accepts.
+        self.state.click.send_click(self.state._next_seq(), "HOME", 120, 150, now)
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.run_dir = Path(self.tmp.name)
@@ -250,8 +276,8 @@ class HomeBarHostTest(unittest.TestCase):
         self.state.tick(now, console_lines=[], ack_lines=lines)
         return lines
 
-    def test_home_click_is_paced_press_then_release(self):
-        self.state.press("HOME", now=0)
+    def test_click_transport_is_paced_press_then_release(self):
+        self._click(now=0)
         self.host.on_tick()                    # press
         self.assertEqual(self.server.calls, [("ok", 1, 120, 150)])
         self.clock.now = 0.02
@@ -265,11 +291,11 @@ class HomeBarHostTest(unittest.TestCase):
         self.assertEqual(self.state.click.last_click["button"], "HOME")
         self.assertTrue(self.state.click.last_click["queued"])
 
-    def test_home_click_scales_to_the_live_frame(self):
+    def test_click_transport_scales_to_the_live_frame(self):
         class Frame:
             width, height = 960, 360
         self.server.latest_frame = Frame()
-        self.state.press("HOME", now=0)
+        self._click(now=0)
         self.host.on_tick()
         self.clock.now = 0.1
         self.host.on_tick()
@@ -278,7 +304,7 @@ class HomeBarHostTest(unittest.TestCase):
 
     def test_rejected_press_is_retried(self):
         self.server.fail_first = 2
-        self.state.press("HOME", now=0)
+        self._click(now=0)
         self.host.on_tick()                    # rejected
         self.clock.now = 0.02
         self.host.on_tick()                    # rejected
@@ -288,7 +314,7 @@ class HomeBarHostTest(unittest.TestCase):
 
     def test_click_fails_when_the_stream_never_queues(self):
         self.server.fail_first = 10_000
-        self.state.press("HOME", now=0)
+        self._click(now=0)
         self.host.on_tick()
         self.clock.now = 2.0
         self.host.on_tick()                    # past retry_seconds
@@ -299,7 +325,7 @@ class HomeBarHostTest(unittest.TestCase):
         self.assertEqual(self.state.click.last_click["error"], "not_queued")
 
     def test_stream_reconnect_restarts_the_click(self):
-        self.state.press("HOME", now=0)
+        self._click(now=0)
         self.host.on_tick()                    # press on generation 1
         self.server.generation = 2             # guest reconnected
         self.clock.now = 0.10
@@ -338,7 +364,7 @@ class HomeBarHostTest(unittest.TestCase):
     def test_no_ack_from_viewer_is_reported_and_retried(self):
         # No HomeBarHost ticking: the click times out, is re-sent (new seq) and
         # finally reported as not delivered instead of silently succeeding.
-        self.state.press("HOME", now=0)
+        self._click(now=0)
         for now in (2.5, 5.5):
             self.state.tick(now)
         controls = [json.loads(line) for line in
@@ -489,6 +515,22 @@ class GuestAgentTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertIn("NAC_HOME_BAR_TILE tile=media", result.stdout)
         self.assertIn("FAKE_LAUNCH start media", result.stdout)
+
+    def test_home_runs_the_stock_command_injector(self):
+        injector = self.base / "nac-home-cmd.sh"
+        injector.write_text("#!/bin/sh\necho 'NAC_TILE_HOME_CMD sent=1 "
+                            "command=32 client=HMIInternalApplication reply=ok'\n")
+        injector.chmod(0o755)
+        result = self.run_agent("home", env_extra={"NAC_HOME_BAR_HOME_CMD": str(injector)})
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("NAC_HOME_BAR_HOME exec=" + str(injector), result.stdout)
+        self.assertIn("NAC_TILE_HOME_CMD sent=1", result.stdout)
+
+    def test_home_reports_a_missing_injector(self):
+        result = self.run_agent("home", env_extra={
+            "NAC_HOME_BAR_HOME_CMD": str(self.base / "absent.sh")})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("NAC_HOME_BAR_HOME_MISSING", result.stdout)
 
     def test_ac_unavailable_without_a_service_owner(self):
         result = self.run_agent("climate", env_extra={"OWNED": "false"})

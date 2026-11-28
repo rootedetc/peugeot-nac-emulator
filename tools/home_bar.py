@@ -7,10 +7,12 @@ HOST window that emulates those buttons. It is an external input surface: it
 never draws into the emulated 1920x720 frame. Every resulting screen still comes
 from the shipped OS:
 
-  HOME   the same stock WHD sidebar HOME control the viewer's mouse path uses:
-         a NACI click at (120,150) in 1920x720 frame space, injected into the
-         lane viewer (which forwards it to the real HMI, and returns focus to
-         the carousel like the carousel router does for a sidebar click).
+  HOME   the stock HOME input command (0x20) through the shipped ClientBroker:
+         sltForceInputNotification(HMIInternalApplication, 32) ->
+         HMIMaster::forceInputNotification -> CommandManager::triggerCommand ->
+         CCarouselHandler::sltInputCommandReceived -> requestShow(HMI_2115).
+         This is the vehicle's own button path; the 320 px sidebars have no
+         HOME control on this firmware, so a (120,150) click is not HOME.
   AC     the shipped ClimateApplication's own domain show method,
          com.ovip.hmi.ClimateHMIService /OClimateHMIService
          sltShowClimateScreen(int32:0). No lane starts that app yet, so the
@@ -23,7 +25,7 @@ Two channels, both host-side files in the run directory (no guest UI):
   <run-dir>/extra.cmd                 existing single-slot console mailbox ->
                                       guest `nac-home-bar.sh`; ack-paced so no
                                       press is lost.
-  <run-dir>/home-bar/control.jsonl    HOME clicks / stream focus -> the lane
+  <run-dir>/home-bar/control.jsonl    stream focus -> the lane viewer
                                       viewer (tools/run_visible_emu.py).
   <run-dir>/home-bar/ack.jsonl        viewer acknowledgements (host -> here).
   <run-dir>/home-bar/viewer.json      viewer heartbeat ("attached?").
@@ -52,9 +54,11 @@ import time
 
 from log_window import FileTailer
 
-# Stock WHD geometry. The sidebar HOME control is the icon at the top of the
-# left 320 px sidebar; six_tile_witness.py uses the same point.
+# Stock WHD geometry (content-zone hit tests use it; HOME itself is the stock
+# input command, not a screen point).
 WHD_W, WHD_H = 1920, 720
+# Legacy click point. Kept only so lab tools that still click a sidebar pixel
+# can import it; it is NOT a HOME control on this firmware.
 HOME_CLICK = (120, 150)
 
 BUTTONS = ("HOME", "AC", "NAV", "PHONE", "MEDIA", "SETTINGS", "DRIVE", "APPS")
@@ -104,9 +108,8 @@ def button_action(button: str) -> dict:
     """
     button = str(button).upper()
     if button == "HOME":
-        return {"kind": "click", "x": HOME_CLICK[0], "y": HOME_CLICK[1],
-                "stream": None,
-                "why": "stock WHD sidebar HOME control (NACI click)"}
+        return {"kind": "guest", "action": "home", "stream": "hmi",
+                "why": "stock ClientBroker sltForceInputNotification(0x20 HOME)"}
     if button == "AC":
         return {"kind": "guest", "action": "climate", "stream": None,
                 "why": "shipped ClimateApplication sltShowClimateScreen(0)"}
@@ -118,7 +121,7 @@ def button_action(button: str) -> dict:
 
 
 def guest_command(button: str, seq: int, token: str) -> str | None:
-    """The exact console-mailbox line for one press (None for host-only HOME).
+    """The exact console-mailbox line for one press (None for host-only buttons).
 
     The trailing echo runs immediately after the launcher is backgrounded, so
     it is the delivery acknowledgement the host queue waits for before sending
@@ -132,6 +135,9 @@ def guest_command(button: str, seq: int, token: str) -> str | None:
     if action["action"] == "climate":
         body = "climate"
         log = "/tmp/nac-home-bar.log"
+    elif action["action"] == "home":
+        body = "home"
+        log = "/tmp/nac-home-cmd.log"
     else:
         tile = TILE_BUTTONS[str(button).upper()]
         body = "tile " + tile
@@ -299,6 +305,7 @@ class GuestQueue:
         self.last_result = ""
         self.rejected = 0
         self.ac_state = "unknown"
+        self.home_state = "unknown"
         self.markers: deque[str] = deque(maxlen=40)
         self.log = log or (lambda *a: None)
 
@@ -350,7 +357,7 @@ class GuestQueue:
         command = (probe_command(self.seq, self.token) if item.probe
                    else guest_command(item.button, self.seq, self.token))
         if command is None:
-            # HOME is a host-side NACI click, never a guest command.
+            # No guest action exists for this button.
             self._complete(item, False, "host_only_button")
             return
         try:
@@ -372,6 +379,17 @@ class GuestQueue:
             self.log("HOME_BAR_PRESS_FAILED button=%s reason=%s" % (item.button, error))
 
     def _consume(self, line: str, now: float) -> None:
+        # The stock HOME injector reports its real D-Bus return in the console;
+        # surface it in the bar's status instead of claiming the press worked.
+        if "NAC_TILE_HOME_CMD" in line:
+            text = line.strip()
+            if "sent=1" in text and "reply=ok" in text:
+                self.home_state = "delivered (stock ClientBroker reply=ok)"
+            elif "sent=0" in text:
+                self.home_state = "FAILED " + text
+            elif "MISSING" in text:
+                self.home_state = "FAILED guest injector missing"
+            return
         match = ACK_RE.search(line)
         if match:
             seq, token = int(match.group(1)), match.group(2)
@@ -793,6 +811,8 @@ class BarState:
         return "  ".join(parts)
 
     def click_status(self) -> str:
+        if self.guest.home_state != "unknown":
+            return "HOME: " + self.guest.home_state
         click = self.click.last_click
         if not click:
             return "HOME: not pressed yet"

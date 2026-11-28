@@ -30,6 +30,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER = ROOT / "emulator-rt/guest/nac-tile-apps.sh"
 WITNESS = ROOT / "tools/six_tile_witness.py"
+HOME_CMD = ROOT / "emulator-rt/guest/nac-home-cmd.sh"
 UNIT = "ovip-sys-conn-internet-app.service"
 
 
@@ -301,3 +302,100 @@ class LucGateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HomeCommandTest(unittest.TestCase):
+    """The stock HOME input command injector (no QEMU, fake call host)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.nac = self.base / "nac"
+        self.nac.mkdir()
+        self.call = self.base / "call"
+        self.calls = self.base / "calls.log"
+        self.call.write_text(
+            "#!/bin/sh\n"
+            "echo \"$NAC_DBUS_CALL\" >> \"$CALL_LOG\"\n"
+            "case \"$CALL_MODE\" in\n"
+            "  ok) echo 'REPLY ok type=2' ;;\n"
+            "  error) echo 'REPLY error=org.freedesktop.DBus.Error.ServiceUnknown msg=no' ;;\n"
+            "  *) echo 'SENT nothing' ;;\n"
+            "esac\n")
+        self.call.chmod(0o755)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_cmd(self, *args, mode="ok"):
+        env = dict(os.environ,
+                   NAC_TILE_NAC_DIR=str(self.nac),
+                   NAC_TILE_CALL_EXE=str(self.call),
+                   CALL_LOG=str(self.calls),
+                   CALL_MODE=mode,
+                   NAC_BUS="unix:path=%s/bus" % self.base)
+        for key in list(env):
+            if key.startswith("NAC_TILE_") and key not in (
+                    "NAC_TILE_NAC_DIR", "NAC_TILE_CALL_EXE"):
+                env.pop(key, None)
+        return subprocess.run(["sh", str(HOME_CMD), *args], env=env,
+                              capture_output=True, text=True, timeout=30)
+
+    def test_default_is_the_stock_0x20_home_command(self):
+        r = self.run_cmd()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NAC_TILE_HOME_CMD_SPEC dest=org.ovip.uifwk "
+                      "path=/Public/Broker method=sltForceInputNotification "
+                      "client=HMIInternalApplication command=32", r.stdout)
+        self.assertIn("NAC_TILE_HOME_CMD sent=1 command=32 "
+                      "client=HMIInternalApplication reply=ok", r.stdout)
+        spec = self.calls.read_text().strip()
+        self.assertEqual(spec, "org.ovip.uifwk|/Public/Broker|"
+                               "org.ovip.uifwk.clientbroker.sltForceInputNotification|"
+                               "V:s:HMIInternalApplication|i:32")
+
+    def test_command_override_and_client_override(self):
+        env_override = {"NAC_HOME_CLIENT_ID": "HMIInternalApplication",
+                        "NAC_HOME_CMD": "36"}
+        old = os.environ.copy()
+        try:
+            os.environ.update(env_override)
+            r = self.run_cmd("33")
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        self.assertIn("command=33", r.stdout)
+        self.assertIn("i:33", self.calls.read_text())
+
+    def test_bus_error_is_reported_and_fails(self):
+        r = self.run_cmd(mode="error")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("NAC_TILE_HOME_CMD sent=0 command=32", r.stdout)
+        self.assertIn("REPLY error=org.freedesktop.DBus.Error.ServiceUnknown", r.stdout)
+        self.assertNotIn("reply=ok", r.stdout.split("NAC_TILE_HOME_CMD sent=")[-1])
+
+    def test_no_reply_output_fails_closed(self):
+        r = self.run_cmd(mode="silent")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("reply=no-output", r.stdout)
+
+    def test_script_is_posix_and_ships_in_the_guest_payload(self):
+        text = HOME_CMD.read_text()
+        self.assertTrue(text.startswith("#!/bin/sh"))
+        self.assertNotIn("local ", text)
+        self.assertNotIn("[[", text)
+        self.assertEqual(HOME_CMD.parent.name, "guest")
+
+
+class WitnessHomeWiringTest(unittest.TestCase):
+    def test_witness_uses_the_stock_home_command_not_a_sidebar_click(self):
+        text = WITNESS.read_text()
+        self.assertIn("nac-home-cmd.sh", text)
+        self.assertIn("NAC_TILE_HOME_CMD sent=1", text)
+        self.assertNotIn("click(server, 120, 150)", text)
+        self.assertIn("cmd_ok", text)
+        self.assertIn("st['home_cmd_attempts']", text)
+        # The proof is still a strictly larger counted carousel-show total.
+        self.assertIn("SIX_HMI_BASE_COUNT=", text)
+        self.assertIn("SIX_HMI_HOME_COUNT=", text)
+        self.assertIn("'home_cmd': rec.get('home_queued'", text)

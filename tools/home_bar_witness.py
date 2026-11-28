@@ -2,9 +2,10 @@
 """One gated acceptance run for the host physical-button bar (HOME + one tile).
 
 This drives the SAME records the window writes (tools/home_bar.py -> BarState):
-a tile press queued into the guest's real launcher, then the stock WHD sidebar
-HOME click. It is not a fake: the tile frame is the shipped app's own pixels,
-and the HOME verdict is the guest HMI's own carousel request, not host focus.
+a tile press queued into the guest's real launcher, then the stock HOME input
+command (ClientBroker sltForceInputNotification 0x20). It is not a fake: the
+tile frame is the shipped app's own pixels, and the HOME verdict is the guest
+HMI's own carousel request, not host focus.
 
 Run it only under the QEMU gate, with no other QEMU alive:
 
@@ -15,10 +16,10 @@ Checks (fail-closed):
   1. boot: NAC_RT_COMBINED_CAROUSEL_READY appears.
   2. tile: the guest acked the press (NAC_HOME_BAR_ACK) AND the tile's own
      stream produced a non-black frame AND the viewer focused that stream.
-  3. HOME: the viewer acked the click (queued=true), focus returned to hmi, and
-     the shipped HMI log shows a NEW
-     `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml` after the
-     click (home_proof=guest-hmi-carousel-show).
+  3. HOME: the guest acked the stock command, focus returned to hmi, and the
+     shipped HMI log's counted
+     `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml` total is
+     strictly larger than before the command (home_proof=guest-hmi-carousel-show).
 AC is recorded, never claimed: with no ClimateApplication owner the button must
 report unavailable, and this witness has no AC pass criterion.
 
@@ -30,6 +31,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -44,6 +46,8 @@ import run_visible_emu  # noqa: E402
 
 BOOT_MARKER = 'NAC_RT_COMBINED_CAROUSEL_READY'
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
+HBW_BASE_RE = re.compile(r'HBW_BASE_COUNT=(\d+)')
+HBW_HOME_RE = re.compile(r'HBW_HOME_COUNT=(\d+)')
 HMI_LOG = '/tmp/nac-combined-hmi.log'
 TILES = ('media', 'apps')
 PORTS = '5555-5561'
@@ -227,40 +231,35 @@ class Witness:
         }
         self.snapshot('01-' + tile)
 
-        # 3. HOME: baseline the shipped HMI log, click, then require a new show
-        self.send_diag('echo HBW_BASE_BEGIN; wc -l <%s; echo HBW_BASE_END' % HMI_LOG)
-        base_block = ''
-        if pump_until(lambda: self.console_block('HBW_BASE_BEGIN', 'HBW_BASE_END'),
-                      30, 'hmi_log_baseline'):
-            base_block = self.console_block('HBW_BASE_BEGIN', 'HBW_BASE_END')
-        try:
-            base_lines = int(base_block.strip().splitlines()[-1].strip())
-        except (ValueError, IndexError):
-            base_lines = None
-        self.summary['hmi_base_lines'] = base_lines
+        # 3. HOME: the stock input command, then a strictly larger counted
+        # carousel requestShow total in the shipped HMI log (fail-closed).
+        base_count = None
+        self.send_diag('echo HBW_BASE_COUNT=$(/bin/busybox grep -ac "%s" %s 2>/dev/null)'
+                       % (HOME_SHOW_MARKER, HMI_LOG))
+        if pump_until(lambda: HBW_BASE_RE.search(self.console_text()),
+                      30, 'hmi_show_baseline'):
+            base_count = int(HBW_BASE_RE.findall(self.console_text())[-1])
+        self.summary['hmi_base_shows'] = base_count
         self.write()
 
         self.state.press('HOME')
         self.set_check('home_ack', bool(pump_until(
-            lambda: (self.state.click.last_click or {}).get('queued'), 40,
-            'HOME_viewer_ack')))
+            lambda: self.state.guest.last_result == 'HOME', 40,
+            'HOME_guest_ack')))
         focus_home = pump_until(
             lambda: server.focus if server.focus == 'hmi' else None, 25,
             'HOME_focus_hmi')
         self.set_check('home_focus_hmi', focus_home == 'hmi')
 
         guest_show = False
-        if base_lines is not None:
-            self.send_diag(
-                'echo HBW_HMI_BEGIN; tail -n +%d %s 2>/dev/null | '
-                '/bin/busybox grep -a "NAC_HMI_TRACE requestShow" | tail -20; '
-                'echo HBW_HMI_END' % (base_lines + 1, HMI_LOG))
-            if pump_until(lambda: self.console_block('HBW_HMI_BEGIN', 'HBW_HMI_END'),
-                          45, 'guest_home_show_block'):
-                block = self.console_block('HBW_HMI_BEGIN', 'HBW_HMI_END')
-                guest_show = HOME_SHOW_MARKER in block
-                self.markers['home_block'] = [line.strip() for line in
-                                              block.splitlines() if line.strip()][:20]
+        if base_count is not None:
+            self.send_diag('echo HBW_HOME_COUNT=$(/bin/busybox grep -ac "%s" %s 2>/dev/null)'
+                           % (HOME_SHOW_MARKER, HMI_LOG))
+            if pump_until(lambda: HBW_HOME_RE.search(self.console_text()),
+                          45, 'guest_home_show_count'):
+                count = int(HBW_HOME_RE.findall(self.console_text())[-1])
+                guest_show = count > base_count
+                self.markers['home_counts'] = [base_count, count]
         self.set_check('guest_home_show', guest_show)
         self.snapshot('02-home')
 
