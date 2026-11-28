@@ -114,6 +114,24 @@ class GeneratedAssets(unittest.TestCase):
                 responsible = blob[20:20 + PERS_MAX].split(b'\0')[0]
                 self.assertEqual(responsible.decode(), unit)
 
+    def test_every_climate_row_is_local_storage(self):
+        # The master regression came from storage=1 (shared) rows: PCL refuses
+        # to create a shared resource missing from the PRCT, and CKey::save
+        # failing is what leaves mRequestedAppId unset. The climate unit's own
+        # diagnoses read these keys, so storage=0 (local) is the safe baseline
+        # and must never drift.
+        path = ASSETS / 'rct-factory-climate.itz'
+        self.assertTrue(path.exists(), path)
+        rows = read_rct_rows(path)
+        self.assertTrue(rows)
+        for key, (_size, blob) in rows.items():
+            policy, storage, rtype, perm, max_size = struct.unpack_from(
+                '<iiiii', blob, 0)
+            self.assertEqual(storage, 0, f'{key}: shared/custom storage')
+            self.assertEqual(rtype, 0, f'{key}: not a key resource')
+            self.assertEqual(policy, 1, f'{key}: policy')
+            self.assertGreaterEqual(max_size, 1, key)
+
     def test_media_has_no_invented_values(self):
         self.assertEqual(self._seed_lines('media'), {})
         # ClimateApplication imports no pcl* symbol, so nothing is seeded for
