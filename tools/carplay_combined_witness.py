@@ -61,6 +61,8 @@ PROBE = ('echo CAPP_PROBE_BEGIN; '
          " orig_height=\\([0-9]*\\) orig_physW=\\([0-9]*\\) orig_physH=\\([0-9]*\\).*/"
          "CAPP_GEOM p=\\1 w=\\2 h=\\3 pw=\\4 ph=\\5 ow=\\6 oh=\\7 opw=\\8 oph=\\9/p' "
          f'{APP_LOG} | head -n 2; '
+         f'echo "CAPP_PROCS=$(ps | grep -c [C]arPlayApplicat)"; '
+         f'echo CAPP_TAIL_BEGIN; tail -n 6 {APP_LOG} 2>/dev/null; echo CAPP_TAIL_END; '
          'echo CAPP_PROBE_END')
 
 
@@ -90,6 +92,7 @@ def dump_app_log(tag: str) -> Path:
 
 
 def finish(tag: str, qemu_rc) -> int:
+    STATE['finished'] = True
     text = console()
     (EV / f'console-{tag}.log').write_text(text)
     applied = 'NAC_CARPLAY_PROFILE_APPLIED' in text and 'CAPP_APPLIED=0' not in text
@@ -109,6 +112,8 @@ def finish(tag: str, qemu_rc) -> int:
                                    if line.strip().startswith('NAC_RT_CARPLAY_PRELOAD')],
         'shim_missing': 'NAC_RT_CARPLAY_SHIM_MISSING' in text,
         'applied': bool(applied),
+        'app_processes': [line.strip() for line in text.replace('\r', '\n').splitlines()
+                          if line.strip().startswith('CAPP_PROCS=')][-1:],
         'geometry': geom,
         'verdict': 'PASS' if applied else 'NO_CLAIM',
         'proves': ('the shipped CarPlay AL called the interposed '
@@ -159,6 +164,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         return v if v is not None else poll_child()
 
     rc = HEADLESS_LOOP(server, None, scale=1, snapshot_path=None, poll_child=observe)
+    # The guest can exit before the deadline (app/HMI death); never lose the
+    # evidence in that case - finish() rewrites the console copy, dumps the app
+    # log and the verdict.
+    if not STATE.get('finished'):
+        finish('guest-exit', rc)
     return 0 if rc == 0 else (rc or 1)
 
 
