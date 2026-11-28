@@ -1,5 +1,6 @@
 # --- large / proprietary inputs (ASSETS.md, FIRMWARE.md) -------------------
 firmware/
+firmware
 # vendored third-party repos are IN git; only their calibration blobs are out
 repos/arduino-psa-nac_rcc_cirocco/Calibrations/
 repos/**/.git/
@@ -10,6 +11,7 @@ tools/ghidra/
 tools/jdk21/
 tools/jdk25/
 tools/zig/
+tools/zig
 tools/fakehome/
 tools/*.tar.gz
 tools/__pycache__/
