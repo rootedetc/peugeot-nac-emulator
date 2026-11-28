@@ -397,6 +397,8 @@ start_one() {   # tile
     if [ "$count" -ge "$MAX_APPS" ]; then evict_one "$t"; fi
     echo "$t" >> "$reg"
     preload=/tmp/nac/libNacStreamBridge.so
+    tour_trace=
+    [ ! -f /tmp/nac/screen-tour-trace ] || tour_trace=1
     [ -e /tmp/nac/libNacStrlenGuard.so ] && preload="/tmp/nac/libNacStrlenGuard.so:$preload"
     [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e /tmp/nac/libNacCrash.so ] &&
         preload="/tmp/nac/libNacCrash.so:$preload"
@@ -417,7 +419,8 @@ start_one() {   # tile
             NAC_RT_W=${NAC_RT_W:-1920} NAC_RT_H=${NAC_RT_H:-720} \
             NAC_RT_SCREEN=all NAC_RT_SCREEN_DEBUG=0 NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
             NAC_RT_PEUGEOT_WELCOME=0 NAC_RT_CAROUSEL_TEST=0 NAC_RT_CAROUSEL_KEEP_OPEN=0 \
-            NAC_RT_SUPPRESS_ONOFF=0 NAC_RT_TRACE_HMI=0 NAC_RT_PAYLOAD_MENU=0 \
+            NAC_RT_SUPPRESS_ONOFF=0 NAC_RT_TRACE_HMI="${tour_trace:-0}" NAC_RT_PAYLOAD_MENU=0 \
+            NAC_RT_SCREEN_TOUR="$tour_trace" \
             NAC_RT_NAVIGATE=0 NAC_RT_WHDSHELL=0 NAC_RT_COMPOSE=0 \
             NAC_RT_STATUSBAR_SHOW=0 NAC_RT_WM_PLACE=0 \
             NAC_RT_PAYLOAD_RESTART=0 NAC_RT_EPOCH=0 \

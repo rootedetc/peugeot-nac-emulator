@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import run_visible_emu  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
 from nac_tile_router import PORTS, whd_center  # noqa: E402
+from screen_tour_witness import Tour  # noqa: E402
 
 TILES = ('media', 'nav', 'settings', 'phone', 'apps', 'drive')
 SELECTED = tuple(t for t in os.environ.get('SIX_TILES', ','.join(TILES)).split(',') if t)
@@ -200,6 +201,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         'pass': False,
     }
     total = len(SELECTED)
+    tour_path = os.environ.get('SIX_SCREEN_TOUR')
+    tour = None
+    if tour_path:
+        path = json.loads(Path(tour_path).read_text())
+        if len(SELECTED) != 1 or not path or any(row['stream'] != SELECTED[0] for row, _ in path):
+            raise ValueError('screen tour requires one matching app stream')
+        tour = Tour(path, EV, THRESHOLD[SELECTED[0]], click, send_cmd)
 
     def current():
         return SELECTED[st['idx']] if st['idx'] < total else None
@@ -230,6 +238,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       or 'PORTAL_MENU' in con_all)
         if drawn_page:
             ok = False
+        if tour is not None:
+            ok = ok and not tour.error and len(tour.results) == len(tour.path)
         summary = {'tiles': SELECTED, 'pass': ok,
                    'drawn_page': drawn_page,
                    'no_claim': not ok and (tag == 'stalled' or rcu_stall),
@@ -245,6 +255,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
                    'finished': time.strftime('%Y-%m-%dT%H:%M:%S')}
+        if tour is not None:
+            summary['screen_tour'] = {'captured': tour.results,
+                                      'requested': [row['qml'] for row, _ in tour.path],
+                                      'error': tour.error or (None if ok else tag)}
         (EV / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         print('SIX SUMMARY ' + json.dumps(summary['detail'], sort_keys=True), flush=True)
         print(f'SIX DONE pass={ok}', flush=True)
@@ -316,6 +330,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
 
         if st['stage'] == 0:
             if frames.get('hmi') is not None and 'NAC_RT_COMBINED_CAROUSEL_READY' in con:
+                if tour is not None and not re.search(r'^TOUR_TRACE_READY$', con, re.M):
+                    if now >= st.get('tour_trace_next', 0):
+                        send_cmd('touch /tmp/nac/screen-tour-trace && echo TOUR_TRACE_READY')
+                        st['tour_trace_next'] = now + 2
+                    if elapsed > DEADLINE:
+                        return finish('timeout-tour-trace', False)
+                    return None
                 print('SIX carousel ready', flush=True)
                 st['idx'] = 0
                 st['stage'] = 1
@@ -349,7 +370,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     while not can(x, y) and now < wait_until:
                         time.sleep(1.0)
                         now = time.monotonic()
+                before_click = frames.get(tile)
                 ok = click(server, x, y)
+                if tour is not None:
+                    tour.tile_click(before_click, ok)
                 rec['clicked'] = ok
                 print(f'SIX {tile} click=({x},{y}) queued={ok}', flush=True)
                 if not ok:
@@ -487,6 +511,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # Give the console command from stage 2 time to echo the app log,
             # then click the left sidebar: HOME while an app is focused.
             tile = current()
+            if tour is not None and not tour.step(server, now, con):
+                if elapsed > DEADLINE:
+                    return finish('timeout-tour', False)
+                return None
             if now - st['t0'] < 4:
                 return None
             if f'SIX_LOG_{tile}' not in console() and now - st['t0'] < 14:
