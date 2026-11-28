@@ -273,6 +273,34 @@ Run it (gate + `NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py` first):
 python3 tools/carplay_combined_witness.py    # evidence/carplay-combined/
 ```
 
+### Run 1 result (2026-11-28, `evidence/carplay-combined/console-run1.log`)
+
+26 probes over ~11 min, combined lane healthy (`HMI_READY=1 first_swap_wait=124s`,
+`CAROUSEL_READY`):
+
+- **Proven:** `NAC_RT_CARPLAY_PRELOAD=/tmp/nac/libNacCarPlayProfile.so:…bridge…`
+  and **`CAPP_LOADED=1` in 26/26 probes** — the shim's constructor ran *inside*
+  the shipped `CarPlayApplication` in the guest. Host → kernel cmdline →
+  `rt-start.sh` → `LD_PRELOAD` → shipped binary is now an observed chain.
+- **Not proven:** `CAPP_APPLIED=0` in 26/26 (`CAPP_ERROR=0`,
+  `CAPP_INVALID=0`). `setClientProperties` was never reached, so there is **no
+  geometry line and no claim** on 1920x720/292x109.
+- The run ended on a guest-launcher exit before the 900 s budget and the
+  witness's end-of-run log dump did not fire, so the app's own last lines were
+  lost. Fixed (`44ae7d4`): each probe now also carries a 6-line
+  `tail` of the app log and `CAPP_PROCS`, and `finish()` always runs.
+
+Inference (not a claim): the same dependency B7 exposes — the AL reaches
+`configureDipo` through `CarPlayHMIUIFwkAdaptor::initialize`/`onServiceStarted`,
+so an app whose HMI client never completes registration shows `LOADED` without
+`APPLIED`. The next run's log tail will name the stopping point.
+
+Morning command (the one to run):
+
+```sh
+sh tools/qemu_gate.sh python3 -u tools/carplay_combined_witness.py
+```
+
 ## 5. Real-unit command (try FIRST for fullscreen; bench/rooted unit only)
 
 **Fact:** the unit runs `ovip-sys-conn-carplayapplication.service`
@@ -295,9 +323,12 @@ Exact text also printed by `tools/carplay_profile.sh real-unit-command full`.
 
 ## 6. Proven vs inferred
 
+- **Fact (in-guest, 2026-11-28):** the shim loads into the SHIPPED
+  `CarPlayApplication` in the combined lane — `NAC_RT_CARPLAY_PRELOAD` set and
+  `CAPP_LOADED=1` in 26/26 probes (`evidence/carplay-combined/console-run1.log`).
 - **Fact:** symbol/vaddr/bind/type, absence of `DT_SYMBOLIC`/`BIND_NOW`, PLT call
   chain, `CE_CONF_DisplayProps` layout, shim build + exports (byte-identical on
-  rebuild), 41/41 offline tests, env wiring code paths (`--check`, `build_image()`
+  rebuild), 44/44 offline tests, env wiring code paths (`--check`, `build_image()`
   + cpio inspection: profile image packs the drop-in + shim, default image packs
   neither), and the display-lane requirement from committed artifacts (§4).
 - **Inference:** stock declares 1200x720@153x87 mm (or 183x109 for "DS") on this
@@ -305,10 +336,10 @@ Exact text also printed by `tools/carplay_profile.sh real-unit-command full`.
   phone-side effect of each profile (canvas size, UI scale) follows from the
   declared fields but has **not** been observed with a phone.
 - **Unproven:** the profile actually applying in the guest. `full-run1`
-  (2026-11-28) reached the CarPlay block with the shipped app alive but applied
-  nothing (§4a), so `NAC_CARPLAY_PROFILE_APPLIED` has **never** been captured;
-  the 1920x720/292x109 declaration is unproven, and so is everything on a real
-  vehicle. `vehicle_tested=false`, `installable=false`.
+  (stock lane, §4a) and `carplay-combined` run 1 (§4c) both reached the app
+  without `NAC_CARPLAY_PROFILE_APPLIED`, so the applied geometry has **never**
+  been captured; the 1920x720/292x109 declaration is unproven, and so is
+  everything on a real vehicle. `vehicle_tested=false`, `installable=false`.
 
 ## 7. Fallback (documented, NOT used)
 
