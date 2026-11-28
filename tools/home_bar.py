@@ -284,10 +284,17 @@ class GuestQueue:
     one, so repeated clicks are delivered in order and never dropped.
     """
 
+    TOKEN_RE = re.compile(r"[0-9a-f]{1,32}")
+
     def __init__(self, run_dir, *, token=None, ack_timeout=25.0, retries=2,
                  max_depth=32, log=None):
         self.run_dir = Path(run_dir)
         self.token = token or ("%06x" % (os.getpid() & 0xFFFFFF))
+        # The guest echoes the token inside NAC_HOME_BAR_ACK and ACK_RE only
+        # accepts hex; a non-hex token would silently never be acked.
+        if not self.TOKEN_RE.fullmatch(self.token):
+            raise ValueError("ack token must be 1-32 lowercase hex chars, got %r"
+                             % (self.token,))
         self.ack_timeout = float(ack_timeout)
         self.retries = int(retries)
         self.max_depth = int(max_depth)

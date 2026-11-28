@@ -193,6 +193,12 @@ class GuestQueueTest(unittest.TestCase):
         self.assertIsNone(q.current)
         self.assertIn("mailbox_write", q.history[0].error)
 
+    def test_non_hex_ack_token_is_refused(self):
+        with self.assertRaises(ValueError):
+            hb.GuestQueue(self.run_dir, token="hbw1tch")
+        self.assertEqual(hb.GuestQueue(self.run_dir, token="ab0c0de").token,
+                         "ab0c0de")
+
     def test_home_never_reaches_the_guest_mailbox(self):
         self.q.press("HOME", now=0)
         self.assertIsNone(self.q.current)
