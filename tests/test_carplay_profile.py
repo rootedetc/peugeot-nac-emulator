@@ -311,6 +311,82 @@ class StockImageWiringTest(unittest.TestCase):
                 self.sfb.carplay_settle_line({'NAC_FULLOS_CARPLAY_SETTLE': bad})
 
 
+WITNESS = ROOT / 'tools/carplay_profile_witness.py'
+
+PASS_CONSOLE = """\
+NAC_FULLOS_CARPLAY_PROFILE profile=full preload=/tmp/nac/libNacCarPlayProfile.so
+NAC_FULLOS_CARPLAY_SETTLE waited=45s budget=240s
+NAC_FULLOS_CARPLAY_DIRECT state=alive pid=2951
+NAC_FULLOS_CARPLAY_LOADED_COUNT n=1
+NAC_FULLOS_CARPLAY_APPLIED_COUNT n=1
+NAC_FULLOS_CARPLAY_INVALID_COUNT n=0
+NAC_FULLOS_CARPLAY_ERROR_COUNT n=0
+NAC_FULLOS_CARPLAY_GEOM width=1920 height=720 physW=292 physH=109
+NAC_FULLOS_REPORT_DONE
+"""
+
+
+class WitnessTest(unittest.TestCase):
+    """tools/carplay_profile_witness.py turns a console.log into a verdict."""
+
+    def verdict(self, text: str) -> dict:
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import carplay_profile_witness as w
+        return w.verdict(w.parse(text))
+
+    def test_pass_geometry(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False) as fh:
+            fh.write(PASS_CONSOLE)
+            path = fh.name
+        try:
+            r = subprocess.run([sys.executable, str(WITNESS), path],
+                               capture_output=True, text=True)
+        finally:
+            os.unlink(path)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('"verdict": "PASS"', r.stdout)
+        self.assertIn('"width": 1920', r.stdout)
+        self.assertIn('"physW": 292', r.stdout)
+
+    def test_no_applied_is_no_claim(self):
+        text = PASS_CONSOLE.replace('APPLIED_COUNT n=1', 'APPLIED_COUNT n=0')
+        text = '\n'.join(line for line in text.splitlines() if 'GEOM' not in line)
+        v = self.verdict(text + '\n')
+        self.assertEqual(v['verdict'], 'NO_CLAIM')
+        self.assertTrue(any('APPLIED never appeared' in r for r in v['reasons']))
+
+    def test_dead_app_is_no_claim(self):
+        text = PASS_CONSOLE.replace('state=alive pid=2951', 'state=exited rc=139')
+        v = self.verdict(text)
+        self.assertEqual(v['verdict'], 'NO_CLAIM')
+        self.assertTrue(any('exited rc=139' in r for r in v['reasons']))
+
+    def test_missing_symbol_is_no_claim(self):
+        text = PASS_CONSOLE.replace('ERROR_COUNT n=0', 'ERROR_COUNT n=1')
+        v = self.verdict(text)
+        self.assertEqual(v['verdict'], 'NO_CLAIM')
+        self.assertTrue(any('symbol was not found' in r for r in v['reasons']))
+
+    def test_carriage_returns_and_ansi_are_stripped(self):
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import tempfile
+        import carplay_profile_witness as w
+        raw = PASS_CONSOLE.replace('\n', '\r\n').replace(
+            'NAC_FULLOS_CARPLAY_GEOM', '\x1b[32mNAC_FULLOS_CARPLAY_GEOM\x1b[0m')
+        with tempfile.NamedTemporaryFile('w', suffix='.log', delete=False,
+                                         newline='') as fh:
+            fh.write(raw)
+            path = fh.name
+        try:
+            text = w.read_console(Path(path))
+        finally:
+            os.unlink(path)
+        self.assertNotIn('\r', text)
+        self.assertNotIn('\x1b', text)
+        self.assertEqual(w.verdict(w.parse(text))['verdict'], 'PASS')
+
+
 class CliTest(unittest.TestCase):
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT / 'tools/carplay_profiles.py'),
