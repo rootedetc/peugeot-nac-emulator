@@ -40,7 +40,14 @@ class ButtonPlanTest(unittest.TestCase):
         self.assertEqual(action["hmi_command"], 0x20)
         self.assertIn("sltInputCommandReceived", action["stock_path"])
         self.assertIn("HMI_2115", action["stock_path"])
-        self.assertIn("/dev/vuc_key", action["stock_path"])
+        # The QEMU-side entry point is the stock client broker call, verified
+        # in 44.07.33.32 libHMIMasterLib (embedded introspection XML).
+        self.assertEqual(
+            action["injector"],
+            "org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker"
+            ".sltForceInputNotification(v:s=HMIInternalApplication, i:32)")
+        self.assertIn("org.ovip.uifwk.clientbroker", action["stock_path"])
+        self.assertIn("/Public/Broker", action["stock_path"])
         self.assertIsNone(action["stream"])
         self.assertIsNone(hb.guest_command("HOME", 1, "abc123"))
 

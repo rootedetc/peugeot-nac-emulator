@@ -7,14 +7,16 @@ HOST window that emulates those buttons. It is an external input surface: it
 never draws into the emulated 1920x720 frame. Every resulting screen still comes
 from the shipped OS:
 
-  HOME   the stock vehicle input command, NOT a screen click. In the car the
-         HOME key arrives as hmiCommand 0x20 on the InputEvents channel:
-         CommandManager/CommandReader read it from /dev/vuc_key and
-         CCarouselHandler::sltInputCommandReceived routes getHmiCommand()==0x20
-         to ScreenManager::requestShow(HMI_2115). No lane provides that
-         injector yet, so the button reports the gap instead of pressing
-         something else. (120,150) is NOT HOME on 44.07: that spot is the
-         notification/settings icon, and a click there is a different control.
+  HOME   the stock vehicle input command, NOT a screen click. The HOME key is
+         hmiCommand 0x20; in the car CommandManager/CommandReader read it from
+         /dev/vuc_key, and under QEMU the equivalent stock entry point is the
+         HMI client broker's sltForceInputNotification("HMIInternalApplication",
+         32). Either way it lands in CCarouselHandler::sltInputCommandReceived
+         (getHmiCommand()==0x20) -> ScreenManager::requestShow(HMI_2115). No
+         lane provides that injector yet, so the button reports the gap instead
+         of pressing something else. (120,150) is NOT HOME on 44.07: that spot
+         is the notification/settings icon, and a click there is a different
+         control.
   AC     the shipped ClimateApplication's own domain show method,
          com.ovip.hmi.ClimateHMIService /OClimateHMIService
          sltShowClimateScreen(int32:0). No lane starts that app yet, so the
@@ -60,9 +62,23 @@ from log_window import FileTailer
 # button_action("HOME") — the real HOME is the 0x20 vehicle input command.
 WHD_W, WHD_H = 1920, 720
 HOME_INPUT_COMMAND = 0x20
-HOME_STOCK_PATH = ("CommandManager/CommandReader (/dev/vuc_key) -> "
-                   "CCarouselHandler::sltInputCommandReceived "
-                   "getHmiCommand()==0x20 -> ScreenManager::requestShow(HMI_2115)")
+# The stock QEMU-side entry point, verified in 44.07.33.32
+# libHMIMasterLib.so.1.0.0 (ClientBroker/ClientBrokerAdapter symbols plus their
+# embedded introspection XML):
+#   interface org.ovip.uifwk.clientbroker, method sltForceInputNotification
+#   <arg direction="in" type="v" name="applicationId"/>
+#   <arg direction="in" type="i" name="descriptor"/>
+#   NoReply -> CommandManager::sltEmitInputCommandReceived/commandReceived
+#   -> CCarouselHandler::sltInputCommandReceived (getHmiCommand()==0x20)
+#   -> ScreenManager::requestShow(HMI_2115).
+# In the car the same command is read by CommandReader from /dev/vuc_key.
+HOME_INJECTOR = ("org.ovip.uifwk /Public/Broker "
+                 "org.ovip.uifwk.clientbroker.sltForceInputNotification"
+                 "(v:s=HMIInternalApplication, i:%d)" % HOME_INPUT_COMMAND)
+HOME_STOCK_PATH = (HOME_INJECTOR +
+                   " -> CommandManager::sltEmitInputCommandReceived"
+                   " -> CCarouselHandler::sltInputCommandReceived"
+                   " -> ScreenManager::requestShow(HMI_2115)")
 
 BUTTONS = ("HOME", "AC", "NAV", "PHONE", "MEDIA", "SETTINGS", "DRIVE", "APPS")
 TILE_BUTTONS = {
@@ -115,7 +131,8 @@ def button_action(button: str) -> dict:
     if button == "HOME":
         return {"kind": "unavailable", "stream": None,
                 "reason": "no_input_command_injector",
-                "hmi_command": HOME_INPUT_COMMAND, "stock_path": HOME_STOCK_PATH,
+                "hmi_command": HOME_INPUT_COMMAND, "injector": HOME_INJECTOR,
+                "stock_path": HOME_STOCK_PATH,
                 "why": "stock 0x20 vehicle input command (no injector yet)"}
     if button == "AC":
         return {"kind": "guest", "action": "climate", "stream": None,

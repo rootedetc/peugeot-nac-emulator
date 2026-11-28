@@ -5,14 +5,18 @@ This drives the SAME records the window writes (tools/home_bar.py -> BarState):
 a tile press queued into the guest's real launcher. It is not a fake: the tile
 frame is the shipped app's own pixels.
 
-HOME is NOT exercised and NOT claimed. The real HOME is the vehicle input
-command 0x20 (CommandManager/CommandReader -> /dev/vuc_key ->
-CCarouselHandler::sltInputCommandReceived -> ScreenManager::requestShow(HMI_2115)),
-and no lane provides that injector yet. A sidebar click at (120,150) is the
-notification/settings icon on 44.07, i.e. a different control, so this witness
-records the gap (and the guest's own /dev/vuc_key state) and fails closed
-instead of pressing it. When the injector lands, the pass rule below already
-names the guest proof it must produce: a NEW
+HOME is the vehicle input command 0x20. The stock QEMU-side entry point is
+the HMI client broker's sltForceInputNotification("HMIInternalApplication", 32)
+on org.ovip.uifwk /Public/Broker (signature verified in 44.07.33.32
+libHMIMasterLib: introspection `v` applicationId + `i` descriptor, NoReply),
+which lands in CommandManager -> CCarouselHandler::sltInputCommandReceived ->
+ScreenManager::requestShow(HMI_2115). No lane provides that injector yet, so
+this witness records the gap, probes the broker read-only, and fails closed
+instead of pressing a screen click: (120,150) is the notification/settings
+icon on 44.07, a different control.
+
+When home_bar maps HOME to the injector, the same run switches to the full
+guest proof with no edits: guest ack + a NEW
 `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml`.
 
 Run it only under the QEMU gate, with no other QEMU alive:
@@ -24,9 +28,10 @@ Checks (fail-closed):
   1. boot: NAC_RT_COMBINED_CAROUSEL_READY appears.
   2. tile: the guest acked the press (NAC_HOME_BAR_ACK) AND the tile's own
      stream produced a non-black frame AND the viewer focused that stream.
-  3. HOME: `home_attempted=false`, so the run cannot pass. The summary records
-     why (no 0x20 input-command injector) and what the guest sees at
-     /dev/vuc_key. home_proof stays "none": a click is never sent.
+  3. HOME: with no injector `home_attempted=false`, so the run cannot pass;
+     the summary records why and whether the guest bus owns org.ovip.uifwk.
+     With an injector: guest ack + the new carousel show above. Host focus is
+     recorded, never required, and never counts as proof.
 AC is recorded, never claimed: with no ClimateApplication owner the button must
 report unavailable, and this witness has no AC pass criterion.
 
@@ -88,6 +93,16 @@ def lane_env(tile):
     return env
 
 
+def home_plan() -> dict:
+    """The HOME transport the window would use right now (pure, testable).
+
+    Today that is ``kind="unavailable"`` until the apps lane's stock 0x20
+    injector exists; the moment home_bar maps HOME to a guest command this
+    witness switches to the full guest proof without further edits.
+    """
+    return home_bar.button_action('HOME')
+
+
 def verdict(*, tile, boot, tile_ack, tile_frame, tile_focus, home_ack,
             home_focus_hmi, guest_home_show, home_attempted=True):
     """Fail-closed pass rule (pure; covered by tests/test_home_bar_witness.py).
@@ -105,7 +120,9 @@ def verdict(*, tile, boot, tile_ack, tile_frame, tile_focus, home_ack,
         'home_focus_hmi': bool(home_focus_hmi),
         'guest_home_show': bool(guest_home_show),
     }
-    missing = [name for name, ok in checks.items() if not ok]
+    required = ('boot', 'tile_ack', 'tile_frame', 'tile_focus',
+                'home_ack', 'guest_home_show')
+    missing = [name for name in required if not checks[name]]
     if not home_attempted:
         missing.append('home_not_attempted')
         home_proof = 'none'
@@ -244,33 +261,85 @@ class Witness:
         }
         self.snapshot('01-' + tile)
 
-        # 3. HOME: NOT pressed and NOT claimed -----------------------------
-        # The real HOME is the 0x20 vehicle input command; until an injector
-        # exists, pressing it is impossible and a sidebar click would hit the
-        # notification/settings icon instead. Read the guest's own view of the
-        # command device, record the gap, and let the verdict fail closed.
-        self.state.press('HOME')
-        self.summary['home'] = {
-            'attempted': False,
-            'pressed': False,
-            'reason': 'no_input_command_injector',
-            'hmi_command': 0x20,
-            'stock_path': home_bar.HOME_STOCK_PATH,
-            'window_status': self.state.home_status(),
-            'device_probe': '',
-        }
-        self.send_diag('echo HBW_VUC_BEGIN; ls -l /dev/vuc_key 2>&1; '
-                       'echo HBW_VUC_END')
-        if pump_until(lambda: self.console_block('HBW_VUC_BEGIN', 'HBW_VUC_END'),
-                      30, 'vuc_key_probe'):
-            block = self.console_block('HBW_VUC_BEGIN', 'HBW_VUC_END')
-            self.summary['home']['device_probe'] = ' '.join(
-                line.strip() for line in block.splitlines() if line.strip())
+        # 3. HOME: stock 0x20 input command, proved from the guest side ------
+        plan = home_plan()
+        home = {'attempted': False, 'pressed': False, 'kind': plan['kind'],
+                'hmi_command': plan.get('hmi_command'),
+                'injector': plan.get('injector'),
+                'stock_path': plan.get('stock_path'),
+                'broker_probe': '', 'guest_ack': False, 'hmi_tail': []}
+        self.summary['home'] = home
         self.write()
-        self.set_check('home_ack', False)
-        self.set_check('home_focus_hmi', False)
-        self.set_check('guest_home_show', False)
-        self.snapshot('02-after-tile-no-home')
+
+        # Read-only evidence of the stock entry point either way: who owns the
+        # HMI client broker on this bus. Never a press.
+        self.send_diag('echo HBW_BROKER_BEGIN; dbus-send --system --print-reply '
+                       '--dest=org.freedesktop.DBus /org/freedesktop/DBus '
+                       'org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk '
+                       '2>&1 | /bin/busybox tail -2; echo HBW_BROKER_END')
+        if pump_until(lambda: self.console_block('HBW_BROKER_BEGIN',
+                                                 'HBW_BROKER_END'),
+                      30, 'broker_probe'):
+            block = self.console_block('HBW_BROKER_BEGIN', 'HBW_BROKER_END')
+            home['broker_probe'] = ' '.join(line.strip() for line in
+                                            block.splitlines() if line.strip())
+        self.write()
+
+        if plan['kind'] != 'guest':
+            # No injector yet: record the gap and fail closed. A screen click
+            # would press the notification/settings icon, a different control.
+            self.state.press('HOME')
+            home['window_status'] = self.state.home_status()
+            self.set_check('home_ack', False)
+            self.set_check('home_focus_hmi', False)
+            self.set_check('guest_home_show', False)
+            self.write()
+            self.snapshot('02-after-tile-no-home')
+        else:
+            # The real path: baseline the shipped HMI log, press through the
+            # stock 0x20 command, then require a NEW carousel show.
+            self.send_diag('echo HBW_BASE_BEGIN; wc -l <%s; echo HBW_BASE_END'
+                           % HMI_LOG)
+            base_block = ''
+            if pump_until(lambda: self.console_block('HBW_BASE_BEGIN',
+                                                     'HBW_BASE_END'),
+                          30, 'hmi_log_baseline'):
+                base_block = self.console_block('HBW_BASE_BEGIN', 'HBW_BASE_END')
+            try:
+                base_lines = int(base_block.strip().splitlines()[-1].strip())
+            except (ValueError, IndexError):
+                base_lines = None
+            self.summary['hmi_base_lines'] = base_lines
+
+            self.state.press('HOME')
+            home['pressed'] = True
+            home['attempted'] = True
+            home['guest_ack'] = bool(pump_until(
+                lambda: self.state.guest.last_result == 'HOME', 45,
+                'HOME_guest_ack'))
+            home['window_status'] = self.state.home_status()
+            home['focus_after'] = getattr(server, 'focus', None)
+            self.set_check('home_ack', home['guest_ack'])
+            # Host focus is recorded, never required: the carousel show is
+            # proved by the guest HMI's own requestShow, not by the viewer.
+            self.set_check('home_focus_hmi', home['focus_after'] == 'hmi')
+
+            guest_show = False
+            if base_lines is not None:
+                self.send_diag(
+                    'echo HBW_HMI_BEGIN; tail -n +%d %s 2>/dev/null | '
+                    '/bin/busybox grep -a "NAC_HMI_TRACE requestShow" | '
+                    'tail -20; echo HBW_HMI_END' % (base_lines + 1, HMI_LOG))
+                if pump_until(lambda: self.console_block('HBW_HMI_BEGIN',
+                                                         'HBW_HMI_END'),
+                              45, 'guest_home_show_block'):
+                    block = self.console_block('HBW_HMI_BEGIN', 'HBW_HMI_END')
+                    home['hmi_tail'] = [line.strip() for line in
+                                        block.splitlines() if line.strip()][:20]
+                    guest_show = HOME_SHOW_MARKER in block
+            self.set_check('guest_home_show', guest_show)
+            self.write()
+            self.snapshot('02-home')
 
         # AC: record only (no claim either way) ----------------------------
         self.state.press('AC')
@@ -291,7 +360,7 @@ class Witness:
             home_ack=self.summary['checks'].get('home_ack'),
             home_focus_hmi=self.summary['checks'].get('home_focus_hmi'),
             guest_home_show=self.summary['checks'].get('guest_home_show'),
-            home_attempted=False)
+            home_attempted=home['attempted'])
         self.summary.update(result)
         self.summary['seconds'] = round(time.monotonic() - self.start, 1)
         self.write()

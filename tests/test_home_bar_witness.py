@@ -42,10 +42,18 @@ class VerdictTest(unittest.TestCase):
 
     def test_each_required_check_is_fail_closed(self):
         for name in ("boot", "tile_ack", "tile_frame", "tile_focus",
-                     "home_ack", "home_focus_hmi", "guest_home_show"):
+                     "home_ack", "guest_home_show"):
             result = w.verdict(**dict(GOOD, **{name: False}))
             self.assertFalse(result["pass"], name)
             self.assertEqual(result["missing"], [name], name)
+
+    def test_host_focus_is_recorded_but_not_required(self):
+        # With the real 0x20 command the carousel is proved by the guest HMI's
+        # own requestShow; where the viewer left its focus is not evidence and
+        # must not fail (or pass) the run on its own.
+        result = w.verdict(**dict(GOOD, home_focus_hmi=False))
+        self.assertTrue(result["pass"])
+        self.assertFalse(result["checks"]["home_focus_hmi"])
 
     def test_home_not_attempted_always_fails_closed(self):
         # No stock 0x20 input-command injector: HOME was never pressed, so even
@@ -65,6 +73,29 @@ class VerdictTest(unittest.TestCase):
                            home_focus_hmi=False, guest_home_show=False)
         self.assertFalse(result["pass"])
         self.assertEqual(result["home_proof"], "none")
+
+
+class HomePlanTest(unittest.TestCase):
+    def test_home_plan_reports_the_available_transport(self):
+        import home_bar as hb
+        plan = w.home_plan()
+        self.assertEqual(plan["kind"], "unavailable")
+        self.assertEqual(plan["reason"], "no_input_command_injector")
+        self.assertNotIn("x", plan)
+
+    def test_home_plan_follows_the_window_when_an_injector_lands(self):
+        import home_bar as hb
+        original = hb.button_action
+
+        def fake(button):
+            return {"kind": "guest", "action": "home", "stream": None,
+                    "hmi_command": 0x20, "why": "stock 0x20"}
+
+        hb.button_action = fake
+        try:
+            self.assertEqual(w.home_plan()["kind"], "guest")
+        finally:
+            hb.button_action = original
 
 
 class WiringTest(unittest.TestCase):
@@ -117,8 +148,8 @@ class WiringTest(unittest.TestCase):
         for forbidden in ("queue_input", "last_click", "state.click",
                           "send_click", "(120, 150)", "120, 150"):
             self.assertNotIn(forbidden, source, forbidden)
-        self.assertIn("home_attempted=False", source)
-        self.assertIn("/dev/vuc_key", source)
+        self.assertIn("sltForceInputNotification", source)
+        self.assertIn("NameHasOwner", source)
 
     def test_witness_never_draws(self):
         source = (ROOT / "tools/home_bar_witness.py").read_text()
