@@ -288,8 +288,11 @@ def _build_gui(run_dir: Path, console: Path, from_start: bool) -> int:
         if start == 0:
             text.delete("1.0", "end")
         for line in new:
-            kind = line_tags(line)
-            text.insert("end", line + "\n", *(kind or ["plain"]))
+            parsed = ParsedLine.parse(line)
+            if name == "Console" and parsed.tag:
+                text.insert("end", f"[[{parsed.tag}]] ", "tag")
+            kind = line_tags(parsed.body)
+            text.insert("end", parsed.body + "\n", *(kind or ["plain"]))
         # Keep the widget bounded even on a long verbose run.
         excess = int(text.index("end-1c").split(".")[0]) - 8000
         if excess > 0:
