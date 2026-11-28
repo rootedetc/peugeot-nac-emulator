@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Generate the static traversal inventory from the read-only W4 UI extraction."""
+import argparse
+import collections
+import json
+import re
+from pathlib import Path
+
+from nac_tile_router import whd_center
+
+UI = Path('firmware/w4-44.07.33.32/unpacked/ui/media/datastore/ui')
+MANIFEST = Path('tools/screen_tour_manifest.json')
+ROOTS = {
+    'media': ('MEDIA_0001', 'Media player', 'sltOpenMediaScreen()'),
+    'phone': ('PHONE_0004', 'Phone', 'sltShowPhoneScreen(int32)'),
+    'settings': ('SETTINGS_0003', 'User profiles', 'sltRequestShowSettingsPrimaryPanel()'),
+    'drive': ('DRIVE_0001', 'Driving functions', 'sltShowDriveScreen(int32)'),
+    'apps': ('INTERNET_0005', 'Connected applications', 'LUC sgnShowMainScreen'),
+    'nav': ('NAVIGATION_0001', 'Navigation', 'LUC sgnShowMainScreen'),
+}
+DATA = {
+    'media': 'Media library/source model, RCT persistence and playback service',
+    'phone': 'Bluetooth HFC, paired handset, telephony and contacts',
+    'settings': 'Settings persistence, vehicle configuration and DateTimeService',
+    'drive': 'Vehicle configuration, CAN/sensor state and drive mode',
+    'apps': 'InternetDataService, connectivity/Wi-Fi and application content',
+    'nav': 'GenKit navigationcore, GPS and owner-supplied NDS map dataset',
+    'climate': 'Climate/vehicle configuration and CAN HVAC sensor state',
+    'hmi': 'UIFwk screen manager, NSM lifecycle and status-group providers',
+    'popup': 'HMISystemPopups, screen manager and owning service event',
+    'radio': 'Radio tuner and station models',
+    'audio': 'AudioManager, source list and playback sink',
+    'other': 'Owning application and platform configuration',
+}
+
+
+def lane(parts):
+    app = parts[1]
+    if app == 'Conn':
+        return 'phone' if parts[2] in {'Phone', 'AddressBook', 'Messaging'} else 'apps'
+    if app == 'Vehicle':
+        return 'climate' if parts[2] == 'ClimateHMILib' else 'drive'
+    return {'Media': 'media', 'Settings': 'settings', 'Nav': 'nav',
+            'UIFramework': 'hmi', 'HMISystem': 'popup', 'Radio': 'radio',
+            'Audio': 'audio', 'WebBrowser': 'apps'}.get(app, 'other')
+
+
+def humanize(value):
+    value = re.sub(r'^\w+_\d+_(?:Label|Button|Text|Title)_', '', value)
+    value = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', value)
+    return value.replace('_', ' ').strip().capitalize()
+
+
+def build(ui):
+    files = sorted((ui / 'HMIApplications').rglob('*.qml'))
+    all_skins = {p for p in files if 'SkinLogic' in p.name}
+    shell_names = {'MenuPopup_GeneralMenuLogic.qml', 'HMI_2114_NotificationPanelLogic.qml',
+                   'ScreenUILogicZ5.qml', 'LWHDScreenUILogicZ5.qml',
+                   'RWHDScreenUILogicZ5.qml', 'HMI_KeyboardContainer.qml',
+                   'KeyboardLanguageScreen.qml', 'HMI_StandByPanel.qml',
+                   'ScreenUILogicZWelcome.qml'}
+    paths = sorted(all_skins | {p for p in files if p.name in shell_names
+                               or p.name.startswith('ONOFF_')
+                               or 'HMISystemPopups' in p.parts and p.name.endswith('Logic.qml')})
+    rows = {}
+    content = {}
+    for p in paths:
+        key = p.relative_to(ui).as_posix()
+        group = lane(p.relative_to(ui).parts)
+        qml = p.read_text(encoding='utf-8', errors='replace')
+        qml = re.sub(r'/\*.*?\*/', '', qml, flags=re.S)
+        content[key] = qml
+        title = re.search(r'\btitle\s*:\s*"([^"]+)"', qml)
+        context = re.search(r'\bcontext\s*:\s*"([^"]+)"', qml)
+        label = title[1] if title else None
+        title_text = label or (context[1] if context else re.sub(r'SkinLogic.*|Logic$', '', p.stem))
+        apis = sorted(set(re.findall(r'\b([A-Z]\w*Api)\s*\.', qml)))
+        rows[key] = {
+            'qml': key, 'title': humanize(title_text) or p.stem,
+            'title_key': label, 'lane': group, 'skin_logic': p in all_skins,
+            'stream': group if group in ROOTS else 'hmi' if group == 'hmi' else None,
+            'scope': 'adjacent' if group in {'radio', 'audio', 'other'} else 'tour',
+            'parent': None, 'entries': [],
+            'data': [DATA[group]], 'qml_apis': apis,
+        }
+
+    carousel = next(key for key in rows if key.endswith('/MenuPopup_GeneralMenuLogic.qml'))
+    rows[carousel]['title'] = 'Six-tile carousel'
+    for key, row in rows.items():
+        if key.endswith('/RWHDScreenUILogicZ5.qml'):
+            row.update(title='Right WHD status bar', data=[
+                'DateTimeService com.contiautomotive.carinfo /com/contiautomotive/carinfo/DateTime',
+                'Broker registration of SETTINGS_0001_Group_TimeLogic_WHD.qml',
+            ])
+        elif key.endswith('/LWHDScreenUILogicZ5.qml'):
+            row.update(title='Left WHD status bar', data=[
+                'Outside temperature from vehicle sensors',
+                'Broker registration of SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml',
+            ])
+    for group, (stem, title, action) in ROOTS.items():
+        key = next(k for k, row in rows.items() if row['lane'] == group
+                   and k.endswith(f'/{stem}SkinLogic.qml'))
+        rows[key].update(title=title, parent=carousel)
+        rows[key]['entries'].append({
+            'kind': 'tile', 'parent': carousel, 'status': 'existing_tile_route',
+            'target': group, 'xy': list(whd_center(group)), 'action': action,
+            'source': 'notes/SIX-TILE-SHOW-PATHS.md',
+        })
+
+    # IDs are local to a screen-manager domain. A unique matching hide in the
+    # same QML directory is a candidate association, not registration proof.
+    hide = collections.defaultdict(set)
+    for key, qml in content.items():
+        for screen_id in re.findall(r'\brequestHide\(\s*(prScreenID_\w+)\s*\)', qml):
+            if key.endswith('SkinLogic.qml'):
+                hide[(str(Path(key).parent), screen_id)].add(key)
+    by_id = collections.defaultdict(set)
+    for key, row in rows.items():
+        match = re.search(r'([A-Z]+_\d+)', Path(key).name)
+        if match and (key.endswith('SkinLogic.qml') or not row['skin_logic']):
+            by_id[row['lane'], match[1]].add(key)
+    for key, qml in content.items():
+        for click in re.finditer(
+            r'\bonClicked\s*:\s*(?:\{[^{}]*?)?(?:\w+\.)?requestShow'
+            r'\(\s*([\w.]+)\s*\)', qml
+        ):
+            screen_id = click[1]
+            candidates = hide[str(Path(key).parent), screen_id] - {key}
+            nav_id = re.fullmatch(r'HMINavEnum\.SCREEN_ID_(\d+)', screen_id)
+            explicit_id = re.search(r'([A-Z]+_\d+)', screen_id)
+            if nav_id:
+                candidates |= by_id['nav', 'NAVIGATION_' + nav_id[1]] - {key}
+            elif explicit_id:
+                candidates |= by_id[rows[key]['lane'], explicit_id[1]] - {key}
+            controls = list(re.finditer(r'\b(objectName|id)\s*:\s*"?([\w.-]+)', qml[:click.start()]))
+            if len(candidates) != 1 or not controls:
+                continue
+            control = controls[-1]
+            rows[next(iter(candidates))]['entries'].append({
+                'kind': 'click', 'parent': key, 'status': 'unproven',
+                'target': 'notificationButton' if screen_id == 'HMI_2114' else control[2],
+                'target_type': 'qml_id' if screen_id == 'HMI_2114' else 'qml_' + control[1],
+                'xy': None, 'action': f'requestShow({screen_id})', 'source': key,
+            })
+    for parent, qml in content.items():
+        for filename in sorted(set(re.findall(r'\bsource\s*:\s*"([^"/]+\.qml)"', qml))):
+            child = (Path(parent).parent / filename).as_posix()
+            if child in rows and child != parent:
+                rows[child]['entries'].append({
+                    'kind': 'loader', 'parent': parent, 'status': 'unproven',
+                    'target': filename, 'xy': None, 'action': 'QML Loader source',
+                    'source': parent,
+                })
+
+    for key, row in rows.items():
+        name = Path(key).name
+        if name != 'MenuPopup_GeneralMenuLogic.qml' and (
+                '/StatusBar/' in key or name.startswith('ONOFF_')
+                or 'HMISystemPopups' in key or '/NotificationList/' in key
+                or '/Keyboard/' in key):
+            row['entries'].append({
+                'kind': 'service', 'parent': None, 'status': 'unproven',
+                'target': None, 'xy': None,
+                'action': ('Status group registration and visibility' if '/StatusBar/' in key
+                           else 'Owning app or system event'),
+                'source': 'notes/fidelity-2026-11-28.md',
+            })
+        if row['parent'] is None:
+            parents = {entry['parent'] for entry in row['entries']}
+            if len(parents) == 1:
+                row['parent'] = parents.pop()
+        if not row['entries']:
+            row['entries'].append({
+                'kind': 'startup' if key == carousel else 'unresolved',
+                'parent': None, 'status': 'unproven', 'target': None, 'xy': None,
+                'action': 'Wait for carousel' if key == carousel else None,
+                'source': key,
+            })
+
+    return {'schema_version': 1, 'ui_root': UI.as_posix(),
+            'skin_logic_total': len(all_skins), 'screens': rows}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--ui', type=Path, default=UI)
+    parser.add_argument('--out', type=Path, default=MANIFEST)
+    args = parser.parse_args()
+    if not (args.ui / 'HMIApplications').is_dir():
+        parser.error('missing HMIApplications in the UI extraction')
+    args.out.write_text(json.dumps(build(args.ui), indent=2) + '\n')
+
+
+if __name__ == '__main__':
+    main()

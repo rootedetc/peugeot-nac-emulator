@@ -1001,7 +1001,11 @@ static void present_factory(const unsigned char *frame, int fw, int fh) {
     free(content);
 #else
     stream_lock();
+    unsigned int seq = frame_seq;
     send_frame_packet(frame, fw, fh);
+    const char *tour = getenv("NAC_RT_SCREEN_TOUR");
+    if (tour && *tour == '1' && stream_sock >= 0 && frame_seq != seq)
+        fprintf(stderr, "NAC_TOUR_GL_FRAME seq=%u\n", seq);
     stream_unlock();
 #endif
 }

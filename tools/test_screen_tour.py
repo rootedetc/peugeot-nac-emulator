@@ -1,0 +1,119 @@
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+import screen_tour_witness as tour
+from build_screen_tour import MANIFEST, UI, build
+from rt_viewer import Frame
+
+
+class ManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.manifest = json.loads(MANIFEST.read_text())
+        self.rows = self.manifest['screens']
+
+    def test_manifest_and_firmware_inventory(self):
+        tour.validate_manifest(self.manifest)
+        self.assertEqual(485, self.manifest['skin_logic_total'])
+        if UI.is_dir():
+            self.assertEqual(self.manifest, build(UI))
+
+    def test_unresolved_and_unproven_are_not_runnable(self):
+        for kind in ('unresolved', 'click', 'service'):
+            names = [key for key, row in self.rows.items()
+                     if any(e['kind'] == kind for e in row['entries'])]
+            self.assertTrue(names, kind)
+            with self.assertRaises(ValueError):
+                tour.route(self.manifest, names[0])
+
+    def test_missing_parent_and_unsafe_coordinates(self):
+        row = next(r for r in self.rows.values() if r['entries'][0]['kind'] == 'tile')
+        bad = copy.deepcopy(self.manifest)
+        bad['screens'][row['qml']]['entries'][0]['parent'] = 'absent.qml'
+        with self.assertRaises(ValueError):
+            tour.validate_manifest(bad)
+        row['entries'][0]['xy'] = [120, 360]
+        with self.assertRaises(ValueError):
+            tour.validate_manifest(self.manifest)
+
+
+class CaptureTests(unittest.TestCase):
+    def setUp(self):
+        self.row = {'qml': 'Media/MEDIA_0001SkinLogic.qml', 'stream': 'media'}
+        self.frame = Frame(12, 1920, 720, b'\x10\x20\x30' * (1920 * 720))
+        self.log = ('NAC_HMI_TRACE requestShow name=MEDIA_0001SkinLogic.qml id=0xab\n'
+                    'NAC_TOUR_GL_FRAME seq=12\n')
+
+    def check_frame(self, **kwargs):
+        args = dict(row=self.row, frame=self.frame, previous=None, stream='media',
+                    log=self.log, threshold=8000, queued=True)
+        return tour.frame_error(**dict(args, **kwargs))
+
+    def test_frame_identity_and_freshness(self):
+        self.assertIsNone(self.check_frame())
+        for args in (
+            {'queued': False}, {'stream': 'hmi'}, {'frame': None},
+            {'previous': self.frame}, {'log': self.log.replace('seq=12', 'seq=11')},
+            {'log': '\n'.join(reversed(self.log.splitlines()))},
+            {'log': self.log.replace('MEDIA_0001', 'MEDIA_0006')},
+            {'log': self.log + 'NAC_HMI_TRACE requestShow name=other.qml id=0xff\n'},
+            {'log': self.log + 'NAC_RT_CAPTURE_SKIP\n'},
+            {'frame': Frame(12, 1920, 720, bytes(1920 * 720 * 3))},
+        ):
+            with self.subTest(keys=tuple(args)):
+                self.assertIsNotNone(self.check_frame(**args))
+
+    def test_traverse_parent_then_child(self):
+        child = dict(self.row, qml='Media/MEDIA_0093SkinLogic.qml')
+        path = [(self.row, {'xy': [750, 270]}), (child, {'xy': [600, 380]})]
+        commands, clicks = [], []
+        server = SimpleNamespace(focus='media', stream_frames={'media': self.frame})
+
+        def click(s, x, y):
+            self.assertIs(s, server)
+            clicks.append((x, y))
+            return True
+
+        with tempfile.TemporaryDirectory() as directory:
+            witness = tour.Tour(path, Path(directory), 8000, click, commands.append)
+            witness.tile_click(None, True)
+            self.assertFalse(witness.step(server, 0, ''))
+            self.assertFalse(witness.step(server, 1, self.reply(witness, self.log)))
+            self.assertEqual(1, len(witness.results))
+            self.assertFalse(witness.step(server, 2, ''))
+            self.assertFalse(witness.step(server, 3, self.reply(witness, '100\n')))
+            self.assertEqual([(600, 380)], clicks)
+
+            server.stream_frames['media'] = Frame(13, 1920, 720, b'\x01\x02\x03' * (1920 * 720))
+            self.assertFalse(witness.step(server, 4, ''))
+            self.assertIn('tail -n +101 ', commands[-1])
+            wrong = self.log.replace('seq=12', 'seq=13')
+            self.assertFalse(witness.step(server, 5, self.reply(witness, wrong)))
+            self.assertEqual(1, len(witness.results))
+
+            self.assertFalse(witness.step(server, 6, ''))
+            right = wrong.replace('MEDIA_0001', 'MEDIA_0093')
+            self.assertTrue(witness.step(server, 7, self.reply(witness, right)))
+            self.assertEqual([self.row['qml'], child['qml']], [r['screen'] for r in witness.results])
+            self.assertTrue((Path(directory) / '02-MEDIA_0093SkinLogic/screen.png').is_file())
+
+    @staticmethod
+    def reply(witness, log):
+        token = f'TOUR_LOG_{witness.request}'
+        return f'{token}\n{log}{token}_END\n'
+
+    def test_ppm_tamper(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'screen.ppm'
+            path.write_bytes(self.frame.ppm())
+            digest = tour.frame_sha(self.frame)
+            self.assertTrue(tour.ppm_matches(path, digest, 8000))
+            path.write_bytes(Frame(12, 1920, 720, b'\x01\x02\x03' * (1920 * 720)).ppm())
+            self.assertFalse(tour.ppm_matches(path, digest, 8000))
+
+
+if __name__ == '__main__':
+    unittest.main()
