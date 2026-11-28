@@ -267,7 +267,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             ok = ok and not tour.error and len(tour.results) == len(tour.path)
         summary = {'tiles': SELECTED, 'pass': ok,
                    'drawn_page': drawn_page,
-                   'no_claim': not ok and (tag == 'stalled' or rcu_stall),
+                   'no_claim': not ok and (tag in ('stalled', 'no-master')
+                                           or rcu_stall),
                    'rcu_stall': rcu_stall,
                    'smp': os.environ.get('NAC_RT_SMP') or '1',
                    'tcg_thread': os.environ.get('NAC_RT_TCG_THREAD') or 'multi',
@@ -322,9 +323,21 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if m:
                 msa_ok = max(msa_ok, int(m.group(1)))
         applog = (rec.get('app_log') or '') + con_all[-40000:]
+        # Persistence discriminator: CKey::save(...) : TRUE/FALSE decides
+        # whether writeLastUserContext set mRequestedAppId. 'prct-fail' when
+        # PCL refused a key, 'na' when neither line was captured.
+        ck = re.findall(r'CKey::save\(([^)]*)\)\s*:\s*(TRUE|FALSE)', con_all)
+        if ck:
+            ckey_save = ck[-1][1].lower()
+        elif 'not in PRCT' in con_all:
+            ckey_save = 'prct-fail'
+        else:
+            ckey_save = 'na'
         fields = {
             'tile': tile,
             'boot_time_s': st.get('boot_s', 'na'),
+            'master_owned': st.get('master_owned', 'na'),
+            'ckey_save': ckey_save,
             'tile_click_queued': rec.get('clicked', False),
             'slt_msa_replies': msa_ok,
             'slt_msa_non_ok': msa_other,
@@ -339,7 +352,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             'open': rec.get('open', False),
             'home': rec.get('home', False),
         }
-        order = ('tile', 'boot_time_s', 'tile_click_queued', 'slt_msa_replies',
+        order = ('tile', 'boot_time_s', 'master_owned', 'ckey_save',
+                 'tile_click_queued', 'slt_msa_replies',
                  'slt_msa_non_ok', 'app_launch', 'slt_alive', 'swap',
                  'stream_connected', 'pixels', 'home_proof', 'home_cmd',
                  'home_guest', 'open', 'home')
@@ -429,20 +443,34 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return finish('timeout-carousel', False)
 
         elif st['stage'] == 9:
-            # Pre-tile preflight (mailbox is free: no tile command yet). The
-            # app show needs the master to own org.ovip.uifwk and its
-            # CKey::save(HmiSessionState) to succeed; capture both here, so a
-            # later failure is not guessed at. One command, then wait.
+            # Pre-tile preflight (mailbox is free: no tile command yet).
+            #
+            # GATE: the app cannot be shown unless the master owns
+            # org.ovip.uifwk when the tile's pre-launch sltMainScreenActive
+            # calls arrive. apps-m3 failed only because the master was late or
+            # absent under host load, so poll for up to SIX_PREFLIGHT_WAIT
+            # (default 120 s) INSIDE the guest, then decide. Absent after the
+            # bound = no-claim, without clicking.
+            #
+            # The same command also captures the master log tail and the DLT
+            # lines for CKey::save / not-in-PRCT, because those decide whether
+            # writeLastUserContext sets mRequestedAppId once the master is up.
+            pre_wait = int(os.environ.get('SIX_PREFLIGHT_WAIT', '120'))
             if 'preflight_sent' not in st:
                 st['preflight_prev'] = console().count('SIX_PREFLIGHT_BEGIN')
+                owned_probe = ('DBUS_SYSTEM_BUS_ADDRESS='
+                               'unix:path=/run/dbus/system_bus_socket '
+                               '/usr/bin/dbus-send --system --print-reply '
+                               '--reply-timeout=1500 --dest=org.freedesktop.DBus '
+                               '/org/freedesktop/DBus org.freedesktop.DBus.'
+                               'NameHasOwner string:org.ovip.uifwk 2>/dev/null | '
+                               '/bin/busybox grep -o "boolean true"')
                 send_cmd('echo SIX_PREFLIGHT_BEGIN; '
-                         'echo PRE_MASTER_OWNED=$(DBUS_SYSTEM_BUS_ADDRESS='
-                         'unix:path=/run/dbus/system_bus_socket /usr/bin/dbus-send '
-                         '--system --print-reply --reply-timeout=1500 '
-                         '--dest=org.freedesktop.DBus /org/freedesktop/DBus '
-                         'org.freedesktop.DBus.NameHasOwner '
-                         'string:org.ovip.uifwk 2>/dev/null | /bin/busybox grep '
-                         '-o "boolean true"); '
+                         'i=0; while [ "$i" -lt %d ]; do '
+                         'own=$(%s); [ -n "$own" ] && break; '
+                         'i=$((i+10)); sleep 10; done; '
+                         'echo PRE_MASTER_OWNED=$(%s); '
+                         'echo PRE_MASTER_WAIT_S=$i; '
                          'echo PRE_MASTER_PID=$(/bin/busybox pidof '
                          'UIFwkMasterProcess 2>/dev/null); '
                          'echo PRE_MASTER_LOG; wc -l /tmp/nac-hmi-master.log '
@@ -451,21 +479,29 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          '"not in PRCT|CKey::save|startLUCApp|notifyAlive|'
                          'mRequestedAppId|ERG_OVIP_HMI_LAST_APP" '
                          '/tmp/nac-dlt-receive.log 2>/dev/null | tail -25; '
-                         'echo SIX_PREFLIGHT_END')
+                         'echo SIX_PREFLIGHT_END'
+                         % (pre_wait, owned_probe, owned_probe))
                 st['preflight_sent'] = now
                 return None
             fresh = console().count('SIX_PREFLIGHT_BEGIN') > st.get(
                 'preflight_prev', -1)
-            if not fresh and now - st['preflight_sent'] < 40:
+            if not fresh and now - st['preflight_sent'] < pre_wait + 40:
                 return None
             block = console_block(console(), 'SIX_PREFLIGHT_BEGIN',
                                   'SIX_PREFLIGHT_END')
             st['preflight'] = block[-4000:]
-            print('SIX PREFLIGHT ' + ' | '.join(
-                line.strip() for line in block.splitlines()
-                if line.strip().startswith(('PRE_MASTER', 'not in PRCT',
-                                            'CKey::save', 'startLUCApp')))[:800],
-                flush=True)
+            st['master_owned'] = 'PRE_MASTER_OWNED=boolean true' in block
+            lines = [line.strip() for line in block.splitlines()
+                     if line.strip().startswith(
+                         ('PRE_MASTER', 'not in PRCT', 'CKey::save',
+                          'startLUCApp'))]
+            print('SIX PREFLIGHT ' + ' | '.join(lines)[:1200], flush=True)
+            if not st['master_owned']:
+                # No click: without the master the LUC calls can only return
+                # ServiceUnknown and the run would prove nothing.
+                print('SIX PREFLIGHT NO-MASTER after %ds; no click, no-claim'
+                      % pre_wait, flush=True)
+                return finish('no-master', False)
             st['stage'] = 1
             st['t0'] = 0.0
 
@@ -830,6 +866,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          'triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|'
                          'ClientBroker" /tmp/nac-hmi-master.log 2>/dev/null | tail -30; '
                          'echo SIX_MASTER_HOME_END; '
+                         'echo SIX_DLT_HOME; /bin/busybox grep -aE '
+                         '"CKey::save|not in PRCT|startLUCApp|notifyAlive|'
+                         'mRequestedAppId|ERG_OVIP_HMI_LAST_APP" '
+                         '/tmp/nac-dlt-receive.log 2>/dev/null | tail -30; '
+                         'echo SIX_DLT_HOME_END; '
                          'echo SIX_HMI_HOME_BEGIN; '
                          'echo "SIX_HMI_HOME_COUNT=$('
                          '/bin/busybox grep -ac "' + HOME_SHOW_MARKER + '" '
