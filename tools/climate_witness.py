@@ -85,9 +85,12 @@ def main():
         (8, 'cat /Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/node/'
             'hmi-ovip-luc-application.txt'),
         (20, 'tail -60 /tmp/nac-tile-apps/climate.log'),
-        (45, 'tail -30 /tmp/nac-dbus-watch.log'),
-        (75, 'tail -120 /tmp/nac-tile-apps/climate.log'),
-        (110, 'tail -60 /tmp/nac-combined-app-1.log'),
+        (35, 'ps'),
+        (50, 'tail -40 /tmp/nac-dbus-watch.log'),
+        (70, 'tail -120 /tmp/nac-tile-apps/climate.log'),
+        (95, 'tail -12 /tmp/nac-tile-app-watch.log'),
+        (120, 'tail -200 /tmp/nac-tile-apps/climate.log'),
+        (150, 'tail -20 /tmp/nac-tile-apps.log'),
     )
 
     def console():
@@ -215,16 +218,23 @@ def main():
                 nb = nonblack(frame)
                 hmi = (getattr(server, 'stream_frames', {}) or {}).get('hmi')
                 same = bool(hmi is not None and frame.pixels == hmi.pixels)
-                print(f'CLIMATE FRAME nb={nb} same_as_hmi={same}', flush=True)
-                if same:
-                    state['saved'] = 1
-                    print('CLIMATE STREAM_MIRRORS_HMI (no app frame)', flush=True)
-                elif nb > 4000:
+                # The app's bridge streams the current root (the master's
+                # carousel) until the app draws its own screen. Run1 and run2
+                # both "captured" that mirror: same 6181 non-black pixels,
+                # same picture as the HMI. So a frame only counts as the AC
+                # screen after the shipped show landed AND it is not the HMI
+                # frame.
+                stock_show = 'NAC_TILE_APP_SHOW tile=climate' in con
+                print(f'CLIMATE FRAME nb={nb} same_as_hmi={same} '
+                      f'stock_show={stock_show}', flush=True)
+                if not state.get('mirror_saved') and nb > 4000:
+                    state['mirror_saved'] = 1
+                    snapshot(server, frame, '00-before-show')
+                if stock_show and not same and nb > 4000:
                     state['saved'] = 1
                     snapshot(server, frame, '01-climate')
-                    # Short console commands: the serial console mangles long
-                    # lines (REGREPLY/mock traffic interleaves the input).
-                    send_cmd('grep -a STREAM_CONNECTED /tmp/nac-tile-apps/climate.log | tail -5')
+                    send_cmd('grep -a "onStartApplication\\|ClimateHMIService" '
+                             '/tmp/nac-tile-apps/climate.log')
                     time.sleep(a.settle)
                     snapshot(server, frame, '02-climate-final')
                     return 0
@@ -296,6 +306,14 @@ def main():
         # plausible byte (10 = mid climate level for 600..699, 1 otherwise).
         # Explicit NAC_MOCK_VEHICLE_SIGNALS entries override it.
         'NAC_MOCK_VEHICLE_DEFAULT': '1',
+        # If the app ever exits by signal, the crash reporter prints the
+        # SIGSEGV PC/LR/SP + mapped library to the app log instead of a silent
+        # disappearance.
+        'NAC_RT_CRASH_PRELOAD': '1',
+        # If the exit is a QML/plugin abort, QT prints which import failed
+        # (hmi-start.sh persists both switches for the launcher).
+        'NAC_RT_APP_QML_TRACE': '1',
+        'NAC_RT_APP_QT_DEBUG': '1',
         'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT),
     })
     if a.mode == 'app':

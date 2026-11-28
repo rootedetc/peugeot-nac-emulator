@@ -612,6 +612,18 @@ start_one() {   # tile
     fi
     (
         cd "${bin%/*}" 2>/dev/null || cd /
+        # Climate: run the app inside its shipped unit's cgroup so
+        # sd_pid_get_unit (used by PCL and the NSM) resolves
+        # ovip-sys-veh-climate.service - the same unit whose RCT the boot
+        # fixture writes. No reply is faked; the process really is in that
+        # cgroup (see nac-fake-unit.sh).
+        cli=
+        if [ "$t" = climate ] && [ "${NAC_RT_FAKE_UNITS:-0}" = 1 ] && \
+           [ -x /tmp/nac/nac-fake-unit.sh ]; then
+            cli="/tmp/nac/nac-fake-unit.sh ovip-sys-veh-climate.service"
+            echo "NAC_TILE_FAKE_UNIT tile=$t unit=ovip-sys-veh-climate.service"
+        fi
+        t_start=$(/bin/busybox date +%s)
         /bin/busybox env -i \
             PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
             XDG_RUNTIME_DIR=/tmp XDG_CACHE_HOME=/tmp/nac-qtcache/apps/"$t" \
@@ -636,13 +648,38 @@ start_one() {   # tile
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH="$NAC_DIR/mesa/dri" \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \
             LD_PRELOAD="$preload" \
-            "$bin" -platform minimalegl >"$work/$t.log" 2>&1
+            $cli "$bin" -platform minimalegl >"$work/$t.log" 2>&1
         rc=$?
-        echo "NAC_TILE_APP_EXIT tile=$t rc=$rc" >>"$work/$t.log"
-        echo "NAC_TILE_APP_EXIT tile=$t rc=$rc"
-    ) >>"$work/$t.log" 2>&1 &
-    echo $! > "$work/$t.pid"
-    echo "NAC_TILE_APP_LAUNCH tile=$t pid=$! port=$port bin=$bin"
+        t_end=$(/bin/busybox date +%s)
+        # A silent exit must explain itself: rc plus how long the process
+        # lived, then the app's own first and last lines. Short reads, so the
+        # serial console does not mangle them.
+        echo "NAC_TILE_APP_EXIT tile=$t rc=$rc secs=$((t_end - ${t_start:-0}))"
+        echo "NAC_TILE_APP_LOG_HEAD tile=$t"
+        /bin/busybox head -20 "$work/$t.log" 2>/dev/null
+        echo "NAC_TILE_APP_LOG_TAIL tile=$t"
+        /bin/busybox tail -40 "$work/$t.log" 2>/dev/null
+    ) &
+    apppid=$!
+    echo $apppid > "$work/$t.pid"
+    echo "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"
+    # Climate: sample the process state until it goes, so a fast exit shows
+    # WHEN it happened (the witness reads the file with a probe).
+    if [ "$t" = climate ]; then
+        (
+            i=0
+            while [ "$i" -lt 20 ]; do
+                i=$((i+1)); sleep 10
+                if [ -r "/proc/$apppid/status" ]; then
+                    st=$(/bin/busybox grep -m1 '^State:' "/proc/$apppid/status")
+                    echo "NAC_TILE_APP_WATCH tile=$t t=$((i*10))s ${st:-state_unknown}"
+                else
+                    echo "NAC_TILE_APP_GONE tile=$t after=$((i*10))s"
+                    break
+                fi
+            done
+        ) >/tmp/nac-tile-app-watch.log 2>&1 &
+    fi
     # ICE gate assertion (owner's car is not an EV): the shipped Drive app
     # registers its hybrid panels only when the vehicle-data/telecoding plane
     # says hybrid present. With NAC_RT_EV_ENABLED=0 that plane stays non-EV; this
