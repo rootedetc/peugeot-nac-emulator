@@ -857,7 +857,7 @@ static void comp_recompose_and_send(int fw, int fh) {
         for (int i = 0; i < comp_surface_count; ++i) {
             struct comp_surface *srf = &comp_surfaces[i];
             if (!srf->has || srf->role != role) continue;
-            if (role == 2 && content_w > 0 && content_h > 0)
+            if (role == 2 && srf->win != hmi_whd_shared_window && content_w > 0 && content_h > 0)
                 comp_blit(srf, comp_canvas, fw, fh, content_x, 0);
             else if (role == 4 && srf->w > 0 && srf->w <= fw)
                 comp_blit(srf, comp_canvas, fw, fh, fw - srf->w, 0);
@@ -874,6 +874,16 @@ static void comp_recompose_and_send(int fw, int fh) {
     }
 #else
     stream_lock();
+    if (hmi_whd_shared_window && hmi_last_rendered == hmi_whd_shared_window &&
+        hmi_sidebar_lw_item && hmi_sidebar_rw_item) {
+        static unsigned int witnessed_swaps;
+        if (witnessed_swaps++ < 16) {
+            hmi_dump_group_loaders(hmi_sidebar_lw_item);
+            hmi_dump_group_loaders(hmi_sidebar_rw_item);
+            fprintf(stderr, "NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d\n",
+                    frame_seq, hmi_whd_shared_window, fw, fh);
+        }
+    }
     send_frame_packet(comp_canvas, fw, fh);
     stream_unlock();
 #endif
