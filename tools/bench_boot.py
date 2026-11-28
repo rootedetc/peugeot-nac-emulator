@@ -18,6 +18,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
+import shutil
 import signal
 import subprocess
 import sys
@@ -37,16 +39,103 @@ DEFAULT_MARKERS = (
 )
 
 
+def env_snapshot(env):
+    """Every NAC_RT_* setting that reaches the guest/qemu_rt3, sorted.
+
+    The old JSON echoed only NAC_RT_SMP, so a run's real configuration (MEM,
+    TB_SIZE, QUIET_KERNEL, ...) could not be reproduced from its evidence.
+    Only the boot lane's own NAC_RT_ namespace is recorded: no generic host
+    environment, therefore no secrets (tokens/keys never live there).
+    """
+    return {k: env[k] for k in sorted(env) if k.startswith('NAC_RT_')}
+
+
+def acquire_gate():
+    """Take the shared QEMU gate here, before t0, and return (lock_dir, waited).
+
+    The bench used to let run_visible_emu.py acquire tools/qemu_gate.sh inside
+    the timed region, so a queued run recorded other lanes' QEMU time as boot
+    time (e.g. 551 s marker timestamps for a ~62 s boot). Holding the gate in
+    the bench makes t0 == gate acquired == QEMU start and reports the queue
+    wait separately. Stale-lock handling matches tools/qemu_gate.sh.
+    """
+    lock = Path(os.environ.get('NAC_QEMU_GATE', '/tmp/nac-qemu-gate.lock'))
+    start = time.monotonic()
+    announced = 0.0
+    while True:
+        try:
+            lock.mkdir()
+        except FileExistsError:
+            pid = None
+            try:
+                pid = int((lock / 'pid').read_text().strip())
+            except (OSError, ValueError):
+                pass
+            if pid is not None:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    print(f'bench: clearing stale qemu gate {lock} (pid {pid} gone)',
+                          flush=True)
+                    shutil.rmtree(lock, ignore_errors=True)
+                    continue
+                except PermissionError:
+                    pass
+            waited = time.monotonic() - start
+            if waited - announced >= 15:
+                announced = waited
+                print(f'bench: waiting for qemu gate {lock} '
+                      f'(held by pid {pid}); {waited:.0f}s so far', flush=True)
+            time.sleep(2)
+            continue
+        try:
+            (lock / 'pid').write_text(str(os.getpid()))
+        except OSError:
+            pass
+        return lock, time.monotonic() - start
+
+
+def release_gate(lock):
+    try:
+        if (lock / 'pid').read_text().strip() == str(os.getpid()):
+            shutil.rmtree(lock, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def host_snapshot():
+    """Minimal host identity for cross-host comparisons (no user paths)."""
+    qemu = os.environ.get('NAC_QEMU') or shutil.which('qemu-system-arm') or 'qemu-system-arm'
+    version = None
+    try:
+        out = subprocess.run([qemu, '--version'], capture_output=True, text=True,
+                             timeout=10)
+        version = (out.stdout or out.stderr).splitlines()[0].strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return {
+        'machine': platform.machine(),
+        'release': platform.release(),
+        'ncpu': os.cpu_count(),
+        'qemu': os.path.basename(qemu),
+        'qemu_version': version,
+    }
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--label', required=True, help='run label; result at evidence/boot-bench/<label>.json')
     ap.add_argument('--deadline', type=float, default=float(os.environ.get('BENCH_DEADLINE', '1800')))
     ap.add_argument('--markers', default=','.join(DEFAULT_MARKERS))
+    ap.add_argument('--watch', default='',
+                    help='extra phase markers to timestamp in "phase_markers" '
+                         '(comma-separated; NOT part of the acceptance set)')
     ap.add_argument('--env', action='append', default=[],
                     help='KEY=VALUE forwarded to the guest env (repeatable)')
     args = ap.parse_args()
     markers = [m for m in args.markers.split(',') if m]
+    watch = [m for m in args.watch.split(',') if m and m not in markers]
 
     out_dir = ROOT / 'evidence' / 'boot-bench'
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -71,22 +160,32 @@ def main() -> int:
             ap.error(f'bad --env {kv!r}')
         env[key] = value
 
-    # One QEMU globally: when the caller already holds the gate (outer
-    # `sh tools/qemu_gate.sh` wrapper sets NAC_QEMU_GATE_HELD=1), run the
-    # command directly instead of nesting a second gate (which would
-    # deadlock on the lock).
+    # One QEMU globally. The bench owns the gate itself (unless the caller
+    # already holds it), so the queue wait is NOT part of the measured boot.
     inner = [sys.executable, '-u', str(ROOT / 'tools/run_visible_emu.py'),
              '--mode', 'combined', '--skip-build', '--console-commands', '--headless',
              '--ports', '5555', '--stream-names', '5555=hmi', '--scale', '1']
-    if os.environ.get('NAC_QEMU_GATE_HELD') == '1':
-        cmd = inner
-    else:
-        cmd = ['sh', str(ROOT / 'tools/qemu_gate.sh')] + inner
+    gate = None
+    gate_wait = 0.0
+    cmd = inner
+    if os.environ.get('NAC_QEMU_GATE_HELD') != '1':
+        gate, gate_wait = acquire_gate()
+        # run_visible_emu must not take the gate a second time (deadlock).
+        env['NAC_QEMU_GATE_HELD'] = '1'
+        if gate_wait >= 1:
+            print(f'bench {args.label}: gate acquired after {gate_wait:.0f}s wait',
+                  flush=True)
     print(f'bench {args.label}: {" ".join(cmd)}', flush=True)
     t0 = time.monotonic()
-    proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        proc = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    except OSError:
+        if gate is not None:
+            release_gate(gate)
+        raise
     seen: dict[str, float] = {}
+    phase: dict[str, float] = {}
     log_path = out_dir / f'{args.label}.witness.log'
     run_dir: Path | None = None
     stdout_fd = proc.stdout.fileno() if proc.stdout is not None else None
@@ -124,6 +223,10 @@ def main() -> int:
                             if m not in seen and m in text:
                                 seen[m] = round(now, 1)
                                 print(f'BENCH {args.label} marker={m} t={now:.1f}s', flush=True)
+                        for m in watch:
+                            if m not in phase and m in text:
+                                phase[m] = round(now, 1)
+                                print(f'BENCH {args.label} phase={m} t={now:.1f}s', flush=True)
                 if all(m in seen for m in markers):
                     if all_seen_at is None:
                         all_seen_at = time.monotonic()
@@ -147,12 +250,17 @@ def main() -> int:
                     break
                 time.sleep(pause)
         rc = proc.wait()
+        if gate is not None:
+            release_gate(gate)
     result = {
         'label': args.label,
         'rc': rc,
         'deadline': args.deadline,
-        'env': {k: env[k] for k in ('NAC_RT_SMP', 'NAC_RT_TCG_THREAD', 'NAC_RT_MEM') if k in env},
+        'gate_wait_seconds': round(gate_wait, 1),
+        'env': env_snapshot(env),
+        'host': host_snapshot(),
         'markers': seen,
+        'phase_markers': phase,
         'all_markers_seen': all(m in seen for m in markers),
         'wall_seconds': round(time.monotonic() - t0, 1),
         'witness_log': str(log_path),

@@ -179,9 +179,6 @@ fi
 dbus-daemon --session --fork --address="$DBUS_SYSTEM_BUS_ADDRESS"
 [ -x /tmp/nac/qt-probe ] && /tmp/nac/qt-probe -platform offscreen
 echo HMI_QT_PROBE_STATUS=$?
-# Optional: arm the forged-reply helper here (before the app lane) instead of
-# in rt-start.sh. The guard file keeps it to exactly one arm per boot.
-[ "${NAC_RT_REGREPLY_EARLY:-0}" = "1" ] && arm_regreply
 start_native() {
     name=$1
     shift
@@ -194,6 +191,21 @@ start_native() {
     fi
     echo $! >"/tmp/nac-hmi-$name.pid"
 }
+# Opt-in boot-speed reorder: DispMgrDaemon only needs the bus and the mounted
+# /var,/Data,/media (all ready here). Starting it now lets its
+# com.contiautomotive.DisplayManager name appear while the rest of the service
+# staging runs, instead of after it. Started AFTER qt-probe so two Qt processes
+# never race on a cold fontconfig cache (r19). Default 0 => the historical
+# start order in start_display_stack. Measured 2026-11-28 on the owner Mac:
+# neutral (the name still did not appear before the master was ready), so this
+# is a knob for hosts where the display name gates the master, not a default.
+if [ "${NAC_RT_DISPMGR_EARLY:-0}" = "1" ]; then
+    start_native dispmgr /usr/bin/DispMgrDaemon
+    echo NAC_RT_DISPMGR_EARLY_STARTED
+fi
+# Optional: arm the forged-reply helper here (before the app lane) instead of
+# in rt-start.sh. The guard file keeps it to exactly one arm per boot.
+[ "${NAC_RT_REGREPLY_EARLY:-0}" = "1" ] && arm_regreply
 # The OEM daemon expects a systemd watchdog period; without one its timer fd
 # remains invalid and it spins while flooding the log. No watchdog reply is faked.
 # DLT is opt-out for automated witnesses: the daemon detaches, reopens

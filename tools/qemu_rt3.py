@@ -113,13 +113,21 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
     smp = os.environ.get('NAC_RT_SMP') or '1'
     tcg_thread = os.environ.get('NAC_RT_TCG_THREAD') or 'multi'
     mem = os.environ.get('NAC_RT_MEM') or '1G'
+    tb_size = os.environ.get('NAC_RT_TB_SIZE')
     if not re.fullmatch(r'[1-9][0-9]?', smp):
         raise SystemExit(f'NAC_RT_SMP must be 1..99, got {smp!r}')
     if tcg_thread not in ('multi', 'single'):
         raise SystemExit(f'NAC_RT_TCG_THREAD must be multi|single, got {tcg_thread!r}')
     if not re.fullmatch(r'[0-9]+[MG]', mem):
         raise SystemExit(f'NAC_RT_MEM must look like 1G/2048M, got {mem!r}')
-    argv = [qemu, '-M', 'sabrelite', '-accel', f'tcg,thread={tcg_thread}',
+    # TCG translation-block cache in MiB (QEMU -accel tcg,...,tb-size=N). The
+    # default is QEMU's own; only an explicit, bounded value is forwarded.
+    accel = f'tcg,thread={tcg_thread}'
+    if tb_size:
+        if not re.fullmatch(r'[1-9][0-9]{0,3}', tb_size) or not 1 <= int(tb_size) <= 4096:
+            raise SystemExit(f'NAC_RT_TB_SIZE must be 1..4096 (MiB), got {tb_size!r}')
+        accel += f',tb-size={tb_size}'
+    argv = [qemu, '-M', 'sabrelite', '-accel', accel,
             '-smp', smp, '-m', mem,
             '-device', 'loader,addr=0x02098000,data=0x349,data-len=4',
             '-display', 'none', '-monitor', 'none', '-nic', nic,
@@ -633,7 +641,7 @@ def main():
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
                  'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS',
-                 'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT'):
+                 'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY'):
         key = 'NAC_RT_' + name
         if os.environ.get(key):
             assignments[key] = os.environ[key]
@@ -682,7 +690,7 @@ def main():
     if app_path is not None and not re.fullmatch(r'/[A-Za-z0-9_./-]{1,120}', app_path):
         ap.error('NAC_RT_APP must be an absolute path with safe characters')
     for name in ('STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP', 'HMI_TAIL', 'DLT',
-                 'STATUSLINE_FORCE'):
+                 'STATUSLINE_FORCE', 'DISPMGR_EARLY'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')
