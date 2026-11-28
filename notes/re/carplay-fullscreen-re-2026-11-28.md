@@ -14,17 +14,40 @@ modification)?
 cited by artifact+address) · **Inf** = inference · **Unk** = unknown /
 unprovable statically.
 
-## 0. Verdict (updated as evidence lands)
+## 0. Verdict
 
-- **Working hypothesis (evidence-backed so far):** the CarPlay surface geometry
-  on the NAC is *display-configuration-driven end to end*:
-  `setScreenSize(w,h)` (HMI/manager) → `configureDipo()` →
-  `CE_CONF_DisplayProps{widthPx, heightPx, physW_mm, physH_mm, …}` → CEDC/D-Bus
-  to the phone. The stream pixel size comes from `CCarPlayManagerModel` fields
-  (+0xab4 width / +0xab8 height), the physical mm size from
-  `CCarPlayScreenType::getScreenType` (type table below), and an HD flag flips
-  at `w > 800` (`setIsHDScreenPresent(true)`).
-- Full verdict in §8 once the HMI-lib pass completes.
+- **Yes — the CarPlay surface geometry is display-configuration-driven end to
+  end**, but with **one hardcoded cap**: the pixel size advertised to the phone
+  is `setScreenSize(HMI window w,h)` → `configureDipo()` →
+  `CE_CONF_DisplayProps` → CEDC → `libNmeCarPlay.so` → AirPlay display list.
+  For screen types 4/5 (the 1920-wide 10,25"/12,3" glass) `configureDipo`
+  **forces width = 1200 px** (`0x4b0`, AL `0x37d5111c` @ line 8511–8514), so a
+  true 1920×720 CarPlay stream is **not reachable by telecoding alone** — the
+  override has no condition besides ecranType ∈ {4,5}.
+- **Windowed/fullscreen placement** is not a runtime API: no resize slot exists
+  in `libCarPlayHMILib` (grep across the decompile: none). The size is pushed
+  exactly twice — `CarPlayHMIBLAdaptor::initialize()` and
+  `sltOnStartApplication()` — from the UIFwk window rect. A windowed↔fullscreen
+  switch is therefore a **startup-profile change** (window rect source +
+  compositor zone), not a live call.
+- **Scale (DPI) profiles** are telecoded: PCL keys `ERG_OVIP_THD/TVFP/TVD`
+  select ecranType 1–5, and each type carries hardcoded physical mm (the DPI
+  input). UI scale can be retuned by changing the type keys — at the cost of
+  the mm table being fixed per type.
+- Most promising single change: **`ERG_OVIP_THD=1280` (+TVFP=71, TVD=720 →
+  type 3) with a 1280×720 CarPlay window** (existing ScreenAreas `[HD9]`/`[WHD]`
+  zones) → advertises 1280×720 @ 199×112 mm, windowed or fullscreen via the
+  zone geometry, no stack modification. Details in §7.
+
+## 0b. Method note (also recorded §1)
+
+REA (`rea` MCP) providers are unusable on this host (Hopper blocked by macOS
+Apple-events authorization; Ghidra provider rejects installed 12.1.4, needs
+≥12.2; IDA/Kuna unconfigured) — error records retrieved 2026-11-28. Worked
+around with the committed Ghidra 12.2 headless decompilation corpus
+(`tools/ghidra_decomp.sh`; `libCarPlayHMILib.c` generated this session with the
+same script), `strings -a -t x`, and python ELF parsing. Cited evidence =
+artifact + Ghidra VA (link-base) + decomp line, no REA evidence IDs.
 
 ## 1. Artifact pins (verified fresh, this session)
 
@@ -36,7 +59,8 @@ Paths relative to `firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/`:
 | `usr/lib/libcarplayapi.so.1.0.0` | `43aa73795bf03755079f282d480c8ccfee6d9749148308c1e67f5e02520c5a5b` |
 | `usr/lib/ovip/Conn/libCarPlayAL.so.1.0.0` | `d413022b0a324ac14c890c90892cc3ba246786a1d2e7e36a366f03d4d7c18377` |
 | `usr/lib/ovip/AppFwk/Domains/libCarPlayQtService.so` | `a323e24b5acc316739b356d759afb5e1dee0be632633b1437e2731c1dd3a26a6` |
-| `usr/share/ovip/CarPlayHMILib/libCarPlayHMILib.so.1.0.0` | `6841e16cdba3536285cbc9f2ebaaed29dffe1567aa2b7b9b72217464b6288245` (from carplay-re note; hash re-run pending) |
+| `usr/share/ovip/CarPlayHMILib/libCarPlayHMILib.so.1.0.0` | `6841e16cdba3536285cbc9f2ebaaed29dffe1567aa2b7b9b72217464b6288245` (re-verified this session) |
+| `usr/lib/cinemo/libNmeCarPlay.so` | `35d2cef724429e68bb7bc296d06d718cbb8ef5ae6d89039ea1ade21f34f65dd7` (added: the AirPlay-side consumer) |
 
 **Method note.** REA (`rea` MCP) providers are unavailable on this host:
 Hopper auto-selection fails on macOS Apple-events authorization, Ghidra
@@ -86,13 +110,41 @@ ELF32 ARM, **exported symbols** (`.dynsym`, not stripped exports):
   **`initializeMirroringSize()`**, `connectSignals()`, `initialize()`,
   and it calls `CarPlayApi::setMirroringStartX/Y/Width/Height/setIsHDScreen/setClimateAvailability`).
   ⇒ **the mirroring rect and HD flag are set by the HMI library, not by QML
-  writes alone.** Decompilation of libCarPlayHMILib in progress (this session).
+  writes alone.** Bridge now fully decoded (HMILib decompile, this session):
 
-**Key inference already:** `CarPlayApi::setMirroring*` touches only the HMI
-side (QML properties + lower-layer callbacks); the pixel size that reaches the
-phone goes through the AL's `setScreenSize`/`configureDipo` (§4). The bridge
-between the two is `CarPlayApiLowerLayerOvip::initializeMirroringSize()` and
-whatever `connectSignals()` wires — pending the HMI-lib decompile.
+  - `initializeMirroringSize()` @ `0x37c969d8`:
+    `CarPlayApi::setMirroringStartX/Y(HMIAdaptor::getScreenStartX/Y())`,
+    `setMirroringWidth/Height(CarPlayHMIBLAdaptor::getScreenWidth/Height())`,
+    then **`CarPlayApi::setIsHDScreen(CarPlayHMIBLAdaptor::isOffsetNeeded())`**.
+  - `isOffsetNeeded()` @ `0x37ca212c`: `(getEcranType() − 4) < 2` — i.e.
+    **isHDScreen ⇔ ecranType ∈ {4,5}** (the 1920-wide types). QML `isHDScreen`
+    is derived, not independent.
+  - `CarPlayApiLowerLayerOvip::connectSignals()` @ `0x37c96a98`: wires only
+    `sgnConnectedDeviceFriendlyNameChanged` → QML friendly name and
+    `sgnPrivacyChanged` → `sltMirroringPrivacyRestrictionEnabled`. **No
+    size-change signal is forwarded to QML** — mirroring geometry is pushed
+    once (below), there is no live-resize path.
+
+**Bridge conclusion (was inference, now proven):** `CarPlayApi::setMirroring*`
+feeds only QML rendering; the pixel size that reaches the phone goes through
+the AL's `setScreenSize`→`configureDipo` (§3.2). Both are initialised from the
+same HMI adaptors at startup.
+
+### 2b. Who calls what, and when (HMILib, Obs)
+
+- `CarPlayHMIUIFwkAdaptor::initialize()` (decomp ~line 67290): logs
+  *"sending screen size to BL"* with `w = rect.right−rect.left+1`,
+  `h = rect.bottom−rect.top+1` (rect fields at adaptor `+0x34/0x38/0x3c/0x40`)
+  and calls `CarPlayHMIBLAdaptor::setScreenSize(w,h)` (call at line 67329).
+- `CarPlayHMIBLAdaptor::setScreenSize` @ `0x37ca1f40`: logs
+  *"called ICarPlayAppLogic->setScreenSize"* and forwards via the
+  `ICarPlayAppLogic` proxy (`this+8`) vtable slot **+0x48** (decompiler drops
+  the w/h args; slot identity from the AL's virtual `CCarPlayAppLogic::setScreenSize`).
+- `initializeMirroringSize()` is called from exactly two places:
+  `CarPlayHMIBLAdaptor::initialize` (line 50723) and
+  `sltOnStartApplication` (line 51141). **No other trigger** — grep for
+  `sltResize/setScreenArea/geometryChanged/fullscreen` in the whole HMILib
+  decompile: zero hits. Geometry is startup-fixed.
 
 ## 3. `libCarPlayAL.so` — screen types, physical size, and the 1920 branch (Obs)
 
@@ -191,16 +243,94 @@ whatever `connectSignals()` wires — pending the HMI-lib decompile.
 - `QList<CE_CONF_DisplayProps>` is a registered metatype (the CEDC
   Configuration interface carries a list of displays).
 
-## 4. D-Bus surface of `libCarPlayAppFwkService.so` (in progress)
+## 4. D-Bus surface of `libCarPlayAppFwkService.so` (final)
 
 Interface names (strings @ file `0x5fd2c`–`0x5fde0`):
 `com.ovip.afw.CarPlayService.CEDevice`, `.Configuration`,
-`.ResourceSynchronization`, `.ServiceControl`, `.System`.
+`.ResourceSynchronization`, `.ServiceControl`, `.System`; bus
+`com.contiautomotive.cedc` (service XML `usr/share/ovip/AppFwk/Conn/CarPlayService.xml`).
 
-## 5. Call graph + HMI sequence (pending §2 §4 completion)
+- `CCarPlayConfigurationManager::setClientProperties(w,h,physW,physH)`
+  @ `0x37d5e4fc` (AL) builds the CEDC bundle:
+  - `CE_CONF_DisplayProps`: marshalled as **6×uint32 + QString** in order
+    f0..f6; field names proven by the struct's own logging
+    (AL lines 16575–16620): `+0x8=highPixels` (= height px, despite the name),
+    `+0xc=widthPixels`, `+0x10=heightPhysical`, `+0x14=widthPhysical`;
+    `+0x18` = display UUID
+    `"e5f7a68d-7b0f-4305-984b-974f677a150b"`. f0=4 and f1=0x1e=30 are written
+    as constants in `setClientProperties` (no log name recovered; candidate
+    readings: display-id / refresh-rate).
+  - shipped via `IServiceConfiguration` proxy: vtable **+0x3c** =
+    `setProperties(CE_CONF_Properties)` (wraps a `QList<DisplayProps>`),
+    and vtable **+0x44** = `setVideoConfiguration()` which pushes
+    `CAR_PLAY_DIPO_VIDEO_ZONES` (video-zone rects; width computed as
+    `zones[+0xc] − zones[+8]`, masked `& 0xffff`) — @ AL `0x37d5a074`.
+  - **Consumer proven on the NME side by exact string match** in
+    `usr/lib/cinemo/libNmeCarPlay.so`: `displays`, `MainScreen`,
+    `displayUUID`, `widthPixels`, `heightPixels`, `widthPhysical`,
+    `heightPhysical` (AirPlayScreenReceiver cluster) → the AirPlay
+    `/info` display list is built from exactly these keys.
 
-## 6. Phone accept/reject (pending)
+## 5. Call graph + HMI sequence (complete)
 
-## 7. Profile matrix (pending)
+```
+CarPlayHMIUIFwkAdaptor::initialize()                 [HMILib 67329]
+  └─ CarPlayHMIBLAdaptor::setScreenSize(w,h)         [0x37ca1f40; "called ICarPlayAppLogic->setScreenSize"]
+      └─ ICarPlayAppLogic proxy vtable +0x48
+          └─ CCarPlayAppLogic::setScreenSize(w,h)    [AL 3226]
+              ├─ CCarPlayManagerModel::setScreenSize: +0xab4=w, +0xab8=h
+              │    if (w > 800) CCarPlayVideoManager::setIsHDScreenPresent(true)   [AL 8628; 1-byte bool @0x19a]
+              └─ CCarPlayManagerModel::configureDipo()  [AL 0x37d5111c]
+                   ├─ setAIOAndDefaultDisplayValues(): +0xabc=153, +0xac0=92|87(climate)
+                   ├─ hw=getHWConfig(); if hw=="AIO" → SKIP type detection, width = model +0xab4
+                   ├─ else getScreenType(brand, carline, +0xabc, +0xac0):
+                   │     identifyDisplayType()  ← PCL keys THD/TVFP/TVD, brand "DS" check
+                   ├─ getEcranType(); if type ∈ {4,5}: +0xab4 = 0x4b0 (1200)   ← HARDCODED WIDTH CAP
+                   └─ setClientProperties(+0xab4, +0xab8, +0xabc, +0xac0)
+                        └─ CE_CONF_Properties ──IServiceConfiguration +0x3c──▶ CEDC
+                             └─ libNmeCarPlay ──▶ AirPlay /info displays[]
+                                  (displayUUID, widthPixels, heightPixels,
+                                   widthPhysical, heightPhysical, MainScreen)
+```
 
-## 8. Unknowns + minimal runtime experiment (pending)
+## 6. What the phone would accept/reject
+
+- NME builds the AirPlay display list directly from the CEDC DisplayProps
+  (exact key match above) — the phone-side AirPlay client renders whatever
+  resolution the receiver advertises; Apple's CarPlay UI scale is then derived
+  phone-side from pixels vs the physical mm pair. **Obs for the key flow,
+  Inf for the phone-side scale derivation** (not in this firmware).
+- Reject risk concentrates in: (a) mm/pixel ratios outside Apple's accepted
+  display classes — e.g. 800×480 @ 153×92 mm is the stock class, any profile
+  keeping that ratio family (16:9-ish pixel + sane DPI) is low risk;
+  (b) the compositor/video zones must match the advertised aspect or DIPO
+  scales/crops (see `setVideoConfiguration`, zone width `r−l & 0xffff`).
+- The `w > 800` HD flip (`setIsHDScreenPresent`) only sets the internal flag +
+  `isHDScreen` QML property; nothing in the AL validates w/h further —
+  **the AL accepts arbitrary sizes; rejection can only come from the phone.**
+
+## 7. Profile matrix
+
+| profile | THD | HMI window | advertised px | phys (mm) | risk |
+|---|---|---|---|---|---|
+| stock 7SD | 800 | 800×480 | 800×480 | 153×92 (87 climate) | none (stock) |
+| stock 7HD/9" | 1280 | 1280×720 | 1280×720 | 199×112 | none (stock) |
+| **3" HD on 10,25" (type 3 retune)** | 1280 | 1280×720 | 1280×720 | 199×112 | low phone-side; HMI window must exist in ScreenAreas |
+| **10,25" fullscreen (stock type 4)** | 1920 | 1920×720 | **1200×720 (capped)** | 153×91 | stock path; stream never exceeds 1200 px |
+| windowed on 10,25" | 1280 | 1280×720 @ x=320 | 1280×720 | 199×112 | needs [WHD] zone present; no cap hit |
+| DS3 (carline 6/10) | 800 | 800×480 | 800×480 | 153×**87** (DS3 lower height) | none (stock) |
+
+## 8. Unknowns + minimal runtime experiment
+
+- **f0/f1 in `CE_CONF_DisplayProps`** — written as constants 4 and 30 in
+  `setClientProperties`; no name recovered. Candidate: display-id + refresh.
+  Test: log-capture at runtime and diff against marshalled struct.
+- **AIO shortcut bypass** — `getHWConfig()=="AIO"` skips type detection and
+  forces width = model width; exact side effects on climate/HMI unknown.
+  Test: runtime `getHWConfig()` probe (read-only) to see which branch ships.
+- **No resize slot in HMILib** — geometry is startup-fixed; a live
+  window/fullscreen toggle would need a new `setScreenSize` caller (patch) or
+  an existing entry point not present in this build.
+- **Phone-side scale derivation** — inferred from AirPlay display-list keys,
+  not proven in this firmware; test by advertising 1280×720 on a 7SD unit and
+  reading the phone's reported UI scale.
