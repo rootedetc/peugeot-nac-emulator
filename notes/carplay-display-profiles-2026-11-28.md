@@ -189,6 +189,56 @@ Revert (default): `tools/carplay_profile.sh revert` — kills a manual run,
 restarts the shipped unit, prints a marker-count check. Nothing on disk was
 changed, so there is nothing else to undo.
 
+## 4a. Dry-run log: full-run1 = NO_CLAIM (2026-11-28)
+
+First gated run (`evidence/carplay-profile-2026-11-28/full-run1`, display lane,
+`NAC_RT_SMP=4`, image `99f7cae8…`): the shipped `CarPlayApplication` **started
+and stayed alive** (`NAC_FULLOS_CARPLAY_DIRECT state=alive pid=13354`) with the
+HMI dependency up (`org.ovip.uifwk owner=1`, `UIFwkMasterProcess pid=2324`), but
+**no `NAC_CARPLAY_PROFILE_*` marker appeared** — `report.sh`'s guard was false,
+so nothing was preloaded and `setClientProperties` was never observed.
+`tools/carplay_profile_witness.py` says `NO_CLAIM`; the run itself was PARTIAL
+for the known reason (`frames=0` in the software-compose path, no
+DisplayManager/DisplayConfiguration name owner).
+
+The console cannot say *which* half of the guard failed (the drop-in's
+`Environment=` reaching the unit vs. the `.so` being visible at `/tmp/nac`), so
+two changes followed: the guard inputs are now printed unconditionally
+(`NAC_FULLOS_CARPLAY_GUARD env=[…] shim=…`), the shim is resolved from `/tmp/nac`
+or `/nac`, and the profile env is **also** baked into our own
+`nac-report.service` unit — still our overlay, never a shipped byte. Details and
+the three possible next outcomes: `evidence/carplay-profile-2026-11-28/full-run1/NOTES.md`.
+
+## 4b. Status: emulator proof blocked on B7 (stock-lane HMI), not on the shim
+
+The board records **B7: the stock lane's HMI does not come up on this host**
+(`ovip-sys-hmi-uifwkappprocess` fails, no HMI stream frames; layout2..5 show the
+same failure at 19:58–20:27, i.e. before full-run1). full-run1 is consistent
+with that and is a **no-claim for a lane-level reason**:
+
+- `ovip-sys-hmi-uifwkappprocess.service` failed (`main process exited,
+  status=1/FAILURE`), `com.ovip.uifwk.internalApplicationService owner=0`,
+  `frames=0`. Without `HMIInternalApplication` the shipped
+  `CarPlayHMIUIFwkAdaptor::initialize()` cannot complete, so
+  `setClientProperties` — the single call this lane shapes — is unreachable no
+  matter what the shim does.
+- Crash entries in that run are `sem_cfg` and `sh` (signal 6), **not**
+  `CarPlayApplication`.
+- Correction to the first reading of the run: the shipped
+  `CarPlayApplication` **did start and stay alive**
+  (`NAC_FULLOS_CARPLAY_DIRECT state=alive pid=13354`). What never happened is
+  the profile applying.
+
+The guard being false in that boot is a separate, orthogonal observation: the
+profile env / staged shim did not reach `report.sh`, independent of the HMI
+failure. Both halves are now instrumented and double-covered
+(`NAC_FULLOS_CARPLAY_GUARD`, shim from `/tmp/nac` or `/nac`, env baked into
+`nac-report.service` as well as its drop-in).
+
+**So: the 1920x720/292x109 claim remains unproven, blocked on B7.** The shim's
+own evidence (symbol, PLT interposability, table sync, packed image, byte-identical
+`c907a56d…`) is unaffected. Re-run the same command when B7 is fixed.
+
 ## 5. Real-unit command (try FIRST for fullscreen; bench/rooted unit only)
 
 **Fact:** the unit runs `ovip-sys-conn-carplayapplication.service`
@@ -213,17 +263,17 @@ Exact text also printed by `tools/carplay_profile.sh real-unit-command full`.
 
 - **Fact:** symbol/vaddr/bind/type, absence of `DT_SYMBOLIC`/`BIND_NOW`, PLT call
   chain, `CE_CONF_DisplayProps` layout, shim build + exports (byte-identical on
-  rebuild), 33/33 offline tests, env wiring code paths (`--check`, `build_image()`
+  rebuild), 41/41 offline tests, env wiring code paths (`--check`, `build_image()`
   + cpio inspection: profile image packs the drop-in + shim, default image packs
   neither), and the display-lane requirement from committed artifacts (§4).
 - **Inference:** stock declares 1200x720@153x87 mm (or 183x109 for "DS") on this
   panel — from `configureDipo`'s `0x4b0` force + `setScreenType` mm table; the
   phone-side effect of each profile (canvas size, UI scale) follows from the
   declared fields but has **not** been observed with a phone.
-- **Unproven:** the emulator dry-run itself — no `NAC_CARPLAY_PROFILE_APPLIED`
-  has been captured yet (the gate was never released to this lane; one
-  accidental flagless boot happened, recorded as no-claim in
-  `evidence/m5-20261128-180721/NOTES.md`), and anything at all on a real
+- **Unproven:** the profile actually applying in the guest. `full-run1`
+  (2026-11-28) reached the CarPlay block with the shipped app alive but applied
+  nothing (§4a), so `NAC_CARPLAY_PROFILE_APPLIED` has **never** been captured;
+  the 1920x720/292x109 declaration is unproven, and so is everything on a real
   vehicle. `vehicle_tested=false`, `installable=false`.
 
 ## 7. Fallback (documented, NOT used)
