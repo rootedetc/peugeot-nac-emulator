@@ -1,0 +1,6 @@
+sem_cfg	pid=1058	signal=6	pc=35584f6c	lr=34f4f8c0
+sh	pid=1050	signal=6	pc=3500c3fc	lr=0003e9fc
+HMIInternalAppl	pid=2226	signal=6	pc=34f58c80	lr=34f49434
+sh	pid=2935	signal=6	pc=3502f988	lr=0001564c
+sh	pid=7501	signal=6	pc=3502f988	lr=0001564c
+cat	pid=7693	signal=6	pc=3503017c	lr=0006a914
