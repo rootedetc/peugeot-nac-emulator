@@ -14,7 +14,7 @@ LOCK=${NAC_QEMU_GATE:-/tmp/nac-qemu-gate.lock}
 # recovery rule for a crashed/aborted holder: wait for the orphan to exit
 # instead of starting a second QEMU. The holder itself acquires before it
 # starts QEMU, so this only fires on a real orphan or a manual lock removal.
-while pgrep -f '[q]emu-system-arm' >/dev/null 2>&1; do
+while pgrep -x qemu-system-arm >/dev/null 2>&1; do
     if [ -d "$LOCK" ]; then
         break   # normal holder: the lock path below serializes us
     fi
@@ -29,7 +29,7 @@ while ! mkdir "$LOCK" 2>/dev/null; do
         if ! kill -0 "$p" 2>/dev/null || grep -q '^State:.*Z' "/proc/$p/status" 2>/dev/null; then
             # Do not clear the lock while its QEMU is still alive: that is the
             # orphan case that previously allowed two QEMUs to run.
-            if pgrep -f '[q]emu-system-arm' >/dev/null 2>&1; then
+            if pgrep -x qemu-system-arm >/dev/null 2>&1; then
                 echo "qemu-gate: stale lock $LOCK but a QEMU is still running; waiting" >&2
                 sleep 5
                 continue
