@@ -243,6 +243,74 @@ class BuiltShimTest(unittest.TestCase):
         self.assertEqual(hits[0][2], 2, 'STT_FUNC')
 
 
+REPORT_SH = ROOT / 'emulator-rt/guest/stock-overlay/report.sh'
+
+
+class StockLaneWiringTest(unittest.TestCase):
+    """The emulator dry-run reads its proof from the serial console, so the
+    stock-lane wiring that emits it is pinned here (offline, no QEMU)."""
+
+    def setUp(self):
+        self.text = REPORT_SH.read_text()
+
+    def test_profile_branch_polls_for_applied(self):
+        # configureDipo -> setClientProperties happens after the HMI adaptor
+        # initialises, well past the 8 s stock window; the lane must wait for
+        # the marker (bounded), not guess a shorter sleep.
+        self.assertIn("_budget=${NAC_FULLOS_CARPLAY_SETTLE:-150}", self.text)
+        self.assertIn("grep -q 'NAC_CARPLAY_PROFILE_APPLIED'", self.text)
+
+    def test_profile_markers_are_emitted(self):
+        for marker in ('LOADED_COUNT', 'APPLIED_COUNT', 'INVALID_COUNT',
+                       'ERROR_COUNT', 'GEOM'):
+            self.assertIn(f'NAC_FULLOS_CARPLAY_{marker}', self.text)
+
+    def test_stock_path_keeps_the_8s_window(self):
+        # Default lane behaviour must not change: the profile poll is opt-in.
+        self.assertIn('sleep "${NAC_FULLOS_CARPLAY_SETTLE:-8}"', self.text)
+
+    def test_geometry_marker_fits_the_uart(self):
+        # console.log is the evidence file and the emulated UART wraps at ~80
+        # columns, so the widest emitted line must stay below it.
+        line = ('NAC_FULLOS_CARPLAY_GEOM '
+                'width=1920 height=720 physW=292 physH=109')
+        self.assertLess(len(line), 80)
+        self.assertIn('NAC_FULLOS_CARPLAY_GEOM $_geom', self.text)
+
+
+class StockImageWiringTest(unittest.TestCase):
+    """tools/stock_full_boot.py bakes the profile into nac-report.service."""
+
+    def setUp(self):
+        import stock_full_boot
+        self.sfb = stock_full_boot
+
+    def test_env_lines_carry_the_profile(self):
+        self.assertEqual(self.sfb.carplay_env_lines({'NAC_CARPLAY_PROFILE': 'full'}),
+                         ['NAC_CARPLAY_PROFILE=full'])
+
+    def test_no_profile_means_no_drop_in(self):
+        self.assertEqual(self.sfb.carplay_env_lines({}), [])
+
+    def test_explicit_override_is_forwarded(self):
+        lines = self.sfb.carplay_env_lines({'NAC_CARPLAY_W': '1920',
+                                            'NAC_CARPLAY_PHYS_H': '109'})
+        self.assertEqual(lines, ['NAC_CARPLAY_W=1920',
+                                 'NAC_CARPLAY_PHYS_H=109'])
+
+    def test_invalid_profile_refuses_the_build(self):
+        with self.assertRaises(SystemExit):
+            self.sfb.carplay_env_lines({'NAC_CARPLAY_PROFILE': 'bogus'})
+
+    def test_settle_budget_is_optional_and_validated(self):
+        self.assertEqual(self.sfb.carplay_settle_line({}), [])
+        self.assertEqual(self.sfb.carplay_settle_line({'NAC_FULLOS_CARPLAY_SETTLE': '240'}),
+                         ['NAC_FULLOS_CARPLAY_SETTLE=240'])
+        for bad in ('0', '901', 'abc', '1e3', '-5'):
+            with self.assertRaises(SystemExit):
+                self.sfb.carplay_settle_line({'NAC_FULLOS_CARPLAY_SETTLE': bad})
+
+
 class CliTest(unittest.TestCase):
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT / 'tools/carplay_profiles.py'),

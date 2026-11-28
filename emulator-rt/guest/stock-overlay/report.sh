@@ -132,7 +132,27 @@ NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
         /usr/share/ovip/CarPlayApplication/CarPlayApplication -platform offscreen \
         >/tmp/nac-carplay-direct.log 2>&1 &
     _cp=$!
-    sleep "${NAC_FULLOS_CARPLAY_SETTLE:-8}"
+    # Stock lane: fixed 8 s liveness window, unchanged.
+    # Profile lane: the shim marker appears only after the shipped AL has
+    # initialised the HMI adaptor (CarPlayHMIUIFwkAdaptor::initialize ->
+    # setScreenSize -> configureDipo -> setClientProperties), which is well
+    # past that window (a bare stock run logs nothing but "Time has been
+    # changed" in 8 s). Poll for the marker instead of guessing, bounded by
+    # NAC_FULLOS_CARPLAY_SETTLE (default 150 s) so a broken boot still ends.
+    if [ -n "$_cp_preload" ]; then
+        _budget=${NAC_FULLOS_CARPLAY_SETTLE:-150}
+        _waited=0
+        while [ "$_waited" -lt "$_budget" ]; do
+            grep -q 'NAC_CARPLAY_PROFILE_APPLIED' /tmp/nac-carplay-direct.log 2>/dev/null && break
+            kill -0 "$_cp" 2>/dev/null || break
+            sleep 5
+            _waited=$((_waited + 5))
+        done
+        sleep 2
+        echo "NAC_FULLOS_CARPLAY_SETTLE waited=${_waited}s budget=${_budget}s"
+    else
+        sleep "${NAC_FULLOS_CARPLAY_SETTLE:-8}"
+    fi
     if kill -0 "$_cp" 2>/dev/null; then
         echo "NAC_FULLOS_CARPLAY_DIRECT state=alive pid=$_cp"
     else
@@ -142,6 +162,17 @@ NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
     echo "NAC_FULLOS_CARPLAY_LOG_BEGIN"
     tail -n 20 /tmp/nac-carplay-direct.log 2>/dev/null
     echo "NAC_FULLOS_CARPLAY_LOG_END"
+    if [ -n "$_cp_preload" ]; then
+        # Deterministic proof lines for the profile run. One short marker per
+        # line because the emulated UART wraps at ~80 columns, so a long
+        # marker would be unparseable in console.log.
+        echo "NAC_FULLOS_CARPLAY_LOADED_COUNT n=$(grep -c 'NAC_CARPLAY_PROFILE_LOADED' /tmp/nac-carplay-direct.log 2>/dev/null || true)"
+        echo "NAC_FULLOS_CARPLAY_APPLIED_COUNT n=$(grep -c 'NAC_CARPLAY_PROFILE_APPLIED' /tmp/nac-carplay-direct.log 2>/dev/null || true)"
+        echo "NAC_FULLOS_CARPLAY_INVALID_COUNT n=$(grep -c 'NAC_CARPLAY_PROFILE_INVALID' /tmp/nac-carplay-direct.log 2>/dev/null || true)"
+        echo "NAC_FULLOS_CARPLAY_ERROR_COUNT n=$(grep -c 'NAC_CARPLAY_PROFILE_ERROR' /tmp/nac-carplay-direct.log 2>/dev/null || true)"
+        _geom=$(sed -n 's/.*NAC_CARPLAY_PROFILE_APPLIED profile=[^ ]* width=\([0-9]*\) height=\([0-9]*\) physW=\([0-9]*\) physH=\([0-9]*\).*/width=\1 height=\2 physW=\3 physH=\4/p' /tmp/nac-carplay-direct.log 2>/dev/null | head -n 1)
+        [ -n "$_geom" ] && echo "NAC_FULLOS_CARPLAY_GEOM $_geom"
+    fi
 fi
 
 for unit in $watched; do

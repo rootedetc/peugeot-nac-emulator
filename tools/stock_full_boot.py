@@ -196,6 +196,23 @@ def carplay_env_lines(env) -> list[str]:
     return [f'{k}={v}' for k, v in resolved['env'].items()]
 
 
+def carplay_settle_line(env) -> list[str]:
+    """Bounded wait budget for the shim's APPLIED marker inside the guest.
+
+    report.sh polls for the marker (the shipped AL only calls
+    setClientProperties after the HMI adaptor initialises) and defaults to
+    150 s; this lets a host run widen or shorten that window. Validated here
+    so a typo fails the build instead of silently bounding the run.
+    """
+    settle = env.get('NAC_FULLOS_CARPLAY_SETTLE')
+    if not settle:
+        return []
+    if not settle.isdigit() or not 1 <= int(settle) <= 900:
+        raise SystemExit('NAC_FULLOS_CARPLAY_SETTLE must be an integer 1..900 '
+                         f'(got {settle!r})')
+    return [f'NAC_FULLOS_CARPLAY_SETTLE={int(settle)}']
+
+
 def patched_xvfb() -> bytes:
     """Copy the payload Xvfb and point its compiled-in XKB bin dir at /tmp/xbi.
 
@@ -275,6 +292,9 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     # observes. Validated here so a typo fails the build, not the guest.
     carplay = carplay_env_lines(os.environ)
     if carplay:
+        # Only meaningful when a profile is requested, so it is not packed
+        # into the stock image.
+        carplay.extend(carplay_settle_line(os.environ))
         builder.add_file(
             'nac-full/run/systemd/system/nac-report.service.d/zz-nac-carplay.conf',
             ('[Service]\n' + ''.join(f'Environment={line}\n' for line in carplay)).encode(),

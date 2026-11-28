@@ -172,6 +172,17 @@ def main(argv=None) -> int:
         resolved = resolve_profile(os.environ)
         print(shell_exports(resolved))
         return 0
+    if cmd == "revert":
+        # No profile argument: revert is always "back to shipped behaviour".
+        print("# revert: kill the manual run, hand the display back to the shipped unit.")
+        print("# Nothing on disk was changed (opt-in LD_PRELOAD only), so there is")
+        print("# nothing else to undo.")
+        print("pkill -f /usr/share/ovip/CarPlayApplication/CarPlayApplication; sleep 1")
+        print("systemctl start ovip-sys-conn-carplayapplication.service")
+        print("systemctl is-active ovip-sys-conn-carplayapplication.service")
+        print("grep -c NAC_CARPLAY_PROFILE /tmp/carplay-profile.log || true   # 0 = stock")
+        print("# profile=stock (no NAC_CARPLAY_* env, no LD_PRELOAD)")
+        return 0
     if cmd in ("env", "guest-command", "real-unit-command", "validate-cmd"):
         # explicit request: carplay_profiles.py <cmd> <profile|stock> [W H PW PH]
         profile = argv[1] if len(argv) > 1 else ""
@@ -218,6 +229,9 @@ def main(argv=None) -> int:
                 print("  /usr/share/ovip/CarPlayApplication/CarPlayApplication -platform offscreen")
             print(f"# {tag}")
             return 0
+        if cmd == "revert":
+            # handled above (no profile argument)
+            return 2
         # real-unit-command
         print("# real/bench unit (rooted; shim staged at /tmp/libNacCarPlayProfile.so).")
         print("# Try THIS first for fullscreen; vehicle_tested=false, installable=false.")
@@ -226,6 +240,7 @@ def main(argv=None) -> int:
             print(f"LD_PRELOAD=/tmp/libNacCarPlayProfile.so {env_words} \\")
             print("  /usr/share/ovip/CarPlayApplication/CarPlayApplication -platform wayland \\")
             print("  2>&1 | tee /tmp/carplay-profile.log &")
+            print("# over ssh, wrap the launch in: setsid sh -c '...' </dev/null")
             print("# plug the phone, then: grep NAC_CARPLAY_PROFILE_APPLIED /tmp/carplay-profile.log")
         else:
             print("/usr/share/ovip/CarPlayApplication/CarPlayApplication -platform wayland &")
