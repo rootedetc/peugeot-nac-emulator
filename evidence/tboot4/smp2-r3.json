@@ -1,0 +1,72 @@
+{
+  "label": "tboot4-smp2-r3",
+  "env": {
+    "NAC_RT_APPS": "0",
+    "NAC_RT_CAROUSEL_KEEP_OPEN": "1",
+    "NAC_RT_CAROUSEL_TEST": "1",
+    "NAC_RT_COMPOSE": "1",
+    "NAC_RT_DBUS_TRACE": "0",
+    "NAC_RT_DLT": "0",
+    "NAC_RT_H": "720",
+    "NAC_RT_HMI_PORT": "5555",
+    "NAC_RT_HMI_TAIL": "0",
+    "NAC_RT_MASTER_EARLY": "0",
+    "NAC_RT_MEM": "1G",
+    "NAC_RT_MODE": "combined",
+    "NAC_RT_NO_TABLET": "1",
+    "NAC_RT_PEUGEOT_WELCOME": "1",
+    "NAC_RT_PORT": "5555",
+    "NAC_RT_PORTS": "5555",
+    "NAC_RT_QUIET_KERNEL": "0",
+    "NAC_RT_SMP": "2",
+    "NAC_RT_STATUSBAR_SHOW": "1",
+    "NAC_RT_SUPPRESS_ONOFF": "1",
+    "NAC_RT_W": "1920"
+  },
+  "host": {
+    "machine": "arm64",
+    "ncpu": 10,
+    "qemu_version": "QEMU emulator version 11.1.3"
+  },
+  "gate_wait_seconds": 0.0,
+  "phases": {
+    "NAC_ROOTFS_OK": 20.1,
+    "NAC_RT_NET_READY": 23.1,
+    "NAC_HMI_START_BEGIN": 23.1,
+    "NAC_RT_SIDEBAR_SERVICES_STARTED": 32.6,
+    "NAC_HMI_START_END": 32.7,
+    "NAC_RT_MASTER_READY_FOR_COMBINED": 41.4,
+    "NAC_RT_COMBINED_PORTS": 41.4,
+    "NAC_RT_COMBINED_HMI_PID": 43.7,
+    "NAC_RT_COMBINED_HMI_READY": 56.8,
+    "NAC_RT_COMBINED_CAROUSEL_READY": 58.9
+  },
+  "settle_seconds": 8.0,
+  "frame": {
+    "w": 1920,
+    "h": 720,
+    "sequence": 7,
+    "nonblack": 466755,
+    "left": 168267,
+    "right": 167624,
+    "sha256": "165a69af78532f37321c821390c47cb6c7804898806aea8bbdd7bbbc62ca6106"
+  },
+  "guest_log_tail": "_READY\nchroot /mnt/root /bin/REGREPLY_TICK ticks=3000 seen=9 answered=5\nsh -c 'tail -n 120 /tmp/nac-combined-hmi.log'\nNAC_RT_UTF8BIAS symbol=0x3790d860 bias=(nil) literal=0x37937230\nNAC_RT_BRIDGE_LOADED\nNAC_RT_HOOK_eglCreateWindowSurface\nNAC_RT_PBUFFER_CALL=1920x720 screen=0\nNAC_RT_PBUFFER_CREATED=1920x720 screen=0\nNAC_QT_NATIVE_INTERFACE_FALLBACK\nNAC_HMI_TRACE welcome_capture_window=0x205ac28\nNAC_HMI_TRACE main_ctor self=0x1f08498\nNAC_HMI_TRACE schedule stock carousel\nNAC_DIAG_MENU_UNAVAILABLE feature=payload-menu|whdshell note=build_with_NAC_BRIDGE_DIAG_MENU reason=not_compiled_in\nNAC_RT_STATUSBAR_SHOW_REQUESTED=1\nNAC_RT_COMPOSE=1 note=software-compositor-real-windows\nNAC_RT_GUEST_EPOCH=1795879142\nNAC_RT_HOOK_eglSwapBuffers\nNAC_RT_SCREEN_INFO screens=0 swap=1920x720\nNAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe\nNAC_RT_STREAM_CONNECTED=10.0.2.2:5555\nNAC_RT_COMPOSE_FRAME n=1 surfaces=1 content=0x0@0,0\nNAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe\nNAC_HMI_TRACE activate stock carousel self=0x1f085f4\nNAC_HMI_TRACE carousel_capture_window=0x20cfae0 item=0x29d78b8 size=1280x720\nNAC_RT_GROUP_WALK depth=0 root=0x29d78b8 d=0x29d84f0 begin=0 end=4\nNAC_RT_GROUP_CHILD depth=0 child=0x29d8120 class=QObject meta=0x18ce8\nNAC_RT_GROUP_PROBE child=0x29d8120 class=QObject visibility=249 group=(nil)\nNAC_RT_GROUP_WALK depth=1 root=0x29d8120 d=0x35f77cf4 begin=0 end=0\nNAC_RT_GROUP_CHILD depth=0 child=0x29d85a0 class=Image_QMLTYPE_0 meta=0x29d89d4\nNAC_RT_GROUP_PROBE child=0x29d85a0 class=Image_QMLTYPE_0 visibility=57 group=(nil)\nNAC_RT_GROUP_WALK depth=1 root=0x29d85a0 d=0x35f77cf4 begin=0 end=0\nNAC_RT_GROUP_CHILD depth=0 child=0x29d8e28 class=QObject meta=0x18ce8\nNAC_RT_GROUP_PROBE child=0x29d8e28 class=QObject visibility=65 group=(nil)\nNAC_RT_GROUP_WALK depth=1 root=0x29d8e28 d=0x29e9b20 begin=0 end=2\nNAC_RT_GROUP_CHILD depth=1 child=0x29da458 class=QObject meta=0x18ce8\nNAC_RT_GROUP_PROBE child=0x29da458 class=QObject visibility=8 group=0x3\nNAC_RT_GROUP_WALK depth=2 root=0x29da458 d=0x29dfc90 begin=0 end=4\nNAC_RT_GROUP_CHILD depth=2 child=0x29dc120 class=IconLabelButton_QMLTYPE_11 meta=0x29dce7c\nNAC_RT_GROUP_PROBE child=0x29dc120 class=IconLabelButton_QMLTYPE_11 visibility=244 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29dc7d8 class=QObject visibility=249 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29dcb90 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29dd0f0 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_CHILD depth=2 child=0x29e1e48 class=IconLabelButton_QMLTYPE_11 meta=0x29e288c\nNAC_RT_GROUP_PROBE child=0x29e1e48 class=IconLabelButton_QMLTYPE_11 visibility=244 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29dfb58 class=QObject visibility=25 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29dfc78 class=QObject visibility=41 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29e0730 class=QObject visibility=81 group=0x18\nNAC_RT_GROUP_CHILD depth=2 child=0x29e5168 class=IconLabelButton_QMLTYPE_11 meta=0x29e5e4c\nNAC_RT_GROUP_PROBE child=0x29e5168 class=IconLabelButton_QMLTYPE_11 visibility=244 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29e57a8 class=QObject visibility=249 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29e5b60 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29e6098 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_CHILD depth=2 child=0x29e8d58 class=QObject meta=0x18ce8\nNAC_RT_GROUP_PROBE child=0x29e8d58 class=QObject visibility=80 group=0x29e9340\nNAC_RT_GROUP_PROBE child=0x29e8d90 class=QObject visibility=0 group=0x100\nNAC_RT_GROUP_PROBE child=0x29f4ac8 class=QObject visibility=25 group=0x690067\nNAC_RT_GROUP_PROBE child=0x29f47a0 class=QObject visibility=25 group=(nil)\nNAC_RT_GROUP_CHILD depth=1 child=0x29e9b48 class=QObject meta=0x18ce8\nNAC_RT_GROUP_PROBE child=0x29e9b48 class=QObject visibility=8 group=0x3\nNAC_RT_GROUP_WALK depth=2 root=0x29e9b48 d=0x29ecc58 begin=0 end=4\nNAC_RT_GROUP_CHILD depth=2 child=0x29e9e40 class=IconLabelButton_QMLTYPE_11 meta=0x29eaba4\nNAC_RT_GROUP_PROBE child=0x29e9e40 class=IconLabelButton_QMLTYPE_11 visibility=244 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29ea500 class=QObject visibility=249 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29ea8b8 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29eadd0 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_CHILD depth=2 child=0x29edc38 class=IconLabelButton_QMLTYPE_11 meta=0x29ee954\nNAC_RT_GROUP_PROBE child=0x29edc38 class=IconLabelButton_QMLTYPE_11 visibility=244 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29ee2b0 class=QObject visibility=249 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29ee668 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_PROBE child=0x29eeba0 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_CHILD depth=2 child=0x1fe91b0 class=IconLabelButton_QMLTYPE_11 meta=0x1fc094c\nNAC_RT_GROUP_PROBE child=0x1fe91b0 class=IconLabelButton_QMLTYPE_11 visibility=244 group=(nil)\nNAC_RT_GROUP_PROBE child=0x1fe9078 class=QObject visibility=81 group=0x4e0072\nNAC_RT_GROUP_PROBE child=0x2020e78 class=QObject visibility=33 group=0x1c8\nNAC_RT_GROUP_PROBE child=0x1fc0b40 class=QObject visibility=81 group=0x73006c\nNAC_RT_GROUP_CHILD depth=2 child=0x1fd2108 class=QObject meta=0x18ce8\nNAC_RT_GROUP_PROBE child=0x1fd2108 class=QObject visibility=224 group=0x1fd26a0\nNAC_RT_GROUP_PROBE child=0x1fd2140 class=QObject visibility=0 group=0x100\nNAC_RT_GROUP_PROBE child=0x20b3640 class=QObject visibility=81 group=0x43002f\nNAC_RT_GROUP_PROBE child=0x20bf350 class=QObject visibility=17 group=0x18\nNAC_RT_GROUP_CHILD depth=0 child=0x29d91d0 class=QObject meta=0x18ce8\nNAC_RT_GROUP_PROBE child=0x29d91d0 class=QObject visibility=217 group=(nil)\nNAC_RT_GROUP_WALK depth=1 root=0x29d91d0 d=0x35f77cf4 begin=0 end=0\nNAC_RT_GLDIAG swap#2 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe\nNAC_RT_COMPOSE_DROP role=welcome window=0x205ac28\nNAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=0x2001198 call=1 side=RW id=0x2009850 call=1 manager=0x1f08538\n/ # ",
+  "png": "evidence/tboot4/smp2-r3.png",
+  "run_dir": "/tmp/nac-tboot4-mc2tgtka",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-28T16:20:14",
+  "sidebar_verdict": {
+    "pass": true,
+    "reason": "ok",
+    "baseline": "evidence/tboot4/base-q2.json",
+    "baseline_left": 168267,
+    "baseline_right": 167624,
+    "left_ratio": 1.0,
+    "right_ratio": 1.0
+  },
+  "pass": true,
+  "status": "Guest connected | Frame 7, 1920\u00d7720",
+  "frames": 8
+}
