@@ -27,18 +27,32 @@ import stock_full_boot  # noqa: E402
 
 
 class TestGateRefusal(unittest.TestCase):
-    def test_refuses_with_lock_dir(self):
+    def test_dry_run_takes_no_slot(self):
+        # Multi-slot mode: the entry point must not acquire any slot in a
+        # dry-run, and must not mutate the caller's lock directory.
         with tempfile.TemporaryDirectory() as tmp:
-            lock = Path(tmp) / "gate.lock"
-            lock.mkdir()
-            (lock / "pid").write_text("4242\n")
             run = subprocess.run(
-                ["sh", str(HARNESS / "run-gated.sh")], capture_output=True,
-                text=True, env=dict(os.environ, NAC_QEMU_GATE=str(lock)),
-                timeout=30)
-            self.assertEqual(run.returncode, 2, run.stderr)
-            self.assertIn("gate HELD by pid 4242", run.stderr)
-            self.assertNotIn("starting ONE harness run", run.stderr)
+                ["sh", str(HARNESS / "run-gated.sh"), "--evidence", "x/run-1"],
+                capture_output=True, text=True, timeout=30,
+                env=dict(os.environ, NAC_QEMU_GATE=str(Path(tmp) / "gate"),
+                         NAC_QEMU_SLOTS="3", CWH_DRY_RUN="1"))
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("dry-run", run.stderr)
+            self.assertFalse(list(Path(tmp).glob("gate*")),
+                             "dry-run must not create a slot lock")
+
+    def test_slot_port_shift(self):
+        # Slot N shifts the display stream base by 100*(N-1); this lane does not
+        # bind one, but the exported value must never collide across slots.
+        for slot, base in ((1, 5555), (2, 5655), (3, 5755)):
+            run = subprocess.run(
+                ["sh", str(HARNESS / "run-gated.sh"), "--evidence", "x/run-1"],
+                capture_output=True, text=True, timeout=30,
+                env=dict(os.environ, NAC_QEMU_SLOTS="3",
+                         NAC_QEMU_SLOT_PREF=str(slot), CWH_DRY_RUN="1"))
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn(f"base_port={base}", run.stderr)
+            self.assertIn(f"10.0.2.2:{base}", run.stderr)
 
 
 class TestGuestSetupRamOnly(unittest.TestCase):
@@ -99,10 +113,26 @@ class TestHarnessUnit(unittest.TestCase):
         data = stock_full_boot.parse_unit(unit)
         self.assertEqual(
             data["Service.ExecStart"],
-            ["/run/nac-full/scripts/carplay-wireless-harness.sh"])
+            ["/run/nac-full/carplay-wireless-harness.sh"])
         self.assertEqual(data["Service.Type"], ["oneshot"])
         self.assertEqual(data["Service.TTYPath"], ["/dev/console"])
         self.assertIn("nac-net.service", data["Unit.After"][0])
+
+    def test_execstart_path_matches_stage_layout(self):
+        # stage.sh copies /nac-full/scripts/. INTO /run/nac-full (flat), so the
+        # unit must reference /run/nac-full/<script>. The first emulator boot of
+        # this lane failed with "Failed at step EXEC ... status=203/EXEC" on the
+        # nested /run/nac-full/scripts/ path.
+        stage = (ROOT / "emulator-rt/guest/stock-overlay/stage.sh").read_text()
+        self.assertIn("cp -a /nac-full/scripts/. /run/nac-full/", stage)
+        exec_path = stock_full_boot.parse_unit(
+            HARNESS / "carplay-wireless-harness.service")["Service.ExecStart"][0]
+        self.assertEqual(Path(exec_path).parent.as_posix(), "/run/nac-full")
+        # stock_full_boot packs guest-setup.sh under this name (mode 0755).
+        src = Path(stock_full_boot.__file__).read_text()
+        self.assertIn("nac-full/scripts/carplay-wireless-harness.sh", src)
+        self.assertIn("(harness / 'guest-setup.sh')", src)
+        self.assertTrue((HARNESS / "guest-setup.sh").is_file())
 
     def test_opt_in_only(self):
         # The default stock-lane overlay must not carry the harness unit: the

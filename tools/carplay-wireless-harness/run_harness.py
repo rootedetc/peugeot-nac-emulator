@@ -132,6 +132,15 @@ def main() -> int:
     pending = ""
     stopped = "not-started"
     probe_out, probe_rc = "", None
+    slot = os.environ.get("NAC_QEMU_SLOT") or "unassigned"
+    # One QEMU slot (owner directive 2026-11-29): record which one this run
+    # held so a parallel window can be attributed. This lane binds no 55xx
+    # stream port; NAC_RT_STREAM is recorded only if a display run set it.
+    (args.evidence / "slot.txt").write_text(
+        f"slot={slot}\nslots={os.environ.get('NAC_QEMU_SLOTS', '1')}\n"
+        f"slot_pref={os.environ.get('NAC_QEMU_SLOT_PREF', '0')}\n"
+        f"rt_stream={os.environ.get('NAC_RT_STREAM', '')}\n"
+        f"rt_smp={os.environ.get('NAC_RT_SMP', '')}\n")
     deadline = time.monotonic() + args.wait
 
     try:
@@ -253,6 +262,7 @@ def main() -> int:
         "lane": "stock-systemd rt-stock-full.cpio.gz (firmware initramfs + systemd 204)",
         "opt_in": "NAC_FULLOS_CARPLAY_HARNESS=1 (carplay-wireless-harness.service)",
         "gate_holder_pid": gate_pid(),
+        "qemu_slot": slot,
         "stopped": stopped,
         "guest_ready": ready,
         "guest_done": done,
