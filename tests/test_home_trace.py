@@ -35,6 +35,10 @@ MARKERS = (
     "NAC_HOME_TRACE event_guard self=%p value=%d real=%d",
     "NAC_HOME_TRACE hks_disabled self=%p value=%d real=%d",
     "NAC_HOME_TRACE runup_done self=%p real=%d after=%d",
+    "NAC_HOME_TRACE last_user_context str='%s' real=%d",
+    "NAC_HOME_TRACE set_main_screen str='%s' real=%d",
+    "NAC_HOME_TRACE msa_broker str='%s' variant=%p real=%d",
+    "NAC_HOME_TRACE notify_ids cid_str='%s' name_str='%s'",
 )
 
 SYMBOLS = (
@@ -49,6 +53,9 @@ SYMBOLS = (
     "_ZNK14CommandManager15checkEventGuardEv",
     "_ZNK11CBlackPanel23isHKsProcessingDisabledEv",
     "_ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE",
+    "_ZN9HMIMaster20writeLastUserContextE7QString",
+    "_ZN9HMIMaster19setMainScreenActiveE7QString",
+    "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString",
 )
 
 
@@ -79,12 +86,24 @@ class TraceSourceTest(unittest.TestCase):
         # every original comes from RTLD_NEXT and is only called when non-NULL
         self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
         # one central resolver, used by every hook
-        self.assertEqual(self.src.count("resolve(&real_"), 11)
+        self.assertEqual(self.src.count("resolve(&real_"), 14)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)
         self.assertIn("((void (*)(void *, void *, int))real)(self, cid, cmd)",
                       self.src)
+
+    def test_qstring_preview_is_bounded_and_sanity_checked(self):
+        text = self.src
+        self.assertIn("static int qstr_preview(", text)
+        self.assertIn("d >= 0xff000000u", text)
+        self.assertIn("(d & 3u)", text)
+        self.assertIn("size > 128", text)
+        self.assertIn("off < -4096 || off > 4096", text)
+        self.assertIn("c >= 0x20 && c < 0x7f", text)
+        # no Qt API is called on the decoded object
+        for banned in ("QString::", "QString(", "toUtf8", "toStdString"):
+            self.assertNotIn(banned, text)
 
     def test_no_fake_behaviour_only_logging(self):
         # no drawing, no Qt/dbus, no writes into the frame

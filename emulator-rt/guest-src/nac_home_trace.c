@@ -22,6 +22,9 @@
  *   _ZNK14CommandManager15checkEventGuardEv
  *   _ZNK11CBlackPanel23isHKsProcessingDisabledEv
  *   _ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE
+ *   _ZN9HMIMaster20writeLastUserContextE7QString
+ *   _ZN9HMIMaster19setMainScreenActiveE7QString
+ *   _ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString
  *
  * Safety:
  *   - inert unless NAC_HOME_TRACE=1 (no dlsym, no writes, no extra calls);
@@ -39,6 +42,10 @@
  *   NAC_HOME_TRACE trigger_filters self=0x.. cmd=32 flag=0 real=1
  *   NAC_HOME_TRACE trigger_command self=0x.. bytes=00000020 hks=1 real=1
  *   NAC_HOME_TRACE runup_done self=0x.. real=1 after=1
+ *   NAC_HOME_TRACE last_user_context str='...'
+ *   NAC_HOME_TRACE set_main_screen str='...'
+ *   NAC_HOME_TRACE msa_broker str='...'
+ *   NAC_HOME_TRACE notify_ids cid_str='...' name_str='...'
  *   NAC_HOME_TRACE emit_input_cmd self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE notify_alive self=0x.. cid=0x.. name=0x.. real=1
  *   NAC_HOME_TRACE start_luc self=0x.. real=1
@@ -180,6 +187,38 @@ void nac_home_cmd(void *self, const void *cmd)
         ((void (*)(void *, const void *))real)(self, cmd);
 }
 
+/* ---- safe QString preview ------------------------------------------------
+ * Qt5 QString is one pointer to QArrayData:
+ *   struct { RefCount ref; int size; uint alloc:31; uint cap:1; qptrdiff offset; }
+ * so the UTF-16 data starts at (char *)d + d->offset. We never call any Qt
+ * method here: we sanity-check the header (aligned, plausible pointer, size
+ * 0..128, offset +-4096), read at most 128 units and print printable ASCII
+ * only, replacing everything else with '.'. A malformed header returns an
+ * empty preview instead of touching the string.
+ */
+static int qstr_preview(char *out, unsigned long cap, const void *obj)
+{
+    unsigned int d;
+    int size, off;
+    const unsigned short *p;
+    unsigned long n = 0;
+    int i;
+    if (!obj || cap < 2) return 0;
+    d = *(const unsigned int *)obj;
+    if (d < 0x10000u || d >= 0xff000000u || (d & 3u)) return 0;
+    size = *(const int *)(d + 4);
+    off = *(const int *)(d + 12);
+    if (size < 0 || size > 128) return 0;
+    if (off < -4096 || off > 4096) return 0;
+    p = (const unsigned short *)(d + (unsigned int)off);
+    for (i = 0; i < size && n + 1 < cap; i++) {
+        unsigned short c = p[i];
+        out[n++] = (c >= 0x20 && c < 0x7f) ? (char)c : '.';
+    }
+    out[n] = 0;
+    return (int)n;
+}
+
 /* ---- HMIMaster::sltSetFirstTimeRunupIsDone(ClientId) ------------------- */
 static void *real_runup;
 void nac_home_runup(void *self, void *cid)
@@ -244,6 +283,71 @@ int nac_home_hks(void *self)
     return value;
 }
 
+/* ---- HMIMaster::writeLastUserContext(QString) --------------------------- */
+static void *real_luc;
+void nac_home_luc(void *self, void *str)
+    __asm__("_ZN9HMIMaster20writeLastUserContextE7QString");
+void nac_home_luc(void *self, void *str)
+{
+    char b[BUF], sb[130];
+    int n;
+    void *real = resolve(&real_luc, "_ZN9HMIMaster20writeLastUserContextE7QString");
+    sb[0] = 0;
+    if (trace_on()) {
+        qstr_preview(sb, sizeof sb, str);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE last_user_context str='%s' real=%d\n",
+                     sb, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *))real)(self, str);
+}
+
+/* ---- HMIMaster::setMainScreenActive(QString) ---------------------------- */
+static void *real_setmsa;
+void nac_home_setmsa(void *self, void *str)
+    __asm__("_ZN9HMIMaster19setMainScreenActiveE7QString");
+void nac_home_setmsa(void *self, void *str)
+{
+    char b[BUF], sb[130];
+    int n;
+    void *real = resolve(&real_setmsa,
+                         "_ZN9HMIMaster19setMainScreenActiveE7QString");
+    sb[0] = 0;
+    if (trace_on()) {
+        qstr_preview(sb, sizeof sb, str);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE set_main_screen str='%s' real=%d\n",
+                     sb, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *))real)(self, str);
+}
+
+/* ---- ClientBroker::sltMainScreenActive(QDBusVariant, QString) ----------- */
+static void *real_msa;
+void nac_home_msa(void *self, void *variant, void *str)
+    __asm__("_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString");
+void nac_home_msa(void *self, void *variant, void *str)
+{
+    char b[BUF], sb[130];
+    int n;
+    void *real = resolve(&real_msa,
+                         "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString");
+    sb[0] = 0;
+    if (trace_on()) {
+        qstr_preview(sb, sizeof sb, str);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE msa_broker str='%s' variant=%p real=%d\n",
+                     sb, variant, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *))real)(self, variant, str);
+}
+
 /* ---- HMIMaster::notifyAlive(ClientId, QString) -------------------------- */
 static void *real_alive;
 void nac_home_alive(void *self, void *cid, void *name)
@@ -255,9 +359,18 @@ void nac_home_alive(void *self, void *cid, void *name)
     void *real = resolve(&real_alive,
                          "_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
     if (trace_on()) {
+        char cidbuf[130], namebuf[130];
+        cidbuf[0] = 0;
+        namebuf[0] = 0;
+        qstr_preview(cidbuf, sizeof cidbuf, cid);
+        qstr_preview(namebuf, sizeof namebuf, name);
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE notify_alive self=%p cid=%p name=%p real=%d\n",
                      self, cid, name, real != 0);
+        emit(b, n);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE notify_ids cid_str='%s' name_str='%s'\n",
+                     cidbuf, namebuf);
         emit(b, n);
     }
     if (real)
