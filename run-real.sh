@@ -180,8 +180,8 @@ if [ "$RESUME" = 1 ]; then
     # -loadvm; refused unless NAC_QEMU_EXTRA matches qemu_rt3's plain-argument
     # grammar. With NAC_RT_STREAM_PARK=0 the hook is inert (it returns early),
     # so the flag stays in the command line either way.
-    export NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT-:10.0.2.2:$NAC_RT_STREAM_PARK_PORT,-device,imx.enet,netdev=n0p"
-    echo "run-real.sh --resume: probe forward host tcp::$NAC_RT_STREAM_PARK_PORT -> guest 10.0.2.2:$NAC_RT_STREAM_PARK_PORT" >&2
+    export NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT-:10.0.2.15:$NAC_RT_STREAM_PARK_PORT,-device,imx.enet,netdev=n0p"
+    echo "run-real.sh --resume: probe forward host tcp::$NAC_RT_STREAM_PARK_PORT -> guest 10.0.2.15:$NAC_RT_STREAM_PARK_PORT" >&2
 fi
 
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------

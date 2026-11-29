@@ -546,7 +546,7 @@ def park_probe_port(server) -> int | None:
     """The bridge's probe port for this viewer's HMI stream.
 
     The bridge listens on macOS's slirp NSAppKitVirtualNetworkGateway address
-    (the guest's 10.0.2.2) on port stream+100, or on NAC_RT_STREAM_PARK_PORT
+    (the guest's 10.0.2.15) on port stream+50, or on NAC_RT_STREAM_PARK_PORT
     when the capture set it. Derived from the stream the viewer actually
     bound, never from a constant, so a lane on non-default ports still works.
     """
@@ -580,7 +580,7 @@ def release_ports(server) -> str:
     """Host->guest release transports of the current viewer (evidence only)."""
     ports = getattr(server, 'stream_ports', {}) or {}
     return (f'console(none: restored UART), probe={park_probe_port(server)}, '
-            f'slirp-forward={{tcp::{park_probe_port(server)}-:10.0.2.2:{park_probe_port(server)}}} '
+            f'slirp-forward={{tcp::{park_probe_port(server)}-:10.0.2.15:{park_probe_port(server)}}} '
             f'streams={ports}')
 
 
@@ -597,7 +597,7 @@ def release_cmd(server) -> str:
     # guest park; the port is shown here for the record.
     port = park_probe_port(server) or 5655
     return (f"NAC_RT_STREAM_PARK_PORT={port} ./run-real.sh --resume "
-            f"(forward host tcp::{port} -> guest 10.0.2.2:{port}, view-only)")
+            f"(forward host tcp::{port} -> guest 10.0.2.15:{port}, view-only)")
 
 
 def release_parked(info: dict, server, out=None) -> str | None:
@@ -1420,6 +1420,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
     except Exception as exc:  # noqa: BLE001 - never leave QEMU orphaned
         print(f'INSTANT witness exception: {exc!r}', flush=True)
         return finish('exception')
+    except (SystemExit, KeyboardInterrupt) as exc:
+        # qemu_rt3/run_visible_emu turn SIGTERM/SIGINT into SystemExit/
+        # KeyboardInterrupt. Those are not Exception, so an operator or a
+        # deadline stop used to leave only the in-progress heartbeat behind
+        # (resume-1, 2026-11-29). Record a real, honest verdict instead: the
+        # run was stopped by a signal, at this stage, before any result.
+        print(f'INSTANT witness stopped by signal: {exc!r}', flush=True)
+        return finish('terminated')
 
 
 # ------------------------------------------------------------------ main ----
@@ -1586,6 +1594,22 @@ def main() -> int:
                 pass
         # Every exit path (including a witness crash before finish()) leaves a
         # JSON behind: the run's configuration and the failure it reached.
+        # A run that was stopped (signal, deadline) can leave only the
+        # in-progress heartbeat: upgrade it so the JSON says terminated, keeps
+        # the exact stage and records the signal, instead of looking like a run
+        # that never started.
+        if evidence_path.exists():
+            try:
+                data = json.loads(evidence_path.read_text())
+            except (OSError, ValueError):
+                data = None
+            if isinstance(data, dict) and data.get('reason') == 'in-progress':
+                data['reason'] = 'terminated-before-result'
+                data['terminated_stage'] = data.get('stage')
+                data['sigterm'] = STATE.get('sigterm')
+                data['note'] = ('the run was stopped before it produced a result; '
+                                'stage is the last one it reached')
+                write_evidence(evidence_path, data)
         if not evidence_path.exists():
             write_evidence(evidence_path, {
                 'mode': args.mode, 'label': args.label, 'tag': tag,

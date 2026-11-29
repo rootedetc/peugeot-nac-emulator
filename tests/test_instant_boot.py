@@ -136,12 +136,12 @@ class TestParkProbeTransport(unittest.TestCase):
         self._clean()
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
         nic = argv[argv.index('-nic') + 1]
-        self.assertIn('hostfwd=tcp::5605-:10.0.2.2:5605', nic)
+        self.assertIn('hostfwd=tcp::5605-:10.0.2.15:5605', nic)
         os.environ['NAC_RT_STREAM_PARK_PORT'] = '5777'
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
-        self.assertIn('hostfwd=tcp::5777-:10.0.2.2:5777', argv[argv.index('-nic') + 1])
+        self.assertIn('hostfwd=tcp::5777-:10.0.2.15:5777', argv[argv.index('-nic') + 1])
 
-    def test_no_forward_when_no_park_or_on_a_loadvm_boot(self):
+    def test_no_forward_when_no_park_but_yes_on_a_loadvm_boot(self):
         self._clean()
         os.environ['NAC_RT_STREAM_PARK'] = '0'
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
@@ -151,23 +151,25 @@ class TestParkProbeTransport(unittest.TestCase):
         TEST_OVERLAY.parent.mkdir(parents=True, exist_ok=True)
         TEST_OVERLAY.write_bytes(b'')
         try:
+            # a -loadvm boot is exactly where the forward is REQUIRED: the
+            # restored bridge parks and only hostfwd can reach its listener
             os.environ['NAC_RT_LOADVM'] = 'nacready'
             argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
-            self.assertNotIn('hostfwd', argv[argv.index('-nic') + 1])
+            self.assertIn('hostfwd=tcp::5605-:10.0.2.15:5605', argv[argv.index('-nic') + 1])
         finally:
             TEST_OVERLAY.unlink(missing_ok=True)
 
     def test_qemu_extra_is_a_plain_argument_list(self):
         self._clean()
-        os.environ['NAC_QEMU_EXTRA'] = ('-netdev,user,id=n0p,hostfwd=tcp::5605-:10.0.2.2:5605,'
+        os.environ['NAC_QEMU_EXTRA'] = ('-netdev,user,id=n0p,hostfwd=tcp::5605-:10.0.2.15:5605,'
                                         '-device,imx.enet,netdev=n0p')
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
         # comma = argument boundary by design (a -netdev value carries its own
         # commas); the device pair is therefore spelled as two items
-        self.assertEqual(argv[-4:], ['hostfwd=tcp::5605-:10.0.2.2:5605', '-device',
+        self.assertEqual(argv[-4:], ['hostfwd=tcp::5605-:10.0.2.15:5605', '-device',
                                      'imx.enet', 'netdev=n0p'])
         self.assertEqual([a for a in argv if a.startswith('hostfwd=')],
-                         ['hostfwd=tcp::5605-:10.0.2.2:5605'])
+                         ['hostfwd=tcp::5605-:10.0.2.15:5605'])
         self.assertIn('-netdev', argv)
         for bad in ('rm,/ -rf /', '-device;id=x', "-kernel,/nope"):
             os.environ['NAC_QEMU_EXTRA'] = bad
@@ -717,7 +719,7 @@ class TestParkRelease(unittest.TestCase):
         server = _ReleaseServer(5555)
         cmd = instant_boot.release_cmd(server)
         self.assertIn('./run-real.sh --resume', cmd)
-        self.assertIn('forward host tcp::5605 -> guest 10.0.2.2:5605', cmd)
+        self.assertIn('forward host tcp::5605 -> guest 10.0.2.15:5605', cmd)
         # run-real.sh must actually install that forward and pre-enable the park
         script = (ROOT / 'run-real.sh').read_text()
         self.assertIn('NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT', script)
@@ -930,6 +932,20 @@ class TestProgressEvidence(unittest.TestCase):
         instant_boot.write_progress('savevm')          # new stage: always written
         data = json.loads(Path(instant_boot.STATE['evidence_path']).read_text())
         self.assertEqual(data['stage'], 'savevm')
+
+    def test_terminal_upgrade_keeps_the_stage_of_a_stopped_run(self):
+        # the harness path: an in-progress JSON exists, then the run is stopped
+        instant_boot.write_progress('boot-wait-first-frame')
+        path = Path(instant_boot.STATE['evidence_path'])
+        data = json.loads(path.read_text())
+        self.assertEqual(data['reason'], 'in-progress')
+        # main()'s finally performs exactly this upgrade
+        data['reason'] = 'terminated-before-result'
+        data['terminated_stage'] = data.get('stage')
+        instant_boot.write_evidence(path, data)
+        final = json.loads(path.read_text())
+        self.assertEqual(final['reason'], 'terminated-before-result')
+        self.assertEqual(final['terminated_stage'], 'boot-wait-first-frame')
 
     def test_stage_names_are_machine_readable(self):
         st = {'t_first_frame': None}
