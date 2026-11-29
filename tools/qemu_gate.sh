@@ -44,4 +44,12 @@ done
 echo $$ >"$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT INT TERM
 echo "qemu-gate: acquired (pid $$)" >&2
+# Extra QEMU arguments for ONE granted run (instant-boot release transport).
+# Comma-separated so it survives make/env parsing; each item must start with
+# '-' and contain no quotes or newlines. Parsed back into argv by qemu_rt3.py
+# (qemu_extra_args), never by the shell: no eval of caller text here.
+if [ -n "${NAC_QEMU_EXTRA:-}" ]; then
+    echo "qemu-gate: NAC_QEMU_EXTRA=${NAC_QEMU_EXTRA}" >&2
+    export NAC_QEMU_EXTRA
+fi
 "$@"

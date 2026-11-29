@@ -56,6 +56,11 @@ READ_SIZE = 64 * 1024
 MAX_READS_PER_POLL = 96
 MAX_QUEUED_INPUT = 256
 POLL_MS = 15
+# Instant-boot parked-capture release (see nac_stream_bridge.c
+# park_window_step): the bridge unparks when one byte 0x01 arrives on its probe
+# listener. The host sends exactly that byte and nothing else -- it is a
+# liveness handshake, never guest input.
+PARK_RELEASE_BYTE = b"\x01"
 
 
 @dataclass(frozen=True)
@@ -736,6 +741,44 @@ class ViewerServer:
                         time.sleep(0.002)
             return True
 
+    # -- parked-capture release (instant boot) -------------------------------
+
+    def stream_port(self, name):
+        """Bound TCP port of one stream's listener (``None`` for unknown names)."""
+        with self._lock:
+            st = self._streams.get(name)
+            return st.port if st is not None else None
+
+    def probe_stream_release(self, port, timeout=2.0, label="park"):
+        """Send the ONE release byte to the bridge's probe listener on ``port``.
+
+        The bridge's park window accepts a TCP connection on its own listener
+        (``NAC_RT_STREAM_PARK_PORT``, default stream port + 100) and unparks on
+        byte 0x01. Nothing else is sent, and nothing is sent to the stream
+        listener: this is a liveness handshake, not guest input. Returns a
+        plain dict so callers can record it as evidence (``sent`` is strictly
+        "connect + send succeeded"; the guest-side effect is the EBUSY probe).
+        """
+        info = {"port": port, "byte": PARK_RELEASE_BYTE.hex(), "sent": False,
+                "label": label, "address": "%s:%s" % (HOST, port)}
+        if not port or not 0 < int(port) <= 65535:
+            info["error"] = "no probe port configured"
+            return info
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(timeout)
+        try:
+            sock.connect((HOST, int(port)))
+            sock.sendall(PARK_RELEASE_BYTE)
+            info["sent"] = True
+        except OSError as exc:
+            info["error"] = "%s: %s" % (type(exc).__name__, exc)
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        return info
+
     # -- status -------------------------------------------------------------
 
     def status(self):
@@ -862,7 +905,7 @@ def save_png(frame, path):
 
 
 def run_viewer(server, *, scale=1, on_close=None, snapshot_path=None, poll_child=None,
-               on_tick=None):
+               on_tick=None, watch=False):
     """Run Tk on the main thread using an already-bound ViewerServer.
 
     The caller owns the server. poll_child may be a Popen.poll-like callback;
@@ -873,6 +916,12 @@ def run_viewer(server, *, scale=1, on_close=None, snapshot_path=None, poll_child
     """
     if not isinstance(scale, int) or scale < 1:
         raise ValueError("scale must be a positive integer")
+    if watch:
+        # view-only: the Tk frontend would otherwise forward real presses
+        server.queue_input = lambda *a, **k: False
+        server.queue_click_burst = lambda *a, **k: False
+        server.queue_click_stream = lambda *a, **k: False
+        server.queue_click_burst_stream = lambda *a, **k: False
     import tkinter as tk
 
     root = tk.Tk()

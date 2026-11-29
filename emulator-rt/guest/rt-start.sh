@@ -571,6 +571,8 @@ case "${NAC_RT_MODE:-hmi}" in
             HOME=/home/root XDG_RUNTIME_DIR=/tmp XDG_CACHE_HOME="$nac_cache_root/hmi" \
             NAC_RT_STREAM=10.0.2.2:$nac_hmi_port NAC_RT_W=$NAC_RT_W NAC_RT_H=$NAC_RT_H \
             NAC_RT_STREAM_PARK=${NAC_RT_STREAM_PARK:-0} \
+            NAC_RT_STREAM_PARK_PORT=${NAC_RT_STREAM_PARK_PORT:-0} \
+            NAC_RT_STREAM_PARK_AUTO_S=${NAC_RT_STREAM_PARK_AUTO_S:--1} \
             NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
             NAC_RT_SCREEN=${NAC_RT_SCREEN:-all} \
             NAC_RT_SCREEN_DEBUG=${NAC_RT_SCREEN_DEBUG:-1} \
