@@ -605,6 +605,61 @@ static void maybe_reassert_req(void *self, void *name)
     emit(b, n);
 }
 
+/* ---- deterministic run-up clear (removes the m25/m27 race) --------------
+ * m25 opened with the app notify at runup=0; m27 did not with runup=1, and
+ * the shipped guard makes that decisive (notifyAlive @0x37764304):
+ *
+ *   0x37764418  ldrb fp, [r4, #0x1c9]   ; run-up byte
+ *   0x3776441c  cmp  fp, #0
+ *   0x37764420  beq  0x37764454         ; == 0 -> indexOf + startLUCApp
+ *   0x37764424  ...                     ; != 0 -> return, no show
+ *
+ * The deferred-hold shim never entered setRunupComplete in m27, so instead of
+ * racing the HMI we reproduce, at the exact moment it is read, the stock
+ * "run-up not complete" state the LUC show path requires: clear +0x1c9 to 0
+ * when it is non-zero AND the alive name is an APP (never 'HmiSessionState',
+ * which is the HMI's own client and must keep its stock behaviour).
+ *
+ * Scope: only the single byte notifyAlive itself tests. Nothing is faked: the
+ * show still has to be produced by the stock indexOf/startLUCApp branch. */
+#define HMIMASTER_RUNUP 0x1c9
+#define HMI_SESSION_NAME "HmiSessionState"
+
+static int name_is_app(const void *name)
+{
+    char nb[130];
+    nb[0] = 0;
+    qstr_preview(nb, sizeof nb, name);
+    if (nb[0] == 0) return 0;
+    /* HmiSessionState is the HMI's own session client, not an app. */
+    {
+        const char *sess = HMI_SESSION_NAME;
+        int i = 0;
+        while (nb[i] && sess[i] && nb[i] == sess[i]) i++;
+        if (nb[i] == 0 && sess[i] == 0) return 0;
+    }
+    return 1;
+}
+
+static void maybe_clear_runup(void *self, void *name)
+{
+    unsigned char prev;
+    char b[BUF], nb[130];
+    int n;
+    if (!self || !name) return;
+    if (!name_is_app(name)) return;
+    prev = *((unsigned char *)self + HMIMASTER_RUNUP);
+    if (prev == 0) return;
+    *((unsigned char *)self + HMIMASTER_RUNUP) = 0;
+    nb[0] = 0;
+    qstr_preview(nb, sizeof nb, name);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_TRACE runup_cleared prev=%d now=%d name='%s'\n",
+                 (int)prev,
+                 (int)(*((unsigned char *)self + HMIMASTER_RUNUP)), nb);
+    emit(b, n);
+}
+
 /* ---- HMIMaster::notifyAlive(ClientId, QString) -------------------------- */
 static void *real_alive;
 void nac_home_alive(void *self, void *cid, void *name)
@@ -641,6 +696,10 @@ void nac_home_alive(void *self, void *cid, void *name)
             emit(b, n);
         }
         maybe_reassert_req(self, name);
+        /* m27: after the re-assert, restore the stock "run-up not complete"
+         * state so the show branch below is reachable regardless of when the
+         * app's sltAlive landed relative to the HMI's setRunupComplete. */
+        maybe_clear_runup(self, name);
     }
     if (real)
         ((void (*)(void *, void *, void *))real)(self, cid, name);

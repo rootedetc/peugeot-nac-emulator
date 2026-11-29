@@ -22,6 +22,11 @@ PREPARE = ROOT / "tools/prepare_rt.py"
 HMI_START = ROOT / "emulator-rt/guest/hmi-start.sh"
 QEMU_RT3 = ROOT / "tools/qemu_rt3.py"
 
+def _flat(text):
+    """Collapse whitespace so formatting changes do not break assertions."""
+    return " ".join(text.split())
+
+
 MARKERS = (
     "NAC_HOME_TRACE loaded=1 pid=%d",
     "NAC_HOME_TRACE broker_entry self=%p cid=%p cmd=%d real=%d",
@@ -216,7 +221,7 @@ class RequestedAppReassertTest(unittest.TestCase):
                       self.src)
         self.assertIn("maybe_reassert_req(self, name);", self.src)
         # it must run BEFORE the real notifyAlive (the match happens inside it)
-        body = self.src[self.src.index("void nac_home_alive(void *self"):]
+        body = self.src[self.src.index("void nac_home_alive(void *self, void *cid, void *name)\n    __asm__"):]
         self.assertLess(body.index("maybe_reassert_req(self, name);"),
                         body.index("((void (*)(void *, void *, void *))real)"
                                    "(self, cid, name);"))
@@ -413,6 +418,53 @@ class FilterProbeTest(unittest.TestCase):
 
     def test_host_forwards_the_knob(self):
         self.assertIn("'NAC_HOME_PROBE'", QEMU_RT3.read_text())
+
+
+class RunupClearTest(unittest.TestCase):
+    """m27: with runup=1 the shipped notifyAlive returns before its show branch
+    (0x37764418 ldrb [r4,#0x1c9]; 0x37764420 beq 0x37764454). The shim restores
+    the stock 'run-up not complete' state for APPs only."""
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_clears_the_exact_byte_notifyalive_tests(self):
+        self.assertIn("#define HMIMASTER_RUNUP 0x1c9", self.src)
+        body = _flat(self.src[self.src.index("static void maybe_clear_runup"):
+                              self.src.index("void nac_home_alive", self.src.index("static void maybe_clear_runup"))])
+        self.assertIn("*((unsigned char *)self + HMIMASTER_RUNUP) = 0;", body)
+        # only when it is actually set, and it reports prev and the new value
+        self.assertIn("if (prev == 0) return;", body)
+        self.assertIn("NAC_HOME_TRACE runup_cleared prev=%d now=%d name='%s'",
+                      body)
+
+    def test_never_touches_the_hmi_session_client(self):
+        body = _flat(self.src[self.src.index("static int name_is_app"):
+                              self.src.index("static void maybe_clear_runup")])
+        self.assertIn('#define HMI_SESSION_NAME "HmiSessionState"', self.src)
+        self.assertIn("if (nb[i] == 0 && sess[i] == 0) return 0;", body)
+        # the call is guarded by that predicate
+        clear = _flat(self.src[self.src.index("static void maybe_clear_runup"):
+                               self.src.index("void nac_home_alive", self.src.index("static void maybe_clear_runup"))])
+        self.assertIn("if (!name_is_app(name)) return;", clear)
+
+    def test_runs_before_the_real_notifyalive(self):
+        body = self.src[self.src.index("void nac_home_alive(void *self, void *cid, void *name)\n{"):]
+        self.assertLess(body.index("maybe_clear_runup(self, name);"),
+                        body.index("((void (*)(void *, void *, void *))real)"
+                                   "(self, cid, name);"))
+
+    def test_writes_only_the_one_byte_and_fakes_nothing(self):
+        clear = _flat(self.src[self.src.index("static void maybe_clear_runup"):
+                               self.src.index("void nac_home_alive", self.src.index("static void maybe_clear_runup"))])
+        # exactly one store into the master; the other `= 0;` clears the
+        # local preview buffer, not a member
+        self.assertEqual(clear.count("HMIMASTER_RUNUP) = 0;"), 1)
+        self.assertEqual(clear.count("(unsigned char *)self +"), 3)  # read,
+        # re-read for the marker, and the single store
+
+        for banned in ("requestShow", "ScreenManager", "showMainScreen"):
+            self.assertNotIn(banned, clear, banned)
 
 
 if __name__ == "__main__":
