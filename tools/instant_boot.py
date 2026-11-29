@@ -102,6 +102,11 @@ PARK_AUTO_DEFAULT_S = 60          # bridge default when it is parked and unset
 PARK_RELEASE_DEADLINE_S = 25.0    # accept a probe->timer gap up to this
 PARK_WAIT_S = 20.0
 PROGRESS_HEARTBEAT_S = 10.0       # in-progress JSON refresh interval
+# Post-restore probe pacing. The guest's listener is only up once its park
+# window runs again after the restore, so the probe MUST be repeated: one
+# attempt at t=0 is always refused (resume-1, 2026-11-29).
+RELEASE_PROBE_SPACING_S = 0.5
+RELEASE_PROBE_BUDGET_S = 30.0
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
@@ -155,7 +160,15 @@ PINNED_PROFILE = {
     'NAC_RT_PEUGEOT_WELCOME': '1', 'NAC_RT_SUPPRESS_ONOFF': '1',
     'NAC_RT_PAYLOAD_MENU': '0', 'NAC_RT_NAVIGATE': '0', 'NAC_RT_WHDSHELL': '0',
     'NAC_RT_SIDEBAR_SETTINGS_APP': '0', 'NAC_RT_APPS': 'auto',
-    'NAC_RT_DBUS_TRACE': '0', 'NAC_RT_DLT': '0', 'NAC_RT_HMI_TAIL': '0',
+    'NAC_RT_DBUS_TRACE': '0', 'NAC_RT_DLT': '0',
+    # The bridge's park markers (NAC_RT_STREAM_PARKED/UNPARKED/PARK_LISTEN/
+    # PARK_RELEASE) go to the guest-local HMI log while HMI_TAIL=0, so a
+    # post-restore diagnosis cannot see whether the listener ever bound or
+    # whether the probe byte arrived (resume-1, 2026-11-29: guest alive, 27
+    # stream generations, no frame, and no way to tell why). Opt in with
+    # NAC_INSTANT_HMI_TAIL=1: it is part of the pinned profile, so the capture
+    # and its resumes must agree, and the console then carries the markers.
+    'NAC_RT_HMI_TAIL': '1' if os.environ.get('NAC_INSTANT_HMI_TAIL') == '1' else '0',
     'NAC_RT_TRACE_HMI': '1', 'NAC_RT_SCREEN_DEBUG': '1', 'NAC_RT_DBUS_WATCH': '1',
     # data/control fixtures the shipped apps need (six_tile_witness lane)
     'NAC_RT_SEED_RCT': '1', 'NAC_W1_ONCE': '1',
@@ -624,6 +637,8 @@ def release_parked(info: dict, server, out=None) -> str | None:
         p = info['probe']
         print(f'INSTANT release: probe port={port} sent={p.get("sent")} '
               f'{p.get("error") or ""}'.rstrip(), file=out, flush=True)
+        info['t_last_probe'] = now      # pacing starts at the first attempt
+        info['probe_attempts'] = 1
         if p.get('sent'):
             info['t_probe_sent'] = round(now - info['t_start'], 3)
         else:
@@ -633,20 +648,51 @@ def release_parked(info: dict, server, out=None) -> str | None:
         # Guest-side effect cannot be read over this transport; the caller
         # accepts the fresh frame (or the HMI stream's new generation).
         return None
-    # Probe refused (ECONNREFUSED = the bridge is not parked listening on that
-    # port yet). A parked bridge opens its listener as soon as it latches, so a
-    # short retry is legitimate; the refusal is retried on the next polls and
-    # the last error is kept for the evidence. After the budget a refused port
-    # is a real failure (and the bridge timer, if enabled, is then the only
-    # release left).
-    tries = info.setdefault('probe_attempts', 0)
-    if tries < 8:
-        info['probe_attempts'] = tries + 1
+    # The probe was refused. This is EXPECTED for a moment after a restore: the
+    # bridge's listener lives inside the guest and is only bound once its park
+    # window runs again (a restored fd is re-opened, and the guest has to
+    # resume first). resume-1 (2026-11-29 22:0x) showed the consequence of
+    # getting this wrong: the probe went out ONCE at t=0, was refused, and the
+    # "retry" counter below only counted without re-sending, so the parked
+    # bridge was never released while the guest stayed alive (27 HMI
+    # generations, still no frame -- the bridge had the park latched and
+    # send_frame_packet() refuses to send while parked).
+    # So: really re-probe, paced, until the deadline. A refusal costs one
+    # connect() and is recorded honestly; a success means the guest got 0x01.
+    if info.get('gave_up'):
+        return 'failed'
+    spacing = RELEASE_PROBE_SPACING_S
+    budget = RELEASE_PROBE_BUDGET_S
+    attempts = info.setdefault('probe_attempts', 1)
+    last = info.get('t_last_probe', 0.0)
+    if now - info['t_start'] < budget and (now - last) >= spacing:
+        port = info.get('probe_port') or park_probe_port(server)
+        info['probe_port'] = port
+        info['t_last_probe'] = now
+        result = server.probe_stream_release(port, timeout=0.5, label='serial-ack-retry')
+        attempts += 1
+        info['probe_attempts'] = attempts
+        info['probe_last'] = result
+        if result.get('sent'):
+            info['t_probe_sent'] = round(now - info['t_start'], 3)
+            info['probe'] = result
+            print(f'INSTANT release: probe ACCEPTED on attempt {attempts} '
+                  f't={info["t_probe_sent"]}s (guest listener is up)', file=out, flush=True)
+            return None
+        info['probe_error_last'] = result.get('error')
+        if attempts <= 3 or attempts % 10 == 0:
+            print(f'INSTANT release: probe attempt {attempts} refused at '
+                  f't={now - info["t_start"]:.1f}s', file=out, flush=True)
         return None
-    info['error'] = ('probe port never accepted after '
-                     f'{info["probe_attempts"] + 1} attempts: '
-                     f'{info["probe"].get("error") or "no answer"}')
-    return 'failed'
+    if now - info['t_start'] >= budget:
+        info['gave_up'] = True
+        info['error'] = (f'probe port never accepted in {budget:.0f}s '
+                         f'({info.get("probe_attempts")} attempts): '
+                         f'{info.get("probe_error_last") or info["probe"].get("error")}')
+        info['probe_gave_up_s'] = round(now - info['t_start'], 2)
+        print(f'INSTANT release: GAVE UP {info["error"]}', file=out, flush=True)
+        return 'failed'
+    return None
 
 
 def await_release_update(info: dict, server, *, fresh_frame_at: float | None,

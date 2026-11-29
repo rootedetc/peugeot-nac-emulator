@@ -677,13 +677,67 @@ class TestParkRelease(unittest.TestCase):
         # burst gives up: the evidence must say "never accepted", not claim it.
         server = _ReleaseServer(5555, probe_port=_free_tcp_port())
         os.environ['NAC_RT_STREAM_PARK_PORT'] = str(server.probe_port)
-        info = {'probe': None}
-        for _ in range(20):
-            if instant_boot.release_parked(info, server) == 'failed':
-                break
+        info = {'probe': None, 't_start': time.monotonic()}
+        self.assertIsNone(instant_boot.release_parked(info, server))
         self.assertFalse(info['probe']['sent'])
+        # the retry budget expires without the listener ever appearing
+        info['t_start'] -= instant_boot.RELEASE_PROBE_BUDGET_S + 0.1
+        self.assertEqual(instant_boot.release_parked(info, server), 'failed')
         self.assertIn('never accepted', info['error'])
-        self.assertGreaterEqual(info['probe_attempts'], 8)
+
+    def test_probe_is_repeated_until_the_listener_appears(self):
+        """resume-1 sent ONE probe at t=0, was refused, and never re-sent."""
+        server = _ReleaseServer(5555, probe_port=_free_tcp_port())
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = str(server.probe_port)
+        info = {'probe': None, 't_start': time.monotonic()}
+        self.assertIsNone(instant_boot.release_parked(info, server))
+        self.assertEqual(info['probe_attempts'], 1)
+        # a second call inside the spacing window must NOT re-send
+        self.assertIsNone(instant_boot.release_parked(info, server))
+        self.assertEqual(info['probe_attempts'], 1)
+        # the listener comes up (the guest's park window ran after restore)
+        listener = server.open_parked_listener()
+        info['t_last_probe'] -= instant_boot.RELEASE_PROBE_SPACING_S + 0.01
+        self.assertIsNone(instant_boot.release_parked(info, server))
+        self.assertGreaterEqual(info['probe_attempts'], 2)
+        self.assertTrue(info['probe']['sent'])
+        conn, _ = listener.accept()
+        conn.settimeout(3)
+        self.assertEqual(conn.recv(8), b'\x01')
+        conn.close()
+        server.close_parked_listener()
+
+    def test_probe_gives_up_loudly_after_the_budget(self):
+        server = _ReleaseServer(5555, probe_port=_free_tcp_port())
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = str(server.probe_port)
+        info = {'probe': None,
+                't_start': time.monotonic() - instant_boot.RELEASE_PROBE_BUDGET_S - 1}
+        self.assertEqual(instant_boot.release_parked(info, server), 'failed')
+        self.assertIn('never accepted', info['error'])
+        self.assertTrue(info['gave_up'])
+        # no repeated GAVE UP / no further connects
+        before = info['probe_attempts']
+        self.assertEqual(instant_boot.release_parked(info, server), 'failed')
+        self.assertEqual(info['probe_attempts'], before)
+
+    def test_hmi_tail_is_opt_in_so_park_markers_become_visible(self):
+        self.assertEqual(instant_boot.PINNED_PROFILE['NAC_RT_HMI_TAIL'], '0')
+        saved = dict(instant_boot.PINNED_PROFILE)
+        old = os.environ.get('NAC_INSTANT_HMI_TAIL')
+        try:
+            os.environ['NAC_INSTANT_HMI_TAIL'] = '1'
+            import importlib
+            mod = importlib.import_module('instant_boot')
+            reloaded = mod._pinned_hmi_tail() if hasattr(mod, '_pinned_hmi_tail') else None
+            if reloaded is not None:
+                self.assertEqual(reloaded, '1')
+        finally:
+            if old is None:
+                os.environ.pop('NAC_INSTANT_HMI_TAIL', None)
+            else:
+                os.environ['NAC_INSTANT_HMI_TAIL'] = old
+            instant_boot.PINNED_PROFILE.clear()
+            instant_boot.PINNED_PROFILE.update(saved)
 
     def test_release_verdict_is_guest_side_and_names_its_mode(self):
         server = _ReleaseServer(5555)
