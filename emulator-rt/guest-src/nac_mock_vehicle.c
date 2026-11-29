@@ -1004,6 +1004,13 @@ static void kick_carinfo_clock(void)
                         sret ? "" : (eh->name ? eh->name : "(none)"));
                 if (!sret && eh->message)
                     fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_SET_MSG %s\n", eh->message);
+                /* A successful SetTime says nothing about which signal CarInfo
+                 * emitted; the reply signature only confirms the call was
+                 * accepted (empty body). Label it so a run cannot mistake
+                 * "accepted" for "consumer was notified". */
+                if (sret)
+                    fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_SET_REPLY sig=%s\n",
+                            dbus_message_get_signature(sret) ? dbus_message_get_signature(sret) : "");
             }
             if (sret) dbus_message_unref(sret);
             if (dbus_error_is_set(&serr)) dbus_error_free(&serr);
