@@ -153,3 +153,26 @@ class EvidenceScriptTest(unittest.TestCase):
             self.assertIn("nac-evidence.sh " + mode, text)
         self.assertNotIn("echo SIX_SCRIPT", text)
         self.assertNotIn("echo SIX_WATCH_HOME", text)
+
+
+class HomeInjectorHkEnableTest(unittest.TestCase):
+    """HMIMaster only enables HKs after sltSetFirstTimeRunupIsDone (apps-m8)."""
+
+    def setUp(self):
+        self.text = (ROOT / "emulator-rt/guest/nac-home-cmd.sh").read_text()
+
+    def test_enables_hks_with_the_stock_method_before_the_command(self):
+        hk = self.text.index("hk_spec=")
+        cmd = self.text.index('spec="org.ovip.uifwk|/Public/Broker|'
+                              'org.ovip.uifwk.clientbroker.sltForceInputNotification')
+        self.assertLess(hk, cmd)
+        self.assertIn("V:s:$client", self.text)
+        self.assertIn("NAC_TILE_HK_ENABLE client=$client reply=ok", self.text)
+
+    def test_hk_enable_is_default_on_and_overridable(self):
+        self.assertIn("NAC_HOME_HK_ENABLE:-1", self.text)
+        self.assertIn('if [ "${NAC_HOME_HK_ENABLE:-1}" = 1 ]', self.text)
+
+    def test_comment_records_the_reason(self):
+        for marker in ("checkEventGuard", "+0x90", "setHksEnabled", "event guard"):
+            self.assertIn(marker, self.text)

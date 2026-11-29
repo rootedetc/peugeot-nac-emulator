@@ -349,10 +349,17 @@ class HomeCommandTest(unittest.TestCase):
                       "client=HMIInternalApplication command=32", r.stdout)
         self.assertIn("NAC_TILE_HOME_CMD sent=1 command=32 "
                       "client=HMIInternalApplication reply=ok", r.stdout)
-        spec = self.calls.read_text().strip()
-        self.assertEqual(spec, "org.ovip.uifwk|/Public/Broker|"
-                               "org.ovip.uifwk.clientbroker.sltForceInputNotification|"
-                               "V:s:HMIInternalApplication|i:32")
+        lines = self.calls.read_text().strip().splitlines()
+        # the injector first enables HKs with the stock broker method, then
+        # sends the HOME command
+        self.assertEqual(lines[0], "org.ovip.uifwk|/Public/Broker|"
+                                   "org.ovip.uifwk.clientbroker."
+                                   "sltSetFirstTimeRunupIsDone|"
+                                   "V:s:HMIInternalApplication")
+        self.assertEqual(lines[-1], "org.ovip.uifwk|/Public/Broker|"
+                                    "org.ovip.uifwk.clientbroker."
+                                    "sltForceInputNotification|"
+                                    "V:s:HMIInternalApplication|i:32")
 
     def test_command_override_and_client_override(self):
         env_override = {"NAC_HOME_CLIENT_ID": "HMIInternalApplication",
