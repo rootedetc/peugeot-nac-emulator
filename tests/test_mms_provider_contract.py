@@ -145,6 +145,18 @@ class MockIsAStandInNotAReplacement(unittest.TestCase):
         self.assertIn("NAC_MMS_MOCK_DEVICE", self.src)
         self.assertIn("NAC_MMS_MOCK_FIXTURE key=device", self.src)
 
+    def test_list_devices_uses_the_pinned_sdevice_struct(self):
+        # SDevice's wire form is (ssssiu), pinned by the shipped demarshaller
+        # com::contiautomotive::Multimedia::operator>>(QDBusArgument&, SDevice&)
+        # at 0x37c7af60: four QStrings, an int, a uint. A plain `as` reply
+        # would be misparsed by the shipped proxy, so the mock must emit the
+        # struct and must not emit an array of bare strings.
+        self.assertIn('type=\\"a(ssssiu)\\"', self.src)
+        self.assertIn('"(ssssiu)"', self.src)
+        self.assertNotIn('"s", ar', self.src)
+        for bad in ("reply_string_array",):
+            self.assertNotIn(bad, self.src)
+
     def test_no_pcl_and_no_host_drawing(self):
         for bad in ("pclKeyWriteData", "pclKeyReadData", "QPainter", "render"):
             self.assertNotIn(bad, self.src)
@@ -235,6 +247,34 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
     def test_fails_closed_without_a_frame(self):
         self.assertIn("'no-show'", self.src)
         self.assertIn("finish('pass', True)", self.src)
+
+
+class MediaListIsServedByTheCasDatabase(unittest.TestCase):
+    """The MEDIA_0008 track list is read from a local CAS database, not D-Bus.
+
+    This is the fact that stops us over-claiming: a mock on
+    com.contiautomotive.Multimedia can prove the device/source row and the
+    playback/control members, but the track rows come from MMS_DB_* in-process.
+    """
+
+    def test_framework_imports_the_mms_db_symbols(self):
+        so = (ROOTFS / "usr/lib/ovip/AppFwk/Domains/"
+              "libAfwMediaAppFrameworkService.so")
+        data = so.read_bytes()
+        for sym in (b"MMS_DB_open_database", b"MMS_DB_query",
+                    b"MMS_DB_get_num_tracks"):
+            self.assertIn(sym, data)
+
+    def test_libcas_mms_provides_them(self):
+        cas = (ROOTFS / "usr/lib/libcas-mms.so").read_bytes()
+        self.assertIn(b"MMS_DB_open_database", cas)
+
+    def test_app_logic_browses_through_its_own_cas_adapter(self):
+        data = (ROOTFS / "usr/lib/ovip/Media/libMediaAppLogic.so.1.0.0").read_bytes()
+        for sym in (b"browseDeviceGetTrackInfo",
+                    b"browseDeviceGetAllTrackIDs",
+                    b"DALocalBrowseByAlbums"):
+            self.assertIn(sym, data)
 
 
 if __name__ == "__main__":

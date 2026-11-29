@@ -93,6 +93,9 @@ extern int dbus_message_iter_close_container(void *, void *);
 #define TYPE_STRING ((int)'s')
 #define TYPE_ARRAY ((int)'a')
 #define TYPE_VARIANT ((int)'v')
+#define TYPE_INT32 ((int)'i')
+#define TYPE_UINT32 ((int)'u')
+#define TYPE_STRUCT ((int)'(')
 
 static int cstreq(const char *a, const char *b) {
     if (!a || !b) return 0;
@@ -117,7 +120,7 @@ static const char k_introspect[] =
     "<interface name=\"com.contiautomotive.Multimedia.Manager\">"
     "<method name=\"Introspect\"><arg name=\"xml\" type=\"s\" direction=\"out\"/></method>"
     "<method name=\"ListDevices\">"
-    "<arg name=\"devices\" type=\"as\" direction=\"out\"/></method>"
+    "<arg name=\"devices\" type=\"a(ssssiu)\" direction=\"out\"/></method>"
     "<signal name=\"DeviceConnected\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
     "<signal name=\"DeviceDisconnected\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
     "<signal name=\"DeviceReady\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
@@ -149,26 +152,47 @@ static void reply(pointer conn, pointer msg, const char *member, const char *sig
             n_handled, member ? member : "?");
 }
 
-/* One string element inside an array of strings: needed for ListDevices. */
-static void reply_string_array(pointer conn, pointer msg, const char *member,
-                               const char *const *items, int n) {
+/* ListDevices reply: `a(ssssiu)` = array of SDevice.
+ *
+ * SDevice's D-Bus form is pinned by the shipped demarshaller
+ *   com::contiautomotive::Multimedia::operator>>(QDBusArgument&, SDevice&)
+ * at 0x37c7af60 in libAfwMediaAppFrameworkService.so: four QString reads, one
+ * int, one uint. Emitting anything else (an `as` of names, say) would make the
+ * shipped proxy misparse the reply, so the struct is spelled out here.
+ * The four strings are fixture values and are logged as such.
+ */
+static void reply_device_array(pointer conn, pointer msg, const char *member,
+                               const char *const *names, int n) {
     pointer ret = dbus_message_new_method_return(msg);
     void *it[32];
     void *ar[32];
     int i;
     if (!ret) return;
     dbus_message_iter_init_append(ret, it);
-    if (dbus_message_iter_open_container(it, TYPE_ARRAY, "s", ar)) {
+    if (dbus_message_iter_open_container(it, TYPE_ARRAY, "(ssssiu)", ar)) {
         for (i = 0; i < n; i++) {
-            const char *p = items[i];
-            dbus_message_iter_append_basic(ar, TYPE_STRING, &p);
+            void *st[32];
+            const char *name = names[i];
+            /* The stock reply repeats the device name in the four string
+             * slots for a MSC/Jukebox source; the last two are the source
+             * type and the device flag, both 0 for a local read-only source. */
+            const int source_type = 0;
+            const unsigned int flags = 0;
+            if (!dbus_message_iter_open_container(ar, TYPE_STRUCT, 0, st)) continue;
+            dbus_message_iter_append_basic(st, TYPE_STRING, &name);
+            dbus_message_iter_append_basic(st, TYPE_STRING, &name);
+            dbus_message_iter_append_basic(st, TYPE_STRING, &name);
+            dbus_message_iter_append_basic(st, TYPE_STRING, &name);
+            dbus_message_iter_append_basic(st, TYPE_INT32, &source_type);
+            dbus_message_iter_append_basic(st, TYPE_UINT32, &flags);
+            dbus_message_iter_close_container(ar, st);
         }
         dbus_message_iter_close_container(it, ar);
     }
     dbus_connection_send(conn, ret, 0);
     dbus_connection_flush(conn);
     dbus_message_unref(ret);
-    fprintf(stderr, "NAC_MMS_MOCK_REPLY n=%lu member=%s entries=%d\n",
+    fprintf(stderr, "NAC_MMS_MOCK_REPLY n=%lu member=%s devices=%d sig=a(ssssiu)\n",
             n_handled, member ? member : "?", n);
 }
 
@@ -193,7 +217,7 @@ static void handle_call(pointer conn, pointer msg) {
         list[0] = g_device;
         n_handled++;
         fprintf(stderr, "NAC_MMS_MOCK_FIXTURE key=device value=%s\n", g_device);
-        reply_string_array(conn, msg, member, list, 1);
+        reply_device_array(conn, msg, member, list, 1);
         return;
     }
     /* Anything else is measured, not guessed. An empty method_return is a real
