@@ -198,5 +198,55 @@ class SeederContract(unittest.TestCase):
         self.assertIn('NAC_PCL_FIXTURE_DONE', hook)
 
 
+class UserProfileNameFixture(unittest.TestCase):
+    """SettingsApi.selectedUserName comes from PCL, not from ProfileManagement.
+
+    libSettingsHMILib.so.1.0.0 registers ERG_OVIP_PROFILE_NAME_1..3 as
+    CPersistence keys (registration table at file 0x716d0). The shipped factory
+    document and the emb registry carry no profile-name resource, so the names
+    are user data and the fixture must stay opt-in and marked as fixture.
+    """
+
+    NAMES = ('ERG_OVIP_PROFILE_NAME_1', 'ERG_OVIP_PROFILE_NAME_2',
+             'ERG_OVIP_PROFILE_NAME_3')
+
+    def test_fixture_names_are_the_keys_the_settings_lib_registers(self):
+        text = (ASSETS / 'pcl-settings-userprofile.txt').read_text()
+        keys = []
+        for line in text.splitlines():
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            key, hexv = line.split('\t')
+            keys.append(key)
+            raw = bytes.fromhex(hexv)
+            self.assertTrue(raw, f'{key}: empty payload')
+            self.assertTrue(raw.isascii(), f'{key}: not plain text')
+        self.assertEqual(keys, list(self.NAMES))
+
+    def test_fixture_file_is_not_a_factory_document_value(self):
+        if not spec.FACTORY_DOC.exists():
+            self.skipTest('firmware rootfs not staged')
+        factory = spec.load_factory()
+        registry = spec.registry_defaults()
+        for key in self.NAMES:
+            self.assertNotIn(key, factory)
+            self.assertNotIn(key, registry)
+
+    def test_profile_names_stay_out_of_the_factory_fixture_spec(self):
+        _, declared, seeds = spec.app_specs(spec.load_factory())[
+            'ovip-sys-hmi-settings-app']
+        for key in self.NAMES:
+            self.assertNotIn(key, declared)
+            self.assertNotIn(key, seeds)
+
+    def test_hook_gate_is_opt_in(self):
+        hook = (REPO / 'emulator-rt' / 'guest' / 'services.d' /
+                '17-pcl-fixture.sh').read_text()
+        self.assertIn('NAC_RT_PCL_PROFILE_NAMES:-0', hook)
+        self.assertIn('pcl-settings-userprofile.txt', hook)
+        self.assertIn('EMULATOR FIXTURE, not car data', hook)
+
+
 if __name__ == '__main__':
     unittest.main()

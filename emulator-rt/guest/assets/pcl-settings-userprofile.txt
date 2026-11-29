@@ -1,0 +1,26 @@
+# app: ovip-sys-hmi-settings-app
+#
+# EMULATOR FIXTURE - NOT A READING FROM A CAR.
+#
+# SettingsApp renders `SettingsApi.selectedUserName` from the persistence keys
+# ERG_OVIP_PROFILE_NAME_1..3 (libSettingsHMILib.so.1.0.0: CPersistence
+# registration table at file 0x716d0 -> keys at .rodata 0x3787ebc8/0x3787ebe0/
+# 0x3787ebf8, all three with width 0). A real car's names are *user data*: the
+# shipped factory telecoding document
+# (usr/share/ovip/Si/configurableDefaultData-factory-settings-nac-eu-hd.json_NAND-eMMC,
+# 136 resources) and the shipped emb registry
+# (usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv, 1233 rows) carry
+# no PROFILE_NAME key and no name text, so there is nothing to copy.
+#
+# Without these keys the shipped QML falls back to its own "Profile N"
+# placeholders (TabProfile.qml: textForLabelUserProfileName() -> custom_1305).
+# These three plain-text names let the real UI show a named profile. The values
+# are chosen by the emulator, are logged as fixture by libNacPclSeed.so
+# (NAC_PCL_SEED_READ key=... hex=...), and are never presented as car data.
+#
+# Payload = plain bytes of the name (the reader is
+# CPersistence::CKey::load(QString&)). Only the opt-in
+# NAC_RT_PCL_PROFILE_NAMES=1 copies this file to /tmp/nac-pcl-settings.txt.
+ERG_OVIP_PROFILE_NAME_1	44656d6f
+ERG_OVIP_PROFILE_NAME_2	50726f66696c652032
+ERG_OVIP_PROFILE_NAME_3	50726f66696c652033
