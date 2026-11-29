@@ -192,6 +192,9 @@ def main(argv=None) -> int:
     ap.add_argument("--evidence", type=Path, default=None)
     ap.add_argument("--timeout", type=float, default=900.0,
                     help="seconds before this probe stops the boot (default 900)")
+    ap.add_argument("--harness-only", action="store_true",
+                    help="prove the console handshake and stop as soon as the guest "
+                         "entry is confirmed (a short, cheap boot; no verdict expected)")
     args = ap.parse_args(argv)
 
     alt = args.alternative
@@ -330,6 +333,11 @@ def main(argv=None) -> int:
                     # Stop only on a VERDICT. These strings also occur in the
                     # guest's own source/log echoes, so the earlier bare match
                     # cut probe-a3 off ~2 min into a healthy boot.
+                    if (args.harness_only and
+                            "guest confirmed the entry (NAC_ROOTFS_OK)" in text):
+                        print("probe: HARNESS_CONFIRMED guest entry proved by qemu_rt3",
+                              flush=True)
+                        break
                     if re.search(r"NAC_MASTER_WAIT owned=[01] wait=\d+s attempt="
                                  r"|NAC_MASTER_START_FAILED attempts=", text):
                         break
@@ -425,6 +433,8 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "",
         "tasks": re.findall(
             r"MS_DUMP_BEGIN pid=\d+ sig=\d+ n=\d+ pc=0x[0-9a-f]+ lr=0x[0-9a-f]+"
             r" sp=0x[0-9a-f]+|MS_DUMP_WCHAN .*", text),
+        "harness_confirmed": ("guest confirmed the entry (NAC_ROOTFS_OK)" in text),
+        "qemu_broken_pipe": "[Errno 32] Broken pipe" in text,
         "vehicle_tested": False,
         "installable": False,
         "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),

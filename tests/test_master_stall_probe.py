@@ -213,6 +213,14 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('lane_log = evidence / "lane-stdout.log"', self.text)
         self.assertIn("lane: ", self.text)
 
+    def test_harness_only_mode_proves_the_handshake_and_stops(self):
+        # five slot attempts, no verdict: the harness itself is validated first
+        self.assertIn('"--harness-only"', self.text)
+        self.assertIn("guest confirmed the entry (NAC_ROOTFS_OK)", self.text)
+        self.assertIn("HARNESS_CONFIRMED guest entry proved by qemu_rt3", self.text)
+        self.assertIn('"harness_confirmed"', self.text)
+        self.assertIn('"qemu_broken_pipe"', self.text)
+
     def test_evidence_records_the_verdict(self):
         for key in ('"master_wait"', '"master_owned_attempt1"', '"stall_point"',
                     '"post_requestname"', '"vehicle_tested": False',
