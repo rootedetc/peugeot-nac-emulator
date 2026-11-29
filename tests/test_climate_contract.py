@@ -86,7 +86,10 @@ class ClimateDataPlane(unittest.TestCase):
 class EmulatorEntryPoints(unittest.TestCase):
     def test_tile_launcher_exposes_the_stock_entry_point(self):
         s = read_text('emulator-rt/guest/nac-tile-apps.sh')
-        self.assertIn('climate ${NAC_TILE_CLIMATE_PORT:-5562}', s)
+        # 5562 in slot 1; the port now follows NAC_TILE_PORT_BASE (multi-slot
+        # QEMU gate: +100 per slot), so the climate override sits on the shift.
+        self.assertIn('climate ${NAC_TILE_CLIMATE_PORT:-$(_shift 7)}', s)
+        self.assertIn('_tile_base=${NAC_TILE_PORT_BASE:-5555}', s)
         self.assertIn('com.ovip.hmi.ClimateHMIService', s)
         self.assertIn('sltShowClimateScreen int32:0', s)
         self.assertIn('/OClimateHMIService', s)
