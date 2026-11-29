@@ -85,3 +85,35 @@ outcome is informative:
 * rows appear → claim 1 proven, mock's device reply is right.
 * no rows → the app needs the CAS db, and the next step is a *data* fixture
   (a jukebox tree + db), never a UI change.
+
+## 5. Run log
+
+**2026-11-29 / 2026-11-30 overnight — no run.** Slot 1 was granted and then
+held behind DATA → HOME → climate; the owner went to sleep before GO reached
+this lane. **Nothing was booted and no evidence exists for this lane.** The
+whole file above is static pins only, so every statement here stays
+`no-claim` at the runtime level.
+
+Prepared and pushed at that point:
+
+* provider answers `Introspect` + `Manager.ListDevices` with the pinned
+  `a(ssssiu)` `SDevice` struct; all other members are recorded as
+  `NAC_MMS_MOCK_UNHANDLED` so the contract is measured, not guessed;
+* the witness derives its ports from `tools/qemu_slots.py`, sets
+  `NAC_RT_STREAM_PARK=0` and `NAC_RT_SMP=1`;
+* 53 offline tests green, including three that pin the CAS boundary in §1.
+
+Morning command (slot is assigned by the gate):
+
+```sh
+NAC_QEMU_SLOTS=3 sh tools/qemu_gate.sh \
+  NAC_MMS_MODE=mock NAC_MMS_MOCK_DEVICE=USBMassStorage \
+  python3 -u tools/mms_provider_witness.py \
+    --out evidence/media-provider-2026-11-30/run1 --secs 900
+```
+
+Expected honest outcome: the device/source row plus the member call list, or a
+`no-show` with the app log. Track rows are NOT expected from a D-Bus provider —
+if the list stays empty, the next step is a CAS/jukebox *data* fixture, which
+is a different task from a mock.
+
