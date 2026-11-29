@@ -112,18 +112,28 @@ def offset(slot):
     return SHIFT * (max(slot, 1) - 1) if slot else 0
 
 
-def port_for(stream, slot=0):
+def _slot_or_env(slot):
+    """None means "the slot I am running in": resolve from the environment.
+
+    Without this, the documented usage ``slot_ports()`` silently returned the
+    legacy slot-1 window inside a slot-2/3 run, which is exactly the collision
+    this module exists to prevent. An explicit 0 still means legacy.
+    """
+    return resolve_slot() if slot is None else slot
+
+
+def port_for(stream, slot=None):
     """Port for one stream name in the given slot (0 = legacy slot 1)."""
     if stream not in STREAMS:
         raise ValueError(f'unknown stream {stream!r}')
-    return BASE_HMI + STREAMS.index(stream) + offset(slot)
+    return BASE_HMI + STREAMS.index(stream) + offset(_slot_or_env(slot))
 
 
-def slot_ports(slot=0, streams=LANE_STREAMS):
+def slot_ports(slot=None, streams=LANE_STREAMS):
     return [port_for(name, slot) for name in streams]
 
 
-def ports_range(slot=0, streams=LANE_STREAMS):
+def ports_range(slot=None, streams=LANE_STREAMS):
     """`--ports` value: `5555-5561` (legacy) or `5655-5661` (slot 2)."""
     ports = slot_ports(slot, streams)
     if len(ports) == 1:
@@ -131,9 +141,10 @@ def ports_range(slot=0, streams=LANE_STREAMS):
     return f'{ports[0]}-{ports[-1]}'
 
 
-def stream_names(slot=0, streams=LANE_STREAMS):
+def stream_names(slot=None, streams=LANE_STREAMS):
     """`--stream-names` value mapping each port to its stream."""
-    return ','.join(f'{port_for(name, slot)}={name}' for name in streams)
+    resolved = _slot_or_env(slot)
+    return ','.join(f'{port_for(name, resolved)}={name}' for name in streams)
 
 
 def env_for_slot(slot):
