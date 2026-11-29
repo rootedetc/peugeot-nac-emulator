@@ -156,5 +156,55 @@ class SettingsProfileNameGate(unittest.TestCase):
         self.assertIn("custom_1305_Button_Profile1Name", qml)
 
 
+class MediaLauncherHook(unittest.TestCase):
+    """The tile launcher starts the provider *before* the app, and only opt-in."""
+
+    def setUp(self):
+        self.sh = read(ROOT / "emulator-rt/guest/nac-tile-apps.sh")
+
+    def test_hook_defined_and_media_wired(self):
+        self.assertIn("start_media_provider()", self.sh)
+        self.assertRegex(self.sh, r"media\)\s*start_media_provider\s*;;")
+
+    def test_opt_in_only(self):
+        # Default must be off so every other lane's behaviour is unchanged.
+        self.assertIn('[ "${NAC_MMS_MODE:-off}" = mock ] || return 0', self.sh)
+
+    def test_provider_starts_before_app_launch(self):
+        hook = self.sh.index("start_media_provider() {")
+        call = self.sh.index("media) start_media_provider ;;")
+        launch = self.sh.index("NAC_TILE_APP_LAUNCH tile=$t")
+        self.assertLess(hook, call)
+        self.assertLess(call, launch)
+        # and the call must sit inside start_one's service-prep dispatch
+        self.assertLess(self.sh.index("start_one() {"), call)
+
+    def test_waits_for_the_name_before_launching(self):
+        self.assertIn("NAC_MMS_PROVIDER_READY", self.sh)
+        self.assertIn("NAC_MMS_PROVIDER_TIMEOUT", self.sh)
+
+
+class WitnessIsMeasurementOnly(unittest.TestCase):
+    def setUp(self):
+        self.src = read(ROOT / "tools/mms_provider_witness.py")
+
+    def test_no_host_drawing(self):
+        for bad in ("QPainter", "drawRect", "fillRect", "QImage("):
+            self.assertNotIn(bad, self.src)
+
+    def test_captures_provider_contract_and_stream(self):
+        self.assertIn("provider-calls-", self.src)
+        self.assertIn("NAC_MMS_MOCK_CALL", self.src)
+        self.assertIn("stream_frames", self.src)
+
+    def test_binds_all_six_app_listeners(self):
+        # NAC_RT_APPS=auto needs ports 5556..5561 up before boot.
+        self.assertIn("5555-5561", self.src)
+
+    def test_fails_closed_without_a_frame(self):
+        self.assertIn("'no-show'", self.src)
+        self.assertIn("finish('pass', True)", self.src)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
