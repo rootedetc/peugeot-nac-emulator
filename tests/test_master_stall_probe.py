@@ -142,7 +142,7 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("refusing to reuse a run dir", self.text)
         self.assertIn("run_dir.mkdir()", self.text)
         self.assertNotIn("run_dir / \"console.log\").touch", self.text)
-        self.assertNotIn('(run_dir / "console.log")', self.text)
+        self.assertNotIn('console = run_dir / "console.log"', self.text)
 
     def test_probe_never_builds_the_lane(self):
         # the lane build is the caller's business (prepare_rt is expensive):
@@ -194,6 +194,13 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('run_dir / "console.log"', self.text)
         self.assertIn('"guest-console.log"', self.text)
         self.assertIn("guest_console=run_dir / \"console.log\"", self.text)
+
+    def test_every_console_read_tolerates_a_missing_file(self):
+        # probe-a5: the early-abort path read the evidence console directly and
+        # crashed with FileNotFoundError instead of writing a NO-CLAIM record
+        self.assertIn("def _read_text(path: Path)", self.text)
+        self.assertIn('_read_text(run_dir / "console.log")', self.text)
+        self.assertNotIn('console.read_text(errors="replace")', self.text)
 
     def test_a_run_never_reuses_an_evidence_dir(self):
         # a re-used path let a stale console.log from an aborted attempt sit

@@ -319,19 +319,14 @@ def main(argv=None) -> int:
                     if child.poll() is not None:
                         # A lane that dies in its first seconds never reached a
                         # guest marker; keep QEMU's own error line as evidence.
-                        early = console.read_text(errors="replace")
+                        early = _read_text(run_dir / "console.log") + _read_text(console)
                         if (time.monotonic() - started) < 90 and "NAC_" not in early:
                             _quote_qemu_error(errlog, evidence)
                         break
                     # The console of record is qemu_rt3's own run log (the
                     # evidence file only receives qemu_rt3's startup lines),
                     # then the evidence copy for diagnostics.
-                    text = ""
-                    for src_file in (run_dir / "console.log", console):
-                        try:
-                            text += src_file.read_text(errors="replace")
-                        except OSError:
-                            continue
+                    text = _read_text(run_dir / "console.log") + _read_text(console)
                     # Stop only on a VERDICT. These strings also occur in the
                     # guest's own source/log echoes, so the earlier bare match
                     # cut probe-a3 off ~2 min into a healthy boot.
@@ -365,6 +360,14 @@ def port_free(port: int) -> bool:
         return False
     finally:
         sock.close()
+
+
+def _read_text(path: Path) -> str:
+    """Console read that tolerates a file that does not exist yet."""
+    try:
+        return path.read_text(errors="replace")
+    except OSError:
+        return ""
 
 
 def _quote_qemu_error(errlog: Path, evidence: Path) -> None:
@@ -405,13 +408,9 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "",
             _shutil.copyfile(guest_console, evidence / "guest-console.log")
         except OSError:
             pass
-    if console.exists():
-        text = console.read_text(errors="replace") + text
-    if guest_console is not None and guest_console.exists():
-        try:
-            text += guest_console.read_text(errors="replace")
-        except OSError:
-            pass
+    text = _read_text(console) + text
+    if guest_console is not None:
+        text += _read_text(guest_console)
     waits = re.findall(r"NAC_MASTER_WAIT owned=(\d) wait=(\d+)s attempt=(\d)", text)
     report = {
         "alternative": alt,
