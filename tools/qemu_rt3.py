@@ -919,7 +919,12 @@ def main():
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
                  'MASTER_EARLY', 'VERBOSE', 'VEHICLE', 'NO_EV', 'VEHICLE_KIND',
-                 'VEHICLE_SOURCE', 'EV_ENABLED'):
+                 'VEHICLE_SOURCE', 'EV_ENABLED',
+                 # instant-boot capture barrier: without this the guest never
+                 # sees the knob and rt-start defaults it to 0, so the bridge
+                 # cannot latch (smoke-8, 2026-11-29: the touch command was
+                 # typed, the bridge never parked)
+                 'STREAM_PARK'):
         key = 'NAC_RT_' + name
         if os.environ.get(key):
             assignments[key] = os.environ[key]
