@@ -1,0 +1,64 @@
+# Fleet brief — 2026-11-29 evening (lead: main chat)
+
+You are one of ten agents finishing this emulator. Read this file first, then
+your own task section in the spawn message. The lead integrates; you own one
+work package in one git worktree.
+
+## Hard rules (non-negotiable)
+
+- `vehicle_tested=false`, `installable=false`. Never fake a render, a frame, a
+  D-Bus reply or a pass. No host-drawn UI, no pre-rendered screens.
+- Never write firmware, NAND, eMMC or SWL bytes. Guest-only overlays/env and
+  host-side tools only.
+- **One QEMU at a time, always through `sh tools/qemu_gate.sh …`.** Do NOT start
+  a QEMU until the lead messages you `GO`. Send the lead
+  `READY <task> cmd=<one line> eta=<min>` and wait. Leave no QEMU and no lock.
+- Work only in your own worktree (given in your prompt), on branch
+  `zeron/fleet-<name>`. Small commits, push after each meaningful step.
+  Never force-push, never edit `GOALS.md`, `notes/STATUS-*.md` or
+  `notes/INDEX.md` (lead-owned).
+- Host builds (`python3 tools/prepare_rt.py`) are expensive: do them only right
+  before a granted runtime slot, not during offline prep.
+- If a run fails or is inconclusive, label it `no-claim` with the evidence path
+  and say what the next discriminating observation is. No retry-guessing.
+
+## Where we are (2026-11-29 evening)
+
+- **Boot instability**: fixed by the master guard in `hmi-start.sh`
+  (`NAC_MASTER_PROBE` → `BUS_WAIT` → `START` → `WAIT owned=1`, one retry).
+  Guarded runs own `org.ovip.uifwk` in 28–35 s. `apps-m20/m21b` booted fast and
+  opened the app (`pixels=4316`).
+- **Apps HOME**: the HKs event guard was the blocker; the opt-in shim
+  (`NAC_HOME_HKS=1`) calls the stock `CommandManager::setHksEnabled(true)` and
+  `trigger_command` now shows `hks=1`, `trigger_filters` runs. HOME is ONE step
+  from closing: the filter/dispatch stage (`filter_ret`, registered input-line
+  words, `sgnInputCmdReceived`).
+- **Status line**: CarInfo owns `com.contiautomotive.carinfo` before the HMI
+  starts (ordering gate) and `GetDateTimeStatus` returns 1, but TimeGroup never
+  receives a status update (`status_updated` never fires) and its labels stay
+  `vis=0`. Probe ABI bugs fixed; `layout23` (no connect interposer, getinterface
+  + status_updated + CarInfo DateTime introspection) is prepared.
+- **Climate**: the app runs and writes the sensor plane but never owns
+  `com.ovip.hmi.ClimateHMIService`; run5/run6 no-claim. Probes moved off the
+  serial console into a guest-side `climate_report`; `setSignals` is stateful
+  and observable; run7 ready.
+- **Instant boot**: cold boot 65–84 s; `savevm 0.33–0.46 s`, VMState 404–432 MiB
+  valid; same-process `loadvm 0.18 s`. Post-restore the guest is **silent**
+  (0-byte console, no frame); parked snapshots can never be released through
+  the restored UART. Candidate fix: a release byte on the stream port
+  (serial-ACK probe) or a bridge-internal release timer.
+- **Payload native menu**: LAYOUT PASS in the real HMI (sister repo).
+- **CarPlay**: the display-profile shim loads inside the shipped app
+  (`CAPP_LOADED=1`, 26/26) but `CAPP_APPLIED=0` — geometry unproven. Wireless is
+  config-gated (`ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000` etc. default `00`); the
+  emulator can only prove the shipped Ethernet/Bonjour path.
+- **Known traps**: the serial entry line accepts ~1015 bytes (the harness now
+  splits diag env into a preamble; keep commands short). The restored UART does
+  not echo. The guest shell stops consuming `extra.cmd` after the tile start.
+  `pclKeyWriteData` returns bytes written (`rc > 0` is success).
+
+## Your deliverable
+
+A short report to the lead: what you proved (with evidence paths and exact
+marker lines), what is no-claim, what you changed (commit ids), the exact
+next-run command, and whether you need a runtime slot. Then stop.
