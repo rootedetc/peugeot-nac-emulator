@@ -184,6 +184,16 @@ class MediaLauncherHook(unittest.TestCase):
         self.assertIn("NAC_MMS_PROVIDER_TIMEOUT", self.sh)
 
 
+    def test_port_offset_is_plumbed_guest_side(self):
+        # The launcher must shift its stream port by the slot offset, and
+        # hmi-start.sh must hand the offset to the initramfs shell that
+        # actually runs the launcher.
+        self.assertIn("NAC_TILE_PORT_OFFSET", self.sh)
+        self.assertIn("port=$((port + NAC_TILE_PORT_OFFSET))", self.sh)
+        hmi = read(ROOT / "emulator-rt/guest/hmi-start.sh")
+        self.assertIn("NAC_TILE_PORT_OFFSET=%s", hmi)
+
+
 class WitnessIsMeasurementOnly(unittest.TestCase):
     def setUp(self):
         self.src = read(ROOT / "tools/mms_provider_witness.py")
@@ -197,9 +207,17 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
         self.assertIn("NAC_MMS_MOCK_CALL", self.src)
         self.assertIn("stream_frames", self.src)
 
-    def test_binds_all_six_app_listeners(self):
-        # NAC_RT_APPS=auto needs ports 5556..5561 up before boot.
-        self.assertIn("5555-5561", self.src)
+    def test_ports_follow_the_gate_slot(self):
+        # Multi-slot policy: NAC_QEMU_SLOT=n shifts every 55xx port by 100*(n-1).
+        self.assertIn("NAC_QEMU_SLOT", self.src)
+        self.assertIn("100 * (slot - 1)", self.src)
+        self.assertIn("NAC_TILE_PORT_OFFSET", self.src)
+
+    def test_binds_the_full_seven_port_set(self):
+        # NAC_RT_APPS=auto needs hmi + six app listeners before boot.
+        self.assertIn("base + 6", self.src)
+        for name in ("hmi", "media", "nav", "settings", "phone", "apps", "drive"):
+            self.assertIn(f"'{name}'", self.src)
 
     def test_fails_closed_without_a_frame(self):
         self.assertIn("'no-show'", self.src)

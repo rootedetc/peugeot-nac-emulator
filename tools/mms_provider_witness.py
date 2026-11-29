@@ -239,11 +239,24 @@ def main() -> int:
     # NAC_RT_APPS=auto is the tile-router lane: six app listeners must exist
     # before boot (ports 5556..5561) even though only the media app is started,
     # so the media app can connect later. See nac_multistream.combined_app_count.
-    names = {'5555': 'hmi', '5556': 'media', '5557': 'nav', '5558': 'settings',
-             '5559': 'phone', '5560': 'apps', '5561': 'drive'}
+    #
+    # Multi-slot policy (fleet brief 2026-11-29): the gate exports
+    # NAC_QEMU_SLOT=1..3 and every 55xx port shifts by 100*(slot-1). Deriving the
+    # base here means a pinned slot actually works instead of colliding with the
+    # other lanes' listeners.
+    slot = int(os.environ.get('NAC_QEMU_SLOT') or 1)
+    base = 5555 + 100 * (slot - 1)
+    # The guest launcher picks its app stream port from the same offset
+    # (nac-tile-apps.sh start_one), so both ends agree without extra plumbing.
+    os.environ.setdefault('NAC_TILE_PORT_OFFSET', str(100 * (slot - 1)))
+    names = {'hmi': 0, 'media': 1, 'nav': 2, 'settings': 3,
+             'phone': 4, 'apps': 5, 'drive': 6}
+    names = {str(base + off): name for name, off in names.items()}
+    ports = f'{base}-{base + 6}'
+    print(f'MMS PORTS slot={slot} base={base} ports={ports}', flush=True)
     sys.argv = [sys.argv[0],
                 '--mode', 'combined',
-                '--ports', '5555-5561',
+                '--ports', ports,
                 '--stream-names', ','.join(f'{p}={n}' for p, n in names.items()),
                 '--focus', 'hmi',
                 '--console-commands',
