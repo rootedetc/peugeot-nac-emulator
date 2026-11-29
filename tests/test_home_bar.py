@@ -564,6 +564,37 @@ def _rgb(color):
         self.assertIn("BUTTON_W, BUTTON_H, BUTTON_GAP", source)
 
 
+class WindowSnapshotTest(unittest.TestCase):
+    """Without a working Tk postscript the window shot must be UNAVAILABLE."""
+
+    def test_missing_postscript_reports_unavailable_not_a_fake_png(self):
+        class NoPostscript:
+            def update_idletasks(self):
+                pass
+
+            def __getattr__(self, name):
+                raise AttributeError(name)
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "win.png"
+            result = hb.write_window_snapshot(NoPostscript(), out)
+            self.assertIsNone(result["png"])
+            self.assertFalse(out.exists())
+            paths = [a["path"] for a in result["attempts"]]
+            self.assertEqual(paths[0], "tk-postscript")
+            self.assertIn("AttributeError", result["attempts"][0]["error"])
+
+    def test_window_index_separates_claims_from_the_frame(self):
+        with tempfile.TemporaryDirectory() as td:
+            state = hb.BarState(Path(td), token="abc123")
+            state.set_button_state("AC", "hold")
+            index = hb.window_snapshot_index(state, Path(td) / "win.png")
+            self.assertFalse(index["draws_into_emulated_frame"])
+            self.assertEqual(index["states"]["AC"], "hold")
+            self.assertEqual(index["kind"], "window-snapshot")
+            self.assertIn("shipped binaries", index["claims"])
+
+
 class StatusTextTest(unittest.TestCase):
     def test_ac_status_names_the_missing_dependency(self):
         with tempfile.TemporaryDirectory() as td:

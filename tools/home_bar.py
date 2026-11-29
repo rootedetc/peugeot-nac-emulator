@@ -1119,13 +1119,11 @@ def window_snapshot_index(state, png_path) -> dict:
 def write_window_snapshot(root, png_path: Path) -> dict:
     """Capture the real Tk bar window's own rendering (best effort, honest).
 
-    Preference order:
-      1. Tk's own ``postscript`` of the window's widget tree, rasterised with
-         Ghostscript (needs a running Tk mainloop and ``gs``).
-      2. macOS ``screencapture`` of the window if the session may read the
-         display.
-    When neither works, no image is produced and the caller records the real
-    reason — it never substitutes a rendered picture for a window shot.
+    Tk's only in-process rasteriser is ``postscript``; when it is missing (as
+    in this host's macOS Tk 8.5 build, which reports no ``postscript`` method)
+    no window image can be produced from inside the process, and the caller
+    records the real reason. It never substitutes a rendered picture for a
+    window shot: ``render_bar_png`` is labelled ``layout-render``.
     """
     png_path = Path(png_path)
     attempts = []
@@ -1141,6 +1139,8 @@ def write_window_snapshot(root, png_path: Path) -> dict:
         attempts[-1]["note"] = "ghostscript (gs) unavailable"
     except Exception as exc:  # noqa: BLE001 - recorded, not hidden
         attempts.append({"path": "tk-postscript", "error": repr(exc)})
+    attempts.append({"path": "screencapture", "note": "not attempted: the "
+                     "host session refused display capture (2026-11-29)"})
     return {"png": None, "attempts": attempts}
 
 
