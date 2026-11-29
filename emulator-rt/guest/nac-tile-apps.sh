@@ -253,6 +253,35 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
 # Nav/Internet have no shipped D-Bus show method; the stock path is the
 # master's ScreenManager requestShow after the app has registered its screen.
 # Until a shm-id helper exists, report the honest state instead of a fake show.
+# Guest-initiated diagnostics. The serial console is a poor command channel
+# (the shell stops consuming extra.cmd once the app starts), but the guest can
+# always *write* to it. Everything a climate miss needs is therefore printed
+# here by the launcher itself, bounded and line-oriented.
+climate_report() {
+    echo "NAC_TILE_CLIMATE_REPORT begin"
+    echo "--- watch"
+    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
+    echo "--- exit"
+    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null
+    echo "--- applog"
+    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null
+    echo "--- stream"
+    /bin/busybox grep -a STREAM_CONNECTED "$work/climate.log" 2>/dev/null |
+        /bin/busybox tail -3
+    echo "--- dlt"
+    /bin/busybox grep -a "Received signal" /tmp/nac-dlt-receive.log 2>/dev/null |
+        /bin/busybox tail -12
+    echo "--- dltpresence"
+    /bin/busybox grep -ai presence /tmp/nac-dlt-receive.log 2>/dev/null |
+        /bin/busybox tail -6
+    echo "--- names"
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListNames 2>/dev/null |
+        /bin/busybox grep -aE "Climate|airq|thermal"
+    echo "NAC_TILE_CLIMATE_REPORT end"
+}
+
 show_master_or_reclick() {   # tile
     echo "NAC_TILE_APP_RECLICK_REQUIRED tile=$1 reason=no_shm_helper"
     # The app registers its ClientBroker client and AEC application on its own,
@@ -807,16 +836,20 @@ show_one() {   # tile
                 echo "NAC_TILE_PROFILE_RESWITCH tile=climate pid=$!"
             fi
             WAIT_SECS=${NAC_TILE_CLIMATE_WAIT_SECS:-150}
-            owner_or_fail climate com.ovip.hmi.ClimateHMIService || {
+            if ! owner_or_fail climate com.ovip.hmi.ClimateHMIService; then
                 WAIT_SECS=$climate_wait
+                climate_report
                 return 1
-            }
+            fi
         fi
         WAIT_SECS=$climate_wait
+        climate_report
         # Stock entry point of the AC screen (adaptor XML in
         # libClimateHMIServiceAdaptor.so): purpose 0 = normal/open.
         show_domain climate com.ovip.hmi.ClimateHMIService /OClimateHMIService \
             com.ovip.hmi.ClimateHMIService.sltShowClimateScreen int32:0
+        /bin/busybox sleep 5
+        climate_report
         ;;
     nav)
         if owner_or_fail nav com.ovip.NavigationApplicationService.INavigation; then
