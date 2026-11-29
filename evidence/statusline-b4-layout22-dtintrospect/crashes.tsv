@@ -1,0 +1,14 @@
+sem_cfg	pid=1218	signal=6	pc=34f58c84	lr=34f48db4
+sh	pid=1208	signal=6	pc=3500c3fc	lr=0003e9fc
+, thread , signal , , 
+Exception: Crash in , thread , signal , , 
+src/cortex_elf.c: cannot read file
+Time has been changed
+
+Read : 0 MB   ==> 32.13%   
+                                                                               
+Compressed 61440 bytes into 19742 bytes ==> 32.13%
+NAC_FULLOS_MOCK_READY unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-
+Time has been changed
+[ 1694.246049] Exception: Crash in sem_dm_server	pid=8011	signal=6	pc=000a2c10	lr=000927e4
+sem_dm_server	pid=8011	signal=6	pc=000a2c10	lr=000927e4
