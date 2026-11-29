@@ -267,6 +267,41 @@ def patched_xvfb() -> bytes:
     return bytes(data)
 
 
+def mock_env_lines(env) -> list[str]:
+    """Opt-in Environment= lines for nac-mock-vehicle.service.
+
+    The mock is a long-lived service with a fixed Environment= list, so a
+    NAC_MOCK_* variable in the host shell never reaches it. Forward ONLY the
+    two clock-payload knobs, with a strict grammar, so a typo fails the build
+    instead of silently running the default mock (no firmware byte changes:
+    this is our own overlay unit).
+    """
+    lines = []
+    on = env.get('NAC_MOCK_BSI_CLOCK')
+    if on is not None:
+        if on not in ('0', '1'):
+            raise SystemExit(f'NAC_MOCK_BSI_CLOCK must be 0 or 1 (got {on!r})')
+        lines.append(f'NAC_MOCK_BSI_CLOCK={on}')
+    ids = env.get('NAC_MOCK_BSI_CLOCK_IDS')
+    if ids is not None:
+        if not re.fullmatch(r'[0-9]{1,4}(,[0-9]{1,4}){0,15}', ids):
+            raise SystemExit('NAC_MOCK_BSI_CLOCK_IDS must be comma-separated '
+                             f'ids (got {ids!r})')
+        lines.append(f'NAC_MOCK_BSI_CLOCK_IDS={ids}')
+    return lines
+
+
+def mock_unit_text(text: str, lines: list[str]) -> str:
+    """Insert Environment= lines into our own nac-mock-vehicle.service copy."""
+    if not lines:
+        return text
+    marker = '[Service]\n'
+    if marker not in text:
+        raise SystemExit('nac-mock-vehicle.service has no [Service] section')
+    block = ''.join(f'Environment={line}\n' for line in lines)
+    return text.replace(marker, marker + block, 1)
+
+
 def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     """firmware initramfs + /nac (optional) + /nac-full/* + /init last."""
     if not FW_INITRD.is_file():
@@ -289,7 +324,19 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         exclude = {'nac-app-watch.service'}
     else:
         exclude = set()
+    # The mock service carries its own fixed Environment= list, so host shell
+    # values never reach it. Skip it in the tree walk and re-add it with the
+    # opt-in clock-frame knobs (mock_env_lines) when they are requested.
+    mock_lines = mock_env_lines(os.environ)
+    if mock_lines:
+        exclude.add('nac-mock-vehicle.service')
     builder.add_tree(OVERLAY / 'run', 'nac-full/run', skip=exclude)
+    if mock_lines:
+        mock_unit = OVERLAY / 'run/systemd/system/nac-mock-vehicle.service'
+        builder.add_file(
+            'nac-full/run/systemd/system/nac-mock-vehicle.service',
+            mock_unit_text(mock_unit.read_text(), mock_lines).encode(), 0o644)
+        print('mock env: ' + ', '.join(mock_lines))
     builder.add_tree(OVERLAY / 'scripts', 'nac-full/scripts')
     builder.add_tree(OVERLAY / 'helpers', 'nac-full/helpers')
     builder.add_file('nac-full/helpers/Xvfb', patched_xvfb(), 0o755)
