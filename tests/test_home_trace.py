@@ -12,6 +12,7 @@ These tests pin the log format, the exact interposed symbols, the inert-by-
 default gate, the dlsym(RTLD_NEXT) null guard, the guest build/link and the
 opt-in wiring (master only; the normal and DBUS_TRACE preloads unchanged).
 """
+import re
 from pathlib import Path
 import unittest
 
@@ -218,8 +219,37 @@ class RequestedAppReassertTest(unittest.TestCase):
                       self.src)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class HomeEnvPassthroughTest(unittest.TestCase):
+    """A HOME knob that the host never forwards is silently absent in the guest.
+
+    m23: NAC_HOME_FORCE_REQ and NAC_HOME_CMD_CANDIDATES were set on the host
+    but the guest env had only NAC_HOME_TRACE/NAC_HOME_HKS, so the re-assert
+    never ran and the 0x24 candidate was never injected - the run looked like
+    a firmware result while the input was simply missing.
+    """
+
+    def test_every_home_knob_documented_by_the_shim_is_forwarded(self):
+        src = SRC.read_text()
+        knobs = set(re.findall(r'getenv\("(NAC_HOME_[A-Z_]+)"\)', src))
+        self.assertIn('NAC_HOME_FORCE_REQ', knobs)
+        self.assertIn('NAC_HOME_HKS', knobs)
+        host = QEMU_RT3.read_text()
+        for knob in sorted(knobs):
+            # NAC_HOME_TRACE rides the diag preamble, not the rt whitelist
+            self.assertIn(f"'{knob}'", host, knob)
+
+    def test_witness_candidate_knob_is_forwarded(self):
+        self.assertIn("'NAC_HOME_CMD_CANDIDATES'", QEMU_RT3.read_text())
+        witness = (ROOT / "tools/six_tile_witness.py").read_text()
+        self.assertIn("NAC_HOME_CMD_CANDIDATES", witness)
+
+
+class DiagEnvKeepTest(unittest.TestCase):
+    def test_force_req_is_a_bare_opt_in_flag(self):
+        """The shim tests e[0]=='1' && e[1]=='\\0': 'true'/'yes' would not work."""
+        src = SRC.read_text()
+        self.assertIn('getenv("NAC_HOME_FORCE_REQ")', src)
+        self.assertIn("(e && e[0] == '1' && e[1] == '\\0')", src)
 
 
 class LauncherStdinTest(unittest.TestCase):
@@ -305,3 +335,7 @@ class InMasterHksTest(unittest.TestCase):
     def test_env_reaches_the_guest(self):
         q = (ROOT / "tools/qemu_rt3.py").read_text()
         self.assertIn("'NAC_HOME_HKS'", q)
+
+
+if __name__ == "__main__":
+    unittest.main()
