@@ -1,0 +1,7 @@
+{
+  "g3": "NO_CLAIM",
+  "reason": "no matching non-black 1920x720 PPM and PNG from a shared-window swap",
+  "seq": null,
+  "stopped": "statusbar-frame-timeout",
+  "capture_timeout_seconds": 240
+}

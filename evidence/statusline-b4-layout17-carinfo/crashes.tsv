@@ -1,0 +1,15 @@
+sem_cfg	pid=1264	signal=6	pc=34f5863c	lr=34f45c58
+, thread , signal , , 
+Exception: Crash in , thread , signal , , 
+src/cortex_elf.c: cannot read file
+src/cortex_elf.c: cannot read file
+Time has been changed
+
+Read : 0 MB   ==> 30.04%   
+                                                                               
+Compressed 61440 bytes into 18459 bytes ==> 30.04%
+Time has been changed
+Time has been changed
+Time has been changed
+[ 1557.310701] Exception: Crash in sem_dm_server	pid=7926	signal=6	pc=350eee94	lr=350eee84
+sem_dm_server	pid=7926	signal=6	pc=350eee94	lr=350eee84
