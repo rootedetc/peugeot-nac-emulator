@@ -551,6 +551,16 @@ case "${NAC_RT_MODE:-hmi}" in
         nac_hmi_port=${NAC_RT_HMI_PORT:-${NAC_RT_PORT:-5555}}
         nac_app_port0=${NAC_RT_APP_PORT_BASE:-$((nac_hmi_port+1))}
         echo "NAC_RT_COMBINED_PORTS hmi=$nac_hmi_port app_base=$nac_app_port0"
+        # Multi-slot QEMU gate (owner directive 2026-11-29): the tile launcher's
+        # stream ports are offset from the HMI port, so slots 2/3 keep
+        # 5655..5761 / 5755..5761. Exported here because every app this lane
+        # launches inherits it, and published in the diag env file so a later
+        # host press (which runs in the guest shell) uses the same base.
+        NAC_TILE_PORT_BASE=${NAC_TILE_PORT_BASE:-$nac_hmi_port}
+        export NAC_TILE_PORT_BASE
+        printf 'NAC_TILE_PORT_BASE=%s\n' "$NAC_TILE_PORT_BASE" \
+            >> /tmp/nac-tile-diag.env 2>/dev/null || true
+        echo "NAC_RT_TILE_PORT_BASE base=$NAC_TILE_PORT_BASE"
         stage_hmi_visual_assets
         # ---- Qt / fontconfig process isolation (r20) ----------------------
         # r19: the HMI aborted in its FIRST FcConfigBuildFonts while the app

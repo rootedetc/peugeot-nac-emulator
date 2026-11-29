@@ -13,8 +13,7 @@
 # NAC_RT_NAVIGATE=0 so a host click keeps the raw stock mouse path.
 #
 # Ports match tools/nac_tile_router.py: HMI 5555, media 5556, nav 5557,
-# settings 5558, phone 5559, apps 5560, drive 5561, climate 5562, or the same
-# +100*(slot-1) window for a slot-2/3 lane (NAC_TILE_PORT_BASE). The host
+# settings 5558, phone 5559, apps 5560, drive 5561, climate 5562. The host
 # viewer binds one listener per stream before boot; an app started later
 # connects to its port.
 #
@@ -55,6 +54,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     # processes and only see exported variables; sourcing alone is not enough.
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
     export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT
+    export NAC_TILE_PORT_BASE
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
 # /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
@@ -71,17 +71,22 @@ if [ "${NAC_RT_TILE_LUC_SET_APP:-0}" = 1 ]; then
 fi
 
 # tile port binary
-# Per-slot ports (owner directive 2026-11-29): NAC_TILE_PORT_BASE shifts every
-# app stream by 100*(slot-1), so a slot-2/3 lane can run alongside slot 1.
-# Unset keeps the historic 5556..5561 byte for byte.
-p0=${NAC_TILE_PORT_BASE:-5556}
-PORTS="media $p0 /usr/bin/ovip/Media/MediaApp
-nav $((p0+1)) /usr/bin/ovip/Nav/NavigationApp
-settings $((p0+2)) /usr/bin/ovip/Settings/SettingsApp
-phone $((p0+3)) /usr/bin/ovip/Conn/PhoneApplication
-apps $((p0+4)) /usr/bin/ovip/Conn/InternetApplication
-drive $((p0+5)) /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
-climate ${NAC_TILE_CLIMATE_PORT:-$((p0+6))} /usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication"
+#
+# Slot discipline (owner directive 2026-11-29, up to three QEMUs at once):
+# every app stream is offset from a base port, slot 1 keeping the historic
+# 5555/5556.. and slot 2/3 adding 100/200 (5655/5755). NAC_TILE_PORT_BASE is
+# exported by rt-start.sh for every tile it launches (the guest shell's own
+# invocation after a host press does not inherit that env, so the host passes
+# it inline on the mailbox line whenever the slot is not 1).
+_tile_base=${NAC_TILE_PORT_BASE:-5555}
+_shift() { echo $(( _tile_base + $1 )); }
+PORTS="media $(_shift 1) /usr/bin/ovip/Media/MediaApp
+nav $(_shift 2) /usr/bin/ovip/Nav/NavigationApp
+settings $(_shift 3) /usr/bin/ovip/Settings/SettingsApp
+phone $(_shift 4) /usr/bin/ovip/Conn/PhoneApplication
+apps $(_shift 5) /usr/bin/ovip/Conn/InternetApplication
+drive $(_shift 6) /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
+climate ${NAC_TILE_CLIMATE_PORT:-$(_shift 7)}"
 
 field() {   # tile port|bin|name
     echo "$PORTS" | while read -r t p b; do
@@ -302,41 +307,29 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
 # (the shell stops consuming extra.cmd once the app starts), but the guest can
 # always *write* to it. Everything a climate miss needs is therefore printed
 # here by the launcher itself, bounded and line-oriented.
-#
-# run7 (2026-11-29) proved the previous version did NOT reach the host: the
-# witness starts the launcher as `sh nac-tile-apps.sh start climate
-# >/tmp/nac-tile-start.log 2>&1 &`, so plain `echo` went into that RAM file and
-# the console carried only CLIMATE_START_BG. Every line below is therefore
-# written to stdout AND to /dev/console; no host command is needed to read it.
-cprint() {
-    echo "$*"
-    echo "$*" >>/dev/console 2>/dev/null
-}
-
 climate_report() {
-    cprint "NAC_TILE_CLIMATE_REPORT begin"
-    cprint "--- watch"
-    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null | while IFS= read -r l; do cprint "$l"; done
-    cprint "--- exit"
-    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null | while IFS= read -r l; do cprint "$l"; done
-    cprint "--- applog"
-    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null | while IFS= read -r l; do cprint "$l"; done
-    cprint "--- stream"
+    echo "NAC_TILE_CLIMATE_REPORT begin"
+    echo "--- watch"
+    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
+    echo "--- exit"
+    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null
+    echo "--- applog"
+    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null
+    echo "--- stream"
     /bin/busybox grep -a STREAM_CONNECTED "$work/climate.log" 2>/dev/null |
-        /bin/busybox tail -3 | while IFS= read -r l; do cprint "$l"; done
-    cprint "--- dlt"
+        /bin/busybox tail -3
+    echo "--- dlt"
     /bin/busybox grep -a "Received signal" /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -12 | while IFS= read -r l; do cprint "$l"; done
-    cprint "--- dltpresence"
+        /bin/busybox tail -12
+    echo "--- dltpresence"
     /bin/busybox grep -ai presence /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -6 | while IFS= read -r l; do cprint "$l"; done
-    cprint "--- names"
+        /bin/busybox tail -6
+    echo "--- names"
     dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.ListNames 2>/dev/null |
-        /bin/busybox grep -aE "Climate|airq|thermal" |
-        while IFS= read -r l; do cprint "$l"; done
-    cprint "NAC_TILE_CLIMATE_REPORT end"
+        /bin/busybox grep -aE "Climate|airq|thermal"
+    echo "NAC_TILE_CLIMATE_REPORT end"
 }
 
 show_master_or_reclick() {   # tile
