@@ -126,6 +126,13 @@ def main():
                     help='combined: HMI + tile launcher (stock show path); '
                          'app: the ClimateApplication binary alone (HMI start '
                          'gating experiment)')
+    ap.add_argument('--hmi-port', type=int, default=None,
+                    help='explicit HMI stream port; overrides the slot window '
+                         '(same as CLIMATE_HMI_PORT). Use only when a bind test '
+                         'shows the slot window busy.')
+    ap.add_argument('--climate-port', type=int, default=None,
+                    help='explicit climate stream port; overrides the slot '
+                         'window (same as CLIMATE_PORT). Default: slot window.')
     ap.add_argument('--probe-mode', choices=('none', 'serial'), default='none',
                     help='none (default): no guest probes at all - the guest '
                          'prints its own NAC_TILE_CLIMATE_REPORT (nac-tile-apps.sh '
@@ -135,6 +142,19 @@ def main():
                          'tail/grep probes; keep them off unless a run has '
                          'console room to spare.')
     a = ap.parse_args()
+    # Explicit CLI ports win over the slot window (qemu_slots is the source of
+    # truth for everything else). Kept as globals because the module-level
+    # constants are computed at import, before argparse runs.
+    global HMI_PORT, CLIMATE_PORT
+    if a.hmi_port:
+        HMI_PORT = a.hmi_port
+    if a.climate_port:
+        CLIMATE_PORT = a.climate_port
+    elif a.hmi_port:
+        CLIMATE_PORT = HMI_PORT + 107
+    if a.hmi_port or a.climate_port:
+        print(f'CLIMATE PORTS override hmi={HMI_PORT} climate={CLIMATE_PORT}',
+              flush=True)
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -440,6 +460,12 @@ def main():
         'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT),
         'NAC_TILE_PORT_BASE': str(CLIMATE_APP_PORT_BASE),
         'NAC_RT_HMI_PORT': str(HMI_PORT),
+        # Fleet rule (main 09f378e): this is a non-instant lane, so it must not
+        # arm the parked-capture machinery. Its redundant hostfwd collided with
+        # other lanes (run7 was SIGKILLed in a 3-guest + build window that had
+        # driven swap to 2.6 GiB of 4 GiB). The park only exists for
+        # savevm/loadvm lanes.
+        'NAC_RT_STREAM_PARK': '0',
     })
     if a.mode == 'app':
         os.environ['NAC_RT_APP'] = ('/usr/bin/ovip/Vehicle/ClimateApplication/'

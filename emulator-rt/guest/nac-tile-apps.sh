@@ -302,29 +302,41 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
 # (the shell stops consuming extra.cmd once the app starts), but the guest can
 # always *write* to it. Everything a climate miss needs is therefore printed
 # here by the launcher itself, bounded and line-oriented.
+#
+# run7 (2026-11-29) proved the previous version did NOT reach the host: the
+# witness starts the launcher as `sh nac-tile-apps.sh start climate
+# >/tmp/nac-tile-start.log 2>&1 &`, so plain `echo` went into that RAM file and
+# the console carried only CLIMATE_START_BG. Every line below is therefore
+# written to stdout AND to /dev/console; no host command is needed to read it.
+cprint() {
+    echo "$*"
+    echo "$*" >>/dev/console 2>/dev/null
+}
+
 climate_report() {
-    echo "NAC_TILE_CLIMATE_REPORT begin"
-    echo "--- watch"
-    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
-    echo "--- exit"
-    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null
-    echo "--- applog"
-    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null
-    echo "--- stream"
+    cprint "NAC_TILE_CLIMATE_REPORT begin"
+    cprint "--- watch"
+    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- exit"
+    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- applog"
+    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- stream"
     /bin/busybox grep -a STREAM_CONNECTED "$work/climate.log" 2>/dev/null |
-        /bin/busybox tail -3
-    echo "--- dlt"
+        /bin/busybox tail -3 | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- dlt"
     /bin/busybox grep -a "Received signal" /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -12
-    echo "--- dltpresence"
+        /bin/busybox tail -12 | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- dltpresence"
     /bin/busybox grep -ai presence /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -6
-    echo "--- names"
+        /bin/busybox tail -6 | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- names"
     dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.ListNames 2>/dev/null |
-        /bin/busybox grep -aE "Climate|airq|thermal"
-    echo "NAC_TILE_CLIMATE_REPORT end"
+        /bin/busybox grep -aE "Climate|airq|thermal" |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "NAC_TILE_CLIMATE_REPORT end"
 }
 
 show_master_or_reclick() {   # tile
