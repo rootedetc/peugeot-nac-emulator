@@ -122,9 +122,17 @@ PINNED_PROFILE = {
     # needs the HMI LUC seed, the fake RCT units and the systemd shim.
     'NAC_RT_SEED_HMI_LUC': '1', 'NAC_RT_FAKE_UNITS': '1',
     'NAC_RT_SYSTEMD_SHIM': '1',
-    # capture barrier: the bridge parks its stream while /tmp/nac/stream-park
-    # exists, so savevm never captures a live (unreconnectable) TCP fd.
-    'NAC_RT_STREAM_PARK': '1',
+    # capture barrier: DISABLED 2026-11-29 (operator-approved plan change).
+    # The park worked at capture (create-2: parked=True 1.73 s) but the
+    # snapshot could never be released: the only host->guest release path is
+    # the serial mailbox, and the restored console carries no echo (0 bytes in
+    # 8 min on resume-1), so a parked capture is unreleasable. A LIVE stream
+    # fd restores via the bridge's own ~3 s dead-peer detection
+    # (SO_RCVTIMEO + keepalive) with no post-restore delivery needed.
+    # Follow-up candidates for the park: (a) post-restore serial
+    # acknowledgement probe before parking, (b) bridge-internal release timer
+    # (NAC_RT_STREAM_PARK_AUTO_S, guest-time based).
+    'NAC_RT_STREAM_PARK': '0',
 }
 
 STATE: dict = {}
