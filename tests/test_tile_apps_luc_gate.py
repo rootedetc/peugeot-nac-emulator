@@ -388,11 +388,19 @@ class HomeCommandTest(unittest.TestCase):
 
 
 class WitnessHomeWiringTest(unittest.TestCase):
+    def test_preflight_probes_are_ack_paced(self):
+        """apps-m7: 6 s probes overwrote unread ones (2 answers in 120 s)."""
+        text = WITNESS.read_text()
+        self.assertIn("st['pre_outstanding']", text)
+        self.assertIn("st['pre_answers']", text)
+        self.assertIn("probes=%d", text)
+
     def test_proof_label_cannot_contradict_the_verdict(self):
         text = WITNESS.read_text()
         self.assertIn("guest_shows=shows_now if guest_hmi else 0", text)
-        self.assertIn("SIX_MASTER_TAIL", text)
-        self.assertIn("CKey::save", text)
+        script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        self.assertIn("SIX_MASTER_TAIL", script)
+        self.assertIn("CKey::save", script)
 
     def test_master_preflight_runs_before_the_tile(self):
         """A failed show must be attributable: master ownership + CKey::save."""
@@ -416,7 +424,8 @@ class WitnessHomeWiringTest(unittest.TestCase):
         self.assertIn("SIX PREFLIGHT NO-MASTER", text)
         self.assertIn("'master_owned': st.get('master_owned', 'na')", text)
         self.assertIn("'ckey_save': ckey_save", text)
-        self.assertIn("SIX_DLT_HOME", text)
+        script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        self.assertIn("SIX_DLT_HOME", script)
 
     def test_slt_msa_error_replies_are_counted(self):
         text = WITNESS.read_text()
@@ -426,10 +435,12 @@ class WitnessHomeWiringTest(unittest.TestCase):
     def test_clientbroker_call_evidence_is_dumped(self):
         """The watcher now decodes clientbroker calls: keep the ClientId +
         registered input line in the evidence."""
-        text = WITNESS.read_text()
-        self.assertIn("SIX_WATCH_CB", text)
+        script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        self.assertIn("SIX_WATCH_CB", script)
         self.assertIn("allocateBroker|sltStartSession|setHMIInternalAppId|"
-                      "'\n                 'sltRegisterInputCommand", text)
+                      "sltRegisterInputCommand", script)
+        text = WITNESS.read_text()
+        self.assertIn("nac-evidence.sh home", text)
 
     def test_early_guest_exit_still_writes_evidence(self):
         """A failed boot must leave summary.json + the master/DLT dump."""
@@ -440,8 +451,8 @@ class WitnessHomeWiringTest(unittest.TestCase):
         self.assertIn("except OSError as exc:  # noqa: BLE001 - dead guest/run dir",
                       text)
         self.assertIn("SIX evidence dump skipped", text)
-        self.assertIn("SIX_MASTER_TAIL", text)                 # master log dump
-        self.assertIn("SIX_DLT", text)
+        self.assertIn("nac-evidence.sh finish", text)         # short command
+        self.assertNotIn("echo SIX_SCRIPT", text)
 
     def test_six_diag_zero_is_off(self):
         """SIX_DIAG=0 used to be truthy and overwrote a pending tile start."""

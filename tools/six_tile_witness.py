@@ -230,41 +230,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         dump_console(tag)
         save(server, 'zz-final')
         try:
-            send_cmd('echo SIX_SCRIPT; tail -60 /tmp/nac-tile-apps.log; '
-                 'echo SIX_HMI_GROUPS; grep -aE "NAC_RT_GROUP|NAC_RT_STATUSBAR_(ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|'
-                 'NAC_RT_STATUSLINE_FORCE|NAC_RT_SCREENAREA" /tmp/nac-combined-hmi.log 2>/dev/null | tail -300; '
-                 'echo SIX_HMI_GROUPS_END; '
-                 'echo SIX_HMILOG; tail -120 /tmp/nac-combined-hmi.log 2>/dev/null; '
-                 'echo SIX_HMILOG_END; '
-                 'echo SIX_HMIAFWK; grep -aE "Allocation finished|Service not available|IInternalApp interface|ISettings interface|IDateTimeService not available" /tmp/nac-combined-hmi.log 2>/dev/null | tail -40; '
-                 'echo SIX_HMIAFWK_END; '
-                 'echo SIX_NAVCORE; grep -a NAC_NAVCORE_NAME_OWNED /tmp/nac-navcore-mock.log 2>/dev/null; '
-                 'echo SIX_NAVCORE_CALLS; grep -a NAC_NAVCORE_CALL /tmp/nac-navcore-mock.log 2>/dev/null | tail -120; '
-                 'echo SIX_NAVCORE_END; '
-                 'echo SIX_MASTER; /bin/busybox grep -aE '
-                 '"forceInputNotification|triggerKeyboardCommand|triggerFilters|'
-                 'sltEmitInputCmdReceived|sltInputCmdReceived|inputCmd|ClientBroker|'
-                 'NAC_HOME_TRACE" '
-                 '/tmp/nac-hmi-master.log 2>/dev/null | tail -60; '
-                 'echo SIX_MASTER_END; '
-                 'echo SIX_WATCH_CB; /bin/busybox grep -aE '
-                 '"allocateBroker|sltStartSession|setHMIInternalAppId|'
-                 'sltRegisterInputCommand|sltMainScreenActive|sltAlive" '
-                 '/tmp/nac-dbus-watch.log 2>/dev/null | head -40; '
-                 'echo SIX_WATCH_CB_END; '
-                 'echo SIX_WATCH_CB_TAIL; /bin/busybox grep -aE '
-                 '"allocateBroker|sltRegisterInputCommand|sltMainScreenActive" '
-                 '/tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
-                 'echo SIX_WATCH_CB_TAIL_END; '
-                 'echo SIX_MASTER_TAIL; tail -n 150 /tmp/nac-hmi-master.log '
-                 '2>/dev/null; echo SIX_MASTER_TAIL_END; '
-                 'echo SIX_SHOWS; /bin/busybox grep -a "NAC_HMI_TRACE requestShow" '
-                 '/tmp/nac-combined-hmi.log 2>/dev/null | tail -40; '
-                 'echo SIX_SHOWS_END; '
-                 'echo SIX_DLT; tail -120 /tmp/nac-dlt-receive.log 2>/dev/null; '
-                 'echo SIX_LIST; sh /tmp/nac/nac-tile-apps.sh list; '
-                 'echo SIX_PS; ps 2>/dev/null | grep -aE "HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb" | head -20; '
-                 'echo SIX_DONE')
+            send_cmd('sh /tmp/nac/nac-evidence.sh finish ' + (current() or 'apps'))
         except OSError as exc:  # noqa: BLE001 - dead guest/run dir
             print(f'SIX evidence dump skipped: {exc!r}', flush=True)
         else:
@@ -476,7 +442,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['pre_owned'] = None
                 print('SIX PREFLIGHT window=%ds' % pre_wait, flush=True)
             if st['pre_owned'] is None:
-                if now >= st.get('pre_poll_at', 0.0):
+                # ACK-PACED probe: one short NameHasOwner command at a time.
+                # Sending every 6 s overwrote unread probes in the single-slot
+                # mailbox (apps-m7: 2 answers in 120 s), which weakens the
+                # no-master conclusion. Wait for the answer (or 20 s) first.
+                outstanding = st.get('pre_outstanding', False)
+                if not outstanding and now >= st.get('pre_poll_at', 0.0):
                     # The state token must NOT appear literally in the command
                     # text (the echoed command would then match): build it from
                     # variables, so only the guest output matches the regex.
@@ -495,28 +466,36 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                              'if [ -n "$o" ]; then echo PRE_MASTER_STATE=$y; '
                              'else echo PRE_MASTER_STATE=$n; fi; '
                              'echo PRE_PROBE_END')
-                    st['pre_poll_at'] = now + 6
+                    st['pre_outstanding'] = True
                     st['pre_poll_sent'] = now
                     return None
-                hits = re.findall(r'PRE_MASTER_STATE=(OWNED|ABSENT)', console())
-                if len(hits) > st.get('pre_owned_prev', -1):
-                    if hits[-1] == 'OWNED':
-                        st['pre_owned'] = True
-                        st['master_owned'] = True
-                        print('SIX PREFLIGHT master_owned=yes after %.0fs'
-                              % (now - (st['pre_deadline'] - pre_wait)),
-                              flush=True)
-                    elif now >= st['pre_deadline']:
-                        st['pre_owned'] = False
-                        st['master_owned'] = False
-                        print('SIX PREFLIGHT NO-MASTER after %ds; no click, '
-                              'no-claim' % pre_wait, flush=True)
-                        return finish('no-master', False)
-                    else:
-                        st['pre_poll_at'] = now + 6
+                if outstanding:
+                    hits = re.findall(r'PRE_MASTER_STATE=(OWNED|ABSENT)',
+                                      console())
+                    answered = len(hits) > st.get('pre_owned_prev', -1)
+                    if answered:
+                        st['pre_outstanding'] = False
+                        st['pre_answers'] = st.get('pre_answers', 0) + 1
+                        if hits[-1] == 'OWNED':
+                            st['pre_owned'] = True
+                            st['master_owned'] = True
+                            print('SIX PREFLIGHT master_owned=yes after %.0fs'
+                                  ' (probes=%d)'
+                                  % (now - (st['pre_deadline'] - pre_wait),
+                                     st['pre_answers']), flush=True)
+                        elif now >= st['pre_deadline']:
+                            st['pre_owned'] = False
+                            st['master_owned'] = False
+                            print('SIX PREFLIGHT NO-MASTER after %ds '
+                                  '(probes=%d, all ABSENT); no click, no-claim'
+                                  % (pre_wait, st['pre_answers']), flush=True)
+                            return finish('no-master', False)
+                        else:
+                            st['pre_poll_at'] = now + 4
+                        return None
+                    if now - st['pre_poll_sent'] > 20:
+                        st['pre_outstanding'] = False   # probe lost; re-send
                     return None
-                if now - st.get('pre_poll_sent', now) > 25:
-                    st['pre_poll_at'] = now   # probe lost; re-send
                 return None
             # Master owned: one evidence command (master log + DLT/CKey::save).
             if 'pre_evidence_sent' not in st:
@@ -700,36 +679,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # the process is blocked in userspace, stuck in a D-Bus
                 # round-trip, or simply never shown. Dump process state, the
                 # kernel wait channel, open fds and the D-Bus watch tail.
-                send_cmd(
-                    f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; echo SIX_LOG_END_{tile}; '
-                    f'echo SIX_PS_{tile}; ps -eo pid,ppid,stat,comm 2>/dev/null | head -40; echo SIX_PS_END_{tile}; '
-                    f'echo SIX_WCHAN_{tile}; '
-                    f'p=$(pidof InternetApplication 2>/dev/null); '
-                    f'if [ -n "$p" ]; then echo pid=$p; cat /proc/$p/comm 2>/dev/null; '
-                    f'/bin/busybox grep -aE State /proc/$p/status 2>/dev/null; '
-                    f'echo -n wchan=; cat /proc/$p/wchan 2>/dev/null; echo; '
-                    f'ls -l /proc/$p/fd 2>/dev/null | head -14; fi; '
-                    f'echo SIX_WCHAN_END_{tile}; '
-                    f'echo SIX_WATCH_TIMEOUT_{tile}; '
-                    f'/bin/busybox grep -a sgnShowMainScreen /tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
-                    f'/bin/busybox grep -a NAC_DBUS_ /tmp/nac-dbus-watch.log 2>/dev/null | tail -20; '
-                    f'echo SIX_WATCH_TIMEOUT_END_{tile}; '
-                    f'echo SIX_MASTER_PATH_{tile}; '
-                    f'ls -l /tmp/nac-hmi-master.log 2>&1; '
-                    f'wc -l /tmp/nac-hmi-master.log 2>&1; '
-                    f'mp=$(pidof UIFwkMasterProcess 2>/dev/null); echo master_pid=$mp; '
-                    f'[ -n "$mp" ] && ls -l /proc/$mp/fd/1 /proc/$mp/fd/2 2>&1; '
-                    f'echo SIX_MASTER_PATH_END_{tile}; '
-                    f'echo SIX_MASTER_TIMEOUT_{tile}; /bin/busybox grep -aE '
-                    f'"CKey::save|startLUCApp|notifyAlive|writeLastUserContext|'
-                    f"sgnShowMainScreen|sltMainScreenActive|forceInputNotification"
-                    f'" /tmp/nac-hmi-master.log 2>/dev/null | tail -40; '
-                    f'echo SIX_MASTER_TIMEOUT_END_{tile}; '
-                    f'echo SIX_DLT_TIMEOUT_{tile}; /bin/busybox grep -aE '
-                    f'"CKey::save|writeLastUserContext|startLUCApp|notifyAlive|'
-                    f'LUCRegister|LUC" /tmp/nac-dlt-receive.log 2>/dev/null | tail -40; '
-                    f'echo SIX_DLT_TIMEOUT_END_{tile}'
-                )
+                send_cmd('sh /tmp/nac/nac-evidence.sh timeout ' + tile)
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-timeout')
                 print(f'SIX {tile} APP TIMEOUT pixels={px} {info}', flush=True)
                 rec['errors'].append(f'app timeout pixels={px}')
@@ -897,27 +847,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if 'hmi_home_sent' not in st:
                 st['hmi_home_prev'] = len(
                     re.findall(r'SIX_HMI_HOME_COUNT=(\d+)', console()))
-                send_cmd('echo SIX_WATCH_HOME; /bin/busybox grep -aE '
-                         '"sgnShowMainScreen|sgnFocus|sgnShow|sgnHide|requestShow|'
-                         'requestHide|screenmanagerserver|NAC_DBUS_" '
-                         '/tmp/nac-dbus-watch.log 2>/dev/null | tail -50; '
-                         'echo SIX_WATCH_HOME_END; '
-                         'echo SIX_MASTER_HOME; /bin/busybox grep -aE '
-                         '"forceInputNotification|triggerKeyboardCommand|'
-                         'triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|'
-                         'ClientBroker|NAC_HOME_TRACE" '
-                         '/tmp/nac-hmi-master.log 2>/dev/null | tail -30; '
-                         'echo SIX_MASTER_HOME_END; '
-                         'echo SIX_DLT_HOME; /bin/busybox grep -aE '
-                         '"CKey::save|not in PRCT|startLUCApp|notifyAlive|'
-                         'mRequestedAppId|ERG_OVIP_HMI_LAST_APP" '
-                         '/tmp/nac-dlt-receive.log 2>/dev/null | tail -30; '
-                         'echo SIX_DLT_HOME_END; '
-                         'echo SIX_HMI_HOME_BEGIN; '
-                         'echo "SIX_HMI_HOME_COUNT=$('
-                         '/bin/busybox grep -ac "' + HOME_SHOW_MARKER + '" '
-                         '/tmp/nac-combined-hmi.log 2>/dev/null)"; '
-                         'echo SIX_HMI_HOME_END')
+                send_cmd('sh /tmp/nac/nac-evidence.sh home ' + tile)
                 st['hmi_home_sent'] = now
                 return None
             home_hits = re.findall(r'SIX_HMI_HOME_COUNT=(\d+)', console())

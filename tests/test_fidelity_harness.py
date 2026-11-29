@@ -136,10 +136,16 @@ class MailboxBundlingTest(unittest.TestCase):
         self.assertEqual(len(hits), 1, 'open-stage send_cmd must bundle log+watch')
 
     def test_home_stage_bundles_watch_and_hmi_trace(self):
+        # The bundle moved into the short guest evidence script because a
+        # single long extra.cmd line is truncated (apps-m7). The witness must
+        # still send exactly one HOME evidence command, and the script must
+        # emit both the watch and the HMI carousel count.
         src = (ROOT / 'tools/six_tile_witness.py').read_text()
-        hits = [c for c in self._calls(src)
-                if 'SIX_WATCH_HOME' in c and 'SIX_HMI_HOME_BEGIN' in c]
-        self.assertEqual(len(hits), 1, 'HOME send_cmd must bundle watch+HMI trace')
+        hits = [c for c in self._calls(src) if 'nac-evidence.sh home' in c]
+        self.assertEqual(len(hits), 1, 'HOME stage must send one evidence command')
+        script = (ROOT / 'emulator-rt/guest/nac-evidence.sh').read_text()
+        self.assertIn('SIX_WATCH_HOME', script)
+        self.assertIn('SIX_HMI_HOME_BEGIN', script)
 
 
 if __name__ == '__main__':
