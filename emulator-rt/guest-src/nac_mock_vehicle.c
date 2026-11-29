@@ -779,10 +779,15 @@ static int handle_method(pointer conn, pointer msg)
 
     /* ---- ISensorServer methods ---------------------------------------- */
     if (cstreq(member, "setSignals")) {
+        static int set_calls;
         int written = store_signal_list(msg);
-        if (g_verbose)
-            fprintf(stderr, "NAC_MOCK_VEHICLE_SET n=%d total=%d\n",
-                    written, g_nset);
+        /* Always observable, but rate limited: the app writes continuously, so
+         * log the first calls plus every 50th. Verbose mode logs every call. */
+        set_calls++;
+        if (g_verbose || set_calls <= 5 || set_calls % 50 == 0)
+            fprintf(stderr,
+                    "NAC_MOCK_VEHICLE_SET call=%d n=%d total=%d\n",
+                    set_calls, written, g_nset);
         return send_reply_empty(conn, msg);
     }
     if (cstreq(member, "registerFor") || cstreq(member, "unRegisterFor")) {
