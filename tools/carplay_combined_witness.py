@@ -96,14 +96,17 @@ def save_hmi_frame(server, tag: str) -> dict:
         target = EV / 'frames'
         target.mkdir(parents=True, exist_ok=True)
         manifest = server.dump_stream_frames(target)
+        # Pixel counts come from the live frames: the manifest records size my
+        # only, so a "frame arrived" claim must carry its own nonblack count.
+        streams = {}
+        for name, entry in manifest.items():
+            live = (server.composited_frame if name == '_composite'
+                    else frames.get(name))
+            if entry and live is not None:
+                entry = dict(entry, nonblack=nonblack(live))
+            streams[name] = entry
         out['dump'] = str(target / 'manifest.json')
-        out['streams'] = {k: v for k, v in manifest.items()}
-        comp = server.composited_frame
-        if comp is not None:
-            (target / 'composited.png').unlink(missing_ok=True)
-            server.save_png(target / 'composited.png')
-            out['composited'] = {'w': comp.width, 'h': comp.height,
-                                 'nonblack': nonblack(comp)}
+        out['streams'] = streams
     except Exception as exc:  # noqa: BLE001 - evidence capture must not fail the run
         out['error'] = repr(exc)
     return out
@@ -262,7 +265,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         except Exception as exc:  # noqa: BLE001 - never leave QEMU orphaned
             print(f'carplay witness exception: {exc!r}', flush=True)
             return finish('exception', 1, server)
-        return v if v is not None else poll_child()
+        if v is not None:
+            return v
+        return watchdog(poll_child)
 
     rc = HEADLESS_LOOP(server, None, scale=1, snapshot_path=None, poll_child=observe)
     # The guest can exit before the deadline (app/HMI death); never lose the
@@ -271,6 +276,41 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
     if not STATE.get('finished'):
         finish('guest-exit', rc, server)
     return 0 if rc == 0 else (rc or 1)
+
+
+def console_watchdog(poll_child):
+    """End the lane when the serial pipe is lost, never on a slow guest alone.
+
+    run3 (evidence/carplay-fleet2-run3) hung ~10 min past its deadline: the QEMU
+    child had gone but console() stopped growing, so the app-log probe never
+    completed and CAPP_APPLIED could never appear. A healthy boot always talks
+    on the serial console (mock/service markers), so "console idle AND no QEMU
+    child" is a lost pipe; the witness then finishes with its evidence rather
+    than waiting forever. The idle window is at least the app deadline.
+    """
+    st = STATE.setdefault('_watch', {'size': 0, 't': time.monotonic()})
+    idle_needed = max(float(os.environ.get('CARPLAY_IDLE_S', '180')), DEADLINE)
+    try:
+        size = len(console())
+    except OSError:
+        size = st['size']
+    if size > st['size'] + 200:
+        st['size'] = size
+        st['t'] = time.monotonic()
+    idle = time.monotonic() - st['t']
+    if idle >= idle_needed:
+        child = poll_child()
+        if child is not None:
+            print(f'carplay witness: console idle {idle:.0f}s and the QEMU child '
+                  f'exited ({child}) - serial lost, ending the run', flush=True)
+            return finish('serial-lost', 0, STATE.get('server'))
+    return None
+
+
+def witness(server, binary, *, scale, snapshot_path, poll_child):
+    STATE['server'] = server
+    st = {'stage': 0, 't0': time.monotonic(), 't_app': 0.0, 'next_probe': 0.0,
+          'next_disp': 0.0}
 
 
 def spy(cmd, *a, **k):
