@@ -54,6 +54,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     # processes and only see exported variables; sourcing alone is not enough.
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
     export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT
+    export NAC_TILE_PORT_BASE
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
 # /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
@@ -70,13 +71,22 @@ if [ "${NAC_RT_TILE_LUC_SET_APP:-0}" = 1 ]; then
 fi
 
 # tile port binary
-PORTS="media 5556 /usr/bin/ovip/Media/MediaApp
-nav 5557 /usr/bin/ovip/Nav/NavigationApp
-settings 5558 /usr/bin/ovip/Settings/SettingsApp
-phone 5559 /usr/bin/ovip/Conn/PhoneApplication
-apps 5560 /usr/bin/ovip/Conn/InternetApplication
-drive 5561 /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
-climate ${NAC_TILE_CLIMATE_PORT:-5562} /usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication"
+#
+# Slot discipline (owner directive 2026-11-29, up to three QEMUs at once):
+# every app stream is offset from a base port, slot 1 keeping the historic
+# 5555/5556.. and slot 2/3 adding 100/200 (5655/5755). NAC_TILE_PORT_BASE is
+# exported by rt-start.sh for every tile it launches (the guest shell's own
+# invocation after a host press does not inherit that env, so the host passes
+# it inline on the mailbox line whenever the slot is not 1).
+_tile_base=${NAC_TILE_PORT_BASE:-5555}
+_shift() { echo $(( _tile_base + $1 )); }
+PORTS="media $(_shift 1) /usr/bin/ovip/Media/MediaApp
+nav $(_shift 2) /usr/bin/ovip/Nav/NavigationApp
+settings $(_shift 3) /usr/bin/ovip/Settings/SettingsApp
+phone $(_shift 4) /usr/bin/ovip/Conn/PhoneApplication
+apps $(_shift 5) /usr/bin/ovip/Conn/InternetApplication
+drive $(_shift 6) /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
+climate ${NAC_TILE_CLIMATE_PORT:-$(_shift 7)}"
 
 field() {   # tile port|bin|name
     echo "$PORTS" | while read -r t p b; do

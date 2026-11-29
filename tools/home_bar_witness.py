@@ -51,6 +51,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import home_bar  # noqa: E402
 import run_visible_emu  # noqa: E402
+import uicontrols_ports  # noqa: E402
 
 BOOT_MARKER = 'NAC_RT_COMBINED_CAROUSEL_READY'
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
@@ -82,9 +83,12 @@ CHAIN = (
 GUARD_DROP = 'HKs disabled because of event guard'
 TRACE_WAIT = 90.0
 TILES = ('media', 'apps')
-PORTS = '5555-5561'
-STREAM_NAMES = ('5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,'
-                '5560=apps,5561=drive')
+# Stream ports follow the QEMU gate slot (owner directive 2026-11-29: up to
+# three QEMUs; slot n shifts every 55xx port by 100*(n-1)). The gate exports
+# NAC_QEMU_SLOT; outside the gate the historic slot 1 ports are kept.
+SLOT = uicontrols_ports.slot_from_env()
+PORTS = uicontrols_ports.port_range(SLOT)
+STREAM_NAMES = uicontrols_ports.stream_names(SLOT)
 
 
 def lane_env(tile):
@@ -512,10 +516,13 @@ class Witness:
         return tail.split(end, 1)[0]
 
 
-def build_argv(witness: Witness, args):
+def build_argv(witness: Witness, args, *, slot=None):
+    """Viewer argv with the slot's ports (NAC_QEMU_SLOT from the gate)."""
+    slot = uicontrols_ports.slot_from_env() if slot is None else slot
     argv = ['home-bar-witness', '--mode', 'combined', '--console-commands',
-            '--tile-router', '--ports', PORTS,
-            '--stream-names', STREAM_NAMES, '--scale', str(args.scale),
+            '--tile-router', '--ports', uicontrols_ports.port_range(slot),
+            '--stream-names', uicontrols_ports.stream_names(slot),
+            '--scale', str(args.scale),
             '--skip-build', '--headless', '--run-dir', str(witness.run_dir)]
     return argv
 

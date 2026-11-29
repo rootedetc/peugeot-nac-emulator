@@ -1052,10 +1052,14 @@ def main() -> int:
     else:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
+    # Stream ports: the historic 5555-5561 set unless the caller (the screen
+    # tour runner under the multi-slot gate) passes its slot's shifted range.
+    ports = os.environ.get('SIX_PORTS') or '5555-5561'
+    stream_names = os.environ.get('SIX_STREAM_NAMES') or (
+        '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive')
     sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
-                '--console-commands', '--tile-router', '--ports', '5555-5561',
-                '--stream-names',
-                '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
+                '--console-commands', '--tile-router', '--ports', ports,
+                '--stream-names', stream_names,
                 '--scale', '1']
     if sys.platform != 'darwin':
         sys.argv.append('--headless')

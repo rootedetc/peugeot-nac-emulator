@@ -14,6 +14,7 @@ from pathlib import Path
 
 from build_screen_tour import MANIFEST, ROOTS
 from full_os_witness import ppm_sha256
+import uicontrols_ports
 from nac_tile_router import whd_center
 from nac_multistream import transform_click_x
 from rt_viewer import save_png
@@ -321,9 +322,18 @@ def main():
         parser.error(str(exc))
 
     (ev / 'route.json').write_text(json.dumps(path, indent=2) + '\n')
+    # Multi-slot gate (owner directive 2026-11-29): the slot's stream ports are
+    # shifted by 100*(slot-1); the gate exports NAC_QEMU_SLOT only to THIS
+    # process, so pass the choice down explicitly (slot 1 keeps 5555-5561).
+    slot = uicontrols_ports.slot_from_env()
     env = dict(os.environ, SIX_TILES=path[0][0]['stream'], SIX_EVIDENCE=str(ev),
                SIX_SCREEN_TOUR=str(ev / 'route.json'), SIX_TILE_RETRIES='0',
-               NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0')
+               NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0',
+               SIX_PORTS=uicontrols_ports.port_range(slot),
+               SIX_STREAM_NAMES=uicontrols_ports.stream_names(slot),
+               NAC_TILE_PORT_BASE=str(uicontrols_ports.port_base(slot)),
+               NAC_RT_HMI_PORT=str(uicontrols_ports.port_base(slot)),
+               NAC_RT_APP_PORT_BASE=str(uicontrols_ports.port_base(slot) + 1))
     child = subprocess.run(['sh', str(ROOT / 'tools/qemu_gate.sh'), sys.executable,
                             str(ROOT / 'tools/six_tile_witness.py')], cwd=ROOT, env=env)
     if child.returncode != 0:
