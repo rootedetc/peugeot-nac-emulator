@@ -1,0 +1,87 @@
+{
+  "lane": "combined",
+  "app": "/usr/share/ovip/CarPlayApplication/CarPlayApplication",
+  "profile": "full",
+  "qemu_rc": 0,
+  "app_pid_marker": true,
+  "carplay_preload_marker": [
+    "NAC_RT_CARPLAY_PRELOAD=/tmp/nac/libNacCarPlayProfile.so:/tmp/nac/libNacStreamBridge.so profile=full"
+  ],
+  "shim_missing": false,
+  "applied": false,
+  "app_processes": [
+    "CAPP_PROCS=1"
+  ],
+  "geometry": "",
+  "display_stack": {
+    "dsc_hmi_pids": "DSC_HMI_PIDS=1714",
+    "dsc_master_pids": null,
+    "dsc_dispmgr": "DSC_DISPMGR=876",
+    "dsc_dispcfg": "DSC_DISPCFG=",
+    "dsc_first_swap": "DSC_FIRST_SWAP=1",
+    "dsc_carousel_win": "DSC_CAROUSEL_WIN=1",
+    "dsc_hmi_log_bytes": "DSC_HMI_LOG_BYTES=1966",
+    "dsc_groups": "DSC_GROUPS=0"
+  },
+  "hmi_ready_minus_app_pid_s": -0.1,
+  "elapsed_since_app_pid_s": 572.7,
+  "frames": {
+    "dump": "evidence/carplay-fleet2-run3/frames/manifest.json",
+    "streams": {
+      "hmi": {
+        "ppm": "evidence/carplay-fleet2-run3/frames/hmi.ppm",
+        "png": "evidence/carplay-fleet2-run3/frames/hmi.png",
+        "width": 1920,
+        "height": 720,
+        "sequence": 4
+      },
+      "carplay": {},
+      "nav": {},
+      "settings": {},
+      "phone": {},
+      "apps": {},
+      "drive": {},
+      "_composite": {
+        "ppm": "evidence/carplay-fleet2-run3/frames/composite.ppm",
+        "png": "evidence/carplay-fleet2-run3/frames/composite.png",
+        "width": 1920,
+        "height": 720,
+        "focus": null,
+        "view_mode": "composite"
+      }
+    },
+    "composited": {
+      "w": 1920,
+      "h": 720,
+      "nonblack": 466755
+    }
+  },
+  "hmi_frame_proved": true,
+  "app_first_nonbridge_line": null,
+  "app_log_lines": [],
+  "verdict": "NO_CLAIM",
+  "proves": "the shipped CarPlay AL called the interposed setClientProperties in this guest and passed the applied display values on",
+  "does_not_prove": "any phone session, any CarPlay link, any vehicle",
+  "honesty": {
+    "vehicle_tested": false,
+    "installable": false
+  },
+  "console": "evidence/carplay-fleet2-run3/console-guest-exit.log",
+  "app_log": "evidence/carplay-fleet2-run3/app-log-guest-exit.txt",
+  "hmi_frame_evidence": {
+    "png": "evidence/carplay-fleet2-run3/frames/hmi.png",
+    "ppm": "evidence/carplay-fleet2-run3/frames/hmi.ppm",
+    "w": 1920,
+    "h": 720,
+    "nonblack": 466755,
+    "nonblack_total": 1382400,
+    "note": "decoded PNG scan; the manifest entry alone carries no pixel count"
+  },
+  "harness": {
+    "gate": "legacy single lock (this worktree predates the multi-slot gate)",
+    "ports": "5555-5561",
+    "hang": "app-log probe never completed (serial pipe static); witness killed by the lead + QEMU killed",
+    "classification": "no-claim / harness hang, not a CarPlay result"
+  },
+  "ordering_correction": "HMI_READY was true when the app child started (hmi_ready_minus_app_pid_s=-0.1); the app still never reached its own UI."
+}

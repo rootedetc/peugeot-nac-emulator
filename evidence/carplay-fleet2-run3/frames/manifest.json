@@ -1,0 +1,23 @@
+{
+  "hmi": {
+    "ppm": "evidence/carplay-fleet2-run3/frames/hmi.ppm",
+    "png": "evidence/carplay-fleet2-run3/frames/hmi.png",
+    "width": 1920,
+    "height": 720,
+    "sequence": 4
+  },
+  "carplay": {},
+  "nav": {},
+  "settings": {},
+  "phone": {},
+  "apps": {},
+  "drive": {},
+  "_composite": {
+    "ppm": "evidence/carplay-fleet2-run3/frames/composite.ppm",
+    "png": "evidence/carplay-fleet2-run3/frames/composite.png",
+    "width": 1920,
+    "height": 720,
+    "focus": null,
+    "view_mode": "composite"
+  }
+}
