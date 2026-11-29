@@ -157,6 +157,20 @@ if [ "$RESUME" = 1 ]; then
         ''|*[!0-9]*) echo "run-real.sh --resume: NAC_RT_STREAM_PARK_PORT must be a TCP port" >&2; exit 2 ;;
     esac
     echo "run-real.sh --resume: post-restore release transports: console (UART, unproven), serial-ACK probe on port ${NAC_RT_STREAM_PARK_PORT:-5655}, bridge timer ${NAC_RT_STREAM_PARK_AUTO_S:-<bridge default 60>}s" >&2
+    # The restored guest can only be PARKED if the bridge was already told to
+    # listen (its park knob is read once, at library load, inside the running
+    # HMI). Pre-enable it for this view-only session: the resumed guest is not
+    # driven from outside anyway, so a park is the correct state for it.
+    export NAC_RT_STREAM_PARK=1
+    export NAC_RT_STREAM_PARK_PORT="${NAC_RT_STREAM_PARK_PORT:-5655}"
+    export NAC_RT_STREAM_PARK_AUTO_S="${NAC_RT_STREAM_PARK_AUTO_S:-0}"
+    # Release transport: QEMU owns this session's slirp, so the guest's probe
+    # listener is reached through hostfwd. Exactly two arguments, added after
+    # -loadvm; refused unless NAC_QEMU_EXTRA matches qemu_rt3's plain-argument
+    # grammar. With NAC_RT_STREAM_PARK=0 the hook is inert (it returns early),
+    # so the flag stays in the command line either way.
+    export NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT-:10.0.2.2:$NAC_RT_STREAM_PARK_PORT,-device,imx.enet,netdev=n0p"
+    echo "run-real.sh --resume: probe forward host tcp::$NAC_RT_STREAM_PARK_PORT -> guest 10.0.2.2:$NAC_RT_STREAM_PARK_PORT" >&2
 fi
 
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------

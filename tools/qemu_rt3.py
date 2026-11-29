@@ -166,6 +166,67 @@ def loadvm_tag():
     return tag
 
 
+def park_probe_port_default():
+    """Probe port the bridge uses when the capture did not pin one."""
+    explicit = os.environ.get('NAC_RT_STREAM_PARK_PORT')
+    if explicit and re.fullmatch(r'[0-9]{1,5}', explicit) and 0 < int(explicit) <= 65535:
+        return int(explicit)
+    port = os.environ.get('NAC_RT_PORT') or os.environ.get('NAC_RT_HMI_PORT') or '5555'
+    if not re.fullmatch(r'[0-9]{1,5}', port) or not 0 < int(port) <= 65535:
+        port = '5555'
+    return int(port) + 100
+
+
+def qemu_extra_args():
+    """NAC_QEMU_EXTRA -> validated extra QEMU argv for ONE granted run.
+
+    Format: comma-separated items, each starting with '-'. Rationale: an
+    exact-argv knob for two releases needs to reach QEMU's own command line
+    (e.g. a different -netdev), and a shell string cannot be re-split safely.
+    Anything outside this grammar is refused (fail before any QEMU exists).
+    """
+    raw = os.environ.get('NAC_QEMU_EXTRA')
+    if not raw:
+        return []
+    items = [item.strip() for item in raw.split(',') if item.strip()]
+    if not items:
+        return []
+    if not items[0].startswith('-'):
+        raise SystemExit(f'NAC_QEMU_EXTRA must start with a QEMU option, got {items[0]!r}')
+    safe = re.compile(r'[A-Za-z0-9_.:@=*+-]+\Z')
+    for item in items:
+        if not safe.match(item):
+            raise SystemExit(f'NAC_QEMU_EXTRA item {item!r} contains unsafe characters')
+    if '-loadvm' in items or '-kernel' in items or '-initrd' in items or '-drive' in items:
+        raise SystemExit('NAC_QEMU_EXTRA may not override -loadvm/-kernel/-initrd/-drive')
+    return items
+
+
+def add_park_probe_hostfwd(argv):
+    """Forward the guest bridge's probe port through this boot's user nic.
+
+    The probe listener is bound INSIDE the guest on the stream address
+    (10.0.2.2, macOS's slirp NSAppKitVirtualNetworkGateway address), so QEMU's
+    hostfwd is the only way the host can dial it. Applies to the host-side
+    gateway that owns slirp (diagnostic boots and, since 2026-11-29, the
+    interactive guest-booted viewer); a -loadvm boot restores into the
+    vehicle's own socket-mode networking and gets no forward (the harness owns
+    that transport instead). Host port == guest port so one number names the
+    transport on both sides.
+    """
+    nic_i = argv.index('-nic') + 1 if '-nic' in argv else -1
+    if '-loadvm' in argv or nic_i < 0 or not argv[nic_i].startswith('user'):
+        return argv
+    if (os.environ.get('NAC_RT_STREAM_PARK') or '1') == '0':
+        return argv
+    if 'hostfwd=' in argv[nic_i]:
+        return argv
+    p = park_probe_port_default()
+    out = list(argv)
+    out[nic_i] = argv[nic_i] + f',hostfwd=tcp::{p}-:10.0.2.2:{p}'
+    return out
+
+
 def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
               rootfs_sd=None):
     """The one QEMU argument list; the diagnostic lane passes only the first five.
@@ -177,6 +238,11 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
     """
     nic = 'user,model=imx.enet' if nic is None else nic
     sd = ROOTFS_SD if rootfs_sd is None else rootfs_sd
+    # Host -> guest forwarding for the parked-capture release (instant boot).
+    # A guest-booted viewer owns the slirp, so the bridge's probe listener
+    # (bound in the guest) is only dialable from the host through hostfwd.
+    # Added by add_park_probe_hostfwd() AFTER -loadvm is known, so a loadvm
+    # boot never gets a host/target-mismatched forward.
     # Boot-bench knobs (issue #1): board-rt.dtb declares cpu@0..3 (i.MX6 Quad),
     # so -smp up to 4 is legitimate; defaults reproduce the lane exactly.
     smp = os.environ.get('NAC_RT_SMP') or '1'
@@ -227,7 +293,7 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
         # Resume from an internal snapshot taken by a previous run of this
         # same overlay (see tools/instant_boot.py --mode create).
         argv += ['-loadvm', loadvm]
-    return argv
+    return add_park_probe_hostfwd(argv) + qemu_extra_args()
 
 
 def stock_argv(qemu, run_dir, image, init='init'):

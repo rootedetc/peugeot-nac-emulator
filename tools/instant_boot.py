@@ -481,10 +481,12 @@ def release_cmd(server) -> str:
     NAC_RT_LOADVM set it also pre-enables the guest bridge park so the resumed
     guest can be put into a parked window and released by the probe at all.
     """
+    # run-real.sh --resume adds exactly this forward itself (NAC_QEMU_EXTRA,
+    # plain-argument grammar of qemu_rt3.qemu_extra_args) and pre-enables the
+    # guest park; the port is shown here for the record.
     port = park_probe_port(server) or 5655
-    return (f"NAC_RT_LOADVM=nacready NAC_RT_STREAM_PARK=1 NAC_RT_STREAM_PARK_AUTO_S=0 "
-            f"NAC_QEMU_EXTRA='-netdev user,id=n0,hostfwd=tcp::{port}-:10.0.2.2:{port} "
-            f"-device imx.enet,netdev=n0' ./run-real.sh --resume")
+    return (f"NAC_RT_STREAM_PARK_PORT={port} ./run-real.sh --resume "
+            f"(forward host tcp::{port} -> guest 10.0.2.2:{port}, view-only)")
 
 
 def release_parked(info: dict, server, out=None) -> str | None:

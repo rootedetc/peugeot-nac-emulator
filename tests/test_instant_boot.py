@@ -113,6 +113,77 @@ class TestQemuArgvKnobs(unittest.TestCase):
                 qemu_rt3.disk_overlay()
 
 
+class TestParkProbeTransport(unittest.TestCase):
+    """The probe port must be reachable from the host in BOTH ownership modes."""
+
+    KEYS = ('NAC_RT_LOADVM', 'NAC_RT_STREAM_PARK', 'NAC_RT_STREAM_PARK_PORT',
+            'NAC_QEMU_EXTRA', 'NAC_RT_PORT', 'NAC_RT_DISK_OVERLAY')
+
+    def setUp(self):
+        self._saved = {k: os.environ.get(k) for k in self.KEYS}
+
+    def tearDown(self):
+        for k, v in self._saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+    def _clean(self):
+        for k in self.KEYS:
+            os.environ.pop(k, None)
+
+    def test_guest_booted_viewer_gets_the_probe_hostfwd(self):
+        self._clean()
+        argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        nic = argv[argv.index('-nic') + 1]
+        self.assertIn('hostfwd=tcp::5655-:10.0.2.2:5655', nic)
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = '5777'
+        argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        self.assertIn('hostfwd=tcp::5777-:10.0.2.2:5777', argv[argv.index('-nic') + 1])
+
+    def test_no_forward_when_no_park_or_on_a_loadvm_boot(self):
+        self._clean()
+        os.environ['NAC_RT_STREAM_PARK'] = '0'
+        argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        self.assertNotIn('hostfwd', argv[argv.index('-nic') + 1])
+        self._clean()
+        os.environ['NAC_RT_DISK_OVERLAY'] = str(TEST_OVERLAY)
+        TEST_OVERLAY.parent.mkdir(parents=True, exist_ok=True)
+        TEST_OVERLAY.write_bytes(b'')
+        try:
+            os.environ['NAC_RT_LOADVM'] = 'nacready'
+            argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+            self.assertNotIn('hostfwd', argv[argv.index('-nic') + 1])
+        finally:
+            TEST_OVERLAY.unlink(missing_ok=True)
+
+    def test_qemu_extra_is_a_plain_argument_list(self):
+        self._clean()
+        os.environ['NAC_QEMU_EXTRA'] = ('-netdev,user,id=n0p,hostfwd=tcp::5655-:10.0.2.2:5655,'
+                                        '-device,imx.enet,netdev=n0p')
+        argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        # comma = argument boundary by design (a -netdev value carries its own
+        # commas); the device pair is therefore spelled as two items
+        self.assertEqual(argv[-4:], ['hostfwd=tcp::5655-:10.0.2.2:5655', '-device',
+                                     'imx.enet', 'netdev=n0p'])
+        self.assertEqual([a for a in argv if a.startswith('hostfwd=')],
+                         ['hostfwd=tcp::5655-:10.0.2.2:5655'])
+        self.assertIn('-netdev', argv)
+        for bad in ('rm,/ -rf /', '-device;id=x', "-kernel,/nope"):
+            os.environ['NAC_QEMU_EXTRA'] = bad
+            with self.assertRaises(SystemExit):
+                qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        os.environ['NAC_QEMU_EXTRA'] = '-loadvm,other'
+        with self.assertRaises(SystemExit):
+            qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+
+    def test_gate_passes_the_extra_through_exported_only(self):
+        gate = (ROOT / 'tools/qemu_gate.sh').read_text()
+        self.assertIn('export NAC_QEMU_EXTRA', gate)
+        # the gate never re-splits caller text (qemu_rt3 owns the grammar)
+        self.assertNotIn('eval "$NAC_QEMU_EXTRA"', gate)
+
+
 class TestOverlayManagement(unittest.TestCase):
     def test_ensure_overlay_backed_by_readonly_base(self):
         overlay = ROOT / 'emulator-rt/images/.test-instant-overlay.qcow2'
@@ -626,8 +697,13 @@ class TestParkRelease(unittest.TestCase):
         server = _ReleaseServer(5555)
         cmd = instant_boot.release_cmd(server)
         self.assertIn('./run-real.sh --resume', cmd)
-        self.assertIn('hostfwd=tcp::5655-:10.0.2.2:5655', cmd)
-        self.assertIn('NAC_RT_STREAM_PARK=1', cmd)
+        self.assertIn('forward host tcp::5655 -> guest 10.0.2.2:5655', cmd)
+        # run-real.sh must actually install that forward and pre-enable the park
+        script = (ROOT / 'run-real.sh').read_text()
+        self.assertIn('NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT-:10.0.2.2:$NAC_RT_STREAM_PARK_PORT',
+                      script)
+        self.assertIn('export NAC_RT_STREAM_PARK=1', script)
+        self.assertIn('--watch', script)
 
 
 class TestConsoleAck(unittest.TestCase):
