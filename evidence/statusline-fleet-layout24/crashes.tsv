@@ -1,0 +1,3 @@
+node-startup-co	pid=1268	signal=11	pc=3552aac8	lr=3552a938
+sem_cfg	pid=1248	signal=6	pc=34f5863c	lr=34f45c58
+sem_dm_server	pid=8026	signal=6	pc=357d35dc	lr=000c5cc0

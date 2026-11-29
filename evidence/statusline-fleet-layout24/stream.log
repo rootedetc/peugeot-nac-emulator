@@ -1,0 +1,28 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:63301
+disconnected
+connected peer=127.0.0.1:63334
+disconnected
+connected peer=127.0.0.1:63341
+disconnected
+connected peer=127.0.0.1:63380
+disconnected
+connected peer=127.0.0.1:63438
+disconnected
+connected peer=127.0.0.1:63439
+disconnected
+connected peer=127.0.0.1:63440
+disconnected
+connected peer=127.0.0.1:63441
+disconnected
+connected peer=127.0.0.1:63443
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=3 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-fleet-layout24/frame-1920x720-seq3-seq3.ppm png=evidence/statusline-fleet-layout24/frame-1920x720-seq3-seq3.png
+disconnected
+connected peer=127.0.0.1:63445
+disconnected
+connected peer=127.0.0.1:63497
+disconnected
