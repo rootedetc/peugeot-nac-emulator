@@ -54,7 +54,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     # The child wrappers (nac-fake-unit.sh, nac-spy-exec.sh) are separate
     # processes and only see exported variables; sourcing alone is not enough.
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
-    export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT NAC_TILE_PORT_OFFSET
+    export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT
     export NAC_TILE_MMS_MODE
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
@@ -676,10 +676,6 @@ start_one() {   # tile
     t=$1
     bin=$(field "$t" bin)
     port=$(field "$t" port)
-    # Multi-slot lanes (fleet brief 2026-11-29): every 55xx port shifts by
-    # 100*(slot-1). Default 0 keeps single-lane behaviour byte-identical.
-    [ "${NAC_TILE_PORT_OFFSET:-0}" != 0 ] && \
-        port=$((port + NAC_TILE_PORT_OFFSET))
     [ -n "$bin" ] || { echo "NAC_TILE_APP_UNKNOWN tile=$t"; return 2; }
     [ -x "$bin" ] || { echo "NAC_TILE_APP_START_FAIL tile=$t reason=no_binary path=$bin"; return 1; }
     if [ -n "$(app_pid "$bin")" ]; then

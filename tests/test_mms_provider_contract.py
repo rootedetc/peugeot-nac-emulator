@@ -190,13 +190,13 @@ class MediaLauncherHook(unittest.TestCase):
 
 
     def test_port_offset_is_plumbed_guest_side(self):
-        # The launcher must shift its stream port by the slot offset, and
-        # hmi-start.sh must hand the offset to the initramfs shell that
-        # actually runs the launcher.
-        self.assertIn("NAC_TILE_PORT_OFFSET", self.sh)
-        self.assertIn("port=$((port + NAC_TILE_PORT_OFFSET))", self.sh)
+        # The launcher shifts its stream ports from NAC_TILE_PORT_BASE, which
+        # qemu_slots.env_for_slot() exports; there must be exactly ONE shifting
+        # mechanism (a second offset would double-shift a slot-2 lane).
+        self.assertIn("NAC_TILE_PORT_BASE", self.sh)
+        self.assertNotIn("NAC_TILE_PORT_OFFSET", self.sh)
         hmi = read(ROOT / "emulator-rt/guest/hmi-start.sh")
-        self.assertIn("NAC_TILE_PORT_OFFSET=%s", hmi)
+        self.assertNotIn("NAC_TILE_PORT_OFFSET", hmi)
 
 
 class WitnessIsMeasurementOnly(unittest.TestCase):
@@ -212,17 +212,22 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
         self.assertIn("NAC_MMS_MOCK_CALL", self.src)
         self.assertIn("stream_frames", self.src)
 
-    def test_ports_follow_the_gate_slot(self):
-        # Multi-slot policy: NAC_QEMU_SLOT=n shifts every 55xx port by 100*(n-1).
-        self.assertIn("NAC_QEMU_SLOT", self.src)
-        self.assertIn("100 * (slot - 1)", self.src)
-        self.assertIn("NAC_TILE_PORT_OFFSET", self.src)
+    def test_ports_come_from_the_shared_map(self):
+        # One definition of "which window am I in" fleet-wide: tools/qemu_slots.
+        # The witness must not hand-roll its own arithmetic any more.
+        self.assertIn("from qemu_slots import", self.src)
+        self.assertIn("resolve_slot()", self.src)
+        self.assertIn("ports_range(slot)", self.src)
+        self.assertIn("env_for_slot(slot)", self.src)
 
     def test_binds_the_full_seven_port_set(self):
         # NAC_RT_APPS=auto needs hmi + six app listeners before boot.
-        self.assertIn("base + 6", self.src)
-        for name in ("hmi", "media", "nav", "settings", "phone", "apps", "drive"):
-            self.assertIn(f"'{name}'", self.src)
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        from qemu_slots import LANE_STREAMS, slot_ports
+        self.assertEqual(len(LANE_STREAMS), 7)
+        self.assertEqual(slot_ports(1), list(range(5555, 5562)))
+        self.assertEqual(slot_ports(2), list(range(5655, 5662)))
 
     def test_fails_closed_without_a_frame(self):
         self.assertIn("'no-show'", self.src)
