@@ -1,0 +1,18 @@
+node-startup-co	pid=1254	signal=11	pc=3552aac8	lr=3552a938
+sem_cfg	pid=1235	signal=6	pc=34f5863c	lr=34f45c58
+sh	pid=1227	signal=6	pc=3500c3fc	lr=0003e9fc
+, thread , signal , , 
+Exception: Crash in , thread , signal , , 
+src/cortex_elf.c: cannot read file
+src/cortex_elf.c: cannot read file
+
+Read : 0 MB   ==> 34.67%   
+                                                                               
+Compressed 61440 bytes into 21304 bytes ==> 34.67%
+Time has been changed
+NAC_FULLOS_PROC pattern=dbus-daemon pid=1219 comm=dbus-daemon
+Time has been changed
+NAC_FULLOS_MOCK unit=nac-mock-vehicle.service active=active
+Time has been changed
+[ 1588.050641] Exception: Crash in sem_dm_server	pid=8138	signal=6	pc=357d35dc	lr=000c5cc0
+sem_dm_server	pid=8138	signal=6	pc=357d35dc	lr=000c5cc0

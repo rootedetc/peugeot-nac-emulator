@@ -1,0 +1,24 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:52595
+disconnected
+connected peer=127.0.0.1:52603
+disconnected
+connected peer=127.0.0.1:52618
+disconnected
+connected peer=127.0.0.1:52645
+disconnected
+connected peer=127.0.0.1:52671
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=1 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout20-timegroup/frame-1920x720-seq1-seq1.ppm png=evidence/statusline-b4-layout20-timegroup/frame-1920x720-seq1-seq1.png
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=2 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout20-timegroup/frame-1920x720-seq2-seq2.ppm png=evidence/statusline-b4-layout20-timegroup/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=3 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout20-timegroup/frame-1920x720-seq3-seq3.ppm png=evidence/statusline-b4-layout20-timegroup/frame-1920x720-seq3-seq3.png
+disconnected
+connected peer=127.0.0.1:52694
+disconnected
+connected peer=127.0.0.1:52817
+disconnected
+connected peer=127.0.0.1:52868
+disconnected
