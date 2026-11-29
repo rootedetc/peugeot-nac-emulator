@@ -238,5 +238,38 @@ class GuestContractTests(unittest.TestCase):
                 self.assertEqual(want, got)
 
 
+class TestDefaultSlotResolvesFromEnv(unittest.TestCase):
+    """The documented usage must not silently pick the legacy window.
+
+    ``slot_ports()`` is advertised in the module docstring as "for the current
+    slot". With the old ``slot=0`` default it returned 5555.. inside a slot-2/3
+    run -- the exact collision the module exists to prevent. An explicit 0
+    still means legacy, so existing callers are unchanged.
+    """
+
+    def _env_slot_ports(self, env_value):
+        code = ('import sys; sys.path.insert(0, %r); import qemu_slots as q;'
+                'print(q.ports_range())' % str(ROOT / 'tools'))
+        env = {k: v for k, v in os.environ.items()
+               if k not in ('NAC_QEMU_SLOT', 'NAC_QEMU_SLOT_PREF')}
+        if env_value is not None:
+            env['NAC_QEMU_SLOT'] = env_value
+        out = subprocess.run([sys.executable, '-c', code], env=env,
+                             capture_output=True, text=True)
+        self.assertEqual(0, out.returncode, out.stderr)
+        return out.stdout.strip()
+
+    def test_default_follows_nac_qemu_slot(self):
+        self.assertEqual('5655-5661', self._env_slot_ports('2'))
+        self.assertEqual('5755-5761', self._env_slot_ports('3'))
+
+    def test_no_env_stays_legacy(self):
+        self.assertEqual('5555-5561', self._env_slot_ports(None))
+
+    def test_explicit_zero_is_still_legacy(self):
+        self.assertEqual([5555, 5556], slots.slot_ports(0)[:2])
+        self.assertEqual([5655, 5656], slots.slot_ports(2)[:2])
+
+
 if __name__ == '__main__':
     unittest.main()
