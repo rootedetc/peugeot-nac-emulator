@@ -1052,16 +1052,19 @@ def main() -> int:
     else:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
-    # Per-slot ports (owner directive 2026-11-29): slot 2/3 shift every
-    # stream by 100*(slot-1) so three concurrent QEMUs never collide. With no
-    # NAC_QEMU_SLOT this is the historic 5555-5561 byte for byte.
+    # Ports come from the ONE source of truth (tools/qemu_slots.py), in the
+    # fleet precedence order: an explicit SIX_PORTS (the supported override a
+    # lane uses instead of patching this argv) wins, then the slot the gate
+    # assigned or the lane pinned, then the historic 5555-5561 base.
     import qemu_slots
-    slot = qemu_slots.slot_from_env()
-    sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
-                '--console-commands', '--tile-router',
-                '--ports', qemu_slots.ports_range(slot),
-                '--stream-names', qemu_slots.stream_names(slot),
-                '--scale', '1']
+    slot = qemu_slots.resolve_slot()
+    sys.argv = (['six-tile-witness', '--mode', 'combined', '--skip-build',
+                 '--console-commands', '--tile-router']
+                + qemu_slots.lane_args(
+                    slot,
+                    explicit_ports=os.environ.get('SIX_PORTS'),
+                    explicit_names=os.environ.get('SIX_PORT_NAMES'))
+                + ['--scale', '1'])
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
     global RUN_T0

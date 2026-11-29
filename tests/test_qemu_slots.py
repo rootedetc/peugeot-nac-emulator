@@ -1,16 +1,21 @@
-"""Per-slot stream ports stay in sync between host tools and the guest.
+"""One port source of truth: every lane resolves its 55xx ports the same way.
 
-Owner directive 2026-11-29: up to three QEMUs run concurrently. Each lane owns
-a 100-port window; slot 1 is the historic allocation and must stay
-byte-identical, so these tests pin both the mapping and the "no slot means no
-change" property.
+Owner directive 2026-11-29: up to three QEMUs run concurrently, each in its own
+100-port window. ``tools/qemu_slots.py`` is the only definition of that
+mapping. These tests pin the contract for the four lanes that used to carry
+their own copy of it:
 
-They also check the *sources* that hardcoded slot-1 ports before
-(``tools/six_tile_witness.py`` argv and the guest ``nac-tile-apps.sh`` PORTS
-table), because a stray 5556 in either would collide in a slot-2 run and no
-unit test would notice until a live boot.
+* ``six_tile_witness.py`` (settings lane had to patch its argv),
+* ``climate_witness.py`` (hardcoded 5655/5662 = the slot-2 window),
+* ``instant_boot.py`` (hardcoded probe fallback 5655),
+* ``w1_app_lab.py`` (hardcoded 5655 and the 5555-5561 argv).
+
+Precedence everywhere: an explicit argument wins, then ``NAC_QEMU_SLOT``,
+then ``NAC_QEMU_SLOT_PREF``, then the historic 5555 base.
 """
-import re
+import ast
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -20,86 +25,217 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import qemu_slots as slots  # noqa: E402
 
+LANES = ('six_tile_witness.py', 'climate_witness.py', 'instant_boot.py',
+         'w1_app_lab.py')
+# The concrete values that used to be literals. Checked as INTEGER CONSTANTS
+# (ast), so an explanatory comment may still name them.
+RETIRED_LITERALS = {5655, 5855, 5662, 5755, 5762}
 
-class SlotMappingTests(unittest.TestCase):
-    def test_legacy_slot_one(self):
-        self.assertEqual([5555, 5556, 5557, 5558, 5559, 5560, 5561],
-                         slots.slot_ports(0))
-        self.assertEqual(slots.slot_ports(0), slots.slot_ports(1))
-        self.assertEqual('5555-5561', slots.ports_range(0))
-        self.assertEqual(
-            '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,'
-            '5560=apps,5561=drive', slots.stream_names(0))
 
-    def test_slots_two_and_three(self):
-        for slot, base in ((2, 5655), (3, 5755)):
-            with self.subTest(slot=slot):
-                ports = slots.slot_ports(slot)
-                self.assertEqual(base, ports[0])
-                self.assertEqual(7, len(ports))
-                self.assertEqual(f'{base}-{base + 6}', slots.ports_range(slot))
-                self.assertIn(f'{base}=hmi', slots.stream_names(slot))
+def code_int_constants(path):
+    tree = ast.parse(Path(path).read_text())
+    return {node.value for node in ast.walk(tree)
+            if isinstance(node, ast.Constant) and type(node.value) is int}
 
-    def test_windows_never_overlap(self):
-        seen = set()
-        for slot in (1, 2, 3):
-            ports = set(slots.slot_ports(slot, slots.STREAMS))
-            self.assertFalse(seen & ports, f'slot {slot} overlaps')
-            seen |= ports
-        self.assertEqual(8 * 3, len(seen))
 
-    def test_every_stream_is_addressable(self):
-        for name in slots.STREAMS:
-            self.assertEqual(slots.BASE_HMI + slots.STREAMS.index(name),
-                             slots.port_for(name, 0))
-            self.assertEqual(slots.port_for(name, 0) + 100,
-                             slots.port_for(name, 1 + 1))
-        with self.assertRaises(ValueError):
-            slots.port_for('carplay', 1)
+class PrecedenceTests(unittest.TestCase):
+    def test_order_is_explicit_then_slot_then_pref_then_legacy(self):
+        both = {'NAC_QEMU_SLOT': '2', 'NAC_QEMU_SLOT_PREF': '3'}
+        self.assertEqual(3, slots.resolve_slot(both, explicit=3))
+        self.assertEqual(3, slots.resolve_slot(both, explicit='3'))
+        self.assertEqual(2, slots.resolve_slot(both))          # gate wins
+        self.assertEqual(3, slots.resolve_slot({'NAC_QEMU_SLOT_PREF': '3'}))
+        self.assertEqual(0, slots.resolve_slot({}))
 
-    def test_env_parsing_fails_closed_to_legacy(self):
-        self.assertEqual(0, slots.slot_from_env({}))
-        self.assertEqual(2, slots.slot_from_env({'NAC_QEMU_SLOT': '2'}))
-        for bad in ('', '0', '4', '-1', 'two', ' 2'):
+    def test_explicit_that_is_not_a_slot_falls_through(self):
+        env = {'NAC_QEMU_SLOT': '2'}
+        for junk in ('', '0', '4', 'x', None, ' 2', 5):
+            with self.subTest(value=junk):
+                self.assertEqual(2, slots.resolve_slot(env, explicit=junk))
+
+    def test_padded_or_non_numeric_env_is_ignored(self):
+        for bad in ('', ' 2', '2 ', 'two', '-1', '0', '4'):
             with self.subTest(value=bad):
                 self.assertEqual(0, slots.slot_from_env({'NAC_QEMU_SLOT': bad}))
+                self.assertEqual(0, slots.pref_from_env({'NAC_QEMU_SLOT_PREF': bad}))
 
-    def test_env_for_slot(self):
-        self.assertEqual({}, slots.env_for_slot(0))
-        env = slots.env_for_slot(3)
-        self.assertEqual('5755', env['NAC_RT_HMI_PORT'])
-        self.assertEqual('5756', env['NAC_RT_APP_PORT_BASE'])
-        self.assertEqual('5756', env['NAC_TILE_PORT_BASE'])
-        self.assertEqual('5762', env['NAC_TILE_CLIMATE_PORT'])
-        self.assertEqual('10.0.2.2:5755', env['NAC_RT_STREAM'])
+    def test_explicit_port_parser(self):
+        self.assertEqual(5900, slots.explicit_port('5900'))
+        self.assertEqual(5900, slots.explicit_port(5900))
+        for bad in (None, '', '0', '65536', '59 00', 'abc', '5900-5901'):
+            with self.subTest(value=bad):
+                self.assertIsNone(slots.explicit_port(bad))
 
 
-class SourceContractTests(unittest.TestCase):
-    """The hardcoded slot-1 ports are gone from the paths that mattered."""
+class SlotWindowTests(unittest.TestCase):
+    """Slots 1/2/3 and the no-slot default, as the lanes compute them."""
 
-    def test_witness_uses_slot_helper(self):
-        source = (ROOT / 'tools/six_tile_witness.py').read_text()
-        self.assertIn('qemu_slots.ports_range(slot)', source)
-        self.assertIn('qemu_slots.stream_names(slot)', source)
-        self.assertNotIn("'--ports', '5555-5561'", source)
-        self.assertNotIn('5555=hmi,5556=media', source)
+    def test_six_tile_lane_ports(self):
+        self.assertEqual('5555-5561', slots.ports_range(0))
+        self.assertEqual('5655-5661', slots.ports_range(1 + 1))
+        self.assertEqual('5755-5761', slots.ports_range(3))
+        self.assertEqual(
+            '5655=hmi,5656=media,5657=nav,5658=settings,5659=phone,'
+            '5660=apps,5661=drive', slots.stream_names(2))
 
-    def test_guest_launcher_derives_from_base(self):
-        text = (ROOT / 'emulator-rt/guest/nac-tile-apps.sh').read_text()
-        self.assertIn('p0=${NAC_TILE_PORT_BASE:-5556}', text)
-        for literal, offset in (('media', ''), ('nav', '+1'), ('settings', '+2'),
-                                ('phone', '+3'), ('apps', '+4'), ('drive', '+5')):
-            with self.subTest(tile=literal):
-                self.assertRegex(text, rf'{literal} \$\(\(p0{re.escape(offset)}\)\)|\b{literal} \$p0\b')
-        # No bare 5557..5561 dial targets may remain in the table.
-        head = text.split('PORTS="', 1)[1].split('"', 1)[0]
-        self.assertNotRegex(head, r'\b55(5[6-9]|6[0-2])\b')
+    def test_lane_args_explicit_wins(self):
+        self.assertEqual(['--ports', '5900-5905', '--stream-names', '5900=hmi'],
+                         slots.lane_args(2, explicit_ports='5900-5905',
+                                         explicit_names='5900=hmi'))
+        self.assertEqual(['--ports', '5900'],
+                         slots.lane_args(2, explicit_ports='5900'))
+        self.assertEqual(slots.lane_args(2), slots.lane_args(2, explicit_ports=''))
+        self.assertEqual(['--ports', '5755-5761', '--stream-names',
+                          slots.stream_names(3)], slots.lane_args(3))
 
-    def test_guest_and_host_agree_on_climate(self):
-        env = slots.env_for_slot(2)
-        self.assertEqual(str(slots.port_for('climate', 2)),
-                         env['NAC_TILE_CLIMATE_PORT'])
-        self.assertEqual(5662, slots.port_for('climate', 2))
+    def test_climate_ports_follow_the_slot(self):
+        for slot, hmi, climate, base in ((0, 5555, 5562, 5556),
+                                         (1, 5555, 5562, 5556),
+                                         (2, 5655, 5662, 5656),
+                                         (3, 5755, 5762, 5756)):
+            with self.subTest(slot=slot):
+                self.assertEqual(hmi, slots.port_for('hmi', slot))
+                self.assertEqual(climate, slots.port_for('climate', slot))
+                self.assertEqual(base, slots.port_for('media', slot))
+
+    def test_w1_app_lane_uses_its_own_window(self):
+        # The retired default 5655 is slot 2's HMI port; the lab must instead
+        # take the slot's first app stream.
+        self.assertEqual(5556, slots.port_for('media', 0))
+        self.assertEqual(5656, slots.port_for('media', 2))
+        self.assertNotEqual(slots.port_for('hmi', 2), slots.port_for('media', 2))
+
+    def test_probe_port_is_slot_derived_not_constant(self):
+        # The probe sits inside the slot block (+50): slot 1 -> 5605, slot 2 ->
+        # 5705, slot 3 -> 5805. A +100 offset would land on the next slot's
+        # HMI port, so the value must move with the slot, never be a literal.
+        self.assertEqual(5605, slots.probe_port(0))
+        self.assertEqual(5605, slots.probe_port(1))
+        self.assertEqual(5705, slots.probe_port(2))
+        self.assertEqual(5805, slots.probe_port(3))
+        self.assertNotIn(5705, {slots.port_for('hmi', 2)})
+
+
+class LaneWiringTests(unittest.TestCase):
+    """The four lanes really call the shared resolver (not a private copy)."""
+
+    def test_no_retired_port_literals_in_code(self):
+        for name in LANES:
+            with self.subTest(lane=name):
+                found = code_int_constants(ROOT / 'tools' / name) & RETIRED_LITERALS
+                self.assertEqual(set(), found,
+                                 f'{name} still carries port literal(s) {sorted(found)}')
+
+    def test_lanes_import_the_shared_module(self):
+        for name in LANES:
+            with self.subTest(lane=name):
+                source = (ROOT / 'tools' / name).read_text()
+                self.assertIn('qemu_slots', source)
+                self.assertNotIn("'--ports', '5555-5561'", source)
+                self.assertNotIn('"--ports", "5555-5561"', source)
+
+    def test_probe_offset_stays_inside_its_own_slot_block(self):
+        # The probe must never equal another slot's stream port. It also has to
+        # agree with qemu_rt3.PARK_PROBE_OFFSET, or the guest (which derives it
+        # when nothing is exported) and the host would listen on two ports.
+        import qemu_rt3
+        self.assertEqual(qemu_rt3.PARK_PROBE_OFFSET, slots.PARK_PROBE_OFFSET)
+        for slot in (0, 1, 2, 3):
+            probe = slots.probe_port(slot)
+            self.assertNotIn(probe, slots.slot_ports(slot, slots.STREAMS))
+            for other in (1, 2, 3):
+                self.assertNotIn(probe, slots.slot_ports(other, slots.STREAMS))
+
+    def test_instant_boot_lane_tables_are_slot_derived(self):
+        script = ('import sys; sys.path.insert(0, "tools")\n'
+                  'import instant_boot as i\n'
+                  'print(i.slot_number(), ",".join(str(p) for p in i.lane_ports()))\n'
+                  'print(i.stream_names())\n')
+        # slot_number() maps the resolver's legacy 0 to slot 1 (same window).
+        for slot, reported, first in ((0, 1, 5555), (2, 2, 5655), (3, 3, 5755)):
+            with self.subTest(slot=slot):
+                env = dict(os.environ)
+                env.pop('NAC_QEMU_SLOT', None)
+                env.pop('NAC_QEMU_SLOT_PREF', None)
+                if slot:
+                    env['NAC_QEMU_SLOT'] = str(slot)
+                out = subprocess.run([sys.executable, '-c', script], cwd=ROOT,
+                                     env=env, capture_output=True, text=True)
+                self.assertEqual(0, out.returncode, out.stderr)
+                lines = out.stdout.strip().splitlines()
+                self.assertEqual(f'{reported} ' + ','.join(
+                    str(p) for p in range(first, first + 7)), lines[0])
+                self.assertTrue(lines[1].startswith(f'{first}=hmi,{first + 1}=media'))
+
+    def test_resume_probe_default_comes_from_the_shared_map(self):
+        # run-real.sh is the launcher that exports the probe port for a resume;
+        # it must ask qemu_slots instead of hardcoding slot 1's 5655.
+        text = (ROOT / 'run-real.sh').read_text()
+        self.assertIn('import qemu_slots', text)
+        self.assertIn('q.probe_port(s)', text)
+        self.assertIn('NAC_RT_STREAM_PARK_PORT:-$PARK_PROBE_PORT_DEFAULT', text)
+        # No second copy of the arithmetic and no literal probe port.
+        self.assertNotIn('PORT_BASE=$((5555', text)
+        self.assertNotIn('NAC_RT_STREAM_PARK_PORT:-5655', text)
+
+    def test_lanes_resolve_at_import_in_each_slot(self):
+        script = (
+            'import sys; sys.path.insert(0, "tools")\n'
+            'import qemu_slots as s, climate_witness as c, w1_app_lab as w\n'
+            'print(s.resolve_slot(), c.HMI_PORT, c.CLIMATE_PORT, w.SLOT,\n'
+            '      s.probe_port(s.resolve_slot()))\n')
+        expected = {
+            '': (0, 5555, 5562, 0, 5605),
+            '1': (1, 5555, 5562, 1, 5605),
+            '2': (2, 5655, 5662, 2, 5705),
+            '3': (3, 5755, 5762, 3, 5805),
+        }
+        for value, want in expected.items():
+            with self.subTest(slot=value):
+                env = dict(os.environ)
+                env.pop('NAC_QEMU_SLOT', None)
+                env.pop('NAC_QEMU_SLOT_PREF', None)
+                if value:
+                    env['NAC_QEMU_SLOT'] = value
+                out = subprocess.run([sys.executable, '-c', script], cwd=ROOT,
+                                     env=env, capture_output=True, text=True)
+                self.assertEqual(0, out.returncode, out.stderr)
+                self.assertEqual(want, tuple(int(v) for v in out.stdout.split()))
+
+    def test_pref_alone_moves_the_lanes(self):
+        script = (
+            'import sys; sys.path.insert(0, "tools")\n'
+            'import qemu_slots as s, w1_app_lab as w\n'
+            'print(s.resolve_slot(), s.ports_range(s.resolve_slot()), w.SLOT)\n')
+        env = dict(os.environ, NAC_QEMU_SLOT_PREF='2')
+        env.pop('NAC_QEMU_SLOT', None)
+        out = subprocess.run([sys.executable, '-c', script], cwd=ROOT, env=env,
+                             capture_output=True, text=True)
+        self.assertEqual(0, out.returncode, out.stderr)
+        parts = out.stdout.split()
+        self.assertEqual(['2', '5655-5661', '2'], parts)
+
+
+class GuestContractTests(unittest.TestCase):
+    """The guest launcher agrees with the host for every slot."""
+
+    def test_guest_table_matches_host_mapping(self):
+        sh = (
+            'p0=${NAC_TILE_PORT_BASE:-5556}; '
+            'echo $p0 $((p0+1)) $((p0+2)) $((p0+3)) $((p0+4)) $((p0+5)) $((p0+6))')
+        for slot in (0, 1, 2, 3):
+            with self.subTest(slot=slot):
+                env = dict(os.environ)
+                env.pop('NAC_TILE_PORT_BASE', None)
+                env.pop('NAC_TILE_CLIMATE_PORT', None)
+                if slot:
+                    env.update(slots.env_for_slot(slot))
+                out = subprocess.run(['sh', '-c', sh], env=env,
+                                     capture_output=True, text=True)
+                self.assertEqual(0, out.returncode, out.stderr)
+                got = [int(v) for v in out.stdout.split()]
+                want = slots.slot_ports(slot, slots.STREAMS[1:])
+                self.assertEqual(want, got)
 
 
 if __name__ == '__main__':

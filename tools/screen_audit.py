@@ -599,10 +599,21 @@ def render_report(audit):
         p = [5555 + 100 * (s - 1) + i for i in range(7)]
         add(f'| {s} | {p[0]} | {p[1]}..{p[-1]} | +{100 * (s - 1)} |')
     add('')
-    add('With no `NAC_QEMU_SLOT` the ports are the historic 5555-5561 '
-        'byte-for-byte. `emulator-rt/guest/nac-tile-apps.sh` derives its dial '
+    add('Every lane resolves its ports through `tools/qemu_slots.py`: '
+        '`six_tile_witness.py`, `climate_witness.py`, `instant_boot.py`, '
+        '`w1_app_lab.py` and `run-real.sh`. Precedence is uniform -- an '
+        'explicit argument (`SIX_PORTS`, `CLIMATE_HMI_PORT`/`CLIMATE_PORT`, '
+        '`IB_PORTS`, `W1_PORT`/`W1_PORTS`, `NAC_RT_STREAM_PARK_PORT`) wins, '
+        'then `NAC_QEMU_SLOT`, then `NAC_QEMU_SLOT_PREF`, then the historic '
+        '5555 base. `emulator-rt/guest/nac-tile-apps.sh` derives its dial '
         'ports from `NAC_TILE_PORT_BASE`, so the guest and host agree. Use '
         '`NAC_RT_SMP=1` while three guests share the host.')
+    add('')
+    add('**Probe port:** the instant-boot park/release probe sits at `base+50` '
+        '(5605/5705/5805), inside the lane\'s own window. A `+100` offset would '
+        'land exactly on the next slot\'s HMI port, which is why `qemu_rt3.'
+        'PARK_PROBE_OFFSET` and `qemu_slots.PARK_PROBE_OFFSET` are both 50 and a '
+        'test keeps them equal.')
     add('')
     add('```sh')
     add('# one route, slot pinned by the gate (the gate exports NAC_QEMU_SLOT)')

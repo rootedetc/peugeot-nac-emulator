@@ -34,6 +34,11 @@ import os
 BASE_HMI = 5555
 SHIFT = 100
 MAX_SLOT = 3
+# The instant-boot park/release probe sits INSIDE the slot block, never at
+# +100: +100 would land exactly on the next slot's stream base (slot 1 probe
+# 5655 == slot 2 hmi 5655). Same value as qemu_rt3.PARK_PROBE_OFFSET; a test
+# keeps the two from drifting.
+PARK_PROBE_OFFSET = 50
 # Order is the historic allocation and must not change: the tile launcher,
 # the router and the viewer all agree on it.
 STREAMS = ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive', 'climate')
@@ -42,17 +47,65 @@ STREAMS = ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive', 'climate
 LANE_STREAMS = STREAMS[:7]
 
 
-def slot_from_env(env=None):
-    """Read NAC_QEMU_SLOT: 1..3 -> itself, anything else -> 0 (legacy)."""
-    source = dict(os.environ if env is None else env)
-    # Strict on purpose: the gate writes a bare digit. Anything padded or
-    # otherwise odd is treated as "no slot" and stays on the legacy ports.
-    raw = source.get('NAC_QEMU_SLOT')
-    raw = raw if isinstance(raw, str) else ''
-    if not (raw.isascii() and raw.isdigit()):
+def _parse_slot(value):
+    """1..3 -> itself, anything else -> 0 (legacy).
+
+    Strict on purpose: the gate writes a bare digit. Anything padded or
+    otherwise odd is treated as "no slot" and stays on the legacy ports, so a
+    typo can never silently move a lane onto another lane's window.
+    """
+    if not isinstance(value, str) or not (value.isascii() and value.isdigit()):
         return 0
-    slot = int(raw)
+    slot = int(value)
     return slot if 1 <= slot <= MAX_SLOT else 0
+
+
+def slot_from_env(env=None):
+    """Read NAC_QEMU_SLOT (the slot the gate actually assigned)."""
+    source = dict(os.environ if env is None else env)
+    return _parse_slot(source.get('NAC_QEMU_SLOT'))
+
+
+def pref_from_env(env=None):
+    """Read NAC_QEMU_SLOT_PREF (the slot a lane asks the gate to pin)."""
+    source = dict(os.environ if env is None else env)
+    return _parse_slot(source.get('NAC_QEMU_SLOT_PREF'))
+
+
+def resolve_slot(env=None, explicit=None):
+    """The slot a lane must use, in the fleet-wide precedence order.
+
+    1. an explicit value (a real CLI argument or a lane's own knob),
+    2. ``NAC_QEMU_SLOT`` -- what the gate assigned to this command,
+    3. ``NAC_QEMU_SLOT_PREF`` -- the window a lane pinned,
+    4. ``0`` -- legacy single-lane ports (historic 5555 base).
+
+    Every tool that binds or dials a 55xx port goes through this, so there is
+    exactly one definition of "which window am I in".
+    """
+    if explicit is not None:
+        slot = _parse_slot(str(explicit))
+        if slot:
+            return slot
+    slot = slot_from_env(env)
+    if slot:
+        return slot
+    return pref_from_env(env)
+
+
+def explicit_port(value):
+    """Parse an explicit port/`--ports` argument, or None when it is not one.
+
+    Explicit arguments win over the slot: a caller that passes a concrete port
+    has already taken responsibility for collisions.
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text.isascii() or not text.isdigit():
+        return None
+    port = int(text)
+    return port if 1 <= port <= 65535 else None
 
 
 def offset(slot):
@@ -93,3 +146,31 @@ def env_for_slot(slot):
             'NAC_TILE_PORT_BASE': str(hmi + 1),
             'NAC_TILE_CLIMATE_PORT': str(port_for('climate', slot)),
             'NAC_RT_STREAM': f'10.0.2.2:{hmi}'}
+
+
+def probe_port(slot=0):
+    """The instant-boot park/release probe port for a slot.
+
+    Inside the slot block (``hmi + 50``): slot 1 -> 5605, slot 2 -> 5705,
+    slot 3 -> 5805. The bridge's own unexported default is ``stream + 100``,
+    which overlaps the next slot's HMI, so a multi-slot lane must export
+    ``NAC_RT_STREAM_PARK_PORT`` to this value (run-real.sh and instant_boot do).
+    """
+    return port_for('hmi', slot) + PARK_PROBE_OFFSET
+
+
+def lane_args(slot=0, streams=LANE_STREAMS, explicit_ports=None,
+              explicit_names=None):
+    """``--ports`` / ``--stream-names`` for a lane, with explicit overrides.
+
+    An explicit value (a real CLI argument or the lane's own env knob) wins
+    verbatim; otherwise the slot window decides. Returned as the two argv
+    fragments every lane builds, so no tool needs its own copy of the mapping.
+    """
+    if explicit_ports not in (None, ''):
+        args = ['--ports', str(explicit_ports)]
+        if explicit_names not in (None, ''):
+            args += ['--stream-names', str(explicit_names)]
+        return args
+    return ['--ports', ports_range(slot, streams),
+            '--stream-names', explicit_names or stream_names(slot, streams)]
