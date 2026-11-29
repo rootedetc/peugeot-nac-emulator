@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "capture_id": "fid-media-r25",
+  "screen": "media",
+  "role": "content",
+  "frames": [
+    {
+      "path": "evidence/r25/01-media-open.png",
+      "size": [
+        1920,
+        720
+      ],
+      "screen": "media",
+      "verdict": "cannot-verify",
+      "reasons": [
+        "content rect: the status bars carry no ink to align to (quality=0.00321)"
+      ],
+      "metrics": {
+        "status_bands": {
+          "left_ink": 0.00711,
+          "right_ink": 0.00069,
+          "left_expected_x": [
+            0,
+            320
+          ],
+          "right_expected_x": [
+            1600,
+            1920
+          ],
+          "tolerance_frac": 0.02
+        },
+        "content_x": {
+          "bar_margin_left_frac": null,
+          "bar_margin_right_frac": null,
+          "ink_quality": 0.00321,
+          "expected_bar_margin_frac": 0.1667,
+          "tolerance_frac": 0.03,
+          "note": "both 320 px bars are the layout value; the content starts at the bar edge (x=320). Equal margins prove the centre is not shifted or cropped."
+        },
+        "content_ratio": {
+          "frame": 1.7778,
+          "reference": 1.814,
+          "projection": "flat-content-aspect",
+          "note": "the emulated surface is a flat 1920x720 frame (content 1280x720). If the reference panel is a different aspect, the photo differs here by the panel delta, which is labelled flat-surface, never a defect and never a pass."
+        },
+        "colour": {
+          "capture": {
+            "left_bar": [
+              1.9,
+              17.0,
+              26.7
+            ],
+            "right_bar": [
+              0.4,
+              16.2,
+              26.2
+            ],
+            "content": [
+              1.1,
+              2.1,
+              2.8
+            ]
+          },
+          "reference": {
+            "content": [
+              49.6,
+              63.3,
+              88.4
+            ]
+          },
+          "delta": {
+            "content": 115.87
+          },
+          "target_abs": 40,
+          "note": "informational: hand-held photos (glare/exposure/colour temperature) cannot make a colour match a pass"
+        },
+        "ink": {
+          "capture": {
+            "left_bar": 0.00711,
+            "right_bar": 0.00069
+          },
+          "reference_content": 0.058,
+          "target_abs": 0.015,
+          "status": "informational",
+          "note": "the capture has no clock/temperature text yet (B4); the bars are ink-measured on the capture side only, never scored"
+        }
+      },
+      "checks": {
+        "status_bands": "match",
+        "content_ratio": "match"
+      }
+    }
+  ],
+  "provenance": {
+    "markers": [
+      "NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe",
+      "NAC_RT_GLDIAG glerror_after_read=0x0 capture_fb=0",
+      "NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe",
+      "NAC_RT_GLDIAG glerror_after_read=0x0 capture_fb=0"
+    ],
+    "marker_count": 4,
+    "console": [
+      "evidence/r25/console-final.log"
+    ],
+    "notes": [],
+    "verdict": "declared",
+    "problems": []
+  },
+  "reference": {
+    "photo": "03-media.jpeg",
+    "projection": "flat-content-aspect",
+    "frame_content_ratio": 1.7778
+  },
+  "thresholds": {
+    "status_band_frac": 0.02,
+    "content_x_frac": 0.03,
+    "content_ratio_frac": 0.2,
+    "flat_surface_frac": 0.1,
+    "ink_far": 0.015,
+    "ink_agrees": 0.01,
+    "colour_abs_agrees": 25,
+    "colour_abs_far": 40,
+    "photo_cluster_frac": 0.065
+  },
+  "verdict": "cannot-verify",
+  "acceptance": {
+    "vehicle_tested": false,
+    "installable": false,
+    "pass": false,
+    "why": "this tool compares frames; it never turns a comparison into a PASS. Acceptance stays with full_os_witness.py (real frame + guest-proven HOME)."
+  }
+}
