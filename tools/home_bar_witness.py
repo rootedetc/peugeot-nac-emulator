@@ -680,6 +680,8 @@ def main(argv=None):
     if not payload.is_file():
         ap.error('%s is missing; build the guest payload first: '
                  'NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py' % payload)
+    # Order: the expensive host build happens right before the granted slot.
+    print('HBW preflight payload=%s guest-bundle=present' % payload, flush=True)
     witness = Witness(args)
     witness.start = time.monotonic()
     deadline = witness.start + args.deadline
