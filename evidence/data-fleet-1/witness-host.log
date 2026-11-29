@@ -1,0 +1,37 @@
+qemu-gate: acquired slot 1 (pid 10523)
+MMS PORTS slot=1 base=5555 ports=5555-5561
+mesa: 114 library names
+aa candidate staged: /nac/aa-candidate/r3 (6 files, no_vehicle_claim=true, cfg=1080p/360-margin)
+pixel ambiance staged: 19 files
+whd universe art staged: 12 files
+payload copied
+bridge built (default): /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/build/libNacStreamBridge.minimal.so 69904 bytes
+libNacDbusCall built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacDbusCall.so 8432 bytes
+libNacHomeTrace built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacHomeTrace.so 14028 bytes
+libNacRunupHold built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacRunupHold.so 5468 bytes
+libNacHmiRegister built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacHmiRegister.so 12660 bytes
+libNacNavcoreMock built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacNavcoreMock.so 12324 bytes
+libNacAfwInit built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacAfwInit.so 9096 bytes
+libNacRegReply built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacRegReply.so 13504 bytes
+libNacProfileMock built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacProfileMock.so 8012 bytes
+libNacMmsMock built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacMmsMock.so 7452 bytes
+libNacCrash built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacCrash.so 4972 bytes
+libNacX11Grab built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacX11Grab.so (    5792 bytes)
+libNacSystemdShim built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacSystemdShim.so (   18408 bytes)
+libNacLucSeed built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacLucSeed.so (    5788 bytes)
+libNacDbusWatch built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacDbusWatch.so (    8048 bytes)
+libNacStatSpy built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacStatSpy.so (    5372 bytes)
+libNacPclSpy built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacPclSpy.so (    6632 bytes)
+libNacCarPlayProfile built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacCarPlayProfile.so (    6588 bytes)
+libNacPclSeed built: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/guest/libNacPclSeed.so (    6072 bytes)
+logger backend skipped (set NAC_RT_LOGGER=1 to include)
+hello built
+qt-render-probe built
+portal-render built
+font-prewarm built
+libMinTest built
+packed /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/images/rt.cpio.gz: 49,646,461 bytes
+stock lane scripts: smoke check OK (5 scripts)
+stock initrd: 5,094,912 firmware bytes (sha256 d92c6299c1651c14...) + 37,708 overlay bytes -> /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-data/emulator-rt/images/rt-stock.cpio.gz (2,333,241 bytes)
+RT payload ready (diagnostic rt.cpio.gz + stock-lane rt-stock.cpio.gz)
+[Errno 48] Address already in use; logs in /tmp/nac-visible-x_zuieaq
