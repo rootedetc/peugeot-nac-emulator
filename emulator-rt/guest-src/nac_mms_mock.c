@@ -228,7 +228,7 @@ __attribute__((constructor)) static void nac_mms_mock_main(void) {
     dev = getenv("NAC_MMS_MOCK_DEVICE");
     if (dev && *dev) g_device = dev;
     tracks = getenv("NAC_MMS_MOCK_TRACKS");
-    fprintf(stderr, "NAC_MMS_MOCK_NAME_OWNED name=%s path=%s pid=?\n", MMS_NAME, MMS_PATH);
+    fprintf(stderr, "NAC_MMS_MOCK_NAME_OWNED name=%s path=%s\n", MMS_NAME, MMS_PATH);
     fprintf(stderr, "NAC_MMS_MOCK_FIXTURE key=device value=%s\n", g_device);
     fprintf(stderr, "NAC_MMS_MOCK_FIXTURE key=tracks value=%s\n",
             (tracks && *tracks) ? tracks : "(none)");
