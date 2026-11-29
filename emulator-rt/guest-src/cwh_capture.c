@@ -23,7 +23,10 @@ typedef unsigned int u32;
 typedef int s32;
 typedef unsigned long usize;
 
-/* libc (firmware glibc 2.18, armhf) */
+/* The guest build is -nostdlib against the firmware's glibc 2.18 (no headers),
+ * so the handful of libc entry points are declared here. CWH_HOST_TEST builds
+ * the same parser on the host with real headers (test_cwh_capture_dns.c). */
+#ifndef CWH_HOST_TEST
 extern int printf(const char *, ...);
 extern void *socket(int, int, int);
 extern int bind(int, const void *, u32);
@@ -37,7 +40,9 @@ extern int strcmp(const char *, const char *);
 extern void *memset(void *, int, usize);
 extern int if_nametoindex(const char *);
 extern int clock_gettime(int, void *);
+#endif /* !CWH_HOST_TEST */
 
+#ifndef CWH_HOST_TEST
 #define AF_PACKET 17
 #define SOCK_RAW 3
 #define ETH_P_ALL 0x0003
@@ -45,10 +50,12 @@ extern int clock_gettime(int, void *);
 #define EWOULDBLOCK 11
 #define MSG_DONTWAIT 0x40
 #define CLOCK_MONOTONIC 1
+#endif /* !CWH_HOST_TEST */
 
 #define MAX_LINES 40
 #define MDNS_PORT 5353
 
+#ifndef CWH_HOST_TEST
 struct sockaddr_ll_hdr {
     unsigned short sll_family;
     unsigned short sll_protocol;
@@ -63,6 +70,7 @@ struct timespec32 {
     long tv_sec;
     long tv_nsec;
 };
+#endif /* !CWH_HOST_TEST */
 
 static unsigned short be16(const unsigned char *p)
 {
@@ -149,11 +157,15 @@ static void dns_summary(const unsigned char *b, int len, char *out, int outsz)
         if (rdo + rdlen > len) { snprintf(out + w, outsz - w, " trunc-rd"); return; }
         if (rt == 12) {
             char tgt[128];
-            dns_name(b, len, rdo, tgt, sizeof tgt);
+            tgt[0] = 0;
+            if (dns_name(b, len, rdo, tgt, sizeof tgt) < 0 || !tgt[0])
+                snprintf(tgt, sizeof tgt, "(unparsable)");
             w += snprintf(out + w, outsz - w, " %s->PTR %s", nm, tgt);
         } else if (rt == 33 && rdlen >= 7) {
             char tgt[128];
-            dns_name(b, len, rdo + 6, tgt, sizeof tgt);
+            tgt[0] = 0;
+            if (dns_name(b, len, rdo + 6, tgt, sizeof tgt) < 0 || !tgt[0])
+                snprintf(tgt, sizeof tgt, "(unparsable)");
             w += snprintf(out + w, outsz - w, " %s->SRV %s:%u", nm, tgt,
                           (unsigned)be16(b + rdo + 4));
         } else if (rt == 1 && rdlen == 4) {
@@ -168,13 +180,16 @@ static void dns_summary(const unsigned char *b, int len, char *out, int outsz)
     }
 }
 
+#ifndef CWH_HOST_TEST
 static double now(void)
 {
     struct timespec32 ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
+#endif
 
+#ifndef CWH_HOST_TEST
 static char buf[65536];
 
 int main(int argc, char **argv)
@@ -267,3 +282,4 @@ int main(int argc, char **argv)
     close(fd);
     return 0;
 }
+#endif /* !CWH_HOST_TEST */

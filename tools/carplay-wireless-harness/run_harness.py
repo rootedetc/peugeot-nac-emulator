@@ -45,11 +45,27 @@ def qemu_pids():
 
 
 def gate_pid():
+    """Pid of the gate holder, in single-slot or multi-slot mode.
+
+    Multi-slot mode (NAC_QEMU_SLOTS>1) writes sibling directories
+    <lock>.slot1..N, so the historic <lock>/pid lookup reports UNKNOWN while a
+    slot is genuinely held. Prefer the slot the gate exported.
+    """
     lock = Path(os.environ.get("NAC_QEMU_GATE", "/tmp/nac-qemu-gate.lock"))
-    try:
-        return (lock / "pid").read_text().strip()
-    except OSError:
-        return None
+    candidates = []
+    slot = os.environ.get("NAC_QEMU_SLOT")
+    if slot:
+        candidates.append(Path(f"{lock}.slot{slot}"))
+    candidates.append(lock)
+    candidates.extend(sorted(lock.parent.glob(f"{lock.name}.slot*")))
+    for candidate in candidates:
+        try:
+            pid = (candidate / "pid").read_text().strip()
+        except OSError:
+            continue
+        if pid:
+            return pid
+    return None
 
 
 def read_tail(path, offset):
@@ -86,6 +102,13 @@ def main() -> int:
         "NAC_RT_QUIET_KERNEL": "1",
         "NAC_RT_SMP": env.get("NAC_RT_SMP", "4"),
         "PYTHONDONTWRITEBYTECODE": "1",
+        # /etc is read-only and /etc/airplay.conf is absent, so NME would keep
+        # its built-in eth3 transport. The lane opens the firmware SD image
+        # with snapshot=on (see qemu-argv.txt), so a guest-side remount rw and
+        # the file create land in QEMU's throwaway overlay: no firmware byte is
+        # written. The guest script still reports remount_rw=/created= so the
+        # evidence says what actually happened.
+        "CWH_ALLOW_ROOT_REMOUNT": env.get("CWH_ALLOW_ROOT_REMOUNT", "1"),
     })
     cmd = [sys.executable, "-u", str(STOCK_BOOT),
            "--evidence", str(args.evidence),
@@ -96,7 +119,7 @@ def main() -> int:
 
     if args.dry_run:
         print("env:", {k: v for k, v in env.items()
-                       if k.startswith(("NAC_", "PYTHON"))})
+                       if k.startswith(("NAC_", "PYTHON", "CWH_"))})
         print("cmd:", " ".join(cmd))
         return 0
 
@@ -111,7 +134,7 @@ def main() -> int:
     (args.evidence / "harness-argv.txt").write_text(" ".join(cmd) + "\n")
     (args.evidence / "harness-env.txt").write_text(
         "\n".join(f"{k}={v}" for k, v in sorted(env.items())
-                  if k.startswith(("NAC_", "PYTHON"))) + "\n")
+                  if k.startswith(("NAC_", "PYTHON", "CWH_"))) + "\n")
 
     console = args.evidence / "console.log"
     console.unlink(missing_ok=True)
@@ -119,10 +142,18 @@ def main() -> int:
     with child_log.open("w") as cl:
         child = subprocess.Popen(cmd, cwd=str(ROOT), env=env,
                                  stdout=cl, stderr=subprocess.STDOUT)
-    driver_log = (args.evidence / "driver.log").open("w")
+    driver_log_path = args.evidence / "driver.log"
+    driver_log = driver_log_path.open("w")
 
     def emit(line):
+        # The BOOT replay runs after the finally block closes driver_log; a
+        # closed file here killed run-1 before summary.json was written, so
+        # reopen in append mode instead of assuming the handle is live.
         print(line, flush=True)
+        if driver_log.closed:
+            with driver_log_path.open("a") as fh:
+                fh.write(line + "\n")
+            return
         driver_log.write(line + "\n")
         driver_log.flush()
 
@@ -132,6 +163,15 @@ def main() -> int:
     pending = ""
     stopped = "not-started"
     probe_out, probe_rc = "", None
+    slot = os.environ.get("NAC_QEMU_SLOT") or "unassigned"
+    # One QEMU slot (owner directive 2026-11-29): record which one this run
+    # held so a parallel window can be attributed. This lane binds no 55xx
+    # stream port; NAC_RT_STREAM is recorded only if a display run set it.
+    (args.evidence / "slot.txt").write_text(
+        f"slot={slot}\nslots={os.environ.get('NAC_QEMU_SLOTS', '1')}\n"
+        f"slot_pref={os.environ.get('NAC_QEMU_SLOT_PREF', '0')}\n"
+        f"rt_stream={os.environ.get('NAC_RT_STREAM', '')}\n"
+        f"rt_smp={os.environ.get('NAC_RT_SMP', '')}\n")
     deadline = time.monotonic() + args.wait
 
     try:
@@ -253,6 +293,7 @@ def main() -> int:
         "lane": "stock-systemd rt-stock-full.cpio.gz (firmware initramfs + systemd 204)",
         "opt_in": "NAC_FULLOS_CARPLAY_HARNESS=1 (carplay-wireless-harness.service)",
         "gate_holder_pid": gate_pid(),
+        "qemu_slot": slot,
         "stopped": stopped,
         "guest_ready": ready,
         "guest_done": done,

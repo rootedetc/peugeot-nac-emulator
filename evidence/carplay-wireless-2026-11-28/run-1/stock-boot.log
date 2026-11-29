@@ -1,0 +1,9 @@
+image: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-wireless/emulator-rt/images/rt-stock-full.cpio.gz (3,176,513 bytes, sha256 1b51aefba2f98e03…) display=0
+run dir: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-fullos-tsm8_ejc
+evidence: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-wireless/evidence/carplay-wireless-2026-11-28/run-1
+timeout: 1800s (TCG)
+
+FULL-OS WITNESS FAIL
+  stopped=sigint elapsed=29s units=0 failed=0
+  PROBLEM NAC_FULLOS_REPORT_DONE missing (boot did not reach report)
+  evidence /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-wireless/evidence/carplay-wireless-2026-11-28/run-1

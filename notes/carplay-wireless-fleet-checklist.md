@@ -1,17 +1,30 @@
 # Post-run checklist — wireless-CarPlay harness (fleet lane, 2026-11-29)
 
-**Status: prepared, NOT run.** No QEMU has been started for this lane; the gate
-is queued behind status/instant/carplay/data/climate. Everything here is the
+**Status: prepared, NOT run.** No QEMU has been started for this lane. Slot 3,
+third in line behind nav then instant (lead-assigned). Everything here is the
 decision procedure to apply to `evidence/carplay-wireless-fleet-2026-11-29/run-1/`
 the moment the run ends. It exists so the verdict is read off markers, not
 inferred from a green summary.
 
-## The one command
+## The one command (slot 3)
 
 ```
+NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=3 NAC_RT_SMP=1 \
 sh tools/carplay-wireless-harness/run-gated.sh \
-    --evidence evidence/carplay-wireless-fleet-2026-11-29/run-1 --wait 1200 --timeout 1800
+    --evidence evidence/carplay-wireless-fleet-2026-11-29/run-1 \
+    --wait 1200 --timeout 1800
 ```
+
+Slot 3 stream base is 5755. This lane binds no 55xx port at all
+(`--with-display` is off, so there is no frame listener and no
+`NAC_RT_STREAM` on the kernel cmdline), so the pin exists for bookkeeping and
+to avoid ever colliding with a neighbour's listener. `CWH_DRY_RUN=1` prints the
+slot/port decision without taking a slot. `slot.txt` and `summary.qemu_slot`
+record what was actually held.
+
+**Neighbour check before trusting a capture:** if another guest is on the wire
+at the same time, slirp keeps L2 separate, but confirm only one
+`qemu-system-arm` is yours and that `slot.txt` matches `NAC_QEMU_SLOT_PREF`.
 
 Driver contract: waits for `CWH DONE` on the console, then runs `host_probe.py`
 against the live guest, then SIGINTs `stock_full_boot.py` (which stops QEMU and

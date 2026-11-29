@@ -24,7 +24,7 @@ StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/console
 TimeoutStartSec=300
-ExecStart=/run/nac-full/scripts/carplay-wireless-harness.sh
+ExecStart=/run/nac-full/carplay-wireless-harness.sh
 
 [Install]
 WantedBy=nac-full-os.target

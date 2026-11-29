@@ -1,0 +1,4028 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.015927] Calibrating delay loop... 3158.01 BogoMIPS (lpj=3158016)
+[    0.820162] pid_max: default: 32768 minimum: 301
+[    0.820162] Mount-cache hash table entries: 512
+[    0.936714] Initializing cgroup subsys devices
+[    0.936714] Initializing cgroup subsys freezer
+[    0.936714] Initializing cgroup subsys blkio
+[    0.936714] CPU: Testing write buffer coherency: ok
+[    0.998431] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    0.998431] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.058249] Brought up 1 CPUs
+[    1.059239] SMP: Total of 1 processors activated (3158.01 BogoMIPS).
+[    1.059657] CPU: All CPU(s) started in SVC mode.
+[    1.115300] devtmpfs: initialized
+[    1.199166] pinctrl core: initialized pinctrl subsystem
+[    1.268992] regulator-dummy: no parameters
+[    1.294755] NET: Registered protocol family 16
+[    1.386667] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    1.414799] Use WDOG1 as reset source
+[    1.545780] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    1.567813] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    1.567813] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    1.567813] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    1.567813] cpu: 725 <--> 1450 mV at 1100 mV 
+[    1.567813] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    1.567813] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    1.567813] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    1.590958] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    1.619382] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    1.647354] imx_mmdc_probe: failed to enable automatic power saving
+[    1.647354] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.647354] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.728850] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.728850] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    1.812456] bio: create slab <bio-0> at 0
+[    1.832279] polling=1 (default setting)
+[    1.839121] stmp_reset_block(c0870000): module reset timeout
+[    1.843763] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    1.858173] 3P3V: 3300 mV 
+[    1.862441] usb_otg_vbus: 5000 mV 
+[    1.865873] usb_vbus: 5000 mV 
+[    1.892053] usbcore: registered new interface driver usbfs
+[    1.896321] usbcore: registered new interface driver hub
+[    1.897997] usbcore: registered new device driver usb
+[    1.897997] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    1.897997] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    1.897997] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    1.897997] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    1.897997] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.897997] i2c i2c-0: bus clockfree enabled, mode 1
+[    1.897997] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    1.897997] i2c i2c-0: bus_clock_free start, mode 1
+[    1.897997] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.911131] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.911307] i2c i2c-0: bus_clock_free end
+[    1.912121] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.912275] i2c i2c-0: IMX I2C adapter registered
+[    1.919073] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    1.945473] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    1.946309] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    1.946463] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    1.946617] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.946727] i2c i2c-1: bus clockfree enabled, mode 1
+[    1.946859] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    1.946991] i2c i2c-1: bus_clock_free start, mode 1
+[    1.947167] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.953437] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.953547] i2c i2c-1: bus_clock_free end
+[    1.953679] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.953789] i2c i2c-1: IMX I2C adapter registered
+[    1.960037] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    1.964921] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    1.965977] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    1.966131] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    1.966263] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.966373] i2c i2c-2: bus clockfree enabled, mode 1
+[    1.966505] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    1.966637] i2c i2c-2: bus_clock_free start, mode 1
+[    1.966791] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.973127] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.973237] i2c i2c-2: bus_clock_free end
+[    1.973391] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    1.973501] i2c i2c-2: IMX I2C adapter registered
+[    1.976339] Linux video capture interface: v2.00
+[    1.980035] pps_core: LinuxPPS API ver. 1 registered
+[    1.980255] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.982257] PTP clock support registered
+[    1.985383] MMC: reserving 4 slots for of aliases
+[    1.985383] Advanced Linux Sound Architecture Driver Initialized.
+[    2.038844] pureg-dummy: no parameters
+[    2.052726] Switching to clocksource mxc_timer1
+[    2.098509] NET: Registered protocol family 2
+[    2.150690] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.150690] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.150690] TCP: Hash tables configured (established 8192 bind 8192)
+[    2.150690] TCP: reno registered
+[    2.150690] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    2.150690] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    2.150690] NET: Registered protocol family 1
+[    2.158712] Unpacking initramfs...
+[    2.282690] Freeing initrd memory: 3100K (88000000 - 88307000)
+[    2.282690] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    2.284690] Bus freq driver module loaded
+[    2.286712] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    2.306690] VFS: Disk quotas dquot_6.5.2
+[    2.306690] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    2.308712] msgmni has been set to 2019
+[    2.310712] io scheduler noop registered
+[    2.310712] io scheduler deadline registered
+[    2.310712] io scheduler cfq registered (default)
+[    2.310712] trc: Inited dev node
+[    2.312712] trc: device node allocated successfully!
+[    2.312712] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    2.312712] [SpyShm]:driver init
+[    2.312712] [SpyShm]:driver probe
+[    2.312712] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    2.312712] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    2.316690] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    2.327314] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    2.327842] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    2.328216] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    2.328656] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    2.328964] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    2.329272] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    2.329558] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    2.329844] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    2.330130] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    2.330416] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    2.330702] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    2.331032] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    2.331340] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    2.331912] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    2.332198] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    2.332484] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    2.332770] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    2.333056] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    2.333320] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    2.333672] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    2.333958] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    2.334244] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    2.334530] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    2.334816] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    2.335080] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    2.340690] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    2.342690] imx-sdma 20ec000.sdma: initialized
+[    2.344712] Serial: IMX driver
+[    2.344712] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    2.374690] console [ttymxc0] enabled
+[    2.374690] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    2.374690] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    2.376076] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    2.376690] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    2.376690] imx sema4 driver is registered.
+[    2.378690] libphy: Fixed MDIO Bus: probed
+[    2.378690] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    2.378690] NXPDBG hw_detect 0
+[    2.378690] Variant : HW2020 without USB HUB controller
+[    2.380712] NXPDBG en-usb4-gpios number 58 
+[    2.380712] NXPDBG: GPIO value 1 
+[    2.380712] ovipusbhubgpio registered
+[    2.380712] usb_diag: version 1.1.10
+[    2.380712] usbdiag:registered to usbmon successfully
+[    2.380888] usbcore: registered new interface driver usbdiag_conti
+[    2.382690] usbdiag:ready for ATB
+[    2.388712] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    2.392690] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    2.392690] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    2.392690] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    2.408452] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    2.410712] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    2.410712] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    2.410712] usb usb1: Product: EHCI Host Controller
+[    2.410712] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    2.410712] usb usb1: SerialNumber: ci_hdrc.0
+[    2.412712] hub 1-0:1.0: USB hub found
+[    2.412712] hub 1-0:1.0: 1 port detected
+[    2.416712] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    2.420712] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    2.420712] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    2.420712] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    2.430690] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    2.430690] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    2.430690] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    2.430690] usb usb2: Product: EHCI Host Controller
+[    2.430690] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    2.430690] usb usb2: SerialNumber: ci_hdrc.1
+[    2.430690] hub 2-0:1.0: USB hub found
+[    2.430690] hub 2-0:1.0: 1 port detected
+[    2.436690] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    2.436690] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    2.436690] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    2.446054] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    2.446712] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    2.446712] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    2.446712] usb usb3: Product: EHCI Host Controller
+[    2.446712] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    2.446712] usb usb3: SerialNumber: ci_hdrc.2
+[    2.446712] hub 3-0:1.0: USB hub found
+[    2.446712] hub 3-0:1.0: 1 port detected
+[    2.448690] i2c /dev entries driver
+[    2.450712] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    2.454690] TCP: cubic registered
+[    2.454690] NET: Registered protocol family 17
+[    2.454690] Key type dns_resolver registered
+[    2.454690] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[    2.544712] registered taskstats version 1
+[    2.544712] regulator-dummy: disabling
+[    2.544712] imx mcc test is registered.
+[    2.546712] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    2.546712] clk: Not disabling unused clocks
+[    2.546712] ALSA device list:
+[    2.546712]   No soundcards found.
+[    2.548712] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    2.554712] Kernel initialized
+[    2.554712] Rootfs mounted
+[    2.569086] Freeing unused kernel memory: 192K (80430000 - 80460000)
+NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1
+[    2.722690] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    2.740690] [full-os] Starting initRamFS ...
+[    2.774712] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    2.788756] sdhci: Secure Digital Host Controller Interface driver
+[    2.788756] sdhci: Copyright(c) Pierre Ossman
+[    2.802712] sdhci-pltfm: SDHCI platform and OF driver helper
+[    2.804712] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[    2.808690] mmc0: no vqmmc regulator found
+[    2.808690] mmc0: no vmmc regulator found
+[    2.862582] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[    2.876690] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    2.880734] mmc0: req failed (CMD5): -110, retrying...
+[    2.880734] mmc0: req failed (CMD5): -110, retrying...
+[    2.880734] mmc0: req failed (CMD5): -110, retrying...
+[    2.880734] mmc_wait_for_cmd returned err:-110 loop: 100
+[    2.900712] mmc0: host does not support reading read-only switch. assuming write-enable.
+[    2.910712] mmc0: new high speed SD card at address e640
+[    2.914690] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[    2.916712] mmcblk3: mmc0:e640 QEMU! 1.00 GiB 
+[    2.926690]  mmcblk3: unknown partition table
+[    2.956712] usb 3-1: not running at top speed; connect to a high speed hub
+[    2.984690] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    2.984690] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    2.984690] usb 3-1: Product: QEMU USB Tablet
+[    2.984690] usb 3-1: Manufacturer: QEMU
+[    2.984690] usb 3-1: SerialNumber: 28754-1
+NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init
+[    3.040712] EXT4-fs (mmcblk3): couldn't mount as ext3 due to feature incompatibilities
+[    3.042296] EXT4-fs (mmcblk3): couldn't mount as ext2 due to feature incompatibilities
+[    3.069922] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_FULLOS_INITRD_ROOTFS mounted=1
+NAC_FULLOS_STAGE_BEGIN pid=525
+NAC_FULLOS_STAGE_ETC copy=1 entries=454
+NAC_FULLOS_STAGE_ETC src_root=31 src_unitd=zz-nac-qemu.conf,
+NAC_FULLOS_STAGE_ETC overlay=1 dirs=143
+NAC_FULLOS_STAGE_ETC hmi_dropin=1
+NAC_FULLOS_STAGE_MASKS applied=1
+NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system
+NAC_FULLOS_STAGE_SCRIPTS installed=1
+NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac
+NAC_FULLOS_STAGE_DISPLAY payload=0 reason=no-payload
+NAC_FULLOS_STAGE_COMPOSE=stock-wayland
+NAC_FULLOS_STAGE_READY
+NAC_FULLOS_STAGE_DONE
+[    6.618690] [early Audio] Switching root (init:/sbin/init)
+sh: /usr/bin/early-init.sh: not found
+[    8.816690] systemd[1]: kill_set_default_kill_signal_last_from_string , DefaultKillSignalLast: SIGABRT, value: 6
+[    8.874690] IIOV: version OIP_SSW 3.1.0
+[   10.254690] IIOV: can not determine DFT variant 0 0 0 FILE
+[1;31m/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.[0m
+systemd 204 running in system mode. (-PAM -LIBWRAP -AUDIT -SELINUX -IMA -SYSVINIT -LIBCRYPTSETUP -GCRYPT +ACL -XZ)
+
+Welcome to [1mLinux[0m!
+
+preload_units: unit_pack_file = /tmp/sys-uni
+No unit_pack_file available
+Set hostname to <imx6x-std>.
+Initializing machine ID from random generator.
+Installed transient /etc/machine-id file.
+Inserted module 'autofs4'
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+Found ordering cycle on nac-prepare.service/start
+Walked on cycle path to systemd-journald.socket/start
+Walked on cycle path to nac-prepare.service/start
+Breaking ordering cycle by deleting job systemd-journald.socket/start
+[1;31mJob systemd-journald.socket/start deleted to break ordering cycle starting with nac-prepare.service/start[0m
+[   11.188712] NET: Registered protocol family 10
+Inserted module 'ipv6'
+         Expecting device dev-ttymxc0.device...
+[[32m  OK  [0m] Reached target Paths.
+[[32m  OK  [0m] Reached target Timers.
+         Starting Apply Kernel Variables...
+         Starting Create static device nodes in /dev...
+         Mounting POSIX Message Queue File System...
+[[32m  OK  [0m] Listening on udev Kernel Socket.
+[[32m  OK  [0m] Listening on udev Control Socket.
+[[32m  OK  [0m] Reached target Sockets.
+         Starting udev Coldplug all Devices...
+         Starting NAC full-OS prepare (tmpfs data roots, stock D-Bus)...
+NAC_FULLOS_PREPARE_BEGIN pid=808
+         Starting Sync file for HMI panel caching...
+[[32m  OK  [0m] Reached target Local File Systems.
+[[32m  OK  [0m] Started Sync file for HMI panel caching.
+[[32m  OK  [0m] Mounted POSIX Message Queue File System.
+NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted
+[[32m  OK  [0m] Started Create static device nodes in /dev.
+NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already
+NAC_FULLOS_PREPARE_TAR state=absent reason=no-display-payload
+[   12.354712] systemd-sysctl[804]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+[[32m  OK  [0m] Started Apply Kernel Variables.
+NAC_FULLOS_PREPARE_LO rc=0
+[   13.022086] hrtimer: interrupt took 7942000 ns
+[[32m  OK  [0m] Started udev Coldplug all Devices.
+[   13.076712] libphy: fec_enet_mii_bus: probed
+[   13.078712] fec 2188000.ethernet eth0: registered PHC device 0
+[   13.120690] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+[   13.120690] IPv6: ADDRCONF(NETDEV_UP): eth0: link is not ready
+NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2
+NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket
+NAC_FULLOS_DBUS_PID pid=1164
+NAC_FULLOS_DBUS_SOCKET present=1 waited=1s
+NAC_FULLOS_DBUS_PIDFILE source=pidof pid=1164
+NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=0s
+NAC_FULLOS_PREPARE_DONE
+[[32m  OK  [0m] Started NAC full-OS prepare (tmpfs data roots, stock D-Bus).
+         Starting GENIVI DLT logging daemon...
+[[32m  OK  [0m] Listening on D-Bus System Message Bus Socket.
+         Starting D-Bus System Message Bus...
+         Starting udev Kernel Device Manager...
+         Starting Recreate Volatile Files and Directories...
+[   14.800690] systemd-tmpfiles[1180]: Two or more conflicting lines for /tmp/oip-media configured, ignoring.
+[   14.804690] systemd-tmpfiles[1180]: Two or more conflicting lines for /var/volatile/run configured, ignoring.
+[   14.808712] systemd-tmpfiles[1180]: readlink(/var/log) failed: Invalid argument
+[   14.808712] systemd-tmpfiles[1180]: readlink(/var/run) failed: Invalid argument
+[   14.808712] systemd-tmpfiles[1180]: readlink(/var/tmp) failed: Invalid argument
+[[32m  OK  [0m] Started Recreate Volatile Files and Directories.
+[   14.998690] systemd-udevd[1173]: starting version 204
+[[32m  OK  [0m] Started udev Kernel Device Manager.
+         Starting NAC full-OS slirp network (eth0 10.0.2.15)...
+NAC_FULLOS_NET_BEGIN pid=1181
+[[32m  OK  [0m] Reached target System Initialization.
+[[32m  OK  [0m] Reached target Basic System.
+         Starting Serial Getty on ttymxc0...
+[[32m  OK  [0m] Started Serial Getty on ttymxc0.
+[[32m  OK  [0m] Reached target Login Prompts.
+[[32m  OK  [0m] Reached target Multi-User System.
+[[32m  OK  [0m] Reached target NAC full-OS QEMU target (stock systemd + stock units).
+NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s
+[   15.054712] systemd-udevd[1173]: specified user 'dev_vlow' unknown
+[   15.128690] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+[   15.128690] IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+CWH_BEGIN pid=1233
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_MOCK_NET_WORKER_PID=1243
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_VEHICLE_STARTED pid=1247
+NAC_MOCK_STATUSLINE_HOOK started pid=1247
+CWH STEP env systemd=1 pid1=systemd
+NAC_MOCK_NET_WORKER_PID=1246
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+CWH NET eth0_present=1 addr=10.0.2.15
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+CWH STEP unmask path=/etc/systemd/system/mdnsd.service result=removed
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+[   16.190690] ntw: rtp version: 1.1.16[   16.190690] Latency ringbuffer activated
+[   16.200712] circ: Max entry size = 256
+[   16.200866] circ: Total memory = 65536
+[   16.202712] circ: Using static memory
+[   16.340690] pps: probe called
+[   16.342690] pps: Successfull GPIO request.
+[   16.342690] pps: Successfull GPIO set as input request.
+[   16.346712] pps: Successfull GPIO export request.
+[   16.346712] pps: GPIO 95 mapped to IRQ 255
+[   16.346712] pps: success, Irq 255, gpio 95 obtained
+[   16.350712] pps: PPS GPS timestamping module completely loaded.
+[   16.354690] pps: PPS GPS timestamping module loading...
+[   16.434712] ntw: pers_vuc_init
+[   16.446690] spi_slave: delay_tx_us = 150
+[   16.450712] spi_slave: starting rtp_parser
+[   16.464690] ntw: amp_vuc_init
+[   16.482690] ntw: done init
+[   16.880690] mxc_asrc 2034000.asrc: mxc_asrc registered
+[   17.404690] mxc_vpu 2040000.vpu: VPU initialized
+[   17.626712] ------------[ cut here ]------------
+[   17.626712] WARNING: at drivers/base/dd.c:286 driver_probe_device+0x5c/0x1fc()
+[   17.626712] Modules linked in: spi_imx(+) spi_bitbang mxc_vpu snd_soc_fsl_ssi mxc_asrc snd_soc_fsl_spdif pps_gpio_irq(O) ntw(O) mxs_viim snd_imxesai_sdmamux snd_soc_imx_generic_codec fec ipv6 autofs4 vfat msdos fat ext4 jbd2 mbcache sdhci_esdhc_imx sdhci_pltfm sdhci led_class mmc_block
+[   17.627240] CPU: 0 PID: 1189 Comm: systemd-udevd Tainted: G           O 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[   17.628690] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[   17.628690] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[   17.628690] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b64>] (warn_slowpath_null+0x18/0x20)
+[   17.628690] [<80029b64>] (warn_slowpath_null+0x18/0x20) from [<801b2014>] (driver_probe_device+0x5c/0x1fc)
+[   17.628690] [<801b2014>] (driver_probe_device+0x5c/0x1fc) from [<801b2270>] (__driver_attach+0x78/0xac)
+[   17.628690] [<801b2270>] (__driver_attach+0x78/0xac) from [<801b0788>] (bus_for_each_dev+0x70/0x84)
+[   17.628690] [<801b0788>] (bus_for_each_dev+0x70/0x84) from [<801b1810>] (bus_add_driver+0xd8/0x214)
+[   17.628690] [<801b1810>] (bus_add_driver+0xd8/0x214) from [<801b27ec>] (driver_register+0x9c/0xe4)
+[   17.628690] [<801b27ec>] (driver_register+0x9c/0xe4) from [<800085dc>] (do_one_initcall+0x8c/0x12c)
+[   17.628690] [<800085dc>] (do_one_initcall+0x8c/0x12c) from [<80072338>] (load_module+0x155c/0x1b6c)
+[   17.628690] [<80072338>] (load_module+0x155c/0x1b6c) from [<80072a08>] (SyS_init_module+0xc0/0xd8)
+[   17.630428] [<80072a08>] (SyS_init_module+0xc0/0xd8) from [<8000da00>] (ret_fast_syscall+0x0/0x30)
+[   17.630690] ---[ end trace ea05097503d9b162 ]---
+[   17.630690] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+[   17.630690] spi_imx: probe of 2008000.ecspi failed with error -22
+[   17.630690] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+[   17.632712] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   17.632712] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   17.632712] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[   17.632712] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   17.632712] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   17.632712] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   17.632800] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   17.639004] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   17.643558] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   17.647804] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[   17.651830] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   17.655834] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   17.659860] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   17.663974] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   17.668044] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   17.672048] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   17.677658] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[   17.683510] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[   17.687954] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[   17.690176] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[   17.694158] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   17.698866] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   17.701220] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   17.705290] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   17.707468] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[   17.716734] spi_imx 200c000.ecspi: error in TX dma configuration.
+[   17.716734] spi_imx 200c000.ecspi: dma setup error,use pio instead
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=4ef1fe1c075445b4d094febf00000010
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=4ef1fe1c075445b4d094febf00000010
+NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=0 prev=-1
+[   19.588690] caam 2100000.caam: device ID = 0x00000000 (Era -524)
+[   19.588690] caam 2100000.caam: job rings = 2, qi = 0
+NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=3s
+[   19.952690] imx_thermal tempmon.11: no trip point specified, using default value 85000 in millicelsius
+[   19.954186] imx_thermal tempmon.11: invalid sensor calibration data
+[   19.954712] imx_thermal tempmon.11: failed to get sensor data
+[   19.954712] imx_thermal: probe of tempmon.11 failed with error -22
+[   20.190712] spi_imx 200c000.ecspi: probed
+[   20.190712] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+[   20.190712] spi_imx 2010000.ecspi: imx6 optimized driver used
+[   20.192712] spi_imx 2010000.ecspi: imx6 optimized irq
+[   20.192712] spi_imx 2010000.ecspi: dma setup, master is dma capable
+[   20.208712] spi_imx 2010000.ecspi: probed
+[   20.208712] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+[   20.208712] of_dma_request_slave_channel: dma-names property missing or empty
+[   20.208712] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+[   20.208712] spi_imx 2018000.ecspi: dma setup error,use pio instead
+[   20.216712] spi_imx 2018000.ecspi: probed
+
+imx6x-std login: [   20.294690] systemd-sysctl[1584]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+[   20.384712] ovip-sys-process-udev.sh: add 'EXCLUDED': rx-0 
+[   20.384712] ovip-sys-process-udev.sh: -> Ethernet adapter: : SubSystem: queues
+[   20.384712] ovip-sys-process-udev.sh: -> Device ignored
+[   20.710712] hidraw: raw HID events driver (C) Jiri Kosina
+[   20.738712] imx-spdif sound-spdif.26:  dit-hifi <-> 2004000.spdif mapping ok
+[   20.824712] caam_jr 2101000.jr0: failed to flush job ring 0
+[   20.824712] caam_jr: probe of 2101000.jr0 failed with error -5
+[   20.824712] caam_jr 2102000.jr1: failed to flush job ring 1
+[   20.824712] caam_jr: probe of 2102000.jr1 failed with error -5
+[   20.982734] usbcore: registered new interface driver usbhid
+[   20.982734] usbhid: USB HID core driver
+[   21.204712] input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0
+[   21.204712] hid-generic 0003:0627:0001.0001: input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet] on usb-ci_hdrc.2-1/input0
+Reloading.
+[   21.274690] imx-generic-ssi sound_bluetooth.21:  bluetooth <-> 2028000.ssi mapping ok
+[   21.276712] IIOV: version OIP_SSW 3.1.0
+[   21.454712] IIOV: can not determine DFT variant 0 0 0 FILE
+[1;31m/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.[0m
+[   21.462712] imx-generic-ssi sound_texttospeech.23:  texttospeech <-> 202c000.ssi mapping ok
+[   21.482712] snd-soc-dummy snd-soc-dummy: ASoC: Failed to create platform debugfs directory
+[   21.484734] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[   21.486712] imx-generic-ssi sound_soundgenerator_microphone.25:  snd-soc-dummy-dai <-> asrc_p2p.4 mapping ok
+[   21.486712] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+/run/nac-full/carplay-wireless-harness.sh: line 76: can't create /etc/airplay.conf: Read-only file system
+carplay-wireless-harness.service: main process exited, code=exited, status=2/INVALIDARGUMENT
+Unit carplay-wireless-harness.service entered failed state.
+[   22.902690] mousedev: PS/2 mouse device common for all mice
+[   24.452712] DBG sensor data is at b05d7b00
+[   24.452712] adv7182 1-0021: allways-powered setting is not found
+[   24.544712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   24.544712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   24.544712] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+[   24.544712] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[   24.544712] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+SCFG[1176]: mainAug 21 2023 08:51:51
+[   22.822021]~DLT~ 1176~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[   22.822021]~DLT~ 1176~WARNING  ~No application registered while trying to register ContextID  PCL!
+[   22.825999]~DLT~ 1176~WARNING  ~No application registered while trying to register ContextID PCOM!
+[   28.138712] i2c i2c-1: Timeout!
+[   28.138712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   28.138712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   28.138712] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+[   28.138712] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+[   28.138712] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+SCFG[1176]: main: Reading of key ERG_OVIP_SEM_SOC_LOGGING_MODE fails with code 0
+SCFG[1176]: Logging Mode before Exit :: LoggingMode=3
+SCFG[1176]: OVIP_SSW_SEM_SCFG: Exit.
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=4ef1fe1c075445b4d094febf00000010
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=480
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+NAC_MOCK_VEHICLE_REGISTER n=7 ids=735,737,738,739,740,734,736
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+[   28.661999]~DLT~ 1772~NOTICE   ~Starting DLT Daemon; DLT Package Version: 2.11.0 ALPHA, Package Revision: , build on Aug 18 2022 08:49:43
++SYSTEMD +SYSTEMD_WATCHDOG -TEST -SHM
+
+[   28.661999]~DLT~ 1772~INFO     ~System booted with systemd
+[   28.663999]~DLT~ 1772~WARNING  ~FIFO user /tmp/dlt error: 'No such file or directory'.  Re-create it.
+[   28.663999]~DLT~ 1772~INFO     ~Changed FIFO size of '/tmp/dlt' to 262144 bytes
+[   28.663999]~DLT~ 1772~INFO     ~dlt_daemon_socket_open: Socket created - socket_family:2, socket_type:1, protocol:6
+[   28.668021]~DLT~ 1772~INFO     ~dlt_daemon_socket_open: Listening on the default DLT port.
+[   28.668021]~DLT~ 1772~INFO     ~dlt_daemon_socket_open: Socket send queue size: 16384
+[   28.668021]~DLT~ 1772~INFO     ~<Systemd watchdog> initialized with 900s timer
+[   28.669999]~DLT~ 1772~WARNING  ~DLT runtime-application load, cannot open file /tmp/dlt-runtime-application.cfg: No such file or directory
+[   28.678021]~DLT~ 1772~INFO     ~Runtime Option: LoggingMode=3
+[   28.678021]~DLT~ 1772~INFO     ~Ringbuffer configuration: 500000/10000000/500000
+[   28.682021]~DLT~ 1772~NOTICE   ~Failed to open ECU Software version file.
+[   28.682021]~DLT~ 1772~INFO     ~<Timing packet> initialized with 1s timer
+[   28.682021]~DLT~ 1772~INFO     ~Switched to buffer state for socket connections.
+[   31.660712] i2c i2c-1: Timeout!
+[   31.660712] i2c_imx_check_bus: 5 callbacks suppressed
+[   31.660712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   31.660712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   31.660712] i2c i2c-1: i2c_imx_check_bus data   0: 52 
+[   31.660712] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[   31.660712] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+[   31.662690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   31.662690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   31.662690] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[   31.662690] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+[   31.662690] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=1 prev=0
+[   35.320690] i2c i2c-1: Timeout!
+[   38.892712] i2c i2c-1: Timeout!
+[   38.892712] i2c_imx_check_bus: 10 callbacks suppressed
+[   38.892712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   38.892712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   38.892712] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+[   38.892712] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[   38.892712] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+[   38.894690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   38.894690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   38.894690] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   38.894690] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[   38.894690] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[   42.442712] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[   45.950690] i2c i2c-1: Timeout!
+[   45.950690] i2c_imx_check_bus: 10 callbacks suppressed
+[   45.950690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   45.950690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   45.950690] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[   45.950690] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+[   45.950690] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+[   45.952690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   45.952690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   45.952690] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+[   45.952690] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+[   45.952690] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+Time has been changed
+Time has been changed
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=4ef1fe1c075445b4d094febf00000010
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_REGISTER n=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_FULLOS_BROKER_BEGIN pid=1989
+[   49.452712] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+NAC_MOCK_VEHICLE_SET call=1 n=4 total=4
+NAC_MOCK_VEHICLE_SET call=2 n=2 total=5
+[   49.872712] systemd-udevd[1173]: worker [1190] /devices/soc0/soc.1/2100000.aips-bus/21a4000.i2c/i2c-1/1-0021 timeout; kill it
+[   49.872712] systemd-udevd[1173]: seq 725 '/devices/soc0/soc.1/2100000.aips-bus/21a4000.i2c/i2c-1/1-0021' killed
+NAC_FULLOS_BROKER_MASTER owner=1 wait=1s
+NAC_FULLOS_HMIAFKW_PIDS master=1858 hmi=1991
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=7591a000-759c5000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=759c5000-759cc000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1858 base=759cc000-759cf000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=master pid=1858 entries=12
+NAC_FULLOS_HMIAFKW_DB tag=master pid=1858 fd=12 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_DB tag=master pid=1858 open=1
+NAC_FULLOS_HMIAFKW_BEFORE
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+[   53.014690] i2c i2c-1: Timeout!
+[   53.014690] i2c_imx_check_bus: 10 callbacks suppressed
+[   53.014690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   53.014690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   53.014690] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   53.014690] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   53.030712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   53.032712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   53.032712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   53.032712] i2c i2c-1: i2c_imx_check_bus data   0: 5A 
+[   53.032712] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+[   53.032712] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+NAC_MOCK_VEHICLE_SET call=3 n=4 total=5
+NAC_MOCK_VEHICLE_SET call=4 n=2 total=5
+Time has been changed
+Time has been changed
+NAC_MOCK_VEHICLE_SET call=5 n=1 total=6
+Time has been changed
+Time has been changed
+[   56.532690] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+Time has been changed
+[   60.034690] i2c i2c-1: Timeout!
+[   60.034690] i2c_imx_check_bus: 10 callbacks suppressed
+[   60.034690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   60.034690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   60.034690] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[   60.034690] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+[   60.037704] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+Time has been changed
+[   60.066712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   60.066712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   60.066712] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+[   60.066712] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+[   60.066712] i2c i2c-1: i2c_imx_check_bus data   0: 60 B0 
+NAC_FULLOS_BROKER_HMI hmi=1991 internal_service=1 wait=6s
+NAC_MOCK_BROKER_ROUND n=1 master_pid=0
+NAC_MOCK_BROKER_ALLOC
+NAC_MOCK_BROKER_STARTSESSION name=HmiSessionState base=HmiSessionState
+NAC_MOCK_BROKER_INITDONE
+NAC_MOCK_BROKER_SETID
+NAC_MOCK_BROKER_GROUP group=0
+NAC_MOCK_BROKER_GROUP group=1
+NAC_MOCK_GROUP_INTERNAL group=0
+NAC_MOCK_GROUP_INTERNAL group=1
+NAC_MOCK_BROKER_DONE n=1 master_pid=0
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=720b6000-720ca000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=720ca000-720d2000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=720d2000-720d3000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=759a8000-75a53000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=75a53000-75a5a000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=75a5a000-75a5d000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=hmi pid=1991 entries=18
+NAC_FULLOS_HMIAFKW_DB tag=hmi pid=1991 fd=6 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_DB tag=hmi pid=1991 open=1
+NAC_FULLOS_HMIAFKW_AFTER step=hmi-ready
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_STATUSLINE_PROBE begin dest=com.ovip.uifwk.internalApplicationService internal_service=1
+NAC_FULLOS_STATUSLINE_XML path=/
+interface name="org.freedesktop.DBus.Introspectable"
+method name="Introspect"
+interface name="org.freedesktop.DBus.Peer"
+method name="Ping"
+method name="GetMachineId"
+NAC_FULLOS_STATUSLINE_XML path=/com/ovip/uifwk/internalApplicationService
+interface name="com.ovip.uifwk.internalApplicationService"
+method name="sltAddNotificationListItem"
+method name="sltRemoveNotificationListItem"
+method name="sltRemoveNotificationListItems"
+method name="sltAddStatusLineGroup"
+method name="sltRemoveStatusLineGroup"
+method name="sltRemoveStatusLineGroups"
+method name="sltAddNotificationPanelGroup"
+method name="sltRemoveNotificationPanelGroup"
+method name="sltRemoveNotificationPanelGroups"
+method name="sltRequestShowFOMPopup"
+interface name="org.freedesktop.DBus.Properties"
+method name="Get"
+method name="Set"
+method name="GetAll"
+interface name="org.freedesktop.DBus.Introspectable"
+method name="Introspect"
+interface name="org.freedesktop.DBus.Peer"
+method name="Ping"
+method name="GetMachineId"
+NAC_FULLOS_STATUSLINE_XML path=/IStatusLine
+NAC_FULLOS_STATUSLINE_XML path=/StatusLine
+NAC_FULLOS_STATUSLINE_ADD path=/ group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/' 
+NAC_FULLOS_STATUSLINE_ADD path=/ group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/' 
+NAC_FULLOS_STATUSLINE_ADD path=/com/ovip/uifwk/internalApplicationService group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService' 
+NAC_FULLOS_STATUSLINE_ADD path=/com/ovip/uifwk/internalApplicationService group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/com/ovip/uifwk/internalApplicationService' 
+NAC_SHM_PROBE_BEGIN
+       key      shmid perms       size  cpid  lpid nattch   uid   gid  cuid  cgid      atime      dtime      ctime        rss       swap
+1359810777          0   600       1428  1858  1991     10     0     0     0     0 1795513261          0 1795513261       4096          0
+1359811838      32769   600       4104  1986  1991      2     0     0     0     0 1795513260          0 1795513260       8192          0
+1359811843      65538   600      21000  1991  1986      4     0     0     0     0 1795513260 1795513260 1795513260      24576          0
+1359811845      98307   600      15632  1991  1991      4     0     0     0     0 1795513261          0 1795513260      16384          0
+1359811852     131076   600     838560  1991  1991      1     0     0     0     0 1795513260          0 1795513260     839680          0
+1359811879     163845   600     163840  1991  1991      1     0     0     0     0 1795513261          0 1795513261     163840          0
+1359811883     196614   600      10220  1991  1991      1     0     0     0     0 1795513261          0 1795513261      12288          0
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_sharedmemory_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_sharedmemory_sharednotificationinternalappsyshmiovip44d0ed2f421ea7b696aea22c73b3a9b796759dc0
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_sharedmemory_sharednotificationpanelinternalappsyshmiovip45f92b17bf3a23e214522a09545f61f8417f8522
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_sharedmemory_shmitemszonesuifwkovip8d8a1075b18a8fb08d289f79cb037bd172fa3c65
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_sharedmemory_shmsurfaceszonesuifwkovipe7c033b28bd8d0fceeea92ce2ac2c04c1646152a
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_sharedmemory_shmwatchdogzonesuifwkovipf9c6905d74b6db106e12d12beb8af18ea5b769fd
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_lockauthzonesuifwkovip64cb14f8c2727ea6c3dd3ec820b2b2d9b4cb3a36
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_lockitemszonesuifwkovipf9391cfe0f4424b14c51f7f34ed882b0b7acf728
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_locksurfaceszonesuifwkovipe08a7087bf3dbc1a5c16b688b978a2ecd3bcc5c6
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_lockwatchdogzonesuifwkovipe4ba459cdc7072cd0ac0cdce481abf20787e4002
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_semaphorehmicommonsyshmiovip0601ed168fe5638022f16d7d0c7d47eb584668b0
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_semaphorenotificationinternalappsyshmiovipd417b5dc008cd8ed5dbecec36f7c4ebb4f92ba65
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_semaphorenotificationpanelinternalappsyshmiovipaedc376969a65b36cfd2ef7b65cae251259183ee
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_sharednotificationinternalappsyshmiovip44d0ed2f421ea7b696aea22c73b3a9b796759dc0
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_sharednotificationpanelinternalappsyshmiovip45f92b17bf3a23e214522a09545f61f8417f8522
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_shmitemszonesuifwkovip8d8a1075b18a8fb08d289f79cb037bd172fa3c65
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_shmsurfaceszonesuifwkovipe7c033b28bd8d0fceeea92ce2ac2c04c1646152a
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_shmwatchdogzonesuifwkovipf9c6905d74b6db106e12d12beb8af18ea5b769fd
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_xdabetriggeritemszonesuifwkovip5740096cd12eed74a5eab0c5142cbe38ff30427d
+-rw-r-----    1 root     root             0 Nov 24 09:41 qipc_systemsem_xftriggeritemszonesuifwkovip9a3230e589a9d8c3d226bdeb55b72832ea7db74a
+drwxrwxrwt    2 root     root           600 Jan  1  1970 .
+drwxr-xr-x   11 root     root          1660 Jan  1  1970 ..
+-rw-rw-rw-    1 root     root          2580 Jan  1  1970 iioFlashTable
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0601_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0602_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0603_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0604_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0606_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_060a_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_060b_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_060d_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0611_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0618_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_061b_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_061c_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0630_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0631_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0632_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0633_0000
+-rw-rw-rw-    1 root     root             0 Jan  1  1970 iio_0635_0000
+NAC_SHM_PROBE_END
+NAC_STATUSLINE_SHM state=attached shmid=32769 bytes=3213 mode=read
+NAC_STATUSLINE_SHM group=0 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=1 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=2 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=3 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=4 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=5 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=6 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=7 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=8 flag=0 owner="" path=""
+NAC_FULLOS_STATUSLINE_MAP tag=master pid=1858 37570000-375cd000 r-xp 00000000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=master pid=1858 375cd000-375d4000 ---p 0005d000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=master pid=1858 375d4000-375d6000 rw-p 0005c000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=hmi pid=1991 37570000-375cd000 r-xp 00000000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=hmi pid=1991 375cd000-375d4000 ---p 0005d000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=hmi pid=1991 375d4000-375d6000 rw-p 0005c000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_BROKER_CALL method=allocateBroker args=V:s:HMIInternalApplication
+NAC_FULLOS_BROKER_CALL method=sltStartSession args=V:s:HMIInternalApplication s:HmiSessionState s:com.ovip.uifwk.internalApplicationService b:1
+NAC_FULLOS_BROKER_CALL method=sltInitializationDone args=V:s:HMIInternalApplication
+NAC_FULLOS_BROKER_CALL method=setHMIInternalAppId args=V:s:HMIInternalApplication
+NAC_SNIFF state=armed secs=20 match=path='/Public/Broker'
+[   63.568054] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_FULLOS_HMIAFKW_AFTER step=groups
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_SETTINGS_SHM state=write shmid=0 avail=0 temp=185 old_avail=0 old_temp=0
+NAC_STATUSLINE_SHM state=attached shmid=32769 bytes=3213 mode=read
+NAC_STATUSLINE_SHM group=0 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=1 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=2 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=3 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=4 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=5 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=6 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=7 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=8 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM state=attached shmid=32769 bytes=3213 mode=write
+NAC_STATUSLINE_SHM write owner=HMIInternalApplication time=qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml temp=qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_STATUSLINE_SHM group=0 flag=0 owner="HMIInternalApplication" path="qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml"
+NAC_STATUSLINE_SHM group=1 flag=0 owner="HMIInternalApplication" path="qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"
+NAC_STATUSLINE_SHM group=2 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=3 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=4 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=5 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=6 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=7 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=8 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM state=attached shmid=32769 bytes=3213 mode=read
+NAC_STATUSLINE_SHM group=0 flag=0 owner="HMIInternalApplication" path="qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml"
+NAC_STATUSLINE_SHM group=1 flag=0 owner="HMIInternalApplication" path="qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"
+NAC_STATUSLINE_SHM group=2 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=3 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=4 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=5 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=6 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=7 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=8 flag=0 owner="" path=""
+NAC_FULLOS_HMIAFKW_FINAL
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_STATUSLINE_SHM state=attached shmid=32769 bytes=3213 mode=read
+NAC_STATUSLINE_SHM group=0 flag=0 owner="HMIInternalApplication" path="qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml"
+NAC_STATUSLINE_SHM group=1 flag=0 owner="HMIInternalApplication" path="qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml"
+NAC_STATUSLINE_SHM group=2 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=3 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=4 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=5 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=6 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=7 flag=0 owner="" path=""
+NAC_STATUSLINE_SHM group=8 flag=0 owner="" path=""
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=720b6000-720ca000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=720ca000-720d2000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=720d2000-720d3000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=759a8000-75a53000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=75a53000-75a5a000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=1991 base=75a5a000-75a5d000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=hmi pid=1991 entries=18
+NAC_FULLOS_BROKER_DONE t=0s
+NAC_FULLOS_REPORT_BEGIN pid=3066 uptime=63.74
+NAC_FULLOS_HOSTNAME name=imx6x-std
+Time has been changed
+Time has been changed
+[   67.066626] i2c i2c-1: Timeout!
+[   67.066712] i2c_imx_check_bus: 10 callbacks suppressed
+[   67.066712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   67.066712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   67.066712] i2c i2c-1: i2c_imx_check_bus data   0: 5F 
+[   67.066712] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+[   67.066712] i2c i2c-1: i2c_imx_check_bus data   0: 5F A8 
+[   67.068712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   67.068712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   67.068712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   67.068712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[   67.068712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[   70.568495] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+[   74.070712] i2c i2c-1: Timeout!
+[   74.070712] i2c_imx_check_bus: 10 callbacks suppressed
+[   74.070712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   74.070712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   74.070712] i2c i2c-1: i2c_imx_check_bus data   0: B6 
+[   74.070712] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+[   74.070712] i2c i2c-1: i2c_imx_check_bus data   0: B6 08 
+[   74.074712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   74.074712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   74.074712] i2c i2c-1: i2c_imx_check_bus data   0: C0 
+[   74.074712] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+[   74.074712] i2c i2c-1: i2c_imx_check_bus data   0: C0 A0 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[   77.574583] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[   81.076712] i2c i2c-1: Timeout!
+[   81.076712] i2c_imx_check_bus: 10 callbacks suppressed
+[   81.076712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   81.076712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   81.076712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   81.076712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   81.076712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   81.078712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   81.078712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   81.078712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   81.078712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+[   81.078712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+NAC_SNIFF state=done
+Time has been changed
+Time has been changed
+[   84.580712] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[   88.082690] i2c i2c-1: Timeout!
+[   88.082690] i2c_imx_check_bus: 10 callbacks suppressed
+[   88.082690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   88.082690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   88.082690] i2c i2c-1: i2c_imx_check_bus data   0: D9 
+[   88.082690] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[   88.082690] i2c i2c-1: i2c_imx_check_bus data   0: D9 44 
+[   88.084712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   88.084712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   88.088342] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   88.088712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+[   88.088712] i2c i2c-1: i2c_imx_check_bus data   0: 0E 40 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[   91.588690] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[   95.088583] i2c i2c-1: Timeout!
+[   95.088690] i2c_imx_check_bus: 10 callbacks suppressed
+[   95.088690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[   95.088690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   95.088690] i2c i2c-1: i2c_imx_check_bus data   0: E0 
+[   95.088690] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[   95.088690] i2c i2c-1: i2c_imx_check_bus data   0: E0 01 
+[   95.090690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[   95.090690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[   95.090690] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+[   95.090690] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+[   95.090690] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+Time has been changed
+Time has been changed
+[   98.590690] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[  102.094494] i2c i2c-1: Timeout!
+[  102.094690] i2c_imx_check_bus: 10 callbacks suppressed
+[  102.094690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  102.094690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  102.094690] i2c i2c-1: i2c_imx_check_bus data   0: 17 
+[  102.094690] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[  102.094690] i2c i2c-1: i2c_imx_check_bus data   0: 17 41 
+[  102.098690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[  102.104366] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  102.104712] i2c i2c-1: i2c_imx_check_bus data   0: 13 
+[  102.104712] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+[  102.104712] i2c i2c-1: i2c_imx_check_bus data   0: 13 00 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[  105.604690] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+[  109.106712] i2c i2c-1: Timeout!
+[  109.106712] i2c_imx_check_bus: 10 callbacks suppressed
+[  109.106712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  109.106712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  109.106712] i2c i2c-1: i2c_imx_check_bus data   0: 03 
+[  109.106712] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[  109.106712] i2c i2c-1: i2c_imx_check_bus data   0: 03 0C 
+[  109.108712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[  109.108712] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  109.108712] i2c i2c-1: i2c_imx_check_bus data   0: 04 
+[  109.108712] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+[  109.108712] i2c i2c-1: i2c_imx_check_bus data   0: 04 07 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[  112.608712] i2c i2c-1: Timeout!
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[  116.110690] i2c i2c-1: Timeout!
+[  116.110690] i2c_imx_check_bus: 10 callbacks suppressed
+[  116.110690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  116.110690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  116.110690] i2c i2c-1: i2c_imx_check_bus data   0: 1D 
+[  116.110690] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[  116.110690] i2c i2c-1: i2c_imx_check_bus data   0: 1D 40 
+[  116.112690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+[  116.112690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  116.112690] i2c i2c-1: i2c_imx_check_bus data   0: 0C 
+[  116.112690] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+[  116.112690] i2c i2c-1: i2c_imx_check_bus data   0: 0C 22 
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[  119.613922] i2c i2c-1: Timeout!
+NAC_FULLOS_SYSTEM state=unknown waited=60s
+NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s
+NAC_FULLOS_MULTIUSER active=active
+NAC_FULLOS_NET iface=eth0 present=1
+NAC_FULLOS_FAILED unit=carplay-wireless-harness.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED_COUNT n=1
+Time has been changed
+NAC_FULLOS_CARPLAY_GUARD env=[none] shim=none
+Time has been changed
+[  123.154690] i2c i2c-1: Timeout!
+[  123.154690] i2c_imx_check_bus: 10 callbacks suppressed
+[  123.154690] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+[  123.154690] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+[  123.154690] i2c i2c-1: i2c_imx_check_bus data   0: 0D 
+[  123.154690] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[  123.154690] i2c i2c-1: i2c_imx_check_bus data   0: 0D 88 
+[  123.156712] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000002 SCL:0 & SDA:0
+[  123.156712] i2c i2c-1: i2c_imx_check_bus msg 1/2 W addr:21, flags 0000 len:  1 done:  0
+[  123.156712] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[  123.156712] i2c i2c-1: i2c_imx_check_bus data   0: 11 
+[  123.156712] i2c i2c-1: i2c_imx_check_bus msg 2/2 R addr:21, flags 0001 len:  1 done:  0
+Time has been changed
+Time has been changed
+[  124.704690] Exception: Occurred for PID 3729 (/usr/share/ovip/CarPlayApplication/CarPlayApplication-platformoffscreen)
+Exception: Occurred for PID 3729 (/usr/share/ovip/CarPlayApplication/CarPlayApplication-platformoffscreen)
+1(systemd)---3066(report.sh)---3729(CarPlayApplicat)
+[  124.752712] Exception: Starting wd_trigger@3729.service for PID: 3729
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+Time has been changed
+Time has been changed
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+[  126.656690] i2c i2c-1: Timeout!
+[  126.662712] systemd-udevd[1173]: worker [1190] terminated by signal 9 (Killed)
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+Time has been changed
+Time has been changed
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+Read : 4 MB   ==> 26.03%   nac-report.service: Got notification message from PID 3729, but reception is disabled.
+Read : 12 MB   ==> 8.94%   NAC_FULLOS_CARPLAY_DIRECT state=alive pid=3729
+NAC_FULLOS_CARPLAY_LOG_BEGIN
+NAC_FULLOS_CARPLAY_LOG_END
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+NAC_FULLOS_UNIT unit=multi-user.target active=active sub=active
+NAC_FULLOS_UNIT unit=nac-prepare.service active=active sub=exited
+Time has been changed
+Time has been changed
+NAC_FULLOS_UNIT unit=nac-xvfb.service active=inactive sub=dead
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+NAC_FULLOS_UNIT unit=dbus.service active=active sub=running
+NAC_FULLOS_UNIT unit=node-state-manager.service active=active sub=running
+NAC_FULLOS_UNIT unit=node-startup-controller.service active=active sub=running
+Read : 20 MB   ==> 5.64%   NAC_FULLOS_UNIT unit=ovip-sys-hmi-start-luc.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-application-framework.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-display-config.service active=active sub=running
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+NAC_FULLOS_UNIT unit=ovip-core-ssw-display-manager.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwksurfacemanager.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkappprocess.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-systemapp.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-carinfo.service active=active sub=running
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+NAC_FULLOS_UNIT unit=date-and-time.service active=active sub=running
+NAC_FULLOS_UNIT unit=dlt.service active=active sub=running
+NAC_FULLOS_UNIT unit=nac-hmi-assets.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=nac-broker.service active=active sub=exited
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+NAC_FULLOS_UNIT unit=ovip-sys-conn-carplayapplication.service active=unknown sub=dead
+Read : 32 MB   ==> 3.76%   NAC_FULLOS_HMI_UNIT prop=ExecStart value={ path=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication ; argv[]=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform offscreen ; ignore_errors=no ; start_time=[Tue 2026-11-24 09:41:01 UTC] ; stop_time=[n/a] ; pid=1991 ; code=(null) ; status=0/0 }
+NAC_FULLOS_HMI_UNIT prop=Environment value=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework HOME=/home/root XDG_RUNTIME_DIR=/tmp OVIP_UIFWK_WELCOME_ANIMATION=0 QT_QPA_PLATFORM=offscreen QSG_RENDER_LOOP=basic QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1 DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket NAC_RT_DBUS_TRACE=0
+NAC_FULLOS_HMI_UNIT prop=User value=stdOVIPuser
+NAC_FULLOS_HMI_UNIT prop=StandardError value=inherit
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMI_UNIT prop=StandardOutput value=journal
+NAC_FULLOS_HMI_UNIT prop=NotifyAccess value=main
+NAC_FULLOS_HMI_UNIT etc_mount=tmpfs tmpfs
+NAC_FULLOS_HMI_UNIT dropin_dir=00-ovip-sys-hmi-uifwkappprocess-cgroup.conf,restrict.conf,zz-nac-qemu.conf,
+NAC_FULLOS_HMI_UNIT dropin_present=1 bytes=1818
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+NAC_FULLOS_HMI_UNIT dropin_execstart=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform offscreen
+NAC_FULLOS_HMI_UNIT dropin_paths=/etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/00-ovip-sys-hmi-uifwkappprocess-cgroup.conf /etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/restrict.conf /etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf
+NAC_FULLOS_HMI_UNIT run_dir=
+NAC_FULLOS_HMI_UNIT staged_dir=drwxr-xr-x    2 root     root           100 Jan  1  1970 .|drwxr-xr-x  166 root     root          9400 Jan  1  1970 ..|lrwxrwxrwx    1 root     root            38 Jan  1  1970 00-ovip-sys-hmi-uifwkappprocess-cgroup.conf -> /lib/systemd/system/cgroups/luc.cgroup|-r--r--r--    1 root     root           336 Aug 21  2023 restrict.conf|-rw-r--r--    1 root     root          1818 Jan  1  1970 zz-nac-qem
+NAC_FULLOS_HMI_UNIT cmdline=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform offscreen 
+NAC_FULLOS_HMI_UNIT environ_preload=
+NAC_FULLOS_NAME name=org.freedesktop.DBus owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk.hmilc owner=1
+Read : 40 MB   ==> 3.25%   NAC_FULLOS_NAME name=com.ovip.uifwk.internalApplicationService owner=1
+NAC_FULLOS_NAME name=org.genivi.NodeStateManager owner=1
+NAC_FULLOS_NAME name=org.freedesktop.systemd1 owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+NAC_FULLOS_NAME name=com.contiautomotive.carinfo owner=1
+NAC_FULLOS_NAME name=com.ovip.carplay.CarPlayQtService owner=0
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayConfigurationService owner=0
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayManager owner=0
+NAC_FULLOS_NAME name=com.ovip.afw.ApplicationExecutionControl owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensor owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensorserver owner=1
+NAC_FULLOS_PROC pattern=NodeStateManager pid=1228 comm=NodeStateManage
+NAC_FULLOS_PROC pattern=node-startup-controller pid=1213 comm=node-startup-co
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+NAC_FULLOS_PROC pattern=ApplicationFwkCore pid=1235 comm=ApplicationFwkC
+Read : 51 MB   ==> 2.69%                                                                                  Compressed 54439936 bytes into 1464884 bytes ==> 2.69%
+nac-report.service: Got notification message from PID 3729, but reception is disabled.
+[  133.956712] Exception: Crash in CarPlayApplicat<3729>, thread 3729, signal 11, pc 37686820, lr 006f7708
+Exception: Crash in CarPlayApplicat<3729>, thread 3729, signal 11, pc 37686820, lr 006f7708
+NAC_FULLOS_PROC pattern=UIFwkMasterProcess pid=1858 comm=UIFwkMasterProc
+Time has been changed
+Time has been changed
+Exception: Report written to /tmp/crash_reports/tmp/crash.CarPlayApplicat-11.00h02m02s740-full.tar
+[  134.358998] Exception: Report written to /tmp/crash_reports/tmp/crash.CarPlayApplicat-11.00h02m02s740-full.tar
+NAC_FULLOS_PROC pattern=HMIInternalApplication pid=1991 comm=HMIInternalAppl
+NAC_FULLOS_PROC pattern=HMISystemApplication pid=1986 comm=HMISystemApplic
+NAC_FULLOS_PROC pattern=CarInfo pid=1227 comm=CarInfoThread
+NAC_FULLOS_PROC pattern=date-and-time pid=1226 comm=date-and-time
+NAC_FULLOS_PROC pattern=DispMgrDaemon pid=0 comm=-
+NAC_FULLOS_PROC pattern=DisplayConfigurationService pid=1224 comm=DisplayConfigur
+NAC_FULLOS_PROC pattern=dbus-daemon pid=1164 comm=dbus-daemon
+NAC_FULLOS_MOCK unit=nac-mock-vehicle.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-radio.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-nav.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-net.service active=active
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_MOCK_READY unit=nac-mock-vehicle.service marker=NAC_MOCK_VEHICLE_READY line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-radio.service marker=NAC_MOCK_RADIO_SERVICE_READY line=-
+Time has been changed
+Time has been changed
+NAC_FULLOS_MOCK_READY unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-net.service marker=NAC_MOCK_NET_HOOK line=-
+NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service
+NAC_FULLOS_MOCK_JOURNAL_END
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-vehicle.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-radio.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-nav.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-net.service active=active
+NAC_FULLOS_PROCSTATE pattern=DispMgrDaemon pid=0
+NAC_FULLOS_PROCSTATE pattern=SurfaceManager pid=0
+NAC_FULLOS_PROCSTATE pattern=UIFwkMasterProcess pid=1858 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0xce01e8 0x5 0xb7f28 0xc72b70 0x5 0xc73580 0x7ee56778 0x350314d4 stack=?
+NAC_FULLOS_PROCSTATE pattern=HMIInternalApplication pid=1991 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1028fe8 0x4 0x1386 0xf69518 0x4 0xf69498 0x7edaf868 0x350314d4 stack=?
+NAC_FULLOS_PROCSTATE pattern=CarInfo pid=1227 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x185a248 0x1 0x7d0 0x74c05508 0x1 0x1851130 0x7eb9c1d8 0x350314d4 stack=?
+NAC_FULLOS_PROCSTATE pattern=date-and-time pid=1226 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x483e60 0x1 0xffffffff 0x483e40 0x1 0x480150 0x7ec67338 0x350314d4 stack=?
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_FULLOS_HMI_STREAM connected=0 line=-
+NAC_FULLOS_SHM_BEGIN
+-rw-r-----    1 root     root             0 Nov 24 09:41 /tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c
+-rw-r-----    1 root     root             0 Nov 24 09:41 /tmp/qipc_sharedmemory_sharednotificationinternalappsyshmiovip44d0ed2f421ea7b696aea22c73b3a9b796759dc0
+-rw-r-----    1 root     root             0 Nov 24 09:41 /tmp/qipc_sharedmemory_sharednotificationpanelinternalappsyshmiovip45f92b17bf3a23e214522a09545f61f8417f8522
+-rw-r-----    1 root     root             0 Nov 24 09:41 /tmp/qipc_sharedmemory_shmitemszonesuifwkovip8d8a1075b18a8fb08d289f79cb037bd172fa3c65
+-rw-r-----    1 root     root             0 Nov 24 09:41 /tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+-rw-r-----    1 root     root             0 Nov 24 09:41 /tmp/qipc_sharedmemory_shmsurfaceszonesuifwkovipe7c033b28bd8d0fceeea92ce2ac2c04c1646152a
+-rw-r-----    1 root     root             0 Nov 24 09:41 /tmp/qipc_sharedmemory_shmwatchdogzonesuifwkovipf9c6905d74b6db106e12d12beb8af18ea5b769fd
+       key      shmid perms       size  cpid  lpid nattch   uid   gid  cuid  cgid      atime      dtime      ctime        rss       swap
+1359810777          0   600       1428  1858  3729     10     0     0     0     0 1795513320 1795513320 1795513261       4096          0
+1359811838      32769   600       4104  1986  3729      2     0     0     0     0 1795513320 1795513320 1795513260       8192          0
+1359811843      65538   600      21000  1991  3729      4     0     0     0     0 1795513320 1795513320 1795513260      24576          0
+1359811845      98307   600      15632  1991  3729      4     0     0     0     0 1795513320 1795513320 1795513260      16384          0
+1359811852     131076   600     838560  1991  1991      1     0     0     0     0 1795513260          0 1795513260     839680          0
+1359811879     163845   600     163840  1991  1991      1     0     0     0     0 1795513261          0 1795513261     163840          0
+1359811883     196614   600      10220  1991  1991      1     0     0     0     0 1795513261          0 1795513261      12288          0
+NAC_FULLOS_SHM_END
+NAC_FULLOS_HMIAFKW_BEGIN
+NAC_FULLOS_HMIAFKW_DB_QSF present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_PROC tag=UIFwkMasterProcess pid=1858
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=7591a000-759c5000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=759c5000-759cc000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=1858 base=759cc000-759cf000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_PROC tag=HMIInternalApplication pid=1991
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=378e0000-37944000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=37944000-3794b000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=3794b000-3794e000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=720b6000-720ca000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=720ca000-720d2000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=720d2000-720d3000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=759a8000-75a53000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=75a53000-75a5a000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=1991 base=75a5a000-75a5d000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MISSING internalapp=0 settings=0 datetime=0
+NAC_FULLOS_HMIAFKW_END
+NAC_FULLOS_CRASH_REPORT_BEGIN
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s
+NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+-rw-rw-rw-    1 root     root       1503744 Nov 24 09:42 crash.CarPlayApplicat-11.00h02m02s740-full.tar
+drwxrwxrwx    3 root     root            80 Nov 24 09:42 dlt-transfer
+drwxr-xr-x    2 root     root            40 Nov 24 09:42 tmp
+/tmp/crash_reports/crash.CarPlayApplicat-11.00h02m02s740-full.tar
+NAC_FULLOS_CRASH_REPORT file=/tmp/crash_reports/crash.CarPlayApplicat-11.00h02m02s740-full.tar
+NAC_FULLOS_CRASH_REPORT_MEMBERS_BEGIN file=/tmp/crash_reports/crash.CarPlayApplicat-11.00h02m02s740-full.tar
+crash.00h02m02s740.PID-3729/
+crash.00h02m02s740.PID-3729/AdditionalInfo.tar.gz
+crash.00h02m02s740.PID-3729/core.lz4
+crash.00h02m02s740.PID-3729/lz4-decompression-tool.txt
+NAC_FULLOS_CRASH_REPORT_MEMBERS_END
+NAC_FULLOS_CRASH_REPORT_END
+NAC_FULLOS_DLT_BEGIN
+-rw-r--r--    1 root     root       1179004 Nov 24 09:45 dlt_offlinetrace_19700101_000028.dlt
+NAC_FULLOS_DLT_FILE /tmp/dltoffline/dlt_offlinetrace_19700101_000028.dlt
+9248 2026/11/24 09:45:00.012000    2628260 190 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+9249 2026/11/24 09:45:00.012000    2628260 059 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+9284 2026/11/24 09:45:00.006022    2648379 042 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+9303 2026/11/24 09:45:00.006022    2648420 198 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+9304 2026/11/24 09:45:00.006022    2648420 073 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+9349 2026/11/24 09:45:00.007978    2668800 073 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+9350 2026/11/24 09:45:00.009978    2668820 204 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+9351 2026/11/24 09:45:00.009978    2668820 084 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+9404 2026/11/24 09:45:00.005978    2689219 104 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+9405 2026/11/24 09:45:00.009978    2689259 210 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+9406 2026/11/24 09:45:00.009978    2689259 095 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+9466 2026/11/24 09:45:00.006022    2709500 135 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+9467 2026/11/24 09:45:00.010022    2709540 218 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+9468 2026/11/24 09:45:00.010022    2709540 109 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+9521 2026/11/24 09:45:00.006000    2729760 166 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+9522 2026/11/24 09:45:00.008000    2729760 224 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+9523 2026/11/24 09:45:00.008000    2729780 120 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+9570 2026/11/24 09:45:00.002000    2750119 197 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+9600 2026/11/24 09:45:00.012000    2750219 232 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+9601 2026/11/24 09:45:00.012000    2750219 134 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+NAC_FULLOS_DLT_END
+NAC_FULLOS_READY verdict=no-systemd failed_units=1
+NAC_FULLOS_REPORT_DONE
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_NET_HMI_READY wait=240s
+NAC_MOCK_NET_HMI_READY wait=240s
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS (stock nav map, not in the update)
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS (stock nav map, not in the update)
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+[1;31movip-core-ssw-display-config.service watchdog timeout![0m
+[ 1828.732712] Exception: Occurred for PID 1224 (/usr/bin/DisplayConfigurationService)
+Exception: Occurred for PID 1224 (/usr/bin/DisplayConfigurationService)
+1(systemd)---1224(DisplayConfigur)
+[ 1828.798712] Exception: Starting wd_trigger@1224.service for PID: 1224
+Time has been changed
+Time has been changed
+Read : 4 MB   ==> 2.62%   Read : 12 MB   ==> 1.18%   Time has been changed
+Time has been changed
+Read : 16 MB   ==> 0.99%   Read : 20 MB   ==> 1.02%   Read : 28 MB   ==> 0.85%   Read : 32 MB   ==> 0.79%   Read : 40 MB   ==> 0.71%   Time has been changed
+Time has been changed
+                                                                               Compressed 43286528 bytes into 319225 bytes ==> 0.74%
+[ 1833.936734] Exception: Crash in DisplayConfigur<1224>, thread 1224, signal 6, pc 350314d0, lr 350314c4
+Exception: Crash in DisplayConfigur<1224>, thread 1224, signal 6, pc 350314d0, lr 350314c4
+Exception: Report written to /tmp/crash_reports/tmp/crash.DisplayConfigur-6.00h30m26s830-full.tar
+[ 1834.084712] Exception: Report written to /tmp/crash_reports/tmp/crash.DisplayConfigur-6.00h30m26s830-full.tar
+ovip-core-ssw-display-config.service: main process exited, code=dumped, status=6/ABRT
+Unit ovip-core-ssw-display-config.service entered failed state.
+Triggering OnFailure= dependencies of ovip-core-ssw-display-config.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
+Time has been changed
