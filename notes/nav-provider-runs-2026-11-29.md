@@ -3,6 +3,33 @@
 All runs: `vehicle_tested=false`, `installable=false`. No shipped byte modified.
 Each run is one gate slot, released at exit.
 
+## Run 4 — 2026-11-29 23:17, slot 3 — HARNESS NO-CLAIM (never booted)
+
+The FDT fixture boot aborted **before the guest started**: no QEMU, no boot.
+Evidence: `evidence/nav-fleet-fdt-1/` contains **only** `summary.json` — no
+`console.log`, `queued=false`, `launched=false`, `pixels=0`, empty `errors`.
+The launcher reported `SIX guest exited before a verdict (rc=1)`.
+
+Reported error (the reason QEMU was never launched):
+
+```
+guest entry line is 1036 bytes; the serial shell accepts about 1015. Trim
+NAC_RT_*/NAC_MOCK_* env (the longest entries are listed first)
+```
+
+This is the documented serial-entry limit, not a guest, port, image or
+`prepare_rt` fault: `emulator-rt/images/rt.cpio.gz` (49,649,650 B),
+`rt-stock.cpio.gz` and `firmware/.../rootfs-sd.img` were all present and built.
+
+**Nothing about NavKitApp, the FDT parse, the provider or the crash site was
+observable in this run.** It must not be counted as evidence for or against any
+of them.
+
+Next action (2026-11-30, not yet done): rebuild the payload in this worktree
+(`NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py`), then one slot-3 boot with
+`NAC_RT_NAV_FDT=1` + the three-outcome readout described in
+`notes/nav-emulator-fdt-2026-11-29.md`.
+
 ## Round 3 — 2026-11-29, slot 3, ports 5755–5761
 
 Evidence: `evidence/nav-fleet-profile-provider-3/` (`EXCERPTS.md` holds the
