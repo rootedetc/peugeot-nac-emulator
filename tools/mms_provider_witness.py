@@ -63,15 +63,17 @@ def main() -> int:
     os.environ['NAC_MMS_MODE'] = mode
 
     # Fleet slot (NAC_QEMU_SLOT=1..3): the gate assigns it; every 55xx port
-    # shifts by 100*(slot-1). The listeners below and the guest HMI port must
-    # agree, so both are derived from the same slot. Slot 1 = unshifted.
+    # shifts by 100*(slot-1). The guest HMI port, the guest app-stream offset
+    # and this witness's listeners must all agree, so all three are derived
+    # from this one value. Slot 1 = the historic, unshifted ladder.
     slot = int(os.environ.get('NAC_QEMU_SLOT') or 1)
     shift = 100 * (slot - 1)
+    hmi_port = 5555 + shift
     if shift:
-        os.environ['NAC_RT_PORT'] = str(5555 + shift)
-        os.environ['NAC_RT_HMI_PORT'] = str(5555 + shift)
-        os.environ['NAC_RT_APP_PORT_BASE'] = str(5556 + shift)
-        print(f'MMS SLOT slot={slot} shift={shift} hmi={5555 + shift}', flush=True)
+        os.environ['NAC_RT_PORT'] = str(hmi_port)
+        os.environ['NAC_RT_HMI_PORT'] = str(hmi_port)
+        os.environ['NAC_RT_APP_PORT_BASE'] = str(hmi_port + 1)
+    print(f'MMS SLOT slot={slot} shift={shift} hmi={hmi_port}', flush=True)
 
     # Boot defaults the other app witnesses rely on (see six_tile_witness main).
     for key, value in {
@@ -252,14 +254,14 @@ def main() -> int:
     # so the media app can connect later. See nac_multistream.combined_app_count.
     #
     # Multi-slot policy (fleet brief 2026-11-29): the gate exports
-    # NAC_QEMU_SLOT=1..3 and every 55xx port shifts by 100*(slot-1). Deriving the
-    # base here means a pinned slot actually works instead of colliding with the
-    # other lanes' listeners.
-    slot = int(os.environ.get('NAC_QEMU_SLOT') or 1)
-    base = 5555 + 100 * (slot - 1)
+    # NAC_QEMU_SLOT=1..3 and every 55xx port shifts by 100*(slot-1). `slot` and
+    # `shift` were derived once at the top of main(); deriving the base here
+    # means a pinned slot actually works instead of colliding with the other
+    # lanes' listeners.
+    base = hmi_port
     # The guest launcher picks its app stream port from the same offset
     # (nac-tile-apps.sh start_one), so both ends agree without extra plumbing.
-    os.environ.setdefault('NAC_TILE_PORT_OFFSET', str(100 * (slot - 1)))
+    os.environ.setdefault('NAC_TILE_PORT_OFFSET', str(shift))
     names = {'hmi': 0, 'media': 1, 'nav': 2, 'settings': 3,
              'phone': 4, 'apps': 5, 'drive': 6}
     names = {str(base + off): name for name, off in names.items()}
