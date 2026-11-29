@@ -90,6 +90,34 @@ class ButtonPlanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             hb.button_action("BACK")
 
+    def test_press_carries_the_slot_port_base_when_it_is_not_slot_1(self):
+        # A host press runs in the guest shell, which does not inherit
+        # NAC_TILE_PORT_BASE from rt-start.sh: slots 2/3 must pass it inline
+        # or the app would connect to slot 1's listener.
+        original = os.environ.get("NAC_QEMU_SLOT")
+
+        def command(slot):
+            if slot is None:
+                os.environ.pop("NAC_QEMU_SLOT", None)
+            else:
+                os.environ["NAC_QEMU_SLOT"] = str(slot)
+            return hb.guest_command("DRIVE", 1, "abc123")
+
+        try:
+            self.assertNotIn("NAC_TILE_PORT_BASE", command(1))
+            self.assertNotIn("NAC_TILE_PORT_BASE", command(None))
+            for slot, base in ((2, 5655), (3, 5755)):
+                line = command(slot)
+                self.assertIn("NAC_TILE_PORT_BASE=%d sh " % base, line, slot)
+                syntax = subprocess.run(["sh", "-n", "-c", line],
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        finally:
+            if original is None:
+                os.environ.pop("NAC_QEMU_SLOT", None)
+            else:
+                os.environ["NAC_QEMU_SLOT"] = original
+
     def test_probe_command_is_read_only(self):
         command = hb.probe_command(11, "abc123")
         self.assertIn("climate-status", command)
@@ -417,6 +445,182 @@ class DiscoveryTest(unittest.TestCase):
         path = self.lane("nac-visible-sock", age_s=5000, sock=True)
         self.assertTrue(hb.lane_is_live(path, stale_seconds=10))
         self.assertEqual(hb.discover_run_dir(roots=[self.root], stale_seconds=10), path)
+
+
+class ButtonStateTest(unittest.TestCase):
+    """The physical row's per-button states (what the window and image show)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run_dir = Path(self.tmp.name)
+        (self.run_dir / "console.log").write_text("")
+        (self.run_dir / "extra.cmd").write_text("")
+        self.state = hb.BarState(self.run_dir, token="abc123")
+        self.mailbox = self.run_dir / "extra.cmd"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ack(self, seq, button):
+        return "NAC_HOME_BAR_ACK seq=%d token=abc123 button=%s" % (seq, button)
+
+    def test_row_has_the_eight_physical_buttons_in_car_order(self):
+        self.assertEqual(hb.BUTTONS,
+                         ("HOME", "AC", "NAV", "PHONE", "MEDIA", "SETTINGS",
+                          "DRIVE", "APPS"))
+        self.assertEqual(set(self.state.button_state), set(hb.BUTTONS))
+        self.assertTrue(all(v == "idle" for v in self.state.button_state.values()))
+
+    def test_press_moves_the_button_through_queued_to_sent(self):
+        self.state.press("MEDIA", now=0)
+        # queued as soon as the command is in flight
+        self.state._refresh_button_states()
+        self.assertEqual(self.state.button_state["MEDIA"], "queued")
+        seq = int(re.search(r"seq=(\d+)", read(self.mailbox)).group(1))
+        self.state.tick(1, console_lines=[self.ack(seq, "MEDIA")], ack_lines=[])
+        self.assertEqual(self.state.button_state["MEDIA"], "sent")
+        # other buttons are untouched by that press
+        self.assertEqual(self.state.button_state["NAV"], "idle")
+
+    def test_failed_press_shows_failed(self):
+        self.state.press("DRIVE", now=0)
+        self.state.guest.ack_timeout = 0.5   # force the retry path quickly
+        for step in range(1, 6):
+            self.state.tick(step, console_lines=[], ack_lines=[])
+        self.assertEqual(self.state.button_state["DRIVE"], "failed")
+
+    def test_home_delivered_word_marks_the_button_done(self):
+        self.state.tick(1, console_lines=[
+            "NAC_TILE_HOME_CMD sent=1 command=32 client=HMIInternalApplication reply=ok"],
+            ack_lines=[])
+        self.assertEqual(self.state.button_state["HOME"], "done")
+
+    def test_home_failed_injector_marks_the_button_failed(self):
+        self.state.tick(1, console_lines=[
+            "NAC_TILE_HOME_CMD sent=0 command=32 client=HMIInternalApplication reply=error=x"],
+            ack_lines=[])
+        self.assertEqual(self.state.button_state["HOME"], "failed")
+
+    def test_ac_without_a_service_owner_is_held_not_faked(self):
+        self.state.tick(1, console_lines=[
+            "NAC_HOME_BAR_AC_UNAVAILABLE bus=com.ovip.hmi.ClimateHMIService "
+            "path=/OClimateHMIService reason=no_service_owner"], ack_lines=[])
+        self.assertEqual(self.state.button_state["AC"], "hold")
+        self.assertIn("unavailable", self.state.ac_status())
+
+    def test_ac_with_an_owner_is_not_held(self):
+        self.state.tick(1, console_lines=[
+            "NAC_HOME_BAR_AC_STATUS owner=yes bus=com.ovip.hmi.ClimateHMIService"],
+            ack_lines=[])
+        self.assertEqual(self.state.button_state["AC"], "idle")
+        self.assertIn("available", self.state.ac_status())
+
+    def test_set_button_state_refuses_unknowns(self):
+        self.state.set_button_state("nav", "done")
+        self.assertEqual(self.state.button_state["NAV"], "done")
+        with self.assertRaises(ValueError):
+            self.state.set_button_state("BACK", "done")
+        with self.assertRaises(ValueError):
+            self.state.set_button_state("NAV", "glowing")
+
+
+class BarLayoutTest(unittest.TestCase):
+    def test_layout_has_one_cell_per_button_left_to_right(self):
+        layout = hb.bar_layout({})
+        self.assertEqual([b["button"] for b in layout["buttons"]], list(hb.BUTTONS))
+        xs = [b["x"] for b in layout["buttons"]]
+        self.assertEqual(xs, sorted(xs))
+        self.assertGreater(layout["width"], 0)
+        self.assertGreater(layout["height"], 0)
+
+    def test_every_state_has_a_colour_and_a_caption(self):
+        for state in hb.STATE_COLORS:
+            self.assertIn(state, hb.STATE_TEXT)
+            layout = hb.bar_layout({button: state for button in hb.BUTTONS})
+            for entry in layout["buttons"]:
+                self.assertEqual(entry["state"], state)
+                self.assertEqual(entry["fill"], hb.STATE_COLORS[state][0])
+                self.assertEqual(entry["text"], hb.STATE_COLORS[state][1])
+                self.assertEqual(entry["caption"], hb.STATE_TEXT[state])
+
+    def test_ac_hold_is_captioned_record_only(self):
+        layout = hb.bar_layout({"AC": "hold"})
+        ac = [b for b in layout["buttons"] if b["button"] == "AC"][0]
+        self.assertEqual(ac["caption"], "record-only")
+
+    def test_apply_states_parses_and_validates(self):
+        states = hb.apply_states("home=done, AC=hold ,MEDIA=failed")
+        self.assertEqual(states["HOME"], "done")
+        self.assertEqual(states["AC"], "hold")
+        self.assertEqual(states["MEDIA"], "failed")
+        self.assertEqual(states["NAV"], "idle")
+        with self.assertRaises(ValueError):
+            hb.apply_states("BACK=done")
+        with self.assertRaises(ValueError):
+            hb.apply_states("HOME")
+
+
+class LayoutRenderTest(unittest.TestCase):
+    def test_render_writes_a_labeled_png(self):
+        try:
+            from PIL import Image
+        except ImportError:  # pragma: no cover - host dependent
+            self.skipTest("Pillow not installed")
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "bar.png"
+            info = hb.render_bar_png(hb.bar_layout({"HOME": "done"}),
+                                     out, status_lines=["lane: x"],
+                                     footer="host input surface only")
+            # It must never present itself as a window shot or a frame.
+            self.assertEqual(info["kind"], "layout-render")
+            self.assertEqual(info["buttons"], len(hb.BUTTONS))
+            image = Image.open(out)
+            self.assertEqual(image.size, (info["width"], info["height"]))
+            colours = {c for c in image.convert("RGB").getdata()}
+            self.assertIn(_rgb(hb.STATE_COLORS["done"][0]), colours)
+
+
+def _rgb(color):
+    color = color.lstrip("#")
+    return tuple(int(color[i:i + 2], 16) for i in (0, 2, 4))
+
+    def test_render_is_the_same_geometry_as_the_window(self):
+        # Geometry lives in one place, so a rendered image and the Tk row can
+        # be compared; the window must not hard-code its own sizes.
+        source = read(ROOT / "tools/home_bar.py")
+        self.assertIn("bar_layout(", source)
+        self.assertIn("BUTTON_W, BUTTON_H, BUTTON_GAP", source)
+
+
+class WindowSnapshotTest(unittest.TestCase):
+    """Without a working Tk postscript the window shot must be UNAVAILABLE."""
+
+    def test_missing_postscript_reports_unavailable_not_a_fake_png(self):
+        class NoPostscript:
+            def update_idletasks(self):
+                pass
+
+            def __getattr__(self, name):
+                raise AttributeError(name)
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "win.png"
+            result = hb.write_window_snapshot(NoPostscript(), out)
+            self.assertIsNone(result["png"])
+            self.assertFalse(out.exists())
+            paths = [a["path"] for a in result["attempts"]]
+            self.assertEqual(paths[0], "tk-postscript")
+            self.assertIn("AttributeError", result["attempts"][0]["error"])
+
+    def test_window_index_separates_claims_from_the_frame(self):
+        with tempfile.TemporaryDirectory() as td:
+            state = hb.BarState(Path(td), token="abc123")
+            state.set_button_state("AC", "hold")
+            index = hb.window_snapshot_index(state, Path(td) / "win.png")
+            self.assertFalse(index["draws_into_emulated_frame"])
+            self.assertEqual(index["states"]["AC"], "hold")
+            self.assertEqual(index["kind"], "window-snapshot")
+            self.assertIn("shipped binaries", index["claims"])
 
 
 class StatusTextTest(unittest.TestCase):

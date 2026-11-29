@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,6 +98,150 @@ class HomePlanTest(unittest.TestCase):
             self.assertEqual(w.home_plan()["kind"], "unavailable")
         finally:
             hb.button_action = original
+
+
+class ButtonVerdictTest(unittest.TestCase):
+    """Each button is proved on its own stream; nothing passes by accident."""
+
+    def test_full_proof_passes(self):
+        result = w.button_verdict(button="MEDIA", ack=True, frame_new=True,
+                                  focus=True, markers=["NAC_TILE_APP_LAUNCH tile=media"])
+        self.assertTrue(result["pass"])
+        self.assertEqual(result["missing"], [])
+
+    def test_every_required_part_is_fail_closed(self):
+        good = dict(button="MEDIA", ack=True, frame_new=True, focus=True,
+                    markers=["NAC_TILE_APP_LAUNCH tile=media"])
+        for param, value in (("ack", False), ("frame_new", False),
+                             ("focus", False), ("markers", [])):
+            result = w.button_verdict(**dict(good, **{param: value}))
+            self.assertFalse(result["pass"], param)
+            self.assertTrue(result["missing"], param)
+
+    def test_ac_is_record_only_and_never_passes(self):
+        result = w.button_verdict(button="AC", ack=True, frame_new=True,
+                                  focus=True, markers=["x"], record_only=True)
+        self.assertFalse(result["pass"])
+        self.assertTrue(result["record_only"])
+        self.assertEqual(result["no_claim"], "record_only_until_climate_service_owner")
+
+    def test_a_stale_frame_is_not_a_press(self):
+        # frame_new=False models "the stream still shows the picture from the
+        # previous press" (sequence did not advance): not evidence.
+        result = w.button_verdict(button="PHONE", ack=True, frame_new=False,
+                                  focus=True, markers=["x"])
+        self.assertFalse(result["pass"])
+        self.assertIn("frame_new", result["missing"])
+
+    def test_button_mode_is_parsed_and_validated(self):
+        self.assertEqual(w.parse_buttons("home, media ,AC"),
+                         ["HOME", "MEDIA", "AC"])
+        self.assertEqual(w.parse_buttons(""), [])
+        with self.assertRaises(ValueError):
+            w.parse_buttons("MEDIA,BACK")
+
+
+class ButtonModeTest(unittest.TestCase):
+    """The button loop's decisions, against a viewer-contract fake (no QEMU)."""
+
+    class Frame:
+        def __init__(self, seq, black=False):
+            self.sequence, self.black = seq, black
+
+    def fake_server(self):
+        test = self
+
+        class Server:
+            focus = "hmi"
+            streams = ["hmi", "media", "nav"]
+            latest_frame = None
+
+            def __init__(self):
+                self.stream_frames = {}
+                test.presses = []
+
+            def set_focus(self, name):
+                self.focus = name
+                return name
+
+            def poll(self):
+                # Each press makes that stream emit a NEW frame, exactly what
+                # a real shipped app does when it is shown.
+                for tile in test.presses:
+                    prev = self.stream_frames.get(tile)
+                    seq = (prev.sequence if prev else 0) + 1
+                    self.stream_frames[tile] = test.Frame(seq)
+
+        return Server()
+
+    def make_witness(self, buttons):
+        class Args:
+            tile = "media"
+            scale = 2
+            dump_console = False
+            step_timeout = 2.0
+            run_dir = None
+            out = None
+
+        holder = tempfile.TemporaryDirectory()
+        self.addCleanup(holder.cleanup)
+        root = Path(holder.name)
+        Args.out = root / "out"
+        Args.out.mkdir(parents=True)
+        Args.run_dir = root / "run"
+        Args.run_dir.mkdir()
+        (Args.run_dir / "console.log").write_text("")
+        (Args.run_dir / "extra.cmd").write_text("")
+        Args.buttons = buttons
+        witness = w.Witness(Args)
+        witness.start = time.monotonic()
+        return witness, Args
+
+    def test_tile_buttons_pass_only_with_their_own_new_frame(self):
+        witness, args = self.make_witness(["MEDIA"])
+        server = self.fake_server()
+        tile = "media"
+
+        def pump(predicate, timeout, label):
+            for _ in range(200):
+                witness.state.tick(time.monotonic(), console_lines=[])
+                witness.state.guest.last_result = "MEDIA"
+                for entry in witness.state.guest.history:
+                    entry.ok = True
+                server.stream_frames[tile] = self.Frame(7)
+                server.focus = tile          # the viewer focuses the press
+                if predicate():
+                    return True
+            return None
+
+        def tick():
+            witness.state.tick(time.monotonic(), console_lines=[])
+
+        witness.console.write_text("NAC_TILE_APP_LAUNCH tile=media pid=1 port=1\n")
+        witness.collect_markers = lambda prefix, limit=8: ["NAC_TILE_APP_LAUNCH tile=media"]
+        code = witness.drive_buttons(server, tick, pump)
+        self.assertEqual(code, 0, witness.summary)
+        self.assertTrue(witness.summary["buttons"][0]["pass"])
+        self.assertTrue(witness.summary["buttons"][0]["frame_new"])
+
+    def test_ac_never_passes(self):
+        witness, args = self.make_witness(["AC"])
+
+        def pump(predicate, timeout, label):
+            witness.state.guest.ac_state = "unavailable: no ClimateHMIService owner"
+            return True
+
+        def tick():
+            witness.state.tick(time.monotonic(), console_lines=[])
+
+        witness.collect_markers = lambda prefix, limit=8: []
+        code = witness.drive_buttons(self.fake_server(), tick, pump)
+        row = witness.summary["buttons"][0]
+        self.assertEqual(code, 1)
+        self.assertFalse(row["pass"])
+        self.assertEqual(row["no_claim"],
+                         "record_only_until_climate_service_owner")
+        self.assertEqual(witness.summary["button_states"]["AC"], "hold")
 
 
 class WiringTest(unittest.TestCase):

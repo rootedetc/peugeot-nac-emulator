@@ -185,6 +185,32 @@ def home_plan() -> dict:
     return home_bar.button_action('HOME')
 
 
+def button_verdict(*, button, ack, frame_new, focus, markers=(), record_only=False):
+    """Fail-closed verdict for ONE tile button (pure).
+
+    ``frame_new`` must be true only when the button's own stream produced a
+    frame with a NEW sequence (a stale picture from an earlier press never
+    proves the press). ``focus`` must be the button's own stream. The markers
+    are the guest launcher's own lines for that tile. There is no host-side
+    path to a pass: ack, new guest frame, focus and a launcher marker are all
+    required. AC is never passed here — it is record-only until the climate
+    service has an owner (``record_only`` is recorded, not counted).
+    """
+    checks = {
+        'ack': bool(ack),
+        'frame_new': bool(frame_new),
+        'focus': bool(focus),
+        'launcher_marker': bool(markers),
+    }
+    missing = [name for name, ok in checks.items() if not ok]
+    result = {'button': button, 'checks': checks, 'missing': missing,
+              'pass': not missing, 'record_only': bool(record_only)}
+    if record_only:
+        result['pass'] = False
+        result['no_claim'] = 'record_only_until_climate_service_owner'
+    return result
+
+
 def verdict(*, tile, boot, tile_ack, tile_frame, tile_focus, home_ack,
             home_focus_hmi, guest_home_show, home_attempted=True,
             home_reply_ok=True):
@@ -325,6 +351,9 @@ class Witness:
             return 2
         self.set_check('boot', True)
         self.snapshot('00-carousel')
+
+        if self.args.buttons:
+            return self.drive_buttons(server, tick, pump_until)
 
         # 2. tile ----------------------------------------------------------
         tile = self.args.tile
@@ -505,6 +534,87 @@ class Witness:
                 pass
         return 0 if result['pass'] else 1
 
+    def drive_buttons(self, server, tick, pump_until):
+        """Press each requested button once and verify it on its own terms.
+
+        Every tile button must produce its own guest ack, a frame with a NEW
+        sequence on its own stream, viewer focus on that stream, and the tile
+        launcher's own marker. HOME is the stock 0x20 command and keeps the
+        counted carousel proof. AC is pressed and recorded only.
+        """
+        results = []
+        self.summary['buttons'] = results
+        for button in self.args.buttons:
+            action = home_bar.button_action(button)
+            stream = action['stream']
+            before = None
+            if stream:
+                frame = server.stream_frames.get(stream)
+                before = frame.sequence if frame is not None else None
+            record = {'button': button, 'stream': stream, 'ack': False,
+                      'frame_before': before, 'frame_after': None,
+                      'frame_new': False, 'focus': None,
+                      'launcher_markers': [], 'record_only': button == 'AC'}
+            results.append(record)
+            self.note('press %s stream=%s' % (button, stream))
+            self.state.press(button)
+            record['ack'] = bool(pump_until(
+                lambda: self.state.guest.last_result == button, 60,
+                '%s_ack' % button))
+            if stream:
+                def fresh(name=stream, base=before):
+                    frame = server.stream_frames.get(name)
+                    if frame is None or frame.black:
+                        return None
+                    if base is not None and frame.sequence <= base:
+                        return None
+                    return frame
+                frame = pump_until(fresh, self.args.step_timeout,
+                                   '%s_new_frame' % button)
+                current = server.stream_frames.get(stream)
+                record['frame_after'] = current.sequence if current else None
+                record['frame_new'] = frame is not None
+                record['focus'] = getattr(server, 'focus', None)
+                record['launcher_markers'] = self.collect_markers(
+                    'NAC_TILE_APP_LAUNCH tile=' +
+                    home_bar.TILE_BUTTONS[button], limit=3)
+                self.snapshot('button-%s' % button.lower())
+            if button == 'HOME':
+                # HOME is checked by the single-tile path's counted proof;
+                # here it is recorded through the bar's own status line.
+                record['status'] = self.state.home_status()
+                record['pass'] = False
+                record['no_claim'] = 'home_proved_separately'
+            else:
+                record.update(button_verdict(
+                    button=button, ack=record['ack'],
+                    frame_new=record['frame_new'], focus=record['focus'] == stream,
+                    markers=record['launcher_markers'],
+                    record_only=button == 'AC'))
+            self.write()
+        # End state: what the window would now show for every button.
+        self.state._refresh_button_states()
+        self.summary['button_states'] = dict(self.state.button_state)
+        self.summary['ac_state'] = self.state.guest.ac_state
+        self.summary['ac_markers'] = self.collect_markers('NAC_HOME_BAR_AC_')
+        self.markers['home_bar'] = self.collect_markers('NAC_HOME_BAR_ACK')
+        self.summary['markers'] = self.markers
+        tile_rows = [r for r in results if r['button'] != 'HOME']
+        self.summary['pass'] = all(r.get('pass') for r in tile_rows)
+        self.summary['missing'] = [r['button'] for r in tile_rows
+                                   if not r.get('pass')]
+        self.summary['home_proof'] = 'not_attempted_in_button_mode'
+        self.summary['seconds'] = round(time.monotonic() - self.start, 1)
+        self.write()
+        self.note('buttons pass=%s missing=%s'
+                  % (self.summary['pass'], ','.join(self.summary['missing'])))
+        if self.args.dump_console:
+            try:
+                shutil.copy(self.console, self.out / 'console-run.log')
+            except OSError:
+                pass
+        return 0 if self.summary['pass'] else 1
+
     def console_block(self, start, end):
         """Newest COMPLETE `<start> ... <end>` block, else '' (fail closed)."""
         text = self.console_text()
@@ -514,6 +624,15 @@ class Witness:
         if end not in tail:
             return ''
         return tail.split(end, 1)[0]
+
+
+def parse_buttons(spec: str) -> list:
+    """`--buttons` value -> validated button names (pure; raises ValueError)."""
+    buttons = [b.strip().upper() for b in (spec or '').split(',') if b.strip()]
+    for button in buttons:
+        home_bar.button_action(button)   # raises ValueError for unknown names
+    return buttons
+
 
 
 def build_argv(witness: Witness, args, *, slot=None):
@@ -533,6 +652,12 @@ def main(argv=None):
     ap.add_argument('--out', type=Path, required=True,
                     help='evidence directory (summary.json + PNGs)')
     ap.add_argument('--tile', choices=TILES, default='media')
+    ap.add_argument('--buttons', default='',
+                    help='comma list of bar buttons to press once each and '
+                         'verify on their own stream (HOME/MEDIA/PHONE/...). '
+                         'Replaces the single-tile flow; AC is record-only')
+    ap.add_argument('--step-timeout', type=float, default=240.0,
+                    help='seconds to wait for one button\'s own new frame')
     ap.add_argument('--run-dir', type=Path,
                     help='lane run directory (default: fresh /tmp/nac-visible-*)')
     ap.add_argument('--scale', type=int, default=2)
@@ -544,6 +669,10 @@ def main(argv=None):
                     help='copy the run console into the evidence dir before '
                          'the lane directory is removed')
     args = ap.parse_args(argv)
+    try:
+        args.buttons = parse_buttons(args.buttons)
+    except ValueError as exc:
+        ap.error(str(exc))
     if args.run_dir and (args.run_dir / 'qmp.sock').exists():
         ap.error('%s already contains qmp.sock; use a fresh run directory'
                  % args.run_dir)
@@ -552,6 +681,8 @@ def main(argv=None):
     if not payload.is_file():
         ap.error('%s is missing; build the guest payload first: '
                  'NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py' % payload)
+    # Order: the expensive host build happens right before the granted slot.
+    print('HBW preflight payload=%s guest-bundle=present' % payload, flush=True)
     witness = Witness(args)
     witness.start = time.monotonic()
     deadline = witness.start + args.deadline
