@@ -179,6 +179,14 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("def _quote_qemu_error(", self.text)
         self.assertIn('"qemu-stderr.log"', self.text)
 
+    def test_stop_condition_is_a_verdict_only(self):
+        # probe-a3: the probe matched the echo text of its own source/scripts
+        # ('NAC_MASTER_WAIT owned=1' appears in the script body it copies into
+        # the initrd) and stopped a healthy boot after ~2 min.
+        self.assertIn('NAC_MASTER_WAIT owned=[01] wait=\\d+s attempt=', self.text)
+        self.assertIn("NAC_MASTER_START_FAILED attempts=", self.text)
+        self.assertNotIn('"|NAC_MASTER_STALL_POINT", text)', self.text)
+
     def test_evidence_records_the_verdict(self):
         for key in ('"master_wait"', '"master_owned_attempt1"', '"stall_point"',
                     '"post_requestname"', '"vehicle_tested": False',

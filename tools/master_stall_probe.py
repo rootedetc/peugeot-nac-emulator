@@ -315,8 +315,11 @@ def main(argv=None) -> int:
                         text = console.read_text(errors="replace")
                     except OSError:
                         text = ""
-                    if re.search(r"NAC_MASTER_START_FAILED|NAC_MASTER_WAIT owned=1"
-                                 r"|NAC_MASTER_STALL_POINT", text):
+                    # Stop only on a VERDICT. These strings also occur in the
+                    # guest's own source/log echoes, so the earlier bare match
+                    # cut probe-a3 off ~2 min into a healthy boot.
+                    if re.search(r"NAC_MASTER_WAIT owned=[01] wait=\d+s attempt="
+                                 r"|NAC_MASTER_START_FAILED attempts=", text):
                         break
                     time.sleep(3)
             finally:
