@@ -90,6 +90,15 @@ APP_FRAME_WAIT_S = 180.0    # app start under TCG/SMP=4 (apps lane allows 240 s)
 PARK_FILE = '/tmp/nac/stream-park'
 PARK_MARKER = 'NAC_RT_STREAM_PARKED'
 UNPARK_MARKER = 'NAC_RT_STREAM_UNPARKED'
+# Post-restore release of a parked capture (2026-11-29): the restored UART
+# delivers nothing, so the bridge also listens on its own probe port while
+# parked and unparks on one byte 0x01, and (opt-in) releases itself after
+# NAC_RT_STREAM_PARK_AUTO_S seconds. The probes below drive both alternates.
+PARK_RELEASE_MARKER = 'NAC_RT_STREAM_PARK_RELEASE'
+PARK_UNPARK_PROBE = 'NAC_RT_STREAM_UNPARKED reason=probe'
+PARK_UNPARK_TIMER = 'NAC_RT_STREAM_UNPARKED reason=timer'
+PARK_AUTO_DEFAULT_S = 60          # bridge default when it is parked and unset
+PARK_RELEASE_DEADLINE_S = 25.0    # accept a probe->timer gap up to this
 PARK_WAIT_S = 20.0
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
@@ -122,17 +131,18 @@ PINNED_PROFILE = {
     # needs the HMI LUC seed, the fake RCT units and the systemd shim.
     'NAC_RT_SEED_HMI_LUC': '1', 'NAC_RT_FAKE_UNITS': '1',
     'NAC_RT_SYSTEMD_SHIM': '1',
-    # capture barrier: DISABLED 2026-11-29 (operator-approved plan change).
-    # The park worked at capture (create-2: parked=True 1.73 s) but the
-    # snapshot could never be released: the only host->guest release path is
-    # the serial mailbox, and the restored console carries no echo (0 bytes in
-    # 8 min on resume-1), so a parked capture is unreleasable. A LIVE stream
-    # fd restores via the bridge's own ~3 s dead-peer detection
-    # (SO_RCVTIMEO + keepalive) with no post-restore delivery needed.
-    # Follow-up candidates for the park: (a) post-restore serial
-    # acknowledgement probe before parking, (b) bridge-internal release timer
-    # (NAC_RT_STREAM_PARK_AUTO_S, guest-time based).
-    'NAC_RT_STREAM_PARK': '0',
+    # Capture barrier: ON again, now with a release that does not depend on
+    # guest input. A parked capture holds no live TCP fd (so an idle HMI can
+    # never restore onto a dead slirp peer: the create-3 create-4 flake), and
+    # after -loadvm the bridge is released by (1) the serial-ACK probe: one
+    # byte 0x01 on its own probe port (NAC_RT_STREAM_PARK_PORT, default stream
+    # port + 100; host side ViewerServer.probe_stream_release), or (2) its
+    # bridge-internal timer NAC_RT_STREAM_PARK_AUTO_S (0 here: the probe owns
+    # the normal path, the timer is measured by its own run). 60 was the
+    # bridge default; the harness sets the knob explicitly so a capture is
+    # self-documenting and the manifest records it.
+    'NAC_RT_STREAM_PARK': '1',
+    'NAC_RT_STREAM_PARK_AUTO_S': '0',
 }
 
 STATE: dict = {}
@@ -403,7 +413,12 @@ def park_poll(info: dict, server) -> str | None:
 
 
 def unpark_stream(out=None) -> dict:
-    """Release the capture barrier after a restore (guest reconnects itself)."""
+    """Release the capture barrier after a restore (guest reconnects itself).
+
+    This is the CONSOLE path. It is kept because a parked guest that does read
+    its console must be releasable that way too, but it is never the only
+    attempt: `release_parked` runs it alongside the input-independent probe.
+    """
     out = out or sys.stdout
     info: dict = {'command': f'rm -f {PARK_FILE}', 'sent': False}
     try:
@@ -414,6 +429,184 @@ def unpark_stream(out=None) -> dict:
     print(f'INSTANT unpark: sent={info["sent"]} {info.get("error") or ""}'.rstrip(),
           file=out, flush=True)
     return info
+
+
+def park_probe_port(server) -> int | None:
+    """The bridge's probe port for this viewer's HMI stream.
+
+    The bridge listens on macOS's slirp NSAppKitVirtualNetworkGateway address
+    (the guest's 10.0.2.2) on port stream+100, or on NAC_RT_STREAM_PARK_PORT
+    when the capture set it. Derived from the stream the viewer actually
+    bound, never from a constant, so a lane on non-default ports still works.
+    """
+    port = getattr(server, 'stream_port', lambda name: None)('hmi')
+    if not port:
+        return None
+    override = os.environ.get('NAC_RT_STREAM_PARK_PORT')
+    if override not in (None, '', '0'):
+        try:
+            candidate = int(override)
+        except ValueError:
+            candidate = 0
+        if 0 < candidate <= 65535:
+            return candidate
+    candidate = int(port) + 100
+    return candidate if candidate <= 65535 else None
+
+
+def park_auto_seconds() -> int:
+    """Release-timer budget as the CAPTURE set it (0 = timer disabled)."""
+    raw = os.environ.get('NAC_RT_STREAM_PARK_AUTO_S')
+    if raw in (None, '', '-1'):
+        return PARK_AUTO_DEFAULT_S
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return PARK_AUTO_DEFAULT_S
+
+
+def release_ports(server) -> str:
+    """Host->guest release transports of the current viewer (evidence only)."""
+    ports = getattr(server, 'stream_ports', {}) or {}
+    return (f'console(none: restored UART), probe={park_probe_port(server)}, '
+            f'slirp-forward={{tcp::{park_probe_port(server)}-:10.0.2.2:{park_probe_port(server)}}} '
+            f'streams={ports}')
+
+
+def release_cmd(server) -> str:
+    """The exact guest-booted command that opens the probe transport.
+
+    A guest-booted viewer (`./run-real.sh --resume`) owns the slirp, so it adds
+    the hostfwd that lets the guest reach the probe port after a restore. With
+    NAC_RT_LOADVM set it also pre-enables the guest bridge park so the resumed
+    guest can be put into a parked window and released by the probe at all.
+    """
+    # run-real.sh --resume adds exactly this forward itself (NAC_QEMU_EXTRA,
+    # plain-argument grammar of qemu_rt3.qemu_extra_args) and pre-enables the
+    # guest park; the port is shown here for the record.
+    port = park_probe_port(server) or 5655
+    return (f"NAC_RT_STREAM_PARK_PORT={port} ./run-real.sh --resume "
+            f"(forward host tcp::{port} -> guest 10.0.2.2:{port}, view-only)")
+
+
+def release_parked(info: dict, server, out=None) -> str | None:
+    """Advance the post-restore release once per poll; non-blocking.
+
+    Order of attempts (all honest, all recorded):
+      1. the console unpark command (sent at restore start, kept for the case
+         where the restored UART does work);
+      2. the serial-ACK probe: one byte 0x01 on the bridge's probe port, sent
+         once as soon as the probe port answers (a connection at all proves
+         the parked bridge is alive; it only LISTENS while parked);
+      3. acceptance is guest-side and transport-independent: the first fresh
+         HMI frame from the bridge's reconnect path (the caller checks that).
+    Returns None while pending, or 'released'/'failed'.
+    """
+    out = out or sys.stdout
+    if info is None:
+        info = {}
+    if info.get('released'):
+        return 'released'
+    now = time.monotonic()
+    info.setdefault('t_start', now)
+    if not info.get('probe'):
+        port = park_probe_port(server)
+        info['probe_port'] = port
+        info['probe'] = server.probe_stream_release(port, label='serial-ack')
+        p = info['probe']
+        print(f'INSTANT release: probe port={port} sent={p.get("sent")} '
+              f'{p.get("error") or ""}'.rstrip(), file=out, flush=True)
+        if p.get('sent'):
+            info['t_probe_sent'] = round(now - info['t_start'], 3)
+        else:
+            info['probe_first_error'] = p.get('error')
+            info['t_first_probe_s'] = round(now - info['t_start'], 3)
+    if info['probe'].get('sent'):
+        # Guest-side effect cannot be read over this transport; the caller
+        # accepts the fresh frame (or the HMI stream's new generation).
+        return None
+    # Probe refused (ECONNREFUSED = the bridge is not parked listening on that
+    # port yet). A parked bridge opens its listener as soon as it latches, so a
+    # short retry is legitimate; the refusal is retried on the next polls and
+    # the last error is kept for the evidence. After the budget a refused port
+    # is a real failure (and the bridge timer, if enabled, is then the only
+    # release left).
+    tries = info.setdefault('probe_attempts', 0)
+    if tries < 8:
+        info['probe_attempts'] = tries + 1
+        return None
+    info['error'] = ('probe port never accepted after '
+                     f'{info["probe_attempts"] + 1} attempts: '
+                     f'{info["probe"].get("error") or "no answer"}')
+    return 'failed'
+
+
+def await_release_update(info: dict, server, *, fresh_frame_at: float | None,
+                         out=None) -> str | None:
+    """Recompute the release verdict after a poll; 'released' once, else None.
+
+    An accepted fresh post-restore HMI frame is the release proof, and the
+    release mode is taken from the bridge's own markers: probe, timer (the
+    bridge timer fired because the probe byte never arrived in time) or the
+    cache path (the bridge re-sent its cached frame with no release marker).
+    """
+    out = out or sys.stdout
+    if info is None or fresh_frame_at is None or info.get('released'):
+        return None
+    release = park_release_markers()
+    info['released'] = True
+    info['fresh_frame_at_s'] = round(fresh_frame_at, 3)
+    info['bridge_markers'] = release
+    if release['timer'] and not release['probe']:
+        info['mode'] = 'timer'
+    elif release['probe']:
+        info['mode'] = 'probe'
+    else:
+        info['mode'] = 'cache-or-direct'
+    info['note'] = ('fresh frame accepted; bridge marker lines are guest-local '
+                    '(HMI stderr log) and may be absent from the console')
+    print(f'INSTANT release: released mode={info["mode"]} '
+          f't={info["fresh_frame_at_s"]:.2f}s', file=out, flush=True)
+    return 'released'
+
+
+def _console_ack_evidence() -> dict | None:
+    """qemu_rt3's console-ack record for this run, if it wrote one."""
+    d = STATE.get('run_dir')
+    if not d:
+        return None
+    try:
+        return json.loads((Path(d) / 'console-ack.json').read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def _release_claim(result: dict) -> str:
+    """One-line verdict on the release mechanism, honest about what was seen."""
+    rel = result.get('stream_release') or {}
+    frame = rel.get('fresh_frame_after_load_s')
+    if frame is None and result.get('qemu_start_to_first_frame_s') is not None:
+        frame = result['qemu_start_to_first_frame_s']
+    mode = rel.get('mode') or 'unreleased'
+    budget = 'within-5s' if result.get('within_5s_budget') else 'over-5s-or-untimed'
+    return (f'{mode}: fresh frame at '
+            f'{frame if frame is not None else "none"} s, {budget}')
+
+
+def park_release_markers() -> dict:
+    """Bridge release markers visible ON THE CONSOLE of this run (may be none).
+
+    The HMI's stderr is redirected to the guest-local /tmp/nac-hmi-*.log
+    (NAC_RT_HMI_TAIL=0), so absence here is not evidence of absence; the
+    driver treats a missing marker as UNKNOWN and says so.
+    """
+    con = console()
+    return {
+        'release': con.count(PARK_RELEASE_MARKER),
+        'probe': con.count(PARK_UNPARK_PROBE),
+        'timer': con.count(PARK_UNPARK_TIMER),
+        'parked': con.count(PARK_MARKER),
+    }
 
 
 def console() -> str:
@@ -693,7 +886,7 @@ class Interaction:
         return 'fail'
 
 
-def witness(server, binary, *, scale, snapshot_path, poll_child):
+def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
     """Headless viewer loop + instant-boot state machine (replaces the UI)."""
     del binary, scale, snapshot_path
     mode = STATE['mode']
@@ -718,16 +911,30 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         'hmi_generations': set(), 'reconnect_markers': {},
         'done': False,
     }
+    release: dict = {'requested': park_enabled(), 'parked_capture': park_enabled(),
+                     'console': None, 'probe': None}
     if mode == 'resume':
-        # A fresh process always starts from a parked capture: release the
-        # barrier through the guest mailbox as soon as the console is up.
-        st['unpark'] = unpark_stream()
+        if park_enabled():
+            # Fresh process on a PARKED capture: the console command is queued
+            # (harmless if unread) AND the input-independent probe is attempted
+            # as soon as the bridge's probe port listens. Both mechanisms are
+            # recorded; the verdict comes from a fresh frame, never a send.
+            release['console'] = unpark_stream()
+            release['t_start'] = time.monotonic()
+        else:
+            # Live-fd capture (park pinned off): no release needed, the
+            # bridge's ~3 s dead-peer detection reconnects on its own.
+            release.update({'parked_capture': False,
+                            'reason': 'NAC_RT_STREAM_PARK!=1 (live-fd capture)'})
+            release['console'] = unpark_stream()
+        st['unpark'] = release['console']
     inter: Interaction | None = None
 
     def rel() -> float:
         return time.monotonic() - t_qemu
 
     def finish(reason: str) -> int:
+        nonlocal server
         st['done'] = True
         result: dict = {}
         try:
@@ -788,6 +995,19 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 result['stream_park'] = st['park']
             if st.get('unpark') is not None:
                 result['stream_unpark'] = st['unpark']
+            if mode in ('resume', 'create', 'smoke'):
+                result['stream_release'] = dict(
+                    release,
+                    release_ports=release_ports(server),
+                    release_cmd=release_cmd(server),
+                    fresh_frame_after_load_s=st.get('t_first_frame_after_load_s'),
+                    input_ready_s=st.get('t_input_ready_s'),
+                    qemu_start_to_first_frame_s=st.get('t_first_frame'),
+                    qemu_start_to_input_ready_s=st.get('t_input_ready_s'),
+                    auto_seconds_env=park_auto_seconds(),
+                    console_ack=_console_ack_evidence())
+                if state_claim := _release_claim(result):
+                    result['release_claim'] = state_claim
             if mode == 'create' and STATE.get('snapshots_after') is not None:
                 result['qemu_img_snapshot_l'] = STATE['snapshots_after']
             if STATE.get('sigterm'):
@@ -876,7 +1096,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return finish('ok' if st['savevm'].get('valid') else 'savevm-invalid')
         elif mode == 'resume':
             if st['t_first_frame'] is None:
+                # A parked capture restores SILENT: before anything reaches the
+                # viewer, release the bridge. The probe leg does not need guest
+                # input at all (the halted guest can even be released by the
+                # bridge timer); both are driven here, once per poll.
+                if release.get('parked_capture'):
+                    await_release_update(release, server, fresh_frame_at=None)
+                    release_parked(release, server)
                 return None
+            if release.get('parked_capture'):
+                await_release_update(release, server,
+                                     fresh_frame_at=now - t_qemu)
             if STATE.get('no_click'):
                 # timing-only result (review: --no-click is never an
                 # interaction claim): first frame + current-generation input

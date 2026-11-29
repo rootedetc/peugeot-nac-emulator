@@ -606,6 +606,42 @@ def build_profile_mock():
     print("libNacProfileMock built:", out, out.stat().st_size, "bytes")
 
 
+def build_mms_mock():
+    """Media content provider stand-in for /usr/bin/mms: owns
+    com.contiautomotive.Multimedia on the system bus so the shipped
+    MediaAppFrameworkService -> IMediaServices chain answers from the
+    stock proxy (see notes/data-providers-2026-11-29.md §A).
+    -nostdlib .so linked against the guest's real libdbus-1.so.3/libc."""
+    out = GUEST / "libNacMmsMock.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/mms_mock.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_mms_mock.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-mms-mock compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "usr/lib/libdbus-1.so.3", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-mms-mock: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-mms-mock link failed")
+    print("libNacMmsMock built:", out, out.stat().st_size, "bytes")
+
+
 def build_crash():
     """Always-built crash reporter preload (independent of the bridge's
     NAC_RT_MINIMAL build mode): prints the SIGSEGV PC/LR/SP + mapped library."""
@@ -1149,6 +1185,7 @@ def run_all():
     build_regreply()
     build_profile_mock()
     build_profile_provider()
+    build_mms_mock()
     build_crash()
     build_x11_grab()
     build_systemd_shim()

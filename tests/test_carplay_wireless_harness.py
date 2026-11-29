@@ -75,6 +75,10 @@ class TestGuestSetupRamOnly(unittest.TestCase):
                 target = match.group(1)
                 if target.startswith("&"):
                     continue  # fd duplication (2>&1), not a file write
+                if re.fullmatch(r"-?\d+", target):
+                    continue  # awk "{print $1}" style field ref, not a redirect
+                if target == "=":
+                    continue  # awk "{ ... > 0 }" comparison, not a redirect
                 self.assertTrue(
                     any(target.startswith(a) for a in allowed),
                     f"write outside RAM: {code} -> {target}")
