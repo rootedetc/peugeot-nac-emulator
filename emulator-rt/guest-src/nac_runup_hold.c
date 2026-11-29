@@ -33,6 +33,7 @@ extern int snprintf(char *, unsigned long, const char *, ...);
 extern long write(int, const void *, unsigned long);
 extern int pthread_create(unsigned long *, const void *, void *(*)(void *), void *);
 extern int usleep(unsigned int);
+extern int open(const char *, int);
 
 #define RTLD_NEXT ((void *)-1l)
 #define BUF 160
@@ -41,10 +42,15 @@ extern int usleep(unsigned int);
 static void *real_runup;
 static int hold_state;   /* 0 = not seen, 1 = deferring, 2 = fired */
 
+/* Write to stderr (the HMI log) AND /dev/console (the serial console), so the
+ * markers survive even when the HMI-log tail is not dumped by a witness. */
 static void emit(const char *b, int n)
 {
-    if (n > 0 && n < BUF + 32)
-        (void)write(2, b, (unsigned long)n);
+    static int con = -2;
+    if (n <= 0 || n >= BUF + 32) return;
+    (void)write(2, b, (unsigned long)n);
+    if (con == -2) con = open("/dev/console", 1 /* O_WRONLY */);
+    if (con >= 0) (void)write(con, b, (unsigned long)n);
 }
 
 static int hold_enabled(void)

@@ -73,6 +73,15 @@ finish)
     echo SIX_DLT
     /bin/busybox tail -120 "$DLT" 2>/dev/null
     echo SIX_DLT_END
+    echo SIX_HMI_PRELOAD
+    hp=$(/bin/busybox pidof HMIInternalApplication 2>/dev/null | /bin/busybox cut -d' ' -f1)
+    if [ -n "$hp" ]; then
+        /bin/busybox tr '\0' '\n' < /proc/$hp/environ 2>/dev/null | \
+            /bin/busybox grep -a '^LD_PRELOAD='
+    else
+        echo "hmi_absent"
+    fi
+    echo SIX_HMI_PRELOAD_END
     echo SIX_LIST
     /bin/sh /tmp/nac/nac-tile-apps.sh list
     echo SIX_PS

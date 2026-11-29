@@ -102,3 +102,16 @@ class StockLaneWiringTest(unittest.TestCase):
         prep = PREPARE.read_text()
         self.assertIn('("nac-stock/libNacRunupHold.so", GUEST / "libNacRunupHold.so"',
                       prep)
+
+
+class ConsoleEvidenceTest(unittest.TestCase):
+    def test_shim_writes_to_console_too(self):
+        text = (ROOT / "emulator-rt/guest-src/nac_runup_hold.c").read_text()
+        self.assertIn('open("/dev/console", 1 /* O_WRONLY */)', text)
+        self.assertIn("(void)write(con, b, (unsigned long)n);", text)
+
+    def test_evidence_dumps_hmi_ld_preload(self):
+        text = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        self.assertIn("SIX_HMI_PRELOAD", text)
+        self.assertIn("/proc/$hp/environ", text)
+        self.assertIn("^LD_PRELOAD=", text)
