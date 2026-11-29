@@ -192,9 +192,17 @@ if [ "$capture_started" = "1" ]; then
 fi
 
 if [ -f "$RUNDIR/dipo.log" ]; then
-    say "DIPO_LOG_BEGIN"
+    # The first lines are where DIPO says whether it even got past its
+    # libraries and the Cinemo handler; the tail alone can hide that.
+    say "DIPO_HEAD_BEGIN lines=12"
+    head -n 12 "$RUNDIR/dipo.log" 2>/dev/null
+    say "DIPO_HEAD_END"
+    say "DIPO_LOG_BEGIN lines=40"
     tail -n 40 "$RUNDIR/dipo.log" 2>/dev/null
     say "DIPO_LOG_END"
+    say "DIPO_SIZE bytes=$(wc -c <"$RUNDIR/dipo.log" 2>/dev/null | tr -d ' ')"
+else
+    say "DIPO_SIZE bytes=0 note=no-log-file"
 fi
 
 if [ -d /run/systemd/system ]; then
