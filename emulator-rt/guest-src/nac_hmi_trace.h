@@ -917,6 +917,34 @@ static void hmi_timegroup_bytes(const char *step, void *self)
  * status signal was actually wired - the open question from layout20, where the
  * status slot was never entered. Opt-in, scalar only, no QString. */
 static int hmi_tg_in_reconnect;
+static const char *hmi_tg_resolve_src;
+
+/* The internal group plugin is dlopen'd RTLD_LOCAL, so RTLD_NEXT from this
+ * preload does not see its symbols: the first version resolved NULL and its
+ * wrapper then swallowed the call (reconnect_entry/exit with no work between,
+ * and neither getInterface nor connect observed inside). Resolve through the
+ * already-loaded handle instead, and record which source worked so a run can
+ * tell "symbol not callable" from "call never made". */
+static void *hmi_tg_real(const char *sym)
+{
+    void *fn = dlsym((void *)-1, sym);
+    void (*noop)(void);
+    if (fn) { hmi_tg_resolve_src = "next"; return fn; }
+    fn = dlsym((void *)0, sym);
+    if (fn) { hmi_tg_resolve_src = "default"; return fn; }
+    {
+        void *h = dlopen("/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so",
+                         1 /*RTLD_LAZY*/ | 4 /*RTLD_NOLOAD*/);
+        if (h) {
+            fn = dlsym(h, sym);
+            if (fn) { hmi_tg_resolve_src = "plugin"; return fn; }
+        }
+    }
+    (void)noop;
+    hmi_tg_resolve_src = "none";
+    return 0;
+}
+
 
 void *tg_get_interface(void *self) __asm__("_ZN20GenericServiceClient12getInterfaceEv");
 void *tg_qobject_connect(const void *sender, const char *signal, const void *receiver,
@@ -927,11 +955,14 @@ void *tg_get_interface(void *self)
 {
     static void *(*real)(void *);
     void *ret;
-    if (!real) real = dlsym((void *)-1, "_ZN20GenericServiceClient12getInterfaceEv");
+    if (!real) real = (void *(*)(void *))hmi_tg_real("_ZN20GenericServiceClient12getInterfaceEv");
     ret = real ? real(self) : 0;
-    if (hmi_timegroup_probe_on())
-        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=getinterface self=%p ret=%p reconnect=%d\n",
-                self, ret, hmi_tg_in_reconnect);
+    /* getInterface is a generic API used by every service client, so log it only
+     * inside sltReconnectToDateTimeService; otherwise one run buries its own
+     * evidence in ~1000 identical lines. */
+    if (hmi_timegroup_probe_on() && hmi_tg_in_reconnect)
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=getinterface self=%p ret=%p\n",
+                self, ret);
     return ret;
 }
 
@@ -942,8 +973,8 @@ void *tg_qobject_connect(const void *sender, const char *signal, const void *rec
      * would be a measurable slowdown on TCG. */
     static void *(*real)(const void *, const char *, const void *, const char *, int);
     void *ret;
-    if (!real) real = dlsym((void *)-1,
-        "_ZN7QObject7connectEPKS_PKcS1_S3_N2Qt14ConnectionTypeE");
+    if (!real) real = (void *(*)(const void *, const char *, const void *, const char *, int))
+        hmi_tg_real("_ZN7QObject7connectEPKS_PKcS1_S3_N2Qt14ConnectionTypeE");
     ret = real ? real(sender, signal, receiver, method, type) : 0;
     if (hmi_timegroup_probe_on() && hmi_tg_in_reconnect)
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=connect sender=%p signal=%s ret=%p\n",
@@ -960,7 +991,7 @@ void tg_availability(void *self)
 
 void tg_status_updated(void *self, int status)
 {
-    void (*real)(void *, int) = dlsym((void *)-1,
+    void (*real)(void *, int) = (void (*)(void *, int))hmi_tg_real(
         "_ZN9TimeGroup24sltDateTimeStatusUpdatedEN3afw8datetime7EStatusE");
     if (hmi_timegroup_probe_on()) {
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=status_updated_entry status=%d self=%p\n",
@@ -973,7 +1004,7 @@ void tg_status_updated(void *self, int status)
 
 void tg_reconnect(void *self)
 {
-    void (*real)(void *) = dlsym((void *)-1,
+    void (*real)(void *) = (void (*)(void *))hmi_tg_real(
         "_ZN9TimeGroup29sltReconnectToDateTimeServiceEv");
     if (hmi_timegroup_probe_on()) {
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=reconnect_entry self=%p\n", self);
@@ -981,13 +1012,16 @@ void tg_reconnect(void *self)
     }
     hmi_tg_in_reconnect = 1;
     if (real) real(self);
+    else if (hmi_timegroup_probe_on())
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=reconnect_real_missing source=%s\n",
+                hmi_tg_resolve_src ? hmi_tg_resolve_src : "-");
     hmi_tg_in_reconnect = 0;
     hmi_timegroup_bytes("reconnect_exit", self);
 }
 
 void tg_availability(void *self)
 {
-    void (*real)(void *) = dlsym((void *)-1,
+    void (*real)(void *) = (void (*)(void *))hmi_tg_real(
         "_ZN9TimeGroup26sgnTimeAvailabilityChangedEv");
     if (hmi_timegroup_probe_on())
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=availability_signal self=%p\n", self);
