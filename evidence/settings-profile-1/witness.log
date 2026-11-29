@@ -1,0 +1,28 @@
+qemu-gate: acquired slot 2 (pid 36688)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:7555,7556,7557,7558,7559,7560,7561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-d89zohoe
+NAC instant release: slirp owned by the harness (NAC_RT_NIC=none); probe host->guest = socket backend, host listener 127.0.0.1:7655
+QEMU pid 36692; diagnostic lane
+Console: /tmp/nac-visible-d89zohoe/console.log
+QMP: /tmp/nac-visible-d89zohoe/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 657 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-d89zohoe/extra.cmd
+SIX carousel ready
+SIX PREFLIGHT window=120s
+SIX PREFLIGHT master_owned=yes after 9s (probes=1)
+SIX PREFLIGHT 
+SIX 00-carousel {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'hmi', 'sequence': 7, 'sha256': 'db30d14bd58a34da3bdabdf56625e1b9a055dd01863ce397015f3bea9cf802fd', 'png': 'evidence/settings-profile-1/00-carousel.png', 'ppm': 'evidence/settings-profile-1/00-carousel.ppm'}
+NAC_TILE_ROUTER tile=settings app=SettingsApp port=5558 focus=settings
+SIX settings click=(568,600) queued=True
+SIX settings APP TIMEOUT pixels=0 {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'settings', 'sequence': 42, 'sha256': 'ae61bc99acdf2f5805f61a938894d3469e41ce0cd03e7dbf360189062e6a5d92', 'png': 'evidence/settings-profile-1/01-settings-timeout.png', 'ppm': 'evidence/settings-profile-1/01-settings-timeout.ppm'}
+SIX settings retry #1
+SIX 00-carousel {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'settings', 'sequence': 43, 'sha256': 'ae61bc99acdf2f5805f61a938894d3469e41ce0cd03e7dbf360189062e6a5d92', 'png': 'evidence/settings-profile-1/00-carousel.png', 'ppm': 'evidence/settings-profile-1/00-carousel.ppm'}
+SIX settings click=(568,600) queued=True
+SIX settings APP TIMEOUT pixels=0 {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'settings', 'sequence': 77, 'sha256': 'ae61bc99acdf2f5805f61a938894d3469e41ce0cd03e7dbf360189062e6a5d92', 'png': 'evidence/settings-profile-1/01-settings-timeout.png', 'ppm': 'evidence/settings-profile-1/01-settings-timeout.ppm'}
+SIX settings home=False home_proof=none open=False errors=['app timeout pixels=0'] {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'settings', 'sequence': 79, 'sha256': 'ae61bc99acdf2f5805f61a938894d3469e41ce0cd03e7dbf360189062e6a5d92', 'png': 'evidence/settings-profile-1/01-settings-home.png', 'ppm': 'evidence/settings-profile-1/01-settings-home.ppm'}
+SIX RUN SUMMARY tile=settings boot_time_s=85.8 master_owned=True ckey_save=na tile_click_queued=True slt_msa_replies=0 slt_msa_non_ok=0 app_launch=True slt_alive=False swap=False stream_connected=True pixels=0 home_proof=none home_cmd=False home_guest=False open=False home=False
+SIX SUMMARY {"settings": {"attempt_errors": [{"attempt": 1, "errors": ["app timeout pixels=0"], "pixels": 0}], "bridge_loaded": false, "capture_skip": false, "connected": true, "connected_frame": false, "errors": ["app timeout pixels=0"], "frame": null, "gl_swap": false, "home": false, "home_focus": "settings", "home_guest": false, "home_proof": "none", "home_queued": false, "home_seen": true, "launched": true, "open": false, "pixels": 0, "queued": true, "retries": 1, "threshold": 3000}}
+SIX DONE pass=False
+Guest launcher exited (1); logs in /tmp/nac-visible-d89zohoe

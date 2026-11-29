@@ -79,6 +79,23 @@ for unit in $apps; do
             "$NAC_RT_PCL_PRIVACY_BYTE" >> "$seed"
         echo "NAC_PCL_FIXTURE_PRIVACY byte=$NAC_RT_PCL_PRIVACY_BYTE (mapping unverified)"
     fi
+    # Optional user-profile names (EMULATOR FIXTURE, not car data): SettingsApp
+    # reads ERG_OVIP_PROFILE_NAME_1..3; a car's names are user data and are in
+    # no shipped document, so this is opt-in and every value is logged as
+    # fixture by the seeder (NAC_PCL_SEED_READ).
+    if [ "$tag" = "settings" ] && [ "${NAC_RT_PCL_PROFILE_NAMES:-0}" = "1" ]; then
+        seed=/tmp/nac-pcl-settings.txt
+        cp "$NAC_PCL_DIR/pcl-settings.txt" "$seed" 2>/dev/null
+        if [ -f "$NAC_PCL_DIR/pcl-settings-userprofile.txt" ]; then
+            grep -v '^#' "$NAC_PCL_DIR/pcl-settings-userprofile.txt" \
+                >> "$seed" 2>/dev/null
+        fi
+        if [ -n "${NAC_RT_PCL_PRIVACY_BYTE:-}" ]; then
+            printf 'ERG_OVIP_PRIVACY_MODE_VALUE\t%s\n' \
+                "$NAC_RT_PCL_PRIVACY_BYTE" >> "$seed"
+        fi
+        echo "NAC_PCL_FIXTURE_PROFILE_NAMES file=$seed (EMULATOR FIXTURE, not car data)"
+    fi
     echo "NAC_PCL_FIXTURE_START unit=$unit tag=$tag file=$seed"
     LD_PRELOAD="$NAC_PCL_SEED" \
         NAC_PCL_SEED_APP="$unit" \
