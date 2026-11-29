@@ -241,6 +241,11 @@ def main(argv=None) -> int:
 
         console = evidence / "console.log"
         run_dir = tmpdir / "run"
+        # qemu_rt3.py creates the run directory itself and its console file
+        # with mode "xb" (never clobber a previous run): pre-creating either
+        # aborts the lane before QEMU starts (probe-a, 2026-11-29).
+        if run_dir.exists():
+            raise SystemExit(f"probe: {run_dir} already exists; refusing to reuse a run dir")
         print(f"master-stall-probe alternative={alt} evidence={evidence}", flush=True)
         started = time.monotonic()
         with console.open("wb") as log:

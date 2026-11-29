@@ -134,6 +134,13 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('ALTERNATIVES = ("E", "A", "B1", "B2", "C")', self.text)
         self.assertIn('--alternative', self.text)
 
+    def test_run_dir_is_left_to_qemu_rt3(self):
+        # qemu_rt3 creates run_dir/console.log with "xb": a pre-created run dir
+        # made probe-a abort before QEMU started (2026-11-29)
+        self.assertIn("run_dir.exists()", self.text)
+        self.assertIn("refusing to reuse a run dir", self.text)
+        self.assertNotIn("run_dir.mkdir", self.text)
+
     def test_probe_never_builds_the_lane(self):
         # the lane build is the caller's business (prepare_rt is expensive):
         # only prepare_rt.record is used, to append the probe's overlay
