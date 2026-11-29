@@ -156,6 +156,13 @@ def main():
                          'hmi=5555+100*(slot-1), climate=hmi+107; without a '
                          'slot keep 5655/5662. --no-slot-port-base always '
                          'uses 5655/5662.')
+    ap.add_argument('--hmi-port', type=int, default=None,
+                    help='explicit HMI stream port; overrides the slot '
+                         'derivation (use when another lane occupies this '
+                         'slot colour - check with a bind test first).')
+    ap.add_argument('--climate-port', type=int, default=None,
+                    help='explicit climate stream port; overrides the slot '
+                         'derivation. Default: hmi+107.')
     ap.add_argument('--probe-mode', choices=('none', 'serial'), default='none',
                     help='none (default): no guest probes at all - the guest '
                          'prints its own NAC_TILE_CLIMATE_REPORT (nac-tile-apps.sh '
@@ -208,6 +215,15 @@ def main():
         probes = ()
 
     hmi_port, climate_port = resolve_ports(a.slot_port_base)
+    if a.hmi_port:
+        hmi_port = a.hmi_port
+    if a.climate_port:
+        climate_port = a.climate_port
+    elif a.hmi_port:
+        climate_port = hmi_port + 107
+    if a.hmi_port or a.climate_port:
+        print(f'CLIMATE PORTS override hmi={hmi_port} climate={climate_port}',
+              flush=True)
 
     def console():
         try:
@@ -373,8 +389,21 @@ def main():
                 print('CLIMATE TIMEOUT', flush=True)
                 return 1
             if poll_child() is not None:
+                rc = poll_child()
+                # QEMU/launcher exited on its own: record WHICH way, so a host
+                # kill (negative = signal) is never mistaken for a guest crash
+                # or a climate result (run7: empty qemu-stderr, no crash report,
+                # guest healthy at last console line).
+                why = ('killed by signal %d' % -rc
+                       if isinstance(rc, int) and rc < 0
+                       else 'exited with status %r' % (rc,))
+                last = (console().splitlines() or [''])[-1]
+                (out / 'child-exit.txt').write_text(
+                    'poll_child_rc=%r\ninterpretation=%s\n'
+                    'guest_last_console=%r\n' % (rc, why, last))
+                print(f'CLIMATE CHILD_EXIT rc={rc!r} {why}', flush=True)
+                print(f'CLIMATE GUEST_LAST_CONSOLE {last[:160]}', flush=True)
                 snapshot(server, frame, 'child-exit')
-                print('CLIMATE CHILD_EXIT before capture', flush=True)
                 return 1
             time.sleep(0.05)
 
