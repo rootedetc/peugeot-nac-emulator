@@ -99,6 +99,47 @@ class HomePlanTest(unittest.TestCase):
             hb.button_action = original
 
 
+class ButtonVerdictTest(unittest.TestCase):
+    """Each button is proved on its own stream; nothing passes by accident."""
+
+    def test_full_proof_passes(self):
+        result = w.button_verdict(button="MEDIA", ack=True, frame_new=True,
+                                  focus=True, markers=["NAC_TILE_APP_LAUNCH tile=media"])
+        self.assertTrue(result["pass"])
+        self.assertEqual(result["missing"], [])
+
+    def test_every_required_part_is_fail_closed(self):
+        good = dict(button="MEDIA", ack=True, frame_new=True, focus=True,
+                    markers=["NAC_TILE_APP_LAUNCH tile=media"])
+        for param, value in (("ack", False), ("frame_new", False),
+                             ("focus", False), ("markers", [])):
+            result = w.button_verdict(**dict(good, **{param: value}))
+            self.assertFalse(result["pass"], param)
+            self.assertTrue(result["missing"], param)
+
+    def test_ac_is_record_only_and_never_passes(self):
+        result = w.button_verdict(button="AC", ack=True, frame_new=True,
+                                  focus=True, markers=["x"], record_only=True)
+        self.assertFalse(result["pass"])
+        self.assertTrue(result["record_only"])
+        self.assertEqual(result["no_claim"], "record_only_until_climate_service_owner")
+
+    def test_a_stale_frame_is_not_a_press(self):
+        # frame_new=False models "the stream still shows the picture from the
+        # previous press" (sequence did not advance): not evidence.
+        result = w.button_verdict(button="PHONE", ack=True, frame_new=False,
+                                  focus=True, markers=["x"])
+        self.assertFalse(result["pass"])
+        self.assertIn("frame_new", result["missing"])
+
+    def test_button_mode_is_parsed_and_validated(self):
+        self.assertEqual(w.parse_buttons("home, media ,AC"),
+                         ["HOME", "MEDIA", "AC"])
+        self.assertEqual(w.parse_buttons(""), [])
+        with self.assertRaises(ValueError):
+            w.parse_buttons("MEDIA,BACK")
+
+
 class WiringTest(unittest.TestCase):
     def test_build_argv_matches_the_real_lane(self):
         class Args:
