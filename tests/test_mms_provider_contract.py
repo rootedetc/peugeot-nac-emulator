@@ -11,6 +11,7 @@ Run: python3 -m unittest tests.test_mms_provider_contract -v
 from __future__ import annotations
 
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -125,12 +126,37 @@ class MockIsAStandInNotAReplacement(unittest.TestCase):
         self.assertIn("NAC_MMS_MOCK_CALL", self.src)
         self.assertIn("NAC_MMS_MOCK_UNHANDLED", self.src)
 
-    def test_declares_no_unproven_members(self):
-        # Introspection advertises interfaces only; no invented method names.
+    def test_introspection_declares_only_answered_members(self):
+        # Introspection may name a member only after handle_call answers it.
+        # That keeps the tree honest: the shipped framework introspects the
+        # object before it builds its proxies.
         node = re.search(r'k_introspect\[\]\s*=\s*(.*?);', self.src, re.S)
         self.assertIsNotNone(node)
-        self.assertNotIn("<method", node.group(1))
-        self.assertNotIn("<signal", node.group(1))
+        declared = set(re.findall(r'<method name=\\?"([^\\"]+)\\?"', node.group(1)))
+        self.assertTrue(declared, "introspection declares no members")
+        handled = set(re.findall(r'cstreq\(member,\s*\\?"([^\\"]+)\\?"\)', self.src))
+        self.assertEqual(declared - handled, set(),
+                         "introspection names a member the mock does not answer")
+
+    def test_declares_the_pinned_interfaces(self):
+        for name in ("Manager", "File", "Playback", "Bookmark", "Capture"):
+            self.assertIn(f"com.contiautomotive.Multimedia.{name}", self.src)
+
+    def test_answers_the_source_list_with_a_fixture_device(self):
+        self.assertIn("NAC_MMS_MOCK_DEVICE", self.src)
+        self.assertIn("NAC_MMS_MOCK_FIXTURE key=device", self.src)
+
+    def test_list_devices_uses_the_pinned_sdevice_struct(self):
+        # SDevice's wire form is (ssssiu), pinned by the shipped demarshaller
+        # com::contiautomotive::Multimedia::operator>>(QDBusArgument&, SDevice&)
+        # at 0x37c7af60: four QStrings, an int, a uint. A plain `as` reply
+        # would be misparsed by the shipped proxy, so the mock must emit the
+        # struct and must not emit an array of bare strings.
+        self.assertIn('type=\\"a(ssssiu)\\"', self.src)
+        self.assertIn('"(ssssiu)"', self.src)
+        self.assertNotIn('"s", ar', self.src)
+        for bad in ("reply_string_array",):
+            self.assertNotIn(bad, self.src)
 
     def test_no_pcl_and_no_host_drawing(self):
         for bad in ("pclKeyWriteData", "pclKeyReadData", "QPainter", "render"):
@@ -217,8 +243,9 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
         # The witness must not hand-roll its own arithmetic any more.
         self.assertIn("from qemu_slots import", self.src)
         self.assertIn("resolve_slot()", self.src)
-        self.assertIn("ports_range(slot)", self.src)
+        self.assertIn("lane_args(slot)", self.src)
         self.assertIn("env_for_slot(slot)", self.src)
+        self.assertNotIn("100 * (slot - 1)", self.src)
 
     def test_binds_the_full_seven_port_set(self):
         # NAC_RT_APPS=auto needs hmi + six app listeners before boot.
@@ -228,6 +255,10 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
         self.assertEqual(len(LANE_STREAMS), 7)
         self.assertEqual(slot_ports(1), list(range(5555, 5562)))
         self.assertEqual(slot_ports(2), list(range(5655, 5662)))
+        import qemu_slots
+        self.assertEqual(qemu_slots.LANE_STREAMS,
+                         ('hmi', 'media', 'nav', 'settings', 'phone', 'apps',
+                          'drive'))
 
     def test_fails_closed_without_a_frame(self):
         self.assertIn("'no-show'", self.src)
@@ -256,6 +287,40 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
 
     def test_sends_the_prefixed_mode_to_the_guest(self):
         self.assertIn("os.environ['NAC_TILE_MMS_MODE'] = mode", self.src)
+
+    def test_disables_the_park_probe(self):
+        # Fleet brief: every lane except instant-boot sets NAC_RT_STREAM_PARK=0,
+        # otherwise qemu_rt3 adds hostfwd <base+50> and two lanes on one slot
+        # collide on that host port.
+        self.assertIn("'NAC_RT_STREAM_PARK': '0'", self.src)
+
+
+class MediaListIsServedByTheCasDatabase(unittest.TestCase):
+    """The MEDIA_0008 track list is read from a local CAS database, not D-Bus.
+
+    This is the fact that stops us over-claiming: a mock on
+    com.contiautomotive.Multimedia can prove the device/source row and the
+    playback/control members, but the track rows come from MMS_DB_* in-process.
+    """
+
+    def test_framework_imports_the_mms_db_symbols(self):
+        so = (ROOTFS / "usr/lib/ovip/AppFwk/Domains/"
+              "libAfwMediaAppFrameworkService.so")
+        data = so.read_bytes()
+        for sym in (b"MMS_DB_open_database", b"MMS_DB_query",
+                    b"MMS_DB_get_num_tracks"):
+            self.assertIn(sym, data)
+
+    def test_libcas_mms_provides_them(self):
+        cas = (ROOTFS / "usr/lib/libcas-mms.so").read_bytes()
+        self.assertIn(b"MMS_DB_open_database", cas)
+
+    def test_app_logic_browses_through_its_own_cas_adapter(self):
+        data = (ROOTFS / "usr/lib/ovip/Media/libMediaAppLogic.so.1.0.0").read_bytes()
+        for sym in (b"browseDeviceGetTrackInfo",
+                    b"browseDeviceGetAllTrackIDs",
+                    b"DALocalBrowseByAlbums"):
+            self.assertIn(sym, data)
 
 
 if __name__ == "__main__":

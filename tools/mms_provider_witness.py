@@ -32,6 +32,8 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import run_visible_emu  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
+from qemu_slots import (env_for_slot, lane_args, port_for,  # noqa: E402
+                        resolve_slot)
 
 STATE: dict = {}
 REAL_POPEN = run_visible_emu.subprocess.Popen
@@ -67,6 +69,20 @@ def main() -> int:
     os.environ['NAC_TILE_MMS_MODE'] = mode
     os.environ['NAC_MMS_MODE'] = mode
 
+    # Fleet slot (NAC_QEMU_SLOT=1..3): the gate assigns it; every 55xx port
+    # shifts by 100*(slot-1). tools/qemu_slots.py is the fleet's single source
+    # of truth for that mapping, so this lane takes its env and its listener
+    # args from there instead of keeping a second copy. Slot 0/unset keeps the
+    # historic 5555 ladder byte-for-byte.
+    slot = resolve_slot()
+    slot_env = env_for_slot(slot)
+    for key, value in slot_env.items():
+        # An explicit env value from the operator still wins.
+        os.environ.setdefault(key, value)
+    hmi_port = port_for('hmi', slot)
+    print(f'MMS SLOT slot={slot} hmi={hmi_port} '
+          f'park={os.environ.get("NAC_RT_STREAM_PARK")}', flush=True)
+
     # Boot defaults the other app witnesses rely on (see six_tile_witness main).
     for key, value in {
         # This lane never restores a snapshot, so it does not need the instant
@@ -86,6 +102,13 @@ def main() -> int:
         'NAC_RT_DLT': '0', 'NAC_TILE_MAX_APPS': '2',
         'NAC_RT_SEED_RCT': '1', 'NAC_W1_ONCE': '1',
         'NAC_RT_TILE_LUC_SET_APP': '1',
+        # Fleet brief: every lane except instant-boot sets this. With the
+        # default, qemu_rt3 adds hostfwd tcp::<base+50> to every boot and two
+        # lanes on one slot collide on that host port (cost data run4 a boot).
+        # The park probe is an instant-boot concern only.
+        'NAC_RT_STREAM_PARK': '0',
+        # Three TCG guests share the host in a multi-slot window.
+        'NAC_RT_SMP': '1',
     }.items():
         os.environ.setdefault(key, value)
 
@@ -284,18 +307,15 @@ def main() -> int:
     # then NAC_QEMU_SLOT (gate), then NAC_QEMU_SLOT_PREF, then legacy 5555.
     # NAC_RT_APPS=auto needs all seven listeners up before boot even though only
     # the media app is started, so the app can connect to its port later.
-    from qemu_slots import (env_for_slot, ports_range, resolve_slot,
-                            stream_names)
+    from qemu_slots import env_for_slot, lane_args, resolve_slot
     slot = resolve_slot()
     for key, value in env_for_slot(slot).items():
         os.environ.setdefault(key, value)
-    ports = ports_range(slot)
-    names = stream_names(slot)
-    print(f'MMS PORTS slot={slot} ports={ports}', flush=True)
+    lane = lane_args(slot)
+    print(f'MMS PORTS slot={slot} ' + ' '.join(lane), flush=True)
     sys.argv = [sys.argv[0],
                 '--mode', 'combined',
-                '--ports', ports,
-                '--stream-names', names,
+                *lane,
                 '--focus', 'hmi',
                 '--console-commands',
                 '--view-mode', 'replace',

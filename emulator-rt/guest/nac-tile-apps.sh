@@ -640,6 +640,8 @@ start_media_provider() {
     DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
         NAC_MMS_MOCK_DEVICE="${NAC_MMS_MOCK_DEVICE:-USBMassStorage}" \
         NAC_MMS_MOCK_TRACKS="${NAC_MMS_MOCK_TRACKS:-}" \
+        NAC_MMS_MOCK_ALBUM="${NAC_MMS_MOCK_ALBUM:-}" \
+        NAC_MMS_MOCK_ARTIST="${NAC_MMS_MOCK_ARTIST:-}" \
         LD_PRELOAD="$NAC_DIR/libNacMmsMock.so" \
         /bin/busybox sleep 900 >/tmp/nac-mms-mock.log 2>&1 &
     echo $! >/tmp/nac-mms-mock.pid
