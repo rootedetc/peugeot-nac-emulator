@@ -1055,12 +1055,22 @@ def ensure_gate():
         return
     # Also accept an outer `sh tools/qemu_gate.sh python3 tools/stock_full_boot.py`:
     # the gate shell is our parent and its pid is in the lock directory.
+    # Multi-slot gates write $LOCK.slot<N>/pid, not $LOCK/pid, so check both -
+    # otherwise a pinned slot (NAC_QEMU_SLOT_PREF) deadlocks on its own lock.
     lock = Path(os.environ.get('NAC_QEMU_GATE', '/tmp/nac-qemu-gate.lock'))
+    pid_files = [lock / 'pid']
     try:
-        if int((lock / 'pid').read_text().strip()) == os.getppid():
-            return
-    except (OSError, ValueError):
-        pass
+        slots = int(os.environ.get('NAC_QEMU_SLOTS', '1'))
+    except ValueError:
+        slots = 1
+    pid_files += [Path(f'{lock}.slot{i}/pid') for i in range(1, max(slots, 1) + 1)]
+    ppid = os.getppid()
+    for pid_file in pid_files:
+        try:
+            if int(pid_file.read_text().strip()) == ppid:
+                return
+        except (OSError, ValueError):
+            continue
     if not GATE.is_file():
         raise SystemExit(f'{GATE} is missing')
     env = dict(os.environ, NAC_QEMU_GATE_HELD='1')
