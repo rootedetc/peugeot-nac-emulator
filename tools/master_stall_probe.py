@@ -135,6 +135,30 @@ def patch_launcher(launcher: str, alt: str) -> str:
     return launcher
 
 
+# Which host port the lane will forward. Fleet brief (2026-11-29): the gate
+# assigns NAC_QEMU_SLOT=1..3 and every 55xx port shifts by 100*(slot-1), i.e.
+# 5555 / 5655 / 5755. The probe derives its port from the slot the gate gave
+# it, so two lanes reached through the same gate never collide; a caller-set
+# NAC_RT_PORT / NAC_RT_HMI_PORT / NAC_RT_STREAM_PARK_PORT still wins (those are
+# the same keys qemu_rt3.park_probe_port_default() reads, except the park port,
+# which is host-side and not inherited by the guest).
+def lane_slot() -> int | None:
+    raw = os.environ.get("NAC_QEMU_SLOT") or ""
+    if raw.isdigit() and 1 <= int(raw) <= 9:
+        return int(raw)
+    return None
+
+
+def lane_stream_port() -> int | None:
+    for key in ("NAC_RT_STREAM_PARK_PORT", "NAC_RT_PORT", "NAC_RT_HMI_PORT"):
+        value = os.environ.get(key)
+        if value and value.isdigit() and 0 < int(value) <= 65535:
+            return int(value)
+    slot = lane_slot()
+    if slot is not None:
+        return 5555 + 100 * (slot - 1)
+    return None
+
 LANE_ENV = {
     "NAC_RT_W": "1920", "NAC_RT_H": "720",
     "NAC_RT_COMPOSE": "1", "NAC_RT_STATUSBAR_SHOW": "1",
@@ -151,6 +175,9 @@ LANE_ENV = {
     # alternative C reorders its notifyClient against its own registerMe.
     "NAC_RT_PROFILE_MOCK": "1",
 }
+# Pin the stream port for this boot. With a slot from the gate it is
+# 5555+100*(slot-1); a caller-set port wins. Without either, refuse rather than
+# guess a port a sibling lane may already hold (probe-a2, 2026-11-29).
 
 
 def main(argv=None) -> int:
@@ -240,14 +267,34 @@ def main(argv=None) -> int:
         env["NAC_QEMU"] = str(wrapper)
 
         console = evidence / "console.log"
+        # --run-dir is a PRIVATE scratch directory for this boot (qmp.sock,
+        # extra.cmd, console.log, qemu-stderr.log, ...); the readable console
+        # of record is the evidence file above.
+        # It MUST already exist and MUST NOT contain console.log:
+        #  - qemu_rt3.py sets the child QEMU's TMPDIR to this directory, and
+        #    QEMU aborts with ENOENT before its own console file is created
+        #    when the directory is missing (probe-a2, 2026-11-29);
+        #  - qemu_rt3.py opens console.log with "xb" (never clobber), so a
+        #    pre-created console.log aborts the lane before QEMU starts
+        #    (probe-a, 2026-11-29).
         run_dir = tmpdir / "run"
-        # qemu_rt3.py creates the run directory itself and its console file
-        # with mode "xb" (never clobber a previous run): pre-creating either
-        # aborts the lane before QEMU starts (probe-a, 2026-11-29).
         if run_dir.exists():
             raise SystemExit(f"probe: {run_dir} already exists; refusing to reuse a run dir")
+        run_dir.mkdir()
         print(f"master-stall-probe alternative={alt} evidence={evidence}", flush=True)
         started = time.monotonic()
+        port = lane_stream_port()
+        if port is None:
+            raise SystemExit(
+                "probe: no stream port: run under the multi-slot gate "
+                "(NAC_QEMU_SLOTS=3 -> NAC_QEMU_SLOT) or set NAC_RT_PORT explicitly")
+        env.setdefault("NAC_RT_PORT", str(port))
+        errlog = run_dir / "qemu-stderr.log"
+        print(f"master-stall-probe slot={lane_slot()} stream_port={port}", flush=True)
+        if not port_free(port):
+            _finish(console, evidence, alt, "", note=f"port {port} already in use")
+            raise SystemExit(f"probe: stream port {port} is already in use by another lane; "
+                             f"set NAC_RT_PORT to a free one")
         with console.open("wb") as log:
             child = subprocess.Popen(
                 [sys.executable, str(ROOT / "tools/qemu_rt3.py"),
@@ -258,6 +305,11 @@ def main(argv=None) -> int:
             try:
                 while time.monotonic() - started < args.timeout:
                     if child.poll() is not None:
+                        # A lane that dies in its first seconds never reached a
+                        # guest marker; keep QEMU's own error line as evidence.
+                        early = console.read_text(errors="replace")
+                        if (time.monotonic() - started) < 90 and "NAC_" not in early:
+                            _quote_qemu_error(errlog, evidence)
                         break
                     try:
                         text = console.read_text(errors="replace")
@@ -271,6 +323,29 @@ def main(argv=None) -> int:
                 _stop(child)
         _finish(console, evidence, alt, text)
     return 0
+
+
+def port_free(port: int) -> bool:
+    import socket
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        sock.close()
+
+
+def _quote_qemu_error(errlog: Path, evidence: Path) -> None:
+    """Copy QEMU's own stderr into the evidence dir (an aborted lane has one)."""
+    try:
+        text = errlog.read_text(errors="replace")
+    except OSError:
+        return
+    if text.strip():
+        (evidence / "qemu-stderr.log").write_text(text)
 
 
 def _stop(child: subprocess.Popen) -> None:
@@ -287,12 +362,15 @@ def _stop(child: subprocess.Popen) -> None:
         child.wait()
 
 
-def _finish(console: Path, evidence: Path, alt: str, text: str = "") -> None:
+def _finish(console: Path, evidence: Path, alt: str, text: str = "",
+            note: str | None = None) -> None:
     if console.exists():
         text = console.read_text(errors="replace")
     waits = re.findall(r"NAC_MASTER_WAIT owned=(\d) wait=(\d+)s attempt=(\d)", text)
     report = {
         "alternative": alt,
+        "slot": lane_slot(),
+        "stream_port": lane_stream_port(),
         "master_wait": [{"owned": int(o), "wait_s": int(w), "attempt": int(a)}
                         for o, w, a in waits],
         "master_owned_attempt1": (waits[0][0] == "1") if waits else None,
@@ -306,6 +384,8 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "") -> None:
         "installable": False,
         "finished": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+    if note:
+        report["note"] = note
     (evidence / "probe.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

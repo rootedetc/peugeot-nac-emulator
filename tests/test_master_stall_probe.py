@@ -134,12 +134,15 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('ALTERNATIVES = ("E", "A", "B1", "B2", "C")', self.text)
         self.assertIn('--alternative', self.text)
 
-    def test_run_dir_is_left_to_qemu_rt3(self):
-        # qemu_rt3 creates run_dir/console.log with "xb": a pre-created run dir
-        # made probe-a abort before QEMU started (2026-11-29)
+    def test_run_dir_exists_but_console_log_does_not(self):
+        # qemu_rt3 sets the child QEMU's TMPDIR to --run-dir: a MISSING run dir
+        # killed QEMU with ENOENT (probe-a2); a pre-created console.log kills it
+        # with "xb" (probe-a). The probe must create the dir only.
         self.assertIn("run_dir.exists()", self.text)
         self.assertIn("refusing to reuse a run dir", self.text)
-        self.assertNotIn("run_dir.mkdir", self.text)
+        self.assertIn("run_dir.mkdir()", self.text)
+        self.assertNotIn("run_dir / \"console.log\").touch", self.text)
+        self.assertNotIn('(run_dir / "console.log")', self.text)
 
     def test_probe_never_builds_the_lane(self):
         # the lane build is the caller's business (prepare_rt is expensive):
@@ -157,6 +160,24 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('env.update(obs["env"])', main)
         # the guard's observed-handle markers are what the report is built on
         self.assertIn("MS_DUMP_WCHAN", self.text)
+
+    def test_stream_port_follows_the_gate_slot(self):
+        # Fleet brief 2026-11-29: slots shift every 55xx port by 100*(slot-1).
+        # probe-a1/a2 (2026-11-29) died on an occupied default port, so the
+        # probe derives its port from NAC_QEMU_SLOT instead of hard-coding one.
+        self.assertIn("def lane_slot()", self.text)
+        self.assertIn("5555 + 100 * (slot - 1)", self.text)
+        self.assertIn('os.environ.get("NAC_QEMU_SLOT")', self.text)
+        for key in ("NAC_RT_STREAM_PARK_PORT", "NAC_RT_PORT", "NAC_RT_HMI_PORT"):
+            self.assertIn(key, self.text[self.text.index("def lane_stream_port()"):])
+        # no guessed default: refuse instead, and refuse an occupied port
+        self.assertIn("no stream port: run under the multi-slot gate", self.text)
+        self.assertIn("already in use by another lane", self.text)
+        self.assertNotIn('LANE_ENV["NAC_RT_PORT"]', self.text)
+
+    def test_qemu_own_error_survives_an_aborted_lane(self):
+        self.assertIn("def _quote_qemu_error(", self.text)
+        self.assertIn('"qemu-stderr.log"', self.text)
 
     def test_evidence_records_the_verdict(self):
         for key in ('"master_wait"', '"master_owned_attempt1"', '"stall_point"',
