@@ -10,6 +10,7 @@ evidence with their own NO-CLAIM, never counted as a pass.
 | `probe-a1-aborted/` | `[Errno 2] … run/console.log` | probe pre-created the run dir, then `qemu_rt3` could not create its own `console.log` | run dir created empty (no console.log) |
 | (first slot-2 attempt, deleted) | same `[Errno 2]` | `qemu_rt3` sets the child QEMU's `TMPDIR` to `--run-dir`; QEMU aborted before its console file existed | run dir must exist and stay empty |
 | (second slot-2 attempt, deleted) | QEMU: `Could not set up host forwarding rule 'tcp::5655'` | a sibling lane already listened on 5655; the probe used the default stream port | port derived from `NAC_QEMU_SLOT` (5555+100*(slot-1)), occupied port refused |
+| `probe-a4-aborted/` | booted, ran the full 900 s window, no verdict | the probe polled its evidence file, but qemu_rt3 writes the guest console to the private run dir (the evidence file has only 6 startup lines) | poll the run dir console; copy it to `guest-console.log` |
 | `probe-a3-aborted/` | booted (guest confirmed the entry) but the probe stopped it after ~2 min | the probe's stop condition matched `NAC_MASTER_WAIT owned=1`, text that also rides on the console as `hmi-start.sh`/probe script content | stop only on a verdict line (`owned=[01] wait=<n>s attempt=` / `START_FAILED attempts=`), tested |
 
 The probe's QEMU stderr is now copied into the evidence directory

@@ -292,7 +292,8 @@ def main(argv=None) -> int:
         errlog = run_dir / "qemu-stderr.log"
         print(f"master-stall-probe slot={lane_slot()} stream_port={port}", flush=True)
         if not port_free(port):
-            _finish(console, evidence, alt, "", note=f"port {port} already in use")
+            _finish(console, evidence, alt, "", note=f"port {port} already in use",
+                    guest_console=run_dir / "console.log")
             raise SystemExit(f"probe: stream port {port} is already in use by another lane; "
                              f"set NAC_RT_PORT to a free one")
         with console.open("wb") as log:
@@ -311,10 +312,15 @@ def main(argv=None) -> int:
                         if (time.monotonic() - started) < 90 and "NAC_" not in early:
                             _quote_qemu_error(errlog, evidence)
                         break
-                    try:
-                        text = console.read_text(errors="replace")
-                    except OSError:
-                        text = ""
+                    # The console of record is qemu_rt3's own run log (the
+                    # evidence file only receives qemu_rt3's startup lines),
+                    # then the evidence copy for diagnostics.
+                    text = ""
+                    for src_file in (run_dir / "console.log", console):
+                        try:
+                            text += src_file.read_text(errors="replace")
+                        except OSError:
+                            continue
                     # Stop only on a VERDICT. These strings also occur in the
                     # guest's own source/log echoes, so the earlier bare match
                     # cut probe-a3 off ~2 min into a healthy boot.
@@ -324,7 +330,7 @@ def main(argv=None) -> int:
                     time.sleep(3)
             finally:
                 _stop(child)
-        _finish(console, evidence, alt, text)
+        _finish(console, evidence, alt, text, guest_console=run_dir / "console.log")
     return 0
 
 
@@ -366,9 +372,26 @@ def _stop(child: subprocess.Popen) -> None:
 
 
 def _finish(console: Path, evidence: Path, alt: str, text: str = "",
-            note: str | None = None) -> None:
+            note: str | None = None, guest_console: Path | None = None) -> None:
+    """Write probe.json; keep the guest console as the evidence of record.
+
+    The probe only ever saw qemu_rt3's startup lines on `console`, so a run
+    that booted produced no markers in evidence at all (probe-a3/a4). The
+    guest console inside the private run dir is copied here when present.
+    """
+    if guest_console is not None and guest_console.exists():
+        try:
+            import shutil as _shutil
+            _shutil.copyfile(guest_console, evidence / "guest-console.log")
+        except OSError:
+            pass
     if console.exists():
-        text = console.read_text(errors="replace")
+        text = console.read_text(errors="replace") + text
+    if guest_console is not None and guest_console.exists():
+        try:
+            text += guest_console.read_text(errors="replace")
+        except OSError:
+            pass
     waits = re.findall(r"NAC_MASTER_WAIT owned=(\d) wait=(\d+)s attempt=(\d)", text)
     report = {
         "alternative": alt,

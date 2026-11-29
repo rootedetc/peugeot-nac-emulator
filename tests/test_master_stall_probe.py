@@ -187,6 +187,13 @@ class ProbeTest(unittest.TestCase):
         self.assertIn("NAC_MASTER_START_FAILED attempts=", self.text)
         self.assertNotIn('"|NAC_MASTER_STALL_POINT", text)', self.text)
 
+    def test_guest_console_is_the_evidence_of_record(self):
+        # probe-a3/a4: the probe polled the evidence file (qemu_rt3 startup
+        # lines only), so a booted run left no markers at all
+        self.assertIn('run_dir / "console.log"', self.text)
+        self.assertIn('"guest-console.log"', self.text)
+        self.assertIn("guest_console=run_dir / \"console.log\"", self.text)
+
     def test_evidence_records_the_verdict(self):
         for key in ('"master_wait"', '"master_owned_attempt1"', '"stall_point"',
                     '"post_requestname"', '"vehicle_tested": False',
