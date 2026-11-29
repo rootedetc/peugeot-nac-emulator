@@ -72,6 +72,38 @@ HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'
 HOME_WAIT = float(os.environ.get('SIX_HOME_WAIT', '25'))
 
 
+BASE_HMI_PORT = 5555
+STREAM_ORDER = (('hmi', 5555), ('media', 5556), ('nav', 5557),
+                ('settings', 5558), ('phone', 5559), ('apps', 5560),
+                ('drive', 5561))
+MAX_SLOT = 3
+
+
+def combined_shift(slot) -> int:
+    """Port offset for a QEMU gate slot: 100 * (slot - 1), 0 when no slot.
+
+    `qemu_gate.sh` in NAC_QEMU_SLOTS mode exports NAC_QEMU_SLOT=1..3; every
+    55xx port of the combined lane moves by 100*(slot-1) so three guests can
+    run side by side (fleet brief 2026-11-29). A direct call without the gate
+    keeps the historical 5555-5561 set byte for byte.
+    """
+    slot = str(slot or '').strip()
+    if not slot:
+        return 0
+    if not slot.isdigit() or not 1 <= int(slot) <= MAX_SLOT:
+        raise ValueError(f'NAC_QEMU_SLOT={slot!r} is not 1..{MAX_SLOT}')
+    return 100 * (int(slot) - 1)
+
+
+def combined_ports(slot=None):
+    """(ports argument, stream-name map) for run_visible_emu in this slot."""
+    shift = combined_shift(slot)
+    first = STREAM_ORDER[0][1] + shift
+    last = STREAM_ORDER[-1][1] + shift
+    names = ','.join(f'{port + shift}={name}' for name, port in STREAM_ORDER)
+    return f'{first}-{last}', names
+
+
 def home_verdict(*, home_queued: bool, focus_now, guest_home: bool) -> bool:
     """Fail-closed HOME rule.
 
@@ -215,7 +247,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
     tour = None
     if tour_path:
         path = json.loads(Path(tour_path).read_text())
-        if len(SELECTED) != 1 or not path or any(row['stream'] != SELECTED[0] for row, _ in path):
+        # Every step drives one app stream. That stream is the tile the boot
+        # starts; it may differ from the stream of the last row (an app-entry
+        # click on the carousel raises the app's primary panel), so the check
+        # is "one app stream for the whole route", not "the last row's".
+        streams = {row['stream'] for row, _ in path}
+        if (len(SELECTED) != 1 or not path or len(streams) != 1
+                or SELECTED[0] not in streams):
             raise ValueError('screen tour requires one matching app stream')
         tour = Tour(path, EV, THRESHOLD[SELECTED[0]], click, send_cmd)
 
@@ -994,6 +1032,15 @@ def main() -> int:
     # setdefault so a cloud caller can tone down the serial-flooding debug
     # flags (e.g. NAC_RT_DBUS_TRACE=0) on slow TCG boots; unset env keeps the
     # previous defaults exactly.
+    slot = os.environ.get('NAC_QEMU_SLOT', '').strip()
+    try:
+        ports = combined_ports(slot)
+    except ValueError as exc:
+        raise SystemExit(f'six-tile-witness: {exc}')
+    if combined_shift(slot):
+        print(f'SIX SLOT {slot} port_shift={combined_shift(slot)} '
+              f'ports={ports[0]}', flush=True)
+
     for key, value in {
         'NAC_RT_W': '1920', 'NAC_RT_H': '720',
         'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
@@ -1053,10 +1100,8 @@ def main() -> int:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
-                '--console-commands', '--tile-router', '--ports', '5555-5561',
-                '--stream-names',
-                '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
-                '--scale', '1']
+                '--console-commands', '--tile-router', '--ports', ports[0],
+                '--stream-names', ports[1], '--scale', '1']
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
     global RUN_T0
