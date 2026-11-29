@@ -8,7 +8,7 @@
 > (3) [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) —
 > gate slots (`NAC_QEMU_SLOTS=3`), port map, capacity and evidence rules;
 > the 2026-11-27 material below is historical;
-> (3) [`notes/HANDOVER-DELTA-2026-11-27.md`](notes/HANDOVER-DELTA-2026-11-27.md) —
+> (4) [`notes/HANDOVER-DELTA-2026-11-27.md`](notes/HANDOVER-DELTA-2026-11-27.md) —
 > latest session record, **continuation blocks 4–5 at the bottom are the newest**:
 > nav -32 root cause fixed, B2 repros, exact next commands, sandbox recipe;
 > (4) [`notes/CLOUD-AI-HANDOVER-2026-11-27.md`](notes/CLOUD-AI-HANDOVER-2026-11-27.md)
