@@ -628,10 +628,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and not st.get('nav_diag2_sent')):
                 st['nav_diag2_sent'] = True
                 st['nav_diag2_now'] = now
+                # The provider is a genuine PF_UNIX listener, so `ss -lx` shows
+                # whether it exists and how many peers are queued: that
+                # separates "helper never ran" from "engine never connected".
                 send_cmd('echo SIX_NAV_DIAG2 '
                          'apps=$(/bin/busybox pidof NavigationApp NavKitApp GenKit '
                          '2>/dev/null | tr "\\n" ","); '
                          'echo SIX_NAV_DIAG2_APPS "$apps"; '
+                         'echo SIX_NAV_DIAG2_SOCK; '
+                         '/bin/busybox ss -lx 2>/dev/null | /bin/busybox grep -a '
+                         'navkit || echo NO_NAVKIT_SOCKET; '
+                         'ls -l /tmp/navkit 2>/dev/null; '
                          'echo SIX_NAV_DIAG2_APP; '
                          'cat /tmp/nac-tile-apps/nav.log 2>/dev/null | tail -400; '
                          'echo SIX_NAV_DIAG2_NAVKIT; '
@@ -639,6 +646,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          'echo SIX_NAV_DIAG2_PROVIDER; '
                          'cat /tmp/nac-profile-provider.log 2>/dev/null | tail -60; '
                          'echo SIX_NAV_DIAG2_END')
+            # The app can die well before any fixed timer, so the socket scope
+            # also rides on the app-died dump below (one extra.cmd per poll).
             frame = frames.get(tile)
             px = nonblack(frame)
             rec['pixels'] = max(rec['pixels'], px)
@@ -697,6 +706,16 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                             '/tmp/nac-navcore-mock.log 2>/dev/null | tail -120; '
                             'echo SIX_NAVCORE_END; '
                             'echo SIX_NAVLOG_END') if tile == 'nav' else ''
+                # The provider's listener state belongs in the same dump: does
+                # the socket exist and is a peer connected?  ONE send per poll —
+                # the extra.cmd mailbox is single-slot.
+                if tile == 'nav':
+                    nav_logs = ('; echo SIX_NAV_SOCK; /bin/busybox ss -lx 2>/dev/null | '
+                                '/bin/busybox grep -a navkit || echo NO_NAVKIT_SOCKET; '
+                                'ls -l /tmp/navkit 2>/dev/null; '
+                                'echo SIX_NAV_PROVIDER_LOG; '
+                                'cat /tmp/nac-profile-provider.log 2>/dev/null | tail -60; '
+                                + nav_logs)
                 send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
                          f'echo SIX_LOG_END_{tile}{nav_logs}')
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-died')

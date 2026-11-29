@@ -26,8 +26,21 @@ export ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache T
     -I "$INC" -c -o "$OBJ" "$SRC"
 
 "$ZIG" ld.lld -m armelf_linux_eabi -shared --hash-style=both \
-    --allow-shlib-undefined -e main -o "$OUT" "$OBJ" \
+    --allow-shlib-undefined -e _start -o "$OUT" "$OBJ" \
     "$ROOT/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc-2.18.so"
+
+# A shared object is what makes this preload-able, but the hook exec's it
+# directly, so the loader must find a real entry point: without _start the
+# helper exits instantly and prints nothing (first nav run, 2026-11-29).
+python3 - "$OUT" <<'PY'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+e_entry = struct.unpack_from("<I", d, 0x18)[0]
+if e_entry == 0:
+    sys.exit("build_profile_provider: e_entry is 0; no _start would run")
+if b"_start" not in d:
+    sys.exit("build_profile_provider: _start symbol missing from the image")
+PY
 
 # Contract guard: the markers and the service identity must be in the binary.
 for m in NAC_PROFILE_PROVIDER_READY NAC_PROFILE_PROVIDER_REQUEST \

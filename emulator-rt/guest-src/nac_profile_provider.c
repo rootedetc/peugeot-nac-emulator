@@ -125,7 +125,40 @@ static void log_err(const char *stage) {
             *__errno_location());
 }
 
-int main(void) {
+/* A -nostdlib shared object has no CRT, so the linker's entry (`-e`) is never
+ * sufficient: the dynamic loader jumps to `_start`, and without one the helper
+ * exits instantly with no output — the first nav run's silent no-start.
+ * This is the repo's proven idiom (emulator-rt/guest-src/nac_ptrace.c): hand
+ * the kernel stack to the stock glibc initializer with our main. */
+int nac_provider_main(void);
+
+__asm__(
+    ".arm\n"
+    ".global _start\n"
+    "_start:\n"
+    "mov r4, r0\n"          /* argc */
+    "pop {r1}\n"            /* argv */
+    "mov r2, sp\n"          /* envp */
+    "bic sp, sp, #7\n"
+    "mov r3, #0\n"
+    "sub sp, sp, #16\n"
+    "str r3, [sp]\n"
+    "str r4, [sp, #4]\n"
+    "str r2, [sp, #8]\n"
+    /* Address of the entry thunk, PIC-safe: the .so cannot carry an R_ARM_ABS32
+     * to a local function (nor may we use the GOT, which the initializer has
+     * not filled yet at this first call), so resolve it as target + (here -
+     * here): both terms are PC-relative and the assembler folds them into one
+     * R_ARM_RELATIVE slot. */
+    "1:\n"
+    "adr r0, 1b\n"
+    "ldr r1, =nac_provider_main-1b\n"
+    "add r0, r0, r1\n"
+    "bl __libc_start_main\n"
+    "udf #0\n"
+    ".ltorg\n");
+
+int nac_provider_main(void) {
     struct sockaddr_un sa;
     const char *env;
     int srv, rc;
