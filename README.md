@@ -193,7 +193,8 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 ## Docs
 
 1. [`GOALS.md`](GOALS.md) — canonical goals, the 1:1 G-list, Definition of Done, operating rules.
-2. [`notes/STATUS-2026-11-28.md`](notes/STATUS-2026-11-28.md) — current verified state, lanes and blockers.
+2. [`notes/STATUS-2026-11-29.md`](notes/STATUS-2026-11-29.md) — **current verified state**: proven capabilities, blockers B1–B9 with the next observation each.
+2b. [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) — parallel-agent rules: gate slots, ports, capacity.
 3. [`notes/INDEX.md`](notes/INDEX.md) — which note is current vs historical.
 4. [`FIRMWARE.md`](FIRMWARE.md) / [`ASSETS.md`](ASSETS.md) — firmware source, layout, out-of-band assets.
 5. [`notes/EMULATION.md`](notes/EMULATION.md) — how the emulator is put together.

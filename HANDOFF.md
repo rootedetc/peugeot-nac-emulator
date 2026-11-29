@@ -1,9 +1,13 @@
 # HANDOFF — Peugeot NAC emulator project (READ THIS FIRST)
 
-> **START HERE (2026-11-27, end of vibe-sandbox session).** Read in
+> **START HERE (updated 2026-11-29).** Read in
 > this order: (1) [`GOALS.md`](GOALS.md) — canonical goals/DoD/rules;
-> (2) [`notes/STATUS-2026-11-27.md`](notes/STATUS-2026-11-27.md) — verified state,
-> blockers B1–B6, task queue (rows claimed `[~] vibe-sandbox`);
+> (2) [`notes/STATUS-2026-11-29.md`](notes/STATUS-2026-11-29.md) — **current
+> board**: proven capabilities with evidence, blockers B1–B9 + the next
+> observation for each, and the ordered next actions;
+> (3) [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) —
+> gate slots (`NAC_QEMU_SLOTS=3`), port map, capacity and evidence rules;
+> the 2026-11-27 material below is historical;
 > (3) [`notes/HANDOVER-DELTA-2026-11-27.md`](notes/HANDOVER-DELTA-2026-11-27.md) —
 > latest session record, **continuation blocks 4–5 at the bottom are the newest**:
 > nav -32 root cause fixed, B2 repros, exact next commands, sandbox recipe;
