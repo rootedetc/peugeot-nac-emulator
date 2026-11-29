@@ -20,9 +20,18 @@ test_order_follows_gap_priority (tests.test_screen_audit.PriorityOrderTests.test
 test_order_is_total_and_stable (tests.test_screen_audit.PriorityOrderTests.test_order_is_total_and_stable) ... ok
 test_priority_classes_are_not_empty (tests.test_screen_audit.PriorityOrderTests.test_priority_classes_are_not_empty) ... ok
 test_show_first_rows_are_the_reachable_ones (tests.test_screen_audit.PriorityOrderTests.test_show_first_rows_are_the_reachable_ones) ... ok
+test_env_for_slot (tests.test_qemu_slots.SlotMappingTests.test_env_for_slot) ... ok
+test_env_parsing_fails_closed_to_legacy (tests.test_qemu_slots.SlotMappingTests.test_env_parsing_fails_closed_to_legacy) ... ok
+test_every_stream_is_addressable (tests.test_qemu_slots.SlotMappingTests.test_every_stream_is_addressable) ... ok
+test_legacy_slot_one (tests.test_qemu_slots.SlotMappingTests.test_legacy_slot_one) ... ok
+test_slots_two_and_three (tests.test_qemu_slots.SlotMappingTests.test_slots_two_and_three) ... ok
+test_windows_never_overlap (tests.test_qemu_slots.SlotMappingTests.test_windows_never_overlap) ... ok
+test_guest_and_host_agree_on_climate (tests.test_qemu_slots.SourceContractTests.test_guest_and_host_agree_on_climate) ... ok
+test_guest_launcher_derives_from_base (tests.test_qemu_slots.SourceContractTests.test_guest_launcher_derives_from_base) ... ok
+test_witness_uses_slot_helper (tests.test_qemu_slots.SourceContractTests.test_witness_uses_slot_helper) ... ok
 
 ----------------------------------------------------------------------
-Ran 22 tests in 0.116s
+Ran 31 tests in 0.366s
 
 OK
 505 rows, 485 SkinLogic, gaps={'framebuffer': 109, 'service_owner': 273, 'map_dataset': 117, 'subpage_navigation': 1, 'screen_data': 5}, routes={'tile': 6, 'tile_subpage': 2, 'launcher': 78, 'none': 419}, runtime={'open': 5, 'blocked': 1, 'not_attempted': 499}

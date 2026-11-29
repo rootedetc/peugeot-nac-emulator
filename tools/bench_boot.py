@@ -75,6 +75,46 @@ def any_qemu_alive():
         return False
 
 
+# Set when this process reused a gate held by one of its ancestors, so the
+# evidence can say "the wrapper owned the gate" instead of "waited 0 s".
+NESTED_GATE: dict = {}
+
+
+def _ancestors_cache():
+    """ancestor_pids(), computed once per process (the chain does not change)."""
+    cached = NESTED_GATE.get('_ancestors')
+    if cached is None:
+        cached = set(ancestor_pids())
+        NESTED_GATE['_ancestors'] = cached
+    return cached
+
+
+def ancestor_pids():
+    """Pids of every process above this one (nearest first), for nested gates.
+
+    tools/qemu_gate.sh is the mandated wrapper, and the Python lanes also take
+    the same lock themselves (instant_boot, bench_boot, stock_full_boot). A
+    lane started as `sh tools/qemu_gate.sh python3 tools/instant_boot.py ...`
+    therefore had its own parent holding the lock it was waiting for: create-5
+    (2026-11-29) burned a 25-minute slot this way and was killed while still
+    printing "waiting for qemu gate ... held by pid <its own wrapper>".
+    """
+    pids = []
+    pid = os.getpid()
+    for _ in range(32):
+        try:
+            out = subprocess.run(['ps', '-o', 'ppid=', '-p', str(pid)],
+                                 capture_output=True, text=True, timeout=5)
+            ppid = int(out.stdout.strip() or 0)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return pids
+        if ppid <= 1 or ppid == pid:
+            return pids
+        pids.append(ppid)
+        pid = ppid
+    return pids
+
+
 def acquire_gate():
     """Take the shared QEMU gate here, before t0, and return (lock_dir, waited).
 
@@ -89,6 +129,19 @@ def acquire_gate():
     lock = Path(os.environ.get('NAC_QEMU_GATE', '/tmp/nac-qemu-gate.lock'))
     start = time.monotonic()
     announced = 0.0
+    # Nested run under tools/qemu_gate.sh: the wrapper already holds the gate
+    # for us -- the legacy lock, or slot N of the multi-slot gate. Taking a
+    # second lock here would either deadlock (create-5) or silently hold the
+    # legacy lock while the QEMU runs in a slot. Reuse what the wrapper owns;
+    # if that lock is gone (stale env), fall through and acquire normally.
+    if os.environ.get('NAC_QEMU_GATE_HELD') == '1':
+        slot = os.environ.get('NAC_QEMU_SLOT')
+        wrapped = (lock.with_name(lock.name + f'.slot{slot}') if slot else lock)
+        if wrapped.is_dir():
+            NESTED_GATE['reused'] = {'pid': None, 'lock': str(wrapped),
+                                    'slot': int(slot) if slot else None,
+                                    'via': 'wrapper-env'}
+            return wrapped, time.monotonic() - start
     while True:
         if any_qemu_alive() and not lock.exists():
             # Orphan path (hardened rule): a QEMU is running without the lock.
@@ -109,6 +162,26 @@ def acquire_gate():
                 pid = int((lock / 'pid').read_text().strip())
             except (OSError, ValueError):
                 pass
+            # Two independent signals that this lock is OUR gate, never a
+            # foreign one: the holder is one of our ancestors (process truth),
+            # or the holder exported NAC_QEMU_GATE_HELD into our environment --
+            # tools/qemu_gate.sh does that right after writing its pid, and only
+            # the holder's own descendants can inherit it. A foreign holder can
+            # satisfy neither, so serialization against other lanes is intact.
+            inherited_hold = (bool(os.environ.get('NAC_QEMU_GATE_HELD'))
+                              and pid is not None
+                              and pid == os.getppid())
+            if pid is not None and (pid in _ancestors_cache() or inherited_hold):
+                # Nested run: this lock IS this process's gate, held by the
+                # wrapper that started it. Waiting would deadlock (create-5),
+                # and clearing it would break the wrapper's own serialization.
+                # Reuse it: t0 is still "gate held", and release_gate() refuses
+                # to remove a lock whose pid file is not ours.
+                waited = time.monotonic() - start
+                print(f'bench: gate {lock} already held by ancestor pid {pid} '
+                      f'(nested run); reusing it', flush=True)
+                NESTED_GATE['reused'] = {'pid': pid, 'lock': str(lock)}
+                return lock, waited
             if pid is not None:
                 try:
                     os.kill(pid, 0)

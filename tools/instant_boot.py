@@ -63,6 +63,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import bench_boot  # noqa: E402  (acquire_gate / release_gate / host_snapshot)
 import nac_tile_router  # noqa: E402
 import qemu_rt3  # noqa: E402  (ROOTFS_SD, RT, IMG, disk_overlay, loadvm_tag)
+import qemu_slots  # noqa: E402  (slot-derived ports; one source of truth)
 import run_visible_emu  # noqa: E402
 from nac_tile_router import whd_center  # noqa: E402
 from qmp_client import QmpClient, QmpError, connect as qmp_connect  # noqa: E402
@@ -100,20 +101,54 @@ PARK_UNPARK_TIMER = 'NAC_RT_STREAM_UNPARKED reason=timer'
 PARK_AUTO_DEFAULT_S = 60          # bridge default when it is parked and unset
 PARK_RELEASE_DEADLINE_S = 25.0    # accept a probe->timer gap up to this
 PARK_WAIT_S = 20.0
+PROGRESS_HEARTBEAT_S = 10.0       # in-progress JSON refresh interval
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
-STREAM_NAMES = ('5555=hmi,5556=media,5557=nav,5558=settings,'
-                '5559=phone,5560=apps,5561=drive')
-LANE_PORTS = list(range(5555, 5562))
+# Fleet slot policy (brief 2026-11-29): up to three concurrent QEMUs, slot N
+# shifts every 55xx port by 100*(N-1). Every number comes from the ONE map,
+# tools/qemu_slots.py -- an explicit IB_PORTS wins there, then the gate's
+# NAC_QEMU_SLOT, then the lane's NAC_QEMU_SLOT_PREF, then slot 1.
+STREAM_KEYS = ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive')
+
+
+def slot_number() -> int:
+    """1..3; the resolver's 0 ("legacy") means slot 1."""
+    return qemu_slots.resolve_slot() or 1
+
+
+def port_base() -> int:
+    return qemu_slots.port_for('hmi', slot_number())
+
+
+def lane_ports() -> list[int]:
+    return qemu_slots.slot_ports(slot_number())
+
+
+def stream_names() -> str:
+    return qemu_slots.stream_names(slot_number())
+
+
+def park_probe_port_now() -> int:
+    """Probe port for this slot: inside the slot block, never the next slot."""
+    return qemu_slots.probe_port(slot_number())
+
 
 # ONE pinned launch profile for capture, headless resume and visible resume
 # (review 7b015b5 fix 1: run-real.sh --resume/--snapshot import exactly this
 # via `--mode export-profile`; interactive resume is validated against the
 # manifest written at capture time).
+def _pinned_smp() -> str:
+    raw = str(os.environ.get('NAC_RT_SMP', '4')).strip()
+    return raw if raw in ('1', '2', '3', '4') else '4'
+
+
 PINNED_PROFILE = {
     'NAC_RT_W': '1920', 'NAC_RT_H': '720',
-    'NAC_RT_SMP': '4', 'NAC_RT_MEM': '1G', 'NAC_RT_NO_TABLET': '1',
+    # SMP is pinned PER RUN: the fleet's parallel window (three concurrent
+    # QEMUs) asks for NAC_RT_SMP=1, and the capture + its resumes must agree.
+    # Whatever this resolves to is recorded in the manifest and re-checked.
+    'NAC_RT_SMP': _pinned_smp(), 'NAC_RT_MEM': '1G', 'NAC_RT_NO_TABLET': '1',
     'NAC_RT_AEC_DEBUG': '1',
     'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
     'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',
@@ -173,6 +208,55 @@ def json_safe(value):
     if isinstance(value, (bytes, bytearray)):
         return value.hex()
     return str(value)
+
+
+def write_progress(stage: str, extra: dict | None = None) -> None:
+    """Persist WHERE the run is, so a killed run still leaves its stage.
+
+    create-5 (2026-11-29) was SIGKILLed at the 25-minute wrapper deadline while
+    the guest entry line was still being typed; SIGKILL cannot be caught, the
+    SIGTERM recorder never ran, and the evidence file (written only at exit)
+    did not exist at all -- the laner could see a console but not a stage. This
+    writes the same evidence path early and again whenever the stage changes or
+    every HEARTBEAT_S, and never overwrites a finished run's JSON.
+    """
+    if STATE.get('finished'):
+        return
+    path = STATE.get('evidence_path')
+    if path is None:
+        return
+    now = time.monotonic()
+    last = STATE.get('_progress_at')
+    if extra is None and last is not None and now - last < PROGRESS_HEARTBEAT_S:
+        if stage == STATE.get('_progress_stage'):
+            return
+    STATE['_progress_at'] = now
+    STATE['_progress_stage'] = stage
+    con = console()
+    data = {
+        'mode': STATE.get('mode'), 'label': STATE.get('label'),
+        'tag': STATE.get('tag'), 'overlay': str(STATE.get('overlay') or ''),
+        'loadvm': os.environ.get('NAC_RT_LOADVM'),
+        'reason': 'in-progress', 'stage': stage,
+        'elapsed_s': (round(now - STATE['t_qemu'], 2)
+                      if STATE.get('t_qemu') else None),
+        'run_dir': STATE.get('run_dir'),
+        'gate_wait_seconds': round(STATE.get('gate_wait', 0.0), 1),
+        'gate_owner': (f"wrapper(qemu_gate.sh) pid {STATE['gate_nested'].get('pid')}"
+                       if STATE.get('gate_nested') else 'in-process'),
+        'port_wait_seconds': round(STATE.get('port_wait', 0.0), 1),
+        'console_bytes': len(con),
+        'console_tail': con[-2000:],
+        'env': bench_boot.env_snapshot(os.environ),
+        'host': bench_boot.host_snapshot(),
+        'vehicle_tested': False, 'installable': False,
+        'note': 'in-progress: this run had not finished when the JSON was last '
+                'written; a later write replaces it',
+        'written': time.strftime('%Y-%m-%dT%H:%M:%S'),
+    }
+    if extra:
+        data.update(extra)
+    write_evidence(Path(path), data)
 
 
 def write_evidence(path: Path, data: dict) -> str | None:
@@ -276,8 +360,10 @@ def build_manifest(overlay: Path, tag: str) -> dict:
         'dtb_sha256': sha256_of(qemu_rt3.IMG / 'board-rt.dtb'),
         'initrd': str(initrd),
         'initrd_sha256': sha256_of(initrd),
-        'ports': ','.join(str(p) for p in LANE_PORTS),
-        'stream_names': STREAM_NAMES,
+        'slot': slot_number(),
+        'ports': ','.join(str(p) for p in lane_ports()),
+        'stream_names': stream_names(),
+        'probe_port': park_probe_port_now(),
         'profile': dict(PINNED_PROFILE),
     }
 
@@ -304,7 +390,9 @@ def verify_manifest(overlay: Path, tag: str) -> tuple[dict, list]:
     pinned_mem = PINNED_PROFILE['NAC_RT_MEM']
     pinned_tablet = PINNED_PROFILE['NAC_RT_NO_TABLET'] != '1'
     if str(manifest.get('smp')) != pinned_smp:
-        failures.append(f'smp: manifest {manifest.get("smp")!r} != pinned {pinned_smp!r}')
+        failures.append(f'smp: manifest {manifest.get("smp")!r} != pinned {pinned_smp!r} '
+                        f'(re-run with NAC_RT_SMP={manifest.get("smp")!r}: the captured '
+                        f'VM was saved with that CPU count)')
     if str(manifest.get('mem')) != pinned_mem:
         failures.append(f'mem: manifest {manifest.get("mem")!r} != pinned {pinned_mem!r}')
     if bool(manifest.get('tablet')) != pinned_tablet:
@@ -312,6 +400,15 @@ def verify_manifest(overlay: Path, tag: str) -> tuple[dict, list]:
     for k, v in (manifest.get('profile') or {}).items():
         if PINNED_PROFILE.get(k) != v:
             failures.append(f'profile {k}: manifest {v!r} != pinned {PINNED_PROFILE.get(k)!r}')
+    # Fleet slot policy: the capture and the resume must be on the same slot,
+    # because the same ports and the same park probe port are baked into it.
+    if manifest.get('slot') != slot_number():
+        failures.append(f"slot: capture {manifest.get('slot')!r} != this run "
+                        f"{slot_number()!r} (pin the capture's slot with "
+                        f"NAC_QEMU_SLOT_PREF={manifest.get('slot')!r})")
+    if manifest.get('probe_port') not in (None, park_probe_port_now()):
+        failures.append(f"probe_port: capture {manifest.get('probe_port')!r} != "
+                        f"this slot's {park_probe_port_now()!r}")
     base_sha = sha256_of(qemu_rt3.ROOTFS_SD)
     if manifest.get('rootfs_base_sha256') != base_sha:
         failures.append('rootfs-sd.img sha256 changed since capture')
@@ -335,6 +432,12 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
         env.pop(key, None)
     for key, value in PINNED_PROFILE.items():
         env[key] = value  # pinned, not setdefault: ambient drift must not happen
+    # Slot-derived ports, pinned the same way: the capture records them in the
+    # manifest and a resume on another slot is refused (topology, not luck).
+    env['NAC_RT_PORT'] = str(port_base())
+    env['NAC_RT_HMI_PORT'] = str(port_base())
+    env['NAC_RT_STREAM_PARK_PORT'] = str(park_probe_port_now())
+    env['NAC_QEMU_SLOT'] = str(slot_number())
     if mode in ('create', 'resume') and overlay is not None:
         env['NAC_RT_DISK_OVERLAY'] = str(overlay)
     if mode == 'resume':
@@ -435,7 +538,7 @@ def park_probe_port(server) -> int | None:
     """The bridge's probe port for this viewer's HMI stream.
 
     The bridge listens on macOS's slirp NSAppKitVirtualNetworkGateway address
-    (the guest's 10.0.2.2) on port stream+100, or on NAC_RT_STREAM_PARK_PORT
+    (the guest's 10.0.2.15) on port stream+50, or on NAC_RT_STREAM_PARK_PORT
     when the capture set it. Derived from the stream the viewer actually
     bound, never from a constant, so a lane on non-default ports still works.
     """
@@ -450,7 +553,7 @@ def park_probe_port(server) -> int | None:
             candidate = 0
         if 0 < candidate <= 65535:
             return candidate
-    candidate = int(port) + 100
+    candidate = int(port) + qemu_rt3.PARK_PROBE_OFFSET
     return candidate if candidate <= 65535 else None
 
 
@@ -469,7 +572,7 @@ def release_ports(server) -> str:
     """Host->guest release transports of the current viewer (evidence only)."""
     ports = getattr(server, 'stream_ports', {}) or {}
     return (f'console(none: restored UART), probe={park_probe_port(server)}, '
-            f'slirp-forward={{tcp::{park_probe_port(server)}-:10.0.2.2:{park_probe_port(server)}}} '
+            f'slirp-forward={{tcp::{park_probe_port(server)}-:10.0.2.15:{park_probe_port(server)}}} '
             f'streams={ports}')
 
 
@@ -484,9 +587,14 @@ def release_cmd(server) -> str:
     # run-real.sh --resume adds exactly this forward itself (NAC_QEMU_EXTRA,
     # plain-argument grammar of qemu_rt3.qemu_extra_args) and pre-enables the
     # guest park; the port is shown here for the record.
-    port = park_probe_port(server) or 5655
+    #
+    # With no server yet (the `or` branch) the port comes from the slot, not a
+    # constant: 5655 is the slot-1 probe AND slot 2's HMI port, so a hardcoded
+    # value would point a slot-2 lane at its own HMI listener.
+    port = park_probe_port(server) or qemu_slots.probe_port(
+        qemu_slots.resolve_slot())
     return (f"NAC_RT_STREAM_PARK_PORT={port} ./run-real.sh --resume "
-            f"(forward host tcp::{port} -> guest 10.0.2.2:{port}, view-only)")
+            f"(forward host tcp::{port} -> guest 10.0.2.15:{port}, view-only)")
 
 
 def release_parked(info: dict, server, out=None) -> str | None:
@@ -568,6 +676,27 @@ def await_release_update(info: dict, server, *, fresh_frame_at: float | None,
     print(f'INSTANT release: released mode={info["mode"]} '
           f't={info["fresh_frame_at_s"]:.2f}s', file=out, flush=True)
     return 'released'
+
+
+def _stage_of(mode: str, st: dict, release: dict | None = None) -> str:
+    """Short, honest name of the state-machine stage for the progress JSON."""
+    if st.get('done'):
+        return 'done'
+    if st.get('t_first_frame') is None:
+        return 'boot-wait-first-frame'
+    if mode == 'create':
+        if st.get('savevm') is None:
+            return 'create-wait-settled' if st.get('t_carousel_marker') is None else 'create-ready-to-save'
+        return 'create-saved'
+    if mode == 'resume':
+        if release and release.get('parked_capture') and not release.get('released'):
+            return 'resume-release-pending'
+        if st.get('t_input_ready_s') is None:
+            return 'resume-wait-input-ready'
+        return 'resume-interaction'
+    if mode == 'smoke':
+        return 'smoke-loadvm' if st.get('savevm') is not None and st.get('loadvm') is None else 'smoke'
+    return 'boot'
 
 
 def _console_ack_evidence() -> dict | None:
@@ -721,10 +850,11 @@ def do_loadvm(run_dir: Path, tag: str) -> dict:
 
 
 def wait_for_ports(ports, timeout=5400.0, interval=15.0):
-    """Block until all lane ports are bindable (parallel lanes share 5555-5561).
+    """Block until all lane ports are bindable (parallel lanes share a base).
 
     Returns the wait seconds. The tile router and the guest nac-tile-apps.sh
-    are pinned to 5555-5561, so this lane must not pick different ports.
+    derive their ports from the same slot window (tools/qemu_slots.py), so
+    `ports` must be that window and never another slot's.
     """
     import socket as _socket
     start = time.monotonic()
@@ -936,6 +1066,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
     def finish(reason: str) -> int:
         nonlocal server
         st['done'] = True
+        STATE['finished'] = True   # stop progress heartbeats overwriting the result
         result: dict = {}
         try:
             if inter is not None:
@@ -1277,6 +1408,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
         while True:
             server.poll()
             result = step()
+            if result is None:
+                write_progress(_stage_of(mode, st, release))
             if result is not None:
                 return result
             if poll_child is not None and poll_child() is not None:
@@ -1285,6 +1418,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
     except Exception as exc:  # noqa: BLE001 - never leave QEMU orphaned
         print(f'INSTANT witness exception: {exc!r}', flush=True)
         return finish('exception')
+    except (SystemExit, KeyboardInterrupt) as exc:
+        # qemu_rt3/run_visible_emu turn SIGTERM/SIGINT into SystemExit/
+        # KeyboardInterrupt. Those are not Exception, so an operator or a
+        # deadline stop used to leave only the in-progress heartbeat behind
+        # (resume-1, 2026-11-29). Record a real, honest verdict instead: the
+        # run was stopped by a signal, at this stage, before any result.
+        print(f'INSTANT witness stopped by signal: {exc!r}', flush=True)
+        return finish('terminated')
 
 
 # ------------------------------------------------------------------ main ----
@@ -1367,16 +1508,23 @@ def main() -> int:
             return 1
         STATE['manifest_verified'] = {'ok': True, 'tag': tag, 'overlay': str(overlay)}
 
-    # The combined lane's tile router + guest nac-tile-apps.sh are pinned to
-    # 5555-5561, so wait for a parallel lane's viewer to release those ports
-    # BEFORE taking the QEMU gate (otherwise the ViewerServer bind fails).
-    port_wait = wait_for_ports(LANE_PORTS, timeout=float(os.environ.get('IB_PORT_WAIT', '5400')))
+    # Wait for THIS slot's window to be free before taking the QEMU gate
+    # (otherwise the ViewerServer bind fails). The window comes from
+    # qemu_slots, so a slot-2/3 lane waits on its own ports and never on
+    # another slot's.
+    port_wait = wait_for_ports(lane_ports(),
+                               timeout=float(os.environ.get('IB_PORT_WAIT', '5400')))
     gate, gate_wait = bench_boot.acquire_gate()
     base_sha = sha256_of(qemu_rt3.ROOTFS_SD) if args.mode in ('create', 'smoke') else None
     STATE.update(mode=args.mode, label=args.label, tag=tag, overlay=overlay,
                  evidence=ev, deadline=args.deadline, no_click=args.no_click,
                  tile=args.tile, gate_wait=gate_wait, base_sha256=base_sha,
-                 port_wait=port_wait, routers=[])
+                 port_wait=port_wait, routers=[],
+                 evidence_path=str(ev / f'instant-{args.mode}-{args.label}.json'),
+                 gate_nested=dict(bench_boot.NESTED_GATE.get('reused') or {}))
+    # A run must leave its stage behind even if it is killed while still
+    # booting (create-5: SIGKILL at the caller's deadline, no JSON at all).
+    write_progress('starting')
     env = lane_env(args.mode, overlay if args.mode in ('create', 'resume') else None, tag)
     env['NAC_QEMU_GATE_HELD'] = '1'
     os.environ.update({k: v for k, v in env.items() if k.startswith('NAC_RT_') or k == 'NAC_QEMU_GATE_HELD'})
@@ -1409,9 +1557,13 @@ def main() -> int:
     else:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
-    sys.argv = ['instant-boot', '--mode', 'combined', '--skip-build', '--console-commands',
-                '--tile-router', '--ports', '5555-5561', '--stream-names', STREAM_NAMES,
-                '--scale', '1']
+    sys.argv = (['instant-boot', '--mode', 'combined', '--skip-build',
+                 '--console-commands', '--tile-router']
+                + qemu_slots.lane_args(
+                    slot_number(),
+                    explicit_ports=os.environ.get('IB_PORTS'),
+                    explicit_names=stream_names())
+                + ['--scale', '1'])
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
     evidence_path = ev / f'instant-{args.mode}-{args.label}.json'
@@ -1444,6 +1596,22 @@ def main() -> int:
                 pass
         # Every exit path (including a witness crash before finish()) leaves a
         # JSON behind: the run's configuration and the failure it reached.
+        # A run that was stopped (signal, deadline) can leave only the
+        # in-progress heartbeat: upgrade it so the JSON says terminated, keeps
+        # the exact stage and records the signal, instead of looking like a run
+        # that never started.
+        if evidence_path.exists():
+            try:
+                data = json.loads(evidence_path.read_text())
+            except (OSError, ValueError):
+                data = None
+            if isinstance(data, dict) and data.get('reason') == 'in-progress':
+                data['reason'] = 'terminated-before-result'
+                data['terminated_stage'] = data.get('stage')
+                data['sigterm'] = STATE.get('sigterm')
+                data['note'] = ('the run was stopped before it produced a result; '
+                                'stage is the last one it reached')
+                write_evidence(evidence_path, data)
         if not evidence_path.exists():
             write_evidence(evidence_path, {
                 'mode': args.mode, 'label': args.label, 'tag': tag,
