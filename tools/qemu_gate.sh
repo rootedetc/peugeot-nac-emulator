@@ -71,6 +71,9 @@ if [ "$SLOTS" -gt 1 ]; then
             export NAC_QEMU_SLOT
             trap 'rm -rf "$L"' EXIT INT TERM
             echo "qemu-gate: acquired slot $i (pid $$)" >&2
+            # Same nested-gate contract as the single-slot path below: the
+            # child must not take a second lock of its own (create-5 deadlock).
+            export NAC_QEMU_GATE_HELD=1
             export_extra
             "$@"
             exit $?
@@ -134,5 +137,11 @@ done
 echo $$ >"$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT INT TERM
 echo "qemu-gate: acquired (pid $$)" >&2
+# Tell a self-gating child (tools/instant_boot.py, bench_boot, stock_full_boot)
+# that this wrapper IS its gate: bench_boot.acquire_gate() then reuses this
+# lock (slot or legacy) instead of waiting on its own ancestor. Without this,
+# wrapping a self-gating lane deadlocks until the caller is killed (create-5,
+# 2026-11-29 21:18).
+export NAC_QEMU_GATE_HELD=1
 export_extra
 "$@"
