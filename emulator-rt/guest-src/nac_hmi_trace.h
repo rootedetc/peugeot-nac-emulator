@@ -948,41 +948,28 @@ static void *hmi_tg_real(const char *sym, void *self_fn)
 
 
 void *tg_get_interface(void *self) __asm__("_ZN20GenericServiceClient12getInterfaceEv");
-void *tg_qobject_connect(const void *sender, const char *signal, const void *receiver,
-                         const char *method, int type)
-    __asm__("_ZN7QObject7connectEPKS_PKcS1_S3_N2Qt14ConnectionTypeE");
 
 void *tg_get_interface(void *self)
 {
     static void *(*real)(void *);
     void *ret;
-    if (!real) real = (void *(*)(void *))hmi_tg_real("_ZN20GenericServiceClient12getInterfaceEv", (void *)tg_get_interface);
+    if (!real) real = (void *(*)(void *))hmi_tg_real(
+        "_ZN20GenericServiceClient12getInterfaceEv", (void *)tg_get_interface);
     ret = real ? real(self) : 0;
-    /* getInterface is a generic API used by every service client, so log it only
-     * inside sltReconnectToDateTimeService; otherwise one run buries its own
-     * evidence in ~1000 identical lines. */
+    /* getInterface is generic: log it only inside the reconnect call, or one run
+     * buries its evidence in ~1000 identical lines. */
     if (hmi_timegroup_probe_on() && hmi_tg_in_reconnect)
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=getinterface self=%p ret=%p\n",
                 self, ret);
     return ret;
 }
 
-void *tg_qobject_connect(const void *sender, const char *signal, const void *receiver,
-                         const char *method, int type)
-{
-    /* Cached: connect() is called for every QML object, and a dlsym per call
-     * would be a measurable slowdown on TCG. */
-    static void *(*real)(const void *, const char *, const void *, const char *, int);
-    void *ret;
-    if (!real) real = (void *(*)(const void *, const char *, const void *, const char *, int))
-        hmi_tg_real("_ZN7QObject7connectEPKS_PKcS1_S3_N2Qt14ConnectionTypeE",
-                    (void *)tg_qobject_connect);
-    ret = real ? real(sender, signal, receiver, method, type) : 0;
-    if (hmi_timegroup_probe_on() && hmi_tg_in_reconnect)
-        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=connect sender=%p signal=%s ret=%p\n",
-                sender, signal ? signal : "-", ret);
-    return ret;
-}
+/* QObject::connect is deliberately NOT interposed. QMetaObject::Connection is a
+ * non-trivial return type, so the real function returns through a hidden sret
+ * pointer; a void* wrapper shifted every argument (layout22b logged binary
+ * "signal" strings and ret == sender) and could corrupt the connections it was
+ * supposed to observe. The four connect attempts inside the reconnect call are
+ * established statically at 0x77a4/0x77d4 anyway. */
 
 void tg_status_updated(void *self, int status)
     __asm__("_ZN9TimeGroup24sltDateTimeStatusUpdatedEN3afw8datetime7EStatusE");
