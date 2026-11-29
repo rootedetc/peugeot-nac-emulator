@@ -441,6 +441,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['pre_poll_at'] = 0.0
                 st['pre_owned'] = None
                 print('SIX PREFLIGHT window=%ds' % pre_wait, flush=True)
+            if st['pre_owned'] is None and now >= st['pre_deadline']:
+                # HARD wall-clock cap: a slept/starved host or a lost probe
+                # answer must never keep the witness in the preflight for
+                # hours (apps-m12 hung mid-boot when the Mac slept). The one
+                # conclusion available at the cap is the absence of the master.
+                st['pre_owned'] = False
+                st['master_owned'] = False
+                print('SIX PREFLIGHT DEADLINE after %ds (probes=%d, no OWNED); '
+                      'no click, no-claim'
+                      % (pre_wait, st.get('pre_answers', 0)), flush=True)
+                return finish('no-master', False)
             if st['pre_owned'] is None:
                 # ACK-PACED probe: one short NameHasOwner command at a time.
                 # Sending every 6 s overwrote unread probes in the single-slot

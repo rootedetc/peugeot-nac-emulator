@@ -248,7 +248,13 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
     if [ ! -f "$dlt" ]; then
         echo "NAC_TILE_PRELAND_SAVE no_dlt path=$dlt fallback=reply_ok"
     fi
+    pland_secs=${NAC_TILE_PRELAND_SECS:-60}
+    pland_end=$(( $(date +%s 2>/dev/null || echo 0) + pland_secs ))
     while [ "$pr" -lt "$prmax" ]; do
+        if [ "$pland_end" != 0 ] && [ "$(date +%s 2>/dev/null || echo 0)" -ge "$pland_end" ]; then
+            echo "NAC_TILE_PRELAND_DEADLINE secs=$pland_secs attempts=$pr"
+            break
+        fi
         pr=$((pr + 1))
         before=0
         [ -f "$dlt" ] && before=$(grep -ac "$save_pat" "$dlt" 2>/dev/null)

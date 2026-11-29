@@ -195,6 +195,15 @@ class LucGateTest(unittest.TestCase):
         self.assertIn("attempts=3 ok=3 saved=0", r.stdout)
         self.assertIn("RC=1", r.stdout)
 
+    def test_hard_deadlines_cannot_hang_the_run(self):
+        w = WITNESS.read_text()
+        self.assertIn("if st['pre_owned'] is None and now >= st['pre_deadline']:",
+                      w)
+        self.assertIn("SIX PREFLIGHT DEADLINE", w)
+        launcher = LAUNCHER.read_text()
+        self.assertIn("NAC_TILE_PRELAND_SECS", launcher)
+        self.assertIn("NAC_TILE_PRELAND_DEADLINE", launcher)
+
     def test_launch_is_skipped_when_the_gate_refuses(self):
         text = LAUNCHER.read_text()
         self.assertIn("NAC_TILE_APP_LAUNCH_SKIPPED tile=$t "
