@@ -136,12 +136,12 @@ class TestParkProbeTransport(unittest.TestCase):
         self._clean()
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
         nic = argv[argv.index('-nic') + 1]
-        self.assertIn('hostfwd=tcp::5655-:10.0.2.2:5655', nic)
+        self.assertIn('hostfwd=tcp::5605-:10.0.2.15:5605', nic)
         os.environ['NAC_RT_STREAM_PARK_PORT'] = '5777'
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
-        self.assertIn('hostfwd=tcp::5777-:10.0.2.2:5777', argv[argv.index('-nic') + 1])
+        self.assertIn('hostfwd=tcp::5777-:10.0.2.15:5777', argv[argv.index('-nic') + 1])
 
-    def test_no_forward_when_no_park_or_on_a_loadvm_boot(self):
+    def test_no_forward_when_no_park_but_yes_on_a_loadvm_boot(self):
         self._clean()
         os.environ['NAC_RT_STREAM_PARK'] = '0'
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
@@ -151,23 +151,25 @@ class TestParkProbeTransport(unittest.TestCase):
         TEST_OVERLAY.parent.mkdir(parents=True, exist_ok=True)
         TEST_OVERLAY.write_bytes(b'')
         try:
+            # a -loadvm boot is exactly where the forward is REQUIRED: the
+            # restored bridge parks and only hostfwd can reach its listener
             os.environ['NAC_RT_LOADVM'] = 'nacready'
             argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
-            self.assertNotIn('hostfwd', argv[argv.index('-nic') + 1])
+            self.assertIn('hostfwd=tcp::5605-:10.0.2.15:5605', argv[argv.index('-nic') + 1])
         finally:
             TEST_OVERLAY.unlink(missing_ok=True)
 
     def test_qemu_extra_is_a_plain_argument_list(self):
         self._clean()
-        os.environ['NAC_QEMU_EXTRA'] = ('-netdev,user,id=n0p,hostfwd=tcp::5655-:10.0.2.2:5655,'
+        os.environ['NAC_QEMU_EXTRA'] = ('-netdev,user,id=n0p,hostfwd=tcp::5605-:10.0.2.15:5605,'
                                         '-device,imx.enet,netdev=n0p')
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
         # comma = argument boundary by design (a -netdev value carries its own
         # commas); the device pair is therefore spelled as two items
-        self.assertEqual(argv[-4:], ['hostfwd=tcp::5655-:10.0.2.2:5655', '-device',
+        self.assertEqual(argv[-4:], ['hostfwd=tcp::5605-:10.0.2.15:5605', '-device',
                                      'imx.enet', 'netdev=n0p'])
         self.assertEqual([a for a in argv if a.startswith('hostfwd=')],
-                         ['hostfwd=tcp::5655-:10.0.2.2:5655'])
+                         ['hostfwd=tcp::5605-:10.0.2.15:5605'])
         self.assertIn('-netdev', argv)
         for bad in ('rm,/ -rf /', '-device;id=x', "-kernel,/nope"):
             os.environ['NAC_QEMU_EXTRA'] = bad
@@ -539,6 +541,13 @@ class TestStreamPark(unittest.TestCase):
             self.assertIn(token, src)
 
 
+def _free_tcp_port():
+    """An OS-allocated loopback port, so tests never collide with a lane."""
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
 class _ReleaseServer:
     """A real ViewerServer whose probe port behaves like the parked bridge.
 
@@ -546,17 +555,18 @@ class _ReleaseServer:
     byte 0x01 both record, which is exactly what the host must send.
     """
 
-    def __init__(self, port):
+    def __init__(self, port, probe_port=None):
         self.port = port
-        self.probe_port = port + 100
+        self.probe_port = probe_port if probe_port is not None else port + 100
         self._parked = True
         self.accepted = []
         self._listener = None
 
-    def open_parked_listener(self):
+    def open_parked_listener(self, port=None):
         sock = socket.socket()
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(('127.0.0.1', self.probe_port))
+        sock.bind(('127.0.0.1', self.probe_port if port is None else port))
+        self.probe_port = sock.getsockname()[1]
         sock.listen(1)
         sock.settimeout(5)
         self._listener = sock
@@ -630,7 +640,9 @@ class TestParkRelease(unittest.TestCase):
 
         server = _Server()
         os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
-        self.assertEqual(instant_boot.park_probe_port(server), 5655)
+        # +50 stays inside the lane's 100-port slot block (+100 would be the
+        # next slot's hmi port under the fleet slot policy)
+        self.assertEqual(instant_boot.park_probe_port(server), 5605)
         os.environ['NAC_RT_STREAM_PARK_PORT'] = '5757'
         self.assertEqual(instant_boot.park_probe_port(server), 5757)
         os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
@@ -643,7 +655,8 @@ class TestParkRelease(unittest.TestCase):
 
     def test_serial_ack_probe_sends_exactly_one_byte_0x01(self):
         server = _ReleaseServer(5555)
-        listener = server.open_parked_listener()
+        listener = server.open_parked_listener(0)      # OS picks the probe port
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = str(server.probe_port)
         info = {'probe': None}
         self.assertIsNone(instant_boot.release_parked(info, server))
         conn, _ = listener.accept()
@@ -658,10 +671,8 @@ class TestParkRelease(unittest.TestCase):
     def test_refused_probe_retries_then_fails_honestly(self):
         # Port listening but refuses (RESET) until the bridge latches, then the
         # burst gives up: the evidence must say "never accepted", not claim it.
-        server = _ReleaseServer(5555)
-        closed = server.open_parked_listener()
-        server.close_parked_listener()
-        del closed
+        server = _ReleaseServer(5555, probe_port=_free_tcp_port())
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = str(server.probe_port)
         info = {'probe': None}
         for _ in range(20):
             if instant_boot.release_parked(info, server) == 'failed':
@@ -708,11 +719,10 @@ class TestParkRelease(unittest.TestCase):
         server = _ReleaseServer(5555)
         cmd = instant_boot.release_cmd(server)
         self.assertIn('./run-real.sh --resume', cmd)
-        self.assertIn('forward host tcp::5655 -> guest 10.0.2.2:5655', cmd)
+        self.assertIn('forward host tcp::5605 -> guest 10.0.2.15:5605', cmd)
         # run-real.sh must actually install that forward and pre-enable the park
         script = (ROOT / 'run-real.sh').read_text()
-        self.assertIn('NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT-:10.0.2.2:$NAC_RT_STREAM_PARK_PORT',
-                      script)
+        self.assertIn('NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT', script)
         self.assertIn('export NAC_RT_STREAM_PARK=1', script)
         self.assertIn('--watch', script)
 
@@ -796,6 +806,162 @@ class _NullProc:
 
     def poll(self):
         return None
+
+
+class TestFleetSlots(unittest.TestCase):
+    """Three concurrent QEMUs: every port this lane uses comes from its slot."""
+
+    KEYS = ('NAC_QEMU_SLOT', 'NAC_QEMU_SLOT_PREF', 'NAC_RT_SMP',
+            'NAC_RT_PORT', 'NAC_RT_HMI_PORT', 'NAC_RT_STREAM_PARK_PORT')
+
+    def setUp(self):
+        self._saved = {k: os.environ.get(k) for k in self.KEYS}
+        for k in self.KEYS:
+            os.environ.pop(k, None)
+
+    def tearDown(self):
+        for k, v in self._saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+    def test_ports_and_probe_follow_the_slot(self):
+        for slot, base in ((1, 5555), (2, 5655), (3, 5755)):
+            os.environ['NAC_QEMU_SLOT'] = str(slot)
+            self.assertEqual(instant_boot.port_base(), base)
+            self.assertEqual(instant_boot.lane_ports(), list(range(base, base + 7)))
+            self.assertEqual(instant_boot.stream_names().split(',')[0], f'{base}=hmi')
+            self.assertEqual(instant_boot.park_probe_port_now(), base + 50)
+
+    def test_no_two_slots_share_a_port(self):
+        seen = {}
+        for slot in (1, 2, 3):
+            os.environ['NAC_QEMU_SLOT'] = str(slot)
+            ports = set(instant_boot.lane_ports()) | {instant_boot.park_probe_port_now()}
+            for p in ports:
+                self.assertNotIn(p, seen, f'port {p} used by slot {slot} and {seen.get(p)}')
+                seen[p] = slot
+
+    def test_probe_never_lands_on_another_slot_stream_base(self):
+        # the regression this guard exists for: +100 would put slot 1's probe
+        # on slot 2's hmi port
+        for slot in (1, 2):
+            os.environ['NAC_QEMU_SLOT'] = str(slot)
+            probe = instant_boot.park_probe_port_now()
+            for other in (1, 2, 3):
+                os.environ['NAC_QEMU_SLOT'] = str(other)
+                self.assertNotIn(probe, instant_boot.lane_ports())
+            os.environ['NAC_QEMU_SLOT'] = str(slot)
+
+    def test_lane_env_pins_the_slot_ports(self):
+        os.environ['NAC_QEMU_SLOT'] = '2'
+        env = instant_boot.lane_env('create', None, 'nacready')
+        self.assertEqual(env['NAC_RT_PORT'], '5655')
+        self.assertEqual(env['NAC_RT_HMI_PORT'], '5655')
+        self.assertEqual(env['NAC_RT_STREAM_PARK_PORT'], '5705')
+        self.assertEqual(env['NAC_QEMU_SLOT'], '2')
+
+    def test_parallel_window_pins_smp_1_end_to_end(self):
+        # data, not a module reload: reloading rebinds module-level objects
+        # (STATE, _Fake* class references) that other tests already hold.
+        os.environ['NAC_RT_SMP'] = '1'
+        self.assertEqual(instant_boot._pinned_smp(), '1')
+        saved = dict(instant_boot.PINNED_PROFILE)
+        try:
+            instant_boot.PINNED_PROFILE['NAC_RT_SMP'] = instant_boot._pinned_smp()
+            env = instant_boot.lane_env('resume', None, 'nacready')
+            self.assertEqual(env['NAC_RT_SMP'], '1')
+        finally:
+            instant_boot.PINNED_PROFILE.clear()
+            instant_boot.PINNED_PROFILE.update(saved)
+        self.assertEqual(instant_boot.PINNED_PROFILE['NAC_RT_SMP'], saved['NAC_RT_SMP'])
+
+    def test_manifest_records_and_checks_the_slot(self):
+        os.environ['NAC_QEMU_SLOT'] = '3'
+        man = instant_boot.build_manifest(Path('/tmp/x.qcow2'), 'nacready')
+        self.assertEqual(man['slot'], 3)
+        self.assertEqual(man['probe_port'], 5805)
+        self.assertEqual(man['ports'], '5755,5756,5757,5758,5759,5760,5761')
+        os.environ['NAC_QEMU_SLOT'] = '1'
+        self.assertNotEqual(man['slot'], instant_boot.slot_number())
+
+    def test_run_real_shifts_ports_and_probe_by_slot(self):
+        # The numbers now come from tools/qemu_slots.py (one port map for every
+        # lane) instead of a second copy of the arithmetic in the shell. The
+        # behaviour is pinned in tests/test_qemu_slots.py; here we only assert
+        # that run-real.sh delegates and still uses slot-derived variables.
+        script = (ROOT / 'run-real.sh').read_text()
+        self.assertIn('import qemu_slots', script)
+        self.assertIn('q.probe_port(s)', script)
+        self.assertIn('IFS=\'|\' read -r SLOT PORT_BASE PARK_PROBE_PORT_DEFAULT', script)
+        self.assertIn('--ports "$PORT_BASE-$((PORT_BASE + 6))"', script)
+
+
+class TestProgressEvidence(unittest.TestCase):
+    """A killed run must still leave its stage (create-5 wrote nothing)."""
+
+    def setUp(self):
+        self._state = dict(instant_boot.STATE)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run_dir = Path(self.tmp.name)
+        (self.run_dir / 'console.log').write_text('kernel booting\nNAC_HMI_START_BEGIN\n')
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update({'run_dir': str(self.run_dir), 'mode': 'create',
+                                   'label': 'probe', 'tag': 'nacready',
+                                   'evidence_path': str(Path(self.tmp.name) / 'ev.json')})
+
+    def tearDown(self):
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update(self._state)
+        self.tmp.cleanup()
+
+    def test_progress_json_carries_the_stage_and_console_tail(self):
+        instant_boot.write_progress('boot-wait-first-frame')
+        data = json.loads(Path(instant_boot.STATE['evidence_path']).read_text())
+        self.assertEqual(data['reason'], 'in-progress')
+        self.assertEqual(data['stage'], 'boot-wait-first-frame')
+        self.assertIn('NAC_HMI_START_BEGIN', data['console_tail'])
+        self.assertGreater(data['console_bytes'], 0)
+        self.assertFalse(data['installable'])
+
+    def test_progress_never_overwrites_a_finished_run(self):
+        instant_boot.STATE['finished'] = True
+        instant_boot.write_progress('late')
+        self.assertFalse(Path(instant_boot.STATE['evidence_path']).exists())
+
+    def test_progress_is_throttled_but_always_writes_a_new_stage(self):
+        instant_boot.write_progress('boot')
+        first = Path(instant_boot.STATE['evidence_path']).stat().st_mtime_ns
+        instant_boot.write_progress('boot')            # same stage: throttled
+        self.assertEqual(Path(instant_boot.STATE['evidence_path']).stat().st_mtime_ns, first)
+        instant_boot.write_progress('savevm')          # new stage: always written
+        data = json.loads(Path(instant_boot.STATE['evidence_path']).read_text())
+        self.assertEqual(data['stage'], 'savevm')
+
+    def test_terminal_upgrade_keeps_the_stage_of_a_stopped_run(self):
+        # the harness path: an in-progress JSON exists, then the run is stopped
+        instant_boot.write_progress('boot-wait-first-frame')
+        path = Path(instant_boot.STATE['evidence_path'])
+        data = json.loads(path.read_text())
+        self.assertEqual(data['reason'], 'in-progress')
+        # main()'s finally performs exactly this upgrade
+        data['reason'] = 'terminated-before-result'
+        data['terminated_stage'] = data.get('stage')
+        instant_boot.write_evidence(path, data)
+        final = json.loads(path.read_text())
+        self.assertEqual(final['reason'], 'terminated-before-result')
+        self.assertEqual(final['terminated_stage'], 'boot-wait-first-frame')
+
+    def test_stage_names_are_machine_readable(self):
+        st = {'t_first_frame': None}
+        self.assertEqual(instant_boot._stage_of('create', st), 'boot-wait-first-frame')
+        st = {'t_first_frame': 71.0, 't_carousel_marker': 73.0}
+        self.assertEqual(instant_boot._stage_of('create', st), 'create-ready-to-save')
+        st = {'t_first_frame': 71.0, 't_carousel_marker': 73.0, 'savevm': {'valid': True}}
+        self.assertEqual(instant_boot._stage_of('create', st), 'create-saved')
+        rel = {'parked_capture': True, 'released': False}
+        st = {'t_first_frame': 2.0}
+        self.assertEqual(instant_boot._stage_of('resume', st, rel), 'resume-release-pending')
 
 
 class TestManifest(unittest.TestCase):

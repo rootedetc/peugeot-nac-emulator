@@ -13,7 +13,8 @@
 # NAC_RT_NAVIGATE=0 so a host click keeps the raw stock mouse path.
 #
 # Ports match tools/nac_tile_router.py: HMI 5555, media 5556, nav 5557,
-# settings 5558, phone 5559, apps 5560, drive 5561, climate 5562. The host
+# settings 5558, phone 5559, apps 5560, drive 5561, climate 5562, or the same
+# +100*(slot-1) window for a slot-2/3 lane (NAC_TILE_PORT_BASE). The host
 # viewer binds one listener per stream before boot; an app started later
 # connects to its port.
 #
@@ -70,13 +71,17 @@ if [ "${NAC_RT_TILE_LUC_SET_APP:-0}" = 1 ]; then
 fi
 
 # tile port binary
-PORTS="media 5556 /usr/bin/ovip/Media/MediaApp
-nav 5557 /usr/bin/ovip/Nav/NavigationApp
-settings 5558 /usr/bin/ovip/Settings/SettingsApp
-phone 5559 /usr/bin/ovip/Conn/PhoneApplication
-apps 5560 /usr/bin/ovip/Conn/InternetApplication
-drive 5561 /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
-climate ${NAC_TILE_CLIMATE_PORT:-5562} /usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication"
+# Per-slot ports (owner directive 2026-11-29): NAC_TILE_PORT_BASE shifts every
+# app stream by 100*(slot-1), so a slot-2/3 lane can run alongside slot 1.
+# Unset keeps the historic 5556..5561 byte for byte.
+p0=${NAC_TILE_PORT_BASE:-5556}
+PORTS="media $p0 /usr/bin/ovip/Media/MediaApp
+nav $((p0+1)) /usr/bin/ovip/Nav/NavigationApp
+settings $((p0+2)) /usr/bin/ovip/Settings/SettingsApp
+phone $((p0+3)) /usr/bin/ovip/Conn/PhoneApplication
+apps $((p0+4)) /usr/bin/ovip/Conn/InternetApplication
+drive $((p0+5)) /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
+climate ${NAC_TILE_CLIMATE_PORT:-$((p0+6))} /usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication"
 
 field() {   # tile port|bin|name
     echo "$PORTS" | while read -r t p b; do
