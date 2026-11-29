@@ -1,0 +1,33 @@
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:03 ok=0 error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:43 ok=0 error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1[ 1287.502291] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:35 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:05 ok=0 error=org.freedesktop.DBus.Error.NoReply[ 1339.147577] usb usb1: usb auto-resume
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.NoReply
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:35 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+Read : 12 MB   ==> 1.02%   NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:14:05 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:14:35 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:15:05 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:15:36 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_25 item=0xd2c2d8 window=0xfce4d0
+NAC_RT_STATUSBAR_SHARED_LAYOUT window=0xc958b0 carousel_x=320 carousel_pos=320,0 carousel_size=1280x720 content_pos=-320,0 content_size=1920x720
+NAC_RT_STATUSBAR_REPARENT side=LW item=0xd2c2d8 parent=0xc95bd8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x647018 visibility=1 group=0xfc3488 item=0xfc4dc0 item_vis=1 opacity=1.00 size=190x85 parent=0x647018 item_window=0xc958b0 loader_window=0xc958b0 item_pos=25,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0x6459d8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0xc958b0 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0xfb9388 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0xc958b0 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0xfb94f0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0xc958b0 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0xfd8058 window=0xfde890
+NAC_RT_STATUSLINE_FORCE api=0xfb9518 time=1 temp=1
+NAC_RT_STATUSBAR_REPARENT side=RW item=0xfd8058 parent=0xc95bd8
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0xfd86a0 visibility=1 group=0xfbfd30 item=0xfdc7c8 item_vis=1 opacity=1.00 size=320x85 parent=0xfd86a0 item_window=0xc958b0 loader_window=0xc958b0 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0xfdb430 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0xc958b0 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
