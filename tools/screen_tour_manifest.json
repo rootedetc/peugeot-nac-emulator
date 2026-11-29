@@ -8624,16 +8624,28 @@
       "skin_logic": true,
       "stream": "settings",
       "scope": "tour",
-      "parent": null,
+      "parent": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/Carousel/MenuPopup_GeneralMenuLogic.qml",
       "entries": [
         {
-          "kind": "unresolved",
-          "parent": null,
-          "status": "unproven",
-          "target": null,
-          "xy": null,
-          "action": null,
-          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml"
+          "kind": "click",
+          "parent": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/Carousel/MenuPopup_GeneralMenuLogic.qml",
+          "status": "reviewed_coordinates",
+          "target": "settings_tile_cell",
+          "target_type": "tile",
+          "xy": [
+            568,
+            600
+          ],
+          "item_bounds": [
+            0,
+            360,
+            427,
+            360
+          ],
+          "action": "tile(settings)",
+          "source": "notes/settings-0014-calibration-2026-11-29.md",
+          "reachability": "the Settings tile opens the SettingsApp primary panel; SETTINGS_0006 is the Options screen this run reaches",
+          "placement": "tile_centre"
         }
       ],
       "data": [
@@ -8716,12 +8728,15 @@
         {
           "kind": "click",
           "parent": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
-          "status": "unproven",
+          "status": "reviewed_coordinates",
           "target": "settings_options_combine_perso",
           "target_type": "qml_id",
-          "xy": null,
+          "xy": [
+            960,
+            540
+          ],
           "action": "requestShow(prScreenID_Z1_55)",
-          "source": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+          "source": "notes/settings-0014-calibration-2026-11-29.md",
           "geometry": {
             "parent_layout": "SmartGrid in SecondaryScreen, three items in upper row",
             "item_xywh": [
@@ -8732,7 +8747,29 @@
             ],
             "remaining": "UiKit grid layout and visibility of preceding controls; getCombinePersoAvailable",
             "status": "unproven"
-          }
+          },
+          "item_bounds": [
+            427,
+            360,
+            427,
+            360
+          ],
+          "xy_attempts": [
+            {
+              "placement": "no_datetime",
+              "xy": [
+                533,
+                540
+              ],
+              "item_bounds": [
+                0,
+                360,
+                427,
+                360
+              ]
+            }
+          ],
+          "hit_normalisation": "app surface 1280x720 (WHD x-320); y=540 identical under a 720 or 721 basis"
         }
       ],
       "data": [
