@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import qemu_rt3  # noqa: E402
 import instant_boot  # noqa: E402
+import rt_viewer  # noqa: E402
 from qmp_client import QmpClient, QmpError  # noqa: E402
 
 TEST_OVERLAY = ROOT / 'emulator-rt/images/.test-instant-boot.qcow2'
@@ -110,6 +111,77 @@ class TestQemuArgvKnobs(unittest.TestCase):
             with EnvGuard():
                 os.environ['NAC_RT_DISK_OVERLAY'] = str(ROOT / 'emulator-rt/images/.nope.qcow2')
                 qemu_rt3.disk_overlay()
+
+
+class TestParkProbeTransport(unittest.TestCase):
+    """The probe port must be reachable from the host in BOTH ownership modes."""
+
+    KEYS = ('NAC_RT_LOADVM', 'NAC_RT_STREAM_PARK', 'NAC_RT_STREAM_PARK_PORT',
+            'NAC_QEMU_EXTRA', 'NAC_RT_PORT', 'NAC_RT_DISK_OVERLAY')
+
+    def setUp(self):
+        self._saved = {k: os.environ.get(k) for k in self.KEYS}
+
+    def tearDown(self):
+        for k, v in self._saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+    def _clean(self):
+        for k in self.KEYS:
+            os.environ.pop(k, None)
+
+    def test_guest_booted_viewer_gets_the_probe_hostfwd(self):
+        self._clean()
+        argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        nic = argv[argv.index('-nic') + 1]
+        self.assertIn('hostfwd=tcp::5655-:10.0.2.2:5655', nic)
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = '5777'
+        argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        self.assertIn('hostfwd=tcp::5777-:10.0.2.2:5777', argv[argv.index('-nic') + 1])
+
+    def test_no_forward_when_no_park_or_on_a_loadvm_boot(self):
+        self._clean()
+        os.environ['NAC_RT_STREAM_PARK'] = '0'
+        argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        self.assertNotIn('hostfwd', argv[argv.index('-nic') + 1])
+        self._clean()
+        os.environ['NAC_RT_DISK_OVERLAY'] = str(TEST_OVERLAY)
+        TEST_OVERLAY.parent.mkdir(parents=True, exist_ok=True)
+        TEST_OVERLAY.write_bytes(b'')
+        try:
+            os.environ['NAC_RT_LOADVM'] = 'nacready'
+            argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+            self.assertNotIn('hostfwd', argv[argv.index('-nic') + 1])
+        finally:
+            TEST_OVERLAY.unlink(missing_ok=True)
+
+    def test_qemu_extra_is_a_plain_argument_list(self):
+        self._clean()
+        os.environ['NAC_QEMU_EXTRA'] = ('-netdev,user,id=n0p,hostfwd=tcp::5655-:10.0.2.2:5655,'
+                                        '-device,imx.enet,netdev=n0p')
+        argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        # comma = argument boundary by design (a -netdev value carries its own
+        # commas); the device pair is therefore spelled as two items
+        self.assertEqual(argv[-4:], ['hostfwd=tcp::5655-:10.0.2.2:5655', '-device',
+                                     'imx.enet', 'netdev=n0p'])
+        self.assertEqual([a for a in argv if a.startswith('hostfwd=')],
+                         ['hostfwd=tcp::5655-:10.0.2.2:5655'])
+        self.assertIn('-netdev', argv)
+        for bad in ('rm,/ -rf /', '-device;id=x', "-kernel,/nope"):
+            os.environ['NAC_QEMU_EXTRA'] = bad
+            with self.assertRaises(SystemExit):
+                qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+        os.environ['NAC_QEMU_EXTRA'] = '-loadvm,other'
+        with self.assertRaises(SystemExit):
+            qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
+
+    def test_gate_passes_the_extra_through_exported_only(self):
+        gate = (ROOT / 'tools/qemu_gate.sh').read_text()
+        self.assertIn('export NAC_QEMU_EXTRA', gate)
+        # the gate never re-splits caller text (qemu_rt3 owns the grammar)
+        self.assertNotIn('eval "$NAC_QEMU_EXTRA"', gate)
 
 
 class TestOverlayManagement(unittest.TestCase):
@@ -465,6 +537,254 @@ class TestStreamPark(unittest.TestCase):
         for token in (instant_boot.PARK_FILE, instant_boot.PARK_MARKER,
                       instant_boot.UNPARK_MARKER, 'NAC_RT_STREAM_PARK'):
             self.assertIn(token, src)
+
+
+class _ReleaseServer:
+    """A real ViewerServer whose probe port behaves like the parked bridge.
+
+    A listener IS opened only while the guest is parked; a connection on it and
+    byte 0x01 both record, which is exactly what the host must send.
+    """
+
+    def __init__(self, port):
+        self.port = port
+        self.probe_port = port + 100
+        self._parked = True
+        self.accepted = []
+        self._listener = None
+
+    def open_parked_listener(self):
+        sock = socket.socket()
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(('127.0.0.1', self.probe_port))
+        sock.listen(1)
+        sock.settimeout(5)
+        self._listener = sock
+        return sock
+
+    def close_parked_listener(self):
+        if self._listener is not None:
+            self._listener.close()
+            self._listener = None
+        self._parked = False
+
+    # ViewerServer surface the release path touches
+    def stream_port(self, name):
+        return self.port if name == 'hmi' else None
+
+    @property
+    def stream_ports(self):
+        return {'hmi': self.port, 'media': self.port + 1}
+
+    def probe_stream_release(self, port, timeout=2.0, label='park'):
+        # The production method dials rt_viewer.HOST (the slirp gateway on a
+        # QEMU-owned run); the test listener is on loopback.
+        original = rt_viewer.HOST
+        rt_viewer.HOST = '127.0.0.1'
+        try:
+            return rt_viewer.ViewerServer.probe_stream_release(self, port, timeout, label)
+        finally:
+            rt_viewer.HOST = original
+
+
+class TestParkRelease(unittest.TestCase):
+    """The post-restore release that does not depend on guest input."""
+
+    def setUp(self):
+        self._state = dict(instant_boot.STATE)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run_dir = Path(self.tmp.name)
+        (self.run_dir / 'console.log').write_text('')
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update({'run_dir': str(self.run_dir)})
+        self.env = {k: os.environ.get(k) for k in
+                    ('NAC_RT_STREAM_PARK', 'NAC_RT_STREAM_PARK_AUTO_S',
+                     'NAC_RT_STREAM_PARK_PORT')}
+        os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
+
+    def tearDown(self):
+        for k, v in self.env.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update(self._state)
+        self.tmp.cleanup()
+
+    def test_bridge_source_has_the_liveness_release(self):
+        # drift guard: the guest implements exactly what the host sends
+        src = (ROOT / 'emulator-rt/guest-src/nac_stream_bridge.c').read_text()
+        for token in ('PARK_PROBE_BYTE 1', 'NAC_RT_STREAM_PARK_LISTEN',
+                      'NAC_RT_STREAM_PARK_RELEASE', 'NAC_RT_STREAM_PARK_AUTO_S',
+                      'NAC_RT_STREAM_PARK_PORT', 'stream_park_release_marker',
+                      'clock_gettime'):
+            self.assertIn(token, src)
+        self.assertIn("'NAC_RT_STREAM_PARK_PORT'", (ROOT / 'tools/qemu_rt3.py').read_text())
+
+    def test_probe_port_is_derived_from_the_bound_stream(self):
+        import rt_viewer
+        with rt_viewer.ViewerServer(ports=[0, 0]) as server:
+            port = server.stream_port('hmi')
+            os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
+            self.assertEqual(instant_boot.park_probe_port(server), port + 100)
+            os.environ['NAC_RT_STREAM_PARK_PORT'] = '5655'
+            self.assertEqual(instant_boot.park_probe_port(server), 5655)
+
+    def test_serial_ack_probe_sends_exactly_one_byte_0x01(self):
+        server = _ReleaseServer(5555)
+        listener = server.open_parked_listener()
+        info = {'probe': None}
+        self.assertIsNone(instant_boot.release_parked(info, server))
+        conn, _ = listener.accept()
+        conn.settimeout(3)
+        self.assertEqual(conn.recv(16), b'\x01')
+        self.assertEqual(conn.recv(16), b'')          # nothing else was sent
+        conn.close()
+        self.assertTrue(info['probe']['sent'])
+        self.assertEqual(info['probe']['byte'], '01')
+        server.close_parked_listener()
+
+    def test_refused_probe_retries_then_fails_honestly(self):
+        # Port listening but refuses (RESET) until the bridge latches, then the
+        # burst gives up: the evidence must say "never accepted", not claim it.
+        server = _ReleaseServer(5555)
+        closed = server.open_parked_listener()
+        server.close_parked_listener()
+        del closed
+        info = {'probe': None}
+        for _ in range(20):
+            if instant_boot.release_parked(info, server) == 'failed':
+                break
+        self.assertFalse(info['probe']['sent'])
+        self.assertIn('never accepted', info['error'])
+        self.assertGreaterEqual(info['probe_attempts'], 8)
+
+    def test_release_verdict_is_guest_side_and_names_its_mode(self):
+        server = _ReleaseServer(5555)
+        info = {'probe': {'sent': True}, 't_start': 0.0}
+        self.assertIsNone(instant_boot.await_release_update(info, server, fresh_frame_at=None))
+        self.assertEqual(instant_boot.await_release_update(info, server,
+                                                          fresh_frame_at=1.25), 'released')
+        self.assertEqual(info['mode'], 'cache-or-direct')
+        self.assertEqual(info['fresh_frame_at_s'], 1.25)
+        # the bridge markers are guest-local: absence is UNKNOWN, not timer
+        self.assertFalse(info['bridge_markers']['timer'])
+
+    def test_timer_marker_decides_the_mode_when_the_bridge_logs_it(self):
+        server = _ReleaseServer(5555)
+        (self.run_dir / 'console.log').write_text(
+            'NAC_RT_STREAM_PARK_RELEASE reason=timer seconds=60\n'
+            'NAC_RT_STREAM_UNPARKED reason=timer\n')
+        info = {'probe': {'sent': True}, 't_start': 0.0}
+        instant_boot.await_release_update(info, server, fresh_frame_at=61.0)
+        self.assertEqual(info['mode'], 'timer')
+        self.assertEqual(info['bridge_markers']['timer'], 1)
+
+    def test_parked_capture_is_the_default_again(self):
+        self.assertEqual(instant_boot.PINNED_PROFILE['NAC_RT_STREAM_PARK'], '1')
+        # the probe owns the normal path; the timer gets its own measured run
+        self.assertEqual(instant_boot.PINNED_PROFILE['NAC_RT_STREAM_PARK_AUTO_S'], '0')
+        os.environ['NAC_RT_STREAM_PARK'] = '1'
+        self.assertTrue(instant_boot.park_enabled())
+        os.environ['NAC_RT_STREAM_PARK_AUTO_S'] = '0'
+        self.assertEqual(instant_boot.park_auto_seconds(), 0)   # pinned: no timer
+        os.environ['NAC_RT_STREAM_PARK_AUTO_S'] = '25'
+        self.assertEqual(instant_boot.park_auto_seconds(), 25)
+        os.environ.pop('NAC_RT_STREAM_PARK_AUTO_S')
+        self.assertEqual(instant_boot.park_auto_seconds(), instant_boot.PARK_AUTO_DEFAULT_S)
+
+    def test_release_cmd_is_the_guest_booted_transport(self):
+        server = _ReleaseServer(5555)
+        cmd = instant_boot.release_cmd(server)
+        self.assertIn('./run-real.sh --resume', cmd)
+        self.assertIn('forward host tcp::5655 -> guest 10.0.2.2:5655', cmd)
+        # run-real.sh must actually install that forward and pre-enable the park
+        script = (ROOT / 'run-real.sh').read_text()
+        self.assertIn('NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT-:10.0.2.2:$NAC_RT_STREAM_PARK_PORT',
+                      script)
+        self.assertIn('export NAC_RT_STREAM_PARK=1', script)
+        self.assertIn('--watch', script)
+
+
+class TestConsoleAck(unittest.TestCase):
+    """Restored-console delivery proof (qemu_rt3.ConsoleAck)."""
+
+    class _Serial:
+        def __init__(self, initial=b''):
+            self.tail = initial
+            self.received = len(initial)
+
+        def feed(self, data):
+            self.tail += data
+            self.received += len(data)
+
+        def contains(self, pattern):
+            import re
+            return re.search(pattern, self.tail) is not None
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_pristine_console_is_required_before_a_dry_probe(self):
+        log = self._Serial(b'late output')
+        ack = qemu_rt3.ConsoleAck(self.tmp.name, log, open(os.devnull, 'w'))
+        self.assertFalse(ack.at_zero())
+        self.assertFalse(ack.probe(_NullProc(), arm=False))
+        self.assertEqual(ack.state, 'console-not-pristine')
+
+    def test_dry_probe_is_never_claimed_delivered_without_the_console(self):
+        log = self._Serial()
+        ack = qemu_rt3.ConsoleAck(self.tmp.name, log, open(os.devnull, 'w'))
+        self.assertTrue(ack.probe(_NullProc(), arm=False, delay=0))
+        self.assertIsNone(ack.poll())
+        self.assertEqual(ack.timeout(), 'silent')
+        self.assertEqual(ack.evidence()['console_bytes_now'], 0)
+
+    def test_armed_probe_is_acknowledged_by_its_own_output(self):
+        log = self._Serial()
+        ack = qemu_rt3.ConsoleAck(self.tmp.name, log, open(os.devnull, 'w'))
+        self.assertTrue(ack.probe(_NullProc(), arm=True, delay=0))
+        self.assertIn(qemu_rt3.CONSOLE_PROBE_ARM, ack.probe_line)
+        log.feed(b'PRESENT\n')
+        self.assertEqual(ack.poll(), 'present')
+        self.assertTrue(ack.evidence()['armed'])
+
+    def test_probe_is_one_short_paced_line(self):
+        proc = _NullProc()
+        ack = qemu_rt3.ConsoleAck(self.tmp.name, self._Serial(), open(os.devnull, 'w'))
+        ack.probe(proc, arm=False, delay=0)
+        ack.probe(proc, arm=True, delay=0)
+        self.assertEqual(proc.written, b'test -e /tmp/nac-console-probe && echo PRESENT\n'
+                                        b'touch /tmp/nac-console-probe; test -e '
+                                        b'/tmp/nac-console-probe && echo PRESENT\n')
+        self.assertLess(len(qemu_rt3.CONSOLE_PROBE_ARM) + len(qemu_rt3.CONSOLE_PROBE_DRY) + 2, 120)
+
+
+class _NullProc:
+    """Stand-in for the QEMU Popen: records the paced bytes, never exits."""
+
+    def __init__(self):
+        self.written = b''
+
+    class _Stdin:
+        def __init__(self, proc):
+            self.proc = proc
+
+        def write(self, data):
+            self.proc.written += data
+
+        def flush(self):
+            pass
+
+    @property
+    def stdin(self):
+        return self._Stdin(self)
+
+    def poll(self):
+        return None
 
 
 class TestManifest(unittest.TestCase):

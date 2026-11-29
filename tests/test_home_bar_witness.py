@@ -135,6 +135,10 @@ class WiringTest(unittest.TestCase):
         self.assertEqual(env["NAC_RT_HOME_BAR"], "1")
         self.assertEqual(env["NAC_RT_SEED_RCT"], "1")
         self.assertNotIn("NAC_RT_APP_SERVICES", env)
+        # HOME's chain evidence needs the master shim preloaded and the stock
+        # HK enable; both are inert/labelled emulator shims.
+        self.assertEqual(env["NAC_HOME_TRACE"], "1")
+        self.assertEqual(env["NAC_HOME_HKS"], "1")
 
     def test_apps_tile_adds_the_luc_fixtures(self):
         env = w.lane_env("apps")
@@ -156,6 +160,74 @@ class WiringTest(unittest.TestCase):
         source = (ROOT / "tools/home_bar_witness.py").read_text()
         for forbidden in ("QPainter", "draw_text", "fillRect", "putpixel"):
             self.assertNotIn(forbidden, source)
+
+
+class HomeChainTest(unittest.TestCase):
+    """The stock ladder the master's own trace shows (pure parsing)."""
+
+    LADDER = "\n".join((
+        "NAC_HOME_TRACE loaded=1 pid=42",
+        "NAC_HOME_TRACE broker_entry self=0x1 cid=0x2 cmd=32 real=1",
+        "NAC_HOME_TRACE force_input self=0x1 cmd=32 real=1",
+        "NAC_HOME_TRACE hks_enable self=0x1 cm=0x9 real=1 after=1",
+        "NAC_HOME_TRACE trigger_keyboard self=0x9 cmd=32 real=1",
+        "NAC_HOME_TRACE trigger_command self=0x9 bytes=00000020 hks=1 real=1",
+        "NAC_HOME_TRACE trigger_filters self=0x9 cmd=32 flag=0 real=1",
+        "NAC_HOME_TRACE filter_ret cmd=32 flag=0 ret=1",
+        "NAC_HOME_TRACE emit_words out=20000000 in=24000000",
+    ))
+
+    def test_complete_ladder_is_reported_stage_by_stage(self):
+        chain = w.home_chain(self.LADDER)
+        self.assertTrue(chain["complete"])
+        self.assertEqual(set(chain["stages"]), {name for name, _ in w.CHAIN})
+        self.assertTrue(all(v == 1 for v in chain["stages"].values()))
+        self.assertEqual(chain["hks_after"], "1")
+        self.assertFalse(chain["guard_drop"])
+
+    def test_missing_stage_is_not_assumed(self):
+        cut = self.LADDER.split("NAC_HOME_TRACE filter_ret")[0]
+        chain = w.home_chain(cut)
+        self.assertFalse(chain["complete"])
+        self.assertEqual(chain["stages"]["filter_ret"], 0)
+
+    def test_guard_drop_is_named_explicitly(self):
+        chain = w.home_chain(self.LADDER +
+                             "\nqWarning: HKs disabled because of event guard.\n")
+        self.assertTrue(chain["guard_drop"])
+        self.assertIn("HKs disabled because of event guard", w.GUARD_DROP)
+
+    def test_empty_log_claims_nothing(self):
+        chain = w.home_chain("")
+        self.assertFalse(chain["complete"])
+        self.assertIsNone(chain["hks_after"])
+        self.assertFalse(chain["guard_drop"])
+
+    def test_callouts_keep_the_masters_own_lines_only(self):
+        text = ("some unrelated line\nNAC_HOME_TRACE trigger_command self=0x9 "
+                "bytes=00000020 hks=0 real=1\ncopying files\n")
+        self.assertEqual(w.callouts(text),
+                         ["NAC_HOME_TRACE trigger_command self=0x9 "
+                          "bytes=00000020 hks=0 real=1"])
+
+    def test_the_witness_reads_the_master_log_not_the_hmi_log(self):
+        source = (ROOT / "tools/home_bar_witness.py").read_text()
+        self.assertEqual(w.MASTER_LOG, "/tmp/nac-hmi-master.log")
+        self.assertIn("MASTER_LOG", source)
+        self.assertIn("HBW_HKS_ENABLE=", source)
+        self.assertIn("HBW_HMI_CAROUSEL=", source)
+
+    def test_the_console_copy_carries_the_same_ladder(self):
+        # The shim writes every line to stderr AND /dev/console, so a console
+        # copy is a valid source when the lane dir is gone.
+        console = "\n".join((self.LADDER,
+                             "SIX apps open pixels=0",
+                             "NAC_HOME_TRACE emit_words out=x in=y"))
+        lines = w.trace_lines(console)
+        self.assertTrue(lines)
+        self.assertNotIn("SIX apps open", lines)
+        self.assertTrue(w.home_chain("\n".join(lines))["complete"])
+        self.assertEqual(w.trace_lines("no trace here"), [])
 
 
 class EvidenceTest(unittest.TestCase):

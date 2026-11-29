@@ -217,6 +217,38 @@ def main() -> int:
         emit("BOOT " + line)
 
     (args.evidence / "guest-cwh.txt").write_text("\n".join(markers) + "\n")
+    # Guest-side verdict: the wire evidence host_probe cannot reach (slirp has
+    # no UDP forwarding). A capture with sent>0 and rcvd>0 is the shipped stack
+    # answering its own mDNS; COUNT sent>0 rcvd=0 means the stack sends and
+    # mdnsd stays silent; sent=0 is a silent stack.
+    capture = {"present": False, "sent": None, "rcvd": None,
+               "syn": None, "line": None}
+    for idx, line in enumerate(markers):
+        if "CAPTURE_RESULT_BEGIN" in line:
+            for following in markers[idx + 1:]:
+                if "CAPTURE_RESULT_END" in following:
+                    break
+                if "COUNT " in following:
+                    capture["present"] = True
+                    capture["line"] = following.strip()
+                    for field in following.split():
+                        if "=" not in field:
+                            continue
+                        key, _, value = field.partition("=")
+                        if key in ("sent", "rcvd", "syn") and value.isdigit():
+                            capture[key] = int(value)
+                    break
+            break
+    if capture["sent"] is not None:
+        if capture["sent"] and capture["rcvd"]:
+            capture["verdict"] = "stack-sent-and-mdnsd-answered"
+        elif capture["sent"]:
+            capture["verdict"] = "stack-sent-mdnsd-silent"
+        else:
+            capture["verdict"] = "stack-silent"
+    else:
+        capture["verdict"] = "no-capture"
+
     summary = {
         "lane": "stock-systemd rt-stock-full.cpio.gz (firmware initramfs + systemd 204)",
         "opt_in": "NAC_FULLOS_CARPLAY_HARNESS=1 (carplay-wireless-harness.service)",
@@ -227,6 +259,7 @@ def main() -> int:
         "markers": markers,
         "probe_exit": probe_rc,
         "probe_found": found,
+        "capture": capture,
         "qemu_left_behind": qemu_pids(),
         "claims": {
             "code_path_only": True,

@@ -1,0 +1,65 @@
+{
+ "lane": "fleet-audit / screen audit (offline)",
+ "date": "2026-11-29",
+ "branch": "zeron/fleet-audit",
+ "base_commit": "365540bd0f41912e64ae7255feee87c607029b75",
+ "qemu_started": false,
+ "firmware_written": false,
+ "vehicle_tested": false,
+ "installable": false,
+ "source_manifest": {
+  "path": "tools/screen_tour_manifest.json",
+  "content_sha256": "241791a3a1d326e6cee37eeb84872c598785da810358505c840596bd288cb4ea",
+  "file_sha256": "dea584f4cb6a62aefd6c5a9c9dd22535bb3dc7dcf9f6272d7c7f5f0eb33d98c5"
+ },
+ "outputs": {
+  "json": "tools/screen_audit.json",
+  "report": "notes/screen-audit-2026-11-29.md",
+  "json_sha256": "434d440829032331dbfa4d5b6b4d5863d1196da18590aeabf7bb84ff59e384fd",
+  "report_sha256": "7060b8d7252f88f022f2e3ca1b806d255fb2afe57c33503d54c53f7d872c0a91"
+ },
+ "denominators": {
+  "rows": 505,
+  "skin_logic": 485,
+  "gap": {
+   "framebuffer": 109,
+   "service_owner": 273,
+   "map_dataset": 117,
+   "subpage_navigation": 1,
+   "screen_data": 5
+  },
+  "route": {
+   "tile": 6,
+   "tile_subpage": 2,
+   "launcher": 78,
+   "none": 419
+  },
+  "runtime": {
+   "open": 5,
+   "blocked": 1,
+   "not_attempted": 499
+  },
+  "tile_roots": {
+   "apps": 1,
+   "drive": 1,
+   "media": 1,
+   "nav": 1,
+   "phone": 1,
+   "settings": 1
+  }
+ },
+ "claims": [
+  "every one of the 505 manifest rows maps to exactly one shipped app, route class, gap class and service family",
+  "485 SkinLogic denominator preserved; 6 existing tile routes unchanged and still validate under screen_tour_witness.validate_manifest",
+  "per-row runtime coverage is 0/485 (no per-screen frame); 5 tile roots have a committed app first frame, Nav is blocked (evidence/nav-rct-9)",
+  "priority order is total, deterministic and gap-major (framebuffer > service_owner > map_dataset > subpage_navigation > screen_data)",
+  "committed audit JSON + report regenerate byte-for-byte (--check) and 9+13 tests pin it"
+ ],
+ "no_claim": [
+  "no screen was shown; no QEMU was run; no frame was produced or re-read",
+  "routes and blockers are static derivations from QML + committed notes, not observed navigation",
+  "the 273 service_owner rows are \"edge not resolvable from QML\", not proven unreachable"
+ ],
+ "next_discriminating_observation": "one screen_tour_witness run with a reviewed SETTINGS_0014 click rectangle would turn 1 row from subpage_navigation to captured, and a runtime NAC_RT_HMI_TRACE capture per app would resolve the native show edges"
+}
+

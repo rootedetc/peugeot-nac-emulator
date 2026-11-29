@@ -590,8 +590,54 @@ app_diag() {   # tile|all
     echo "NAC_APP_DIAG_END tile=$t"
 }
 
-evict_one() {   # tile-to-keep
-    victim=
+# Opt-in Media content provider (NAC_MMS_MODE=mock).
+#
+# The Media tile's content path is MediaApp -> IMediaServices ->
+# libAfwMediaAppFrameworkService -> system bus com.contiautomotive.Multimedia
+# (the name /usr/bin/mms owns on the car). This hook starts the stand-in
+# provider libNacMmsMock.so in a sacrificial busybox sleep and *waits* until it
+# owns that name, because the app builds its framework proxies at start-up: a
+# provider that appears later is no provider at all. The mock itself stands
+# down (NAC_MMS_MOCK_NAME_BUSY) if the real mms already owns the name.
+#
+# No app is replaced: every pixel still comes from the shipped MediaApp. See
+# notes/data-providers-2026-11-29.md §A.
+start_media_provider() {
+    [ "${NAC_MMS_MODE:-off}" = mock ] || return 0
+    [ -e "$NAC_DIR/libNacMmsMock.so" ] || {
+        echo "NAC_MMS_PROVIDER_MISSING path=$NAC_DIR/libNacMmsMock.so"
+        return 1
+    }
+    if owned com.contiautomotive.Multimedia; then
+        echo "NAC_MMS_PROVIDER_PREOWNED name=com.contiautomotive.Multimedia"
+        return 0
+    fi
+    old=$(cat /tmp/nac-mms-mock.pid 2>/dev/null)
+    [ -n "$old" ] && kill "$old" 2>/dev/null
+    DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
+        NAC_MMS_MOCK_DEVICE="${NAC_MMS_MOCK_DEVICE:-USBMassStorage}" \
+        NAC_MMS_MOCK_TRACKS="${NAC_MMS_MOCK_TRACKS:-}" \
+        LD_PRELOAD="$NAC_DIR/libNacMmsMock.so" \
+        /bin/busybox sleep 900 >/tmp/nac-mms-mock.log 2>&1 &
+    echo $! >/tmp/nac-mms-mock.pid
+    echo "NAC_MMS_PROVIDER_START pid=$! mode=mock"
+    i=0
+    while [ "$i" -lt 20 ]; do
+        if /bin/busybox grep -q 'NAC_MMS_MOCK_NAME_OWNED' /tmp/nac-mms-mock.log 2>/dev/null; then
+            echo "NAC_MMS_PROVIDER_READY name=com.contiautomotive.Multimedia secs=$((i/2))"
+            return 0
+        fi
+        if /bin/busybox grep -q 'NAC_MMS_MOCK_NAME_BUSY' /tmp/nac-mms-mock.log 2>/dev/null; then
+            echo "NAC_MMS_PROVIDER_BUSY name=com.contiautomotive.Multimedia"
+            return 1
+        fi
+        i=$((i+1)); sleep 0.5
+    done
+    echo "NAC_MMS_PROVIDER_TIMEOUT secs=10"
+    return 1
+}
+
+evict_one() {   # tile-to-keep    victim=
     while IFS= read -r v; do
         [ -z "$v" ] && continue
         [ "$v" = "$1" ] && continue
@@ -621,6 +667,7 @@ start_one() {   # tile
         nav) start_nav_stack ;;
         phone) start_phone_stack ;;
         drive) start_cea_stack ;;
+        media) start_media_provider ;;
     esac
     qml=/usr/lib/qt5/qml/Wave1:/usr/lib/qt5/qml
     qtp=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework

@@ -15,7 +15,16 @@ def build_native_viewer(run_dir):
     return binary
 
 
-def run_native_viewer(server, binary, *, scale, snapshot_path, poll_child, on_tick=None):
+def run_native_viewer(server, binary, *, scale, snapshot_path, poll_child, on_tick=None,
+                      watch=False):
+    # watch: live window only. The AppKit frontend still forwards mouse events,
+    # so the NACI packets it sends are dropped here -- a view-only session can
+    # never click the guest (instant-boot --resume inspection).
+    if watch:
+        server.queue_input = lambda *a, **k: False
+        server.queue_click_burst = lambda *a, **k: False
+        server.queue_click_stream = lambda *a, **k: False
+        server.queue_click_burst_stream = lambda *a, **k: False
     front = subprocess.Popen([str(binary), str(scale)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              bufsize=0)
     try:
@@ -28,7 +37,10 @@ def run_native_viewer(server, binary, *, scale, snapshot_path, poll_child, on_ti
         while front.poll() is None:
             code = poll_child()
             if code is not None:
-                return code
+                # watch: the QEMU child may end while the operator still has
+                # the window open; report the exit but keep the last frame.
+                if not watch:
+                    return code
             if on_tick is not None:
                 on_tick()
             server.poll()
