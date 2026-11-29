@@ -683,6 +683,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
     tag = STATE['tag']
     ev = STATE['evidence']
     deadline = STATE['deadline']
+    t_qemu = STATE['t_qemu']
     # Global WALL-CLOCK deadline (the slept-host guard): on macOS
     # time.monotonic() does not advance while the host sleeps, so a
     # monotonic-only deadline can hang a run for as long as the host
