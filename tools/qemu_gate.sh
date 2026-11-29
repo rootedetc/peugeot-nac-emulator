@@ -32,8 +32,14 @@ export_extra() {
 }
 
 if [ "$SLOTS" -gt 1 ]; then
+    # Optional pin: NAC_QEMU_SLOT_PREF=1..SLOTS waits for that exact slot, so a
+    # lane can hardcode its port base instead of computing it at runtime.
+    PREF=${NAC_QEMU_SLOT_PREF:-0}
+    case "$PREF" in ''|*[!0-9]*) PREF=0 ;; esac
+    [ "$PREF" -gt "$SLOTS" ] && PREF="$SLOTS"
     # Multi-slot: take the first free slot; never touch the legacy lock.
     i=1
+    [ "$PREF" -gt 0 ] && i="$PREF"
     while :; do
         L="$LOCK.slot$i"
         if mkdir "$L" 2>/dev/null; then
@@ -53,6 +59,10 @@ if [ "$SLOTS" -gt 1 ]; then
                 rm -rf "$L"
                 continue
             fi
+        fi
+        if [ "$PREF" -gt 0 ]; then
+            sleep 5
+            continue
         fi
         i=$((i + 1))
         if [ "$i" -gt "$SLOTS" ]; then
