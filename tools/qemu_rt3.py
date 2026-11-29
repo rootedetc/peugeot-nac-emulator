@@ -646,6 +646,9 @@ ENTRY_LINE_LIMIT = 1015
 DIAG_ENV_PREFIXES = (
     'NAC_TILE_', 'NAC_RT_TILE_', 'NAC_HOME_', 'NAC_RT_RUNUP_',
     'NAC_RT_DBUS_WATCH', 'NAC_RT_DLT', 'NAC_RT_LUC_PROBE',
+    # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
+    # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
+    'NAC_RT_NAV_FDT', 'NAC_RT_NAV_FDT_DIR', 'NAC_RT_NAV_FDT_SRC',
 )
 
 
