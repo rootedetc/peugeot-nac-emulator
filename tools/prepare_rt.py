@@ -553,6 +553,23 @@ def build_regreply():
     print("libNacRegReply built:", out, out.stat().st_size, "bytes")
 
 
+def build_profile_provider():
+    """Guest provider for the nav engine's ActiveUserProfileManager dependency.
+
+    T-NAV-4: NavigationApp's shipped IActiveUserProfileManager stub throws
+    std::__throw_bad_function_call when it cannot reach a provider, and the
+    exception-less engine terminates (rc=134/139).  Data-only UDS provider;
+    opt-in via NAC_RT_PROFILE_PROVIDER=1 (services.d/42-nav-profile-provider.sh).
+    Contract: emulator-rt/guest-src/nac_profile_provider.h and
+    tools/nav_profile_provider.py."""
+    script = EMU / "guest-src/build_profile_provider.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-profile-provider build failed")
+    print((r.stdout.strip().splitlines() or ["libNacProfileProvider built"])[-1])
+
+
 def build_profile_mock():
     """Guest helper that owns com.ovip.afw.ProfileManagement and delivers the
     stock notifyClient() user-switch signal to the master's UserSwitchDetection
@@ -1167,6 +1184,7 @@ def run_all():
     build_afw_init()
     build_regreply()
     build_profile_mock()
+    build_profile_provider()
     build_mms_mock()
     build_crash()
     build_x11_grab()

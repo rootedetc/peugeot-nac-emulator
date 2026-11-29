@@ -1227,6 +1227,15 @@ def main():
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_PROBE_SILENT', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
                  'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  'NAVCORE_MOCK', 'NAVCORE_MOCK_TRACE', 'NAVCORE_LAT', 'NAVCORE_LON',
+                 # T-NAV-4: guest provider for the nav engine's
+                 # ActiveUserProfileManager dependency.  Without the forward the
+                 # hook never sees the switch and silently stays off.
+                 'PROFILE_PROVIDER', 'PROFILE_PROVIDER_TRACE',
+                 # T-NAV-4 second front: stage the factory data tree NavKitApp
+                 # reads when no device is attached (emulator-fdt.txt).
+                 'NAV_FDT', 'NAV_FDT_DIR', 'NAV_FDT_SRC',
+                 'NAV_CANARY',
+                 'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
                  'MASTER_EARLY', 'VERBOSE', 'VEHICLE', 'NO_EV', 'VEHICLE_KIND',
