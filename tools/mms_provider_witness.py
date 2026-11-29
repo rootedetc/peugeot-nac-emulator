@@ -69,6 +69,12 @@ def main() -> int:
 
     # Boot defaults the other app witnesses rely on (see six_tile_witness main).
     for key, value in {
+        # This lane never restores a snapshot, so it does not need the instant
+        # park probe. Leaving it on makes qemu_rt3 add `hostfwd tcp::<base+50>`
+        # to EVERY boot; two lanes then collide on that one host port (it cost
+        # data-fleet-4 its boot: 5605 held by a slot-2 lane). Fleet brief
+        # 2026-11-29: every lane except fleet-instant sets this to 0.
+        'NAC_RT_STREAM_PARK': '0',
         'NAC_RT_W': '1920', 'NAC_RT_H': '720',
         'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
         'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',

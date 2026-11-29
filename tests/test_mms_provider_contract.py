@@ -249,6 +249,11 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
         self.assertIn("NAC_RT_STREAM_CONNECTED", self.src)
         self.assertIn("st.get('connected') and nb >= a.threshold", self.src)
 
+    def test_disables_the_instant_park_probe(self):
+        # run4 died because the probe hostfwd (base+50) collided with another
+        # lane. This lane never restores, so it must not add that forward.
+        self.assertIn("'NAC_RT_STREAM_PARK': '0'", self.src)
+
     def test_sends_the_prefixed_mode_to_the_guest(self):
         self.assertIn("os.environ['NAC_TILE_MMS_MODE'] = mode", self.src)
 
