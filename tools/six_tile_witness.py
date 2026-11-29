@@ -280,6 +280,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         for t in SELECTED:
             print(run_summary(t), flush=True)
         print('SIX SUMMARY ' + json.dumps(summary['detail'], sort_keys=True), flush=True)
+        nav_acceptance = (nav_acceptance_verdict(console())
+                          if 'nav' in SELECTED else None)
+        if nav_acceptance is not None:
+            summary['nav_acceptance'] = nav_acceptance
+            (EV / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+            print('SIX_NAV_ACCEPTANCE ' + json.dumps(nav_acceptance,
+                                                    sort_keys=True), flush=True)
         print(f'SIX DONE pass={ok}', flush=True)
         return 0 if ok else 1
 
@@ -589,6 +596,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     not in ('', '0', 'no', 'false') and not st.get('diag_sent')
                     and now - st['t0'] > float(os.environ.get('SIX_DIAG_AT', '25'))):
                 st['diag_sent'] = True
+                # Second, later snapshot for nav (T-NAV-4).  One sample 25 s
+                # into the run can land after NavigationApp already exited, or
+                # before it reached the NDS init path; the acceptance question is
+                # "did it get past the profile dependency to the shipped NDS
+                # diagnostics", so sample once more after the app settles.
+                if tile == 'nav':
+                    try:
+                        st['nav_diag2_at'] = now + float(
+                            os.environ.get('SIX_NAV_DIAG2_AFTER', '70'))
+                    except ValueError:
+                        st['nav_diag2_at'] = now + 70.0
                 send_cmd('echo SIX_DIAG; for p in $(/bin/busybox pidof SettingsApp '
                          'NavigationApp PhoneApplication InternetApplication DriveApplication 2>/dev/null); '
                          'do echo PID=$p; cat /proc/$p/wchan 2>/dev/null; echo; '
@@ -602,6 +620,25 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          '--dest=org.freedesktop.DBus /org/freedesktop/DBus '
                          'org.freedesktop.DBus.ListNames 2>/dev/null | /bin/busybox grep -aE '
                          '"ovip|tomtom|genivi|Settings|Audio|Profile" | head -30; echo SIX_DIAG_END')
+            # Second nav snapshot (see SIX_NAV_DIAG2_AFTER above): process set,
+            # the whole NavigationApp log (the NDS diagnostics and the
+            # terminate-abort line live there), and the provider's own log.
+            if (tile == 'nav' and st.get('nav_diag2_at')
+                    and now >= st['nav_diag2_at']
+                    and not st.get('nav_diag2_sent')):
+                st['nav_diag2_sent'] = True
+                st['nav_diag2_now'] = now
+                send_cmd('echo SIX_NAV_DIAG2 '
+                         'apps=$(/bin/busybox pidof NavigationApp NavKitApp GenKit '
+                         '2>/dev/null | tr "\\n" ","); '
+                         'echo SIX_NAV_DIAG2_APPS "$apps"; '
+                         'echo SIX_NAV_DIAG2_APP; '
+                         'cat /tmp/nac-tile-apps/nav.log 2>/dev/null | tail -400; '
+                         'echo SIX_NAV_DIAG2_NAVKIT; '
+                         'cat /tmp/nac-tile-apps/navkit.log 2>/dev/null | tail -120; '
+                         'echo SIX_NAV_DIAG2_PROVIDER; '
+                         'cat /tmp/nac-profile-provider.log 2>/dev/null | tail -60; '
+                         'echo SIX_NAV_DIAG2_END')
             frame = frames.get(tile)
             px = nonblack(frame)
             rec['pixels'] = max(rec['pixels'], px)
@@ -988,6 +1025,81 @@ def spy(cmd, *a, **k):
     except (ValueError, TypeError):
         pass
     return REAL_POPEN(cmd, *a, **k)
+
+
+# Shipped NDS-engine diagnostics (libNavKit.NDS.so string literals, see
+# notes/re/glm-re-2026-11-28.md §B).  Any of these proves the engine
+# reached its map-open path and is now reporting a *data* problem instead of
+# dying on the user-profile dependency.
+NDS_DIAGS = (
+    'PRODUCT.NDS', 'ROOT.NDS', 'Failed to load products from',
+    'Nds Database', 'productDbTable', 'compatibilityMatrixTable',
+    'Failed to open database', 'dataModelVersion',
+)
+# The shipped stub's refusal path (evidence/nav-rct-5 console:765-766).
+# The matched text must be the *runtime* message, never the libstdc++ symbol
+# _ZSt25__throw_bad_function_callv: the shipped binary merely imports that
+# symbol, so its name appears in every run and matching it would flag a healthy
+# boot as a crash.
+PROFILE_CRASH = (
+    'terminate called after throwing',
+    'std::bad_function_call',
+    'QIODevice4read',
+)
+
+def nav_acceptance_verdict(con: str):
+    """T-NAV-4 acceptance, computed only from markers in the console.
+
+    Proved when, in this one boot:
+      * the provider announced itself (NAC_PROFILE_PROVIDER_READY) and
+        answered at least one request (NAC_PROFILE_PROVIDER_REQUEST), and
+      * the nav app log shows a shipped NDS diagnostic, and
+      * no profile-stub crash text appears after the provider was ready.
+    A boot where the app dies before the provider starts, or where the NDS
+    diagnostics never appear, is reported as no_claim with the reason — it
+    is never rounded up to a pass.
+    """
+    ready = [l for l in con.splitlines() if 'NAC_PROFILE_PROVIDER_READY' in l]
+    hook = [l for l in con.splitlines()
+            if 'NAC_MOCK_PROFILE_PROVIDER_HOOK' in l]
+    req = [l for l in con.splitlines() if 'NAC_PROFILE_PROVIDER_REQUEST' in l]
+    diag = [d for d in NDS_DIAGS if d in con]
+    crash = [c for c in PROFILE_CRASH if c in con]
+    launched = 'NAC_TILE_APP_LAUNCH tile=nav' in con
+    verdict = {
+        'provider_ready': bool(ready),
+        'hook_started': bool(hook),
+        'provider_requests': len(req),
+        'nds_diagnostics': diag,
+        'profile_crash_text': crash,
+        'nav_launched': launched,
+    }
+    if ready and req and diag and not crash:
+        verdict['result'] = 'proved'
+        verdict['reason'] = ('provider served requests and the engine '
+                             'reached its own NDS diagnostics')
+    elif not ready:
+        verdict['result'] = 'no_claim'
+        verdict['reason'] = 'provider never started in this boot'
+    elif not req:
+        verdict['result'] = 'no_claim'
+        verdict['reason'] = ('provider started but was never asked: the '
+                             'engine is still not talking to this endpoint')
+    elif crash and not diag:
+        verdict['result'] = 'no_claim'
+        verdict['reason'] = ('profile-stub crash text still present and no '
+                             'NDS diagnostic: provider did not take effect')
+    elif diag and crash:
+        verdict['result'] = 'no_claim'
+        verdict['reason'] = ('NDS diagnostics seen, but profile-stub crash text '
+                             'is also present: cannot attribute the diagnostics '
+                             'to the provider without separating the two')
+    else:
+        verdict['result'] = 'no_claim'
+        verdict['reason'] = ('provider answered but no NDS diagnostic reached '
+                             'the console: the engine stopped somewhere else '
+                             '(inspect SIX_NAV_DIAG2_* in the console)')
+    return verdict
 
 
 def main() -> int:
