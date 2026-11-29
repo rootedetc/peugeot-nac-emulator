@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Contract tests for the master-init stall observers (no QEMU, no guest).
+
+`emulator-rt/guest-src/nac_master_stall_timing.c` and `_dump.c` are preloaded
+into the REAL UIFwkMasterProcess only by `tools/master_stall_probe.py`; the
+guard hands them over through `NAC_MASTER_PRELOAD` and records the blocked
+thread's pc/lr/sp + kernel wait channel after the master requested
+org.ovip.uifwk without taking ownership.
+
+These tests pin: the interposed symbol and its ABI, the markers, the
+inert-by-default gate, the RTLD_NEXT resolver guard, the host-side ABI proof,
+and the opt-in wiring in hmi-start.sh / nac-fake-unit.sh / the probe.
+"""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+TIMING = ROOT / "emulator-rt/guest-src/nac_master_stall_timing.c"
+DUMP = ROOT / "emulator-rt/guest-src/nac_master_stall_dump.c"
+HMI_START = ROOT / "emulator-rt/guest/hmi-start.sh"
+FAKE_UNIT = ROOT / "emulator-rt/guest/nac-fake-unit.sh"
+PROBE = ROOT / "tools/master_stall_probe.py"
+
+CREATE_METHOD_CALL = "_ZN12QDBusMessage16createMethodCallERK7QStringS2_S2_S2_"
+
+
+class TimingObserverTest(unittest.TestCase):
+    def setUp(self):
+        self.text = TIMING.read_text()
+
+    def test_interposes_create_method_call_with_the_bridge_abi(self):
+        # the same signature the tracked bridge observer uses: hidden sret,
+        # then the four QString const references
+        self.assertIn('__asm__("%s")' % CREATE_METHOD_CALL, self.text)
+        self.assertIn("void *out, const void *service, const void *path, "
+                      "const void *iface,", self.text)
+        # and calls the original with exactly those arguments
+        self.assertIn(")(out, service, path, iface, method)", self.text)
+
+    def test_log_line_is_pinned(self):
+        self.assertIn("NAC_MASTER_CALL_MS t=%ld pid=%d svc=%s iface=%s method=%s",
+                      self.text)
+        self.assertIn("NAC_MASTER_TIMING_READY pid=%d", self.text)
+
+    def test_inert_by_default(self):
+        self.assertIn('getenv("NAC_MASTER_TIMING")', self.text)
+        self.assertIn("(e && e[0] == '1' && e[1] == '\\0') ? 1 : 0", self.text)
+        self.assertIn("if (timing_on()) {", self.text)
+
+    def test_missing_symbol_cannot_break_the_master(self):
+        self.assertIn("dlsym(RTLD_NEXT,", self.text)
+        self.assertIn("return real ?", self.text)
+        self.assertNotIn("real(out", self.text.replace(
+            ")(out, service, path, iface, method)", ""))
+
+    def test_only_observes(self):
+        for banned in ("dbus_", "glDraw", "QPainter", "eglSwapBuffers",
+                       "SDL_", "kill(", "signal("):
+            self.assertNotIn(banned, self.text)
+
+
+class DumpObserverTest(unittest.TestCase):
+    def setUp(self):
+        self.text = DUMP.read_text()
+
+    def test_markers_are_pinned(self):
+        for marker in ("MS_DUMP_BEGIN pid=", "MS_DUMP_WCHAN", "MS_DUMP_STACK",
+                       "MS_DUMP_STAT", "MS_DUMP_END", "NAC_MASTER_DUMP_READY pid="):
+            self.assertIn(marker, self.text, marker)
+
+    def test_context_offsets_documented(self):
+        # pc/lr/sp read out of the ARM EABI ucontext_t (4-byte variant)
+        self.assertIn("words[0x44 / 4]", self.text)
+        self.assertIn("words[0x40 / 4]", self.text)
+        self.assertIn("words[0x38 / 4]", self.text)
+        self.assertIn("ucontext_t, ARM EABI", self.text)
+
+    def test_inert_by_default_and_bounded(self):
+        self.assertIn('getenv("NAC_MASTER_DUMP")', self.text)
+        self.assertIn("if (!v || v[0] != '1' || v[1] != '\\0') return;", self.text)
+        self.assertIn('getenv("NAC_MASTER_DUMP_MAX")', self.text)
+        self.assertIn("dump_count >= max", self.text)
+
+    def test_does_not_replace_the_handler_semantics(self):
+        # one handler, SIGUSR1, no ptrace/debugger, no reply
+        self.assertIn("#define SIGUSR1_NR 10", self.text)
+        self.assertIn("signal(SIGUSR1_NR, (void *)dump_handler)", self.text)
+        code = self.text[self.text.index("#define SIGUSR1_NR"):]
+        for banned in ("ptrace(", "PTRACE", "dbus_"):
+            self.assertNotIn(banned, code)
+
+
+class GuardWiringTest(unittest.TestCase):
+    def setUp(self):
+        self.text = HMI_START.read_text()
+
+    def test_dump_is_opt_in_and_after_the_verdict(self):
+        self.assertIn('"${NAC_MASTER_DUMP_ON_STALL:-0}" = "1"', self.text)
+        self.assertIn("master_stall_dump \"$mp\"", self.text)
+        self.assertIn("NAC_MASTER_STALL_POINT seen=RequestName", self.text)
+        self.assertIn('kill -USR1 "$mp"', self.text)
+        # the dump runs after the ownership wait line and before the retry kill
+        guard = self.text[self.text.index("start_master_guarded() {"):]
+        guard = guard[:guard.index("\n}\n")]
+        wait = guard.index('echo "NAC_MASTER_WAIT owned=$owned_now')
+        dump = guard.index('master_stall_dump "$mp"')
+        retry = guard.index("NAC_MASTER_RETRY reason=not_owned attempt=2")
+        self.assertLess(wait, dump)
+        self.assertLess(dump, retry)
+
+    def test_preload_hand_off_is_opt_in(self):
+        self.assertIn('"${NAC_MASTER_PRELOAD:-}"', self.text)
+        self.assertIn("NAC_MASTER_PRELOAD path=$LD_PRELOAD", self.text)
+        # default run (no NAC_MASTER_PRELOAD) keeps the historical start line
+        self.assertIn("start_master_guarded", self.text)
+        self.assertIn("/bin/sh /tmp/nac/nac-fake-unit.sh \\\n"
+                      "                ovip-sys-hmi-uifwkmasterprocess.service", self.text)
+
+    def test_wrappers_carry_the_preload_across_exec(self):
+        text = FAKE_UNIT.read_text()
+        self.assertIn('"${NAC_MASTER_PRELOAD:-}"', text)
+        self.assertIn('LD_PRELOAD="${NAC_MASTER_PRELOAD}${LD_PRELOAD:+:$LD_PRELOAD}" '
+                      'exec "$@"', text)
+        # default path unchanged: a bare exec with no LD_PRELOAD
+        self.assertTrue(text.rstrip().endswith('exec "$@"'))
+
+
+class ProbeTest(unittest.TestCase):
+    def setUp(self):
+        self.text = PROBE.read_text()
+
+    def test_alternatives_are_labelled(self):
+        self.assertIn('ALTERNATIVES = ("E", "A", "B1", "B2", "C")', self.text)
+        self.assertIn('--alternative', self.text)
+
+    def test_probe_never_builds_the_lane(self):
+        # the lane build is the caller's business (prepare_rt is expensive):
+        # only prepare_rt.record is used, to append the probe's overlay
+        self.assertNotIn("prepare_rt.main", self.text)
+        self.assertIn("prepare_rt.record(", self.text)
+        self.assertIn('"--console-commands"', self.text)
+
+    def test_observers_leave_the_default_boot_byte_identical(self):
+        # E adds nothing to the initrd and sets no observer env; only main()
+        # decides that, through its alternative gate
+        main = self.text[self.text.index("def main("):]
+        self.assertIn('if alt != "E":', main)
+        self.assertIn('if alt == "C":', main)
+        self.assertIn('env.update(obs["env"])', main)
+        # the guard's observed-handle markers are what the report is built on
+        self.assertIn("MS_DUMP_WCHAN", self.text)
+
+    def test_evidence_records_the_verdict(self):
+        for key in ('"master_wait"', '"master_owned_attempt1"', '"stall_point"',
+                    '"post_requestname"', '"vehicle_tested": False',
+                    '"installable": False'):
+            self.assertIn(key, self.text, key)
+        self.assertTrue(re.search(r"probe\.json", self.text))
+
+
+if __name__ == "__main__":
+    unittest.main()

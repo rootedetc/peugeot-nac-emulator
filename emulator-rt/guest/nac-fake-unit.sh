@@ -33,4 +33,10 @@ if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ]; then
         echo "NAC_FAKE_UNIT fail_mkdir unit=$unit (cgroup mount unavailable)"
     fi
 fi
+# Opt-in root-cause observer (tools/master_stall_probe.py): the probe hands the
+# master's own observers here so they survive this wrapper's exec. Off unless
+# NAC_MASTER_PRELOAD is set; nothing else changes.
+if [ -n "${NAC_MASTER_PRELOAD:-}" ]; then
+    LD_PRELOAD="${NAC_MASTER_PRELOAD}${LD_PRELOAD:+:$LD_PRELOAD}" exec "$@"
+fi
 exec "$@"
