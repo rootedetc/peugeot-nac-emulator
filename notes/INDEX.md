@@ -72,6 +72,24 @@ at nac-exploit-lab.
 | `REPOS.md`, `ASSETS.md`, `FIRMWARE.md`, `RELEASE-ASSETS.md` | Third-party inventory, required assets, firmware, release assets |
 | `HANDOFF.md`, `README.md` | Entry points (HANDOFF has a 2026-11-27 START HERE block; older sections historical) |
 
+## 2026-11-29 fleet output (current lane notes)
+
+| Note | Package |
+|---|---|
+| `notes/FLEET-BRIEF-2026-11-29.md` | fleet rulebook (hard rules, gate/slot/port discipline, capacity) |
+| `notes/nav-emulator-fdt-2026-11-29.md` | **nav**: `emulator-fdt.txt` is the missing TomTom emulator factory-data tree (root cause of `rc=139`) |
+| `notes/statusline-clock-signal-2026-11-29.md` | **status line**: CarInfo status vs sensor push/pull, the id that decides it |
+| `notes/climate-feature-presence-2026-11-29.md` | **climate**: 21 `featurePresence` flags, their getters, and why telecoding cannot set them |
+| `notes/climate-handover-2026-11-29.md` | climate run table (run5/6/7) and run8 plan |
+| `notes/media-content-path-2026-11-29.md` | **media**: `IMediaServices` boundary; track rows come from in-process CAS |
+| `notes/settings-profile-2026-11-29.md` | **settings**: the three `ERG_OVIP_PROFILE_NAME_*` PCL keys and the fixture |
+| `notes/screen-audit-2026-11-29.md` | **audit**: 505-row screen map, gaps and tour priorities |
+| `notes/settings-0014-calibration-2026-11-29.md` | **tour**: reviewed click rects for `SETTINGS_0006`/`SETTINGS_0014` |
+| `notes/fleet-uicontrols-2026-11-29.md` | **bar/tour**: per-slot ports end to end, fail-closed rules |
+| `notes/fidelity-diff-2026-11-29.md` | **fidelity**: real-photo diff harness, what matches and what cannot be aligned yet |
+| `notes/carplay-wireless-fleet-checklist.md` | **wireless**: marker list + COUNT decision table for the harness run |
+| `notes/carplay-fleet-wrapup-2026-11-29.md` | **carplay**: `CAPP_APPLIED=0` cause class (app UI never starts) |
+
 ## Lane references (current unless marked)
 
 - Apps/show: `RE-APPSHOW.md`, `RE-HMIAFKW.md`, `SIX-TILE-SHOW-PATHS.md`,
