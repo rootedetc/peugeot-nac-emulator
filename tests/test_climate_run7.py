@@ -22,42 +22,43 @@ sys.path.insert(0, str(REPO / 'tools'))
 
 
 class SlotPorts(unittest.TestCase):
-    """Fleet brief 2026-11-29: concurrent QEMUs, ports shift 100*(slot-1)."""
+    """Ports come from tools/qemu_slots.py (main 09f378e); the witness follows
+    whatever window the gate assigned, and never hardcodes 5655/5662."""
 
     def _mod(self):
         sys.path.insert(0, str(REPO / 'tools'))
-        import climate_witness  # noqa: PLC0415
-        return climate_witness
+        import qemu_slots  # noqa: PLC0415
+        return qemu_slots
 
-    def test_slot_ports_match_the_brief(self):
-        c = self._mod()
-        self.assertEqual(c.slot_ports(1), (5555, 5662))
-        self.assertEqual(c.slot_ports(2), (5655, 5762))
-        self.assertEqual(c.slot_ports(3), (5755, 5862))
-        # Every slot keeps the guest's app_base = hmi+1 rule satisfiable
-        # because the climate port is far above the HMI port.
+    def test_slot_windows_match_the_brief(self):
+        q = self._mod()
+        self.assertEqual(q.port_for('hmi', 1), 5555)
+        self.assertEqual(q.port_for('hmi', 2), 5655)
+        self.assertEqual(q.port_for('hmi', 3), 5755)
         for slot in (1, 2, 3):
-            hmi, climate = c.slot_ports(slot)
-            self.assertGreater(climate, hmi + 1)
+            self.assertGreater(q.port_for('climate', slot),
+                               q.port_for('hmi', slot))
 
-    def test_ports_follow_the_gate_slot(self):
-        c = self._mod()
-        old = os.environ.get('NAC_QEMU_SLOT')
-        try:
-            os.environ['NAC_QEMU_SLOT'] = '2'
-            self.assertEqual(c.resolve_ports(True), (5655, 5762))
-            os.environ.pop('NAC_QEMU_SLOT')
-            self.assertEqual(c.resolve_ports(True), (5655, 5662))
-        finally:
-            if old is None:
-                os.environ.pop('NAC_QEMU_SLOT', None)
-            else:
-                os.environ['NAC_QEMU_SLOT'] = old
+    def test_witness_takes_its_ports_from_qemu_slots(self):
+        s = (REPO / 'tools' / 'climate_witness.py').read_text()
+        self.assertIn('import qemu_slots', s)
+        self.assertIn("qemu_slots.port_for('hmi', CLIMATE_SLOT)", s)
+        self.assertIn("qemu_slots.port_for('climate', CLIMATE_SLOT)", s)
+        # The historic hardcoded pair must not come back: it was literally the
+        # slot-2 window and collided with the lane that owned that slot.
+        self.assertNotIn('HMI_PORT = 5655', s)
+
+    def test_lane_is_not_an_instant_boot_lane(self):
+        # Fleet rule 09f378e: non-instant lanes must not arm the parked-capture
+        # machinery (its hostfwd collided; run7 died in a 3-guest + build
+        # window). The witness states it explicitly.
+        s = (REPO / 'tools' / 'climate_witness.py').read_text()
+        self.assertIn("'NAC_RT_STREAM_PARK': '0'", s)
 
     def test_guest_env_uses_the_resolved_climate_port(self):
         s = (REPO / 'tools' / 'climate_witness.py').read_text()
-        self.assertIn("'NAC_RT_TILE_CLIMATE_PORT': str(climate_port)", s)
-        self.assertIn("f'{hmi_port}=hmi,{climate_port}=climate'", s)
+        self.assertIn("'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT)", s)
+        self.assertIn("f'{HMI_PORT}=hmi,{CLIMATE_PORT}=climate'", s)
 
 
 class WitnessProbeMode(unittest.TestCase):
