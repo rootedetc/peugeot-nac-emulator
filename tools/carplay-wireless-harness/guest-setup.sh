@@ -65,25 +65,55 @@ done
 systemctl daemon-reload 2>/dev/null || true
 
 # ------------------------------------------- 2. /etc/airplay.conf -> eth0
-# NME reads /etc/airplay.conf (literal in libNmeCarPlay.so). It is absent from
-# the RO rootfs; libNmeBaseClasses.so's defaults are CarPlay/WifiTransportName=
-# eth3 and CarPlay/Bonjour/ZeroconfType=DNSResponder. The SD rootfs is mounted
-# from a snapshot, so creating/bind-mounting this file is discarded at reboot.
-if [ ! -e /etc/airplay.conf ]; then
-    : > /etc/airplay.conf 2>/dev/null && say "STEP airplay_conf target=absent created=1"
-else
-    say "STEP airplay_conf target=present created=0"
-fi
+# NME reads /etc/airplay.conf (literal in libNmeCarPlay.so). Its built-in
+# default transport is eth3, which does not exist here. /etc is READ-ONLY in
+# this lane and the file is absent, so pointing NME at eth0 is the only hard
+# part. Two rules learned the hard way (run-1):
+#   * busybox ash treats a redirection error on the special builtin ':' as
+#     FATAL - ": > /etc/airplay.conf" on a read-only /etc killed the whole
+#     harness before mdnsd/dipo/capture. Every write here is therefore wrapped
+#     in a subshell and guarded.
+#   * the run must always continue to the capture, even with no conf at all:
+#     the shipped stack's Bonjour registration is still measurable without it.
+conf_state=absent
+[ -e /etc/airplay.conf ] && conf_state=present
+say "STEP airplay_conf state=$conf_state etc_writable=$([ -w /etc ] && echo 1 || echo 0)"
 cat > /run/airplay.conf <<'EOF'
 # carplay-wireless harness: NME wifi transport on the emulated ethernet.
 # Slash-key namespace taken from libNmeBaseClasses.so defaults.
 CarPlay/WifiTransportName=eth0
 CarPlay/Bonjour/ZeroconfType=DNSResponder
 EOF
-if mount --bind /run/airplay.conf /etc/airplay.conf 2>/dev/null; then
-    say "AIRPLAY_CONF bind=1 iface=eth0 keys=WifiTransportName,ZeroconfType"
+airplay_bound=0
+if [ "$conf_state" = "present" ]; then
+    if mount --bind /run/airplay.conf /etc/airplay.conf 2>/dev/null; then
+        airplay_bound=1
+        say "AIRPLAY_CONF bind=1 iface=eth0 target=existing"
+    else
+        say "AIRPLAY_CONF bind=0 note=existing-target-bind-failed"
+    fi
 else
-    say "AIRPLAY_CONF bind=0 note=NME falls back to built-in default (eth3)"
+    created=0
+    if [ "${CWH_ALLOW_ROOT_REMOUNT:-0}" = "1" ]; then
+        # The lane runs with snapshot=on: QEMU opens the firmware SD image
+        # read-only and sends guest writes to a throwaway overlay file, so this
+        # cannot write a firmware byte. Recorded either way.
+        if mount -o remount,rw / 2>/dev/null; then
+            if ( : > /etc/airplay.conf ) 2>/dev/null; then created=1; fi
+            mount -o remount,ro / 2>/dev/null
+            say "STEP airplay_conf remount_rw=1 created=$created snapshot_backed=1"
+        else
+            say "STEP airplay_conf remount_rw=0 note=remount-failed"
+        fi
+    else
+        say "STEP airplay_conf remount_rw=skipped note=CWH_ALLOW_ROOT_REMOUNT!=1"
+    fi
+    if [ "$created" = "1" ] && mount --bind /run/airplay.conf /etc/airplay.conf 2>/dev/null; then
+        airplay_bound=1
+        say "AIRPLAY_CONF bind=1 iface=eth0 target=created"
+    else
+        say "AIRPLAY_CONF bind=0 note=no-conf; NME keeps builtin default transport (eth3)"
+    fi
 fi
 
 # ------------------------------------------------------------ 3. mdnsd

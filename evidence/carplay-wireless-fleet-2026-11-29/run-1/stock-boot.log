@@ -1,0 +1,50 @@
+image: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-wireless/emulator-rt/images/rt-stock-full.cpio.gz (3,176,578 bytes, sha256 4146c41deef220f9…) display=0
+run dir: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-fullos-nu2mcb5k
+evidence: evidence/carplay-wireless-fleet-2026-11-29/run-1
+timeout: 1800s (TCG)
+
+FULL-OS WITNESS PASS
+  stopped=qemu-exit--9 elapsed=549s units=19 failed=1
+  unit multi-user.target                                    active     active
+  unit nac-prepare.service                                  active     exited
+  unit nac-xvfb.service                                     inactive   dead
+  unit dbus.service                                         active     running
+  unit node-state-manager.service                           active     running
+  unit node-startup-controller.service                      active     running
+  unit ovip-core-ssw-application-framework.service          active     running
+  unit ovip-core-ssw-display-config.service                 active     running
+  unit ovip-core-ssw-display-manager.service                inactive   dead
+  unit ovip-sys-hmi-uifwksurfacemanager.service             inactive   dead
+  unit ovip-sys-hmi-uifwkmasterprocess.service              active     running
+  unit ovip-sys-hmi-uifwkappprocess.service                 active     running
+  unit ovip-sys-hmi-systemapp.service                       active     running
+  unit ovip-core-ssw-carinfo.service                        active     running
+  unit date-and-time.service                                active     running
+  unit dlt.service                                          active     running
+  unit nac-hmi-assets.service                               inactive   dead
+  unit nac-broker.service                                   active     exited
+  unit ovip-sys-conn-carplayapplication.service             unknown    dead
+  name org.freedesktop.DBus                                 owner=1
+  name org.ovip.uifwk                                       owner=1
+  name org.ovip.uifwk.hmilc                                 owner=1
+  name org.genivi.NodeStateManager                          owner=1
+  name org.freedesktop.systemd1                             owner=1
+  name com.contiautomotive.InfrastructureServices.DateAndTime owner=1
+  name com.contiautomotive.carinfo                          owner=1
+  name com.ovip.carplay.CarPlayQtService                    owner=0
+  name com.contiautomotive.DisplayConfigurationService      owner=0
+  name com.contiautomotive.DisplayManager                   owner=0
+  name com.ovip.afw.ApplicationExecutionControl             owner=1
+  name com.contiautomotive.sensor                           owner=1
+  name com.contiautomotive.sensorserver                     owner=1
+  proc NodeStateManager         pid=1228
+  proc node-startup-controller  pid=1213
+  proc ApplicationFwkCore       pid=1235
+  proc UIFwkMasterProcess       pid=1858
+  proc HMIInternalApplication   pid=1991
+  proc HMISystemApplication     pid=1986
+  proc CarInfo                  pid=1227
+  proc date-and-time            pid=1226
+  proc DisplayConfigurationService pid=1224
+  proc dbus-daemon              pid=1164
+  evidence evidence/carplay-wireless-fleet-2026-11-29/run-1

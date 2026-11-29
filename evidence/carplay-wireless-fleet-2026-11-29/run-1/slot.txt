@@ -1,0 +1,5 @@
+slot=2
+slots=3
+slot_pref=2
+rt_stream=10.0.2.2:5655
+rt_smp=1

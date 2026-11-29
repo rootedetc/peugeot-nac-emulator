@@ -184,6 +184,8 @@ class TestCaptureHelper(unittest.TestCase):
         self.assertIn("NAC_FULLOS_CARPLAY_HARNESS", run.stdout)
         self.assertIn("stock_full_boot.py", run.stdout)
         self.assertIn("--hold", run.stdout)
+        # The read-only /etc workaround must be visible in the run's env report.
+        self.assertIn("CWH_ALLOW_ROOT_REMOUNT", run.stdout)
         self.assertIn("--no-gate", run.stdout)
 
 
