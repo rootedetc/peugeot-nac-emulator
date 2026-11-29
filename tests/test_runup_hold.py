@@ -68,7 +68,9 @@ class RunupHoldTest(unittest.TestCase):
         rt = RT_START.read_text()
         self.assertIn("NAC_RT_RUNUP_HOLD", rt)
         self.assertIn("libNacRunupHold.so", rt)
-        self.assertIn("NAC_RUNUP_HOLD_PRELOAD=1", rt)
+        self.assertIn('echo "NAC_RUNUP_HOLD_PRELOAD=1" >&2', rt)
+        # markers must not leak into the captured LD_PRELOAD value
+        self.assertNotIn('echo "NAC_RUNUP_HOLD_PRELOAD=1"\n', rt)
         q = QEMU_RT3.read_text()
         self.assertIn("'NAC_RT_RUNUP_HOLD'", q)
         self.assertIn("'NAC_RT_RUNUP_HOLD_SECS'", q)
@@ -85,3 +87,18 @@ class RunupHoldTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StockLaneWiringTest(unittest.TestCase):
+    def test_stock_sidecar_preloads_the_shim_opt_in(self):
+        text = (ROOT / "emulator-rt/guest/stock-sidecar.sh").read_text()
+        self.assertIn("stock_hmi_preload=$NAC/libNacStreamBridge.so", text)
+        self.assertIn('"${NAC_RT_RUNUP_HOLD:-0}" = "1"', text)
+        self.assertIn("$NAC/libNacRunupHold.so:$stock_hmi_preload", text)
+        self.assertIn("LD_PRELOAD=$stock_hmi_preload", text)
+        self.assertIn('echo "NAC_RUNUP_HOLD_PRELOAD=1" >&2', text)
+
+    def test_stock_initrd_ships_the_shim(self):
+        prep = PREPARE.read_text()
+        self.assertIn('("nac-stock/libNacRunupHold.so", GUEST / "libNacRunupHold.so"',
+                      prep)

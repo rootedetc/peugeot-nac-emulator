@@ -94,10 +94,13 @@ hmi_preload() {
     runup=
     if [ "${NAC_RT_RUNUP_HOLD:-0}" = "1" ] && [ -e /tmp/nac/libNacRunupHold.so ]; then
         runup=/tmp/nac/libNacRunupHold.so:
-        echo "NAC_RUNUP_HOLD_PRELOAD=1"
+        # markers go to stderr: hmi_preload is captured with $( ), so anything
+        # echoed to stdout becomes part of LD_PRELOAD (apps-m17: the marker
+        # string was glued to the .so path and the shim never loaded)
+        echo "NAC_RUNUP_HOLD_PRELOAD=1" >&2
     fi
     if [ "${NAC_RT_STATUSLINE_FORCE:-0}" = "1" ] && [ -e /tmp/nac/libNacStatuslineForce.so ]; then
-        echo "NAC_RT_STATUSLINE_FORCE_PRELOAD=1"
+        echo "NAC_RT_STATUSLINE_FORCE_PRELOAD=1" >&2
         printf '%s' "${runup}/tmp/nac/libNacStatuslineForce.so:$BRIDGE_SO"
     else
         printf '%s' "$runup$BRIDGE_SO"

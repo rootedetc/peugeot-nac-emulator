@@ -322,6 +322,15 @@ else
     # The stock HMI has no wayland compositor to talk to: run the vehicle's own
     # HMI binary on the sidecar's Xvfb through the stream bridge, exactly like
     # the default diagnostic lane. This is where the pixels come from.
+    # Opt-in run-up timing shim (default off), same env as the diagnostic
+    # lane: defer the HMI's setRunupComplete so a launched app's sltAlive can
+    # still meet HMIMaster[+0x1c9]==0. The marker goes to stderr (this
+    # subshell redirects stdout+stderr to hmi.log), never into LD_PRELOAD.
+    stock_hmi_preload=$NAC/libNacStreamBridge.so
+    if [ "${NAC_RT_RUNUP_HOLD:-0}" = "1" ] && [ -e "$NAC/libNacRunupHold.so" ]; then
+        stock_hmi_preload=$NAC/libNacRunupHold.so:$stock_hmi_preload
+        echo "NAC_RUNUP_HOLD_PRELOAD=1" >&2
+    fi
     (
         . "$NAC/software-display.sh"
         software_display /bin/busybox env QT_QPA_PLATFORM=minimalegl \
@@ -332,7 +341,7 @@ else
             NAC_RT_SCREEN=${NAC_RT_SCREEN:-all} \
             NAC_RT_PAYLOAD_MENU=${NAC_RT_PAYLOAD_MENU:-0} \
             NAC_RT_NAVIGATE=${NAC_RT_NAVIGATE:-0} \
-            LD_PRELOAD=$NAC/libNacStreamBridge.so \
+            LD_PRELOAD=$stock_hmi_preload \
             /usr/bin/ovip/HMIInternalApplication/HMIInternalApplication \
             -platform minimalegl
     ) </dev/null >"$state_dir/hmi.log" 2>&1 &

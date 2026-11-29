@@ -730,6 +730,11 @@ def build_runup_hold():
         print(r.stdout); print(r.stderr)
         raise SystemExit("nac-runup-hold link failed")
     print("libNacRunupHold built:", out, out.stat().st_size, "bytes")
+    # The stock-lane initrd packs stock-overlay/helpers/, so keep a copy there
+    # (the stock sidecar's opt-in NAC_RT_RUNUP_HOLD preload needs it).
+    stock_copy = EMU / "guest/stock-overlay/helpers/libNacRunupHold.so"
+    if stock_copy.parent.is_dir():
+        shutil.copyfile(out, stock_copy)
 
 
 def build_hmi_register():
@@ -887,6 +892,10 @@ STOCK_FILES = (
     ("nac-stock/systemd-catchup.sh", GUEST / "systemd-catchup.sh", True),
     ("nac-stock/stub-nsm-lifecycle.sh", GUEST / "stub-nsm-lifecycle.sh", True),
     ("nac-stock/stock-sidecar.conf", GUEST / "stock-sidecar.conf", False),
+    # Opt-in run-up shim for the stock HMI (NAC_RT_RUNUP_HOLD=1): the sidecar
+    # preloads it; without the file in this archive the env would silently do
+    # nothing.
+    ("nac-stock/libNacRunupHold.so", GUEST / "libNacRunupHold.so", False),
     ("nac-stock/init", STOCK_DIR / "init", True),
 )
 STOCK_SCRIPTS = ("init", "init.sh", "stock-sidecar.sh", "systemd-catchup.sh",
