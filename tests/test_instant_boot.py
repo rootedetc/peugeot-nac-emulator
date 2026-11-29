@@ -131,6 +131,10 @@ class TestParkProbeTransport(unittest.TestCase):
     def _clean(self):
         for k in self.KEYS:
             os.environ.pop(k, None)
+        # argv-only tests must not depend on the host's live port state: the
+        # pre-spawn guard refuses a probe port another lane already holds, and
+        # here no QEMU is ever launched.
+        os.environ['NAC_QEMU_ARGV_DRY'] = '1'
 
     def test_guest_booted_viewer_gets_the_probe_hostfwd(self):
         self._clean()

@@ -240,22 +240,30 @@ def add_park_probe_hostfwd(argv):
     if 'hostfwd=' in argv[nic_i]:
         return argv
     p = park_probe_port_default()
-    # Fail BEFORE spawning QEMU when the probe port is already taken by another
-    # lane's guest. QEMU otherwise dies inside the NIC setup ("Could not set up
-    # host forwarding rule") after the console is already open, which looks
-    # like a guest failure (home-fleet m25 lost a whole boot to slot 2's 5655).
+    # Fail BEFORE spawning QEMU when the probe port is already taken. QEMU binds
+    # the hostfwd on the WILDCARD address, so a 127.0.0.1-only probe misses a
+    # listener another lane already has on *:p (home-fleet m28, 2026-11-29: the
+    # check passed, QEMU then died with "Could not set up host forwarding rule
+    # 'tcp::5605-:10.0.2.15:5605'"). Probe the same address QEMU uses.
+    # Skipped when NAC_QEMU_ARGV_DRY=1 (tests and dry runs build argv without
+    # ever launching, so they must not depend on the host's live port state).
     import socket as _socket
-    probe = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
-    try:
-        probe.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
-        probe.bind(('127.0.0.1', p))
-    except OSError:
-        raise SystemExit(
-            f'park probe port {p} is already bound on this host; another lane '
-            f'holds it. Set NAC_RT_STREAM_PARK_PORT to a free port or check '
-            f'NAC_QEMU_SLOT (slot {os.environ.get("NAC_QEMU_SLOT", "?")}).')
-    finally:
-        probe.close()
+    for addr in (() if os.environ.get('NAC_QEMU_ARGV_DRY') == '1'
+                 else ('0.0.0.0', '127.0.0.1')):
+        probe = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+        try:
+            # no SO_REUSEADDR: we are asking whether the port is FREE, and
+            # SO_REUSEADDR would make the bind succeed against TIME_WAIT and
+            # (on some systems) overlapping wildcard binds.
+            probe.bind((addr, p))
+        except OSError:
+            raise SystemExit(
+                f'park probe port {p} is already taken on {addr} by another '
+                f'process (another lane?). Set NAC_RT_STREAM_PARK_PORT to a '
+                f'free port; this run declared NAC_QEMU_SLOT='
+                f'{os.environ.get("NAC_QEMU_SLOT", "?")}.')
+        finally:
+            probe.close()
     # The forward must target the GUEST's own slirp address (rt-start.sh puts
     # eth0 on 10.0.2.15), not 10.0.2.2 -- that is slirp's host alias, so
     # forwarding to it just loops back to the host.

@@ -22,9 +22,11 @@ class ParkProbePortTest(unittest.TestCase):
     def setUp(self):
         self._saved = {k: os.environ.get(k) for k in (
             'NAC_QEMU_SLOT', 'NAC_RT_PORT', 'NAC_RT_HMI_PORT',
-            'NAC_RT_STREAM_PARK_PORT')}
+            'NAC_RT_STREAM_PARK_PORT', 'NAC_QEMU_ARGV_DRY')}
         for k in self._saved:
             os.environ.pop(k, None)
+        # these tests exercise the LIVE check, so the dry-run bypass must be off
+        os.environ.pop('NAC_QEMU_ARGV_DRY', None)
 
     def tearDown(self):
         for k, v in self._saved.items():
@@ -69,14 +71,35 @@ class ParkProbePortTest(unittest.TestCase):
 
 
 class TakenPortFailsBeforeBootTest(unittest.TestCase):
+    def test_wildcard_listener_is_detected(self):
+        """m28: QEMU binds the hostfwd on the WILDCARD address, so a listener
+        on *:p must be detected - a 127.0.0.1-only probe missed it and QEMU then
+        died with "Could not set up host forwarding rule 'tcp::5605-...'." """
+        holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        holder.bind(('0.0.0.0', 0))
+        holder.listen(1)
+        port = holder.getsockname()[1]
+        os.environ.pop('NAC_QEMU_ARGV_DRY', None)
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = str(port)
+        os.environ['NAC_QEMU_SLOT'] = '1'
+        try:
+            with self.assertRaises(SystemExit):
+                qemu_rt3.add_park_probe_hostfwd(['-nic', 'user,model=imx.enet'])
+        finally:
+            holder.close()
+            os.environ.pop('NAC_QEMU_SLOT', None)
+            os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
+
     def test_bound_probe_port_is_refused_with_the_slot_named(self):
         """A taken port must abort before QEMU exists, not mid-NIC-setup."""
         holder = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        holder.bind(('127.0.0.1', 0))
+        holder.bind(('0.0.0.0', 0))
         holder.listen(1)
         port = holder.getsockname()[1]
         saved = os.environ.get('NAC_RT_STREAM_PARK_PORT')
+        os.environ.pop('NAC_QEMU_ARGV_DRY', None)
         os.environ['NAC_RT_STREAM_PARK_PORT'] = str(port)
         os.environ['NAC_QEMU_SLOT'] = '1'
         try:
@@ -86,6 +109,7 @@ class TakenPortFailsBeforeBootTest(unittest.TestCase):
             msg = str(ctx.exception)
             self.assertIn(str(port), msg)
             self.assertIn('NAC_QEMU_SLOT', msg)
+            self.assertIn('already taken', msg)
             # the argv must be untouched on refusal
             self.assertEqual(argv, ['-nic', 'user,model=imx.enet'])
         finally:
