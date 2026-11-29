@@ -60,11 +60,18 @@ export PYTHONDONTWRITEBYTECODE=1
 # pinned NAC_QEMU_SLOT_PREF); slot N shifts every 55xx port by 100*(N-1).
 # The park probe sits at +50 INSIDE the slot block, so it can never land on the
 # next slot's stream base (slot 1 probe 5605, slot 2 5705, slot 3 5805).
-SLOT=${NAC_QEMU_SLOT:-${NAC_QEMU_SLOT_PREF:-1}}
+# The numbers come from tools/qemu_slots.py, the single port map every lane
+# uses -- this file keeps no second copy of the arithmetic. Fail closed if the
+# map cannot be read: a wrong window would silently collide with another lane.
+SLOT_PORTS=$(/usr/bin/python3 -c 'import sys; sys.path.insert(0,"tools"); import qemu_slots as q; s=q.resolve_slot() or 1; h=q.port_for("hmi",s); print(str(s)+"|"+str(h)+"|"+str(q.probe_port(s))+"|"+q.stream_names(s))' 2>/dev/null) || SLOT_PORTS=
+case "$SLOT_PORTS" in
+    [123]'|'[0-9]*'|'[0-9]*'|'*=*) ;;
+    *) echo "run-real.sh: cannot resolve the slot port map (tools/qemu_slots.py)" >&2; exit 2 ;;
+esac
+IFS='|' read -r SLOT PORT_BASE PARK_PROBE_PORT_DEFAULT STREAM_NAME_MAP <<EOF
+$SLOT_PORTS
+EOF
 case "$SLOT" in 1|2|3) : ;; *) echo "run-real.sh: NAC_QEMU_SLOT must be 1..3 (got $SLOT)" >&2; exit 2 ;; esac
-PORT_BASE=$((5555 + 100 * (SLOT - 1)))
-PARK_PROBE_PORT_DEFAULT=$((PORT_BASE + 50))
-STREAM_NAME_MAP="$PORT_BASE=hmi,$((PORT_BASE+1))=media,$((PORT_BASE+2))=nav,$((PORT_BASE+3))=settings,$((PORT_BASE+4))=phone,$((PORT_BASE+5))=apps,$((PORT_BASE+6))=drive"
 
 MODE=combined
 BUILD=0

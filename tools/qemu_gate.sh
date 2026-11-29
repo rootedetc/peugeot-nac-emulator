@@ -69,6 +69,8 @@ if [ "$SLOTS" -gt 1 ]; then
             echo $$ >"$L/pid"
             NAC_QEMU_SLOT=$i
             export NAC_QEMU_SLOT
+            NAC_QEMU_GATE_HELD=1
+            export NAC_QEMU_GATE_HELD
             trap 'rm -rf "$L"' EXIT INT TERM
             echo "qemu-gate: acquired slot $i (pid $$)" >&2
             # Same nested-gate contract as the single-slot path below: the
@@ -136,6 +138,11 @@ while ! mkdir "$LOCK" 2>/dev/null; do
 done
 echo $$ >"$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT INT TERM
+# Tell any child harness (stock_full_boot.ensure_gate) it is already inside a
+# gate. The pid-file ancestor check misses multi-slot locks, so this is the
+# authoritative signal and prevents a pinned slot from waiting on itself.
+NAC_QEMU_GATE_HELD=1
+export NAC_QEMU_GATE_HELD
 echo "qemu-gate: acquired (pid $$)" >&2
 # Tell a self-gating child (tools/instant_boot.py, bench_boot, stock_full_boot)
 # that this wrapper IS its gate: bench_boot.acquire_gate() then reuses this
