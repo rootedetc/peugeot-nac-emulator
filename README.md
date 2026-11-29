@@ -9,34 +9,30 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > Nothing here has been run on a car or is flashable. QEMU always uses
 > `snapshot=on`; the firmware and SD image are read-only inputs.
 
-**Current board:** [`notes/STATUS-2026-11-28.md`](notes/STATUS-2026-11-28.md)
+**Current board:** [`notes/STATUS-2026-11-29.md`](notes/STATUS-2026-11-29.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
 
 ## At a glance
 
 | Area | State | Notes |
 |---|---|---|
-| Real firmware boots to the WHD carousel | **Works** | 54.7/58.9 s boot-only at SMP=2; all 7 markers, no manual guest commands |
-| Carousel, both sidebars, mouse-as-touch | **Works** | Real shipped HMI; sidebar HOME works |
-| Media / Phone / Settings / Drive tiles | **Works, HOME re-proof pending** | Real shipped app frames; strict guest-home proof still being re-captured |
-| Applications/Internet tile | **Full PASS, flaky** | `open=true`, `home=true`, `guest-hmi-carousel-show`; a second run timed out — LUC timing fix in progress |
-| Navigation | **Blocked** | D-Bus/navcore/show path proven; a null profile-manager dependency causes the crash; map data is still needed for content |
-| Status line clock/temperature | **Partial** | Clock provider live; group loaders still `item=(nil)`; shared-layout patch staged |
-| App content (media library, settings, climate, connectivity) | **In progress** | The apps are real but data-starved; providers are being wired through the real PCL/D-Bus interfaces |
-| Instant usable boot (<30 s) | **In progress** | QEMU savevm/loadvm of the real carousel + stream reconnect |
-| EV/BEV/PHEV-specific UI | **Implemented, runtime check pending** | `NAC_RT_VEHICLE=ice` / `NAC_RT_NO_EV=1`; ICE mock profile and EV hook skip; 100 offline tests pass |
-| Live log window / verbose boot | **Implemented, runtime check pending** | `./run-real.sh --logs` opens Tk tabs for console/HMI/tiles/D-Bus; `NAC_RT_VERBOSE=1` enables the sources |
-| Physical quick-switch bar | **Implemented, runtime check pending** | `./run-real.sh --home-bar` (or `tools/home_bar.py`); HOME/AC/NAV/PHONE/MEDIA/SETTINGS/DRIVE/APPS drive the stock paths; AC waits for the climate service |
-| Stock popup injection | **Works** | Real `sltRequestShowFOMPopup` over the carousel (`evidence/r28`) |
-| USB device-model fault injection | **Works** | Shipped kernel reached the designated probe path (`evidence/usb-overflow-emu/`) |
-| Update-package verifier | **Not implemented** | Offline recon only (`notes/re/swl-verifier-recon.md`) |
-| CarPlay (wired/wireless/newer) | **Native wireless = config-gated; fullscreen via profiles** | Wireless code/radio ship; gates default `00` (`ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000`); read-only unit readout + gated enable. Newer-stack transplant: **no** — Apple's plug-in is licensed source, no separable binary to swap; the NAC AL/NME has **zero view-area strings**, so no native in-CarPlay chevron. Realistic path: HMI-chrome fullscreen + display-profile shim (1920×720/scale). |
+| Real firmware boots to the WHD carousel | **Works** | real kernel/rootfs/HMI, 0 failed units, no host-drawn UI |
+| HMI lane variant (drop-in, bridge) | **Works (fixed)** | B7: cpio now emits parent dirs so `zz-nac-qemu.conf` loads |
+| Carousel, both sidebars, mouse-as-touch | **Works** | real shipped HMI, shared-layout sidebars attach/reparent |
+| Apps tile open | **Works on a healthy boot** | `open=true`, 4316 px, real swap/stream; ~50 % of boots still fail at master init (B8) |
+| HOME (0x20) | **One filter match away** | HK enable proven (`hks=1`), `triggerFilters` returns 0 for 0x24/0x20 (B1) |
+| Status line clock/temperature | **Blocked** | SetTime fixed (`ok=1`); only `DisplayType` reaches TimeGroup (B3) |
+| Media tile | **Opens, no content** | stock `sltOpenMediaScreen` path proven; track rows come from in-process CAS |
+| Settings | **Opens, placeholder profile** | profile names are three PCL keys; fixture ready, needs `pers_admin_svc` |
+| Climate (AC) | **App runs, never owns service** | telecoding cannot switch controls on; signal plane is the only path (B4) |
+| Navigation | **Blocked on a fixture** | needs `emulator-fdt.txt` (TomTom emulator factory-data tree) before NDS init (B5) |
+| CarPlay fullscreen | **Shim loads, geometry unproven** | 1920x720/292x109 parsed in-process; app stalls before `setClientProperties` (B6) |
+| Instant usable boot (<30 s) | **Mechanics proven, interaction not** | savevm 0.37–0.46 s, loadvm 0.18 s; restored UART is dead, probe-port release in test (B7) |
+| Screen inventory | **Complete (offline)** | 505 rows / 485 SkinLogic mapped; runtime coverage 0/485 by design |
+| Physical quick-switch bar | **Implemented** | eight buttons, fact-derived states, `--buttons` witness mode |
+| Three-QEMU parallel gate | **Works** | `NAC_QEMU_SLOTS=3` + `NAC_QEMU_SLOT_PREF`, one port map in `tools/qemu_slots.py` |
 
-Static screen denominator: **485 shipped `*SkinLogic*.qml` screens** across
-1156 QML files. The screen-tour harness exists; runtime coverage is still
-early, so “all screens” is a tracked goal, not a claim.
-
-### Performance model (why TCG, not a hypervisor VM)
+## Performance model (why TCG, not a hypervisor VM)
 
 The guest is the real 32-bit ARMv7 i.MX6 firmware. Apple Silicon does not
 expose AArch32 at EL1, and Hypervisor.framework only provides AArch64 vCPUs,

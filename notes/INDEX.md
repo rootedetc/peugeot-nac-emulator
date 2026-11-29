@@ -34,7 +34,9 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-11-28.md` | **Current board:** measured boot baseline, lanes, 1:1 + boot-speed queue |
+| `notes/STATUS-2026-11-29.md` | **Current board (authoritative):** proven capabilities with evidence, blockers B1–B9 with the next observation each, fleet/gate rules, next actions |
+| `notes/STATUS-2026-11-28.md` | Previous board (historical detail for B1–B9 ancestry, drop-in fix, boot baseline) |
+| `notes/FLEET-BRIEF-2026-11-29.md` | Rulebook for the 20-agent fleet: hard rules, gate/slot/port discipline, per-package scope |
 | `notes/boot-2026-11-28.md` | Boot-speed lane: phase split, tb-size matrix, bench gate-wait fix, next targets |
 | `notes/virtualization-2026-11-28.md` | Why ARMv7 cannot be hardware-virtualized on Apple Silicon; KVM/translator options; TCG+savevm verdict |
 | `notes/alt-emulators-2026-11-28.md` | Alternative ARMv7/i.MX6 emulators and JITs: Dynarmic, Renode, SkyEye, Simics, gem5, Corellium; no faster path |
