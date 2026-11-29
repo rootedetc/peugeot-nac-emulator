@@ -696,6 +696,42 @@ def build_home_trace():
     print("libNacHomeTrace built:", out, out.stat().st_size, "bytes")
 
 
+def build_runup_hold():
+    """Opt-in HMI timing shim: defer CHMIInternalApplicationMain::
+    setRunupComplete by NAC_RT_RUNUP_HOLD_SECS so HMIMaster[+0x1c9] stays 0
+    for the launched app's sltAlive (the stock notifyAlive show branch).
+    Inert unless NAC_RT_RUNUP_HOLD=1; one helper thread, one original call."""
+    out = GUEST / "libNacRunupHold.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/runup_hold.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_runup_hold.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-runup-hold compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "lib/libc.so.6", rootfs / "lib/libpthread.so.0",
+            rootfs / "lib/libdl.so.2"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-runup-hold: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-runup-hold link failed")
+    print("libNacRunupHold built:", out, out.stat().st_size, "bytes")
+
+
 def build_hmi_register():
     """HMI preload that traces the stock QSF lookups (opt-in) and can print the
     process maps. It is preloaded into HMIInternalApplication by the display
@@ -1080,6 +1116,7 @@ def run_all():
     build_bridge()
     build_dbus_call()
     build_home_trace()
+    build_runup_hold()
     build_hmi_register()
     build_navcore_mock()
     build_afw_init()
