@@ -1,0 +1,19 @@
+{
+  "mode": "mock",
+  "pass": false,
+  "reason": "provider_never_started",
+  "media_pixels": 10712,
+  "threshold": 8000,
+  "stream_connected": false,
+  "provider_name_owned": false,
+  "provider_busy": false,
+  "provider_ready": false,
+  "provider_members": [],
+  "provider_calls": 0,
+  "app_launch": true,
+  "app_show": true,
+  "evidence": "evidence/data-fleet-3",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-29T22:17:25"
+}

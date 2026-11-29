@@ -170,8 +170,8 @@ class MediaLauncherHook(unittest.TestCase):
         # Default must be off so every other lane's behaviour is unchanged.
         # The knob is NAC_TILE_*-prefixed so the gate's export preamble and
         # hmi-start.sh's diag env actually carry it into the guest.
-        self.assertIn('[ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ] || return 0',
-                      self.sh)
+        self.assertIn('[ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ]', self.sh)
+        self.assertIn('NAC_MMS_PROVIDER_OFF', self.sh)
         hmi = read(ROOT / "emulator-rt/guest/hmi-start.sh")
         self.assertIn("NAC_TILE_MMS_MODE=%s", hmi)
 

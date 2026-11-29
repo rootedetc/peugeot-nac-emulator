@@ -610,7 +610,14 @@ app_diag() {   # tile|all
 # No app is replaced: every pixel still comes from the shipped MediaApp. See
 # notes/data-providers-2026-11-29.md §A.
 start_media_provider() {
-    [ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ] || return 0
+    # Report what this shell actually sees, so a missing knob is a measured
+    # fact in the console rather than an inference (data-fleet-2/3 both showed a
+    # silent early return with no trace of which value arrived).
+    echo "NAC_MMS_PROVIDER_ENV mode=${NAC_TILE_MMS_MODE:-unset} alias=${NAC_MMS_MODE:-unset} diagenv=$([ -f /tmp/nac-tile-diag.env ] && echo present || echo absent)"
+    [ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ] || {
+        echo "NAC_MMS_PROVIDER_OFF mode=${NAC_TILE_MMS_MODE:-unset}"
+        return 0
+    }
     [ -e "$NAC_DIR/libNacMmsMock.so" ] || {
         echo "NAC_MMS_PROVIDER_MISSING path=$NAC_DIR/libNacMmsMock.so"
         return 1
