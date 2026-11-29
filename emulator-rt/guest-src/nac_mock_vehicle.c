@@ -991,12 +991,17 @@ static void kick_carinfo_clock(void)
             sret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 8000, &serr);
             if (verbose) {
                 struct nac_error_head *eh = (struct nac_error_head *)&serr;
+                /* The error text is the server's own message ("Invalid args" is
+                 * the GDBus reply for a signature mismatch) - it names the wrong
+                 * argument far more precisely than the error name alone. */
                 fprintf(stderr,
                         "NAC_MOCK_STATUSLINE_CLOCK_SET y=%04d-%02d-%02d %02d:%02d:%02d ok=%d%s%s\n",
                         tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                         tm.tm_hour, tm.tm_min, tm.tm_sec, sret ? 1 : 0,
                         sret ? "" : " error=",
                         sret ? "" : (eh->name ? eh->name : "(none)"));
+                if (!sret && eh->message)
+                    fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_SET_MSG %s\n", eh->message);
             }
             if (sret) dbus_message_unref(sret);
             if (dbus_error_is_set(&serr)) dbus_error_free(&serr);
@@ -1038,6 +1043,36 @@ static void kick_carinfo_clock(void)
         if (ret) dbus_message_unref(ret);
     }
     if (dbus_error_is_set(&err)) dbus_error_free(&err);
+
+    /* The DateTime widget only paints when the QSF client mirror received a
+     * DateTimeStatusUpdated pulse (plugin TimeGroup::getTime reads the client
+     * status byte at +0x45; with 0 it clears the availability byte at +0x44).
+     * A live car pulses it on every date/time change. Ask CarInfo for the
+     * status again after the SetTime attempt so the property-change path has a
+     * reason to run; this stays a real call to the shipped service. */
+    {
+        static int verbose2 = -1;
+        pointer m2, r2;
+        nac_slot e2;
+        if (verbose2 < 0) {
+            const char *v = getenv("NAC_RT_MOCK_VERBOSE");
+            verbose2 = (v && v[0] == '1' && !v[1]);
+        }
+        dbus_error_init(&e2);
+        m2 = dbus_message_new_method_call(CARINFO_DEST, CARINFO_DATETIME_PATH,
+                                          CARINFO_DATETIME_IFACE, "CompleteDateTimeSettings");
+        if (m2) {
+            r2 = dbus_connection_send_with_reply_and_block(g_sys_conn, m2, 8000, &e2);
+            if (verbose2)
+                fprintf(stderr, "NAC_MOCK_STATUSLINE_COMPLETE ok=%d%s%s\n",
+                        r2 ? 1 : 0, r2 ? "" : " error=",
+                        r2 ? "" : (((struct nac_error_head *)&e2)->name
+                                   ? ((struct nac_error_head *)&e2)->name : "(none)"));
+            if (r2) dbus_message_unref(r2);
+            dbus_message_unref(m2);
+        }
+        if (dbus_error_is_set(&e2)) dbus_error_free(&e2);
+    }
 }
 
 /* CarInfo owns com.contiautomotive.carinfo only later in the boot, and the
