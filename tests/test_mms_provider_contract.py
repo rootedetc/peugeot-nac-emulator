@@ -248,6 +248,12 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
         self.assertIn("'no-show'", self.src)
         self.assertIn("finish('pass', True)", self.src)
 
+    def test_disables_the_park_probe(self):
+        # Fleet brief: every lane except instant-boot sets NAC_RT_STREAM_PARK=0,
+        # otherwise qemu_rt3 adds hostfwd <base+50> and two lanes on one slot
+        # collide on that host port.
+        self.assertIn("'NAC_RT_STREAM_PARK': '0'", self.src)
+
 
 class MediaListIsServedByTheCasDatabase(unittest.TestCase):
     """The MEDIA_0008 track list is read from a local CAS database, not D-Bus.

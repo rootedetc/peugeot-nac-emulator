@@ -88,6 +88,13 @@ def main() -> int:
         'NAC_RT_DLT': '0', 'NAC_TILE_MAX_APPS': '2',
         'NAC_RT_SEED_RCT': '1', 'NAC_W1_ONCE': '1',
         'NAC_RT_TILE_LUC_SET_APP': '1',
+        # Fleet brief: every lane except instant-boot sets this. With the
+        # default, qemu_rt3 adds hostfwd tcp::<base+50> to every boot and two
+        # lanes on one slot collide on that host port (cost data run4 a boot).
+        # The park probe is an instant-boot concern only.
+        'NAC_RT_STREAM_PARK': '0',
+        # Three TCG guests share the host in a multi-slot window.
+        'NAC_RT_SMP': '1',
     }.items():
         os.environ.setdefault(key, value)
 
