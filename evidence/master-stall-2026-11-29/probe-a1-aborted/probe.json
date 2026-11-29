@@ -1,0 +1,12 @@
+{
+  "alternative": "A",
+  "master_wait": [],
+  "master_owned_attempt1": null,
+  "stall_point": null,
+  "post_requestname": false,
+  "dump_markers": [],
+  "tasks": [],
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-29T21:47:14"
+}

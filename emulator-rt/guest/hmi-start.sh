@@ -243,6 +243,34 @@ master_owned() {
         org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null \
         | grep -q 'boolean true'
 }
+# Opt-in root-cause observer (tools/master_stall_probe.py): one second after the
+# master's own RequestName appears in its log - or at the attempt verdict if it
+# never gets there - ask the live master, from inside itself (SIGUSR1 handled by
+# libNacMasterStallDump.so), for its blocked thread's pc/lr/sp and kernel wait
+# channel. Read-only: nothing is answered, no name is owned, no reply faked.
+# Off unless NAC_MASTER_DUMP_ON_STALL=1.
+master_stall_dump() {
+    [ "${NAC_MASTER_DUMP_ON_STALL:-0}" = "1" ] || return 0
+    mp=$1
+    [ -n "$mp" ] && kill -0 "$mp" 2>/dev/null || { echo "NAC_MASTER_DUMP skipped=no_pid"; return 0; }
+    if grep -qa 'method=RequestName' /tmp/nac-hmi-master.log 2>/dev/null; then
+        echo "NAC_MASTER_STALL_POINT seen=RequestName"
+    else
+        echo "NAC_MASTER_STALL_POINT seen=none"
+    fi
+    kill -USR1 "$mp" 2>/dev/null && echo "NAC_MASTER_DUMP signalled pid=$mp" \
+        || echo "NAC_MASTER_DUMP signal_failed pid=$mp"
+    sleep 1
+}
+# Inherit the probe's observers into the master only. The mode/unit wrappers are
+# POSIX sh, so an existing LD_PRELOAD is carried across explicitly.
+master_preload_env() {
+    pre=
+    [ -n "${LD_PRELOAD:-}" ] && pre=$LD_PRELOAD
+    [ -n "${NAC_MASTER_PRELOAD:-}" ] && pre="${pre:+$pre:}$NAC_MASTER_PRELOAD"
+    [ -n "$pre" ] && export LD_PRELOAD="$pre"
+    export NAC_MASTER_TIMING=1 NAC_MASTER_DUMP=1
+}
 start_master_guarded() {
     sock=$(master_sock_path)
     exists=0; [ -S "$sock" ] && exists=1
@@ -283,10 +311,19 @@ start_master_guarded() {
     attempt=1
     while :; do
         echo "NAC_MASTER_START attempt=$attempt t=$(date +%s 2>/dev/null) fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen"
-        start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
-            /bin/sh /tmp/nac/nac-fake-unit.sh \
-            ovip-sys-hmi-uifwkmasterprocess.service \
-            /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+        # Root-cause observer hand-off (inert unless NAC_MASTER_PRELOAD is set):
+        # the wrappers exec the real master with these observers preloaded.
+        start_master_native() {
+            if [ -n "${NAC_MASTER_PRELOAD:-}" ]; then
+                master_preload_env
+                echo "NAC_MASTER_PRELOAD path=$LD_PRELOAD"
+            fi
+            start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
+                /bin/sh /tmp/nac/nac-fake-unit.sh \
+                ovip-sys-hmi-uifwkmasterprocess.service \
+                /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+        }
+        start_master_native
         mp=$(cat /tmp/nac-hmi-master.pid 2>/dev/null)
         echo "NAC_MASTER_PID attempt=$attempt pid=$mp"
         w=0; owned_now=0
@@ -296,6 +333,9 @@ start_master_guarded() {
             w=$((w+1)); sleep 1
         done
         echo "NAC_MASTER_WAIT owned=$owned_now wait=${w}s attempt=$attempt"
+        # Opt-in: the master's own blocked-thread evidence, taken while its
+        # transport connection is still alive (attempt 1 is killed below).
+        master_stall_dump "$mp"
         if [ "$owned_now" = 1 ]; then
             return 0
         fi
