@@ -217,6 +217,18 @@ class HomeChainTest(unittest.TestCase):
         self.assertIn("HBW_HKS_ENABLE=", source)
         self.assertIn("HBW_HMI_CAROUSEL=", source)
 
+    def test_the_console_copy_carries_the_same_ladder(self):
+        # The shim writes every line to stderr AND /dev/console, so a console
+        # copy is a valid source when the lane dir is gone.
+        console = "\n".join((self.LADDER,
+                             "SIX apps open pixels=0",
+                             "NAC_HOME_TRACE emit_words out=x in=y"))
+        lines = w.trace_lines(console)
+        self.assertTrue(lines)
+        self.assertNotIn("SIX apps open", lines)
+        self.assertTrue(w.home_chain("\n".join(lines))["complete"])
+        self.assertEqual(w.trace_lines("no trace here"), [])
+
 
 class EvidenceTest(unittest.TestCase):
     def setUp(self):

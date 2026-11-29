@@ -124,6 +124,12 @@ def lane_env(tile):
     return env
 
 
+def trace_lines(text):
+    """The shim's own lines from a console copy (the shim writes stderr and
+    /dev/console, so the console carries the same ladder)."""
+    return [line for line in (text or '').splitlines() if 'NAC_HOME_TRACE ' in line]
+
+
 def home_chain(master_log_text):
     """Which stock HOME stages ran, from the master's own trace (pure).
 
@@ -434,21 +440,25 @@ class Witness:
             self.snapshot('02-home')
 
         # Chain: the stock stages the master's own trace shows (evidence, not
-        # the verdict). Copied out of the guest so it survives the lane dir.
+        # the verdict). The shim writes every line to stderr AND /dev/console,
+        # so the console copy is the run's own record; the lane dir is deleted
+        # on success, so it is copied out before that.
+        console_now = self.console_text()
         try:
             master_text = (self.run_dir / 'nac-hmi-master.log').read_text(
                 errors='replace')
         except OSError:
             master_text = ''
+        if trace_lines(console_now):
+            master_text = console_now
         if not master_text:
-            # The guest copy is the authority (the lane dir may be gone).
+            # Neither the lane dir nor the console: ask the guest for the tail.
             self.send_diag('echo HBW_MASTER_BEGIN; /bin/busybox tail -n 400 %s; '
                            'echo HBW_MASTER_END' % MASTER_LOG)
             pump_until(lambda: self.console_block('HBW_MASTER_BEGIN',
                                                   'HBW_MASTER_END'), 30, 'chain')
-            block = self.console_block('HBW_MASTER_BEGIN', 'HBW_MASTER_END')
-            (self.out / 'master.log').write_text(block)
-            master_text = block
+            master_text = self.console_block('HBW_MASTER_BEGIN', 'HBW_MASTER_END')
+        (self.out / 'master.log').write_text(master_text or '')
         chain = home_chain(master_text)
         home['chain'] = chain
         home['callouts'] = callouts(master_text)
@@ -482,6 +492,13 @@ class Witness:
         self.write()
         self.note('verdict pass=%s home_proof=%s missing=%s'
                   % (result['pass'], result['home_proof'], ','.join(result['missing'])))
+        if self.args.dump_console:
+            # The lane dir is deleted on success; the console is the run's
+            # primary record, so an explicit copy keeps every marker readable.
+            try:
+                shutil.copy(self.console, self.out / 'console-run.log')
+            except OSError:
+                pass
         return 0 if result['pass'] else 1
 
     def console_block(self, start, end):
@@ -516,6 +533,9 @@ def main(argv=None):
                     help='wall-clock seconds before the run fails closed')
     ap.add_argument('--keep-run-dir', action='store_true',
                     help='do not delete the lane directory on success')
+    ap.add_argument('--dump-console', action='store_true',
+                    help='copy the run console into the evidence dir before '
+                         'the lane directory is removed')
     args = ap.parse_args(argv)
     if args.run_dir and (args.run_dir / 'qmp.sock').exists():
         ap.error('%s already contains qmp.sock; use a fresh run directory'
