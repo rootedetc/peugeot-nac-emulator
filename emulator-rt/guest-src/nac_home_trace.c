@@ -486,7 +486,7 @@ void nac_home_msa(void *self, void *variant, void *str)
 static void *real_alive;
 void nac_home_alive(void *self, void *cid, void *name)
     __asm__("_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
-/* ---- opt-in requested-app re-assert (NAC_HOME_FORCE_REQ=1) --------------
+/* ---- unconditional requested-app re-assert (trace shim loaded = on) -----
  * HMIMaster::notifyAlive shows the LUC app only when
  *   *(int *)(this + 0x29c) != 0  &&  this[0x1c9] == 0
  *   && QString indexOf(*(QString *)(this + 0x1c0), param_3) != -1
@@ -499,17 +499,19 @@ void nac_home_alive(void *self, void *cid, void *name)
  * param_3, passed through untouched) with the stock setter, called through its
  * dlsym(RTLD_NEXT) original immediately before the real notifyAlive: stock
  * function, stock argument, no string construction, no direct member write.
- * Off unless NAC_HOME_FORCE_REQ=1. This does NOT remove the status
- * precondition (+0x29c); the marker reports it, so a run with status=0 is not
- * read as a HOME failure. */
+ *
+ * UNCONDITIONAL since m23: the env gate (NAC_HOME_FORCE_REQ) was dropped
+ * because the host->guest env whitelist silently swallowed it. The whole shim
+ * is still only preloaded when NAC_HOME_TRACE=1, so this is exactly as opt-in
+ * as the trace it belongs to. It does NOT remove the status precondition
+ * (+0x29c); the marker reports it, so a run with status=0 is not read as a
+ * HOME failure. */
 static void *real_setmsa2;
 
 static void maybe_reassert_req(void *self, void *name)
 {
-    const char *e = getenv("NAC_HOME_FORCE_REQ");
     char b[BUF], nb[130];
     int n;
-    if (!(e && e[0] == '1' && e[1] == '\0')) return;
     if (!self || !name) return;
     if (!real_setmsa2)
         real_setmsa2 = dlsym(RTLD_NEXT, "_ZN9HMIMaster19setMainScreenActiveE7QString");

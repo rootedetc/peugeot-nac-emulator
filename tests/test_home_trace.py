@@ -181,19 +181,31 @@ class WiringTest(unittest.TestCase):
 
 
 class RequestedAppReassertTest(unittest.TestCase):
-    """NAC_HOME_FORCE_REQ=1: the HMI's own setMainScreenActive('HmiSessionState')
-    replaces mRequestedAppId, so notifyAlive can never match the app (m21b)."""
+    """The HMI's own setMainScreenActive('HmiSessionState') replaces
+    mRequestedAppId, so notifyAlive can never match the app (m21b/m23).
+
+    UNCONDITIONAL since m23: the env gate was dropped because the host->guest
+    env whitelist silently swallowed the knob. The shim itself is still only
+    preloaded under NAC_HOME_TRACE=1, so the behaviour is as opt-in as the trace.
+    """
 
     def setUp(self):
         self.src = SRC.read_text()
 
-    def test_marker_and_opt_in(self):
+    def test_marker(self):
         self.assertIn("NAC_HOME_TRACE req_reassert name='%s' status=%d real=1",
                       self.src)
         self.assertIn("NAC_HOME_TRACE req_reassert name='%s' missing_symbol",
                       self.src)
-        self.assertIn('getenv("NAC_HOME_FORCE_REQ")', self.src)
-        self.assertIn("(e && e[0] == '1' && e[1] == '\\0')", self.src)
+
+    def test_reassert_is_unconditional(self):
+        # the guard must not consult any env: the whole shim is the opt-in
+        start = self.src.index("static void maybe_reassert_req")
+        body = self.src[start:self.src.index("void nac_home_alive", start)]
+        self.assertNotIn("getenv", body)
+        self.assertNotIn("NAC_HOME_FORCE_REQ", body)
+        # and it always calls through when handed a self and a name
+        self.assertIn("if (!self || !name) return;", body)
 
     def test_uses_the_stock_setter_with_the_alive_string(self):
         # stock setter, resolved through dlsym, called with notifyAlive's own
@@ -231,25 +243,27 @@ class HomeEnvPassthroughTest(unittest.TestCase):
     def test_every_home_knob_documented_by_the_shim_is_forwarded(self):
         src = SRC.read_text()
         knobs = set(re.findall(r'getenv\("(NAC_HOME_[A-Z_]+)"\)', src))
-        self.assertIn('NAC_HOME_FORCE_REQ', knobs)
         self.assertIn('NAC_HOME_HKS', knobs)
         host = QEMU_RT3.read_text()
         for knob in sorted(knobs):
             # NAC_HOME_TRACE rides the diag preamble, not the rt whitelist
             self.assertIn(f"'{knob}'", host, knob)
 
-    def test_witness_candidate_knob_is_forwarded(self):
-        self.assertIn("'NAC_HOME_CMD_CANDIDATES'", QEMU_RT3.read_text())
+    def test_witness_candidates_need_no_env(self):
+        """m23: the candidate list is fixed in code, 0x24 first, 0x20 fallback."""
         witness = (ROOT / "tools/six_tile_witness.py").read_text()
-        self.assertIn("NAC_HOME_CMD_CANDIDATES", witness)
+        self.assertIn("HOME_CMD_CANDIDATES = ('36', '32')", witness)
+        self.assertNotIn("os.environ.get(\n                        "
+                         "'NAC_HOME_CMD_CANDIDATES'", witness)
 
 
-class DiagEnvKeepTest(unittest.TestCase):
-    def test_force_req_is_a_bare_opt_in_flag(self):
-        """The shim tests e[0]=='1' && e[1]=='\\0': 'true'/'yes' would not work."""
+class UnconditionalKnobsTest(unittest.TestCase):
+    def test_no_force_req_knob_remains_in_code(self):
+        """The knob is gone from the shim and the host whitelist (comments may
+        still explain why it was removed)."""
         src = SRC.read_text()
-        self.assertIn('getenv("NAC_HOME_FORCE_REQ")', src)
-        self.assertIn("(e && e[0] == '1' && e[1] == '\\0')", src)
+        self.assertNotIn('getenv("NAC_HOME_FORCE_REQ")', src)
+        self.assertNotIn("'NAC_HOME_FORCE_REQ'", QEMU_RT3.read_text())
 
 
 class LauncherStdinTest(unittest.TestCase):
