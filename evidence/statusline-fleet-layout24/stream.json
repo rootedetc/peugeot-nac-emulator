@@ -1,0 +1,18 @@
+{
+  "port": 5555,
+  "connected": true,
+  "frames": 4,
+  "bytes": 16589240,
+  "first_seq": 0,
+  "last_seq": 3,
+  "first_ppm": "evidence/statusline-fleet-layout24/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "evidence/statusline-fleet-layout24/frame-last-1920x720-seq3.ppm",
+  "nonblack_1920x720_ppm": "evidence/statusline-fleet-layout24/frame-1920x720-seq3-seq3.ppm",
+  "nonblack_1920x720_png": "evidence/statusline-fleet-layout24/frame-1920x720-seq3-seq3.png",
+  "nonblack_frames": [
+    "evidence/statusline-fleet-layout24/frame-1920x720-seq3-seq3.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "evidence/statusline-fleet-layout24/frame-1920x720-seq3-seq3.ppm",
+  "last_nonblack_1920x720_png": "evidence/statusline-fleet-layout24/frame-1920x720-seq3-seq3.png",
+  "error": null
+}

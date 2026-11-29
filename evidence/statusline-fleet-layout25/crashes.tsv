@@ -1,0 +1,12 @@
+sem_cfg	pid=1249	signal=6	pc=35636924	lr=35636b44
+, thread , signal , , 
+Time has been changed
+Exception: Crash in , thread , signal , , 
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+[ 2396.029945] Exception: Crash in sem_dm_server	pid=7951	signal=6	pc=000a2c10	lr=000927e4
+sem_dm_server	pid=7951	signal=6	pc=000a2c10	lr=000927e4

@@ -43,8 +43,12 @@
  *   NAC_MOCK_VEHICLE_CLOCK     0 disables CarInfo SetTime kick (default 1)
  *   NAC_MOCK_VEHICLE_POWERTRAIN auto|ice|bev|phev|hev (default auto)
  *   NAC_MOCK_VEHICLE_VERBOSE   1 logs every handled call (default 0)
+ *   NAC_MOCK_CLOCK_OWNED_KICKS bounded SetTime re-kicks after CarInfo owns the
+ *                              name (default 6; 0 disables)
+ *   NAC_MOCK_CLOCK_OWNED_EVERY_MS spacing of those re-kicks (default 30000)
  *
- * Markers: NAC_MOCK_VEHICLE_* and NAC_MOCK_STATUSLINE_*.
+ * Markers: NAC_MOCK_VEHICLE_*, NAC_MOCK_STATUSLINE_* and
+ * NAC_MOCK_CARINFO_SIGNAL* (watch on CarInfo's DateTime signals).
  */
 extern int fprintf(void *, const char *, ...);
 extern int printf(const char *, ...);
@@ -133,6 +137,7 @@ extern pointer dbus_connection_ref(pointer);
 extern void dbus_connection_unref(pointer);
 extern int dbus_connection_get_is_connected(pointer);
 extern int dbus_connection_set_route_peer_messages(pointer, int);
+extern int dbus_bus_add_match(pointer, const char *, void *);
 
 /* Opaque DBusMessageIter is <= 64 bytes; DBusError <= 32 bytes. */
 typedef union { void *align[32]; unsigned char raw[256]; } nac_slot;
@@ -183,6 +188,14 @@ static long long g_t0_ms;
 static long long g_last_notify_ms;
 static long long g_last_clock_ms;
 static int g_clock_kicks;
+/* Post-ownership re-kick: once CarInfo owns the name the HMI has to be able to
+ * see a status pulse while its DateTime client is subscribed. */
+static int g_carinfo_owned;
+static long long g_owned_since_ms;
+static long long g_last_owned_kick_ms;
+static int g_owned_kicks;
+static int g_owned_kick_every_ms = 30000;
+static int g_owned_kick_max = 6;
 static long long g_last_broker_ms;
 static int g_broker_enabled = 1;
 static int g_broker_rounds;
@@ -556,10 +569,10 @@ static int append_signal_struct(nac_slot *iter, int id, unsigned char value)
     return 1;
 }
 
-static int append_variant_struct_clock(nac_slot *iter)
+static int append_struct_clock(nac_slot *iter)
 {
     struct tm tm;
-    nac_slot var, st;
+    nac_slot st;
     uint16_t year;
     uint8_t mon, day, hour, min, sec;
     long base = mock_epoch();
@@ -570,16 +583,18 @@ static int append_variant_struct_clock(nac_slot *iter)
     hour = (uint8_t)tm.tm_hour;
     min = (uint8_t)tm.tm_min;
     sec = (uint8_t)tm.tm_sec;
-    if (!dbus_message_iter_open_container(iter, DBUS_TYPE_VARIANT, "(qyyyyy)", &var)) return 0;
-    if (!dbus_message_iter_open_container(&var, DBUS_TYPE_STRUCT, 0, &st)) return 0;
+    /* CarInfo's SetTime takes one bare struct argument, not a variant. Its own
+     * GDBus reply to the old variant-wrapped append was
+     * "Type of message, `(v)', does not match expected type `((qyyyyy))'",
+     * measured in evidence/statusline-fleet-layout23 (layout23b). */
+    if (!dbus_message_iter_open_container(iter, DBUS_TYPE_STRUCT, "(qyyyyy)", &st)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_UINT16, &year)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &mon)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &day)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &hour)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &min)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &sec)) return 0;
-    if (!dbus_message_iter_close_container(&var, &st)) return 0;
-    if (!dbus_message_iter_close_container(iter, &var)) return 0;
+    if (!dbus_message_iter_close_container(iter, &st)) return 0;
     return 1;
 }
 
@@ -910,8 +925,22 @@ static void drain_conn(pointer conn)
 {
     pointer msg;
     while ((msg = dbus_connection_pop_message(conn)) != 0) {
-        if (dbus_message_get_type(msg) == DBUS_MESSAGE_TYPE_METHOD_CALL)
+        if (dbus_message_get_type(msg) == DBUS_MESSAGE_TYPE_METHOD_CALL) {
             handle_method(conn, msg);
+        } else if (dbus_message_get_type(msg) == DBUS_MESSAGE_TYPE_SIGNAL &&
+                   g_sys_conn && conn == g_sys_conn) {
+            /* Answered with presence only, never with a pass: whether CarInfo
+             * emits SystemTimeUpdated/DateTimeStatusUpdated at all is the open
+             * question behind the frozen TimeGroup status byte. */
+            const char *iface = dbus_message_get_interface(msg);
+            const char *member = dbus_message_get_member(msg);
+            if (iface && member && cstreq(iface, CARINFO_DATETIME_IFACE))
+                fprintf(stderr, "NAC_MOCK_CARINFO_SIGNAL member=%s path=%s sig=%s\n",
+                        member, dbus_message_get_path(msg) ?
+                            dbus_message_get_path(msg) : "-",
+                        dbus_message_get_signature(msg) ?
+                            dbus_message_get_signature(msg) : "");
+        }
         dbus_message_unref(msg);
     }
 }
@@ -966,7 +995,7 @@ static void kick_carinfo_clock(void)
                                        CARINFO_DATETIME_IFACE, "SetTime");
     if (!msg) return;
     dbus_message_iter_init_append(msg, &it);
-    if (append_variant_struct_clock(&it)) {
+    if (append_struct_clock(&it)) {
         static int verbose = -1;
         if (verbose < 0) {
             const char *v = getenv("NAC_RT_MOCK_VERBOSE");
@@ -991,12 +1020,24 @@ static void kick_carinfo_clock(void)
             sret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 8000, &serr);
             if (verbose) {
                 struct nac_error_head *eh = (struct nac_error_head *)&serr;
+                /* The error text is the server's own message ("Invalid args" is
+                 * the GDBus reply for a signature mismatch) - it names the wrong
+                 * argument far more precisely than the error name alone. */
                 fprintf(stderr,
                         "NAC_MOCK_STATUSLINE_CLOCK_SET y=%04d-%02d-%02d %02d:%02d:%02d ok=%d%s%s\n",
                         tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                         tm.tm_hour, tm.tm_min, tm.tm_sec, sret ? 1 : 0,
                         sret ? "" : " error=",
                         sret ? "" : (eh->name ? eh->name : "(none)"));
+                if (!sret && eh->message)
+                    fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_SET_MSG %s\n", eh->message);
+                /* A successful SetTime says nothing about which signal CarInfo
+                 * emitted; the reply signature only confirms the call was
+                 * accepted (empty body). Label it so a run cannot mistake
+                 * "accepted" for "consumer was notified". */
+                if (sret)
+                    fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_SET_REPLY sig=%s\n",
+                            dbus_message_get_signature(sret) ? dbus_message_get_signature(sret) : "");
             }
             if (sret) dbus_message_unref(sret);
             if (dbus_error_is_set(&serr)) dbus_error_free(&serr);
@@ -1038,6 +1079,36 @@ static void kick_carinfo_clock(void)
         if (ret) dbus_message_unref(ret);
     }
     if (dbus_error_is_set(&err)) dbus_error_free(&err);
+
+    /* The DateTime widget only paints when the QSF client mirror received a
+     * DateTimeStatusUpdated pulse (plugin TimeGroup::getTime reads the client
+     * status byte at +0x45; with 0 it clears the availability byte at +0x44).
+     * A live car pulses it on every date/time change. Ask CarInfo for the
+     * status again after the SetTime attempt so the property-change path has a
+     * reason to run; this stays a real call to the shipped service. */
+    {
+        static int verbose2 = -1;
+        pointer m2, r2;
+        nac_slot e2;
+        if (verbose2 < 0) {
+            const char *v = getenv("NAC_RT_MOCK_VERBOSE");
+            verbose2 = (v && v[0] == '1' && !v[1]);
+        }
+        dbus_error_init(&e2);
+        m2 = dbus_message_new_method_call(CARINFO_DEST, CARINFO_DATETIME_PATH,
+                                          CARINFO_DATETIME_IFACE, "CompleteDateTimeSettings");
+        if (m2) {
+            r2 = dbus_connection_send_with_reply_and_block(g_sys_conn, m2, 8000, &e2);
+            if (verbose2)
+                fprintf(stderr, "NAC_MOCK_STATUSLINE_COMPLETE ok=%d%s%s\n",
+                        r2 ? 1 : 0, r2 ? "" : " error=",
+                        r2 ? "" : (((struct nac_error_head *)&e2)->name
+                                   ? ((struct nac_error_head *)&e2)->name : "(none)"));
+            if (r2) dbus_message_unref(r2);
+            dbus_message_unref(m2);
+        }
+        if (dbus_error_is_set(&e2)) dbus_error_free(&e2);
+    }
 }
 
 /* CarInfo owns com.contiautomotive.carinfo only later in the boot, and the
@@ -1064,12 +1135,39 @@ static void carinfo_owner_tick(void)
     fprintf(stderr, "NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=%d prev=%d\n",
             owned, g_carinfo_owner_last);
     g_carinfo_owner_last = owned;
+    g_carinfo_owned = owned;
+    if (owned) {
+        g_owned_since_ms = now;
+        g_last_owned_kick_ms = now;
+        g_owned_kicks = 0;
+    }
     if (owned && g_clock_enabled) {
-        /* One kick on arrival is enough: the guest clock then free-runs and
-         * CarInfo keeps serving it. Suppress the blind timer kicks afterwards. */
+        /* One kick on arrival is enough for the *time value*: the guest clock
+         * then free-runs and CarInfo keeps serving it. It is NOT enough for the
+         * *status pulse* - the HMI's DateTime client subscribes later, so this
+         * first SetTime lands before TimeGroup exists (layout24). The bounded
+         * post-ownership re-kicks below cover the subscribe window. */
         kick_carinfo_clock();
         g_clock_kicks = g_clock_kicks_max;
     }
+}
+
+/* Re-kick SetTime while the HMI comes up. Every SetTime is a real call to the
+ * shipped CarInfo and the only known trigger for SystemTimeUpdated. Bounded:
+ * NAC_MOCK_CLOCK_OWNED_KICKS (default 6) x NAC_MOCK_CLOCK_OWNED_EVERY_MS
+ * (default 30000), never before the first 20 s of ownership. */
+static void carinfo_owned_kick_tick(void)
+{
+    long long now = mono_ms();
+    if (!g_carinfo_owned || !g_clock_enabled) return;
+    if (g_owned_kicks >= g_owned_kick_max) return;
+    if (now - g_owned_since_ms < 20000) return;
+    if (now - g_last_owned_kick_ms < g_owned_kick_every_ms) return;
+    g_last_owned_kick_ms = now;
+    g_owned_kicks++;
+    fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_REKICK n=%d after_owner_s=%lld\n",
+            g_owned_kicks, (now - g_owned_since_ms) / 1000);
+    kick_carinfo_clock();
 }
 
 /* --------------------------------------------------------- peer server */
@@ -1117,6 +1215,12 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     {
         const char *k = getenv("NAC_MOCK_VEHICLE_CLOCK_KICKS");
         if (k && k[0] >= '0' && k[0] <= '9') g_clock_kicks_max = (int)(k[0] - '0');
+    }
+    {
+        const char *k = getenv("NAC_MOCK_CLOCK_OWNED_KICKS");
+        const char *e = getenv("NAC_MOCK_CLOCK_OWNED_EVERY_MS");
+        if (k && k[0] >= '0' && k[0] <= '9') g_owned_kick_max = (int)strtol(k, 0, 10);
+        if (e && e[0] >= '0' && e[0] <= '9') g_owned_kick_every_ms = (int)strtol(e, 0, 10);
     }
     if (broker_env && broker_env[0] == '0') g_broker_enabled = 0;
     if (rounds_env) g_broker_max_rounds = (int)strtol(rounds_env, 0, 10);
@@ -1179,6 +1283,21 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     }
     dbus_error_free(&err);
     conn_add(g_sys_conn, 0);
+
+    /* Watch what CarInfo actually emits on its DateTime interface (no other
+     * consumer subscribes indirectly). Failure is logged, never fatal: the
+     * match is a diagnostic, the SetTime calls are the functional part. */
+    dbus_error_init(&err);
+    if (!dbus_bus_add_match(g_sys_conn,
+            "type='signal',interface='com.contiautomotive.carinfo.DateTime'", &err)) {
+        struct nac_error_head *mh = (struct nac_error_head *)&err;
+        fprintf(stderr, "NAC_MOCK_CARINFO_SIGNAL_WATCH add_match_failed err=%s\n",
+                mh->name ? mh->name : "(none)");
+    } else {
+        fprintf(stderr, "NAC_MOCK_CARINFO_SIGNAL_WATCH armed=1 iface=%s\n",
+                CARINFO_DATETIME_IFACE);
+    }
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
 
     dbus_error_init(&err);
     if (dbus_bus_request_name(g_sys_conn, "com.contiautomotive.sensor", 0, &err) == 1) {
@@ -1276,6 +1395,7 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
 
         now = mono_ms();
         carinfo_owner_tick();
+        carinfo_owned_kick_tick();
         elapsed = now - g_last_notify_ms;
         if (elapsed >= 2000) {
             notify_all();

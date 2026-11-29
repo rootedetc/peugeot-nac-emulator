@@ -1,0 +1,9 @@
+{
+  "g3": "NO_CLAIM",
+  "reason": "visual review required",
+  "seq": 3,
+  "stopped": "report-done+statusbar-frame",
+  "capture_timeout_seconds": 240,
+  "ppm": "frame-1920x720-seq3-seq3.ppm",
+  "png": "frame-1920x720-seq3-seq3.png"
+}
