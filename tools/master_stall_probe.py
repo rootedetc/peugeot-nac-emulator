@@ -135,13 +135,18 @@ def patch_launcher(launcher: str, alt: str) -> str:
     return launcher
 
 
-# Which host port the lane will forward. Fleet brief (2026-11-29): the gate
-# assigns NAC_QEMU_SLOT=1..3 and every 55xx port shifts by 100*(slot-1), i.e.
-# 5555 / 5655 / 5755. The probe derives its port from the slot the gate gave
-# it, so two lanes reached through the same gate never collide; a caller-set
-# NAC_RT_PORT / NAC_RT_HMI_PORT / NAC_RT_STREAM_PARK_PORT still wins (those are
-# the same keys qemu_rt3.park_probe_port_default() reads, except the park port,
-# which is host-side and not inherited by the guest).
+# Which host port the lane will forward. The gate assigns NAC_QEMU_SLOT=1..3 and
+# every 55xx port shifts by 100*(slot-1), i.e. 5555 / 5655 / 5755. The rule now
+# lives in one place (tools/qemu_slots.py, fleet port map 2026-11-29) so the
+# probe cannot drift from the other lanes; a caller-set NAC_RT_PORT /
+# NAC_RT_HMI_PORT / NAC_RT_STREAM_PARK_PORT still wins, and without a slot or an
+# explicit port the probe refuses rather than guess (probe-a2, 2026-11-29).
+def _slots_module():
+    sys.path.insert(0, str(ROOT / "tools"))
+    import qemu_slots  # noqa: PLC0415 - lazily, so --help never needs it
+    return qemu_slots
+
+
 def lane_slot() -> int | None:
     raw = os.environ.get("NAC_QEMU_SLOT") or ""
     if raw.isdigit() and 1 <= int(raw) <= 9:
@@ -156,7 +161,7 @@ def lane_stream_port() -> int | None:
             return int(value)
     slot = lane_slot()
     if slot is not None:
-        return 5555 + 100 * (slot - 1)
+        return _slots_module().slot_ports(slot)[0]
     return None
 
 LANE_ENV = {

@@ -166,7 +166,8 @@ class ProbeTest(unittest.TestCase):
         # probe-a1/a2 (2026-11-29) died on an occupied default port, so the
         # probe derives its port from NAC_QEMU_SLOT instead of hard-coding one.
         self.assertIn("def lane_slot()", self.text)
-        self.assertIn("5555 + 100 * (slot - 1)", self.text)
+        self.assertIn("_slots_module().slot_ports(slot)[0]", self.text)
+        self.assertIn("def _slots_module()", self.text)
         self.assertIn('os.environ.get("NAC_QEMU_SLOT")', self.text)
         for key in ("NAC_RT_STREAM_PARK_PORT", "NAC_RT_PORT", "NAC_RT_HMI_PORT"):
             self.assertIn(key, self.text[self.text.index("def lane_stream_port()"):])
