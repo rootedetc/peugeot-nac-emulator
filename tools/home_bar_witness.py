@@ -56,7 +56,31 @@ BOOT_MARKER = 'NAC_RT_COMBINED_CAROUSEL_READY'
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
 HBW_BASE_RE = re.compile(r'HBW_BASE_COUNT=(\d+)')
 HBW_HOME_RE = re.compile(r'HBW_HOME_COUNT=(\d+)')
+# Guest-side recount of the HMI's own carousel requestShow (after the command).
+HBW_HMI_CAROUSEL_RE = re.compile(r'HBW_HMI_CAROUSEL=(\d+)')
+# Emulator shims, opt-in, inert by default (see lane_env): the HOME-path trace
+# in the real master and the stock HK enable it can perform.
+HBW_HKS_RE = re.compile(r'HBW_HKS_ENABLE=(.*)')
+CALLOUTS_RE = re.compile(r'HBW_CALLOUTS=(.*)')
+MASTER_LOG = '/tmp/nac-hmi-master.log'
 HMI_LOG = '/tmp/nac-combined-hmi.log'
+# The stock ladder `NAC_HOME_TRACE` logs on the HOME path, in order. A stage
+# that never appears is recorded as absent, never assumed.
+CHAIN = (
+    ('broker_entry', 'NAC_HOME_TRACE broker_entry '),
+    ('force_input', 'NAC_HOME_TRACE force_input '),
+    ('hks_enable', 'NAC_HOME_TRACE hks_enable '),
+    ('trigger_keyboard', 'NAC_HOME_TRACE trigger_keyboard '),
+    ('trigger_command', 'NAC_HOME_TRACE trigger_command '),
+    ('trigger_filters', 'NAC_HOME_TRACE trigger_filters '),
+    ('filter_ret', 'NAC_HOME_TRACE filter_ret '),
+    ('emit_words', 'NAC_HOME_TRACE emit_words '),
+)
+# What the stock triggerCommand logs when checkEventGuard() returned 0: the
+# command is dropped BEFORE triggerFilters, so this exact string is the
+# discriminator the brief asks for (HOME's remaining blocker).
+GUARD_DROP = 'HKs disabled because of event guard'
+TRACE_WAIT = 90.0
 TILES = ('media', 'apps')
 PORTS = '5555-5561'
 STREAM_NAMES = ('5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,'
@@ -86,18 +110,67 @@ def lane_env(tile):
         'NAC_RT_SEED_RCT': '1', 'NAC_W1_ONCE': '1',
         'NAC_RT_TILE_LUC_SET_APP': '1',
         'NAC_RT_HOME_BAR': '1',
+        # HOME evidence: the master shim must be preloaded (inert unless
+        # NAC_HOME_TRACE=1) or the chain/count baseline has nothing to count,
+        # and it performs the stock `CommandManager::setHksEnabled(true)` that
+        # sltSetFirstTimeRunupIsDone does in the car. Both are emulator shims,
+        # labelled as such in the evidence; every pixel still comes from the
+        # shipped binaries.
+        'NAC_HOME_TRACE': '1',
+        'NAC_HOME_HKS': '1',
     }
     if tile == 'apps':
         env.update({'NAC_RT_APP_SERVICES': '1', 'NAC_W1_BROKER_HOOK': '1'})
     return env
 
 
+def home_chain(master_log_text):
+    """Which stock HOME stages ran, from the master's own trace (pure).
+
+    Returns ``{'stages': {name: count}, 'guard_drop': bool, 'hks_after': str,
+    'complete': bool}``. ``complete`` means every stage of ``CHAIN`` ran at
+    least once; it is a description of the guest log, NOT the HOME verdict
+    (that stays the counted `requestShow` delta plus the broker ack).
+    """
+    text = master_log_text or ''
+    stages = {name: text.count(marker) for name, marker in CHAIN}
+    match = re.search(r'NAC_HOME_TRACE hks_enable .*after=(\d+)', text)
+    return {
+        'stages': stages,
+        'guard_drop': GUARD_DROP in text,
+        'hks_after': match.group(1) if match else None,
+        'complete': all(stages[name] for name, _ in CHAIN),
+    }
+
+
+def callouts(master_log_text):
+    """The shipped master's own callouts for the command (bounded, verbatim).
+
+    The shim only logs entry/exit of stock functions; when the command stops
+    inside a stock function the reason is that function's own qWarning, so the
+    run keeps those lines as evidence (they are guest output, never a claim).
+    """
+    text = master_log_text or ''
+    keep, seen = [], set()
+    for line in text.splitlines():
+        if not any(word in line for word in (
+                'event guard', 'HKs', 'nputCommand', 'forceInput', 'trigger_')):
+            continue
+        line = line.strip()
+        if line in seen:
+            continue
+        seen.add(line)
+        keep.append(line)
+    return keep[-6:]
+
+
 def home_plan() -> dict:
     """The HOME transport the window would use right now (pure, testable).
 
-    Today that is ``kind="unavailable"`` until the apps lane's stock 0x20
-    injector exists; the moment home_bar maps HOME to a guest command this
-    witness switches to the full guest proof without further edits.
+    HOME is the stock 0x20 input command through the guest injector
+    (`nac-home-bar.sh home` -> `nac-home-cmd.sh`), so the witness always takes
+    the guest branch; if the injector ever disappears the guest ack and the
+    broker reply fail and the verdict fails closed.
     """
     return home_bar.button_action('HOME')
 
@@ -107,8 +180,8 @@ def verdict(*, tile, boot, tile_ack, tile_frame, tile_focus, home_ack,
             home_reply_ok=True):
     """Fail-closed pass rule (pure; covered by tests/test_home_bar_witness.py).
 
-    ``home_attempted=False`` means no stock 0x20 input-command injector exists,
-    so HOME was never pressed: the run must fail and its proof may not be
+    ``home_attempted=False`` means HOME was never pressed (its plan is not a
+    guest command), so the run must fail and its proof may not be
     "host-focus-only" (nothing was delivered at all).
     """
     checks = {
@@ -329,18 +402,59 @@ class Witness:
 
             guest_show = False
             if base_count is not None:
-                self.send_diag('echo HBW_HOME_COUNT=$(/bin/busybox grep -ac '
-                               '"%s" %s 2>/dev/null)'
-                               % (HOME_SHOW_MARKER, HMI_LOG))
+                # Fetched in ONE mailbox command (the mailbox is single-slot):
+                # the master's own counted HOME requests plus the HMI's, and
+                # the shipped master's own callouts around the command.
+                self.send_diag('echo HBW_HOME_COUNT=$(/bin/busybox grep -ac "%s" %s '
+                               '2>/dev/null) HBW_HMI_CAROUSEL=$(/bin/busybox grep -ac '
+                               '"%s" %s 2>/dev/null) HBW_HKS_ENABLE=$(/bin/busybox '
+                               'grep -ac "NAC_HOME_TRACE hks_enable .*after=1" %s '
+                               '2>/dev/null) HBW_CALLOUTS=$(/bin/busybox grep -aE '
+                               '"event guard|event_guard|HKs|nputCommand|forceInput|'
+                               'trigger_" %s '
+                               '2>/dev/null | /bin/busybox tail -3 | /bin/busybox tr '
+                               "'\\n' ';')"
+                               % (HOME_SHOW_MARKER, HMI_LOG, HMI_CAROUSEL, HMI_LOG,
+                                  MASTER_LOG, MASTER_LOG))
                 if pump_until(lambda: HBW_HOME_RE.search(self.console_text()),
                               45, 'guest_home_show_count'):
                     count = int(HBW_HOME_RE.findall(self.console_text())[-1])
                     home['shows_after'] = count
                     guest_show = count > base_count
                     self.markers['home_counts'] = [base_count, count]
+                text = self.console_text()
+                hmi_shows = HBW_HMI_CAROUSEL_RE.findall(text)
+                home['hmi_carousel_after'] = int(hmi_shows[-1]) if hmi_shows else None
+                hks = HBW_HKS_RE.findall(text)
+                home['hks_enable'] = hks[-1].strip() if hks else None
+                callout = CALLOUTS_RE.findall(text)
+                home['master_callouts'] = (callout[-1].strip() if callout else '')
             self.set_check('guest_home_show', guest_show)
             self.write()
             self.snapshot('02-home')
+
+        # Chain: the stock stages the master's own trace shows (evidence, not
+        # the verdict). Copied out of the guest so it survives the lane dir.
+        try:
+            master_text = (self.run_dir / 'nac-hmi-master.log').read_text(
+                errors='replace')
+        except OSError:
+            master_text = ''
+        if not master_text:
+            # The guest copy is the authority (the lane dir may be gone).
+            self.send_diag('echo HBW_MASTER_BEGIN; /bin/busybox tail -n 400 %s; '
+                           'echo HBW_MASTER_END' % MASTER_LOG)
+            pump_until(lambda: self.console_block('HBW_MASTER_BEGIN',
+                                                  'HBW_MASTER_END'), 30, 'chain')
+            block = self.console_block('HBW_MASTER_BEGIN', 'HBW_MASTER_END')
+            (self.out / 'master.log').write_text(block)
+            master_text = block
+        chain = home_chain(master_text)
+        home['chain'] = chain
+        home['callouts'] = callouts(master_text)
+        home['shims'] = ['NAC_HOME_TRACE=1 (HOME-path trace in the real master)',
+                         'NAC_HOME_HKS=1 (stock CommandManager::setHksEnabled)']
+        self.write()
 
         # AC: record only (no claim either way) ----------------------------
         self.state.press('AC')
