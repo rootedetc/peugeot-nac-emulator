@@ -1,0 +1,42 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 2000,
+      "queued": true,
+      "launched": false,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": null,
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "none",
+      "bridge_loaded": false,
+      "gl_swap": false,
+      "capture_skip": false,
+      "frame": null,
+      "attempt_errors": [],
+      "errors": [
+        "preland_save_unconfirmed"
+      ]
+    }
+  },
+  "evidence": "evidence/apps-2026-11-28/apps-m12",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-11-29T16:43:43",
+  "preflight": "; echo PRE_MASTER_OWNED\n\n=boolean true; echo PRE_MASTER_PID=$(/bin/busybox pidof UIFwkMasterProcess 2>/de\n\nv/null); echo PRE_MASTER_LOG; wc -l /tmp/nac-hmi-master.log 2>&1; tail -n 20 /tm\n\np/nac-hmi-master.log 2>/dev/null; echo PRE_DLT; /bin/busybox grep -aE \"not in PR\n\nCT|CKey::save|startLUCApp|notifyAlive|mRequestedAppId|ERG_OVIP_HMI_LAST_APP\" /tm\n\np/nac-dlt-receive.log 2>/dev/null | tail -25; echo "
+}
