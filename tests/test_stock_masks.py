@@ -45,3 +45,18 @@ class CarInfoBusTest(unittest.TestCase):
             'Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket',
             conf)
         self.assertIn('After=nac-prepare.service dbus.service', conf)
+
+
+class HmiCarInfoGateTest(unittest.TestCase):
+    """The HMI must start after CarInfo owns its bus name (status-line clock)."""
+
+    def test_both_variants_gate_on_the_carinfo_name(self):
+        for name in ('hmi-app-xvfb.conf', 'hmi-app-offscreen.conf'):
+            text = (ROOT_DIR / 'emulator-rt/guest/stock-overlay/variants' / name).read_text()
+            self.assertIn('After=', text)
+            self.assertIn('ovip-core-ssw-carinfo.service', text)
+            self.assertIn('NAC_HMI_CARINFO_READY', text)
+            self.assertIn('NAC_HMI_CARINFO_WAIT_TIMEOUT', text)
+            self.assertIn('NameHasOwner', text)
+            # the wait is bounded and can never fail the unit
+            self.assertIn('-lt 45', text)
