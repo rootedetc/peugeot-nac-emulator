@@ -51,3 +51,32 @@ open step is the filter/dispatch stage (`hks=1` → `trigger_filters` →
 See the lead report: `evidence/uicontrols-fleet-homebar-*/summary.json` and
 `evidence/uicontrols-fleet-tour-*/summary.json`. A run that does not meet the
 rule is labelled `no-claim` with the exact marker it stopped at.
+
+The lead held both runs until the HOME package proves the ladder; the gate
+request and the exact commands are in the lead report, not here.
+
+## 4. Offline selftest for the two rules
+
+`python3 tools/uicontrols_selftest.py` (no QEMU, `tests/test_uicontrols_selftest.py`)
+feeds the witnesses' own pure verdict functions a PASS summary and NO-CLAIM
+summaries and asserts they fail closed:
+
+* **tour frame rule** against the real `MEDIA_0001SkinLogic.qml` manifest row:
+  accepted only with NACI queued on the media stream, a fresh 1920x720 guest
+  frame carrying the exact post-show `NAC_TOUR_GL_FRAME seq=`, the exact QML
+  filename in the last guest `requestShow`, no host failure marker and the
+  Media nonblack threshold (8,000). Rejected: black/stale/wrong-size frames,
+  wrong QML, missing GL sequence, capture skip.
+* **tour HOME half**: `guest-hmi-carousel-show` (or the guest marker) only;
+  `host-focus-only`, an unqueued HOME, a non-passing run and a drawn page are
+  refused.
+* **HOME chain**: a complete ladder is recognised stage by stage; a ladder that
+  stopped at `trigger_command` with the stock
+  `HKs disabled because of event guard` is reported as incomplete with the
+  callout kept, and an empty log claims nothing.
+* **HOME barrier**: while HOME is blocked (no counted show) the verdict stays
+  `pass=false`, `home_proof=host-focus-only`, `missing=[guest_home_show]`; a
+  failed broker reply is refused even with a counted show.
+
+Full suite at this commit: 397 tests, 9 skipped.
+
