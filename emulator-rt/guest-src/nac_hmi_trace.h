@@ -910,6 +910,47 @@ static void hmi_timegroup_bytes(const char *step, void *self)
             step, self, p ? (unsigned)p[0x44] : 0u, p ? (unsigned)p[0x45] : 0u);
 }
 
+/* getInterface + connect probe. sltReconnectToDateTimeService (0x7638) calls
+ * GenericServiceClient::getInterface at 0x7660 and then wires four connects at
+ * 0x7744/0x7774/0x77a4/0x77d4. Logging the returned interface pointer and each
+ * connect result says whether the DateTime client exists at all and whether the
+ * status signal was actually wired - the open question from layout20, where the
+ * status slot was never entered. Opt-in, scalar only, no QString. */
+static int hmi_tg_in_reconnect;
+
+void *tg_get_interface(void *self) __asm__("_ZN20GenericServiceClient12getInterfaceEv");
+void *tg_qobject_connect(const void *sender, const char *signal, const void *receiver,
+                         const char *method, int type)
+    __asm__("_ZN7QObject7connectEPKS_PKcS1_S3_N2Qt14ConnectionTypeE");
+
+void *tg_get_interface(void *self)
+{
+    static void *(*real)(void *);
+    void *ret;
+    if (!real) real = dlsym((void *)-1, "_ZN20GenericServiceClient12getInterfaceEv");
+    ret = real ? real(self) : 0;
+    if (hmi_timegroup_probe_on())
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=getinterface self=%p ret=%p reconnect=%d\n",
+                self, ret, hmi_tg_in_reconnect);
+    return ret;
+}
+
+void *tg_qobject_connect(const void *sender, const char *signal, const void *receiver,
+                         const char *method, int type)
+{
+    /* Cached: connect() is called for every QML object, and a dlsym per call
+     * would be a measurable slowdown on TCG. */
+    static void *(*real)(const void *, const char *, const void *, const char *, int);
+    void *ret;
+    if (!real) real = dlsym((void *)-1,
+        "_ZN7QObject7connectEPKS_PKcS1_S3_N2Qt14ConnectionTypeE");
+    ret = real ? real(sender, signal, receiver, method, type) : 0;
+    if (hmi_timegroup_probe_on() && hmi_tg_in_reconnect)
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=connect sender=%p signal=%s ret=%p\n",
+                sender, signal ? signal : "-", ret);
+    return ret;
+}
+
 void tg_status_updated(void *self, int status)
     __asm__("_ZN9TimeGroup24sltDateTimeStatusUpdatedEN3afw8datetime7EStatusE");
 void tg_reconnect(void *self)
@@ -938,7 +979,9 @@ void tg_reconnect(void *self)
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=reconnect_entry self=%p\n", self);
         hmi_timegroup_self = self;
     }
+    hmi_tg_in_reconnect = 1;
     if (real) real(self);
+    hmi_tg_in_reconnect = 0;
     hmi_timegroup_bytes("reconnect_exit", self);
 }
 
