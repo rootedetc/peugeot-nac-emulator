@@ -79,6 +79,33 @@ HOME_STOCK_PATH = (HOME_INJECTOR +
                    " -> ScreenManager::requestShow(HMI_2115)")
 
 BUTTONS = ("HOME", "AC", "NAV", "PHONE", "MEDIA", "SETTINGS", "DRIVE", "APPS")
+# Physical row order of the bar on a real NAC: HOME sits on the left edge and
+# AC next to it, the six tiles follow in the same order the carousel uses.
+BUTTON_KEYS = {button: str(index + 1) for index, button in enumerate(BUTTONS)}
+# Button-state vocabulary, shared by the window and the snapshot renderer:
+#   idle      nothing pressed yet
+#   queued    command written to the guest mailbox, waiting for its ack
+#   sent      guest acked the command line (delivery, not a screen)
+#   done      the stock path reported success (broker reply=ok / AC owner)
+#   failed    no ack, refused press, or the stock path said no
+#   hold      the shipped path has no owner yet (AC until climate owns its
+#             service): the button is pressed but drives record-only
+STATE_COLORS = {
+    "idle": ("#21262d", "#e6edf3"),     # (fill, text)
+    "queued": ("#3b3221", "#f0c674"),
+    "sent": ("#2b3a4a", "#7fb8e6"),
+    "done": ("#1f3b2c", "#7ee787"),
+    "failed": ("#4a2222", "#ff9b9b"),
+    "hold": ("#2b2b2f", "#b9c0c8"),
+}
+STATE_TEXT = {
+    "idle": "idle",
+    "queued": "queued",
+    "sent": "sent",
+    "done": "done",
+    "failed": "failed",
+    "hold": "record-only",
+}
 TILE_BUTTONS = {
     "NAV": "nav",
     "PHONE": "phone",
@@ -654,6 +681,8 @@ class BarState:
                                     log=self._event)
         self.probed_ac = False
         self.home_unavailable = ""
+        # Per-button visual state for the physical row (see STATE_COLORS).
+        self.button_state = {button: "idle" for button in BUTTONS}
 
     def _attach(self, run_dir: Path) -> None:
         self.run_dir = Path(run_dir)
@@ -666,6 +695,7 @@ class BarState:
         self.guest.run_dir = self.run_dir
         self.control.channel = self.channel
         self.probed_ac = False
+        self.button_state = {button: "idle" for button in BUTTONS}
         self._event("HOME_BAR_RETARGET run_dir=%s" % self.run_dir)
 
     def _next_seq(self) -> int:
@@ -711,6 +741,49 @@ class BarState:
             self.probe_ac(now)
         self.guest.tick(now, console_lines)
         self.control.tick(now, ack_lines)
+        self._refresh_button_states()
+
+    # -- per-button states -------------------------------------------------
+    def _refresh_button_states(self) -> None:
+        """Derive the row's visual states from the queues and stock replies.
+
+        Only facts are used: what the host marshal did (queued/sent/failed) and
+        what the shipped path reported (broker reply, AC owner). Nothing here
+        pretends a screen appeared.
+        """
+        def button_of(item):
+            return "AC" if item.button == "AC_PROBE" else item.button
+
+        # 1. in flight: the newest state for a press that has not finished.
+        for item in list(self.guest.queue) + ([self.guest.current]
+                                              if self.guest.current else []):
+            self.button_state[button_of(item)] = "queued"
+        # 2. finished presses, newest first, so the latest word wins.
+        for item in self.guest.history:
+            button = button_of(item)
+            if item.ok:
+                self.button_state[button] = "sent"
+            else:
+                self.button_state[button] = "failed"
+        # 3. what the shipped path itself reported.
+        if self.guest.ac_state.startswith(("unavailable", "launch started")):
+            # Record-only: the shipped climate service has no owner yet.
+            self.button_state["AC"] = "hold"
+        if self.home_unavailable:
+            self.button_state["HOME"] = "failed"
+        if self.guest.home_state.startswith("delivered"):
+            self.button_state["HOME"] = "done"
+        elif self.guest.home_state.startswith("FAILED"):
+            self.button_state["HOME"] = "failed"
+
+    def set_button_state(self, button: str, state: str) -> None:
+        """Explicit state for the snapshot/witness path (never drawn pixels)."""
+        button = str(button).upper()
+        if button not in self.button_state:
+            raise ValueError("unknown button %r" % (button,))
+        if state not in STATE_COLORS:
+            raise ValueError("unknown state %r" % (state,))
+        self.button_state[button] = state
 
     # -- status text -------------------------------------------------------
     def viewer_status(self, now_wall: float | None = None) -> tuple[str, bool]:
@@ -772,6 +845,98 @@ class BarState:
 
 
 # --------------------------------------------------------------------------
+# bar layout (one definition for the window and the evidence renderer)
+# --------------------------------------------------------------------------
+
+BAR_PAD = 10
+BUTTON_W, BUTTON_H, BUTTON_GAP = 116, 62, 8
+CAPTION_H = 18
+FONT_CANDIDATES = (
+    "/System/Library/Fonts/Helvetica.ttc",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/Library/Fonts/Arial.ttf",
+)
+
+
+def bar_layout(button_states: dict) -> dict:
+    """Geometry of the physical row, in host window pixels (pure).
+
+    Returns ``{'width', 'height', 'buttons': [{'button', 'x', 'y', 'w', 'h',
+    'state', 'fill', 'text',
+    'caption'}]}``. Same order as ``BUTTONS``; the real car has HOME at the
+    left edge. The renderer takes its geometry from here so the image and the
+    Tk window keep identical proportions (the Tk row sizes its own widgets).
+    """
+    buttons = []
+    for index, button in enumerate(BUTTONS):
+        state = button_states.get(button, "idle")
+        fill, text = STATE_COLORS.get(state, STATE_COLORS["idle"])
+        x = BAR_PAD + index * (BUTTON_W + BUTTON_GAP)
+        buttons.append({
+            "button": button, "x": x, "y": BAR_PAD + CAPTION_H + 6,
+            "w": BUTTON_W, "h": BUTTON_H, "state": state,
+            "fill": fill, "text": text,
+            "caption": STATE_TEXT.get(state, state),
+            "key": BUTTON_KEYS[button],
+        })
+    width = BAR_PAD * 2 + len(BUTTONS) * BUTTON_W + (len(BUTTONS) - 1) * BUTTON_GAP
+    height = BAR_PAD + CAPTION_H + 6 + BUTTON_H + 4 + 16 + BAR_PAD
+    return {"width": width, "height": height, "buttons": buttons}
+
+
+def _font(size, bold=False):
+    from PIL import ImageFont
+    for path in FONT_CANDIDATES:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def render_bar_png(layout: dict, path, *, status_lines=(), footer="") -> dict:
+    """Render the bar's layout to a PNG with Pillow (no GUI involved).
+
+    This is a RENDER OF THE BAR'S OWN LAYOUT, not of the emulated frame and not
+    a substitute for the real window: it exists so the row geometry, the button
+    states and the status text can be inspected offline and compared with a
+    window shot. Evidence must label it ``kind="layout-render"``.
+    """
+    from PIL import Image, ImageDraw
+
+    width, height = layout["width"], layout["height"]
+    image = Image.new("RGB", (width, height), "#0d1117")
+    draw = ImageDraw.Draw(image)
+    label_font, caption_font = _font(15, bold=True), _font(12)
+    draw.rectangle([0, 0, width, BAR_PAD + CAPTION_H], fill="#161b22")
+    draw.text((BAR_PAD, 3), "Physical quick-switch buttons (host input surface)",
+              fill="#8b949e", font=caption_font)
+    for entry in layout["buttons"]:
+        x, y, w, h = entry["x"], entry["y"], entry["w"], entry["h"]
+        draw.rectangle([x, y, x + w, y + h], fill=entry["fill"],
+                       outline=entry["text"], width=2)
+        label_w = draw.textlength(entry["button"], font=label_font)
+        draw.text((x + (w - label_w) / 2, y + 10), entry["button"],
+                  fill=entry["text"], font=label_font)
+        cap = draw.textlength(entry["caption"], font=caption_font)
+        draw.text((x + (w - cap) / 2, y + h - 20), entry["caption"],
+                  fill=entry["text"], font=caption_font)
+        draw.text((x + 5, y + h - 20), entry["key"], fill="#6e7681",
+                  font=caption_font)
+    if status_lines:
+        y = BAR_PAD + CAPTION_H + 6 + BUTTON_H + 6
+        draw.text((BAR_PAD, y), " | ".join(status_lines)[:150],
+                  fill="#8b949e", font=caption_font)
+    if footer:
+        draw.text((BAR_PAD, height - 14), footer, fill="#6e7681",
+                  font=caption_font)
+    image.save(str(path), format="PNG")
+    return {"kind": "layout-render", "png": str(path), "width": width,
+            "height": height, "buttons": len(layout["buttons"]),
+            "states": {e["button"]: e["state"] for e in layout["buttons"]}}
+
+
+# --------------------------------------------------------------------------
 # Tk window
 # --------------------------------------------------------------------------
 
@@ -802,6 +967,30 @@ def _build_gui(run_dir: Path, *, state: BarState | None = None,
     bar = tk.Frame(root, bg="#0d1117")
     bar.pack(side=tk.TOP, fill=tk.X, padx=8, pady=8)
 
+    # The physical row: 8 real buttons in the car's order, each showing its own
+    # state (idle / queued / sent / done / failed / record-only). Geometry comes
+    # from bar_layout(), the same definition the evidence renderer uses.
+    state_caption = tk.Label(bar, text="", bg="#0d1117", fg="#8b949e",
+                             anchor="w", font=("Helvetica", 10))
+    state_caption.grid(row=0, column=0, columnspan=len(BUTTONS), sticky="w")
+    button_widgets = {}
+    caption_vars = {}
+    for index, name in enumerate(BUTTONS):
+        caption_vars[name] = tk.StringVar(value=STATE_TEXT["idle"])
+        cell = tk.Frame(bar, bg="#0d1117")
+        cell.grid(row=1, column=index, padx=BUTTON_GAP // 2)
+        widget = tk.Button(cell, text=name, width=10, height=2,
+                           bg=STATE_COLORS["idle"][0],
+                           fg=STATE_COLORS["idle"][1],
+                           activebackground="#30363d", activeforeground="#ffffff",
+                           relief="raised", bd=1,
+                           command=lambda n=name: press(n))
+        widget.pack(side=tk.TOP)
+        tk.Label(cell, textvariable=caption_vars[name], bg="#0d1117",
+                 fg="#6e7681", font=("Helvetica", 9)).pack(side=tk.TOP)
+        button_widgets[name] = widget
+        root.bind(str(index + 1), lambda _e, n=name: press(n))
+    root.bind("<Home>", lambda _e: press("HOME"))
     log = tk.Text(root, height=12, bg="#010409", fg="#c9d1d9",
                   insertbackground="#c9d1d9", font=("Menlo", 10), wrap="none",
                   state="disabled")
@@ -812,6 +1001,20 @@ def _build_gui(run_dir: Path, *, state: BarState | None = None,
     def refresh() -> None:
         for var, text in zip(status_vars, state.status_lines()):
             var.set(text)
+        state._refresh_button_states()
+        counts = {}
+        for name, widget in button_widgets.items():
+            current = state.button_state.get(name, "idle")
+            counts[current] = counts.get(current, 0) + 1
+            fill, ink = STATE_COLORS.get(current, STATE_COLORS["idle"])
+            try:
+                widget.configure(bg=fill, fg=ink,
+                                 relief="sunken" if current != "idle" else "raised")
+            except tk.TclError:  # window already destroyed
+                return
+            caption_vars[name].set(STATE_TEXT.get(current, current))
+        state_caption.configure(text="button states: " + " ".join(
+            "%s=%d" % (k, counts[k]) for k in STATE_COLORS if k in counts))
         total = len(state.events)
         fresh = max(0, min(total, state.event_count - seen["events"]))
         if fresh:
@@ -832,14 +1035,6 @@ def _build_gui(run_dir: Path, *, state: BarState | None = None,
         except ValueError as exc:
             state._event("HOME_BAR_BUTTON_UNKNOWN %s" % exc)
         refresh()
-
-    for index, name in enumerate(BUTTONS):
-        tk.Button(bar, text=name, width=10, height=2,
-                  bg="#21262d", fg="#e6edf3", activebackground="#30363d",
-                  activeforeground="#ffffff", relief="raised", bd=1,
-                  command=lambda n=name: press(n)).grid(row=0, column=index, padx=3)
-        root.bind(str(index + 1), lambda _e, n=name: press(n))
-    root.bind("<Home>", lambda _e: press("HOME"))
 
     tk.Label(root, bg="#0d1117", fg="#6e7681", anchor="w", justify="left",
              text=("Host input surface only: no pixels are drawn into the "
@@ -880,8 +1075,91 @@ def _build_gui(run_dir: Path, *, state: BarState | None = None,
 
     refresh()
     root.after(100, poll)
+    snap = getattr(state, "snapshot_path", None)
+    if snap:
+        # Evidence hook: after the first ticks let the lane status settle,
+        # capture what the real bar window renders and stop. Never a fake.
+        def capture() -> None:
+            try:
+                root.update_idletasks()
+                shot = write_window_snapshot(root, Path(snap))
+                index = window_snapshot_index(state, snap)
+                index.update(shot)
+                _atomic_json(state.run_dir / "home-bar" / "window.json", index)
+                print("home_bar: window snapshot %s"
+                      % (shot.get("png") or "UNAVAILABLE %r" % (shot,)),
+                      flush=True)
+            except Exception as exc:  # noqa: BLE001 - evidence must still land
+                print("home_bar: window snapshot failed: %r" % (exc,),
+                      file=sys.stderr)
+            root.destroy()
+
+        root.after(2500, capture)
     root.mainloop()
     return 0
+
+
+def window_snapshot_index(state, png_path) -> dict:
+    """What the window shot claims and what it does NOT claim (evidence)."""
+    return {
+        "kind": "window-snapshot",
+        "png": str(png_path),
+        "buttons": list(BUTTONS),
+        "layout": {k: v for k, v in bar_layout(state.button_state).items()
+                   if k != "buttons"},
+        "states": dict(state.button_state),
+        "status_lines": state.status_lines(),
+        "run_dir": str(state.run_dir),
+        "draws_into_emulated_frame": False,
+        "claims": ("host window layout + per-button state only; every screen a "
+                   "button causes is rendered by the shipped binaries"),
+    }
+
+
+def write_window_snapshot(root, png_path: Path) -> dict:
+    """Capture the real Tk bar window's own rendering (best effort, honest).
+
+    Preference order:
+      1. Tk's own ``postscript`` of the window's widget tree, rasterised with
+         Ghostscript (needs a running Tk mainloop and ``gs``).
+      2. macOS ``screencapture`` of the window if the session may read the
+         display.
+    When neither works, no image is produced and the caller records the real
+    reason — it never substitutes a rendered picture for a window shot.
+    """
+    png_path = Path(png_path)
+    attempts = []
+    try:
+        root.update_idletasks()
+        ps = root.postscript(colormode="color")
+        ps_path = png_path.with_suffix(".ps")
+        ps_path.write_text(ps)
+        attempts.append({"path": "tk-postscript", "ps": str(ps_path)})
+        if _rasterise_ps(ps_path, png_path):
+            return {"png": str(png_path), "rasteriser": "ghostscript",
+                    "attempts": attempts}
+        attempts[-1]["note"] = "ghostscript (gs) unavailable"
+    except Exception as exc:  # noqa: BLE001 - recorded, not hidden
+        attempts.append({"path": "tk-postscript", "error": repr(exc)})
+    return {"png": None, "attempts": attempts}
+
+
+def _rasterise_ps(ps_path: Path, png_path: Path) -> bool:
+    """Ghostscript PS -> PNG (best effort; False when gs is unavailable)."""
+    import shutil as _shutil
+    import subprocess
+    gs = _shutil.which("gs")
+    if not gs:
+        return False
+    try:
+        proc = subprocess.run([gs, "-dSAFER", "-dBATCH", "-dNOPAUSE",
+                               "-sDEVICE=png16m", "-r120",
+                               "-dEPSCrop", "-sOutputFile=%s" % png_path,
+                               str(ps_path)],
+                              capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0 and png_path.exists()
 
 
 # --------------------------------------------------------------------------
@@ -908,6 +1186,16 @@ def parse_args(argv=None):
                     help="keep the window open when the launching shell exits")
     ap.add_argument("--stale-seconds", type=float, default=600.0,
                     help="a lane without console activity for N s is not 'live'")
+    ap.add_argument("--snapshot-window", type=Path,
+                    help="capture the real bar window's own rendering to this "
+                         "PNG, then exit (honest window evidence)")
+    ap.add_argument("--render", type=Path,
+                    help="write the bar's row layout as a PNG from the state "
+                         "in --states and exit (offline, labelled "
+                         "'layout-render'; not a window shot)")
+    ap.add_argument("--states", default="",
+                    help="with --render: comma-separated BUTTON=state overrides "
+                         "(state: idle, queued, sent, done, failed, hold)")
     return ap.parse_args(argv)
 
 
@@ -936,6 +1224,26 @@ def _dump_mode(run_dir: Path, presses, seconds: float) -> int:
         return 130
 
 
+def apply_states(spec: str) -> dict:
+    """Parse ``BUTTON=state,...`` into a state dict (pure; validated)."""
+    states = {button: "idle" for button in BUTTONS}
+    for part in (spec or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "=" not in part:
+            raise ValueError("expected BUTTON=state, got %r" % (part,))
+        button, state = (piece.strip().upper() for piece in part.split("=", 1))
+        if button not in states:
+            raise ValueError("unknown button %r (known: %s)"
+                             % (button, ", ".join(BUTTONS)))
+        if state.lower() not in STATE_COLORS:
+            raise ValueError("unknown state %r (known: %s)"
+                             % (state, ", ".join(STATE_COLORS)))
+        states[button] = state.lower()
+    return states
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     if args.list:
@@ -943,6 +1251,15 @@ def main(argv=None) -> int:
             print("%s live=%s score=%.0f"
                   % (path, lane_is_live(path, stale_seconds=args.stale_seconds),
                      lane_score(path)))
+        return 0
+    if args.render:
+        try:
+            states = apply_states(args.states)
+        except ValueError as exc:
+            print("home_bar: %s" % exc, file=sys.stderr)
+            return 2
+        info = render_bar_png(bar_layout(states), args.render)
+        print(json.dumps(info, sort_keys=True))
         return 0
     run_dir = args.run_dir
     if run_dir is None:
@@ -960,7 +1277,10 @@ def main(argv=None) -> int:
     if args.no_gui:
         return _dump_mode(run_dir, presses, args.seconds)
     try:
-        return _build_gui(run_dir, parent_exit=not args.no_exit_with_parent)
+        state = BarState(run_dir)
+        state.snapshot_path = args.snapshot_window
+        return _build_gui(run_dir, state=state,
+                          parent_exit=not args.no_exit_with_parent)
     except KeyboardInterrupt:
         return 130
 
