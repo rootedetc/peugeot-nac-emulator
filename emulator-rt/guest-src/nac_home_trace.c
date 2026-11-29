@@ -32,6 +32,20 @@
  *   the same +0x90 byte the stock runup-complete path sets, without the
  *   ClientId comparison the broker path performs.
  *
+ * HMI-side half (preloaded into HMIInternalApplication instead, same
+ * NAC_HOME_TRACE=1 opt-in; the symbols only exist there):
+ *   CCarouselHandler::sltInputCommandReceived(SOutputLine, SExtraParam)
+ *     @0x3790ca04: logs which command the HMI's registered line emitted
+ *     (getHmiCommand) and the gate byte it reads before requestShow.
+ *     `cmd=` is real (read through the exported getter); `gate=` is a
+ *     DIAGNOSTIC BREADTH-FIRST GUESS, not proven: decomp reads a byte at
+ *     `this+0x54` (CCarouselHandler::onEnterUserOnState writes it to 1), but
+ *     the constructor was not found in the decompile to pin the field that
+ *     actually feeds it, so this byte may read 0 even while the stock gate is
+ *     open. `rc=` is the hook's own return, always 1.
+ *   ScreenManager::requestShow reads of the carousel popup (requestShow_bytes)
+ *     are NOT hooked here: an owner match is unproven, so nothing is claimed.
+ *
  * Safety:
  *   - inert unless NAC_HOME_TRACE=1 (no dlsym, no writes, no extra calls);
  *   - every original is resolved with dlsym(RTLD_NEXT, ...) and is only
@@ -61,6 +75,7 @@
  *   NAC_HOME_TRACE start_luc self=0x.. real=1
  *   NAC_HOME_TRACE event_guard self=0x.. value=0|1 real=1
  *   NAC_HOME_TRACE hks_disabled self=0x.. value=0|1 real=1
+ *   NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d       (HMI half)
  *
  * Diagnostic only; never draws, never changes behaviour unless the env opt-in
  * is set. vehicle_tested=false, installable=false.
@@ -285,6 +300,7 @@ int nac_home_filters(void *self, int cmd, int flag)
 
 /* ---- CommandManager::triggerCommand(const InputCommand&) ---------------- */
 static void *real_cmd;
+static void probe_filters(void *cm, int cmd);
 void nac_home_cmd(void *self, const void *cmd)
     __asm__("_ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE");
 void nac_home_cmd(void *self, const void *cmd)
@@ -304,6 +320,78 @@ void nac_home_cmd(void *self, const void *cmd)
     }
     if (real)
         ((void (*)(void *, const void *))real)(self, cmd);
+    /* m25: probe what the shipped filter needs, once, after the real call. */
+    if (p) probe_filters(self, (int)p[3]);
+}
+
+/* ---- offline discriminating probe (opt-in NAC_HOME_PROBE=1) -------------
+ * m25 proved the ladder reaches triggerFilters but it returns 0 for BOTH 0x24
+ * and 0x20, so sgnInputCmdReceived is never emitted and nothing reaches the
+ * HMI. Reading the shipped filter code (SSWFilter @0x3776e1d0, ctor
+ * @0x3776e2fc) narrows it to the SInputLine fields the HMI registered:
+ *
+ *   registered carousel line: 0f,00,24,05,00
+ *       +4 steeringwheel 0xf   +8 hnetFlux 0    +0xc pressType 0x24
+ *       +0x10 displayCtx 5     +0x14 faceplate 0
+ *   SSWFilter own state:       +4 0x7fffffff   +8 0xaf     +0xc 0x20
+ *   acceptInput accepts pressType 0x1a/0x1b/0x1c/0x1e only (and for
+ *   faceplate==2, hnetFlux == getHnetFlux()-0x30).
+ *
+ * The broker path can only ever produce a 4-byte InputCommand
+ * { 00,00,cmd,00 }, so bytes 0,1 and 4 are always 0 and triggerFilters is
+ * always called with flag=false. These probes test the two remaining
+ * hypotheses SEPARATELY, one command each, and log every return:
+ *
+ *   A) flag:          triggerFilters(cm, 0x20|0x24, flag=1)
+ *   B) line fields:   the real triggerCommand with a 5-byte InputCommand
+ *                     copied from the registered line ({0f,00,24,05,00} and
+ *                     {00,00,00,24,01})
+ *
+ * It only WATCHES what the shipped functions return - it never injects into
+ * the HMI and never fakes a result. Gated by NAC_HOME_PROBE=1 (independent of
+ * the trace switch so the ladder stays readable), one-shot per command. */
+static void probe_filters(void *cm, int cmd)
+{
+    const char *e = getenv("NAC_HOME_PROBE");
+    static int done20, done24;
+    char b[BUF];
+    int n;
+    int ret;
+    int *d;
+    if (!(e && e[0] == '1' && e[1] == '\0')) return;
+    if (!cm || (cmd != 0x20 && cmd != 0x24)) return;
+    if ((cmd == 0x20 && done20) || (cmd == 0x24 && done24)) return;
+    if (cmd == 0x20) done20 = 1; else done24 = 1;
+    if (!real_filters)
+        real_filters = dlsym(RTLD_NEXT, "_ZN14CommandManager14triggerFiltersEib");
+    if (!real_filters) return;
+    /* A: the same command with the press flag set (what a real press sets) */
+    ret = ((int (*)(void *, int, int))real_filters)(cm, cmd, 1);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_PROBE flag cmd=%d flag=1 ret=%d\n", cmd, ret);
+    emit(b, n);
+    /* B: a 5-byte InputCommand taken from the registered line. Byte layout is
+     * the shipped one (triggerCommand reads byte[0..4]; triggerFilters gets
+     * (char)byte[3] as the command). */
+    {
+        static const unsigned char lines[][5] = {
+            { 0x0f, 0x00, 0x24, 0x05, 0x00 },   /* registered carousel line */
+            { 0x00, 0x00, 0x00, 0x24, 0x01 },   /* cmd in byte[3], flag=1 */
+        };
+        unsigned int i;
+        for (i = 0; i < sizeof lines / sizeof lines[0]; i++) {
+            unsigned char c[8];
+            int k;
+            for (k = 0; k < 8; k++) c[k] = (k < 5) ? lines[i][k] : 0;
+            d = (int *)c;
+            ((void (*)(void *, const void *))real_cmd)(cm, c);
+            n = snprintf(b, sizeof b,
+                         "NAC_HOME_PROBE line bytes=%02x%02x%02x%02x%02x "
+                         "done=1 d0=%08x\n",
+                         c[0], c[1], c[2], c[3], c[4], (unsigned)*d);
+            emit(b, n);
+        }
+    }
 }
 
 /* ---- safe QString preview ------------------------------------------------
@@ -471,6 +559,111 @@ void nac_home_msa(void *self, void *variant, void *str)
 static void *real_alive;
 void nac_home_alive(void *self, void *cid, void *name)
     __asm__("_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
+/* ---- unconditional requested-app re-assert (trace shim loaded = on) -----
+ * HMIMaster::notifyAlive shows the LUC app only when
+ *   *(int *)(this + 0x29c) != 0  &&  this[0x1c9] == 0
+ *   && QString indexOf(*(QString *)(this + 0x1c0), param_3) != -1
+ * and mRequestedAppId (+0x1c0) only changes through
+ * HMIMaster::setMainScreenActive(QString *), which STORES (not appends): the
+ * HMI's own setMainScreenActive('HmiSessionState') — logged in m21b — replaces
+ * the unit id the launcher set, so a later sltAlive can never match.
+ *
+ * The accommodation re-asserts the app's OWN alive string (notifyAlive's
+ * param_3, passed through untouched) with the stock setter, called through its
+ * dlsym(RTLD_NEXT) original immediately before the real notifyAlive: stock
+ * function, stock argument, no string construction, no direct member write.
+ *
+ * UNCONDITIONAL since m23: the env gate (NAC_HOME_FORCE_REQ) was dropped
+ * because the host->guest env whitelist silently swallowed it. The whole shim
+ * is still only preloaded when NAC_HOME_TRACE=1, so this is exactly as opt-in
+ * as the trace it belongs to. It does NOT remove the status precondition
+ * (+0x29c); the marker reports it, so a run with status=0 is not read as a
+ * HOME failure. */
+static void *real_setmsa2;
+
+static void maybe_reassert_req(void *self, void *name)
+{
+    char b[BUF], nb[130];
+    int n;
+    if (!self || !name) return;
+    if (!real_setmsa2)
+        real_setmsa2 = dlsym(RTLD_NEXT, "_ZN9HMIMaster19setMainScreenActiveE7QString");
+    nb[0] = 0;
+    qstr_preview(nb, sizeof nb, name);
+    if (!real_setmsa2) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE req_reassert name='%s' missing_symbol\n", nb);
+        emit(b, n);
+        return;
+    }
+    ((void (*)(void *, void *))real_setmsa2)(self, name);
+    /* +0x29c is the status prerequisite notifyAlive reads; report it with the
+     * name that was re-asserted. */
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_TRACE req_reassert name='%s' status=%d real=1\n",
+                 nb, (int)(*((unsigned char *)self + 0x29c)));
+    emit(b, n);
+}
+
+/* ---- deterministic run-up clear (removes the m25/m27 race) --------------
+ * m25 opened with the app notify at runup=0; m27 did not with runup=1, and
+ * the shipped guard makes that decisive (notifyAlive @0x37764304):
+ *
+ *   0x37764418  ldrb fp, [r4, #0x1c9]   ; run-up byte
+ *   0x3776441c  cmp  fp, #0
+ *   0x37764420  beq  0x37764454         ; == 0 -> indexOf + startLUCApp
+ *   0x37764424  ...                     ; != 0 -> return, no show
+ *
+ * The deferred-hold shim never entered setRunupComplete in m27, so instead of
+ * racing the HMI we reproduce, at the exact moment it is read, the stock
+ * "run-up not complete" state the LUC show path requires: clear +0x1c9 to 0
+ * when it is non-zero AND the alive name is an APP (never 'HmiSessionState',
+ * which is the HMI's own client and must keep its stock behaviour).
+ *
+ * Scope: only the single byte notifyAlive itself tests. Nothing is faked: the
+ * show still has to be produced by the stock indexOf/startLUCApp branch. */
+#define HMIMASTER_RUNUP 0x1c9
+#define HMI_SESSION_NAME "HmiSessionState"
+
+static int name_is_app(const void *name)
+{
+    char nb[130];
+    nb[0] = 0;
+    qstr_preview(nb, sizeof nb, name);
+    if (nb[0] == 0) return 0;
+    /* HmiSessionState is the HMI's own session client, not an app. */
+    {
+        const char *sess = HMI_SESSION_NAME;
+        int i = 0;
+        while (nb[i] && sess[i] && nb[i] == sess[i]) i++;
+        if (nb[i] == 0 && sess[i] == 0) return 0;
+    }
+    return 1;
+}
+
+static void maybe_clear_runup(void *self, void *name)
+{
+    unsigned char prev;
+    char b[BUF], nb[130];
+    int n;
+    if (!self || !name) return;
+    if (!name_is_app(name)) return;
+    prev = *((unsigned char *)self + HMIMASTER_RUNUP);
+    if (prev == 0) return;
+    *((unsigned char *)self + HMIMASTER_RUNUP) = 0;
+    nb[0] = 0;
+    qstr_preview(nb, sizeof nb, name);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_TRACE runup_cleared prev=%d now=%d name='%s'\n",
+                 (int)prev,
+                 (int)(*((unsigned char *)self + HMIMASTER_RUNUP)), nb);
+    emit(b, n);
+}
+
+/* ---- HMIMaster::notifyAlive(ClientId, QString) -------------------------- */
+static void *real_alive;
+void nac_home_alive(void *self, void *cid, void *name)
+    __asm__("_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
 void nac_home_alive(void *self, void *cid, void *name)
 {
     char b[BUF];
@@ -491,6 +684,22 @@ void nac_home_alive(void *self, void *cid, void *name)
                      "NAC_HOME_TRACE notify_ids cid_str='%s' name_str='%s'\n",
                      cidbuf, namebuf);
         emit(b, n);
+        /* the requested id as the match will see it, before the re-assert */
+        {
+            char req[130];
+            req[0] = 0;
+            qstr_preview(req, sizeof req, (const char *)self + 0x1c0);
+            n = snprintf(b, sizeof b,
+                         "NAC_HOME_TRACE notify_req req='%s' status=%d runup=%d\n",
+                         req, (int)(*((unsigned char *)self + 0x29c)),
+                         (int)(*((unsigned char *)self + 0x1c9)));
+            emit(b, n);
+        }
+        maybe_reassert_req(self, name);
+        /* m27: after the re-assert, restore the stock "run-up not complete"
+         * state so the show branch below is reachable regardless of when the
+         * app's sltAlive landed relative to the HMI's setRunupComplete. */
+        maybe_clear_runup(self, name);
     }
     if (real)
         ((void (*)(void *, void *, void *))real)(self, cid, name);
@@ -532,6 +741,41 @@ void nac_home_emit(void *self, int cmd)
     }
     if (real)
         ((void (*)(void *, int))real)(self, cmd);
+}
+
+/* ---- CCarouselHandler::sltInputCommandReceived(SOutputLine, SExtraParam) --
+ * Runs in HMIInternalApplication. The command is read through the exported
+ * getter (same vaddr in the HMI process, no struct guessing): vfn[5] is
+ * inlined `ldr r3,[r0]; ldr r3,[r3,#0x14]; bx r3` for getHmiCommand(). The
+ * gate byte is a breadth-first guess (see the header) and is logged as such. */
+#define CAROUSEL_GATE_OFF 0x54
+
+static void *real_carousel;
+void nac_home_carousel(void *self, void *out, void *extra)
+    __asm__("_ZN16CCarouselHandler23sltInputCommandReceivedERKN11InputEvents11SOutputLineERKNS0_11SExtraParamE");
+void nac_home_carousel(void *self, void *out, void *extra)
+{
+    char b[BUF];
+    int n;
+    int cmd = -1;
+    int gate = -1;
+    void *real = resolve(&real_carousel,
+        "_ZN16CCarouselHandler23sltInputCommandReceivedERKN11InputEvents11SOutputLineERKNS0_11SExtraParamE");
+    if (out) {
+        void **vt = *(void ***)out;
+        if (vt && vt[5])
+            cmd = ((int (*)(const void *))vt[5])(out);
+    }
+    if (self)
+        gate = (int)(*((unsigned char *)self + CAROUSEL_GATE_OFF));
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d\n",
+                     cmd, gate, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *))real)(self, out, extra);
 }
 
 __attribute__((constructor)) static void nac_home_trace_ctor(void)

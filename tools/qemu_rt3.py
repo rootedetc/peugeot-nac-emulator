@@ -187,6 +187,11 @@ def park_probe_port_default():
     port = os.environ.get('NAC_RT_PORT') or os.environ.get('NAC_RT_HMI_PORT') or '5555'
     if not re.fullmatch(r'[0-9]{1,5}', port) or not 0 < int(port) <= 65535:
         port = '5555'
+    # PARK_PROBE_OFFSET (50) is deliberately below a lane's own 100-wide block:
+    # slot N streams occupy 5555+100(N-1)..+6, so +50 stays inside slot N's own
+    # hundred and can never reach slot N+1's base (5555+100 = 5655). The old
+    # +100 default put slot 1's probe exactly on slot 2's base and QEMU died in
+    # NIC setup ("Could not set up host forwarding rule", home-fleet m25).
     return int(port) + PARK_PROBE_OFFSET
 
 
@@ -235,6 +240,30 @@ def add_park_probe_hostfwd(argv):
     if 'hostfwd=' in argv[nic_i]:
         return argv
     p = park_probe_port_default()
+    # Fail BEFORE spawning QEMU when the probe port is already taken. QEMU binds
+    # the hostfwd on the WILDCARD address, so a 127.0.0.1-only probe misses a
+    # listener another lane already has on *:p (home-fleet m28, 2026-11-29: the
+    # check passed, QEMU then died with "Could not set up host forwarding rule
+    # 'tcp::5605-:10.0.2.15:5605'"). Probe the same address QEMU uses.
+    # Skipped when NAC_QEMU_ARGV_DRY=1 (tests and dry runs build argv without
+    # ever launching, so they must not depend on the host's live port state).
+    import socket as _socket
+    for addr in (() if os.environ.get('NAC_QEMU_ARGV_DRY') == '1'
+                 else ('0.0.0.0', '127.0.0.1')):
+        probe = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+        try:
+            # no SO_REUSEADDR: we are asking whether the port is FREE, and
+            # SO_REUSEADDR would make the bind succeed against TIME_WAIT and
+            # (on some systems) overlapping wildcard binds.
+            probe.bind((addr, p))
+        except OSError:
+            raise SystemExit(
+                f'park probe port {p} is already taken on {addr} by another '
+                f'process (another lane?). Set NAC_RT_STREAM_PARK_PORT to a '
+                f'free port; this run declared NAC_QEMU_SLOT='
+                f'{os.environ.get("NAC_QEMU_SLOT", "?")}.')
+        finally:
+            probe.close()
     # The forward must target the GUEST's own slirp address (rt-start.sh puts
     # eth0 on 10.0.2.15), not 10.0.2.2 -- that is slirp's host alias, so
     # forwarding to it just loops back to the host.
@@ -1225,7 +1254,7 @@ def main():
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
-                 'NAC_HOME_HKS'):
+                 'NAC_HOME_HKS', 'NAC_HOME_PROBE'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by

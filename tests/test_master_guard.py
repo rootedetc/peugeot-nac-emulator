@@ -76,5 +76,66 @@ class MasterGuardTest(unittest.TestCase):
         self.assertIn("NAC_MASTER_OWN_WAIT_SECS:-60", self.src)
 
 
+class NsmDriveTest(unittest.TestCase):
+    """The master registers org.ovip.uifwk only from sltHMIMasterInitialized
+    after HMIMaster::onUserChangeDetected (NSM Mode3/LUC). m22b's 191 s boot
+    kept the process alive but never took the name, so m23 drives the real
+    public NSM API (opt-in) instead of faking any reply."""
+
+    def setUp(self):
+        self.src = (ROOT / "emulator-rt/guest/hmi-start.sh").read_text()
+
+    def test_opt_in_and_bounded(self):
+        self.assertIn('if [ "${NAC_RT_NSM_DRIVE:-0}" = "1" ]; then', self.src)
+        self.assertIn('NAC_RT_NSM_DRIVE_SECS:-120', self.src)
+        self.assertIn("NAC_RT_NSM_DRIVE_SKIPPED", self.src)
+        self.assertIn("NAC_RT_NSM_DRIVE_STARTED", self.src)
+        self.assertIn("NAC_RT_NSM_DRIVE_TIMEOUT attempts=$i", self.src)
+        self.assertIn("NAC_RT_NSM_DRIVE_MASTER_READY attempts=$i", self.src)
+
+    def test_drives_only_the_public_nsm_api(self):
+        # stock NodeStateManager destinations, no broker/shim substitution
+        for member in ("SetApplicationMode", "SetNodeState",
+                       "SetSessionState"):
+            self.assertIn(member, self.src, member)
+        self.assertIn("dest=org.genivi.NodeStateManager", self.src)
+        self.assertIn("/org/genivi/NodeStateManager/LifecycleControl", self.src)
+        # it is a plain dbus-send method call: no reply is synthesized
+        self.assertIn("--type=method_call", self.src)
+        self.assertNotIn("org.genivi.NodeStateManager.Consumer.SetNodeState "
+                         "int32:3 2>/dev/null) || echo", self.src)
+
+    def test_runs_in_the_background_before_the_master_gate_use(self):
+        call_at = self.src.index("    nsm_drive &\n")
+        self.assertIn("NAC_RT_NSM_DRIVE_STARTED", self.src[call_at - 120:call_at + 120])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class MasterServiceWaitTest(unittest.TestCase):
+    """m23 fast vs m24 stalled stderr diff: both reach sensorserver setSignals,
+    but only the fast boot continues to the master's own RequestName."""
+
+    def setUp(self):
+        self.src = (ROOT / "emulator-rt/guest/hmi-start.sh").read_text()
+
+    def test_waits_for_the_named_services_before_the_first_start(self):
+        self.assertIn("NAC_MASTER_SVC_WAIT wait=", self.src)
+        self.assertIn("NAC_MASTER_SVC_WAIT_SECS:-20", self.src)
+        for name in ("com.ovip.afw.ProfileManagement",
+                     "com.ovip.afwk.ResourcesResetManager",
+                     "com.contiautomotive.sensor"):
+            self.assertIn(name, self.src, name)
+        # the wait must precede the first NAC_MASTER_START line
+        self.assertLess(self.src.index("NAC_MASTER_SVC_WAIT wait="),
+                        self.src.index('echo "NAC_MASTER_START attempt=$attempt'))
+
+    def test_it_only_waits_never_fakes(self):
+        start = self.src.index("svc_limit=${NAC_MASTER_SVC_WAIT_SECS")
+        body = self.src[start:self.src.index('echo "NAC_MASTER_SVC_WAIT')]
+        # NameHasOwner probes are read-only; nothing owns or answers a name
+        self.assertIn("NameHasOwner", body)
+        for banned in ("RequestName", "org.freedesktop.DBus.RequestName"):
+            self.assertNotIn(banned, body)

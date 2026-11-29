@@ -12,6 +12,7 @@ These tests pin the log format, the exact interposed symbols, the inert-by-
 default gate, the dlsym(RTLD_NEXT) null guard, the guest build/link and the
 opt-in wiring (master only; the normal and DBUS_TRACE preloads unchanged).
 """
+import re
 from pathlib import Path
 import unittest
 
@@ -20,6 +21,11 @@ SRC = ROOT / "emulator-rt/guest-src/nac_home_trace.c"
 PREPARE = ROOT / "tools/prepare_rt.py"
 HMI_START = ROOT / "emulator-rt/guest/hmi-start.sh"
 QEMU_RT3 = ROOT / "tools/qemu_rt3.py"
+
+def _flat(text):
+    """Collapse whitespace so formatting changes do not break assertions."""
+    return " ".join(text.split())
+
 
 MARKERS = (
     "NAC_HOME_TRACE loaded=1 pid=%d",
@@ -44,6 +50,7 @@ MARKERS = (
     "NAC_HOME_TRACE reg_input in=%s out=%s real=%d",
     "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d",
     "NAC_HOME_TRACE emit_words out=%s in=%s",
+    "NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d",
 )
 
 SYMBOLS = (
@@ -60,6 +67,7 @@ SYMBOLS = (
     "_ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE",
     "_ZN9HMIMaster20writeLastUserContextE7QString",
     "_ZN9HMIMaster19setMainScreenActiveE7QString",
+    "_ZN16CCarouselHandler23sltInputCommandReceivedERKN11InputEvents11SOutputLineERKNS0_11SExtraParamE",
     "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString",
     "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE",
     "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE",
@@ -93,7 +101,7 @@ class TraceSourceTest(unittest.TestCase):
         # every original comes from RTLD_NEXT and is only called when non-NULL
         self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
         # one central resolver, used by every hook
-        self.assertEqual(self.src.count("resolve(&real_"), 16)
+        self.assertEqual(self.src.count("resolve(&real_"), 17)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)
@@ -144,6 +152,29 @@ class WiringTest(unittest.TestCase):
         text = QEMU_RT3.read_text()
         self.assertIn("'NAC_HOME_TRACE'", text)
 
+    def test_hmi_side_preload_is_opt_in_and_print_only(self):
+        """The carousel hook lives in HMIInternalApplication, not the master.
+
+        apps-m21b: the master-side ladder reached trigger_filters but no
+        sgnInputCmdReceived line exists (that hook belongs to the HMI), so the
+        same shim must also be preloaded into the combined-lane HMI.
+        """
+        text = (ROOT / "emulator-rt/guest/rt-start.sh").read_text()
+        self.assertIn("hmi_trace_preload() {", text)
+        self.assertIn('"${NAC_HOME_TRACE:-0}" = "1"', text)
+        self.assertIn("NAC_HOME_TRACE_PRELOAD_HMI=", text)
+        # appended to the combined-lane HMI preload, nowhere else
+        self.assertEqual(
+            text.count('nac_hmi_preload="$nac_hmi_preload$(hmi_trace_preload)"'),
+            1)
+        src = SRC.read_text()
+        # the probe only reads (a getter and one byte) and always calls through
+        self.assertIn("CAROUSEL_GATE_OFF 0x54", src)
+        self.assertIn("vt[5])(out)", src)
+        self.assertIn("if (real)\n"
+                      "        ((void (*)(void *, void *, void *))real)"
+                      "(self, out, extra);", src)
+
     def test_witness_can_enable_it_and_dumps_the_markers(self):
         text = (ROOT / "tools/six_tile_witness.py").read_text()
         self.assertIn("SIX_HOME_TRACE", text)
@@ -154,8 +185,90 @@ class WiringTest(unittest.TestCase):
         self.assertGreaterEqual(script.count("NAC_HOME_TRACE"), 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class RequestedAppReassertTest(unittest.TestCase):
+    """The HMI's own setMainScreenActive('HmiSessionState') replaces
+    mRequestedAppId, so notifyAlive can never match the app (m21b/m23).
+
+    UNCONDITIONAL since m23: the env gate was dropped because the host->guest
+    env whitelist silently swallowed the knob. The shim itself is still only
+    preloaded under NAC_HOME_TRACE=1, so the behaviour is as opt-in as the trace.
+    """
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_marker(self):
+        self.assertIn("NAC_HOME_TRACE req_reassert name='%s' status=%d real=1",
+                      self.src)
+        self.assertIn("NAC_HOME_TRACE req_reassert name='%s' missing_symbol",
+                      self.src)
+
+    def test_reassert_is_unconditional(self):
+        # the guard must not consult any env: the whole shim is the opt-in
+        start = self.src.index("static void maybe_reassert_req")
+        body = self.src[start:self.src.index("void nac_home_alive", start)]
+        self.assertNotIn("getenv", body)
+        self.assertNotIn("NAC_HOME_FORCE_REQ", body)
+        # and it always calls through when handed a self and a name
+        self.assertIn("if (!self || !name) return;", body)
+
+    def test_uses_the_stock_setter_with_the_alive_string(self):
+        # stock setter, resolved through dlsym, called with notifyAlive's own
+        # param_3 (the app's alive QString) - no construction, no member write
+        self.assertIn('dlsym(RTLD_NEXT, "_ZN9HMIMaster19setMainScreenActiveE7QString")',
+                      self.src)
+        self.assertIn("((void (*)(void *, void *))real_setmsa2)(self, name);",
+                      self.src)
+        self.assertIn("maybe_reassert_req(self, name);", self.src)
+        # it must run BEFORE the real notifyAlive (the match happens inside it)
+        body = self.src[self.src.index("void nac_home_alive(void *self, void *cid, void *name)\n    __asm__"):]
+        self.assertLess(body.index("maybe_reassert_req(self, name);"),
+                        body.index("((void (*)(void *, void *, void *))real)"
+                                   "(self, cid, name);"))
+        # and it must not fabricate the other show preconditions
+        self.assertNotIn("*((unsigned char *)self + 0x1c9) =",
+                         self.src)
+        self.assertNotIn("*((unsigned char *)self + 0x29c) =",
+                         self.src)
+
+    def test_notify_req_reports_the_preconditions_without_fixing_them(self):
+        self.assertIn("NAC_HOME_TRACE notify_req req='%s' status=%d runup=%d",
+                      self.src)
+
+
+class HomeEnvPassthroughTest(unittest.TestCase):
+    """A HOME knob that the host never forwards is silently absent in the guest.
+
+    m23: NAC_HOME_FORCE_REQ and NAC_HOME_CMD_CANDIDATES were set on the host
+    but the guest env had only NAC_HOME_TRACE/NAC_HOME_HKS, so the re-assert
+    never ran and the 0x24 candidate was never injected - the run looked like
+    a firmware result while the input was simply missing.
+    """
+
+    def test_every_home_knob_documented_by_the_shim_is_forwarded(self):
+        src = SRC.read_text()
+        knobs = set(re.findall(r'getenv\("(NAC_HOME_[A-Z_]+)"\)', src))
+        self.assertIn('NAC_HOME_HKS', knobs)
+        host = QEMU_RT3.read_text()
+        for knob in sorted(knobs):
+            # NAC_HOME_TRACE rides the diag preamble, not the rt whitelist
+            self.assertIn(f"'{knob}'", host, knob)
+
+    def test_witness_candidates_need_no_env(self):
+        """m23: the candidate list is fixed in code, 0x24 first, 0x20 fallback."""
+        witness = (ROOT / "tools/six_tile_witness.py").read_text()
+        self.assertIn("HOME_CMD_CANDIDATES = ('36', '32')", witness)
+        self.assertNotIn("os.environ.get(\n                        "
+                         "'NAC_HOME_CMD_CANDIDATES'", witness)
+
+
+class UnconditionalKnobsTest(unittest.TestCase):
+    def test_no_force_req_knob_remains_in_code(self):
+        """The knob is gone from the shim and the host whitelist (comments may
+        still explain why it was removed)."""
+        src = SRC.read_text()
+        self.assertNotIn('getenv("NAC_HOME_FORCE_REQ")', src)
+        self.assertNotIn("'NAC_HOME_FORCE_REQ'", QEMU_RT3.read_text())
 
 
 class LauncherStdinTest(unittest.TestCase):
@@ -241,3 +354,118 @@ class InMasterHksTest(unittest.TestCase):
     def test_env_reaches_the_guest(self):
         q = (ROOT / "tools/qemu_rt3.py").read_text()
         self.assertIn("'NAC_HOME_HKS'", q)
+
+
+class BootRetryTest(unittest.TestCase):
+    """A ~50 % master-init stall must not burn the lane: one labelled retry."""
+
+    def setUp(self):
+        self.text = (ROOT / "tools/six_tile_witness.py").read_text()
+
+    def test_single_labelled_retry_on_no_master(self):
+        self.assertIn("SIX_BOOT_RETRY reason=%s attempt=%d first=%s", self.text)
+        self.assertIn("SIX_BOOT_RETRIES", self.text)
+        self.assertIn("'no_master'", self.text)
+        # the first attempt keeps its own evidence dir and its no-claim tag
+        self.assertIn("s.get('tag') == 'no-master'", self.text)
+        self.assertIn("'-attempt%d' % attempt", self.text)
+
+    def test_retry_is_bounded_and_does_not_repeat_a_real_verdict(self):
+        self.assertIn("if retries > 0:", self.text)
+        # only a no-claim whose tag is no-master is retried (never a pass,
+        # never a stalled/partial run that already got its verdict)
+        self.assertIn("s.get('no_claim') and s.get('tag') == 'no-master'",
+                      self.text)
+
+    def test_summary_records_the_tag(self):
+        self.assertIn("'tag': tag,", self.text)
+
+
+class FilterProbeTest(unittest.TestCase):
+    """m25: filter_ret=0 for 0x24 AND 0x20, so the HMI's registered line accepts
+    nothing. The probe must test 'needs the press flag' and 'needs the line
+    fields' SEPARATELY, through the shipped functions only."""
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_opt_in_and_one_shot(self):
+        self.assertIn('getenv("NAC_HOME_PROBE")', self.src)
+        self.assertIn("static int done20, done24;", self.src)
+        self.assertIn("if (cmd == 0x20) done20 = 1; else done24 = 1;", self.src)
+
+    def test_probe_a_sets_the_press_flag(self):
+        self.assertIn('"NAC_HOME_PROBE flag cmd=%d flag=1 ret=%d\\n"',
+                      self.src)
+        # the flag variant goes through the SAME resolved original
+        self.assertIn("real_filters)(cm, cmd, 1)", self.src)
+
+    def test_probe_b_replays_the_registered_line_bytes(self):
+        # the exact words the HMI registered (m25 reg_input)
+        self.assertIn("{ 0x0f, 0x00, 0x24, 0x05, 0x00 }", self.src)
+        self.assertIn("{ 0x00, 0x00, 0x00, 0x24, 0x01 }", self.src)
+        self.assertIn('"NAC_HOME_PROBE line bytes=%02x%02x%02x%02x%02x "',
+                      self.src)
+
+    def test_probe_never_forges_a_dispatch(self):
+        # it only calls the real triggerFilters/triggerCommand and logs their
+        # return; it never touches the HMI, the screen manager or a UI call
+        body = self.src[self.src.index("static void probe_filters"):
+                        self.src.index("/* ---- safe QString preview")]
+        for banned in ("requestShow", "ScreenManager", "setHksEnabled",
+                       "sgnInputCmdReceived("):
+            self.assertNotIn(banned, body, banned)
+
+    def test_host_forwards_the_knob(self):
+        self.assertIn("'NAC_HOME_PROBE'", QEMU_RT3.read_text())
+
+
+class RunupClearTest(unittest.TestCase):
+    """m27: with runup=1 the shipped notifyAlive returns before its show branch
+    (0x37764418 ldrb [r4,#0x1c9]; 0x37764420 beq 0x37764454). The shim restores
+    the stock 'run-up not complete' state for APPs only."""
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_clears_the_exact_byte_notifyalive_tests(self):
+        self.assertIn("#define HMIMASTER_RUNUP 0x1c9", self.src)
+        body = _flat(self.src[self.src.index("static void maybe_clear_runup"):
+                              self.src.index("void nac_home_alive", self.src.index("static void maybe_clear_runup"))])
+        self.assertIn("*((unsigned char *)self + HMIMASTER_RUNUP) = 0;", body)
+        # only when it is actually set, and it reports prev and the new value
+        self.assertIn("if (prev == 0) return;", body)
+        self.assertIn("NAC_HOME_TRACE runup_cleared prev=%d now=%d name='%s'",
+                      body)
+
+    def test_never_touches_the_hmi_session_client(self):
+        body = _flat(self.src[self.src.index("static int name_is_app"):
+                              self.src.index("static void maybe_clear_runup")])
+        self.assertIn('#define HMI_SESSION_NAME "HmiSessionState"', self.src)
+        self.assertIn("if (nb[i] == 0 && sess[i] == 0) return 0;", body)
+        # the call is guarded by that predicate
+        clear = _flat(self.src[self.src.index("static void maybe_clear_runup"):
+                               self.src.index("void nac_home_alive", self.src.index("static void maybe_clear_runup"))])
+        self.assertIn("if (!name_is_app(name)) return;", clear)
+
+    def test_runs_before_the_real_notifyalive(self):
+        body = self.src[self.src.index("void nac_home_alive(void *self, void *cid, void *name)\n{"):]
+        self.assertLess(body.index("maybe_clear_runup(self, name);"),
+                        body.index("((void (*)(void *, void *, void *))real)"
+                                   "(self, cid, name);"))
+
+    def test_writes_only_the_one_byte_and_fakes_nothing(self):
+        clear = _flat(self.src[self.src.index("static void maybe_clear_runup"):
+                               self.src.index("void nac_home_alive", self.src.index("static void maybe_clear_runup"))])
+        # exactly one store into the master; the other `= 0;` clears the
+        # local preview buffer, not a member
+        self.assertEqual(clear.count("HMIMASTER_RUNUP) = 0;"), 1)
+        self.assertEqual(clear.count("(unsigned char *)self +"), 3)  # read,
+        # re-read for the marker, and the single store
+
+        for banned in ("requestShow", "ScreenManager", "showMainScreen"):
+            self.assertNotIn(banned, clear, banned)
+
+
+if __name__ == "__main__":
+    unittest.main()
