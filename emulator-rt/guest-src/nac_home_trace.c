@@ -300,6 +300,7 @@ int nac_home_filters(void *self, int cmd, int flag)
 
 /* ---- CommandManager::triggerCommand(const InputCommand&) ---------------- */
 static void *real_cmd;
+static void probe_filters(void *cm, int cmd);
 void nac_home_cmd(void *self, const void *cmd)
     __asm__("_ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE");
 void nac_home_cmd(void *self, const void *cmd)
@@ -319,6 +320,78 @@ void nac_home_cmd(void *self, const void *cmd)
     }
     if (real)
         ((void (*)(void *, const void *))real)(self, cmd);
+    /* m25: probe what the shipped filter needs, once, after the real call. */
+    if (p) probe_filters(self, (int)p[3]);
+}
+
+/* ---- offline discriminating probe (opt-in NAC_HOME_PROBE=1) -------------
+ * m25 proved the ladder reaches triggerFilters but it returns 0 for BOTH 0x24
+ * and 0x20, so sgnInputCmdReceived is never emitted and nothing reaches the
+ * HMI. Reading the shipped filter code (SSWFilter @0x3776e1d0, ctor
+ * @0x3776e2fc) narrows it to the SInputLine fields the HMI registered:
+ *
+ *   registered carousel line: 0f,00,24,05,00
+ *       +4 steeringwheel 0xf   +8 hnetFlux 0    +0xc pressType 0x24
+ *       +0x10 displayCtx 5     +0x14 faceplate 0
+ *   SSWFilter own state:       +4 0x7fffffff   +8 0xaf     +0xc 0x20
+ *   acceptInput accepts pressType 0x1a/0x1b/0x1c/0x1e only (and for
+ *   faceplate==2, hnetFlux == getHnetFlux()-0x30).
+ *
+ * The broker path can only ever produce a 4-byte InputCommand
+ * { 00,00,cmd,00 }, so bytes 0,1 and 4 are always 0 and triggerFilters is
+ * always called with flag=false. These probes test the two remaining
+ * hypotheses SEPARATELY, one command each, and log every return:
+ *
+ *   A) flag:          triggerFilters(cm, 0x20|0x24, flag=1)
+ *   B) line fields:   the real triggerCommand with a 5-byte InputCommand
+ *                     copied from the registered line ({0f,00,24,05,00} and
+ *                     {00,00,00,24,01})
+ *
+ * It only WATCHES what the shipped functions return - it never injects into
+ * the HMI and never fakes a result. Gated by NAC_HOME_PROBE=1 (independent of
+ * the trace switch so the ladder stays readable), one-shot per command. */
+static void probe_filters(void *cm, int cmd)
+{
+    const char *e = getenv("NAC_HOME_PROBE");
+    static int done20, done24;
+    char b[BUF];
+    int n;
+    int ret;
+    int *d;
+    if (!(e && e[0] == '1' && e[1] == '\0')) return;
+    if (!cm || (cmd != 0x20 && cmd != 0x24)) return;
+    if ((cmd == 0x20 && done20) || (cmd == 0x24 && done24)) return;
+    if (cmd == 0x20) done20 = 1; else done24 = 1;
+    if (!real_filters)
+        real_filters = dlsym(RTLD_NEXT, "_ZN14CommandManager14triggerFiltersEib");
+    if (!real_filters) return;
+    /* A: the same command with the press flag set (what a real press sets) */
+    ret = ((int (*)(void *, int, int))real_filters)(cm, cmd, 1);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_PROBE flag cmd=%d flag=1 ret=%d\n", cmd, ret);
+    emit(b, n);
+    /* B: a 5-byte InputCommand taken from the registered line. Byte layout is
+     * the shipped one (triggerCommand reads byte[0..4]; triggerFilters gets
+     * (char)byte[3] as the command). */
+    {
+        static const unsigned char lines[][5] = {
+            { 0x0f, 0x00, 0x24, 0x05, 0x00 },   /* registered carousel line */
+            { 0x00, 0x00, 0x00, 0x24, 0x01 },   /* cmd in byte[3], flag=1 */
+        };
+        unsigned int i;
+        for (i = 0; i < sizeof lines / sizeof lines[0]; i++) {
+            unsigned char c[8];
+            int k;
+            for (k = 0; k < 8; k++) c[k] = (k < 5) ? lines[i][k] : 0;
+            d = (int *)c;
+            ((void (*)(void *, const void *))real_cmd)(cm, c);
+            n = snprintf(b, sizeof b,
+                         "NAC_HOME_PROBE line bytes=%02x%02x%02x%02x%02x "
+                         "done=1 d0=%08x\n",
+                         c[0], c[1], c[2], c[3], c[4], (unsigned)*d);
+            emit(b, n);
+        }
+    }
 }
 
 /* ---- safe QString preview ------------------------------------------------

@@ -376,5 +376,44 @@ class BootRetryTest(unittest.TestCase):
         self.assertIn("'tag': tag,", self.text)
 
 
+class FilterProbeTest(unittest.TestCase):
+    """m25: filter_ret=0 for 0x24 AND 0x20, so the HMI's registered line accepts
+    nothing. The probe must test 'needs the press flag' and 'needs the line
+    fields' SEPARATELY, through the shipped functions only."""
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_opt_in_and_one_shot(self):
+        self.assertIn('getenv("NAC_HOME_PROBE")', self.src)
+        self.assertIn("static int done20, done24;", self.src)
+        self.assertIn("if (cmd == 0x20) done20 = 1; else done24 = 1;", self.src)
+
+    def test_probe_a_sets_the_press_flag(self):
+        self.assertIn('"NAC_HOME_PROBE flag cmd=%d flag=1 ret=%d\\n"',
+                      self.src)
+        # the flag variant goes through the SAME resolved original
+        self.assertIn("real_filters)(cm, cmd, 1)", self.src)
+
+    def test_probe_b_replays_the_registered_line_bytes(self):
+        # the exact words the HMI registered (m25 reg_input)
+        self.assertIn("{ 0x0f, 0x00, 0x24, 0x05, 0x00 }", self.src)
+        self.assertIn("{ 0x00, 0x00, 0x00, 0x24, 0x01 }", self.src)
+        self.assertIn('"NAC_HOME_PROBE line bytes=%02x%02x%02x%02x%02x "',
+                      self.src)
+
+    def test_probe_never_forges_a_dispatch(self):
+        # it only calls the real triggerFilters/triggerCommand and logs their
+        # return; it never touches the HMI, the screen manager or a UI call
+        body = self.src[self.src.index("static void probe_filters"):
+                        self.src.index("/* ---- safe QString preview")]
+        for banned in ("requestShow", "ScreenManager", "setHksEnabled",
+                       "sgnInputCmdReceived("):
+            self.assertNotIn(banned, body, banned)
+
+    def test_host_forwards_the_knob(self):
+        self.assertIn("'NAC_HOME_PROBE'", QEMU_RT3.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()
