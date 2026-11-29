@@ -13,6 +13,7 @@ gate is held by another lane:
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -142,7 +143,39 @@ class TestHarnessUnit(unittest.TestCase):
         self.assertFalse((overlay / "nac-full-os.target.d").exists())
 
 
-class TestDriverDryRun(unittest.TestCase):
+class TestCaptureHelper(unittest.TestCase):
+    """The AF_PACKET capture's DNS parser decides how a run is read."""
+
+    def test_dns_parser_host_build(self):
+        # Compiles the SAME parser (cwh_capture.c with CWH_HOST_TEST) on the
+        # host and checks real mDNS messages: PTR/SRV/A/TXT, truncation, and a
+        # compression-pointer loop. A parser bug must not be able to show up in
+        # a granted run as "sent but no names".
+        src = ROOT / "emulator-rt/guest-src"
+        test = src / "test_cwh_capture_dns.c"
+        if not test.is_file():
+            self.skipTest("host DNS test source missing")
+        cc = shutil.which("cc") or shutil.which("clang")
+        if not cc:
+            self.skipTest("no host cc")
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "t_dns"
+            build = subprocess.run(
+                [cc, "-I", str(src), "-DCWH_HOST_TEST", "-o", str(binary), str(test)],
+                capture_output=True, text=True, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True,
+                                 timeout=60)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("RESULT PASS", run.stdout)
+
+    def test_capture_staged_as_helper(self):
+        # guest-setup.sh runs /tmp/nac/cwh_capture, which stage.sh gets from
+        # /nac-full/helpers; stock_full_boot must pack it there.
+        src = (HARNESS / "guest-setup.sh").read_text()
+        self.assertIn("/tmp/nac/cwh_capture", src)
+        boot = Path(stock_full_boot.__file__).read_text()
+        self.assertIn("nac-full/helpers/cwh_capture", boot)
     def test_dry_run_selects_opt_in(self):
         run = subprocess.run(
             [sys.executable, str(HARNESS / "run_harness.py"), "--dry-run"],
