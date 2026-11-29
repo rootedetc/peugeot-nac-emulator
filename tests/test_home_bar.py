@@ -90,6 +90,34 @@ class ButtonPlanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             hb.button_action("BACK")
 
+    def test_press_carries_the_slot_port_base_when_it_is_not_slot_1(self):
+        # A host press runs in the guest shell, which does not inherit
+        # NAC_TILE_PORT_BASE from rt-start.sh: slots 2/3 must pass it inline
+        # or the app would connect to slot 1's listener.
+        original = os.environ.get("NAC_QEMU_SLOT")
+
+        def command(slot):
+            if slot is None:
+                os.environ.pop("NAC_QEMU_SLOT", None)
+            else:
+                os.environ["NAC_QEMU_SLOT"] = str(slot)
+            return hb.guest_command("DRIVE", 1, "abc123")
+
+        try:
+            self.assertNotIn("NAC_TILE_PORT_BASE", command(1))
+            self.assertNotIn("NAC_TILE_PORT_BASE", command(None))
+            for slot, base in ((2, 5655), (3, 5755)):
+                line = command(slot)
+                self.assertIn("NAC_TILE_PORT_BASE=%d sh " % base, line, slot)
+                syntax = subprocess.run(["sh", "-n", "-c", line],
+                                        capture_output=True, text=True, timeout=10)
+                self.assertEqual(syntax.returncode, 0, syntax.stderr)
+        finally:
+            if original is None:
+                os.environ.pop("NAC_QEMU_SLOT", None)
+            else:
+                os.environ["NAC_QEMU_SLOT"] = original
+
     def test_probe_command_is_read_only(self):
         command = hb.probe_command(11, "abc123")
         self.assertIn("climate-status", command)

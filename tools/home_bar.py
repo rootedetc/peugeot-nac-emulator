@@ -168,6 +168,17 @@ def button_action(button: str) -> dict:
             "why": "nac-tile-apps.sh start " + tile}
 
 
+def tile_port_base() -> int:
+    """The tile launcher's stream port base for THIS host process.
+
+    Slot 1 (or no gate) keeps the historic 5555. Slot n>1 must press on the
+    shifted base (5655/5755), because a host press runs in the guest's shell
+    and does not inherit ``NAC_TILE_PORT_BASE`` from ``rt-start.sh``.
+    """
+    from uicontrols_ports import port_base, slot_from_env
+    return port_base(slot_from_env())
+
+
 def guest_command(button: str, seq: int, token: str) -> str | None:
     """The exact console-mailbox line for one press (None for non-guest buttons).
 
@@ -194,11 +205,16 @@ def guest_command(button: str, seq: int, token: str) -> str | None:
         tile = TILE_BUTTONS[str(button).upper()]
         body = "tile " + tile
         log = "/tmp/nac-tile-apps.log"
-    return ("if [ -f %(agent)s ]; then sh %(agent)s %(body)s 2>&1 | "
+    base = tile_port_base()
+    # Slot 1 is the guest's own default; other slots must be explicit or the
+    # app would connect to another slot's listener.
+    env_prefix = "" if base == 5555 else "NAC_TILE_PORT_BASE=%d" % base
+    return ("if [ -f %(agent)s ]; then %(env)s sh %(agent)s %(body)s 2>&1 | "
             "/bin/busybox tee -a %(log)s & else echo "
             "NAC_HOME_BAR_AGENT_MISSING path=%(agent)s; fi; "
             "echo NAC_HOME_BAR_ACK seq=%(seq)d token=%(token)s button=%(button)s"
-            % {"agent": GUEST_SCRIPT, "body": body, "log": log,
+            % {"agent": GUEST_SCRIPT, "env": env_prefix,
+               "body": body, "log": log,
                "seq": seq, "token": token, "button": str(button).upper()})
 
 
