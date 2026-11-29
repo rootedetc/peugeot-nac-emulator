@@ -934,7 +934,8 @@ def main():
                  'NAC_MOCK_VEHICLE_TAGIDS',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
-                 'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS'):
+                 'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
+                 'NAC_HOME_HKS'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by

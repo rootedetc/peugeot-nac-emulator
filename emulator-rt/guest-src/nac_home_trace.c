@@ -25,6 +25,10 @@
  *   _ZN9HMIMaster20writeLastUserContextE7QString
  *   _ZN9HMIMaster19setMainScreenActiveE7QString
  *   _ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString
+ *   (opt-in NAC_HOME_HKS=1) CommandManager::setHksEnabled(bool) @0x3776ff64,
+ *   called directly on HMIMaster+0x2a4 from inside forceInputNotification:
+ *   the same +0x90 byte the stock runup-complete path sets, without the
+ *   ClientId comparison the broker path performs.
  *
  * Safety:
  *   - inert unless NAC_HOME_TRACE=1 (no dlsym, no writes, no extra calls);
@@ -60,9 +64,15 @@ extern char *getenv(const char *);
 extern int snprintf(char *, unsigned long, const char *, ...);
 extern long write(int, const void *, unsigned long);
 extern int getpid(void);
+extern int open(const char *, int);
 
 #define RTLD_NEXT ((void *)-1l)
 #define BUF 192
+/* HMIMaster -> CommandManager offset (HMIMaster::forceInputNotification does
+ * `add r0, r0, #676`); the HKs-enabled byte inside CommandManager is +0x90
+ * (checkEventGuard reads it, setHksEnabled writes it). */
+#define HMIMASTER_COMMANDMANAGER 0x2a4
+#define CM_HKS_ENABLED 0x90
 
 static int trace_on(void)
 {
@@ -76,8 +86,13 @@ static int trace_on(void)
 
 static void emit(const char *buf, int n)
 {
-    if (n > 0 && n < BUF + 32)
-        (void)write(2, buf, (unsigned long)n);
+    /* stderr (the master log) AND /dev/console (the serial witness console),
+     * so the markers survive even when the master-log tail is not dumped. */
+    static int con = -2;
+    if (n <= 0 || n >= BUF + 32) return;
+    (void)write(2, buf, (unsigned long)n);
+    if (con == -2) con = open("/dev/console", 1 /* O_WRONLY */);
+    if (con >= 0) (void)write(con, buf, (unsigned long)n);
 }
 
 static void *resolve(void **slot, const char *name)
@@ -107,6 +122,34 @@ void nac_home_broker(void *self, void *cid, int cmd)
         ((void (*)(void *, void *, int))real)(self, cid, cmd);
 }
 
+/* ---- opt-in in-master HK enable (NAC_HOME_HKS=1) ------------------------- */
+static void *real_sethks;
+static int hks_done;
+
+static void maybe_enable_hks(void *self)
+{
+    const char *e = getenv("NAC_HOME_HKS");
+    char *cm;
+    char b[BUF];
+    int n;
+    if (!(e && e[0] == '1' && e[1] == '\0')) return;
+    if (hks_done || !self) return;
+    if (!real_sethks)
+        real_sethks = dlsym(RTLD_NEXT, "_ZN14CommandManager13setHksEnabledEb");
+    if (!real_sethks) {
+        n = snprintf(b, sizeof b, "NAC_HOME_TRACE hks_enable missing_symbol\n");
+        emit(b, n);
+        return;
+    }
+    cm = (char *)self + HMIMASTER_COMMANDMANAGER;
+    ((void (*)(void *, int))real_sethks)(cm, 1);
+    hks_done = 1;
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_TRACE hks_enable self=%p cm=%p real=1 after=%d\n",
+                 self, cm, (int)(*(unsigned char *)(cm + CM_HKS_ENABLED)));
+    emit(b, n);
+}
+
 /* ---- HMIMaster::forceInputNotification(int) ----------------------------- */
 static void *real_force;
 void nac_home_force(void *self, int cmd)
@@ -121,6 +164,7 @@ void nac_home_force(void *self, int cmd)
                      "NAC_HOME_TRACE force_input self=%p cmd=%d real=%d\n",
                      self, cmd, real != 0);
         emit(b, n);
+        maybe_enable_hks(self);
     }
     if (real)
         ((void (*)(void *, int))real)(self, cmd);

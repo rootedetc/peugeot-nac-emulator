@@ -39,6 +39,7 @@ MARKERS = (
     "NAC_HOME_TRACE set_main_screen str='%s' real=%d",
     "NAC_HOME_TRACE msa_broker str='%s' variant=%p real=%d",
     "NAC_HOME_TRACE notify_ids cid_str='%s' name_str='%s'",
+    "NAC_HOME_TRACE hks_enable self=%p cm=%p real=1 after=%d",
 )
 
 SYMBOLS = (
@@ -207,3 +208,30 @@ class HomeInjectorHkEnableTest(unittest.TestCase):
     def test_comment_records_the_reason(self):
         for marker in ("checkEventGuard", "+0x90", "setHksEnabled", "event guard"):
             self.assertIn(marker, self.text)
+
+
+class InMasterHksTest(unittest.TestCase):
+    """NAC_HOME_HKS=1: set CommandManager[+0x90] from inside the master."""
+
+    def setUp(self):
+        self.src = (ROOT / "emulator-rt/guest-src/nac_home_trace.c").read_text()
+
+    def test_calls_the_exported_setter_on_the_command_manager(self):
+        self.assertIn("_ZN14CommandManager13setHksEnabledEb", self.src)
+        self.assertIn("#define HMIMASTER_COMMANDMANAGER 0x2a4", self.src)
+        self.assertIn("#define CM_HKS_ENABLED 0x90", self.src)
+        self.assertIn("(char *)self + HMIMASTER_COMMANDMANAGER", self.src)
+        self.assertIn("((void (*)(void *, int))real_sethks)(cm, 1);", self.src)
+
+    def test_opt_in_and_readback(self):
+        self.assertIn('getenv("NAC_HOME_HKS")', self.src)
+        self.assertIn("hks_enable self=%p cm=%p real=1 after=%d", self.src)
+        self.assertIn("cm + CM_HKS_ENABLED", self.src)
+        # enabled inside force_input, so triggerCommand inside the real call
+        # sees the byte already set
+        body = self.src.split("maybe_enable_hks(self);", 1)[1]
+        self.assertIn("if (real)", body.split("}")[0] + "}" if False else body[:120])
+
+    def test_env_reaches_the_guest(self):
+        q = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'NAC_HOME_HKS'", q)
