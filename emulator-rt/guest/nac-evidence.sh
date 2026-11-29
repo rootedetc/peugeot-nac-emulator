@@ -55,6 +55,12 @@ finish)
     echo SIX_MASTER
     bounded "$MASTER_LOG" 2000 'forceInputNotification|triggerKeyboardCommand|triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|inputCmd|ClientBroker|NAC_HOME_TRACE' | /bin/busybox tail -60
     echo SIX_MASTER_END
+    echo SIX_MASTER_ATTEMPT1
+    /bin/busybox tail -n 80 /tmp/nac-master-stderr.attempt1.log 2>/dev/null
+    echo SIX_MASTER_ATTEMPT1_END
+    echo SIX_MASTER_ATTEMPT2
+    /bin/busybox tail -n 80 /tmp/nac-master-stderr.attempt2.log 2>/dev/null
+    echo SIX_MASTER_ATTEMPT2_END
     echo SIX_MASTER_TAIL
     /bin/busybox tail -n 150 "$MASTER_LOG" 2>/dev/null
     echo SIX_MASTER_TAIL_END
@@ -73,6 +79,15 @@ finish)
     echo SIX_DLT
     /bin/busybox tail -120 "$DLT" 2>/dev/null
     echo SIX_DLT_END
+    echo SIX_HMI_PRELOAD
+    hp=$(/bin/busybox pidof HMIInternalApplication 2>/dev/null | /bin/busybox cut -d' ' -f1)
+    if [ -n "$hp" ]; then
+        /bin/busybox tr '\0' '\n' < /proc/$hp/environ 2>/dev/null | \
+            /bin/busybox grep -a '^LD_PRELOAD='
+    else
+        echo "hmi_absent"
+    fi
+    echo SIX_HMI_PRELOAD_END
     echo SIX_LIST
     /bin/sh /tmp/nac/nac-tile-apps.sh list
     echo SIX_PS

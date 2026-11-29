@@ -35,6 +35,15 @@ MARKERS = (
     "NAC_HOME_TRACE event_guard self=%p value=%d real=%d",
     "NAC_HOME_TRACE hks_disabled self=%p value=%d real=%d",
     "NAC_HOME_TRACE runup_done self=%p real=%d after=%d",
+    "NAC_HOME_TRACE last_user_context str='%s' real=%d",
+    "NAC_HOME_TRACE set_main_screen str='%s' real=%d",
+    "NAC_HOME_TRACE msa_broker str='%s' variant=%p real=%d",
+    "NAC_HOME_TRACE notify_ids cid_str='%s' name_str='%s'",
+    "NAC_HOME_TRACE hks_enable self=%p cm=%p real=1 after=%d",
+    "NAC_HOME_TRACE filter_ret cmd=%d flag=%d ret=%d",
+    "NAC_HOME_TRACE reg_input in=%s out=%s real=%d",
+    "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d",
+    "NAC_HOME_TRACE emit_words out=%s in=%s",
 )
 
 SYMBOLS = (
@@ -49,6 +58,11 @@ SYMBOLS = (
     "_ZNK14CommandManager15checkEventGuardEv",
     "_ZNK11CBlackPanel23isHKsProcessingDisabledEv",
     "_ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE",
+    "_ZN9HMIMaster20writeLastUserContextE7QString",
+    "_ZN9HMIMaster19setMainScreenActiveE7QString",
+    "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString",
+    "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE",
+    "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE",
 )
 
 
@@ -79,12 +93,24 @@ class TraceSourceTest(unittest.TestCase):
         # every original comes from RTLD_NEXT and is only called when non-NULL
         self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
         # one central resolver, used by every hook
-        self.assertEqual(self.src.count("resolve(&real_"), 11)
+        self.assertEqual(self.src.count("resolve(&real_"), 16)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)
         self.assertIn("((void (*)(void *, void *, int))real)(self, cid, cmd)",
                       self.src)
+
+    def test_qstring_preview_is_bounded_and_sanity_checked(self):
+        text = self.src
+        self.assertIn("static int qstr_preview(", text)
+        self.assertIn("d >= 0xff000000u", text)
+        self.assertIn("(d & 3u)", text)
+        self.assertIn("size > 128", text)
+        self.assertIn("off < -4096 || off > 4096", text)
+        self.assertIn("c >= 0x20 && c < 0x7f", text)
+        # no Qt API is called on the decoded object
+        for banned in ("QString::", "QString(", "toUtf8", "toStdString"):
+            self.assertNotIn(banned, text)
 
     def test_no_fake_behaviour_only_logging(self):
         # no drawing, no Qt/dbus, no writes into the frame
@@ -188,3 +214,30 @@ class HomeInjectorHkEnableTest(unittest.TestCase):
     def test_comment_records_the_reason(self):
         for marker in ("checkEventGuard", "+0x90", "setHksEnabled", "event guard"):
             self.assertIn(marker, self.text)
+
+
+class InMasterHksTest(unittest.TestCase):
+    """NAC_HOME_HKS=1: set CommandManager[+0x90] from inside the master."""
+
+    def setUp(self):
+        self.src = (ROOT / "emulator-rt/guest-src/nac_home_trace.c").read_text()
+
+    def test_calls_the_exported_setter_on_the_command_manager(self):
+        self.assertIn("_ZN14CommandManager13setHksEnabledEb", self.src)
+        self.assertIn("#define HMIMASTER_COMMANDMANAGER 0x2a4", self.src)
+        self.assertIn("#define CM_HKS_ENABLED 0x90", self.src)
+        self.assertIn("(char *)self + HMIMASTER_COMMANDMANAGER", self.src)
+        self.assertIn("((void (*)(void *, int))real_sethks)(cm, 1);", self.src)
+
+    def test_opt_in_and_readback(self):
+        self.assertIn('getenv("NAC_HOME_HKS")', self.src)
+        self.assertIn("hks_enable self=%p cm=%p real=1 after=%d", self.src)
+        self.assertIn("cm + CM_HKS_ENABLED", self.src)
+        # enabled inside force_input, so triggerCommand inside the real call
+        # sees the byte already set
+        body = self.src.split("maybe_enable_hks(self);", 1)[1]
+        self.assertIn("if (real)", body.split("}")[0] + "}" if False else body[:120])
+
+    def test_env_reaches_the_guest(self):
+        q = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'NAC_HOME_HKS'", q)

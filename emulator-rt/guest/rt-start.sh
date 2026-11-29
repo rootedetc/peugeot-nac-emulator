@@ -88,11 +88,22 @@ BRIDGE_SO=$(bridge_so) || { echo "NAC_RT_BRIDGE selection failed; refusing to st
 # sltTemperatureGroupVisible slots so the WHD clock/temperature groups can
 # paint once their SHM records are written (opt-in; default lane unchanged).
 hmi_preload() {
+    # Opt-in run-up timing shim (default off): defers the HMI's
+    # setRunupComplete so the launched app's sltAlive meets HMIMaster[+0x1c9]==0
+    # and the stock notifyAlive show branch can start the LUC app.
+    runup=
+    if [ "${NAC_RT_RUNUP_HOLD:-0}" = "1" ] && [ -e /tmp/nac/libNacRunupHold.so ]; then
+        runup=/tmp/nac/libNacRunupHold.so:
+        # markers go to stderr: hmi_preload is captured with $( ), so anything
+        # echoed to stdout becomes part of LD_PRELOAD (apps-m17: the marker
+        # string was glued to the .so path and the shim never loaded)
+        echo "NAC_RUNUP_HOLD_PRELOAD=1" >&2
+    fi
     if [ "${NAC_RT_STATUSLINE_FORCE:-0}" = "1" ] && [ -e /tmp/nac/libNacStatuslineForce.so ]; then
-        echo "NAC_RT_STATUSLINE_FORCE_PRELOAD=1"
-        printf '%s' "/tmp/nac/libNacStatuslineForce.so:$BRIDGE_SO"
+        echo "NAC_RT_STATUSLINE_FORCE_PRELOAD=1" >&2
+        printf '%s' "${runup}/tmp/nac/libNacStatuslineForce.so:$BRIDGE_SO"
     else
-        printf '%s' "$BRIDGE_SO"
+        printf '%s' "$runup$BRIDGE_SO"
     fi
 }
 

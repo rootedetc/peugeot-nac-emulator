@@ -696,6 +696,47 @@ def build_home_trace():
     print("libNacHomeTrace built:", out, out.stat().st_size, "bytes")
 
 
+def build_runup_hold():
+    """Opt-in HMI timing shim: defer CHMIInternalApplicationMain::
+    setRunupComplete by NAC_RT_RUNUP_HOLD_SECS so HMIMaster[+0x1c9] stays 0
+    for the launched app's sltAlive (the stock notifyAlive show branch).
+    Inert unless NAC_RT_RUNUP_HOLD=1; one helper thread, one original call."""
+    out = GUEST / "libNacRunupHold.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/runup_hold.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_runup_hold.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-runup-hold compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "lib/libc.so.6", rootfs / "lib/libpthread.so.0",
+            rootfs / "lib/libdl.so.2"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-runup-hold: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-runup-hold link failed")
+    print("libNacRunupHold built:", out, out.stat().st_size, "bytes")
+    # The stock-lane initrd packs stock-overlay/helpers/, so keep a copy there
+    # (the stock sidecar's opt-in NAC_RT_RUNUP_HOLD preload needs it).
+    stock_copy = EMU / "guest/stock-overlay/helpers/libNacRunupHold.so"
+    if stock_copy.parent.is_dir():
+        shutil.copyfile(out, stock_copy)
+
+
 def build_hmi_register():
     """HMI preload that traces the stock QSF lookups (opt-in) and can print the
     process maps. It is preloaded into HMIInternalApplication by the display
@@ -851,6 +892,10 @@ STOCK_FILES = (
     ("nac-stock/systemd-catchup.sh", GUEST / "systemd-catchup.sh", True),
     ("nac-stock/stub-nsm-lifecycle.sh", GUEST / "stub-nsm-lifecycle.sh", True),
     ("nac-stock/stock-sidecar.conf", GUEST / "stock-sidecar.conf", False),
+    # Opt-in run-up shim for the stock HMI (NAC_RT_RUNUP_HOLD=1): the sidecar
+    # preloads it; without the file in this archive the env would silently do
+    # nothing.
+    ("nac-stock/libNacRunupHold.so", GUEST / "libNacRunupHold.so", False),
     ("nac-stock/init", STOCK_DIR / "init", True),
 )
 STOCK_SCRIPTS = ("init", "init.sh", "stock-sidecar.sh", "systemd-catchup.sh",
@@ -1080,6 +1125,7 @@ def run_all():
     build_bridge()
     build_dbus_call()
     build_home_trace()
+    build_runup_hold()
     build_hmi_register()
     build_navcore_mock()
     build_afw_init()

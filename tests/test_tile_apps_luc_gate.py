@@ -63,7 +63,7 @@ class LucGateTest(unittest.TestCase):
             "echo $n > \"$CALL_COUNT\"\n"
             "echo \"$NAC_DBUS_CALL\" >> \"$CALL_LOG\"\n"
             "if [ -n \"$CALL_DLT\" ]; then\n"
-            "  echo 'CPersistence::CKey::save(QString: HmiSessionState ): TRUE' >> \"$CALL_DLT\"\n"
+            "  echo \"CPersistence::CKey::save(QString: $CALL_DLT_UNIT ): TRUE\" >> \"$CALL_DLT\"\n"
             "fi\n"
             "case \"$CALL_MODE\" in\n"
             "  ok) echo \"REPLY ok type=2\" ;;\n"
@@ -174,7 +174,7 @@ class LucGateTest(unittest.TestCase):
             NAC_RT_TILE_LUC_SET_APP="1",
             NAC_TILE_PRE_WAIT_SECS="0",
             NAC_TILE_PRELAND_ATTEMPTS="3",
-            CALL_MODE="ok", CALL_DLT=str(dlt),
+            CALL_MODE="ok", CALL_DLT=str(dlt), CALL_DLT_UNIT=UNIT,
             NAC_TILE_DLT_LOG=str(dlt))
         self.assertIn("NAC_TILE_PRELAND_SAVE attempt=1 before=0 after=1", r.stdout)
         self.assertIn("attempts=1 ok=1 saved=1", r.stdout)
@@ -188,12 +188,21 @@ class LucGateTest(unittest.TestCase):
             NAC_RT_TILE_LUC_SET_APP="1",
             NAC_TILE_PRE_WAIT_SECS="0",
             NAC_TILE_PRELAND_ATTEMPTS="3",
-            CALL_MODE="ok", CALL_DLT="",
+            CALL_MODE="ok", CALL_DLT="", CALL_DLT_UNIT=UNIT,
             NAC_TILE_DLT_LOG=str(dlt))
         self.assertIn("before=0 after=0", r.stdout)
         self.assertIn("NAC_TILE_PRELAND_SAVE_UNCONFIRMED", r.stdout)
         self.assertIn("attempts=3 ok=3 saved=0", r.stdout)
         self.assertIn("RC=1", r.stdout)
+
+    def test_hard_deadlines_cannot_hang_the_run(self):
+        w = WITNESS.read_text()
+        self.assertIn("if st['pre_owned'] is None and now >= st['pre_deadline']:",
+                      w)
+        self.assertIn("SIX PREFLIGHT DEADLINE", w)
+        launcher = LAUNCHER.read_text()
+        self.assertIn("NAC_TILE_PRELAND_SECS", launcher)
+        self.assertIn("NAC_TILE_PRELAND_DEADLINE", launcher)
 
     def test_launch_is_skipped_when_the_gate_refuses(self):
         text = LAUNCHER.read_text()
@@ -361,7 +370,7 @@ class HomeCommandTest(unittest.TestCase):
             "#!/bin/sh\n"
             "echo \"$NAC_DBUS_CALL\" >> \"$CALL_LOG\"\n"
             "if [ -n \"$CALL_DLT\" ]; then\n"
-            "  echo 'CPersistence::CKey::save(QString: HmiSessionState ): TRUE' >> \"$CALL_DLT\"\n"
+            "  echo \"CPersistence::CKey::save(QString: $CALL_DLT_UNIT ): TRUE\" >> \"$CALL_DLT\"\n"
             "fi\n"
             "case \"$CALL_MODE\" in\n"
             "  ok) echo 'REPLY ok type=2' ;;\n"
@@ -494,6 +503,13 @@ class WitnessHomeWiringTest(unittest.TestCase):
                       "sltRegisterInputCommand", script)
         text = WITNESS.read_text()
         self.assertIn("nac-evidence.sh home", text)
+
+    def test_evidence_dump_has_an_ack_retry(self):
+        text = WITNESS.read_text()
+        self.assertIn("SIX_DUMP_RETRY_WAIT", text)
+        self.assertIn("console().count('SIX_DONE') <= dump_before", text)
+        script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        self.assertIn("SIX_MASTER_ATTEMPT1", script)
 
     def test_early_guest_exit_still_writes_evidence(self):
         """A failed boot must leave summary.json + the master/DLT dump."""

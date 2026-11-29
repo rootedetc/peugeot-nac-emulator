@@ -14,7 +14,9 @@
  *   _ZN12ClientBroker25sltForceInputNotificationE12QDBusVarianti
  *   _ZN9HMIMaster22forceInputNotificationEi
  *   _ZN14CommandManager22triggerKeyboardCommandEi
- *   _ZN14CommandManager14triggerFiltersEib
+ *   _ZN14CommandManager14triggerFiltersEib (logs the return value)
+ *   _ZN14CommandManager19sgnInputCmdReceivedE… (dispatch entry + output words)
+ *   _ZN14CommandManager23sltRegisterInputCommandE… (registered line words)
  *   _ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE
  *   _ZN14CommandManager27sltEmitInputCommandReceivedEi
  *   _ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString
@@ -22,6 +24,13 @@
  *   _ZNK14CommandManager15checkEventGuardEv
  *   _ZNK11CBlackPanel23isHKsProcessingDisabledEv
  *   _ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE
+ *   _ZN9HMIMaster20writeLastUserContextE7QString
+ *   _ZN9HMIMaster19setMainScreenActiveE7QString
+ *   _ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString
+ *   (opt-in NAC_HOME_HKS=1) CommandManager::setHksEnabled(bool) @0x3776ff64,
+ *   called directly on HMIMaster+0x2a4 from inside forceInputNotification:
+ *   the same +0x90 byte the stock runup-complete path sets, without the
+ *   ClientId comparison the broker path performs.
  *
  * Safety:
  *   - inert unless NAC_HOME_TRACE=1 (no dlsym, no writes, no extra calls);
@@ -37,8 +46,16 @@
  *   NAC_HOME_TRACE force_input self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE trigger_keyboard self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE trigger_filters self=0x.. cmd=32 flag=0 real=1
+ *   NAC_HOME_TRACE filter_ret cmd=32 flag=0 ret=1
+ *   NAC_HOME_TRACE reg_input in=… out=… real=1
+ *   NAC_HOME_TRACE emit_entry self=0x.. out=0x.. in=0x.. real=1
+ *   NAC_HOME_TRACE emit_words out=… in=…
  *   NAC_HOME_TRACE trigger_command self=0x.. bytes=00000020 hks=1 real=1
  *   NAC_HOME_TRACE runup_done self=0x.. real=1 after=1
+ *   NAC_HOME_TRACE last_user_context str='...'
+ *   NAC_HOME_TRACE set_main_screen str='...'
+ *   NAC_HOME_TRACE msa_broker str='...'
+ *   NAC_HOME_TRACE notify_ids cid_str='...' name_str='...'
  *   NAC_HOME_TRACE emit_input_cmd self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE notify_alive self=0x.. cid=0x.. name=0x.. real=1
  *   NAC_HOME_TRACE start_luc self=0x.. real=1
@@ -53,9 +70,15 @@ extern char *getenv(const char *);
 extern int snprintf(char *, unsigned long, const char *, ...);
 extern long write(int, const void *, unsigned long);
 extern int getpid(void);
+extern int open(const char *, int);
 
 #define RTLD_NEXT ((void *)-1l)
 #define BUF 192
+/* HMIMaster -> CommandManager offset (HMIMaster::forceInputNotification does
+ * `add r0, r0, #676`); the HKs-enabled byte inside CommandManager is +0x90
+ * (checkEventGuard reads it, setHksEnabled writes it). */
+#define HMIMASTER_COMMANDMANAGER 0x2a4
+#define CM_HKS_ENABLED 0x90
 
 static int trace_on(void)
 {
@@ -69,8 +92,13 @@ static int trace_on(void)
 
 static void emit(const char *buf, int n)
 {
-    if (n > 0 && n < BUF + 32)
-        (void)write(2, buf, (unsigned long)n);
+    /* stderr (the master log) AND /dev/console (the serial witness console),
+     * so the markers survive even when the master-log tail is not dumped. */
+    static int con = -2;
+    if (n <= 0 || n >= BUF + 32) return;
+    (void)write(2, buf, (unsigned long)n);
+    if (con == -2) con = open("/dev/console", 1 /* O_WRONLY */);
+    if (con >= 0) (void)write(con, buf, (unsigned long)n);
 }
 
 static void *resolve(void **slot, const char *name)
@@ -100,6 +128,95 @@ void nac_home_broker(void *self, void *cid, int cmd)
         ((void (*)(void *, void *, int))real)(self, cid, cmd);
 }
 
+/* ---- word dumps for the registered line and the dispatch ---------------- */
+static void words(char *out, unsigned long cap, const void *p, int n)
+{
+    unsigned long used = 0;
+    int i;
+    if (!p) { if (cap) out[0] = 0; return; }
+    for (i = 0; i < n && used + 10 < cap; i++) {
+        const unsigned char *b = (const unsigned char *)p + i * 4;
+        used += (unsigned long)snprintf(out + used, cap - used, "%s%02x%02x%02x%02x",
+                                        i ? "," : "", b[0], b[1], b[2], b[3]);
+    }
+    if (cap) out[used < cap ? used : cap - 1] = 0;
+}
+
+/* ---- CommandManager::sltRegisterInputCommand(ClientId, SInputLine, SOutputLine) */
+static void *real_reg;
+void nac_home_reg(void *self, void *cid, void *in, void *out)
+    __asm__("_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE");
+void nac_home_reg(void *self, void *cid, void *in, void *out)
+{
+    char b[BUF], wi[96], wo[96];
+    int n;
+    void *real = resolve(&real_reg,
+        "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE");
+    if (trace_on()) {
+        words(wi, sizeof wi, in, 6);
+        words(wo, sizeof wo, out, 6);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE reg_input in=%s out=%s real=%d\n",
+                     wi, wo, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *, void *))real)(self, cid, in, out);
+}
+
+/* ---- CommandManager::sgnInputCmdReceived(ClientId, SOutputLine, SExtraParam, SInputLine) */
+static void *real_emit_cb;
+void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
+    __asm__("_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
+{
+    char b[BUF], wo[96], wi[96];
+    int n;
+    void *real = resolve(&real_emit_cb,
+        "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d\n",
+                     self, out, in, real != 0);
+        emit(b, n);
+        words(wo, sizeof wo, out, 6);
+        words(wi, sizeof wi, in, 6);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE emit_words out=%s in=%s\n", wo, wi);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *, void *, void *))real)(self, cid, out, extra, in);
+}
+
+/* ---- opt-in in-master HK enable (NAC_HOME_HKS=1) ------------------------- */
+static void *real_sethks;
+static int hks_done;
+
+static void maybe_enable_hks(void *self)
+{
+    const char *e = getenv("NAC_HOME_HKS");
+    char *cm;
+    char b[BUF];
+    int n;
+    if (!(e && e[0] == '1' && e[1] == '\0')) return;
+    if (hks_done || !self) return;
+    if (!real_sethks)
+        real_sethks = dlsym(RTLD_NEXT, "_ZN14CommandManager13setHksEnabledEb");
+    if (!real_sethks) {
+        n = snprintf(b, sizeof b, "NAC_HOME_TRACE hks_enable missing_symbol\n");
+        emit(b, n);
+        return;
+    }
+    cm = (char *)self + HMIMASTER_COMMANDMANAGER;
+    ((void (*)(void *, int))real_sethks)(cm, 1);
+    hks_done = 1;
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_TRACE hks_enable self=%p cm=%p real=1 after=%d\n",
+                 self, cm, (int)(*(unsigned char *)(cm + CM_HKS_ENABLED)));
+    emit(b, n);
+}
+
 /* ---- HMIMaster::forceInputNotification(int) ----------------------------- */
 static void *real_force;
 void nac_home_force(void *self, int cmd)
@@ -114,6 +231,7 @@ void nac_home_force(void *self, int cmd)
                      "NAC_HOME_TRACE force_input self=%p cmd=%d real=%d\n",
                      self, cmd, real != 0);
         emit(b, n);
+        maybe_enable_hks(self);
     }
     if (real)
         ((void (*)(void *, int))real)(self, cmd);
@@ -140,12 +258,13 @@ void nac_home_kbd(void *self, int cmd)
 
 /* ---- CommandManager::triggerFilters(int, bool) -------------------------- */
 static void *real_filters;
-void nac_home_filters(void *self, int cmd, int flag)
+int nac_home_filters(void *self, int cmd, int flag)
     __asm__("_ZN14CommandManager14triggerFiltersEib");
-void nac_home_filters(void *self, int cmd, int flag)
+int nac_home_filters(void *self, int cmd, int flag)
 {
     char b[BUF];
     int n;
+    int ret = -1;
     void *real = resolve(&real_filters, "_ZN14CommandManager14triggerFiltersEib");
     if (trace_on()) {
         n = snprintf(b, sizeof b,
@@ -154,7 +273,14 @@ void nac_home_filters(void *self, int cmd, int flag)
         emit(b, n);
     }
     if (real)
-        ((void (*)(void *, int, int))real)(self, cmd, flag);
+        ret = ((int (*)(void *, int, int))real)(self, cmd, flag);
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE filter_ret cmd=%d flag=%d ret=%d\n",
+                     cmd, flag ? 1 : 0, ret);
+        emit(b, n);
+    }
+    return ret;
 }
 
 /* ---- CommandManager::triggerCommand(const InputCommand&) ---------------- */
@@ -178,6 +304,38 @@ void nac_home_cmd(void *self, const void *cmd)
     }
     if (real)
         ((void (*)(void *, const void *))real)(self, cmd);
+}
+
+/* ---- safe QString preview ------------------------------------------------
+ * Qt5 QString is one pointer to QArrayData:
+ *   struct { RefCount ref; int size; uint alloc:31; uint cap:1; qptrdiff offset; }
+ * so the UTF-16 data starts at (char *)d + d->offset. We never call any Qt
+ * method here: we sanity-check the header (aligned, plausible pointer, size
+ * 0..128, offset +-4096), read at most 128 units and print printable ASCII
+ * only, replacing everything else with '.'. A malformed header returns an
+ * empty preview instead of touching the string.
+ */
+static int qstr_preview(char *out, unsigned long cap, const void *obj)
+{
+    unsigned int d;
+    int size, off;
+    const unsigned short *p;
+    unsigned long n = 0;
+    int i;
+    if (!obj || cap < 2) return 0;
+    d = *(const unsigned int *)obj;
+    if (d < 0x10000u || d >= 0xff000000u || (d & 3u)) return 0;
+    size = *(const int *)(d + 4);
+    off = *(const int *)(d + 12);
+    if (size < 0 || size > 128) return 0;
+    if (off < -4096 || off > 4096) return 0;
+    p = (const unsigned short *)(d + (unsigned int)off);
+    for (i = 0; i < size && n + 1 < cap; i++) {
+        unsigned short c = p[i];
+        out[n++] = (c >= 0x20 && c < 0x7f) ? (char)c : '.';
+    }
+    out[n] = 0;
+    return (int)n;
 }
 
 /* ---- HMIMaster::sltSetFirstTimeRunupIsDone(ClientId) ------------------- */
@@ -244,6 +402,71 @@ int nac_home_hks(void *self)
     return value;
 }
 
+/* ---- HMIMaster::writeLastUserContext(QString) --------------------------- */
+static void *real_luc;
+void nac_home_luc(void *self, void *str)
+    __asm__("_ZN9HMIMaster20writeLastUserContextE7QString");
+void nac_home_luc(void *self, void *str)
+{
+    char b[BUF], sb[130];
+    int n;
+    void *real = resolve(&real_luc, "_ZN9HMIMaster20writeLastUserContextE7QString");
+    sb[0] = 0;
+    if (trace_on()) {
+        qstr_preview(sb, sizeof sb, str);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE last_user_context str='%s' real=%d\n",
+                     sb, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *))real)(self, str);
+}
+
+/* ---- HMIMaster::setMainScreenActive(QString) ---------------------------- */
+static void *real_setmsa;
+void nac_home_setmsa(void *self, void *str)
+    __asm__("_ZN9HMIMaster19setMainScreenActiveE7QString");
+void nac_home_setmsa(void *self, void *str)
+{
+    char b[BUF], sb[130];
+    int n;
+    void *real = resolve(&real_setmsa,
+                         "_ZN9HMIMaster19setMainScreenActiveE7QString");
+    sb[0] = 0;
+    if (trace_on()) {
+        qstr_preview(sb, sizeof sb, str);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE set_main_screen str='%s' real=%d\n",
+                     sb, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *))real)(self, str);
+}
+
+/* ---- ClientBroker::sltMainScreenActive(QDBusVariant, QString) ----------- */
+static void *real_msa;
+void nac_home_msa(void *self, void *variant, void *str)
+    __asm__("_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString");
+void nac_home_msa(void *self, void *variant, void *str)
+{
+    char b[BUF], sb[130];
+    int n;
+    void *real = resolve(&real_msa,
+                         "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString");
+    sb[0] = 0;
+    if (trace_on()) {
+        qstr_preview(sb, sizeof sb, str);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE msa_broker str='%s' variant=%p real=%d\n",
+                     sb, variant, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *))real)(self, variant, str);
+}
+
 /* ---- HMIMaster::notifyAlive(ClientId, QString) -------------------------- */
 static void *real_alive;
 void nac_home_alive(void *self, void *cid, void *name)
@@ -255,9 +478,18 @@ void nac_home_alive(void *self, void *cid, void *name)
     void *real = resolve(&real_alive,
                          "_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
     if (trace_on()) {
+        char cidbuf[130], namebuf[130];
+        cidbuf[0] = 0;
+        namebuf[0] = 0;
+        qstr_preview(cidbuf, sizeof cidbuf, cid);
+        qstr_preview(namebuf, sizeof namebuf, name);
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE notify_alive self=%p cid=%p name=%p real=%d\n",
                      self, cid, name, real != 0);
+        emit(b, n);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE notify_ids cid_str='%s' name_str='%s'\n",
+                     cidbuf, namebuf);
         emit(b, n);
     }
     if (real)

@@ -422,6 +422,37 @@ def _shutdown(proc, reader):
 # whole boot (climate run6). Fail before QEMU starts instead.
 ENTRY_LINE_LIMIT = 1015
 
+# Tile/HOME diagnostic switches are typed as a short `export ...` preamble
+# before the entry line instead of riding on it. The initramfs shell input
+# buffer is ~1024 bytes per line; keeping these out leaves room for the entry
+# itself (apps-m15/m21 lost boots at 1016-1019 bytes).
+DIAG_ENV_PREFIXES = (
+    'NAC_TILE_', 'NAC_RT_TILE_', 'NAC_HOME_', 'NAC_RT_RUNUP_',
+    'NAC_RT_DBUS_WATCH', 'NAC_RT_DLT', 'NAC_RT_LUC_PROBE',
+)
+
+
+def split_diag_env(assignments):
+    """(preamble, inline): diagnostics typed as exports vs on the entry line."""
+    preamble, inline = {}, {}
+    for key, value in assignments.items():
+        (preamble if key.startswith(DIAG_ENV_PREFIXES) else inline)[key] = value
+    return preamble, inline
+
+
+def diag_export_lines(preamble, limit=900):
+    """`export K=V ...` lines, each short enough for the shell input buffer."""
+    lines, current = [], 'export'
+    for key, value in preamble.items():
+        item = f' {key}={shlex.quote(value)}'
+        if len(current) + len(item) + 1 > limit and current != 'export':
+            lines.append(current)
+            current = 'export'
+        current += item
+    if current != 'export':
+        lines.append(current)
+    return lines
+
 
 def guest_entry_command(assignments):
     """The exact line the diagnostic lane types into the initramfs shell."""
@@ -515,7 +546,8 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
     """
     if proc.stdin is None:
         return True
-    command = guest_entry_command(assignments)
+    preamble, inline = split_diag_env(assignments)
+    command = guest_entry_command(inline)
     payload = command.encode('ascii')
     if serial_log is None:  # legacy callers: one paced line, no handshake
         send_bytes(proc, payload + b'\n')
@@ -537,8 +569,40 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
             _entry_cancel(proc, serial_log)
             continue
 
-        # 2. Type the line in echo-paced chunks; advance only when the console
-        #    shows the previous chunk arrived.
+        # 2. Type the diag exports first (short lines, same echo pacing), so
+        #    the entry line carries only what rt-start/hmi-start need inline.
+        export_failed = False
+        for line in diag_export_lines(preamble):
+            exp_payload = line.encode('ascii')
+            exp_mark = serial_log.received
+            exp_sent = 0
+            for start in range(0, len(exp_payload), ENTRY_CHUNK):
+                chunk = exp_payload[start:start + ENTRY_CHUNK]
+                send_bytes(proc, chunk)
+                exp_sent = start + len(chunk)
+                if not _entry_wait_growth(serial_log, exp_mark, 1,
+                                          ENTRY_ECHO_TIMEOUT, proc):
+                    export_failed = True
+                    break
+                exp_mark = serial_log.received
+            if export_failed:
+                say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: diag export echo '
+                    f'stalled after {exp_sent}/{len(exp_payload)} bytes')
+                break
+            exp_mark = serial_log.received
+            send_bytes(proc, b'\n')
+            if not _entry_wait_prompt(serial_log, exp_mark,
+                                      ENTRY_PROMPT_TIMEOUT, proc):
+                export_failed = True
+                say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: diag export line '
+                    f'not accepted')
+                break
+        if export_failed:
+            _entry_cancel(proc, serial_log)
+            continue
+
+        # 3. Type the entry line in echo-paced chunks; advance only when the
+        #    console shows the previous chunk arrived.
         mark = serial_log.received
         sent = 0
         stalled = False
@@ -938,7 +1002,9 @@ def main():
                  'NAC_MOCK_VEHICLE_VERBOSE', 'NAC_MOCK_VEHICLE_DEFAULT',
                  'NAC_MOCK_VEHICLE_TAGIDS',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
-                 'NAC_HOME_TRACE'):
+                 'NAC_HOME_TRACE',
+                 'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
+                 'NAC_HOME_HKS'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by
@@ -1063,7 +1129,11 @@ def main():
     try:
         # Fail on an over-long guest entry line BEFORE QEMU starts: the
         # serial shell silently drops the tail and the boot is wasted.
-        guest_entry_command(assignments)
+        _pre, _inline = split_diag_env(assignments)
+        guest_entry_command(_inline)
+        for _line in diag_export_lines(_pre):
+            if len(_line) > ENTRY_LINE_LIMIT:
+                raise SystemExit(f'diag export line too long: {len(_line)} bytes')
         # Do not concurrently run two ARM/TCG sessions for this project.
         with (RT / '.qemu-rt.lock').open('a') as lock:
             try:
