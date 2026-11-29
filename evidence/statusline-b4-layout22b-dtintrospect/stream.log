@@ -1,0 +1,32 @@
+listen 127.0.0.1:5555
+connected peer=127.0.0.1:62884
+disconnected
+connected peer=127.0.0.1:62893
+disconnected
+connected peer=127.0.0.1:62901
+disconnected
+connected peer=127.0.0.1:62909
+disconnected
+connected peer=127.0.0.1:62910
+disconnected
+connected peer=127.0.0.1:62911
+disconnected
+connected peer=127.0.0.1:62918
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=1 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout22b-dtintrospect/frame-1920x720-seq1-seq1.ppm png=evidence/statusline-b4-layout22b-dtintrospect/frame-1920x720-seq1-seq1.png
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=2 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout22b-dtintrospect/frame-1920x720-seq2-seq2.ppm png=evidence/statusline-b4-layout22b-dtintrospect/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=274551
+selected seq=3 dims=1920x720 nonzero_bytes=274551 frame=evidence/statusline-b4-layout22b-dtintrospect/frame-1920x720-seq3-seq3.ppm png=evidence/statusline-b4-layout22b-dtintrospect/frame-1920x720-seq3-seq3.png
+disconnected
+connected peer=127.0.0.1:62924
+disconnected
+connected peer=127.0.0.1:62927
+disconnected
+connected peer=127.0.0.1:62953
+disconnected
+connected peer=127.0.0.1:62999
+disconnected
+connected peer=127.0.0.1:63092
+disconnected

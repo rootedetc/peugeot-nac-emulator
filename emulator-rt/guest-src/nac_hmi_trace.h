@@ -917,39 +917,59 @@ static void hmi_timegroup_bytes(const char *step, void *self)
  * status signal was actually wired - the open question from layout20, where the
  * status slot was never entered. Opt-in, scalar only, no QString. */
 static int hmi_tg_in_reconnect;
+static const char *hmi_tg_resolve_src;
+
+/* The internal group plugin is dlopen'd RTLD_LOCAL, so RTLD_NEXT from this
+ * preload does not see its symbols: the first version resolved NULL and its
+ * wrapper then swallowed the call (reconnect_entry/exit with no work between,
+ * and neither getInterface nor connect observed inside). Resolve through the
+ * already-loaded handle instead, and record which source worked so a run can
+ * tell "symbol not callable" from "call never made". */
+static void *hmi_tg_real(const char *sym, void *self_fn)
+{
+    void *fn = dlsym((void *)-1, sym);
+    if (fn && fn != self_fn) { hmi_tg_resolve_src = "next"; return fn; }
+    fn = dlsym((void *)0, sym);
+    /* RTLD_DEFAULT reaches this preload first, so the wrapper itself comes back
+     * here; calling that is infinite recursion (layout22 hung the HMI in
+     * reconnect_entry until it died). Never hand back our own address. */
+    if (fn && fn != self_fn) { hmi_tg_resolve_src = "default"; return fn; }
+    {
+        void *h = dlopen("/usr/lib/ovip/GroupsPlugins/libInternalApplicationGroupPlugin.so",
+                         1 /*RTLD_LAZY*/ | 4 /*RTLD_NOLOAD*/);
+        if (h) {
+            fn = dlsym(h, sym);
+            if (fn && fn != self_fn) { hmi_tg_resolve_src = "plugin"; return fn; }
+        }
+    }
+    hmi_tg_resolve_src = "none";
+    return 0;
+}
+
 
 void *tg_get_interface(void *self) __asm__("_ZN20GenericServiceClient12getInterfaceEv");
-void *tg_qobject_connect(const void *sender, const char *signal, const void *receiver,
-                         const char *method, int type)
-    __asm__("_ZN7QObject7connectEPKS_PKcS1_S3_N2Qt14ConnectionTypeE");
 
 void *tg_get_interface(void *self)
 {
     static void *(*real)(void *);
     void *ret;
-    if (!real) real = dlsym((void *)-1, "_ZN20GenericServiceClient12getInterfaceEv");
+    if (!real) real = (void *(*)(void *))hmi_tg_real(
+        "_ZN20GenericServiceClient12getInterfaceEv", (void *)tg_get_interface);
     ret = real ? real(self) : 0;
-    if (hmi_timegroup_probe_on())
-        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=getinterface self=%p ret=%p reconnect=%d\n",
-                self, ret, hmi_tg_in_reconnect);
+    /* getInterface is generic: log it only inside the reconnect call, or one run
+     * buries its evidence in ~1000 identical lines. */
+    if (hmi_timegroup_probe_on() && hmi_tg_in_reconnect)
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=getinterface self=%p ret=%p\n",
+                self, ret);
     return ret;
 }
 
-void *tg_qobject_connect(const void *sender, const char *signal, const void *receiver,
-                         const char *method, int type)
-{
-    /* Cached: connect() is called for every QML object, and a dlsym per call
-     * would be a measurable slowdown on TCG. */
-    static void *(*real)(const void *, const char *, const void *, const char *, int);
-    void *ret;
-    if (!real) real = dlsym((void *)-1,
-        "_ZN7QObject7connectEPKS_PKcS1_S3_N2Qt14ConnectionTypeE");
-    ret = real ? real(sender, signal, receiver, method, type) : 0;
-    if (hmi_timegroup_probe_on() && hmi_tg_in_reconnect)
-        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=connect sender=%p signal=%s ret=%p\n",
-                sender, signal ? signal : "-", ret);
-    return ret;
-}
+/* QObject::connect is deliberately NOT interposed. QMetaObject::Connection is a
+ * non-trivial return type, so the real function returns through a hidden sret
+ * pointer; a void* wrapper shifted every argument (layout22b logged binary
+ * "signal" strings and ret == sender) and could corrupt the connections it was
+ * supposed to observe. The four connect attempts inside the reconnect call are
+ * established statically at 0x77a4/0x77d4 anyway. */
 
 void tg_status_updated(void *self, int status)
     __asm__("_ZN9TimeGroup24sltDateTimeStatusUpdatedEN3afw8datetime7EStatusE");
@@ -960,8 +980,9 @@ void tg_availability(void *self)
 
 void tg_status_updated(void *self, int status)
 {
-    void (*real)(void *, int) = dlsym((void *)-1,
-        "_ZN9TimeGroup24sltDateTimeStatusUpdatedEN3afw8datetime7EStatusE");
+    void (*real)(void *, int) = (void (*)(void *, int))hmi_tg_real(
+        "_ZN9TimeGroup24sltDateTimeStatusUpdatedEN3afw8datetime7EStatusE",
+        (void *)tg_status_updated);
     if (hmi_timegroup_probe_on()) {
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=status_updated_entry status=%d self=%p\n",
                 status, self);
@@ -973,22 +994,26 @@ void tg_status_updated(void *self, int status)
 
 void tg_reconnect(void *self)
 {
-    void (*real)(void *) = dlsym((void *)-1,
-        "_ZN9TimeGroup29sltReconnectToDateTimeServiceEv");
+    void (*real)(void *) = (void (*)(void *))hmi_tg_real(
+        "_ZN9TimeGroup29sltReconnectToDateTimeServiceEv", (void *)tg_reconnect);
     if (hmi_timegroup_probe_on()) {
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=reconnect_entry self=%p\n", self);
         hmi_timegroup_self = self;
     }
+    if (hmi_tg_in_reconnect) return;   /* re-entered through our own wrapper */
     hmi_tg_in_reconnect = 1;
     if (real) real(self);
+    else if (hmi_timegroup_probe_on())
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=reconnect_real_missing source=%s\n",
+                hmi_tg_resolve_src ? hmi_tg_resolve_src : "-");
     hmi_tg_in_reconnect = 0;
     hmi_timegroup_bytes("reconnect_exit", self);
 }
 
 void tg_availability(void *self)
 {
-    void (*real)(void *) = dlsym((void *)-1,
-        "_ZN9TimeGroup26sgnTimeAvailabilityChangedEv");
+    void (*real)(void *) = (void (*)(void *))hmi_tg_real(
+        "_ZN9TimeGroup26sgnTimeAvailabilityChangedEv", (void *)tg_availability);
     if (hmi_timegroup_probe_on())
         fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=availability_signal self=%p\n", self);
     if (real) real(self);
