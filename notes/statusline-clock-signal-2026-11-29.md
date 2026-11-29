@@ -61,6 +61,36 @@ appears, and `NAC_MOCK_STATUSLINE_CLOCK_SET ... ok=0 error=org.freedesktop.DBus.
 (layout22b `statusbar-markers.txt:5`) says the mock's `SetTime` payload is rejected before the
 handler runs.
 
+## 2b. The historical gap is sharper than "status missing": the whole BSI date/time path never ran
+
+`tools/statusline_clock_readout.py` (added with this note) reads the causal chain out of any
+run's `console.log`. On the last full run (`evidence/statusline-b4-layout19-carinfo-gate`,
+which DID have CarInfo owned and `GetDateTimeStatus value=1`):
+
+| marker | line |
+|---|---|
+| `NAC_MOCK_VEHICLE_REGISTER n=1 ids=404` | 760 |
+| `NAC_MOCK_STATUSLINE_CLOCK_SET … ok=0` | 572 |
+| `DateTimeService: onDisplayTypeUpdated with value: 0` | 4336 |
+| `void TimeGroup::sltDisplayTypeUpdated(...)` | 4337 |
+| `CarInfo - setDateTime, BSI info:` | **absent** |
+| `SensorProxy: processBsiDateTime with values:` | **absent** |
+| `-->SIG_ID_*_HORLOGE_REP value is valid` | **absent** |
+| `-->DateTime status changed: old=` | **absent** |
+| `CarInfo: emit signal DateTimeStatusUpdated:` | **absent** |
+
+So CarInfo's single-byte path works (DisplayType via id 736 → the HMI's TimeGroup literally
+receives and logs it) and its **frame** path never executed. `processBsiDateTime` is the only
+consumer of `nBSITimestamp`; without it there is no `pCurrentDateTime`, and
+`processBsiDateTimeStatus` (whose own strings compare `old=/new=` and need a current value) has
+nothing to compare — which is exactly the observed "status never changes". The mock has always
+sent one byte per id, which is the wrong shape for a frame.
+
+That makes the layout26 change a **falsifiable** test rather than a guess: if CarInfo accepts the
+packed 5-byte frame, the console must show `processBsiDateTime with values:` and
+`SIG_ID_*_HORLOGE_REP value is valid`; if it does not, the shape or the id set is wrong and the
+next step is to read the ids CarInfo actually registers instead of trusting the default set.
+
 ## 3. Status id is NOT derivable offline — and must not be guessed
 
 Nothing in the offline set publishes the `ESignalId` enum value:
