@@ -1035,6 +1035,38 @@ static void kick_carinfo_clock(void)
     if (dbus_error_is_set(&err)) dbus_error_free(&err);
 }
 
+/* CarInfo owns com.contiautomotive.carinfo only later in the boot, and the
+ * blind every-30 s kick stops mattering once the HMI is up (in practice only the
+ * pre-switch_root kicks fired). Poll ownership from the main loop and kick once
+ * on the 0 -> 1 transition, whatever the lifetime counters say. The check is
+ * throttled and independent of the client dispatch volume, and every flip is
+ * logged so a run can tell "asked too early" from "never asked". */
+static int g_carinfo_owner_last = -1;
+static long long g_owner_tick_ms;
+
+static void carinfo_owner_tick(void)
+{
+    long long now = mono_ms();
+    int owned;
+    nac_slot err;
+    if (!g_sys_conn) return;
+    if (now - g_owner_tick_ms < 5000) return;
+    g_owner_tick_ms = now;
+    dbus_error_init(&err);
+    owned = dbus_bus_name_has_owner(g_sys_conn, CARINFO_DEST, &err);
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    if (owned == g_carinfo_owner_last) return;
+    fprintf(stderr, "NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=%d prev=%d\n",
+            owned, g_carinfo_owner_last);
+    g_carinfo_owner_last = owned;
+    if (owned && g_clock_enabled) {
+        /* One kick on arrival is enough: the guest clock then free-runs and
+         * CarInfo keeps serving it. Suppress the blind timer kicks afterwards. */
+        kick_carinfo_clock();
+        g_clock_kicks = g_clock_kicks_max;
+    }
+}
+
 /* --------------------------------------------------------- peer server */
 static void new_peer_connection(pointer server, pointer conn, void *data)
 {
@@ -1238,6 +1270,7 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         }
 
         now = mono_ms();
+        carinfo_owner_tick();
         elapsed = now - g_last_notify_ms;
         if (elapsed >= 2000) {
             notify_all();
