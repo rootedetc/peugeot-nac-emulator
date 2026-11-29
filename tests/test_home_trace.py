@@ -40,6 +40,10 @@ MARKERS = (
     "NAC_HOME_TRACE msa_broker str='%s' variant=%p real=%d",
     "NAC_HOME_TRACE notify_ids cid_str='%s' name_str='%s'",
     "NAC_HOME_TRACE hks_enable self=%p cm=%p real=1 after=%d",
+    "NAC_HOME_TRACE filter_ret cmd=%d flag=%d ret=%d",
+    "NAC_HOME_TRACE reg_input in=%s out=%s real=%d",
+    "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d",
+    "NAC_HOME_TRACE emit_words out=%s in=%s",
 )
 
 SYMBOLS = (
@@ -57,6 +61,8 @@ SYMBOLS = (
     "_ZN9HMIMaster20writeLastUserContextE7QString",
     "_ZN9HMIMaster19setMainScreenActiveE7QString",
     "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString",
+    "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE",
+    "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE",
 )
 
 
@@ -87,7 +93,7 @@ class TraceSourceTest(unittest.TestCase):
         # every original comes from RTLD_NEXT and is only called when non-NULL
         self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
         # one central resolver, used by every hook
-        self.assertEqual(self.src.count("resolve(&real_"), 14)
+        self.assertEqual(self.src.count("resolve(&real_"), 16)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)

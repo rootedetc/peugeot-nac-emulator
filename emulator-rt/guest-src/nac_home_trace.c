@@ -14,7 +14,9 @@
  *   _ZN12ClientBroker25sltForceInputNotificationE12QDBusVarianti
  *   _ZN9HMIMaster22forceInputNotificationEi
  *   _ZN14CommandManager22triggerKeyboardCommandEi
- *   _ZN14CommandManager14triggerFiltersEib
+ *   _ZN14CommandManager14triggerFiltersEib (logs the return value)
+ *   _ZN14CommandManager19sgnInputCmdReceivedE… (dispatch entry + output words)
+ *   _ZN14CommandManager23sltRegisterInputCommandE… (registered line words)
  *   _ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE
  *   _ZN14CommandManager27sltEmitInputCommandReceivedEi
  *   _ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString
@@ -44,6 +46,10 @@
  *   NAC_HOME_TRACE force_input self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE trigger_keyboard self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE trigger_filters self=0x.. cmd=32 flag=0 real=1
+ *   NAC_HOME_TRACE filter_ret cmd=32 flag=0 ret=1
+ *   NAC_HOME_TRACE reg_input in=… out=… real=1
+ *   NAC_HOME_TRACE emit_entry self=0x.. out=0x.. in=0x.. real=1
+ *   NAC_HOME_TRACE emit_words out=… in=…
  *   NAC_HOME_TRACE trigger_command self=0x.. bytes=00000020 hks=1 real=1
  *   NAC_HOME_TRACE runup_done self=0x.. real=1 after=1
  *   NAC_HOME_TRACE last_user_context str='...'
@@ -122,6 +128,67 @@ void nac_home_broker(void *self, void *cid, int cmd)
         ((void (*)(void *, void *, int))real)(self, cid, cmd);
 }
 
+/* ---- word dumps for the registered line and the dispatch ---------------- */
+static void words(char *out, unsigned long cap, const void *p, int n)
+{
+    unsigned long used = 0;
+    int i;
+    if (!p) { if (cap) out[0] = 0; return; }
+    for (i = 0; i < n && used + 10 < cap; i++) {
+        const unsigned char *b = (const unsigned char *)p + i * 4;
+        used += (unsigned long)snprintf(out + used, cap - used, "%s%02x%02x%02x%02x",
+                                        i ? "," : "", b[0], b[1], b[2], b[3]);
+    }
+    if (cap) out[used < cap ? used : cap - 1] = 0;
+}
+
+/* ---- CommandManager::sltRegisterInputCommand(ClientId, SInputLine, SOutputLine) */
+static void *real_reg;
+void nac_home_reg(void *self, void *cid, void *in, void *out)
+    __asm__("_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE");
+void nac_home_reg(void *self, void *cid, void *in, void *out)
+{
+    char b[BUF], wi[96], wo[96];
+    int n;
+    void *real = resolve(&real_reg,
+        "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE");
+    if (trace_on()) {
+        words(wi, sizeof wi, in, 6);
+        words(wo, sizeof wo, out, 6);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE reg_input in=%s out=%s real=%d\n",
+                     wi, wo, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *, void *))real)(self, cid, in, out);
+}
+
+/* ---- CommandManager::sgnInputCmdReceived(ClientId, SOutputLine, SExtraParam, SInputLine) */
+static void *real_emit_cb;
+void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
+    __asm__("_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
+{
+    char b[BUF], wo[96], wi[96];
+    int n;
+    void *real = resolve(&real_emit_cb,
+        "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d\n",
+                     self, out, in, real != 0);
+        emit(b, n);
+        words(wo, sizeof wo, out, 6);
+        words(wi, sizeof wi, in, 6);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE emit_words out=%s in=%s\n", wo, wi);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *, void *, void *))real)(self, cid, out, extra, in);
+}
+
 /* ---- opt-in in-master HK enable (NAC_HOME_HKS=1) ------------------------- */
 static void *real_sethks;
 static int hks_done;
@@ -191,12 +258,13 @@ void nac_home_kbd(void *self, int cmd)
 
 /* ---- CommandManager::triggerFilters(int, bool) -------------------------- */
 static void *real_filters;
-void nac_home_filters(void *self, int cmd, int flag)
+int nac_home_filters(void *self, int cmd, int flag)
     __asm__("_ZN14CommandManager14triggerFiltersEib");
-void nac_home_filters(void *self, int cmd, int flag)
+int nac_home_filters(void *self, int cmd, int flag)
 {
     char b[BUF];
     int n;
+    int ret = -1;
     void *real = resolve(&real_filters, "_ZN14CommandManager14triggerFiltersEib");
     if (trace_on()) {
         n = snprintf(b, sizeof b,
@@ -205,7 +273,14 @@ void nac_home_filters(void *self, int cmd, int flag)
         emit(b, n);
     }
     if (real)
-        ((void (*)(void *, int, int))real)(self, cmd, flag);
+        ret = ((int (*)(void *, int, int))real)(self, cmd, flag);
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE filter_ret cmd=%d flag=%d ret=%d\n",
+                     cmd, flag ? 1 : 0, ret);
+        emit(b, n);
+    }
+    return ret;
 }
 
 /* ---- CommandManager::triggerCommand(const InputCommand&) ---------------- */
