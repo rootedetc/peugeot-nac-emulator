@@ -343,6 +343,10 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         variant_text += '\nEnvironment=NAC_RT_TIMEGROUP_PROBE=1\n'
     if with_display and os.environ.get('NAC_RT_ITEM_TEXT') == '1':
         variant_text += '\nEnvironment=NAC_RT_ITEM_TEXT=1\n'
+    if with_display and os.environ.get('NAC_RT_MOCK_VERBOSE') == '1':
+        # The vehicle mock reads this inside the guest (console channel), so it
+        # has to be part of the HMI unit environment, not only the host shell.
+        variant_text += '\nEnvironment=NAC_RT_MOCK_VERBOSE=1\n'
     if with_display and os.environ.get('NAC_RT_HMI_MAPS') == '1':
         # One maps table per HMI process start, on the serial channel: the only
         # way to tie a crash pc/lr (or a NAC_RT_GROUP pointer) to a module, since

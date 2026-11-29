@@ -556,10 +556,10 @@ static int append_signal_struct(nac_slot *iter, int id, unsigned char value)
     return 1;
 }
 
-static int append_variant_struct_clock(nac_slot *iter)
+static int append_struct_clock(nac_slot *iter)
 {
     struct tm tm;
-    nac_slot var, st;
+    nac_slot st;
     uint16_t year;
     uint8_t mon, day, hour, min, sec;
     long base = mock_epoch();
@@ -570,16 +570,18 @@ static int append_variant_struct_clock(nac_slot *iter)
     hour = (uint8_t)tm.tm_hour;
     min = (uint8_t)tm.tm_min;
     sec = (uint8_t)tm.tm_sec;
-    if (!dbus_message_iter_open_container(iter, DBUS_TYPE_VARIANT, "(qyyyyy)", &var)) return 0;
-    if (!dbus_message_iter_open_container(&var, DBUS_TYPE_STRUCT, 0, &st)) return 0;
+    /* CarInfo's SetTime takes one bare struct argument, not a variant. Its own
+     * GDBus reply to the old variant-wrapped append was
+     * "Type of message, `(v)', does not match expected type `((qyyyyy))'",
+     * measured in evidence/statusline-fleet-layout23 (layout23b). */
+    if (!dbus_message_iter_open_container(iter, DBUS_TYPE_STRUCT, "(qyyyyy)", &st)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_UINT16, &year)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &mon)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &day)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &hour)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &min)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_BYTE, &sec)) return 0;
-    if (!dbus_message_iter_close_container(&var, &st)) return 0;
-    if (!dbus_message_iter_close_container(iter, &var)) return 0;
+    if (!dbus_message_iter_close_container(iter, &st)) return 0;
     return 1;
 }
 
@@ -966,7 +968,7 @@ static void kick_carinfo_clock(void)
                                        CARINFO_DATETIME_IFACE, "SetTime");
     if (!msg) return;
     dbus_message_iter_init_append(msg, &it);
-    if (append_variant_struct_clock(&it)) {
+    if (append_struct_clock(&it)) {
         static int verbose = -1;
         if (verbose < 0) {
             const char *v = getenv("NAC_RT_MOCK_VERBOSE");
