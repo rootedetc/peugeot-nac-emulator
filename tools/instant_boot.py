@@ -100,6 +100,7 @@ PARK_UNPARK_TIMER = 'NAC_RT_STREAM_UNPARKED reason=timer'
 PARK_AUTO_DEFAULT_S = 60          # bridge default when it is parked and unset
 PARK_RELEASE_DEADLINE_S = 25.0    # accept a probe->timer gap up to this
 PARK_WAIT_S = 20.0
+PROGRESS_HEARTBEAT_S = 10.0       # in-progress JSON refresh interval
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
@@ -173,6 +174,55 @@ def json_safe(value):
     if isinstance(value, (bytes, bytearray)):
         return value.hex()
     return str(value)
+
+
+def write_progress(stage: str, extra: dict | None = None) -> None:
+    """Persist WHERE the run is, so a killed run still leaves its stage.
+
+    create-5 (2026-11-29) was SIGKILLed at the 25-minute wrapper deadline while
+    the guest entry line was still being typed; SIGKILL cannot be caught, the
+    SIGTERM recorder never ran, and the evidence file (written only at exit)
+    did not exist at all -- the laner could see a console but not a stage. This
+    writes the same evidence path early and again whenever the stage changes or
+    every HEARTBEAT_S, and never overwrites a finished run's JSON.
+    """
+    if STATE.get('finished'):
+        return
+    path = STATE.get('evidence_path')
+    if path is None:
+        return
+    now = time.monotonic()
+    last = STATE.get('_progress_at')
+    if extra is None and last is not None and now - last < PROGRESS_HEARTBEAT_S:
+        if stage == STATE.get('_progress_stage'):
+            return
+    STATE['_progress_at'] = now
+    STATE['_progress_stage'] = stage
+    con = console()
+    data = {
+        'mode': STATE.get('mode'), 'label': STATE.get('label'),
+        'tag': STATE.get('tag'), 'overlay': str(STATE.get('overlay') or ''),
+        'loadvm': os.environ.get('NAC_RT_LOADVM'),
+        'reason': 'in-progress', 'stage': stage,
+        'elapsed_s': (round(now - STATE['t_qemu'], 2)
+                      if STATE.get('t_qemu') else None),
+        'run_dir': STATE.get('run_dir'),
+        'gate_wait_seconds': round(STATE.get('gate_wait', 0.0), 1),
+        'gate_owner': (f"wrapper(qemu_gate.sh) pid {STATE['gate_nested'].get('pid')}"
+                       if STATE.get('gate_nested') else 'in-process'),
+        'port_wait_seconds': round(STATE.get('port_wait', 0.0), 1),
+        'console_bytes': len(con),
+        'console_tail': con[-2000:],
+        'env': bench_boot.env_snapshot(os.environ),
+        'host': bench_boot.host_snapshot(),
+        'vehicle_tested': False, 'installable': False,
+        'note': 'in-progress: this run had not finished when the JSON was last '
+                'written; a later write replaces it',
+        'written': time.strftime('%Y-%m-%dT%H:%M:%S'),
+    }
+    if extra:
+        data.update(extra)
+    write_evidence(Path(path), data)
 
 
 def write_evidence(path: Path, data: dict) -> str | None:
@@ -570,6 +620,27 @@ def await_release_update(info: dict, server, *, fresh_frame_at: float | None,
     return 'released'
 
 
+def _stage_of(mode: str, st: dict, release: dict | None = None) -> str:
+    """Short, honest name of the state-machine stage for the progress JSON."""
+    if st.get('done'):
+        return 'done'
+    if st.get('t_first_frame') is None:
+        return 'boot-wait-first-frame'
+    if mode == 'create':
+        if st.get('savevm') is None:
+            return 'create-wait-settled' if st.get('t_carousel_marker') is None else 'create-ready-to-save'
+        return 'create-saved'
+    if mode == 'resume':
+        if release and release.get('parked_capture') and not release.get('released'):
+            return 'resume-release-pending'
+        if st.get('t_input_ready_s') is None:
+            return 'resume-wait-input-ready'
+        return 'resume-interaction'
+    if mode == 'smoke':
+        return 'smoke-loadvm' if st.get('savevm') is not None and st.get('loadvm') is None else 'smoke'
+    return 'boot'
+
+
 def _console_ack_evidence() -> dict | None:
     """qemu_rt3's console-ack record for this run, if it wrote one."""
     d = STATE.get('run_dir')
@@ -936,6 +1007,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
     def finish(reason: str) -> int:
         nonlocal server
         st['done'] = True
+        STATE['finished'] = True   # stop progress heartbeats overwriting the result
         result: dict = {}
         try:
             if inter is not None:
@@ -1277,6 +1349,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
         while True:
             server.poll()
             result = step()
+            if result is None:
+                write_progress(_stage_of(mode, st, release))
             if result is not None:
                 return result
             if poll_child is not None and poll_child() is not None:
@@ -1376,7 +1450,12 @@ def main() -> int:
     STATE.update(mode=args.mode, label=args.label, tag=tag, overlay=overlay,
                  evidence=ev, deadline=args.deadline, no_click=args.no_click,
                  tile=args.tile, gate_wait=gate_wait, base_sha256=base_sha,
-                 port_wait=port_wait, routers=[])
+                 port_wait=port_wait, routers=[],
+                 evidence_path=str(ev / f'instant-{args.mode}-{args.label}.json'),
+                 gate_nested=dict(bench_boot.NESTED_GATE.get('reused') or {}))
+    # A run must leave its stage behind even if it is killed while still
+    # booting (create-5: SIGKILL at the caller's deadline, no JSON at all).
+    write_progress('starting')
     env = lane_env(args.mode, overlay if args.mode in ('create', 'resume') else None, tag)
     env['NAC_QEMU_GATE_HELD'] = '1'
     os.environ.update({k: v for k, v in env.items() if k.startswith('NAC_RT_') or k == 'NAC_QEMU_GATE_HELD'})

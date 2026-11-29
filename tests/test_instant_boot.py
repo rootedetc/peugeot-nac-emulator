@@ -539,6 +539,13 @@ class TestStreamPark(unittest.TestCase):
             self.assertIn(token, src)
 
 
+def _free_tcp_port():
+    """An OS-allocated loopback port, so tests never collide with a lane."""
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
 class _ReleaseServer:
     """A real ViewerServer whose probe port behaves like the parked bridge.
 
@@ -546,17 +553,18 @@ class _ReleaseServer:
     byte 0x01 both record, which is exactly what the host must send.
     """
 
-    def __init__(self, port):
+    def __init__(self, port, probe_port=None):
         self.port = port
-        self.probe_port = port + 100
+        self.probe_port = probe_port if probe_port is not None else port + 100
         self._parked = True
         self.accepted = []
         self._listener = None
 
-    def open_parked_listener(self):
+    def open_parked_listener(self, port=None):
         sock = socket.socket()
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(('127.0.0.1', self.probe_port))
+        sock.bind(('127.0.0.1', self.probe_port if port is None else port))
+        self.probe_port = sock.getsockname()[1]
         sock.listen(1)
         sock.settimeout(5)
         self._listener = sock
@@ -643,7 +651,8 @@ class TestParkRelease(unittest.TestCase):
 
     def test_serial_ack_probe_sends_exactly_one_byte_0x01(self):
         server = _ReleaseServer(5555)
-        listener = server.open_parked_listener()
+        listener = server.open_parked_listener(0)      # OS picks the probe port
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = str(server.probe_port)
         info = {'probe': None}
         self.assertIsNone(instant_boot.release_parked(info, server))
         conn, _ = listener.accept()
@@ -658,10 +667,8 @@ class TestParkRelease(unittest.TestCase):
     def test_refused_probe_retries_then_fails_honestly(self):
         # Port listening but refuses (RESET) until the bridge latches, then the
         # burst gives up: the evidence must say "never accepted", not claim it.
-        server = _ReleaseServer(5555)
-        closed = server.open_parked_listener()
-        server.close_parked_listener()
-        del closed
+        server = _ReleaseServer(5555, probe_port=_free_tcp_port())
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = str(server.probe_port)
         info = {'probe': None}
         for _ in range(20):
             if instant_boot.release_parked(info, server) == 'failed':
@@ -796,6 +803,59 @@ class _NullProc:
 
     def poll(self):
         return None
+
+
+class TestProgressEvidence(unittest.TestCase):
+    """A killed run must still leave its stage (create-5 wrote nothing)."""
+
+    def setUp(self):
+        self._state = dict(instant_boot.STATE)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run_dir = Path(self.tmp.name)
+        (self.run_dir / 'console.log').write_text('kernel booting\nNAC_HMI_START_BEGIN\n')
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update({'run_dir': str(self.run_dir), 'mode': 'create',
+                                   'label': 'probe', 'tag': 'nacready',
+                                   'evidence_path': str(Path(self.tmp.name) / 'ev.json')})
+
+    def tearDown(self):
+        instant_boot.STATE.clear()
+        instant_boot.STATE.update(self._state)
+        self.tmp.cleanup()
+
+    def test_progress_json_carries_the_stage_and_console_tail(self):
+        instant_boot.write_progress('boot-wait-first-frame')
+        data = json.loads(Path(instant_boot.STATE['evidence_path']).read_text())
+        self.assertEqual(data['reason'], 'in-progress')
+        self.assertEqual(data['stage'], 'boot-wait-first-frame')
+        self.assertIn('NAC_HMI_START_BEGIN', data['console_tail'])
+        self.assertGreater(data['console_bytes'], 0)
+        self.assertFalse(data['installable'])
+
+    def test_progress_never_overwrites_a_finished_run(self):
+        instant_boot.STATE['finished'] = True
+        instant_boot.write_progress('late')
+        self.assertFalse(Path(instant_boot.STATE['evidence_path']).exists())
+
+    def test_progress_is_throttled_but_always_writes_a_new_stage(self):
+        instant_boot.write_progress('boot')
+        first = Path(instant_boot.STATE['evidence_path']).stat().st_mtime_ns
+        instant_boot.write_progress('boot')            # same stage: throttled
+        self.assertEqual(Path(instant_boot.STATE['evidence_path']).stat().st_mtime_ns, first)
+        instant_boot.write_progress('savevm')          # new stage: always written
+        data = json.loads(Path(instant_boot.STATE['evidence_path']).read_text())
+        self.assertEqual(data['stage'], 'savevm')
+
+    def test_stage_names_are_machine_readable(self):
+        st = {'t_first_frame': None}
+        self.assertEqual(instant_boot._stage_of('create', st), 'boot-wait-first-frame')
+        st = {'t_first_frame': 71.0, 't_carousel_marker': 73.0}
+        self.assertEqual(instant_boot._stage_of('create', st), 'create-ready-to-save')
+        st = {'t_first_frame': 71.0, 't_carousel_marker': 73.0, 'savevm': {'valid': True}}
+        self.assertEqual(instant_boot._stage_of('create', st), 'create-saved')
+        rel = {'parked_capture': True, 'released': False}
+        st = {'t_first_frame': 2.0}
+        self.assertEqual(instant_boot._stage_of('resume', st, rel), 'resume-release-pending')
 
 
 class TestManifest(unittest.TestCase):

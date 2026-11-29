@@ -44,6 +44,11 @@ done
 echo $$ >"$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT INT TERM
 echo "qemu-gate: acquired (pid $$)" >&2
+# Tell a self-gating child (tools/instant_boot.py, bench_boot, stock_full_boot)
+# that this wrapper IS its gate: bench_boot.acquire_gate() then reuses this lock
+# instead of waiting on its own ancestor. Without this, wrapping a self-gating
+# lane deadlocks until the caller is killed (create-5, 2026-11-29 21:18).
+export NAC_QEMU_GATE_HELD=1
 # Extra QEMU arguments for ONE granted run (instant-boot release transport).
 # Comma-separated so it survives make/env parsing; each item must start with
 # '-' and contain no quotes or newlines. Parsed back into argv by qemu_rt3.py

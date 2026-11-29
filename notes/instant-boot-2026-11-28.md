@@ -268,6 +268,52 @@ family (frame never arrives / HMI never starts) is shared with the apps lane's
 B2 work and gates every restore claim.
 
 
+## 2026-11-29 21:18 — create-5 burned its slot: nested gate deadlock, and no evidence on SIGKILL
+
+`create-5` produced **no claim and no evidence JSON**. Root cause, from the run's
+own console and the lane log:
+
+* The run was started as `sh tools/qemu_gate.sh python3 tools/instant_boot.py …`
+  (the fleet brief mandates the wrapper) **while `instant_boot.py` also takes the
+  same lock itself** (`bench_boot.acquire_gate()`). The wrapper acquired
+  `/tmp/nac-qemu-gate.lock` and wrote its own pid; the child then waited for
+  **its own ancestor's lock** — the log shows `waiting for qemu gate … (held by
+  pid 43802)` for **1441 s**, 43802 being the wrapper.
+* The caller's deadline killed the wrapper; the child then saw a "stale" lock,
+  cleared it and started QEMU (`QEMU pid 48405`, `waiting for initramfs shell`)
+  at 21:18 — and was itself killed (`RC=137`) while the guest entry line was
+  still being typed (console ends mid-line at guest t=151.77 s). No carousel,
+  no savevm, no resume.
+* **Why nothing was written:** evidence is written by `witness.finish()` and by
+  `main()`'s fallback, both on normal exits; SIGKILL cannot be caught, and the
+  SIGTERM recorder does not run for SIGKILL. The JSON did not exist at all.
+* The lock *looked* held by a live pid after the QEMU was gone because a
+  SIGKILLed wrapper never runs its `trap rm -rf "$LOCK"` — the stale-clearing
+  path is what eventually recovered it, i.e. the safety net, not the bug.
+
+Fixes (offline-verified, no QEMU):
+
+1. **Nested gates reuse the ancestor's lock** (`bench_boot.acquire_gate`). Two
+   independent signals, neither of which a foreign holder can satisfy: the lock
+   pid is one of our ancestors (`bench_boot.ancestor_pids()`, `ps` chain), or
+   the holder exported `NAC_QEMU_GATE_HELD=1` (now exported by
+   `tools/qemu_gate.sh`; only its descendants inherit it) and the lock pid is
+   our parent. `release_gate()` already refuses a lock whose pid is not ours, so
+   the wrapper keeps ownership. A real wrapper-script self-test returns in
+   **0.03 s** where the old code waited forever; a foreign holder still blocks
+   (tests: `TestNestedGate`).
+2. **Evidence survives a kill** (`instant_boot.write_progress`). The JSON is
+   written as `reason: "in-progress"` with `stage`, `elapsed_s`, `run_dir`,
+   `gate_owner`, `console_bytes` and a bounded `console_tail` **before QEMU
+   starts** and then on every stage change / every 10 s; `finish()` marks the
+   run finished and the final write replaces it. A killed run now says exactly
+   where it died (`TestProgressEvidence`).
+
+Run protocol that follows from this: verify the gate is actually free
+(`ls /tmp/nac-qemu-gate.lock`, `pgrep -x qemu-system-arm`) **and** give the
+calling shell a deadline well above gate-wait + run (create ≈ 90 s + resume
+≈ 60 s each once the gate is held).
+
 ## Ready to run (lead's explicit go required — see "State after smoke-7")
 
 ```sh
