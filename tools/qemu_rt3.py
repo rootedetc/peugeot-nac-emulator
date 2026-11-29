@@ -1202,6 +1202,10 @@ def main():
                  # ActiveUserProfileManager dependency.  Without the forward the
                  # hook never sees the switch and silently stays off.
                  'PROFILE_PROVIDER', 'PROFILE_PROVIDER_TRACE',
+                 # T-NAV-4 second front: stage the factory data tree NavKitApp
+                 # reads when no device is attached (emulator-fdt.txt).
+                 'NAV_FDT', 'NAV_FDT_DIR', 'NAV_FDT_SRC',
+                 'NAV_CANARY',
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
