@@ -347,6 +347,16 @@ def queue_guest_command(command: str, run_dir=None) -> Path:
     return path
 
 
+def park_enabled() -> bool:
+    """The capture barrier only runs when the bridge latch is pinned on.
+
+    With NAC_RT_STREAM_PARK != '1' the bridge never parks (no ack can ever
+    arrive BY DESIGN), so the driver must skip the park stage entirely and
+    record a deliberate skip marker instead of a park-failed.
+    """
+    return os.environ.get('NAC_RT_STREAM_PARK') == '1'
+
+
 def park_request(out=None) -> dict:
     """Start the capture barrier: queue the park command (non-blocking).
 
@@ -833,17 +843,29 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and st['savevm'] is None):
                 if now - st['t_first_frame'] < 3.0:
                     return None  # let the stream settle before saving state
-                # capture barrier (review 7b015b5): park the guest stream so the
-                # snapshot has no live TCP fd; resume releases the park. Same
-                # non-blocking stage as smoke.
-                if st['park'] is None:
-                    st['park'] = park_request()
-                    return None
-                verdict = park_poll(st['park'], server)
-                if verdict is None:
-                    return None
-                if verdict == 'failed':
-                    return finish('park-failed')
+                if park_enabled():
+                    # capture barrier (review 7b015b5): park the guest stream so
+                    # the snapshot has no live TCP fd; resume releases the park.
+                    # Same non-blocking stage as smoke.
+                    if st['park'] is None:
+                        st['park'] = park_request()
+                        return None
+                    verdict = park_poll(st['park'], server)
+                    if verdict is None:
+                        return None
+                    if verdict == 'failed':
+                        return finish('park-failed')
+                else:
+                    # deliberate skip (profile pins NAC_RT_STREAM_PARK=0): the
+                    # snapshot holds a LIVE stream fd; the resume recovers via
+                    # the bridge's ~3 s dead-peer detection.
+                    if st['park'] is None:
+                        st['park'] = {'requested': False, 'skipped': True,
+                                      'reason': 'NAC_RT_STREAM_PARK=0 (live-fd capture)',
+                                      'parked': False}
+                        print('INSTANT park: SKIPPED (NAC_RT_STREAM_PARK=0) '
+                              '— live-fd capture, resume uses the ~3 s '
+                              'dead-peer recovery', flush=True)
                 print(f'INSTANT create: savevm {tag} at t={now:.2f}s', flush=True)
                 st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
                 STATE['manifest'] = build_manifest(STATE['overlay'], tag)
@@ -884,17 +906,29 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 if st['t_first_frame'] is not None and st['t_carousel_marker'] is not None:
                     if now - st['t_first_frame'] < 3.0:
                         return None
-                    # capture barrier: no live TCP fd in the saved VM state.
-                    # Non-blocking stage (smoke-6 lesson): the drop is observed
-                    # by the poll loop, never by a blocking wait.
-                    if st['park'] is None:
-                        st['park'] = park_request()
-                        return None
-                    verdict = park_poll(st['park'], server)
-                    if verdict is None:
-                        return None
-                    if verdict == 'failed':
-                        return finish('park-failed')
+                    if park_enabled():
+                        # capture barrier: no live TCP fd in the saved VM state.
+                        # Non-blocking stage (smoke-6 lesson): the drop is observed
+                        # by the poll loop, never by a blocking wait.
+                        if st['park'] is None:
+                            st['park'] = park_request()
+                            return None
+                        verdict = park_poll(st['park'], server)
+                        if verdict is None:
+                            return None
+                        if verdict == 'failed':
+                            return finish('park-failed')
+                    else:
+                        # deliberate skip (profile pins NAC_RT_STREAM_PARK=0):
+                        # the snapshot holds a LIVE stream fd; the resume
+                        # recovers via the bridge's ~3 s dead-peer detection.
+                        if st['park'] is None:
+                            st['park'] = {'requested': False, 'skipped': True,
+                                          'reason': 'NAC_RT_STREAM_PARK=0 (live-fd capture)',
+                                          'parked': False}
+                            print('INSTANT park: SKIPPED (NAC_RT_STREAM_PARK=0) '
+                                  '— live-fd capture, resume uses the ~3 s '
+                                  'dead-peer recovery', flush=True)
                     print(f'INSTANT smoke: savevm {tag} at t={now:.2f}s', flush=True)
                     st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
                     print(f'INSTANT smoke savevm valid={st["savevm"].get("valid")}', flush=True)
