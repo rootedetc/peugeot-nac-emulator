@@ -146,6 +146,17 @@ if [ "$RESUME" = 1 ]; then
         exit 2
     }
     echo "run-real.sh --resume: -loadvm $TAG from $OVERLAY (base rootfs-sd.img stays read-only)" >&2
+    # A rejected park knob must never reach a resume QEMU process: the capture
+    # parked its bridge, so the release needs the bridge's own listener.
+    case "${NAC_RT_STREAM_PARK_AUTO_S:-0}" in
+        ''|*[!0-9]*) echo "run-real.sh --resume: NAC_RT_STREAM_PARK_AUTO_S must be whole seconds" >&2; exit 2 ;;
+    esac
+    # Kept at the guest env threshold: the restored console shows the state.
+    # These are NOT exported (the park window belongs to the restored guest).
+    case "${NAC_RT_STREAM_PARK_PORT:-0}" in
+        ''|*[!0-9]*) echo "run-real.sh --resume: NAC_RT_STREAM_PARK_PORT must be a TCP port" >&2; exit 2 ;;
+    esac
+    echo "run-real.sh --resume: post-restore release transports: console (UART, unproven), serial-ACK probe on port ${NAC_RT_STREAM_PARK_PORT:-5655}, bridge timer ${NAC_RT_STREAM_PARK_AUTO_S:-<bridge default 60>}s" >&2
 fi
 
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------
@@ -231,6 +242,13 @@ set -- --mode combined --console-commands --tile-router \
     --ports 5555-5561 \
     --stream-names 5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive \
     --scale "$SCALE"
+if [ "$RESUME" = 1 ]; then
+    # The restored guest cannot be driven from outside (no serial input path):
+    # an automated click/HOME session would claim nothing it can prove. Show
+    # the live restored frame view-only instead; every proof of the restore
+    # itself belongs to tools/instant_boot.py --mode resume.
+    set -- "$@" --watch
+fi
 [ "$BUILD" = 1 ] || set -- "$@" --skip-build
 if [ -n "$RUN_DIR" ]; then set -- "$@" --run-dir "$RUN_DIR"; fi
 exec /usr/bin/python3 -u tools/run_visible_emu.py "$@"

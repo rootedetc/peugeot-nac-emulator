@@ -56,6 +56,11 @@ def main():
                          'stream; a sidebar click returns HOME. Requires --console-commands '
                          'and listeners for ports 5556..5561 (--ports 5555-5561).')
     ap.add_argument('--snapshot', type=Path, help='save the last displayed frame as PPM')
+    ap.add_argument('--watch', action='store_true',
+                    default=os.environ.get('NAC_RT_WATCH') == '1',
+                    help='view-only live window: never send input, never exit on a '
+                         'result (instant-boot --resume); Ctrl-C closes it. '
+                         'env NAC_RT_WATCH=1')
     # Stock-systemd lane (run-emu-stock.sh): a separate boot, not the default.
     ap.add_argument('--run-dir', type=Path,
                     help='use this run directory instead of a fresh /tmp one '
@@ -174,9 +179,36 @@ def main():
                       flush=True)
             print(f'NAC {label}: listening on 127.0.0.1:{listening} '
                   f'streams={server.streams}; logs in {run_dir}', flush=True)
+            # Instant boot: WHO owns the slirp decides how the post-restore
+            # serial-ACK probe reaches a parked guest bridge. Say it out loud on
+            # every launch instead of leaving the transport implicit.
+            hmi_port = server.stream_ports.get('hmi')
+            probe_port = (hmi_port + 100) if hmi_port else None
+            if os.environ.get('NAC_QEMU_OWN_SLIRP') == '0':
+                # Guest-booted viewer (./run-real.sh --resume): QEMU's slirp
+                # (hostfwd) must carry the probe, because the guest can only
+                # reach the host through it.
+                print(f'NAC instant release: slirp owned by QEMU; probe transport needs '
+                      f"NAC_QEMU_EXTRA='-netdev user,id=n0,hostfwd=tcp::{probe_port}-:10.0.2.2:{probe_port}' "
+                      f"(socket mode: the guest connects to 10.0.2.2:{probe_port} -> host {probe_port})",
+                      flush=True)
+            else:
+                # Harness-owned viewer: QEMU needs no NIC at all, so the guest's
+                # networking stack is the emulator's own socket-mode gateway and
+                # the host listens directly on the probe port.
+                print(f'NAC instant release: slirp owned by the harness (NAC_RT_NIC=none); '
+                      f'probe host->guest = socket backend, host listener 127.0.0.1:{probe_port}',
+                      flush=True)
             child = subprocess.Popen(cmd, cwd=ROOT, env=env, start_new_session=True)
             try:
                 options = dict(scale=args.scale, snapshot_path=args.snapshot, poll_child=child.poll)
+                if args.watch:
+                    # Live window, no automation: input stays disabled for the
+                    # whole session (no click, no HOME) and the viewer only
+                    # returns on Ctrl-C. The witness functions ignore
+                    # unexpected keyword options, so this reaches only the
+                    # interactive viewers.
+                    options['watch'] = True
                 if host is not None:
                     options['on_tick'] = host.on_tick
                 if args.headless:

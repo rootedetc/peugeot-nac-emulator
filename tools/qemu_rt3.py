@@ -26,6 +26,7 @@ No QEMU is started by importing this module; only main() boots.
 """
 import argparse
 import fcntl
+import json
 import os
 import queue
 from pathlib import Path
@@ -342,6 +343,13 @@ def _copy_serial(proc, console, serial_log, first_marker, stop):
                 stop.set()
 
 
+# One-character console probe: reads a file whose presence is the command's own
+# effect ("PRESENT" = touch ran). Short on purpose (the UART entry line budget)
+# so it can be combined with the command on one line.
+CONSOLE_PROBE_DRY = 'test -e /tmp/nac-console-probe && echo PRESENT'
+CONSOLE_PROBE_ARM = 'touch /tmp/nac-console-probe'
+
+
 def _guest_command(command, chroot):
     """Wrap a local command file line for the guest shell."""
     if chroot:
@@ -349,6 +357,100 @@ def _guest_command(command, chroot):
     # Stock lanes: no chroot exists (nothing mounted /mnt/root); the stock
     # systemd rootfs IS the live filesystem at this point.
     return 'exec /bin/sh -c ' + shlex.quote(command)
+
+
+class ConsoleAck:
+    """Console-input acknowledgement from console growth (instant boot resume).
+
+    A restored guest ("-loadvm") has NO initramfs shell prompt and the entry
+    handshake never runs, so nothing proves the guest reads the console. Two
+    states, both mechanical:
+
+    * ``dry`` -- only a read-only probe is ever typed. Before it, the console
+      reads exactly 0 bytes (observe it, do not assume: call ``arm()`` and wait
+      for the 0-byte record). It proves delivery only if the output survives.
+    * ``arm`` -- the probe is combined with one console-safe command whose effect
+      is a file: `touch /tmp/nac-console-probe && test -e ... && echo PRESENT`.
+      "PRESENT" on the console then acknowledges the probe byte (and thereby the
+      whole input path) without relying on the kernel's input echo.
+
+    A process's OWN output is the only proof it consumed input, so each dry
+    probe is counted; the window closes on the first PRESENT line that follows
+    its probe, and a zero-byte console (no output at all under a deadline) makes
+    delivery UNKNOWN, never "delivered".
+    """
+
+    def __init__(self, run_dir, serial_log, out=None):
+        self.run_dir = Path(run_dir)
+        self.serial_log = serial_log
+        self.out = out or sys.stdout
+        self.t_probe = None
+        self.t_present = None
+        self.probes = 0
+        self.state = "idle"
+        self.console_bytes_at_probe = 0
+        self.probe_line = None
+
+    def at_zero(self):
+        return self.serial_log is not None and self.serial_log.received == 0
+
+    def probe(self, proc, arm=False, why="", delay=None):
+        """Type one probe (dry, or armed = dry + one file-touch). Non-blocking."""
+        if self.serial_log is None:
+            self.state = "unavailable (no serial log)"
+            return False
+        if not self.at_zero():
+            # A non-empty restored console would mean the guest DID write after
+            # the load, so a dry probe is no longer the only option; the caller
+            # decides what to do with a non-pristine console.
+            self.state = "console-not-pristine"
+            return False
+        self.t_probe = time.monotonic()
+        self.t_present = None
+        self.probes += 1
+        self.console_bytes_at_probe = self.serial_log.received
+        line = (CONSOLE_PROBE_ARM + '; ' + CONSOLE_PROBE_DRY) if arm else CONSOLE_PROBE_DRY
+        self.probe_line = line
+        self.state = "armed" if arm else "dry"
+        print(f'console-ack probe #{self.probes} armed={int(arm)} why={why or "-"} '
+              f'console_bytes={self.console_bytes_at_probe}',
+              file=self.out, flush=True)
+        # Paced like every other console line (the UART drops bursts); this runs
+        # once, and its evidence is the console, never the host's clock.
+        send(proc, line, delay)
+        return True
+
+    def poll(self):
+        """Advance once: 'present' / None (still pending)."""
+        if self.t_probe is None or self.state not in ("dry", "armed"):
+            return None
+        if self.serial_log is not None and self.serial_log.contains(rb'PRESENT'):
+            self.t_present = time.monotonic()
+            self.state = "present"
+            print(f'console-ack PRESENT after {self.t_present - self.t_probe:.2f}s '
+                  f'(the guest console acknowledged the probe byte)',
+                  file=self.out, flush=True)
+            return "present"
+        return None
+
+    def timeout(self):
+        if self.t_probe is not None and self.state in ("dry", "armed"):
+            self.state = "silent"
+            return "silent"
+        return None
+
+    def evidence(self):
+        return {
+            "probes": self.probes,
+            "state": self.state,
+            "armed": self.state in ("armed", "present"),
+            "probe_line": self.probe_line,
+            "console_bytes_at_probe": self.console_bytes_at_probe,
+            "console_bytes_now": (self.serial_log.received
+                                  if self.serial_log is not None else None),
+            "present_after_s": (round(self.t_present - self.t_probe, 3)
+                                if self.t_present and self.t_probe else None),
+        }
 
 
 def _watch_extra(proc, run_dir, chroot, delay):
@@ -724,15 +826,45 @@ def boot(qemu, run_dir, assignments, diagnostics, stock_init=False, *,
             # only the extra.cmd diagnostics loop stays.
             print(f'loadvm {loadvm_tag()!r}: resumed guest, not re-sending the guest entry',
                   file=out, flush=True)
+            # Console path to a parked capture: BEFORE cutting this off, record
+            # whether the restored console is pristine (0 bytes). If it is, one
+            # read-only dry probe goes out first -- a console that was silent
+            # when a read-only line arrived and answers afterwards proves the
+            # input path, whereas the old write-ahead `rm -f` could remove the
+            # park WITHOUT ever reading (resume-1: the command was typed and the
+            # parked bridge stayed parked). Only when that silent-in, silent-out
+            # window is over is the real mailbox command armed.
+            ack = ConsoleAck(run_dir, serial_log, out)
+            dry_limit = float(os.environ.get('NAC_CONSOLE_PROBE_DRY_S', '20'))
+            # Wait (bounded) for the console to READ as 0 bytes before probing:
+            # "pristine" must be observed, not assumed to have been reached yet.
+            pristine_deadline = time.monotonic() + 2.0
+            while not ack.at_zero() and time.monotonic() < pristine_deadline:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+            ack.probe(proc, arm=False, why='restored console pristine')
+            while ack.poll() is None and time.monotonic() - ack.t_probe < dry_limit:
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+            if ack.state == 'dry':
+                ack.timeout()
+            print(f'console-ack dry window state={ack.state} '
+                  f'console_bytes={serial_log.received}', file=out, flush=True)
+            (run_dir / 'console-ack.json').write_text(
+                json.dumps(ack.evidence(), indent=2) + '\n')
+            if ack.state != 'present':
+                ack.probe(proc, arm=True, why='dry probe unanswered; arm the file probe')
             if diagnostics:
-                # A fresh process starts from a parked capture (capture barrier):
-                # release it through the mailbox so the restored bridge
-                # reconnects and re-sends the cached real frame on its own.
+                # The armed probe doubles as one console-safe command whose
+                # effect (the marker file) is checked by the bridge's own
+                # NAC_RT_STREAM_UNPARKED marker inside the guest HMI log.
                 stage = run_dir / 'extra.cmd'
                 try:
                     if not stage.exists() or not stage.read_text().strip():
-                        stage.write_text('rm -f /tmp/nac/stream-park\n')
-                        print('capture barrier: staged the stream unpark release',
+                        stage.write_text('rm -f /tmp/nac/stream-park; ' + CONSOLE_PROBE_ARM + '\n')
+                        print('capture barrier: staged the console release + arm probe',
                               file=out, flush=True)
                 except OSError:
                     pass
@@ -988,7 +1120,10 @@ def main():
                  # sees the knob and rt-start defaults it to 0, so the bridge
                  # cannot latch (smoke-8, 2026-11-29: the touch command was
                  # typed, the bridge never parked)
-                 'STREAM_PARK'):
+                 # post-restore release of a parked capture (no guest input):
+                 # probe port on the host stream range, and the bridge's own
+                 # release timer in seconds (0 = never, -1 = capture default)
+                 'STREAM_PARK', 'STREAM_PARK_PORT', 'STREAM_PARK_AUTO_S'):
         key = 'NAC_RT_' + name
         if os.environ.get(key):
             assignments[key] = os.environ[key]
@@ -1071,6 +1206,17 @@ def main():
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')
+    # Parked-capture release path (instant boot): the probe port must be a real
+    # unprivileged TCP port; the timer is whole seconds (0 disables, -1 = the
+    # bridge's capture default). Validated here so a typo fails before boot.
+    park_port = assignments.get('NAC_RT_STREAM_PARK_PORT')
+    if park_port is not None and (not re.fullmatch(r'[0-9]{1,5}', park_port)
+                                  or not 0 <= int(park_port) <= 65535):
+        ap.error('NAC_RT_STREAM_PARK_PORT must be 0..65535')
+    park_auto = assignments.get('NAC_RT_STREAM_PARK_AUTO_S')
+    if park_auto is not None and (not re.fullmatch(r'-?[0-9]{1,4}', park_auto)
+                                  or not -1 <= int(park_auto) <= 3600):
+        ap.error('NAC_RT_STREAM_PARK_AUTO_S must be -1..3600')
     # Vehicle profile: fail here, not silently in the guest, when the knobs
     # contradict each other (NAC_RT_NO_EV=1 with an EV NAC_RT_VEHICLE).
     try:

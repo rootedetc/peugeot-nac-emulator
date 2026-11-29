@@ -44,6 +44,9 @@ extern int fclose(FILE *);
 extern int pthread_create(unsigned long *, const void *, void *(*)(void *), void *);
 extern int usleep(unsigned long);
 extern int socket(int, int, int);
+extern int bind(int, const void *, unsigned int);
+extern int listen(int, int);
+extern int accept(int, void *, void *);
 extern int connect(int, const void *, unsigned int);
 extern int send(int, const void *, __SIZE_TYPE__, int);
 extern int recv(int, void *, __SIZE_TYPE__, int);
@@ -294,6 +297,29 @@ static int stream_park_wanted;
  * last success, used for the log cadence and the caller's backoff. */
 static int connect_fail_streak;
 static const char *const stream_park_path = "/tmp/nac/stream-park";
+/* A parked snapshot has ONE host -> guest release channel that does not need
+ * input: the network. After -loadvm the restored UART delivers nothing
+ * (resume-1 2026-11-29: 0 bytes in 8 minutes), so the marker file can never
+ * be removed from outside through the console. While parked, the input
+ * thread waits in a small single-connection accept loop on a dedicated probe
+ * listener (NAC_RT_STREAM_PARK_PORT, default = the stream port + 100) and
+ * unparks on either
+ *   - one byte 0x01 (the host serial-ACK probe; any other byte keeps it
+ *     parked), or
+ *   - NAC_RT_STREAM_PARK_AUTO_S seconds of guest CLOCK_MONOTONIC time spent
+ *     parked (the bridge-internal release timer; unset/0 = never), or
+ *   - the marker file disappearing (the old mailbox path, still valid while
+ *     the console does work).
+ * Both non-file releases print their own marker so the evidence can tell
+ * which one fired. The listener is a plain socket()+accept() allocated AFTER
+ * the park, i.e. never a descriptor restored by loadvm. */
+#define PARK_PROBE_BYTE 1
+#define PARK_AUTO_DEFAULT_S 60
+static int stream_park_listen = -1;       /* live only while parked */
+static int stream_park_port_cached;       /* resolved probe port, 0 = not yet */
+static int stream_park_auto_cached = -1;  /* resolved auto-release seconds */
+static volatile int stream_park_release_reason;  /* 0 none, 1 probe, 2 timer */
+static const char *const stream_park_release_marker = "NAC_RT_STREAM_PARK_RELEASE";
 
 static int stream_connect(void) {
     const char *spec = getenv("NAC_RT_STREAM");
@@ -443,6 +469,7 @@ static void stream_unlock(void) { __sync_lock_release(&stream_spin); }
 /* Caller holds stream_lock. */
 static void send_frame_packet(const unsigned char *rgb, int w, int h) {
     if (stream_parked) return;  /* capture barrier: never revive the socket */
+    if (rgb && w > 0 && h > 0) { stream_w = w; stream_h = h; }
     if (stream_sock < 0) stream_sock = stream_connect();
     if (stream_sock < 0) return;
     __SIZE_TYPE__ payload = (__SIZE_TYPE__)w * h * 3;
@@ -461,7 +488,6 @@ static void send_frame_packet(const unsigned char *rgb, int w, int h) {
         if (send_all(stream_sock, magic, 4) == 0 &&
             send_all(stream_sock, hdr, sizeof(hdr)) == 0 &&
             send_all(stream_sock, rgb, payload) == 0) {
-            stream_w = w; stream_h = h;
             return;
         }
         close(stream_sock); stream_sock = -1;
@@ -2390,18 +2416,158 @@ __attribute__((constructor)) static void init_stream_thread(void) {
     }
 }
 
+/* Probe port: explicit NAC_RT_STREAM_PARK_PORT, else the stream port + 100.
+ * Parsed from the NAC_RT_STREAM spec exactly like stream_connect() does. */
+static int stream_spec_port(void) {
+    const char *spec = getenv("NAC_RT_STREAM");
+    const char *colon = 0;
+    __SIZE_TYPE__ i;
+    if (spec && *spec) {
+        for (i = 0; spec[i]; i++) if (spec[i] == ':') colon = spec + i;
+        if (colon && colon[1]) return atoi(colon + 1);
+    }
+    return 5555;
+}
+
+static int park_probe_port(void) {
+    if (stream_park_port_cached > 0) return stream_park_port_cached;
+    {
+        int port = 0;
+        const char *v = getenv("NAC_RT_STREAM_PARK_PORT");
+        if (v && *v) port = atoi(v);
+        if (port <= 0) {
+            port = stream_spec_port() + 100;
+            if (port < 1024 || port > 65535) port = 5655;
+        }
+        if (port < 1024 || port > 65535) port = 5655;
+        stream_park_port_cached = port;
+    }
+    return stream_park_port_cached;
+}
+
+/* Bridge-internal release timer: seconds of guest monotonic time spent parked
+ * before the bridge unparks on its own. Explicit env wins; otherwise a capture
+ * that switched the park on (NAC_RT_STREAM_PARK=1) gets PARK_AUTO_DEFAULT_S,
+ * so a snapshot can never be handed out in a permanently silent state. 0 (or
+ * a negative value) disables the timer. */
+static int park_auto_seconds(void) {
+    if (stream_park_auto_cached >= 0) return stream_park_auto_cached;
+    {
+        const char *v = getenv("NAC_RT_STREAM_PARK_AUTO_S");
+        int s = -1;
+        if (v && *v) s = atoi(v);
+        if (s < 0) s = stream_park_wanted ? PARK_AUTO_DEFAULT_S : 0;
+        stream_park_auto_cached = s;
+        if (s > 0)
+            fprintf(stderr, "NAC_RT_STREAM_PARK_AUTO_ENABLED seconds=%d\n", s);
+    }
+    return stream_park_auto_cached;
+}
+
+static long park_monotonic_ms(void) {
+    struct timespec_glibc ts;
+    extern int clock_gettime(int, struct timespec_glibc *);
+    if (clock_gettime(1 /* CLOCK_MONOTONIC */, &ts) != 0) return 0;
+    return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+static void park_listen_close(void) {
+    if (stream_park_listen >= 0) {
+        close(stream_park_listen);
+        stream_park_listen = -1;
+    }
+}
+
+/* Open the probe listener ONCE per parked window. Failure is reported and
+ * leaves the marker-file release as the only path (fail visible, not silent). */
+static int park_listen_open(void) {
+    int port = park_probe_port();
+    unsigned int addr = inet_addr("0.0.0.0");
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in sa;
+    if (s < 0) { fprintf(stderr, "NAC_RT_STREAM_PARK_LISTEN rc=-1 reason=socket\n"); return -1; }
+    memset(&sa, 0, sizeof(sa));
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons((unsigned short)port);
+    sa.sin_addr.s_addr = addr;
+    { int one = 1; setsockopt(s, SOL_SOCKET, 2 /* SO_REUSEADDR */, &one, sizeof(one)); }
+    if (bind(s, &sa, sizeof(sa)) != 0) {
+        extern int *__errno_location(void);
+        fprintf(stderr, "NAC_RT_STREAM_PARK_LISTEN rc=-1 port=%d reason=bind errno=%d\n",
+                port, *__errno_location());
+        close(s); return -1;
+    }
+    if (listen(s, 1) != 0) {
+        fprintf(stderr, "NAC_RT_STREAM_PARK_LISTEN rc=-1 port=%d reason=listen\n", port);
+        close(s); return -1;
+    }
+    {   /* The listener never blocks: recv() on the accepted client gives up
+         * immediately and the loop's own usleep() paces the window. */
+        struct timeval tv; tv.tv_sec = 0; tv.tv_usec = 0;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    }
+    stream_park_listen = s;
+    fprintf(stderr, "NAC_RT_STREAM_PARK_LISTEN rc=0 port=%d\n", port);
+    return s;
+}
+
+/* One parked-window step: returns 1 when the park must be released.
+ * probe: any inbound byte(s); 0x01 = the host serial-ACK probe.
+ * timer: park_auto_seconds() of guest monotonic time spent in this window.
+ * file:  the marker vanished (the console/mailbox path worked after all). */
+static int park_window_step(long t_park_ms) {
+    int release = 0;
+    if (stream_park_listen < 0) park_listen_open();
+    if (stream_park_listen >= 0) {
+        int c = accept(stream_park_listen, (void *)0, (void *)0);
+        if (c >= 0) {
+            unsigned char got[4];
+            int n = (int)recv(c, got, sizeof(got), 0);
+            close(c);
+            if (n > 0 && got[0] == PARK_PROBE_BYTE) {
+                release = 1;
+                stream_park_release_reason = 1;
+                fprintf(stderr, "%s reason=probe byte=%d\n",
+                        stream_park_release_marker, (int)got[0]);
+            } else {
+                /* Anything else (a probe that says 0x00, a stray client that
+                 * connects and sends nothing) is NOT a release. */
+                fprintf(stderr, "NAC_RT_STREAM_PARK_PROBE_IGNORED bytes=%d\n", n);
+            }
+        }
+    }
+    if (!release) {
+        int auto_s = park_auto_seconds();
+        if (auto_s > 0 && t_park_ms > 0 && park_monotonic_ms() - t_park_ms >= (long)auto_s * 1000L) {
+            release = 1;
+            stream_park_release_reason = 2;
+            fprintf(stderr, "%s reason=timer seconds=%d\n",
+                    stream_park_release_marker, auto_s);
+        }
+    }
+    if (!release && access(stream_park_path, 0) != 0) {
+        /* Marker removed by the mailbox path while we were waiting. */
+        release = 1;
+        stream_park_release_reason = 0;
+    }
+    return release;
+}
+
 static void *input_thread(void *arg) {
     (void)arg;
     unsigned char buf[16];
     __SIZE_TYPE__ have = 0;
+    long t_park_ms = 0;
     {   /* capture-barrier knob, read once (never forwarded as a guest env) */
         const char *p = getenv("NAC_RT_STREAM_PARK");
         stream_park_wanted = (p && *p && *p != '0');
-        if (stream_park_wanted)
+        if (stream_park_wanted) {
             fprintf(stderr, "NAC_RT_STREAM_PARK_ENABLED path=%s\n", stream_park_path);
+            (void)park_auto_seconds();
+        }
     }
     while (1) {
-        if (stream_park_wanted && access(stream_park_path, 0) == 0) {
+        if (stream_park_wanted && (stream_parked || access(stream_park_path, 0) == 0)) {
             if (!stream_parked) {
                 stream_lock();
                 if (stream_sock >= 0) {
@@ -2413,8 +2579,24 @@ static void *input_thread(void *arg) {
                 stream_parked = 1;
                 stream_unlock();
                 fprintf(stderr, "NAC_RT_STREAM_PARKED path=%s\n", stream_park_path);
+                t_park_ms = park_monotonic_ms();
+                stream_park_release_reason = 0;
+                park_listen_open();   /* BEFORE the block: savevm may come now */
             }
-            usleep(100000);
+            if (park_window_step(t_park_ms)) {
+                park_listen_close();
+                stream_lock();
+                stream_parked = 0;
+                stream_unlock();
+                if (stream_park_release_reason == 0)
+                    fprintf(stderr, "NAC_RT_STREAM_UNPARKED path=%s\n", stream_park_path);
+                else
+                    fprintf(stderr, "NAC_RT_STREAM_UNPARKED reason=%s\n",
+                            stream_park_release_reason == 1 ? "probe" : "timer");
+                t_park_ms = 0;
+            } else {
+                usleep(200000);
+            }
             continue;
         }
         if (stream_parked) {
