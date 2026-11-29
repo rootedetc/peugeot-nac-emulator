@@ -62,6 +62,9 @@ class LucGateTest(unittest.TestCase):
             "n=$((n + 1))\n"
             "echo $n > \"$CALL_COUNT\"\n"
             "echo \"$NAC_DBUS_CALL\" >> \"$CALL_LOG\"\n"
+            "if [ -n \"$CALL_DLT\" ]; then\n"
+            "  echo 'CPersistence::CKey::save(QString: HmiSessionState ): TRUE' >> \"$CALL_DLT\"\n"
+            "fi\n"
             "case \"$CALL_MODE\" in\n"
             "  ok) echo \"REPLY ok type=2\" ;;\n"
             "  error) echo \"REPLY error=org.freedesktop.DBus.Error.ServiceUnknown msg=x\" ;;\n"
@@ -160,6 +163,46 @@ class LucGateTest(unittest.TestCase):
         # The launcher asks nac_dbus_call for the real method return.
         self.assertIn("NAC_TILE_CALL_EXE", LAUNCHER.read_text())
         self.assertIn("NAC_DBUS_CALL_WAIT_MS", LAUNCHER.read_text())
+
+    def test_gate_waits_for_a_new_save_true(self):
+        """apps-m11: reply=ok without CKey::save TRUE leaves the requested id
+        unset; the gate must see a NEW save line before it arms."""
+        dlt = self.base / "dlt.log"
+        dlt.write_text("")
+        r = self.run_sh(
+            'luc_context_arm apps %s; echo RC=$?' % UNIT,
+            NAC_RT_TILE_LUC_SET_APP="1",
+            NAC_TILE_PRE_WAIT_SECS="0",
+            NAC_TILE_PRELAND_ATTEMPTS="3",
+            CALL_MODE="ok", CALL_DLT=str(dlt),
+            NAC_TILE_DLT_LOG=str(dlt))
+        self.assertIn("NAC_TILE_PRELAND_SAVE attempt=1 before=0 after=1", r.stdout)
+        self.assertIn("attempts=1 ok=1 saved=1", r.stdout)
+        self.assertIn("RC=0", r.stdout)
+
+    def test_gate_refuses_when_no_save_true_appears(self):
+        dlt = self.base / "dlt.log"
+        dlt.write_text("")
+        r = self.run_sh(
+            'luc_context_arm apps %s; echo RC=$?' % UNIT,
+            NAC_RT_TILE_LUC_SET_APP="1",
+            NAC_TILE_PRE_WAIT_SECS="0",
+            NAC_TILE_PRELAND_ATTEMPTS="3",
+            CALL_MODE="ok", CALL_DLT="",
+            NAC_TILE_DLT_LOG=str(dlt))
+        self.assertIn("before=0 after=0", r.stdout)
+        self.assertIn("NAC_TILE_PRELAND_SAVE_UNCONFIRMED", r.stdout)
+        self.assertIn("attempts=3 ok=3 saved=0", r.stdout)
+        self.assertIn("RC=1", r.stdout)
+
+    def test_launch_is_skipped_when_the_gate_refuses(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("NAC_TILE_APP_LAUNCH_SKIPPED tile=$t "
+                      "reason=preland_save_unconfirmed", text)
+        self.assertIn("return 4", text)
+        self.assertIn('[ "$start_rc" = 4 ] && exit 0', text)
+        witness = WITNESS.read_text()
+        self.assertIn("preland-save-unconfirmed", witness)
 
     def test_gate_takes_the_bounded_failure_path_without_any_ok(self):
         r = self.run_sh(
@@ -317,6 +360,9 @@ class HomeCommandTest(unittest.TestCase):
         self.call.write_text(
             "#!/bin/sh\n"
             "echo \"$NAC_DBUS_CALL\" >> \"$CALL_LOG\"\n"
+            "if [ -n \"$CALL_DLT\" ]; then\n"
+            "  echo 'CPersistence::CKey::save(QString: HmiSessionState ): TRUE' >> \"$CALL_DLT\"\n"
+            "fi\n"
             "case \"$CALL_MODE\" in\n"
             "  ok) echo 'REPLY ok type=2' ;;\n"
             "  error) echo 'REPLY error=org.freedesktop.DBus.Error.ServiceUnknown msg=no' ;;\n"

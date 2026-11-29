@@ -290,6 +290,9 @@ static int stream_w, stream_h;
  * and re-sends the cached frame. */
 static volatile int stream_parked;
 static int stream_park_wanted;
+/* Bounded connect retry accounting (see stream_connect): attempts since the
+ * last success, used for the log cadence and the caller's backoff. */
+static int connect_fail_streak;
 static const char *const stream_park_path = "/tmp/nac/stream-park";
 
 static int stream_connect(void) {
@@ -335,12 +338,30 @@ static int stream_connect(void) {
     { int two = 2; setsockopt(s, IPPROTO_TCP, TCP_KEEPCNT, &two, sizeof(two)); }
     if (connect(s, &addr, sizeof(addr)) != 0) {
         extern int *__errno_location(void);
-        static int fail_count;
-        if (++fail_count <= 3 || fail_count % 40 == 0)
-            fprintf(stderr, "NAC_RT_STREAM_CONNECT_FAIL errno=%d attempt=%d\n",
-                    *__errno_location(), fail_count);
+        int e = *__errno_location();
+        const char *why = "errno";
+        switch (e) {
+        case 111: why = "ECONNREFUSED"; break;   /* listener not up yet */
+        case 110: why = "ETIMEDOUT"; break;
+        case 101: why = "ENETUNREACH"; break;
+        case 113: why = "EHOSTUNREACH"; break;
+        case 2:   why = "ENOENT"; break;
+        case 104: why = "ECONNRESET"; break;
+        }
+        ++connect_fail_streak;
+        /* Bounded logging (a 4-minute TCG retry can loop hundreds of times):
+         * every attempt for the first 10, then every 10th. */
+        if (connect_fail_streak <= 10 || connect_fail_streak % 10 == 0)
+            fprintf(stderr,
+                    "NAC_BRIDGE_CONNECT attempt=%d rc=-1 errno=%d reason=%s "
+                    "target=%s:%d\n",
+                    connect_fail_streak, e, why, host, port);
         close(s); return -1;
     }
+    fprintf(stderr,
+            "NAC_BRIDGE_CONNECT attempt=%d rc=0 target=%s:%d\n",
+            connect_fail_streak + 1, host, port);
+    connect_fail_streak = 0;
     fprintf(stderr, "NAC_RT_STREAM_CONNECTED=%s:%d\n", host, port);
     return s;
 }
@@ -2351,6 +2372,24 @@ void *_ZN12QDBusMessage16createMethodCallERK7QStringS2_S2_S2_(
 }
 
 /* socket reader thread: NACI packets only; the GUI thread owns the fd */
+static void *input_thread(void *arg);
+
+__attribute__((constructor)) static void init_stream_thread(void) {
+    /* Start the stream thread at library load, not from the first
+     * eglSwapBuffers. Before apps-m10 the thread (and therefore connect())
+     * only existed after the app's first swap, so "no stream connect" could
+     * only ever mean "no swap" and a late router listener had nothing to
+     * retry. Opt out with NAC_RT_NO_INPUT; the swap hook keeps its own
+     * idempotent start for the cases where the env was set later. */
+    extern char *getenv(const char *);
+    unsigned long tid;
+    if (getenv("NAC_RT_STREAM") && !getenv("NAC_RT_NO_INPUT")
+            && !input_thread_started) {
+        if (pthread_create(&tid, 0, input_thread, 0) == 0)
+            input_thread_started = 1;
+    }
+}
+
 static void *input_thread(void *arg) {
     (void)arg;
     unsigned char buf[16];
@@ -2396,7 +2435,19 @@ static void *input_thread(void *arg) {
             if (sock >= 0 && cached_frame)
                 send_frame_packet(cached_frame, cached_w, cached_h);
             stream_unlock();
-            usleep(sock < 0 ? 2000000 : 500000);
+            if (sock < 0) {
+                /* Exponential backoff 200 ms .. 2 s: the router listener may be
+                 * starting, so early attempts are cheap and later ones do not
+                 * hammer a slirp that is still coming up. */
+                int shift = connect_fail_streak;
+                unsigned long ms = 200;
+                if (shift > 4) shift = 4;
+                ms <<= shift;
+                if (ms > 2000) ms = 2000;
+                usleep((unsigned int)(ms * 1000));
+            } else {
+                usleep(500000);
+            }
             continue;
         }
         int n = recv(sock, buf + have, sizeof(buf) - have, 0);

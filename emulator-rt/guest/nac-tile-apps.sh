@@ -233,16 +233,46 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
         sleep 1
     done
     echo "NAC_TILE_PRE_MASTER_WAIT tile=$lca_t wait=${pw}s limit=${pwlimit}s owned=$(name_owned org.ovip.uifwk && echo 1 || echo 0)"
+    # apps-m11: notifyAlive reached the master but startLUCApp never ran, i.e.
+    # the requested app id was not set. A `reply=ok` only means the broker
+    # dispatched the call; setMainScreenActive assigns mRequestedAppId only
+    # when CPersistence::CKey::save(HmiSessionState) returns TRUE, and that is
+    # visible in the DLT. So the pre-launch gate now retries the stock call
+    # until a NEW save=TRUE line appears (bounded), and only then launches.
+    dlt=${NAC_TILE_DLT_LOG:-/tmp/nac-dlt-receive.log}
+    save_pat='CKey::save(QString: HmiSessionState ): TRUE'
     pr=0
-    prmax=${NAC_TILE_PRE_RETRIES:-10}
+    prmax=${NAC_TILE_PRELAND_ATTEMPTS:-${NAC_TILE_PRE_RETRIES:-20}}
     okn=0
+    saved=0
+    if [ ! -f "$dlt" ]; then
+        echo "NAC_TILE_PRELAND_SAVE no_dlt path=$dlt fallback=reply_ok"
+    fi
     while [ "$pr" -lt "$prmax" ]; do
         pr=$((pr + 1))
+        before=0
+        [ -f "$dlt" ] && before=$(grep -ac "$save_pat" "$dlt" 2>/dev/null)
+        before=${before:-0}
         slt_msa "$lca_t" "$lca_unit" "pre$pr"
         [ "$SLT_MSA_REPLY" = ok ] && okn=$((okn + 1))
         sleep 1
+        after=$before
+        [ -f "$dlt" ] && after=$(grep -ac "$save_pat" "$dlt" 2>/dev/null)
+        after=${after:-0}
+        echo "NAC_TILE_PRELAND_SAVE attempt=$pr before=$before after=$after"
+        if [ -f "$dlt" ] && [ "${after:-0}" -gt "${before:-0}" ]; then
+            saved=1
+            break
+        fi
     done
-    echo "NAC_TILE_LUC_SET_APP tile=$lca_t unit=$lca_unit attempts=$pr ok=$okn"
+    echo "NAC_TILE_LUC_SET_APP tile=$lca_t unit=$lca_unit attempts=$pr ok=$okn saved=$saved"
+    if [ -f "$dlt" ]; then
+        if [ "$saved" = 1 ]; then
+            return 0
+        fi
+        echo "NAC_TILE_PRELAND_SAVE_UNCONFIRMED tile=$lca_t unit=$lca_unit attempts=$pr reason=no_save_true"
+        return 1
+    fi
     if [ "$okn" -gt 0 ]; then
         return 0
     fi
@@ -602,6 +632,13 @@ start_one() {   # tile
                 echo "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=armed"
             else
                 echo "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=unconfirmed"
+                # apps-m11: launching without a saved requested-app id only
+                # produces a notify_alive that never matches, i.e. a silent
+                # no-show. Skip the launch unless explicitly allowed.
+                if [ "${NAC_TILE_PRELAND_REQUIRE:-1}" = 1 ]; then
+                    echo "NAC_TILE_APP_LAUNCH_SKIPPED tile=$t reason=preland_save_unconfirmed"
+                    return 4
+                fi
             fi
             sleep ${NAC_TILE_PRE_SETTLE_SECS:-2}
         else
@@ -868,6 +905,9 @@ start|show)
         # binary is not launched yet and owner_or_fail would report a false
         # NAC_TILE_APP_DIED. The first command owns the show.
         [ "$start_rc" = 3 ] && exit 0
+        # 4 = the pre-launch save gate refused (bounded): do not wait for a bus
+        # name the app was never launched to own.
+        [ "$start_rc" = 4 ] && exit 0
         show_one "$t"
     else
         show_one "$t"
