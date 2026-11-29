@@ -45,6 +45,25 @@ def nonblack(frame):
     return sum(1 for i in range(0, len(p), 3) if p[i:i + 3] != b'\x00\x00\x00')
 
 
+def _climate_reports(lines):
+    """The guest's NAC_TILE_CLIMATE_REPORT blocks, verbatim and in order.
+
+    nac-tile-apps.sh prints one block on every climate outcome (miss, pre-show,
+    post-show), so the console carries the app log tail, STREAM_CONNECTED,
+    Received-signal lines and the bus-name filter even when no host command can
+    reach the shell.
+    """
+    out, inside = [], False
+    for line in lines:
+        if 'NAC_TILE_CLIMATE_REPORT begin' in line:
+            inside = True
+        if inside:
+            out.append(line)
+        if inside and 'NAC_TILE_CLIMATE_REPORT end' in line:
+            inside = False
+    return out
+
+
 def bands(frame):
     """Non-black pixel count per layout region of the frame.
 
@@ -97,6 +116,14 @@ def main():
                     help='combined: HMI + tile launcher (stock show path); '
                          'app: the ClimateApplication binary alone (HMI start '
                          'gating experiment)')
+    ap.add_argument('--probe-mode', choices=('none', 'serial'), default='none',
+                    help='none (default): no guest probes at all - the guest '
+                         'prints its own NAC_TILE_CLIMATE_REPORT (nac-tile-apps.sh '
+                         'climate_report), which is the only channel that '
+                         'survived runs 5 and 6 (the serial shell stops reading '
+                         'extra.cmd while the console is busy). serial: the old '
+                         'tail/grep probes; keep them off unless a run has '
+                         'console room to spare.')
     a = ap.parse_args()
 
     out = Path(a.out)
@@ -137,6 +164,8 @@ def main():
         (300, 'tail -40 /tmp/nac-tile-exit.log'),
         (360, 'tail -30 /tmp/nac-tile-start.log'),
     )
+    if a.probe_mode == 'none':
+        probes = ()
 
     def console():
         try:
@@ -167,7 +196,14 @@ def main():
         # Split the two evidence streams the owner asked for.
         (out / f'sensor-register-{tag}.txt').write_text('\n'.join(
             l for l in lines if 'NAC_MOCK_VEHICLE_REGISTER' in l or
-            'NAC_MOCK_VEHICLE_CALL' in l) + '\n')
+            'NAC_MOCK_VEHICLE_CALL' in l or 'NAC_MOCK_VEHICLE_SET' in l) + '\n')
+        # The guest's own report (nac-tile-apps.sh climate_report): the only
+        # diagnostic channel that reaches the host even when the serial shell
+        # is busy. Saved verbatim so a miss can be read without the console.
+        (out / f'climate-report-{tag}.txt').write_text('\n'.join(
+            _climate_reports(lines)) + '\n')
+        (out / f'received-signal-{tag}.txt').write_text('\n'.join(
+            l for l in lines if 'Received signal' in l) + '\n')
         (out / f'dbus-calls-{tag}.txt').write_text('\n'.join(
             l for l in lines if 'NAC_DBUS_CALL' in l) + '\n')
         b = bands(frame)

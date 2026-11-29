@@ -10,9 +10,16 @@ work package in one git worktree.
   D-Bus reply or a pass. No host-drawn UI, no pre-rendered screens.
 - Never write firmware, NAND, eMMC or SWL bytes. Guest-only overlays/env and
   host-side tools only.
-- **One QEMU at a time, always through `sh tools/qemu_gate.sh …`.** Do NOT start
-  a QEMU until the lead messages you `GO`. Send the lead
-  `READY <task> cmd=<one line> eta=<min>` and wait. Leave no QEMU and no lock.
+- **QEMU slots (owner directive 2026-11-29 evening): up to THREE concurrent
+  QEMUs are allowed.** Always run through `sh tools/qemu_gate.sh …` with
+  `NAC_QEMU_SLOTS=3`; the gate assigns you `NAC_QEMU_SLOT=1..3`. Do NOT start a
+  QEMU until the lead messages you `GO`. Send `READY <task> cmd=<one line>
+  eta=<min>` and wait. Leave no QEMU and no slot lock.
+- **Port discipline per slot** (avoid collisions): add `100*(slot-1)` to every
+  55xx port you set - slot 1 keeps 5555/5560, slot 2 uses 5655/5660, slot 3
+  uses 5755/5760. Use `NAC_RT_STREAM=10.0.2.2:<5555+100*(slot-1)>`, and shift
+  `--ports`/tile ports the same way. In a multi-slot window use
+  `NAC_RT_SMP=1` so three TCG guests do not starve the host.
 - Work only in your own worktree (given in your prompt), on branch
   `zeron/fleet-<name>`. Small commits, push after each meaningful step.
   Never force-push, never edit `GOALS.md`, `notes/STATUS-*.md` or

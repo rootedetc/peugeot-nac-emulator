@@ -1,0 +1,9 @@
+CAPP_LOG_BEGIN
+NAC_RT_BRIDGE_LOADED
+NAC_CARPLAY_PROFILE_LOADED shim=libNacCarPlayProfile.so profile=full active=1 w=1920 h=720 physW=292 physH=109 (0 = passthrough of the stock value)
+NAC_BRIDGE_CONNECT attempt=1 rc=0 target=10.0.2.2:5556
+NAC_RT_STREAM_CONNECTED=10.0.2.2:5556
+NAC_RT_HOOK_eglCreateWindowSurface
+NAC_RT_PBUFFER_CALL=1920x720 screen=0
+NAC_RT_PBUFFER_CREATED=1920x720 screen=0
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory

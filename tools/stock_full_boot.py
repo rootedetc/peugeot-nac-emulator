@@ -317,6 +317,15 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         builder.add_file(
             'nac-full/scripts/carplay-wireless-harness.sh',
             (harness / 'guest-setup.sh').read_bytes().replace(b'\r\n', b'\n'), 0o755)
+        # AF_PACKET mDNS capture helper: the NAC rootfs has no tcpdump and no
+        # python, so the guest-side wire evidence comes from this small ARM
+        # binary (source: emulator-rt/guest-src/cwh_capture.c). Refusing here is
+        # better than a silent "no capture" in the run.
+        capture = ROOT / 'emulator-rt/guest/cwh_capture'
+        if not capture.is_file():
+            raise SystemExit(f'{capture} is missing; run '
+                             'sh emulator-rt/guest-src/build_cwh_capture.sh')
+        builder.add_file('nac-full/helpers/cwh_capture', capture.read_bytes(), 0o755)
         builder.add_file(
             'nac-full/run/systemd/system/carplay-wireless-harness.service',
             (harness / 'carplay-wireless-harness.service').read_bytes()
