@@ -3,7 +3,11 @@ import os
 import unittest
 from unittest import mock
 
+from pathlib import Path
+
 from tools import stock_full_boot as sfb
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
 
 
 class MaskTextTest(unittest.TestCase):
@@ -29,3 +33,15 @@ class MaskTextTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CarInfoBusTest(unittest.TestCase):
+    """CarInfo must be reachable on the same bus the HMI proxies."""
+
+    def test_carinfo_dropin_points_the_session_bus_at_the_system_socket(self):
+        conf = (ROOT_DIR / 'emulator-rt/guest/stock-overlay/run/systemd/system/'
+                'ovip-core-ssw-carinfo.service.d/zz-nac-qemu.conf').read_text()
+        self.assertIn(
+            'Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket',
+            conf)
+        self.assertIn('After=nac-prepare.service dbus.service', conf)
