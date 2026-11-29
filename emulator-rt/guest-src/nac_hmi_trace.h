@@ -882,6 +882,75 @@ static void hmi_grab_statusbars(void) {
     if (hmi_sidebar_rw_window) hmi_grab_one_window(hmi_sidebar_rw_window);
 }
 
+/* --- TimeGroup availability probe (NAC_RT_TIMEGROUP_PROBE=1) --------------
+ * layout19 proved the name is owned and the DateTime status valid before the HMI
+ * starts, yet the labels stay vis=0. The open question is inside TimeGroup: does
+ * the status slot run, is the client-valid byte stuck at 0, and does the
+ * availability byte flip while QML stays invisible.
+ *
+ * Only the three void-returning members are interposed. TimeGroup::getTime is
+ * deliberately not interposed: its return value is built on the stack (the
+ * prologue at 0x79fc keeps r0 as `this` and never uses r1 as an sret pointer), so
+ * a guessed return type would corrupt the caller - the same class of mistake that
+ * SEGV'd the HMI in layout15. The instance captured from the status slot is
+ * sampled instead, which answers the byte questions without touching any ABI.
+ * Scalar access only; inert unless the env is exactly "1". */
+static void *hmi_timegroup_self;
+static int hmi_timegroup_probe_on(void)
+{
+    const char *v = getenv("NAC_RT_TIMEGROUP_PROBE");
+    return v && v[0] == '1' && !v[1];
+}
+
+static void hmi_timegroup_bytes(const char *step, void *self)
+{
+    const unsigned char *p = (const unsigned char *)self;
+    if (!hmi_timegroup_probe_on()) return;
+    fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=%s self=%p avail=%u valid=%u\n",
+            step, self, p ? (unsigned)p[0x44] : 0u, p ? (unsigned)p[0x45] : 0u);
+}
+
+void tg_status_updated(void *self, int status)
+    __asm__("_ZN9TimeGroup24sltDateTimeStatusUpdatedEN3afw8datetime7EStatusE");
+void tg_reconnect(void *self)
+    __asm__("_ZN9TimeGroup29sltReconnectToDateTimeServiceEv");
+void tg_availability(void *self)
+    __asm__("_ZN9TimeGroup26sgnTimeAvailabilityChangedEv");
+
+void tg_status_updated(void *self, int status)
+{
+    void (*real)(void *, int) = dlsym((void *)-1,
+        "_ZN9TimeGroup24sltDateTimeStatusUpdatedEN3afw8datetime7EStatusE");
+    if (hmi_timegroup_probe_on()) {
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=status_updated_entry status=%d self=%p\n",
+                status, self);
+        hmi_timegroup_self = self;
+    }
+    if (real) real(self, status);
+    hmi_timegroup_bytes("status_updated_exit", self);
+}
+
+void tg_reconnect(void *self)
+{
+    void (*real)(void *) = dlsym((void *)-1,
+        "_ZN9TimeGroup29sltReconnectToDateTimeServiceEv");
+    if (hmi_timegroup_probe_on()) {
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=reconnect_entry self=%p\n", self);
+        hmi_timegroup_self = self;
+    }
+    if (real) real(self);
+    hmi_timegroup_bytes("reconnect_exit", self);
+}
+
+void tg_availability(void *self)
+{
+    void (*real)(void *) = dlsym((void *)-1,
+        "_ZN9TimeGroup26sgnTimeAvailabilityChangedEv");
+    if (hmi_timegroup_probe_on())
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=availability_signal self=%p\n", self);
+    if (real) real(self);
+}
+
 void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     void (*real)(void *) = dlsym(NEXT, "_ZN12QQuickWindow14afterRenderingEv");
     if (!real) return;
@@ -897,6 +966,13 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     /* The GroupLoaders are created asynchronously after the sidebar item
      * attaches; keep a bounded post-attach dump so a witness can see the real
      * group pointer / visibility / item instead of guessing from pixels. */
+    /* TimeGroup byte sampler: answers whether avail/valid ever leave 0 while
+     * the QML stays invisible. Cheap, throttled, opt-in. */
+    if (hmi_timegroup_self) {
+        static int tg_tick;
+        if (++tg_tick % 15 == 0 && tg_tick <= 300)
+            hmi_timegroup_bytes("render_tick", hmi_timegroup_self);
+    }
     /* Late labels: re-send the status-line visibility signal for a few frames
      * after attach so asynchronously created clock/temperature Labels can pick
      * it up (their visibility is bound to provider availability). */
