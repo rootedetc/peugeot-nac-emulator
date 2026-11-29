@@ -1,0 +1,671 @@
+GUEST [    0.000000] Booting Linux on physical CPU 0x0
+GUEST [    0.000000] Initializing cgroup subsys cpuset
+GUEST [    0.000000] Initializing cgroup subsys cpu
+GUEST [    0.000000] Initializing cgroup subsys cpuacct
+GUEST [    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+GUEST [    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+GUEST [    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+GUEST [    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+GUEST [    0.000000] setup_dma: using dma zone size from DT = 1879048192
+GUEST [    0.000000] cma: CMA: reserved 192 MiB at 44000000
+GUEST [    0.000000] Memory policy: ECC disabled, Data cache writealloc
+GUEST [    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+GUEST [    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+GUEST [    0.000000] Kernel command line: console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1
+GUEST [    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+GUEST [    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+GUEST [    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+GUEST [    0.000000] Memory: 1024MB = 1024MB total
+GUEST [    0.000000] Virtual kernel memory layout:
+GUEST [    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+GUEST [    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+GUEST [    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+GUEST [    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+GUEST [    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+GUEST [    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+GUEST [    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+GUEST [    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+GUEST [    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+GUEST [    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+GUEST [    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+GUEST [    0.000000] shm_early: toc_addr_dtb is NULL
+GUEST [    0.000000] Preemptible hierarchical RCU implementation.
+GUEST [    0.000000] NR_IRQS:16 nr_irqs:16 16
+GUEST [    0.000000] L310 cache controller enabled
+GUEST [    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+GUEST [    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+GUEST [    0.000000]  -- adjusting timer --
+GUEST [    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+GUEST [    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+GUEST [    0.000000] Division by zero in kernel.
+GUEST [    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+GUEST [    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+GUEST [    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+GUEST [    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+GUEST [    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+GUEST [    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+GUEST [    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+GUEST [    0.000000] ccm: ldb_di_sel workaround only for top mux
+GUEST [    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+GUEST [    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+GUEST [    0.228950] Calibrating delay loop... 1440.76 BogoMIPS (lpj=1440768)
+GUEST [    1.661249] pid_max: default: 32768 minimum: 301
+GUEST [    1.702917] Mount-cache hash table entries: 512
+GUEST [    2.327196] Initializing cgroup subsys devices
+GUEST [    2.331706] Initializing cgroup subsys freezer
+GUEST [    2.334896] Initializing cgroup subsys blkio
+GUEST [    2.342861] CPU: Testing write buffer coherency: ok
+GUEST [    2.587765] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+GUEST [    2.622570] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+GUEST [    2.981060] CPU1: Booted secondary processor
+GUEST [    3.851490] CPU1: thread -1, cpu 1, socket 0, mpidr 80000001
+GUEST [    3.976714] CPU2: Booted secondary processor
+GUEST [    5.369028] CPU2: thread -1, cpu 2, socket 0, mpidr 80000002
+GUEST [    5.444840] CPU3: Booted secondary processor
+GUEST [    6.964710] CPU3: thread -1, cpu 3, socket 0, mpidr 80000003
+GUEST [    6.978746] Brought up 4 CPUs
+GUEST [    6.981892] SMP: Total of 4 processors activated (12727.29 BogoMIPS).
+GUEST [    6.982992] CPU: All CPU(s) started in SVC mode.
+GUEST [    7.285954] devtmpfs: initialized
+GUEST [    7.804032] pinctrl core: initialized pinctrl subsystem
+GUEST [    8.009556] regulator-dummy: no parameters
+GUEST [    8.274370] NET: Registered protocol family 16
+GUEST [    8.793262] DMA: preallocated 256 KiB pool for atomic coherent allocations
+GUEST [    9.071364] Use WDOG1 as reset source
+GUEST [   10.598516] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+GUEST [   10.717800] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+GUEST [   10.787892] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+GUEST [   10.884912] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+GUEST [   10.947766] cpu: 725 <--> 1450 mV at 1100 mV 
+GUEST [   11.017770] vddpu: 725 <--> 1450 mV at 1100 mV 
+GUEST [   11.071626] vddsoc: 725 <--> 1450 mV at 1100 mV 
+GUEST [   11.131554] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+GUEST [   11.232798] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+GUEST [   11.538620] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+GUEST [   12.122896] imx_mmdc_probe: failed to enable automatic power saving
+GUEST [   12.138384] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+GUEST [   12.506224] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+GUEST [   17.036376] hw-breakpoint: debug architecture 0x4 unsupported.
+GUEST [   17.135024] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+GUEST [   18.484724] bio: create slab <bio-0> at 0
+GUEST [   18.737592] polling=1 (default setting)
+GUEST [   18.757612] stmp_reset_block(c0870000): module reset timeout
+GUEST [   18.770350] mxs-dma: probe of 110000.dma-apbh failed with error -110
+GUEST [   18.909764] 3P3V: 3300 mV 
+GUEST [   18.950332] usb_otg_vbus: 5000 mV 
+GUEST [   18.978074] usb_vbus: 5000 mV 
+GUEST [   19.266736] usbcore: registered new interface driver usbfs
+GUEST [   19.330998] usbcore: registered new interface driver hub
+GUEST [   19.408482] usbcore: registered new device driver usb
+GUEST [   20.157516] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+GUEST [   20.202132] i2c i2c-0: determine iMX6Q, base address 021A0000
+GUEST [   20.215464] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+GUEST [   20.218808] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+GUEST [   20.219710] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+GUEST [   20.219996] i2c i2c-0: bus clockfree enabled, mode 1
+GUEST [   20.220436] i2c i2c-0: bus clockfree after bus blocked detected disabled
+GUEST [   20.233680] i2c i2c-0: bus_clock_free start, mode 1
+GUEST [   20.247342] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+GUEST [   20.327554] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+GUEST [   20.329776] i2c i2c-0: bus_clock_free end
+GUEST [   20.334770] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+GUEST [   20.337938] i2c i2c-0: IMX I2C adapter registered
+GUEST [   20.466528] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+GUEST [   28.059278] i2c i2c-1: determine iMX6Q, base address 021A4000
+GUEST [   28.060994] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+GUEST [   28.061214] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+GUEST [   28.061456] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+GUEST [   28.061632] i2c i2c-1: bus clockfree enabled, mode 1
+GUEST [   28.061808] i2c i2c-1: bus clockfree after bus blocked detected disabled
+GUEST [   28.062094] i2c i2c-1: bus_clock_free start, mode 1
+GUEST [   28.062446] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+GUEST [   28.074524] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+GUEST [   28.075140] i2c i2c-1: bus_clock_free end
+GUEST [   28.075690] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+GUEST [   28.075998] i2c i2c-1: IMX I2C adapter registered
+GUEST [   28.122770] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+GUEST [   28.181070] i2c i2c-2: determine iMX6Q, base address 021A8000
+GUEST [   28.184832] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+GUEST [   28.185338] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+GUEST [   28.185822] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+GUEST [   28.186152] i2c i2c-2: bus clockfree enabled, mode 1
+GUEST [   28.186526] i2c i2c-2: bus clockfree after bus blocked detected disabled
+GUEST [   28.187142] i2c i2c-2: bus_clock_free start, mode 1
+GUEST [   28.187736] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+GUEST [   28.212222] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+GUEST [   28.214004] i2c i2c-2: bus_clock_free end
+GUEST [   28.215060] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+GUEST [   28.215720] i2c i2c-2: IMX I2C adapter registered
+GUEST [   28.246894] Linux video capture interface: v2.00
+GUEST [   28.320286] pps_core: LinuxPPS API ver. 1 registered
+GUEST [   28.321584] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+GUEST [   28.351966] PTP clock support registered
+GUEST [   28.386330] MMC: reserving 4 slots for of aliases
+GUEST [   28.564134] Advanced Linux Sound Architecture Driver Initialized.
+GUEST [   29.051148] pureg-dummy: no parameters
+GUEST [   29.902746] Switching to clocksource mxc_timer1
+GUEST [   30.494414] hrtimer: interrupt took 30800000 ns
+GUEST [   30.939738] NET: Registered protocol family 2
+GUEST [   31.151730] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+GUEST [   31.162070] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+GUEST [   31.167966] TCP: Hash tables configured (established 8192 bind 8192)
+GUEST [   31.183168] TCP: reno registered
+GUEST [   31.186930] UDP hash table entries: 512 (order: 2, 16384 bytes)
+GUEST [   31.189196] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+GUEST [   31.286238] NET: Registered protocol family 1
+GUEST [   31.393092] Unpacking initramfs...
+GUEST [   38.747582] Freeing initrd memory: 3100K (88000000 - 88307000)
+GUEST [   38.782430] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+GUEST [   38.891660] Bus freq driver module loaded
+GUEST [   39.034330] futex hash table entries: 1024 (order: 4, 65536 bytes)
+GUEST [   40.409220] VFS: Disk quotas dquot_6.5.2
+GUEST [   40.435576] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+GUEST [   40.484768] msgmni has been set to 2019
+GUEST [   40.623456] io scheduler noop registered
+GUEST [   40.625282] io scheduler deadline registered
+GUEST [   40.670910] io scheduler cfq registered (default)
+GUEST [   40.683736] trc: Inited dev node
+GUEST [   40.739968] trc: device node allocated successfully!
+GUEST [   40.743026] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+GUEST [   40.746040] [SpyShm]:driver init
+GUEST [   40.765268] [SpyShm]:driver probe
+GUEST [   40.774046] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+GUEST [   40.879778] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+GUEST [   41.163798] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+GUEST [   41.398758] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+GUEST [   41.400496] imx-sdma 20ec000.sdma: SDMA registers dump:
+GUEST [   41.404170] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+GUEST [   41.406392] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+GUEST [   41.408856] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+GUEST [   41.411738] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+GUEST [   41.413916] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+GUEST [   41.415654] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+GUEST [   41.417854] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+GUEST [   41.419416] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+GUEST [   41.423574] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+GUEST [   41.424366] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+GUEST [   41.425906] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+GUEST [   41.428216] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+GUEST [   41.431538] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+GUEST [   41.434772] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+GUEST [   41.436488] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+GUEST [   41.437280] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+GUEST [   41.440756] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+GUEST [   41.442296] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+GUEST [   41.443220] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+GUEST [   41.444078] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+GUEST [   41.445002] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+GUEST [   41.446498] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+GUEST [   41.449842] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+GUEST [   41.475648] imx-sdma 20ec000.sdma: loaded firmware 1.1
+GUEST [   42.068482] imx-sdma 20ec000.sdma: initialized
+GUEST [   42.150894] Serial: IMX driver
+GUEST [   42.202220] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+GUEST [   44.461950] console [ttymxc0] enabled
+GUEST [   44.519876] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+GUEST [   44.577450] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+GUEST [   44.622264] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+GUEST [   44.676824] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+GUEST [   44.773558] imx sema4 driver is registered.
+GUEST [   44.847676] libphy: Fixed MDIO Bus: probed
+GUEST [   44.863010] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+GUEST [   44.952418] NXPDBG hw_detect 0
+GUEST [   44.962362] Variant : HW2020 without USB HUB controller
+GUEST [   44.992128] NXPDBG en-usb4-gpios number 58 
+GUEST [   45.010234] NXPDBG: GPIO value 1 
+GUEST [   45.021322] ovipusbhubgpio registered
+GUEST [   45.065388] usb_diag: version 1.1.10
+GUEST [   45.146084] usbdiag:registered to usbmon successfully
+GUEST [   45.175740] usbcore: registered new interface driver usbdiag_conti
+GUEST [   45.195386] usbdiag:ready for ATB
+GUEST [   45.577108] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+GUEST [   45.784942] ci_hdrc ci_hdrc.0: doesn't support gadget
+GUEST [   45.802190] ci_hdrc ci_hdrc.0: EHCI Host Controller
+GUEST [   45.833122] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+GUEST [   46.043860] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+GUEST [   46.192602] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+GUEST [   46.198410] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+GUEST [   46.209080] usb usb1: Product: EHCI Host Controller
+GUEST [   46.212204] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+GUEST [   46.218320] usb usb1: SerialNumber: ci_hdrc.0
+GUEST [   46.340046] hub 1-0:1.0: USB hub found
+GUEST [   46.378700] hub 1-0:1.0: 1 port detected
+GUEST [   46.595884] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+GUEST [   46.765064] ci_hdrc ci_hdrc.1: doesn't support gadget
+GUEST [   46.789088] ci_hdrc ci_hdrc.1: EHCI Host Controller
+GUEST [   46.812650] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+GUEST [   46.956508] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+GUEST [   46.984404] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+GUEST [   46.994876] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+GUEST [   47.002906] usb usb2: Product: EHCI Host Controller
+GUEST [   47.012256] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+GUEST [   47.031242] usb usb2: SerialNumber: ci_hdrc.1
+GUEST [   47.153650] hub 2-0:1.0: USB hub found
+GUEST [   47.170458] hub 2-0:1.0: 1 port detected
+GUEST [   47.343774] ci_hdrc ci_hdrc.2: doesn't support gadget
+GUEST [   47.351958] ci_hdrc ci_hdrc.2: EHCI Host Controller
+GUEST [   47.365928] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+GUEST [   47.566634] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+GUEST [   47.600712] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+GUEST [   47.609930] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+GUEST [   47.623526] usb usb3: Product: EHCI Host Controller
+GUEST [   47.633184] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+GUEST [   47.645174] usb usb3: SerialNumber: ci_hdrc.2
+GUEST [   47.740258] hub 3-0:1.0: USB hub found
+GUEST [   47.746308] hub 3-0:1.0: 1 port detected
+GUEST [   47.819458] i2c /dev entries driver
+GUEST [   47.912870] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+GUEST [   48.119120] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+GUEST [   48.278554] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+GUEST [   48.380018] TCP: cubic registered
+GUEST [   48.390974] NET: Registered protocol family 17
+GUEST [   48.439220] Key type dns_resolver registered
+GUEST [   48.493340] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+GUEST [   48.546712] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+GUEST [   49.704594] registered taskstats version 1
+GUEST [   49.729454] regulator-dummy: disabling
+GUEST [   49.790042] imx mcc test is registered.
+GUEST [   49.861366] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+GUEST [   49.915530] clk: Not disabling unused clocks
+GUEST [   49.928224] ALSA device list:
+GUEST [   49.937112]   No soundcards found.
+GUEST [   50.124398] Kernel initialized
+GUEST [   50.142174] Rootfs mounted
+GUEST [   50.709576] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+GUEST [   51.151732] usb 3-1: not running at top speed; connect to a high speed hub
+GUEST [   51.320164] Freeing unused kernel memory: 192K (80430000 - 80460000)
+GUEST [   51.566718] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+GUEST [   51.576024] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+GUEST [   51.587860] usb 3-1: Product: QEMU USB Tablet
+GUEST [   51.596242] usb 3-1: Manufacturer: QEMU
+GUEST [   51.601456] usb 3-1: SerialNumber: 28754-1
+GUEST NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1
+GUEST [   60.547162] [full-os] Starting initRamFS ...
+GUEST [   62.195622] sdhci: Secure Digital Host Controller Interface driver
+GUEST [   62.208954] sdhci: Copyright(c) Pierre Ossman
+GUEST [   62.292070] sdhci-pltfm: SDHCI platform and OF driver helper
+GUEST [   62.450734] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+GUEST [   62.610366] mmc0: no vqmmc regulator found
+GUEST [   62.625128] mmc0: no vmmc regulator found
+GUEST [   64.066282] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+GUEST [   66.175884] mmc0: req failed (CMD5): -110, retrying...
+GUEST [   66.201250] mmc0: req failed (CMD5): -110, retrying...
+GUEST [   66.246966] mmc0: req failed (CMD5): -110, retrying...
+GUEST [   66.276358] mmc_wait_for_cmd returned err:-110 loop: 100
+GUEST [   66.987926] mmc0: host does not support reading read-only switch. assuming write-enable.
+GUEST NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init
+GUEST [   68.128252] mmc0: new high speed SD card at address 3526
+GUEST [   68.297476] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+GUEST [   68.366864] mmcblk3: mmc0:3526 QEMU! 1.00 GiB 
+GUEST [   80.182756]  mmcblk3: unknown partition table
+GUEST [   80.486378] EXT4-fs (mmcblk3): couldn't mount as ext3 due to feature incompatibilities
+GUEST [   80.599612] EXT4-fs (mmcblk3): couldn't mount as ext2 due to feature incompatibilities
+GUEST [   82.027830] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+GUEST NAC_FULLOS_INITRD_ROOTFS mounted=1
+GUEST NAC_FULLOS_STAGE_BEGIN pid=550
+GUEST NAC_FULLOS_STAGE_ETC copy=1 entries=454
+GUEST NAC_FULLOS_STAGE_ETC src_root=31 src_unitd=zz-nac-qemu.conf,
+GUEST NAC_FULLOS_STAGE_ETC overlay=1 dirs=143
+GUEST NAC_FULLOS_STAGE_ETC hmi_dropin=1
+GUEST NAC_FULLOS_STAGE_MASKS applied=1
+GUEST NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system
+GUEST NAC_FULLOS_STAGE_SCRIPTS installed=1
+GUEST NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac
+GUEST NAC_FULLOS_STAGE_DISPLAY payload=0 reason=no-payload
+GUEST NAC_FULLOS_STAGE_COMPOSE=stock-wayland
+GUEST NAC_FULLOS_STAGE_READY
+GUEST NAC_FULLOS_STAGE_DONE
+GUEST [  273.214518] [early Audio] Switching root (init:/sbin/init)
+GUEST sh: /usr/bin/early-init.sh: not found
+GUEST [  301.383516] systemd[1]: kill_set_default_kill_signal_last_from_string , DefaultKillSignalLast: SIGABRT, value: 6
+GUEST [  304.729232] IIOV: version OIP_SSW 3.1.0
+GUEST [  319.390450] IIOV: can not determine DFT variant 0 0 0 FILE
+GUEST [1;31m/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.[0m
+GUEST preload_units: unit_pack_file = /tmp/sys-uni
+GUEST No unit_pack_file available
+GUEST systemd 204 running in system mode. (-PAM -LIBWRAP -AUDIT -SELINUX -IMA -SYSVINIT -LIBCRYPTSETUP -GCRYPT +ACL -XZ)
+GUEST Welcome to [1mLinux[0m!
+GUEST Set hostname to <imx6x-std>.
+GUEST Initializing machine ID from random generator.
+GUEST Installed transient /etc/machine-id file.
+GUEST Inserted module 'autofs4'
+GUEST [  327.324970] NET: Registered protocol family 10
+GUEST Inserted module 'ipv6'
+GUEST [1;31mCannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+GUEST [1;31mCannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+GUEST [1;31mCannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+GUEST [1;31mCannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+GUEST [1;31mCannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+GUEST [1;31mCannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+GUEST Found ordering cycle on nac-prepare.service/start
+GUEST Walked on cycle path to systemd-journald.socket/start
+GUEST Walked on cycle path to nac-prepare.service/start
+GUEST Breaking ordering cycle by deleting job systemd-journald.socket/start
+GUEST [1;31mJob systemd-journald.socket/start deleted to break ordering cycle starting with nac-prepare.service/start[0m
+GUEST          Expecting device dev-ttymxc0.device...
+GUEST [[32m  OK  [0m] Reached target Paths.
+GUEST [[32m  OK  [0m] Reached target Timers.
+GUEST          Starting Apply Kernel Variables...
+GUEST          Starting Create static device nodes in /dev...
+GUEST          Mounting POSIX Message Queue File System...
+GUEST [[32m  OK  [0m] Listening on udev Kernel Socket.
+GUEST [[32m  OK  [0m] Listening on udev Control Socket.
+GUEST [[32m  OK  [0m] Reached target Sockets.
+GUEST          Starting udev Coldplug all Devices...
+GUEST          Starting NAC full-OS prepare (tmpfs data roots, stock D-Bus)...
+GUEST          Starting Sync file for HMI panel caching...
+GUEST [[32m  OK  [0m] Reached target Local File Systems.
+GUEST NAC_FULLOS_PREPARE_BEGIN pid=836
+GUEST [[32m  OK  [0m] Started Sync file for HMI panel caching.
+GUEST [[0m[31m*     [0m] (1 of 6) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] (1 of 6) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 6) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 6) A start job is running for POSIX Message Queue File System[K[  [31m*[1;31m*[0m[31m* [0m] (2 of 6) A start job is running for POSIX Message Queue File System[  357.355630] systemd-sysctl[832]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+GUEST [K[   [31m*[1;31m*[0m[31m*[0m] (2 of 6) A start job is running for POSIX Message Queue File SystemNAC_FULLOS_PREPARE_TMPFS path=/var state=mounted
+GUEST [K[[32m  OK  [0m] Mounted POSIX Message Queue File System.
+GUEST [[32m  OK  [0m] Started Create static device nodes in /dev.
+GUEST [[32m  OK  [0m] Started Apply Kernel Variables.
+GUEST NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted
+GUEST NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted
+GUEST NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already
+GUEST NAC_FULLOS_PREPARE_TAR state=absent reason=no-display-payload
+GUEST [    [31m*[1;31m*[0m] (3 of 3) A start job is running for dev-ttymxc0.device[K[     [31m*[0m] (3 of 3) A start job is running for dev-ttymxc0.deviceNAC_FULLOS_PREPARE_LO rc=0
+GUEST [K[    [31m*[1;31m*[0m] (3 of 3) A start job is running for dev-ttymxc0.device[K[   [31m*[1;31m*[0m[31m*[0m] (1 of 3) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] (1 of 3) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] (1 of 3) A start job is running for NAC full-OS prep...s, stock D-Bus)[  371.519648] libphy: fec_enet_mii_bus: probed
+GUEST [  371.775552] fec 2188000.ethernet eth0: registered PHC device 0
+GUEST [K[[31m*[1;31m*[0m[31m*   [0m] (2 of 3) A start job is running for udev Coldplug all Devices[  372.673812] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+GUEST [  372.729318] IPv6: ADDRCONF(NETDEV_UP): eth0: link is not ready
+GUEST NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2
+GUEST [K[[1;31m*[0m[31m*    [0m] (2 of 3) A start job is running for udev Coldplug all DevicesNAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket
+GUEST NAC_FULLOS_DBUS_PID pid=1184
+GUEST [K[[0m[31m*     [0m] (2 of 3) A start job is running for udev Coldplug all Devices[K[[1;31m*[0m[31m*    [0m] (3 of 3) A start job is running for dev-ttymxc0.device[K[[32m  OK  [0m] Started udev Coldplug all Devices.
+GUEST [  376.226768] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+GUEST [  376.828842] IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+GUEST NAC_FULLOS_DBUS_SOCKET present=1 waited=2s
+GUEST NAC_FULLOS_DBUS_PIDFILE source=pidof pid=1184
+GUEST [[31m*[1;31m*[0m[31m*   [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[  [31m*[1;31m*[0m[31m* [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=0s
+GUEST NAC_FULLOS_PREPARE_DONE
+GUEST [K[[32m  OK  [0m] Started NAC full-OS prepare (tmpfs data roots, stock D-Bus).
+GUEST          Starting GENIVI DLT logging daemon...
+GUEST [[32m  OK  [0m] Listening on D-Bus System Message Bus Socket.
+GUEST          Starting D-Bus System Message Bus...
+GUEST          Starting udev Kernel Device Manager...
+GUEST          Starting Recreate Volatile Files and Directories...
+GUEST [[32m  OK  [0m] Started D-Bus System Message Bus.
+GUEST          Starting Node Startup Controller (NSC)...
+GUEST [  420.988518] systemd-udevd[1208]: starting version 204
+GUEST [  421.206780] systemd-tmpfiles[1218]: Two or more conflicting lines for /tmp/oip-media configured, ignoring.
+GUEST          Starting LUC HMI...
+GUEST [  421.661454] systemd-tmpfiles[1218]: Two or more conflicting lines for /var/volatile/run configured, ignoring.
+GUEST [[32m  OK  [0m] Started LUC HMI.
+GUEST          Starting NAC mock vehicle/status hook (W2)...
+GUEST [[32m  OK  [0m] Started NAC mock vehicle/status hook (W2).
+GUEST          Starting NodeStateManager (NSM)...
+GUEST [  422.337712] systemd-tmpfiles[1218]: readlink(/var/log) failed: Invalid argument
+GUEST [  422.785258] systemd-tmpfiles[1218]: readlink(/var/run) failed: Invalid argument
+GUEST [  422.833284] systemd-tmpfiles[1218]: readlink(/var/tmp) failed: Invalid argument
+GUEST          Starting NAC mock radio/audio hook (W3)...
+GUEST [[32m  OK  [0m] Started NAC mock radio/audio hook (W3).
+GUEST          Starting NAC mock navigation hook (W4)...
+GUEST [[32m  OK  [0m] Started NAC mock navigation hook (W4).
+GUEST          Starting NAC mock network hook (W4)...
+GUEST NAC_MOCK_RADIO_SKIPPED reason=disabled
+GUEST NAC_MOCK_AUDIO_SKIPPED reason=disabled
+GUEST [[32m  OK  [0m] Started NAC mock network hook (W4).
+GUEST          Starting "Application Framework Core Process"...
+GUEST [  429.735278] systemd-udevd[1208]: specified user 'dev_vlow' unknown
+GUEST [[32m  OK  [0m] Started udev Kernel Device Manager.
+GUEST [[32m  OK  [0m] Started Recreate Volatile Files and Directories.
+GUEST          Starting NAC full-OS slirp network (eth0 10.0.2.15)...
+GUEST [[32m  OK  [0m] Reached target System Initialization.
+GUEST [[32m  OK  [0m] Reached target Basic System.
+GUEST          Starting Display Configuration Service...
+GUEST NAC_FULLOS_NET_BEGIN pid=1241
+GUEST          Starting "Car Info Manager"...
+GUEST          Starting Set date and time...
+GUEST          Starting Serial Getty on ttymxc0...
+GUEST [[32m  OK  [0m] Started Serial Getty on ttymxc0.
+GUEST [[32m  OK  [0m] Reached target Login Prompts.
+GUEST [[32m  OK  [0m] Reached target Multi-User System.
+GUEST [[32m  OK  [0mNAC_MOCK_NET_WORKER_PID=1250
+GUEST ] Reached target NAC full-OS QEMU target (stock systemd + stock units).NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+GUEST NAC_MOCK_VEHICLE_STARTED pid=1245
+GUEST Job dev-ttymxc0.device/start timed out.
+GUEST NAC_MOCK_STATUSLINE_HOOK started pid=1245
+GUEST NAC_MOCK_NET_WORKER_PID=1255
+GUEST NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+GUEST NAC_MOCK_NET_HOOK=1
+GUEST NAC_MOCK_NAV_HOOK=1
+GUEST NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+GUEST NAC_MOCK_NET_WATCH=apps,nav
+GUEST NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s
+GUEST [1;31mFailed at step EXEC spawning /run/nac-full/scripts/carplay-wireless-harness.sh: No such file or directory[0m
+GUEST carplay-wireless-harness.service: main process exited, code=exited, status=203/EXEC
+GUEST Unit carplay-wireless-harness.service entered failed state.
+GUEST NAC_MOCK_NET_HOOK=1
+GUEST NAC_MOCK_NAV_HOOK=1
+GUEST NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+GUEST NAC_MOCK_NET_WATCH=apps,nav
+GUEST imx6x-std login: [  458.522454] Exception: Occurred for PID 1211 (/usr/bin/sem_cfg)
+GUEST Exception: Occurred for PID 1211 (/usr/bin/sem_cfg)
+GUEST NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+GUEST NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=34d77d5a65250c732911bf8c000001ac
+GUEST NAC_MOCK_VEHICLE_NAME sensor rc=1
+GUEST NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+GUEST NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=34d77d5a65250c732911bf8c000001ac
+GUEST NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+GUEST NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+GUEST 1(systemd)---1206(sh)---1211(sem_cfg)
+GUEST [  481.754410] Exception: Starting wd_trigger@1211.service for PID: 1211
+GUEST NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=0 prev=-1
+GUEST NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s
+GUEST NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+GUEST [  504.013548] pps: probe called
+GUEST [  504.026836] pps: Successfull GPIO request.
+GUEST [  504.041774] pps: Successfull GPIO set as input request.
+GUEST [  504.343482] pps: Successfull GPIO export request.
+GUEST [  504.352304] pps: GPIO 95 mapped to IRQ 255
+GUEST [  504.379430] pps: success, Irq 255, gpio 95 obtained
+GUEST [  505.144106] pps: PPS GPS timestamping module completely loaded.
+GUEST [  505.272036] pps: PPS GPS timestamping module loading...
+GUEST [  513.552330] mxc_vpu 2040000.vpu: VPU initialized
+GUEST [  515.077920] systemd-udevd[1350]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1380] terminated by signal 15 (Terminated)
+GUEST [  515.311890] systemd-udevd[1346]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1372] terminated by signal 15 (Terminated)
+GUEST [  516.121908] systemd-udevd[1347]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1369] terminated by signal 15 (Terminated)
+GUEST [  516.248936] systemd-udevd[1352]: '/usr/bin/timeout -t 10 /sbin/blkid -o udev -p ' [1379] terminated by signal 15 (Terminated)
+GUEST [  518.744572] ntw: rtp version: 1.1.16[  518.777198] Latency ringbuffer activated
+GUEST [  519.382198] circ: Max entry size = 256
+GUEST [  519.410534] circ: Total memory = 65536
+GUEST [  519.426968] circ: Using static memory
+GUEST [  531.779660] mxc_asrc 2034000.asrc: mxc_asrc registered
+GUEST [  533.830522] ntw: pers_vuc_init
+GUEST [  535.056912] spi_slave: delay_tx_us = 150
+GUEST [  535.985378] spi_slave: starting rtp_parser
+GUEST [  537.615710] ntw: amp_vuc_init
+GUEST [  538.084222] ------------[ cut here ]------------
+GUEST [  538.114428] WARNING: at drivers/base/dd.c:286 driver_probe_device+0x5c/0x1fc()
+GUEST [  538.361334] Modules linked in: spi_imx(+) spi_bitbang mxc_asrc snd_soc_fsl_ssi snd_imxesai_sdmamux ntw(O+) mxc_vpu mxs_viim snd_soc_fsl_spdif snd_soc_imx_generic_codec pps_gpio_irq(O) fec ipv6 autofs4 vfat msdos fat ext4 jbd2 mbcache sdhci_esdhc_imx sdhci_pltfm sdhci led_class mmc_block
+GUEST [  538.491442] CPU: 1 PID: 1359 Comm: systemd-udevd Tainted: G           O 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+GUEST [  538.754782] ntw: done init
+GUEST [  538.854574] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+GUEST [  538.882536] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+GUEST [  538.904250] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b64>] (warn_slowpath_null+0x18/0x20)
+GUEST [  538.913424] [<80029b64>] (warn_slowpath_null+0x18/0x20) from [<801b2014>] (driver_probe_device+0x5c/0x1fc)
+GUEST [  540.166236] [<801b2014>] (driver_probe_device+0x5c/0x1fc) from [<801b2270>] (__driver_attach+0x78/0xac)
+GUEST [  540.221324] [<801b2270>] (__driver_attach+0x78/0xac) from [<801b0788>] (bus_for_each_dev+0x70/0x84)
+GUEST [  540.295178] [<801b0788>] (bus_for_each_dev+0x70/0x84) from [<801b1810>] (bus_add_driver+0xd8/0x214)
+GUEST [  540.331236] [<801b1810>] (bus_add_driver+0xd8/0x214) from [<801b27ec>] (driver_register+0x9c/0xe4)
+GUEST [  540.346086] [<801b27ec>] (driver_register+0x9c/0xe4) from [<800085dc>] (do_one_initcall+0x8c/0x12c)
+GUEST [  540.370022] [<800085dc>] (do_one_initcall+0x8c/0x12c) from [<80072338>] (load_module+0x155c/0x1b6c)
+GUEST [  540.391516] [<80072338>] (load_module+0x155c/0x1b6c) from [<80072a08>] (SyS_init_module+0xc0/0xd8)
+GUEST [  540.410612] [<80072a08>] (SyS_init_module+0xc0/0xd8) from [<8000da00>] (ret_fast_syscall+0x0/0x30)
+GUEST [  540.426144] ---[ end trace 0654e350195960b5 ]---
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  540.547298] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+GUEST [  540.569870] spi_imx: probe of 2008000.ecspi failed with error -22
+GUEST [  540.598668] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+GUEST [  541.133268] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+GUEST [  541.159140] imx-sdma 20ec000.sdma: SDMA registers dump:
+GUEST [  541.191524] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+GUEST [  541.238362] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+GUEST [  541.252750] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+GUEST [  541.275454] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+GUEST [  541.290326] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+GUEST [  541.316550] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+GUEST [  541.333094] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+GUEST [  541.539388] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+GUEST [  541.549530] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+GUEST [  541.644064] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+GUEST [  541.673434] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+GUEST [  541.688526] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+GUEST [  541.709756] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+GUEST [  541.747684] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+GUEST [  541.821252] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+GUEST [  541.832208] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+GUEST [  541.838808] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+GUEST [  541.844748] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+GUEST [  541.849016] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+GUEST [  541.851458] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+GUEST [  541.853812] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+GUEST [  541.856056] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+GUEST [  541.889254] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  542.366940] spi_imx 200c000.ecspi: error in TX dma configuration.
+GUEST [  542.407904] spi_imx 200c000.ecspi: dma setup error,use pio instead
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  549.196554] imx_thermal tempmon.11: no trip point specified, using default value 85000 in millicelsius
+GUEST [  549.225858] imx_thermal tempmon.11: invalid sensor calibration data
+GUEST [  549.235868] imx_thermal tempmon.11: failed to get sensor data
+GUEST [  549.249574] imx_thermal: probe of tempmon.11 failed with error -22
+GUEST [  550.178722] caam 2100000.caam: device ID = 0x00000000 (Era -524)
+GUEST [  550.188864] caam 2100000.caam: job rings = 2, qi = 0
+GUEST [  550.747774] spi_imx 200c000.ecspi: probed
+GUEST [  550.775978] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+GUEST [  550.788474] spi_imx 2010000.ecspi: imx6 optimized driver used
+GUEST [  550.806360] spi_imx 2010000.ecspi: imx6 optimized irq
+GUEST [  550.954750] spi_imx 2010000.ecspi: dma setup, master is dma capable
+GUEST [  551.398270] systemd-sysctl[1639]: Duplicate assignment of vm/lowmem_reserve_ratio in file '/etc/sysctl.d/00-memory-sd.conf', ignoring.
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  564.571078] spi_imx 2010000.ecspi: probed
+GUEST [  564.587006] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+GUEST [  564.609710] of_dma_request_slave_channel: dma-names property missing or empty
+GUEST [  564.624120] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+GUEST [  564.635780] spi_imx 2018000.ecspi: dma setup error,use pio instead
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  566.702636] DBG sensor data is at b03bad00
+GUEST [  566.732842] adv7182 1-0021: allways-powered setting is not found
+GUEST [  568.187614] spi_imx 2018000.ecspi: probed
+GUEST [  571.594886] ovip-sys-process-udev.sh: add 'EXCLUDED': rx-0 
+GUEST [  571.652460] ovip-sys-process-udev.sh: -> Ethernet adapter: : SubSystem: queues
+GUEST [  571.677056] ovip-sys-process-udev.sh: -> Device ignored
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  576.382482] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+GUEST [  576.644260] imx-spdif sound-spdif.26:  dit-hifi <-> 2004000.spdif mapping ok
+GUEST [  576.672464] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  576.689250] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+GUEST [  576.715188] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+GUEST [  576.726584] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+GUEST [  578.079386] imx-generic-ssi sound_bluetooth.21:  bluetooth <-> 2028000.ssi mapping ok
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  580.288186] i2c i2c-1: Timeout!
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  580.782504] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+GUEST [  580.800522] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  580.808266] i2c i2c-1: i2c_imx_check_bus data   0: 0F 
+GUEST [  580.873738] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+GUEST [  581.007366] i2c i2c-1: i2c_imx_check_bus data   0: 0F 00 
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  584.944794] imx-generic-ssi sound_texttospeech.23:  texttospeech <-> 202c000.ssi mapping ok
+GUEST [  586.411996] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+GUEST [  586.437208] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  586.455006] i2c i2c-1: i2c_imx_check_bus data   0: 52 
+GUEST [  586.462574] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+GUEST [  586.474454] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+GUEST [  588.094754] snd-soc-dummy snd-soc-dummy: ASoC: Failed to create platform debugfs directory
+GUEST [  588.296714] i2c i2c-1: Timeout!
+GUEST [  588.316976] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+GUEST [  588.339482] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  588.435996] i2c i2c-1: i2c_imx_check_bus data   0: 52 
+GUEST [  588.447502] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+GUEST [  588.467126] i2c i2c-1: i2c_imx_check_bus data   0: 52 C0 
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  588.988790] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+GUEST [  590.662858] imx-generic-ssi sound_soundgenerator_microphone.25:  snd-soc-dummy-dai <-> asrc_p2p.4 mapping ok
+GUEST [  590.725206] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  591.806154] i2c i2c-1: Timeout!
+GUEST [  591.819794] i2c_imx_check_bus: 5 callbacks suppressed
+GUEST [  591.840628] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+GUEST [  591.857700] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  591.880052] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+GUEST [  591.889578] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  592.389286] i2c i2c-1: i2c_imx_check_bus data   0: 00 10 
+GUEST [  592.578772] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+GUEST [  592.596636] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  592.619604] i2c i2c-1: i2c_imx_check_bus data   0: 00 
+GUEST [  592.634102] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+GUEST [  592.647280] i2c i2c-1: i2c_imx_check_bus data   0: 00 0E 
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  595.833210] i2c i2c-1: Timeout!
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  599.395780] i2c i2c-1: Timeout!
+GUEST [  599.411642] i2c_imx_check_bus: 10 callbacks suppressed
+GUEST [  599.427152] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+GUEST [  599.445764] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST dlt.service: Got notification message from PID 1211, but reception only permitted for PID 0
+GUEST [  599.677402] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+GUEST [  599.697400] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+GUEST [  599.708796] i2c i2c-1: i2c_imx_check_bus data   0: 0E 80 
+GUEST [  600.026828] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+GUEST [  600.262514] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  600.277914] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+GUEST [  600.291400] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+GUEST [  600.301784] i2c i2c-1: i2c_imx_check_bus data   0: 9C 00 
+GUEST [  602.413520] hidraw: raw HID events driver (C) Jiri Kosina
+GUEST [  603.251654] i2c i2c-1: Timeout!
+GUEST [  604.697846] caam_jr 2101000.jr0: failed to flush job ring 0
+GUEST [  605.687098] caam_jr: probe of 2101000.jr0 failed with error -5
+GUEST [  605.772040] caam_jr 2102000.jr1: failed to flush job ring 1
+GUEST [  606.102590] caam_jr: probe of 2102000.jr1 failed with error -5
+GUEST [  606.492760] Exception: Occurred for PID 1222 (/usr/lib/node-startup-controller-1/node-startup-controller)
+GUEST Exception: Occurred for PID 1222 (/usr/lib/node-startup-controller-1/node-startup-controller)
+GUEST [  608.218286] i2c i2c-1: Timeout!
+GUEST [  608.231640] i2c_imx_check_bus: 10 callbacks suppressed
+GUEST [  608.253266] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+GUEST [  608.271108] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  608.294186] i2c i2c-1: i2c_imx_check_bus data   0: 9C 
+GUEST [  608.315878] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+GUEST [  608.583376] i2c i2c-1: i2c_imx_check_bus data   0: 9C FF 
+GUEST [  608.808854] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+GUEST [  608.838466] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  608.868760] i2c i2c-1: i2c_imx_check_bus data   0: 0E 
+GUEST [  608.884358] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+GUEST [  608.907150] i2c i2c-1: i2c_imx_check_bus data   0: 0E 00 
+GUEST [  610.925562] usbcore: registered new interface driver usbhid
+GUEST 1(systemd)---1222(node-startup-co)[  610.938630] usbhid: USB HID core driver
+GUEST [  611.892044] i2c i2c-1: Timeout!
+GUEST [  612.373866] Exception: Starting wd_trigger@1222.service for PID: 1222
+GUEST [  614.998290] input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0
+GUEST [  615.122832] hid-generic 0003:0627:0001.0001: input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet] on usb-ci_hdrc.2-1/input0
+GUEST [  616.971712] i2c i2c-1: Timeout!
+GUEST [  616.982954] i2c_imx_check_bus: 10 callbacks suppressed
+GUEST [  616.998816] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer end FFFFFFFB SCL:0 & SDA:0
+GUEST [  617.012654] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  617.033026] i2c i2c-1: i2c_imx_check_bus data   0: 5A 
+GUEST [  617.047106] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+GUEST [  617.060746] i2c i2c-1: i2c_imx_check_bus data   0: 5A 90 
+GUEST [  617.270956] i2c i2c-1: i2c_imx_check_bus i2c_imx_xfer start 00000001 SCL:0 & SDA:0
+GUEST [  617.292956] i2c i2c-1: i2c_imx_check_bus msg 1/1 W addr:21, flags 0000 len:  2 done:  0
+GUEST [  617.312844] i2c i2c-1: i2c_imx_check_bus data   0: 60 
+GUEST [  617.322128] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+GUEST [  617.336318] i2c i2c-1: i2c_imx_check_bus data   0: 60 A0 
+GUEST [  618.946410] systemd-udevd[1208]: worker [1353] /devices/soc0/soc.1/2100000.aips-bus/219c000.usdhc/mmc_host/mmc0/mmc0:3526/block/mmcblk3 timeout; kill it
+GUEST [  618.986978] systemd-udevd[1208]: seq 729 '/devices/soc0/soc.1/2100000.aips-bus/219c000.usdhc/mmc_host/mmc0/mmc0:3526/block/mmcblk3' killed
+GUEST [  619.022530] systemd-udevd[1208]: worker [1355] /devices/soc0/soc.1/2100000.aips-bus/21a4000.i2c/i2c-1/1-0021 timeout; kill it
+GUEST [  619.055156] systemd-udevd[1208]: seq 736 '/devices/soc0/soc.1/2100000.aips-bus/21a4000.i2c/i2c-1/1-0021' killed
+GUEST [  619.216614] systemd-udevd[1208]: worker [1353] terminated by signal 9 (Killed)
+GUEST [  620.202742] mousedev: PS/2 mouse device common for all mice
+GUEST [  621.169422] i2c i2c-1: Timeout!

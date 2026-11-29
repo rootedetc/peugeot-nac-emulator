@@ -1,0 +1,1 @@
+/Applications/Xcode.app/Contents/Developer/usr/bin/python3 -u /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-wireless/tools/stock_full_boot.py --evidence /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-wireless/evidence/carplay-wireless-2026-11-28/run-1 --timeout 1800 --hold --no-gate
