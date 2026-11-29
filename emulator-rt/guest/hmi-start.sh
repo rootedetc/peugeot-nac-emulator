@@ -209,6 +209,83 @@ start_native() {
     fi
     echo $! >"/tmp/nac-hmi-$name.pid"
 }
+# ---- master start guard (harness fix, not a firmware change) --------------
+# Slow boots (175-181 s) sometimes never start UIFwkMasterProcess at all while
+# fast boots (72-81 s) always do; the HMI then runs with no org.ovip.uifwk and
+# every LUC call is ServiceUnknown. This wrapper records the bus state before
+# the start, logs the fake unit / real argv / pid with timestamps, preserves
+# the master's own stderr per attempt, waits for the bus and for the name, and
+# retries the start once. Markers:
+#   NAC_MASTER_PROBE socket=0|1 listnames=0|1
+#   NAC_MASTER_BUS_WAIT wait=Ns ready=0|1
+#   NAC_MASTER_START attempt=N t=... fake_unit=... argv=...
+#   NAC_MASTER_PID attempt=N pid=...
+#   NAC_MASTER_WAIT owned=0|1 wait=Ns attempt=N
+#   NAC_MASTER_RETRY reason=not_owned attempt=2
+#   NAC_MASTER_START_FAILED attempts=N
+# Env: NAC_MASTER_BUS_WAIT_SECS (30), NAC_MASTER_OWN_WAIT_SECS (60).
+master_sock_path() {
+    case "${DBUS_SYSTEM_BUS_ADDRESS:-}" in
+        unix:path=*) echo "${DBUS_SYSTEM_BUS_ADDRESS#unix:path=}" ;;
+        *) echo /run/dbus/system_bus_socket ;;
+    esac
+}
+master_bus_ok() {
+    [ -S "$1" ] || return 1
+    dbus-send --system --print-reply --reply-timeout=1000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListNames >/dev/null 2>&1
+}
+master_owned() {
+    dbus-send --system --print-reply --reply-timeout=1000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null \
+        | grep -q 'boolean true'
+}
+start_master_guarded() {
+    sock=$(master_sock_path)
+    exists=0; [ -S "$sock" ] && exists=1
+    answers=0; master_bus_ok "$sock" && answers=1
+    echo "NAC_MASTER_PROBE t=$(date +%s 2>/dev/null) socket=$exists listnames=$answers path=$sock"
+    i=0
+    wlimit=${NAC_MASTER_BUS_WAIT_SECS:-30}
+    while [ "$i" -lt "$wlimit" ] && [ "$answers" != 1 ]; do
+        i=$((i+1)); sleep 1
+        answers=0; master_bus_ok "$sock" && answers=1
+    done
+    echo "NAC_MASTER_BUS_WAIT wait=${i}s ready=$answers"
+    attempt=1
+    while :; do
+        echo "NAC_MASTER_START attempt=$attempt t=$(date +%s 2>/dev/null) fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen"
+        start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
+            /bin/sh /tmp/nac/nac-fake-unit.sh \
+            ovip-sys-hmi-uifwkmasterprocess.service \
+            /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+        mp=$(cat /tmp/nac-hmi-master.pid 2>/dev/null)
+        echo "NAC_MASTER_PID attempt=$attempt pid=$mp"
+        w=0; owned_now=0
+        olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}
+        while [ "$w" -lt "$olimit" ]; do
+            master_owned && { owned_now=1; break; }
+            w=$((w+1)); sleep 1
+        done
+        echo "NAC_MASTER_WAIT owned=$owned_now wait=${w}s attempt=$attempt"
+        if [ "$owned_now" = 1 ]; then
+            return 0
+        fi
+        # preserve this attempt's stderr before a retry truncates it
+        cp /tmp/nac-hmi-master.log "/tmp/nac-master-stderr.attempt$attempt.log" 2>/dev/null
+        if [ "$attempt" -ge 2 ]; then
+            echo "NAC_MASTER_START_FAILED attempts=$attempt"
+            return 1
+        fi
+        echo "NAC_MASTER_RETRY reason=not_owned attempt=2"
+        [ -n "$mp" ] && kill "$mp" 2>/dev/null
+        sleep 2
+        attempt=2
+    done
+}
+
 # Opt-in boot-speed reorder: DispMgrDaemon only needs the bus and the mounted
 # /var,/Data,/media (all ready here). Starting it now lets its
 # com.contiautomotive.DisplayManager name appear while the rest of the service
@@ -678,83 +755,6 @@ fi
             ovip-sys-hmi-uifwkmasterprocess.service \
             /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
     fi
-
-# ---- master start guard (harness fix, not a firmware change) --------------
-# Slow boots (175-181 s) sometimes never start UIFwkMasterProcess at all while
-# fast boots (72-81 s) always do; the HMI then runs with no org.ovip.uifwk and
-# every LUC call is ServiceUnknown. This wrapper records the bus state before
-# the start, logs the fake unit / real argv / pid with timestamps, preserves
-# the master's own stderr per attempt, waits for the bus and for the name, and
-# retries the start once. Markers:
-#   NAC_MASTER_PROBE socket=0|1 listnames=0|1
-#   NAC_MASTER_BUS_WAIT wait=Ns ready=0|1
-#   NAC_MASTER_START attempt=N t=... fake_unit=... argv=...
-#   NAC_MASTER_PID attempt=N pid=...
-#   NAC_MASTER_WAIT owned=0|1 wait=Ns attempt=N
-#   NAC_MASTER_RETRY reason=not_owned attempt=2
-#   NAC_MASTER_START_FAILED attempts=N
-# Env: NAC_MASTER_BUS_WAIT_SECS (30), NAC_MASTER_OWN_WAIT_SECS (60).
-master_sock_path() {
-    case "${DBUS_SYSTEM_BUS_ADDRESS:-}" in
-        unix:path=*) echo "${DBUS_SYSTEM_BUS_ADDRESS#unix:path=}" ;;
-        *) echo /run/dbus/system_bus_socket ;;
-    esac
-}
-master_bus_ok() {
-    [ -S "$1" ] || return 1
-    dbus-send --system --print-reply --reply-timeout=1000 \
-        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-        org.freedesktop.DBus.ListNames >/dev/null 2>&1
-}
-master_owned() {
-    dbus-send --system --print-reply --reply-timeout=1000 \
-        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-        org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null \
-        | grep -q 'boolean true'
-}
-start_master_guarded() {
-    sock=$(master_sock_path)
-    exists=0; [ -S "$sock" ] && exists=1
-    answers=0; master_bus_ok "$sock" && answers=1
-    echo "NAC_MASTER_PROBE t=$(date +%s 2>/dev/null) socket=$exists listnames=$answers path=$sock"
-    i=0
-    wlimit=${NAC_MASTER_BUS_WAIT_SECS:-30}
-    while [ "$i" -lt "$wlimit" ] && [ "$answers" != 1 ]; do
-        i=$((i+1)); sleep 1
-        answers=0; master_bus_ok "$sock" && answers=1
-    done
-    echo "NAC_MASTER_BUS_WAIT wait=${i}s ready=$answers"
-    attempt=1
-    while :; do
-        echo "NAC_MASTER_START attempt=$attempt t=$(date +%s 2>/dev/null) fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen"
-        start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
-            /bin/sh /tmp/nac/nac-fake-unit.sh \
-            ovip-sys-hmi-uifwkmasterprocess.service \
-            /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
-        mp=$(cat /tmp/nac-hmi-master.pid 2>/dev/null)
-        echo "NAC_MASTER_PID attempt=$attempt pid=$mp"
-        w=0; owned_now=0
-        olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}
-        while [ "$w" -lt "$olimit" ]; do
-            master_owned && { owned_now=1; break; }
-            w=$((w+1)); sleep 1
-        done
-        echo "NAC_MASTER_WAIT owned=$owned_now wait=${w}s attempt=$attempt"
-        if [ "$owned_now" = 1 ]; then
-            return 0
-        fi
-        # preserve this attempt's stderr before a retry truncates it
-        cp /tmp/nac-hmi-master.log "/tmp/nac-master-stderr.attempt$attempt.log" 2>/dev/null
-        if [ "$attempt" -ge 2 ]; then
-            echo "NAC_MASTER_START_FAILED attempts=$attempt"
-            return 1
-        fi
-        echo "NAC_MASTER_RETRY reason=not_owned attempt=2"
-        [ -n "$mp" ] && kill "$mp" 2>/dev/null
-        sleep 2
-        attempt=2
-    done
-}
 
 # ---- NSM lifecycle drive (the master's init gate) -------------------------
 # UIFwkMasterProcess registers org.ovip.uifwk and publishes the HmiAfwk

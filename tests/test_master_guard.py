@@ -58,6 +58,12 @@ class MasterGuardTest(unittest.TestCase):
         self.assertIn("attempt=2", self.src)
         self.assertNotIn("attempt=3", self.src)
 
+    def test_definition_precedes_the_call(self):
+        """apps-m16: defined after the call -> 'start_master_guarded: not found'."""
+        defined = self.src.index("start_master_guarded() {")
+        called = self.src.index("        start_master_guarded\n")
+        self.assertLess(defined, called, "guard must be defined before its call")
+
     def test_wrapper_is_used_and_can_be_disabled(self):
         self.assertIn("start_master_guarded", self.src)
         self.assertIn('"${NAC_MASTER_GUARD:-1}" = "1"', self.src)
