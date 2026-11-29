@@ -32,12 +32,19 @@ class ParkProbePortTest(unittest.TestCase):
             if v is not None:
                 os.environ[k] = v
 
-    def test_single_lane_unchanged(self):
+    def test_single_lane_uses_the_shared_offset(self):
         os.environ['NAC_RT_HMI_PORT'] = '5555'
-        self.assertEqual(qemu_rt3.park_probe_port_default(), 5655)
+        self.assertEqual(qemu_rt3.park_probe_port_default(),
+                         5555 + qemu_rt3.PARK_PROBE_OFFSET)
+
+    def test_probe_is_slot_safe_because_the_offset_is_below_100(self):
+        """PARK_PROBE_OFFSET must stay below a lane's 100-wide block."""
+        self.assertLess(qemu_rt3.PARK_PROBE_OFFSET, 100)
+        self.assertGreater(qemu_rt3.PARK_PROBE_OFFSET, 7,
+                           'must clear the 7 stream/tile ports of the block')
 
     def test_each_slot_probes_inside_its_own_hundred(self):
-        cases = (('1', '5555', 5855), ('2', '5655', 5955), ('3', '5755', 6055))
+        cases = (('1', '5555', 5605), ('2', '5655', 5705), ('3', '5755', 5805))
         for slot, stream, want in cases:
             os.environ['NAC_QEMU_SLOT'] = slot
             os.environ['NAC_RT_HMI_PORT'] = stream
