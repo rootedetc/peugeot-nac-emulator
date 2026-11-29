@@ -650,6 +650,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['errors'].append('app died before bus ownership')
                 st['stage'] = 6
                 st['t0'] = now
+            if f'NAC_TILE_APP_LAUNCH_SKIPPED tile={tile}' in con:
+                print(f'SIX {tile} pre-launch save gate refused; no click/show',
+                      flush=True)
+                rec['errors'].append('preland_save_unconfirmed')
+                return finish('preland-save-unconfirmed', False)
             if frame is not None and px >= rec['threshold'] and now - st['t0'] > 8:
                 server.set_focus(tile)
                 time.sleep(1.5)
