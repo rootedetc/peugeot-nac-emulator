@@ -351,5 +351,30 @@ class InMasterHksTest(unittest.TestCase):
         self.assertIn("'NAC_HOME_HKS'", q)
 
 
+class BootRetryTest(unittest.TestCase):
+    """A ~50 % master-init stall must not burn the lane: one labelled retry."""
+
+    def setUp(self):
+        self.text = (ROOT / "tools/six_tile_witness.py").read_text()
+
+    def test_single_labelled_retry_on_no_master(self):
+        self.assertIn("SIX_BOOT_RETRY reason=%s attempt=%d first=%s", self.text)
+        self.assertIn("SIX_BOOT_RETRIES", self.text)
+        self.assertIn("'no_master'", self.text)
+        # the first attempt keeps its own evidence dir and its no-claim tag
+        self.assertIn("s.get('tag') == 'no-master'", self.text)
+        self.assertIn("'-attempt%d' % attempt", self.text)
+
+    def test_retry_is_bounded_and_does_not_repeat_a_real_verdict(self):
+        self.assertIn("if retries > 0:", self.text)
+        # only a no-claim whose tag is no-master is retried (never a pass,
+        # never a stalled/partial run that already got its verdict)
+        self.assertIn("s.get('no_claim') and s.get('tag') == 'no-master'",
+                      self.text)
+
+    def test_summary_records_the_tag(self):
+        self.assertIn("'tag': tag,", self.text)
+
+
 if __name__ == "__main__":
     unittest.main()

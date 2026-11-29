@@ -254,6 +254,31 @@ start_master_guarded() {
         answers=0; master_bus_ok "$sock" && answers=1
     done
     echo "NAC_MASTER_BUS_WAIT wait=${i}s ready=$answers"
+    # ---- bounded wait for the services the master's init touches first ----
+    # m23 (fast, owned) vs m24 (stalled) stderr diff: both reach
+    # sensorserver setSignals, but only the fast boot continues to the
+    # master's own RequestName(org.ovip.uifwk) -> onRequestApplicationDetails.
+    # ProfileManagement/ResourcesResetManager are registered just before that
+    # point, so a slow peer can leave the init sequence waiting. This only
+    # WAITS (bounded); it never fakes a name or a reply. Names absent in the
+    # lane are simply reported and do not block the start.
+    svc_limit=${NAC_MASTER_SVC_WAIT_SECS:-20}
+    svc_wait=0
+    svc_missing=""
+    while [ "$svc_wait" -lt "$svc_limit" ]; do
+        svc_missing=""
+        for n in com.ovip.afw.ProfileManagement \
+                 com.ovip.afwk.ResourcesResetManager \
+                 com.contiautomotive.sensor; do
+            dbus-send --system --print-reply --reply-timeout=1000 \
+                --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+                org.freedesktop.DBus.NameHasOwner "string:$n" 2>/dev/null \
+                | grep -q 'boolean true' || svc_missing="$svc_missing $n"
+        done
+        [ -z "$svc_missing" ] && break
+        svc_wait=$((svc_wait+1)); sleep 1
+    done
+    echo "NAC_MASTER_SVC_WAIT wait=${svc_wait}s missing=${svc_missing:-none}"
     attempt=1
     while :; do
         echo "NAC_MASTER_START attempt=$attempt t=$(date +%s 2>/dev/null) fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen"

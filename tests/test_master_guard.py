@@ -112,3 +112,30 @@ class NsmDriveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MasterServiceWaitTest(unittest.TestCase):
+    """m23 fast vs m24 stalled stderr diff: both reach sensorserver setSignals,
+    but only the fast boot continues to the master's own RequestName."""
+
+    def setUp(self):
+        self.src = (ROOT / "emulator-rt/guest/hmi-start.sh").read_text()
+
+    def test_waits_for_the_named_services_before_the_first_start(self):
+        self.assertIn("NAC_MASTER_SVC_WAIT wait=", self.src)
+        self.assertIn("NAC_MASTER_SVC_WAIT_SECS:-20", self.src)
+        for name in ("com.ovip.afw.ProfileManagement",
+                     "com.ovip.afwk.ResourcesResetManager",
+                     "com.contiautomotive.sensor"):
+            self.assertIn(name, self.src, name)
+        # the wait must precede the first NAC_MASTER_START line
+        self.assertLess(self.src.index("NAC_MASTER_SVC_WAIT wait="),
+                        self.src.index('echo "NAC_MASTER_START attempt=$attempt'))
+
+    def test_it_only_waits_never_fakes(self):
+        start = self.src.index("svc_limit=${NAC_MASTER_SVC_WAIT_SECS")
+        body = self.src[start:self.src.index('echo "NAC_MASTER_SVC_WAIT')]
+        # NameHasOwner probes are read-only; nothing owns or answers a name
+        self.assertIn("NameHasOwner", body)
+        for banned in ("RequestName", "org.freedesktop.DBus.RequestName"):
+            self.assertNotIn(banned, body)

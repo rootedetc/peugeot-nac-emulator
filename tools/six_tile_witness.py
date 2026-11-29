@@ -273,6 +273,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                        'frame', 'attempt_errors', 'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
+                   # the verdict tag itself, so a reader (and the one-shot
+                   # boot retry below) never has to infer it from proxies
+                   'tag': tag,
                    'finished': time.strftime('%Y-%m-%dT%H:%M:%S')}
         if st.get('preflight'):
             summary['preflight'] = st['preflight'][-2000:]
@@ -1065,9 +1068,40 @@ def main() -> int:
                 '--scale', '1']
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
-    global RUN_T0
+    global RUN_T0, EV
     RUN_T0 = time.monotonic()
-    return run_visible_emu.main()
+    rc = run_visible_emu.main()
+    # ---- one-shot boot retry (opt-out: SIX_BOOT_RETRIES=0) ----------------
+    # The master-init stall is a ~50 % event on this host: the process starts
+    # but never takes org.ovip.uifwk, so the witness stops at preflight and
+    # NO HOME/app code runs (home-fleet m22b 191 s, m24 206 s vs m23 82 s
+    # owned in 33 s). Root cause is still open (m24 stderr stops after
+    # sensorserver setSignals, i.e. before the master's own RequestName).
+    # A second boot is honest only if it is labelled: the first attempt keeps
+    # its own evidence directory and its no-claim, and this marker names the
+    # reason. The retry never re-runs a run that had a real verdict.
+    retries = int(os.environ.get('SIX_BOOT_RETRIES', '1'))
+    if retries > 0:
+        summary = EV / 'summary.json'
+        why = None
+        try:
+            s = json.loads(summary.read_text())
+            if s.get('no_claim') and s.get('tag') == 'no-master':
+                why = 'no_master'
+        except (OSError, ValueError):
+            why = None
+        if why:
+            attempt = int(os.environ.get('SIX_BOOT_ATTEMPT', '1')) + 1
+            first = EV
+            EV = first.parent / (first.name + '-attempt%d' % attempt)
+            EV.mkdir(parents=True, exist_ok=True)
+            os.environ['SIX_EVIDENCE'] = str(EV)
+            os.environ['SIX_BOOT_ATTEMPT'] = str(attempt)
+            print('SIX_BOOT_RETRY reason=%s attempt=%d first=%s'
+                  % (why, attempt, first), flush=True)
+            RUN_T0 = time.monotonic()
+            rc = run_visible_emu.main()
+    return rc
 
 
 if __name__ == '__main__':
