@@ -329,7 +329,8 @@ def main(argv=None) -> int:
                     # The console of record is qemu_rt3's own run log (the
                     # evidence file only receives qemu_rt3's startup lines),
                     # then the evidence copy for diagnostics.
-                    text = _read_text(run_dir / "console.log") + _read_text(console)
+                    text = (_read_text(run_dir / "console.log") + _read_text(console)
+                            + _read_text(lane_log))
                     # Stop only on a VERDICT. These strings also occur in the
                     # guest's own source/log echoes, so the earlier bare match
                     # cut probe-a3 off ~2 min into a healthy boot.
@@ -416,7 +417,8 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "",
             _shutil.copyfile(guest_console, evidence / "guest-console.log")
         except OSError:
             pass
-    text = _read_text(console) + text
+    lane = _read_text(evidence / "lane-stdout.log")
+    text = _read_text(console) + text + lane
     if guest_console is not None:
         text += _read_text(guest_console)
     waits = re.findall(r"NAC_MASTER_WAIT owned=(\d) wait=(\d+)s attempt=(\d)", text)

@@ -221,6 +221,12 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('"harness_confirmed"', self.text)
         self.assertIn('"qemu_broken_pipe"', self.text)
 
+    def test_harness_verdict_is_read_from_qemu_rt3s_own_output(self):
+        # harness-1 booted with the entry confirmed, but the probe searched only
+        # the guest + evidence consoles and reported harness_confirmed=false
+        self.assertIn('_read_text(lane_log)', self.text)
+        self.assertIn('_read_text(evidence / "lane-stdout.log")', self.text)
+
     def test_evidence_records_the_verdict(self):
         for key in ('"master_wait"', '"master_owned_attempt1"', '"stall_point"',
                     '"post_requestname"', '"vehicle_tested": False',
