@@ -11,6 +11,7 @@ Run: python3 -m unittest tests.test_mms_provider_contract -v
 from __future__ import annotations
 
 import re
+import sys
 import unittest
 from pathlib import Path
 
@@ -232,17 +233,23 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
         self.assertIn("NAC_MMS_MOCK_CALL", self.src)
         self.assertIn("stream_frames", self.src)
 
-    def test_ports_follow_the_gate_slot(self):
-        # Multi-slot policy: NAC_QEMU_SLOT=n shifts every 55xx port by 100*(n-1).
-        self.assertIn("NAC_QEMU_SLOT", self.src)
-        self.assertIn("100 * (slot - 1)", self.src)
-        self.assertIn("NAC_TILE_PORT_OFFSET", self.src)
+    def test_ports_come_from_the_fleet_slot_module(self):
+        # tools/qemu_slots.py is the fleet's single source of truth for the
+        # 100*(slot-1) port window. This lane must delegate rather than keep a
+        # second copy that can drift (it used to).
+        self.assertIn("from qemu_slots import", self.src)
+        self.assertIn("resolve_slot()", self.src)
+        self.assertIn("lane_args(slot)", self.src)
+        self.assertNotIn("100 * (slot - 1)", self.src)
 
     def test_binds_the_full_seven_port_set(self):
-        # NAC_RT_APPS=auto needs hmi + six app listeners before boot.
-        self.assertIn("base + 6", self.src)
-        for name in ("hmi", "media", "nav", "settings", "phone", "apps", "drive"):
-            self.assertIn(f"'{name}'", self.src)
+        # NAC_RT_APPS=auto needs hmi + six app listeners before boot; the
+        # mapping lives in qemu_slots.LANE_STREAMS and is asserted there.
+        sys.path.insert(0, str(ROOT / "tools"))
+        import qemu_slots
+        self.assertEqual(qemu_slots.LANE_STREAMS,
+                         ('hmi', 'media', 'nav', 'settings', 'phone', 'apps',
+                          'drive'))
 
     def test_fails_closed_without_a_frame(self):
         self.assertIn("'no-show'", self.src)

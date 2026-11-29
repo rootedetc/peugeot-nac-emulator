@@ -32,6 +32,8 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import run_visible_emu  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
+from qemu_slots import (env_for_slot, lane_args, port_for,  # noqa: E402
+                        resolve_slot)
 
 STATE: dict = {}
 REAL_POPEN = run_visible_emu.subprocess.Popen
@@ -63,17 +65,18 @@ def main() -> int:
     os.environ['NAC_MMS_MODE'] = mode
 
     # Fleet slot (NAC_QEMU_SLOT=1..3): the gate assigns it; every 55xx port
-    # shifts by 100*(slot-1). The guest HMI port, the guest app-stream offset
-    # and this witness's listeners must all agree, so all three are derived
-    # from this one value. Slot 1 = the historic, unshifted ladder.
-    slot = int(os.environ.get('NAC_QEMU_SLOT') or 1)
-    shift = 100 * (slot - 1)
-    hmi_port = 5555 + shift
-    if shift:
-        os.environ['NAC_RT_PORT'] = str(hmi_port)
-        os.environ['NAC_RT_HMI_PORT'] = str(hmi_port)
-        os.environ['NAC_RT_APP_PORT_BASE'] = str(hmi_port + 1)
-    print(f'MMS SLOT slot={slot} shift={shift} hmi={hmi_port}', flush=True)
+    # shifts by 100*(slot-1). tools/qemu_slots.py is the fleet's single source
+    # of truth for that mapping, so this lane takes its env and its listener
+    # args from there instead of keeping a second copy. Slot 0/unset keeps the
+    # historic 5555 ladder byte-for-byte.
+    slot = resolve_slot()
+    slot_env = env_for_slot(slot)
+    for key, value in slot_env.items():
+        # An explicit env value from the operator still wins.
+        os.environ.setdefault(key, value)
+    hmi_port = port_for('hmi', slot)
+    print(f'MMS SLOT slot={slot} hmi={hmi_port} '
+          f'park={os.environ.get("NAC_RT_STREAM_PARK")}', flush=True)
 
     # Boot defaults the other app witnesses rely on (see six_tile_witness main).
     for key, value in {
@@ -261,23 +264,14 @@ def main() -> int:
     # so the media app can connect later. See nac_multistream.combined_app_count.
     #
     # Multi-slot policy (fleet brief 2026-11-29): the gate exports
-    # NAC_QEMU_SLOT=1..3 and every 55xx port shifts by 100*(slot-1). `slot` and
-    # `shift` were derived once at the top of main(); deriving the base here
-    # means a pinned slot actually works instead of colliding with the other
-    # lanes' listeners.
-    base = hmi_port
-    # The guest launcher picks its app stream port from the same offset
-    # (nac-tile-apps.sh start_one), so both ends agree without extra plumbing.
-    os.environ.setdefault('NAC_TILE_PORT_OFFSET', str(shift))
-    names = {'hmi': 0, 'media': 1, 'nav': 2, 'settings': 3,
-             'phone': 4, 'apps': 5, 'drive': 6}
-    names = {str(base + off): name for name, off in names.items()}
-    ports = f'{base}-{base + 6}'
-    print(f'MMS PORTS slot={slot} base={base} ports={ports}', flush=True)
+    # NAC_QEMU_SLOT=1..3 and every 55xx port shifts by 100*(slot-1).
+    # qemu_slots.lane_args owns that mapping for the whole fleet; this lane
+    # does not keep its own copy.
+    lane = lane_args(slot)
+    print(f'MMS PORTS slot={slot} ' + ' '.join(lane), flush=True)
     sys.argv = [sys.argv[0],
                 '--mode', 'combined',
-                '--ports', ports,
-                '--stream-names', ','.join(f'{p}={n}' for p, n in names.items()),
+                *lane,
                 '--focus', 'hmi',
                 '--console-commands',
                 '--view-mode', 'replace',
