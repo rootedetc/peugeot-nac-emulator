@@ -1347,6 +1347,18 @@ def main():
             if len(_line) > ENTRY_LINE_LIMIT:
                 raise SystemExit(f'diag export line too long: {len(_line)} bytes')
         # Do not concurrently run two ARM/TCG sessions for this project.
+        # emulator-rt/images/ is gitignored and only exists in a workspace that
+        # ran prepare_rt.py; a fresh agent worktree cannot open a lock there and
+        # used to fail before booting anything. A missing image is a missing
+        # build - say so (and name the build command) instead of an OSError.
+        try:
+            images_dir = RT
+            images_dir.mkdir(parents=False, exist_ok=True)
+        except FileNotFoundError:
+            raise RuntimeError(
+                f'{images_dir} is missing: this workspace has no guest runtime; '
+                f'build it with "python3 tools/prepare_rt.py" (the firmware '
+                f'images themselves are read-only)') from None
         with (RT / '.qemu-rt.lock').open('a') as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
