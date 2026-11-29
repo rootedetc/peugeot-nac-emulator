@@ -44,6 +44,7 @@ MARKERS = (
     "NAC_HOME_TRACE reg_input in=%s out=%s real=%d",
     "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d",
     "NAC_HOME_TRACE emit_words out=%s in=%s",
+    "NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d",
 )
 
 SYMBOLS = (
@@ -60,6 +61,7 @@ SYMBOLS = (
     "_ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE",
     "_ZN9HMIMaster20writeLastUserContextE7QString",
     "_ZN9HMIMaster19setMainScreenActiveE7QString",
+    "_ZN16CCarouselHandler23sltInputCommandReceivedERKN11InputEvents11SOutputLineERKNS0_11SExtraParamE",
     "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString",
     "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE",
     "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE",
@@ -93,7 +95,7 @@ class TraceSourceTest(unittest.TestCase):
         # every original comes from RTLD_NEXT and is only called when non-NULL
         self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
         # one central resolver, used by every hook
-        self.assertEqual(self.src.count("resolve(&real_"), 16)
+        self.assertEqual(self.src.count("resolve(&real_"), 17)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)
@@ -143,6 +145,29 @@ class WiringTest(unittest.TestCase):
     def test_env_reaches_the_guest(self):
         text = QEMU_RT3.read_text()
         self.assertIn("'NAC_HOME_TRACE'", text)
+
+    def test_hmi_side_preload_is_opt_in_and_print_only(self):
+        """The carousel hook lives in HMIInternalApplication, not the master.
+
+        apps-m21b: the master-side ladder reached trigger_filters but no
+        sgnInputCmdReceived line exists (that hook belongs to the HMI), so the
+        same shim must also be preloaded into the combined-lane HMI.
+        """
+        text = (ROOT / "emulator-rt/guest/rt-start.sh").read_text()
+        self.assertIn("hmi_trace_preload() {", text)
+        self.assertIn('"${NAC_HOME_TRACE:-0}" = "1"', text)
+        self.assertIn("NAC_HOME_TRACE_PRELOAD_HMI=", text)
+        # appended to the combined-lane HMI preload, nowhere else
+        self.assertEqual(
+            text.count('nac_hmi_preload="$nac_hmi_preload$(hmi_trace_preload)"'),
+            1)
+        src = SRC.read_text()
+        # the probe only reads (a getter and one byte) and always calls through
+        self.assertIn("CAROUSEL_GATE_OFF 0x54", src)
+        self.assertIn("vt[5])(out)", src)
+        self.assertIn("if (real)\n"
+                      "        ((void (*)(void *, void *, void *))real)"
+                      "(self, out, extra);", src)
 
     def test_witness_can_enable_it_and_dumps_the_markers(self):
         text = (ROOT / "tools/six_tile_witness.py").read_text()

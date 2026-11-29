@@ -32,6 +32,20 @@
  *   the same +0x90 byte the stock runup-complete path sets, without the
  *   ClientId comparison the broker path performs.
  *
+ * HMI-side half (preloaded into HMIInternalApplication instead, same
+ * NAC_HOME_TRACE=1 opt-in; the symbols only exist there):
+ *   CCarouselHandler::sltInputCommandReceived(SOutputLine, SExtraParam)
+ *     @0x3790ca04: logs which command the HMI's registered line emitted
+ *     (getHmiCommand) and the gate byte it reads before requestShow.
+ *     `cmd=` is real (read through the exported getter); `gate=` is a
+ *     DIAGNOSTIC BREADTH-FIRST GUESS, not proven: decomp reads a byte at
+ *     `this+0x54` (CCarouselHandler::onEnterUserOnState writes it to 1), but
+ *     the constructor was not found in the decompile to pin the field that
+ *     actually feeds it, so this byte may read 0 even while the stock gate is
+ *     open. `rc=` is the hook's own return, always 1.
+ *   ScreenManager::requestShow reads of the carousel popup (requestShow_bytes)
+ *     are NOT hooked here: an owner match is unproven, so nothing is claimed.
+ *
  * Safety:
  *   - inert unless NAC_HOME_TRACE=1 (no dlsym, no writes, no extra calls);
  *   - every original is resolved with dlsym(RTLD_NEXT, ...) and is only
@@ -61,6 +75,7 @@
  *   NAC_HOME_TRACE start_luc self=0x.. real=1
  *   NAC_HOME_TRACE event_guard self=0x.. value=0|1 real=1
  *   NAC_HOME_TRACE hks_disabled self=0x.. value=0|1 real=1
+ *   NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d       (HMI half)
  *
  * Diagnostic only; never draws, never changes behaviour unless the env opt-in
  * is set. vehicle_tested=false, installable=false.
@@ -532,6 +547,41 @@ void nac_home_emit(void *self, int cmd)
     }
     if (real)
         ((void (*)(void *, int))real)(self, cmd);
+}
+
+/* ---- CCarouselHandler::sltInputCommandReceived(SOutputLine, SExtraParam) --
+ * Runs in HMIInternalApplication. The command is read through the exported
+ * getter (same vaddr in the HMI process, no struct guessing): vfn[5] is
+ * inlined `ldr r3,[r0]; ldr r3,[r3,#0x14]; bx r3` for getHmiCommand(). The
+ * gate byte is a breadth-first guess (see the header) and is logged as such. */
+#define CAROUSEL_GATE_OFF 0x54
+
+static void *real_carousel;
+void nac_home_carousel(void *self, void *out, void *extra)
+    __asm__("_ZN16CCarouselHandler23sltInputCommandReceivedERKN11InputEvents11SOutputLineERKNS0_11SExtraParamE");
+void nac_home_carousel(void *self, void *out, void *extra)
+{
+    char b[BUF];
+    int n;
+    int cmd = -1;
+    int gate = -1;
+    void *real = resolve(&real_carousel,
+        "_ZN16CCarouselHandler23sltInputCommandReceivedERKN11InputEvents11SOutputLineERKNS0_11SExtraParamE");
+    if (out) {
+        void **vt = *(void ***)out;
+        if (vt && vt[5])
+            cmd = ((int (*)(const void *))vt[5])(out);
+    }
+    if (self)
+        gate = (int)(*((unsigned char *)self + CAROUSEL_GATE_OFF));
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d\n",
+                     cmd, gate, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *))real)(self, out, extra);
 }
 
 __attribute__((constructor)) static void nac_home_trace_ctor(void)

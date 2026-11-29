@@ -106,6 +106,17 @@ hmi_preload() {
         printf '%s' "$runup$BRIDGE_SO"
     fi
 }
+# HMI-side half of the opt-in HOME trace (same NAC_HOME_TRACE=1 switch): the
+# carousel command hook only exists inside HMIInternalApplication, so the same
+# shim is preloaded there too. PRINT-ONLY: every entry logs what the stock
+# function was handed and always calls the original. Without the env (or the
+# file) this prints nothing and the HMI's LD_PRELOAD is byte-identical.
+hmi_trace_preload() {
+    if [ "${NAC_HOME_TRACE:-0}" = "1" ] && [ -e /tmp/nac/libNacHomeTrace.so ]; then
+        echo "NAC_HOME_TRACE_PRELOAD_HMI=/tmp/nac/libNacHomeTrace.so" >&2
+        printf ' /tmp/nac/libNacHomeTrace.so'
+    fi
+}
 
 start_display_stack() {
     # NAC_RT_DISPMGR_EARLY=1 already started it in hmi-start.sh (right after
@@ -565,6 +576,7 @@ case "${NAC_RT_MODE:-hmi}" in
         # HMI lane: stock HMIInternalApplication on the WHD software display,
         # with the same env knobs as launch_hmi() plus both bus addresses.
         nac_hmi_preload=$(hmi_preload)
+        nac_hmi_preload="$nac_hmi_preload$(hmi_trace_preload)"
         software_display /bin/busybox env QT_QPA_PLATFORM=${NAC_RT_QPA_PLATFORM:-minimalegl} QSG_RENDER_LOOP=basic \
             OVIP_UIFWK_WELCOME_ANIMATION=1 OVIP_UIFWK_DUMP_QML_TREE=1 \
             NAC_RT_GROUP_DUMP=${NAC_RT_GROUP_DUMP:-0} \
