@@ -17,6 +17,8 @@
  *   _ZN14CommandManager14triggerFiltersEib
  *   _ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE
  *   _ZN14CommandManager27sltEmitInputCommandReceivedEi
+ *   _ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString
+ *   _ZN9HMIMaster11startLUCAppEv
  *
  * Safety:
  *   - inert unless NAC_HOME_TRACE=1 (no dlsym, no writes, no extra calls);
@@ -34,6 +36,8 @@
  *   NAC_HOME_TRACE trigger_filters self=0x.. cmd=32 flag=0 real=1
  *   NAC_HOME_TRACE trigger_command self=0x.. bytes=00000020 real=1
  *   NAC_HOME_TRACE emit_input_cmd self=0x.. cmd=32 real=1
+ *   NAC_HOME_TRACE notify_alive self=0x.. cid=0x.. name=0x.. real=1
+ *   NAC_HOME_TRACE start_luc self=0x.. real=1
  *
  * Diagnostic only; never draws, never changes behaviour unless the env opt-in
  * is set. vehicle_tested=false, installable=false.
@@ -167,6 +171,45 @@ void nac_home_cmd(void *self, const void *cmd)
     }
     if (real)
         ((void (*)(void *, const void *))real)(self, cmd);
+}
+
+/* ---- HMIMaster::notifyAlive(ClientId, QString) -------------------------- */
+static void *real_alive;
+void nac_home_alive(void *self, void *cid, void *name)
+    __asm__("_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
+void nac_home_alive(void *self, void *cid, void *name)
+{
+    char b[BUF];
+    int n;
+    void *real = resolve(&real_alive,
+                         "_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE notify_alive self=%p cid=%p name=%p real=%d\n",
+                     self, cid, name, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *))real)(self, cid, name);
+}
+
+/* ---- HMIMaster::startLUCApp() ------------------------------------------- */
+static void *real_start;
+void nac_home_start(void *self)
+    __asm__("_ZN9HMIMaster11startLUCAppEv");
+void nac_home_start(void *self)
+{
+    char b[BUF];
+    int n;
+    void *real = resolve(&real_start, "_ZN9HMIMaster11startLUCAppEv");
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE start_luc self=%p real=%d\n",
+                     self, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *))real)(self);
 }
 
 /* ---- CommandManager::sltEmitInputCommandReceived(int) ------------------- */

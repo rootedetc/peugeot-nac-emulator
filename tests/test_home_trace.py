@@ -29,6 +29,8 @@ MARKERS = (
     "NAC_HOME_TRACE trigger_filters self=%p cmd=%d flag=%d real=%d",
     "NAC_HOME_TRACE trigger_command self=%p bytes=%02x%02x%02x%02x real=%d",
     "NAC_HOME_TRACE emit_input_cmd self=%p cmd=%d real=%d",
+    "NAC_HOME_TRACE notify_alive self=%p cid=%p name=%p real=%d",
+    "NAC_HOME_TRACE start_luc self=%p real=%d",
 )
 
 SYMBOLS = (
@@ -38,6 +40,8 @@ SYMBOLS = (
     "_ZN14CommandManager14triggerFiltersEib",
     "_ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE",
     "_ZN14CommandManager27sltEmitInputCommandReceivedEi",
+    "_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString",
+    "_ZN9HMIMaster11startLUCAppEv",
 )
 
 
@@ -68,8 +72,8 @@ class TraceSourceTest(unittest.TestCase):
         # every original comes from RTLD_NEXT and is only called when non-NULL
         self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
         # one central resolver, used by every hook
-        self.assertEqual(self.src.count("resolve(&real_"), 6)
-        self.assertGreaterEqual(self.src.count("if (real)"), 6)
+        self.assertEqual(self.src.count("resolve(&real_"), 8)
+        self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertNotIn("real(self", self.src)
         self.assertIn("((void (*)(void *, void *, int))real)(self, cid, cmd)",
                       self.src)
