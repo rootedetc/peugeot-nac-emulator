@@ -229,12 +229,18 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         st['pass'] = bool(ok)
         dump_console(tag)
         save(server, 'zz-final')
+        dump_before = console().count('SIX_DONE')
         try:
             send_cmd('sh /tmp/nac/nac-evidence.sh finish ' + (current() or 'apps'))
+            # Ack-based: one re-send if the guest did not finish the dump within
+            # the wait (a 288 s boot still had the shell busy in apps-m19).
+            time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '25')))
+            if console().count('SIX_DONE') <= dump_before:
+                send_cmd('sh /tmp/nac/nac-evidence.sh finish '
+                         + (current() or 'apps'))
+                time.sleep(float(os.environ.get('SIX_DUMP_RETRY_WAIT', '15')))
         except OSError as exc:  # noqa: BLE001 - dead guest/run dir
             print(f'SIX evidence dump skipped: {exc!r}', flush=True)
-        else:
-            time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '20')))
         dump_console(tag + '-end')
         rcu_stall = 'rcu_preempt detected stalls on CPUs/tasks:' in console()
         # Fail closed on any emulator-drawn page: the payload page

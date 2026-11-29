@@ -55,6 +55,12 @@ finish)
     echo SIX_MASTER
     bounded "$MASTER_LOG" 2000 'forceInputNotification|triggerKeyboardCommand|triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|inputCmd|ClientBroker|NAC_HOME_TRACE' | /bin/busybox tail -60
     echo SIX_MASTER_END
+    echo SIX_MASTER_ATTEMPT1
+    /bin/busybox tail -n 80 /tmp/nac-master-stderr.attempt1.log 2>/dev/null
+    echo SIX_MASTER_ATTEMPT1_END
+    echo SIX_MASTER_ATTEMPT2
+    /bin/busybox tail -n 80 /tmp/nac-master-stderr.attempt2.log 2>/dev/null
+    echo SIX_MASTER_ATTEMPT2_END
     echo SIX_MASTER_TAIL
     /bin/busybox tail -n 150 "$MASTER_LOG" 2>/dev/null
     echo SIX_MASTER_TAIL_END

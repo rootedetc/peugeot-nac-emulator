@@ -504,6 +504,13 @@ class WitnessHomeWiringTest(unittest.TestCase):
         text = WITNESS.read_text()
         self.assertIn("nac-evidence.sh home", text)
 
+    def test_evidence_dump_has_an_ack_retry(self):
+        text = WITNESS.read_text()
+        self.assertIn("SIX_DUMP_RETRY_WAIT", text)
+        self.assertIn("console().count('SIX_DONE') <= dump_before", text)
+        script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        self.assertIn("SIX_MASTER_ATTEMPT1", script)
+
     def test_early_guest_exit_still_writes_evidence(self):
         """A failed boot must leave summary.json + the master/DLT dump."""
         text = WITNESS.read_text()
