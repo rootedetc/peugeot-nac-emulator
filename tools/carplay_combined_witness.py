@@ -43,6 +43,11 @@ import run_visible_emu  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
 
 APP = '/usr/share/ovip/CarPlayApplication/CarPlayApplication'
+# QEMU SLOT DISCIPLINE (owner directive, FLEET-BRIEF 2026-11-29 "Port
+# discipline per slot"): every 55xx port shifts by 100*(slot-1), so two lanes
+# never bind the same listener. Slot 2 -> HMI 5655, app 5656.
+HMI_PORT = int(os.environ.get('NAC_RT_PORT', '5555'))
+APP_PORT = HMI_PORT + 1
 PROFILE = os.environ.get('NAC_CARPLAY_PROFILE', 'full')
 EV = Path(os.environ.get('CARPLAY_EVIDENCE', ROOT / 'evidence' / 'carplay-combined'))
 EV.mkdir(parents=True, exist_ok=True)
@@ -192,14 +197,17 @@ def main() -> int:
         'NAC_RT_HMI_TAIL': '0', 'NAC_RT_DLT': '0',
         'NAC_CARPLAY_PROFILE': PROFILE,
     })
+    # This witness runs ONE app child, so it binds exactly the two listeners it
+    # needs (HMI + app). Requesting seven used to print a port-count warning and
+    # need a hand-maintained name map; the slot shift now moves both port
+    # numbers together.
+    names = ','.join(f'{HMI_PORT + i}={n}' for i, n in enumerate(('hmi', 'carplay')))
     run_visible_emu.build_native_viewer = lambda *a, **k: 'witness-headless'
     run_visible_emu.run_native_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     sys.argv = ['carplay-combined-witness', '--mode', 'combined', '--skip-build',
-                '--console-commands', '--ports', '5555-5561',
-                '--stream-names',
-                '5555=hmi,5556=carplay,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
-                '--scale', '1']
+                '--console-commands', '--ports', f'{HMI_PORT}-{APP_PORT}',
+                '--stream-names', names, '--scale', '1']
     return run_visible_emu.main()
 
 
