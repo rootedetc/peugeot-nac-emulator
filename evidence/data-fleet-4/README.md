@@ -51,18 +51,23 @@ port. Not touched: it is live and not mine.
 **This is not a fault in this lane.** `tools/qemu_rt3.py` derives the probe
 port correctly as `hmi + PARK_PROBE_OFFSET(50)` → slot 1 = 5605, slot 2 = 5705,
 slot 3 = 5805, and `tools/qemu_slots.py::park_probe_port()` encodes the same
-rule (`port_for('hmi', slot) + PARK_PROBE_OFFSET`) with a comment noting +50 was
+rule (`port_for('hmi', slot) + PARK_PROBE_OFFSET`), with a comment noting +50 was
 chosen precisely so the probe never lands on the next slot's stream base. This
 lane exported `NAC_RT_HMI_PORT=5555` via `qemu_slots.env_for_slot(1)`, so 5605
 was the correct, slot-pinned value for slot 1.
 
-The other lane's `stock_full_boot.py` apparently does not go through
-`park_probe_port()` and hardcodes 5605, so **any** lane on slot 2/3 collides
-with a slot-1 lane on the probe port. That is a shared-tooling bug worth fixing
-centrally:
+**What I can and cannot claim about the other lane.** I observed its QEMU argv
+carrying `hostfwd=tcp::5605-:10.0.2.15:5605` while it held slot 2, and its
+process tree (`stock_full_boot.py` under `carplay-wireless-harness`). I did
+**not** read that worktree's source (`fleet-wireless` is a different checkout;
+this worktree's own `tools/stock_full_boot.py` contains no probe logic). So the
+*mechanism* is inferred, not proven: something in that lane binds a
+slot-1 probe port while running in slot 2.
+
+Suggested shared fix, to be confirmed against that lane's source by whoever owns
+it — the probe port should come from the shared map, never a literal:
 
 ```python
-# expected (qemu_slots is the single source of truth)
 from qemu_slots import park_probe_port
 port = park_probe_port(slot)     # 5605 / 5705 / 5805
 ```
