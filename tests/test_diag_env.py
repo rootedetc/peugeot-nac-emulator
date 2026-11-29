@@ -35,6 +35,23 @@ class DiagEnvTest(unittest.TestCase):
         self.assertIn('NAC_W1_BROKER_HOOK', inline)
         self.assertIn('NAC_RT_SMP', inline)
 
+    def test_home_force_req_and_candidates_are_exported(self):
+        """The m22 re-assert opt-in and the 0x24 fallback must reach the guest.
+
+        Both live under NAC_HOME_, so the existing prefix already moves them to
+        the preamble; this pins that they are not accidentally left inline.
+        """
+        pre, inline = qemu_rt3.split_diag_env({
+            'NAC_HOME_FORCE_REQ': '1',
+            'NAC_HOME_CMD_CANDIDATES': '36,32',
+            'NAC_RT_SMP': '1'})
+        self.assertEqual(pre.get('NAC_HOME_FORCE_REQ'), '1')
+        self.assertEqual(pre.get('NAC_HOME_CMD_CANDIDATES'), '36,32')
+        self.assertEqual(inline.get('NAC_RT_SMP'), '1')
+        lines = qemu_rt3.diag_export_lines(pre)
+        self.assertTrue(any('NAC_HOME_CMD_CANDIDATES=36,32' in l
+                            for l in lines), lines)
+
     def test_entry_line_fits_after_the_split(self):
         pre, inline = qemu_rt3.split_diag_env(SAMPLE)
         self.assertLessEqual(len(qemu_rt3.guest_entry_command(inline)),

@@ -486,6 +486,54 @@ void nac_home_msa(void *self, void *variant, void *str)
 static void *real_alive;
 void nac_home_alive(void *self, void *cid, void *name)
     __asm__("_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
+/* ---- opt-in requested-app re-assert (NAC_HOME_FORCE_REQ=1) --------------
+ * HMIMaster::notifyAlive shows the LUC app only when
+ *   *(int *)(this + 0x29c) != 0  &&  this[0x1c9] == 0
+ *   && QString indexOf(*(QString *)(this + 0x1c0), param_3) != -1
+ * and mRequestedAppId (+0x1c0) only changes through
+ * HMIMaster::setMainScreenActive(QString *), which STORES (not appends): the
+ * HMI's own setMainScreenActive('HmiSessionState') — logged in m21b — replaces
+ * the unit id the launcher set, so a later sltAlive can never match.
+ *
+ * The accommodation re-asserts the app's OWN alive string (notifyAlive's
+ * param_3, passed through untouched) with the stock setter, called through its
+ * dlsym(RTLD_NEXT) original immediately before the real notifyAlive: stock
+ * function, stock argument, no string construction, no direct member write.
+ * Off unless NAC_HOME_FORCE_REQ=1. This does NOT remove the status
+ * precondition (+0x29c); the marker reports it, so a run with status=0 is not
+ * read as a HOME failure. */
+static void *real_setmsa2;
+
+static void maybe_reassert_req(void *self, void *name)
+{
+    const char *e = getenv("NAC_HOME_FORCE_REQ");
+    char b[BUF], nb[130];
+    int n;
+    if (!(e && e[0] == '1' && e[1] == '\0')) return;
+    if (!self || !name) return;
+    if (!real_setmsa2)
+        real_setmsa2 = dlsym(RTLD_NEXT, "_ZN9HMIMaster19setMainScreenActiveE7QString");
+    nb[0] = 0;
+    qstr_preview(nb, sizeof nb, name);
+    if (!real_setmsa2) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE req_reassert name='%s' missing_symbol\n", nb);
+        emit(b, n);
+        return;
+    }
+    ((void (*)(void *, void *))real_setmsa2)(self, name);
+    /* +0x29c is the status prerequisite notifyAlive reads; report it with the
+     * name that was re-asserted. */
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_TRACE req_reassert name='%s' status=%d real=1\n",
+                 nb, (int)(*((unsigned char *)self + 0x29c)));
+    emit(b, n);
+}
+
+/* ---- HMIMaster::notifyAlive(ClientId, QString) -------------------------- */
+static void *real_alive;
+void nac_home_alive(void *self, void *cid, void *name)
+    __asm__("_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
 void nac_home_alive(void *self, void *cid, void *name)
 {
     char b[BUF];
@@ -506,6 +554,18 @@ void nac_home_alive(void *self, void *cid, void *name)
                      "NAC_HOME_TRACE notify_ids cid_str='%s' name_str='%s'\n",
                      cidbuf, namebuf);
         emit(b, n);
+        /* the requested id as the match will see it, before the re-assert */
+        {
+            char req[130];
+            req[0] = 0;
+            qstr_preview(req, sizeof req, (const char *)self + 0x1c0);
+            n = snprintf(b, sizeof b,
+                         "NAC_HOME_TRACE notify_req req='%s' status=%d runup=%d\n",
+                         req, (int)(*((unsigned char *)self + 0x29c)),
+                         (int)(*((unsigned char *)self + 0x1c9)));
+            emit(b, n);
+        }
+        maybe_reassert_req(self, name);
     }
     if (real)
         ((void (*)(void *, void *, void *))real)(self, cid, name);

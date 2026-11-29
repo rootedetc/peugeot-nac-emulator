@@ -179,6 +179,45 @@ class WiringTest(unittest.TestCase):
         self.assertGreaterEqual(script.count("NAC_HOME_TRACE"), 2)
 
 
+class RequestedAppReassertTest(unittest.TestCase):
+    """NAC_HOME_FORCE_REQ=1: the HMI's own setMainScreenActive('HmiSessionState')
+    replaces mRequestedAppId, so notifyAlive can never match the app (m21b)."""
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_marker_and_opt_in(self):
+        self.assertIn("NAC_HOME_TRACE req_reassert name='%s' status=%d real=1",
+                      self.src)
+        self.assertIn("NAC_HOME_TRACE req_reassert name='%s' missing_symbol",
+                      self.src)
+        self.assertIn('getenv("NAC_HOME_FORCE_REQ")', self.src)
+        self.assertIn("(e && e[0] == '1' && e[1] == '\\0')", self.src)
+
+    def test_uses_the_stock_setter_with_the_alive_string(self):
+        # stock setter, resolved through dlsym, called with notifyAlive's own
+        # param_3 (the app's alive QString) - no construction, no member write
+        self.assertIn('dlsym(RTLD_NEXT, "_ZN9HMIMaster19setMainScreenActiveE7QString")',
+                      self.src)
+        self.assertIn("((void (*)(void *, void *))real_setmsa2)(self, name);",
+                      self.src)
+        self.assertIn("maybe_reassert_req(self, name);", self.src)
+        # it must run BEFORE the real notifyAlive (the match happens inside it)
+        body = self.src[self.src.index("void nac_home_alive(void *self"):]
+        self.assertLess(body.index("maybe_reassert_req(self, name);"),
+                        body.index("((void (*)(void *, void *, void *))real)"
+                                   "(self, cid, name);"))
+        # and it must not fabricate the other show preconditions
+        self.assertNotIn("*((unsigned char *)self + 0x1c9) =",
+                         self.src)
+        self.assertNotIn("*((unsigned char *)self + 0x29c) =",
+                         self.src)
+
+    def test_notify_req_reports_the_preconditions_without_fixing_them(self):
+        self.assertIn("NAC_HOME_TRACE notify_req req='%s' status=%d runup=%d",
+                      self.src)
+
+
 if __name__ == "__main__":
     unittest.main()
 
