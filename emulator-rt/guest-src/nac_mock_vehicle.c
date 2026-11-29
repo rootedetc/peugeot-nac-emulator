@@ -35,7 +35,13 @@
  * preloaded into /bin/busybox sleep; the constructor runs the server and never
  * returns. No guest file is modified. Env:
  *   NAC_MOCK_VEHICLE_SECS      lifetime (default 36000)
- *   NAC_MOCK_VEHICLE_SIGNALS   extra "id=value,id=value" 1-byte overrides
+ *   NAC_MOCK_VEHICLE_SIGNALS   extra "id=value,id=v1.v2.v3" overrides
+ *                              (one byte, or a multi-byte payload)
+ *   NAC_MOCK_BSI_CLOCK         1 = pack the 5-byte BSI clock frame (ann_yy,
+ *                              month, day, hour, minute) into the clock ids
+ *   NAC_MOCK_BSI_CLOCK_IDS     ids that carry that frame (default
+ *                              735,737,738,739,740 - CarInfo's own
+ *                              SIG_ID_*_HORLOGE_REP names; a sweep overrides)
  *   NAC_MOCK_VEHICLE_TAGIDS    1 = every id a client registers gets the value
  *                              of its position in that registration (1..n), so
  *                              "Received signal <NAME> with value: k" in the
@@ -154,7 +160,10 @@ struct nac_error_head { const char *name; const char *message; };
 /* Mock clock: fixed, advancing base (2026-11-24 09:41:00 local). */
 #define CLOCK_BASE_EPOCH 1795513260L /* 2026-11-24 09:41:00 UTC */
 
-struct extra_sig { int id; unsigned char value; };
+/* Extra payload bytes for one id (NAC_MOCK_VEHICLE_SIGNALS "id=v1.v2.v3"):
+ * a signal struct is (id, value, "ay"), i.e. it can carry a multi-byte frame,
+ * and the shipped CarInfo asks for the clock as one nBSITimestamp frame. */
+struct extra_sig { int id; unsigned char value; int len; unsigned char data[16]; };
 /* A value a client wrote with setSignals: (id, value, bytes) exactly as the
  * shipped TSignalList entry carries it. Kept separate from the mock's own
  * table so the next getSignals/newSignalNotification shows the client's write
@@ -179,6 +188,15 @@ static struct set_sig g_set[MAX_EXTRA];
 static int g_nset;
 static int g_tagids;   /* NAC_MOCK_VEHICLE_TAGIDS=1 */
 static int g_nextra;
+/* Opt-in: pack the BSI clock into the clock-registration payloads. The five
+ * SIG_ID_{ANNEE,MOIS,JOUR,HEURE,MINUTE}_HORLOGE_REP ids are called out by
+ * CarInfo's own log strings, so those are the default set; the packed payload
+ * is the same 5 bytes the shipped SensorProxy reassembles (nBSITimestamp).
+ * The default set is a hypothesis the run can override
+ * (NAC_MOCK_BSI_CLOCK_IDS=a,b,c) - the console decides, not this table. */
+static int g_bsi_clock;
+static int g_bsi_clock_ids[] = { 735, 737, 738, 739, 740 };
+static int g_bsi_clock_n;
 static long long g_t0_ms;
 static long long g_last_notify_ms;
 static long long g_last_clock_ms;
@@ -256,42 +274,98 @@ static void watch_toggle(void *watch, void *data) { (void)watch; (void)data; }
 
 /* ------------------------------------------------------------- signal data */
 static int g_default_signals;
+
+/* The 5-byte BSI clock frame: year-since-2000, month, day, hour, minute. That
+ * is the order CarInfo's own SIG_ID_{ANNEE,MOIS,JOUR,HEURE,MINUTE}_HORLOGE_REP
+ * strings list, and the fields SensorProxy stores before comparing them with
+ * the system time (nBSITimestamp, nSysTimestamp, nDelta). */
+static int bsi_clock_frame(unsigned char *buf, int max)
+{
+    struct tm tm;
+    long base = mock_epoch();
+    localtime_r(&base, &tm);
+    if (max < 5) return 0;
+    buf[0] = (unsigned char)(tm.tm_year + 1900 - 2000);
+    buf[1] = (unsigned char)(tm.tm_mon + 1);
+    buf[2] = (unsigned char)tm.tm_mday;
+    buf[3] = (unsigned char)tm.tm_hour;
+    buf[4] = (unsigned char)tm.tm_min;
+    return 5;
+}
+
+static int bsi_clock_id(int id)
+{
+    int i;
+    for (i = 0; i < g_bsi_clock_n; i++)
+        if (g_bsi_clock_ids[i] == id) return 1;
+    return 0;
+}
+
+/* One byte per id (what every historical run saw). */
+static int signal_value_ex(int id, unsigned char *buf, int max);
 static unsigned char signal_value(int id)
+{
+    unsigned char b[16];
+    int n = signal_value_ex(id, b, (int)sizeof(b));
+    return n > 0 ? b[0] : 0;
+}
+
+/* Full payload for an id. Extras (NAC_MOCK_VEHICLE_SIGNALS) and client writes
+ * win as before; NAC_MOCK_BSI_CLOCK packs the 5-byte clock frame into every id
+ * of NAC_MOCK_BSI_CLOCK_IDS so the shipped reassembly has a whole frame. */
+static int signal_value_ex(int id, unsigned char *buf, int max)
 {
     static int clock_ready;
     int i;
     for (i = 0; i < g_nextra; i++)
-        if (g_extra[i].id == id) return g_extra[i].value;
+        if (g_extra[i].id == id) {
+            int n = g_extra[i].len > 0 ? g_extra[i].len : 1;
+            int j;
+            if (n > max) n = max;
+            for (j = 0; j < n; j++)
+                buf[j] = g_extra[i].len > 0 ? g_extra[i].data[j] : g_extra[i].value;
+            return n;
+        }
     /* a client's own write wins over the mock's generic defaults */
     for (i = 0; i < g_nset; i++)
-        if (g_set[i].id == id && g_set[i].len > 0) return g_set[i].data[0];
+        if (g_set[i].id == id && g_set[i].len > 0) {
+            int n = g_set[i].len > max ? max : g_set[i].len;
+            int j;
+            for (j = 0; j < n; j++) buf[j] = g_set[i].data[j];
+            return n;
+        }
+    if (g_bsi_clock && bsi_clock_id(id)) {
+        int n = bsi_clock_frame(buf, max);
+        if (n > 0) { clock_ready = 1; return n; }
+    }
+    if (max < 1) return 0;
     switch (id) {
-    case 405: return 185;      /* outside temperature: tenths of degC (18.5) */
-    case 571: return 0x1f;     /* units/language availability bits          */
-    case 572: return 0;        /* vehicle language (0)                      */
-    case 573: return 0;        /* distance unit (km)                        */
-    case 574: return 0;        /* consumption unit                          */
-    case 575: return 0;        /* volume unit                               */
-    case 576: return 0;        /* temperature unit: 0 = Celsius             */
-    case 577: return 0;        /* ambiance level                            */
-    case 474: return 0;        /* back panel / dark mode                    */
-    case 555: return 0;        /* privacy mode config                       */
-    case 668: return 0;        /* privacy mode value                        */
-    case 734: return 0;        /* time format: 24h                          */
+    case 405: buf[0] = 185; return 1; /* outside temperature: tenths degC (18.5) */
+    case 571: buf[0] = 0x1f; return 1; /* units/language availability bits         */
+    case 572: buf[0] = 0; return 1;   /* vehicle language (0)                     */
+    case 573: buf[0] = 0; return 1;   /* distance unit (km)                       */
+    case 574: buf[0] = 0; return 1;   /* consumption unit                         */
+    case 575: buf[0] = 0; return 1;   /* volume unit                              */
+    case 576: buf[0] = 0; return 1;   /* temperature unit: 0 = Celsius            */
+    case 577: buf[0] = 0; return 1;   /* ambiance level                           */
+    case 474: buf[0] = 0; return 1;   /* back panel / dark mode                   */
+    case 555: buf[0] = 0; return 1;   /* privacy mode config                      */
+    case 668: buf[0] = 0; return 1;   /* privacy mode value                       */
+    case 734: buf[0] = 0; return 1;   /* time format: 24h                         */
     case 735: case 737: case 738: case 739: case 740: {
         struct tm tm;
         long base = mock_epoch();
         localtime_r(&base, &tm);
         clock_ready = 1;
         switch (id) {
-        case 735: return (unsigned char)(tm.tm_year + 1900 - 2000);
-        case 737: return (unsigned char)(tm.tm_mon + 1);
-        case 738: return (unsigned char)tm.tm_mday;
-        case 739: return (unsigned char)tm.tm_hour;
-        default:  return (unsigned char)tm.tm_min;
+        case 735: buf[0] = (unsigned char)(tm.tm_year + 1900 - 2000); return 1;
+        case 737: buf[0] = (unsigned char)(tm.tm_mon + 1); return 1;
+        case 738: buf[0] = (unsigned char)tm.tm_mday; return 1;
+        case 739: buf[0] = (unsigned char)tm.tm_hour; return 1;
+        default:  buf[0] = (unsigned char)tm.tm_min; return 1;
         }
     }
-    case 736: return 0;        /* clock display type                        */
+    case 736: buf[0] = 0; return 1;   /* clock display type                       */
     default: break;
     }
     (void)clock_ready;
@@ -300,12 +374,11 @@ static unsigned char signal_value(int id)
          * registered id the mock does not model returns a plausible byte.
          * Climate/vehicle screens then have data instead of zeros. The value
          * is a mock input, not a CAN contract; explicit NAC_MOCK_VEHICLE_SIGNALS extras win. */
-        if (id >= 600 && id < 700) return 10;  /* mid climate temperature level */
-        return 1;                              /* presence/step flags */
+        buf[0] = (id >= 600 && id < 700) ? 10 : 1;
+        return 1;
     }
     return 0;
 }
-
 /* ------------------------------------------------------------- broker */
 #define BROKER_DEST "org.ovip.uifwk"
 #define BROKER_PATH "/Public/Broker"
@@ -540,20 +613,36 @@ static int send_reply_string(pointer conn, pointer call, const char *value)
 }
 
 /* Append one (iiay) struct.  Values are 1-byte sensor payloads, which is the
- * shape every signal id in the shipped switch consumes (see notes/W2-*.md). */
-static int append_signal_struct(nac_slot *iter, int id, unsigned char value)
+ * shape every signal id in the shipped switch consumes (see notes/W2-*.md) -
+ * except the packetised ones (the BSI clock frame CarInfo reassembles from
+ * nBSITimestamp), which carry len bytes in `data`. */
+static int append_signal_struct_n(nac_slot *iter, int id, int value,
+                                  const unsigned char *data, int len)
 {
     nac_slot st, arr;
-    int32_t sid = id, zero = 0;
-    uint8_t byte = value;
+    int32_t sid = id;
+    uint8_t byte = (uint8_t)value;
+    int i;
+    if (len < 1) { len = 1; data = &byte; }
     if (!dbus_message_iter_open_container(iter, DBUS_TYPE_STRUCT, 0, &st)) return 0;
     if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &sid)) return 0;
-    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &zero)) return 0;
+    if (!dbus_message_iter_append_basic(&st, DBUS_TYPE_INT32, &value)) return 0;
     if (!dbus_message_iter_open_container(&st, DBUS_TYPE_ARRAY, "y", &arr)) return 0;
-    if (!dbus_message_iter_append_basic(&arr, DBUS_TYPE_BYTE, &byte)) return 0;
+    for (i = 0; i < len; i++)
+        if (!dbus_message_iter_append_basic(&arr, DBUS_TYPE_BYTE, &data[i])) return 0;
     if (!dbus_message_iter_close_container(&st, &arr)) return 0;
     if (!dbus_message_iter_close_container(iter, &st)) return 0;
     return 1;
+}
+
+/* Append the mock's current value for `id` (1 byte unless the source carries
+ * a frame, e.g. NAC_MOCK_BSI_CLOCK). */
+static int append_signal_current(nac_slot *iter, int id)
+{
+    unsigned char buf[16];
+    int n = signal_value_ex(id, buf, (int)sizeof(buf));
+    if (n < 1) n = 1;   /* keep the historical "registered id, zero byte" shape */
+    return append_signal_struct_n(iter, id, n > 0 ? buf[0] : 0, buf, n);
 }
 
 static int append_variant_struct_clock(nac_slot *iter)
@@ -808,11 +897,11 @@ static int handle_method(pointer conn, pointer msg)
         n = parse_int_array(msg, ids, 256);
         if (n > 0) {
             for (i = 0; i < n; i++)
-                append_signal_struct(&arr, ids[i], signal_value(ids[i]));
+                append_signal_current(&arr, ids[i]);
         } else if (pc) {
             for (i = 0; i < MAX_IDS; i++)
                 if (pc->registered[i])
-                    append_signal_struct(&arr, i, signal_value(i));
+                    append_signal_current(&arr, i);
         }
         dbus_message_iter_close_container(&it, &arr);
         dbus_connection_send(conn, ret, 0);
@@ -936,7 +1025,7 @@ static void notify_conn(pointer conn, struct peer_conn *pc)
         }
         for (i = 0; i < MAX_IDS; i++) {
             if (!pc->registered[i]) continue;
-            append_signal_struct(&arr, i, signal_value(i));
+            append_signal_current(&arr, i);
         }
         dbus_message_iter_close_container(&it, &arr);
         dbus_connection_send(conn, sig, 0);
@@ -1145,11 +1234,57 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
             if (id > 0 && id < MAX_IDS) {
                 g_extra[g_nextra].id = (int)id;
                 g_extra[g_nextra].value = (unsigned char)(val & 0xff);
+                g_extra[g_nextra].len = 0;
+                /* "id=v1.v2.v3" carries a multi-byte payload (e.g. the BSI
+                 * clock frame); "id=v1" stays the historical one byte. */
+                if (*p == '.') {
+                    int n = 1;
+                    while (*p == '.' && n < (int)sizeof(g_extra[g_nextra].data)) {
+                        long b;
+                        p++;
+                        b = strtol(p, (char **)&p, 10);
+                        g_extra[g_nextra].data[n++] = (unsigned char)(b & 0xff);
+                    }
+                    g_extra[g_nextra].data[0] = (unsigned char)(val & 0xff);
+                    g_extra[g_nextra].len = n;
+                }
                 g_nextra++;
-                fprintf(stderr, "NAC_MOCK_VEHICLE_EXTRA id=%ld value=%ld\n", id, val);
+                fprintf(stderr, "NAC_MOCK_VEHICLE_EXTRA id=%ld value=%ld len=%d\n",
+                        id, val, g_extra[g_nextra - 1].len);
             }
             while (*p && *p != ',') p++;
             if (*p == ',') p++;
+        }
+    }
+    {
+        /* NAC_MOCK_BSI_CLOCK=1 packs the 5-byte BSI clock frame into the
+         * clock-registration ids; the default id set is the one CarInfo's own
+         * SIG_ID_{ANNEE,MOIS,JOUR,HEURE,MINUTE}_HORLOGE_REP names describe
+         * and NAC_MOCK_BSI_CLOCK_IDS overrides it for a sweep. */
+        const char *bs = getenv("NAC_MOCK_BSI_CLOCK");
+        if (bs && bs[0] == '1') {
+            g_bsi_clock = 1;
+            g_bsi_clock_n = (int)(sizeof(g_bsi_clock_ids) / sizeof(g_bsi_clock_ids[0]));
+            {
+                const char *ids = getenv("NAC_MOCK_BSI_CLOCK_IDS");
+                if (ids && ids[0]) {
+                    int n = 0;
+                    const char *p = ids;
+                    while (*p && n < 16) {
+                        long v = strtol(p, (char **)&p, 10);
+                        if (v > 0 && v < MAX_IDS) g_bsi_clock_ids[n++] = (int)v;
+                        while (*p == ' ' || *p == ',') p++;
+                    }
+                    if (n > 0) g_bsi_clock_n = n;
+                }
+            }
+            {
+                int i;
+                fprintf(stderr, "NAC_MOCK_BSI_CLOCK n=%d ids=", g_bsi_clock_n);
+                for (i = 0; i < g_bsi_clock_n; i++)
+                    fprintf(stderr, "%s%d", i ? "," : "", g_bsi_clock_ids[i]);
+                fprintf(stderr, " frame=ann_yy,mo,jour,heure,minute\n");
+            }
         }
     }
 
