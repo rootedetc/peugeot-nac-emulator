@@ -240,7 +240,11 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
     # visible in the DLT. So the pre-launch gate now retries the stock call
     # until a NEW save=TRUE line appears (bounded), and only then launches.
     dlt=${NAC_TILE_DLT_LOG:-/tmp/nac-dlt-receive.log}
-    save_pat='CKey::save(QString: HmiSessionState ): TRUE'
+    # The master writes the requested app id as the UNIT string (apps-m12 DLT:
+    # CKey::save(QString: ovip-sys-conn-internet-app.service ): TRUE per call).
+    # HmiSessionState is the session key, written once at boot - counting it
+    # made the gate a false negative.
+    save_pat="CKey::save(QString: $lca_unit ): TRUE"
     pr=0
     prmax=${NAC_TILE_PRELAND_ATTEMPTS:-${NAC_TILE_PRE_RETRIES:-20}}
     okn=0

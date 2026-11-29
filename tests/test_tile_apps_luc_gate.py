@@ -63,7 +63,7 @@ class LucGateTest(unittest.TestCase):
             "echo $n > \"$CALL_COUNT\"\n"
             "echo \"$NAC_DBUS_CALL\" >> \"$CALL_LOG\"\n"
             "if [ -n \"$CALL_DLT\" ]; then\n"
-            "  echo 'CPersistence::CKey::save(QString: HmiSessionState ): TRUE' >> \"$CALL_DLT\"\n"
+            "  echo \"CPersistence::CKey::save(QString: $CALL_DLT_UNIT ): TRUE\" >> \"$CALL_DLT\"\n"
             "fi\n"
             "case \"$CALL_MODE\" in\n"
             "  ok) echo \"REPLY ok type=2\" ;;\n"
@@ -174,7 +174,7 @@ class LucGateTest(unittest.TestCase):
             NAC_RT_TILE_LUC_SET_APP="1",
             NAC_TILE_PRE_WAIT_SECS="0",
             NAC_TILE_PRELAND_ATTEMPTS="3",
-            CALL_MODE="ok", CALL_DLT=str(dlt),
+            CALL_MODE="ok", CALL_DLT=str(dlt), CALL_DLT_UNIT=UNIT,
             NAC_TILE_DLT_LOG=str(dlt))
         self.assertIn("NAC_TILE_PRELAND_SAVE attempt=1 before=0 after=1", r.stdout)
         self.assertIn("attempts=1 ok=1 saved=1", r.stdout)
@@ -188,7 +188,7 @@ class LucGateTest(unittest.TestCase):
             NAC_RT_TILE_LUC_SET_APP="1",
             NAC_TILE_PRE_WAIT_SECS="0",
             NAC_TILE_PRELAND_ATTEMPTS="3",
-            CALL_MODE="ok", CALL_DLT="",
+            CALL_MODE="ok", CALL_DLT="", CALL_DLT_UNIT=UNIT,
             NAC_TILE_DLT_LOG=str(dlt))
         self.assertIn("before=0 after=0", r.stdout)
         self.assertIn("NAC_TILE_PRELAND_SAVE_UNCONFIRMED", r.stdout)
@@ -370,7 +370,7 @@ class HomeCommandTest(unittest.TestCase):
             "#!/bin/sh\n"
             "echo \"$NAC_DBUS_CALL\" >> \"$CALL_LOG\"\n"
             "if [ -n \"$CALL_DLT\" ]; then\n"
-            "  echo 'CPersistence::CKey::save(QString: HmiSessionState ): TRUE' >> \"$CALL_DLT\"\n"
+            "  echo \"CPersistence::CKey::save(QString: $CALL_DLT_UNIT ): TRUE\" >> \"$CALL_DLT\"\n"
             "fi\n"
             "case \"$CALL_MODE\" in\n"
             "  ok) echo 'REPLY ok type=2' ;;\n"
