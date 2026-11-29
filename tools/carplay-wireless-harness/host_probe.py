@@ -23,9 +23,17 @@ What it can NEVER prove: MFi/iAP2 authentication, H.264/audio streaming,
 pairing with a real iPhone, any radio behaviour (the emulator has no SDIO/Wi-Fi
 model). No "wireless CarPlay works" claim follows from this probe.
 
+So a "no answer" from the default slirp guest address is NOT evidence that the
+shipped stack did not advertise: slirp forwards TCP ports only, and 5353 is
+UDP (hostfwd=udp: is rejected by qemu-system-arm's slirp). The authoritative
+readout of the guest is therefore guest-side (guest-setup.sh's mdns-membership
+and tcpdump dumps); host_probe is the optional extra hop.
+
 Usage: host_probe.py [--guest 10.0.2.15] [--mdns-port 5353]
                      [--airplay-port 7000] [--attempts 1]
 Exit code 0 = at least one CarPlay/AirPlay service answered; 1 = nothing.
+Exit code 3 = the probe target is unreachable/deaf, so nothing can be claimed
+either way (distinguish this from 1 "answered but empty").
 """
 import argparse
 import json
@@ -36,6 +44,42 @@ import time
 
 SERVICES = ("_carplay-ctrl._tcp.local.", "_airplay._tcp.local.",
             "_raop._tcp.local.", "_mfi-config._tcp.local.")
+
+
+def reachability(guest, ports):
+    """Classify the target before trusting a "no answer".
+
+    Returns one of:
+      udp-deaf  every UDP 5353 query timed out AND no port answered -> the probe
+                path itself is dead (slirp): no mDNS claim is possible.
+      answered  something on the guest replied (UDP or a listening TCP port).
+      refused   UDP timed out but a TCP port explicitly refused -> host is up,
+                stack is not listening on 5353/airplay.
+    """
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(2.0)
+    heard = False
+    try:
+        sock.sendto(build_query("_services._dns-sd._udp.local.", 12), (guest, 5353))
+        sock.recvfrom(4096)
+        heard = True
+    except OSError:
+        heard = False
+    finally:
+        sock.close()
+    if heard:
+        return "answered"
+    refused = False
+    for port in ports:
+        try:
+            s = socket.create_connection((guest, port), timeout=2.0)
+            s.close()
+            return "answered"
+        except ConnectionRefusedError:
+            refused = True
+        except OSError:
+            pass
+    return "refused" if refused else "udp-deaf"
 
 
 def encode_name(name):
@@ -214,9 +258,20 @@ def main():
     verdict = ("CarPlay/AirPlay endpoints reachable (code path alive; "
                "NOT a real-iPhone claim)" if found else
                "no CarPlay/AirPlay advertisement reachable")
+    reach = reachability(args.guest, sorted(set(ports) | {args.airplay_port}))
+    if not found and reach == "udp-deaf":
+        print("NOTE: the guest never answered on UDP 5353 and no TCP port "
+              "answered either -> this is a probe-path limit (slirp forwards "
+              "TCP only; udp hostfwd is rejected), NOT a statement about the "
+              "shipped stack. Read the guest-side dumps in guest-cwh.txt.")
+        print("VERDICT: inconclusive from the host (udp-deaf); no claim")
+        print("RESULT " + json.dumps({"found": found, "ports": ports,
+                                      "guest": args.guest, "reachability": reach,
+                                      "claim": "none"}))
+        return 3
     print("VERDICT:", verdict)
     print("RESULT " + json.dumps({"found": found, "ports": ports,
-                                  "guest": args.guest,
+                                  "guest": args.guest, "reachability": reach,
                                   "claim": "code-path-only" if found else "none"}))
     return 0 if found else 1
 

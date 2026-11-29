@@ -115,7 +115,21 @@ fi
 systemctl start ovip-sys-conn-carplayapplication.service 2>/dev/null
 say "UNIT ovip-sys-conn-carplayapplication.service state=$(systemctl is-active ovip-sys-conn-carplayapplication.service 2>/dev/null)"
 
-# ------------------------------------------------------------ 6. settle + report
+# ------------------------------- 6. capture + settle, then report
+# The AF_PACKET capture must run while the stack settles, so it starts here and
+# is read after the settle window below. cwh_capture is staged by stage.sh via
+# /nac-full/helpers -> /tmp/nac; the rootfs has no tcpdump.
+CAPTURE_SECS=${CWH_CAPTURE_SECS:-15}
+capture_started=0
+if [ -x /tmp/nac/cwh_capture ]; then
+    /tmp/nac/cwh_capture --iface eth0 --secs "$CAPTURE_SECS" \
+        --tcp-portrange 7000 7100 >"$RUNDIR/mdns.cap" 2>&1 &
+    capture_started=1
+    say "CAPTURE af_packet=1 bin=/tmp/nac/cwh_capture secs=$CAPTURE_SECS out=$RUNDIR/mdns.cap"
+else
+    say "CAPTURE af_packet=0 note=cwh_capture-not-staged"
+fi
+
 sleep 20
 
 say "PROCS $(ps 2>/dev/null | grep -E 'conn_DigitalIPodOut|mdnsd|CarPlayApplication' | grep -v grep | tr '\n' '|')"
@@ -140,6 +154,41 @@ if [ -n "$names" ]; then
     say "DBUS_NAMES $names"
 else
     say "DBUS_NAMES none"
+fi
+
+# ------------------------------------------------ 6b. mDNS membership + wire
+# Authoritative readout of the guest itself. The host CANNOT reach the guest's
+# UDP/5353: slirp forwards TCP hostfwd only and rejects udp hostfwd, so "no
+# answer from the host" is never evidence about the shipped stack. These dumps
+# are: membership lines are what mdnsd added to 224.0.0.251, and mdns.cap is
+# the raw wire seen between the shipped stack and mdnsd.
+if [ -e /proc/net/igmp ]; then
+    say "MDNS_MEMBERSHIP_BEGIN"
+    grep -E '224\.0\.0\.251' /proc/net/igmp 2>/dev/null | head -n 5 || true
+    say "MDNS_MEMBERSHIP_END"
+else
+    say "MDNS_MEMBERSHIP na=1 note=/proc/net/igmp-absent"
+fi
+
+# Listeners over /proc/net/tcp* (no ss/netstat dependency): :5353 and 7000-7100.
+say "SOCK_BEGIN"
+for proto in tcp tcp6 udp udp6; do
+    [ -r "/proc/net/$proto" ] || continue
+    awk -v P="$proto" 'NR>1 {
+        split($2, a, ":");
+        port = strtonum("0x" a[2]);
+        if (port == 5353 || (port >= 7000 && port <= 7100))
+            printf "%s %s state=%s\n", P, a[2], $4;
+    }' "/proc/net/$proto" 2>/dev/null | head -n 10
+done
+say "SOCK_END"
+
+if [ "$capture_started" = "1" ]; then
+    # The capture sleeps CAPTURE_SECS; give it that long, then report it whole.
+    sleep "$CAPTURE_SECS"
+    say "CAPTURE_RESULT_BEGIN"
+    cat "$RUNDIR/mdns.cap" 2>/dev/null | head -n 40
+    say "CAPTURE_RESULT_END"
 fi
 
 if [ -f "$RUNDIR/dipo.log" ]; then

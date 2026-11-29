@@ -52,3 +52,4 @@ id_rsa*
 
 # minimal-variant build outputs (never committed; see tools/prepare_rt.py)
 /emulator-rt/build/*.minimal.so
+/emulator-rt/build/*.o
