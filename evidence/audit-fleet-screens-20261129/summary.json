@@ -2,21 +2,27 @@
  "lane": "fleet-audit / screen audit (offline)",
  "date": "2026-11-29",
  "branch": "zeron/fleet-audit",
- "base_commit": "365540bd0f41912e64ae7255feee87c607029b75",
+ "base_commit": "2149108d1e1327ef2b9c3219126ffdf692eebc84",
  "qemu_started": false,
+ "gate_slot_taken": false,
  "firmware_written": false,
  "vehicle_tested": false,
  "installable": false,
+ "slot_ports": {
+  "0": "5555-5561",
+  "1": "5555-5561",
+  "2": "5655-5661",
+  "3": "5755-5761"
+ },
  "source_manifest": {
   "path": "tools/screen_tour_manifest.json",
   "content_sha256": "241791a3a1d326e6cee37eeb84872c598785da810358505c840596bd288cb4ea",
   "file_sha256": "dea584f4cb6a62aefd6c5a9c9dd22535bb3dc7dcf9f6272d7c7f5f0eb33d98c5"
  },
  "outputs": {
-  "json": "tools/screen_audit.json",
-  "report": "notes/screen-audit-2026-11-29.md",
-  "json_sha256": "434d440829032331dbfa4d5b6b4d5863d1196da18590aeabf7bb84ff59e384fd",
-  "report_sha256": "7060b8d7252f88f022f2e3ca1b806d255fb2afe57c33503d54c53f7d872c0a91"
+  "tools/screen_audit.json": "434d440829032331dbfa4d5b6b4d5863d1196da18590aeabf7bb84ff59e384fd",
+  "notes/screen-audit-2026-11-29.md": "e32e7fbd12afe9e45acc34ed9d541b37b9a1a600daa21d65c6ee1afcbb7aa986",
+  "tools/qemu_slots.py": "0533aa867bf83e59a6e46cb16968acdb570c78b098baa9f0405a86d7350f3b49"
  },
  "denominators": {
   "rows": 505,
@@ -51,15 +57,17 @@
  "claims": [
   "every one of the 505 manifest rows maps to exactly one shipped app, route class, gap class and service family",
   "485 SkinLogic denominator preserved; 6 existing tile routes unchanged and still validate under screen_tour_witness.validate_manifest",
-  "per-row runtime coverage is 0/485 (no per-screen frame); 5 tile roots have a committed app first frame, Nav is blocked (evidence/nav-rct-9)",
+  "per-row runtime coverage is 0/485; 5 tile roots have a committed app first frame, Nav is blocked (evidence/nav-rct-9), Drive root never reached by the tile lane",
   "priority order is total, deterministic and gap-major (framebuffer > service_owner > map_dataset > subpage_navigation > screen_data)",
-  "committed audit JSON + report regenerate byte-for-byte (--check) and 9+13 tests pin it"
+  "multi-slot: tools/qemu_slots.py shifts every 55xx stream by 100*(slot-1); no NAC_QEMU_SLOT keeps 5555-5561 byte-identical; guest nac-tile-apps.sh derives from NAC_TILE_PORT_BASE",
+  "committed audit JSON + report regenerate byte-for-byte (--check); 13 + 9 tests pin both contracts; full suite 476 tests OK"
  ],
  "no_claim": [
-  "no screen was shown; no QEMU was run; no frame was produced or re-read",
+  "no screen was shown; no QEMU was run; no gate slot was taken; no frame was produced or re-read",
   "routes and blockers are static derivations from QML + committed notes, not observed navigation",
-  "the 273 service_owner rows are \"edge not resolvable from QML\", not proven unreachable"
+  "the 273 service_owner rows are edge-not-resolvable-from-QML, not proven unreachable",
+  "per-slot shifting is unit-tested and shell-checked offline, never exercised in a live slot-2/3 boot"
  ],
- "next_discriminating_observation": "one screen_tour_witness run with a reviewed SETTINGS_0014 click rectangle would turn 1 row from subpage_navigation to captured, and a runtime NAC_RT_HMI_TRACE capture per app would resolve the native show edges"
+ "next_discriminating_observation": "one slot-2 screen_tour_witness run would prove the shifted ports end-to-end (guest NAC_RT_COMBINED_PORTS hmi=5655 app_base=5656 + a NACF stream on 5655), and one reviewed SETTINGS_0014 click rectangle would turn the single subpage_navigation row into a captured screen"
 }
 

@@ -1,3 +1,3 @@
 434d440829032331dbfa4d5b6b4d5863d1196da18590aeabf7bb84ff59e384fd  tools/screen_audit.json
-7060b8d7252f88f022f2e3ca1b806d255fb2afe57c33503d54c53f7d872c0a91  notes/screen-audit-2026-11-29.md
-dea584f4cb6a62aefd6c5a9c9dd22535bb3dc7dcf9f6272d7c7f5f0eb33d98c5  tools/screen_tour_manifest.json
+e32e7fbd12afe9e45acc34ed9d541b37b9a1a600daa21d65c6ee1afcbb7aa986  notes/screen-audit-2026-11-29.md
+0533aa867bf83e59a6e46cb16968acdb570c78b098baa9f0405a86d7350f3b49  tools/qemu_slots.py

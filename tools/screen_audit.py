@@ -587,11 +587,38 @@ def render_report(audit):
     add('Lanes with no matrix row are listed in the JSON with `matrix_rows: []`; '
         'they are outside the current 1:1 matrix by design.')
     add('')
-    add('## 5. Static verification')
+    add('## 5. Running this tour in a multi-slot window')
+    add('')
+    add('The owner allows up to three concurrent QEMUs (2026-11-29). The tour '
+        'harness picks its ports from the slot the gate assigns, through '
+        '`tools/qemu_slots.py`, so a slot-2/3 run cannot collide with slot 1:')
+    add('')
+    add('| Slot | HMI | Tile apps | Window |')
+    add('|---:|---:|---|---|')
+    for s in (1, 2, 3):
+        p = [5555 + 100 * (s - 1) + i for i in range(7)]
+        add(f'| {s} | {p[0]} | {p[1]}..{p[-1]} | +{100 * (s - 1)} |')
+    add('')
+    add('With no `NAC_QEMU_SLOT` the ports are the historic 5555-5561 '
+        'byte-for-byte. `emulator-rt/guest/nac-tile-apps.sh` derives its dial '
+        'ports from `NAC_TILE_PORT_BASE`, so the guest and host agree. Use '
+        '`NAC_RT_SMP=1` while three guests share the host.')
+    add('')
+    add('```sh')
+    add('# one route, slot pinned by the gate (the gate exports NAC_QEMU_SLOT)')
+    add('NAC_QEMU_SLOTS=3 sh tools/qemu_gate.sh env SIX_TILES=media \\')
+    add('  SIX_EVIDENCE=evidence/screen-tour-media-slot<slot> \\')
+    add('  PYTHONDONTWRITEBYTECODE=1 NAC_RT_SMP=1 \\')
+    add('  python3 -u tools/screen_tour_witness.py --run \\')
+    add('  --screen MEDIA_0001SkinLogic.qml --evidence evidence/screen-tour-media-slot<slot>')
+    add('```')
+    add('')
+    add('## 6. Static verification')
     add('')
     add('```sh')
     add('python3 tools/screen_audit.py --check                  # audit/JSON in sync')
     add('python3 -m unittest tests.test_screen_audit -v         # manifest + order pin')
+    add('python3 -m unittest tests.test_qemu_slots -v           # per-slot ports')
     add('python3 -m unittest discover -s tools -p test_screen_tour.py   # tour manifest')
     add('```')
     add('')

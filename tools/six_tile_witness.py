@@ -1052,10 +1052,15 @@ def main() -> int:
     else:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
+    # Per-slot ports (owner directive 2026-11-29): slot 2/3 shift every
+    # stream by 100*(slot-1) so three concurrent QEMUs never collide. With no
+    # NAC_QEMU_SLOT this is the historic 5555-5561 byte for byte.
+    import qemu_slots
+    slot = qemu_slots.slot_from_env()
     sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
-                '--console-commands', '--tile-router', '--ports', '5555-5561',
-                '--stream-names',
-                '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
+                '--console-commands', '--tile-router',
+                '--ports', qemu_slots.ports_range(slot),
+                '--stream-names', qemu_slots.stream_names(slot),
                 '--scale', '1']
     if sys.platform != 'darwin':
         sys.argv.append('--headless')

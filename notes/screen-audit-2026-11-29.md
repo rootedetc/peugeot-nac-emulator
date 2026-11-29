@@ -219,11 +219,33 @@ Each screen also names the grouped `tools/full_os_witness.py` row it feeds, so a
 
 Lanes with no matrix row are listed in the JSON with `matrix_rows: []`; they are outside the current 1:1 matrix by design.
 
-## 5. Static verification
+## 5. Running this tour in a multi-slot window
+
+The owner allows up to three concurrent QEMUs (2026-11-29). The tour harness picks its ports from the slot the gate assigns, through `tools/qemu_slots.py`, so a slot-2/3 run cannot collide with slot 1:
+
+| Slot | HMI | Tile apps | Window |
+|---:|---:|---|---|
+| 1 | 5555 | 5556..5561 | +0 |
+| 2 | 5655 | 5656..5661 | +100 |
+| 3 | 5755 | 5756..5761 | +200 |
+
+With no `NAC_QEMU_SLOT` the ports are the historic 5555-5561 byte-for-byte. `emulator-rt/guest/nac-tile-apps.sh` derives its dial ports from `NAC_TILE_PORT_BASE`, so the guest and host agree. Use `NAC_RT_SMP=1` while three guests share the host.
+
+```sh
+# one route, slot pinned by the gate (the gate exports NAC_QEMU_SLOT)
+NAC_QEMU_SLOTS=3 sh tools/qemu_gate.sh env SIX_TILES=media \
+  SIX_EVIDENCE=evidence/screen-tour-media-slot<slot> \
+  PYTHONDONTWRITEBYTECODE=1 NAC_RT_SMP=1 \
+  python3 -u tools/screen_tour_witness.py --run \
+  --screen MEDIA_0001SkinLogic.qml --evidence evidence/screen-tour-media-slot<slot>
+```
+
+## 6. Static verification
 
 ```sh
 python3 tools/screen_audit.py --check                  # audit/JSON in sync
 python3 -m unittest tests.test_screen_audit -v         # manifest + order pin
+python3 -m unittest tests.test_qemu_slots -v           # per-slot ports
 python3 -m unittest discover -s tools -p test_screen_tour.py   # tour manifest
 ```
 
