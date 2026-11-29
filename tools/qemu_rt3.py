@@ -902,7 +902,7 @@ def main():
         ap.error('NAC_RT_MODE must be portal, probe, hmi, app, or combined')
     for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU', 'BRIDGE',
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
-                 'STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT', 'SIDEBAR_FRAMES', 'ITEM_TREE', 'ITEM_TEXT', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
+                 'STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT', 'SIDEBAR_FRAMES', 'ITEM_TREE', 'ITEM_TEXT', 'TIMEGROUP_PROBE', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
                  'STATUSLINE_FORCE', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
                  'SMP', 'TCG_THREAD', 'MEM',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
@@ -992,7 +992,7 @@ def main():
     if app_path is not None and not re.fullmatch(r'/[A-Za-z0-9_./-]{1,120}', app_path):
         ap.error('NAC_RT_APP must be an absolute path with safe characters')
     for name in ('STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT',
-                 'SIDEBAR_FRAMES', 'ITEM_TREE', 'ITEM_TEXT',
+                 'SIDEBAR_FRAMES', 'ITEM_TREE', 'ITEM_TEXT', 'TIMEGROUP_PROBE',
                  'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP',
                  'HMI_TAIL', 'DLT', 'STATUSLINE_FORCE', 'DISPMGR_EARLY', 'MASTER_EARLY',
                  'DATETIME_DAEMON', 'STREAM_PARK',

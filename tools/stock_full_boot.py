@@ -339,6 +339,8 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         variant_text += '\nEnvironment=NAC_RT_SIDEBAR_FRAMES=1\n'
     if with_display and os.environ.get('NAC_RT_ITEM_TREE') == '1':
         variant_text += '\nEnvironment=NAC_RT_ITEM_TREE=1\n'
+    if with_display and os.environ.get('NAC_RT_TIMEGROUP_PROBE') == '1':
+        variant_text += '\nEnvironment=NAC_RT_TIMEGROUP_PROBE=1\n'
     if with_display and os.environ.get('NAC_RT_ITEM_TEXT') == '1':
         variant_text += '\nEnvironment=NAC_RT_ITEM_TEXT=1\n'
     if with_display and os.environ.get('NAC_RT_HMI_MAPS') == '1':
@@ -1564,7 +1566,7 @@ def main() -> int:
             and (not args.with_display or args.no_stream or args.frame_wait <= 0 or args.timeout <= 0)):
         ap.error('shared status-bar layout requires display, stream and positive time bounds')
     for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4',
-                 'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT'):
+                 'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT', 'NAC_RT_TIMEGROUP_PROBE'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 
