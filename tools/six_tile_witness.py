@@ -1182,19 +1182,19 @@ def main() -> int:
     else:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
-    # Port discipline (fleet brief, owner directive 2026-11-29): the base block
-    # is 5555..5561; slot N uses +100*(N-1).  NAC_RT_PORTS_BASE exists so a lane
-    # pinned to a gate slot can shift without editing this file; the default
-    # keeps the historic slot-1 ports exactly.
-    base = int(os.environ.get('NAC_RT_PORTS_BASE', '5555'))
-    ports = [str(base + i) for i in range(7)]
-    names = ','.join(f'{base + i}={name}' for i, name in enumerate(
-        ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive')))
-    sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
-                '--console-commands', '--tile-router', '--ports',
-                f'{ports[0]}-{ports[-1]}',
-                '--stream-names', names,
-                '--scale', '1']
+    # Ports come from the ONE source of truth (tools/qemu_slots.py), in the
+    # fleet precedence order: an explicit SIX_PORTS (the supported override a
+    # lane uses instead of patching this argv) wins, then the slot the gate
+    # assigned or the lane pinned, then the historic 5555-5561 base.
+    import qemu_slots
+    slot = qemu_slots.resolve_slot()
+    sys.argv = (['six-tile-witness', '--mode', 'combined', '--skip-build',
+                 '--console-commands', '--tile-router']
+                + qemu_slots.lane_args(
+                    slot,
+                    explicit_ports=os.environ.get('SIX_PORTS'),
+                    explicit_names=os.environ.get('SIX_PORT_NAMES'))
+                + ['--scale', '1'])
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
     global RUN_T0

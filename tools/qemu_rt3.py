@@ -166,6 +166,19 @@ def loadvm_tag():
     return tag
 
 
+# Probe-port offset INSIDE the lane's own 100-port slot block.
+# The fleet slot policy (notes/FLEET-BRIEF-2026-11-29.md) puts slot N on
+# 55xx + 100*(N-1), so a "+100" probe offset would land exactly on the next
+# slot's stream base (slot 1 probe 5655 == slot 2 hmi 5655). +50 stays inside
+# the block: slot 1 -> 5605, slot 2 -> 5705, slot 3 -> 5805.
+PARK_PROBE_OFFSET = 50
+# The guest's own address under QEMU's user-mode network: rt-start.sh runs
+# `ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up`, and 10.0.2.2 is slirp's
+# HOST alias (a listener bound in the guest is reachable as 10.0.2.15, never as
+# 10.0.2.2). hostfwd must name this address.
+GUEST_SLIRP_ADDR = '10.0.2.15'
+
+
 def park_probe_port_default():
     """Probe port the bridge uses when the capture did not pin one."""
     explicit = os.environ.get('NAC_RT_STREAM_PARK_PORT')
@@ -174,7 +187,7 @@ def park_probe_port_default():
     port = os.environ.get('NAC_RT_PORT') or os.environ.get('NAC_RT_HMI_PORT') or '5555'
     if not re.fullmatch(r'[0-9]{1,5}', port) or not 0 < int(port) <= 65535:
         port = '5555'
-    return int(port) + 100
+    return int(port) + PARK_PROBE_OFFSET
 
 
 def qemu_extra_args():
@@ -206,7 +219,7 @@ def add_park_probe_hostfwd(argv):
     """Forward the guest bridge's probe port through this boot's user nic.
 
     The probe listener is bound INSIDE the guest on the stream address
-    (10.0.2.2, macOS's slirp NSAppKitVirtualNetworkGateway address), so QEMU's
+    (0.0.0.0, i.e. reachable as the guest's own 10.0.2.15), so QEMU's
     hostfwd is the only way the host can dial it. Applies to the host-side
     gateway that owns slirp (diagnostic boots and, since 2026-11-29, the
     interactive guest-booted viewer); a -loadvm boot restores into the
@@ -215,15 +228,22 @@ def add_park_probe_hostfwd(argv):
     transport on both sides.
     """
     nic_i = argv.index('-nic') + 1 if '-nic' in argv else -1
-    if '-loadvm' in argv or nic_i < 0 or not argv[nic_i].startswith('user'):
+    if nic_i < 0 or not argv[nic_i].startswith('user'):
         return argv
     if (os.environ.get('NAC_RT_STREAM_PARK') or '1') == '0':
         return argv
     if 'hostfwd=' in argv[nic_i]:
         return argv
     p = park_probe_port_default()
+    # The forward must target the GUEST's own slirp address (rt-start.sh puts
+    # eth0 on 10.0.2.15), not 10.0.2.2 -- that is slirp's host alias, so
+    # forwarding to it just loops back to the host.
+    # It is needed MOST on a -loadvm boot: the restored bridge parks with its
+    # probe listener inside the guest, and the park exists precisely because a
+    # restored socket cannot be trusted. resume-1 (2026-11-29) had no forward
+    # at all and the probe was refused on 5805.
     out = list(argv)
-    out[nic_i] = argv[nic_i] + f',hostfwd=tcp::{p}-:10.0.2.2:{p}'
+    out[nic_i] = argv[nic_i] + f',hostfwd=tcp::{p}-:{GUEST_SLIRP_ADDR}:{p}'
     return out
 
 

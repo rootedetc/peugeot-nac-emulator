@@ -86,7 +86,11 @@ class ClimateDataPlane(unittest.TestCase):
 class EmulatorEntryPoints(unittest.TestCase):
     def test_tile_launcher_exposes_the_stock_entry_point(self):
         s = read_text('emulator-rt/guest/nac-tile-apps.sh')
-        self.assertIn('climate ${NAC_TILE_CLIMATE_PORT:-5562}', s)
+        # Climate's port keeps the historic 5562 default and still shifts with
+        # the per-slot base (owner directive 2026-11-29; see
+        # tests/test_qemu_slots.py for the full slot mapping).
+        self.assertIn('climate ${NAC_TILE_CLIMATE_PORT:-$((p0+6))}', s)
+        self.assertIn('p0=${NAC_TILE_PORT_BASE:-5556}', s)
         self.assertIn('com.ovip.hmi.ClimateHMIService', s)
         self.assertIn('sltShowClimateScreen int32:0', s)
         self.assertIn('/OClimateHMIService', s)

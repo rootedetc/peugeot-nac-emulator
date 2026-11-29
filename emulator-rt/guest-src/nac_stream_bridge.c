@@ -2520,7 +2520,19 @@ static int park_window_step(long t_park_ms) {
     if (stream_park_listen < 0) park_listen_open();
     if (stream_park_listen >= 0) {
         int c = accept(stream_park_listen, (void *)0, (void *)0);
-        if (c >= 0) {
+        if (c < 0) {
+            /* A restored descriptor can be dead: -loadvm rewinds the guest's
+             * socket state, exactly like the stream fd this park exists for.
+             * Close it so the next window step opens a FRESH listener
+             * (EAGAIN/EWOULDBLOCK is the benign "no client yet" case). */
+            extern int *__errno_location(void);
+            int e = *__errno_location();
+            if (e != 11 && e != 4 /* EAGAIN/EWOULDBLOCK, EINTR */) {
+                fprintf(stderr, "NAC_RT_STREAM_PARK_LISTEN_RESTORE errno=%d "
+                                "(reopening on the next step)\n", e);
+                park_listen_close();
+            }
+        } else if (c >= 0) {
             unsigned char got[4];
             int n = (int)recv(c, got, sizeof(got), 0);
             close(c);
@@ -2592,7 +2604,8 @@ static void *input_thread(void *arg) {
                     fprintf(stderr, "NAC_RT_STREAM_UNPARKED path=%s\n", stream_park_path);
                 else
                     fprintf(stderr, "NAC_RT_STREAM_UNPARKED reason=%s\n",
-                            stream_park_release_reason == 1 ? "probe" : "timer");
+                            stream_park_release_reason == 1 ? "probe" :
+                            (stream_park_release_reason == 3 ? "probe-out" : "timer"));
                 t_park_ms = 0;
             } else {
                 usleep(200000);
