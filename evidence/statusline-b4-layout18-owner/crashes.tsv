@@ -1,0 +1,16 @@
+sem_cfg	pid=1229	signal=6	pc=0000a38c	lr=34f4f9e8
+, thread , signal , , 
+Exception: Crash in , thread , signal , , 
+Time has been changed
+bluetooth.service holdoff time over, scheduling restart.
+
+Read : 0 MB   ==> 30.06%   
+                                                                               
+Compressed 61440 bytes into 18467 bytes ==> 30.06%
+
+Read : 90 MB   ==> 4.92%   
+                                                                               
+Compressed 95281152 bytes into 4685235 bytes ==> 4.92%
+Time has been changed
+[ 1715.618543] Exception: Crash in sem_dm_server	pid=7838	signal=6	pc=350eee94	lr=350eee84
+sem_dm_server	pid=7838	signal=6	pc=350eee94	lr=350eee84
