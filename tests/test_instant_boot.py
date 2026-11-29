@@ -622,13 +622,24 @@ class TestParkRelease(unittest.TestCase):
         self.assertIn("'NAC_RT_STREAM_PARK_PORT'", (ROOT / 'tools/qemu_rt3.py').read_text())
 
     def test_probe_port_is_derived_from_the_bound_stream(self):
-        import rt_viewer
-        with rt_viewer.ViewerServer(ports=[0, 0]) as server:
-            port = server.stream_port('hmi')
-            os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
-            self.assertEqual(instant_boot.park_probe_port(server), port + 100)
-            os.environ['NAC_RT_STREAM_PARK_PORT'] = '5655'
-            self.assertEqual(instant_boot.park_probe_port(server), 5655)
+        class _Server:
+            port = 5555
+
+            def stream_port(self, name):
+                return self.port if name == 'hmi' else None
+
+        server = _Server()
+        os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
+        self.assertEqual(instant_boot.park_probe_port(server), 5655)
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = '5757'
+        self.assertEqual(instant_boot.park_probe_port(server), 5757)
+        os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
+        # an ephemeral port near the top of the range cannot be probed: say so
+        # (None) instead of silently probing a truncated/wrong port
+        server.port = 65500
+        self.assertIsNone(instant_boot.park_probe_port(server))
+        server.port = None
+        self.assertIsNone(instant_boot.park_probe_port(server))
 
     def test_serial_ack_probe_sends_exactly_one_byte_0x01(self):
         server = _ReleaseServer(5555)
