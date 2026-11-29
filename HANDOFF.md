@@ -11,9 +11,9 @@
 > (4) [`notes/HANDOVER-DELTA-2026-11-27.md`](notes/HANDOVER-DELTA-2026-11-27.md) —
 > latest session record, **continuation blocks 4–5 at the bottom are the newest**:
 > nav -32 root cause fixed, B2 repros, exact next commands, sandbox recipe;
-> (4) [`notes/CLOUD-AI-HANDOVER-2026-11-27.md`](notes/CLOUD-AI-HANDOVER-2026-11-27.md)
+> (5) [`notes/CLOUD-AI-HANDOVER-2026-11-27.md`](notes/CLOUD-AI-HANDOVER-2026-11-27.md)
 > — paste-ready cloud handover with the full env bootstrap;
-> (5) [`notes/INDEX.md`](notes/INDEX.md) — which notes are current vs historical.
+> (6) [`notes/INDEX.md`](notes/INDEX.md) — which notes are current vs historical.
 > For a local AI on the owner Mac: the environment is already set up there
 > (Homebrew QEMU, firmware tree); boot with `./run-real.sh --scale 2`, witnesses
 > via `run-*-test.sh`, one QEMU at a time via `sh tools/qemu_gate.sh`.
