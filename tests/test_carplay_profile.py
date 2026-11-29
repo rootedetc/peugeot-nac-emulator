@@ -440,6 +440,24 @@ class CombinedLaneWiringTest(unittest.TestCase):
         self.assertIn("'vehicle_tested': False", w)
 
 
+class MissingWorkspaceTest(unittest.TestCase):
+    """A fresh agent worktree has no emulator-rt/images (gitignored).
+
+    tools/carplay_combined_witness.py drives tools/qemu_rt3.py, which opened
+    its single-session lock there. Failing with a bare OSError (evidence:
+    evidence/carplay-fleet-run1) wasted a gated runtime slot, so the missing
+    workspace must be named together with the build command.
+    """
+
+    def test_missing_images_dir_names_prepare_rt(self):
+        src = (ROOT / 'tools/qemu_rt3.py').read_text()
+        guard = src.index('is missing: this workspace has no guest runtime')
+        lock = src.index(".qemu-rt.lock').open('a')")
+        self.assertLess(guard, lock, 'the guard must run before the lock open')
+        self.assertIn('python3 tools/prepare_rt.py', src[guard:lock])
+        self.assertIn('read-only', src[guard:lock])
+
+
 class CliTest(unittest.TestCase):
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT / 'tools/carplay_profiles.py'),

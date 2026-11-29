@@ -1,0 +1,6 @@
+qemu-gate: acquired (pid 34048)
+note: NAC_RT_MODE=combined has 1 app(s) but 6 app listener(s); NAC_RT_APPS count should equal len(NAC_RT_PORTS)-1
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'carplay', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-2g351pgp
+[Errno 2] No such file or directory: '/Users/marko/.local/share/opencode/worktree/b7cbce/fleet-carplay-profile/emulator-rt/images/.qemu-rt.lock'
+CARPLAY WITNESS NO_CLAIM applied=False geom=- evidence=evidence/carplay-fleet-run1
+Guest launcher exited (1); logs in /tmp/nac-visible-2g351pgp

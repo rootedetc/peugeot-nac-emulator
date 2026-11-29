@@ -1,0 +1,25 @@
+{
+  "lane": "combined",
+  "app": "/usr/share/ovip/CarPlayApplication/CarPlayApplication",
+  "profile": "full",
+  "qemu_rc": 0,
+  "app_pid_marker": true,
+  "carplay_preload_marker": [
+    "NAC_RT_CARPLAY_PRELOAD=/tmp/nac/libNacCarPlayProfile.so:/tmp/nac/libNacStreamBridge.so profile=full"
+  ],
+  "shim_missing": false,
+  "applied": false,
+  "app_processes": [
+    "CAPP_PROCS=1"
+  ],
+  "geometry": "",
+  "verdict": "NO_CLAIM",
+  "proves": "the shipped CarPlay AL called the interposed setClientProperties in this guest and passed the applied display values on",
+  "does_not_prove": "any phone session, any CarPlay link, any vehicle",
+  "honesty": {
+    "vehicle_tested": false,
+    "installable": false
+  },
+  "console": "evidence/carplay-fleet-run2/console-deadline.log",
+  "app_log": "evidence/carplay-fleet-run2/app-log-deadline.txt"
+}
