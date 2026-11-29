@@ -669,7 +669,11 @@ start_one() {   # tile
         # still need the exit code visible on the console.
         echo "NAC_TILE_APP_EXIT tile=$t rc=$rc secs=$((t_end - ${t_start:-0}))" \
             >>/dev/console 2>/dev/null
-    ) >/dev/null 2>&1 &
+    # </dev/null: the launched app must not inherit the serial console's
+    # stdin. When it did (apps-m6), the interactive shell's queued extra.cmd
+    # diagnostics were echoed but consumed by the app, so the master/DLT dump
+    # after the launch never ran.
+    ) >/dev/null 2>&1 </dev/null &
     apppid=$!
     echo $apppid > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"

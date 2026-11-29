@@ -117,3 +117,10 @@ class WiringTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LauncherStdinTest(unittest.TestCase):
+    def test_launched_app_does_not_inherit_the_console_stdin(self):
+        """apps-m6: post-launch console commands were echoed but never run."""
+        text = (ROOT / "emulator-rt/guest/nac-tile-apps.sh").read_text()
+        self.assertIn(") >/dev/null 2>&1 </dev/null &", text)
