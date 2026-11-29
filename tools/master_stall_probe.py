@@ -192,6 +192,11 @@ def main(argv=None) -> int:
     alt = args.alternative
     evidence = args.evidence or (ROOT / "evidence" / "master-stall-2026-11-29"
                                  / ("probe-" + alt.lower()))
+    # A run's directory is never reused: a re-used path is how a stale
+    # console.log from an aborted attempt gets read as this run's evidence.
+    if evidence.exists() and any(evidence.iterdir()):
+        raise SystemExit(f"probe: evidence dir {evidence} already has files; "
+                         f"use a new --evidence path for a new run")
     evidence.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("NAC_RT_SMP", "4")
 
@@ -296,7 +301,8 @@ def main(argv=None) -> int:
                     guest_console=run_dir / "console.log")
             raise SystemExit(f"probe: stream port {port} is already in use by another lane; "
                              f"set NAC_RT_PORT to a free one")
-        with console.open("wb") as log:
+        lane_log = evidence / "lane-stdout.log"
+        with lane_log.open("wb") as log:
             child = subprocess.Popen(
                 [sys.executable, str(ROOT / "tools/qemu_rt3.py"),
                  "--console-commands", "--run-dir", str(run_dir)],
@@ -330,6 +336,15 @@ def main(argv=None) -> int:
                     time.sleep(3)
             finally:
                 _stop(child)
+        lane_text = ""
+        try:
+            lane_text = lane_log.read_text(errors="replace")
+        except OSError:
+            pass
+        print(f"probe: qemu_rt3 lane output ({len(lane_text)} bytes) -> {lane_log}",
+              flush=True)
+        for line in lane_text.splitlines()[-12:]:
+            print("  lane: " + line, flush=True)
         _finish(console, evidence, alt, text, guest_console=run_dir / "console.log")
     return 0
 

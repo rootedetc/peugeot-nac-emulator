@@ -194,6 +194,17 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('"guest-console.log"', self.text)
         self.assertIn("guest_console=run_dir / \"console.log\"", self.text)
 
+    def test_a_run_never_reuses_an_evidence_dir(self):
+        # a re-used path let a stale console.log from an aborted attempt sit
+        # inside the next run's evidence dir (probe-a4)
+        self.assertIn("already has files; ", self.text)
+        self.assertIn("use a new --evidence path", self.text)
+
+    def test_lane_output_has_its_own_file(self):
+        # qemu_rt3's stdout used to be redirected onto the evidence console.log
+        self.assertIn('lane_log = evidence / "lane-stdout.log"', self.text)
+        self.assertIn("lane: ", self.text)
+
     def test_evidence_records_the_verdict(self):
         for key in ('"master_wait"', '"master_owned_attempt1"', '"stall_point"',
                     '"post_requestname"', '"vehicle_tested": False',
