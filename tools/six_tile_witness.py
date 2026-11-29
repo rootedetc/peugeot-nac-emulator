@@ -1164,10 +1164,18 @@ def main() -> int:
     else:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
+    # Port discipline (fleet brief, owner directive 2026-11-29): the base block
+    # is 5555..5561; slot N uses +100*(N-1).  NAC_RT_PORTS_BASE exists so a lane
+    # pinned to a gate slot can shift without editing this file; the default
+    # keeps the historic slot-1 ports exactly.
+    base = int(os.environ.get('NAC_RT_PORTS_BASE', '5555'))
+    ports = [str(base + i) for i in range(7)]
+    names = ','.join(f'{base + i}={name}' for i, name in enumerate(
+        ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive')))
     sys.argv = ['six-tile-witness', '--mode', 'combined', '--skip-build',
-                '--console-commands', '--tile-router', '--ports', '5555-5561',
-                '--stream-names',
-                '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
+                '--console-commands', '--tile-router', '--ports',
+                f'{ports[0]}-{ports[-1]}',
+                '--stream-names', names,
                 '--scale', '1']
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
