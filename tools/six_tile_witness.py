@@ -709,22 +709,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # The provider's listener state belongs in the same dump: does
                 # the socket exist and is a peer connected?  ONE send per poll —
                 # the extra.cmd mailbox is single-slot.
+                # Short command, guest-side script: the console mailbox
+                # truncates long one-liners and the early SIX_DIAG can still own
+                # the slot, so the dump must be tiny and self-contained.
                 if tile == 'nav':
-                    nav_logs = ('; echo SIX_NAV_SOCK; /bin/busybox ss -lx 2>/dev/null | '
-                                '/bin/busybox grep -a navkit || echo NO_NAVKIT_SOCKET; '
-                                'ls -l /run/navkit /tmp/navkit 2>/dev/null; '
-                                'echo SIX_NAV_PROVIDER_LOG; '
-                                'cat /tmp/nac-profile-provider.log 2>/dev/null | tail -60; '
-                                # NavKit logs to a FILE (logCfg console="0"), cwd
-                                # /media/datastore_rw/nav/navengine: its own log is
-                                # the best statement of what dependency it wants.
-                                'echo SIX_NAV_ENGINE_LOG; '
-                                'ls -l /media/datastore_rw/nav/navengine/logging 2>/dev/null; '
-                                'for f in /media/datastore_rw/nav/navengine/logging/*; do '
-                                '[ -f "$f" ] && { echo "== $f"; tail -60 "$f"; }; done 2>/dev/null; '
-                                + nav_logs)
-                send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
-                         f'echo SIX_LOG_END_{tile}{nav_logs}')
+                    send_cmd('sh /tmp/nac/nac-evidence.sh nav nav')
+                else:
+                    send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
+                             f'echo SIX_LOG_END_{tile}{nav_logs}')
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-died')
                 print(f'SIX {tile} APP DIED pixels={px} {info}', flush=True)
                 rec['errors'].append('app died before bus ownership')

@@ -144,8 +144,44 @@ home)
     echo "SIX_HMI_HOME_COUNT=$(/bin/busybox grep -ac "$SHOW_MARKER" "$HMI_LOG" 2>/dev/null)"
     echo SIX_HMI_HOME_END
     ;;
+nav)
+    # T-NAV-4: the nav stack's own diagnostics, as short commands from a
+    # guest script (the console mailbox truncates long one-liners).
+    echo SIX_LOG_$TILE
+    /bin/busybox tail -200 "$WORK/$TILE.log" 2>/dev/null
+    echo SIX_LOG_END_$TILE
+    echo SIX_NAV_SOCK
+    /bin/busybox ss -lx 2>/dev/null | /bin/busybox grep -a navkit
+    [ $? -eq 0 ] || echo NO_NAVKIT_SOCKET
+    /bin/busybox ls -l /run/navkit /tmp/navkit 2>&1
+    echo SIX_NAV_SOCK_END
+    echo SIX_NAV_PROVIDER_LOG
+    /bin/busybox tail -60 /tmp/nac-profile-provider.log 2>/dev/null
+    /bin/busybox ls -l /tmp/nac-profile-provider.log 2>&1
+    echo SIX_NAV_PROVIDER_LOG_END
+    echo SIX_NAV_ENGINE_LOG
+    /bin/busybox ls -l /media/datastore_rw/nav/navengine/logging 2>&1
+    for f in /media/datastore_rw/nav/navengine/logging/*; do
+        [ -f "$f" ] && { echo "== $f"; /bin/busybox tail -80 "$f"; }
+    done 2>/dev/null
+    echo SIX_NAV_ENGINE_LOG_END
+    echo SIX_NAV_CANARY
+    /bin/busybox cat /tmp/nac-canary.log 2>&1
+    echo SIX_NAV_CANARY_END
+    echo SIX_NAV_NAVKIT_LIVE
+    /bin/busybox tail -60 "$WORK/navkit.log" 2>/dev/null
+    echo SIX_NAV_NAVKIT_LIVE_END
+    echo SIX_NAV_GENKIT
+    /bin/busybox head -60 "$WORK/genkit.log" 2>/dev/null
+    echo ---
+    /bin/busybox tail -40 "$WORK/genkit.log" 2>/dev/null
+    echo SIX_NAV_GENKIT_END
+    echo SIX_NAVCORE
+    /bin/busybox grep -a NAC_NAVCORE /tmp/nac-navcore-mock.log 2>/dev/null | /bin/busybox tail -120
+    echo SIX_NAVCORE_END
+    ;;
 *)
-    echo "NAC_EVIDENCE_USAGE $0 finish|timeout|home <tile>"
+    echo "NAC_EVIDENCE_USAGE $0 finish|timeout|home|nav <tile>"
     exit 2
     ;;
 esac
