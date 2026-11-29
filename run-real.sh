@@ -55,6 +55,17 @@ set -eu
 cd -- "$(dirname "$0")"
 export PYTHONDONTWRITEBYTECODE=1
 
+# ---- fleet slot policy (brief 2026-11-29) -----------------------------------
+# Up to three concurrent QEMUs. tools/qemu_gate.sh exports NAC_QEMU_SLOT (or a
+# pinned NAC_QEMU_SLOT_PREF); slot N shifts every 55xx port by 100*(N-1).
+# The park probe sits at +50 INSIDE the slot block, so it can never land on the
+# next slot's stream base (slot 1 probe 5605, slot 2 5705, slot 3 5805).
+SLOT=${NAC_QEMU_SLOT:-${NAC_QEMU_SLOT_PREF:-1}}
+case "$SLOT" in 1|2|3) : ;; *) echo "run-real.sh: NAC_QEMU_SLOT must be 1..3 (got $SLOT)" >&2; exit 2 ;; esac
+PORT_BASE=$((5555 + 100 * (SLOT - 1)))
+PARK_PROBE_PORT_DEFAULT=$((PORT_BASE + 50))
+STREAM_NAME_MAP="$PORT_BASE=hmi,$((PORT_BASE+1))=media,$((PORT_BASE+2))=nav,$((PORT_BASE+3))=settings,$((PORT_BASE+4))=phone,$((PORT_BASE+5))=apps,$((PORT_BASE+6))=drive"
+
 MODE=combined
 BUILD=0
 SCALE=2
@@ -156,13 +167,13 @@ if [ "$RESUME" = 1 ]; then
     case "${NAC_RT_STREAM_PARK_PORT:-0}" in
         ''|*[!0-9]*) echo "run-real.sh --resume: NAC_RT_STREAM_PARK_PORT must be a TCP port" >&2; exit 2 ;;
     esac
-    echo "run-real.sh --resume: post-restore release transports: console (UART, unproven), serial-ACK probe on port ${NAC_RT_STREAM_PARK_PORT:-5655}, bridge timer ${NAC_RT_STREAM_PARK_AUTO_S:-<bridge default 60>}s" >&2
+    echo "run-real.sh --resume: slot $SLOT ports $PORT_BASE-$((PORT_BASE+6)); post-restore release transports: console (UART, unproven), serial-ACK probe on port ${NAC_RT_STREAM_PARK_PORT:-$PARK_PROBE_PORT_DEFAULT}, bridge timer ${NAC_RT_STREAM_PARK_AUTO_S:-<bridge default 60>}s" >&2
     # The restored guest can only be PARKED if the bridge was already told to
     # listen (its park knob is read once, at library load, inside the running
     # HMI). Pre-enable it for this view-only session: the resumed guest is not
     # driven from outside anyway, so a park is the correct state for it.
     export NAC_RT_STREAM_PARK=1
-    export NAC_RT_STREAM_PARK_PORT="${NAC_RT_STREAM_PARK_PORT:-5655}"
+    export NAC_RT_STREAM_PARK_PORT="${NAC_RT_STREAM_PARK_PORT:-$PARK_PROBE_PORT_DEFAULT}"
     export NAC_RT_STREAM_PARK_AUTO_S="${NAC_RT_STREAM_PARK_AUTO_S:-0}"
     # Release transport: QEMU owns this session's slirp, so the guest's probe
     # listener is reached through hostfwd. Exactly two arguments, added after
@@ -232,7 +243,7 @@ export NAC_RT_SIDEBAR_SETTINGS_APP=0
 export NAC_RT_APPS="${NAC_RT_APPS:-auto}"
 
 echo "run-real.sh: REAL NAC WHD OS + real apps (RAM/disposable)" >&2
-echo "  lane: combined  hmi=5555 apps=5556..5561  scale=$SCALE" >&2
+echo "  lane: combined  slot=$SLOT hmi=$PORT_BASE apps=$((PORT_BASE+1))..$((PORT_BASE+6))  scale=$SCALE" >&2
 echo "  real: stock HMI carousel + status-bar windows; shipped app binaries" >&2
 echo "  debug stand-in: AEC registration service (NAC_RT_AEC_DEBUG=1)" >&2
 echo "  absent: radio antenna, car bus, winston GPU compositor (host composes)" >&2
@@ -253,8 +264,8 @@ if [ "$HOME_BAR" = 1 ]; then
 fi
 
 set -- --mode combined --console-commands --tile-router \
-    --ports 5555-5561 \
-    --stream-names 5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive \
+    --ports "$PORT_BASE-$((PORT_BASE + 6))" \
+    --stream-names "$STREAM_NAME_MAP" \
     --scale "$SCALE"
 if [ "$RESUME" = 1 ]; then
     # The restored guest cannot be driven from outside (no serial input path):

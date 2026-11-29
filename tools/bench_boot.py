@@ -129,6 +129,19 @@ def acquire_gate():
     lock = Path(os.environ.get('NAC_QEMU_GATE', '/tmp/nac-qemu-gate.lock'))
     start = time.monotonic()
     announced = 0.0
+    # Nested run under tools/qemu_gate.sh: the wrapper already holds the gate
+    # for us -- the legacy lock, or slot N of the multi-slot gate. Taking a
+    # second lock here would either deadlock (create-5) or silently hold the
+    # legacy lock while the QEMU runs in a slot. Reuse what the wrapper owns;
+    # if that lock is gone (stale env), fall through and acquire normally.
+    if os.environ.get('NAC_QEMU_GATE_HELD') == '1':
+        slot = os.environ.get('NAC_QEMU_SLOT')
+        wrapped = (lock.with_name(lock.name + f'.slot{slot}') if slot else lock)
+        if wrapped.is_dir():
+            NESTED_GATE['reused'] = {'pid': None, 'lock': str(wrapped),
+                                    'slot': int(slot) if slot else None,
+                                    'via': 'wrapper-env'}
+            return wrapped, time.monotonic() - start
     while True:
         if any_qemu_alive() and not lock.exists():
             # Orphan path (hardened rule): a QEMU is running without the lock.

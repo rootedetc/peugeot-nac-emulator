@@ -136,7 +136,7 @@ class TestParkProbeTransport(unittest.TestCase):
         self._clean()
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
         nic = argv[argv.index('-nic') + 1]
-        self.assertIn('hostfwd=tcp::5655-:10.0.2.2:5655', nic)
+        self.assertIn('hostfwd=tcp::5605-:10.0.2.2:5605', nic)
         os.environ['NAC_RT_STREAM_PARK_PORT'] = '5777'
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
         self.assertIn('hostfwd=tcp::5777-:10.0.2.2:5777', argv[argv.index('-nic') + 1])
@@ -159,15 +159,15 @@ class TestParkProbeTransport(unittest.TestCase):
 
     def test_qemu_extra_is_a_plain_argument_list(self):
         self._clean()
-        os.environ['NAC_QEMU_EXTRA'] = ('-netdev,user,id=n0p,hostfwd=tcp::5655-:10.0.2.2:5655,'
+        os.environ['NAC_QEMU_EXTRA'] = ('-netdev,user,id=n0p,hostfwd=tcp::5605-:10.0.2.2:5605,'
                                         '-device,imx.enet,netdev=n0p')
         argv = qemu_rt3.qemu_argv('/qemu', Path('/tmp/run'), Path('/i'), Path('/d'))
         # comma = argument boundary by design (a -netdev value carries its own
         # commas); the device pair is therefore spelled as two items
-        self.assertEqual(argv[-4:], ['hostfwd=tcp::5655-:10.0.2.2:5655', '-device',
+        self.assertEqual(argv[-4:], ['hostfwd=tcp::5605-:10.0.2.2:5605', '-device',
                                      'imx.enet', 'netdev=n0p'])
         self.assertEqual([a for a in argv if a.startswith('hostfwd=')],
-                         ['hostfwd=tcp::5655-:10.0.2.2:5655'])
+                         ['hostfwd=tcp::5605-:10.0.2.2:5605'])
         self.assertIn('-netdev', argv)
         for bad in ('rm,/ -rf /', '-device;id=x', "-kernel,/nope"):
             os.environ['NAC_QEMU_EXTRA'] = bad
@@ -638,7 +638,9 @@ class TestParkRelease(unittest.TestCase):
 
         server = _Server()
         os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
-        self.assertEqual(instant_boot.park_probe_port(server), 5655)
+        # +50 stays inside the lane's 100-port slot block (+100 would be the
+        # next slot's hmi port under the fleet slot policy)
+        self.assertEqual(instant_boot.park_probe_port(server), 5605)
         os.environ['NAC_RT_STREAM_PARK_PORT'] = '5757'
         self.assertEqual(instant_boot.park_probe_port(server), 5757)
         os.environ.pop('NAC_RT_STREAM_PARK_PORT', None)
@@ -715,11 +717,10 @@ class TestParkRelease(unittest.TestCase):
         server = _ReleaseServer(5555)
         cmd = instant_boot.release_cmd(server)
         self.assertIn('./run-real.sh --resume', cmd)
-        self.assertIn('forward host tcp::5655 -> guest 10.0.2.2:5655', cmd)
+        self.assertIn('forward host tcp::5605 -> guest 10.0.2.2:5605', cmd)
         # run-real.sh must actually install that forward and pre-enable the park
         script = (ROOT / 'run-real.sh').read_text()
-        self.assertIn('NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT-:10.0.2.2:$NAC_RT_STREAM_PARK_PORT',
-                      script)
+        self.assertIn('NAC_QEMU_EXTRA="-netdev,user,id=n0p,hostfwd=tcp::$NAC_RT_STREAM_PARK_PORT', script)
         self.assertIn('export NAC_RT_STREAM_PARK=1', script)
         self.assertIn('--watch', script)
 
@@ -803,6 +804,90 @@ class _NullProc:
 
     def poll(self):
         return None
+
+
+class TestFleetSlots(unittest.TestCase):
+    """Three concurrent QEMUs: every port this lane uses comes from its slot."""
+
+    KEYS = ('NAC_QEMU_SLOT', 'NAC_QEMU_SLOT_PREF', 'NAC_RT_SMP',
+            'NAC_RT_PORT', 'NAC_RT_HMI_PORT', 'NAC_RT_STREAM_PARK_PORT')
+
+    def setUp(self):
+        self._saved = {k: os.environ.get(k) for k in self.KEYS}
+        for k in self.KEYS:
+            os.environ.pop(k, None)
+
+    def tearDown(self):
+        for k, v in self._saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+    def test_ports_and_probe_follow_the_slot(self):
+        for slot, base in ((1, 5555), (2, 5655), (3, 5755)):
+            os.environ['NAC_QEMU_SLOT'] = str(slot)
+            self.assertEqual(instant_boot.port_base(), base)
+            self.assertEqual(instant_boot.lane_ports(), list(range(base, base + 7)))
+            self.assertEqual(instant_boot.stream_names().split(',')[0], f'{base}=hmi')
+            self.assertEqual(instant_boot.park_probe_port_now(), base + 50)
+
+    def test_no_two_slots_share_a_port(self):
+        seen = {}
+        for slot in (1, 2, 3):
+            os.environ['NAC_QEMU_SLOT'] = str(slot)
+            ports = set(instant_boot.lane_ports()) | {instant_boot.park_probe_port_now()}
+            for p in ports:
+                self.assertNotIn(p, seen, f'port {p} used by slot {slot} and {seen.get(p)}')
+                seen[p] = slot
+
+    def test_probe_never_lands_on_another_slot_stream_base(self):
+        # the regression this guard exists for: +100 would put slot 1's probe
+        # on slot 2's hmi port
+        for slot in (1, 2):
+            os.environ['NAC_QEMU_SLOT'] = str(slot)
+            probe = instant_boot.park_probe_port_now()
+            for other in (1, 2, 3):
+                os.environ['NAC_QEMU_SLOT'] = str(other)
+                self.assertNotIn(probe, instant_boot.lane_ports())
+            os.environ['NAC_QEMU_SLOT'] = str(slot)
+
+    def test_lane_env_pins_the_slot_ports(self):
+        os.environ['NAC_QEMU_SLOT'] = '2'
+        env = instant_boot.lane_env('create', None, 'nacready')
+        self.assertEqual(env['NAC_RT_PORT'], '5655')
+        self.assertEqual(env['NAC_RT_HMI_PORT'], '5655')
+        self.assertEqual(env['NAC_RT_STREAM_PARK_PORT'], '5705')
+        self.assertEqual(env['NAC_QEMU_SLOT'], '2')
+
+    def test_parallel_window_pins_smp_1_end_to_end(self):
+        # data, not a module reload: reloading rebinds module-level objects
+        # (STATE, _Fake* class references) that other tests already hold.
+        os.environ['NAC_RT_SMP'] = '1'
+        self.assertEqual(instant_boot._pinned_smp(), '1')
+        saved = dict(instant_boot.PINNED_PROFILE)
+        try:
+            instant_boot.PINNED_PROFILE['NAC_RT_SMP'] = instant_boot._pinned_smp()
+            env = instant_boot.lane_env('resume', None, 'nacready')
+            self.assertEqual(env['NAC_RT_SMP'], '1')
+        finally:
+            instant_boot.PINNED_PROFILE.clear()
+            instant_boot.PINNED_PROFILE.update(saved)
+        self.assertEqual(instant_boot.PINNED_PROFILE['NAC_RT_SMP'], saved['NAC_RT_SMP'])
+
+    def test_manifest_records_and_checks_the_slot(self):
+        os.environ['NAC_QEMU_SLOT'] = '3'
+        man = instant_boot.build_manifest(Path('/tmp/x.qcow2'), 'nacready')
+        self.assertEqual(man['slot'], 3)
+        self.assertEqual(man['probe_port'], 5805)
+        self.assertEqual(man['ports'], '5755,5756,5757,5758,5759,5760,5761')
+        os.environ['NAC_QEMU_SLOT'] = '1'
+        self.assertNotEqual(man['slot'], instant_boot.slot_number())
+
+    def test_run_real_shifts_ports_and_probe_by_slot(self):
+        script = (ROOT / 'run-real.sh').read_text()
+        self.assertIn('PORT_BASE=$((5555 + 100 * (SLOT - 1)))', script)
+        self.assertIn('PARK_PROBE_PORT_DEFAULT=$((PORT_BASE + 50))', script)
+        self.assertIn('--ports "$PORT_BASE-$((PORT_BASE + 6))"', script)
 
 
 class TestProgressEvidence(unittest.TestCase):

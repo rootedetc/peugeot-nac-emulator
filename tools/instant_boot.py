@@ -104,17 +104,59 @@ PROGRESS_HEARTBEAT_S = 10.0       # in-progress JSON refresh interval
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
+# Slot 1 defaults (kept for readers/tests); the live values are derived below.
 STREAM_NAMES = ('5555=hmi,5556=media,5557=nav,5558=settings,'
                 '5559=phone,5560=apps,5561=drive')
 LANE_PORTS = list(range(5555, 5562))
+STREAM_KEYS = ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive')
+# Fleet slot policy (brief 2026-11-29): up to three concurrent QEMUs, slot N
+# shifts every 55xx port by 100*(N-1). The gate exports NAC_QEMU_SLOT; a lane
+# that pins a slot passes NAC_QEMU_SLOT_PREF (the gate turns it into
+# NAC_QEMU_SLOT). This lane derives EVERY port from the slot, including the
+# park probe, so two slots can never collide.
+SLOT_BASE = 5555
+
+
+def slot_number() -> int:
+    raw = os.environ.get('NAC_QEMU_SLOT') or os.environ.get('NAC_QEMU_SLOT_PREF') or '1'
+    try:
+        n = int(str(raw).strip())
+    except ValueError:
+        return 1
+    return n if n in (1, 2, 3) else 1
+
+
+def port_base() -> int:
+    return SLOT_BASE + 100 * (slot_number() - 1)
+
+
+def lane_ports() -> list[int]:
+    return list(range(port_base(), port_base() + len(STREAM_KEYS)))
+
+
+def stream_names() -> str:
+    return ','.join(f'{port_base() + i}={name}' for i, name in enumerate(STREAM_KEYS))
+
+
+def park_probe_port_now() -> int:
+    """Probe port for this slot: inside the slot block, never the next slot."""
+    return port_base() + qemu_rt3.PARK_PROBE_OFFSET
 
 # ONE pinned launch profile for capture, headless resume and visible resume
 # (review 7b015b5 fix 1: run-real.sh --resume/--snapshot import exactly this
 # via `--mode export-profile`; interactive resume is validated against the
 # manifest written at capture time).
+def _pinned_smp() -> str:
+    raw = str(os.environ.get('NAC_RT_SMP', '4')).strip()
+    return raw if raw in ('1', '2', '3', '4') else '4'
+
+
 PINNED_PROFILE = {
     'NAC_RT_W': '1920', 'NAC_RT_H': '720',
-    'NAC_RT_SMP': '4', 'NAC_RT_MEM': '1G', 'NAC_RT_NO_TABLET': '1',
+    # SMP is pinned PER RUN: the fleet's parallel window (three concurrent
+    # QEMUs) asks for NAC_RT_SMP=1, and the capture + its resumes must agree.
+    # Whatever this resolves to is recorded in the manifest and re-checked.
+    'NAC_RT_SMP': _pinned_smp(), 'NAC_RT_MEM': '1G', 'NAC_RT_NO_TABLET': '1',
     'NAC_RT_AEC_DEBUG': '1',
     'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
     'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',
@@ -326,8 +368,10 @@ def build_manifest(overlay: Path, tag: str) -> dict:
         'dtb_sha256': sha256_of(qemu_rt3.IMG / 'board-rt.dtb'),
         'initrd': str(initrd),
         'initrd_sha256': sha256_of(initrd),
-        'ports': ','.join(str(p) for p in LANE_PORTS),
-        'stream_names': STREAM_NAMES,
+        'slot': slot_number(),
+        'ports': ','.join(str(p) for p in lane_ports()),
+        'stream_names': stream_names(),
+        'probe_port': park_probe_port_now(),
         'profile': dict(PINNED_PROFILE),
     }
 
@@ -354,7 +398,9 @@ def verify_manifest(overlay: Path, tag: str) -> tuple[dict, list]:
     pinned_mem = PINNED_PROFILE['NAC_RT_MEM']
     pinned_tablet = PINNED_PROFILE['NAC_RT_NO_TABLET'] != '1'
     if str(manifest.get('smp')) != pinned_smp:
-        failures.append(f'smp: manifest {manifest.get("smp")!r} != pinned {pinned_smp!r}')
+        failures.append(f'smp: manifest {manifest.get("smp")!r} != pinned {pinned_smp!r} '
+                        f'(re-run with NAC_RT_SMP={manifest.get("smp")!r}: the captured '
+                        f'VM was saved with that CPU count)')
     if str(manifest.get('mem')) != pinned_mem:
         failures.append(f'mem: manifest {manifest.get("mem")!r} != pinned {pinned_mem!r}')
     if bool(manifest.get('tablet')) != pinned_tablet:
@@ -362,6 +408,15 @@ def verify_manifest(overlay: Path, tag: str) -> tuple[dict, list]:
     for k, v in (manifest.get('profile') or {}).items():
         if PINNED_PROFILE.get(k) != v:
             failures.append(f'profile {k}: manifest {v!r} != pinned {PINNED_PROFILE.get(k)!r}')
+    # Fleet slot policy: the capture and the resume must be on the same slot,
+    # because the same ports and the same park probe port are baked into it.
+    if manifest.get('slot') != slot_number():
+        failures.append(f"slot: capture {manifest.get('slot')!r} != this run "
+                        f"{slot_number()!r} (pin the capture's slot with "
+                        f"NAC_QEMU_SLOT_PREF={manifest.get('slot')!r})")
+    if manifest.get('probe_port') not in (None, park_probe_port_now()):
+        failures.append(f"probe_port: capture {manifest.get('probe_port')!r} != "
+                        f"this slot's {park_probe_port_now()!r}")
     base_sha = sha256_of(qemu_rt3.ROOTFS_SD)
     if manifest.get('rootfs_base_sha256') != base_sha:
         failures.append('rootfs-sd.img sha256 changed since capture')
@@ -385,6 +440,12 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
         env.pop(key, None)
     for key, value in PINNED_PROFILE.items():
         env[key] = value  # pinned, not setdefault: ambient drift must not happen
+    # Slot-derived ports, pinned the same way: the capture records them in the
+    # manifest and a resume on another slot is refused (topology, not luck).
+    env['NAC_RT_PORT'] = str(port_base())
+    env['NAC_RT_HMI_PORT'] = str(port_base())
+    env['NAC_RT_STREAM_PARK_PORT'] = str(park_probe_port_now())
+    env['NAC_QEMU_SLOT'] = str(slot_number())
     if mode in ('create', 'resume') and overlay is not None:
         env['NAC_RT_DISK_OVERLAY'] = str(overlay)
     if mode == 'resume':
@@ -500,7 +561,7 @@ def park_probe_port(server) -> int | None:
             candidate = 0
         if 0 < candidate <= 65535:
             return candidate
-    candidate = int(port) + 100
+    candidate = int(port) + qemu_rt3.PARK_PROBE_OFFSET
     return candidate if candidate <= 65535 else None
 
 
@@ -1444,7 +1505,8 @@ def main() -> int:
     # The combined lane's tile router + guest nac-tile-apps.sh are pinned to
     # 5555-5561, so wait for a parallel lane's viewer to release those ports
     # BEFORE taking the QEMU gate (otherwise the ViewerServer bind fails).
-    port_wait = wait_for_ports(LANE_PORTS, timeout=float(os.environ.get('IB_PORT_WAIT', '5400')))
+    port_wait = wait_for_ports(lane_ports(),
+                               timeout=float(os.environ.get('IB_PORT_WAIT', '5400')))
     gate, gate_wait = bench_boot.acquire_gate()
     base_sha = sha256_of(qemu_rt3.ROOTFS_SD) if args.mode in ('create', 'smoke') else None
     STATE.update(mode=args.mode, label=args.label, tag=tag, overlay=overlay,
@@ -1489,7 +1551,8 @@ def main() -> int:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     sys.argv = ['instant-boot', '--mode', 'combined', '--skip-build', '--console-commands',
-                '--tile-router', '--ports', '5555-5561', '--stream-names', STREAM_NAMES,
+                '--tile-router', '--ports', f'{port_base()}-{port_base() + 6}',
+                '--stream-names', stream_names(),
                 '--scale', '1']
     if sys.platform != 'darwin':
         sys.argv.append('--headless')

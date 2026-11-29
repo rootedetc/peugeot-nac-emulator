@@ -166,6 +166,14 @@ def loadvm_tag():
     return tag
 
 
+# Probe-port offset INSIDE the lane's own 100-port slot block.
+# The fleet slot policy (notes/FLEET-BRIEF-2026-11-29.md) puts slot N on
+# 55xx + 100*(N-1), so a "+100" probe offset would land exactly on the next
+# slot's stream base (slot 1 probe 5655 == slot 2 hmi 5655). +50 stays inside
+# the block: slot 1 -> 5605, slot 2 -> 5705, slot 3 -> 5805.
+PARK_PROBE_OFFSET = 50
+
+
 def park_probe_port_default():
     """Probe port the bridge uses when the capture did not pin one."""
     explicit = os.environ.get('NAC_RT_STREAM_PARK_PORT')
@@ -174,7 +182,7 @@ def park_probe_port_default():
     port = os.environ.get('NAC_RT_PORT') or os.environ.get('NAC_RT_HMI_PORT') or '5555'
     if not re.fullmatch(r'[0-9]{1,5}', port) or not 0 < int(port) <= 65535:
         port = '5555'
-    return int(port) + 100
+    return int(port) + PARK_PROBE_OFFSET
 
 
 def qemu_extra_args():
