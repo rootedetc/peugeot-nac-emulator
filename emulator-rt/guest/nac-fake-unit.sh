@@ -16,6 +16,7 @@
 unit=$1
 shift
 [ -n "$unit" ] || { echo "NAC_FAKE_UNIT fail_no_unit"; exec "$@"; }
+echo "NAC_FAKE_UNIT_START unit=$unit pid=$$ t=$(date +%s 2>/dev/null) argv=$*"
 if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ]; then
     hier=/tmp/nac-systemd-cgroup
     mkdir -p "$hier" 2>/dev/null

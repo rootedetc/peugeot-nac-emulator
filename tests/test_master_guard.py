@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Contract tests for the guarded master start (harness fix, no QEMU).
+
+Slow boots (175-181 s) sometimes never start UIFwkMasterProcess while fast
+boots (72-81 s) always do. The guard records the bus state before the start,
+logs the fake unit / real argv / pid with timestamps, preserves the master
+stderr per attempt, waits for the bus and the name, and retries once.
+"""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+HMI = ROOT / "emulator-rt/guest/hmi-start.sh"
+FAKE = ROOT / "emulator-rt/guest/nac-fake-unit.sh"
+
+MARKERS = (
+    "NAC_MASTER_PROBE t=",
+    "NAC_MASTER_BUS_WAIT wait=",
+    "NAC_MASTER_START attempt=",
+    "NAC_MASTER_PID attempt=",
+    "NAC_MASTER_WAIT owned=",
+    "NAC_MASTER_RETRY reason=not_owned attempt=2",
+    "NAC_MASTER_START_FAILED attempts=",
+)
+
+
+class MasterGuardTest(unittest.TestCase):
+    def setUp(self):
+        self.src = HMI.read_text()
+
+    def test_markers(self):
+        for m in MARKERS:
+            self.assertIn(m, self.src, m)
+
+    def test_probe_happens_before_the_start(self):
+        body = self.src[self.src.index("start_master_guarded() {"):]
+        probe = body.index('"NAC_MASTER_PROBE')
+        start = body.index('"NAC_MASTER_START')
+        self.assertLess(probe, start)
+        # bus socket + ListNames answered before starting
+        self.assertIn("master_bus_ok", self.src)
+        self.assertIn("ListNames", self.src)
+        self.assertIn("-S \"$sock\"", self.src)
+
+    def test_real_argv_and_fake_unit_are_logged(self):
+        self.assertIn("fake_unit=ovip-sys-hmi-uifwkmasterprocess.service", self.src)
+        self.assertIn("argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess",
+                      self.src)
+        fake = FAKE.read_text()
+        self.assertIn("NAC_FAKE_UNIT_START unit=$unit pid=$$ t=", fake)
+
+    def test_stderr_is_preserved_per_attempt(self):
+        self.assertIn('cp /tmp/nac-hmi-master.log '
+                      '"/tmp/nac-master-stderr.attempt$attempt.log"', self.src)
+
+    def test_single_retry_only(self):
+        self.assertIn('if [ "$attempt" -ge 2 ]; then', self.src)
+        self.assertIn("attempt=2", self.src)
+        self.assertNotIn("attempt=3", self.src)
+
+    def test_wrapper_is_used_and_can_be_disabled(self):
+        self.assertIn("start_master_guarded", self.src)
+        self.assertIn('"${NAC_MASTER_GUARD:-1}" = "1"', self.src)
+        self.assertIn("NAC_MASTER_GUARD_OFF", self.src)
+        # the early-master opt-in keeps its own path
+        self.assertIn('if [ "$master_early" = "1" ]; then', self.src)
+
+    def test_env_knobs(self):
+        self.assertIn("NAC_MASTER_BUS_WAIT_SECS:-30", self.src)
+        self.assertIn("NAC_MASTER_OWN_WAIT_SECS:-60", self.src)
+
+
+if __name__ == "__main__":
+    unittest.main()
