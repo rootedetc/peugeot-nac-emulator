@@ -1,0 +1,522 @@
+{
+  "schema": 1,
+  "generated_by": "tools/fidelity_diff.py --reference",
+  "surface": {
+    "w": 1920,
+    "h": 720,
+    "content_x": [
+      320,
+      1600
+    ],
+    "bands": {
+      "left": [
+        0,
+        320
+      ],
+      "content": [
+        320,
+        1600
+      ],
+      "right": [
+        1600,
+        1920
+      ]
+    }
+  },
+  "projection": {
+    "key": "flat-content-aspect",
+    "content_w": 1280,
+    "content_h": 720,
+    "frame_content_ratio": 1.7778,
+    "note": "the flat surface defines content 1280x720; a photo of a real panel measures its own aspect, and any gap is reported as flat-surface"
+  },
+  "thresholds": {
+    "status_band_frac": 0.02,
+    "content_x_frac": 0.03,
+    "flat_surface_frac": 0.1,
+    "ink_agrees": 0.01,
+    "colour_abs_agrees": 25,
+    "colour_abs_far": 40,
+    "photo_cluster_frac": 0.065
+  },
+  "photos": {
+    "08-drive-tiles.jpeg": {
+      "path": "evidence/reference-real-ui-2026-11-28/08-drive-tiles.jpeg",
+      "size": [
+        1024,
+        768
+      ],
+      "sha256": "a6b1371a7000edcaca57bffda71a664e76f359bef36b5498617f4bc9776e86cd",
+      "structure": {
+        "content_rows": [
+          148,
+          551
+        ],
+        "content_cols": [
+          14,
+          973
+        ],
+        "content_w_px": 959,
+        "content_h_px": 403,
+        "content_ratio": 2.3797,
+        "ink": {
+          "content": 0.1104
+        },
+        "colour": {
+          "content": [
+            55.2,
+            66.9,
+            73.9
+          ]
+        },
+        "reason": "content ratio 2.380 is 33% off the photo cluster median 1.789; the content box is contaminated (reflection / UI mark), so no target is projected"
+      },
+      "reference": null
+    },
+    "01-drive-driving-functions.jpeg": {
+      "path": "evidence/reference-real-ui-2026-11-28/01-drive-driving-functions.jpeg",
+      "size": [
+        1024,
+        768
+      ],
+      "sha256": "dada438021a3e5cdf89bc1e033f262c097268024f01e3c01079686ae7df76226",
+      "structure": {
+        "content_rows": [
+          253,
+          503
+        ],
+        "content_cols": [
+          285,
+          767
+        ],
+        "content_w_px": 482,
+        "content_h_px": 250,
+        "content_ratio": 1.928,
+        "ink": {
+          "content": 0.3662
+        },
+        "colour": {
+          "content": [
+            69.1,
+            87.9,
+            105.8
+          ]
+        },
+        "reason": "content ratio 1.928 is 8% off the photo cluster median 1.789; the content box is contaminated (reflection / UI mark), so no target is projected"
+      },
+      "reference": null
+    },
+    "03-media.jpeg": {
+      "path": "evidence/reference-real-ui-2026-11-28/03-media.jpeg",
+      "size": [
+        1024,
+        768
+      ],
+      "sha256": "4cef662c7138d4d7445c938f5ac1c960338a5ad3adbcf32a5dafac2f202605d0",
+      "structure": {
+        "content_rows": [
+          238,
+          523
+        ],
+        "content_cols": [
+          244,
+          761
+        ],
+        "content_w_px": 517,
+        "content_h_px": 285,
+        "content_ratio": 1.814,
+        "ink": {
+          "content": 0.058
+        },
+        "colour": {
+          "content": [
+            49.6,
+            63.3,
+            88.4
+          ]
+        }
+      },
+      "reference": {
+        "content_ratio": 1.814,
+        "content_cols_px": [
+          244,
+          761
+        ],
+        "content_rows_px": [
+          238,
+          523
+        ]
+      }
+    },
+    "02-media-options-carplay.jpeg": {
+      "path": "evidence/reference-real-ui-2026-11-28/02-media-options-carplay.jpeg",
+      "size": [
+        1024,
+        768
+      ],
+      "sha256": "79514d20db9baf72a37e59f2dd4d74682b06a79702cad9af1f92b27990ecfb8e",
+      "structure": {
+        "content_rows": [
+          241,
+          525
+        ],
+        "content_cols": [
+          242,
+          761
+        ],
+        "content_w_px": 519,
+        "content_h_px": 284,
+        "content_ratio": 1.8275,
+        "ink": {
+          "content": 0.0658
+        },
+        "colour": {
+          "content": [
+            49.5,
+            63.4,
+            86.7
+          ]
+        }
+      },
+      "reference": {
+        "content_ratio": 1.8275,
+        "content_cols_px": [
+          242,
+          761
+        ],
+        "content_rows_px": [
+          241,
+          525
+        ]
+      }
+    },
+    "04-climate.jpeg": {
+      "path": "evidence/reference-real-ui-2026-11-28/04-climate.jpeg",
+      "size": [
+        1024,
+        768
+      ],
+      "sha256": "a74ea8ea20f376771c45a2e275ed6fcfb41079b30a4ae751ec5ba08bc50dd72a",
+      "structure": {
+        "content_rows": [
+          271,
+          555
+        ],
+        "content_cols": [
+          276,
+          777
+        ],
+        "content_w_px": 501,
+        "content_h_px": 284,
+        "content_ratio": 1.7641,
+        "ink": {
+          "content": 0.0806
+        },
+        "colour": {
+          "content": [
+            49.3,
+            63.0,
+            83.7
+          ]
+        }
+      },
+      "reference": {
+        "content_ratio": 1.7641,
+        "content_cols_px": [
+          276,
+          777
+        ],
+        "content_rows_px": [
+          271,
+          555
+        ]
+      }
+    },
+    "05-climate2.jpeg": {
+      "path": "evidence/reference-real-ui-2026-11-28/05-climate2.jpeg",
+      "size": [
+        1024,
+        768
+      ],
+      "sha256": "042e0348cdaebd11661b15533947fbce1c0978f3abd31ce58627057b3ecab8b9",
+      "structure": {
+        "content_rows": [
+          252,
+          535
+        ],
+        "content_cols": [
+          288,
+          771
+        ],
+        "content_w_px": 483,
+        "content_h_px": 283,
+        "content_ratio": 1.7067,
+        "ink": {
+          "content": 0.0799
+        },
+        "colour": {
+          "content": [
+            50.9,
+            64.5,
+            88.5
+          ]
+        }
+      },
+      "reference": {
+        "content_ratio": 1.7067,
+        "content_cols_px": [
+          288,
+          771
+        ],
+        "content_rows_px": [
+          252,
+          535
+        ]
+      }
+    },
+    "06-connectivity.jpeg": {
+      "path": "evidence/reference-real-ui-2026-11-28/06-connectivity.jpeg",
+      "size": [
+        1024,
+        768
+      ],
+      "sha256": "ba3fcd029accbcdc64489778a67f0e7b2a82ecec3d49e0e6aa5629eb2490786b",
+      "structure": {
+        "content_rows": [
+          219,
+          493
+        ],
+        "content_cols": [
+          296,
+          763
+        ],
+        "content_w_px": 467,
+        "content_h_px": 274,
+        "content_ratio": 1.7044,
+        "ink": {
+          "content": 0.0801
+        },
+        "colour": {
+          "content": [
+            59.3,
+            68.8,
+            86.0
+          ]
+        }
+      },
+      "reference": {
+        "content_ratio": 1.7044,
+        "content_cols_px": [
+          296,
+          763
+        ],
+        "content_rows_px": [
+          219,
+          493
+        ]
+      }
+    },
+    "07-profile.jpeg": {
+      "path": "evidence/reference-real-ui-2026-11-28/07-profile.jpeg",
+      "size": [
+        1024,
+        768
+      ],
+      "sha256": "856abf2d1ef355fb2ef90f9132dc5661e8f9de97ad49b9cd2af2fec4e0a3a585",
+      "structure": {
+        "content_rows": [
+          226,
+          499
+        ],
+        "content_cols": [
+          290,
+          757
+        ],
+        "content_w_px": 467,
+        "content_h_px": 273,
+        "content_ratio": 1.7106,
+        "ink": {
+          "content": 0.0736
+        },
+        "colour": {
+          "content": [
+            51.9,
+            65.5,
+            87.9
+          ]
+        }
+      },
+      "reference": {
+        "content_ratio": 1.7106,
+        "content_cols_px": [
+          290,
+          757
+        ],
+        "content_rows_px": [
+          226,
+          499
+        ]
+      }
+    }
+  },
+  "screens": {
+    "drive": {
+      "screen": "drive",
+      "role": "content",
+      "primary": "08-drive-tiles.jpeg",
+      "photos": [
+        "08-drive-tiles.jpeg"
+      ],
+      "reference": null,
+      "no_reference_reason": "content ratio 2.380 is 33% off the photo cluster median 1.789; the content box is contaminated (reflection / UI mark), so no target is projected"
+    },
+    "drive-list": {
+      "screen": "drive-list",
+      "role": "content",
+      "primary": "01-drive-driving-functions.jpeg",
+      "photos": [
+        "01-drive-driving-functions.jpeg"
+      ],
+      "reference": null,
+      "no_reference_reason": "content ratio 1.928 is 8% off the photo cluster median 1.789; the content box is contaminated (reflection / UI mark), so no target is projected"
+    },
+    "media": {
+      "screen": "media",
+      "role": "content",
+      "primary": "03-media.jpeg",
+      "photos": [
+        "03-media.jpeg",
+        "02-media-options-carplay.jpeg"
+      ],
+      "reference": {
+        "content_ratio": 1.814,
+        "content_cols_px": [
+          244,
+          761
+        ],
+        "content_rows_px": [
+          238,
+          523
+        ],
+        "ink": {
+          "content": 0.058
+        },
+        "colour": {
+          "content": [
+            49.6,
+            63.3,
+            88.4
+          ]
+        }
+      }
+    },
+    "climate": {
+      "screen": "climate",
+      "role": "content",
+      "primary": "04-climate.jpeg",
+      "photos": [
+        "04-climate.jpeg",
+        "05-climate2.jpeg"
+      ],
+      "reference": {
+        "content_ratio": 1.7641,
+        "content_cols_px": [
+          276,
+          777
+        ],
+        "content_rows_px": [
+          271,
+          555
+        ],
+        "ink": {
+          "content": 0.0806
+        },
+        "colour": {
+          "content": [
+            49.3,
+            63.0,
+            83.7
+          ]
+        }
+      }
+    },
+    "connectivity": {
+      "screen": "connectivity",
+      "role": "content",
+      "primary": "06-connectivity.jpeg",
+      "photos": [
+        "06-connectivity.jpeg"
+      ],
+      "reference": {
+        "content_ratio": 1.7044,
+        "content_cols_px": [
+          296,
+          763
+        ],
+        "content_rows_px": [
+          219,
+          493
+        ],
+        "ink": {
+          "content": 0.0801
+        },
+        "colour": {
+          "content": [
+            59.3,
+            68.8,
+            86.0
+          ]
+        }
+      }
+    },
+    "profile": {
+      "screen": "profile",
+      "role": "content",
+      "primary": "07-profile.jpeg",
+      "photos": [
+        "07-profile.jpeg"
+      ],
+      "reference": {
+        "content_ratio": 1.7106,
+        "content_cols_px": [
+          290,
+          757
+        ],
+        "content_rows_px": [
+          226,
+          499
+        ],
+        "ink": {
+          "content": 0.0736
+        },
+        "colour": {
+          "content": [
+            51.9,
+            65.5,
+            87.9
+          ]
+        }
+      }
+    }
+  },
+  "cross_check": {
+    "climate": {
+      "photos": [
+        "04-climate.jpeg",
+        "05-climate2.jpeg"
+      ],
+      "colour_delta": {
+        "content": 5.28
+      },
+      "ink_delta": {
+        "content": 0.0007
+      },
+      "content_ratio": [
+        1.7641,
+        1.7067
+      ],
+      "status": "checked"
+    }
+  },
+  "note": "Measured offline from the owner photos (private; not published). A photo whose structure is not recovered projects no target; it is never scored with guessed numbers."
+}
