@@ -168,7 +168,12 @@ class MediaLauncherHook(unittest.TestCase):
 
     def test_opt_in_only(self):
         # Default must be off so every other lane's behaviour is unchanged.
-        self.assertIn('[ "${NAC_MMS_MODE:-off}" = mock ] || return 0', self.sh)
+        # The knob is NAC_TILE_*-prefixed so the gate's export preamble and
+        # hmi-start.sh's diag env actually carry it into the guest.
+        self.assertIn('[ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ] || return 0',
+                      self.sh)
+        hmi = read(ROOT / "emulator-rt/guest/hmi-start.sh")
+        self.assertIn("NAC_TILE_MMS_MODE=%s", hmi)
 
     def test_provider_starts_before_app_launch(self):
         hook = self.sh.index("start_media_provider() {")
@@ -222,6 +227,25 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
     def test_fails_closed_without_a_frame(self):
         self.assertIn("'no-show'", self.src)
         self.assertIn("finish('pass', True)", self.src)
+
+    def test_verdict_requires_the_provider_to_have_served(self):
+        # data-fleet-2 "passed" on the CAROUSEL (10712 px) while the provider
+        # was never started. A populated screen may only be claimed when the
+        # provider owned the name AND the shipped chain called it.
+        self.assertIn("reason == 'provider_served_the_app'", self.src)
+        for reason in ("provider_never_started",
+                       "provider_started_but_never_called",
+                       "provider_called_but_no_frame",
+                       "media_app_never_launched"):
+            self.assertIn(reason, self.src)
+
+    def test_frame_capture_requires_the_app_stream_connection(self):
+        # The 5556 port can hold a stale/HMI frame before the app connects.
+        self.assertIn("NAC_RT_STREAM_CONNECTED", self.src)
+        self.assertIn("st.get('connected') and nb >= a.threshold", self.src)
+
+    def test_sends_the_prefixed_mode_to_the_guest(self):
+        self.assertIn("os.environ['NAC_TILE_MMS_MODE'] = mode", self.src)
 
 
 if __name__ == "__main__":

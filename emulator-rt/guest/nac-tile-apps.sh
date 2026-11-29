@@ -54,6 +54,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     # processes and only see exported variables; sourcing alone is not enough.
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
     export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT NAC_TILE_PORT_OFFSET
+    export NAC_TILE_MMS_MODE
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
 # /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
@@ -590,7 +591,13 @@ app_diag() {   # tile|all
     echo "NAC_APP_DIAG_END tile=$t"
 }
 
-# Opt-in Media content provider (NAC_MMS_MODE=mock).
+# Opt-in Media content provider (NAC_TILE_MMS_MODE=mock).
+#
+# The knob is NAC_TILE_*-prefixed on purpose: only NAC_TILE_*/NAC_RT_TILE_*/
+# NAC_HOME_* vars ride the gate's typed `export ...` preamble, so a plain
+# NAC_MMS_MODE never reached this launcher (data-fleet-2: mock built and packed
+# but never started, /tmp/nac-mms-mock.log absent). NAC_MMS_MODE stays accepted
+# as an alias for callers that already use it.
 #
 # The Media tile's content path is MediaApp -> IMediaServices ->
 # libAfwMediaAppFrameworkService -> system bus com.contiautomotive.Multimedia
@@ -603,7 +610,7 @@ app_diag() {   # tile|all
 # No app is replaced: every pixel still comes from the shipped MediaApp. See
 # notes/data-providers-2026-11-29.md §A.
 start_media_provider() {
-    [ "${NAC_MMS_MODE:-off}" = mock ] || return 0
+    [ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ] || return 0
     [ -e "$NAC_DIR/libNacMmsMock.so" ] || {
         echo "NAC_MMS_PROVIDER_MISSING path=$NAC_DIR/libNacMmsMock.so"
         return 1
