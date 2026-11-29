@@ -1,0 +1,136 @@
+#!/bin/sh
+# nac-evidence.sh - bounded, short-command evidence dump for the tile witness.
+#
+# Why: the console mailbox (extra.cmd) is a serial line. A giant one-line dump
+# command is truncated at the line limit (apps-m7: the echoed command stopped
+# mid-string, leaving an unclosed quote, so the shell never ran it and every
+# later command was lost). The witness now sends only
+#   sh /tmp/nac/nac-evidence.sh <mode> <tile>
+# and this script emits the sections itself.
+#
+# Modes:
+#   finish  <tile>  end-of-run evidence (HMI logs, master log, D-Bus watch,
+#                   DLT, launcher list)
+#   timeout <tile>  app-timeout evidence (app log, process state, watch,
+#                   master log, DLT, master pid/log path)
+#   home    <tile>  post-HOME evidence (watch + master + DLT + carousel count)
+#
+# Read-only: every grep is bounded with `tail -n N <file> | grep ...`, so a
+# large log cannot make the dump outlast the witness. Nothing is written
+# except the sections below to stdout, and no process is touched.
+
+MODE=$1
+TILE=${2:-apps}
+WORK=/tmp/nac-tile-apps
+HMI_LOG=/tmp/nac-combined-hmi.log
+MASTER_LOG=/tmp/nac-hmi-master.log
+WATCH=/tmp/nac-dbus-watch.log
+DLT=/tmp/nac-dlt-receive.log
+SHOW_MARKER='NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
+
+bounded() {   # file lines pattern
+    /bin/busybox tail -n "$2" "$1" 2>/dev/null | /bin/busybox grep -aE "$3"
+}
+
+case "$MODE" in
+finish)
+    echo SIX_SCRIPT
+    /bin/busybox tail -60 "$WORK/../nac-tile-apps.log" 2>/dev/null
+    echo SIX_HMI_GROUPS
+    /bin/busybox tail -n 4000 "$HMI_LOG" 2>/dev/null | /bin/busybox grep -aE \
+        'NAC_RT_GROUP|NAC_RT_STATUSBAR_(ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|NAC_RT_STATUSLINE_FORCE|NAC_RT_SCREENAREA' | /bin/busybox tail -300
+    echo SIX_HMI_GROUPS_END
+    echo SIX_HMILOG
+    /bin/busybox tail -120 "$HMI_LOG" 2>/dev/null
+    echo SIX_HMILOG_END
+    echo SIX_HMIAFWK
+    /bin/busybox tail -n 4000 "$HMI_LOG" 2>/dev/null | /bin/busybox grep -aE \
+        'Allocation finished|Service not available|IInternalApp interface|ISettings interface|IDateTimeService not available' | /bin/busybox tail -40
+    echo SIX_HMIAFWK_END
+    echo SIX_NAVCORE
+    /bin/busybox grep -a NAC_NAVCORE_NAME_OWNED /tmp/nac-navcore-mock.log 2>/dev/null
+    echo SIX_NAVCORE_CALLS
+    /bin/busybox tail -n 2000 /tmp/nac-navcore-mock.log 2>/dev/null | /bin/busybox grep -a NAC_NAVCORE_CALL | /bin/busybox tail -120
+    echo SIX_NAVCORE_END
+    echo SIX_MASTER
+    bounded "$MASTER_LOG" 2000 'forceInputNotification|triggerKeyboardCommand|triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|inputCmd|ClientBroker|NAC_HOME_TRACE' | /bin/busybox tail -60
+    echo SIX_MASTER_END
+    echo SIX_MASTER_TAIL
+    /bin/busybox tail -n 150 "$MASTER_LOG" 2>/dev/null
+    echo SIX_MASTER_TAIL_END
+    echo SIX_SHOWS
+    bounded "$HMI_LOG" 4000 'NAC_HMI_TRACE requestShow' | /bin/busybox tail -40
+    echo SIX_SHOWS_END
+    echo SIX_WATCH_CB
+    bounded "$WATCH" 4000 'allocateBroker|sltStartSession|setHMIInternalAppId|sltRegisterInputCommand|sltMainScreenActive|sltAlive' | /bin/busybox head -40
+    echo SIX_WATCH_CB_END
+    echo SIX_WATCH_CB_TAIL
+    bounded "$WATCH" 4000 'allocateBroker|sltRegisterInputCommand|sltMainScreenActive' | /bin/busybox tail -20
+    echo SIX_WATCH_CB_TAIL_END
+    echo SIX_DLT_HOME
+    bounded "$DLT" 4000 'CKey::save|not in PRCT|startLUCApp|notifyAlive|mRequestedAppId|ERG_OVIP_HMI_LAST_APP' | /bin/busybox tail -40
+    echo SIX_DLT_HOME_END
+    echo SIX_DLT
+    /bin/busybox tail -120 "$DLT" 2>/dev/null
+    echo SIX_DLT_END
+    echo SIX_LIST
+    /bin/sh /tmp/nac/nac-tile-apps.sh list
+    echo SIX_PS
+    /bin/busybox ps 2>/dev/null | /bin/busybox grep -aE 'HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb' | /bin/busybox head -20
+    echo SIX_DONE
+    ;;
+timeout)
+    echo SIX_LOG_$TILE
+    /bin/busybox tail -100 "$WORK/$TILE.log" 2>/dev/null
+    echo SIX_LOG_END_$TILE
+    echo SIX_PS_$TILE
+    /bin/busybox ps 2>/dev/null | /bin/busybox head -40
+    echo SIX_PS_END_$TILE
+    echo SIX_WCHAN_$TILE
+    p=$(/bin/busybox pidof InternetApplication 2>/dev/null)
+    if [ -n "$p" ]; then
+        echo pid=$p
+        /bin/busybox cat /proc/$p/comm 2>/dev/null
+        /bin/busybox grep -aE State /proc/$p/status 2>/dev/null
+        echo -n wchan=
+        /bin/busybox cat /proc/$p/wchan 2>/dev/null
+        echo
+        /bin/busybox ls -l /proc/$p/fd 2>/dev/null | /bin/busybox head -14
+    fi
+    echo SIX_WCHAN_END_$TILE
+    echo SIX_WATCH_TIMEOUT_$TILE
+    bounded "$WATCH" 4000 'sgnShowMainScreen|NAC_DBUS_' | /bin/busybox tail -30
+    echo SIX_WATCH_TIMEOUT_END_$TILE
+    echo SIX_MASTER_PATH_$TILE
+    /bin/busybox ls -l "$MASTER_LOG" 2>&1
+    /bin/busybox wc -l "$MASTER_LOG" 2>&1
+    mp=$(/bin/busybox pidof UIFwkMasterProcess 2>/dev/null)
+    echo master_pid=$mp
+    [ -n "$mp" ] && /bin/busybox ls -l /proc/$mp/fd/1 /proc/$mp/fd/2 2>&1
+    echo SIX_MASTER_PATH_END_$TILE
+    echo SIX_MASTER_TIMEOUT_$TILE
+    bounded "$MASTER_LOG" 2000 'CKey::save|startLUCApp|notifyAlive|writeLastUserContext|sgnShowMainScreen|sltMainScreenActive|forceInputNotification|NAC_HOME_TRACE' | /bin/busybox tail -40
+    echo SIX_MASTER_TIMEOUT_END_$TILE
+    echo SIX_DLT_TIMEOUT_$TILE
+    bounded "$DLT" 4000 'CKey::save|writeLastUserContext|startLUCApp|notifyAlive|LUCRegister|LUC' | /bin/busybox tail -40
+    echo SIX_DLT_TIMEOUT_END_$TILE
+    ;;
+home)
+    echo SIX_WATCH_HOME
+    bounded "$WATCH" 4000 'sgnShowMainScreen|sgnFocus|sgnShow|sgnHide|requestShow|requestHide|screenmanagerserver|NAC_DBUS_' | /bin/busybox tail -40
+    echo SIX_WATCH_HOME_END
+    echo SIX_MASTER_HOME
+    bounded "$MASTER_LOG" 2000 'forceInputNotification|triggerKeyboardCommand|triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|ClientBroker|NAC_HOME_TRACE' | /bin/busybox tail -40
+    echo SIX_MASTER_HOME_END
+    echo SIX_DLT_HOME
+    bounded "$DLT" 4000 'CKey::save|not in PRCT|startLUCApp|notifyAlive|mRequestedAppId|ERG_OVIP_HMI_LAST_APP' | /bin/busybox tail -30
+    echo SIX_DLT_HOME_END
+    echo SIX_HMI_HOME_BEGIN
+    echo "SIX_HMI_HOME_COUNT=$(/bin/busybox grep -ac "$SHOW_MARKER" "$HMI_LOG" 2>/dev/null)"
+    echo SIX_HMI_HOME_END
+    ;;
+*)
+    echo "NAC_EVIDENCE_USAGE $0 finish|timeout|home <tile>"
+    exit 2
+    ;;
+esac

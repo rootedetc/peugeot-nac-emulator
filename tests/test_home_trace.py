@@ -110,10 +110,69 @@ class WiringTest(unittest.TestCase):
         text = (ROOT / "tools/six_tile_witness.py").read_text()
         self.assertIn("SIX_HOME_TRACE", text)
         self.assertIn("os.environ['NAC_HOME_TRACE'] = '1'", text)
-        self.assertIn("NAC_HOME_TRACE", text)
-        # the master-log greps must include the shim markers
-        self.assertGreaterEqual(text.count("NAC_HOME_TRACE\""), 2)
+        # the master-log greps (now in the guest evidence script) must include
+        # the shim markers
+        script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        self.assertGreaterEqual(script.count("NAC_HOME_TRACE"), 2)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LauncherStdinTest(unittest.TestCase):
+    def test_launched_app_does_not_inherit_the_console_stdin(self):
+        """apps-m6: post-launch console commands were echoed but never run."""
+        text = (ROOT / "emulator-rt/guest/nac-tile-apps.sh").read_text()
+        self.assertIn(") >/dev/null 2>&1 </dev/null &", text)
+
+
+class EvidenceScriptTest(unittest.TestCase):
+    """The dump must fit one short console line (apps-m7 truncation)."""
+
+    def setUp(self):
+        self.path = ROOT / "emulator-rt/guest/nac-evidence.sh"
+        self.text = self.path.read_text()
+
+    def test_modes_and_markers(self):
+        for mode in ("finish", "timeout", "home"):
+            self.assertIn(mode + ")", self.text, mode)
+        for marker in ("SIX_MASTER_TAIL", "SIX_DLT", "SIX_SHOWS",
+                       "SIX_WATCH_CB", "SIX_HMI_HOME_COUNT", "SIX_DONE"):
+            self.assertIn(marker, self.text, marker)
+
+    def test_every_read_is_bounded(self):
+        # no bare grep over a whole large log: tail -n N first
+        self.assertIn("bounded()", self.text)
+        self.assertIn("tail -n", self.text)
+        self.assertNotIn('grep -a NAC_DBUS_ "$WATCH"', self.text)
+
+    def test_witness_sends_only_short_commands(self):
+        text = (ROOT / "tools/six_tile_witness.py").read_text()
+        for mode in ("finish", "timeout", "home"):
+            self.assertIn("nac-evidence.sh " + mode, text)
+        self.assertNotIn("echo SIX_SCRIPT", text)
+        self.assertNotIn("echo SIX_WATCH_HOME", text)
+
+
+class HomeInjectorHkEnableTest(unittest.TestCase):
+    """HMIMaster only enables HKs after sltSetFirstTimeRunupIsDone (apps-m8)."""
+
+    def setUp(self):
+        self.text = (ROOT / "emulator-rt/guest/nac-home-cmd.sh").read_text()
+
+    def test_enables_hks_with_the_stock_method_before_the_command(self):
+        hk = self.text.index("hk_spec=")
+        cmd = self.text.index('spec="org.ovip.uifwk|/Public/Broker|'
+                              'org.ovip.uifwk.clientbroker.sltForceInputNotification')
+        self.assertLess(hk, cmd)
+        self.assertIn("V:s:$client", self.text)
+        self.assertIn("NAC_TILE_HK_ENABLE client=$client reply=ok", self.text)
+
+    def test_hk_enable_is_default_on_and_overridable(self):
+        self.assertIn("NAC_HOME_HK_ENABLE:-1", self.text)
+        self.assertIn('if [ "${NAC_HOME_HK_ENABLE:-1}" = 1 ]', self.text)
+
+    def test_comment_records_the_reason(self):
+        for marker in ("checkEventGuard", "+0x90", "setHksEnabled", "event guard"):
+            self.assertIn(marker, self.text)

@@ -37,6 +37,27 @@ client=${NAC_HOME_CLIENT_ID:-HMIInternalApplication}
 cmd=${1:-${NAC_HOME_CMD:-32}}
 wait_ms=${NAC_TILE_HOME_CMD_WAIT_MS:-3000}
 
+# Stock HK enable: CommandManager::checkEventGuard() returns the master's
+# HKs-enabled flag (+0x90), which is 0 until HMIMaster::sltSetFirstTimeRunupIsDone
+# runs (it does setHksEnabled(true), RE: 0x37760804 -> 0x3776ff64). Until then
+# triggerCommand logs "HKs disabled because of event guard." and drops every
+# input command BEFORE triggerFilters - exactly the apps-m8 trace
+# (broker_entry -> force_input -> trigger_keyboard -> trigger_command, stop).
+# Send the same stock broker method first (idempotent, data/control only).
+if [ "${NAC_HOME_HK_ENABLE:-1}" = 1 ]; then
+    hk_spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltSetFirstTimeRunupIsDone|V:s:$client"
+    hk_out=$(DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" NAC_DBUS_CALL="$hk_spec" \
+          NAC_DBUS_CALL_WAIT_MS="$wait_ms" \
+          LD_PRELOAD="$NAC_DIR/libNacDbusCall.so" "$CALL_EXE" true 2>&1)
+    if echo "$hk_out" | grep -q 'REPLY ok'; then
+        echo "NAC_TILE_HK_ENABLE client=$client reply=ok"
+    elif echo "$hk_out" | grep -q 'REPLY error='; then
+        echo "NAC_TILE_HK_ENABLE client=$client $(echo "$hk_out" | grep -o 'REPLY error=[^ ]*' | head -n 1)"
+    else
+        echo "NAC_TILE_HK_ENABLE client=$client reply=no-output"
+    fi
+fi
+
 spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:$client|i:$cmd"
 echo "NAC_TILE_HOME_CMD_SPEC dest=org.ovip.uifwk path=/Public/Broker method=sltForceInputNotification client=$client command=$cmd"
 
