@@ -189,6 +189,16 @@ NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
     fi
 fi
 
+
+# CarInfo DateTime interface, for the exact SetTime signature (bounded, one call).
+if [ -n "$(command -v dbus-send 2>/dev/null || true)" ]; then
+    echo "NAC_FULLOS_CARINFO_DT_XML_BEGIN"
+    /usr/bin/dbus-send --system --print-reply --reply-timeout=8000 \
+        --dest=com.contiautomotive.carinfo /com/contiautomotive/carinfo/DateTime \
+        org.freedesktop.DBus.Introspectable.Introspect 2>&1 | head -n 80
+    echo "NAC_FULLOS_CARINFO_DT_XML_END"
+fi
+
 for unit in $watched; do
     line=$(systemctl is-active "$unit" 2>/dev/null | head -n 1)
     # systemd 204's systemctl has no --value; show prints Property=Value.
