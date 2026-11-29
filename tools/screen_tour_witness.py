@@ -24,12 +24,21 @@ READY = 'existing_tile_route'
 CALIBRATED = 'reviewed_coordinates'
 SHOW = re.compile(r'^NAC_HMI_TRACE requestShow name=(\S+) id=(\S+)$', re.M)
 GL = re.compile(r'^NAC_TOUR_GL_FRAME seq=(\d+)$', re.M)
+# The app's own surface: the WHD frame (1920x720) minus the 320-px sidebars.
+APP_W, APP_H = 1280, 720
 BAD_LOG = re.compile(r'NAC_RT_CAPTURE_SKIP|NAC_PAYLOAD_MENU_ENABLED|NAC_RT_WHDSHELL_REQUEST=1'
                      r'|PORTAL_MENU|NAC_TILE_APP_EXIT|Segmentation fault|Aborted')
 
 
 def click_in_item(entry, transform):
-    """Check WHD input against the reviewed app-local hit rectangle."""
+    """Check WHD input against the reviewed app-local hit rectangle.
+
+    ``item_bounds`` is ``[x, y, width, height]`` in the app's own 1280x720
+    surface (the 1600-px-wide WHD frame minus the 320-px sidebars), so it is
+    compared with the click after the viewer's ``subtract320`` transform and
+    only a click in the content zone (320 <= x < 1600) can pass. A fallback
+    placement is validated against its own rectangle, never the primary one.
+    """
     xy = entry.get('xy')
     rect = entry.get('item_bounds')
     if (entry.get('status') != CALIBRATED or transform != 'subtract320'
@@ -39,11 +48,58 @@ def click_in_item(entry, transform):
         return False
     x, y = xy
     left, top, width, height = rect
-    local_x = transform_click_x(x, transform)
+    # transform_click_x() already subtracts the 320-px sidebar, so the
+    # content-zone test uses the frame coordinate while the rectangle test
+    # uses the app-local one.
+    local_x = x - 320
     return (320 <= x < 1600 and width > 0 and height > 0
-            and 0 <= left < left + width <= 1920
-            and 0 <= top < top + height <= 720
+            and 0 <= left < left + width <= APP_W
+            and 0 <= top < top + height <= APP_H
             and left <= local_x < left + width and top <= y < top + height)
+
+
+def reviewed_attempt_check(entry, server):
+    """Pure verdict for one reviewed step: (ok, reason).
+
+    Kept outside Tour.step so the rule is testable without a guest and so the
+    step loop only consumes a boolean.
+    """
+    if entry.get('status') == READY:
+        return True, 'tile entry'
+    transform = getattr(server, 'click_transform', None)
+    if transform != 'subtract320':
+        return False, 'wrong WHD click transform'
+    if not click_in_item(entry, transform):
+        return False, 'reviewed click outside its item'
+    return True, None
+
+
+def reviewed_attempts(entry):
+    """The clicks to try in order: the reviewed primary, then its fallbacks.
+
+    Every returned attempt is a complete reviewed entry (status, target,
+    action, source carried over), so it can be checked with click_in_item()
+    exactly like the manifest row it came from.
+    """
+    base = {k: v for k, v in entry.items() if k != 'xy_attempts'}
+    first = dict(base, placement='primary', xy=entry.get('xy'),
+                 item_bounds=entry.get('item_bounds'))
+    fallbacks = [dict(base, placement=a.get('placement'), xy=a.get('xy'),
+                      item_bounds=a.get('item_bounds'))
+                 for a in entry.get('xy_attempts') or ()
+                 if isinstance(a, dict) and a.get('xy')]
+    return [first] + fallbacks
+
+
+def attempt_in_cell(entry, placement, transform):
+    """Check one reviewed attempt (by placement) against its own rectangle."""
+    for attempt in reviewed_attempts(entry):
+        if attempt['placement'] == placement:
+            return click_in_item(dict(entry, status=CALIBRATED,
+                                      xy=attempt['xy'],
+                                      item_bounds=attempt['item_bounds']),
+                                 transform)
+    return False
 
 
 def validate_manifest(manifest):
@@ -93,11 +149,34 @@ def validate_manifest(manifest):
                         or xy != list(whd_center(stream))):
                     raise ValueError(f'{key}: invalid existing tile route')
             elif status == CALIBRATED:
+                # A reviewed entry is either an in-app control click (parent
+                # is an app screen of the same stream) or an app-entry click
+                # on the carousel: the app's primary panel is raised by the
+                # tile click itself, so the carousel parent carries the hmi
+                # stream while the entry drives the app stream.
+                carousel_parent = (Path(parent or '').name
+                                   == 'MenuPopup_GeneralMenuLogic.qml')
                 if (kind != 'click' or stream not in ROOTS or parent is None
-                        or rows[parent].get('stream') != stream
+                        or (rows[parent].get('stream') != stream
+                            and not (carousel_parent
+                                     and 'tile(' in entry['action']
+                                     and stream in ROOTS))
                         or not entry['target'] or not entry['action']
                         or not entry['source'] or not click_in_item(entry, 'subtract320')):
                     raise ValueError(f'{key}: invalid reviewed app coordinate')
+                # Fallback placements are part of the reviewed entry: each one
+                # must hit its own rectangle and must not repeat the primary
+                # or another placement, or the runtime could send the same
+                # unproven click twice and call it two attempts.
+                seen = {'primary'}
+                for attempt in entry.get('xy_attempts') or ():
+                    placement = (attempt.get('placement') or ''
+                                 if isinstance(attempt, dict) else '')
+                    if (not placement or not placement.isidentifier()
+                            or placement in seen or not attempt.get('xy')
+                            or not attempt_in_cell(entry, placement, 'subtract320')):
+                        raise ValueError(f'{key}: invalid reviewed click fallback')
+                    seen.add(placement)
             elif status != 'unproven':
                 raise ValueError(f'{key}: unknown entry status')
     if manifest.get('skin_logic_total') != skin_total:
@@ -130,6 +209,13 @@ def route(manifest, screen):
         entry = options[0]
         path.append((row, entry))
         if entry['status'] == READY:
+            return list(reversed(path))
+        if (Path(entry['parent']).name == 'MenuPopup_GeneralMenuLogic.qml'
+                and 'tile(' in entry['action']):
+            # App-entry click: the tile route IS the drive for the app's
+            # primary panel (nac-tile-apps.sh show_one starts the app and its
+            # domain show), so the path ends at the tile root and this click is
+            # sent to the already-running app afterwards.
             return list(reversed(path))
         screen = entry['parent']
     raise ValueError(f'{screen}: cycle in reviewed routes')
@@ -211,7 +297,18 @@ class Tour:
         self.deadline = None
         self.candidate = None
         self.log_start = 1
-        self.log_path = f'/tmp/nac-tile-apps/{path[0][0]["stream"]}.log'
+        target = path[-1][0]
+        self.log_path = (f'/tmp/nac-tile-apps/{target["stream"]}.log'
+                         if target["stream"] in ROOTS else '/tmp/nac-combined-hmi.log')
+        # Reviewed click fallbacks (e.g. SETTINGS_0014 was calibrated for a
+        # grid with and without the Time/Date button). Tried in order, each
+        # only while the current screen's exact QML was not shown yet.
+        self.attempt = 0
+        self.attempts = []
+        self.attempt_at = 0.0
+        self.attempt_wait = float(os.environ.get('TOUR_ATTEMPT_WAIT', '12'))
+        self.attempts_used = []
+        self.last_error = None
 
     def tile_click(self, frame, queued):
         self.previous, self.queued = frame, queued
@@ -244,23 +341,38 @@ class Tour:
             self.error = getattr(self, 'last_error', None) or 'timeout or app lost focus'
             return True
         if self.phase == 'baseline':
+            # A reviewed app click must land inside its own item_bounds cell
+            # (a tile root has no rectangle: six_tile_witness clicks it).
             if not click_in_item(entry, getattr(server, 'click_transform', None)):
                 self.error = 'unproven click, incompatible WHD transform or click outside item'
                 return True
-            count = self.poll_log(now, console, f'wc -l < {self.log_path}')
-            if count is None:
+            baseline = self.poll_log(now, console, f'wc -l < {self.log_path}')
+            if baseline is None:
                 return False
-            if not count.strip().isdigit() or frame is None:
+            if not baseline.strip().isdigit() or frame is None:
                 self.error = 'missing guest log baseline or parent frame'
                 return True
-            self.log_start = int(count.strip()) + 1
+            self.log_start = int(baseline.strip()) + 1
             self.previous = frame
-            self.queued = self.click(server, *entry['xy'])
+            self.attempts = reviewed_attempts(entry)
+            self.attempt = 0
+            if not self.attempts[0].get('xy'):
+                # A tile root is clicked by the tile witness itself; the entry
+                # only names it, so its own xy is the click coordinate.
+                self.attempts[0]['xy'] = entry.get('xy')
+            self.queued = self.click(server, *self.attempts[0]['xy'])
+            self.attempt_at = now
             self.phase = 'capture'
             if not self.queued:
                 self.error = 'NACI click rejected'
                 return True
             return False
+
+        # Capture phase only: every reviewed placement has been tried and
+        # none produced the target screen.
+        if self.attempts and self.attempt >= len(self.attempts):
+            self.error = self.last_error or 'no reviewed click place was accepted'
+            return True
 
         if self.request is None or now >= self.next_request:
             self.candidate = frame
@@ -274,6 +386,24 @@ class Tour:
                                       stream=stream, log=log, threshold=self.threshold,
                                       queued=self.queued)
         if self.last_error:
+            if (self.last_error == 'no current guest requestShow for exact QML filename'
+                    and self.attempt + 1 < len(self.attempts)
+                    and now - self.attempt_at >= self.attempt_wait):
+                # The click reached the app but the next screen's exact QML
+                # never showed: try the next reviewed placement, from the
+                # same panel, and keep the log window open (a late show from
+                # the previous attempt still counts for this step).
+                self.attempts_used.append({
+                    'placement': self.attempts[self.attempt]['placement'],
+                    'xy': self.attempts[self.attempt]['xy'],
+                    'outcome': 'no show of ' + Path(row['qml']).name,
+                    'wait_s': round(now - self.attempt_at, 1)})
+                self.attempt += 1
+                self.queued = self.click(server, *self.attempts[self.attempt]['xy'])
+                self.attempt_at = now
+                if not self.queued:
+                    self.error = 'NACI click rejected'
+                    return True
             return False
         dest = self.evidence / f'{self.index + 1:02d}-{Path(row["qml"]).stem}'
         dest.mkdir()
@@ -285,7 +415,12 @@ class Tour:
             return True
         save_png(frame, dest / 'screen.png')
         (dest / 'guest.log').write_text(log)
-        record = {'screen': row['qml'], 'naci_queued': True, 'xy': entry['xy'],
+        placement = (self.attempts[self.attempt] if self.attempts
+                     else {'xy': entry.get('xy'), 'placement': 'direct-capture'})
+        record = {'screen': row['qml'], 'naci_queued': True,
+                  'xy': placement['xy'],
+                  'placement': placement['placement'],
+                  'attempts_used': self.attempts_used,
                   'pixel_proof': {'source': 'glReadPixels', 'stream': stream,
                                   'sequence': frame.sequence, 'sha256': sha,
                                   'w': frame.width, 'h': frame.height}}
@@ -293,6 +428,9 @@ class Tour:
         self.results.append(record)
         self.index += 1
         self.deadline = None
+        self.attempt = 0
+        self.attempts = []
+        self.attempts_used = []
         self.phase = 'baseline'
         return self.index == len(self.path)
 

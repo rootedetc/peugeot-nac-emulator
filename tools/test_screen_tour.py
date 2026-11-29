@@ -19,7 +19,9 @@ class ManifestTests(unittest.TestCase):
         tour.validate_manifest(self.manifest)
         self.assertEqual(485, self.manifest['skin_logic_total'])
         if UI.is_dir():
-            self.assertEqual(self.manifest, build(UI))
+            # Reviewed rows are carried over by build(); the committed file
+            # must be exactly what a rebuild produces from itself.
+            self.assertEqual(self.manifest, build(UI, reviewed=self.manifest))
 
     def test_screen_lookup_fails_closed(self):
         names = [key for key in self.rows if Path(key).name == 'MEDIA_0001SkinLogic.qml']

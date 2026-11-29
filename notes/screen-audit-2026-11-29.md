@@ -1,6 +1,6 @@
 # Screen audit — every shipped screen, its route, service and blocker
 
-**Generated** by `python3 tools/screen_audit.py` on 2026-11-29; source `tools/screen_tour_manifest.json` (fingerprint `241791a3a1d326e6`). Data: `tools/screen_audit.json` (size it with `wc -l`: it must never be prettified without a size note, 505 rows is large).
+**Generated** by `python3 tools/screen_audit.py` on 2026-11-29; source `tools/screen_tour_manifest.json` (fingerprint `635bd891a7c5e5bc`). Data: `tools/screen_audit.json` (size it with `wc -l`: it must never be prettified without a size note, 505 rows is large).
 
 **No QEMU was started in this lane and nothing here is screen evidence.** Every row is a static fact read from the shipped QML tree plus the notes cited inline. Runtime coverage is **0/485**: no `*SkinLogic*` screen has a committed per-screen frame, so the tour fails closed.
 
@@ -10,10 +10,10 @@ Only **6** screens (the carousel tile roots) can be driven by the current tour h
 
 | Capability | Unblocks rows |
 |---|---:|
-| new app port + launcher | 382 |
+| new app port + launcher | 381 |
 | map-match provider + NDS dataset | 117 |
 | data provider (real interface) | 5 |
-| reviewed click coordinates | 1 |
+| reviewed click coordinates | 2 |
 
 So the second screen of the tour is not "deeper in Media" -- it is **the first in-app subpage**, and that needs one reviewed click rectangle. The largest single block (Nav, 117 rows) is blocked by a dataset, not by emulator code.
 
@@ -31,9 +31,9 @@ Gap class (first blocking dependency, priority order):
 | # | Gap class | Rows | Meaning |
 |---:|---|---:|---|
 | 0 | `framebuffer` | 109 | no runtime framebuffer path for this app (no tile stream / no app port) |
-| 1 | `service_owner` | 273 | never launched in any committed lane |
+| 1 | `service_owner` | 272 | never launched in any committed lane |
 | 2 | `map_dataset` | 117 | navigation app aborts: GenKit map-match provider unowned + NDS dataset absent |
-| 3 | `subpage_navigation` | 1 | parent screen routed; subpage click geometry unproven |
+| 3 | `subpage_navigation` | 2 | parent screen routed; subpage click geometry unproven |
 | 4 | `screen_data` | 5 | screen reachable; contents empty without data |
 
 Route class:
@@ -41,9 +41,9 @@ Route class:
 | Route class | Rows | Meaning |
 |---|---:|---|
 | `tile` | 6 | tile click already routed by nac_tile_router (NACI + shipped app show) |
-| `tile_subpage` | 2 | in-app click; manifest edge unproven (needs reviewed coordinates) |
+| `tile_subpage` | 3 | in-app click; manifest edge unproven (needs reviewed coordinates) |
 | `launcher` | 78 | QML loaded by an app that has no tile stream (launcher/driver needed) |
-| `none` | 419 | no route: no tile, no parent edge, no loadable owner |
+| `none` | 418 | no route: no tile, no parent edge, no loadable owner |
 
 Committed runtime status of the exact QML row:
 
@@ -126,13 +126,14 @@ The tour runs one route per boot. `tile` rows are reachable **now** with the cur
 
 ### P1 — subpages behind a routed tile (geometry needed)
 
-1 row(s) have a resolved same-app parent but no reviewed click. Each is cheap once its parent route is proven (one reviewed rectangle).
+2 row(s) have a resolved same-app parent but no reviewed click. Each is cheap once its parent route is proven (one reviewed rectangle).
 
 | Screen | Parent | Needed |
 |---|---|---|
 | `SETTINGS_0014SkinLogic.qml` | `HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml` | reviewed WHD xy + `item_bounds`, then `screen.json` + PPM |
+| `SETTINGS_0006SkinLogic.qml` | `HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/Carousel/MenuPopup_GeneralMenuLogic.qml` | reviewed WHD xy + `item_bounds`, then `screen.json` + PPM |
 
-**Caveat (honest limit of the static pass):** the manifest only records 1 same-app parent edge(s). The remaining 273 non-root rows have *no* static show edge at all -- their navigation is either native C++ (`requestShow` with a computed id), variant selection, or a dynamic model. Those are not "no parent"; they are "edge not resolvable from QML". A runtime `NAC_RT_HMI_TRACE` capture per app is what turns them into edges; nothing here invents one.
+**Caveat (honest limit of the static pass):** the manifest only records 2 same-app parent edge(s). The remaining 272 non-root rows have *no* static show edge at all -- their navigation is either native C++ (`requestShow` with a computed id), variant selection, or a dynamic model. Those are not "no parent"; they are "edge not resolvable from QML". A runtime `NAC_RT_HMI_TRACE` capture per app is what turns them into edges; nothing here invents one.
 
 ### P2 — data-dependent rows (reachable, contents empty)
 
@@ -168,7 +169,7 @@ The tour runs one route per boot. `tile` rows are reachable **now** with the cur
 | PhoneApplication | 71 | tile lane never sends `sltShowPhoneScreen(n)`; root frame only |
 | DriveApplication | 60 | tile lane never sends `sltShowDriveScreen(n)`; only the app first frame is committed |
 | MediaApp | 26 | tile lane never sends `sltRequestShowZoneMedia(n,n)`; root frame only |
-| SettingsApp | 22 | root panel only; subpage edges are native |
+| SettingsApp | 21 | root panel only; subpage edges are native |
 | DriveApplication (Multidrive plugin) | 20 | tile lane never sends `sltShowDriveScreen(n)`; only the app first frame is committed |
 | InternetApplication (Connectivity plugin) | 20 | edge not resolvable from QML; needs a runtime HMI trace |
 | InternetApplication | 18 | edge not resolvable from QML; needs a runtime HMI trace |
@@ -187,9 +188,9 @@ The full per-screen list is `tools/screen_audit.json` (field `blocker`). The com
 | Gap | Rows | Blocker | Examples |
 |---|---:|---|---|
 | `framebuffer` | 109 | no stream port for the owning process; add an app port to nac_tile_router.PORTS/nac-tile-apps.sh and a launcher | `INTERNET_0033SkinLogic.qml`, `INTERNET_0034SkinLogic.qml`, `INTERNET_0036SkinLogic.qml` +106 |
-| `service_owner` | 272 | no committed lane started this process; first prove it starts and owns its bus name | `CONNECT_0073SkinLogic.qml`, `CONNECT_0074SkinLogic.qml`, `CONNECT_0075SkinLogic.qml` +269 |
+| `service_owner` | 271 | no committed lane started this process; first prove it starts and owns its bus name | `CONNECT_0073SkinLogic.qml`, `CONNECT_0074SkinLogic.qml`, `CONNECT_0075SkinLogic.qml` +268 |
 | `map_dataset` | 117 | own com.ovip.NavigationApplicationService.INavigation and org.genivi.navigationcore.MapMatchedPosition before launch, then supply an owner NDS dataset (evidence/nav-rct-9) | `NAVIGATION_0001SkinLogic.qml`, `NAVIGATION_0002SkinLogic.qml`, `NAVIGATION_0003SkinLogic.qml` +114 |
-| `subpage_navigation` | 1 | reviewed click coordinates for the parent control (manifest status=reviewed_coordinates + item_bounds) | `SETTINGS_0014SkinLogic.qml` |
+| `subpage_navigation` | 2 | reviewed click coordinates for the parent control (manifest status=reviewed_coordinates + item_bounds) | `SETTINGS_0006SkinLogic.qml`, `SETTINGS_0014SkinLogic.qml` |
 | `screen_data` | 1 | data plugin is data-only and allowed; no pixels involved | `DRIVE_0001SkinLogic.qml` |
 
 Rows with **no** static blocker (first frame already committed, HOME and data still unproven): `INTERNET_0005SkinLogic.qml`, `PHONE_0004SkinLogic.qml`, `MEDIA_0001SkinLogic.qml`, `SETTINGS_0003SkinLogic.qml`, `MenuPopup_GeneralMenuLogic.qml`. They stay `no-claim` until `six_tile_witness.py` reports `home_proof=guest-hmi-carousel-show`.

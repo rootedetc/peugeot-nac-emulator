@@ -112,7 +112,27 @@ def humanize(value):
     return value.replace('_', ' ').strip().capitalize()
 
 
-def build(ui):
+def build(ui, reviewed=None):
+    """Regenerate the manifest; keep explicitly reviewed entries.
+
+    Only rows whose entry carries ``status: reviewed_coordinates`` survive the
+    static rebuild (they were reviewed offline against shipped QML and
+    binaries; see notes/settings-0014-calibration-2026-11-29.md). Every other
+    row and field is derived from the UI extraction, so the static pass cannot
+    silently keep a stale click.
+    """
+    kept, kept_rows = {}, {}
+    for row in (reviewed or {}).get('screens', {}).values():
+        for entry in row.get('entries', ()):
+            if entry.get('status') == 'reviewed_coordinates':
+                kept[row.get('qml'), entry.get('parent')] = entry
+                kept_rows[row.get('qml')] = row
+    # App-entry reviews (carousel -> app primary panel) that the static pass
+    # cannot attribute: the QML calls requestShow(prScreenID_*) from a panel
+    # whose parent is set by the application's native code, so the row itself
+    # carries the reviewed edge.
+    entry_only = {key: row for key, row in kept_rows.items()
+                  if Path(row.get('parent') or '').name == 'MenuPopup_GeneralMenuLogic.qml'}
     files = sorted((ui / 'HMIApplications').rglob('*.qml'))
     all_skins = {p for p in files if 'SkinLogic' in p.name}
     shell_names = {'MenuPopup_GeneralMenuLogic.qml', 'HMI_2114_NotificationPanelLogic.qml',
@@ -197,13 +217,21 @@ def build(ui):
             if len(candidates) != 1 or not controls:
                 continue
             control = controls[-1]
-            rows[next(iter(candidates))]['entries'].append({
-                'kind': 'click', 'parent': key, 'status': 'unproven',
+            child = next(iter(candidates))
+            entry = {
+                'kind': 'click', 'parent': key,
+                'status': 'unproven',
                 'target': 'notificationButton' if screen_id == 'HMI_2114' else control[2],
                 'target_type': 'qml_id' if screen_id == 'HMI_2114' else 'qml_' + control[1],
                 'xy': None, 'action': f'requestShow({screen_id})', 'source': key,
                 'geometry': click_geometry(key),
-            })
+            }
+            reviewed_entry = kept.get((child, key))
+            if reviewed_entry is not None:
+                # Offline review wins over the static default: keep every
+                # reviewed field verbatim (xy, item_bounds, attempts, source).
+                entry.update(reviewed_entry)
+            rows[child]['entries'].append(entry)
     for parent, qml in content.items():
         for filename in sorted(set(re.findall(r'\bsource\s*:\s*"([^"/]+\.qml)"', qml))):
             child = (Path(parent).parent / filename).as_posix()
@@ -239,6 +267,14 @@ def build(ui):
                 'source': key,
             })
 
+    # A reviewed row whose only useful edge is the reviewed entry (e.g. an
+    # app-entry click on the carousel that the static pass cannot see) keeps
+    # that row's parent; everything else stays derived from the QML tree.
+    for key, old in entry_only.items():
+        if key in rows and 'unresolved' in [e['kind'] for e in rows[key]['entries']]:
+            rows[key]['parent'] = old.get('parent')
+            rows[key]['entries'] = [entry for entry in old.get('entries', ())
+                                    if entry.get('status') == 'reviewed_coordinates']
     return {'schema_version': 1, 'ui_root': UI.as_posix(),
             'skin_logic_total': len(all_skins), 'screens': rows}
 
@@ -250,7 +286,13 @@ def main():
     args = parser.parse_args()
     if not (args.ui / 'HMIApplications').is_dir():
         parser.error('missing HMIApplications in the UI extraction')
-    args.out.write_text(json.dumps(build(args.ui), indent=2) + '\n')
+    current = None
+    if args.out.is_file():
+        try:
+            current = json.loads(args.out.read_text())
+        except ValueError:
+            current = None
+    args.out.write_text(json.dumps(build(args.ui, reviewed=current), indent=2) + '\n')
 
 
 if __name__ == '__main__':
