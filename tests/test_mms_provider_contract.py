@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Offline pins for the Media/Settings *provider* layer.
+
+These tests hold the one static fact that decides the whole task: the two
+`*DataService.xml` interfaces the task names are the apps' OWN inter-HMI proxy
+objects (busname == the app's own name), so they cannot feed a list. The real
+Media content provider is com.contiautomotive.Multimedia (IMediaServices).
+
+Run: python3 -m unittest tests.test_mms_provider_contract -v
+"""
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FW = ROOT / "firmware/w4-44.07.33.32/unpacked"
+ROOTFS = FW / "rootfs-nand/ubifs-root"
+
+
+def read(p: Path) -> str:
+    return p.read_text(errors="replace")
+
+
+class MediaDataServiceIsAppProxy(unittest.TestCase):
+    """MediaDataService.xml describes the app's own proxy, not a content feed."""
+
+    def setUp(self):
+        self.xml = read(ROOTFS / "usr/share/ovip/AppFwk/Media/MediaDataService.xml")
+
+    def test_interface_name(self):
+        self.assertIn(
+            "<name>continental.services.MediaDataServiceInterface</name>", self.xml
+        )
+
+    def test_busname_is_the_apps_own_hmi_name(self):
+        self.assertIn(
+            "<customproperty key=\"busname\">com.ovip.interHMI.Communication.MediaHMI"
+            "</customproperty>",
+            self.xml,
+        )
+
+    def test_plugin_is_a_qsf_proxy(self):
+        self.assertIn("libMediaHMIServicePlugin.so", self.xml)
+
+    def test_adaptor_exports_the_same_name_on_the_same_path(self):
+        # The shipped adaptor inside MediaApp owns this busname/path; that is why
+        # owning it from outside would fight the app instead of feeding it.
+        so = ROOTFS / "usr/lib/ovip/AppFwk/Domains/libMediaHMIServiceAdaptor.so"
+        data = so.read_bytes()
+        self.assertIn(b"com.ovip.interHMI.Communication.MediaHMI", data)
+        self.assertIn(b"/com/ovip/interHMI/Communication/MediaHMI", data)
+
+
+class SettingsDataServiceIsAppProxy(unittest.TestCase):
+    def setUp(self):
+        self.xml = read(ROOTFS / "usr/share/ovip/AppFwk/Settings/SettingsDataService.xml")
+
+    def test_interface_name(self):
+        self.assertIn(
+            "<name>continental.services.SettingsDataServiceInterface</name>", self.xml
+        )
+
+    def test_busname_is_the_apps_own_hmi_name(self):
+        self.assertIn(
+            "<customproperty key=\"busname\">com.ovip.interHMI.Communication.SettingsHMI"
+            "</customproperty>",
+            self.xml,
+        )
+
+
+class MediaContentProvider(unittest.TestCase):
+    """The real content boundary the shipped app crosses."""
+
+    def test_imediaservices_bus_is_mms(self):
+        xml = read(ROOTFS / "usr/share/ovip/AppFwk/Media/MediaAppFrameworkService.xml")
+        self.assertIn("IMediaServices", xml)
+        self.assertIn(
+            "<customproperty key=\"busname\">com.contiautomotive.Multimedia"
+            "</customproperty>",
+            xml,
+        )
+        self.assertIn("libAfwMediaAppFrameworkService.so", xml)
+
+    def test_framework_proxies_to_the_mms_name_and_path(self):
+        so = ROOTFS / "usr/lib/ovip/AppFwk/Domains/libAfwMediaAppFrameworkService.so"
+        data = so.read_bytes()
+        self.assertIn(b"com.contiautomotive.Multimedia", data)
+        self.assertIn(b"/com/contiautomotive/Multimedia", data)
+        for name in (b"Manager", b"File", b"Playback", b"Bookmark", b"Capture"):
+            self.assertIn(b"com.contiautomotive.Multimedia." + name, data)
+
+    def test_mms_config_paths(self):
+        conf = read(ROOTFS / "etc/mms.conf")
+        self.assertIn("jukebox_path=/media/datastore_rw/jukebox", conf)
+        self.assertIn("mms_rw_dir=/var/lib/mms", conf)
+
+    def test_media_0008_binds_its_model_to_mediaapi(self):
+        qml = read(
+            FW / "ui/media/datastore/ui/HMIApplications/Media/qml/MediaHMILib/"
+                 "MEDIA_0008SkinLogic.qml"
+        )
+        self.assertIn("MediaApi.listControllerM0008.model", qml)
+        self.assertIn("MediaApi.listControllerM0008.modelAvailability", qml)
+
+
+class MockIsAStandInNotAReplacement(unittest.TestCase):
+    """The mock may never shadow a working MMS: it owns the name only if free."""
+
+    def setUp(self):
+        self.src = read(ROOT / "emulator-rt/guest-src/nac_mms_mock.c")
+
+    def test_requests_the_pinned_name_and_path(self):
+        self.assertIn('#define MMS_NAME "com.contiautomotive.Multimedia"', self.src)
+        self.assertIn('#define MMS_PATH "/com/contiautomotive/Multimedia"', self.src)
+
+    def test_stands_down_when_name_is_taken(self):
+        self.assertIn("NAC_MMS_MOCK_NAME_BUSY", self.src)
+        self.assertIn("DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER", self.src)
+
+    def test_records_calls_before_answering(self):
+        # Measurement-first: the call log must exist so the contract can be
+        # learned from evidence instead of guessed.
+        self.assertIn("NAC_MMS_MOCK_CALL", self.src)
+        self.assertIn("NAC_MMS_MOCK_UNHANDLED", self.src)
+
+    def test_declares_no_unproven_members(self):
+        # Introspection advertises interfaces only; no invented method names.
+        node = re.search(r'k_introspect\[\]\s*=\s*(.*?);', self.src, re.S)
+        self.assertIsNotNone(node)
+        self.assertNotIn("<method", node.group(1))
+        self.assertNotIn("<signal", node.group(1))
+
+    def test_no_pcl_and_no_host_drawing(self):
+        for bad in ("pclKeyWriteData", "pclKeyReadData", "QPainter", "render"):
+            self.assertNotIn(bad, self.src)
+
+
+class SettingsProfileNameGate(unittest.TestCase):
+    """TabProfile only leaves the placeholder when SettingsApi supplies a name."""
+
+    def test_profile_name_falls_back_to_placeholder(self):
+        qml = read(
+            FW / "ui/settings/datastore/ui/HMIApplications/Settings/qml/SettingsHMILib/"
+                 "TabProfile.qml"
+        ) if (
+            FW / "ui/settings/datastore/ui/HMIApplications/Settings/qml/SettingsHMILib/"
+                 "TabProfile.qml"
+        ).exists() else None
+        if qml is None:
+            hits = list(FW.glob("ui/**/TabProfile.qml"))
+            self.assertTrue(hits, "TabProfile.qml not found")
+            qml = read(hits[0])
+        self.assertIn("SettingsApi.selectedUserName", qml)
+        self.assertIn("custom_1305_Button_Profile1Name", qml)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
