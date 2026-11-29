@@ -32,7 +32,7 @@ if [ ! -e "$so" ]; then
     return 0
 fi
 
-sock=${NAC_RT_PROFILE_PROVIDER_SOCK:-/tmp/navkit/activeuserprofilemanager}
+sock=${NAC_RT_PROFILE_PROVIDER_SOCK:-/run/navkit/activeuserprofilemanager}
 # The nav engine's reflection endpoint, not the HMI master's: wait for the
 # navkit stack's socket directory to exist (NavKitApp/GenKit create it). The
 # master is only a loose bound so a boot without nav does not hang this hook.

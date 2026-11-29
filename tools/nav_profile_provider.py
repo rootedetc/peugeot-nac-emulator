@@ -49,7 +49,7 @@ BINARY = GUEST / "libNacProfileProvider.so"
 WANT = {
     "service": "ActiveUserProfileManager",
     "client": "IActiveUserProfileManager",
-    "sock": "/tmp/navkit/activeuserprofilemanager",
+    "sock": "/run/navkit/activeuserprofilemanager",
     "active_reply": "1;1;1;default;",
     "profiles_reply": "2;;1,default,1;",
     "ready": "NAC_PROFILE_PROVIDER_READY",

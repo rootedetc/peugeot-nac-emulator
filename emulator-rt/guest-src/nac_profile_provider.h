@@ -3,16 +3,14 @@
  *
  * What this is
  *   The shipped genkit config publishes `ActiveUserProfileManager` as a
- *   reflection service (libNavKit.NDS.so @ 0x26023a4).  NavigationApp then
- *   resolves INavKit/UserProfile/IActiveUserProfileManager; its stub lives in
- *   the shipped library (gsl::owner<INavKit::...> over QIODevice,
- *   /tmp/navkit/activeuserprofilemanager).  When that stub cannot reach its
- *   provider it serves slot 2 (addObserver) by throwing _ZNK10QIODevice4readEv
- *   (std::__throw_bad_function_call): the engine (built with eexceptions off)
- *   never unwinds, reports "terminate called after throwing ...", aborts with
- *   rc=134, or dies inside the throw (rc=139 on the same site).  Every crash
- *   out of NavigationApp carried that stderr line (evidence/nav-rct-5
- *   console-final.log:765-766).
+ *   navkit reflection service (the name literal is in libNavKit.NDS.so).
+ *   NavigationApp then resolves INavKit/UserProfile/IActiveUserProfileManager;
+ *   its stub lives in the shipped library.  When that stub cannot reach a
+ *   provider it serves its observer call by throwing
+ *   _ZNK10QIODevice4readEv (std::__throw_bad_function_call): the engine was
+ *   built without exception tables, so it never unwinds and dies in that throw
+ *   on the same site.  Every NavigationApp death recorded so far carried that
+ *   stderr line (evidence/nav-rct-5 console-final.log:765-766).
  *
  *   This provider puts back only the one protocol answer the stub needs —
  *   that a profile is active — so the engine proceeds to the shipped NDS
@@ -64,8 +62,19 @@
 #define NAC_PROFILE_PROVIDER_SERVICE "ActiveUserProfileManager"
 #define NAC_PROFILE_PROVIDER_CLIENT_REGEX "IActiveUserProfileManager"
 
-/* Default endpoint (AF_UNIX, SOCK_STREAM). */
-#define NAC_PROFILE_PROVIDER_DEFAULT_SOCK "/tmp/navkit/activeuserprofilemanager"
+/* Default endpoint (AF_UNIX, SOCK_STREAM).
+ *
+ * NOT proven.  The shipped navkit.service sets
+ *   NAVKIT_REFLECTION_PORT=uds:///run/navkit;3000
+ * and GenKit (which has no reflection setting of its own) Requires/After
+ * navkit.service, so /run/navkit is the documented reflection endpoint and
+ * NavKitApp is its server.  The provider therefore listens on a path *under*
+ * that documented directory rather than beside it.  Whether the reflection
+ * transport addresses a service by one socket (:3000) with a component header
+ * or by a per-component path is NOT established by the files read so far, so
+ * the run overrides this with NAC_RT_PROFILE_PROVIDER_SOCK and the guest dump
+ * reports `ss -lx` plus the provider log to settle it. */
+#define NAC_PROFILE_PROVIDER_DEFAULT_SOCK "/run/navkit/activeuserprofilemanager"
 
 /* Fixture the provider serves.  Deterministic so the witness can assert it. */
 #define NAC_PROFILE_PROVIDER_CLIENT "1"

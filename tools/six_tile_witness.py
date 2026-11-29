@@ -712,9 +712,16 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 if tile == 'nav':
                     nav_logs = ('; echo SIX_NAV_SOCK; /bin/busybox ss -lx 2>/dev/null | '
                                 '/bin/busybox grep -a navkit || echo NO_NAVKIT_SOCKET; '
-                                'ls -l /tmp/navkit 2>/dev/null; '
+                                'ls -l /run/navkit /tmp/navkit 2>/dev/null; '
                                 'echo SIX_NAV_PROVIDER_LOG; '
                                 'cat /tmp/nac-profile-provider.log 2>/dev/null | tail -60; '
+                                # NavKit logs to a FILE (logCfg console="0"), cwd
+                                # /media/datastore_rw/nav/navengine: its own log is
+                                # the best statement of what dependency it wants.
+                                'echo SIX_NAV_ENGINE_LOG; '
+                                'ls -l /media/datastore_rw/nav/navengine/logging 2>/dev/null; '
+                                'for f in /media/datastore_rw/nav/navengine/logging/*; do '
+                                '[ -f "$f" ] && { echo "== $f"; tail -60 "$f"; }; done 2>/dev/null; '
                                 + nav_logs)
                 send_cmd(f'echo SIX_LOG_{tile}; tail -100 /tmp/nac-tile-apps/{tile}.log 2>/dev/null; '
                          f'echo SIX_LOG_END_{tile}{nav_logs}')

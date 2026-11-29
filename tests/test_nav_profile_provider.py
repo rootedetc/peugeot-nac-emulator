@@ -28,11 +28,16 @@ BUILD = ROOT / "emulator-rt/guest-src/build_profile_provider.sh"
 
 
 class HeaderIsTheSingleDefinition(unittest.TestCase):
-    def test_service_identity(self):
+    def test_socket_default_matches_header(self):
+        # One definition: the test must not carry its own copy of the path.
         text = HEADER.read_text()
-        self.assertIn('"ActiveUserProfileManager"', text)
-        self.assertIn('"IActiveUserProfileManager"', text)
-        self.assertIn('"/tmp/navkit/activeuserprofilemanager"', text)
+        m = re.search(r'#define NAC_PROFILE_PROVIDER_DEFAULT_SOCK "([^"]+)"', text)
+        self.assertIsNotNone(m, "header lost its default socket define")
+        sock = m.group(1)
+        self.assertEqual(npp.WANT["sock"], sock)
+        # the documented reflection directory, not a guessed sibling of it
+        self.assertTrue(sock.startswith("/run/navkit/"), sock)
+        self.assertIn(sock, HOOK.read_text())
 
     def test_c_and_python_agree_on_reply_shapes(self):
         src = SOURCE.read_text()
