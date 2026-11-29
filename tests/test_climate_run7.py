@@ -21,6 +21,45 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
 
 
+class SlotPorts(unittest.TestCase):
+    """Fleet brief 2026-11-29: concurrent QEMUs, ports shift 100*(slot-1)."""
+
+    def _mod(self):
+        sys.path.insert(0, str(REPO / 'tools'))
+        import climate_witness  # noqa: PLC0415
+        return climate_witness
+
+    def test_slot_ports_match_the_brief(self):
+        c = self._mod()
+        self.assertEqual(c.slot_ports(1), (5555, 5662))
+        self.assertEqual(c.slot_ports(2), (5655, 5762))
+        self.assertEqual(c.slot_ports(3), (5755, 5862))
+        # Every slot keeps the guest's app_base = hmi+1 rule satisfiable
+        # because the climate port is far above the HMI port.
+        for slot in (1, 2, 3):
+            hmi, climate = c.slot_ports(slot)
+            self.assertGreater(climate, hmi + 1)
+
+    def test_ports_follow_the_gate_slot(self):
+        c = self._mod()
+        old = os.environ.get('NAC_QEMU_SLOT')
+        try:
+            os.environ['NAC_QEMU_SLOT'] = '2'
+            self.assertEqual(c.resolve_ports(True), (5655, 5762))
+            os.environ.pop('NAC_QEMU_SLOT')
+            self.assertEqual(c.resolve_ports(True), (5655, 5662))
+        finally:
+            if old is None:
+                os.environ.pop('NAC_QEMU_SLOT', None)
+            else:
+                os.environ['NAC_QEMU_SLOT'] = old
+
+    def test_guest_env_uses_the_resolved_climate_port(self):
+        s = (REPO / 'tools' / 'climate_witness.py').read_text()
+        self.assertIn("'NAC_RT_TILE_CLIMATE_PORT': str(climate_port)", s)
+        self.assertIn("f'{hmi_port}=hmi,{climate_port}=climate'", s)
+
+
 class WitnessProbeMode(unittest.TestCase):
     def _run(self, mode):
         # --help exits 0 before any QEMU starts; argument validation happens

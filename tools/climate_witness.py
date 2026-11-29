@@ -31,9 +31,10 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import run_visible_emu  # noqa: E402
 
-# Non-default ports so the witness does not collide with a parallel lane's
-# fixed 5555..5561 listeners. The launcher reads the climate port from
-# NAC_RT_TILE_CLIMATE_PORT; the HMI port comes from --ports.
+# Stream ports. Defaults keep the historical pair so a standalone run is
+# byte-identical to earlier runs; inside tools/qemu_gate.sh (NAC_QEMU_SLOTS>1)
+# resolve_ports() follows the granted slot instead. The launcher reads the
+# climate port from NAC_RT_TILE_CLIMATE_PORT; the HMI port comes from --ports.
 HMI_PORT = 5655
 CLIMATE_PORT = 5662
 
@@ -62,6 +63,38 @@ def _climate_reports(lines):
         if inside and 'NAC_TILE_CLIMATE_REPORT end' in line:
             inside = False
     return out
+
+
+# Port base per QEMU slot (fleet brief 2026-11-29 evening): up to three
+# concurrent QEMUs, and a lane that hardcodes its ports must shift them by
+# 100*(slot-1) or it collides with another lane. tools/qemu_gate.sh exports
+# NAC_QEMU_SLOT to the command it runs, so the witness derives its own ports
+# from that slot at startup:
+#   hmi = 5555 + 100*(slot-1), climate = 5662 + 100*(slot-1)
+# HMI/climate stay 107 apart (the guest's app_base = hmi+1 rule) in every slot.
+# Without NAC_QEMU_SLOT (standalone run outside the gate, or --slot-port-base
+# off) the historical 5655/5662 pair is used unchanged.
+_RAW_HMI = 5655
+_RAW_CLIMATE = 5662
+
+
+def slot_ports(slot):
+    """(hmi, climate) stream ports for a gate slot, 1-based."""
+    shift = 100 * (int(slot) - 1)
+    return 5555 + shift, 5662 + shift
+
+
+def resolve_ports(slot_port_base):
+    """(hmi, climate) ports for this run, following the gate slot."""
+    env_slot = os.environ.get('NAC_QEMU_SLOT', '').strip()
+    if slot_port_base and env_slot.isdigit() and int(env_slot) > 0:
+        hmi, climate = slot_ports(env_slot)
+        print(f'CLIMATE SLOT slot={env_slot} ports={hmi},{climate}', flush=True)
+        return hmi, climate
+    print(f'CLIMATE SLOT slot=none ports={_RAW_HMI},{_RAW_CLIMATE} '
+          f'(set NAC_QEMU_SLOT through tools/qemu_gate.sh for slot ports)',
+          flush=True)
+    return _RAW_HMI, _RAW_CLIMATE
 
 
 def bands(frame):
@@ -116,6 +149,13 @@ def main():
                     help='combined: HMI + tile launcher (stock show path); '
                          'app: the ClimateApplication binary alone (HMI start '
                          'gating experiment)')
+    ap.add_argument('--slot-port-base', action=argparse.BooleanOptionalAction,
+                    default=True,
+                    help='follow the QEMU gate slot for stream ports: with '
+                         'NAC_QEMU_SLOT set (gate NAC_QEMU_SLOTS>1) use '
+                         'hmi=5555+100*(slot-1), climate=hmi+107; without a '
+                         'slot keep 5655/5662. --no-slot-port-base always '
+                         'uses 5655/5662.')
     ap.add_argument('--probe-mode', choices=('none', 'serial'), default='none',
                     help='none (default): no guest probes at all - the guest '
                          'prints its own NAC_TILE_CLIMATE_REPORT (nac-tile-apps.sh '
@@ -166,6 +206,8 @@ def main():
     )
     if a.probe_mode == 'none':
         probes = ()
+
+    hmi_port, climate_port = resolve_ports(a.slot_port_base)
 
     def console():
         try:
@@ -427,19 +469,19 @@ def main():
         # the app's own qDebug/qWarning lines already land in the DLT capture.
         # Enable NAC_RT_APP_QML_TRACE/NAC_RT_APP_QT_DEBUG only when a run has
         # room to spare.
-        'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT),
+        'NAC_RT_TILE_CLIMATE_PORT': str(climate_port),
     })
     if a.mode == 'app':
         os.environ['NAC_RT_APP'] = ('/usr/bin/ovip/Vehicle/ClimateApplication/'
                                     'ClimateApplication')
         sys.argv = ['run_visible_emu.py', '--mode', 'app',
-                    '--port', str(CLIMATE_PORT),
+                    '--port', str(climate_port),
                     '--headless', '--skip-build', '--console-commands',
                     '--run-dir', str(run_dir)]
     else:
         sys.argv = ['run_visible_emu.py', '--mode', 'combined',
-                    '--ports', f'{HMI_PORT},{CLIMATE_PORT}',
-                    '--stream-names', f'{HMI_PORT}=hmi,{CLIMATE_PORT}=climate',
+                    '--ports', f'{hmi_port},{climate_port}',
+                    '--stream-names', f'{hmi_port}=hmi,{climate_port}=climate',
                     '--headless', '--skip-build', '--console-commands',
                     '--run-dir', str(run_dir)]
     try:
