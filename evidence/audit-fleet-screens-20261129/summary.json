@@ -1,22 +1,40 @@
 {
- "lane": "fleet-audit / screen audit (offline)",
+ "lane": "fleet-audit / shared port map (offline)",
  "date": "2026-11-29",
  "branch": "zeron/fleet-audit",
- "base_commit": "365540bd0f41912e64ae7255feee87c607029b75",
+ "base_commit": "fd44e22d6ae32d4687b6d2ec581a8972111c222e",
  "qemu_started": false,
+ "gate_slot_taken": false,
  "firmware_written": false,
  "vehicle_tested": false,
  "installable": false,
- "source_manifest": {
-  "path": "tools/screen_tour_manifest.json",
-  "content_sha256": "241791a3a1d326e6cee37eeb84872c598785da810358505c840596bd288cb4ea",
-  "file_sha256": "dea584f4cb6a62aefd6c5a9c9dd22535bb3dc7dcf9f6272d7c7f5f0eb33d98c5"
+ "port_map": {
+  "slot1": "5555-5561",
+  "slot2": "5655-5661",
+  "slot3": "5755-5761",
+  "probe_slot1": 5605,
+  "probe_slot2": 5705,
+  "probe_slot3": 5805,
+  "precedence": [
+   "explicit arg",
+   "NAC_QEMU_SLOT",
+   "NAC_QEMU_SLOT_PREF",
+   "historic 5555"
+  ],
+  "files_wired": [
+   "tools/six_tile_witness.py",
+   "tools/climate_witness.py",
+   "tools/instant_boot.py",
+   "tools/w1_app_lab.py",
+   "run-real.sh"
+  ]
  },
  "outputs": {
-  "json": "tools/screen_audit.json",
-  "report": "notes/screen-audit-2026-11-29.md",
-  "json_sha256": "434d440829032331dbfa4d5b6b4d5863d1196da18590aeabf7bb84ff59e384fd",
-  "report_sha256": "7060b8d7252f88f022f2e3ca1b806d255fb2afe57c33503d54c53f7d872c0a91"
+  "tools/qemu_slots.py": "ed785a952ded52d04e80f43f2389cbbad5f048e7cb82392e97468a9d1496f1bc",
+  "tools/screen_audit.json": "434d440829032331dbfa4d5b6b4d5863d1196da18590aeabf7bb84ff59e384fd",
+  "notes/screen-audit-2026-11-29.md": "d724e9986c7a95196b0e7a3f991397ea5c4dfb2129c345cf27bb069afb4bb732",
+  "run-real.sh": "b1938f4337a7affa461c0747edf3a1cd8080722ae044f2d4109e28f407b2a4ed",
+  "tools/instant_boot.py": "850a962c9cd97cde06f53213e2b6f5f8b9f6abc5880d0cf322867c9883b4751e"
  },
  "denominators": {
   "rows": 505,
@@ -38,28 +56,22 @@
    "open": 5,
    "blocked": 1,
    "not_attempted": 499
-  },
-  "tile_roots": {
-   "apps": 1,
-   "drive": 1,
-   "media": 1,
-   "nav": 1,
-   "phone": 1,
-   "settings": 1
   }
  },
  "claims": [
-  "every one of the 505 manifest rows maps to exactly one shipped app, route class, gap class and service family",
-  "485 SkinLogic denominator preserved; 6 existing tile routes unchanged and still validate under screen_tour_witness.validate_manifest",
-  "per-row runtime coverage is 0/485 (no per-screen frame); 5 tile roots have a committed app first frame, Nav is blocked (evidence/nav-rct-9)",
-  "priority order is total, deterministic and gap-major (framebuffer > service_owner > map_dataset > subpage_navigation > screen_data)",
-  "committed audit JSON + report regenerate byte-for-byte (--check) and 9+13 tests pin it"
+  "tools/qemu_slots.py is the single port map; six_tile_witness, climate_witness, instant_boot, w1_app_lab and run-real.sh all resolve through it",
+  "precedence is uniform: explicit argument, then NAC_QEMU_SLOT, then NAC_QEMU_SLOT_PREF, then the historic 5555 base",
+  "slot windows 5555-5561 / 5655-5661 / 5755-5761 are pairwise disjoint; probe is base+50 (5605/5705/5805)",
+  "no retired literal (5655/5855/5755/5662/5762) remains as an integer constant in the four python lanes (ast-checked)",
+  "run-real.sh keeps no copy of the arithmetic and fails closed if the map cannot be read",
+  "guest nac-tile-apps.sh dial ports match the host mapping in every slot (shell-checked)",
+  "offline suite: 500 tests, 0 failures, 1 environmental error (needs gitignored rt.cpio.gz), 9 skips"
  ],
  "no_claim": [
-  "no screen was shown; no QEMU was run; no frame was produced or re-read",
-  "routes and blockers are static derivations from QML + committed notes, not observed navigation",
-  "the 273 service_owner rows are \"edge not resolvable from QML\", not proven unreachable"
+  "no QEMU, no gate slot, no frames; nothing here was exercised live",
+  "screen route/gap/blocker rows remain static derivations; runtime per-row coverage stays 0/485",
+  "tests/test_instant_boot.py::test_manifest_records_and_checks_the_slot errors on a missing gitignored emulator-rt/images/rt.cpio.gz in this fresh worktree; pre-existing on main, unrelated to this change"
  ],
- "next_discriminating_observation": "one screen_tour_witness run with a reviewed SETTINGS_0014 click rectangle would turn 1 row from subpage_navigation to captured, and a runtime NAC_RT_HMI_TRACE capture per app would resolve the native show edges"
+ "next_discriminating_observation": "one slot-2 boot: guest NAC_RT_COMBINED_PORTS hmi=5655 app_base=5656 + NAC_RT_STREAM_CONNECTED=10.0.2.2:5658 + a NACF frame on host 5655 would prove the shared map end-to-end"
 }
 
