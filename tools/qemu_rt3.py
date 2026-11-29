@@ -174,6 +174,15 @@ def park_probe_port_default():
     port = os.environ.get('NAC_RT_PORT') or os.environ.get('NAC_RT_HMI_PORT') or '5555'
     if not re.fullmatch(r'[0-9]{1,5}', port) or not 0 < int(port) <= 65535:
         port = '5555'
+    # Multi-slot window (up to 3 concurrent QEMUs). Lane ports live in the
+    # 5555 + 100*(slot-1) .. +6 block, so stream+100 is NOT safe: it lands in
+    # the next slot's block (5555+100 = 5655 = slot 2's stream). Anchor the
+    # probe 100 above the LAST lane block (5855/5955/6055 for slots 1/2/3), so
+    # no probe can ever equal any lane's port. home-fleet m25 lost a boot to
+    # exactly this collision.
+    slot = os.environ.get('NAC_QEMU_SLOT')
+    if slot and re.fullmatch(r'[1-9]', slot) and int(port) >= 5555:
+        return 5855 + 100 * (int(slot) - 1)
     return int(port) + 100
 
 
@@ -222,6 +231,22 @@ def add_park_probe_hostfwd(argv):
     if 'hostfwd=' in argv[nic_i]:
         return argv
     p = park_probe_port_default()
+    # Fail BEFORE spawning QEMU when the probe port is already taken by another
+    # lane's guest. QEMU otherwise dies inside the NIC setup ("Could not set up
+    # host forwarding rule") after the console is already open, which looks
+    # like a guest failure (home-fleet m25 lost a whole boot to slot 2's 5655).
+    import socket as _socket
+    probe = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+    try:
+        probe.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+        probe.bind(('127.0.0.1', p))
+    except OSError:
+        raise SystemExit(
+            f'park probe port {p} is already bound on this host; another lane '
+            f'holds it. Set NAC_RT_STREAM_PARK_PORT to a free port or check '
+            f'NAC_QEMU_SLOT (slot {os.environ.get("NAC_QEMU_SLOT", "?")}).')
+    finally:
+        probe.close()
     out = list(argv)
     out[nic_i] = argv[nic_i] + f',hostfwd=tcp::{p}-:10.0.2.2:{p}'
     return out
