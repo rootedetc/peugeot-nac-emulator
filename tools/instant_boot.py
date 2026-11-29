@@ -63,6 +63,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import bench_boot  # noqa: E402  (acquire_gate / release_gate / host_snapshot)
 import nac_tile_router  # noqa: E402
 import qemu_rt3  # noqa: E402  (ROOTFS_SD, RT, IMG, disk_overlay, loadvm_tag)
+import qemu_slots  # noqa: E402  (slot-derived ports; one source of truth)
 import run_visible_emu  # noqa: E402
 from nac_tile_router import whd_center  # noqa: E402
 from qmp_client import QmpClient, QmpError, connect as qmp_connect  # noqa: E402
@@ -109,43 +110,34 @@ RELEASE_PROBE_BUDGET_S = 30.0
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
-# Slot 1 defaults (kept for readers/tests); the live values are derived below.
-STREAM_NAMES = ('5555=hmi,5556=media,5557=nav,5558=settings,'
-                '5559=phone,5560=apps,5561=drive')
-LANE_PORTS = list(range(5555, 5562))
-STREAM_KEYS = ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive')
 # Fleet slot policy (brief 2026-11-29): up to three concurrent QEMUs, slot N
-# shifts every 55xx port by 100*(N-1). The gate exports NAC_QEMU_SLOT; a lane
-# that pins a slot passes NAC_QEMU_SLOT_PREF (the gate turns it into
-# NAC_QEMU_SLOT). This lane derives EVERY port from the slot, including the
-# park probe, so two slots can never collide.
-SLOT_BASE = 5555
+# shifts every 55xx port by 100*(N-1). Every number comes from the ONE map,
+# tools/qemu_slots.py -- an explicit IB_PORTS wins there, then the gate's
+# NAC_QEMU_SLOT, then the lane's NAC_QEMU_SLOT_PREF, then slot 1.
+STREAM_KEYS = ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive')
 
 
 def slot_number() -> int:
-    raw = os.environ.get('NAC_QEMU_SLOT') or os.environ.get('NAC_QEMU_SLOT_PREF') or '1'
-    try:
-        n = int(str(raw).strip())
-    except ValueError:
-        return 1
-    return n if n in (1, 2, 3) else 1
+    """1..3; the resolver's 0 ("legacy") means slot 1."""
+    return qemu_slots.resolve_slot() or 1
 
 
 def port_base() -> int:
-    return SLOT_BASE + 100 * (slot_number() - 1)
+    return qemu_slots.port_for('hmi', slot_number())
 
 
 def lane_ports() -> list[int]:
-    return list(range(port_base(), port_base() + len(STREAM_KEYS)))
+    return qemu_slots.slot_ports(slot_number())
 
 
 def stream_names() -> str:
-    return ','.join(f'{port_base() + i}={name}' for i, name in enumerate(STREAM_KEYS))
+    return qemu_slots.stream_names(slot_number())
 
 
 def park_probe_port_now() -> int:
     """Probe port for this slot: inside the slot block, never the next slot."""
-    return port_base() + qemu_rt3.PARK_PROBE_OFFSET
+    return qemu_slots.probe_port(slot_number())
+
 
 # ONE pinned launch profile for capture, headless resume and visible resume
 # (review 7b015b5 fix 1: run-real.sh --resume/--snapshot import exactly this
@@ -608,7 +600,12 @@ def release_cmd(server) -> str:
     # run-real.sh --resume adds exactly this forward itself (NAC_QEMU_EXTRA,
     # plain-argument grammar of qemu_rt3.qemu_extra_args) and pre-enables the
     # guest park; the port is shown here for the record.
-    port = park_probe_port(server) or 5655
+    #
+    # With no server yet (the `or` branch) the port comes from the slot, not a
+    # constant: 5655 is the slot-1 probe AND slot 2's HMI port, so a hardcoded
+    # value would point a slot-2 lane at its own HMI listener.
+    port = park_probe_port(server) or qemu_slots.probe_port(
+        qemu_slots.resolve_slot())
     return (f"NAC_RT_STREAM_PARK_PORT={port} ./run-real.sh --resume "
             f"(forward host tcp::{port} -> guest 10.0.2.15:{port}, view-only)")
 
@@ -899,10 +896,11 @@ def do_loadvm(run_dir: Path, tag: str) -> dict:
 
 
 def wait_for_ports(ports, timeout=5400.0, interval=15.0):
-    """Block until all lane ports are bindable (parallel lanes share 5555-5561).
+    """Block until all lane ports are bindable (parallel lanes share a base).
 
     Returns the wait seconds. The tile router and the guest nac-tile-apps.sh
-    are pinned to 5555-5561, so this lane must not pick different ports.
+    derive their ports from the same slot window (tools/qemu_slots.py), so
+    `ports` must be that window and never another slot's.
     """
     import socket as _socket
     start = time.monotonic()
@@ -1556,9 +1554,10 @@ def main() -> int:
             return 1
         STATE['manifest_verified'] = {'ok': True, 'tag': tag, 'overlay': str(overlay)}
 
-    # The combined lane's tile router + guest nac-tile-apps.sh are pinned to
-    # 5555-5561, so wait for a parallel lane's viewer to release those ports
-    # BEFORE taking the QEMU gate (otherwise the ViewerServer bind fails).
+    # Wait for THIS slot's window to be free before taking the QEMU gate
+    # (otherwise the ViewerServer bind fails). The window comes from
+    # qemu_slots, so a slot-2/3 lane waits on its own ports and never on
+    # another slot's.
     port_wait = wait_for_ports(lane_ports(),
                                timeout=float(os.environ.get('IB_PORT_WAIT', '5400')))
     gate, gate_wait = bench_boot.acquire_gate()
@@ -1604,10 +1603,13 @@ def main() -> int:
     else:
         run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
-    sys.argv = ['instant-boot', '--mode', 'combined', '--skip-build', '--console-commands',
-                '--tile-router', '--ports', f'{port_base()}-{port_base() + 6}',
-                '--stream-names', stream_names(),
-                '--scale', '1']
+    sys.argv = (['instant-boot', '--mode', 'combined', '--skip-build',
+                 '--console-commands', '--tile-router']
+                + qemu_slots.lane_args(
+                    slot_number(),
+                    explicit_ports=os.environ.get('IB_PORTS'),
+                    explicit_names=stream_names())
+                + ['--scale', '1'])
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
     evidence_path = ev / f'instant-{args.mode}-{args.label}.json'

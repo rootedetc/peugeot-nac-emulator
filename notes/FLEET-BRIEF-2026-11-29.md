@@ -15,6 +15,14 @@ work package in one git worktree.
   `NAC_QEMU_SLOTS=3`; the gate assigns you `NAC_QEMU_SLOT=1..3`. Do NOT start a
   QEMU until the lead messages you `GO`. Send `READY <task> cmd=<one line>
   eta=<min>` and wait. Leave no QEMU and no slot lock.
+- **Every lane EXCEPT fleet-instant sets `NAC_RT_STREAM_PARK=0`.** With the
+  default, `qemu_rt3` adds a `hostfwd tcp::<base+50>` to every boot; two lanes on
+  one slot then collide on that host port (this cost data run4 a boot). Only the
+  instant-boot lane needs the park probe.
+- **Capacity**: three QEMUs is the ceiling and only with no `prepare_rt` build
+  running; with a build use two. Three guests + a build reached swap 2.6 GiB/4 GiB
+  and QEMU was SIGKILLed mid-run (climate run7). The gate refuses to exceed
+  `NAC_QEMU_SLOTS` live QEMUs, including children that outlived their lock.
 - **Port discipline per slot** (avoid collisions): add `100*(slot-1)` to every
   55xx port you set - slot 1 keeps 5555/5560, slot 2 uses 5655/5660, slot 3
   uses 5755/5760. Use `NAC_RT_STREAM=10.0.2.2:<5555+100*(slot-1)>`, and shift

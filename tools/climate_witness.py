@@ -29,13 +29,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import qemu_slots  # noqa: E402
 import run_visible_emu  # noqa: E402
 
-# Non-default ports so the witness does not collide with a parallel lane's
-# fixed 5555..5561 listeners. The launcher reads the climate port from
-# NAC_RT_TILE_CLIMATE_PORT; the HMI port comes from --ports.
-HMI_PORT = 5655
-CLIMATE_PORT = 5662
+# Ports come from tools/qemu_slots.py (one source of truth): an explicit
+# CLIMATE_HMI_PORT / CLIMATE_PORT env wins, then the slot the gate assigned or
+# the lane pinned (NAC_QEMU_SLOT / NAC_QEMU_SLOT_PREF), then the historic 5555
+# base. The old constants 5655/5662 were literally the slot-2 window, so a
+# slot-2 lane used to collide with this witness; now the lane and the witness
+# cannot both claim the same window.
+CLIMATE_SLOT = qemu_slots.resolve_slot()
+HMI_PORT = (qemu_slots.explicit_port(os.environ.get('CLIMATE_HMI_PORT'))
+            or qemu_slots.port_for('hmi', CLIMATE_SLOT))
+CLIMATE_PORT = (qemu_slots.explicit_port(os.environ.get('CLIMATE_PORT'))
+                or qemu_slots.port_for('climate', CLIMATE_SLOT))
+# The tile launcher derives its dial ports from NAC_TILE_PORT_BASE; state it so
+# the climate app and this witness agree in every slot.
+CLIMATE_APP_PORT_BASE = qemu_slots.port_for('media', CLIMATE_SLOT)
 
 
 def nonblack(frame):
@@ -428,6 +438,8 @@ def main():
         # Enable NAC_RT_APP_QML_TRACE/NAC_RT_APP_QT_DEBUG only when a run has
         # room to spare.
         'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT),
+        'NAC_TILE_PORT_BASE': str(CLIMATE_APP_PORT_BASE),
+        'NAC_RT_HMI_PORT': str(HMI_PORT),
     })
     if a.mode == 'app':
         os.environ['NAC_RT_APP'] = ('/usr/bin/ovip/Vehicle/ClimateApplication/'

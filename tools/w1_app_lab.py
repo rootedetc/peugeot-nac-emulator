@@ -32,9 +32,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import qemu_slots  # noqa: E402
 import run_visible_emu  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
 
+# Ports: one source of truth (tools/qemu_slots.py) -- explicit W1_PORT /
+# W1_PORTS win, then the slot the gate assigned or the lane pinned, then the
+# historic 5555 base.
+SLOT = qemu_slots.resolve_slot()
 TILE = os.environ.get('W1_TILE', 'settings')
 MODE = os.environ.get('W1_MODE', 'combined')
 EV = Path(os.environ.get('W1_EVIDENCE', ROOT / 'evidence' / 'w1-lab'))
@@ -322,15 +327,22 @@ def main() -> int:
                'drive': '/usr/bin/ovip/Vehicle/DriveApplication/DriveApplication'}.get(TILE, TILE)
         os.environ['NAC_RT_APP'] = app
         os.environ.setdefault('NAC_RT_DBUS_TRACE', '1')
+        # One app listener: explicit W1_PORT wins, else the slot's first app
+        # stream (5556 historic). The old default 5655 was slot 2's HMI port,
+        # so a slot-2 lane collided with this lab.
+        app_port = (qemu_slots.explicit_port(os.environ.get('W1_PORT'))
+                    or qemu_slots.port_for('media', SLOT))
         sys.argv = ['w1-app-lab', '--mode', 'app', '--skip-build',
-                    '--console-commands', '--port', os.environ.get('W1_PORT', '5655'),
+                    '--console-commands', '--port', str(app_port),
                     '--scale', '1']
         return run_visible_emu.main()
-    sys.argv = ['w1-app-lab', '--mode', 'combined', '--skip-build',
-                '--console-commands', '--ports', '5555-5561',
-                '--stream-names',
-                '5555=hmi,5556=media,5557=nav,5558=settings,5559=phone,5560=apps,5561=drive',
-                '--scale', '1']
+    sys.argv = (['w1-app-lab', '--mode', 'combined', '--skip-build',
+                 '--console-commands']
+                + qemu_slots.lane_args(
+                    SLOT,
+                    explicit_ports=os.environ.get('W1_PORTS'),
+                    explicit_names=os.environ.get('W1_PORT_NAMES'))
+                + ['--scale', '1'])
     return run_visible_emu.main()
 
 

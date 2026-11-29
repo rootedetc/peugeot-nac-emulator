@@ -940,9 +940,14 @@ class TestFleetSlots(unittest.TestCase):
         self.assertNotEqual(man['slot'], instant_boot.slot_number())
 
     def test_run_real_shifts_ports_and_probe_by_slot(self):
+        # The numbers now come from tools/qemu_slots.py (one port map for every
+        # lane) instead of a second copy of the arithmetic in the shell. The
+        # behaviour is pinned in tests/test_qemu_slots.py; here we only assert
+        # that run-real.sh delegates and still uses slot-derived variables.
         script = (ROOT / 'run-real.sh').read_text()
-        self.assertIn('PORT_BASE=$((5555 + 100 * (SLOT - 1)))', script)
-        self.assertIn('PARK_PROBE_PORT_DEFAULT=$((PORT_BASE + 50))', script)
+        self.assertIn('import qemu_slots', script)
+        self.assertIn('q.probe_port(s)', script)
+        self.assertIn('IFS=\'|\' read -r SLOT PORT_BASE PARK_PROBE_PORT_DEFAULT', script)
         self.assertIn('--ports "$PORT_BASE-$((PORT_BASE + 6))"', script)
 
 
