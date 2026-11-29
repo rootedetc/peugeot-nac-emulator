@@ -19,6 +19,9 @@
  *   _ZN14CommandManager27sltEmitInputCommandReceivedEi
  *   _ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString
  *   _ZN9HMIMaster11startLUCAppEv
+ *   _ZNK14CommandManager15checkEventGuardEv
+ *   _ZNK11CBlackPanel23isHKsProcessingDisabledEv
+ *   _ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE
  *
  * Safety:
  *   - inert unless NAC_HOME_TRACE=1 (no dlsym, no writes, no extra calls);
@@ -34,10 +37,13 @@
  *   NAC_HOME_TRACE force_input self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE trigger_keyboard self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE trigger_filters self=0x.. cmd=32 flag=0 real=1
- *   NAC_HOME_TRACE trigger_command self=0x.. bytes=00000020 real=1
+ *   NAC_HOME_TRACE trigger_command self=0x.. bytes=00000020 hks=1 real=1
+ *   NAC_HOME_TRACE runup_done self=0x.. real=1 after=1
  *   NAC_HOME_TRACE emit_input_cmd self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE notify_alive self=0x.. cid=0x.. name=0x.. real=1
  *   NAC_HOME_TRACE start_luc self=0x.. real=1
+ *   NAC_HOME_TRACE event_guard self=0x.. value=0|1 real=1
+ *   NAC_HOME_TRACE hks_disabled self=0x.. value=0|1 real=1
  *
  * Diagnostic only; never draws, never changes behaviour unless the env opt-in
  * is set. vehicle_tested=false, installable=false.
@@ -164,13 +170,78 @@ void nac_home_cmd(void *self, const void *cmd)
                          "_ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE");
     if (trace_on()) {
         n = snprintf(b, sizeof b,
-                     "NAC_HOME_TRACE trigger_command self=%p bytes=%02x%02x%02x%02x real=%d\n",
+                     "NAC_HOME_TRACE trigger_command self=%p bytes=%02x%02x%02x%02x hks=%d real=%d\n",
                      self, p ? p[0] : 0, p ? p[1] : 0, p ? p[2] : 0, p ? p[3] : 0,
+                     self ? (int)(*((unsigned char *)self + 0x90)) : -1,
                      real != 0);
         emit(b, n);
     }
     if (real)
         ((void (*)(void *, const void *))real)(self, cmd);
+}
+
+/* ---- HMIMaster::sltSetFirstTimeRunupIsDone(ClientId) ------------------- */
+static void *real_runup;
+void nac_home_runup(void *self, void *cid)
+    __asm__("_ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE");
+void nac_home_runup(void *self, void *cid)
+{
+    char b[BUF];
+    int n;
+    void *real = resolve(&real_runup,
+                         "_ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE");
+    if (real)
+        ((void (*)(void *, void *))real)(self, cid);
+    if (trace_on()) {
+        /* +0x1c9 is written to 1 only when the ClientId matches the master's
+         * stored id (+0x298); reply=ok cannot distinguish that from a
+         * dispatched-but-unmatched call. */
+        int after = (real && self) ? (int)(*((unsigned char *)self + 0x1c9)) : -1;
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE runup_done self=%p real=%d after=%d\n",
+                     self, real != 0, after);
+        emit(b, n);
+    }
+}
+
+/* ---- CommandManager::checkEventGuard() const ---------------------------- */
+static void *real_guard;
+int nac_home_guard(void *self)
+    __asm__("_ZNK14CommandManager15checkEventGuardEv");
+int nac_home_guard(void *self)
+{
+    char b[BUF];
+    int n;
+    void *real = resolve(&real_guard,
+                         "_ZNK14CommandManager15checkEventGuardEv");
+    int value = real ? ((int (*)(void *))real)(self) : -1;
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE event_guard self=%p value=%d real=%d\n",
+                     self, value, real != 0);
+        emit(b, n);
+    }
+    return value;
+}
+
+/* ---- CBlackPanel::isHKsProcessingDisabled() const ----------------------- */
+static void *real_hks;
+int nac_home_hks(void *self)
+    __asm__("_ZNK11CBlackPanel23isHKsProcessingDisabledEv");
+int nac_home_hks(void *self)
+{
+    char b[BUF];
+    int n;
+    void *real = resolve(&real_hks,
+                         "_ZNK11CBlackPanel23isHKsProcessingDisabledEv");
+    int value = real ? ((int (*)(void *))real)(self) : -1;
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE hks_disabled self=%p value=%d real=%d\n",
+                     self, value, real != 0);
+        emit(b, n);
+    }
+    return value;
 }
 
 /* ---- HMIMaster::notifyAlive(ClientId, QString) -------------------------- */
