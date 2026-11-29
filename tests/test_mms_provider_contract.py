@@ -125,12 +125,25 @@ class MockIsAStandInNotAReplacement(unittest.TestCase):
         self.assertIn("NAC_MMS_MOCK_CALL", self.src)
         self.assertIn("NAC_MMS_MOCK_UNHANDLED", self.src)
 
-    def test_declares_no_unproven_members(self):
-        # Introspection advertises interfaces only; no invented method names.
+    def test_introspection_declares_only_answered_members(self):
+        # Introspection may name a member only after handle_call answers it.
+        # That keeps the tree honest: the shipped framework introspects the
+        # object before it builds its proxies.
         node = re.search(r'k_introspect\[\]\s*=\s*(.*?);', self.src, re.S)
         self.assertIsNotNone(node)
-        self.assertNotIn("<method", node.group(1))
-        self.assertNotIn("<signal", node.group(1))
+        declared = set(re.findall(r'<method name=\\?"([^\\"]+)\\?"', node.group(1)))
+        self.assertTrue(declared, "introspection declares no members")
+        handled = set(re.findall(r'cstreq\(member,\s*\\?"([^\\"]+)\\?"\)', self.src))
+        self.assertEqual(declared - handled, set(),
+                         "introspection names a member the mock does not answer")
+
+    def test_declares_the_pinned_interfaces(self):
+        for name in ("Manager", "File", "Playback", "Bookmark", "Capture"):
+            self.assertIn(f"com.contiautomotive.Multimedia.{name}", self.src)
+
+    def test_answers_the_source_list_with_a_fixture_device(self):
+        self.assertIn("NAC_MMS_MOCK_DEVICE", self.src)
+        self.assertIn("NAC_MMS_MOCK_FIXTURE key=device", self.src)
 
     def test_no_pcl_and_no_host_drawing(self):
         for bad in ("pclKeyWriteData", "pclKeyReadData", "QPainter", "render"):

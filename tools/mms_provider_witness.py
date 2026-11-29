@@ -62,6 +62,17 @@ def main() -> int:
     mode = a.mode or os.environ.get('NAC_MMS_MODE') or 'mock'
     os.environ['NAC_MMS_MODE'] = mode
 
+    # Fleet slot (NAC_QEMU_SLOT=1..3): the gate assigns it; every 55xx port
+    # shifts by 100*(slot-1). The listeners below and the guest HMI port must
+    # agree, so both are derived from the same slot. Slot 1 = unshifted.
+    slot = int(os.environ.get('NAC_QEMU_SLOT') or 1)
+    shift = 100 * (slot - 1)
+    if shift:
+        os.environ['NAC_RT_PORT'] = str(5555 + shift)
+        os.environ['NAC_RT_HMI_PORT'] = str(5555 + shift)
+        os.environ['NAC_RT_APP_PORT_BASE'] = str(5556 + shift)
+        print(f'MMS SLOT slot={slot} shift={shift} hmi={5555 + shift}', flush=True)
+
     # Boot defaults the other app witnesses rely on (see six_tile_witness main).
     for key, value in {
         'NAC_RT_W': '1920', 'NAC_RT_H': '720',
