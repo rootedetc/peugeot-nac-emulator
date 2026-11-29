@@ -207,7 +207,8 @@ def main(argv=None) -> int:
                 raise SystemExit("profile mock source changed; update the C patch")
             entries["libNacProfileMock.so"] = zig_cc(
                 tmpdir, source, "nac_profile_mock_after_reg", shared=True,
-                libs=(FWROOT / "usr/lib/libdbus-1.so.3",)).read_bytes()
+                libs=(FWROOT / "usr/lib/libdbus-1.so.3",
+                      FWROOT / "lib/libc.so.6")).read_bytes()
             env.setdefault("NAC_PROFILE_MOCK_AFTER_REG", "1")
         launcher = patch_launcher((GUEST / "hmi-start.sh").read_text(), alt)
         entries["hmi-start.sh"] = launcher.encode()
