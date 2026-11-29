@@ -168,7 +168,12 @@ class MediaLauncherHook(unittest.TestCase):
 
     def test_opt_in_only(self):
         # Default must be off so every other lane's behaviour is unchanged.
-        self.assertIn('[ "${NAC_MMS_MODE:-off}" = mock ] || return 0', self.sh)
+        # The knob is NAC_TILE_*-prefixed so the gate's export preamble and
+        # hmi-start.sh's diag env actually carry it into the guest.
+        self.assertIn('[ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ]', self.sh)
+        self.assertIn('NAC_MMS_PROVIDER_OFF', self.sh)
+        hmi = read(ROOT / "emulator-rt/guest/hmi-start.sh")
+        self.assertIn("NAC_TILE_MMS_MODE=%s", hmi)
 
     def test_provider_starts_before_app_launch(self):
         hook = self.sh.index("start_media_provider() {")
@@ -184,6 +189,16 @@ class MediaLauncherHook(unittest.TestCase):
         self.assertIn("NAC_MMS_PROVIDER_TIMEOUT", self.sh)
 
 
+    def test_port_offset_is_plumbed_guest_side(self):
+        # The launcher shifts its stream ports from NAC_TILE_PORT_BASE, which
+        # qemu_slots.env_for_slot() exports; there must be exactly ONE shifting
+        # mechanism (a second offset would double-shift a slot-2 lane).
+        self.assertIn("NAC_TILE_PORT_BASE", self.sh)
+        self.assertNotIn("NAC_TILE_PORT_OFFSET", self.sh)
+        hmi = read(ROOT / "emulator-rt/guest/hmi-start.sh")
+        self.assertNotIn("NAC_TILE_PORT_OFFSET", hmi)
+
+
 class WitnessIsMeasurementOnly(unittest.TestCase):
     def setUp(self):
         self.src = read(ROOT / "tools/mms_provider_witness.py")
@@ -197,13 +212,50 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
         self.assertIn("NAC_MMS_MOCK_CALL", self.src)
         self.assertIn("stream_frames", self.src)
 
-    def test_binds_all_six_app_listeners(self):
-        # NAC_RT_APPS=auto needs ports 5556..5561 up before boot.
-        self.assertIn("5555-5561", self.src)
+    def test_ports_come_from_the_shared_map(self):
+        # One definition of "which window am I in" fleet-wide: tools/qemu_slots.
+        # The witness must not hand-roll its own arithmetic any more.
+        self.assertIn("from qemu_slots import", self.src)
+        self.assertIn("resolve_slot()", self.src)
+        self.assertIn("ports_range(slot)", self.src)
+        self.assertIn("env_for_slot(slot)", self.src)
+
+    def test_binds_the_full_seven_port_set(self):
+        # NAC_RT_APPS=auto needs hmi + six app listeners before boot.
+        import sys
+        sys.path.insert(0, str(ROOT / "tools"))
+        from qemu_slots import LANE_STREAMS, slot_ports
+        self.assertEqual(len(LANE_STREAMS), 7)
+        self.assertEqual(slot_ports(1), list(range(5555, 5562)))
+        self.assertEqual(slot_ports(2), list(range(5655, 5662)))
 
     def test_fails_closed_without_a_frame(self):
         self.assertIn("'no-show'", self.src)
         self.assertIn("finish('pass', True)", self.src)
+
+    def test_verdict_requires_the_provider_to_have_served(self):
+        # data-fleet-2 "passed" on the CAROUSEL (10712 px) while the provider
+        # was never started. A populated screen may only be claimed when the
+        # provider owned the name AND the shipped chain called it.
+        self.assertIn("reason == 'provider_served_the_app'", self.src)
+        for reason in ("provider_never_started",
+                       "provider_started_but_never_called",
+                       "provider_called_but_no_frame",
+                       "media_app_never_launched"):
+            self.assertIn(reason, self.src)
+
+    def test_frame_capture_requires_the_app_stream_connection(self):
+        # The 5556 port can hold a stale/HMI frame before the app connects.
+        self.assertIn("NAC_RT_STREAM_CONNECTED", self.src)
+        self.assertIn("st.get('connected') and nb >= a.threshold", self.src)
+
+    def test_disables_the_instant_park_probe(self):
+        # run4 died because the probe hostfwd (base+50) collided with another
+        # lane. This lane never restores, so it must not add that forward.
+        self.assertIn("'NAC_RT_STREAM_PARK': '0'", self.src)
+
+    def test_sends_the_prefixed_mode_to_the_guest(self):
+        self.assertIn("os.environ['NAC_TILE_MMS_MODE'] = mode", self.src)
 
 
 if __name__ == "__main__":

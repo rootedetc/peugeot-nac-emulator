@@ -59,11 +59,22 @@ def main() -> int:
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    mode = a.mode or os.environ.get('NAC_MMS_MODE') or 'mock'
+    mode = a.mode or os.environ.get('NAC_TILE_MMS_MODE') \
+        or os.environ.get('NAC_MMS_MODE') or 'mock'
+    # NAC_TILE_* so the gate's typed `export` preamble carries it into the
+    # initramfs shell (see DIAG_ENV_PREFIXES in tools/qemu_rt3.py); hmi-start.sh
+    # then persists it into /tmp/nac-tile-diag.env for the launcher.
+    os.environ['NAC_TILE_MMS_MODE'] = mode
     os.environ['NAC_MMS_MODE'] = mode
 
     # Boot defaults the other app witnesses rely on (see six_tile_witness main).
     for key, value in {
+        # This lane never restores a snapshot, so it does not need the instant
+        # park probe. Leaving it on makes qemu_rt3 add `hostfwd tcp::<base+50>`
+        # to EVERY boot; two lanes then collide on that one host port (it cost
+        # data-fleet-4 its boot: 5605 held by a slot-2 lane). Fleet brief
+        # 2026-11-29: every lane except fleet-instant sets this to 0.
+        'NAC_RT_STREAM_PARK': '0',
         'NAC_RT_W': '1920', 'NAC_RT_H': '720',
         'NAC_RT_COMPOSE': '1', 'NAC_RT_STATUSBAR_SHOW': '1',
         'NAC_RT_CAROUSEL_TEST': '1', 'NAC_RT_CAROUSEL_KEEP_OPEN': '1',
@@ -123,34 +134,57 @@ def main() -> int:
         if st['finished']:
             return 0 if st['pass'] else 1
         st['finished'] = True
-        st['pass'] = bool(ok)
         dump(tag)
+        con = console()
         prov = (out / f'provider-calls-{tag}.txt')
         prov_lines = prov.read_text().splitlines() if prov.exists() else []
         members = sorted({l.split('member=')[1].split()[0]
                           for l in prov_lines if 'member=' in l})
+        n_calls = len([l for l in prov_lines if 'member=' in l])
+        owned = ('NAC_MMS_MOCK_NAME_OWNED' in con
+                 or 'NAC_MMS_PROVIDER_PREOWNED' in con)
+        ready = 'NAC_MMS_PROVIDER_READY' in con
+        busy = ('NAC_MMS_MOCK_NAME_BUSY' in con
+                or 'NAC_MMS_PROVIDER_BUSY' in con)
+        launched = 'NAC_TILE_APP_LAUNCH tile=media' in con
+        # FAIL-CLOSED verdict. A frame alone proves the shipped app rendered its
+        # shell (data-fleet-2 "passed" on the CAROUSEL at 10712 px while the
+        # provider was never started). Populated content is only claimed when a
+        # provider actually owned the name AND the shipped chain called it.
+        if not launched:
+            reason = 'media_app_never_launched'
+        elif busy:
+            reason = 'provider_name_busy_real_mms_owns_it'
+        elif not (owned and ready):
+            reason = 'provider_never_started'
+        elif n_calls == 0:
+            reason = 'provider_started_but_never_called'
+        elif not st['media_saved']:
+            reason = 'provider_called_but_no_frame'
+        else:
+            reason = 'provider_served_the_app'
+        ok = ok and reason == 'provider_served_the_app'
         summary = {
             'mode': mode,
             'pass': ok,
+            'reason': reason,
             'media_pixels': st['media_nb'],
             'threshold': a.threshold,
-            'stream_connected': 'NAC_RT_STREAM_CONNECTED' in console(),
-            'provider_name_owned': 'NAC_MMS_MOCK_NAME_OWNED' in console()
-                                   or 'NAC_MMS_PROVIDER_PREOWNED' in console(),
-            'provider_busy': 'NAC_MMS_MOCK_NAME_BUSY' in console()
-                             or 'NAC_MMS_PROVIDER_BUSY' in console(),
-            'provider_ready': 'NAC_MMS_PROVIDER_READY' in console(),
+            'stream_connected': 'NAC_RT_STREAM_CONNECTED' in con,
+            'provider_name_owned': owned,
+            'provider_busy': busy,
+            'provider_ready': ready,
             'provider_members': members,
-            'provider_calls': len([l for l in prov_lines if 'member=' in l]),
-            'app_launch': 'NAC_TILE_APP_LAUNCH tile=media' in console(),
-            'app_show': 'NAC_TILE_APP_SHOW_SENT tile=media' in console(),
+            'provider_calls': n_calls,
+            'app_launch': launched,
+            'app_show': 'NAC_TILE_APP_SHOW_SENT tile=media' in con,
             'evidence': str(out),
             'vehicle_tested': False, 'installable': False,
             'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
         }
         (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         print('MMS SUMMARY ' + json.dumps(summary, sort_keys=True), flush=True)
-        print(f'MMS DONE pass={ok}', flush=True)
+        print(f'MMS DONE pass={ok} reason={reason}', flush=True)
         return 0 if ok else 1
 
     def save(server, tag: str):
@@ -202,7 +236,15 @@ def main() -> int:
                 nb = nonblack(frame)
                 if nb:
                     st['media_nb'] = max(st['media_nb'], nb)
-                if nb >= a.threshold and not st['media_saved']:
+                # The 5556 stream only carries the MediaApp's own QML once the
+                # app has connected to it (NAC_RT_STREAM_CONNECTED in its log /
+                # the console). Before that the port can still hold a stale or
+                # HMI-derived frame - which is exactly how data-fleet-2 counted
+                # the CAROUSEL as a media screen. Require the connection.
+                connected = ('NAC_RT_STREAM_CONNECTED' in con)
+                if connected:
+                    st['connected'] = True
+                if st.get('connected') and nb >= a.threshold and not st['media_saved']:
                     st['media_saved'] = True
                     st['stage'] = 2
                     save(server, '01-media-open')
@@ -213,6 +255,8 @@ def main() -> int:
                              'echo NAC_MMS_PROVLOG_END')
                     time.sleep(a.settle)
                     save(server, '02-media-open-final')
+                    # finish() re-derives the verdict from the markers, so an
+                    # unconditional True here cannot turn a carousel into a pass.
                     return finish('pass', True)
                 # Probe once the app has had time to register/ask for data.
                 if st['stage'] == 1 and el > a.app_wait and not st.get('probed'):
@@ -236,15 +280,22 @@ def main() -> int:
                 return finish('guest-exit', False)
 
     # The real entry: start the guest, then run our loop.
-    # NAC_RT_APPS=auto is the tile-router lane: six app listeners must exist
-    # before boot (ports 5556..5561) even though only the media app is started,
-    # so the media app can connect later. See nac_multistream.combined_app_count.
-    names = {'5555': 'hmi', '5556': 'media', '5557': 'nav', '5558': 'settings',
-             '5559': 'phone', '5560': 'apps', '5561': 'drive'}
+    # Ports come from the fleet-wide shared map (tools/qemu_slots.py): explicit,
+    # then NAC_QEMU_SLOT (gate), then NAC_QEMU_SLOT_PREF, then legacy 5555.
+    # NAC_RT_APPS=auto needs all seven listeners up before boot even though only
+    # the media app is started, so the app can connect to its port later.
+    from qemu_slots import (env_for_slot, ports_range, resolve_slot,
+                            stream_names)
+    slot = resolve_slot()
+    for key, value in env_for_slot(slot).items():
+        os.environ.setdefault(key, value)
+    ports = ports_range(slot)
+    names = stream_names(slot)
+    print(f'MMS PORTS slot={slot} ports={ports}', flush=True)
     sys.argv = [sys.argv[0],
                 '--mode', 'combined',
-                '--ports', '5555-5561',
-                '--stream-names', ','.join(f'{p}={n}' for p, n in names.items()),
+                '--ports', ports,
+                '--stream-names', names,
                 '--focus', 'hmi',
                 '--console-commands',
                 '--view-mode', 'replace',

@@ -1,0 +1,1 @@
+qemu-system-arm: -nic user,model=imx.enet,hostfwd=tcp::5605-:10.0.2.15:5605: Could not set up host forwarding rule 'tcp::5605-:10.0.2.15:5605'
