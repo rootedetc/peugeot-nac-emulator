@@ -25,3 +25,12 @@ Next discriminating observation: the same single boot under the multi-slot
 gate (which must export `NAC_QEMU_SLOT`; this branch still carries the older
 single-lock `tools/qemu_gate.sh`, so the slot must come from the lead's gate or
 an explicit `NAC_RT_PORT`).
+
+## probe-a6 (2026-11-29, slot 3) — NO-CLAIM for the master
+
+Booted (handshake confirmed), guard verdict `NAC_MASTER_WAIT owned=0 wait=60s
+attempt=1` → retry. The observers produced **nothing**: the lane sets
+`NAC_RT_HMI_TAIL=0`, so the master's stderr never reaches the console, and
+`NAC_MASTER_PRELOAD`/`NAC_MASTER_DUMP_ON_STALL` are not in qemu_rt3's
+forwarded-env whitelist, so they never reached the guest. The crash reporter
+named no pid. Details: `probe-a6/NO-CLAIM.md`.
