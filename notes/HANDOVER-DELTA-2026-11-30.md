@@ -142,3 +142,16 @@ Commands in `evidence/instant-boot-2026-11-28/run_ib_*.sh`, results in
   protocol (survives loadvm), then re-run one resume.
 - `--mode check` compares the pinned profile: create at SMP=2/HMI_TAIL=1
   fails the SMP=4/HMI_TAIL=0 pin — expected; resume tolerates it.
+
+## 8. B3 status-line readout attempt on the sandbox (sbx-b3diag)
+
+Raw combined-lane boot with `NAC_RT_TIMEGROUP_PROBE=1 NAC_RT_ITEM_TREE=1
+NAC_RT_MOCK_VERBOSE=1 NAC_MOCK_VEHICLE_SIGNALS=736=9` (command in
+`evidence/statusline-2026-11-30/sbx-b3diag/run_b3.sh`, console + NOTES
+there). Findings: mock vehicle emits all four carinfo signals; the real
+CarInfo (pid file written, `SIDEBAR_SERVICES_STARTED carinfo=1`) **exits at
+startup** on this host (0-byte log, `pidof` empty) — same B8-class host
+issue as the master; combined HMI logs only `TIMEGROUP_PROBE
+step=availability_signal`, no DateTime slot lines; `736=9` yields no
+`format: 9`. B3's discriminator needs the real CarInfo alive → stock lane /
+owner Mac. Board B3 row updated.
