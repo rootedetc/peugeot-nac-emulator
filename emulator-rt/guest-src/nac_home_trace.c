@@ -324,6 +324,93 @@ void nac_home_cmd(void *self, const void *cmd)
     if (p) probe_filters(self, (int)p[3]);
 }
 
+/* ---- per-filter acceptInput observers (opt-in NAC_HOME_PROBE=1) ----------
+ * triggerFilters returns 0 for every synthetic command we can build (probe A
+ * flag=1, probe B the registered 5-byte line with byte[3]=0x24 and flag=1).
+ * The veto therefore happens inside one of the five InputEventsFilter
+ * implementations, each of which compares SInputLine fields the 5-byte
+ * InputCommand cannot populate. These wrappers only CALL the shipped methods
+ * and log what they returned - they never change an argument or a result. */
+static void *real_f_fp, *real_f_ssw, *real_f_ctx, *real_f_aud, *real_f_swt;
+static int filter_lines;
+
+static void filter_log(const char *name, int ret, const int *line)
+{
+    char b[BUF];
+    int n;
+    if (filter_lines >= 60) return;
+    filter_lines++;
+    if (line)
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_FILTER name=%s ret=%d line=%08x,%08x,%08x,%08x,%08x,%08x\n",
+                     name, ret, line[0], line[1], line[2], line[3], line[4], line[5]);
+    else
+        n = snprintf(b, sizeof b, "NAC_HOME_FILTER name=%s ret=%d line=null\n",
+                     name, ret);
+    emit(b, n);
+}
+
+static int probe_env(void)
+{
+    const char *e = getenv("NAC_HOME_PROBE");
+    return e && e[0] == '1' && e[1] == '\0';
+}
+
+int nac_home_f_fp(const void *self, const void *line, const void *out)
+    __asm__("_ZNK11InputEvents15FaceplateFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+int nac_home_f_fp(const void *self, const void *line, const void *out)
+{
+    void *real = resolve(&real_f_fp,
+        "_ZNK11InputEvents15FaceplateFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+    int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
+    if (probe_env()) filter_log("faceplate", ret, (const int *)line);
+    return ret;
+}
+
+int nac_home_f_ssw(const void *self, const void *line, const void *out)
+    __asm__("_ZNK11InputEvents9SSWFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+int nac_home_f_ssw(const void *self, const void *line, const void *out)
+{
+    void *real = resolve(&real_f_ssw,
+        "_ZNK11InputEvents9SSWFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+    int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
+    if (probe_env()) filter_log("ssw", ret, (const int *)line);
+    return ret;
+}
+
+int nac_home_f_ctx(const void *self, const void *line, const void *out)
+    __asm__("_ZNK11InputEvents20DisplayContextFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+int nac_home_f_ctx(const void *self, const void *line, const void *out)
+{
+    void *real = resolve(&real_f_ctx,
+        "_ZNK11InputEvents20DisplayContextFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+    int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
+    if (probe_env()) filter_log("displayctx", ret, (const int *)line);
+    return ret;
+}
+
+int nac_home_f_aud(const void *self, const void *line, const void *out)
+    __asm__("_ZNK11InputEvents11AudioFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+int nac_home_f_aud(const void *self, const void *line, const void *out)
+{
+    void *real = resolve(&real_f_aud,
+        "_ZNK11InputEvents11AudioFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+    int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
+    if (probe_env()) filter_log("audio", ret, (const int *)line);
+    return ret;
+}
+
+int nac_home_f_swt(const void *self, const void *line, const void *out)
+    __asm__("_ZNK11InputEvents23SteeringWheelTypeFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+int nac_home_f_swt(const void *self, const void *line, const void *out)
+{
+    void *real = resolve(&real_f_swt,
+        "_ZNK11InputEvents23SteeringWheelTypeFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
+    int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
+    if (probe_env()) filter_log("steering", ret, (const int *)line);
+    return ret;
+}
+
 /* ---- offline discriminating probe (opt-in NAC_HOME_PROBE=1) -------------
  * m25 proved the ladder reaches triggerFilters but it returns 0 for BOTH 0x24
  * and 0x20, so sgnInputCmdReceived is never emitted and nothing reaches the
