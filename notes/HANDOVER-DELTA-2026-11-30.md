@@ -100,3 +100,29 @@ boot (`/tmp/run_navfdt.sh` recipe: `SIX_TILES=nav NAC_RT_NAV_FDT=1`).
    sensor never own their names here (`NAC_MASTER_SVC_WAIT missing=` vs the
    owner Mac) — likely mock-service death under TCG; compare
    `NAC_RT_SERVICE_HOOK`/mock logs between hosts.
+
+## 6. Follow-up in the same session: B8 attribution boot (probe-sbx-b8diag)
+
+Drove a raw diagnostic lane (`qemu_rt3.py --run-dir /tmp/nac-b8diag
+--console-commands`, combined mode, SMP=2, `NAC_RT_HMI_TAIL=1`) and dumped the
+stalled master through the `extra.cmd` mailbox after `NAC_MASTER_START_FAILED`
+(scripts committed in the evidence dir). Findings (verbatim markers in
+`evidence/master-stall-2026-11-29/probe-sbx-b8diag/console.log`, analysis in
+its `NOTES.md`):
+
+- Master process starts (fake-unit ok), its stderr ends after opening
+  `resource-table-cfg.itz` + `wt.itz`(+journal) + the `shared_public` dir —
+  **no `RequestName` for `org.ovip.uifwk` ever happens**; while stalled it is
+  `S (sleeping)` with threads in `poll_schedule_timeout`/`futex`/`pipe_wait`,
+  and the process is gone by a later dump. Not a crash at startup — a block in
+  AFW init, then exit.
+- Bus at stall time HAS ProfileManagement, sensor(s), AEC, NSM, NSC, carinfo,
+  WIFI.MgrService, `org.ovip.uifwk.hmilc`; only `ResourcesResetManager` was
+  missing at `NAC_MASTER_SVC_WAIT` (it is not started by any lane script).
+- AEC `onRegisterApplication` calls are seen; regreply answers some
+  (`seen=8 answered=5`).
+
+Conclusion: on this sandbox B8 is a deterministic block before RequestName;
+master-dependent lanes (B1/B2/B5) stay pending here and are staged for the
+owner Mac. Extra.cmd mailbox driving pattern (write whole file, new mtime =
+one command, keep lines short) works well for ad-hoc guest dumps — reuse it.

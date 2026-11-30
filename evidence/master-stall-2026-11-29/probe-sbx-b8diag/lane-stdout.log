@@ -1,0 +1,8 @@
+qemu-gate: acquired (pid 10827)
+QEMU pid 10836; diagnostic lane
+Console: /tmp/nac-b8diag/console.log
+QMP: /tmp/nac-b8diag/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 845 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-b8diag/extra.cmd
