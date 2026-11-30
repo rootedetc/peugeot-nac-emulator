@@ -126,3 +126,19 @@ Conclusion: on this sandbox B8 is a deterministic block before RequestName;
 master-dependent lanes (B1/B2/B5) stay pending here and are staged for the
 owner Mac. Extra.cmd mailbox driving pattern (write whole file, new mtime =
 one command, keep lines short) works well for ad-hoc guest dumps — reuse it.
+
+## 7. B7 instant-boot lane on the sandbox (create + smoke + 2 resumes)
+
+Commands in `evidence/instant-boot-2026-11-28/run_ib_*.sh`, results in
+`SBX-2026-11-30-NOTES.md` + `instant-{smoke,create,resume}-sbx-*.json` there.
+- create/smoke: carousel ~123 s at SMP=2, savevm 3.3-4.7 s (392 MiB valid
+  VMState), loadvm <1 s, VM running after — mechanics solid on this host.
+- Both resumes: probe port 5605 **ACCEPTED on retry attempt 2** (~0.52 s) —
+  the release transport works. But restored console is 0 bytes, no
+  `NAC_RT_STREAM_CONNECTED`, no fresh frame → `release_claim: unreleased`.
+  Guest-side `NAC_RT_STREAM_PARK_RELEASE` goes to the dead UART, so whether
+  the accepted probe really releases the park is unobservable from the
+  console. Next: bridge writes park/release markers into the stream
+  protocol (survives loadvm), then re-run one resume.
+- `--mode check` compares the pinned profile: create at SMP=2/HMI_TAIL=1
+  fails the SMP=4/HMI_TAIL=0 pin — expected; resume tolerates it.

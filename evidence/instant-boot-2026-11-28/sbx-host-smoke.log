@@ -1,0 +1,21 @@
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-03c9rywt
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:5605 -> guest 10.0.2.15:5605
+QEMU pid 11371; diagnostic lane
+Console: /tmp/nac-visible-03c9rywt/console.log
+QMP: /tmp/nac-visible-03c9rywt/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 852 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-03c9rywt/extra.cmd
+INSTANT smoke first carousel frame t=115.64s nonblack=13983 seq=0
+INSTANT smoke NAC_RT_COMBINED_CAROUSEL_READY t=122.68s
+INSTANT park: parked=True dt=1.03s ack=hmi-socket-dropped
+INSTANT smoke: savevm smoke at t=123.71s
+INSTANT smoke savevm valid=True
+NAC_TILE_ROUTER reset (restore barrier)
+INSTANT smoke loadvm return='' err=None dt=0.99s (load-relative)
+INSTANT unpark: sent=True
+save_png: no composited frame yet; nothing to save
+INSTANT DONE {"label": "sbx-smoke1", "load_to_input_ready_s": null, "mode": "smoke", "phases": {"hmi_generations": [0, 1, 2], "interaction": {"click": {}, "home": {}, "input_ready_at": null}, "loadvm": {"info_snapshots_after": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             392 MiB 2026-11-30 06:23:20  0000:02:03.445         --\r\n", "loadvm_return": "", "loadvm_seconds": 0.99, "query_status_after": {"running": true, "status": "running"}, "t_request_from_qemu_s": 128.53, "t_return_from_qemu_s": 129.517, "tag": "smoke"}, "park": {"ack": "hmi-socket-dropped", "command": "touch /tmp/nac/stream-park", "parked": true, "requested": true, "seconds": 1.03, "t_request": 28971.718390488}, "reconnect_markers": {"NAC_RT_STREAM_CONNECTED": 0, "NAC_RT_STREAM_LOST": 0}, "reload": null, "restore_epoch": 2, "restore_server_epoch": 2, "savevm": {"info_snapshots": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             392 MiB 2026-11-30 06:23:20  0000:02:03.445         --\r\n", "parsed": {"line": "--      smoke             392 MiB 2026-11-30 06:23:20  0000:02:03.445         --", "tag": "smoke", "vm_clock": "0000:02:03.445", "vm_state_bytes": 411041792}, "query_status": {"running": true, "status": "running"}, "savevm_return": "", "savevm_seconds": 4.69, "tag": "smoke", "valid": true}, "t_carousel_marker": 122.68, "t_first_frame": 115.64, "t_first_frame_after_load_s": null, "t_input_ready_s": null, "t_load_request_s": 0.0, "t_load_return_s": 0.986, "unpark": {"command": "rm -f /tmp/nac/stream-park", "sent": true}}, "reason": "interaction-incomplete", "t_carousel_marker_s": 122.68, "t_first_carousel_frame_s": 115.64, "within_5s_budget": null}
+Guest launcher exited (1); logs in /tmp/nac-visible-03c9rywt

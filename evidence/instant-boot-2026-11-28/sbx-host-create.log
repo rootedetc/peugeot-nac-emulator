@@ -1,0 +1,18 @@
+Formatting '/workspace/github__rootedetc__peugeot-nac-emulator/emulator-rt/images/nac-instant.qcow2', fmt=qcow2 cluster_size=65536 extended_l2=off compression_type=zlib size=1073741824 backing_file=/workspace/github__rootedetc__peugeot-nac-emulator/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img backing_fmt=raw lazy_refcounts=off refcount_bits=16
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5555,5556,5557,5558,5559,5560,5561 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-d9f51bml
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:5605 -> guest 10.0.2.15:5605
+QEMU pid 11505; diagnostic lane
+Console: /tmp/nac-visible-d9f51bml/console.log
+QMP: /tmp/nac-visible-d9f51bml/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 852 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-d9f51bml/extra.cmd
+INSTANT create first carousel frame t=116.83s nonblack=13983 seq=0
+INSTANT create NAC_RT_COMBINED_CAROUSEL_READY t=123.24s
+INSTANT park: parked=True dt=1.57s ack=hmi-socket-dropped
+INSTANT create: savevm nacready at t=124.81s
+INSTANT create savevm valid=True parsed={'tag': 'nacready', 'vm_state_bytes': 412090368, 'vm_clock': '0000:02:04.503', 'line': '--      nacready          393 MiB 2026-11-30 06:54:36  0000:02:04.503         --'}
+INSTANT DONE {"label": "sbx-create1", "load_to_input_ready_s": null, "mode": "create", "phases": {"hmi_generations": [0, 1], "interaction": null, "loadvm": null, "park": {"ack": "hmi-socket-dropped", "command": "touch /tmp/nac/stream-park", "parked": true, "requested": true, "seconds": 1.57, "t_request": 30846.985983084}, "reconnect_markers": {"NAC_RT_STREAM_CONNECTED": 0, "NAC_RT_STREAM_LOST": 0}, "reload": null, "restore_epoch": null, "restore_server_epoch": null, "savevm": {"info_snapshots": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      nacready          393 MiB 2026-11-30 06:54:36  0000:02:04.503         --\r\n", "parsed": {"line": "--      nacready          393 MiB 2026-11-30 06:54:36  0000:02:04.503         --", "tag": "nacready", "vm_clock": "0000:02:04.503", "vm_state_bytes": 412090368}, "query_status": {"running": true, "status": "running"}, "savevm_return": "", "savevm_seconds": 3.3, "tag": "nacready", "valid": true}, "t_carousel_marker": 123.24, "t_first_frame": 116.83, "t_first_frame_after_load_s": null, "t_input_ready_s": null, "t_load_request_s": null, "t_load_return_s": null, "unpark": null}, "reason": "ok", "t_carousel_marker_s": 123.24, "t_first_carousel_frame_s": 116.83, "within_5s_budget": null}
+Guest launcher exited (0); logs in /tmp/nac-visible-d9f51bml
