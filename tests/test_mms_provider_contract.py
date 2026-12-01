@@ -229,6 +229,29 @@ class WitnessIsMeasurementOnly(unittest.TestCase):
     def setUp(self):
         self.src = read(ROOT / "tools/mms_provider_witness.py")
 
+    def test_main_does_not_shadow_qemu_slots_helpers(self):
+        """A function-local import binds the name for the WHOLE of main().
+
+        `from qemu_slots import ... resolve_slot` placed inside main() made the
+        earlier `slot = resolve_slot()` at the top raise UnboundLocalError, so
+        the witness died immediately after the gate handed it a slot and before
+        QEMU started. That is exactly what data-fleet-4/5 looked like from the
+        outside: a granted slot and an empty console log."""
+        import ast
+        tree = ast.parse(self.src)
+        main = next(n for n in tree.body
+                    if isinstance(n, ast.FunctionDef) and n.name == "main")
+        imported = set()
+        for node in ast.walk(main):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for alias in node.names:
+                    imported.add(alias.asname or alias.name.split(".")[0])
+        # Only names that main() would otherwise resolve from module scope
+        # matter; recomputing them in place is the bug, shadowing is the cause.
+        shadowing = imported & {"qemu_slots", "resolve_slot", "env_for_slot",
+                                "lane_args", "port_for", "run_visible_emu"}
+        self.assertFalse(shadowing, f"main() shadows module-level imports: {shadowing}")
+
     def test_no_host_drawing(self):
         for bad in ("QPainter", "drawRect", "fillRect", "QImage("):
             self.assertNotIn(bad, self.src)

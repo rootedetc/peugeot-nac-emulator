@@ -398,7 +398,13 @@ def main() -> int:
     # then NAC_QEMU_SLOT (gate), then NAC_QEMU_SLOT_PREF, then legacy 5555.
     # NAC_RT_APPS=auto needs all seven listeners up before boot even though only
     # the media app is started, so the app can connect to its port later.
-    from qemu_slots import env_for_slot, lane_args, resolve_slot
+    #
+    # do NOT re-import qemu_slots here: in Python a function-local import binds
+    # the name for the WHOLE of main(), so the `slot = resolve_slot()` at the
+    # top of main raised UnboundLocalError and the witness died right after the
+    # gate handed it a slot, before QEMU. (That is why data-fleet-4/5 produced
+    # no console at all.) The module-level import at the top of this file is
+    # the single source; reuse it.
     slot = resolve_slot()
     for key, value in env_for_slot(slot).items():
         os.environ.setdefault(key, value)
