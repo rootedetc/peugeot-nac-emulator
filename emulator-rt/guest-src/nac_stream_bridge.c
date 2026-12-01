@@ -293,6 +293,8 @@ static int stream_w, stream_h;
  * and re-sends the cached frame. */
 static volatile int stream_parked;
 static int stream_park_wanted;
+/* TCP connects THIS process issued (see the stale-fd verdict in input_thread) */
+static volatile int stream_own_connects;
 /* Bounded connect retry accounting (see stream_connect): attempts since the
  * last success, used for the log cadence and the caller's backoff. */
 static int connect_fail_streak;
@@ -388,6 +390,7 @@ static int stream_connect(void) {
             "NAC_BRIDGE_CONNECT attempt=%d rc=0 target=%s:%d\n",
             connect_fail_streak + 1, host, port);
     connect_fail_streak = 0;
+    if (stream_own_connects < 32767) ++stream_own_connects;
     fprintf(stderr, "NAC_RT_STREAM_CONNECTED=%s:%d\n", host, port);
     return s;
 }
@@ -2565,11 +2568,169 @@ static int park_window_step(long t_park_ms) {
     return release;
 }
 
+/* ---- in-band release over the stream channel (2026-12-01) ------------------
+ * The restored UART is dead (resume-1 2026-11-29: 0 console bytes in 8 min),
+ * so every park/release marker the bridge prints is unobservable after a
+ * -loadvm. The stream socket is the ONE channel the host controls on both
+ * sides: the bridge connects to the host viewer (stream port), the host writes
+ * into the same socket. That write direction is a control channel for this
+ * lane only: a record "NACR" + action byte, answered in-band by the bridge, so
+ * the host can (a) learn whether the park is CURRENTLY latched and made
+ * observable (CLI `attempt`) and (b) release the park without any guest input
+ * (CLI `release` after its probe port stopped answering). Guest input (NACI)
+ * is unchanged; a record that is not NACR is parsed exactly as before.
+ *
+ * Deliberately in-band and NOT counted as a frame: the host never invents
+ * pixels, it only reads the bridge's own state over a channel that survives
+ * loadvm. */
+#define STREAM_CLI_MAGIC "NACR"
+#define STREAM_CLI_ATTEMPT 1   /* is the park latched + probe listener bound? */
+#define STREAM_CLI_RELEASE 2   /* release the park (falls back to the marker) */
+#define STREAM_CLI_DIRECT 3    /* chain-kill attribution: no input thread */
+#define STREAM_CLI_STATUS 4    /* state readback only */
+#define STREAM_CLI_MAX 4       /* bounded: a foreign client must not queue */
+static volatile int stream_cli_attempts;   /* CLI records seen this process */
+static volatile int stream_cli_releases;   /* CLI releases honoured */
+static volatile int stream_release_watch;  /* input thread alive at loadvm */
+
+/* TCP_INFO (Linux struct tcp_info prefix on armhf 3.10, ABI stable first 8
+ * unsigned bytes: state, ca_state, retransmits, probes, backoff, options,
+ * wscale bits, flags). The link state is the only thing the host cannot see
+ * from the outside, and it is what distinguishes "the restored fd is dead but
+ * still bound to my 4-tuple" from "the host is not connected at all". */
+struct nac_tcp_info_head {
+    unsigned char state, ca_state, retransmits, probes, backoff, options, wscale, flags;
+};
+#define IPPROTO_IP 0
+#define TCP_INFO 11
+
+static int stream_link_state(void) {
+    extern int getsockopt(int, int, int, void *, unsigned int *);
+    int s = stream_sock;
+    struct nac_tcp_info_head ti;
+    unsigned int len = sizeof(ti);
+    int rc;
+    if (s < 0) return -1;
+    memset(&ti, 0, sizeof(ti));
+    rc = getsockopt(s, IPPROTO_IP, TCP_INFO, &ti, &len);
+    if (rc != 0) return -2;
+    return (int)ti.state;
+}
+
+/* Caller holds stream_lock. One CLI record in, one CLI answer out. */
+static void stream_cli(int action) {
+    char out[128];
+    int n;
+    int s = stream_sock;
+    int st = stream_link_state();
+    int want = 0;
+    if (action == STREAM_CLI_ATTEMPT || action == STREAM_CLI_STATUS)
+        want = 1;
+    n = 0;
+    out[n++] = 'N'; out[n++] = 'A'; out[n++] = 'C'; out[n++] = 'R';
+    out[n++] = (char)(action & 0xff);
+    out[n++] = (char)(want ? stream_parked : (stream_parked ? 2 : 0));
+    out[n++] = (char)(stream_park_wanted ? 1 : 0);
+    out[n++] = (char)(stream_park_listen >= 0 ? 1 : 0);
+    out[n++] = (char)(stream_own_connects > 255 ? 255 : stream_own_connects);
+    out[n++] = (char)(stream_cli_attempts > 255 ? 255 : stream_cli_attempts);
+    out[n++] = (char)(stream_cli_releases > 255 ? 255 : stream_cli_releases);
+    out[n++] = (char)(stream_release_watch > 255 ? 255 : stream_release_watch);
+    out[n++] = (char)(stream_sock < 0 ? 0xff : (st & 0xff));
+    out[n++] = 0;   /* reserved: keeps the answer 14 bytes, wire-stable */
+    if (s < 0) { stream_sock = stream_connect(); s = stream_sock; }
+    if (s < 0) return;
+    if (send_all(s, out, (__SIZE_TYPE__)n) != 0) {
+        close(s);
+        stream_sock = -1;
+        fprintf(stderr, "NAC_RT_STREAM_CLI_LOST action=%d\n", action);
+        return;
+    }
+    if (want) {
+        ++stream_cli_attempts;
+        fprintf(stderr, "NAC_RT_STREAM_CLI action=attempt parked=%d "
+                        "listen=%d park_wanted=%d link=%d own=%d bin=%d\n",
+                (int)stream_parked, (int)(stream_park_listen >= 0),
+                (int)stream_park_wanted, st, (int)stream_own_connects,
+                (int)(stream_sock >= 0));
+        return;
+    }
+    if (action == STREAM_CLI_RELEASE) {
+        if (stream_parked) {
+            ++stream_cli_releases;
+            park_listen_close();
+            stream_parked = 0;   /* caller holds stream_lock (CLI dispatch) */
+            stream_park_release_reason = 3;   /* probe-out (see the marker) */
+            if (access(stream_park_path, 0) == 0) {   /* keep the guest filesystem clean */
+                extern int unlink(const char *);
+                unlink(stream_park_path);
+            }
+            fprintf(stderr, "%s reason=cli-inband bytes=%d\n",
+                    stream_park_release_marker, n);
+        }
+        return;
+    }
+    fprintf(stderr, "NAC_RT_STREAM_CLI action=%d release_watch=%d\n",
+            action, (int)stream_release_watch);
+}
+
+/* Session liveness ping for the host viewer: "NACP" + pid, once a second on the
+ * SAME socket. It tells the live host (a) that a guest process is still
+ * feeding this connection and (b) which pid it is, so a fresh process after
+ * -loadvm is identifiable in the host's evidence. The bridge is a preload with
+ * no constructors, so the thread starts from the same entry points the input
+ * thread uses. */
+#define SESSION_PING_US 1000000L
+static volatile int ping_thread_started;
+static void *ping_thread(void *arg) {
+    (void)arg;
+    for (;;) {
+        if (stream_sock >= 0 && !stream_parked) {
+            char p[8];
+            int pid;
+            extern int getpid(void);
+            p[0] = 'N'; p[1] = 'A'; p[2] = 'C'; p[3] = 'P';
+            pid = getpid();
+            p[4] = (char)(pid & 0xff);
+            p[5] = (char)((pid >> 8) & 0xff);
+            p[6] = (char)((pid >> 16) & 0xff);
+            p[7] = (char)((pid >> 24) & 0xff);
+            stream_lock();
+            if (stream_sock >= 0 && !stream_parked
+                    && send_all(stream_sock, p, sizeof(p)) != 0)
+                fprintf(stderr, "NAC_RT_STREAM_PING_LOST pid=%d\n", pid);
+            stream_unlock();
+        }
+        usleep(SESSION_PING_US);
+    }
+    return 0;
+}
+
 static void *input_thread(void *arg) {
     (void)arg;
     unsigned char buf[16];
     __SIZE_TYPE__ have = 0;
     long t_park_ms = 0;
+    /* Post-restore fd polarity (2026-12-01). The fd to the PRE-load host (the
+     * create run's viewer) is captured state: after a fresh-process -loadvm
+     * that peer is gone and nothing ever arrives on it, so a blocking recv()
+     * there returns EAGAIN forever. A LIVE link to THIS process's host viewer
+     * always carries the session PING ('N','A','C','P') within SESSION_PING_S,
+     * and it can also be named directly: a TCP connection to us cannot exist
+     * before this process called connect(), so `own` (connect successes seen
+     * in this process) at loadvm time, or only in-band CLI traffic on this fd,
+     * proves the fd belongs to the pre-load host. */
+    int stale = 0;          /* fd rewound onto the pre-load host */
+    int car_seen = 0;       /* this fd carried an in-band CLI record */
+    int own_at_start = -1;  /* own connect count when the first fd is judged */
+    long t_verdict_ms = 0;  /* 0 = waiting for the liveness verdict */
+    {
+        extern int getpid(void);
+        fprintf(stderr, "NAC_RT_STREAM_INPUT_START pid=%d watch=%d own=%d\n",
+                getpid(), (int)stream_release_watch, (int)stream_own_connects);
+    }
+    own_at_start = stream_own_connects;
+    stream_release_watch = 1;   /* from here on the park window always runs */
     {   /* capture-barrier knob, read once (never forwarded as a guest env) */
         const char *p = getenv("NAC_RT_STREAM_PARK");
         stream_park_wanted = (p && *p && *p != '0');
@@ -2579,7 +2740,8 @@ static void *input_thread(void *arg) {
         }
     }
     while (1) {
-        if (stream_park_wanted && (stream_parked || access(stream_park_path, 0) == 0)) {
+        if ((stream_park_wanted || stream_release_watch)
+                && (stream_parked || access(stream_park_path, 0) == 0)) {
             if (!stream_parked) {
                 stream_lock();
                 if (stream_sock >= 0) {
@@ -2645,7 +2807,9 @@ static void *input_thread(void *arg) {
             }
             continue;
         }
+        long t_recv = park_monotonic_ms();
         int n = recv(sock, buf + have, sizeof(buf) - have, 0);
+        long quiet = park_monotonic_ms() - t_recv;
         if (n < 0) {
             extern int *__errno_location(void);
             int e = *__errno_location();
@@ -2691,9 +2855,73 @@ static void *input_thread(void *arg) {
             usleep(500000);
             continue;
         }
+        if (!car_seen && buf[0] == 'N' && buf[1] == 'A' && buf[2] == 'C' &&
+            buf[3] == 'R')
+            car_seen = 1;
+        /* Liveness verdict on a restored fd (see the header of this thread):
+         * only the SESSION PING proves a live link to a host that exists now.
+         * Nothing proves death faster than the pid switch: after a
+         * fresh-process -loadvm this process issued no connect yet and CLIs
+         * arrive from the host's control socket on some fd. A stale fd is
+         * replaced by a REAL connect() to the host the guest is configured
+         * for, i.e. the same path a cold boot takes. quiet is this read's
+         * timing: the restored stream fd has SO_RCVTIMEO=1 s (the 1 s idle
+         * wake-up), the host's control socket does not, so an overlong read
+         * is itself evidence that this fd is not our stream. */
+        if (t_verdict_ms == 0) {
+            if (buf[0] == 'N' && buf[1] == 'A' && buf[2] == 'C' && buf[3] == 'P') {
+                t_verdict_ms = park_monotonic_ms();
+                stale = 0;
+            } else if (car_seen || stream_own_connects == own_at_start || quiet > 1500) {
+                stale = 1;
+                fprintf(stderr,
+                        "NAC_RT_STREAM_POLL_STALE fd=%d own=%d own_at_start=%d "
+                        "cli=%d quiet=%ld first_byte=%d\n",
+                        sock, (int)stream_own_connects, own_at_start,
+                        car_seen, quiet, (int)buf[0]);
+            } else {
+                t_verdict_ms = park_monotonic_ms();
+            }
+        } else if (!car_seen && stream_own_connects == own_at_start
+                   && park_monotonic_ms() - t_verdict_ms > 2000) {
+            stale = 1;
+            fprintf(stderr, "NAC_RT_STREAM_POLL_SILENT fd=%d\n", sock);
+        }
+        if (stale) {
+            stream_lock();
+            if (stream_sock == sock) {
+                extern int shutdown(int, int);
+                shutdown(sock, 2);
+                stream_sock = stream_connect();   /* ours: own_connects++ */
+            }
+            stream_unlock();
+            have = 0;
+            car_seen = 0;
+            stale = 0;
+            t_verdict_ms = 0;
+            own_at_start = stream_own_connects;
+            usleep(500000);
+            continue;
+        }
+        /* parse complete records: "NACR" u8 action (in-band control, 6 bytes
+         * including the answer's own action byte) or the NACI packets
+         * "NACI" u8 type u32 x u32 y (guest input, 13 bytes). */
         have += (unsigned int)n;
-        /* parse complete NACI packets: "NACI" u8 type u32 x u32 y */
         __SIZE_TYPE__ pos = 0;
+        while (have - pos >= 6 && buf[pos] == 'N' && buf[pos + 1] == 'A' &&
+               buf[pos + 2] == 'C' && buf[pos + 3] == 'R') {
+            int action = (int)buf[pos + 4];
+            pos += 6;
+            stream_lock();
+            stream_cli(action);
+            if (action == STREAM_CLI_RELEASE && stream_sock >= 0 && cached_frame) {
+                /* The park is gone: re-send the cached real frame on the
+                 * connection this CLI arrived on (the ordinary path below
+                 * keeps its own copy of the socket). */
+                send_frame_packet(cached_frame, cached_w, cached_h);
+            }
+            stream_unlock();
+        }
         while (have - pos >= 13 && buf[pos] == 'N' && buf[pos + 1] == 'A' &&
                buf[pos + 2] == 'C' && buf[pos + 3] == 'I') {
             unsigned int type = buf[pos + 4];
@@ -2850,6 +3078,11 @@ unsigned eglSwapBuffers(void *display, void *surface) {
     if (!getenv("NAC_RT_NO_INPUT") && !input_thread_started) {
         unsigned long tid;
         if (pthread_create(&tid, 0, input_thread, 0) == 0) input_thread_started = 1;
+    }
+    if (!ping_thread_started && getenv("NAC_RT_STREAM")
+            && !getenv("NAC_RT_NO_INPUT")) {
+        unsigned long tid;
+        if (pthread_create(&tid, 0, ping_thread, 0) == 0) ping_thread_started = 1;
     }
     if (!x11_thread_started && env_flag("NAC_RT_X11_STREAM")) {
         unsigned long tid;
