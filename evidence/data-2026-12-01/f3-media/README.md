@@ -44,41 +44,58 @@ mount: mounting /dev/mmcblk3 on /mnt/root failed: Invalid argument
 `NAC_ROOTFS_OK` never appeared (0 occurrences), so `enter-guest.sh` could not
 mount the rootfs, no service started, and the tile was never launched.
 
-## The image fault (measured, not inferred)
+## The image fault — CORRECTED (superseded by the lead's fix)
 
-`firmware/` is a **symlink to `/Users/marko/Documents/peugeot/firmware`, shared by
-every worktree**, so this image is fleet-common, not per-lane.
-`rootfs-sd.img`, 1 GiB, mtime 2026-12-01 19:50.
+**Short version: host state, now fixed. My first reading of it was wrong and is
+retracted below.**
 
-Parsed directly from the image (`tools/qemu_rt3.py` starts QEMU with
-`snapshot=on`, so no run wrote it):
+`firmware/` is a symlink to `/Users/marko/Documents/peugeot/firmware`, shared by
+every worktree, and QEMU opens the image with `snapshot=on`, so no lane wrote it.
+The SD image had been re-staged with sha256 `584156d1...` instead of the
+pristine `6c83c8b1...`. The lead restored it from the boot bundle
+(main `2430c1e`) and added `tools/check_rootfs_image.py`, now wired into
+`tools/check_host.sh`, which must print `ROOTFS_IMAGE_OK` before any boot.
 
-| field | value | meaning |
+Verified after merging that fix:
+
+```
+$ python3 tools/check_rootfs_image.py
+ROOTFS_IMAGE_OK sha256=6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d
+```
+
+### Retraction of my first diagnosis
+
+I first reported "the filesystem advertises `HAS_JOURNAL` but carries no JBD2
+journal, and `s_journal_inum = 8` points at a `../bin/busybox` symlink" and
+called that the cause. **That conclusion was wrong**, and the fields are *still*
+exactly that on the pristine image:
+
+| field | broken image | **pristine image** |
 |---|---|---|
-| superblock magic | `0xef53` | valid ext4 |
-| block size | 4096 | |
-| `s_feature_compat` | `0x3c` | **HAS_JOURNAL is SET** |
-| `s_feature_incompat` | `0x242` | FILETYPE, EXTENTS, FLEX_BG |
-| `s_inodes_count` | 100032 | 6 groups |
-| group 0 `inode_table` | block 59 | readable; root inode 2 is a real directory |
-| **`s_journal_inum`** | **8** | the inode the kernel reads for journal recovery |
-| **inode 8** | **`mode=0o120777`, target `../bin/busybox`** | a *symlink*, not a journal |
+| `s_feature_compat` | `0x3c` (HAS_JOURNAL set) | `0x3c` (HAS_JOURNAL set) |
+| `s_journal_inum` | 8 | 8 |
+| inode 8 kind | `symlink -> ../bin/busybox` | `symlink -> ../bin/busybox` |
+| JBD2 magic anywhere | 0 hits | 0 hits |
 
-A scan of **all 100,032 inodes across all 6 groups** for a block starting with
-the JBD2 magic `0xc03b3998` returned **zero hits**. So the filesystem *advertises*
-`HAS_JOURNAL` while carrying no JBD2 journal at all, and the inode the kernel
-reads for it (`s_journal_inum = 8`) is a busybox symlink. That is exactly the
-`JBD2: no valid journal superblock found` the kernel printed. The rest of the
-filesystem looks intact (inode 2 is a directory at block 127754, block/inode
-bitmaps present), so this is journal-specific, not general corruption.
+Because the same readings hold for an image that boots perfectly, they cannot
+explain a mount failure. The real discriminator is on the console: **healthy
+boots never mention JBD2 at all** (0 occurrences in three good boots,
+e.g. `/tmp/nac-visible-iyqjm1g7/console.log`), while the broken ones attempted
+journal recovery and failed. ext4 only consults the journal when the filesystem
+is dirty (`RECOVER`) or a recovery is due, so the JBD2 line reports *that a
+recovery was attempted and could not complete*, which is a property of the
+staged image's state, not of the fields above.
 
-Reproduce in one command (read-only, no QEMU):
+I therefore removed the verdict from `tools/diag_rootfs_journal.py`: it now
+prints the fields for a JBD2 line you have already seen and explicitly refuses
+to declare a cause, pointing at `check_rootfs_image.py` (the sha256 guard)
+instead. A tool that "confirms" a cause on both a good and a bad image is worse
+than no tool.
+
+Reproduce the field readings (read-only, no QEMU):
 
 ```sh
-python3 tools/diag_rootfs_journal.py \
-  --json evidence/data-2026-12-01/f3-media/rootfs-journal-diag.json
-# -> VERDICT: HAS_JOURNAL is advertised but NO JBD2 superblock exists ...
-#    exit 1
+python3 tools/diag_rootfs_journal.py --no-sample
 ```
 
 The image is stable, not being written concurrently: sampled md5 over

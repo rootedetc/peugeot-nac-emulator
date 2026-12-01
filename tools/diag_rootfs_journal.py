@@ -1,26 +1,34 @@
 #!/usr/bin/env python3
-"""Diagnose why the shared firmware rootfs-sd.img fails to mount under QEMU.
+"""Diagnose the rootfs-sd.img journal state (read-only).
 
-Symptom this answers (2026-12-01, seen by two lanes at once):
+SYMPTOM this was written for (2026-12-01):
 
     JBD2: no valid journal superblock found
     EXT4-fs (mmcblk3): error loading journal
     mount: mounting /dev/mmcblk3 on /mnt/root failed: Invalid argument
 
-The image is a SHARED read-only input (firmware/ is a symlink to
-/Users/marko/Documents/peugeot/firmware), and QEMU opens it with snapshot=on, so
-no run modifies it. This tool reads only.
+That boot failure was HOST-STATE: the SD image had been re-staged with a
+different sha256 (584156d1..., not the pristine 6c83c8b1...). The lead restored
+it from the boot bundle and added tools/check_rootfs_image.py, which is the
+authoritative guard (it is in tools/check_host.sh).
 
-What it checks:
-  1. the ext4 superblock and the feature flags that decide journal handling;
-  2. whether the inode named by s_journal_inum is actually a journal;
-  3. a full scan for any block carrying the JBD2 magic 0xc03b3998;
-  4. a short stability sample, so "the image changed under us" is ruled in/out.
+IMPORTANT LIMIT, found by running this tool against the PRISTINE image:
+`s_journal_inum` is 8 on BOTH the broken and the pristine image, and inode 8 is
+a `../bin/busybox` symlink in both. A healthy boot also never prints a JBD2
+line at all (measured: 0 JBD2 occurrences in three good boots) because ext4
+only touches the journal when the filesystem is dirty / RECOVER is set.
+So the facts this tool reports do NOT by themselves explain a mount failure and
+must never be presented as a root cause. It is kept as:
+
+  * a cheap read-only description of the superblock fields that decide journal
+    handling, useful when a JBD2 error is actually on the console;
+  * a pointer to the real guard (`check_rootfs_image.py` sha256).
+
+Use check_rootfs_image.py to decide whether to boot. Use this only to explain a
+JBD2 line you have already seen.
 
 Usage: python3 tools/diag_rootfs_journal.py [--image PATH] [--json OUT]
-Exit:  0 = filesystem advertises HAS_JOURNAL and a real journal exists
-       1 = HAS_JOURNAL advertised but no usable journal (the observed fault)
-       3 = HAS_JOURNAL not advertised (mount should ignore the journal entirely)
+Exit:  0 = report produced (this tool no longer renders a pass/fail verdict)
        2 = image missing / unreadable superblock
 """
 from __future__ import annotations
@@ -206,6 +214,8 @@ def main() -> int:
     print(f"  compat   = 0x{sb['compat']:08x} {report['compat_flags']}")
     print(f"  incompat = 0x{sb['incompat']:08x} {report['incompat_flags']}")
     print(f"  HAS_JOURNAL advertised: {has_journal}")
+    print(f"  RECOVER (incompat 0x4) set: {bool(sb['incompat'] & 0x4)}  "
+          f"<- journal is only read when this is set or the fs is dirty")
     print(f"  s_journal_inum = {sb['journal_inum']} -> inode kind="
           f"{jnamed.get('kind')} mode={jnamed.get('mode')}"
           + (f" target={jnamed.get('target')!r}" if jnamed.get("target") else ""))
@@ -213,26 +223,18 @@ def main() -> int:
     if "stability" in report:
         print(f"  image stable across {3}s: {report['stability']['stable']}")
 
-    if not has_journal:
-        print("VERDICT: HAS_JOURNAL is not advertised; the kernel should not need "
-              "the journal. A JBD2 error here would point elsewhere.")
-        verdict = 3
-    elif hits:
-        print("VERDICT: journal advertised and a JBD2 superblock exists; the mount "
-              "fault is NOT a missing journal.")
-        verdict = 0
-    else:
-        print("VERDICT: HAS_JOURNAL is advertised but NO JBD2 superblock exists "
-              "anywhere in the filesystem, and s_journal_inum points at a "
-              f"{jnamed.get('kind')} ({jnamed.get('target')!r}). This is the "
-              "documented cause of 'JBD2: no valid journal superblock found'.")
-        verdict = 1
+    # Deliberately NOT a verdict. See the module docstring: these fields are the
+    # same on the known-broken and the known-pristine image, so deriving a
+    # pass/fail here would manufacture a cause that does not exist. The sha256
+    # guard (tools/check_rootfs_image.py) is the decision point.
+    print("NOTE: no pass/fail verdict from this tool. Decide with "
+          "`python3 tools/check_rootfs_image.py` (ROOTFS_IMAGE_OK required).")
+    report["verdict"] = None
 
-    report["verdict"] = verdict
     if a.json:
         Path(a.json).write_text(json.dumps(report, indent=2) + "\n")
         print(f"report written to {a.json}")
-    return verdict
+    return 0
 
 
 if __name__ == "__main__":
