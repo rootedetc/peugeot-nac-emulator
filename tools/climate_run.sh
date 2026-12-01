@@ -33,7 +33,7 @@ fi
 echo "CLIMATE_LANE card=$SD size=$sd_size"
 
 attempt=1
-max=3
+max=${CLIMATE_BOOT_RETRIES:-3}; max=$((max + 1))
 while [ "$attempt" -le "$max" ]; do
     dir=$OUT
     [ "$attempt" -gt 1 ] && dir="$OUT-attempt$attempt"
@@ -46,13 +46,26 @@ while [ "$attempt" -le "$max" ]; do
     set -e
     echo "CLIMATE_LANE attempt=$attempt rc=$rc out=$dir"
     # A real verdict stops the loop; anything else is a labelled no-claim that
-    # may retry once more (bounded by $max).
+    # may retry (bounded by $max). 2026-12-01: the B8 master stall hits roughly
+    # every second boot and wastes the whole slot before any climate code runs,
+    # so the default is 3 retries (main af36db5) and a stall is named from the
+    # master guard's own line rather than inferred.
     if [ -f "$dir/console-exit.log" ] &&
        grep -qE 'NAC_TILE_CLIMATE_REPORT|NAC_TILE_APP_SHOW' \
             "$dir/console-exit.log"; then
         echo "CLIMATE_LANE verdict_reached attempt=$attempt"
         exit 0
     fi
+    reason=unknown
+    if [ -f "$dir/console-exit.log" ] &&
+       grep -qE 'NAC_MASTER_WAIT owned=0' "$dir/console-exit.log"; then
+        reason=no_master
+    elif [ -f "$dir/console-exit.log" ] &&
+         grep -qE 'mmcblk3 on /mnt/root failed|no valid journal' \
+              "$dir/console-exit.log"; then
+        reason=rootfs_image
+    fi
+    echo "CLIMATE_LANE no_claim attempt=$attempt reason=$reason"
     attempt=$((attempt + 1))
     sleep 20
 done
