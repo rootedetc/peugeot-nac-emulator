@@ -63,6 +63,15 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     mode = a.mode or os.environ.get('NAC_TILE_MMS_MODE') \
         or os.environ.get('NAC_MMS_MODE') or 'mock'
+    # Reference datum for the source probe: the launcher this BUILD TREE holds.
+    # The guest prints md5 of /nac/nac-tile-apps.sh (what the payload shipped)
+    # and md5 of /tmp/nac-tile-apps.sh (this working tree, copied in by the
+    # probe call below). Cross-checked here so "the payload carries the hook" is
+    # a computed fact, not an eyeball comparison of two hex strings.
+    import hashlib
+    launcher = ROOT / 'emulator-rt/guest/nac-tile-apps.sh'
+    build_md5 = hashlib.md5(launcher.read_bytes()).hexdigest() if launcher.is_file() else None
+    print(f'MMS LAUNCHER_REF build_md5={build_md5} file={launcher}', flush=True)
     # NAC_TILE_* so the gate's typed `export` preamble carries it into the
     # initramfs shell (see DIAG_ENV_PREFIXES in tools/qemu_rt3.py); hmi-start.sh
     # then persists it into /tmp/nac-tile-diag.env for the launcher.
@@ -140,6 +149,25 @@ def main() -> int:
         os.replace(staged, rd / 'extra.cmd')
         print('MMS CMD ->', text, flush=True)
 
+    def build_tree_ref_cmds():
+        """Commands that put THIS build tree's launcher inside the guest.
+
+        The source probe can only compare files it can see, and /nac is the
+        payload, so a reference copy of `emulator-rt/guest/nac-tile-apps.sh`
+        goes to /tmp (tmpfs - no rootfs write). Base64 keeps it newline-safe and
+        is split into short lines: the guest shell takes ~1015 bytes per input
+        line and silently drops the tail of anything longer."""
+        text = launcher.read_bytes()
+        import base64
+        blob = base64.b64encode(text).decode()
+        out = ['rm -f /tmp/nac-tile-apps.sh.b64']
+        for i in range(0, len(blob), 700):
+            out.append(f'echo {blob[i:i + 700]} >> /tmp/nac-tile-apps.sh.b64')
+        out.append('base64 -d /tmp/nac-tile-apps.sh.b64 > /tmp/nac-tile-apps.sh; '
+                   'echo NAC_TILE_SRCPROBE_REF_WRITTEN '
+                   'bytes=$(/bin/busybox wc -c < /tmp/nac-tile-apps.sh)')
+        return out
+
     def dump(tag: str):
         con = console()
         (out / f'console-{tag}.log').write_text(con)
@@ -152,13 +180,34 @@ def main() -> int:
         calls = [l for l in lines if 'NAC_DBUS_CALL' in l
                  or 'NAC_TILE_' in l]
         (out / f'app-dbus-{tag}.txt').write_text('\n'.join(calls) + '\n')
+        # WHERE-IS-THE-LAUNCHER: every copy the guest shell could see, hashed.
+        src = [l for l in lines if 'NAC_TILE_SRCPROBE' in l]
+        (out / f'srcprobe-{tag}.txt').write_text('\n'.join(src) + '\n')
+        return src
+
+    def srcprobe_verdict(src_lines):
+        """(payload_md5, matches_build) from the probe's own markers.
+
+        'matches_build' is only True when the payload's packed launcher and the
+        host build-tree reference both hashed to the witness's build_md5 - i.e.
+        the running body provably carries the Media provider hook."""
+        def md5_of(path):
+            for line in src_lines:
+                if ' path=' + path + ' ' in line and ' md5=' in line:
+                    return line.split('md5=')[-1].strip()
+            return None
+        shipped = md5_of('/nac/nac-tile-apps.sh')
+        build = md5_of('/tmp/nac-tile-apps.sh')
+        ok = bool(build_md5) and shipped == build_md5 and build == build_md5
+        return shipped, ok
 
     def finish(tag: str, ok: bool) -> int:
         if st['finished']:
             return 0 if st['pass'] else 1
         st['finished'] = True
-        dump(tag)
+        src_lines = dump(tag)
         con = console()
+        shipped_md5, payload_has_hook = srcprobe_verdict(src_lines)
         prov = (out / f'provider-calls-{tag}.txt')
         prov_lines = prov.read_text().splitlines() if prov.exists() else []
         members = sorted({l.split('member=')[1].split()[0]
@@ -200,6 +249,9 @@ def main() -> int:
             'provider_members': members,
             'provider_calls': n_calls,
             'app_launch': launched,
+            'build_md5': build_md5,
+            'shipped_launcher_md5': shipped_md5,
+            'payload_carries_hook': payload_has_hook,
             'app_show': 'NAC_TILE_APP_SHOW_SENT tile=media' in con,
             'evidence': str(out),
             'vehicle_tested': False, 'installable': False,
@@ -241,6 +293,16 @@ def main() -> int:
                 launched = True
                 st['stage'] = 1
                 save(server, '00-carousel')
+                # WHERE-IS-THE-LAUNCHER probe, before the tile start so it
+                # cannot be starved by it. data-fleet-3..5 never showed a single
+                # NAC_MMS_PROVIDER_* line although source reading (and an
+                # offline call) says it is the hook's first action. That is
+                # either a stale launcher body in the payload or a delivery
+                # failure, and no env change separates those. Ship this tree's
+                # launcher into /tmp, then hash every copy the shell can see.
+                for line in build_tree_ref_cmds():
+                    send_cmd(line)
+                st['ref_shipped'] = True
                 if mode == 'real':
                     send_cmd('mkdir -p /media/datastore_rw/jukebox /var/lib/mms; '
                              'echo NAC_MMS_REAL_PREP >/dev/console; '
@@ -250,6 +312,17 @@ def main() -> int:
                     send_cmd('sh /tmp/nac/nac-tile-apps.sh start media 2>&1; '
                              'echo NAC_MMS_QUEUED tile=media # router')
                 print('MMS tile start queued', flush=True)
+
+            # Stage 1b: once the reference file is in place, run the probe. It
+            # is a separate step so a stale reference can never cost the tile.
+            if st.get('ref_shipped') and not st.get('probed_src') \
+                    and 'NAC_TILE_SRCPROBE_REF_WRITTEN' in con:
+                st['probed_src'] = True
+                send_cmd('NAC_TILE_SRCPROBE=1 '
+                         'NAC_TILE_SRCPROBE_REF=/tmp/nac-tile-apps.sh '
+                         'sh /tmp/nac/nac-tile-srcprobe.sh 2>&1; '
+                         'echo NAC_TILE_SRCPROBE_DONE')
+                print('MMS source probe queued', flush=True)
 
             # Stage 2: media stream above threshold -> capture + dump contract.
             if launched and st['stage'] >= 1:
