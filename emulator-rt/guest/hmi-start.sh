@@ -291,7 +291,12 @@ start_master_guarded() {
     # point, so a slow peer can leave the init sequence waiting. This only
     # WAITS (bounded); it never fakes a name or a reply. Names absent in the
     # lane are simply reported and do not block the start.
-    svc_limit=${NAC_MASTER_SVC_WAIT_SECS:-20}
+    # Measured 2026-11-30 across 12 boots: `ResourcesResetManager` is missing
+    # on EVERY boot, including the fast ones that own org.ovip.uifwk in 14-28 s,
+    # so this wait never finds a complete set - it only delays the master by 20 s
+    # (a healthy boot cost 20 s of boot time for nothing). Default 0; opt in
+    # with NAC_MASTER_SVC_WAIT_SECS when a host is known to need it.
+    svc_limit=${NAC_MASTER_SVC_WAIT_SECS:-0}
     svc_wait=0
     svc_missing=""
     while [ "$svc_wait" -lt "$svc_limit" ]; do

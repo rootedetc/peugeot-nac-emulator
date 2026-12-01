@@ -1,0 +1,54 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": true,
+      "home": false,
+      "pixels": 4316,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 340207,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "apps",
+        "sequence": 13,
+        "sha256": "2d967919ae330d0db77a50fcc0f7b383c41d60572be2b47044e5ff87ec90fc17",
+        "png": "evidence/apps-2026-11-30/mac-home-probe5/01-apps-open.png",
+        "ppm": "evidence/apps-2026-11-30/mac-home-probe5/01-apps-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "evidence/apps-2026-11-30/mac-home-probe5",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-01T00:00:58",
+  "preflight": "eate shared resource : ERG_OVIP_COMBINE_PERSO_FIELD_P1]\n2026/11/24 12:13:00.386022    7567900 108 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_COMBINE_PERSO_FIELD_P2]\n2026/11/24 12:13:00.388000    7574360 112 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_LANGUAGE]\n2026/11/24 12:13:00.388000    7574420 117 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_DNJ_BTEL_DAT_DNN_BTEL_DAT_DG_LANGUAGE_0000]\n2026/11/24 12:13:00.388000    7574480 121 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_AMBIANCE_CURRENT]\n2026/11/24 12:13:00.398000    7574500 126 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_LANGUAGE]\n2026/11/24 12:13:00.400000    7574520 131 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_ORDER]\n2026/11/24 12:13:00.400000    7574560 136 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_CAPS]\n2026/11/24 12:13:00.408044    7574580 141 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_TEMP_UNIT]\n2026/11/24 12:13:00.408044    7574600 146 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_CONSUMPTION_UNITS]\n2026/11/24 12:13:00.640022    8347680 134 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(QString: HmiSessionState ): TRUE]\n2026/11/24 12:13:00.640022    8347740 135 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(bool: TRUE ): TRUE]\n2026/11/24 12:13:00.650022    8348499 137 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(QString: HmiSessionState ): TRUE]\n2026/11/24 12:13:00.650022    8348580 138 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(bool: TRUE ): TRUE]\n"
+}

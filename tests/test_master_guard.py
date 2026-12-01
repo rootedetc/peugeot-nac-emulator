@@ -123,7 +123,9 @@ class MasterServiceWaitTest(unittest.TestCase):
 
     def test_waits_for_the_named_services_before_the_first_start(self):
         self.assertIn("NAC_MASTER_SVC_WAIT wait=", self.src)
-        self.assertIn("NAC_MASTER_SVC_WAIT_SECS:-20", self.src)
+        # Default 0 since 2026-11-30: ResourcesResetManager is absent on every
+        # boot, so the wait only delayed the master by 20 s and never helped.
+        self.assertIn("NAC_MASTER_SVC_WAIT_SECS:-0", self.src)
         for name in ("com.ovip.afw.ProfileManagement",
                      "com.ovip.afwk.ResourcesResetManager",
                      "com.contiautomotive.sensor"):

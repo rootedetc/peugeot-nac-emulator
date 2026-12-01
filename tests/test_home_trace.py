@@ -101,7 +101,9 @@ class TraceSourceTest(unittest.TestCase):
         # every original comes from RTLD_NEXT and is only called when non-NULL
         self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
         # one central resolver, used by every hook
-        self.assertEqual(self.src.count("resolve(&real_"), 17)
+        # 17 original hooks + the five InputEventsFilter::acceptInput observers
+        # added 2026-11-30 (B1: they name the vetoing filter).
+        self.assertEqual(self.src.count("resolve(&real_"), 22)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)

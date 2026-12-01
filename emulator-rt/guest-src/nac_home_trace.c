@@ -82,6 +82,7 @@
  */
 extern void *dlsym(void *, const char *);
 extern char *getenv(const char *);
+extern long strtol(const char *, char **, int);
 extern int snprintf(char *, unsigned long, const char *, ...);
 extern long write(int, const void *, unsigned long);
 extern int getpid(void);
@@ -300,6 +301,43 @@ int nac_home_filters(void *self, int cmd, int flag)
 
 /* ---- CommandManager::triggerCommand(const InputCommand&) ---------------- */
 static void *real_cmd;
+/* ---- SSW filter configuration (opt-in NAC_HOME_SSW="a,b,c") --------------
+ * Measured 2026-11-30: SSWFilter::acceptInput @0x3776e1d0 accepts a line only
+ * when filter->+4 is 1 or 2 (steering-wheel type) and the line's own
+ * hnetFlux/pressType then equal filter->+8/+0xc. The master's filter is left
+ * at its constructor defaults (0x7fffffff / 0xaf / 0x20), which cannot accept
+ * ANY line - that is why every HOME variant returns 0. On a real unit those
+ * three values come from the vehicle/steering-wheel configuration.
+ * This sets them through the shipped SSWFilter::setSSWInput (CommandManager
+ * keeps the filter at +0x1c) and logs the readback. Configuration only: no
+ * command is injected and no result is faked. */
+static void configure_ssw(void *cm)
+{
+    static int done;
+    const char *e = getenv("NAC_HOME_SSW");
+    char b[BUF];
+    int n;
+    void *real;
+    int a = 1, f = 0, p = 0x24;
+    int *sw;
+    if (done || !e || !e[0]) return;
+    done = 1;
+    {
+        const char *q = e;
+        a = (int)strtol(q, (char **)&q, 0);
+        if (*q == ',') { q++; f = (int)strtol(q, (char **)&q, 0); }
+        if (*q == ',') { q++; p = (int)strtol(q, (char **)&q, 0); }
+    }
+    real = dlsym(RTLD_NEXT, "_ZN11InputEvents9SSWFilter11setSSWInputEiii");
+    if (!real) { emit("NAC_HOME_SSW missing=setSSWInput\n", 33); return; }
+    sw = (int *)((char *)cm + 0x1c);
+    ((void (*)(void *, int, int, int))real)(sw, a, f, p);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_SSW set=%d,%d,%d readback=%08x,%08x,%08x\n",
+                 a, f, p, sw[1], sw[2], sw[3]);
+    emit(b, n);
+}
+
 static void probe_filters(void *cm, int cmd);
 void nac_home_cmd(void *self, const void *cmd)
     __asm__("_ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE");
@@ -440,6 +478,7 @@ int nac_home_f_swt(const void *self, const void *line, const void *out)
 static void probe_filters(void *cm, int cmd)
 {
     const char *e = getenv("NAC_HOME_PROBE");
+    configure_ssw(cm);
     static int done20, done24;
     char b[BUF];
     int n;
