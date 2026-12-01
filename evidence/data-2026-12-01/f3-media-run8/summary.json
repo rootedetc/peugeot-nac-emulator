@@ -1,0 +1,22 @@
+{
+  "mode": "mock",
+  "pass": false,
+  "reason": "provider_never_started",
+  "media_pixels": 10712,
+  "threshold": 8000,
+  "stream_connected": false,
+  "provider_name_owned": false,
+  "provider_busy": false,
+  "provider_ready": true,
+  "provider_members": [],
+  "provider_calls": 0,
+  "app_launch": true,
+  "build_md5": "f8ff6db04d324083fbb017af2922bbf5",
+  "shipped_launcher_md5": "absent",
+  "payload_carries_hook": false,
+  "app_show": true,
+  "evidence": "evidence/data-2026-12-01/f3-media-run8",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-01T22:15:46"
+}

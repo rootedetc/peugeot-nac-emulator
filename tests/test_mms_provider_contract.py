@@ -225,9 +225,66 @@ class MediaLauncherHook(unittest.TestCase):
         self.assertNotIn("NAC_TILE_PORT_OFFSET", hmi)
 
 
+class MediaModeIsForwardedToTheGuest(unittest.TestCase):
+    """The root cause of data-fleet-2..7: the knob never reached the guest.
+
+    hmi-start.sh and nac-tile-apps.sh both read NAC_TILE_MMS_MODE, but
+    qemu_rt3.py forwards only the names in its NAC_RT_* and verbatim lists. The
+    knob was in neither, so the guest always fell back to its :-off default and
+    the provider declined (NAC_MMS_PROVIDER_ENV mode=off) while the host passed
+    mock. A source scan is the honest check: the lists are literals, and a
+    behavioural test would have to boot QEMU.
+    """
+
+    def setUp(self):
+        self.src = read(ROOT / "tools/qemu_rt3.py")
+
+    def test_verbatim_passthrough_forwards_the_media_mode(self):
+        import re
+        m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", self.src, re.S)
+        self.assertIsNotNone(m, "the verbatim passthrough list moved; update this test")
+        self.assertIn("'NAC_TILE_MMS_MODE'", m.group(0))
+
+    def test_every_nac_tile_name_read_in_the_guest_is_forwarded(self):
+        """Any NAC_TILE_* the guest scripts read must be forwarded here."""
+        import re
+        guest = ""
+        for name in ("hmi-start.sh", "nac-tile-apps.sh", "rt-start.sh"):
+            guest += read(ROOT / "emulator-rt/guest" / name)
+        # Names the guest reads that a host knob sets.
+        for knob in ("NAC_TILE_MMS_MODE",):
+            self.assertIn(knob, guest, f"{knob} is not read by the guest scripts")
+            m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", self.src, re.S)
+            self.assertIn(f"'{knob}'", m.group(0),
+                          f"{knob} is read in the guest but not forwarded by qemu_rt3")
+
+
 class WitnessIsMeasurementOnly(unittest.TestCase):
     def setUp(self):
         self.src = read(ROOT / "tools/mms_provider_witness.py")
+
+    def test_main_does_not_shadow_qemu_slots_helpers(self):
+        """A function-local import binds the name for the WHOLE of main().
+
+        `from qemu_slots import ... resolve_slot` placed inside main() made the
+        earlier `slot = resolve_slot()` at the top raise UnboundLocalError, so
+        the witness died immediately after the gate handed it a slot and before
+        QEMU started. That is exactly what data-fleet-4/5 looked like from the
+        outside: a granted slot and an empty console log."""
+        import ast
+        tree = ast.parse(self.src)
+        main = next(n for n in tree.body
+                    if isinstance(n, ast.FunctionDef) and n.name == "main")
+        imported = set()
+        for node in ast.walk(main):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                for alias in node.names:
+                    imported.add(alias.asname or alias.name.split(".")[0])
+        # Only names that main() would otherwise resolve from module scope
+        # matter; recomputing them in place is the bug, shadowing is the cause.
+        shadowing = imported & {"qemu_slots", "resolve_slot", "env_for_slot",
+                                "lane_args", "port_for", "run_visible_emu"}
+        self.assertFalse(shadowing, f"main() shadows module-level imports: {shadowing}")
 
     def test_no_host_drawing(self):
         for bad in ("QPainter", "drawRect", "fillRect", "QImage("):

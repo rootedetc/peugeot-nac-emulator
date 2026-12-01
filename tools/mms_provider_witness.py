@@ -59,10 +59,24 @@ def main() -> int:
     ap.add_argument('--threshold', type=int, default=8000)
     a = ap.parse_args()
 
-    out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
+    # The evidence directory lives in a one-element list so the boot-retry loop
+    # at the end of main() can point the ALREADY-DEFINED closures (dump/finish/
+    # save) at a fresh directory for attempt 2/3. Rebinding a plain local would
+    # not be visible inside those closures.
+    out_box = [Path(a.out)]
+    out_box[0].mkdir(parents=True, exist_ok=True)
     mode = a.mode or os.environ.get('NAC_TILE_MMS_MODE') \
         or os.environ.get('NAC_MMS_MODE') or 'mock'
+    # Reference datum for the source probe: the launcher this BUILD TREE holds.
+    # The guest prints md5 for /nac/nac-tile-apps.sh (the copy the payload
+    # packed, which /tmp/nac is staged from) and for /tmp/nac-tile-apps.sh (this
+    # working-tree file, shipped in by build_tree_ref_cmds). Comparing here makes
+    # "the payload carries the hook" a computed fact rather than an eyeball
+    # comparison of two hex strings.
+    import hashlib
+    launcher = ROOT / 'emulator-rt/guest/nac-tile-apps.sh'
+    build_md5 = hashlib.md5(launcher.read_bytes()).hexdigest() if launcher.is_file() else None
+    print(f'MMS LAUNCHER_REF build_md5={build_md5} file={launcher}', flush=True)
     # NAC_TILE_* so the gate's typed `export` preamble carries it into the
     # initramfs shell (see DIAG_ENV_PREFIXES in tools/qemu_rt3.py); hmi-start.sh
     # then persists it into /tmp/nac-tile-diag.env for the launcher.
@@ -140,26 +154,81 @@ def main() -> int:
         os.replace(staged, rd / 'extra.cmd')
         print('MMS CMD ->', text, flush=True)
 
+    def build_tree_ref_cmds():
+        """Commands that put THIS build tree's launcher inside the guest.
+
+        The source probe can only compare files it can see, and /nac is the
+        payload - so a reference copy of `emulator-rt/guest/nac-tile-apps.sh` is
+        written to /tmp (tmpfs: no rootfs write). Base64 keeps it newline-safe;
+        each line is emitted well under the guest's ~1015-byte input limit
+        (checked: longest is 734 bytes).
+
+        Cost matters: the launcher is ~49 KiB, i.e. ~94 deliveries before the
+        probe can run, all of it in front of the tile start on the same UART.
+        So the reference is OPTIONAL. Without it the probe's own
+        NAC_TILE_SRCPROBE_HOOKS line still answers the actual question ("does
+        the body the guest runs contain the hook?"), and the payload's md5 is
+        already verified offline by decoding emulator-rt/images/rt.cpio.gz
+        (packed md5 == emulator-rt/guest/nac-tile-apps.sh md5, checked in
+        tools/check_payload_launcher.py). Set NAC_MMS_SHIP_REF=1 to pay the
+        ~94 deliveries for the in-guest self-check as well."""
+        if os.environ.get('NAC_MMS_SHIP_REF', '0') != '1':
+            return []
+        text = launcher.read_bytes()
+        import base64
+        blob = base64.b64encode(text).decode()
+        # NOTE: named `lines`, not `out` - `out` is the evidence directory in
+        # main(), and shadowing it here would silently break every later write
+        # if this ever moved into main's scope.
+        lines = ['rm -f /tmp/nac-tile-apps.sh.b64']
+        for i in range(0, len(blob), 700):
+            lines.append(f'echo {blob[i:i + 700]} >> /tmp/nac-tile-apps.sh.b64')
+        lines.append('base64 -d /tmp/nac-tile-apps.sh.b64 > /tmp/nac-tile-apps.sh; '
+                     'echo NAC_TILE_SRCPROBE_REF_WRITTEN '
+                     'bytes=$(/bin/busybox wc -c < /tmp/nac-tile-apps.sh)')
+        return lines
+
     def dump(tag: str):
         con = console()
-        (out / f'console-{tag}.log').write_text(con)
+        (out_box[0] / f'console-{tag}.log').write_text(con)
         lines = con.splitlines()
-        (out / f'markers-{tag}.txt').write_text('\n'.join(lines) + '\n')
+        (out_box[0] / f'markers-{tag}.txt').write_text('\n'.join(lines) + '\n')
         # The provider contract: exactly the members the shipped chain called.
         prov = [l for l in lines if 'NAC_MMS_' in l]
-        (out / f'provider-calls-{tag}.txt').write_text('\n'.join(prov) + '\n')
+        (out_box[0] / f'provider-calls-{tag}.txt').write_text('\n'.join(prov) + '\n')
         # D-Bus calls the shipped app itself made (media chain).
         calls = [l for l in lines if 'NAC_DBUS_CALL' in l
                  or 'NAC_TILE_' in l]
-        (out / f'app-dbus-{tag}.txt').write_text('\n'.join(calls) + '\n')
+        (out_box[0] / f'app-dbus-{tag}.txt').write_text('\n'.join(calls) + '\n')
+        # WHERE-IS-THE-LAUNCHER: every copy the guest shell could see, hashed.
+        src = [l for l in lines if 'NAC_TILE_SRCPROBE' in l]
+        (out_box[0] / f'srcprobe-{tag}.txt').write_text('\n'.join(src) + '\n')
+        return src
+
+    def srcprobe_verdict(src_lines):
+        """(payload_md5, matches_build) from the probe's own markers.
+
+        'matches_build' is only True when the payload's packed launcher and the
+        host build-tree reference both hashed to the witness's build_md5 - i.e.
+        the running body provably carries the Media provider hook."""
+        def md5_of(path):
+            for line in src_lines:
+                if ' path=' + path + ' ' in line and ' md5=' in line:
+                    return line.split('md5=')[-1].strip()
+            return None
+        shipped = md5_of('/nac/nac-tile-apps.sh')
+        build = md5_of('/tmp/nac-tile-apps.sh')
+        ok = bool(build_md5) and shipped == build_md5 and build == build_md5
+        return shipped, ok
 
     def finish(tag: str, ok: bool) -> int:
         if st['finished']:
             return 0 if st['pass'] else 1
         st['finished'] = True
-        dump(tag)
+        src_lines = dump(tag)
         con = console()
-        prov = (out / f'provider-calls-{tag}.txt')
+        shipped_md5, payload_has_hook = srcprobe_verdict(src_lines)
+        prov = (out_box[0] / f'provider-calls-{tag}.txt')
         prov_lines = prov.read_text().splitlines() if prov.exists() else []
         members = sorted({l.split('member=')[1].split()[0]
                           for l in prov_lines if 'member=' in l})
@@ -169,6 +238,14 @@ def main() -> int:
         ready = 'NAC_MMS_PROVIDER_READY' in con
         busy = ('NAC_MMS_MOCK_NAME_BUSY' in con
                 or 'NAC_MMS_PROVIDER_BUSY' in con)
+        # NAC_MMS_PROVIDER_READY is only printed after the launcher grepped
+        # NAC_MMS_MOCK_NAME_OWNED out of /tmp/nac-mms-mock.log, so READY is
+        # itself proof that the provider owned the name - the marker never has
+        # to reach the console (data-2026-12-01/f3-media-run8 owned
+        # com.contiautomotive.Multimedia with secs=0 and this witness still
+        # reported provider_name_owned=false). Treat READY as ownership, and
+        # keep the direct markers for the pre-owned/busy cases.
+        owned = owned or ready
         launched = 'NAC_TILE_APP_LAUNCH tile=media' in con
         # FAIL-CLOSED verdict. A frame alone proves the shipped app rendered its
         # shell (data-fleet-2 "passed" on the CAROUSEL at 10712 px while the
@@ -200,12 +277,15 @@ def main() -> int:
             'provider_members': members,
             'provider_calls': n_calls,
             'app_launch': launched,
+            'build_md5': build_md5,
+            'shipped_launcher_md5': shipped_md5,
+            'payload_carries_hook': payload_has_hook,
             'app_show': 'NAC_TILE_APP_SHOW_SENT tile=media' in con,
-            'evidence': str(out),
+            'evidence': str(out_box[0]),
             'vehicle_tested': False, 'installable': False,
             'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
         }
-        (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+        (out_box[0] / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         print('MMS SUMMARY ' + json.dumps(summary, sort_keys=True), flush=True)
         print(f'MMS DONE pass={ok} reason={reason}', flush=True)
         return 0 if ok else 1
@@ -216,8 +296,8 @@ def main() -> int:
         if frame is None:
             print(f'MMS {tag}: no media frame yet', flush=True)
             return None
-        (out / f'{tag}.ppm').write_bytes(frame.ppm())
-        server.save_png(out / f'{tag}.png')
+        (out_box[0] / f'{tag}.ppm').write_bytes(frame.ppm())
+        server.save_png(out_box[0] / f'{tag}.png')
         nb = nonblack(frame)
         print(f'MMS {tag} pixels={nb} '
               f'size={frame.width}x{frame.height}', flush=True)
@@ -241,6 +321,18 @@ def main() -> int:
                 launched = True
                 st['stage'] = 1
                 save(server, '00-carousel')
+                # WHERE-IS-THE-LAUNCHER probe. data-fleet-3..5 never showed a
+                # single NAC_MMS_PROVIDER_* line although source reading (and an
+                # offline call) says it is the hook's first action. That is
+                # either a stale launcher body in the payload or a delivery
+                # failure; no env change separates those. The probe hashes the
+                # copies the shell can see and says whether each body carries
+                # the hook. The optional build-tree reference adds an in-guest
+                # self-check (NAC_MMS_SHIP_REF=1, ~94 UART deliveries).
+                for line in build_tree_ref_cmds():
+                    send_cmd(line)
+                st['ref_shipped'] = True
+                st['ref_needed'] = os.environ.get('NAC_MMS_SHIP_REF', '0') == '1'
                 if mode == 'real':
                     send_cmd('mkdir -p /media/datastore_rw/jukebox /var/lib/mms; '
                              'echo NAC_MMS_REAL_PREP >/dev/console; '
@@ -250,6 +342,20 @@ def main() -> int:
                     send_cmd('sh /tmp/nac/nac-tile-apps.sh start media 2>&1; '
                              'echo NAC_MMS_QUEUED tile=media # router')
                 print('MMS tile start queued', flush=True)
+
+            # Stage 1b: run the probe (a separate step, so it can never cost the
+            # tile). With the reference shipped it waits for the file; without
+            # it (default) the probe still reports the hook's presence in the
+            # body the guest actually executes.
+            if st.get('ref_shipped') and not st.get('probed_src') and (
+                    not st.get('ref_needed')
+                    or 'NAC_TILE_SRCPROBE_REF_WRITTEN' in con):
+                st['probed_src'] = True
+                send_cmd('NAC_TILE_SRCPROBE=1 '
+                         'NAC_TILE_SRCPROBE_REF=/tmp/nac-tile-apps.sh '
+                         'sh /tmp/nac/nac-tile-srcprobe.sh 2>&1; '
+                         'echo NAC_TILE_SRCPROBE_DONE')
+                print('MMS source probe queued', flush=True)
 
             # Stage 2: media stream above threshold -> capture + dump contract.
             if launched and st['stage'] >= 1:
@@ -307,7 +413,13 @@ def main() -> int:
     # then NAC_QEMU_SLOT (gate), then NAC_QEMU_SLOT_PREF, then legacy 5555.
     # NAC_RT_APPS=auto needs all seven listeners up before boot even though only
     # the media app is started, so the app can connect to its port later.
-    from qemu_slots import env_for_slot, lane_args, resolve_slot
+    #
+    # do NOT re-import qemu_slots here: in Python a function-local import binds
+    # the name for the WHOLE of main(), so the `slot = resolve_slot()` at the
+    # top of main raised UnboundLocalError and the witness died right after the
+    # gate handed it a slot, before QEMU. (That is why data-fleet-4/5 produced
+    # no console at all.) The module-level import at the top of this file is
+    # the single source; reuse it.
     slot = resolve_slot()
     for key, value in env_for_slot(slot).items():
         os.environ.setdefault(key, value)
@@ -324,7 +436,44 @@ def main() -> int:
         run_visible_emu.run_native_viewer = witness
     else:
         run_visible_emu.run_headless_viewer = witness
-    return run_visible_emu.main()
+
+    # ---- boot retry (opt-out: SIX_BOOT_RETRIES=0) -------------------------
+    # The B8 master stall hits roughly every second boot on the owner Mac: the
+    # boot proceeds but org.ovip.uifwk is never owned, so the carousel never
+    # reaches NAC_RT_COMBINED_CAROUSEL_READY and this witness produces no
+    # result at all (it stops at media_app_never_launched with media_pixels=0,
+    # which is indistinguishable from a real "app did not show"). A stalled
+    # boot therefore wastes a gate slot without telling us anything.
+    #
+    # A retry is honest only if it is LABELLED: the first attempt keeps its own
+    # evidence directory and its no-claim, and the retry gets a new directory
+    # named <out>-attemptN. Retries never re-run an attempt that produced a
+    # real verdict (a provider that owned the name, or a launched app), because
+    # those are results, not stalls.
+    retries = int(os.environ.get('SIX_BOOT_RETRIES', '3'))
+    rc = run_visible_emu.main()
+    attempt = 1
+    while attempt <= retries:
+        summary = out_box[0] / 'summary.json'
+        stalled = False
+        try:
+            s = json.loads(summary.read_text())
+            stalled = (not s.get('app_launch')) and (not s.get('provider_name_owned'))
+        except (OSError, ValueError):
+            stalled = False
+        if not stalled:
+            break
+        attempt += 1
+        nxt = out_box[0].parent / f'{out_box[0].name}-attempt{attempt}'
+        nxt.mkdir(parents=True, exist_ok=True)
+        print(f'MMS BOOT_RETRY reason=no_carousel attempt={attempt} '
+              f'first={out_box[0]} next={nxt}', flush=True)
+        out_box[0] = nxt
+        st['finished'] = False
+        st['stage'] = 0
+        st['media_saved'] = False
+        rc = run_visible_emu.main()
+    return rc
 
 
 if __name__ == '__main__':

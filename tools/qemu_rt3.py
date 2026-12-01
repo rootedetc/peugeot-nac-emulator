@@ -791,6 +791,21 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
 
         # 2. Type the diag exports first (short lines, same echo pacing), so
         #    the entry line carries only what rt-start/hmi-start need inline.
+        #
+        # Echo check (2026-12-01, data-2026-12-01/f3-media-run3): "console grew"
+        # is NOT proof the export arrived. Kernel USB/CI enumeration lines land
+        # in the same window, so a growth check is satisfied while the shell has
+        # swallowed the head of the line. Observed: the preamble
+        #   `export NAC_TILE_MMS_MODE=mock NAC_RT_DLT=0 NAC_RT_TILE_LUC_SET_APP=1`
+        # reached the guest as the bare tail `xport NAC_RT_DLT=0 ...`, the export
+        # never ran, and Media's provider hook later read mode=off even though
+        # the host passed mock. The lane still reported "guest confirmed the
+        # entry", because the *entry* line had landed.
+        #
+        # So each preamble line is now verified against the guest itself: the
+        # sent text is echoed by the shell, and the check requires the shell to
+        # have executed it. Verification is structural, not textual, because the
+        # echo can be interleaved arbitrarily by kernel output.
         export_failed = False
         for line in diag_export_lines(preamble):
             exp_payload = line.encode('ascii')
@@ -816,6 +831,61 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
                 export_failed = True
                 say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: diag export line '
                     f'not accepted')
+                break
+            # Confirm in the guest that the export really took effect.
+            #
+            # EVERY name on the line is checked, not just the last one. Checking
+            # only the last was a real false pass (run5: the console showed only
+            # NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP=1 - the line's LAST
+            # name - while NAC_TILE_MMS_MODE, its FIRST name, had been swallowed,
+            # so the provider still read mode=off). A swallowed head always
+            # loses the earliest names, so the first name is the one that must
+            # be proven.
+            names = re.findall(r'([A-Z][A-Z0-9_]*)=', line)
+            values = dict(re.findall(r'([A-Z][A-Z0-9_]*)=([^ "\']*)', line))
+            for name in names:
+                want = values.get(name, '').encode()
+                probe = 'echo NAC_DIAG_EXPORT_OK_' + name + '="${' + name + '}"'
+                # Mark BEFORE sending: the prompt this probe produces must be
+                # searched after the token, never from a mark taken later.
+                token_mark = serial_log.received
+                send_bytes(proc, probe.encode('ascii') + b'\n')
+                deadline = time.monotonic() + ENTRY_PROMPT_TIMEOUT
+                # The value matters: an empty value is exactly what a swallowed
+                # export produces. The shell does NOT keep our quotes: busybox
+                # ash prints `TOKEN=<value>` (measured, run4/run5 consoles), so
+                # match the bare value or a quoted one.
+                if want:
+                    pattern = re.compile(rb'NAC_DIAG_EXPORT_OK_' +
+                                         name.encode() + rb'="?' +
+                                         re.escape(want) + rb'"?\s')
+                else:
+                    pattern = re.compile(rb'NAC_DIAG_EXPORT_OK_' +
+                                         name.encode() + rb'=[^\s]+')
+                ok_token = False
+                while time.monotonic() < deadline:
+                    # Search only what arrived AFTER this probe was sent: the
+                    # whole tail would match a token from an earlier attempt and
+                    # "confirm" an export that never executed.
+                    if pattern.search(serial_log.since(token_mark)):
+                        ok_token = True
+                        break
+                    if proc.poll() is not None:
+                        ok_token = bool(pattern.search(serial_log.since(token_mark)))
+                        break
+                    time.sleep(0.05)
+                if not ok_token:
+                    say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: diag export '
+                        f'{name} did not take effect in the guest '
+                        f'(expected {name}={want.decode(errors="replace")!r}; '
+                        f'preamble line was not executed)')
+                    export_failed = True
+                    break
+                # Drain the prompt the probe echoed (bounded, not fatal: the
+                # token above already proved this name).
+                _entry_wait_prompt(serial_log, token_mark,
+                                   ENTRY_PROMPT_TIMEOUT, proc)
+            if export_failed:
                 break
         if export_failed:
             _entry_cancel(proc, serial_log)
@@ -1270,6 +1340,14 @@ def main():
                  'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
+                 # Media content provider switch (nac-tile-apps.sh
+                 # start_media_provider, persisted by hmi-start.sh into
+                 # /tmp/nac-tile-diag.env). It was read in the guest but NEVER
+                 # forwarded here, so every Media provider attempt measured
+                 # mode=off/unset no matter what the host passed (data-fleet-2..7,
+                 # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
+                 # needs an explicit entry in this verbatim list.
+                 'NAC_TILE_MMS_MODE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
