@@ -27,6 +27,9 @@ start_software_display() {
         sleep 1
         count=$((count+1))
     done
-    [ -S /tmp/.X11-unix/X0 ] || return 1
+    [ -S /tmp/.X11-unix/X0 ] || { echo "NAC_XVFB_FAILED reason=no_socket wait=${count}s"; return 1; }
     sleep 2
+    # Control proof that the software display really started (the combined lane
+    # aborts at the next step without it, and used to say nothing).
+    echo "NAC_XVFB_READY socket=/tmp/.X11-unix/X0 pid=$xvfb_pid wait=${count}s"
 }
