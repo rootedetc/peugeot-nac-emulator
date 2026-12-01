@@ -52,6 +52,7 @@ import os
 import re
 import signal
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -458,6 +459,155 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
     return env
 
 
+# ------------------------------------------------------ in-band release -----
+# Why this exists (2026-12-01, B7): the restored UART delivers nothing and the
+# guest-side park markers go to an HMI log tailed only onto that UART, so a
+# resume could not tell "park latched" from "release fired" (resume-1/2 on the
+# sandbox: probe accepted on attempt 2, 0 console bytes, no frame).
+# Order of transports after -loadvm, each recorded with its exact timing:
+#   1. CLI ATTEMPT on the stream socket (claim A): the bridge says whether the
+#      park is latched and its probe listener bound. Silence or a refusal here
+#      means the carrier/socket is not usable (that is the resume-1 signature).
+#   2. CLI RELEASE, only when 1 answered: releases the park with no guest input.
+#   3. probe port 0x01 (the old path) only when 1 did NOT answer, so a release
+#      can still come from a guest whose stream socket is gone.
+#   4. CLI DIRECT (attribution only): "did my release start the input thread
+#      that would have run it". A resuming guest answers even though the
+#      pre-load input thread is long gone; a live guest answers only after the
+#      bridge started it. This is how a rewound-fd / dead-listener result is
+#      told apart from a real release.
+# B8 boot lottery (2026-12-01): on this host roughly every second boot never
+# sees org.ovip.uifwk, so no carousel, and the attempt yields nothing (f3
+# create-1: console frozen at 28,931 bytes for 20 min after guest entry). A
+# stalled attempt is a no-claim, never a result; the retry is labelled and
+# lands in its own evidence file (instant-<mode>-<label>-attempt2.json).
+STALL_S = float(os.environ.get('IB_STALL_S', '420'))   # no carousel by then = stall
+BOOT_RETRIES = int(os.environ.get('IB_BOOT_RETRIES', '2'))
+RELEASE_ORDER_START_S = 0.5      # first CLI attempt (QEMU restoring)
+RELEASE_ORDER_SPACING_S = 2.0    # one CLI exchange per connection, paced
+RELEASE_ORDER_BUDGET_S = 20.0    # CLI ATTEMPT budget before the probe fallback
+PROBE_FALLBACK_S = 3.0           # probe only after this long without an answer
+DIRECT_FOLLOWUP_S = 6.0          # CLI DIRECT after a timer release
+
+
+def advance_diag_release(info: dict, server, now: float) -> None:
+    """Drive the in-band release policy once per witness poll (never blocks)."""
+    if not diag_enabled() or info.get('released'):
+        return
+    t_qemu = STATE.get('t_qemu', now)
+    ev = info.setdefault('inband', {
+        'enabled': True, 'order': 'cli-attempt -> cli-release (else probe -> timer)',
+        'attempts': [], 'releases': [], 'direct': [],
+    })
+    t0 = info.get('t_start_inband', t_qemu)
+    if not ev.get('link_before_restore'):
+        ev['link_before_restore'] = getattr(server, 'link_state', lambda n: {})('hmi')
+        print(f'INSTANT release: stream liveness at restore {ev["link_before_restore"]}',
+              flush=True)
+
+    def record(kind, entry):
+        ev[kind].append(entry)
+
+    # ----- attempt: is the park latched on the stream channel at all? ------
+    if not ev.get('attempt_done'):
+        if now - t0 >= RELEASE_ORDER_START_S and (
+                not ev['attempts'] or
+                time.monotonic() - ev.get('t_last_attempt', 0.0) >= RELEASE_ORDER_SPACING_S):
+            if now - t0 > RELEASE_ORDER_BUDGET_S:
+                ev['attempt_done'] = True
+                ev['attempt_exhausted'] = True
+                print(f'INSTANT release: CLI ATTEMPT never answered in '
+                      f'{RELEASE_ORDER_BUDGET_S:.0f}s -> carrier is dead, falling '
+                      f'back to the probe port', flush=True)
+            else:
+                ev['t_last_attempt'] = time.monotonic()
+                ans = server.cli_send('hmi', 1)
+                entry = {'t_s': round(now - t_qemu, 3), 'sent': ans.get('sent'),
+                         'answered': ans.get('answered'),
+                         'answer': ans.get('answer'), 'error': ans.get('error')}
+                record('attempts', entry)
+                if ans.get('answered'):
+                    ev['attempt_done'] = True
+                    info['claim_carrier'] = 'stream-carrier-alive'
+                    print(f'INSTANT release: CLAIM-A carrier alive, CLI answered at '
+                          f'{entry["t_s"]:.2f}s parked={entry["answer"].get("parked")} '
+                          f'listen={entry["answer"].get("listen_bound")} '
+                          f'own={entry["answer"].get("own_connects")} '
+                          f'tcp={entry["answer"].get("tcp_state_name")}', flush=True)
+                elif ans.get('error') == 'not connected':
+                    # No stream socket at all in this fresh process: the
+                    # restore is complete, just nobody connected yet.
+                    if now - t0 > RELEASE_ORDER_BUDGET_S:
+                        ev['attempt_done'] = True
+                        ev['attempt_exhausted'] = True
+                        info['claim_carrier'] = 'no-stream-socket'
+                        print('INSTANT release: no guest stream socket in '
+                              f'{RELEASE_ORDER_BUDGET_S:.0f}s after -loadvm', flush=True)
+                elif entry['sent']:
+                    # A connection exists but no NACR came back: the bridge is
+                    # not serving this socket (an ACK-only restored connection
+                    # refuses the probe answer exactly like a NAT/filter).
+                    ev['conn_without_answer'] = ev.get('conn_without_answer', 0) + 1
+                    info.setdefault('unanswered_connections', []).append(entry)
+
+    # ----- release: in-band first (answered attempt), else the probe --------
+    answered = [a for a in ev['attempts'] if a.get('answered')]
+    if answered and not ev.get('release_done'):
+        ans = answered[-1]['answer'] or {}
+        if ans.get('parked') in (0, None) and not ans.get('park_wanted'):
+            ev['release_done'] = True
+            ev['release_mode'] = 'none-needed'
+            info['mode'] = 'cache-or-direct'
+            print('INSTANT release: bridge reports NOT PARKED (cli) at '
+                  f'{answered[-1]["t_s"]:.2f}s', flush=True)
+        elif time.monotonic() - ev.get('t_last_release', 0.0) >= RELEASE_ORDER_SPACING_S:
+            ev['t_last_release'] = time.monotonic()
+            r = server.cli_send('hmi', 2)
+            entry = {'t_s': round(now - t_qemu, 3), 'sent': r.get('sent'),
+                     'answered': r.get('answered'), 'answer': r.get('answer'),
+                     'error': r.get('error')}
+            record('releases', entry)
+            if r.get('answered'):
+                ev['release_done'] = True
+                ev['release_mode'] = 'cli-inband'
+                info['mode'] = 'cli-inband'
+                info['cli_release_at_s'] = entry['t_s']
+                print(f'INSTANT release: CLI RELEASE answered at {entry["t_s"]:.2f}s '
+                      f'releases={entry["answer"].get("releases")} '
+                      f'parked={entry["answer"].get("parked")} -> waiting for the '
+                      f'fresh frame', flush=True)
+                ev['t_direct_after'] = now
+            elif len(ev['releases']) >= 3:
+                ev['release_done'] = True
+                ev['release_mode'] = 'cli-unanswered'
+                info['unanswered_release'] = True
+                print('INSTANT release: CLI RELEASE sent 3x with no answer: '
+                      'the socket accepts writes but nothing reads them', flush=True)
+    # ----- carrier readback: the sidecar socket, sampled while waiting ------
+    sampling = (ev['attempts'] and not ev.get('attempt_done')) or \
+               (ev.get('attempt_exhausted') and not info.get('probe', {}).get('sent'))
+    if sampling and now - ev.get('t_last_sample', -1e9) >= SIDECAR_SAMPLE_S:
+        ev['t_last_sample'] = now
+        ev.setdefault('sidecar', []).append(sidecar_sample(server))
+    # ----- probe fallback (attempt exhausted, or a release went unanswered) --
+    probe_done = info.get('probe', {}).get('sent')
+    if (ev.get('attempt_exhausted') or info.get('unanswered_release')) and not probe_done:
+        if not answered:
+            info['claim_carrier'] = info.get('claim_carrier') or 'stream-silent'
+        if now - t0 > PROBE_FALLBACK_S:
+            release_parked(info, server)   # the existing, recorded probe path
+    # ----- DIRECT: attribution of the release that fired --------------------
+    if ev.get('release_mode') in ('cli-inband', 'none-needed') and ev.get('t_direct_after') \
+            and now - ev['t_direct_after'] >= DIRECT_FOLLOWUP_S and not ev.get('direct_done'):
+        ev['direct_done'] = True
+        d = server.cli_send('hmi', 3)
+        record('direct', {'t_s': round(now - t_qemu, 3), 'sent': d.get('sent'),
+                          'answered': d.get('answered'), 'answer': d.get('answer'),
+                          'error': d.get('error')})
+        if d.get('answered'):
+            ev['direct_answer'] = d.get('answer')
+
+
 # -------------------------------------------------------------- witness -----
 def queue_guest_command(command: str, run_dir=None) -> Path:
     """Write one command into the guest mailbox (qemu_rt3 delivers it).
@@ -568,6 +718,48 @@ def park_probe_port(server) -> int | None:
             return candidate
     candidate = int(port) + qemu_rt3.PARK_PROBE_OFFSET
     return candidate if candidate <= 65535 else None
+
+
+def diag_enabled() -> bool:
+    """In-band release CLI (NAC_INSTANT_RELEASE_DIAG=1, 2026-12-01).
+
+    Makes the park observable over the stream channel itself: the host sends a
+    NACR record on the live HMI socket and reads the bridge's own state back
+    (parked/park_wanted/listener bound/own connects/TCP state) instead of a
+    guest console that is dead after -loadvm. Without the knob the host
+    behaves exactly as before (probe port only).
+    """
+    return os.environ.get('NAC_INSTANT_RELEASE_DIAG') == '1'
+
+
+def sidecar_sample(server, name='hmi') -> dict:
+    """One non-blocking readback of stream liveness via the sidecar socket.
+
+    The carrier can die under loadvm even though the host process is alive and
+    the listener is bound (no FIN ever arrives). Connecting to the guest-side
+    bridge is the most direct evidence that the carrier works right now; a
+    refusal means it does not. Read-only: connect + close, nothing sent.
+    """
+    port = getattr(server, 'stream_port', lambda n: None)(name) if server else None
+    probe_port = park_probe_port(server) if server else None
+    out = {'t': round(time.monotonic() - STATE.get('t_qemu', time.monotonic()), 3),
+           'stream_port': port, 'probe_port': probe_port, 'stream': None, 'probe': None}
+    for key, p in (('stream', port), ('probe', probe_port)):
+        if not p:
+            continue
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(0.3)
+        try:
+            sock.connect(('127.0.0.1', int(p)))
+            out[key] = 'accepted'
+        except OSError as exc:
+            out[key] = type(exc).__name__
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+    return out
 
 
 def park_auto_seconds() -> int:
@@ -711,12 +903,21 @@ def await_release_update(info: dict, server, *, fresh_frame_at: float | None,
     info['released'] = True
     info['fresh_frame_at_s'] = round(fresh_frame_at, 3)
     info['bridge_markers'] = release
-    if release['timer'] and not release['probe']:
+    inband = info.get('inband') or {}
+    if inband.get('release_mode') in ('cli-inband', 'none-needed'):
+        # The in-band CLI answer IS the bridge's own words (it cannot be read
+        # off a dead console), so it wins over an absent console marker.
+        info['mode'] = inband['release_mode']
+        info['claim_carrier'] = info.get('claim_carrier') or 'stream-carrier-alive'
+    elif release['timer'] and not release['probe']:
         info['mode'] = 'timer'
     elif release['probe']:
         info['mode'] = 'probe'
     else:
         info['mode'] = 'cache-or-direct'
+    if inband.get('first_frame_after_release_s') is None and inband.get('cli_release_at_s'):
+        inband['first_frame_after_release_s'] = round(
+            fresh_frame_at - inband['cli_release_at_s'], 3)
     info['note'] = ('fresh frame accepted; bridge marker lines are guest-local '
                     '(HMI stderr log) and may be absent from the console')
     print(f'INSTANT release: released mode={info["mode"]} '
@@ -764,8 +965,33 @@ def _release_claim(result: dict) -> str:
         frame = result['qemu_start_to_first_frame_s']
     mode = rel.get('mode') or 'unreleased'
     budget = 'within-5s' if result.get('within_5s_budget') else 'over-5s-or-untimed'
-    return (f'{mode}: fresh frame at '
-            f'{frame if frame is not None else "none"} s, {budget}')
+    carrier = rel.get('claim_carrier')
+    inband = rel.get('inband') or {}
+    if frame is None:
+        # No fresh frame: say WHICH link failed, so a repeat run is not guesswork.
+        detail = ''
+        if rel.get('requested'):
+            unanswered = inband.get('conn_without_answer') or 0
+            if unanswered:
+                detail = (f' ({unanswered} stream connections accepted writes but '
+                          f'answered no CLI record)')
+            elif carrier == 'stream-carrier-alive' or inband.get('attempt_done'):
+                answered = [a for a in inband.get('attempts') or [] if a.get('answered')]
+                parked = (answered[-1]['answer'] or {}).get('parked') if answered else None
+                if inband.get('release_mode') == 'cli-inband':
+                    detail = (f' (release over the stream ANSWERED at '
+                              f'{inband.get("cli_release_at_s")}s; no fresh frame followed)')
+                elif parked:
+                    detail = ' (bridge reports the park still latched on a live stream)'
+                else:
+                    detail = ' (stream alive, release answered, frame never arrived)'
+            else:
+                if carrier == 'no-stream-socket':
+                    detail = ' (no guest stream socket after the restore)'
+                else:
+                    detail = ' (the stream channel stayed silent)'
+        return f'{mode}: fresh frame at none s{detail}, {budget}'
+    return (f'{mode}: fresh frame at {frame} s, {budget}')
 
 
 def park_release_markers() -> dict:
@@ -781,6 +1007,8 @@ def park_release_markers() -> dict:
         'probe': con.count(PARK_UNPARK_PROBE),
         'timer': con.count(PARK_UNPARK_TIMER),
         'parked': con.count(PARK_MARKER),
+        # console markers are meaningless after -loadvm (dead UART); say so
+        'console_visible': bool(con),
     }
 
 
@@ -1097,6 +1325,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
             # recorded; the verdict comes from a fresh frame, never a send.
             release['console'] = unpark_stream()
             release['t_start'] = time.monotonic()
+            # the in-band policy is timed from here, in the same clock as rel()
+            release['t_start_inband'] = rel()
         else:
             # Live-fd capture (park pinned off): no release needed, the
             # bridge's ~3 s dead-peer detection reconnects on its own.
@@ -1120,6 +1350,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                                      'input_ready_at': inter.input_ready_at}
             result = {
                 'mode': mode, 'label': label, 'tag': tag,
+                'attempt': STATE.get('attempt', 1),
                 'overlay': str(STATE.get('overlay') or ''),
                 'loadvm': os.environ.get('NAC_RT_LOADVM'),
                 'reason': reason,
@@ -1232,6 +1463,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
         for marker in ('NAC_RT_STREAM_CONNECTED', 'NAC_RT_STREAM_LOST'):
             st['reconnect_markers'][marker] = con.count(marker)
 
+        if st['t_carousel_marker'] is None and now > STALL_S and STATE.get('retryable', True):
+            # The B8 stall: the boot produced no carousel, so no park/save/
+            # load of this attempt can mean anything. Stop cheaply instead of
+            # burning the deadline; main() may retry under a NEW label.
+            print(f'INSTANT {mode}: no carousel marker after {now:.0f}s '
+                  f'(IB_STALL_S={STALL_S:.0f}) -> boot-stalled', flush=True)
+            return finish('boot-stalled')
         if mode == 'cold':
             if st['t_first_frame'] is not None and st['t_carousel_marker'] is not None:
                 return finish('ok')
@@ -1272,6 +1510,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                       f'parsed={st["savevm"].get("parsed")}', flush=True)
                 return finish('ok' if st['savevm'].get('valid') else 'savevm-invalid')
         elif mode == 'resume':
+            if release.get('parked_capture') and not st['done']:
+                advance_diag_release(release, server, now)
             if st['t_first_frame'] is None:
                 # A parked capture restores SILENT: before anything reaches the
                 # viewer, release the bridge. The probe leg does not need guest
@@ -1543,6 +1783,40 @@ def main() -> int:
         return 0
 
     ev.mkdir(parents=True, exist_ok=True)
+    # Labelled boot retry (B8 lottery, 2026-12-01): a stalled attempt writes its
+    # own no-claim JSON and the retry gets a NEW label, so nothing is merged and
+    # no claim can come from a boot that never saw the master.
+    attempt = 1
+    label = args.label
+    while True:
+        STATE['attempt'] = attempt
+        rc = run_once(ap, args, overlay, tag, ev, label)
+        reason = _last_reason(ev, args.mode, label)
+        if reason != 'boot-stalled' or attempt > BOOT_RETRIES:
+            if attempt > 1:
+                print(f'INSTANT boot retry finished after {attempt} attempt(s); '
+                      f'last reason={reason}', flush=True)
+            return rc
+        attempt += 1
+        label = f'{args.label}-attempt{attempt}'
+        print(f'INSTANT BOOT_RETRY reason=boot-stalled attempt={attempt} '
+              f'label={label} first={args.label}', flush=True)
+
+
+def _last_reason(ev: Path, mode: str, label: str) -> str | None:
+    try:
+        return json.loads((ev / f'instant-{mode}-{label}.json').read_text()).get('reason')
+    except (OSError, ValueError):
+        return None
+
+
+def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
+    """ONE attempt: gate, QEMU, witness, evidence. Returns the process code."""
+    args = argparse.Namespace(**{**vars(args), 'label': label})
+    # A QEMU lane must not inherit another attempt's run dir (the mailbox of
+    # the stalled attempt is gone); `spy` sets this one fresh at spawn.
+    STATE.pop('run_dir', None)
+    STATE.pop('sigterm', None)
     if args.mode == 'create':
         ensure_overlay(overlay, create=True)
     if args.mode == 'resume':

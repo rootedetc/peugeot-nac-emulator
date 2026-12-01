@@ -62,6 +62,49 @@ POLL_MS = 15
 # liveness handshake, never guest input.
 PARK_RELEASE_BYTE = b"\x01"
 
+# In-band control records (nac_stream_bridge.c, "in-band release over the
+# stream channel"). The guest writes these on the SAME socket as the frames;
+# the host writes a CLI record back on that socket. They are the only channel
+# that survives a -loadvm (the restored UART is dead), so park/release state is
+# read out of them instead of out of the guest console.
+PING_MAGIC = b"NACP"          # guest -> host: magic + u32 LE pid, 1 Hz
+PING_SIZE = 8
+CLI_MAGIC = b"NACR"           # host -> guest: magic + action; answer is a NACR
+CLI_SIZE = 5
+CLI_ANSWER_SIZE = 14          # magic, action, parked, park_wanted, listen,
+                              # own_connects, attempts, releases, watch,
+                              # tcp_state, reserved
+CLI_ATTEMPT, CLI_RELEASE, CLI_DIRECT, CLI_STATUS = 1, 2, 3, 4
+# State bytes of a NACR answer: parked 0 = not parked, 1 = parked (ATTEMPT) or
+# parked (STATUS); 2 = status only and not parked.
+CONTROL_SIZES = {PING_MAGIC: PING_SIZE, CLI_MAGIC: CLI_ANSWER_SIZE}
+CLI_ACTIONS = {CLI_ATTEMPT: "attempt", CLI_RELEASE: "release",
+               CLI_DIRECT: "direct", CLI_STATUS: "status"}
+TCP_STATES = {1: "ESTABLISHED", 2: "SYN_SENT", 6: "TIME_WAIT", 7: "CLOSE",
+              8: "CLOSE_WAIT", 9: "LAST_ACK", 10: "LISTEN", 11: "CLOSING",
+              12: "NEW_SYN_RECV"}
+
+
+def parse_cli_answer(raw):
+    """Decode one NACR answer into a plain dict (evidence-ready)."""
+    if len(raw) < CLI_ANSWER_SIZE or raw[:4] != CLI_MAGIC:
+        return {"raw": raw.hex(), "valid": False}
+    action = raw[4]
+    parked = raw[5]
+    wanted, listen = raw[6], raw[7]
+    own, attempts, releases, watch = raw[8], raw[9], raw[10], raw[11]
+    state = raw[12]
+    return {
+        "valid": True, "action": action,
+        "action_name": CLI_ACTIONS.get(action, "unknown"),
+        "parked": parked, "park_wanted": bool(wanted),
+        "listen_bound": bool(listen),
+        "own_connects": own, "attempts": attempts, "releases": releases,
+        "release_watch": watch,
+        "tcp_state": None if state == 0xFF else state,
+        "tcp_state_name": TCP_STATES.get(state, f"unknown({state})"),
+    }
+
 
 @dataclass(frozen=True)
 class Frame:
@@ -79,10 +122,23 @@ class Frame:
 
 
 class FrameParser:
-    """Recover complete packets from fragmented or concatenated reads."""
+    """Recover complete packets from fragmented or concatenated reads.
+
+    Three record types share the socket (guest -> host):
+    ``NACF`` a real RGB24 frame (unchanged), ``NACP`` the bridge's session
+    liveness ping (magic + u32 LE pid, every second, so a restored-into guest
+    process is identifiable and a dead link is provable), and ``NACR`` the
+    bridge's in-band answer to a CLI record. Pings/answers are recorded for
+    evidence and never mistaken for frames.
+    """
 
     def __init__(self):
         self.buffer = bytearray()
+        self.pings = 0
+        self.pids = set()
+        self.cli_answers = []
+        self.last_ping = None     # (monotonic, pid)
+        self.unparsed = 0         # bytes dropped as unrecognised junk
 
     def feed(self, data):
         """Return the number of complete packets and only the newest frame."""
@@ -91,10 +147,35 @@ class FrameParser:
         start = count = 0
         newest = None
         while True:
+            # Control records (ping / CLI answer) are small and occur BETWEEN
+            # frames, never inside one, so they are scanned for; when one lies
+            # ahead of the next NACF, everything before it is junk to drop.
+            control = None
+            for tag, size in CONTROL_SIZES.items():
+                at = buf.find(tag, start)
+                if at >= 0 and (control is None or at < control[0]):
+                    control = (at, size)
             magic = buf.find(b"NACF", start)
+            if control is not None and (magic < 0 or control[0] < magic):
+                at, size = control
+                if len(buf) - at < size:
+                    # partial control record: drop what precedes it, wait
+                    if at > start:
+                        self.unparsed += at - start
+                        start = at
+                    break
+                if at > start:
+                    self.unparsed += at - start
+                self._record(buf[at:at + 4], bytes(buf[at:at + size]))
+                start = at + size
+                continue
             if magic < 0:
-                # Keep a possible partial marker; other junk can't start a packet.
-                start = max(start, len(buf) - 3)
+                # Keep a possible partial marker (up to 3 bytes of it can be at
+                # the buffer end); other junk cannot start a packet.
+                keep = max(start, len(buf) - 3)
+                if keep > start:
+                    self.unparsed += keep - start
+                    start = keep
                 break
             start = magic
             if len(buf) - start < FRAME_HEADER.size:
@@ -113,6 +194,17 @@ class FrameParser:
             start = end
         del buf[:start]
         return count, newest
+
+    def _record(self, tag, raw):
+        """Keep one control record (never a frame)."""
+        tag = bytes(tag)
+        if tag == b"NACP":
+            pid = struct.unpack("<I", raw[4:8])[0]
+            self.pings += 1
+            self.pids.add(pid)
+            self.last_ping = (time.monotonic(), pid)
+        elif tag == b"NACR":
+            self.cli_answers.append(parse_cli_answer(raw))
 
 
 class InputQueue:
@@ -740,6 +832,87 @@ class ViewerServer:
                     if queue.pending:
                         time.sleep(0.002)
             return True
+
+    # -- in-band control (park release over the stream, instant boot) --------
+
+    def cli_send(self, name, action, timeout_s=2.0):
+        """Write ONE CLI record on a live stream socket and wait for its answer.
+
+        The answer is read through the parser on the server's next poll(), so a
+        single-threaded witness never has two readers on the socket. Returns an
+        evidence dict; ``answered`` is the only success flag (sending alone is
+        never a pass).
+        """
+        with self._lock:
+            st = self._streams.get(name)
+            info = {"stream": name, "action": action,
+                    "action_name": CLI_ACTIONS.get(action, str(action)),
+                    "sent": False, "answered": False}
+            if st is None:
+                info["error"] = "unknown stream"
+                return info
+            if st.conn is None or st.parser is None:
+                info["error"] = "not connected"
+                return info
+            before = len(st.parser.cli_answers)
+            try:
+                st.conn.settimeout(timeout_s)
+                try:
+                    st.conn.sendall(CLI_MAGIC + bytes((action,)))
+                    info["sent"] = True
+                    deadline = time.monotonic() + timeout_s
+                    while len(st.parser.cli_answers) <= before:
+                        if time.monotonic() > deadline:
+                            break
+                        try:
+                            data = st.conn.recv(READ_SIZE)
+                        except (BlockingIOError, socket.timeout):
+                            continue
+                        if not data:
+                            info["error"] = "eof while waiting for the answer"
+                            self._disconnect_stream(st, "guest disconnected")
+                            break
+                        # The bridge co-sends its cached real frame with the
+                        # answer; feed() returns frames exactly like poll()'s
+                        # reader, so account for them here too.
+                        count, frame = st.parser.feed(data)
+                        if count:
+                            st.frames += count
+                            st.total_frames += count
+                            st.latest = frame
+                            st.frame_generation = st.generation
+                            info["frames"] = info.get("frames", 0) + count
+                    if len(st.parser.cli_answers) > before:
+                        info["answered"] = True
+                        info["answer"] = dict(st.parser.cli_answers[-1])
+                finally:
+                    if st.conn is not None:
+                        try:
+                            # Keep it BLOCKING: a non-blocking socket drops
+                            # whatever sendall() buffered if it has not left
+                            # yet (seen on loopback: the record vanished), and
+                            # poll() only ever calls flush()/recv() here.
+                            st.conn.settimeout(None)
+                        except OSError:
+                            pass
+            except OSError as exc:
+                info["error"] = f"{type(exc).__name__}: {exc}"
+            return info
+
+    def link_state(self, name):
+        """Session liveness of one stream: ping count, pid(s), age of the last."""
+        with self._lock:
+            st = self._streams.get(name)
+            if st is None or st.parser is None or st.conn is None:
+                return {"stream": name, "connected": False}
+            p = st.parser
+            return {"stream": name, "connected": True,
+                    "pings": p.pings, "pids": sorted(p.pids),
+                    "last_ping_age_s": (round(time.monotonic() - p.last_ping[0], 3)
+                                        if p.last_ping else None),
+                    "last_ping_pid": p.last_ping[1] if p.last_ping else None,
+                    "cli_answers": len(p.cli_answers),
+                    "unparsed_bytes": p.unparsed}
 
     # -- parked-capture release (instant boot) -------------------------------
 
