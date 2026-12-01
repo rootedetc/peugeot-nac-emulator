@@ -103,4 +103,6 @@ else
     echo "F3_LOG_BYTES=missing"
 fi
 
-echo "F3_CAPP_END label=$LABEL"
+# Two words, marked once: the dots keep the guest shell from treating the
+# marker as an unterminated command line (trap recorded in FLEET-BRIEF).
+echo F3_CAPP_END dot=".FF" label="$LABEL"

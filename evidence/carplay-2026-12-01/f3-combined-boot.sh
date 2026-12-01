@@ -68,6 +68,20 @@ echo F3_PID_STATUS_END
 echo F3_CAPP_EXIT_STATE=\$(kill -0 \$F3_PID 2>/dev/null && echo alive || echo exited)
 EOF
 
+# Optional: reuse a payload already built by tools/prepare_rt.py in another
+# worktree (they are byte-identical copies of the same donated checkout; the
+# probe script is packed here afterwards). Feeding the gate a RELATIVE path is
+# intentional - its capacity guard refuses agents that point at a new root.
+if [ -n "${NAC_F3_RT_LINK:-}" ]; then
+    mkdir -p emulator-rt/images
+    ln -sfn "$NAC_F3_RT_LINK" emulator-rt/images/rt.cpio.gz
+    echo "f3: payload linked from $NAC_F3_RT_LINK"
+    # The linked payload is read-only evidence of the shared build; repack a
+    # private copy with this lane's files IN ADDITION (never instead).
+    python3 "$EV/add-probe-to-payload.py" \
+        "$NAC_F3_RT_LINK" emulator-rt/images/rt.cpio.gz || exit 1
+fi
+
 NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=1 NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 \
 NAC_GUEST_ENTRY=$ENTRY NAC_RT_PORT=5555 \
   sh tools/qemu_gate.sh python3 tools/qemu_rt3.py --console-commands 2>&1 \
