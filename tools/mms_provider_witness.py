@@ -238,6 +238,14 @@ def main() -> int:
         ready = 'NAC_MMS_PROVIDER_READY' in con
         busy = ('NAC_MMS_MOCK_NAME_BUSY' in con
                 or 'NAC_MMS_PROVIDER_BUSY' in con)
+        # NAC_MMS_PROVIDER_READY is only printed after the launcher grepped
+        # NAC_MMS_MOCK_NAME_OWNED out of /tmp/nac-mms-mock.log, so READY is
+        # itself proof that the provider owned the name - the marker never has
+        # to reach the console (data-2026-12-01/f3-media-run8 owned
+        # com.contiautomotive.Multimedia with secs=0 and this witness still
+        # reported provider_name_owned=false). Treat READY as ownership, and
+        # keep the direct markers for the pre-owned/busy cases.
+        owned = owned or ready
         launched = 'NAC_TILE_APP_LAUNCH tile=media' in con
         # FAIL-CLOSED verdict. A frame alone proves the shipped app rendered its
         # shell (data-fleet-2 "passed" on the CAROUSEL at 10712 px while the
