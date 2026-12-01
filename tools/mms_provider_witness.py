@@ -64,10 +64,11 @@ def main() -> int:
     mode = a.mode or os.environ.get('NAC_TILE_MMS_MODE') \
         or os.environ.get('NAC_MMS_MODE') or 'mock'
     # Reference datum for the source probe: the launcher this BUILD TREE holds.
-    # The guest prints md5 of /nac/nac-tile-apps.sh (what the payload shipped)
-    # and md5 of /tmp/nac-tile-apps.sh (this working tree, copied in by the
-    # probe call below). Cross-checked here so "the payload carries the hook" is
-    # a computed fact, not an eyeball comparison of two hex strings.
+    # The guest prints md5 for /nac/nac-tile-apps.sh (the copy the payload
+    # packed, which /tmp/nac is staged from) and for /tmp/nac-tile-apps.sh (this
+    # working-tree file, shipped in by build_tree_ref_cmds). Comparing here makes
+    # "the payload carries the hook" a computed fact rather than an eyeball
+    # comparison of two hex strings.
     import hashlib
     launcher = ROOT / 'emulator-rt/guest/nac-tile-apps.sh'
     build_md5 = hashlib.md5(launcher.read_bytes()).hexdigest() if launcher.is_file() else None
@@ -153,10 +154,22 @@ def main() -> int:
         """Commands that put THIS build tree's launcher inside the guest.
 
         The source probe can only compare files it can see, and /nac is the
-        payload, so a reference copy of `emulator-rt/guest/nac-tile-apps.sh`
-        goes to /tmp (tmpfs - no rootfs write). Base64 keeps it newline-safe and
-        is split into short lines: the guest shell takes ~1015 bytes per input
-        line and silently drops the tail of anything longer."""
+        payload - so a reference copy of `emulator-rt/guest/nac-tile-apps.sh` is
+        written to /tmp (tmpfs: no rootfs write). Base64 keeps it newline-safe;
+        each line is emitted well under the guest's ~1015-byte input limit
+        (checked: longest is 734 bytes).
+
+        Cost matters: the launcher is ~49 KiB, i.e. ~94 deliveries before the
+        probe can run, all of it in front of the tile start on the same UART.
+        So the reference is OPTIONAL. Without it the probe's own
+        NAC_TILE_SRCPROBE_HOOKS line still answers the actual question ("does
+        the body the guest runs contain the hook?"), and the payload's md5 is
+        already verified offline by decoding emulator-rt/images/rt.cpio.gz
+        (packed md5 == emulator-rt/guest/nac-tile-apps.sh md5, checked in
+        tools/check_payload_launcher.py). Set NAC_MMS_SHIP_REF=1 to pay the
+        ~94 deliveries for the in-guest self-check as well."""
+        if os.environ.get('NAC_MMS_SHIP_REF', '0') != '1':
+            return []
         text = launcher.read_bytes()
         import base64
         blob = base64.b64encode(text).decode()
@@ -293,16 +306,18 @@ def main() -> int:
                 launched = True
                 st['stage'] = 1
                 save(server, '00-carousel')
-                # WHERE-IS-THE-LAUNCHER probe, before the tile start so it
-                # cannot be starved by it. data-fleet-3..5 never showed a single
-                # NAC_MMS_PROVIDER_* line although source reading (and an
+                # WHERE-IS-THE-LAUNCHER probe. data-fleet-3..5 never showed a
+                # single NAC_MMS_PROVIDER_* line although source reading (and an
                 # offline call) says it is the hook's first action. That is
                 # either a stale launcher body in the payload or a delivery
-                # failure, and no env change separates those. Ship this tree's
-                # launcher into /tmp, then hash every copy the shell can see.
+                # failure; no env change separates those. The probe hashes the
+                # copies the shell can see and says whether each body carries
+                # the hook. The optional build-tree reference adds an in-guest
+                # self-check (NAC_MMS_SHIP_REF=1, ~94 UART deliveries).
                 for line in build_tree_ref_cmds():
                     send_cmd(line)
                 st['ref_shipped'] = True
+                st['ref_needed'] = os.environ.get('NAC_MMS_SHIP_REF', '0') == '1'
                 if mode == 'real':
                     send_cmd('mkdir -p /media/datastore_rw/jukebox /var/lib/mms; '
                              'echo NAC_MMS_REAL_PREP >/dev/console; '
@@ -313,10 +328,13 @@ def main() -> int:
                              'echo NAC_MMS_QUEUED tile=media # router')
                 print('MMS tile start queued', flush=True)
 
-            # Stage 1b: once the reference file is in place, run the probe. It
-            # is a separate step so a stale reference can never cost the tile.
-            if st.get('ref_shipped') and not st.get('probed_src') \
-                    and 'NAC_TILE_SRCPROBE_REF_WRITTEN' in con:
+            # Stage 1b: run the probe (a separate step, so it can never cost the
+            # tile). With the reference shipped it waits for the file; without
+            # it (default) the probe still reports the hook's presence in the
+            # body the guest actually executes.
+            if st.get('ref_shipped') and not st.get('probed_src') and (
+                    not st.get('ref_needed')
+                    or 'NAC_TILE_SRCPROBE_REF_WRITTEN' in con):
                 st['probed_src'] = True
                 send_cmd('NAC_TILE_SRCPROBE=1 '
                          'NAC_TILE_SRCPROBE_REF=/tmp/nac-tile-apps.sh '
