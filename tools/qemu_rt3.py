@@ -1335,6 +1335,14 @@ def main():
                  'NAC_MOCK_VEHICLE_TAGIDS',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
+                 # Media content provider switch (nac-tile-apps.sh
+                 # start_media_provider, persisted by hmi-start.sh into
+                 # /tmp/nac-tile-diag.env). It was read in the guest but NEVER
+                 # forwarded here, so every Media provider attempt measured
+                 # mode=off/unset no matter what the host passed (data-fleet-2..7,
+                 # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
+                 # needs an explicit entry in this verbatim list.
+                 'NAC_TILE_MMS_MODE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW'):
         if os.environ.get(name) is not None:

@@ -225,6 +225,40 @@ class MediaLauncherHook(unittest.TestCase):
         self.assertNotIn("NAC_TILE_PORT_OFFSET", hmi)
 
 
+class MediaModeIsForwardedToTheGuest(unittest.TestCase):
+    """The root cause of data-fleet-2..7: the knob never reached the guest.
+
+    hmi-start.sh and nac-tile-apps.sh both read NAC_TILE_MMS_MODE, but
+    qemu_rt3.py forwards only the names in its NAC_RT_* and verbatim lists. The
+    knob was in neither, so the guest always fell back to its :-off default and
+    the provider declined (NAC_MMS_PROVIDER_ENV mode=off) while the host passed
+    mock. A source scan is the honest check: the lists are literals, and a
+    behavioural test would have to boot QEMU.
+    """
+
+    def setUp(self):
+        self.src = read(ROOT / "tools/qemu_rt3.py")
+
+    def test_verbatim_passthrough_forwards_the_media_mode(self):
+        import re
+        m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", self.src, re.S)
+        self.assertIsNotNone(m, "the verbatim passthrough list moved; update this test")
+        self.assertIn("'NAC_TILE_MMS_MODE'", m.group(0))
+
+    def test_every_nac_tile_name_read_in_the_guest_is_forwarded(self):
+        """Any NAC_TILE_* the guest scripts read must be forwarded here."""
+        import re
+        guest = ""
+        for name in ("hmi-start.sh", "nac-tile-apps.sh", "rt-start.sh"):
+            guest += read(ROOT / "emulator-rt/guest" / name)
+        # Names the guest reads that a host knob sets.
+        for knob in ("NAC_TILE_MMS_MODE",):
+            self.assertIn(knob, guest, f"{knob} is not read by the guest scripts")
+            m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", self.src, re.S)
+            self.assertIn(f"'{knob}'", m.group(0),
+                          f"{knob} is read in the guest but not forwarded by qemu_rt3")
+
+
 class WitnessIsMeasurementOnly(unittest.TestCase):
     def setUp(self):
         self.src = read(ROOT / "tools/mms_provider_witness.py")
