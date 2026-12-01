@@ -59,8 +59,12 @@ def main() -> int:
     ap.add_argument('--threshold', type=int, default=8000)
     a = ap.parse_args()
 
-    out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
+    # The evidence directory lives in a one-element list so the boot-retry loop
+    # at the end of main() can point the ALREADY-DEFINED closures (dump/finish/
+    # save) at a fresh directory for attempt 2/3. Rebinding a plain local would
+    # not be visible inside those closures.
+    out_box = [Path(a.out)]
+    out_box[0].mkdir(parents=True, exist_ok=True)
     mode = a.mode or os.environ.get('NAC_TILE_MMS_MODE') \
         or os.environ.get('NAC_MMS_MODE') or 'mock'
     # Reference datum for the source probe: the launcher this BUILD TREE holds.
@@ -173,29 +177,32 @@ def main() -> int:
         text = launcher.read_bytes()
         import base64
         blob = base64.b64encode(text).decode()
-        out = ['rm -f /tmp/nac-tile-apps.sh.b64']
+        # NOTE: named `lines`, not `out` - `out` is the evidence directory in
+        # main(), and shadowing it here would silently break every later write
+        # if this ever moved into main's scope.
+        lines = ['rm -f /tmp/nac-tile-apps.sh.b64']
         for i in range(0, len(blob), 700):
-            out.append(f'echo {blob[i:i + 700]} >> /tmp/nac-tile-apps.sh.b64')
-        out.append('base64 -d /tmp/nac-tile-apps.sh.b64 > /tmp/nac-tile-apps.sh; '
-                   'echo NAC_TILE_SRCPROBE_REF_WRITTEN '
-                   'bytes=$(/bin/busybox wc -c < /tmp/nac-tile-apps.sh)')
-        return out
+            lines.append(f'echo {blob[i:i + 700]} >> /tmp/nac-tile-apps.sh.b64')
+        lines.append('base64 -d /tmp/nac-tile-apps.sh.b64 > /tmp/nac-tile-apps.sh; '
+                     'echo NAC_TILE_SRCPROBE_REF_WRITTEN '
+                     'bytes=$(/bin/busybox wc -c < /tmp/nac-tile-apps.sh)')
+        return lines
 
     def dump(tag: str):
         con = console()
-        (out / f'console-{tag}.log').write_text(con)
+        (out_box[0] / f'console-{tag}.log').write_text(con)
         lines = con.splitlines()
-        (out / f'markers-{tag}.txt').write_text('\n'.join(lines) + '\n')
+        (out_box[0] / f'markers-{tag}.txt').write_text('\n'.join(lines) + '\n')
         # The provider contract: exactly the members the shipped chain called.
         prov = [l for l in lines if 'NAC_MMS_' in l]
-        (out / f'provider-calls-{tag}.txt').write_text('\n'.join(prov) + '\n')
+        (out_box[0] / f'provider-calls-{tag}.txt').write_text('\n'.join(prov) + '\n')
         # D-Bus calls the shipped app itself made (media chain).
         calls = [l for l in lines if 'NAC_DBUS_CALL' in l
                  or 'NAC_TILE_' in l]
-        (out / f'app-dbus-{tag}.txt').write_text('\n'.join(calls) + '\n')
+        (out_box[0] / f'app-dbus-{tag}.txt').write_text('\n'.join(calls) + '\n')
         # WHERE-IS-THE-LAUNCHER: every copy the guest shell could see, hashed.
         src = [l for l in lines if 'NAC_TILE_SRCPROBE' in l]
-        (out / f'srcprobe-{tag}.txt').write_text('\n'.join(src) + '\n')
+        (out_box[0] / f'srcprobe-{tag}.txt').write_text('\n'.join(src) + '\n')
         return src
 
     def srcprobe_verdict(src_lines):
@@ -221,7 +228,7 @@ def main() -> int:
         src_lines = dump(tag)
         con = console()
         shipped_md5, payload_has_hook = srcprobe_verdict(src_lines)
-        prov = (out / f'provider-calls-{tag}.txt')
+        prov = (out_box[0] / f'provider-calls-{tag}.txt')
         prov_lines = prov.read_text().splitlines() if prov.exists() else []
         members = sorted({l.split('member=')[1].split()[0]
                           for l in prov_lines if 'member=' in l})
@@ -266,11 +273,11 @@ def main() -> int:
             'shipped_launcher_md5': shipped_md5,
             'payload_carries_hook': payload_has_hook,
             'app_show': 'NAC_TILE_APP_SHOW_SENT tile=media' in con,
-            'evidence': str(out),
+            'evidence': str(out_box[0]),
             'vehicle_tested': False, 'installable': False,
             'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
         }
-        (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+        (out_box[0] / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         print('MMS SUMMARY ' + json.dumps(summary, sort_keys=True), flush=True)
         print(f'MMS DONE pass={ok} reason={reason}', flush=True)
         return 0 if ok else 1
@@ -281,8 +288,8 @@ def main() -> int:
         if frame is None:
             print(f'MMS {tag}: no media frame yet', flush=True)
             return None
-        (out / f'{tag}.ppm').write_bytes(frame.ppm())
-        server.save_png(out / f'{tag}.png')
+        (out_box[0] / f'{tag}.ppm').write_bytes(frame.ppm())
+        server.save_png(out_box[0] / f'{tag}.png')
         nb = nonblack(frame)
         print(f'MMS {tag} pixels={nb} '
               f'size={frame.width}x{frame.height}', flush=True)
@@ -421,7 +428,44 @@ def main() -> int:
         run_visible_emu.run_native_viewer = witness
     else:
         run_visible_emu.run_headless_viewer = witness
-    return run_visible_emu.main()
+
+    # ---- boot retry (opt-out: SIX_BOOT_RETRIES=0) -------------------------
+    # The B8 master stall hits roughly every second boot on the owner Mac: the
+    # boot proceeds but org.ovip.uifwk is never owned, so the carousel never
+    # reaches NAC_RT_COMBINED_CAROUSEL_READY and this witness produces no
+    # result at all (it stops at media_app_never_launched with media_pixels=0,
+    # which is indistinguishable from a real "app did not show"). A stalled
+    # boot therefore wastes a gate slot without telling us anything.
+    #
+    # A retry is honest only if it is LABELLED: the first attempt keeps its own
+    # evidence directory and its no-claim, and the retry gets a new directory
+    # named <out>-attemptN. Retries never re-run an attempt that produced a
+    # real verdict (a provider that owned the name, or a launched app), because
+    # those are results, not stalls.
+    retries = int(os.environ.get('SIX_BOOT_RETRIES', '3'))
+    rc = run_visible_emu.main()
+    attempt = 1
+    while attempt <= retries:
+        summary = out_box[0] / 'summary.json'
+        stalled = False
+        try:
+            s = json.loads(summary.read_text())
+            stalled = (not s.get('app_launch')) and (not s.get('provider_name_owned'))
+        except (OSError, ValueError):
+            stalled = False
+        if not stalled:
+            break
+        attempt += 1
+        nxt = out_box[0].parent / f'{out_box[0].name}-attempt{attempt}'
+        nxt.mkdir(parents=True, exist_ok=True)
+        print(f'MMS BOOT_RETRY reason=no_carousel attempt={attempt} '
+              f'first={out_box[0]} next={nxt}', flush=True)
+        out_box[0] = nxt
+        st['finished'] = False
+        st['stage'] = 0
+        st['media_saved'] = False
+        rc = run_visible_emu.main()
+    return rc
 
 
 if __name__ == '__main__':
