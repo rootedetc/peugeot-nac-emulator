@@ -193,6 +193,30 @@ static struct set_sig g_set[MAX_EXTRA];
 static int g_nset;
 static int g_tagids;   /* NAC_MOCK_VEHICLE_TAGIDS=1 */
 static int g_nextra;
+/* Opt-in observability for the push channel (B3 push-vs-pull).
+ *  NAC_MOCK_VEHICLE_LOG_SENDS=1   log every newSignalNotification: which
+ *                                 connection, which id, which bytes.
+ *  NAC_MOCK_VEHICLE_ECHO=id=v[,v...]
+ *                                 after the clients register, push a value that
+ *                                 is DIFFERENT from the steady-state one on the
+ *                                 chosen ids, once (and again NAC_MOCK_VEHICLE_ECHO_EVERY_MS
+ *                                 later if set). "id=next" steps the steady
+ *                                 value by one. The push is the same
+ *                                 newSignalNotification the mock always sends;
+ *                                 nothing here invents a consumer.
+ *  NAC_MOCK_VEHICLE_GETS=1        rate-limited log of getSignals calls (the
+ *                                 pull path) with the requested/answered ids. */
+struct echo_spec { int id; int value; int used; int sent; };
+#define MAX_ECHO 8
+static struct echo_spec g_echo[MAX_ECHO];
+static int g_necho;
+static int g_log_sends;
+static int g_log_gets;
+static long long g_echo_every_ms;
+static long long g_last_echo_ms;
+static int echo_armed(int id);
+static void echo_fire(void);
+static void notify_all(void);
 /* Opt-in: pack the BSI clock into the clock-registration payloads. The five
  * SIG_ID_{ANNEE,MOIS,JOUR,HEURE,MINUTE}_HORLOGE_REP ids are called out by
  * CarInfo's own log strings, so those are the default set; the packed payload
@@ -330,6 +354,16 @@ static int signal_value_ex(int id, unsigned char *buf, int max)
 {
     static int clock_ready;
     int i;
+    /* The B3 echo (NAC_MOCK_VEHICLE_ECHO) has to beat every other source: an
+     * extra pinned by NAC_MOCK_VEHICLE_SIGNALS or a client's own setSignals
+     * write would otherwise mask the changed value and the run could not tell
+     * "pushed and delivered" from "pushed a value identical to before". */
+    for (i = 0; i < g_necho; i++)
+        if (g_echo[i].used && g_echo[i].sent && g_echo[i].id == id) {
+            if (max < 1) return 0;
+            buf[0] = (unsigned char)(g_echo[i].value & 0xff);
+            return 1;
+        }
     for (i = 0; i < g_nextra; i++)
         if (g_extra[i].id == id) {
             int n = g_extra[i].len > 0 ? g_extra[i].len : 1;
@@ -833,6 +867,11 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
             pc->is_peer, on, n, pc->nreg);
     for (i = 0; i < n && i < 24; i++) fprintf(stderr, "%s%d", i ? "," : "", ids[i]);
     fprintf(stderr, "\n");
+    /* B3: the clients are now registered; push the changed value. Only on a
+     * registration (not an unregistration) and only once per echoed id. */
+    if (on)
+        for (i = 0; i < n; i++)
+            if (echo_armed(ids[i])) { echo_fire(); break; }
 }
 
 /* ------------------------------------------------------------- handlers */
@@ -903,6 +942,7 @@ static int handle_method(pointer conn, pointer msg)
         nac_slot it, arr;
         pointer ret = dbus_message_new_method_return(msg);
         int i;
+        static int get_calls;
         if (!ret) return 0;
         dbus_message_iter_init_append(ret, &it);
         if (!dbus_message_iter_open_container(&it, DBUS_TYPE_ARRAY, "(iiay)", &arr)) {
@@ -917,6 +957,18 @@ static int handle_method(pointer conn, pointer msg)
             for (i = 0; i < MAX_IDS; i++)
                 if (pc->registered[i])
                     append_signal_current(&arr, i);
+        }
+        /* The pull path: a client that asks has to be distinguishable from a
+         * client that only ever waits for a push. Bounded (first 3, then
+         * every 100th) so a polling consumer cannot flood the console. */
+        get_calls++;
+        if (g_log_gets && (get_calls <= 3 || get_calls % 100 == 0)) {
+            int lim = n > 0 ? (n < 16 ? n : 16) : 0;
+            fprintf(stderr, "NAC_MOCK_VEHICLE_GETS call=%d peer=%d req=%d ids=",
+                    get_calls, pc && pc->is_peer, n);
+            if (lim == 0) fprintf(stderr, "(registered)");
+            for (i = 0; i < lim; i++) fprintf(stderr, "%s%d", i ? "," : "", ids[i]);
+            fprintf(stderr, "\n");
         }
         dbus_message_iter_close_container(&it, &arr);
         dbus_connection_send(conn, ret, 0);
@@ -1034,14 +1086,46 @@ static void drain_conn(pointer conn)
     }
 }
 
+/* ----------------------------------------------------- B3 push-vs-pull probe */
+/* Arm the echo: the first registered client holding an echoed id is the
+ * "clients registered" the task asks for. The normal 2 s notify_all that
+ * follows carries the changed value, so the push keeps being the mock's own
+ * newSignalNotification path. */
+static int echo_armed(int id)
+{
+    int i;
+    for (i = 0; i < g_necho; i++)
+        if (g_echo[i].used && !g_echo[i].sent && g_echo[i].id == id) return 1;
+    return 0;
+}
+
+static void echo_fire(void)
+{
+    int i, any = 0, clients = 0;
+    long long now = mono_ms();
+    for (i = 0; i < MAX_CONNS; i++) if (g_conns[i].used) clients++;
+    for (i = 0; i < g_necho; i++) {
+        if (!g_echo[i].used || g_echo[i].sent) continue;
+        g_echo[i].sent = 1;
+        any = 1;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_ECHO_FIRE id=%d value=%d clients=%d\n",
+                g_echo[i].id, g_echo[i].value & 0xff, clients);
+    }
+    if (!any) return;
+    g_last_echo_ms = now;
+    notify_all();
+}
+
 /* Send newSignalNotification to one connection for its registered ids.
  * Emits on both shipped object paths because the two client families use
  * /com/contiautomotive/sensor and /com/contiautomotive/sensorserver. */
 static void notify_conn(pointer conn, struct peer_conn *pc)
 {
     static const char *paths[2] = { SENSOR_OBJECT, SENSOR_SERVER_OBJECT };
+    static int send_calls;
     int p, i;
     if (!pc || pc->nreg == 0) return;
+    send_calls++;
     for (p = 0; p < 2; p++) {
         nac_slot it, arr;
         pointer sig = dbus_message_new_signal(paths[p], SENSOR_IFACE,
@@ -1055,6 +1139,20 @@ static void notify_conn(pointer conn, struct peer_conn *pc)
         for (i = 0; i < MAX_IDS; i++) {
             if (!pc->registered[i]) continue;
             append_signal_current(&arr, i);
+            /* The id list and its bytes are the only evidence that the push
+             * left the mock at all; without them a silent consumer cannot be
+             * told from a silent sender. Value-only, bounded (the first
+             * batch of sends, then every 60th). */
+            if (g_log_sends && (send_calls <= 3 || send_calls % 60 == 0)) {
+                unsigned char b[16];
+                int n = signal_value_ex(i, b, (int)sizeof(b));
+                int j;
+                fprintf(stderr, "NAC_MOCK_VEHICLE_SEND call=%d path=%s peer=%d id=%d sig=(iiay) len=%d bytes=",
+                        send_calls, p ? "sensorserver" : "sensor", pc->is_peer, i, n);
+                for (j = 0; j < n; j++)
+                    fprintf(stderr, "%s%u", j ? "." : "", (unsigned)b[j]);
+                fprintf(stderr, "\n");
+            }
         }
         dbus_message_iter_close_container(&it, &arr);
         dbus_connection_send(conn, sig, 0);
@@ -1302,6 +1400,44 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     }
     if (clock_env && clock_env[0] == '0') g_clock_enabled = 0;
     {
+        /* NAC_MOCK_VEHICLE_ECHO=id=v,id=v ... computed AFTER the extras load so
+         * "id=next" can step whatever the steady-state value is. */
+        const char *echo_env = getenv("NAC_MOCK_VEHICLE_ECHO");
+        const char *ls = getenv("NAC_MOCK_VEHICLE_LOG_SENDS");
+        const char *lg = getenv("NAC_MOCK_VEHICLE_GETS");
+        const char *ev = getenv("NAC_MOCK_VEHICLE_ECHO_EVERY_MS");
+        g_log_sends = ls && ls[0] == '1';
+        g_log_gets = lg && lg[0] == '1';
+        g_echo_every_ms = 0;
+        if (ev && ev[0] >= '0' && ev[0] <= '9') g_echo_every_ms = strtol(ev, 0, 10);
+        if (echo_env && echo_env[0]) {
+            const char *p = echo_env;
+            while (*p && g_necho < MAX_ECHO) {
+                long id = strtol(p, (char **)&p, 10);
+                long val;
+                int next = 0;
+                while (*p == ' ' || *p == ',') p++;
+                if (*p == '=') p++;
+                if (p[0] == 'n' && p[1] == 'e' && p[2] == 'x' && p[3] == 't') {
+                    next = 1;
+                    val = 0;
+                    p += 4;
+                } else {
+                    val = strtol(p, (char **)&p, 10);
+                }
+                if (id > 0 && id < MAX_IDS) {
+                    g_echo[g_necho].id = (int)id;
+                    g_echo[g_necho].value = (int)(val & 0xff);
+                    g_echo[g_necho].used = 1;
+                    if (next) g_echo[g_necho].value = -1; /* resolved below */
+                    g_necho++;
+                }
+                while (*p && *p != ',') p++;
+                if (*p == ',') p++;
+            }
+        }
+    }
+    {
         const char *k = getenv("NAC_MOCK_VEHICLE_CLOCK_KICKS");
         if (k && k[0] >= '0' && k[0] <= '9') g_clock_kicks_max = (int)(k[0] - '0');
     }
@@ -1388,6 +1524,40 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
                 for (i = 0; i < g_bsi_clock_n; i++)
                     fprintf(stderr, "%s%d", i ? "," : "", g_bsi_clock_ids[i]);
                 fprintf(stderr, " frame=ann_yy,mo,jour,heure,minute\n");
+            }
+        }
+    }
+
+    /* The clock frame is parsed first (bsi_clock_frame), then the extras. */
+
+    /* Echo values resolved after BOTH tables: extras and the BSI clock frame
+     * are already parsed, so "id=next" steps the real steady-state value. */
+    {
+        int i;
+        for (i = 0; i < g_necho; i++) {
+            if (g_echo[i].value < 0) {
+                unsigned char b[16];
+                int n = signal_value_ex(g_echo[i].id, b, (int)sizeof(b));
+                g_echo[i].value = ((n > 0 ? b[0] : 0) + 1) & 0xff;
+            }
+            fprintf(stderr, "NAC_MOCK_VEHICLE_ECHO id=%d value=%d every_ms=%lld\n",
+                    g_echo[i].id, g_echo[i].value, (long long)g_echo_every_ms);
+        }
+        /* Mirror into the extras table as well: a client's setSignals write
+         * would otherwise keep returning the old value from getSignals while
+         * the push carries the new one. */
+        for (i = 0; i < g_necho; i++) {
+            int j, slot = -1;
+            if (!g_echo[i].used) continue;
+            for (j = 0; j < g_nextra; j++)
+                if (g_extra[j].id == g_echo[i].id) { slot = j; break; }
+            if (slot < 0 && g_nextra < MAX_EXTRA) {
+                slot = g_nextra++;
+                g_extra[slot].id = g_echo[i].id;
+            }
+            if (slot >= 0) {
+                g_extra[slot].value = (unsigned char)(g_echo[i].value & 0xff);
+                g_extra[slot].len = 0;
             }
         }
     }
@@ -1531,6 +1701,13 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         now = mono_ms();
         carinfo_owner_tick();
         carinfo_owned_kick_tick();
+        if (g_necho && (now - g_last_echo_ms) >= g_echo_every_ms) {
+            int e, any = 0;
+            for (e = 0; e < g_necho; e++)
+                if (g_echo[e].used && !g_echo[e].sent) any = 1;
+            if (any) echo_fire();
+            else g_last_echo_ms = now;
+        }
         elapsed = now - g_last_notify_ms;
         if (elapsed >= 2000) {
             notify_all();

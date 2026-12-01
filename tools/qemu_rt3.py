@@ -1263,6 +1263,11 @@ def main():
                  'NAC_MOCK_VEHICLE_POWERTRAIN', 'NAC_MOCK_VEHICLE_SIGNALS',
                  'NAC_MOCK_VEHICLE_VERBOSE', 'NAC_MOCK_VEHICLE_DEFAULT',
                  'NAC_MOCK_VEHICLE_TAGIDS',
+                 # B3 push-vs-pull probe: send log, opt-in changed-value echo
+                 # and the getSignals (pull) log. Mock-side diagnostics only;
+                 # none of them changes what a consumer is given.
+                 'NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_ECHO',
+                 'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',

@@ -272,9 +272,9 @@ def mock_env_lines(env) -> list[str]:
 
     The mock is a long-lived service with a fixed Environment= list, so a
     NAC_MOCK_* variable in the host shell never reaches it. Forward ONLY the
-    two clock-payload knobs, with a strict grammar, so a typo fails the build
-    instead of silently running the default mock (no firmware byte changes:
-    this is our own overlay unit).
+    clock-payload and B3 push-vs-pull knobs, with a strict grammar, so a typo
+    fails the build instead of silently running the default mock (no firmware
+    byte changes: this is our own overlay unit).
     """
     lines = []
     on = env.get('NAC_MOCK_BSI_CLOCK')
@@ -288,6 +288,34 @@ def mock_env_lines(env) -> list[str]:
             raise SystemExit('NAC_MOCK_BSI_CLOCK_IDS must be comma-separated '
                              f'ids (got {ids!r})')
         lines.append(f'NAC_MOCK_BSI_CLOCK_IDS={ids}')
+    # B3 push-vs-pull probe. The knobs ride the unit's own Environment= line
+    # (spelled out here or the service never sees them), and the helper reads
+    # the NAC_RT_MOCK_VERBOSE name that its existing code expects but the unit
+    # never carried. Same strict grammar as the clock knobs: a typo fails the
+    # build instead of silently running the plain mock.
+    flags = (('NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_LOG_SENDS'),
+             ('NAC_MOCK_VEHICLE_GETS', 'NAC_MOCK_VEHICLE_GETS'),
+             ('NAC_RT_MOCK_VERBOSE', 'NAC_MOCK_VEHICLE_VERBOSE'))
+    for key, name in flags:
+        flag = env.get(key)
+        if flag is None:
+            continue
+        if flag not in ('0', '1'):
+            raise SystemExit(f'{key} must be 0 or 1 (got {flag!r})')
+        lines.append(f'{name}={flag}')
+    echo = env.get('NAC_MOCK_VEHICLE_ECHO')
+    if echo is not None:
+        # id=value or id=next, comma separated (the helper parses the same).
+        if not re.fullmatch(r'[0-9]{1,4}=(next|[0-9]{1,3})(,[0-9]{1,4}=(next|[0-9]{1,3})){0,7}',
+                            echo):
+            raise SystemExit('NAC_MOCK_VEHICLE_ECHO must be id=value[,id=value] '
+                             f'(got {echo!r})')
+        lines.append(f'NAC_MOCK_VEHICLE_ECHO={echo}')
+    every = env.get('NAC_MOCK_VEHICLE_ECHO_EVERY_MS')
+    if every is not None:
+        if not re.fullmatch(r'[0-9]{1,6}', every):
+            raise SystemExit(f'NAC_MOCK_VEHICLE_ECHO_EVERY_MS must be an integer (got {every!r})')
+        lines.append(f'NAC_MOCK_VEHICLE_ECHO_EVERY_MS={every}')
     return lines
 
 
