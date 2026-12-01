@@ -675,6 +675,40 @@ def build_crash():
     print("libNacCrash built:", out, out.stat().st_size, "bytes")
 
 
+def build_crash_fork():
+    """Opt-in (NAC_CRASH_FORK=1) fork/clone interposer for the crash reporter:
+    names a forked child so a crash report is attributable (B8, 2026-12-01).
+    Never a default preload."""
+    out = GUEST / "libNacCrashFork.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/crash_fork.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_crash_fork.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-crash-fork compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "lib/libdl.so.2", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-crash-fork: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-crash-fork link failed")
+    print("libNacCrashFork built:", out, out.stat().st_size, "bytes")
+
+
 def build_dbus_call():
     """Guest helper that can send VARIANT-argument D-Bus methods (dbus-send 1.8
     cannot). Built as a -nostdlib shared object linked against the guest's real
@@ -1187,6 +1221,7 @@ def run_all():
     build_profile_provider()
     build_mms_mock()
     build_crash()
+    build_crash_fork()
     build_x11_grab()
     build_systemd_shim()
     build_luc_seed()

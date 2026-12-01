@@ -141,3 +141,67 @@ class MasterServiceWaitTest(unittest.TestCase):
         self.assertIn("NameHasOwner", body)
         for banned in ("RequestName", "org.freedesktop.DBus.RequestName"):
             self.assertNotIn(banned, body)
+
+
+class MasterMockOrderTest(unittest.TestCase):
+    """B8 (2026-12-01): the two support mocks (AFW ProfileManagement, vehicle
+    sensor) are started before the master, so the guard waits for THEIR names,
+    logs owner state, restarts a dead mock once, and says whether the process
+    it started is still the one it started."""
+
+    def setUp(self):
+        self.src = (ROOT / "emulator-rt/guest/hmi-start.sh").read_text()
+        # only the guard body after the AFW-init block
+        self.guard = self.src[self.src.index("start_master_guarded() {"):]
+
+    def test_mock_wait_precedes_the_first_start(self):
+        self.assertIn("NAC_MASTER_MOCK_WAIT done=1", self.guard)
+        self.assertLess(self.guard.index("NAC_MASTER_MOCK_WAIT done=1"),
+                        self.guard.index('echo "NAC_MASTER_START attempt=$attempt'))
+
+    def test_owner_state_is_logged_per_mock(self):
+        for name in ("com.ovip.afw.ProfileManagement",
+                     "com.contiautomotive.sensor"):
+            self.assertIn(name, self.guard, name)
+        self.assertIn("NAC_MASTER_MOCK_OWNER name=$1 owned=$nac_owner", self.guard)
+        self.assertIn("NAC_MASTER_MOCK_DEAD name=$1", self.guard)
+
+    def test_dead_mock_is_restarted_once_through_its_own_starter(self):
+        self.assertIn("NAC_MASTER_MOCK_RESTART reason=not_live", self.guard)
+        self.assertIn("profile) start_profile_mock ;;", self.guard)
+        self.assertIn("vehicle) . /tmp/nac/services.d/20-vehicle-status.sh ;;",
+                      self.guard)
+        restarts = self.guard[self.guard.index("NAC_MASTER_MOCK_RESTART"):]
+        self.assertNotIn("attempt=2", restarts.split("NAC_MASTER_START", 1)[0])
+
+    def test_mock_wait_is_bounded(self):
+        self.assertIn("NAC_MASTER_MOCK_WAIT_SECS:-8", self.guard)
+
+    def test_verdict_says_whether_the_started_process_lived(self):
+        verdict = [l for l in self.guard.splitlines()
+                   if 'echo "NAC_MASTER_WAIT owned=$owned_now' in l][0]
+        self.assertIn("lived=$live", verdict)
+        self.assertIn("comm=${comm:-gone}", verdict)
+        self.assertIn("UIFwkMasterProce", self.guard)
+
+    def test_post_verdict_liveness_watch_names_the_dead(self):
+        self.assertIn("master_liveness_watch() {", self.src)
+        self.assertIn("NAC_MASTER_WATCH_BEGIN secs=", self.src)
+        self.assertIn("NAC_MASTER_WATCH died at=%ss name=%s pid=%s", self.src)
+        self.assertIn("NAC_MASTER_WATCH_TAIL name=%s pid=%s", self.src)
+        self.assertIn("NAC_MASTER_LIVENESS_SECS:-20", self.src)
+        watched = self.src[self.src.index("master_liveness_watch() {"):
+                           self.src.index("start_master_guarded() {")]
+        for tag in ("m UIFwkMasterProcess", "p ProfileMgmtMock",
+                    "s VehicleMock", "d dbus-daemon", "c CarInfo",
+                    "q ApplicationFwkCore"):
+            self.assertIn(tag, watched, tag)
+        # observation only: the watch never terminates, starts or fakes anything
+        for banned in ("kill $", "kill -TERM", "RequestName", "start_native"):
+            self.assertNotIn(banned, watched, banned)
+
+    def test_pid_census_before_each_start(self):
+        self.assertIn("NAC_MASTER_CENSUS attempt=$attempt", self.guard)
+        self.assertLess(self.guard.index('echo "NAC_MASTER_START attempt=$attempt'),
+                        self.guard.index("NAC_MASTER_CENSUS attempt=$attempt"))
+
