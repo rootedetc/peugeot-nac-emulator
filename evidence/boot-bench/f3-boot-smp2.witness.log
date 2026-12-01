@@ -1,0 +1,10 @@
+note: NAC_RT_MODE=combined has 1 app(s) but 0 app listener(s); NAC_RT_APPS count should equal len(NAC_RT_PORTS)-1
+NAC combined: listening on 127.0.0.1:5555 streams=['hmi']; logs in /tmp/nac-visible-1pch1q36
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:5605 -> guest 10.0.2.15:5605
+QEMU pid 58010; diagnostic lane
+Console: /tmp/nac-visible-1pch1q36/console.log
+QMP: /tmp/nac-visible-1pch1q36/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 495 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-1pch1q36/extra.cmd
