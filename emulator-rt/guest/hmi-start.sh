@@ -753,6 +753,23 @@ app_services() {
             start_native "$n" "$@"
             echo "NAC_RT_PERSIST_START $n"
         done
+        # Health, not a claim: pid *and* whether the daemon actually came up.
+        # A start that exits immediately used to look like a start (the pid
+        # file is written before the process can die). PAS is the
+        # org.genivi.persistence.admin owner the PCL client registers with.
+        for n in pers_adm_svc ssw_pers_cache_svc; do
+            sleep 1
+            p=$(pidof "$n" 2>/dev/null)
+            if [ -n "$p" ]; then
+                echo "NAC_RT_PERSIST_UP name=$n pid=${p%% *}"
+            else
+                pidf=/tmp/nac-hmi-$n.log
+                echo "NAC_RT_PERSIST_DOWN name=$n log=$pidf"
+                tail -n 5 "$pidf" 2>/dev/null | while IFS= read -r l; do
+                    echo "NAC_RT_PERSIST_DOWN_LOG $n: $l"
+                done
+            fi
+        done
     fi
     # User profile manager: Settings' CProfileConfiguration connects to
     # org.genivi.profile_mgmt_ctrl (stock unit oip_not_used_user-profile-mgr).
@@ -772,6 +789,34 @@ case "${NAC_RT_MODE:-hmi}" in
     app|combined) app_services ;;
     *) echo NAC_RT_APP_SERVICES_SKIPPED mode=${NAC_RT_MODE:-hmi} ;;
 esac
+# ---- PCL fixture before the master (opt-in, NAC_RT_PCL_FIXTURE_PRE_MASTER=1)
+# The PCL contract is straight-line: the profile keys are read by the Settings
+# app through CKey::load, while their RCT rows are resolved when that file is
+# first opened, and a row that does not exist yet is created ONLY with its
+# zeroed config (decomp/pcl-all.c get_db_context), which then cannot be read
+# back (decomp/perscommon-all.c FUN_356f3ec4 reads a fixed 212-byte config).
+# So the rows must exist before any client touches them: run ONLY the PCL
+# fixture hook here (before the master and the app-service start), and skip the
+# hook's normal late position below. Default off = the previous order exactly.
+if [ "${NAC_RT_PCL_FIXTURE:-0}" = "1" ] && \
+   [ "${NAC_RT_PCL_FIXTURE_PRE_MASTER:-0}" = "1" ]; then
+    echo NAC_PCL_FIXTURE_PRE_MASTER
+    start_service_hooks 17
+fi
+# Ordering proof for the PCL lane: the persistence daemons must be up BEFORE
+# the master and before any app's pclInitLibrary, and the RCT fixtures must
+# already be staged when they start (a client reads its RCT at init). This
+# marker is read-only: it reports who is alive at the exact point in the boot
+# where the master is about to start.
+if [ "${NAC_RT_PERSIST_ORDER:-1}" = "1" ]; then
+    pa=$(pidof pers_admin_svc 2>/dev/null)
+    pc=$(pidof ssw_pers_cache_svc 2>/dev/null)
+    rct_n=0
+    for f in /Data/mnt-wt/*/shared_public/resource-table-cfg.itz; do
+        [ -f "$f" ] && rct_n=$((rct_n + 1))
+    done
+    echo "NAC_PERSIST_ORDER stage=pre_master persadmin=${pa:-none} perscache=${pc:-none} rct_files=$rct_n"
+fi
 # ---- AEC debug service (app / combined lanes only) -------------------------
 # r16 proved dbus-daemon 1.8.20 never delivers a unicast METHOD_CALL to an
 # eavesdropper (only the NameAcquired signal arrived), so a THIRD-PARTY forged

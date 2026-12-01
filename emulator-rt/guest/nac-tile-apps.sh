@@ -751,6 +751,16 @@ start_one() {   # tile
     [ -f "$reg" ] && count=$(/bin/busybox wc -l < "$reg")
     if [ "$count" -ge "$MAX_APPS" ]; then evict_one "$t"; fi
     echo "$t" >> "$reg"
+    # Re-assert the PCL rows right before the app: its CKey::load path opens
+    # the RCT during construction, and a row created at that moment gets the
+    # zeroed config that cannot be read back. Opt-in, data-only, idempotent
+    # (the seeder writes the same bytes the boot already wrote).
+    if [ "${NAC_RT_PCL_FIXTURE_RESEED:-0}" = "1" ] && \
+       [ "${NAC_RT_PCL_FIXTURE:-0}" = "1" ] && \
+       [ -f /tmp/nac/services.d/17-pcl-fixture.sh ]; then
+        echo "NAC_TILE_PCL_RESEED tile=$t"
+        ( . /tmp/nac/services.d/17-pcl-fixture.sh ) 2>&1
+    fi
     preload=$NAC_DIR/libNacStreamBridge.so
     tour_trace=
     [ ! -f "$NAC_DIR/screen-tour-trace" ] || tour_trace=1

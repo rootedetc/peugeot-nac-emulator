@@ -29,8 +29,19 @@ nac_start_service_hooks() {
     d=${1:-${NAC_RT_SERVICES_D:-/tmp/nac/services.d}}
     ev_enabled=${NAC_RT_EV_ENABLED:-1}
     [ -d "$d" ] || { echo "NAC_RT_SERVICE_HOOKS_ABSENT dir=$d"; return 0; }
+    # $2 = the only hooks to run (rt-start passes "17" when the PCL fixture must
+    # be seeded BEFORE the master: a client resolves its RCT at pclInitLibrary
+    # time, and the settings profile names are read by the app itself, so the
+    # rows have to exist before any app starts). Empty = every hook.
+    only=${2:-}
     for f in "$d"/*.sh; do
         [ -f "$f" ] || continue
+        if [ -n "$only" ]; then
+            case "${f##*/}" in
+                "$only"-*) ;;
+                *) continue ;;
+            esac
+        fi
         scope=$(nac_hook_scope "$f")
         case "$scope" in
             ev|ice|any) ;;

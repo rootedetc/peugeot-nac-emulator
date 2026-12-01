@@ -23,6 +23,23 @@
  *                      ovip-sys-conn-internet-app)
  *   NAC_PCL_SEED_FILE  text file, one "<KEY><TAB><hex>" (or KEY=hex) per line
  *   NAC_PCL_SEED_READBACK  1 (default) re-reads every key and logs it
+ *   NAC_PCL_SEED_READ_WIDTH n       read exactly n bytes instead of the size
+ *                                   the RCT declares (default 0 = use it)
+ *   NAC_PCL_SEED_RCT_DECLARED n     what the hook found in this app's RCT
+ *
+ * PCL contract this encodes (libpersistence_client_library get_db_context +
+ * libpers_common FUN_356f3ec4, both in decomp/, disassembled for this lane),
+ * because it is what a real car does:
+ *   - a resource that is NOT a row of the app's RCT is created locally with
+ *     its stored config zeroed (max_size 0);
+ *   - persComRctRead always reads a fixed 212-byte PersistenceConfigurationKey_s
+ *     into its own buffer, so that zeroed row fails with 0xffebfffd
+ *     ("not found in DB") instead of the legacy 0xff (-1/-32);
+ *   - so pclKeyGetSize() of an RCT-undeclared key answers 0 and no reader
+ *     (this seeder or the shipped app) sees the bytes, even though
+ *     pclKeyWriteData() already stored them.
+ * With NAC_PCL_SEED_READ_WIDTH a stored-but-unreadable key is reported as
+ * such (WRITE ok + READ rc) instead of being hidden by a size of 0.
  *
  * Build: -nostdlib .so linked against guest libc + the guest PCL, preloaded
  * into a sacrificial `busybox sleep 2` (constructor runs, process exits).
@@ -49,6 +66,15 @@ extern int pclKeyReadData(unsigned int db, const char *key, unsigned int a,
 #define MAX_KEY 160
 #define MAX_HEX 1024
 #define MAX_RAW (MAX_HEX / 2)
+
+static int atoi_simple(const char *s)
+{
+    int n = 0;
+    if (!s) return 0;
+    while (*s == ' ' || *s == '\t') s++;
+    while (*s >= '0' && *s <= '9') n = n * 10 + (*s++ - '0');
+    return n;
+}
 
 static int hexval(int c)
 {
@@ -123,7 +149,8 @@ __attribute__((constructor)) static void nac_pcl_seed_main(void)
         return;
     }
     rc = pclInitLibrary((char *)app, 0);
-    fprintf(stderr, "NAC_PCL_SEED_INIT app=%s rc=%d\n", app, rc);
+    fprintf(stderr, "NAC_PCL_SEED_INIT app=%s rc=%d rct_declared=%s\n", app, rc,
+            getenv("NAC_PCL_SEED_RCT_DECLARED") ? getenv("NAC_PCL_SEED_RCT_DECLARED") : "?");
     if (rc < 0) {
         fclose(fh);
         fprintf(stderr, "NAC_PCL_SEED_DONE ok=0 fail=0 aborted=init\n");
@@ -162,6 +189,10 @@ __attribute__((constructor)) static void nac_pcl_seed_main(void)
         if (rc > 0) ok++; else fail++;
         if (!rb || rb[0] != '0') {
             int size = pclKeyGetSize(0, key, 0, 0);
+            int forced = atoi_simple(getenv("NAC_PCL_SEED_READ_WIDTH"));
+            fprintf(stderr, "NAC_PCL_SEED_SIZE key=%s declared=%d\n", key, size);
+            if (forced > 0 && forced < size) forced = size;
+            if (forced > 0) size = forced;
             if (size > 0) {
                 unsigned char back[MAX_RAW];
                 int cap = size < (int)sizeof(back) ? size : (int)sizeof(back);

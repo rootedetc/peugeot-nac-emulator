@@ -912,6 +912,22 @@ def build_pcl_seed():
     print((r.stdout.strip().splitlines() or ["libNacPclSeed built"])[-1])
 
 
+def build_rct_ls():
+    """Guest read-only RCT (resource table) lister: nac-rct-ls.
+
+    Answers "is the key a ROW of the RCT the persistence client opens for this
+    app?" inside the guest, which has no sqlite3. Used by
+    services.d/18-profile-key-probe.sh with the seeder's read-back; the layout
+    is pinned offline by tests/test_rct_ls_layout.py against sqlite3 itself.
+    """
+    script = EMU / "guest-src/build_rct_ls.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("rct-ls build failed")
+    print((r.stdout.strip().splitlines() or ["nac-rct-ls built"])[-1])
+
+
 def record(name, data=b'', mode=stat.S_IFREG | 0o755, inode=1):
     name = name.encode() + b'\0'
     fields = [inode, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name), 0]
@@ -1230,6 +1246,7 @@ def run_all():
     build_pcl_spy()
     build_carplay_profile()
     build_pcl_seed()
+    build_rct_ls()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')

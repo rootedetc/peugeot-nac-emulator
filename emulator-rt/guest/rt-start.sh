@@ -386,12 +386,13 @@ start_service_hooks() {
     if [ -f /tmp/nac/service-hooks.sh ]; then
         # The gated loader is sourced in-process, so hooks keep the exact
         # environment/function visibility they had when rt-start.sh sourced
-        # them directly.
+        # them directly. $1 optionally restricts the run to one hook by number
+        # prefix ("17" = the PCL fixture, seeded before the master).
         NAC_RT_SERVICES_D="$d"
         NAC_RT_EV_ENABLED="${NAC_RT_EV_ENABLED:-1}"
         export NAC_RT_SERVICES_D NAC_RT_EV_ENABLED
         . /tmp/nac/service-hooks.sh
-        nac_start_service_hooks
+        nac_start_service_hooks "$d" "${1:-}"
         return 0
     fi
     # Fallback for an older payload (no service-hooks.sh): unchanged loop.

@@ -164,6 +164,19 @@ SETTINGS_PCL_KEYS = (
     'ERG_DSH_BTEL_AMBIANCE_DEFAULT_000',
     'ERG_OVIP_DBZ_BTEL_ATT_DG_ECRAN_SECOND_000',
     'ERG_OVIP_ELI_BTEL_PRIVACY_MODE_CFG_000_1',
+    # User-profile names (2026-12-01): read by libSettingsHMILib's
+    # CPersistence table (getPersistencyUsername -> CKey::load) for
+    # SettingsApi::selectedUserName. Declared for the same reason as the keys
+    # above, and because the PCL client can NEVER read back a key it created
+    # itself: an RCT hit must return the full 212-byte
+    # PersistenceConfigurationKey_s, and the "created locally" row has that
+    # config zeroed (decomp/pcl-all.c get_db_context +
+    # decomp/perscommon-all.c FUN_356f3ec4). Declared, no payload: the name
+    # bytes are the user data written by pclKeyWriteData and stay a labelled
+    # emulator fixture (emulator-rt/guest/assets/pcl-settings-userprofile.txt).
+    'ERG_OVIP_PROFILE_NAME_1',
+    'ERG_OVIP_PROFILE_NAME_2',
+    'ERG_OVIP_PROFILE_NAME_3',
 )
 
 # The factory telecoding keys for language/theme/ambiance/luminosity are read

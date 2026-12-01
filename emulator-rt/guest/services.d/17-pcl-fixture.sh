@@ -25,8 +25,24 @@
 #                                  ERG_OVIP_PRIVACY_MODE_VALUE (mapping to the
 #                                  three Settings choices is UNVERIFIED; no
 #                                  default is written)
+#   NAC_RT_PCL_PROBE_KEYS          space-separated extra keys the probe below
+#                                  checks against the settings RCT and the
+#                                  seeder's read-back (default: the three
+#                                  profile-name keys)
 
 [ "${NAC_RT_PCL_FIXTURE:-0}" = "1" ] || { echo NAC_PCL_FIXTURE_SKIPPED; return 0; }
+# Seeded before the master (hmi-start.sh start_service_hooks 17): no host-derived
+# vehicle mock is up yet, which only matters for the late-position mock stack,
+# not for writing PCL rows. Mark the position so evidence cannot be misread.
+if [ "${NAC_RT_PCL_FIXTURE_PRE_MASTER:-0}" = "1" ]; then
+    echo "NAC_PCL_FIXTURE_POSITION early=1 (hook 17 runs before the master)"
+    # Do not re-seed after the master: the second run would write the same
+    # bytes again, and the first run's read-back is the evidence of record.
+    export NAC_RT_PCL_FIXTURE_RAN=1
+elif [ "${NAC_RT_PCL_FIXTURE_RAN:-0}" = "1" ]; then
+    echo NAC_PCL_FIXTURE_ALREADY_SEEDED position=late
+    return 0
+fi
 
 NAC_PCL_SEED=/tmp/nac/libNacPclSeed.so
 NAC_PCL_DIR=/tmp/nac/assets
@@ -97,9 +113,29 @@ for unit in $apps; do
         echo "NAC_PCL_FIXTURE_PROFILE_NAMES file=$seed (EMULATOR FIXTURE, not car data)"
     fi
     echo "NAC_PCL_FIXTURE_START unit=$unit tag=$tag file=$seed"
+    # The reader path, reported per key (default: the profile names). The lister
+    # reports RCT membership only; the seeder below reports what the REAL PCL
+    # client answers (WRITE / SIZE / READ) for the same keys.
+    tags_probe=${NAC_RT_PCL_PROBE_KEYS:-"ERG_OVIP_PROFILE_NAME_1 ERG_OVIP_PROFILE_NAME_2 ERG_OVIP_PROFILE_NAME_3"}
+    if [ -x /tmp/nac/nac-rct-ls ]; then
+        # The write context's RCT is shared_public (libpers_common GOT:
+        # gLinkedSharedPublicWtPath -> /Data/mnt-wt/<app>/shared_public/
+        # resource-table-cfg.itz, notes/END-TO-END-STATUS.md); the per-app root
+        # file is reported too because the seed copies both.
+        for nac_p in "/Data/mnt-wt/$unit/shared_public/resource-table-cfg.itz" \
+                     "/Data/mnt-wt/$unit/resource-table-cfg.itz"; do
+            [ -f "$nac_p" ] || continue
+            echo "NAC_PCL_PROBE_RCT unit=$unit path=$nac_p"
+            # shellcheck disable=SC2086
+            /tmp/nac/nac-rct-ls "$nac_p" $tags_probe 2>&1
+        done
+    else
+        echo "NAC_PCL_PROBE_NO_TOOL path=/tmp/nac/nac-rct-ls"
+    fi
     LD_PRELOAD="$NAC_PCL_SEED" \
         NAC_PCL_SEED_APP="$unit" \
         NAC_PCL_SEED_FILE="$seed" \
+        NAC_PCL_SEED_READ_WIDTH="${NAC_RT_PCL_READ_WIDTH:-0}" \
         /bin/busybox sleep 2 &
     seed_pid=$!
     n=0

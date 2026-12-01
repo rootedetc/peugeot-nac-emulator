@@ -233,11 +233,20 @@ class UserProfileNameFixture(unittest.TestCase):
             self.assertNotIn(key, factory)
             self.assertNotIn(key, registry)
 
-    def test_profile_names_stay_out_of_the_factory_fixture_spec(self):
+    def test_profile_names_are_declared_but_never_seeded(self):
+        """Declared = readable; seeded = a value. Only the first is allowed.
+
+        The PCL client cannot read back a key it created itself: the RCT hit
+        must return the full 212-byte PersistenceConfigurationKey_s, and a
+        locally created row has that config zeroed (decomp/pcl-all.c
+        get_db_context, decomp/perscommon-all.c FUN_356f3ec4). So the three
+        names MUST be rows of the settings RCT - and the bytes must still come
+        from the labelled fixture through pclKeyWriteData, never from here.
+        """
         _, declared, seeds = spec.app_specs(spec.load_factory())[
             'ovip-sys-hmi-settings-app']
         for key in self.NAMES:
-            self.assertNotIn(key, declared)
+            self.assertIn(key, declared)
             self.assertNotIn(key, seeds)
 
     def test_hook_gate_is_opt_in(self):
