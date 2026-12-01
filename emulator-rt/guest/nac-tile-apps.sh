@@ -835,6 +835,15 @@ start_one() {   # tile
             LD_PRELOAD="$preload" \
             $cli "$bin" -platform minimalegl >"$work/$t.log" 2>&1
         rc=$?
+        # NAC_TILE_CONSOLE_TRACE=1 mirrors the launcher's markers (and the app
+        # log tail) to /dev/console. run2 showed a start that ran but left no
+        # trace: the whole launcher output lives in a redirected RAM log that
+        # this lane never reads. Off by default so other lanes are unchanged.
+        if [ "${NAC_TILE_CONSOLE_TRACE:-0}" = 1 ]; then
+            echo "NAC_TILE_APP_EXIT_CT tile=$t rc=$rc" | tee -a /dev/console
+            /bin/busybox tail -25 "$work/$t.log" 2>/dev/null | \
+                /bin/busybox sed -e 's/^/NAC_TILE_APPLOG /' | tee -a /dev/console
+        fi
         t_end=$(/bin/busybox date +%s)
         # A silent exit must explain itself: rc plus how long the process
         # lived, then the app's own first and last lines. This goes to its own
@@ -1069,13 +1078,14 @@ start|show)
         # this subshell (orphaned), which is intended.
         (
             if ! mkdir "$work/.lock" 2>/dev/null; then
-                echo "NAC_TILE_APP_BUSY tile=$t"
+                echo "NAC_TILE_APP_BUSY tile=$t" | tee -a /dev/console
                 exit 3
             fi
             trap 'rmdir "$work/.lock" 2>/dev/null' EXIT INT TERM
             start_one "$t"
         )
         start_rc=$?
+        echo "NAC_TILE_START_RC tile=$t rc=$start_rc" | tee -a /dev/console
         # A second `start` that lost the lock must not fall through to
         # show_one: the first starter may still be waiting for its stack (nav
         # waits up to NAC_RT_NAV_WAIT_SECS for MapMatchedPosition), so the app
