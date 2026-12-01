@@ -38,6 +38,7 @@ class FakeConsole:
         self.armed = False
         self.line = b''
         self.lines = []          # complete lines the shell received
+        self.vars = {}           # exported assignments (see _execute)
         self.stdin = self
 
     # -- process-ish surface used by send_guest_entry ------------------------
@@ -67,6 +68,10 @@ class FakeConsole:
             self.log.feed(b'\r\n')
             if line:
                 self.lines.append(line)
+            # Minimal shell semantics for the two command shapes the handshake
+            # sends: `export A=v B=v` and `echo TOKEN="${A}"`. Enough to prove
+            # the export-confirmation probe, without pretending to be a shell.
+            self._execute(line)
             self.log.feed(PROMPT)
             self.armed = True
             if self.marker and b'enter-guest.sh' in line:
@@ -74,6 +79,23 @@ class FakeConsole:
             return
         self.line += bytes((byte,))
         self.log.feed(bytes((byte,)))
+
+    def _execute(self, line):
+        import re as _re
+        text = line.decode('utf-8', 'replace')
+        m = _re.match(r'^export (.+)$', text.strip())
+        if m:
+            # Assignments split outside of the fake `set -e` semantics; a
+            # swallowed *head* shows up as a fragment that does not match.
+            for item in m.group(1).split():
+                if '=' in item:
+                    key, _, value = item.partition('=')
+                    self.vars[key] = value
+            return
+        m = _re.match(r'^echo\s+(\w+)="\$\{(\w+)\}"$', text.strip())
+        if m:
+            token, name = m.group(1), m.group(2)
+            self.log.feed(f'\r\n{token}="{self.vars.get(name, "")}"\r\n'.encode())
 
 
 class TestGuestEntryHandshake(unittest.TestCase):
@@ -127,6 +149,72 @@ class TestGuestEntryHandshake(unittest.TestCase):
         self.assertFalse(qemu_rt3.send_guest_entry(con, self.ASSIGNMENTS, con.log))
         self.assertEqual(len(con.lines), 1,
                          'a complete line must never be typed twice')
+
+
+class TestPreambleExportIsConfirmedInTheGuest(unittest.TestCase):
+    """Regression for data-2026-12-01/f3-media-run3.
+
+    The gate sent one preamble line
+
+        export NAC_TILE_MMS_MODE=mock NAC_RT_DLT=0 NAC_RT_TILE_LUC_SET_APP=1
+
+    and the guest shell executed only its tail: the console shows
+    `xport NAC_RT_DLT=0 NAC_RT_TILE_LUC_SET_APP=1`. Kernel USB enumeration
+    logging had eaten the head, so NAC_TILE_MMS_MODE was never exported, the
+    Media provider hook read `mode=off`, and the lane's whole provider attempt
+    was silently void — while the handshake happily reported
+    "guest confirmed the entry (NAC_ROOTFS_OK)".
+
+    The old check only required the console to GROW between chunks, and kernel
+    log lines satisfy that. These tests pin the stronger contract: the export
+    must be confirmed inside the guest, or the attempt is not accepted.
+    """
+
+    ASSIGNMENTS = {'NAC_TILE_MMS_MODE': 'mock', 'NAC_GUEST_ENTRY': 'rt-start.sh',
+                   'NAC_RT_W': '1920'}
+
+    def setUp(self):
+        self.saved = (qemu_rt3.ENTRY_PACE, qemu_rt3.ENTRY_CHUNK,
+                      qemu_rt3.ENTRY_ECHO_TIMEOUT, qemu_rt3.ENTRY_PROMPT_TIMEOUT,
+                      qemu_rt3.ENTRY_MARKER_TIMEOUT, qemu_rt3.ENTRY_CANCEL_TIMEOUT)
+        qemu_rt3.ENTRY_PACE = 0
+        qemu_rt3.ENTRY_CHUNK = 8
+        qemu_rt3.ENTRY_ECHO_TIMEOUT = 0.2
+        qemu_rt3.ENTRY_PROMPT_TIMEOUT = 0.5
+        qemu_rt3.ENTRY_MARKER_TIMEOUT = 0.5
+        qemu_rt3.ENTRY_CANCEL_TIMEOUT = 0.2
+
+    def tearDown(self):
+        (qemu_rt3.ENTRY_PACE, qemu_rt3.ENTRY_CHUNK, qemu_rt3.ENTRY_ECHO_TIMEOUT,
+         qemu_rt3.ENTRY_PROMPT_TIMEOUT, qemu_rt3.ENTRY_MARKER_TIMEOUT,
+         qemu_rt3.ENTRY_CANCEL_TIMEOUT) = self.saved
+
+    def test_export_is_verified_in_the_guest(self):
+        con = FakeConsole()
+        ok = qemu_rt3.send_guest_entry(con, self.ASSIGNMENTS, con.log)
+        self.assertTrue(ok)
+        self.assertEqual(con.vars.get('NAC_TILE_MMS_MODE'), 'mock',
+                         'the export must have executed in the guest')
+        self.assertTrue(any(b'NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_MODE' in l
+                            for l in con.lines),
+                        'the confirmation probe must have run')
+
+    def test_swallowed_preamble_head_is_not_reported_as_success(self):
+        # Model the real failure: the preamble's leading bytes vanish while a
+        # prompt still comes back, so the line "arrives" without its export.
+        con = FakeConsole()
+        original = con._execute
+
+        def execute(line):
+            if line.startswith(b'export NAC_TILE_MMS_MODE'):
+                line = line[len(b'export NAC_TILE_MMS_MODE=mock '):] or b'true'
+            original(line)
+
+        con._execute = execute
+        ok = qemu_rt3.send_guest_entry(con, self.ASSIGNMENTS, con.log)
+        self.assertFalse(ok, 'a preamble that did not execute must not pass')
+        self.assertIsNone(con.vars.get('NAC_TILE_MMS_MODE'),
+                          'the export really did not take effect')
 
 
 if __name__ == '__main__':
