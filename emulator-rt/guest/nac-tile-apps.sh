@@ -118,6 +118,28 @@ app_pid() {
     echo
 }
 
+# app_pid() misses a process whose comm does not match the binary name, so the
+# ownership wait cannot tell "died before exec" from "running, silent". These
+# two answer that from /proc, read-only:
+#   exec_cmdline <pid>  -> command line with NULs as spaces (empty if gone)
+#   app_live    <path>  -> every pid whose cmdline names that binary
+exec_cmdline() {
+    [ -r "/proc/$1/cmdline" ] || return 0
+    /bin/busybox tr '\000' ' ' <"/proc/$1/cmdline" 2>/dev/null | \
+        /bin/busybox sed -e 's/ *$//'
+}
+
+app_live() {
+    name=${1##*/}
+    for d in /proc/[0-9]*; do
+        [ -r "$d/cmdline" ] || continue
+        cl=$(/bin/busybox tr '\000' ' ' <"$d/cmdline" 2>/dev/null)
+        case " $cl " in
+            *" $name "*|*"/$name "*) echo "${d#/proc/}" ;;
+        esac
+    done
+}
+
 wait_owner() {   # bus seconds [binary]
     i=0
     while [ "$i" -lt "$2" ]; do
@@ -134,6 +156,21 @@ wait_owner() {   # bus seconds [binary]
         if [ "$i" -ge "${NAC_TILE_FAIL_FAST_SECS:-3}" ] && [ -n "$3" ] \
                 && [ -z "$(app_pid "$3")" ]; then
             return 2
+        fi
+        # Post-exec liveness guard (climate run1, 2026-12-01): app_pid() cannot
+        # see an app between this script's `exec` and the moment it renames its
+        # comm (the ClimateApplication binary was alive and sampling sensors in
+        # run1 while pidof/comm both missed it). A live launcher pid proves the
+        # exec happened, but only a /proc scan that FINDS a process for the
+        # current binary is proof that it runs: silence alone is never taken as
+        # liveness.
+        if [ "$i" -ge "${NAC_TILE_FAIL_FAST_SECS:-3}" ] && [ -n "${4:-}" ] &&
+           [ "$(exec_cmdline "$4")" = "$3" ]; then
+            live=$(app_live "$3")
+            if [ -n "$live" ]; then
+                echo "NAC_TILE_APP_EXEC_ALIVE bin=$3 launch_pid=$4 pid=$live"
+                return 3
+            fi
         fi
         i=$((i+1))
         sleep 1
@@ -798,6 +835,15 @@ start_one() {   # tile
             LD_PRELOAD="$preload" \
             $cli "$bin" -platform minimalegl >"$work/$t.log" 2>&1
         rc=$?
+        # NAC_TILE_CONSOLE_TRACE=1 mirrors the launcher's markers (and the app
+        # log tail) to /dev/console. run2 showed a start that ran but left no
+        # trace: the whole launcher output lives in a redirected RAM log that
+        # this lane never reads. Off by default so other lanes are unchanged.
+        if [ "${NAC_TILE_CONSOLE_TRACE:-0}" = 1 ]; then
+            echo "NAC_TILE_APP_EXIT_CT tile=$t rc=$rc" | tee -a /dev/console
+            /bin/busybox tail -25 "$work/$t.log" 2>/dev/null | \
+                /bin/busybox sed -e 's/^/NAC_TILE_APPLOG /' | tee -a /dev/console
+        fi
         t_end=$(/bin/busybox date +%s)
         # A silent exit must explain itself: rc plus how long the process
         # lived, then the app's own first and last lines. This goes to its own
@@ -873,12 +919,37 @@ start_one() {   # tile
 
 owner_or_fail() {   # tile bus
     owner_or_fail_rc=0
-    wait_owner "$2" "$WAIT_SECS" "$(field "$1" bin)" || owner_or_fail_rc=$?
+    launch_pid=$(/bin/busybox cat "$work/$1.pid" 2>/dev/null)
+    wait_owner "$2" "$WAIT_SECS" "$(field "$1" bin)" "$launch_pid" \
+        || owner_or_fail_rc=$?
     if [ "$owner_or_fail_rc" = 0 ]; then return 0; fi
     if [ "$owner_or_fail_rc" = 2 ]; then
         echo "NAC_TILE_APP_DIED tile=$1 bus=$2"
+    elif [ "$owner_or_fail_rc" = 3 ]; then
+        # The binary is running and has not taken its service name yet: report
+        # WHERE it is, so the next observation is not "it timed out" again.
+        echo "NAC_TILE_APP_NO_OWNER tile=$1 bus=$2 wait=${WAIT_SECS}s alive=1"
+        echo "NAC_TILE_APP_REPORT tile=$1"
+        echo "--- watch"
+        /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
+        echo "--- applog"
+        /bin/busybox tail -40 "$work/$1.log" 2>/dev/null
+        echo "--- exit"
+        /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null
+        echo "--- names"
+        dbus-send --system --print-reply --reply-timeout=2000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.ListNames 2>/dev/null |
+            /bin/busybox grep -aiE "climate|continental|ovip.hmi"
+        echo "NAC_TILE_APP_REPORT_END tile=$1"
     else
         echo "NAC_TILE_APP_TIMEOUT tile=$1 bus=$2"
+        echo "NAC_TILE_APP_REPORT tile=$1 reason=unattributed"
+        echo "--- watch"
+        /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
+        echo "--- applog"
+        /bin/busybox tail -40 "$work/$1.log" 2>/dev/null
+        echo "NAC_TILE_APP_REPORT_END tile=$1"
     fi
     return 1
 }
@@ -1007,13 +1078,14 @@ start|show)
         # this subshell (orphaned), which is intended.
         (
             if ! mkdir "$work/.lock" 2>/dev/null; then
-                echo "NAC_TILE_APP_BUSY tile=$t"
+                echo "NAC_TILE_APP_BUSY tile=$t" | tee -a /dev/console
                 exit 3
             fi
             trap 'rmdir "$work/.lock" 2>/dev/null' EXIT INT TERM
             start_one "$t"
         )
         start_rc=$?
+        echo "NAC_TILE_START_RC tile=$t rc=$start_rc" | tee -a /dev/console
         # A second `start` that lost the lock must not fall through to
         # show_one: the first starter may still be waiting for its stack (nav
         # waits up to NAC_RT_NAV_WAIT_SECS for MapMatchedPosition), so the app
