@@ -1323,7 +1323,7 @@ def main():
                  'STREAM_PARK', 'STREAM_PARK_PORT', 'STREAM_PARK_AUTO_S',
                  # f3-run2: the Xvfb software display took longer than its old
                  # fixed 30 s bound under SMP=2 TCG; the bound is a knob now.
-                 'XVFB_WAIT'):
+                 'XVFB_WAIT', 'PCL_PROFILE_NAMES'):
         key = 'NAC_RT_' + name
         if os.environ.get(key):
             assignments[key] = os.environ[key]

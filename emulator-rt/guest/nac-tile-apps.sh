@@ -520,6 +520,63 @@ start_nav_stack() {
         || echo "NAC_TILE_NAV_STACK timeout=MapMatchedPosition"
 }
 
+start_pcl_stack() {   # tile - the persistence side of THIS tile's PCL client
+    # Opt-in (NAC_TILE_PCL_STACK=1). Two facts made this necessary:
+    #  1. the combined lane's app_services() starts PAS/cache hours before the
+    #     master, and PAS's D-Bus registration races a bus that later gets a
+    #     fresh client set (f3-run3: NAC_RT_PERSIST_DOWN pers_adm_svc right
+    #     after NAC_RT_PERSIST_START), so the RCT paths are never seeded;
+    #  2. a PCL client that runs OUTSIDE its unit's cgroup cannot resolve its
+    #     RCT at all (sd_pid_get_unit -> no unit -> no resource table).
+    # This starts the daemons only if they are down, seeds the RCT + values
+    # for the tile's own unit, and reports a contrast probe: what PCL answers
+    # for the same key inside the unit's cgroup (nac-fake-unit.sh) versus the
+    # app's own lookup. Pure data + real daemons; no UI is drawn here.
+    [ "${NAC_TILE_PCL_STACK:-0}" = "1" ] || return 0
+    unit=$(tile_unit "$t")
+    [ -n "$unit" ] || { echo "NAC_TILE_PCL_STACK_SKIPPED tile=$t reason=no_unit"; return 0; }
+    for s in "persadm /usr/bin/pers_admin_svc" "perscache /usr/bin/ssw_pers_cache_svc"; do
+        set -- $s
+        n=$1; shift
+        [ -x "$1" ] || continue
+        if [ -n "$(app_pid "$1")" ]; then
+            echo "NAC_TILE_PCL_STACK up=$n pid=$(app_pid "$1")"
+            continue
+        fi
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root \
+            XDG_RUNTIME_DIR=/tmp "$1" >"$work/pcl-$n.log" 2>&1 & )
+        sleep 2
+        p=$(app_pid "$1")
+        echo "NAC_TILE_PCL_STACK start=$n pid=${p:-none}"
+        [ -n "$p" ] || echo "NAC_TILE_PCL_STACK_FAIL name=$n log=$work/pcl-$n.log"
+    done
+    if [ "${NAC_TILE_PCL_SEED:-1}" = "1" ] && [ -f "$NAC_DIR/services.d/17-pcl-fixture.sh" ]; then
+        NAC_RT_PCL_FIXTURE=1 \
+        NAC_RT_PCL_FIXTURE_PRE_MASTER=0 \
+        NAC_RT_PCL_FIXTURE_RAN=0 \
+        NAC_RT_PCL_FIXTURE_APPS="$unit" \
+        NAC_RT_PCL_PROFILE_NAMES="${NAC_RT_PCL_PROFILE_NAMES:-1}" \
+        /bin/sh "$NAC_DIR/services.d/17-pcl-fixture.sh" 2>&1
+    fi
+    if [ "${NAC_TILE_PCL_CONTRAST:-1}" = "1" ] && [ -x "$NAC_DIR/nac-fake-unit.sh" ] && \
+       [ -e "$NAC_DIR/libNacPclSeed.so" ]; then
+        keys=$(grep -v '^#' /tmp/nac/assets/pcl-settings-userprofile.txt 2>/dev/null |
+               cut -f1 | tr '\n' ' ')
+        for k in $keys; do
+            printf '%s\t%s\n' "$k" "${NAC_TILE_PCL_CONTRAST_WIDTHHEX:-00000000}" \
+                >/tmp/nac-pcl-contrast.txt
+            NAC_RT_FAKE_UNITS=1
+            out=$(/bin/sh "$NAC_DIR/nac-fake-unit.sh" "$unit" \
+                /bin/busybox env LD_PRELOAD="$NAC_DIR/libNacPclSeed.so" \
+                NAC_PCL_SEED_APP="$unit" NAC_PCL_SEED_FILE=/tmp/nac-pcl-contrast.txt \
+                /bin/busybox sleep 1 2>&1)
+            echo "NAC_TILE_PCL_CONTRAST tile=$t unit=$unit key=$k $(echo "$out" | grep -a NAC_PCL_SEED_INIT | head -n 1)"
+            rm -f /tmp/nac-pcl-contrast.txt
+            break
+        done
+    fi
+}
+
 start_cea_stack() {
     # Drive's stock unit stack (Car Easy Apps). Both are real daemons from
     # ovip-core-cea-service/-clients; start them when the drive tile is asked
@@ -731,6 +788,9 @@ start_one() {   # tile
         drive) start_cea_stack ;;
         media) start_media_provider ;;
     esac
+    # Persistence side of this tile's app (opt-in): daemons, RCT rows, and the
+    # in-unit vs out-of-unit PCL contrast probe. See start_pcl_stack().
+    start_pcl_stack
     qml=/usr/lib/qt5/qml/Wave1:/usr/lib/qt5/qml
     qtp=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework
     qtdbg=0; qmltrace=0; qtrules=; dbustrace=0

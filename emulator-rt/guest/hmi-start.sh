@@ -63,13 +63,15 @@ mount -t tmpfs tmpfs /dev/shm
 # initramfs shell, which does not inherit this environment. Persist the two
 # trace switches in RAM so the launcher can pick them up; normal boots keep
 # both at 0 and the launcher behaviour is byte-identical.
-printf 'NAC_TILE_DBUS_TRACE=%s\nNAC_TILE_QML_TRACE=%s\nNAC_TILE_QT_DEBUG=%s\nNAC_RT_FAKE_UNITS=%s\nNAC_RT_STAT_SPY=%s\nNAC_RT_STAT_SPY_ALL=%s\nNAC_RT_NAV_WAIT_SECS=%s\nNAC_RT_EV_ENABLED=%s\nNAC_RT_VEHICLE_KIND=%s\nNAC_TILE_CLIMATE_PORT=%s\nNAC_TILE_MMS_MODE=%s\n' \
+printf 'NAC_TILE_DBUS_TRACE=%s\nNAC_TILE_QML_TRACE=%s\nNAC_TILE_QT_DEBUG=%s\nNAC_RT_FAKE_UNITS=%s\nNAC_RT_STAT_SPY=%s\nNAC_RT_STAT_SPY_ALL=%s\nNAC_RT_NAV_WAIT_SECS=%s\nNAC_RT_EV_ENABLED=%s\nNAC_RT_VEHICLE_KIND=%s\nNAC_TILE_CLIMATE_PORT=%s\nNAC_TILE_MMS_MODE=%s\nNAC_TILE_PCL_STACK=%s\nNAC_RT_PCL_PROFILE_NAMES=%s\n' \
     "${NAC_RT_DBUS_TRACE:-0}" "${NAC_RT_APP_QML_TRACE:-0}" "${NAC_RT_APP_QT_DEBUG:-0}" \
     "${NAC_RT_FAKE_UNITS:-0}" "${NAC_RT_STAT_SPY:-0}" "${NAC_RT_STAT_SPY_ALL:-0}" \
     "${NAC_RT_NAV_WAIT_SECS:-20}" \
     "${NAC_RT_EV_ENABLED:-1}" "${NAC_RT_VEHICLE_KIND:-auto}" \
     "${NAC_RT_TILE_CLIMATE_PORT:-5562}" \
     "${NAC_TILE_MMS_MODE:-off}" \
+    "${NAC_TILE_PCL_STACK:-0}" \
+    "${NAC_RT_PCL_PROFILE_NAMES:-0}" \
     > /tmp/nac-tile-diag.env 2>/dev/null
 
 # ---- AEC / persistence writable staging (PRIMARY fix for real-app exit) ----
@@ -798,8 +800,7 @@ esac
 # So the rows must exist before any client touches them: run ONLY the PCL
 # fixture hook here (before the master and the app-service start), and skip the
 # hook's normal late position below. Default off = the previous order exactly.
-if [ "${NAC_RT_PCL_FIXTURE:-0}" = "1" ] && \
-   [ "${NAC_RT_PCL_FIXTURE_PRE_MASTER:-0}" = "1" ]; then
+if [ "${NAC_RT_PCL_FIXTURE_PRE_MASTER:-0}" = "1" ]; then
     echo NAC_PCL_FIXTURE_PRE_MASTER
     start_service_hooks 17
 fi

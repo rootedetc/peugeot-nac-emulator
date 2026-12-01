@@ -14,6 +14,10 @@
 # Files come from tools/pcl_fixture_spec.py, packed under /tmp/nac/assets/.
 # Opt-in. Markers: NAC_PCL_FIXTURE_*, NAC_PCL_SEED_*.
 #
+# Runs two ways: sourced by the boot hook loader (normal), and as a plain script
+# from the tile launcher (NAC_TILE_PCL_STACK=1) - hence the final `exit 0`
+# guard: `return` outside a sourced file is an error in busybox ash.
+#
 # Env:
 #   NAC_RT_PCL_FIXTURE=1            enable
 #   NAC_RT_PCL_FIXTURE_APPS        space-separated units (default: the four
@@ -36,6 +40,22 @@
 # not for writing PCL rows. Mark the position so evidence cannot be misread.
 if [ "${NAC_RT_PCL_FIXTURE_PRE_MASTER:-0}" = "1" ]; then
     echo "NAC_PCL_FIXTURE_POSITION early=1 (hook 17 runs before the master)"
+    # The RCT files are staged by the same boot hook list, so they are NOT on
+    # disk yet at this point: stage them here (idempotent copy of the boot
+    # fixture, nothing invented) or the seeder would have no resource table.
+    nac_rct_src=/tmp/nac/assets/rct-factory-settings.itz
+    if [ -f "$nac_rct_src" ]; then
+        for nac_d in /Data/mnt-wt /Data/mnt-rd /Data/mnt-c; do
+            for nac_sub in "" /node /defaultData /user/1 /shared_public; do
+                mkdir -p "$nac_d/ovip-sys-hmi-settings-app$nac_sub" 2>/dev/null
+                cp "$nac_rct_src" \
+                    "$nac_d/ovip-sys-hmi-settings-app$nac_sub/resource-table-cfg.itz" 2>/dev/null
+            done
+        done
+        echo "NAC_PCL_FIXTURE_RCT pre_master=1 src=$nac_rct_src (boot fixture, staged early)"
+    else
+        echo "NAC_PCL_FIXTURE_RCT pre_master=1 src=$nac_rct_src MISSING"
+    fi
     # Do not re-seed after the master: the second run would write the same
     # bytes again, and the first run's read-back is the evidence of record.
     export NAC_RT_PCL_FIXTURE_RAN=1
@@ -151,4 +171,4 @@ for unit in $apps; do
     echo "NAC_PCL_FIXTURE_END unit=$unit"
 done
 echo "NAC_PCL_FIXTURE_DONE apps=$apps"
-return 0
+( return 0 ) 2>/dev/null || exit 0
