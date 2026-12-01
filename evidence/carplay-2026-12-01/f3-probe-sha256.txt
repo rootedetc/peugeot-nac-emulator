@@ -1,0 +1,6 @@
+shipped firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/Conn/libCarPlayAL.so.1.0.0 sha256=d413022b0a324ac14c890c90892cc3ba246786a1d2e7e36a366f03d4d7c18377
+probe   firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/Conn/libCarPlayAL.so.1.probe sha256=ae25d4adfd3dcd4f9286df166872ea425ab9cbb04862bcdf575aca27492afa35
+site    0x37d832c4 file_off=0x832c4 before=04009de51410d0e5 after=0100a0e30000a0e1
+meaning ldr r0,[sp,#4]; ldrb r1,[r0,#0x14]  ->  mov r0,#1; mov r0,r0 (isCarPlayAvailable() returns true)
+scope   one 8-byte window; every other byte identical (7 bytes differ)
+honesty vehicle_tested=false installable=false; no firmware image written
