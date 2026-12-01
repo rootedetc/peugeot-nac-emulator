@@ -1,0 +1,10 @@
+# .mailmap - one canonical identity for historic and future commits.
+# The repo has accumulated several local identities (a laptop hostname, an
+# Apple private-relay address, per-lane agent addresses). This maps them all
+# onto the GitHub account so `git log`, `git shortlog` and blame read cleanly.
+#
+# Canonical: Marko Kojic <61841347+rootedetc@users.noreply.github.com>
+Marko Kojic <61841347+rootedetc@users.noreply.github.com> <marko@Markos-MacBook-Pro.local>
+Marko Kojic <61841347+rootedetc@users.noreply.github.com> <b26m2zkkws@privaterelay.appleid.com>
+Marko Kojic <61841347+rootedetc@users.noreply.github.com> <marko@Markos-MacBook-Pro.local>
+Vibe Nuage Agent <vibe@mistral.ai> <vibe@mistral.ai>
