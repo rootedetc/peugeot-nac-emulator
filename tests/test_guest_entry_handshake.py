@@ -95,7 +95,10 @@ class FakeConsole:
         m = _re.match(r'^echo\s+(\w+)="\$\{(\w+)\}"$', text.strip())
         if m:
             token, name = m.group(1), m.group(2)
-            self.log.feed(f'\r\n{token}="{self.vars.get(name, "")}"\r\n'.encode())
+            # busybox ash prints the expansion WITHOUT our quotes (measured:
+            # run4 console shows `NAC_DIAG_EXPORT_OK_<NAME>=1`, not `="1"`).
+            # Model the real bytes, not the command's quoting.
+            self.log.feed(f'\r\n{token}={self.vars.get(name, "")}\r\n'.encode())
 
 
 class TestGuestEntryHandshake(unittest.TestCase):
@@ -215,6 +218,19 @@ class TestPreambleExportIsConfirmedInTheGuest(unittest.TestCase):
         self.assertFalse(ok, 'a preamble that did not execute must not pass')
         self.assertIsNone(con.vars.get('NAC_TILE_MMS_MODE'),
                           'the export really did not take effect')
+
+    def test_unquoted_shell_output_is_accepted(self):
+        """busybox ash drops our quotes: `TOKEN=1`, not `TOKEN="1"`.
+
+        data-2026-12-01/f3-media-run4 measured exactly that on the console. A
+        checker that insisted on the quoted form rejected a SUCCESSFUL export
+        and failed the whole boot, so the unquoted shape is pinned here."""
+        con = FakeConsole()
+        ok = qemu_rt3.send_guest_entry(con, self.ASSIGNMENTS, con.log)
+        self.assertTrue(ok)
+        log = con.log.tail_text()
+        self.assertIn(b'NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_MODE=mock', log)
+        self.assertNotIn(b'NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_MODE="mock"', log)
 
 
 if __name__ == '__main__':

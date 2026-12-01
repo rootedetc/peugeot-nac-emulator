@@ -845,15 +845,21 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
                 token_mark = serial_log.received
                 send_bytes(proc, probe.encode('ascii') + b'\n')
                 deadline = time.monotonic() + ENTRY_PROMPT_TIMEOUT
-                # The value matters: an empty `` means the export did not run,
-                # so matching `="[^"]*"` alone would accept the failure.
-                expected = re.findall(r'[A-Z][A-Z0-9_]*=([^ ",\']*)', line)
-                want = expected[-1] if expected else None
-                pattern = (re.compile(rb'NAC_DIAG_EXPORT_OK_' + last.encode() +
-                                      rb'="' + re.escape(want.encode()) + rb'"')
-                           if want else
-                           re.compile(rb'NAC_DIAG_EXPORT_OK_' + last.encode() +
-                                      rb'="[^"]+"'))
+                # The value matters: an empty value is exactly what a swallowed
+                # export produces, so matching any value would accept the
+                # failure. The shell does NOT keep our quotes: busybox ash
+                # prints `TOKEN=<value>` (measured, run4 console:
+                # `NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP=1`), so match the
+                # bare value and require it to be non-empty and equal to what
+                # was exported.
+                expected = re.findall(r'[A-Z][A-Z0-9_]*=([^ "\']*)', line)
+                want = (expected[-1] if expected else '').encode()
+                if not want:
+                    pattern = re.compile(rb'NAC_DIAG_EXPORT_OK_' + last.encode() +
+                                         rb'=[^\s]+')
+                else:
+                    pattern = re.compile(rb'NAC_DIAG_EXPORT_OK_' + last.encode() +
+                                         rb'="?' + re.escape(want) + rb'"?\s')
                 ok_token = False
                 while time.monotonic() < deadline:
                     # Search only what arrived AFTER this probe was sent. Using
@@ -871,8 +877,8 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
                 if not ok_token:
                     say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: diag export '
                         f'{last} did not take effect in the guest '
-                        f'(expected {last}={want!r}; preamble line was not '
-                        f'executed)')
+                        f'(expected {last}={want.decode(errors="replace")!r}; '
+                        f'preamble line was not executed)')
                     export_failed = True
                     break
                 # Drain the prompt the probe echoed (bounded, non-fatal for the
