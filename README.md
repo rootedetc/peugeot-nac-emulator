@@ -16,18 +16,18 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 
 | Area | State | Notes |
 |---|---|---|
-| Real firmware boots to the WHD carousel | **Works** | real kernel/rootfs/HMI, 0 failed units, no host-drawn UI |
+| Real firmware boots to the WHD carousel | **Works** | **60.5 s** to carousel at SMP=2 (2026-12-01 bench: net 22.7 s, master 46.4 s, HMI 59.0 s), 0 failed units, no host-drawn UI |
 | HMI lane variant (drop-in, bridge) | **Works (fixed)** | B7: cpio now emits parent dirs so `zz-nac-qemu.conf` loads |
 | Carousel, both sidebars, mouse-as-touch | **Works** | real shipped HMI, shared-layout sidebars attach/reparent |
 | Apps tile open | **Works on a healthy boot** | `open=true`, 4316 px, real swap/stream; ~50 % of boots still fail at master init (B8) |
-| HOME (0x20) | **One filter match away** | HK enable proven (`hks=1`), `triggerFilters` returns 0 for 0x24/0x20 (B1) |
-| Status line clock/temperature | **Blocked** | SetTime fixed (`ok=1`); only `DisplayType` reaches TimeGroup (B3) |
-| Media tile | **Opens, no content** | stock `sltOpenMediaScreen` path proven; track rows come from in-process CAS |
+| HOME (0x20) | **Filter stage solved, emit pending** | HK enable proven; `NAC_HOME_SSW_AUTO=1` makes `triggerFilters` return **1**; the stock emit (`emit_input_cmd`) still does not fire (B1) |
+| Status line clock/temperature | **One value away** | SetTime fixed; the sensor **push channel is proven** (id 736 echo -> `DisplayTypeUpdate format 9` -> TimeGroup); gap is `DateTimeStatus value=3` not `1` (B3) |
+| Media tile | **Opens; provider owned but unused** | `com.contiautomotive.Multimedia` owned+READY; the shipped app makes **zero** calls to it; track rows are in-process CAS |
 | Settings | **Opens, placeholder profile** | profile names are three PCL keys; fixture ready, needs `pers_admin_svc` |
 | Climate (AC) | **App runs, never owns service** | telecoding cannot switch controls on; signal plane is the only path (B4) |
-| Navigation | **Blocked on a fixture** | needs `emulator-fdt.txt` (TomTom emulator factory-data tree) before NDS init (B5) |
-| CarPlay fullscreen | **Shim loads, geometry unproven** | 1920x720/292x109 parsed in-process; app stalls before `setClientProperties` (B6) |
-| Instant usable boot (<30 s) | **Mechanics proven, interaction not** | savevm 0.37–0.46 s, loadvm 0.18 s; restored UART is dead, probe-port release in test (B7) |
+| Navigation | **Fixture gate cleared** | `emulator-fdt.txt` parses (`COvipDeviceInformation` constructed); NavKit now dies later on a missing `navigationcore.MapMatchedPosition` service (B5) |
+| CarPlay fullscreen | **Stop point named** | `isCarPlayAvailable()` false -> `emitStopApplication()` before any UI; gate is `DIAG_DIPO_ON_OFF` (ships `00`) (B6) |
+| Instant usable boot (<30 s) | **Mechanics proven, release in-band** | savevm 0.37–0.46 s, loadvm 0.18 s; park/release now observable on the stream socket (`NACP`/`NACR`) instead of the dead UART (B7) |
 | Screen inventory | **Complete (offline)** | 505 rows / 485 SkinLogic mapped; runtime coverage 0/485 by design |
 | Physical quick-switch bar | **Implemented** | eight buttons, fact-derived states, `--buttons` witness mode |
 | Three-QEMU parallel gate | **Works** | `NAC_QEMU_SLOTS=3` + `NAC_QEMU_SLOT_PREF`, one port map in `tools/qemu_slots.py` |

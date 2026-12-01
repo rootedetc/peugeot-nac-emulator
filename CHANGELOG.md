@@ -1,5 +1,57 @@
 # Changelog
 
+## 2026-12-01 — fleet-3: diagnosis banked, one host bug fixed
+
+**Fixed**
+- **Host:** `rootfs-sd.img` had been re-staged with a broken ext4 journal, so
+  every boot died at `JBD2: no valid journal superblock found`. Restored from
+  the boot bundle (sha256 `6c83c8b1…`) and pinned by `tools/check_rootfs_image.py`
+  (now called from `tools/check_host.sh`).
+- Witness default is now **3 boot retries**: the B8 master stall hits ~every
+  second boot and a stalled attempt produces nothing.
+- Gate: numbered slots and the legacy single lock exclude each other; live
+  QEMUs are capped at the slot count; `qemu_slots.resolve_slot()` is the one
+  port map (`six_tile`, `climate`, `instant`, `w1`, `run-real`).
+- Media: `NAC_TILE_MMS_MODE` was in no passthrough list, so the provider never
+  received `mock` (7 runs of `mode=off`). Media witness now fails closed
+  instead of claiming a carousel frame.
+- Home trace: `emit()` no longer writes past the caller's stack buffer; the
+  labelled fallback no longer calls an `RTLD_NEXT` handle from inside a hook
+  (that recursion killed the master once).
+
+**Proven**
+- **Nav B5 — device-code gate cleared:** the `emulator-fdt.txt` fixture is
+  found, opened and parsed (`COvipDeviceInformation` constructed; zero
+  "file does not exist"/"No device code"). NavKit now dies later on a missing
+  `org.genivi.navigationcore.MapMatchedPosition` service (rc=134).
+- **HOME B1 — filter stage solved:** `NAC_HOME_SSW_AUTO=1` derives the SSW
+  filter triple from the line under judgement via the stock `setSSWInput`, and
+  `filter_ret cmd=36 ret=1`. The failure is now one step later: the stock
+  `triggerFilters` passes but `emit_input_cmd` does not fire.
+- **Status B3 — the sensor push channel works:** echoing id 736 produced
+  `DisplayTypeUpdate with format: 9` → `TimeGroup::sltDisplayTypeUpdated(9)`.
+  Gap is now `DateTimeStatus value=3` instead of `1`.
+- **Media B9 — provider owned + READY** (`com.contiautomotive.Multimedia`,
+  `NameHasOwner=true`), and the shipped Media app makes **zero** calls to it.
+- **CarPlay B6 — the stop point is one `if`:** `isCarPlayAvailable()` false →
+  `emitStopApplication()` before any UI; gate is `DIAG_DIPO_ON_OFF` (ships `00`).
+- **Instant B7 — park/release is observable in-band** (`NACP` ping / `NACR`
+  CLI on the stream socket), replacing the one-way probe byte that proved
+  nothing.
+- Boot: **60.5 s** to carousel at SMP=2 (`evidence/boot-bench/f3-boot-smp2.json`).
+
+**No-claim**
+- HOME dispatch, status-line pixels, AC screen, CarPlay geometry, usable
+  <30 s resume, Media track rows, Settings profile name.
+
+**Repo hygiene**
+- One canonical git author identity: `.mailmap` + repo/global config now use
+  `Marko Kojic <61841347+rootedetc@users.noreply.github.com>` (the laptop
+  hostname and Apple private-relay addresses are mapped). Historic commits keep
+  their hashes; retroactive merging would need a force-push, which this repo
+  forbids.
+- Four stale 2026-11-25 issues closed with pointers to the live board.
+
 ## 2026-11-29 — fleet push (three-QEMU windows)
 
 **Fixed**
