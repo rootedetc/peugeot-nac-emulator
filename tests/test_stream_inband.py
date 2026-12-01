@@ -248,5 +248,39 @@ class ReleaseClaimTextTest(unittest.TestCase):
         self.assertEqual(claim, 'cli-inband: fresh frame at 0.84 s, within-5s')
 
 
+class BootRetryContractTest(unittest.TestCase):
+    """B8 lottery: a stalled boot is a labelled no-claim, never a result."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import instant_boot
+        self.ib = instant_boot
+
+    def test_only_a_stall_is_retried(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            ev = Path(d)
+            self.assertIsNone(self.ib._last_reason(ev, 'create', 'x'),
+                              'a missing JSON means "no retry decision"')
+            for reason, want_retry in (('boot-stalled', True),
+                                       ('park-failed', False),
+                                       ('savevm-invalid', False),
+                                       ('timeout', False),
+                                       ('ok', False),
+                                       ('terminated', False)):
+                (ev / 'instant-create-x.json').write_text(json.dumps({'reason': reason}))
+                self.assertEqual(self.ib._last_reason(ev, 'create', 'x') == 'boot-stalled',
+                                 want_retry, reason)
+
+    def test_stall_bounds_are_env_knobs_with_safe_defaults(self):
+        src = (ROOT / 'tools/instant_boot.py').read_text()
+        self.assertIn("os.environ.get('IB_STALL_S', '420')", src)
+        self.assertIn("os.environ.get('IB_BOOT_RETRIES', '2')", src)
+        # the retry label is derived, so evidence can never be overwritten
+        self.assertIn("label = f'{args.label}-attempt{attempt}'", src)
+        self.assertIn("STATE['attempt'] = attempt", src)
+
+
 if __name__ == '__main__':
     unittest.main()

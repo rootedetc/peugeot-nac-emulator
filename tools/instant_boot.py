@@ -476,6 +476,13 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
 #      pre-load input thread is long gone; a live guest answers only after the
 #      bridge started it. This is how a rewound-fd / dead-listener result is
 #      told apart from a real release.
+# B8 boot lottery (2026-12-01): on this host roughly every second boot never
+# sees org.ovip.uifwk, so no carousel, and the attempt yields nothing (f3
+# create-1: console frozen at 28,931 bytes for 20 min after guest entry). A
+# stalled attempt is a no-claim, never a result; the retry is labelled and
+# lands in its own evidence file (instant-<mode>-<label>-attempt2.json).
+STALL_S = float(os.environ.get('IB_STALL_S', '420'))   # no carousel by then = stall
+BOOT_RETRIES = int(os.environ.get('IB_BOOT_RETRIES', '2'))
 RELEASE_ORDER_START_S = 0.5      # first CLI attempt (QEMU restoring)
 RELEASE_ORDER_SPACING_S = 2.0    # one CLI exchange per connection, paced
 RELEASE_ORDER_BUDGET_S = 20.0    # CLI ATTEMPT budget before the probe fallback
@@ -1343,6 +1350,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                                      'input_ready_at': inter.input_ready_at}
             result = {
                 'mode': mode, 'label': label, 'tag': tag,
+                'attempt': STATE.get('attempt', 1),
                 'overlay': str(STATE.get('overlay') or ''),
                 'loadvm': os.environ.get('NAC_RT_LOADVM'),
                 'reason': reason,
@@ -1455,6 +1463,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
         for marker in ('NAC_RT_STREAM_CONNECTED', 'NAC_RT_STREAM_LOST'):
             st['reconnect_markers'][marker] = con.count(marker)
 
+        if st['t_carousel_marker'] is None and now > STALL_S and STATE.get('retryable', True):
+            # The B8 stall: the boot produced no carousel, so no park/save/
+            # load of this attempt can mean anything. Stop cheaply instead of
+            # burning the deadline; main() may retry under a NEW label.
+            print(f'INSTANT {mode}: no carousel marker after {now:.0f}s '
+                  f'(IB_STALL_S={STALL_S:.0f}) -> boot-stalled', flush=True)
+            return finish('boot-stalled')
         if mode == 'cold':
             if st['t_first_frame'] is not None and st['t_carousel_marker'] is not None:
                 return finish('ok')
@@ -1768,6 +1783,40 @@ def main() -> int:
         return 0
 
     ev.mkdir(parents=True, exist_ok=True)
+    # Labelled boot retry (B8 lottery, 2026-12-01): a stalled attempt writes its
+    # own no-claim JSON and the retry gets a NEW label, so nothing is merged and
+    # no claim can come from a boot that never saw the master.
+    attempt = 1
+    label = args.label
+    while True:
+        STATE['attempt'] = attempt
+        rc = run_once(ap, args, overlay, tag, ev, label)
+        reason = _last_reason(ev, args.mode, label)
+        if reason != 'boot-stalled' or attempt > BOOT_RETRIES:
+            if attempt > 1:
+                print(f'INSTANT boot retry finished after {attempt} attempt(s); '
+                      f'last reason={reason}', flush=True)
+            return rc
+        attempt += 1
+        label = f'{args.label}-attempt{attempt}'
+        print(f'INSTANT BOOT_RETRY reason=boot-stalled attempt={attempt} '
+              f'label={label} first={args.label}', flush=True)
+
+
+def _last_reason(ev: Path, mode: str, label: str) -> str | None:
+    try:
+        return json.loads((ev / f'instant-{mode}-{label}.json').read_text()).get('reason')
+    except (OSError, ValueError):
+        return None
+
+
+def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
+    """ONE attempt: gate, QEMU, witness, evidence. Returns the process code."""
+    args = argparse.Namespace(**{**vars(args), 'label': label})
+    # A QEMU lane must not inherit another attempt's run dir (the mailbox of
+    # the stalled attempt is gone); `spy` sets this one fresh at spawn.
+    STATE.pop('run_dir', None)
+    STATE.pop('sigterm', None)
     if args.mode == 'create':
         ensure_overlay(overlay, create=True)
     if args.mode == 'resume':
