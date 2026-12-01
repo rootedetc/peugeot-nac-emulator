@@ -477,7 +477,16 @@ static void probe_command_line(const void *cmd)
     n = snprintf(b, sizeof b, "NAC_HOME_CMD_LINE cmd=%p getline=%d\n",
                  cmd, real_getline != 0);
     emit(b, n);
-    if (!real_getline) return;
+    if (!real_getline) {
+        /* 2026-12-01 measured: this library exports no getLine(), so the
+         * InputCommand is not converted here - the line the filters judge is
+         * built elsewhere in the master's command path. Read the command's
+         * own bytes for the record and stop (no guess about a layout). */
+        words(w, sizeof w, cmd, 3);
+        n = snprintf(b, sizeof b, "NAC_HOME_CMD_LINE raw_cmd=%s\n", w);
+        emit(b, n);
+        return;
+    }
     ln = ((unsigned char *(*)(const void *))real_getline)(cmd);
     words(w, sizeof w, ln, 6);
     n = snprintf(b, sizeof b, "NAC_HOME_CMD_LINE line=%p words=%s\n", ln, w);
@@ -700,7 +709,11 @@ static void probe_filters(void *cm, int cmd)
  * `NAC_HOME_EMIT SHIM=1 ...` on every emission so no reader can mistake it
  * for a pass through the stock filter chain. The HMI still has to produce
  * a new carousel requestShow from its own code for HOME to count.
- * cmd,flag:   0x20,0 = HOME as the vehicle presses it (press flag 0)
+ * cmd[,flag]: 0x20 = HOME as the vehicle presses it (flag means nothing on
+ *   this signal; the value is logged only). Keep the env SHORT: the guest
+ *   entry line is echoed in chunks and a comma splits the first chunk, so
+ *   `NAC_HOME_EMIT=0x20` is the form that reached the guest in ssw run 1
+ *   while `NAC_HOME_EMIT=0x20,0` lost its tail (line 370 of that console).
  * Markers are emitted whether or not the marker itself is used later. */
 static void emit_shim(void *cm, int cmd)
 {
