@@ -1,0 +1,3 @@
+#!/bin/sh
+[ -n "${F3_PIDOF:-}" ] && { echo "$F3_PIDOF"; exit 0; }
+exit 1

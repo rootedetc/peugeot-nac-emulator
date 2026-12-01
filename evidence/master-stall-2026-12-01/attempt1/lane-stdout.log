@@ -1,0 +1,4 @@
+QEMU pid 68801; diagnostic lane
+Console: /tmp/nac-f3-attempt1/console.log
+QMP: /tmp/nac-f3-attempt1/qmp.sock
+waiting for initramfs shell
