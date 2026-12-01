@@ -102,8 +102,10 @@ class TraceSourceTest(unittest.TestCase):
         self.assertIn("dlsym(RTLD_NEXT, name)", self.src)
         # one central resolver, used by every hook
         # 17 original hooks + the five InputEventsFilter::acceptInput observers
-        # added 2026-11-30 (B1: they name the vetoing filter).
-        self.assertEqual(self.src.count("resolve(&real_"), 22)
+        # added 2026-11-30 (B1: they name the vetoing filter) + the four
+        # SInputLine getter interposers added 2026-12-01 (B1: what does the
+        # synthetic command line carry).
+        self.assertEqual(self.src.count("resolve(&real_"), 26)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)
@@ -413,13 +415,52 @@ class FilterProbeTest(unittest.TestCase):
         # it only calls the real triggerFilters/triggerCommand and logs their
         # return; it never touches the HMI, the screen manager or a UI call
         body = self.src[self.src.index("static void probe_filters"):
-                        self.src.index("/* ---- safe QString preview")]
+                        self.src.index("/* ---- labelled emulator fallback")]
         for banned in ("requestShow", "ScreenManager", "setHksEnabled",
                        "sgnInputCmdReceived("):
             self.assertNotIn(banned, body, banned)
 
     def test_host_forwards_the_knob(self):
         self.assertIn("'NAC_HOME_PROBE'", QEMU_RT3.read_text())
+
+    def test_command_line_probe_is_read_only_and_before_the_call(self):
+        # the synthetic InputCommand is inspected through the shipped
+        # uifwk::command::InputCommand::getLine getter, never replaced
+        self.assertIn('"_ZN5uifwk7command12InputCommand7getLineEv"', self.src)
+        body = self.src[self.src.index("static void probe_command_line"):
+                        self.src.index("void nac_home_cmd(")]
+        self.assertIn("probe_env()", body)
+        for banned in ("memcpy", "strcpy", "sgnInputCmdReceived"):
+            self.assertNotIn(banned, body, banned)
+        call = self.src.index("void nac_home_cmd(void *self, const void *cmd)\n{")
+        order = self.src[call:]
+        self.assertLess(order.index("probe_command_line(cmd);"),
+                        order.index("))real)(self, cmd);"))
+
+    def test_emit_fallback_is_labelled_and_opt_in(self):
+        # the only path that emits without the stock filter chain must say so
+        # on every line and needs an explicit NAC_HOME_EMIT opt-in
+        self.assertIn('getenv("NAC_HOME_EMIT")', self.src)
+        body = self.src[self.src.index("static void emit_shim"):
+                        self.src.index("/* ---- safe QString preview")]
+        self.assertIn('"NAC_HOME_EMIT SHIM=1 cmd=%d flag=%d want=%d signal=%d\\n"',
+                      body)
+        self.assertIn('"NAC_HOME_EMIT SHIM=1 emitted cmd=%d', body)
+        # only the two HOME press codes can reach it
+        self.assertIn("if (cmd != (int)(char)0x20 && cmd != (int)(char)0x24) return;",
+                      body)
+        self.assertIn("'NAC_HOME_EMIT'", QEMU_RT3.read_text())
+
+    def test_emit_paths_never_write_past_their_stack_buffers(self):
+        # both SInputLine spellings pass four registers ON the stack; a hook
+        # frame that lands exactly on them plus a 33-byte overrun would shred
+        # the caller's return address. emit() is FP-free and capped at BUF-1.
+        self.assertIn("line[n] = '\\n';", self.src)
+        self.assertIn("if (n > BUF - 1) n = BUF - 1;", self.src)
+        self.assertNotIn("extern int snprintf(char *, unsigned long,",
+                         self.src)
+        self.assertIn("extern int snprintf(char *, __SIZE_TYPE__,", self.src)
+
 
 
 class RunupClearTest(unittest.TestCase):
@@ -471,3 +512,30 @@ class RunupClearTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_fallback_never_calls_an_rtld_next_handle_from_a_hook(self):
+        # RTLD_NEXT resolves relative to its CALLER, so calling the handle
+        # from inside emit_shim would re-enter nac_home_emit_cb forever
+        # (ssw-run1: `signal=0`, then the console, master log and the HMI's
+        # stdout went silent). The fallback must go through the hook.
+        body = self.src[self.src.index("static void emit_shim"):
+                        self.src.index("/* ---- safe QString preview")]
+        self.assertIn("nac_home_emit_cb(cm, 0, out, extra, in);", body)
+        self.assertNotIn("((void (*)(void *, void *, void *, void *, void *))real_emit_cb)",
+                         body)
+
+    def test_ssw_auto_uses_only_the_stock_setter(self):
+        # the self-configuring filter derives its triple from the line being
+        # judged, through the shipped SSWFilter::setSSWInput, and never writes
+        # the filter's members directly
+        body = self.src[self.src.index("static void ssw_auto"):
+                        self.src.index("int nac_home_f_fp(")]
+        self.assertIn('getenv("NAC_HOME_SSW_AUTO")', body)
+        self.assertIn('"_ZN11InputEvents9SSWFilter11setSSWInputEiii"', body)
+        self.assertIn('"_ZNK11InputEvents10SInputLine11getHnetFluxEv"', body)
+        self.assertIn('"_ZNK11InputEvents10SInputLine12getPressTypeEv"', body)
+        self.assertIn('"NAC_HOME_SSW_AUTO flux=%d press=%d after=%d,%d,%d self=%p\\n"',
+                      body)
+        for banned in ("= 1;", "s[1] =", "s[2] =", "s[3] ="):
+            self.assertNotIn(banned, body, banned)
+        self.assertIn("'NAC_HOME_SSW_AUTO'", QEMU_RT3.read_text())

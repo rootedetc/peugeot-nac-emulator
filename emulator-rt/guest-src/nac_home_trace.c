@@ -76,6 +76,12 @@
  *   NAC_HOME_TRACE event_guard self=0x.. value=0|1 real=1
  *   NAC_HOME_TRACE hks_disabled self=0x.. value=0|1 real=1
  *   NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d       (HMI half)
+ *   NAC_HOME_SSW set=a,f,p readback=… readback2=… readback3=… (NAC_HOME_SSW)
+ *   NAC_HOME_CMD_LINE bytes=… (the InputCommand::getLine() result, opt-in)
+ *   NAC_HOME_LINE get=press_type|hnet_flux self=.. ret=.. real=1
+ *   NAC_HOME_FILTER_STATE where=ssw_after self=.. +4=.. +8=.. +c=..
+ *   (NAC_HOME_PROBE=1; the two SInputLine getter interposers log only, they
+ *    never supply or change a value)
  *
  * Diagnostic only; never draws, never changes behaviour unless the env opt-in
  * is set. vehicle_tested=false, installable=false.
@@ -83,7 +89,7 @@
 extern void *dlsym(void *, const char *);
 extern char *getenv(const char *);
 extern long strtol(const char *, char **, int);
-extern int snprintf(char *, unsigned long, const char *, ...);
+extern int snprintf(char *, __SIZE_TYPE__, const char *, ...);
 extern long write(int, const void *, unsigned long);
 extern int getpid(void);
 extern int open(const char *, int);
@@ -109,12 +115,22 @@ static int trace_on(void)
 static void emit(const char *buf, int n)
 {
     /* stderr (the master log) AND /dev/console (the serial witness console),
-     * so the markers survive even when the master-log tail is not dumped. */
+     * so the markers survive even when the master-log tail is not dumped.
+     * FP-free on purpose: BUF+15 is exactly the stack buffer every caller
+     * fills with snprintf(b, BUF, ...), so the two writes never touch a byte
+     * past it and this function adds no stack frame (the (b)(c)(d)(e)
+     * spellings of both SInputLine getters pass four registers on the stack
+     * that are not ours to overwrite). */
+    char line[BUF + 16];
+    int i;
     static int con = -2;
-    if (n <= 0 || n >= BUF + 32) return;
-    (void)write(2, buf, (unsigned long)n);
+    if (n <= 0) return;
+    if (n > BUF - 1) n = BUF - 1;
+    for (i = 0; i < n; i++) line[i] = buf[i];
+    line[n] = '\n';
+    (void)write(2, line, (unsigned long)n + 1);
     if (con == -2) con = open("/dev/console", 1 /* O_WRONLY */);
-    if (con >= 0) (void)write(con, buf, (unsigned long)n);
+    if (con >= 0) (void)write(con, line, (unsigned long)n + 1);
 }
 
 static void *resolve(void **slot, const char *name)
@@ -123,6 +139,11 @@ static void *resolve(void **slot, const char *name)
         *slot = dlsym(RTLD_NEXT, name);
     return *slot;
 }
+
+static int probe_env(void);
+static void filter_state_log(const char *where, const void *self);
+static void emit_shim(void *cm, int cmd);
+static void ssw_auto(const void *self, const void *line);
 
 /* ---- ClientBroker::sltForceInputNotification(QDBusVariant, int) ---------- */
 static void *real_broker;
@@ -182,6 +203,9 @@ void nac_home_reg(void *self, void *cid, void *in, void *out)
 
 /* ---- CommandManager::sgnInputCmdReceived(ClientId, SOutputLine, SExtraParam, SInputLine) */
 static void *real_emit_cb;
+/* Defined with the other CommandManager wrappers below; the labelled fallback
+ * (emit_shim) needs it before that point in the file. */
+void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in);
 void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
     __asm__("_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
 void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
@@ -336,9 +360,143 @@ static void configure_ssw(void *cm)
                  "NAC_HOME_SSW set=%d,%d,%d readback=%08x,%08x,%08x\n",
                  a, f, p, sw[1], sw[2], sw[3]);
     emit(b, n);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_SSW readback2=%08x,%08x,%08x readback3=%08x,%08x,%08x filter=%p\n",
+                 sw[1], sw[2], sw[3], sw[1], sw[2], sw[3], (void *)sw);
+    emit(b, n);
+}
+
+/* ---- SInputLine accessor interposers (opt-in NAC_HOME_PROBE=1) -----------
+ * The HMI-side SInputLine (qobject_cast of the QDBus payload inside
+ * CCarouselHandler) carries its five fields in registers r0..r4; the
+ * vt-emitted x86-64 thunks at 0x381da8?? shift them to edi/esi/edx/ecx/r8d
+ * and RED-zone them into the stack slot the HMI passes to triggerFilters.
+ * These wrappers only call the shipped getters through RTLD_NEXT and log the
+ * return: they never supply or alter a value. Both vaddr spellings are
+ * interposed because qt_metatype_name lists both manglings for this firmware
+ * (the (a)(b)(c)(d)(e) shape is the one arm64 libInputEvents exports). */
+static void *real_presstype, *real_hnetflux, *real_presstype2, *real_hnetflux2;
+
+int nac_home_presstype(void *self)
+    __asm__("_ZNK11InputEvents10SInputLine12getPressTypeEv");
+int nac_home_presstype(void *self)
+{
+    void *real = resolve(&real_presstype,
+                         "_ZNK11InputEvents10SInputLine12getPressTypeEv");
+    int ret = real ? ((int (*)(void *))real)(self) : -1;
+    if (probe_env()) {
+        char b[BUF];
+        int n = snprintf(b, sizeof b,
+                         "NAC_HOME_LINE get=press_type self=%p ret=%d real=%d\n",
+                         self, ret, real != 0);
+        emit(b, n);
+    }
+    return ret;
+}
+
+int nac_home_hnetflux(void *self)
+    __asm__("_ZNK11InputEvents10SInputLine11getHnetFluxEv");
+int nac_home_hnetflux(void *self)
+{
+    void *real = resolve(&real_hnetflux,
+                         "_ZNK11InputEvents10SInputLine11getHnetFluxEv");
+    int ret = real ? ((int (*)(void *))real)(self) : -1;
+    if (probe_env()) {
+        char b[BUF];
+        int n = snprintf(b, sizeof b,
+                         "NAC_HOME_LINE get=hnet_flux self=%p ret=%d real=%d\n",
+                         self, ret, real != 0);
+        emit(b, n);
+    }
+    return ret;
+}
+
+/* second mangling: getPressType(int,int,int,int,int) const-style spellings
+ * seen in qt_metatype_name; inert when the library does not export it. */
+int nac_home_presstype2(int self)
+    __asm__("_ZNK11InputEvents10SInputLine12getPressTypeEiiiii");
+int nac_home_presstype2(int self)
+{
+    void *real = resolve(&real_presstype2,
+                         "_ZNK11InputEvents10SInputLine12getPressTypeEiiiii");
+    int ret = real ? ((int (*)(int, int, int, int, int, int))real)
+                         (self, self, self, self, self, self) : -1;
+    char b[BUF];
+    int n;
+    if (probe_env()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_LINE get=press_type2 self=%d ret=%d real=%d\n",
+                     self, ret, real != 0);
+        emit(b, n);
+    }
+    return ret;
+}
+
+int nac_home_hnetflux2(int self)
+    __asm__("_ZNK11InputEvents10SInputLine11getHnetFluxEiiiii");
+int nac_home_hnetflux2(int self)
+{
+    void *real = resolve(&real_hnetflux2,
+                         "_ZNK11InputEvents10SInputLine11getHnetFluxEiiiii");
+    int ret = real ? ((int (*)(int, int, int, int, int, int))real)
+                         (self, self, self, self, self, self) : -1;
+    char b[BUF];
+    int n;
+    if (probe_env()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_LINE get=hnet_flux2 self=%d ret=%d real=%d\n",
+                     self, ret, real != 0);
+        emit(b, n);
+    }
+    return ret;
 }
 
 static void probe_filters(void *cm, int cmd);
+/* ---- what does the synthetic InputCommand carry? (NAC_HOME_PROBE=1) -----
+ * triggerFilters calls the filters with a stack SExtraParam and the caller's
+ * SInputLine. The shipped bridge is `uifwk::command::InputCommand::getLine()`
+ * (uifwk::command::SInputLine). We call it read-only on the command we were
+ * handed, BEFORE the stock triggerCommand, and log every word. If it returns
+ * an empty/zero line the SSWFilter comparison cannot match by construction
+ * and the only honest remaining route is the explicitly labelled
+ * sgnInputCmdReceived shim (NAC_HOME_EMIT).
+ * Nothing is stored back: the returned line is inspected, never installed. */
+static void probe_command_line(const void *cmd)
+{
+    unsigned char *(*getline)(const void *);
+    static void *real_getline;
+    static int tried;
+    unsigned char *ln;
+    char b[BUF], w[96];
+    int n;
+    if (!probe_env() || !cmd) return;
+    if (!tried) {
+        tried = 1;
+        real_getline = dlsym(RTLD_NEXT,
+                             "_ZN5uifwk7command12InputCommand7getLineEv");
+        if (!real_getline)
+            real_getline = dlsym(RTLD_NEXT,
+                                 "_ZNK5uifwk7command12InputCommand7getLineEv");
+    }
+    n = snprintf(b, sizeof b, "NAC_HOME_CMD_LINE cmd=%p getline=%d\n",
+                 cmd, real_getline != 0);
+    emit(b, n);
+    if (!real_getline) {
+        /* 2026-12-01 measured: this library exports no getLine(), so the
+         * InputCommand is not converted here - the line the filters judge is
+         * built elsewhere in the master's command path. Read the command's
+         * own bytes for the record and stop (no guess about a layout). */
+        words(w, sizeof w, cmd, 3);
+        n = snprintf(b, sizeof b, "NAC_HOME_CMD_LINE raw_cmd=%s\n", w);
+        emit(b, n);
+        return;
+    }
+    ln = ((unsigned char *(*)(const void *))real_getline)(cmd);
+    words(w, sizeof w, ln, 6);
+    n = snprintf(b, sizeof b, "NAC_HOME_CMD_LINE line=%p words=%s\n", ln, w);
+    emit(b, n);
+}
+
 void nac_home_cmd(void *self, const void *cmd)
     __asm__("_ZN14CommandManager14triggerCommandERKN5uifwk7command12InputCommandE");
 void nac_home_cmd(void *self, const void *cmd)
@@ -356,10 +514,17 @@ void nac_home_cmd(void *self, const void *cmd)
                      real != 0);
         emit(b, n);
     }
+    /* 2026-12-01: what the synthetic command really carries (read-only, before
+     * the shipped call, so the probe cannot see a line the shipped code has
+     * already rewritten). */
+    probe_command_line(cmd);
     if (real)
         ((void (*)(void *, const void *))real)(self, cmd);
     /* m25: probe what the shipped filter needs, once, after the real call. */
     if (p) probe_filters(self, (int)p[3]);
+    /* 2026-12-01: the labelled fallback (no-op unless NAC_HOME_EMIT is set and
+     * the filter chain above rejected the command). */
+    if (p) emit_shim(self, (int)p[3]);
 }
 
 /* ---- per-filter acceptInput observers (opt-in NAC_HOME_PROBE=1) ----------
@@ -394,6 +559,66 @@ static int probe_env(void)
     return e && e[0] == '1' && e[1] == '\0';
 }
 
+/* ---- self-configuring SSW filter (opt-in NAC_HOME_SSW_AUTO=1) ------------
+ * Measured 2026-12-01: every SInputLine the master's command path builds is
+ * a different object (flux 21 vs 30, press 5/16/0), and the SSW filter only
+ * accepts a line whose hnetFlux/pressType EQUAL the three words the vehicle /
+ * steering-wheel configuration gave it. A fixed triple (NAC_HOME_SSW) can
+ * therefore never accept more than one line.
+ *
+ * On a car those words come from telecoding; here they are derived from the
+ * HMI's own registered line, which is what the filter is supposed to judge:
+ * for the line currently being judged, set the filter through the SHIPPED
+ * InputEvents::SSWFilter::setSSWInput(self, 1, getHnetFlux(line),
+ * getPressType(line)) and then let the real acceptInput decide. Stock API
+ * only, no invented constants, no direct member write; the marker names the
+ * derivation so nobody reads the triple as car data. */
+static void ssw_auto(const void *self, const void *line)
+{
+    const char *e = getenv("NAC_HOME_SSW_AUTO");
+    static void *real_setssw, *real_flux, *real_press;
+    static int lines;
+    char b[BUF];
+    int n, flux, press;
+    const int *s = (const int *)self;
+    if (!(e && e[0] == '1' && e[1] == '\0') || !self || !line) return;
+    if (lines >= 400) return;   /* bounded: a runaway caller cannot flood */
+    lines++;
+    if (!real_setssw)
+        real_setssw = dlsym(RTLD_NEXT, "_ZN11InputEvents9SSWFilter11setSSWInputEiii");
+    if (!real_flux)
+        real_flux = dlsym(RTLD_NEXT, "_ZNK11InputEvents10SInputLine11getHnetFluxEv");
+    if (!real_press)
+        real_press = dlsym(RTLD_NEXT, "_ZNK11InputEvents10SInputLine12getPressTypeEv");
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_SSW_AUTO set=%d flux=%d press=%d\n",
+                 real_setssw != 0, real_flux != 0, real_press != 0);
+    emit(b, n);
+    if (!real_setssw || !real_flux || !real_press) return;
+    flux = ((int (*)(const void *))real_flux)(line);
+    press = ((int (*)(const void *))real_press)(line);
+    ((void (*)(void *, int, int, int))real_setssw)((void *)self, 1, flux, press);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_SSW_AUTO flux=%d press=%d after=%d,%d,%d self=%p\n",
+                 flux, press, s[1], s[2], s[3], self);
+    emit(b, n);
+    /* B1 (2026-12-01): the filter is configured, yet the shipped filter loop
+     * still never reaches sgnInputCmdReceived (no emit_input_cmd in any run).
+     * The loop calls acceptInput(filter, ???, output+0x20); if the MatchFlag
+     * word in that line carries bit 0, triggerFilters walks the whole list and
+     * emits nothing. Dump the first two words of the object acceptInput is
+     * actually handed (bounded, read-only) so the next run names the word. */
+    if (lines < 12) {
+        const int *judged = (const int *)line;
+        int in_base = ((unsigned long long)(const void *)line > 0x10000ULL);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_SSW_AUTO judged=%p w0=%08x w1=%08x base=%d\n",
+                     line, in_base ? judged[0] : -1,
+                     in_base ? judged[1] : -1, in_base);
+        emit(b, n);
+    }
+}
+
 int nac_home_f_fp(const void *self, const void *line, const void *out)
     __asm__("_ZNK11InputEvents15FaceplateFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
 int nac_home_f_fp(const void *self, const void *line, const void *out)
@@ -411,9 +636,28 @@ int nac_home_f_ssw(const void *self, const void *line, const void *out)
 {
     void *real = resolve(&real_f_ssw,
         "_ZNK11InputEvents9SSWFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
-    int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
+    int ret;
+    ssw_auto(self, line);
+    ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
     if (probe_env()) filter_log("ssw", ret, (const int *)line);
+    if (probe_env()) filter_state_log("ssw_after", self);
     return ret;
+}
+
+/* SSW filter state readback (diagnostic): the shipped filter object lives at
+ * CommandManager+0x1c; +4/+8/+0xc are the steering type / hnetFlux /
+ * pressType it compares against (see SSWFilter::acceptInput). Logged only
+ * when the probe is on, before the shipped call. */
+static void filter_state_log(const char *where, const void *self)
+{
+    char b[BUF];
+    int n;
+    const int *s = (const int *)self;
+    if (!probe_env() || !s) return;
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_FILTER_STATE where=%s self=%p +4=%d +8=%d +c=%d\n",
+                 where, self, s[1], s[2], s[3]);
+    emit(b, n);
 }
 
 int nac_home_f_ctx(const void *self, const void *line, const void *out)
@@ -518,6 +762,71 @@ static void probe_filters(void *cm, int cmd)
             emit(b, n);
         }
     }
+}
+
+/* ---- labelled emulator fallback (opt-in NAC_HOME_EMIT="cmd,flag") --------
+ * Used ONLY when the measurements above show the synthetic command cannot be
+ * matched by the shipped SSW filter (the filter needs pressType 0x1a/0x1b/
+ * 0x1c/0x1e plus hnetFlux/steering-wheel values nobody can produce from a
+ * ClientBroker forceInputNotification, which carries a 4-byte command word
+ * and nothing else). We then emit the registered output line through the
+ * shipped CommandManager signal - the same call triggerFilters would make -
+ * with the command and press flag given in the env, and log
+ * `NAC_HOME_EMIT SHIM=1 ...` on every emission so no reader can mistake it
+ * for a pass through the stock filter chain. The HMI still has to produce
+ * a new carousel requestShow from its own code for HOME to count.
+ * cmd[,flag]: 0x20 = HOME as the vehicle presses it (flag means nothing on
+ *   this signal; the value is logged only). Keep the env SHORT: the guest
+ *   entry line is echoed in chunks and a comma splits the first chunk, so
+ *   `NAC_HOME_EMIT=0x20` is the form that reached the guest in ssw run 1
+ *   while `NAC_HOME_EMIT=0x20,0` lost its tail (line 370 of that console).
+ * Markers are emitted whether or not the marker itself is used later. */
+static void emit_shim(void *cm, int cmd)
+{
+    const char *e = getenv("NAC_HOME_EMIT");
+    static int done;
+    int want = 0x20, flag = 0, real;
+    char b[BUF];
+    int n;
+    unsigned char out[24], in[24], extra[12];
+    int i;
+    if (!e || !e[0] || done) return;
+    if (cmd != (int)(char)0x20 && cmd != (int)(char)0x24) return;
+    done = 1;
+    {
+        const char *q = e;
+        want = (int)strtol(q, (char **)&q, 0);
+        if (*q == ',') { q++; flag = (int)strtol(q, (char **)&q, 0); }
+    }
+    /* registered carousel line (reg_input 0f,00,24,05,00 -> 20,00,b2) */
+    {
+        static const unsigned char oline[5] = { 0x20, 0x00, 0xb2, 0x00, 0x00 };
+        static const unsigned char iline[5] = { 0x0f, 0x00, 0x24, 0x05, 0x00 };
+        for (i = 0; i < 24; i++) {
+            out[i] = (i < 5) ? oline[i] : 0;
+            in[i] = (i < 5) ? iline[i] : 0;
+            if (i < 12) extra[i] = 0;
+        }
+    }
+    if (!real_emit_cb)
+        real_emit_cb = dlsym(RTLD_NEXT,
+            "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_EMIT SHIM=1 cmd=%d flag=%d want=%d signal=%d\n",
+                 cmd, flag, want, real_emit_cb != 0);
+    emit(b, n);
+    if (!real_emit_cb || cmd != (int)(char)want) return;
+    /* NEVER call the dlsym(RTLD_NEXT) handle from inside another interposed
+     * function: RTLD_NEXT resolves relative to ITS caller (nac_home_emit_cb),
+     * so it returns this very function and the call recurses until the stack
+     * dies (ssw-run1 lost the master that way: `signal=0` and then nothing).
+     * Call the interposed entry point instead - it resolves and guards the
+     * original exactly once, from its own frame. */
+    nac_home_emit_cb(cm, 0, out, extra, in);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_EMIT SHIM=1 emitted cmd=%d out=%02x%02x%02x in=%02x%02x%02x\n",
+                 cmd, out[0], out[1], out[2], in[0], in[2], in[3]);
+    emit(b, n);
 }
 
 /* ---- safe QString preview ------------------------------------------------
