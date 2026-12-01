@@ -26,10 +26,30 @@ export NAC_RT_MODE=combined NAC_RT_SMP=2 NAC_RT_TCG_THREAD=multi \
  NAC_RT_LUC_PROBE=1 NAC_RT_LUC_PROBE_SILENT=1 NAC_W1_ONCE=1 \
  NAC_RT_TILE_LUC_SET_APP=1 NAC_RT_APP_SERVICES=1 NAC_W1_BROKER_HOOK=1 \
  NAC_RT_STREAM_PARK=0 NAC_RT_CRASH_PRELOAD=1 NAC_RT_MASTER_OWN_WAIT_SECS=90 \
- SIX_BOOT_RETRIES=2
+ SIX_BOOT_RETRIES=3 NAC_MASTER_GUARD=1
 date -u +'f3 boot %Y-%m-%dT%H:%M:%SZ label='"$label" > "$out/started.txt"
-sh tools/qemu_gate.sh python3 -u tools/qemu_rt3.py \
-   --run-dir "$run" --console-commands > "$out/lane-stdout.log" 2> "$out/lane-stderr.log" || true
+# One QEMU per attempt; a boot that never reaches the master verdict is a
+# stall (B8) and costs a retry, not the run: up to SIX_BOOT_RETRIES (3).
+attempt=1
+while [ "$attempt" -le "${SIX_BOOT_RETRIES:-3}" ]; do
+    r="$run-a$attempt"
+    rm -rf "$r"; mkdir -p "$r"
+    echo "f3 attempt=$attempt run-dir=$r" | tee "$out/attempt$attempt.txt"
+    sh tools/qemu_gate.sh python3 -u tools/qemu_rt3.py \
+       --run-dir "$r" --console-commands \
+       > "$out/lane-stdout-attempt$attempt.log" \
+       2> "$out/lane-stderr-attempt$attempt.log" || true
+    cp "$r/console.log" "$out/console-attempt$attempt.log" 2>/dev/null || true
+    verdict=$(grep -E 'NAC_MASTER_WAIT owned=[01]' "$out/console-attempt$attempt.log" 2>/dev/null | tail -1)
+    if [ -n "$verdict" ]; then
+        echo "f3 attempt=$attempt verdict: $verdict"
+        cp "$out/console-attempt$attempt.log" "$out/console.log"
+        echo "f3_verdict_attempt=$attempt" > "$out/verdict.txt"
+        break
+    fi
+    echo "f3 attempt=$attempt no master verdict (stall) -> retry" | tee -a "$out/attempt$attempt.txt"
+    attempt=$((attempt+1))
+done
 date -u +'f3 boot end %Y-%m-%dT%H:%M:%SZ' > "$out/ended.txt"
-cp "$run/console.log" "$out/console.log" 2>/dev/null || echo "no console.log" > "$out/CONSOLE-MISSING"
+[ -s "$out/console.log" ] || echo "no console.log" > "$out/CONSOLE-MISSING"
 echo "f3: console -> $out/console.log ($(wc -l < "$out/console.log" 2>/dev/null || echo 0) lines)"
