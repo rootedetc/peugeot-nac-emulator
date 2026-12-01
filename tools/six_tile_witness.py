@@ -1209,7 +1209,7 @@ def main() -> int:
     global RUN_T0, EV
     RUN_T0 = time.monotonic()
     rc = run_visible_emu.main()
-    # ---- one-shot boot retry (opt-out: SIX_BOOT_RETRIES=0) ----------------
+    # ---- boot retry (opt-out: SIX_BOOT_RETRIES=0) -------------------------
     # The master-init stall is a ~50 % event on this host: the process starts
     # but never takes org.ovip.uifwk, so the witness stops at preflight and
     # NO HOME/app code runs (home-fleet m22b 191 s, m24 206 s vs m23 82 s
@@ -1218,7 +1218,11 @@ def main() -> int:
     # A second boot is honest only if it is labelled: the first attempt keeps
     # its own evidence directory and its no-claim, and this marker names the
     # reason. The retry never re-runs a run that had a real verdict.
-    retries = int(os.environ.get('SIX_BOOT_RETRIES', '1'))
+    # Measured 2026-12-01: the B8 master stall still hits roughly every second
+    # boot on the owner Mac, and a stalled boot produces no result at all. Three
+    # retries turn that into a ~90 % chance of one usable boot without changing
+    # what is claimed (each attempt is labelled and the last one decides).
+    retries = int(os.environ.get('SIX_BOOT_RETRIES', '3'))
     if retries > 0:
         summary = EV / 'summary.json'
         why = None
