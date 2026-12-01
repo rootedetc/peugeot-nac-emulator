@@ -811,6 +811,10 @@ static void emit_shim(void *cm, int cmd)
     if (!real_emit_cb)
         real_emit_cb = dlsym(RTLD_NEXT,
             "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+    /* `signal` says whether THIS hook already holds the shipped original (an
+     * empty signal means the lazy dlsym returns 0 here because RTLD_NEXT is
+     * resolved against this hook, not the CommandManager library) - it is not
+     * a verdict, the emit below reports what actually happened. */
     n = snprintf(b, sizeof b,
                  "NAC_HOME_EMIT SHIM=1 cmd=%d flag=%d want=%d signal=%d\n",
                  cmd, flag, want, real_emit_cb != 0);
