@@ -602,6 +602,21 @@ static void ssw_auto(const void *self, const void *line)
                  "NAC_HOME_SSW_AUTO flux=%d press=%d after=%d,%d,%d self=%p\n",
                  flux, press, s[1], s[2], s[3], self);
     emit(b, n);
+    /* B1 (2026-12-01): the filter is configured, yet the shipped filter loop
+     * still never reaches sgnInputCmdReceived (no emit_input_cmd in any run).
+     * The loop calls acceptInput(filter, ???, output+0x20); if the MatchFlag
+     * word in that line carries bit 0, triggerFilters walks the whole list and
+     * emits nothing. Dump the first two words of the object acceptInput is
+     * actually handed (bounded, read-only) so the next run names the word. */
+    if (lines < 12) {
+        const int *judged = (const int *)line;
+        int in_base = ((unsigned long long)(const void *)line > 0x10000ULL);
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_SSW_AUTO judged=%p w0=%08x w1=%08x base=%d\n",
+                     line, in_base ? judged[0] : -1,
+                     in_base ? judged[1] : -1, in_base);
+        emit(b, n);
+    }
 }
 
 int nac_home_f_fp(const void *self, const void *line, const void *out)
