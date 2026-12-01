@@ -143,6 +143,7 @@ static void *resolve(void **slot, const char *name)
 static int probe_env(void);
 static void filter_state_log(const char *where, const void *self);
 static void emit_shim(void *cm, int cmd);
+static void ssw_auto(const void *self, const void *line);
 
 /* ---- ClientBroker::sltForceInputNotification(QDBusVariant, int) ---------- */
 static void *real_broker;
@@ -558,6 +559,51 @@ static int probe_env(void)
     return e && e[0] == '1' && e[1] == '\0';
 }
 
+/* ---- self-configuring SSW filter (opt-in NAC_HOME_SSW_AUTO=1) ------------
+ * Measured 2026-12-01: every SInputLine the master's command path builds is
+ * a different object (flux 21 vs 30, press 5/16/0), and the SSW filter only
+ * accepts a line whose hnetFlux/pressType EQUAL the three words the vehicle /
+ * steering-wheel configuration gave it. A fixed triple (NAC_HOME_SSW) can
+ * therefore never accept more than one line.
+ *
+ * On a car those words come from telecoding; here they are derived from the
+ * HMI's own registered line, which is what the filter is supposed to judge:
+ * for the line currently being judged, set the filter through the SHIPPED
+ * InputEvents::SSWFilter::setSSWInput(self, 1, getHnetFlux(line),
+ * getPressType(line)) and then let the real acceptInput decide. Stock API
+ * only, no invented constants, no direct member write; the marker names the
+ * derivation so nobody reads the triple as car data. */
+static void ssw_auto(const void *self, const void *line)
+{
+    const char *e = getenv("NAC_HOME_SSW_AUTO");
+    static void *real_setssw, *real_flux, *real_press;
+    static int lines;
+    char b[BUF];
+    int n, flux, press;
+    const int *s = (const int *)self;
+    if (!(e && e[0] == '1' && e[1] == '\0') || !self || !line) return;
+    if (lines >= 400) return;   /* bounded: a runaway caller cannot flood */
+    lines++;
+    if (!real_setssw)
+        real_setssw = dlsym(RTLD_NEXT, "_ZN11InputEvents9SSWFilter11setSSWInputEiii");
+    if (!real_flux)
+        real_flux = dlsym(RTLD_NEXT, "_ZNK11InputEvents10SInputLine11getHnetFluxEv");
+    if (!real_press)
+        real_press = dlsym(RTLD_NEXT, "_ZNK11InputEvents10SInputLine12getPressTypeEv");
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_SSW_AUTO set=%d flux=%d press=%d\n",
+                 real_setssw != 0, real_flux != 0, real_press != 0);
+    emit(b, n);
+    if (!real_setssw || !real_flux || !real_press) return;
+    flux = ((int (*)(const void *))real_flux)(line);
+    press = ((int (*)(const void *))real_press)(line);
+    ((void (*)(void *, int, int, int))real_setssw)((void *)self, 1, flux, press);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_SSW_AUTO flux=%d press=%d after=%d,%d,%d self=%p\n",
+                 flux, press, s[1], s[2], s[3], self);
+    emit(b, n);
+}
+
 int nac_home_f_fp(const void *self, const void *line, const void *out)
     __asm__("_ZNK11InputEvents15FaceplateFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
 int nac_home_f_fp(const void *self, const void *line, const void *out)
@@ -575,7 +621,9 @@ int nac_home_f_ssw(const void *self, const void *line, const void *out)
 {
     void *real = resolve(&real_f_ssw,
         "_ZNK11InputEvents9SSWFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
-    int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
+    int ret;
+    ssw_auto(self, line);
+    ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
     if (probe_env()) filter_log("ssw", ret, (const int *)line);
     if (probe_env()) filter_state_log("ssw_after", self);
     return ret;

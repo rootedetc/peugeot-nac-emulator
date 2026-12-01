@@ -523,3 +523,19 @@ if __name__ == "__main__":
         self.assertIn("nac_home_emit_cb(cm, 0, out, extra, in);", body)
         self.assertNotIn("((void (*)(void *, void *, void *, void *, void *))real_emit_cb)",
                          body)
+
+    def test_ssw_auto_uses_only_the_stock_setter(self):
+        # the self-configuring filter derives its triple from the line being
+        # judged, through the shipped SSWFilter::setSSWInput, and never writes
+        # the filter's members directly
+        body = self.src[self.src.index("static void ssw_auto"):
+                        self.src.index("int nac_home_f_fp(")]
+        self.assertIn('getenv("NAC_HOME_SSW_AUTO")', body)
+        self.assertIn('"_ZN11InputEvents9SSWFilter11setSSWInputEiii"', body)
+        self.assertIn('"_ZNK11InputEvents10SInputLine11getHnetFluxEv"', body)
+        self.assertIn('"_ZNK11InputEvents10SInputLine12getPressTypeEv"', body)
+        self.assertIn('"NAC_HOME_SSW_AUTO flux=%d press=%d after=%d,%d,%d self=%p\\n"',
+                      body)
+        for banned in ("= 1;", "s[1] =", "s[2] =", "s[3] ="):
+            self.assertNotIn(banned, body, banned)
+        self.assertIn("'NAC_HOME_SSW_AUTO'", QEMU_RT3.read_text())
