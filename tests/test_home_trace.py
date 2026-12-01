@@ -512,3 +512,14 @@ class RunupClearTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_fallback_never_calls_an_rtld_next_handle_from_a_hook(self):
+        # RTLD_NEXT resolves relative to its CALLER, so calling the handle
+        # from inside emit_shim would re-enter nac_home_emit_cb forever
+        # (ssw-run1: `signal=0`, then the console, master log and the HMI's
+        # stdout went silent). The fallback must go through the hook.
+        body = self.src[self.src.index("static void emit_shim"):
+                        self.src.index("/* ---- safe QString preview")]
+        self.assertIn("nac_home_emit_cb(cm, 0, out, extra, in);", body)
+        self.assertNotIn("((void (*)(void *, void *, void *, void *, void *))real_emit_cb)",
+                         body)

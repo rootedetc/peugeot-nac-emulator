@@ -202,6 +202,9 @@ void nac_home_reg(void *self, void *cid, void *in, void *out)
 
 /* ---- CommandManager::sgnInputCmdReceived(ClientId, SOutputLine, SExtraParam, SInputLine) */
 static void *real_emit_cb;
+/* Defined with the other CommandManager wrappers below; the labelled fallback
+ * (emit_shim) needs it before that point in the file. */
+void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in);
 void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
     __asm__("_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
 void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
@@ -750,8 +753,13 @@ static void emit_shim(void *cm, int cmd)
                  cmd, flag, want, real_emit_cb != 0);
     emit(b, n);
     if (!real_emit_cb || cmd != (int)(char)want) return;
-    ((void (*)(void *, void *, void *, void *, void *))real_emit_cb)
-        (cm, 0, out, extra, in);
+    /* NEVER call the dlsym(RTLD_NEXT) handle from inside another interposed
+     * function: RTLD_NEXT resolves relative to ITS caller (nac_home_emit_cb),
+     * so it returns this very function and the call recurses until the stack
+     * dies (ssw-run1 lost the master that way: `signal=0` and then nothing).
+     * Call the interposed entry point instead - it resolves and guards the
+     * original exactly once, from its own frame. */
+    nac_home_emit_cb(cm, 0, out, extra, in);
     n = snprintf(b, sizeof b,
                  "NAC_HOME_EMIT SHIM=1 emitted cmd=%d out=%02x%02x%02x in=%02x%02x%02x\n",
                  cmd, out[0], out[1], out[2], in[0], in[2], in[3]);
