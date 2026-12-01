@@ -20,14 +20,19 @@ start_software_display() {
     mkdir -p /usr/share/X11/xkb || return
     mount --bind /tmp/nac/mesa/share/X11/xkb /usr/share/X11/xkb || return
     LD_LIBRARY_PATH=/tmp/nac/mesa/lib /tmp/nac/mesa/bin/Xvfb :0 -screen 0 800x480x24 -nolisten tcp -ac >/tmp/nac-xvfb.log 2>&1 &
+    # Under TCG Qt apps take minutes to reach their first EGL call, so a slow
+    # Xvfb is not a failure: the bound is a knob (f3-run2: the display came up
+    # on the run's very last seconds, after the witness had given up).
     xvfb_pid=$!
     count=0
-    while [ ! -S /tmp/.X11-unix/X0 ] && [ "$count" -lt 30 ]; do
+    limit=${NAC_XVFB_WAIT:-120}
+    while [ ! -S /tmp/.X11-unix/X0 ] && [ "$count" -lt "$limit" ]; do
         kill -0 "$xvfb_pid" 2>/dev/null || return 1
         sleep 1
         count=$((count+1))
     done
     [ -S /tmp/.X11-unix/X0 ] || { echo "NAC_XVFB_FAILED reason=no_socket wait=${count}s"; return 1; }
+    [ "$count" -gt 30 ] && echo "NAC_XVFB_SLOW wait=${count}s (override default 30s)"
     sleep 2
     # Control proof that the software display really started (the combined lane
     # aborts at the next step without it, and used to say nothing).

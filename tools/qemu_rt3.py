@@ -1320,7 +1320,10 @@ def main():
                  # post-restore release of a parked capture (no guest input):
                  # probe port on the host stream range, and the bridge's own
                  # release timer in seconds (0 = never, -1 = capture default)
-                 'STREAM_PARK', 'STREAM_PARK_PORT', 'STREAM_PARK_AUTO_S'):
+                 'STREAM_PARK', 'STREAM_PARK_PORT', 'STREAM_PARK_AUTO_S',
+                 # f3-run2: the Xvfb software display took longer than its old
+                 # fixed 30 s bound under SMP=2 TCG; the bound is a knob now.
+                 'XVFB_WAIT'):
         key = 'NAC_RT_' + name
         if os.environ.get(key):
             assignments[key] = os.environ[key]
