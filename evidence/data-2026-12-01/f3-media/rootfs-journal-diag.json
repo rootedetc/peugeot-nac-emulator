@@ -1,0 +1,58 @@
+{
+  "image": "/Users/marko/.local/share/opencode/worktree/b7cbce/f3-media-b9/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img",
+  "size": 1073741824,
+  "superblock": {
+    "magic": "0xef53",
+    "block_size": 4096,
+    "inodes_count": 100032,
+    "blocks_count": 187568,
+    "first_data_block": 0,
+    "inode_size": 256,
+    "inodes_per_group": 16672,
+    "compat": 60,
+    "incompat": 578,
+    "ro_compat": 123,
+    "journal_inum": 8
+  },
+  "compat_flags": [
+    "HAS_JOURNAL",
+    "EXT_ATTR",
+    "RESIZE_INODE",
+    "DIR_INDEX"
+  ],
+  "incompat_flags": [
+    "FILETYPE",
+    "EXTENTS",
+    "FLEX_BG"
+  ],
+  "ro_compat_flags": [
+    "SPARSE_SUPER",
+    "LARGE_FILE",
+    "HUGE_FILE",
+    "GDT_CSUM",
+    "DIR_NLINK",
+    "EXTRA_ISIZE"
+  ],
+  "has_journal": true,
+  "group0_inode_table": 59,
+  "journal_inode_named": {
+    "index": 8,
+    "mode": "0o120777",
+    "kind": "symlink",
+    "size": 14,
+    "first_block": 1647259182,
+    "target": "../bin/busybox"
+  },
+  "journal_scan": {
+    "scanned": true,
+    "hits": [],
+    "groups": 6
+  },
+  "stability": {
+    "sample1": "164c8180db96c8470b8c59e3cf3e4707",
+    "sample2": "164c8180db96c8470b8c59e3cf3e4707",
+    "stable": true
+  },
+  "real_journal_found": false,
+  "verdict": 1
+}
