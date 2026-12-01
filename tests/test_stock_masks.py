@@ -60,3 +60,19 @@ class HmiCarInfoGateTest(unittest.TestCase):
             self.assertIn('NameHasOwner', text)
             # the wait is bounded and can never fail the unit
             self.assertIn('-lt 45', text)
+
+
+class RootfsImageGuardTest(unittest.TestCase):
+    """The SD image is a gitignored boot asset; pin it so a bad re-stage fails."""
+
+    def test_guard_exists_and_pins_the_pristine_hash(self):
+        src = (ROOT_DIR / "tools/check_rootfs_image.py").read_text()
+        self.assertIn(
+            "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+            src)
+        self.assertIn("ROOTFS_IMAGE_MISMATCH", src)
+        self.assertIn("rootfs-sd.img", src)
+
+    def test_host_checks_call_the_guard(self):
+        chk = (ROOT_DIR / "tools/check_host.sh").read_text()
+        self.assertIn("check_rootfs_image.py", chk)
