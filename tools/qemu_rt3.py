@@ -832,41 +832,41 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
                 say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: diag export line '
                     f'not accepted')
                 break
-            # Confirm in the guest that the export really took effect. The
-            # probe prints a token plus the value for the LAST name on the line,
-            # so a swallowed head (the exact failure above) is caught here.
+            # Confirm in the guest that the export really took effect.
+            #
+            # EVERY name on the line is checked, not just the last one. Checking
+            # only the last was a real false pass (run5: the console showed only
+            # NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP=1 - the line's LAST
+            # name - while NAC_TILE_MMS_MODE, its FIRST name, had been swallowed,
+            # so the provider still read mode=off). A swallowed head always
+            # loses the earliest names, so the first name is the one that must
+            # be proven.
             names = re.findall(r'([A-Z][A-Z0-9_]*)=', line)
-            if names:
-                last = names[-1]
-                probe = 'echo NAC_DIAG_EXPORT_OK_' + last + '="${' + last + '}"'
+            values = dict(re.findall(r'([A-Z][A-Z0-9_]*)=([^ "\']*)', line))
+            for name in names:
+                want = values.get(name, '').encode()
+                probe = 'echo NAC_DIAG_EXPORT_OK_' + name + '="${' + name + '}"'
                 # Mark BEFORE sending: the prompt this probe produces must be
-                # searched after the token, never from a mark taken later (that
-                # made the prompt already-consumed and retried every attempt).
+                # searched after the token, never from a mark taken later.
                 token_mark = serial_log.received
                 send_bytes(proc, probe.encode('ascii') + b'\n')
                 deadline = time.monotonic() + ENTRY_PROMPT_TIMEOUT
                 # The value matters: an empty value is exactly what a swallowed
-                # export produces, so matching any value would accept the
-                # failure. The shell does NOT keep our quotes: busybox ash
-                # prints `TOKEN=<value>` (measured, run4 console:
-                # `NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP=1`), so match the
-                # bare value and require it to be non-empty and equal to what
-                # was exported.
-                expected = re.findall(r'[A-Z][A-Z0-9_]*=([^ "\']*)', line)
-                want = (expected[-1] if expected else '').encode()
-                if not want:
-                    pattern = re.compile(rb'NAC_DIAG_EXPORT_OK_' + last.encode() +
-                                         rb'=[^\s]+')
+                # export produces. The shell does NOT keep our quotes: busybox
+                # ash prints `TOKEN=<value>` (measured, run4/run5 consoles), so
+                # match the bare value or a quoted one.
+                if want:
+                    pattern = re.compile(rb'NAC_DIAG_EXPORT_OK_' +
+                                         name.encode() + rb'="?' +
+                                         re.escape(want) + rb'"?\s')
                 else:
-                    pattern = re.compile(rb'NAC_DIAG_EXPORT_OK_' + last.encode() +
-                                         rb'="?' + re.escape(want) + rb'"?\s')
+                    pattern = re.compile(rb'NAC_DIAG_EXPORT_OK_' +
+                                         name.encode() + rb'=[^\s]+')
                 ok_token = False
                 while time.monotonic() < deadline:
-                    # Search only what arrived AFTER this probe was sent. Using
-                    # the whole tail would match the token echoed by an earlier
-                    # attempt (or by a previous run) and "confirm" an export
-                    # that never executed - the exact false pass this guard is
-                    # meant to prevent.
+                    # Search only what arrived AFTER this probe was sent: the
+                    # whole tail would match a token from an earlier attempt and
+                    # "confirm" an export that never executed.
                     if pattern.search(serial_log.since(token_mark)):
                         ok_token = True
                         break
@@ -876,15 +876,17 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
                     time.sleep(0.05)
                 if not ok_token:
                     say(f'attempt {attempt}/{ENTRY_ATTEMPTS}: diag export '
-                        f'{last} did not take effect in the guest '
-                        f'(expected {last}={want.decode(errors="replace")!r}; '
+                        f'{name} did not take effect in the guest '
+                        f'(expected {name}={want.decode(errors="replace")!r}; '
                         f'preamble line was not executed)')
                     export_failed = True
                     break
-                # Drain the prompt the probe echoed (bounded, non-fatal for the
-                # export verdict: the token above already proved the export).
+                # Drain the prompt the probe echoed (bounded, not fatal: the
+                # token above already proved this name).
                 _entry_wait_prompt(serial_log, token_mark,
                                    ENTRY_PROMPT_TIMEOUT, proc)
+            if export_failed:
+                break
         if export_failed:
             _entry_cancel(proc, serial_log)
             continue

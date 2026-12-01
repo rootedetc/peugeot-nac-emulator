@@ -232,6 +232,39 @@ class TestPreambleExportIsConfirmedInTheGuest(unittest.TestCase):
         self.assertIn(b'NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_MODE=mock', log)
         self.assertNotIn(b'NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_MODE="mock"', log)
 
+    def test_swallowed_HEAD_of_a_multi_name_line_is_caught(self):
+        """data-2026-12-01/f3-media-run5: the false pass that mattered.
+
+        The gate sends one export line with three names and the FIRST one is
+        the Media mode:
+
+            export NAC_TILE_MMS_MODE=mock NAC_RT_DLT=0 NAC_RT_TILE_LUC_SET_APP=1
+
+        The head was swallowed again. Because the old check only asked the guest
+        about the LAST name, it printed and verified
+        NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP=1 and the boot was accepted -
+        while NAC_TILE_MMS_MODE had never been exported and the provider still
+        measured mode=off. Checking every name is what makes the head visible.
+        """
+        assignments = {'NAC_TILE_MMS_MODE': 'mock', 'NAC_RT_DLT': '0',
+                       'NAC_RT_TILE_LUC_SET_APP': '1',
+                       'NAC_GUEST_ENTRY': 'rt-start.sh'}
+        con = FakeConsole()
+        original = con._execute
+        swallowed = []
+
+        def execute(line):
+            if line.startswith(b'export NAC_TILE_MMS_MODE'):
+                swallowed.append(line)
+                line = b'export NAC_RT_DLT=0 NAC_RT_TILE_LUC_SET_APP=1'
+            original(line)
+
+        con._execute = execute
+        ok = qemu_rt3.send_guest_entry(con, assignments, con.log)
+        self.assertTrue(swallowed, 'the head must really have been swallowed')
+        self.assertFalse(ok, 'a head-less export must not be accepted')
+        self.assertIsNone(con.vars.get('NAC_TILE_MMS_MODE'))
+
 
 if __name__ == '__main__':
     unittest.main()
