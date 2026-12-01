@@ -2,6 +2,14 @@
 
 `vehicle_tested=false`, `installable=false`. **No outcome A/B/C reached — no-claim.**
 
+> **Superseded as a diagnosis:** the lead confirmed the cause as host state — the
+> SD image was re-staged at 19:50 without a JBD2 journal. The image was restored
+> from the boot bundle (`sha256 6c83c8b1…`) and
+> `tools/check_rootfs_image.py` added to `tools/check_host.sh` (`main 2430c1e`).
+> The re-run on the restored image is `../f3-fdt-run4/`. Kept because the
+> measurements below (reproducible 3/3, random card id, intact-looking base)
+> are what ruled out this lane.
+
 Identical command to `../f3-fdt/`, started with 0 QEMU alive and slot 1 free:
 
 ```
@@ -58,7 +66,7 @@ package** (candidate suspects: the card-identity emulation path used by the
 `sd-bus`/`sd-card` wiring, or a stale QoS/host-level change — none proven here).
 It blocks every guest-running lane in this checkout, not just B5.
 
-## Next discriminating observation (for whoever owns the harness)
+## Next discriminating observation
 
 Boot once with the SD slot the way the last good boot had it — `nav-rct-9`
 (2026-11-29) shows `EXT4-fs (mmcblk3): mounted filesystem with ordered data
