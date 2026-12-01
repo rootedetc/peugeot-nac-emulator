@@ -3,6 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+python3 tools/check_rootfs_image.py || echo 'BOOT IMAGE BROKEN: restore rootfs-sd.img from the boot bundle before any QEMU run.'
 python3 tools/nac_multistream.py
 python3 tools/nac_tile_router.py
 python3 -m unittest discover -s tests -p 'test_*.py'
