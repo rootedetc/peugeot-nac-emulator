@@ -89,7 +89,7 @@
 extern void *dlsym(void *, const char *);
 extern char *getenv(const char *);
 extern long strtol(const char *, char **, int);
-extern int snprintf(char *, unsigned long, const char *, ...);
+extern int snprintf(char *, __SIZE_TYPE__, const char *, ...);
 extern long write(int, const void *, unsigned long);
 extern int getpid(void);
 extern int open(const char *, int);
@@ -115,12 +115,22 @@ static int trace_on(void)
 static void emit(const char *buf, int n)
 {
     /* stderr (the master log) AND /dev/console (the serial witness console),
-     * so the markers survive even when the master-log tail is not dumped. */
+     * so the markers survive even when the master-log tail is not dumped.
+     * FP-free on purpose: BUF+15 is exactly the stack buffer every caller
+     * fills with snprintf(b, BUF, ...), so the two writes never touch a byte
+     * past it and this function adds no stack frame (the (b)(c)(d)(e)
+     * spellings of both SInputLine getters pass four registers on the stack
+     * that are not ours to overwrite). */
+    char line[BUF + 16];
+    int i;
     static int con = -2;
-    if (n <= 0 || n >= BUF + 32) return;
-    (void)write(2, buf, (unsigned long)n);
+    if (n <= 0) return;
+    if (n > BUF - 1) n = BUF - 1;
+    for (i = 0; i < n; i++) line[i] = buf[i];
+    line[n] = '\n';
+    (void)write(2, line, (unsigned long)n + 1);
     if (con == -2) con = open("/dev/console", 1 /* O_WRONLY */);
-    if (con >= 0) (void)write(con, buf, (unsigned long)n);
+    if (con >= 0) (void)write(con, line, (unsigned long)n + 1);
 }
 
 static void *resolve(void **slot, const char *name)
