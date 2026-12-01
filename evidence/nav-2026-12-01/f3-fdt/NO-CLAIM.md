@@ -44,15 +44,34 @@ Neither `CTextFactoryDataTree::Open : file … does not exist` nor
 never started, so **outcome A/B/C is unread, not "C"**. Do not read the absence of
 the crash text as success.
 
-### Attempt-2 attribution (honest, unproven)
+### Attempt-2 attribution — first hypothesis REFUTED
 
-`firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img` has mtime 19:50, inside
-attempt 2's boot window, and this run shared the host with two other lane QEMUs
-(one mine released, one a neighbour on slot 3 whose climate gate wrapper exited
-about one minute after my run). A journal/partition-table read failure on a raw
-1 GiB SD image is the signature of that image being written/replaced concurrently
-by another lane's `prepare_rt`/boot prep. I did not observe the writer, so this is
-a hypothesis, not a finding.
+*First hypothesis (contended image):* the SD image carried mtime 19:50, inside
+attempt 2's boot window, and another lane's QEMU was live. **Run 2 refuted it:**
+with 0 QEMU alive and slot 1 free at start, the identical fault appeared again
+(`mmcblk3: unknown partition table` → `error loading journal` → `mount … Invalid
+argument`). So it is not neighbour contention and not the B8 master stall either
+(no `PREFLIGHT`/`OWNED` probe ever ran: the guest never entered).
+
+*What the host-side image actually says (checked, not guessed):*
+`firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img` is **not rewritten** —
+superblock is the 2023 factory one (`mkfs_time` 2023-08-21T12:58:18 UTC,
+`wtime` 12:58:22), ext magic `53ef` at 0x438, clean, uncompressed, 1,073,741,824
+bytes. The guest's writes go to a host temp overlay (`format=raw,snapshot=on`),
+so a guest-mounted volume is discarded per boot and the base cannot be the dirty
+copy. Only the file's *mtime* moved (birth 2026-11-21 23:53:56), and no QEMU was
+booting at 19:50:55 — a copy/rsync-style rewrite of identical content fits the
+evidence; a content corruption does not.
+
+The earlier `cd ~/Downloads bundle` **failed** with `mmcblk3: unknown partition
+table` too (carplay-stock-1/2/3 markers), so this symptom is not new in this
+checkout. `sh tools/check_host.sh` = HOST CHECKS PASS and
+`python3 tools/check_assets.py --staged` = ASSETS OK (both after the fact), so no
+asset check covers this fault.
+
+**Status: unresolved.** Reading which of the three outcomes appears is
+impossible until a boot reaches the guest; run 3 (`../f3-fdt-run3/`) is the
+discriminator between a one-off host hiccup and a reproducible boot regression.
 
 Also honest: `NAC_RT_SMP=1` was passed, which the spawn command did not ask for; it
 is the fleet brief's multi-slot advice and costs boot time (160.9 s to carousel on
@@ -72,11 +91,13 @@ app's first lines in the per-tile app log. If it lands:
 - neither → C (parsed): then record whether `/run/navkit` exists and whether the
   profile-provider hook connect happens.
 
-## Follow-up run on a clean host (same command, `f3-fdt-run2/`)
+## Follow-up runs (same command, clean host)
 
-Because both failures above were environmental (B8, then a contended SD image),
-one further labelled attempt was made with 0 QEMU alive and slot 1 free at
-start. Its own evidence dir carries the verdict; see `../f3-fdt-run2/`.
+Because both failures above looked environmental (B8, then a suspected contended
+SD image), further labelled attempts were made with 0 QEMU alive and slot 1 free
+at start. Each keeps its own evidence dir and its own verdict:
+`../f3-fdt-run2/` (SD mount fault again — refuted the contention hypothesis) and
+`../f3-fdt-run3/` (reproducibility discriminator).
 
 ## Housekeeping
 
