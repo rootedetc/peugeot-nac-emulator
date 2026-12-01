@@ -61,6 +61,13 @@ finish)
     echo SIX_MASTER_ATTEMPT2
     /bin/busybox tail -n 80 /tmp/nac-master-stderr.attempt2.log 2>/dev/null
     echo SIX_MASTER_ATTEMPT2_END
+    # B1 (HOME): the dispatch ladder itself. The master's stderr is noisy with
+    # inputCmdReceived debug and the D-Bus relay, so a plain tail can lose the
+    # trigger_filters/emit_input_cmd lines that decide HOME. Grep them out,
+    # bounded like every other probe here.
+    echo SIX_MASTER_HOME
+    /bin/busybox grep -aE 'NAC_HOME_TRACE (trigger_filters|filter_ret|emit_input_cmd|emit_entry|emit_words|trigger_command|broker_entry|force_input)|NAC_HOME_EMIT|NAC_HOME_SSW' "$MASTER_LOG" 2>/dev/null | /bin/busybox tail -60
+    echo SIX_MASTER_HOME_END
     echo SIX_MASTER_TAIL
     /bin/busybox tail -n 150 "$MASTER_LOG" 2>/dev/null
     echo SIX_MASTER_TAIL_END
