@@ -1,0 +1,7 @@
+{
+  "g3": "NO_CLAIM",
+  "reason": "missing shared-layout marker",
+  "seq": null,
+  "stopped": "rescue-shell",
+  "capture_timeout_seconds": 240
+}
