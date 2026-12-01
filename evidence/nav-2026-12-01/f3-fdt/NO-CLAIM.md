@@ -69,9 +69,13 @@ checkout. `sh tools/check_host.sh` = HOST CHECKS PASS and
 `python3 tools/check_assets.py --staged` = ASSETS OK (both after the fact), so no
 asset check covers this fault.
 
-**Status: unresolved.** Reading which of the three outcomes appears is
-impossible until a boot reaches the guest; run 3 (`../f3-fdt-run3/`) is the
-discriminator between a one-off host hiccup and a reproducible boot regression.
+**Status: RESOLVED (host state).** The lead restored the pristine SD image
+(`sha256 6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d`) and
+added `tools/check_rootfs_image.py` to `tools/check_host.sh` (`main 2430c1e`).
+Confirmed cause: a re-stage at 19:50 left the image **without a JBD2 journal**.
+`python3 tools/check_rootfs_image.py` here now prints `ROOTFS_IMAGE_OK` with that
+pinned sha256. The re-run is `../f3-fdt-run4/`. This fault was host state, not
+this lane.
 
 Also honest: `NAC_RT_SMP=1` was passed, which the spawn command did not ask for; it
 is the fleet brief's multi-slot advice and costs boot time (160.9 s to carousel on
