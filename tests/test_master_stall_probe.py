@@ -111,7 +111,8 @@ class GuardWiringTest(unittest.TestCase):
 
     def test_preload_hand_off_is_opt_in(self):
         self.assertIn('"${NAC_MASTER_PRELOAD:-}"', self.text)
-        self.assertIn("NAC_MASTER_PRELOAD path=$LD_PRELOAD", self.text)
+        # the wrapper carries the list; the guard shell no longer exports it
+        self.assertIn("NAC_MASTER_PRELOAD path=$NAC_MASTER_PRELOAD", self.text)
         # default run (no NAC_MASTER_PRELOAD) keeps the historical start line
         self.assertIn("start_master_guarded", self.text)
         self.assertIn("/bin/sh /tmp/nac/nac-fake-unit.sh \\\n"
@@ -134,6 +135,18 @@ class GuardWiringTest(unittest.TestCase):
                          self.text.index("master_pid() {")]
         self.assertIn("export NAC_MASTER_TIMING=1 NAC_MASTER_DUMP=1", body)
         self.assertNotIn("export LD_PRELOAD", body)
+
+    def test_early_dump_is_opt_in_and_bounded(self):
+        # probe-a2: the master was gone at the 60 s verdict, so the post-verdict
+        # SIGUSR1 was skipped. The early dumper must stay read-only, bounded to
+        # the observer's 3 dumps, and stop as soon as the pid is gone.
+        guard = self.text[self.text.index("start_master_guarded() {"):]
+        guard = guard[:guard.index("\n}\n")]
+        self.assertIn('"${NAC_MASTER_DUMP_EARLY_SECS:-0}" -gt 0', guard)
+        self.assertIn("NAC_MASTER_DUMP_EARLY signalled=1 pid=$mp n=$n", guard)
+        self.assertIn("NAC_MASTER_DUMP_EARLY gone pid=$mp n=$n", guard)
+        self.assertIn('while [ "$n" -le 3 ]', guard)
+        self.assertIn('kill -USR1 "$mp"', guard)
 
     def test_master_pid_falls_back_to_comm_for_the_dump(self):
         # An empty pid file must not silently skip SIGUSR1; the wrapper execs
@@ -300,7 +313,8 @@ class MasterEnvForwardingTest(unittest.TestCase):
         verbatim = self.text[self.text.index("for name in ('NAC_MOCK_BROKER'"):]
         verbatim = verbatim[:verbatim.index("assignments[name] = os.environ[name]")]
         for key in ("NAC_MASTER_PRELOAD", "NAC_MASTER_DUMP_ON_STALL",
-                    "NAC_MASTER_OWN_WAIT_SECS", "NAC_MASTER_SVC_WAIT_SECS"):
+                    "NAC_MASTER_DUMP_EARLY_SECS", "NAC_MASTER_OWN_WAIT_SECS",
+                    "NAC_MASTER_SVC_WAIT_SECS"):
             self.assertIn(f"'{key}'", verbatim, key)
 
     def test_master_knobs_ride_the_diag_preamble(self):

@@ -125,6 +125,10 @@ def observability(directory: Path, *, timing: bool, dump: bool) -> dict:
             "nac_master_stall_dump", shared=True).read_bytes()
         preload.append(DUMP_OBSERVER)
         env["NAC_MASTER_DUMP_ON_STALL"] = "1"
+        # A stalled master may be gone before the 60 s verdict (probe-a2:
+        # lived=0, dump skipped). Signal early, while it is still alive; the
+        # observer is bounded to 3 dumps. A caller-set value wins.
+        env.setdefault("NAC_MASTER_DUMP_EARLY_SECS", "2")
         # The dump is written to the master's own stderr
         # (/tmp/nac-hmi-master.log). With HMI_TAIL=0 that file never leaves the
         # guest, which is what made probe-a6 report MS_DUMP*=0 even before the

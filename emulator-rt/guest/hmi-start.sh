@@ -493,7 +493,7 @@ start_master_guarded() {
         start_master_native() {
             if [ -n "${NAC_MASTER_PRELOAD:-}" ]; then
                 master_preload_env
-                echo "NAC_MASTER_PRELOAD path=$LD_PRELOAD"
+                echo "NAC_MASTER_PRELOAD path=$NAC_MASTER_PRELOAD"
             fi
             start_native master /bin/sh /tmp/nac/nac-spy-exec.sh \
                 /bin/sh /tmp/nac/nac-fake-unit.sh \
@@ -504,6 +504,29 @@ start_master_guarded() {
         mp=$(cat /tmp/nac-hmi-master.pid 2>/dev/null)
         [ -n "$mp" ] || mp=$(master_pid)
         echo "NAC_MASTER_PID attempt=$attempt pid=$mp"
+        # B8 (2026-12-04): the stalled master can be GONE before the 60 s
+        # verdict (probe-a2: lived=0 at the verdict, so master_stall_dump
+        # skipped with no_pid and the SIGUSR1 evidence was lost). Opt-in early
+        # dumps take the state while it is still alive: up to three signals,
+        # one every NAC_MASTER_DUMP_EARLY_SECS. The observer is bounded to 3
+        # dumps and only prints pc/lr/sp + wchan; it answers nothing.
+        if [ "${NAC_MASTER_DUMP_ON_STALL:-0}" = "1" ] \
+                && [ "${NAC_MASTER_DUMP_EARLY_SECS:-0}" -gt 0 ] \
+                && [ -n "$mp" ]; then
+            (
+                n=1; step=${NAC_MASTER_DUMP_EARLY_SECS}
+                while [ "$n" -le 3 ]; do
+                    sleep "$step"
+                    if ! kill -0 "$mp" 2>/dev/null; then
+                        echo "NAC_MASTER_DUMP_EARLY gone pid=$mp n=$n"
+                        break
+                    fi
+                    echo "NAC_MASTER_DUMP_EARLY signalled=1 pid=$mp n=$n"
+                    kill -USR1 "$mp" 2>/dev/null || break
+                    n=$((n+1))
+                done
+            ) &
+        fi
         w=0; owned_now=0
         olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}
         while [ "$w" -lt "$olimit" ]; do
