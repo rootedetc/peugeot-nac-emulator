@@ -912,7 +912,7 @@ def build_pcl_seed():
     print((r.stdout.strip().splitlines() or ["libNacPclSeed built"])[-1])
 
 
-def build_rct_ls():
+def build_rct_ls_DISABLED():
     """Guest read-only RCT (resource table) lister: nac-rct-ls.
 
     Answers "is the key a ROW of the RCT the persistence client opens for this
@@ -1246,7 +1246,7 @@ def run_all():
     build_pcl_spy()
     build_carplay_profile()
     build_pcl_seed()
-    build_rct_ls()
+    # build_rct_ls()  # f3-run7: the -nostdlib ARM lister never started in the guest; the RCT rows are verified with busybox grep instead (see 17-pcl-fixture.sh)
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')
