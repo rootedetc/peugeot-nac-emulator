@@ -91,3 +91,32 @@ Discriminators, in the order they can fail:
 3. seed all OK but `No profile` on screen → then the remaining candidates are
    the app's PCL namespace (`sd_pid_get_unit` of `SettingsApp`) and the
    `SettingsApi::selectedUserName` path, not the fixture.
+
+## 4. Runtime result (2026-12-01, f3-run5 + f3-run8, evidence/settings-2026-12-01/)
+
+Stored so the next lane does not re-derive it:
+
+```
+NAC_PCL_FIXTURE_PRE_MASTER
+NAC_PCL_FIXTURE_RCT pre_master=1 src=/tmp/nac/assets/rct-factory-settings.itz (boot fixture, staged early)
+NAC_RCT_ROWS file=/Data/mnt-wt/ovip-sys-hmi-settings-app/shared_public/resource-table-cfg.itz bytes=32768 profile_key_strings=6
+NAC_PCL_SEED_SIZE key=ERG_OVIP_PROFILE_NAME_1 declared=4
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-settings-app key=ERG_OVIP_PROFILE_NAME_1 len=4 rc=4 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_1 len=4 hex=44656d6f
+NAC_PCL_SEED_DONE app=ovip-sys-hmi-settings-app ok=3 fail=0
+```
+
+`profile_key_strings=6` = the three row ids plus the three occurrences inside the
+table's `CREATE TABLE` text (verified offline against the same file).
+
+**Still no-claim:** the Settings frame. Eight runs, all ended before the tile —
+B8 (`NAC_MASTER_WAIT owned=0 wait=60s` ×2) or the carousel-ready preflight
+deadline. Nothing about the UI is claimed from them.
+
+**Lane notes for the next run:** the guest cannot exec a freshly linked
+`-nostdlib` ARM helper (three link strategies, three faults before any output —
+entry 0, hand-written `_start`, entry=main under the loader); verify with
+busybox `grep -a` instead. The host→guest env forwarder is an allow-list
+(`tests/test_rt_env_forwarding.py` now guards it). `NAC_TILE_PCL_STACK=1` brings
+PAS/cache up at tile time because `app_services()` starts them before the master
+has a bus and `pers_adm_svc` was seen dying one second later.
