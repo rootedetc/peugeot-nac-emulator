@@ -20,6 +20,12 @@ SAMPLE = {
     'NAC_RT_DLT': '1', 'NAC_RT_RUNUP_HOLD': '1',
     'NAC_RT_RUNUP_HOLD_SECS': '20', 'NAC_HOME_HKS': '1',
     'NAC_HOME_TRACE': '1',
+    # B8 stall observers: the preload path list is longer than what is left on
+    # the entry line after the rest of a diagnostic lane, so it must ride the
+    # preamble like the tile/HOME keys.
+    'NAC_MASTER_PRELOAD': '/tmp/nac/libNacMasterStallTiming.so:'
+                           '/tmp/nac/libNacMasterStallDump.so',
+    'NAC_MASTER_DUMP_ON_STALL': '1',
 }
 
 
@@ -31,6 +37,8 @@ class DiagEnvTest(unittest.TestCase):
         self.assertIn('NAC_RT_DBUS_WATCH', pre)
         self.assertIn('NAC_RT_DLT', pre)
         self.assertIn('NAC_RT_TILE_LUC_SET_APP', pre)
+        self.assertIn('NAC_MASTER_PRELOAD', pre)
+        self.assertIn('NAC_MASTER_DUMP_ON_STALL', pre)
         self.assertIn('NAC_RT_SEED_RCT', inline)
         self.assertIn('NAC_W1_BROKER_HOOK', inline)
         self.assertIn('NAC_RT_SMP', inline)

@@ -69,10 +69,22 @@ import prepare_rt  # noqa: E402
 
 ALTERNATIVES = ("E", "A", "B1", "B2", "C")
 
-TIMING_OBSERVERS = (
-    "/tmp/nac/libNacMasterStallTiming.so",
-    "/tmp/nac/libNacProfileMockTiming.so",
-)
+# hmi-start.sh prints NAC_MASTER_WAIT, then signals SIGUSR1, sleeps 1 s and
+# copies the master stderr. Stopping on the verdict line itself killed QEMU
+# before the dump block could be flushed (and before the retry evidence, when
+# attempt 1 stalled). After a verdict keep polling this long for MS_DUMP_END;
+# a dump that never arrives still stops at the grace limit and is reported as
+# missing, never as a pass.
+DUMP_GRACE_S = 30.0
+
+# Only observers that are safe to preload into the REAL master. The profile
+# mock timing variant (nac_profile_mock_timing.c) is a whole stub with a
+# constructor that owns com.ovip.afw.ProfileManagement and loops forever; as a
+# master preload it wedges the guard's own helpers (probe-a1, 2026-12-04:
+# "grep: symbol lookup error" / empty NAC_MASTER_PID). It is deliberately not
+# part of this list; the master/vehicle timing story only needs the master
+# observer below.
+TIMING_OBSERVERS = ("/tmp/nac/libNacMasterStallTiming.so",)
 DUMP_OBSERVER = "/tmp/nac/libNacMasterStallDump.so"
 
 
@@ -105,10 +117,6 @@ def observability(directory: Path, *, timing: bool, dump: bool) -> dict:
             directory,
             (EMU / "guest-src" / "nac_master_stall_timing.c").read_text(),
             "nac_master_stall_timing", shared=True).read_bytes()
-        files["libNacProfileMockTiming.so"] = zig_cc(
-            directory,
-            (EMU / "guest-src" / "nac_profile_mock_timing.c").read_text(),
-            "nac_profile_mock_timing", shared=True).read_bytes()
         preload = list(TIMING_OBSERVERS)
     if dump:
         files["libNacMasterStallDump.so"] = zig_cc(
@@ -117,6 +125,13 @@ def observability(directory: Path, *, timing: bool, dump: bool) -> dict:
             "nac_master_stall_dump", shared=True).read_bytes()
         preload.append(DUMP_OBSERVER)
         env["NAC_MASTER_DUMP_ON_STALL"] = "1"
+        # The dump is written to the master's own stderr
+        # (/tmp/nac-hmi-master.log). With HMI_TAIL=0 that file never leaves the
+        # guest, which is what made probe-a6 report MS_DUMP*=0 even before the
+        # env hand-off was fixed. Stream that log for the dump alternatives
+        # only; a caller-set value still wins.
+        if "NAC_RT_HMI_TAIL" not in os.environ:
+            env["NAC_RT_HMI_TAIL"] = "1"
     if preload:
         # The guard appends this to the master's own LD_PRELOAD only.
         env["NAC_MASTER_PRELOAD"] = ":".join(preload)
@@ -310,6 +325,8 @@ def main(argv=None) -> int:
             raise SystemExit(f"probe: stream port {port} is already in use by another lane; "
                              f"set NAC_RT_PORT to a free one")
         lane_log = evidence / "lane-stdout.log"
+        want_dump = alt != "E"
+        verdict_at = None
         with lane_log.open("wb") as log:
             child = subprocess.Popen(
                 [sys.executable, str(ROOT / "tools/qemu_rt3.py"),
@@ -339,9 +356,16 @@ def main(argv=None) -> int:
                         print("probe: HARNESS_CONFIRMED guest entry proved by qemu_rt3",
                               flush=True)
                         break
-                    if re.search(r"NAC_MASTER_WAIT owned=[01] wait=\d+s attempt="
-                                 r"|NAC_MASTER_START_FAILED attempts=", text):
-                        break
+                    if verdict_at is None and re.search(
+                            r"NAC_MASTER_WAIT owned=[01] wait=\d+s attempt="
+                            r"|NAC_MASTER_START_FAILED attempts=", text):
+                        verdict_at = time.monotonic()
+                    if verdict_at is not None:
+                        # Give the SIGUSR1 dump (and, for a stall, the guard's
+                        # per-attempt stderr copy) time to reach the console.
+                        if (not want_dump or "MS_DUMP_END" in text
+                                or time.monotonic() - verdict_at >= DUMP_GRACE_S):
+                            break
                     time.sleep(3)
             finally:
                 _stop(child)
@@ -431,7 +455,14 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "",
         "master_owned_attempt1": (waits[0][0] == "1") if waits else None,
         "stall_point": (re.findall(r"NAC_MASTER_STALL_POINT .*", text) or [None])[-1],
         "post_requestname": "method=onRequestApplicationDetails" in text,
+        "requestname_seen": "method=RequestName" in text,
         "dump_markers": (re.findall(r"MS_DUMP_BEGIN|MS_DUMP_END", text)),
+        "dump_ready": "NAC_MASTER_DUMP_READY" in text,
+        "master_preload": re.findall(r"NAC_MASTER_PRELOAD path=.*", text)[-3:],
+        "svc_wait": (re.findall(r"NAC_MASTER_SVC_WAIT .*", text) or [None])[-1],
+        "mock_owner": re.findall(
+            r"NAC_MASTER_MOCK_(?:OWNER|DEAD|RESTART|RESTART_FAILED) .*", text),
+        "crash_lines": re.findall(r"NAC_RT_CRASH(?:_LR)? .*", text),
         "tasks": re.findall(
             r"MS_DUMP_BEGIN pid=\d+ sig=\d+ n=\d+ pc=0x[0-9a-f]+ lr=0x[0-9a-f]+"
             r" sp=0x[0-9a-f]+|MS_DUMP_WCHAN .*", text),

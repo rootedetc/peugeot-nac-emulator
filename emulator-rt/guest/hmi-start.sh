@@ -262,14 +262,34 @@ master_stall_dump() {
         || echo "NAC_MASTER_DUMP signal_failed pid=$mp"
     sleep 1
 }
-# Inherit the probe's observers into the master only. The mode/unit wrappers are
-# POSIX sh, so an existing LD_PRELOAD is carried across explicitly.
+# Activate the probe's observers in the master only. The observers are named by
+# NAC_MASTER_PRELOAD and the fake-unit wrapper prepends that list to the real
+# master's LD_PRELOAD (nac-fake-unit.sh), so this function must NOT export
+# LD_PRELOAD into the guard shell: a B8 run (probe-a1, 2026-12-04) showed the
+# leaked list loading the profile-mock observer into `grep`/`cat`/`dbus-send`,
+# killing them with "symbol lookup error" and leaving the guard unable to see
+# the name it was waiting for. The gates are plain env and inert by default.
 master_preload_env() {
-    pre=
-    [ -n "${LD_PRELOAD:-}" ] && pre=$LD_PRELOAD
-    [ -n "${NAC_MASTER_PRELOAD:-}" ] && pre="${pre:+$pre:}$NAC_MASTER_PRELOAD"
-    [ -n "$pre" ] && export LD_PRELOAD="$pre"
     export NAC_MASTER_TIMING=1 NAC_MASTER_DUMP=1
+}
+# B8 (2026-12-04): resolve the master pid for the stall dump. The guard pid is
+# normally in /tmp/nac-hmi-master.pid, but probe-a1 printed it empty (serial
+# loss under an RCU stall / the wrapper's pid write raced), and an empty pid
+# silently skipped the SIGUSR1 dump. The wrapper execs in place, so the pid is
+# stable; fall back to the comm the guard already uses for its verdict.
+# Read-only: no signal is sent here.
+master_pid() {
+    p=$(cat /tmp/nac-hmi-master.pid 2>/dev/null)
+    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+        echo "$p"; return 0
+    fi
+    for d in /proc/[0-9]*; do
+        [ -r "$d/comm" ] || continue
+        if [ "$(cat "$d/comm" 2>/dev/null)" = UIFwkMasterProce ]; then
+            echo "${d##*/}"; return 0
+        fi
+    done
+    return 1
 }
 # B8 (2026-12-01): post-verdict liveness observation. The stall is not always
 # "the master never starts" - on some boots the master process is gone within a
@@ -482,6 +502,7 @@ start_master_guarded() {
         }
         start_master_native
         mp=$(cat /tmp/nac-hmi-master.pid 2>/dev/null)
+        [ -n "$mp" ] || mp=$(master_pid)
         echo "NAC_MASTER_PID attempt=$attempt pid=$mp"
         w=0; owned_now=0
         olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}

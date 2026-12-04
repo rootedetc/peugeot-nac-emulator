@@ -649,6 +649,11 @@ DIAG_ENV_PREFIXES = (
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
     'NAC_RT_NAV_FDT', 'NAC_RT_NAV_FDT_DIR', 'NAC_RT_NAV_FDT_SRC',
+    # 2026-12-04 B8: the master stall observers hand over a colon-separated
+    # LD_PRELOAD path list (/tmp/nac/libNacMasterStall*.so) plus the dump gate.
+    # These rode the entry line untested and were never forwarded at all
+    # (probe-a6, 2026-11-29), so the SIGUSR1 dump could not run.
+    'NAC_MASTER_',
 )
 
 
@@ -1350,7 +1355,18 @@ def main():
                  'NAC_TILE_MMS_MODE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
-                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
+                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO',
+                 # 2026-12-04 B8: master-stall observers. The probe exports
+                 # NAC_MASTER_PRELOAD / NAC_MASTER_DUMP_ON_STALL into its own
+                 # environment, but this whitelist dropped them, so hmi-start.sh
+                 # never preloaded the dump observer (probe-a6: MS_DUMP*=0).
+                 # Observation-only knobs; each is inert unless set to its
+                 # opt-in value and none changes a bus reply or a guest pixel.
+                 'NAC_MASTER_PRELOAD', 'NAC_MASTER_DUMP_ON_STALL',
+                 'NAC_MASTER_DUMP_MAX', 'NAC_MASTER_OWN_WAIT_SECS',
+                 'NAC_MASTER_SVC_WAIT_SECS', 'NAC_MASTER_MOCK_WAIT_SECS',
+                 'NAC_MASTER_BUS_WAIT_SECS', 'NAC_MASTER_LIVENESS_SECS',
+                 'NAC_MASTER_LIVENESS_WATCH', 'NAC_MASTER_GUARD'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by

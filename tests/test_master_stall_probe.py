@@ -125,6 +125,26 @@ class GuardWiringTest(unittest.TestCase):
         # default path unchanged: a bare exec with no LD_PRELOAD
         self.assertTrue(text.rstrip().endswith('exec "$@"'))
 
+    def test_preload_gates_do_not_leak_into_the_guard_shell(self):
+        # probe-a1: exporting LD_PRELOAD from master_preload_env poisoned
+        # cat/grep/dbus-send ("symbol lookup error"), so the guard could not
+        # read its own master pid. Only the two gates may be exported; the
+        # observers reach the master through NAC_MASTER_PRELOAD + the wrapper.
+        body = self.text[self.text.index("master_preload_env() {"):
+                         self.text.index("master_pid() {")]
+        self.assertIn("export NAC_MASTER_TIMING=1 NAC_MASTER_DUMP=1", body)
+        self.assertNotIn("export LD_PRELOAD", body)
+
+    def test_master_pid_falls_back_to_comm_for_the_dump(self):
+        # An empty pid file must not silently skip SIGUSR1; the wrapper execs
+        # in place, so /proc/<pid>/comm is stable.
+        self.assertIn("master_pid() {", self.text)
+        self.assertIn("[ -n \"$mp\" ] || mp=$(master_pid)", self.text)
+        body = self.text[self.text.index("master_pid() {"):
+                         self.text.index("start_master_guarded() {")]
+        self.assertIn("UIFwkMasterProce", body)
+        self.assertIn("/proc/[0-9]*", body)
+
 
 class ProbeTest(unittest.TestCase):
     def setUp(self):
@@ -233,6 +253,60 @@ class ProbeTest(unittest.TestCase):
                     '"installable": False'):
             self.assertIn(key, self.text, key)
         self.assertTrue(re.search(r"probe\.json", self.text))
+
+    def test_a_verdict_does_not_kill_the_dump(self):
+        # hmi-start prints NAC_MASTER_WAIT, then signals SIGUSR1, sleeps 1 s
+        # and copies stderr. probe-a6-style stopping on the verdict line would
+        # kill QEMU first; keep polling for MS_DUMP_END for a bounded grace.
+        self.assertIn("DUMP_GRACE_S", self.text)
+        self.assertIn('want_dump = alt != "E"', self.text)
+        self.assertIn('"MS_DUMP_END" in text', self.text)
+        self.assertIn("time.monotonic() - verdict_at >= DUMP_GRACE_S", self.text)
+
+    def test_the_master_log_is_streamed_for_the_dump_alternatives(self):
+        # The dump observer writes to the master's stderr; with HMI_TAIL=0 that
+        # file never reaches the console/evidence (probe-a6: MS_DUMP*=0).
+        obs = self.text[self.text.index("def observability("):
+                        self.text.index("def patch_launcher(")]
+        self.assertIn('env["NAC_RT_HMI_TAIL"] = "1"', obs)
+        self.assertIn('"NAC_RT_HMI_TAIL" not in os.environ', obs)
+
+    def test_profile_mock_timing_is_not_a_master_preload(self):
+        # The profile-mock timing source is a whole stub whose constructor owns
+        # a bus name and loops; preloading it into the master/guard helpers
+        # wedges them (probe-a1). Only the master observer/safe dump list.
+        obs = self.text[self.text.index("TIMING_OBSERVERS = ("):
+                        self.text.index("DUMP_OBSERVER =")]
+        self.assertIn("libNacMasterStallTiming.so", obs)
+        self.assertNotIn("libNacProfileMockTiming.so", obs)
+        build = self.text[self.text.index("def observability("):
+                          self.text.index("def patch_launcher(")]
+        self.assertNotIn("nac_profile_mock_timing.c", build)
+
+    def test_attribution_fields_are_in_the_report(self):
+        for key in ('"requestname_seen"', '"dump_ready"', '"master_preload"',
+                    '"svc_wait"', '"mock_owner"', '"crash_lines"'):
+            self.assertIn(key, self.text, key)
+
+
+class MasterEnvForwardingTest(unittest.TestCase):
+    """The probe exports the observers into its own env; qemu_rt3 must forward
+    them and split them off the 1015-byte entry line."""
+
+    def setUp(self):
+        self.text = (ROOT / "tools/qemu_rt3.py").read_text()
+
+    def test_master_observer_knobs_are_forwarded(self):
+        verbatim = self.text[self.text.index("for name in ('NAC_MOCK_BROKER'"):]
+        verbatim = verbatim[:verbatim.index("assignments[name] = os.environ[name]")]
+        for key in ("NAC_MASTER_PRELOAD", "NAC_MASTER_DUMP_ON_STALL",
+                    "NAC_MASTER_OWN_WAIT_SECS", "NAC_MASTER_SVC_WAIT_SECS"):
+            self.assertIn(f"'{key}'", verbatim, key)
+
+    def test_master_knobs_ride_the_diag_preamble(self):
+        block = self.text[self.text.index("DIAG_ENV_PREFIXES = ("):
+                          self.text.index("def split_diag_env(")]
+        self.assertIn("'NAC_MASTER_',", block)
 
 
 if __name__ == "__main__":
