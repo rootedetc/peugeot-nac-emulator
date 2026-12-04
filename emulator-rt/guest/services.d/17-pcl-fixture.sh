@@ -53,6 +53,17 @@ if [ "${NAC_RT_PCL_FIXTURE_PRE_MASTER:-0}" = "1" ]; then
             done
         done
         echo "NAC_PCL_FIXTURE_RCT pre_master=1 src=$nac_rct_src (boot fixture, staged early)"
+        # Verification with a tool the guest already runs: sqlite stores the
+        # row id as TEXT, so the key names appear verbatim in the file and the
+        # guest's busybox grep -a reads it as bytes. No new executable: a
+        # -nostdlib ARM helper linked here never started (f3-run5/6/7).
+        for nac_f in /Data/mnt-wt/ovip-sys-hmi-settings-app/shared_public/resource-table-cfg.itz \
+                     /Data/mnt-wt/ovip-sys-hmi-settings-app/resource-table-cfg.itz; do
+            [ -f "$nac_f" ] || continue
+            nac_hits=$(/bin/busybox grep -a -o -E 'ERG_OVIP_PROFILE_NAME_[123]' "$nac_f" 2>/dev/null | /bin/busybox wc -l)
+            nac_sz=$(/bin/busybox wc -c < "$nac_f" 2>/dev/null)
+            echo "NAC_RCT_ROWS file=$nac_f bytes=${nac_sz:-0} profile_key_strings=${nac_hits:-0}"
+        done
     else
         echo "NAC_PCL_FIXTURE_RCT pre_master=1 src=$nac_rct_src MISSING"
     fi
@@ -148,6 +159,13 @@ for unit in $apps; do
     # reports RCT membership only; the seeder below reports what the REAL PCL
     # client answers (WRITE / SIZE / READ) for the same keys.
     tags_probe=${NAC_RT_PCL_PROBE_KEYS:-"ERG_OVIP_PROFILE_NAME_1 ERG_OVIP_PROFILE_NAME_2 ERG_OVIP_PROFILE_NAME_3"}
+    # A minimal exec probe first: it says whether a dynamic ARM binary started
+    # from this hook at all (the full lister needs it; without the probe a
+    # "Segmentation fault" cannot be told apart from "instrument never ran").
+    if [ -x /tmp/nac/nac-ls-probe.so ]; then
+        /tmp/nac/nac-ls-probe.so "/Data/mnt-wt/$unit/shared_public/resource-table-cfg.itz" 2>&1
+        echo "NAC_PCL_PROBE_EXEC rc=$?"
+    fi
     if [ -x /tmp/nac/nac-rct-ls ]; then
         # The write context's RCT is shared_public (libpers_common GOT:
         # gLinkedSharedPublicWtPath -> /Data/mnt-wt/<app>/shared_public/
