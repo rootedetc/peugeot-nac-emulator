@@ -514,6 +514,24 @@ start_master_guarded() {
                 && [ "${NAC_MASTER_DUMP_EARLY_SECS:-0}" -gt 0 ] \
                 && [ -n "$mp" ]; then
             (
+                # Never signal before the observer is in the process: the pid
+                # is the wrapper shell until it execs, and SIGUSR1's default
+                # action would kill it (probe-a3, 2026-12-04: the 2 s signal
+                # ended the master in 2 s with no dump). The observer prints
+                # NAC_MASTER_DUMP_READY from its constructor in the real master.
+                ready=0; waited=0
+                while [ "$waited" -lt "${NAC_MASTER_DUMP_READY_WAIT_SECS:-30}" ]; do
+                    if grep -qa "NAC_MASTER_DUMP_READY pid=$mp" \
+                            /tmp/nac-hmi-master.log 2>/dev/null; then
+                        ready=1; break
+                    fi
+                    if ! kill -0 "$mp" 2>/dev/null; then
+                        echo "NAC_MASTER_DUMP_EARLY gone_before_ready pid=$mp"
+                        break
+                    fi
+                    waited=$((waited+1)); sleep 1
+                done
+                [ "$ready" = 1 ] || { echo "NAC_MASTER_DUMP_EARLY not_ready pid=$mp"; exit 0; }
                 n=1; step=${NAC_MASTER_DUMP_EARLY_SECS}
                 while [ "$n" -le 3 ]; do
                     sleep "$step"

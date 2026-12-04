@@ -145,8 +145,14 @@ class GuardWiringTest(unittest.TestCase):
         self.assertIn('"${NAC_MASTER_DUMP_EARLY_SECS:-0}" -gt 0', guard)
         self.assertIn("NAC_MASTER_DUMP_EARLY signalled=1 pid=$mp n=$n", guard)
         self.assertIn("NAC_MASTER_DUMP_EARLY gone pid=$mp n=$n", guard)
+        self.assertIn("NAC_MASTER_DUMP_EARLY gone_before_ready pid=$mp", guard)
+        self.assertIn("NAC_MASTER_DUMP_EARLY not_ready pid=$mp", guard)
         self.assertIn('while [ "$n" -le 3 ]', guard)
         self.assertIn('kill -USR1 "$mp"', guard)
+        # never signal the pre-exec wrapper shell: wait for the observer
+        ready_at = guard.index("NAC_MASTER_DUMP_READY pid=$mp")
+        signal_at = guard.index('kill -USR1 "$mp"')
+        self.assertLess(ready_at, signal_at)
 
     def test_master_pid_falls_back_to_comm_for_the_dump(self):
         # An empty pid file must not silently skip SIGUSR1; the wrapper execs
@@ -313,8 +319,9 @@ class MasterEnvForwardingTest(unittest.TestCase):
         verbatim = self.text[self.text.index("for name in ('NAC_MOCK_BROKER'"):]
         verbatim = verbatim[:verbatim.index("assignments[name] = os.environ[name]")]
         for key in ("NAC_MASTER_PRELOAD", "NAC_MASTER_DUMP_ON_STALL",
-                    "NAC_MASTER_DUMP_EARLY_SECS", "NAC_MASTER_OWN_WAIT_SECS",
-                    "NAC_MASTER_SVC_WAIT_SECS"):
+                    "NAC_MASTER_DUMP_EARLY_SECS",
+                    "NAC_MASTER_DUMP_READY_WAIT_SECS",
+                    "NAC_MASTER_OWN_WAIT_SECS", "NAC_MASTER_SVC_WAIT_SECS"):
             self.assertIn(f"'{key}'", verbatim, key)
 
     def test_master_knobs_ride_the_diag_preamble(self):

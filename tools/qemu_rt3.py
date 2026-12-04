@@ -1364,6 +1364,7 @@ def main():
                  # opt-in value and none changes a bus reply or a guest pixel.
                  'NAC_MASTER_PRELOAD', 'NAC_MASTER_DUMP_ON_STALL',
                  'NAC_MASTER_DUMP_MAX', 'NAC_MASTER_DUMP_EARLY_SECS',
+                 'NAC_MASTER_DUMP_READY_WAIT_SECS',
                  'NAC_MASTER_OWN_WAIT_SECS',
                  'NAC_MASTER_SVC_WAIT_SECS', 'NAC_MASTER_MOCK_WAIT_SECS',
                  'NAC_MASTER_BUS_WAIT_SECS', 'NAC_MASTER_LIVENESS_SECS',
