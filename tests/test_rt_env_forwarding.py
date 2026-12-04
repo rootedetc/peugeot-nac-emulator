@@ -38,7 +38,8 @@ EXEMPT = {
     'NAC_RT_APP_QML_TRACE', 'NAC_RT_APP_QT_DEBUG', 'NAC_RT_DATETIME_DAEMON',
     'NAC_RT_NSM_DRIVE_SECS', 'NAC_RT_HMI_REGISTER_PROBE', 'NAC_RT_RADIO_AUDIO_APPS',
     'NAC_RT_NAVCORE_SO', 'NAC_RT_PROFILE_PROVIDER_SO', 'NAC_RT_PROFILE_PROVIDER_WAIT',
-    # set inside the guest by the pre-master order itself
+    # set inside the guest by the pre-master order itself; PCL_HOLD_RCT is the
+    # SAME knob the test's lane check requires above, so it is not exempt
     'NAC_RT_PCL_FIXTURE_RAN', 'NAC_RT_PCL_FIXTURE_WAIT',
 }
 GUEST_SCRIPTS = (
@@ -81,7 +82,7 @@ class EnvForwarding(unittest.TestCase):
         allowed = forwarded_names()
         for knob in ('NAC_RT_PCL_FIXTURE_PRE_MASTER', 'NAC_RT_PCL_PROFILE_NAMES',
                      'NAC_RT_PCL_FIXTURE', 'NAC_RT_PCL_PROBE_KEYS',
-                     'NAC_RT_SEED_RCT_FACTORY', 'NAC_RT_XVFB_WAIT',
+                     'NAC_RT_SEED_RCT_FACTORY', 'NAC_RT_XVFB_WAIT', 'NAC_RT_PCL_HOLD_RCT',
                      'NAC_RT_PCL_FIXTURE_RESEED', 'NAC_RT_PERSIST_ORDER'):
             self.assertIn(knob, allowed)
 

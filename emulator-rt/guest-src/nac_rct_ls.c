@@ -76,6 +76,28 @@ static int rows_blob_len[MAXROWS];
 static int nrows;
 static int rows_truncated;
 
+/* BSS is not guaranteed zeroed for a loader that enters the first function
+ * (there is no crt to run, so the ELF entry must be a real entry point that
+ * libc can take over). Everything is therefore initialised explicitly; the
+ * analysis state lives in one small struct so this is one memset. */
+static void clear_graph(void)
+{
+    int i;
+    ntables = 0;
+    nrows = 0;
+    rows_truncated = 0;
+    for (i = 0; i < MAXTABLES; i++) {
+        tables_roots[i] = 0;
+        tables_name[i][0] = 0;
+        tables_sql[i][0] = 0;
+    }
+    for (i = 0; i < MAXROWS; i++) {
+        rows_id[i][0] = 0;
+        rows_size[i] = 0;
+        rows_blob_len[i] = 0;
+    }
+}
+
 static unsigned int get4(const unsigned char *p)
 {
     return ((unsigned int)p[0] << 24) | ((unsigned int)p[1] << 16) |
@@ -330,6 +352,7 @@ int main(int argc, char **argv)
     int kv;
     int i, t;
 
+    clear_graph();   /* no crt: never trust zeroed BSS */
     if (argc < 2) {
         fprintf(stderr, "NAC_RCT_LS_USAGE nac-rct-ls <file> [key ...]\n");
         return 2;

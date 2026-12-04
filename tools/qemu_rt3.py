@@ -1303,7 +1303,7 @@ def main():
                  # pre-master PCL order knob was not on it - the entry line
                  # showed RNAMES=1 NAC_W1_ONCE instead, i.e. the flag never
                  # reached the guest. Every knob a lane sets must be listed.
-                 'PCL_FIXTURE_PRE_MASTER', 'PCL_FIXTURE_RESEED',
+                 'PCL_FIXTURE_PRE_MASTER', 'PCL_FIXTURE_RESEED', 'PCL_HOLD_RCT',
                  'PCL_READ_WIDTH', 'PCL_PROBE_KEYS', 'PERSIST_ORDER',
                  # f3-run4: the pre-master PCL order knob was silently dropped
                  # (not in this allow-list), so the run could not seed early.

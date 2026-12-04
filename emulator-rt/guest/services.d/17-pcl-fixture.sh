@@ -88,11 +88,22 @@ while [ "$n" -lt "$wait_max" ]; do
     n=$((n+1))
     sleep 1
 done
+# NAC_RT_PCL_HOLD_RCT=1 (early order): PAS being absent is NOT fatal. The point
+# of that order is the RCT rows - a PCL client that finds no row creates one
+# whose 212-byte config is zeroed, and such a row can never be read back. The
+# *values* still need PAS, so they are skipped and said so.
+hold_rct=0
+[ "${NAC_RT_PCL_HOLD_RCT:-0}" = "1" ] && [ "${NAC_RT_PCL_FIXTURE_PRE_MASTER:-0}" = "1" ] && hold_rct=1
 if ! pidof pers_admin_svc >/dev/null 2>&1; then
-    echo "NAC_PCL_FIXTURE_NO_PERSADMIN wait=${n}s"
-    return 0
+    if [ "$hold_rct" = "1" ]; then
+        echo "NAC_PCL_FIXTURE_PERSADMIN_MISSING wait=${n}s hold_rct=1 (rows only, no values)"
+    else
+        echo "NAC_PCL_FIXTURE_NO_PERSADMIN wait=${n}s"
+        return 0
+    fi
+else
+    echo "NAC_PCL_FIXTURE_PERSADMIN wait=${n}s"
 fi
-echo "NAC_PCL_FIXTURE_PERSADMIN wait=${n}s"
 
 apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-media-app ovip-sys-veh-climate"}
 for unit in $apps; do
@@ -151,6 +162,10 @@ for unit in $apps; do
         done
     else
         echo "NAC_PCL_PROBE_NO_TOOL path=/tmp/nac/nac-rct-ls"
+    fi
+    if [ "$hold_rct" = "1" ]; then
+        echo "NAC_PCL_FIXTURE_HOLD_RCT unit=$unit file=$seed (values skipped: no PAS yet)"
+        continue
     fi
     LD_PRELOAD="$NAC_PCL_SEED" \
         NAC_PCL_SEED_APP="$unit" \
