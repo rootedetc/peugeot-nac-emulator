@@ -76,6 +76,13 @@ ALTERNATIVES = ("E", "A", "B1", "B2", "C")
 # a dump that never arrives still stops at the grace limit and is reported as
 # missing, never as a pass.
 DUMP_GRACE_S = 30.0
+# After the verdict the probe asks the guest shell to cat the dump file and the
+# master log (extra.cmd). Wait this long for the fetch marker; the extra.cmd
+# path is the same one qemu_rt3 already paces into the guest.
+FETCH_WAIT_S = 45.0
+FETCH_COMMAND = ("cat /tmp/nac-master-dump.log 2>/dev/null; "
+                 "cat /tmp/nac-hmi-master.log 2>/dev/null; "
+                 "echo NAC_DUMP_FETCH_END")
 
 # Only observers that are safe to preload into the REAL master. The profile
 # mock timing variant (nac_profile_mock_timing.c) is a whole stub with a
@@ -128,14 +135,11 @@ def observability(directory: Path, *, timing: bool, dump: bool) -> dict:
         # A stalled master may be gone before the 60 s verdict (probe-a2:
         # lived=0, dump skipped). Signal early, while it is still alive; the
         # observer is bounded to 3 dumps. A caller-set value wins.
-        env.setdefault("NAC_MASTER_DUMP_EARLY_SECS", "2")
-        # The dump is written to the master's own stderr
-        # (/tmp/nac-hmi-master.log). With HMI_TAIL=0 that file never leaves the
-        # guest, which is what made probe-a6 report MS_DUMP*=0 even before the
-        # env hand-off was fixed. Stream that log for the dump alternatives
-        # only; a caller-set value still wins.
-        if "NAC_RT_HMI_TAIL" not in os.environ:
-            env["NAC_RT_HMI_TAIL"] = "1"
+        env.setdefault("NAC_MASTER_DUMP_EARLY_SECS", "1")
+        # The dump also goes to /tmp/nac-master-dump.log because the emulated
+        # UART drops a multi-line burst (probe-a4: only MS_DUMP_END survived).
+        # The probe cats that file after the verdict instead of relying on the
+        # master-log tail, so HMI_TAIL stays at the lane default (0).
     if preload:
         # The guard appends this to the master's own LD_PRELOAD only.
         env["NAC_MASTER_PRELOAD"] = ":".join(preload)
@@ -331,6 +335,7 @@ def main(argv=None) -> int:
         lane_log = evidence / "lane-stdout.log"
         want_dump = alt != "E"
         verdict_at = None
+        fetch_at = None
         with lane_log.open("wb") as log:
             child = subprocess.Popen(
                 [sys.executable, str(ROOT / "tools/qemu_rt3.py"),
@@ -365,11 +370,27 @@ def main(argv=None) -> int:
                             r"|NAC_MASTER_START_FAILED attempts=", text):
                         verdict_at = time.monotonic()
                     if verdict_at is not None:
-                        # Give the SIGUSR1 dump (and, for a stall, the guard's
-                        # per-attempt stderr copy) time to reach the console.
+                        # Give the SIGUSR1 dump time to land in its file. The
+                        # dump alternatives then fetch the file (and the master
+                        # log) through extra.cmd instead of trusting the UART.
                         if (not want_dump or "MS_DUMP_END" in text
                                 or time.monotonic() - verdict_at >= DUMP_GRACE_S):
-                            break
+                            if want_dump and fetch_at is None:
+                                try:
+                                    (run_dir / "extra.cmd").write_text(
+                                        FETCH_COMMAND + "\n")
+                                except OSError as exc:
+                                    print(f"probe: fetch command write failed: {exc}",
+                                          flush=True)
+                                    break
+                                fetch_at = time.monotonic()
+                                print("probe: asked the guest for the dump + master log",
+                                      flush=True)
+                                continue
+                            if (not want_dump or "NAC_DUMP_FETCH_END" in text
+                                    or (fetch_at is not None
+                                        and time.monotonic() - fetch_at >= FETCH_WAIT_S)):
+                                break
                     time.sleep(3)
             finally:
                 _stop(child)
@@ -462,6 +483,9 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "",
         "requestname_seen": "method=RequestName" in text,
         "dump_markers": (re.findall(r"MS_DUMP_BEGIN|MS_DUMP_END", text)),
         "dump_ready": "NAC_MASTER_DUMP_READY" in text,
+        "fetch_done": "NAC_DUMP_FETCH_END" in text,
+        "dump_one": re.findall(r"MS_DUMP_ONE .*", text)[-4:],
+        "threads": re.findall(r"MS_DUMP_THREAD .*", text)[-40:],
         "master_preload": re.findall(r"NAC_MASTER_PRELOAD path=.*", text)[-3:],
         "svc_wait": (re.findall(r"NAC_MASTER_SVC_WAIT .*", text) or [None])[-1],
         "mock_owner": re.findall(
@@ -478,6 +502,9 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "",
     }
     if note:
         report["note"] = note
+    dump_lines = re.findall(r"MS_DUMP_[A-Z]+(?: .*)?", text)
+    if dump_lines:
+        (evidence / "master-dump.log").write_text("\n".join(dump_lines) + "\n")
     (evidence / "probe.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

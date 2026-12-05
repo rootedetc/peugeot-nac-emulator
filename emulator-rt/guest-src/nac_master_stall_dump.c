@@ -4,8 +4,12 @@
  * sees that the master requested org.ovip.uifwk and has not taken ownership,
  * it sends SIGUSR1 to the master. This handler runs IN the master and records
  * the interrupted pc/lr/sp from the signal context plus the kernel's own view
- * of the thread (/proc/self/wchan, /proc/self/stack, /proc/self/stat). The
- * dump is written to stderr, i.e. into the guard's /tmp/nac-hmi-master.log.
+ * of the thread (/proc/self/wchan, /proc/self/stack, /proc/self/stat) and of
+ * every thread in the process (MS_DUMP_THREAD, wchan per tid). The dump is
+ * written to stderr AND appended to /tmp/nac-master-dump.log, since the
+ * emulated UART drops most of a multi-line burst (probe-a4, 2026-12-04: only
+ * MS_DUMP_END survived). A compact MS_DUMP_ONE line is printed first so the
+ * essential pc/lr/sp survives even when the rest is lost.
  *
  * Nothing is modified: no debugger, no ptrace, no signal side effects beyond
  * the dump, no reply is produced or faked. Inert unless NAC_MASTER_DUMP=1.
@@ -13,7 +17,9 @@
  *
  * Output (one block per signal):
  *   MS_DUMP_BEGIN pid=<pid> sig=<n> n=<count> pc=0x<hex> lr=0x<hex> sp=0x<hex>
+ *   MS_DUMP_ONE pid=<pid> pc=0x<hex> lr=0x<hex> sp=0x<hex>
  *   MS_DUMP_WCHAN <kernel wait channel>
+ *   MS_DUMP_THREAD tid=<n> comm=<name> state=<S> wchan=<channel>
  *   MS_DUMP_STACK <kernel stack lines, when the kernel provides them>
  *   MS_DUMP_STAT  <thread state>
  *   MS_DUMP_END
@@ -25,45 +31,57 @@ extern int getpid(void);
 extern int signal(int, void *);
 extern void *fopen(const char *, const char *);
 extern int fclose(void *);
-extern int fgets(char *, int, void *);
+extern char *fgets(char *, int, void *);
 extern int putc(int, void *);
+extern void *opendir(const char *);
+extern void *readdir(void *);
+extern int closedir(void *);
 typedef struct _IO_FILE FILE;
 extern FILE *stderr;
 
 #define SIGUSR1_NR 10
 
+/* glibc 2.18 armhf struct dirent (ino_t/off_t are 32-bit here). */
+struct nac_dirent {
+    unsigned long d_ino;
+    long d_off;
+    unsigned short d_reclen;
+    unsigned char d_type;
+    char d_name[256];
+};
+
 static int dump_count;
 
-static void put_text(const char *s)
+static void put_text(FILE *f, const char *s)
 {
-    while (*s) putc((int)(unsigned char)*s++, stderr);
+    while (*s) putc((int)(unsigned char)*s++, f);
 }
 
-static void put_dec(unsigned long value)
+static void put_dec(FILE *f, unsigned long value)
 {
     char num[24];
     int k = 0;
     if (value == 0) num[k++] = '0';
     while (value > 0) { num[k++] = (char)('0' + value % 10); value /= 10; }
-    while (k > 0) putc((int)(unsigned char)num[--k], stderr);
+    while (k > 0) putc((int)(unsigned char)num[--k], f);
 }
 
-static void put_hex8(unsigned long value)
+static void put_hex8(FILE *f, unsigned long value)
 {
     static const char hex[] = "0123456789abcdef";
     char num[16];
     int k = 0, i;
     if (value == 0) num[k++] = '0';
     while (value > 0) { num[k++] = hex[value & 0xf]; value >>= 4; }
-    for (i = 0; i < 8 - k; ++i) putc('0', stderr);
-    while (k > 0) putc((int)(unsigned char)num[--k], stderr);
+    for (i = 0; i < 8 - k; ++i) putc('0', f);
+    while (k > 0) putc((int)(unsigned char)num[--k], f);
 }
 
 /* Print a bounded number of lines of one /proc/self/<file>. */
-static void dump_proc(const char *label, const char *file)
+static void dump_proc(FILE *f, const char *label, const char *file)
 {
     char path[64], line[512];
-    FILE *f;
+    FILE *in;
     int n = 0, o = 0;
     {
         const char *pre = "/proc/self/";
@@ -71,20 +89,131 @@ static void dump_proc(const char *label, const char *file)
     }
     while (*file && o < (int)sizeof path - 1) path[o++] = *file++;
     path[o] = 0;
-    f = fopen(path, "r");
-    if (!f) return;
-    while (n < 14 && fgets(line, sizeof line, f)) {
+    in = fopen(path, "r");
+    if (!in) return;
+    while (n < 14 && fgets(line, sizeof line, in)) {
         int l = 0;
         while (line[l] && line[l] != '\n') l++;
         line[l] = 0;
         if (!l) break;
-        put_text(label);
-        putc(' ', stderr);
-        put_text(line);
-        putc('\n', stderr);
+        put_text(f, label);
+        putc(' ', f);
+        put_text(f, line);
+        putc('\n', f);
         ++n;
     }
-    fclose(f);
+    fclose(in);
+}
+
+/* One MS_DUMP_THREAD line per /proc/self/task/<tid>, with wchan and state. */
+static void dump_threads(FILE *f)
+{
+    void *dir = opendir("/proc/self/task");
+    struct nac_dirent *de;
+    if (!dir) return;
+    while ((de = (struct nac_dirent *)readdir(dir)) != 0) {
+        const char *name = de->d_name;
+        char path[96], line[512], comm[64], wchan[64];
+        FILE *in;
+        int o;
+        if (!(name[0] >= '0' && name[0] <= '9')) continue;
+        o = 0;
+        {
+            const char *pre = "/proc/self/task/";
+            while (*pre) path[o++] = *pre++;
+        }
+        while (*name && o < (int)sizeof path - 32) path[o++] = *name++;
+        /* comm */
+        {
+            const char *suf = "/comm";
+            int o2 = o;
+            while (*suf) path[o2++] = *suf++;
+            path[o2] = 0;
+        }
+        comm[0] = 0;
+        in = fopen(path, "r");
+        if (in) {
+            if (!fgets(comm, sizeof comm, in)) comm[0] = 0;
+            fclose(in);
+        }
+        /* wchan */
+        {
+            const char *suf = "/wchan";
+            int o2 = o;
+            while (*suf) path[o2++] = *suf++;
+            path[o2] = 0;
+        }
+        wchan[0] = 0;
+        in = fopen(path, "r");
+        if (in) {
+            if (!fgets(wchan, sizeof wchan, in)) wchan[0] = 0;
+            fclose(in);
+        }
+        /* stat: report the whole bounded line; the state char is field 3 */
+        {
+            const char *suf = "/stat";
+            int o2 = o;
+            while (*suf) path[o2++] = *suf++;
+            path[o2] = 0;
+        }
+        line[0] = 0;
+        in = fopen(path, "r");
+        if (in) {
+            if (!fgets(line, sizeof line, in)) line[0] = 0;
+            fclose(in);
+        }
+        put_text(f, "MS_DUMP_THREAD ");
+        put_text(f, de->d_name);
+        put_text(f, " comm=");
+        {
+            int i = 0;
+            while (comm[i] && comm[i] != '\n') { putc((int)(unsigned char)comm[i], f); ++i; }
+        }
+        put_text(f, " wchan=");
+        {
+            int i = 0;
+            while (wchan[i] && wchan[i] != '\n') { putc((int)(unsigned char)wchan[i], f); ++i; }
+        }
+        put_text(f, " stat=");
+        {
+            int i = 0;
+            while (line[i] && line[i] != '\n') { putc((int)(unsigned char)line[i], f); ++i; }
+        }
+        putc('\n', f);
+    }
+    closedir(dir);
+}
+
+static void dump_to(FILE *f, int sig, unsigned long pc, unsigned long lr,
+                    unsigned long sp)
+{
+    put_text(f, "MS_DUMP_BEGIN pid=");
+    put_dec(f, (unsigned long)getpid());
+    put_text(f, " sig=");
+    put_dec(f, (unsigned long)sig);
+    put_text(f, " n=");
+    put_dec(f, (unsigned long)dump_count);
+    put_text(f, " pc=0x");
+    put_hex8(f, pc);
+    put_text(f, " lr=0x");
+    put_hex8(f, lr);
+    put_text(f, " sp=0x");
+    put_hex8(f, sp);
+    putc('\n', f);
+    put_text(f, "MS_DUMP_ONE pid=");
+    put_dec(f, (unsigned long)getpid());
+    put_text(f, " pc=0x");
+    put_hex8(f, pc);
+    put_text(f, " lr=0x");
+    put_hex8(f, lr);
+    put_text(f, " sp=0x");
+    put_hex8(f, sp);
+    putc('\n', f);
+    dump_proc(f, "MS_DUMP_WCHAN", "wchan");
+    dump_threads(f);
+    dump_proc(f, "MS_DUMP_STACK", "stack");
+    dump_proc(f, "MS_DUMP_STAT", "stat");
+    put_text(f, "MS_DUMP_END\n");
 }
 
 static void dump_handler(int sig, void *info, void *uctx)
@@ -92,29 +221,21 @@ static void dump_handler(int sig, void *info, void *uctx)
     long max = 3;
     const char *v = getenv("NAC_MASTER_DUMP_MAX");
     volatile unsigned *words = (volatile unsigned *)uctx;
+    FILE *file;
     (void)info;
     if (v && v[0]) max = strtol(v, 0, 10);
     if (max <= 0 || dump_count >= max) return;
     ++dump_count;
     /* ucontext_t, ARM EABI (4-byte): uc_mcontext.arm_sp has no VFP padding
      * here, so sp is at +0x38, lr at +0x40 and pc at +0x44 of the context. */
-    put_text("MS_DUMP_BEGIN pid=");
-    put_dec((unsigned long)getpid());
-    put_text(" sig=");
-    put_dec((unsigned long)sig);
-    put_text(" n=");
-    put_dec((unsigned long)dump_count);
-    put_text(" pc=0x");
-    put_hex8((unsigned long)words[0x44 / 4]);
-    put_text(" lr=0x");
-    put_hex8((unsigned long)words[0x40 / 4]);
-    put_text(" sp=0x");
-    put_hex8((unsigned long)words[0x38 / 4]);
-    putc('\n', stderr);
-    dump_proc("MS_DUMP_WCHAN", "wchan");
-    dump_proc("MS_DUMP_STACK", "stack");
-    dump_proc("MS_DUMP_STAT", "stat");
-    put_text("MS_DUMP_END\n");
+    file = fopen("/tmp/nac-master-dump.log", "a");
+    dump_to(stderr, sig, (unsigned long)words[0x44 / 4],
+            (unsigned long)words[0x40 / 4], (unsigned long)words[0x38 / 4]);
+    if (file) {
+        dump_to(file, sig, (unsigned long)words[0x44 / 4],
+                (unsigned long)words[0x40 / 4], (unsigned long)words[0x38 / 4]);
+        fclose(file);
+    }
 }
 
 __attribute__((constructor)) static void nac_stall_dump_init(void)
@@ -122,7 +243,7 @@ __attribute__((constructor)) static void nac_stall_dump_init(void)
     const char *v = getenv("NAC_MASTER_DUMP");
     if (!v || v[0] != '1' || v[1] != '\0') return;
     signal(SIGUSR1_NR, (void *)dump_handler);
-    put_text("NAC_MASTER_DUMP_READY pid=");
-    put_dec((unsigned long)getpid());
+    put_text(stderr, "NAC_MASTER_DUMP_READY pid=");
+    put_dec(stderr, (unsigned long)getpid());
     putc('\n', stderr);
 }

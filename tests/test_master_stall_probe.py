@@ -282,13 +282,15 @@ class ProbeTest(unittest.TestCase):
         self.assertIn('"MS_DUMP_END" in text', self.text)
         self.assertIn("time.monotonic() - verdict_at >= DUMP_GRACE_S", self.text)
 
-    def test_the_master_log_is_streamed_for_the_dump_alternatives(self):
-        # The dump observer writes to the master's stderr; with HMI_TAIL=0 that
-        # file never reaches the console/evidence (probe-a6: MS_DUMP*=0).
-        obs = self.text[self.text.index("def observability("):
-                        self.text.index("def patch_launcher(")]
-        self.assertIn('env["NAC_RT_HMI_TAIL"] = "1"', obs)
-        self.assertIn('"NAC_RT_HMI_TAIL" not in os.environ', obs)
+    def test_the_dump_file_is_fetched_not_trusted_to_the_uart(self):
+        # probe-a4: the observer ran but the UART kept only MS_DUMP_END. The
+        # probe now cats /tmp/nac-master-dump.log (and the master log) through
+        # extra.cmd after the verdict and waits for a fetch marker.
+        self.assertIn("FETCH_COMMAND", self.text)
+        self.assertIn("/tmp/nac-master-dump.log", self.text)
+        self.assertIn("NAC_DUMP_FETCH_END", self.text)
+        self.assertIn('run_dir / "extra.cmd"', self.text)
+        self.assertIn("FETCH_WAIT_S", self.text)
 
     def test_profile_mock_timing_is_not_a_master_preload(self):
         # The profile-mock timing source is a whole stub whose constructor owns
@@ -304,7 +306,8 @@ class ProbeTest(unittest.TestCase):
 
     def test_attribution_fields_are_in_the_report(self):
         for key in ('"requestname_seen"', '"dump_ready"', '"master_preload"',
-                    '"svc_wait"', '"mock_owner"', '"crash_lines"'):
+                    '"svc_wait"', '"mock_owner"', '"crash_lines"',
+                    '"fetch_done"', '"dump_one"', '"threads"'):
             self.assertIn(key, self.text, key)
 
 
