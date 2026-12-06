@@ -189,7 +189,15 @@ def main():
             probe_port = os.environ.get('NAC_RT_STREAM_PARK_PORT') or None
             if not probe_port and hmi_port:
                 probe_port = hmi_port + 50
-            if os.environ.get('NAC_QEMU_OWN_SLIRP') == '0':
+            # qemu_rt3 only adds the probe hostfwd when the park lane is on
+            # (NAC_RT_STREAM_PARK != 0). Every other lane must not be told a
+            # forward exists: the 2026-12-06 boot pair's log claimed a
+            # 5705 hostfwd while the argv carried none.
+            park_on = (os.environ.get('NAC_RT_STREAM_PARK') or '1') != '0'
+            if not park_on:
+                print('NAC instant release: park disabled (NAC_RT_STREAM_PARK=0); '
+                      'no probe hostfwd in the QEMU argv', flush=True)
+            elif os.environ.get('NAC_QEMU_OWN_SLIRP') == '0':
                 # Guest-booted viewer (./run-real.sh --resume): QEMU owns the
                 # slirp here, so hostfwd is what makes the guest's probe
                 # listener dialable at all.

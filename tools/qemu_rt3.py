@@ -986,6 +986,11 @@ def boot(qemu, run_dir, assignments, diagnostics, stock_init=False, *,
         # Keep the console readable after this session: QEMU writes the same
         # bytes to the FIFO as to stdio (both consumers must keep reading).
         cmd = add_serial_fifo(cmd, serial_fifo)
+    # Reproducibility: record the exact argv handed to QEMU beside the console,
+    # so a run proves its own knobs (-smp/-m/-accel, snapshot=on, and whether a
+    # park-probe hostfwd was added) instead of leaving them to be inferred from
+    # the environment. Contains host paths only; no secrets.
+    (run_dir / 'qemu-argv.json').write_text(json.dumps(cmd, indent=2) + '\n')
     env = dict(os.environ, TMPDIR=str(run_dir))
     # Console opens are exclusive: never clobber a previous run's evidence.
     log_fd = console.open('xb')

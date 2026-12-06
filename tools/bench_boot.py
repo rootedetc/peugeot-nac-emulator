@@ -345,6 +345,13 @@ def main() -> int:
                     help='capture the last frame as evidence/boot-bench/<label>.'
                          '{ppm,png} and record per-region sha256/nonblack counts '
                          '("frame") for the sidebar byte-equality gate')
+    ap.add_argument('--frame-settle', type=float, default=0.0,
+                    help='keep the guest running this many seconds after the '
+                         'last acceptance marker before stopping (default 0: '
+                         'the historical 2 s flush hold). The sidebar paint '
+                         'landed ~8 s after the carousel marker on 2026-12-06, '
+                         'so --frame pairs need ~8 to capture painted sidebars; '
+                         'marker timestamps are unaffected')
     ap.add_argument('--slot', type=int, default=None,
                     help='gate slot whose port window to bind (default: resolve '
                          'NAC_QEMU_SLOT / NAC_QEMU_SLOT_PREF, else legacy 5555)')
@@ -466,9 +473,12 @@ def main() -> int:
                     if all_seen_at is None:
                         all_seen_at = time.monotonic()
                         print(f'BENCH {args.label} all markers seen', flush=True)
-                    # Give the console log a moment to flush, then stop the
-                    # boot instead of waiting for the full deadline.
-                    if time.monotonic() - all_seen_at > 2.0:
+                    # Keep draining the console pipe while the optional frame
+                    # settle runs (a silent guest would otherwise block writing
+                    # to a full pipe), then stop the boot instead of waiting
+                    # for the full deadline.
+                    hold = max(2.0, args.frame_settle)
+                    if time.monotonic() - all_seen_at > hold:
                         break
                 if proc.poll() is not None:
                     break
