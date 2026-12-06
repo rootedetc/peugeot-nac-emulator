@@ -141,9 +141,11 @@ static void *resolve(void **slot, const char *name)
 }
 
 static int probe_env(void);
+static int filter_log_env(void);
 static void filter_state_log(const char *where, const void *self);
 static void emit_shim(void *cm, int cmd);
 static void ssw_auto(const void *self, const void *line);
+static int filter_lines;
 
 /* ---- ClientBroker::sltForceInputNotification(QDBusVariant, int) ---------- */
 static void *real_broker;
@@ -288,15 +290,16 @@ static int vuc_inject(void *self, int cmd)
     if (!self || cmd != 0x24) return 0;
     cm = (char *)self + HMIMASTER_COMMANDMANAGER;
     for (i = 0; i < 8; i++) frame[i] = 0;
-    frame[1] = 0x01;   /* steering-wheel type the registered line accepts */
-    frame[2] = 0x00;   /* hnetFlux of the registered carousel line          */
-    frame[3] = 0x24;   /* pressType == command byte (HOME press)             */
-    frame[4] = 0x01;   /* pressed                                            */
+    frame[0] = 0x0f;   /* faceplate/type byte of the carousel line           */
+    frame[1] = 0x01;   /* steering-wheel type the registered line accepts   */
+    frame[2] = 0x24;   /* hnetFlux (SInputLine +8, getHnetFlux)             */
+    frame[3] = 0x05;   /* pressType (SInputLine +0xc, getPressType)         */
+    frame[4] = 0x01;   /* pressed                                           */
     if (!real_recv)
         real_recv = dlsym((void *)0,
             "_ZN14CommandManager15commandReceivedERKN5uifwk7command12InputCommandE");
     n = snprintf(b, sizeof b,
-                 "NAC_HOME_VUC SHIM=1 frame=0001002401 method=commandReceived "
+                 "NAC_HOME_VUC SHIM=1 frame=0f01240501 method=commandReceived "
                  "cm=%p real=%d\n", cm, real_recv != 0);
     emit(b, n);
     if (!real_recv || !cm) return 0;
@@ -571,6 +574,7 @@ void nac_home_cmd(void *self, const void *cmd)
      * the shipped call, so the probe cannot see a line the shipped code has
      * already rewritten). */
     probe_command_line(cmd);
+    if (filter_log_env()) filter_lines = 0;
     /* Vehicle-configuration fixture: when NAC_HOME_SSW is set, load the
      * steering-wheel filter state the registered carousel line expects via the
      * shipped SSWFilter::setSSWInput before the stock triggerCommand runs.
@@ -597,13 +601,12 @@ void nac_home_cmd(void *self, const void *cmd)
  * InputCommand cannot populate. These wrappers only CALL the shipped methods
  * and log what they returned - they never change an argument or a result. */
 static void *real_f_fp, *real_f_ssw, *real_f_ctx, *real_f_aud, *real_f_swt;
-static int filter_lines;
 
 static void filter_log(const char *name, int ret, const int *line)
 {
     char b[BUF];
     int n;
-    if (filter_lines >= 60) return;
+    if (filter_lines >= 200) return;
     filter_lines++;
     if (line)
         n = snprintf(b, sizeof b,

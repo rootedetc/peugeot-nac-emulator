@@ -1,0 +1,91 @@
+{
+  "tiles": [
+    "media"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "media": {
+      "open": true,
+      "home": false,
+      "pixels": 10712,
+      "threshold": 8000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 11,
+        "sha256": "6f0a638a4ed5c17ede6e4129e968713d7b97d8480ab6d6441943b1c4a2c516f7",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run4/01-media-open.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run4/01-media-open.ppm"
+      },
+      "frame_loaded": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 14,
+        "sha256": "6f0a638a4ed5c17ede6e4129e968713d7b97d8480ab6d6441943b1c4a2c516f7",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run4/01-media-loaded.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run4/01-media-loaded.ppm"
+      },
+      "frame_sources": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 14,
+        "sha256": "6f0a638a4ed5c17ede6e4129e968713d7b97d8480ab6d6441943b1c4a2c516f7",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run4/01-media-sources.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run4/01-media-sources.ppm"
+      },
+      "sources_clicked": true,
+      "cas": {
+        "fixture_ready": true,
+        "fixture": {
+          "path": "/var/lib/mms/jukebox.db",
+          "rows": "7",
+          "sha256": "3d22fde61c7fb8296ff3852485300b3d2c1495f9d70a89a4a9313b3c4b3528f8"
+        },
+        "cas_opens": [],
+        "provider_ready": true,
+        "provider_calls": [],
+        "list_devices": false
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run4",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T20:57:53",
+  "preflight": "\nPRE_MASTER_OWNED=boolean true\nPRE_MASTER_PID=1054\nPRE_MASTER_LOG\n47 /tmp/nac-hmi-master.log\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,082c6200 out=20000000,00000000,b2000000,f09e6000,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,18346200 out=02000000,00000000,2d260000,b8486200,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,08b46000,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,28306200,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,f8205800,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,801f5800,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,901c6000,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,c01c5800,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,a8000000,05000000,00000000,982b6200 out=69000000,00000000,00000000,302c6200,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE runup_done self=0x5977f0 real=1 after=1\n\nPRE_DLT\n"
+}

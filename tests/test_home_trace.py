@@ -138,7 +138,7 @@ class TraceSourceTest(unittest.TestCase):
         """
         self.assertIn('getenv("NAC_HOME_FILTER_LOG")', self.src)
         self.assertIn("probe_env() || filter_log_env()", self.src)
-        self.assertIn("filter_log_env()", self.src)
+        self.assertIn("if (filter_log_env()) filter_lines = 0;", self.src)
         start = self.src.index("static int filter_log_env")
         fn = self.src[start:self.src.index("\n}", start) + 2]
         self.assertNotIn("triggerCommand", fn)
@@ -158,13 +158,17 @@ class TraceSourceTest(unittest.TestCase):
         start = self.src.index("static int vuc_inject(")
         body = self.src[start:self.src.index("void nac_home_force", start)]
         self.assertIn('getenv("NAC_HOME_VUC")', body)
+        self.assertIn("frame[0] = 0x0f", body)
         self.assertIn("frame[1] = 0x01", body)
-        self.assertIn("frame[2] = 0x00", body)
-        self.assertIn("frame[3] = 0x24", body)
+        # getHnetFlux reads +8, getPressType +0xc (libHmiCommon 0x3758a8d8 /
+        # 0x3758a920): the registered line 0f,00,24,05,00 therefore carries
+        # flux 0x24 and pressType 5, which is what the frame must set.
+        self.assertIn("frame[2] = 0x24", body)
+        self.assertIn("frame[3] = 0x05", body)
         self.assertIn("frame[4] = 0x01", body)
         self.assertIn('dlsym((void *)0', body)
         self.assertIn("_ZN14CommandManager15commandReceived", body)
-        self.assertIn("NAC_HOME_VUC SHIM=1 frame=0001002401", body)
+        self.assertIn("NAC_HOME_VUC SHIM=1 frame=0f01240501", body)
         force = self.src[self.src.index("void nac_home_force"):
                          self.src.index("/* ---- CommandManager::triggerKeyboardCommand")]
         self.assertIn("if (vuc_inject(self, cmd))\n        return;", force)
@@ -264,6 +268,9 @@ class WiringTest(unittest.TestCase):
         self.assertIn('"${NAC_RT_CRASH_PRELOAD:-0}" = "1"', body)
         self.assertIn("/tmp/nac/libNacCrash.so", body)
         self.assertIn('printf \'%s\' "${crash}${runup}$BRIDGE_SO"', body)
+        # the switch must reach the guest, not only exist in rt-start.sh
+        q = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'CRASH_PRELOAD'", q)
 
 
 class RequestedAppReassertTest(unittest.TestCase):
