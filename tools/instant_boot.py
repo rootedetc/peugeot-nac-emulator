@@ -62,6 +62,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import bench_boot  # noqa: E402  (acquire_gate / release_gate / host_snapshot)
+import instant_liveness  # noqa: E402  (host-side LivenessMonitor, QMP+frame probe)
 import nac_tile_router  # noqa: E402
 import qemu_rt3  # noqa: E402  (ROOTFS_SD, RT, IMG, disk_overlay, loadvm_tag)
 import qemu_slots  # noqa: E402  (slot-derived ports; one source of truth)
@@ -224,6 +225,32 @@ def json_safe(value):
     return str(value)
 
 
+def _liveness_kind(mode: str, no_click: bool) -> dict:
+    """What this run could have proved if it had reached its last stage.
+
+    Recorded on every evidence JSON so a missing verdict is never read as a
+    capability: a timing-only resume (``--no-click``) can never open a tile and
+    a cold reference run never saves a snapshot, regardless of liveness.
+    """
+    return {
+        'kind': 'timing-only' if (mode == 'resume' and no_click) else mode,
+        'interaction_required': mode in ('resume', 'smoke') and not no_click,
+        'snapshot_written': mode in ('create', 'smoke'),
+        'guest_output_required_for_verdict': False,
+        'host_side': 'QMP query-status + viewer listener counters (instant_liveness)',
+    }
+
+
+def _safe_liveness_summary() -> dict | None:
+    lv = STATE.get('liveness')
+    if lv is None:
+        return None
+    try:
+        return lv.summary(None)
+    except Exception as exc:  # noqa: BLE001 - the fallback JSON must exist
+        return {'error': f'{type(exc).__name__}: {exc}'}
+
+
 def write_progress(stage: str, extra: dict | None = None) -> None:
     """Persist WHERE the run is, so a killed run still leaves its stage.
 
@@ -276,9 +303,20 @@ def write_progress(stage: str, extra: dict | None = None) -> None:
 def write_evidence(path: Path, data: dict) -> str | None:
     """Write one evidence JSON; never raises, returns an error string or None.
 
-    Called on every exit path (normal finish, witness exception, and the
-    launcher's fallback) so a run can never end without its evidence file.
+    Called on every exit path (normal finish, witness exception, the
+    launcher's uncaught fallback and the portable gate keeper) so a run can
+    never end without its evidence file. Every write carries the same
+    envelope: the honesty flags and the liveness kind of the run, so no
+    consumer can read a silent/failed run as a capability.
     """
+    data = dict(data)
+    data.setdefault('vehicle_tested', False)
+    data.setdefault('installable', False)
+    data.setdefault('finished', time.strftime('%Y-%m-%dT%H:%M:%S'))
+    if 'liveness' not in data:
+        mode = data.get('mode')
+        data['liveness'] = _liveness_kind(str(mode or ''), bool(data.get('no_click')))
+    data.setdefault('host_liveness', _safe_liveness_summary())
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(json_safe(data), indent=2, allow_nan=False) + '\n')
@@ -1420,6 +1458,18 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 result['qemu_img_snapshot_l'] = STATE['snapshots_after']
             if STATE.get('sigterm'):
                 result['sigterm'] = STATE['sigterm']
+            if STATE.get('sigint'):
+                result['sigint'] = STATE['sigint']
+            result['liveness'] = _liveness_kind(mode, bool(STATE.get('no_click')))
+            # Host-side liveness (2026-12-06 union): the run's own verdict about
+            # the machine, independent of every guest byte or marker above. A
+            # run that ends in qemu-died says so here with the pid, exit code and
+            # the last QMP status it saw.
+            if STATE.get('liveness') is not None:
+                try:
+                    result['host_liveness'] = STATE['liveness'].summary(server)
+                except Exception as exc:  # noqa: BLE001 - never lose the JSON
+                    result['host_liveness'] = {'error': f'{type(exc).__name__}: {exc}'}
             write_evidence(ev / f'instant-{mode}-{label}.json', result)
         except Exception as exc:  # noqa: BLE001 - evidence must survive a build error
             print(f'INSTANT witness result build failed: {exc!r}', flush=True)
@@ -1427,6 +1477,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                       'evidence_build_error': f'{type(exc).__name__}: {exc}'}
             if STATE.get('sigterm'):
                 result['sigterm'] = STATE['sigterm']
+            if STATE.get('sigint'):
+                result['sigint'] = STATE['sigint']
+            result['liveness'] = _liveness_kind(mode, bool(STATE.get('no_click')))
+            if STATE.get('liveness') is not None:
+                try:
+                    result['host_liveness'] = STATE['liveness'].summary(server)
+                except Exception as exc2:  # noqa: BLE001 - never lose the JSON
+                    result['host_liveness'] = {'error': f'{type(exc2).__name__}: {exc2}'}
             write_evidence(ev / f'instant-{mode}-{label}.json', result)
         finally:
             # never let the console line be the only surviving artifact
@@ -1692,6 +1750,22 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
 
     try:
         while True:
+            # HOST-SIDE LIVENESS FIRST (2026-12-06 union): a dead QEMU must end
+            # the run in one tick with a verdict, never after --deadline.
+            # step() has many interior `return None` waits (first frame, parked
+            # capture, interaction stages); checking the child only after
+            # step() let create-5 poll a dead QEMU for ~25 min and write no
+            # evidence.
+            lv = STATE.get('liveness')
+            # sample() throttles its own QMP round trip (LivenessMonitor.qmp_due);
+            # the child-handle check runs every tick.
+            sample = lv.sample(server) if lv is not None else None
+            if sample is not None and lv.dead:
+                print(f'INSTANT liveness: QEMU {lv.terminal} at t={sample["t"]:.1f}s '
+                      f'pid={sample.get("qemu_pid")} rc={sample.get("qemu_exit_code")} '
+                      f'qmp={sample.get("qmp_status") or sample.get("qmp_error")}',
+                      flush=True)
+                return finish('qemu-died')
             server.poll()
             result = step()
             if result is None:
@@ -1699,6 +1773,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
             if result is not None:
                 return result
             if poll_child is not None and poll_child() is not None:
+                if STATE.get('liveness') is not None:
+                    STATE['liveness'].sample(server)
                 return finish('guest-exited')
             time.sleep(0.05)
     except Exception as exc:  # noqa: BLE001 - never leave QEMU orphaned
@@ -1747,6 +1823,30 @@ def install_sigterm_recorder() -> None:
     signal.signal(signal.SIGTERM, interrupt)
 
 
+def install_ctrlc_recorder() -> None:
+    """SIGINT (Ctrl-C, the interactive resume) is recorded like SIGTERM.
+
+    run_visible_emu turns SIGTERM into KeyboardInterrupt; a real Ctrl-C is a
+    KeyboardInterrupt that never passes through the SIGTERM recorder, so
+    without this the kill reason would be missing from the JSON even though
+    the teardown itself ran. Chaining hands the interrupt to the default
+    handler afterwards.
+    """
+    previous = signal.getsignal(signal.SIGINT)
+
+    def interrupt(signum, frame):
+        STATE['sigint'] = {'at': time.strftime('%Y-%m-%dT%H:%M:%S'),
+                           'elapsed_s': round(time.monotonic()
+                                              - STATE.get('t_qemu', time.monotonic()), 1)}
+        print(f'INSTANT SIGINT received {STATE["sigint"]}', file=sys.stderr, flush=True)
+        if callable(previous) and previous not in (signal.SIG_IGN, signal.SIG_DFL):
+            previous(signum, frame)
+        elif previous == signal.SIG_DFL:
+            raise KeyboardInterrupt
+
+    signal.signal(signal.SIGINT, interrupt)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1762,6 +1862,7 @@ def main() -> int:
     ap.add_argument('--no-click', action='store_true', help='resume: timing-only result, skip the tile click proof')
     args = ap.parse_args()
     install_sigterm_recorder()
+    install_ctrlc_recorder()
     tag = args.tag or (SMOKE_TAG if args.mode == 'smoke' else DEFAULT_TAG)
     if not qemu_rt3.SNAPSHOT_TAG.fullmatch(tag):
         ap.error(f'--tag must match {qemu_rt3.SNAPSHOT_TAG.pattern}')
@@ -1817,6 +1918,9 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
     # the stalled attempt is gone); `spy` sets this one fresh at spawn.
     STATE.pop('run_dir', None)
     STATE.pop('sigterm', None)
+    STATE.pop('sigint', None)
+    STATE.pop('liveness', None)
+    STATE.pop('uncaught', None)
     if args.mode == 'create':
         ensure_overlay(overlay, create=True)
     if args.mode == 'resume':
@@ -1835,6 +1939,12 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
     port_wait = wait_for_ports(lane_ports(),
                                timeout=float(os.environ.get('IB_PORT_WAIT', '5400')))
     gate, gate_wait = bench_boot.acquire_gate()
+    # Announce this lane's listeners to the gate before any QEMU exists: on
+    # exit (including the keeper's kill) qemu_gate.sh records the release, so
+    # a slot's ports are never left bound by a run that is already over.
+    # Bare port rows: the gate records them but signals no pid.
+    if os.environ.get('NAC_QEMU_GATE_HELD') == '1' and not os.environ.get('NAC_QEMU_LANE_PORTS'):
+        os.environ['NAC_QEMU_LANE_PORTS'] = ' '.join(str(p) for p in lane_ports())
     base_sha = sha256_of(qemu_rt3.ROOTFS_SD) if args.mode in ('create', 'smoke') else None
     STATE.update(mode=args.mode, label=args.label, tag=tag, overlay=overlay,
                  evidence=ev, deadline=args.deadline, no_click=args.no_click,
@@ -1853,14 +1963,27 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
         os.environ.pop('NAC_RT_LOADVM', None)
 
     real_popen = run_visible_emu.subprocess.Popen
+    STATE['liveness'] = None
 
     def spy(cmd, *a, **k):
         try:
             STATE['run_dir'] = cmd[cmd.index('--run-dir') + 1]
         except (ValueError, TypeError):
             pass
+        # Re-base one monitor per launch onto the process we are about to
+        # start (the run_dir exists only now, and smoke/loadvm boots spawn
+        # QEMU through this same path).
+        lv = instant_liveness.LivenessMonitor(
+            STATE.get('run_dir'), interval=float(os.environ.get('IB_LIVENESS_S', '5')),
+            raise_after=instant_liveness.DEFAULT_RAISE_AFTER)
+        STATE['liveness'] = lv
         STATE['t_qemu'] = time.monotonic()
-        return real_popen(cmd, *a, **k)
+        lv.anchor()
+        proc = real_popen(cmd, *a, **k)
+        # Hand the QEMU child to the monitor the moment it exists: from here a
+        # death is detected in <= one poll tick, whatever stage we are in.
+        lv.attach(proc)
+        return proc
 
     # capture the TileRouter instances created inside run_visible_emu.main()
     real_router_cls = nac_tile_router.TileRouter
@@ -1887,8 +2010,32 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
     evidence_path = ev / f'instant-{args.mode}-{args.label}.json'
+    STATE['rc'] = None
+    rc = None
     try:
         rc = run_visible_emu.main()
+        STATE['rc'] = rc
+    except BaseException as exc:
+        # Runaway safety net: a BaseException that escaped the witness (a
+        # SystemExit from deep inside the launcher, a stray KeyboardInterrupt)
+        # still leaves the verdict in the JSON and a console copy. SIGKILL is
+        # uncatchable by design; qemu_gate.sh's portable keeper covers that one
+        # from outside (reason=gate-keeper in the keeper's verdict file).
+        STATE['uncaught'] = {'type': type(exc).__name__, 'repr': repr(exc)[:2000],
+                            'at': time.strftime('%Y-%m-%dT%H:%M:%S')}
+        print(f'INSTANT uncaught {type(exc).__name__}: {exc!r}', file=sys.stderr, flush=True)
+        # SystemExit carries its own status; everything else is a kill (the
+        # witness records the signal, then the KeyboardInterrupt arrives here)
+        # and the run reports failure instead of re-raising: the catchable path
+        # is the one that must still write the verdict and the console copy.
+        if isinstance(exc, SystemExit) and isinstance(exc.code, int):
+            rc = exc.code
+        else:
+            # Killed (SIGINT/SIGTERM) or a launcher SystemExit(0) with a
+            # witness-internal failure: the run never reached a verdict of its
+            # own, so it must not report success either.
+            rc = 1
+        STATE['rc'] = rc
     finally:
         nac_tile_router.TileRouter = real_router_cls
         if args.mode in ('create', 'smoke') and base_sha is not None:
@@ -1906,6 +2053,8 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
                 data['rootfs_base_untouched'] = base_sha == STATE['base_sha256_after']
                 if args.mode == 'create':
                     data['qemu_img_snapshot_l'] = STATE['snapshots_after']
+                if STATE.get('uncaught'):
+                    data['uncaught'] = STATE['uncaught']
                 write_evidence(evidence_path, data)
         run_dir = STATE.get('run_dir')
         if run_dir:
@@ -1926,23 +2075,35 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
             except (OSError, ValueError):
                 data = None
             if isinstance(data, dict) and data.get('reason') == 'in-progress':
-                data['reason'] = 'terminated-before-result'
+                if STATE.get('uncaught'):
+                    # the launcher raised before the witness could write a
+                    # result: name the exception instead of a generic stop
+                    data['reason'] = 'uncaught-' + STATE['uncaught']['type']
+                    data['uncaught'] = STATE['uncaught']
+                else:
+                    data['reason'] = 'terminated-before-result'
                 data['terminated_stage'] = data.get('stage')
                 data['sigterm'] = STATE.get('sigterm')
+                data['sigint'] = STATE.get('sigint')
+                data['host_liveness'] = _safe_liveness_summary()
                 data['note'] = ('the run was stopped before it produced a result; '
                                 'stage is the last one it reached')
                 write_evidence(evidence_path, data)
         if not evidence_path.exists():
             write_evidence(evidence_path, {
                 'mode': args.mode, 'label': args.label, 'tag': tag,
-                'reason': 'witness-did-not-write-evidence',
+                'reason': ('uncaught-' + STATE['uncaught']['type'])
+                          if STATE.get('uncaught') else 'witness-did-not-write-evidence',
                 'overlay': str(overlay),
+                'liveness': _liveness_kind(args.mode, args.no_click),
                 'loadvm': os.environ.get('NAC_RT_LOADVM'),
                 'run_dir': run_dir,
                 'env': bench_boot.env_snapshot(os.environ),
                 'host': bench_boot.host_snapshot(),
                 'gate_wait_seconds': round(STATE.get('gate_wait', 0.0), 1),
                 'port_wait_seconds': round(STATE.get('port_wait', 0.0), 1),
+                'host_liveness': _safe_liveness_summary(),
+                'uncaught': STATE.get('uncaught'),
                 'rootfs_base_sha256_before': base_sha,
                 'rootfs_base_sha256_after': STATE.get('base_sha256_after'),
                 'rootfs_base_untouched': (base_sha == STATE.get('base_sha256_after')),

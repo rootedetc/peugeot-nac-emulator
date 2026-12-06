@@ -14,11 +14,43 @@
 # than one QEMU per slot.
 #
 # A held lock whose pid is gone (agent crashed) is removed automatically.
+#
+# Keep-alive keeper (2026-11-29 create-5, unioned 2026-12-06 from
+# zeron/fleet2-instant-liveness @1bd31fb): while the command runs, a separate
+# keeper process (tools/qemu_gate_keepalive.sh) watches for a QEMU. Once the
+# child HAS started a QEMU and no QEMU is alive for NAC_QEMU_KEEPALIVE_GRACE
+# seconds (default 60), the workflow is over, so the keeper terminates the
+# child and this shell releases its lock. Without it a wrapper outlived its
+# dead QEMU by ~25 min and blocked every other lane.
+#
+# The keeper is strictly additive and per-slot: the gate passes it the lock it
+# actually holds ($LOCK.slotN in slot mode, $LOCK in legacy mode), so every
+# slot gets its own keeper and its own verdict file. The keeper may only
+# terminate a child whose QEMU is gone beyond the grace, and it NEVER releases
+# a lock itself -- a lock held by a live holder is only ever freed by the
+# gate's own exit trap / stale-lock rules below. The verdict file
+# (<held-lock>.keeper.json, or $NAC_KEEPER_META) records observed facts only:
+# reason=qemu-gone-child-killed / gate-keeper, never an invented marker.
 set -eu
 LOCK=${NAC_QEMU_GATE:-/tmp/nac-qemu-gate.lock}
 SLOTS=${NAC_QEMU_SLOTS:-1}
 case "$SLOTS" in ''|*[!0-9]*) SLOTS=1 ;; esac
 [ "$SLOTS" -lt 1 ] && SLOTS=1
+
+SELFDIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=tools/qemu_gate_lib.sh
+. "$SELFDIR/qemu_gate_lib.sh"
+# The gate's own qemu_alive() keeps its historic COUNT semantics (the capacity
+# wait below compares a number); the lib's boolean qemu_alive is for the
+# keeper. Both honour NAC_KEEPER_QEMU_PATTERN, so the gate and the keeper can
+# never disagree about the same process.
+qemu_alive() { qemu_alive_count; }
+
+# Keeper state (only set once a lock is held; see run_with_keeper).
+GRACE=${NAC_QEMU_KEEPALIVE_GRACE:-60}
+KEEPER=
+CHILD=
+HELD_LOCK=
 
 # Extra QEMU arguments for ONE granted run (instant-boot release transport).
 # Comma-separated so it survives make/env parsing; each item must start with
@@ -29,6 +61,72 @@ export_extra() {
         echo "qemu-gate: NAC_QEMU_EXTRA=${NAC_QEMU_EXTRA}" >&2
         export NAC_QEMU_EXTRA
     fi
+}
+
+
+# Lane-port release (instant-boot lane announces its listener ports as
+# NAC_QEMU_LANE_PORTS, "PORT,PID" rows; bare PORT rows are recorded only).
+# Runs on every gate exit so a finished run never leaves its ports bound by an
+# orphan; it signals ONLY pids the lane itself announced, never a lock holder.
+_lane_release_ports() {
+    meta=${NAC_KEEPER_META:-$HELD_LOCK.keeper.json}
+    for row in ${NAC_QEMU_LANE_PORTS:-}; do
+        port=${row%%,*}
+        pid=${row##*,}
+        case "$port" in ''|*[!0-9]*) continue ;; esac
+        [ "$pid" = "$port" ] && pid=0   # bare port row: record, nothing to signal
+        case "$pid" in ''|*[!0-9]*) continue ;; esac
+        if [ "$pid" -gt 0 ]; then
+            kill -TERM "$pid" 2>/dev/null || true
+        fi
+        printf '{"port": %s, "pid": %s, "released": %s}\n' \
+            "$port" "$pid" "$(date -u +%s)" >>"$meta" 2>/dev/null || true
+    done
+}
+
+# Exit trap for run_with_keeper: stop the keeper, stop the child, release the
+# lock this gate actually holds (never another slot's, never a live holder's).
+gate_cleanup() {
+    rc=$?
+    if [ -n "${NAC_QEMU_LANE_PORTS:-}" ]; then
+        echo "qemu-gate: releasing lane ports ${NAC_QEMU_LANE_PORTS}" >&2
+        _lane_release_ports
+    fi
+    if [ -n "${KEEPER:-}" ]; then
+        kill "$KEEPER" 2>/dev/null || true
+        wait "$KEEPER" 2>/dev/null || true
+    fi
+    if [ -n "${CHILD:-}" ]; then
+        kill "$CHILD" 2>/dev/null || true
+    fi
+    if [ -n "${HELD_LOCK:-}" ]; then
+        rm -rf "$HELD_LOCK"
+    fi
+    exit "$rc"
+}
+
+# Run the command in the background with the keeper watching it, then exit
+# with the command's status. HELD_LOCK is the lock dir this gate holds.
+run_with_keeper() {
+    HELD_LOCK=$1
+    shift
+    trap gate_cleanup EXIT INT TERM
+    # A previous holder's verdict file must never be read as this run's.
+    rm -f "${NAC_KEEPER_META:-$HELD_LOCK.keeper.json}" 2>/dev/null || true
+    "$@" &
+    CHILD=$!
+    sh "$SELFDIR/qemu_gate_keepalive.sh" "$HELD_LOCK" $$ "$CHILD" "$GRACE" &
+    KEEPER=$!
+    # wait must not be interrupted by our own TERM trap before the child is
+    # reaped: loop until the child is gone, then take its status.
+    set +e
+    while :; do
+        wait "$CHILD"
+        rc=$?
+        kill -0 "$CHILD" 2>/dev/null || break
+    done
+    set -e
+    exit "$rc"
 }
 
 
@@ -53,7 +151,6 @@ slots_live() {
 
 # Never let more QEMUs run than there are slots. This also catches a QEMU that
 # outlived its own lock (gate released, child alive): it still holds host ports.
-qemu_alive() { pgrep -x qemu-system-arm 2>/dev/null | wc -l | tr -d ' '; }
 wait_for_capacity() {
     while [ "$(qemu_alive)" -ge "$SLOTS" ]; do
         echo "qemu-gate: $(qemu_alive) QEMU(s) alive, capacity=$SLOTS; waiting" >&2
@@ -83,14 +180,12 @@ if [ "$SLOTS" -gt 1 ]; then
             export NAC_QEMU_SLOT
             NAC_QEMU_GATE_HELD=1
             export NAC_QEMU_GATE_HELD
-            trap 'rm -rf "$L"' EXIT INT TERM
             echo "qemu-gate: acquired slot $i (pid $$)" >&2
             # Same nested-gate contract as the single-slot path below: the
             # child must not take a second lock of its own (create-5 deadlock).
             export NAC_QEMU_GATE_HELD=1
             export_extra
-            "$@"
-            exit $?
+            run_with_keeper "$L" "$@"
         fi
         if [ -f "$L/pid" ]; then
             p=$(cat "$L/pid" 2>/dev/null || true)
@@ -122,7 +217,7 @@ while slots_live; do
     echo "qemu-gate: numbered slot holder active; waiting (legacy mode)" >&2
     sleep 5
 done
-while pgrep -x qemu-system-arm >/dev/null 2>&1; do
+while [ "$(qemu_alive)" -gt 0 ]; do
     if [ -d "$LOCK" ]; then
         break   # normal holder: the lock path below serializes us
     fi
@@ -137,7 +232,7 @@ while ! mkdir "$LOCK" 2>/dev/null; do
         if ! kill -0 "$p" 2>/dev/null || grep -q '^State:.*Z' "/proc/$p/status" 2>/dev/null; then
             # Do not clear the lock while its QEMU is still alive: that is the
             # orphan case that previously allowed two QEMUs to run.
-            if pgrep -x qemu-system-arm >/dev/null 2>&1; then
+            if [ "$(qemu_alive)" -gt 0 ]; then
                 echo "qemu-gate: stale lock $LOCK but a QEMU is still running; waiting" >&2
                 sleep 5
                 continue
@@ -150,7 +245,6 @@ while ! mkdir "$LOCK" 2>/dev/null; do
     sleep 5
 done
 echo $$ >"$LOCK/pid"
-trap 'rm -rf "$LOCK"' EXIT INT TERM
 # Tell any child harness (stock_full_boot.ensure_gate) it is already inside a
 # gate. The pid-file ancestor check misses multi-slot locks, so this is the
 # authoritative signal and prevents a pinned slot from waiting on itself.
@@ -164,4 +258,4 @@ echo "qemu-gate: acquired (pid $$)" >&2
 # 2026-11-29 21:18).
 export NAC_QEMU_GATE_HELD=1
 export_extra
-"$@"
+run_with_keeper "$LOCK" "$@"
