@@ -65,6 +65,23 @@ extracted QML/UI) and `firmware/w4-44.07.33.32/unpacked/rwdata/` (18 MiB).
 - Copy the `firmware/` tree next to this repo's `tools/` (same relative layout)
   using a private transfer (external disk, private object store, or the remote
   runner's persistent volume). Do not add it to git.
+
+### Owner map-SD dump (OD1 — owner confirmed 2026-12-06, path pending)
+
+The complete installed `/media/nav/map` tree from the owner's matching W4 unit
+(NDS map dataset; the official update tar ships only the 16 KB `PSA.NKS`
+placeholder). When the owner supplies the export:
+
+- keep it **outside the repo tree** at `~/nac-owner-nav/` (parent of `map/`),
+  with a per-file `owner-nav.sha256` manifest in the parent — never commit it
+  or any image built from it (vehicle-proprietary cartography; same rule as
+  `firmware/`);
+- record path + manifest sha256 + provenance here and in the run evidence
+  JSON (STATUS §7.6 OD1-plan step a);
+- the QEMU lane attaches it read-only via a disposable ext4 image
+  (`~/nac-owner-map-w4.ext4`, `-drive …,readonly=on` + `usb-storage`, rootfs
+  stays `snapshot=on`) and stages it into the guest with
+  `emulator-rt/guest/nac-owner-map.sh` before the nav stack starts.
 - For a remote Codex environment, mount/upload it at the same path; the prompt
   in `CODEX-REMOTE-PROMPT.md` tells the agent to run `check_assets.py` first.
 

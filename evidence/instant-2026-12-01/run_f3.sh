@@ -18,4 +18,8 @@ export NAC_INSTANT_RELEASE_DIAG=1
 export NAC_RT_SMP=${NAC_RT_SMP:-2}
 export NAC_RT_TCG_THREAD=multi
 export IB_WALL_DEADLINE_S=${IB_WALL_DEADLINE_S:-3000}
+# B8 lottery (lead 2026-12-01): a stalled attempt is a labelled no-claim and the
+# retry runs under a new label. IB_STALL_S: no carousel by then = stall.
+export IB_STALL_S=${IB_STALL_S:-420}
+export IB_BOOT_RETRIES=${IB_BOOT_RETRIES:-2}
 exec python3 -u tools/instant_boot.py --mode "$MODE" --label "$LABEL" --deadline "$DEADLINE"
