@@ -37,7 +37,8 @@
     "ink_agrees": 0.01,
     "colour_abs_agrees": 25,
     "colour_abs_far": 40,
-    "photo_cluster_frac": 0.065
+    "photo_cluster_frac": 0.065,
+    "status_text_ink": 0.02
   },
   "photos": {
     "08-drive-tiles.jpeg": {

@@ -39,7 +39,7 @@ Cross-check (same layout, different exposure — `04-climate` vs `05-climate2`):
 | `colour_abs_far` | 40 | mean colour frame-vs-photo (reported, not scored) |
 | `photo_cluster_frac` | 0.065 | a photo's content ratio vs the photo cluster |
 
-Verdict levels: `match`, `differ`, `flat-surface`, `cannot-verify`, `no-target`, `refused`.
+Verdict levels: `match`, `differ`, `flat-surface`, `present`, `cannot-verify`, `no-target`, `refused`.
 
 ## 3. What matches and what does not (structural)
 
@@ -58,36 +58,51 @@ Facts about the reference and the shipped QML, independent of a capture:
 
 **Open (no claim yet):**
 
-* the status-line group data (clock, temperatures, `AUTO`) is not in the captured frames (B4); a capture with empty bars is `cannot-verify`, never `match`;
+* the status-line group data (clock, temperatures, `AUTO`) is not in the captured frames (B3; earlier boards called the same gap B4); a capture with empty bars is `cannot-verify` for alignment and `differ` for the status text, never `match`;
 * the app centre is cropped from the app's 1920 pbuffer (`x=0..1280`) by the host compositor; the `content_x` check exists to prove that crop lands on [320,1600) once a capture carries bar ink to align to.
 
 ## 4. Captures compared
 
-| capture | screen | verdict | provenance | frame details |
+| capture | screen | verdict | provenance | B3 gate | frame details |
+|---|---|---|---|---|---|
+| `fid-climate-run2` | `climate` | cannot verify | undeclared | blocked | status text: no clock/temperature ink in the band zone (left 0.01358, right 0.00069; threshold 0.020) - the B3 gap; content rect: the status bars carry no ink to align to (quality=0.00321) |
+| `fid-media-r25` | `media` | cannot verify | declared | blocked | status text: no clock/temperature ink in the band zone (left 0.01358, right 0.00069; threshold 0.020) - the B3 gap; content rect: the status bars carry no ink to align to (quality=0.00321) |
+
+### B3-dependent rows (clock/temperature pixels)
+
+These rows cannot reach `match` until a post-B3 stock-lane frame carries real HH:MM/temperature pixels (`NAC_RT_GROUP ... item_vis=1 in_frame=1` and text-zone ink). The frame below is part of the row's own history, so re-capture it from the post-B3 run — the committed PNG keeps its empty bars forever.
+
+| capture | screen | text ink | groups in frame | why blocked |
 |---|---|---|---|---|
-| `fid-climate-run2` | `climate` | cannot verify | undeclared | content rect: the status bars carry no ink to align to (quality=0.00321) |
-| `fid-media-r25` | `media` | cannot verify | declared | content rect: the status bars carry no ink to align to (quality=0.00321) |
+| `fid-climate-run2` | `climate` | no | unknown | no text-zone ink, no group trace in that console |
+| `fid-media-r25` | `media` | no | unknown | no text-zone ink, no group trace in that console |
 
 ### fid-climate-run2 — climate
 
 * verdict: cannot verify
 * provenance: undeclared (no NAC_RT_GLDIAG/NAC_RT_BRIDGE_LOADED marker in the console: pixel provenance undeclared)
+* B3 gate: blocked
 * frame `evidence/climate-2026-11-28/run2/02-climate-final.png` (1920x720) — cannot verify
   * status ink: left 0.00709, right 0.00069
+  * status text ink (threshold 0.020): left 0.01358, right 0.00069 — absent
   * bar margins: None / None (equal within 0.03) — cannot-verify
   * content ratio: frame 1.7778 vs photo 1.7641 — match
   * colour Δ: content 106.2 (informational, target 40)
+  * reason: status text: no clock/temperature ink in the band zone (left 0.01358, right 0.00069; threshold 0.020) - the B3 gap
   * reason: content rect: the status bars carry no ink to align to (quality=0.00321)
 
 ### fid-media-r25 — media
 
 * verdict: cannot verify
 * provenance: declared (declared)
+* B3 gate: blocked
 * frame `evidence/r25/01-media-open.png` (1920x720) — cannot verify
   * status ink: left 0.00711, right 0.00069
+  * status text ink (threshold 0.020): left 0.01358, right 0.00069 — absent
   * bar margins: None / None (equal within 0.03) — cannot-verify
   * content ratio: frame 1.7778 vs photo 1.814 — match
   * colour Δ: content 115.9 (informational, target 40)
+  * reason: status text: no clock/temperature ink in the band zone (left 0.01358, right 0.00069; threshold 0.020) - the B3 gap
   * reason: content rect: the status bars carry no ink to align to (quality=0.00321)
 
 ## 5. Commands

@@ -13,6 +13,7 @@
       "screen": "climate",
       "verdict": "cannot-verify",
       "reasons": [
+        "status text: no clock/temperature ink in the band zone (left 0.01358, right 0.00069; threshold 0.020) - the B3 gap",
         "content rect: the status bars carry no ink to align to (quality=0.00321)"
       ],
       "metrics": {
@@ -29,6 +30,35 @@
           ],
           "tolerance_frac": 0.02
         },
+        "status_text": {
+          "threshold": 0.02,
+          "zones": {
+            "left": {
+              "x": [
+                0,
+                320
+              ],
+              "y": [
+                0,
+                360
+              ],
+              "ink": 0.01358
+            },
+            "right": {
+              "x": [
+                1600,
+                1920
+              ],
+              "y": [
+                0,
+                360
+              ],
+              "ink": 0.00069
+            }
+          },
+          "present": false,
+          "note": "screening measurement: text-grade ink in the band zone the reference photos and the shipped group rects share; it does not read the characters. The B3 gate also needs the console group trace (item_vis=1 in_frame=1)."
+        },
         "content_x": {
           "bar_margin_left_frac": null,
           "bar_margin_right_frac": null,
@@ -41,6 +71,7 @@
           "frame": 1.7778,
           "reference": 1.7641,
           "projection": "flat-content-aspect",
+          "applicable": true,
           "note": "the emulated surface is a flat 1920x720 frame (content 1280x720). If the reference panel is a different aspect, the photo differs here by the panel delta, which is labelled flat-surface, never a defect and never a pass."
         },
         "colour": {
@@ -80,9 +111,8 @@
             "right_bar": 0.00069
           },
           "reference_content": 0.0806,
-          "target_abs": 0.015,
           "status": "informational",
-          "note": "the capture has no clock/temperature text yet (B4); the bars are ink-measured on the capture side only, never scored"
+          "note": "the capture has no clock/temperature text yet (B3); the bars are ink-measured on the capture side only, never scored"
         }
       },
       "checks": {
@@ -94,12 +124,28 @@
   "provenance": {
     "markers": [],
     "marker_count": 0,
-    "console": [],
+    "console": [
+      "evidence/climate-2026-11-28/run2/console-02-climate-final.log"
+    ],
     "notes": [],
     "verdict": "undeclared",
     "problems": [
       "no NAC_RT_GLDIAG/NAC_RT_BRIDGE_LOADED marker in the console: pixel provenance undeclared"
     ]
+  },
+  "status_groups": {
+    "source": "console",
+    "traced": false,
+    "sides": {},
+    "in_frame_both": null,
+    "note": "no NAC_RT_GROUP line in the console: group state unknown, the pixel text measurement is the only signal"
+  },
+  "b3_gated": true,
+  "b3_gate": {
+    "text_present": false,
+    "groups_in_frame": null,
+    "flip_when": "a post-B3 stock-lane frame with real HH:MM/temperature pixels: NAC_RT_GROUP side=LW|RW item_vis=1 in_frame=1 and text-zone ink >= status_text_ink",
+    "note": "a gate, not an acceptance: full_os_witness.py still owns the pass; this tool only reports whether the pixels exist"
   },
   "reference": {
     "photo": "04-climate.jpeg",
@@ -109,13 +155,12 @@
   "thresholds": {
     "status_band_frac": 0.02,
     "content_x_frac": 0.03,
-    "content_ratio_frac": 0.2,
     "flat_surface_frac": 0.1,
-    "ink_far": 0.015,
     "ink_agrees": 0.01,
     "colour_abs_agrees": 25,
     "colour_abs_far": 40,
-    "photo_cluster_frac": 0.065
+    "photo_cluster_frac": 0.065,
+    "status_text_ink": 0.02
   },
   "verdict": "cannot-verify",
   "acceptance": {

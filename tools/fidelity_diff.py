@@ -55,6 +55,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -116,14 +117,29 @@ TOL = {
     'colour_abs_agrees': 25,      # mean colour between the two climate photos
     'colour_abs_far': 40,         # mean colour frame-vs-photo (reported, not scored)
     'photo_cluster_frac': 0.065,  # a photo's content ratio vs the photo cluster
+    'status_text_ink': 0.02,      # band-zone ink floor for clock/temperature text
 }
-VERDICT_LEVELS = ('match', 'differ', 'flat-surface', 'cannot-verify', 'no-target',
-                  'refused')
+VERDICT_LEVELS = ('match', 'differ', 'flat-surface', 'present', 'cannot-verify',
+                  'no-target', 'refused')
 
 # bands in the surface image
 STATUS_LEFT = (0, CONTENT_X)
 STATUS_RIGHT = (CONTENT_X + CONTENT_W, SURFACE_W)
 CONTENT_BAND = (CONTENT_X, CONTENT_X + CONTENT_W)
+
+# Status-line text zones: the band region where both the owner photos (clock
+# near the top of the right band, driver temperature ~40 % down the left band;
+# evidence/reference-real-ui-2026-11-28/NOTES.md item 1) and the shipped group
+# rects (LW 150x85 at 35,0 and RW 320x85 at 50,-5 in
+# evidence/statusline-2026-12-01/f3-b3-layout27-pushcheck-run3) place the text.
+# A *screening* measurement: it detects text-bearing ink in the zone, it does
+# not read HH:MM. `NAC_RT_GROUP ... item_vis=1 in_frame=1` from the console is
+# the independent second signal (see ``read_status_groups``); neither alone
+# flips the B3 gate (``build_sidecar``).
+STATUS_TEXT_ZONES = {
+    'left': (0, CONTENT_X, 0, SURFACE_H // 2),
+    'right': (CONTENT_X + CONTENT_W, SURFACE_W, 0, SURFACE_H // 2),
+}
 
 # Photo detection: a green tint band of >25 % column coverage, grouped when
 # broken by a <18 px gap (the untinted edge of a bar).
@@ -560,6 +576,33 @@ def band_colour(img, x0, x1):
     return tuple(round(t / max(1, n), 1) for t in tot)
 
 
+def status_text_ink(img):
+    """Ink in the band zone where the real unit shows clock/temperature text.
+
+    Screening only: it reports whether the zone carries text-grade ink, never
+    which characters. An empty status line (the B3 gap) scores 0 here even when
+    a faint band border keeps ``band_ink`` above zero.
+    """
+    out = {'threshold': TOL['status_text_ink'], 'zones': {}}
+    for side, (x0, x1, y0, y1) in STATUS_TEXT_ZONES.items():
+        x1, y1 = min(x1, img.w), min(y1, img.h)
+        if x1 <= x0 or y1 <= y0:
+            out['zones'][side] = {'x': [x0, x1], 'y': [y0, y1], 'ink': 0.0}
+            continue
+        sub = img.crop(x0, y0, x1, y1)
+        out['zones'][side] = {
+            'x': [x0, x1], 'y': [y0, y1],
+            'ink': round(band_ink(sub, 0, sub.w - 1), 5),
+        }
+    out['present'] = all(z['ink'] >= TOL['status_text_ink']
+                         for z in out['zones'].values())
+    out['note'] = ('screening measurement: text-grade ink in the band zone the '
+                   'reference photos and the shipped group rects share; it does '
+                   'not read the characters. The B3 gate also needs the console '
+                   'group trace (item_vis=1 in_frame=1).')
+    return out
+
+
 def measure_capture_frame(img, screen, model):
     ref = model['screens'].get(screen)
     known = screen in ROLES
@@ -594,10 +637,25 @@ def measure_capture_frame(img, screen, model):
     }
     if left_ink <= 0 and right_ink <= 0:
         out['reasons'].append(
-            'status line: both 320 px bands are empty (no ink) - the B4 gap')
+            'status line: both 320 px bands are empty (no ink) - the B3 gap')
         out['checks']['status_bands'] = 'differ'
     else:
         out['checks']['status_bands'] = 'match'
+
+    # 1b. status-line text: the clock/temperature must leave text-grade ink in
+    #     the band zone. This is the pixel half of the B3 gate; the console
+    #     group trace (item_vis=1 in_frame=1) is the other half, applied in
+    #     ``build_sidecar``.
+    text = status_text_ink(img)
+    out['metrics']['status_text'] = text
+    if not text['present']:
+        zones = ', '.join('%s %.5f' % (k, z['ink'])
+                          for k, z in text['zones'].items())
+        out['reasons'].append(
+            'status text: no clock/temperature ink in the band zone (%s; '
+            'threshold %.3f) - the B3 gap' % (zones, text['threshold']))
+    if ROLES.get(screen) == 'chrome':
+        out['checks']['status_text'] = 'match' if text['present'] else 'differ'
 
     if ROLES.get(screen) != 'chrome':
         # 2. the bar margins of this frame: flat 1280x720 at [320,1600), so the
@@ -634,12 +692,18 @@ def measure_capture_frame(img, screen, model):
         'frame': fr_ratio,
         'reference': ref_ratio,
         'projection': model['projection']['key'],
+        'applicable': ROLES.get(screen) != 'chrome',
         'note': 'the emulated surface is a flat 1920x720 frame (content 1280x720). '
                 'If the reference panel is a different aspect, the photo differs '
                 'here by the panel delta, which is labelled flat-surface, never a '
                 'defect and never a pass.',
     }
-    if ref.get('reference') is None:
+    if ROLES.get(screen) == 'chrome':
+        # No photo shows the chrome itself, so the content ratio is not a check
+        # the statusline row owes; recording it as `no-target` would make the row
+        # permanently unverifiable even after B3 lands.
+        out['metrics']['content_ratio']['reference'] = None
+    elif ref.get('reference') is None:
         out['reasons'].append('reference: ' + ref.get('no_reference_reason', 'not recovered'))
         out['checks']['content_ratio'] = 'no-target'
     else:
@@ -674,7 +738,7 @@ def measure_capture_frame(img, screen, model):
             'capture': {'left_bar': left_ink, 'right_bar': right_ink},
             'reference_content': ref_ink.get('content'),
             'status': 'informational',
-            'note': 'the capture has no clock/temperature text yet (B4); the bars '
+            'note': 'the capture has no clock/temperature text yet (B3); the bars '
                     'are ink-measured on the capture side only, never scored',
         }
 
@@ -683,11 +747,12 @@ def measure_capture_frame(img, screen, model):
 
 
 # Checks a frame owes before its verdict means anything:
-#  - chrome (statusline): at least the ink measurement of both bars;
+#  - chrome (statusline): both bars' ink AND the clock/temperature text zone
+#    (the statusline row *is* the status line, so empty text is a real difference);
 #  - content screens: the bar margins AND the content ratio.
 def owed_checks(screen, size):
     if ROLES.get(screen) == 'chrome':
-        return {'status_bands'}
+        return {'status_bands', 'status_text'}
     checks = {'content_ratio'}
     if size == [SURFACE_W, SURFACE_H]:
         checks.add('content_x')
@@ -703,6 +768,11 @@ def _frame_verdict(frame):
     # match from the one check that happened to be recorded.
     if not checks or not owed_checks(frame['screen'], frame['size']) <= set(checks):
         return 'cannot-verify'
+    # The reference frames carry the clock/temperature text. Without it the row
+    # cannot be verified either way (B3); the chrome row additionally records the
+    # failed `status_text` check, content rows keep their geometry checks.
+    if not frame['metrics'].get('status_text', {}).get('present', False):
+        return 'cannot-verify'
     if any(v == 'differ' for v in checks.values()):
         return 'differ'
     if any(v == 'no-target' for v in checks.values()):
@@ -715,6 +785,62 @@ def _frame_verdict(frame):
 # ---------------------------------------------------------------------------
 # provenance
 # ---------------------------------------------------------------------------
+GROUP_RE = re.compile(
+    r'NAC_RT_GROUP side=(?P<side>LW|RW)\b(?P<rest>.*)')
+GROUP_FIELD = re.compile(r'\b(?P<key>item_vis|in_frame|opacity)=(-?\d+(?:\.\d+)?)')
+GROUP_SIZE = re.compile(r'\bsize=(\S+)')
+GROUP_POS = re.compile(r'\bitem_pos=(\S+)')
+
+
+def read_status_groups(console_paths):
+    """The last attached status-line group per side, from the console trace.
+
+    ``NAC_RT_GROUP side=LW depth=2 index=0 ... item_vis=1 ... in_frame=1`` is
+    the guest-observed half of the B3 gate: a group that is attached but not
+    ``in_frame`` proves the labels never reached a captured surface. When the
+    console has no group trace at all the answer is ``None`` (unknown), never
+    ``False``: the pixel measurement then stands alone.
+    """
+    text = ''
+    for p in console_paths or []:
+        try:
+            text += Path(p).read_text(errors='replace')
+        except OSError:
+            pass
+    groups = {}
+    for line in text.splitlines():
+        m = GROUP_RE.search(line)
+        if not m:
+            continue
+        side = 'left' if m.group('side') == 'LW' else 'right'
+        fields = {k: v for k, v in GROUP_FIELD.findall(m.group('rest'))}
+        size = GROUP_SIZE.search(m.group('rest'))
+        pos = GROUP_POS.search(m.group('rest'))
+        rec = {
+            'item_vis': int(fields['item_vis']) if 'item_vis' in fields else None,
+            'in_frame': int(fields['in_frame']) if 'in_frame' in fields else None,
+            'opacity': float(fields['opacity']) if 'opacity' in fields else None,
+            'size': size.group(1) if size else None,
+            'item_pos': pos.group(1) if pos else None,
+        }
+        # keep the attached item when several groups share a side
+        if groups.get(side, {}).get('item_vis') == 1 and rec['item_vis'] != 1:
+            continue
+        groups[side] = rec
+    if not groups:
+        return {'source': 'console', 'traced': False, 'sides': {},
+                'in_frame_both': None,
+                'note': 'no NAC_RT_GROUP line in the console: group state '
+                        'unknown, the pixel text measurement is the only signal'}
+    in_frame_both = bool(
+        groups.get('left', {}).get('in_frame') == 1
+        and groups.get('right', {}).get('in_frame') == 1)
+    return {'source': 'console', 'traced': True, 'sides': groups,
+            'in_frame_both': in_frame_both,
+            'note': 'guest-observed status-line groups; item_vis=1 in_frame=1 is '
+                    'the B3 acceptance wording in notes/STATUS-2026-11-29.md §7.2'}
+
+
 def read_provenance(console_paths):
     text, notes = '', []
     for p in console_paths or []:
@@ -750,9 +876,22 @@ def provenance_verdict(prov):
 def build_sidecar(screen, frames, console_paths, model, capture_id):
     prov = read_provenance(console_paths)
     pv, problems = provenance_verdict(prov)
+    groups = read_status_groups(console_paths)
     ref = model['screens'].get(screen, {})
     measured = [measure_capture_frame(_read_image(p), screen, model) for p in frames]
     verdict = combine_verdict(measured, pv)
+    if ROLES.get(screen) == 'chrome' and verdict == 'match':
+        # the statusline row is the chrome itself: every check can pass without a
+        # photo target, so it reports "present", never a photo match.
+        verdict = 'present'
+    text_present = bool(measured and
+                        measured[0]['metrics'].get('status_text', {}).get('present'))
+    groups_ok = groups.get('in_frame_both')
+    # B3 gate: clock/temperature pixels. Both halves must agree that the text is
+    # there -- ink in the band zone AND the guest-observed group in frame. A
+    # missing group trace is unknown, so the pixel half decides alone; that is
+    # recorded, never silently treated as a pass.
+    b3_gated = (not text_present) or groups_ok is False
     return {
         'schema': SCHEMA,
         'capture_id': capture_id,
@@ -760,6 +899,17 @@ def build_sidecar(screen, frames, console_paths, model, capture_id):
         'role': ROLES.get(screen, 'unknown'),
         'frames': measured,
         'provenance': {**prov, 'verdict': pv, 'problems': problems},
+        'status_groups': groups,
+        'b3_gated': b3_gated,
+        'b3_gate': {
+            'text_present': text_present,
+            'groups_in_frame': groups_ok,
+            'flip_when': 'a post-B3 stock-lane frame with real HH:MM/temperature '
+                         'pixels: NAC_RT_GROUP side=LW|RW item_vis=1 in_frame=1 and '
+                         'text-zone ink >= status_text_ink',
+            'note': 'a gate, not an acceptance: full_os_witness.py still owns the '
+                    'pass; this tool only reports whether the pixels exist',
+        },
         'reference': {'photo': ref.get('primary'),
                       'projection': model['projection']['key'],
                       'frame_content_ratio': model['projection']['frame_content_ratio']},
@@ -777,6 +927,9 @@ def build_sidecar(screen, frames, console_paths, model, capture_id):
 def combine_verdict(frames, provenance):
     if provenance == 'bridged':
         return 'refused'
+    if provenance == 'undeclared':
+        # unprovenanced pixels can never be a match, whatever they measure
+        return 'cannot-verify'
     if not frames:
         return 'cannot-verify'
     verdicts = {f['verdict'] for f in frames}
@@ -792,6 +945,7 @@ def combine_verdict(frames, provenance):
 _VERDICT_TEXT = {
     'match': 'matches reference', 'differ': '**DIFFERS**',
     'flat-surface': 'flat-surface (known delta)', 'cannot-verify': 'cannot verify',
+    'present': 'structure present (no photo target)',
     'no-target': 'no target', 'refused': '**REFUSED** (drawn page)',
 }
 
@@ -904,8 +1058,9 @@ def render_report(model, sidecars):
     a('**Open (no claim yet):**')
     a('')
     a('* the status-line group data (clock, temperatures, `AUTO`) is not in the '
-      'captured frames (B4); a capture with empty bars is `cannot-verify`, never '
-      '`match`;')
+      'captured frames (B3; earlier boards called the same gap B4); a capture '
+      'with empty bars is `cannot-verify` for alignment and `differ` for the '
+      'status text, never `match`;')
     a('* the app centre is cropped from the app\'s 1920 pbuffer (`x=0..1280`) by '
       'the host compositor; the `content_x` check exists to prove that crop lands '
       'on [320,1600) once a capture carries bar ink to align to.')
@@ -924,14 +1079,44 @@ def render_report(model, sidecars):
         a('python3 tools/fidelity_diff.py --write-report')
         a('```')
     else:
-        a('| capture | screen | verdict | provenance | frame details |')
-        a('|---|---|---|---|---|')
+        a('| capture | screen | verdict | provenance | B3 gate | frame details |')
+        a('|---|---|---|---|---|---|')
         for sc in sidecars:
             fr = sc['frames'][0] if sc['frames'] else {}
             det = '; '.join(fr.get('reasons') or ['—']) if fr else 'no frame'
-            a('| `%s` | `%s` | %s | %s | %s |' % (
+            gate = 'blocked' if sc.get('b3_gated') else 'open'
+            a('| `%s` | `%s` | %s | %s | %s | %s |' % (
                 sc['capture_id'], sc['screen'], _VERDICT_TEXT.get(sc['verdict'], sc['verdict']),
-                sc['provenance']['verdict'], det.replace('|', '\\|')[:240]))
+                sc['provenance']['verdict'], gate, det.replace('|', '\\|')[:240]))
+        a('')
+        gated = [sc for sc in sidecars if sc.get('b3_gated')]
+        a('### B3-dependent rows (clock/temperature pixels)')
+        a('')
+        if not gated:
+            a('No committed capture is held by B3.')
+        else:
+            a('These rows cannot reach `match` until a post-B3 stock-lane frame '
+              'carries real HH:MM/temperature pixels (`NAC_RT_GROUP ... '
+              'item_vis=1 in_frame=1` and text-zone ink). The frame below is '
+              'part of the row\'s own history, so re-capture it from the post-B3 '
+              'run — the committed PNG keeps its empty bars forever.')
+            a('')
+            a('| capture | screen | text ink | groups in frame | why blocked |')
+            a('|---|---|---|---|---|')
+            for sc in gated:
+                bt = (sc.get('b3_gate') or {}).get('text_present')
+                gi = (sc.get('b3_gate') or {}).get('groups_in_frame')
+                why = []
+                if not bt:
+                    why.append('no text-zone ink')
+                if gi is False:
+                    why.append('group traced but not in_frame')
+                elif gi is None:
+                    why.append('no group trace in that console')
+                a('| `%s` | `%s` | %s | %s | %s |' % (
+                    sc['capture_id'], sc['screen'], 'yes' if bt else 'no',
+                    {True: 'yes', False: 'no', None: 'unknown'}[gi],
+                    ', '.join(why) or '—'))
         a('')
         for sc in sidecars:
             a('### %s — %s' % (sc['capture_id'], sc['screen']))
@@ -940,6 +1125,7 @@ def render_report(model, sidecars):
             a('* provenance: %s (%s)' % (
                 sc['provenance']['verdict'],
                 '; '.join(sc['provenance']['problems']) or 'declared'))
+            a('* B3 gate: %s' % ('blocked' if sc.get('b3_gated') else 'open'))
             for fr in sc['frames']:
                 a('* frame `%s` (%dx%d) — %s' % (fr['path'], fr['size'][0],
                                                  fr['size'][1],
@@ -947,6 +1133,13 @@ def render_report(model, sidecars):
                 sb = fr['metrics'].get('status_bands', {})
                 if sb:
                     a('  * status ink: left %.5f, right %.5f' % (sb['left_ink'], sb['right_ink']))
+                st = fr['metrics'].get('status_text') or {}
+                if st:
+                    a('  * status text ink (threshold %.3f): %s — %s' % (
+                        st.get('threshold', 0),
+                        ', '.join('%s %.5f' % (k, z['ink'])
+                                  for k, z in st.get('zones', {}).items()),
+                        'present' if st.get('present') else 'absent'))
                 cx = fr['metrics'].get('content_x')
                 if cx:
                     a('  * bar margins: %s / %s (equal within %s) — %s' % (
@@ -956,7 +1149,8 @@ def render_report(model, sidecars):
                 cr = fr['metrics'].get('content_ratio', {})
                 if cr:
                     a('  * content ratio: frame %s vs photo %s — %s' % (
-                        cr['frame'], cr['reference'], fr['checks'].get('content_ratio')))
+                        cr['frame'], cr['reference'],
+                        fr['checks'].get('content_ratio', 'not applicable')))
                 col = fr['metrics'].get('colour')
                 if col:
                     a('  * colour Δ: %s (informational, target %.0f)' % (
