@@ -33,7 +33,6 @@ extern int fprintf(void *, const char *, ...);
 extern char *getenv(const char *);
 extern long strtol(const char *, char **, int);
 extern int getpid(void);
-extern int signal(int, void *);
 extern void *fopen(const char *, const char *);
 extern int fclose(void *);
 extern char *fgets(char *, int, void *);
@@ -45,6 +44,21 @@ typedef struct _IO_FILE FILE;
 extern FILE *stderr;
 
 #define SIGUSR1_NR 10
+/* glibc ARM struct sigaction: handler, sigset_t (128 bytes), flags, restorer.
+ * SA_SIGINFO is what makes the third handler argument a real ucontext_t; a
+ * plain signal() handler gets only the signal number, so the old code's
+ * "ucontext" pointer was whatever r1/r2 held (2026-12-06: it faulted at
+ * 0x25c reading words[0x5c/4]). */
+#define SA_SIGINFO 4
+
+struct sigaction_abi {
+    void *handler;
+    unsigned long mask[32];
+    int flags;
+    void *restorer;
+};
+extern int sigaction(int, const struct sigaction_abi *,
+                     struct sigaction_abi *);
 
 /* glibc 2.18 armhf struct dirent (ino_t/off_t are 32-bit here). */
 struct nac_dirent {
@@ -228,6 +242,7 @@ static void dump_handler(int sig, void *info, void *uctx)
     volatile unsigned *words = (volatile unsigned *)uctx;
     FILE *file;
     (void)info;
+    if (!words) return;
     if (v && v[0]) max = strtol(v, 0, 10);
     if (max <= 0 || dump_count >= max) return;
     ++dump_count;
@@ -251,8 +266,16 @@ static void dump_handler(int sig, void *info, void *uctx)
 __attribute__((constructor)) static void nac_stall_dump_init(void)
 {
     const char *v = getenv("NAC_MASTER_DUMP");
+    struct sigaction_abi sa;
+    int i;
     if (!v || v[0] != '1' || v[1] != '\0') return;
-    signal(SIGUSR1_NR, (void *)dump_handler);
+    /* sigaction(SA_SIGINFO), not signal(): only then is the third argument a
+     * genuine ucontext_t, which is the whole point of this observer. */
+    sa.handler = (void *)dump_handler;
+    sa.flags = SA_SIGINFO;
+    sa.restorer = 0;
+    for (i = 0; i < 32; ++i) sa.mask[i] = 0;
+    sigaction(SIGUSR1_NR, &sa, 0);
     put_text(stderr, "NAC_MASTER_DUMP_READY pid=");
     put_dec(stderr, (unsigned long)getpid());
     putc('\n', stderr);

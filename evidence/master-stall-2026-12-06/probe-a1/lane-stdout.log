@@ -1,0 +1,7 @@
+QEMU pid 99326; diagnostic lane
+Console: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-mstall-32svhkxl/run/console.log
+QMP: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-mstall-32svhkxl/run/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 569 bytes
+Guest entry launched
+Optional guest command file: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-mstall-32svhkxl/run/extra.cmd

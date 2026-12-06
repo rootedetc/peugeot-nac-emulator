@@ -555,7 +555,7 @@ start_master_guarded() {
                     sleep "$s"
                     [ -r "/proc/$mp/maps" ] || { echo "NAC_MASTER_MAPS_GONE pid=$mp after=${s}s"; break; }
                     echo "NAC_MASTER_MAPS_BEGIN pid=$mp after=${s}s"
-                    grep -E 'libHMIUtils|libc-|ld-|UIFwkMaster|libQt5Core' \
+                    grep -E 'libHMIUtils|libc[-.]|libdl[-.]|ld-|UIFwkMaster|libQt5Core|libdbus|libpthread' \
                         "/proc/$mp/maps" 2>/dev/null | sed 's/^/NAC_MASTER_MAP /'
                     echo "NAC_MASTER_MAPS_END pid=$mp after=${s}s"
                 done

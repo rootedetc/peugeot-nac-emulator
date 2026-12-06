@@ -88,6 +88,14 @@ class DumpObserverTest(unittest.TestCase):
         # sp=21, lr=22, pc=23 words == 0x54, 0x58, 0x5c
         self.assertEqual([21 * 4, 22 * 4, 23 * 4], [0x54, 0x58, 0x5c])
 
+    def test_sigaction_abi_is_the_glibc_arm_one(self):
+        # struct sigaction on glibc ARM: handler, 128-byte sigset_t, flags,
+        # restorer; SA_SIGINFO = 4. A wrong layout here would corrupt the
+        # guest's signal disposition.
+        self.assertIn("unsigned long mask[32]", self.text)
+        self.assertIn("#define SA_SIGINFO 4", self.text)
+        self.assertIn("if (!words) return;", self.text)
+
     def test_inert_by_default_and_bounded(self):
         self.assertIn('getenv("NAC_MASTER_DUMP")', self.text)
         self.assertIn("if (!v || v[0] != '1' || v[1] != '\\0') return;", self.text)
@@ -95,9 +103,14 @@ class DumpObserverTest(unittest.TestCase):
         self.assertIn("dump_count >= max", self.text)
 
     def test_does_not_replace_the_handler_semantics(self):
-        # one handler, SIGUSR1, no ptrace/debugger, no reply
+        # one handler, SIGUSR1, no ptrace/debugger, no reply - and installed
+        # with sigaction(SA_SIGINFO) so the third argument really is a
+        # ucontext_t (signal() handed the handler a garbage pointer and the
+        # reader faulted at 0x25c, 2026-12-06).
         self.assertIn("#define SIGUSR1_NR 10", self.text)
-        self.assertIn("signal(SIGUSR1_NR, (void *)dump_handler)", self.text)
+        self.assertIn("sa.flags = SA_SIGINFO", self.text)
+        self.assertIn("sigaction(SIGUSR1_NR, &sa, 0)", self.text)
+        self.assertNotIn("signal(SIGUSR1_NR", self.text)
         code = self.text[self.text.index("#define SIGUSR1_NR"):]
         for banned in ("ptrace(", "PTRACE", "dbus_"):
             self.assertNotIn(banned, code)
@@ -357,7 +370,7 @@ class ProbeTest(unittest.TestCase):
     def test_attribution_fields_are_in_the_report(self):
         for key in ('"requestname_seen"', '"dump_ready"', '"master_preload"',
                     '"svc_wait"', '"mock_owner"', '"crash_lines"',
-                    '"fetch_done"', '"dump_one"', '"threads"'):
+                    '"fetch_done"', '"dump_one"', '"threads"', '"maps"'):
             self.assertIn(key, self.text, key)
 
 

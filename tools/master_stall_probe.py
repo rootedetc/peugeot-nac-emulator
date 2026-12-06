@@ -502,6 +502,8 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "",
         "fetch_done": "NAC_DUMP_FETCH_END" in text,
         "dump_one": re.findall(r"MS_DUMP_ONE .*", text)[-4:],
         "threads": re.findall(r"MS_DUMP_THREAD .*", text)[-40:],
+        "maps": re.findall(
+            r"NAC_MASTER_MAPS?(?:_(?:BEGIN|END|GONE))? .*", text)[-60:],
         "master_preload": re.findall(r"NAC_MASTER_PRELOAD path=.*", text)[-3:],
         "svc_wait": (re.findall(r"NAC_MASTER_SVC_WAIT .*", text) or [None])[-1],
         "mock_owner": re.findall(

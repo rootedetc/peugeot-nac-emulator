@@ -1,0 +1,689 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.016169] Calibrating delay loop... 3287.04 BogoMIPS (lpj=3287040)
+[    0.872048] pid_max: default: 32768 minimum: 301
+[    0.872048] Mount-cache hash table entries: 512
+[    1.016867] Initializing cgroup subsys devices
+[    1.017769] Initializing cgroup subsys freezer
+[    1.018605] Initializing cgroup subsys blkio
+[    1.023885] CPU: Testing write buffer coherency: ok
+[    1.092486] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    1.093894] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.146718] Brought up 1 CPUs
+[    1.147466] SMP: Total of 1 processors activated (3287.04 BogoMIPS).
+[    1.147928] CPU: All CPU(s) started in SVC mode.
+[    1.218636] devtmpfs: initialized
+[    1.335565] pinctrl core: initialized pinctrl subsystem
+[    1.352105] regulator-dummy: no parameters
+[    1.410179] NET: Registered protocol family 16
+[    1.518280] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    1.556846] Use WDOG1 as reset source
+[    1.723504] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    1.723504] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    1.733383] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    1.739895] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    1.750257] cpu: 725 <--> 1450 mV at 1100 mV 
+[    1.760091] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    1.768363] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    1.779319] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    1.796567] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    1.806846] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    1.845193] imx_mmdc_probe: failed to enable automatic power saving
+[    1.850517] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.858129] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.937091] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.956671] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    2.068675] bio: create slab <bio-0> at 0
+[    2.086584] polling=1 (default setting)
+[    2.093294] stmp_reset_block(c0870000): module reset timeout
+[    2.097650] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    2.112060] 3P3V: 3300 mV 
+[    2.116130] usb_otg_vbus: 5000 mV 
+[    2.119628] usb_vbus: 5000 mV 
+[    2.145522] usbcore: registered new interface driver usbfs
+[    2.149482] usbcore: registered new interface driver hub
+[    2.155246] usbcore: registered new device driver usb
+[    2.159536] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    2.160020] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    2.160040] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    2.160040] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    2.160040] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    2.160040] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    2.160040] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    2.160040] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    2.160040] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    2.160040] i2c i2c-0: bus clockfree enabled, mode 1
+[    2.160040] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    2.160040] i2c i2c-0: bus_clock_free start, mode 1
+[    2.160040] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    2.163120] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    2.163340] i2c i2c-0: bus_clock_free end
+[    2.164132] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    2.164308] i2c i2c-0: IMX I2C adapter registered
+[    2.171898] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    2.197748] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    2.198650] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    2.198804] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    2.198936] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    2.199046] i2c i2c-1: bus clockfree enabled, mode 1
+[    2.199178] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    2.199332] i2c i2c-1: bus_clock_free start, mode 1
+[    2.199486] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    2.205734] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    2.205844] i2c i2c-1: bus_clock_free end
+[    2.205976] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    2.206086] i2c i2c-1: IMX I2C adapter registered
+[    2.212620] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    2.217658] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    2.218670] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    2.218824] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    2.218956] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    2.219066] i2c i2c-2: bus clockfree enabled, mode 1
+[    2.219198] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    2.219330] i2c i2c-2: bus_clock_free start, mode 1
+[    2.219462] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    2.225886] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    2.225996] i2c i2c-2: bus_clock_free end
+[    2.226150] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    2.226260] i2c i2c-2: IMX I2C adapter registered
+[    2.229120] Linux video capture interface: v2.00
+[    2.233146] pps_core: LinuxPPS API ver. 1 registered
+[    2.233322] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    2.235610] PTP clock support registered
+[    2.240978] MMC: reserving 4 slots for of aliases
+[    2.253602] Advanced Linux Sound Architecture Driver Initialized.
+[    2.308779] pureg-dummy: no parameters
+[    2.323123] Switching to clocksource mxc_timer1
+[    2.367602] NET: Registered protocol family 2
+[    2.423944] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.425968] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.427065] TCP: Hash tables configured (established 8192 bind 8192)
+[    2.427065] TCP: reno registered
+[    2.427065] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    2.427065] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    2.427065] NET: Registered protocol family 1
+[    2.435043] Unpacking initramfs...
+[    4.213043] Freeing initrd memory: 48584K (88000000 - 8af72000)
+[    4.215043] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    4.215043] Bus freq driver module loaded
+[    4.217043] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    4.231065] VFS: Disk quotas dquot_6.5.2
+[    4.231065] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    4.233065] msgmni has been set to 2019
+[    4.235065] io scheduler noop registered
+[    4.235065] io scheduler deadline registered
+[    4.235065] io scheduler cfq registered (default)
+[    4.235065] trc: Inited dev node
+[    4.237065] trc: device node allocated successfully!
+[    4.237065] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    4.237065] [SpyShm]:driver init
+[    4.237065] [SpyShm]:driver probe
+[    4.237065] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    4.237065] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    4.241065] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    4.258861] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    4.259235] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    4.259609] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    4.259939] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    4.260225] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    4.260511] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    4.260885] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    4.261149] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    4.261413] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    4.261699] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    4.261963] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    4.262227] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    4.262469] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    4.262997] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    4.263283] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    4.263547] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    4.263811] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    4.264075] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    4.264339] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    4.264603] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    4.264867] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    4.265197] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    4.265461] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    4.265725] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    4.265989] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    4.273043] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    4.275043] imx-sdma 20ec000.sdma: initialized
+[    4.275043] Serial: IMX driver
+[    4.275043] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    4.313043] console [ttymxc0] enabled
+[    4.313043] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    4.313043] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    4.313043] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    4.315043] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    4.315043] imx sema4 driver is registered.
+[    4.317043] libphy: Fixed MDIO Bus: probed
+[    4.317043] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    4.317043] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[    4.319043] NXPDBG hw_detect 0
+[    4.319043] Variant : HW2020 without USB HUB controller
+[    4.319043] NXPDBG en-usb4-gpios number 58 
+[    4.319043] NXPDBG: GPIO value 1 
+[    4.319043] ovipusbhubgpio registered
+[    4.319043] usb_diag: version 1.1.10
+[    4.321065] usbdiag:registered to usbmon successfully
+[    4.321065] usbcore: registered new interface driver usbdiag_conti
+[    4.321065] usbdiag:ready for ATB
+[    4.329043] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    4.337043] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    4.337043] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    4.337043] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    4.337043] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    4.337043] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[    4.339043] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    4.339923] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    4.350187] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    4.353065] usb usb1: default language 0x0409
+[    4.353065] usb usb1: udev 1, busnum 1, minor = 0
+[    4.353065] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.353065] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.353065] usb usb1: Product: EHCI Host Controller
+[    4.353065] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.353065] usb usb1: SerialNumber: ci_hdrc.0
+[    4.355065] usb usb1: usb_probe_device
+[    4.355065] usb usb1: configuration #1 chosen from 1 choice
+[    4.355065] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[    4.357065] hub 1-0:1.0: usb_probe_interface
+[    4.357065] hub 1-0:1.0: usb_probe_interface - got id
+[    4.357065] hub 1-0:1.0: USB hub found
+[    4.357065] hub 1-0:1.0: 1 port detected
+[    4.357065] hub 1-0:1.0: standalone hub
+[    4.357065] hub 1-0:1.0: no power switching (usb 1.0)
+[    4.357065] hub 1-0:1.0: individual port over-current protection
+[    4.357065] hub 1-0:1.0: Single TT
+[    4.357065] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    4.359065] hub 1-0:1.0: power on to power good time: 20ms
+[    4.359065] hub 1-0:1.0: local power source is good
+[    4.359065] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[    4.363065] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    4.367043] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    4.367043] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    4.367043] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    4.367043] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    4.367043] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[    4.367043] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    4.367857] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    4.377549] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    4.379065] usb usb2: default language 0x0409
+[    4.379065] usb usb2: udev 1, busnum 2, minor = 128
+[    4.379065] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.379065] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.379065] usb usb2: Product: EHCI Host Controller
+[    4.379065] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.379065] usb usb2: SerialNumber: ci_hdrc.1
+[    4.379065] usb usb2: usb_probe_device
+[    4.379065] usb usb2: configuration #1 chosen from 1 choice
+[    4.379065] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[    4.381065] hub 2-0:1.0: usb_probe_interface
+[    4.381065] hub 2-0:1.0: usb_probe_interface - got id
+[    4.381065] hub 2-0:1.0: USB hub found
+[    4.381065] hub 2-0:1.0: 1 port detected
+[    4.381065] hub 2-0:1.0: standalone hub
+[    4.381065] hub 2-0:1.0: no power switching (usb 1.0)
+[    4.381065] hub 2-0:1.0: individual port over-current protection
+[    4.381065] hub 2-0:1.0: Single TT
+[    4.381065] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    4.381065] hub 2-0:1.0: power on to power good time: 20ms
+[    4.381065] hub 2-0:1.0: local power source is good
+[    4.381065] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[    4.387043] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    4.387043] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    4.387043] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    4.387043] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    4.387043] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[    4.387043] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    4.387967] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    4.397065] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    4.397065] usb usb3: default language 0x0409
+[    4.397065] usb usb3: udev 1, busnum 3, minor = 256
+[    4.397065] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.397065] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.397065] usb usb3: Product: EHCI Host Controller
+[    4.397065] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.397065] usb usb3: SerialNumber: ci_hdrc.2
+[    4.397065] usb usb3: usb_probe_device
+[    4.397065] usb usb3: configuration #1 chosen from 1 choice
+[    4.398231] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[    4.399065] hub 3-0:1.0: usb_probe_interface
+[    4.399065] hub 3-0:1.0: usb_probe_interface - got id
+[    4.399065] hub 3-0:1.0: USB hub found
+[    4.399065] hub 3-0:1.0: 1 port detected
+[    4.399065] hub 3-0:1.0: standalone hub
+[    4.399065] hub 3-0:1.0: no power switching (usb 1.0)
+[    4.399065] hub 3-0:1.0: individual port over-current protection
+[    4.399065] hub 3-0:1.0: Single TT
+[    4.399065] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    4.399065] hub 3-0:1.0: power on to power good time: 20ms
+[    4.399065] hub 3-0:1.0: local power source is good
+[    4.399065] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[    4.401043] i2c /dev entries driver
+[    4.403043] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    4.407065] TCP: cubic registered
+[    4.407065] NET: Registered protocol family 17
+[    4.407065] Key type dns_resolver registered
+[    4.475683] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    4.483065] hub 1-0:1.0: hub_suspend
+[    4.483065] usb usb1: bus auto-suspend, wakeup 1
+[    4.483065] ci_hdrc ci_hdrc.0: suspend root hub
+[    4.485065] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    4.485065] hub 2-0:1.0: hub_suspend
+[    4.487043] usb usb2: bus auto-suspend, wakeup 1
+[    4.487043] ci_hdrc ci_hdrc.1: suspend root hub
+[    4.407065] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[    4.499043] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    4.499043] hub 3-0:1.0: port 1: status 0101 change 0001
+[    4.513065] registered taskstats version 1
+[    4.513065] regulator-dummy: disabling
+[    4.514693] imx mcc test is registered.
+[    4.515065] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    4.517043] clk: Not disabling unused clocks
+[    4.517043] ALSA device list:
+[    4.517043]   No soundcards found.
+[    4.525043] Kernel initialized
+[    4.525043] Rootfs mounted
+[    4.543065] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    4.710787] hrtimer: interrupt took 82280000 ns
+[    4.772805] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[    4.783065] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+[    4.857065] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.857065] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+/bin/sh: can't access tty; job control turned off
+/ # 
+/ # [    4.913065] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    4.987065] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.987065] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    5.126610] usb 3-1: not running at top speed; connect to a high speed hub
+[    5.143043] usb 3-1: skipped 1 descriptor after interface
+[    5.152869] usb 3-1: default language 0x0409
+e[    5.177064] usb 3-1: udev 2, busnum 3, minor = 257
+[    5.177064] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    5.177064] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    5.177064] usb 3-1: Product: QEMU USB Tablet
+[    5.177064] usb 3-1: Manufacturer: QEMU
+[    5.177064] usb 3-1: SerialNumber: 28754-1
+[    5.178649] usb 3-1: usb_probe_device
+[    5.179065] usb 3-1: configuration #1 chosen from 1 choice
+[    5.187065] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+xport NAC_RT_DLT=0 NAC_MASTER_PRELOAD=/tmp/nac/libNacMasterStallTiming.so:/
+tmp/nac/libNacMasterStallDump.so NAC_MASTER_DUMP_ON_STALL=1 NAC_MASTER_DUMP_EARL
+Y_SECS=1 NAC_MASTER_MAPS_DUMP=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_DLT="${NAC_RT_DLT}"
+NAC_DIAG_EXPORT_OK_NAC_RT_DLT=0
+/ # echo NAC_DIAG_EXPORT_OK_NAC_MASTER_PRELOAD="${NAC_MASTER_PRELOAD}"
+NAC_DIAG_EXPORT_OK_NAC_MASTER_PRELOAD=/tmp/nac/libNacMasterStallTiming.so:/tmp/nac/libNacMasterStallDump.so
+/ # echo NAC_DIAG_EXPORT_OK_NAC_MASTER_DUMP_ON_STALL="${NAC_MASTER_DUMP_ON_STALL
+}"
+NAC_DIAG_EXPORT_OK_NAC_MASTER_DUMP_ON_STALL=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_MASTER_DUMP_EARLY_SECS="${NAC_MASTER_DUMP_EARLY_
+SECS}"
+NAC_DIAG_EXPORT_OK_NAC_MASTER_DUMP_EARLY_SECS=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_MASTER_MAPS_DUMP="${NAC_MASTER_MAPS_DUMP}"
+NAC_DIAG_EXPORT_OK_NAC_MASTER_MAPS_DUMP=1
+/ # export PATH=/bin:/sbin:/usr/bin:/usr/sbin; [ -c /dev/null ] || /bin/mount -t
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+NAC_RT_PORT=5555 NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=1 NAC_RT_CAROUSEL_TES
+T=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC_RT_STATUSBAR_SHOW=1 
+NAC_RT_COMPOSE=1 NAC_RT_DBUS_TRACE=1 NAC_RT_SMP=1 NAC_RT_SCREEN_DEBUG=1 NAC_RT_G
+ROUP_PLUGINS=internal NAC_RT_HMI_TAIL=0 NAC_RT_NSM_DRIVE=1 NAC_RT_PROFILE_MOCK=1
+ NAC_RT_SEED_RCT=1 NAC_RT_STREAM_PARK=0 NAC_RT_EPOCH=1796556184 /bin/sh /nac/ent
+er-guest.sh &
+/ # [  767.227065] sdhci: Secure Digital Host Controller Interface driver
+[  767.227065] sdhci: Copyright(c) Pierre Ossman
+[  767.231043] sdhci-pltfm: SDHCI platform and OF driver helper
+[  767.235043] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  767.241043] mmc0: no vqmmc regulator found
+[  767.241043] mmc0: no vmmc regulator found
+[  767.292231] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  767.315065] mmc0: req failed (CMD5): -110, retrying...
+[  767.323065] mmc0: req failed (CMD5): -110, retrying...
+[  767.323065] mmc0: req failed (CMD5): -110, retrying...
+[  767.323065] mmc_wait_for_cmd returned err:-110 loop: 100
+[  767.353043] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  767.383065] mmc0: new high speed SD card at address 46ba
+[  767.387065] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  767.391065] mmcblk3: mmc0:46ba QEMU! 1.00 GiB 
+[  767.403065]  mmcblk3: unknown partition table
+[  768.689065] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+NAC_RT_VEHICLE_PROFILE kind=auto ev=1
+NAC_PAYLOAD_SCRIPTS_STAGED=9
+NAC_AA_CANDIDATE_STAGED dir=/tmp/nac/aa-candidate/r3 sha=416c25474ff3004dd3cbcf0487a44006c3a423c8dc4d2bb83e71 emu_scope=isolated no_vehicle_claim=true vehicle_tested=false
+NAC_RT_PAYLOAD_RESTART_OFF
+NAC_HMI_START_BEGIN
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+HMI_QT_PROBE_STATUS=1
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_LUCMGR_STARTED
+NAC_RT_LUCMGR_DIRECT_SKIPPED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_RT_APP_SERVICES_SKIPPED mode=hmi
+NAC_RT_AFW_NATIVE_DISABLED (stock AFW startup; forged reply primary)
+NAC_RT_AFW_INIT_PRELOADED
+NAC_RCT_SEED units=ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app
+NAC_MASTER_PROBE t=801 socket=1 listnames=1 path=/run/dbus/system_bus_socket
+NAC_MASTER_BUS_WAIT wait=0s ready=1
+NAC_MASTER_MOCK_WAIT done=1 mode=hmi
+NAC_MASTER_SVC_WAIT wait=0s missing=none
+NAC_MASTER_START attempt=1 t=801 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MASTER_CENSUS attempt=1 bus=557 mocks=, carinfo=625 sensor= appfwk=628
+NAC_MASTER_PRELOAD path=/tmp/nac/libNacMasterStallTiming.so:/tmp/nac/libNacMasterStallDump.so
+NAC_MASTER_PID attempt=1 pid=834
+NAC_MASTER_MAPS_BEGIN pid=834 after=1s
+NAC_MASTER_MAP 00008000-0002a000 r-xp 00000000 b3:00 3602       /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+NAC_MASTER_MAP 00032000-00055000 rw-p 00022000 b3:00 3602       /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+NAC_MASTER_MAP 34f40000-34f5f000 r-xp 00000000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAP 34f67000-34f69000 rw-p 0001f000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAPS_END pid=834 after=1s
+NAC_MASTER_MAPS_BEGIN pid=834 after=3s
+NAC_MASTER_MAP 00008000-0002a000 r-xp 00000000 b3:00 3602       /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+NAC_MASTER_MAP 00032000-00055000 rw-p 00022000 b3:00 3602       /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+NAC_MASTER_MAP 34f40000-34f5f000 r-xp 00000000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAP 34f67000-34f69000 rw-p 0001f000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAP 37540000-37556000 r-xp 00000000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAP 37556000-3755e000 ---p 00016000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAP 3755e000-3755f000 rw-p 00016000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAPS_END pid=834 after=3s
+NAC_RT_AFW_LOG_BEGIN
+NAC_AFW_INIT_CTOR_BEGIN
+NAC_AFW_INIT_DISABLED trigger=constructor
+NAC_AFW_INIT_CTOR_END
+NAC_RT_BRIDGE_LOADED
+NAC_AFW_INIT_CTOR_BEGIN
+NAC_AFW_INIT_DISABLED trigger=constructor
+NAC_AFW_INIT_CTOR_END
+NAC_RT_BRIDGE_LOADED
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+NAC_MASTER_MAPS_BEGIN pid=834 after=6s
+NAC_MASTER_MAP 00008000-0002a000 r-xp 00000000 b3:00 3602       /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+NAC_MASTER_MAP 00032000-00055000 rw-p 00022000 b3:00 3602       /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+NAC_MASTER_MAP 34f40000-34f5f000 r-xp 00000000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAP 34f67000-34f69000 rw-p 0001f000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAP 37540000-37556000 r-xp 00000000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAP 37556000-3755e000 ---p 00016000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAP 3755e000-3755f000 rw-p 00016000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAPS_END pid=834 after=6s
+drwxr-xr-x    3 root     root            60 Jan  1 02:43 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1 02:43 opkg
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 ovip-sys-hmi-settings-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 ovip-sys-radio-app
+drwxr-xr-x    3 root     root            60 Jan  1 02:43 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:43 shared
+NAC_RT_AEC_LS_END
+NAC_RT_CRASH sig=11 pc=34f49eac lr=35074e18 sp=74935aa8 fault=000001ce pc in /lib/ld-linux-armhf.so.3 (base 0x34f40000)
+NAC_RT_CRASH_LR in /lib/libc.so.6 (base 0x34f70000)
+NAC_MASTER_DUMP_EARLY signalled=1 pid=834 n=1
+NAC_MASTER_DUMP_EARLY gone pid=834 n=2
+NAC_MASTER_WAIT owned=0 wait=60s attempt=1 pid=834 lived=0 comm=?
+NAC_MASTER_DUMP skipped=no_pid
+NAC_MASTER_WATCH_BEGIN secs=20
+NAC_MASTER_RETRY reason=not_owned attempt=2
+NAC_MASTER_WATCH died at=0s name=UIFwkMasterProcess pid=834
+NAC_MASTER_WATCH_TAIL name=UIFwkMasterProcess pid=834
+NAC_MASTER_DUMP_READY pid=834
+NAC_MASTER_TIMING_READY pid=834
+NAC_RT_CRASH sig=11 pc=76f50628 lr=76f50628 sp=7ec8b5f8 fault=0000025c pc in /tmp/nac/libNacMasterStallDump.so (base 0x76f40000)
+NAC_RT_CRASH_LR in /tmp/nac/libNacMasterStallDump.so (base 0x76f40000)
+NAC_MASTER_WATCH alive at=0s name=dbus-daemon pid=557
+NAC_MASTER_WATCH alive at=0s name=CarInfo pid=625
+NAC_MASTER_WATCH died at=0s name=ApplicationFwkCore pid=628
+NAC_MASTER_WATCH_TAIL name=ApplicationFwkCore pid=628
+NAC_AFW_INIT_CTOR_END
+NAC_RT_BRIDGE_LOADED
+NAC_RT_CRASH sig=11 pc=34f49eac lr=35074e18 sp=74935aa8 fault=000001ce pc in /lib/ld-linux-armhf.so.3 (base 0x34f40000)
+NAC_RT_CRASH_LR in /lib/libc.so.6 (base 0x34f70000)
+NAC_MASTER_START attempt=2 t=881 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MASTER_CENSUS attempt=2 bus=557 mocks=, carinfo=625 sensor= appfwk=
+NAC_MASTER_PRELOAD path=/tmp/nac/libNacMasterStallTiming.so:/tmp/nac/libNacMasterStallDump.so
+NAC_MASTER_PID attempt=2 pid=1328
+NAC_MASTER_WATCH alive at=2s name=UIFwkMasterProcess pid=1328
+NAC_MASTER_MAPS_BEGIN pid=1328 after=1s
+NAC_MASTER_MAP 00008000-0002a000 r-xp 00000000 b3:00 3602       /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+NAC_MASTER_MAP 00032000-00055000 rw-p 00022000 b3:00 3602       /usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+NAC_MASTER_MAP 34f40000-34f5f000 r-xp 00000000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAP 34f67000-34f68000 r--p 0001f000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAP 34f68000-34f69000 rw-p 00020000 b3:00 114        /lib/ld-2.18.so
+NAC_MASTER_MAP 34f70000-3509a000 r-xp 00000000 b3:00 104        /lib/libc-2.18.so
+NAC_MASTER_MAP 3509a000-350a2000 ---p 0012a000 b3:00 104        /lib/libc-2.18.so
+NAC_MASTER_MAP 350a2000-350a4000 r--p 0012a000 b3:00 104        /lib/libc-2.18.so
+NAC_MASTER_MAP 350a4000-350a6000 rw-p 0012c000 b3:00 104        /lib/libc-2.18.so
+NAC_MASTER_MAP 35c00000-360ae000 r-xp 00000000 b3:00 1009       /usr/lib/libQt5Core.so.5.5.0
+NAC_MASTER_MAP 360ae000-360b6000 ---p 004ae000 b3:00 1009       /usr/lib/libQt5Core.so.5.5.0
+NAC_MASTER_MAP 360b6000-360c3000 rw-p 004ae000 b3:00 1009       /usr/lib/libQt5Core.so.5.5.0
+NAC_MASTER_MAP 37540000-37556000 r-xp 00000000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAP 37556000-3755e000 ---p 00016000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAP 3755e000-3755f000 rw-p 00016000 b3:00 2343       /usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1.0.0
+NAC_MASTER_MAPS_END pid=1328 after=1s
+NAC_MASTER_DUMP_EARLY gone pid=1328 n=1
+NAC_MASTER_MAPS_GONE pid=1328 after=3s
+NAC_MASTER_WATCH_END secs=20
+NAC_MASTER_WAIT owned=0 wait=60s attempt=2 pid=1328 lived=0 comm=?
+NAC_MASTER_DUMP skipped=no_pid
+NAC_MASTER_WATCH_BEGIN secs=20
+NAC_MASTER_START_FAILED attempts=2
+NAC_RT_NSM_DRIVE_STARTED
+NAC_HMI_START_END
+NAC_RT_OPT_EXTRACT_RC=0
+NAC_RT_FACTORY_WELCOME_ASSET_STAGED
+-rwxr-xr-x    1 root     root         35480 Jan  1 02:45 /opt/ui/WelcomeScreen/Welcome_Screen.png
+NAC_RT_FACTORY_PEUGEOT_WELCOME_BOUND
+NAC_RT_PIXEL_AMBIANCE_STAGED=18
+NAC_RT_WHD_ASSETS_STAGED=12
+NAC_RT_SERVICE_HOOK 05-hmi-register.sh
+NAC_RT_SERVICE_HOOK 15-app-services.sh
+NAC_W1_BROKER_SKIPPED
+NAC_RT_SERVICE_HOOK 16-sol-broker-probe.sh
+NAC_RT_SERVICE_HOOK 17-pcl-fixture.sh
+NAC_PCL_FIXTURE_SKIPPED
+NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+NAC_MOCK_VEHICLE_STARTED pid=2097
+NAC_MOCK_STATUSLINE_HOOK started pid=2097
+NAC_MOCK_PIDS_WATCH pid=2098
+NAC_RT_SERVICE_HOOK 30-radio-audio.sh
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=9ec8c0532977df824acdcc37000003b4
+NAC_MOCK_CARINFO_SIGNAL_WATCH add_match_failed err=(none)
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=9ec8c0532977df824acdcc37000003b4
+NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+NAC_MOCK_NET_HOOK_SOURCED=1
+NAC_MOCK_NAV_HOOK_SOURCED=1
+NAC_MOCK_PIDS t=0s master=1328 hmi=none
+NAC_MOCK_NET_WORKER_PID=2113
+NAC_MOCK_NET_TAIL_PID=2114
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK_RETURN=1
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_RT_SERVICE_HOOK 41-navcore-mock.sh
+NAC_RT_SERVICE_HOOK 42-nav-profile-provider.sh
+NAC_RT_SERVICE_HOOK 43-nav-provider-canary.sh
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=org.freedesktop.DBus.Properties member=GetAll
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=1 prev=-1
+NAC_RT_SERVICE_HOOK 44-nav-fdt-fixture.sh
+NAC_RT_SERVICE_HOOK 93-dbus-watch.sh
+NAC_RT_NSM_DRIVE attempt=1
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+NAC_RT_SERVICE_HOOK 94-luc-session.sh
+NAC_RT_SERVICE_HOOK 95-x11-grab.sh
+NAC_MASTER_WATCH alive at=2s name=VehicleMock pid=2097
+NAC_RT_SERVICE_HOOK 96-luc-seed.sh
+NAC_RT_SERVICE_HOOK 97-luc-drive.sh
+NAC_RT_SERVICE_HOOK 98-luc-probe.sh
+NAC_RT_SERVICE_HOOK 99-app-diag.sh
+NAC_RT_AEC_DB_CHECK=ABSENT after=120s
+NAC_RT_AFW_LOG_BEGIN
+NAC_AFW_INIT_CTOR_BEGIN
+NAC_AFW_INIT_DISABLED trigger=constructor
+NAC_AFW_INIT_CTOR_END
+NAC_RT_BRIDGE_LOADED
+NAC_RT_CRASH sig=11 pc=34f49eac lr=35074e18 sp=74935aa8 fault=000001ce pc in /lib/ld-linux-armhf.so.3 (base 0x34f40000)
+NAC_RT_CRASH_LR in /lib/libc.so.6 (base 0x34f70000)
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:43 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1 02:43 opkg
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 ovip-sys-hmi-settings-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1 02:43 ovip-sys-radio-app
+drwxr-xr-x    3 root     root            60 Jan  1 02:43 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:43 shared
+NAC_RT_AEC_LS_END
+NAC_MOCK_PIDS t=20s master=1328 hmi=none
+NAC_MASTER_WATCH_END secs=20
+NAC_RT_DISPCFG_FAIL
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=1 after_owner_s=30
+NAC_MOCK_PIDS t=40s master=1328 hmi=none
+NAC_MOCK_PIDS t=60s master=1328 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=2 after_owner_s=60
+NAC_RT_DISPMGR_TIMEOUT
+[ 1025.787065] libphy: fec_enet_mii_bus: probed
+[ 1025.791065] fec 2188000.ethernet eth0: registered PHC device 0
+[ 1025.813065] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=70s
+NAC_MOCK_NET_STACK=begin
+NAC_MOCK_NET_CONNMAN launch=connmand
+[ 1027.897065] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_RT_NET_CARRIER=1 after 1 polls
+NAC_RT_NET_READY
+HELLO_FROM_ARM
+HELLO_RC=42
+HELLO_FROM_ARM
+HELLO_LDSO_RC=42
+	statically linked
+LIST_RC=0
+EMPTY_PRELOAD_TEST
+NAC_RT_BRIDGE_LOADED
+/bin/busybox: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: dladdr
+HANDLER_TEST_RC=127
+NAC_RT_BRIDGE_LOADED
+BRIDGE_PRELOAD_TEST
+  557 root      2480 S    dbus-daemon --session --fork --address=unix:path=/ru
+ 3732 root      2832 S    grep -aE dlt|nsm|Framework|Master|Surface|dbus
+NAC_RT_SERVICES_ABOVE
+NAC_RT_START_END
+NAC_MOCK_NET_CONNMAN=ready wait=1s
+NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent
+NAC_MOCK_NET_WIFI_MOCK launch=libNacWifiMock.so
+NAC_MOCK_NET_WIFI_MOCK=ready wait=0s
+NAC_MOCK_NET_STACK=end
+NAC_MOCK_PIDS t=80s master=1328 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=3 after_owner_s=90
+NAC_MOCK_PIDS t=100s master=1328 hmi=none
+NAC_MOCK_PIDS t=120s master=1328 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=4 after_owner_s=120
+chroot /mnt/root /bin/sh -c 'cat /tmp/nac-master-dump.log 2>/dev/null; cat /
+tmp/nac-hmi-master.log 2>/dev/null; echo NAC_DUMP_FETCH_END'
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+NAC_FAKE_UNIT_START unit=ovip-sys-hmi-uifwkmasterprocess.service pid=1328 t=881 argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_RT_BRIDGE_LOADED
+NAC_MASTER_DUMP_READY pid=1328
+NAC_MASTER_TIMING_READY pid=1328
+/usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1[0x37552ecc]
+/usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1[0x375530cc]
+/lib/libc.so.6(__default_sa_restorer_v2+0x0)[0x34f9fdb0]
+NAC_DUMP_FETCH_END
+/ # NAC_MOCK_PIDS t=140s master=1328 hmi=none
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=5 after_owner_s=150
