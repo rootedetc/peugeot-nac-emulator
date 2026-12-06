@@ -1,0 +1,19 @@
+date=2026-12-06T19:51:23Z
+branch=zeron/orch-app-internet
+head=73964a3628f30bd7e94fb161d55c1377367ce889
+guest_mem=1G
+deadline_s=900
+evidence=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-internet/evidence/app-internet-2026-12-06/run3
+status:
+ M emulator-rt/build/afw_init.o
+ M emulator-rt/guest/hmi-start.sh
+ M emulator-rt/guest/libNacAfwInit.so
+ M emulator-rt/guest/nac-home-cmd.sh
+ M run-real.sh
+ M tests/test_qemu_slots.py
+ M tools/instant_boot.py
+ M tools/qemu_rt3.py
+ M tools/qemu_slots.py
+?? emulator-rt/guest/libNacNavOpenSpy.so
+?? evidence/app-internet-2026-12-06/
+?? tests/test_vuc_ingress.py

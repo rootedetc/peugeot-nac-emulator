@@ -1,0 +1,3 @@
+qemu-gate: acquired slot 10 (pid 94624)
+[Errno 48] Address already in use; logs in /tmp/nac-visible-16mph5gs
+witness_rc=1

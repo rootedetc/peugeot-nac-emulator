@@ -1,0 +1,40 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 2000,
+      "queued": false,
+      "launched": false,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": null,
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "none",
+      "bridge_loaded": false,
+      "gl_swap": false,
+      "capture_skip": false,
+      "frame": null,
+      "attempt_errors": [],
+      "errors": []
+    }
+  },
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-internet/evidence/app-internet-2026-12-06/run2",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "timeout-carousel",
+  "finished": "2026-12-06T20:47:52"
+}

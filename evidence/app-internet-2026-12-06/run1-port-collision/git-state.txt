@@ -1,0 +1,12 @@
+date=2026-12-06T19:06:13Z
+branch=zeron/orch-app-internet
+head=73964a3628f30bd7e94fb161d55c1377367ce889
+status:
+ M emulator-rt/build/afw_init.o
+ M emulator-rt/guest/hmi-start.sh
+ M emulator-rt/guest/libNacAfwInit.so
+ M emulator-rt/guest/nac-home-cmd.sh
+ M tools/qemu_rt3.py
+?? emulator-rt/guest/libNacNavOpenSpy.so
+?? evidence/app-internet-2026-12-06/
+?? tests/test_vuc_ingress.py

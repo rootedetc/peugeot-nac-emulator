@@ -1,0 +1,10 @@
+date=2026-12-06T19:57:19Z
+branch=zeron/orch-app-internet
+head=6f8cb0444cc3bcc402c915fdaa909c7ea8ac5bea
+guest_mem=1G
+deadline_s=900
+vuc_node=/dev/vuc_sim
+evidence=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-internet/evidence/app-internet-2026-12-06/run4
+status:
+?? emulator-rt/guest/libNacNavOpenSpy.so
+?? evidence/app-internet-2026-12-06/
