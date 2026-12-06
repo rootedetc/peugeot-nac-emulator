@@ -649,6 +649,9 @@ ENTRY_LINE_LIMIT = 1015
 # itself (apps-m15/m21 lost boots at 1016-1019 bytes).
 DIAG_ENV_PREFIXES = (
     'NAC_TILE_', 'NAC_RT_TILE_', 'NAC_HOME_', 'NAC_RT_RUNUP_',
+    # Mock-vehicle fixtures are data/diagnostics, not boot parameters; the
+    # OBC value list is long and must not consume the ~1015-byte entry line.
+    'NAC_MOCK_VEHICLE_',
     'NAC_RT_DBUS_WATCH', 'NAC_RT_DLT', 'NAC_RT_LUC_PROBE',
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).

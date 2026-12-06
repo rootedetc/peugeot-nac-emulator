@@ -1,0 +1,19 @@
+qemu-gate: acquired slot 9 (pid 13733)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:6355,6356,6357,6358,6359,6360,6361 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-n6gpgg2j
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:6405 -> guest 10.0.2.15:6405
+guest entry line is 1223 bytes; the serial shell accepts about 1015. Trim NAC_RT_*/NAC_MOCK_* env (the longest entries are listed first):
+  NAC_MOCK_VEHICLE_SIGNALS=368=252.33,404=0,755=110.214.6,812=124.1,813=0,752=30,487=62,473=1,346=0.0,744=0,806=68.0,807=72.0,808=65.0,809=45.0,810=52.0,811=38.0,818=50.0
+  NAC_RT_PCL_FIXTURE_APPS=ovip-sys-veh-drive-app
+  NAC_MOCK_VEHICLE_POWERTRAIN=ice
+  NAC_RT_SIDEBAR_SETTINGS_APP=0
+  NAC_RT_GROUP_PLUGINS=internal
+  NAC_MOCK_VEHICLE_LOG_SENDS=1
+  NAC_GUEST_ENTRY=rt-start.sh
+  NAC_RT_CAROUSEL_KEEP_OPEN=1
+SIX guest exited before a verdict (rc=1); writing evidence
+SIX RUN SUMMARY tile=drive boot_time_s=na master_owned=na ckey_save=na tile_click_queued=False slt_msa_replies=0 slt_msa_non_ok=0 app_launch=False slt_alive=False swap=False stream_connected=False pixels=0 home_proof=none home_cmd=False home_guest=False open=False home=False
+SIX SUMMARY {"drive": {"attempt_errors": [], "bridge_loaded": false, "capture_skip": false, "connected": false, "connected_frame": false, "errors": [], "frame": null, "gl_swap": false, "home": false, "home_focus": null, "home_guest": false, "home_proof": "none", "home_queued": false, "home_seen": false, "launched": false, "open": false, "pixels": 0, "queued": false, "retries": 0, "threshold": 3000}}
+SIX DONE pass=False
+Guest launcher exited (1); logs in /tmp/nac-visible-n6gpgg2j
+witness_rc=1

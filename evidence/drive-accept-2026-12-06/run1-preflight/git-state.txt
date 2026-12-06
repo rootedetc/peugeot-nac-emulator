@@ -1,0 +1,9 @@
+date=2026-12-06T21:03:45Z
+branch=zeron/orch-app-drive2
+head=08ce858c045a4befc1a989355e2ffa53a64fc18a
+deadline_s=1800
+signals=368=252.33,404=0,755=110.214.6,812=124.1,813=0,752=30,487=62,473=1,346=0.0,744=0,806=68.0,807=72.0,808=65.0,809=45.0,810=52.0,811=38.0,818=50.0
+home_mode=broker+NAC_HOME_VUC+HMI_DIRECT home_cmd_retries=1
+evidence=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-drive2/evidence/drive-accept-2026-12-06/run1
+status:
+?? evidence/drive-accept-2026-12-06/run1/
