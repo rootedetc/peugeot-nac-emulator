@@ -215,3 +215,27 @@ unverified and this addendum is no-claim.
 **Safety:** `vehicle_tested=false`, `installable=false`,
 `installability_verified=false`; `snapshot=on`; no firmware/NAND/eMMC/SWL
 bytes written; no QEMU or slot lock left behind.
+
+### Next-run command (retry/key-probe code)
+
+```sh
+cd <worktree-on-zeron/orch-phone-complete>
+NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=1 \
+NAC_RT_AFW_NATIVE=1 NAC_MASTER_OWN_WAIT_SECS=180 NAC_RT_AEC_DEBUG=0 \
+NAC_RT_MEM=512M NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 \
+NAC_TILE_PHONE_MODE=paired NAC_RT_FAKE_UNITS=1 NAC_W1_BROKER_HOOK=1 \
+NAC_RT_VUC_KEY=1 NAC_HOME_VUC=1 NAC_TILE_PRELAND_SECS=12 \
+NAC_TILE_PRE_RETRIES=4 SIX_TILES=phone \
+SIX_EVIDENCE=evidence/phone-2026-12-06/app-phone-run13 \
+SIX_BOOT_RETRIES=0 SIX_DEADLINE=2400 SIX_PREFLIGHT_WAIT=240 \
+SIX_APP_WAIT=400 SIX_HOME_WAIT=120 SIX_HOME_SAMPLE_SECS=10 \
+SIX_HOME_TRACE=1 NAC_RT_DBUS_TRACE=0 \
+sh tools/qemu_gate.sh python3 tools/six_tile_witness.py
+```
+
+Read `NAC_TILE_PHONE_ACTIVATE try=... reqError=...`,
+`NAC_TILE_PHONE_AGGREGATE`, `NAC_TILE_PHONE_KEY_PROBE` and
+`NAC_PHONE_MOCK_SET_ACTIVATION` first. A `reqError=0` plus a
+`NAC_PHONE_MOCK_SET_ACTIVATION active=1` proves the forward; only a frame with
+the connected content and counted HOME closes the tile.
