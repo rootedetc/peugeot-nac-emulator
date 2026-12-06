@@ -87,10 +87,18 @@ set -- \
 
 case "$APP" in
 media)
+    # media-run1 stopped at broker_entry with no force_input. The earlier
+    # crashing media run (923b928b run4) had the W1 broker hook and the
+    # capture/sources settle; add the hook and the same settle here. These
+    # are host/witness options, not a filter or HMI change.
     set -- "$@" \
         NAC_RT_MEM=512M \
+        NAC_W1_BROKER_HOOK=1 \
         NAC_TILE_MMS_MODE=mock \
-        NAC_MMS_MOCK_DEVICE=jukebox
+        NAC_MMS_MOCK_DEVICE=jukebox \
+        SIX_MEDIA_CAPTURE=1 \
+        SIX_MEDIA_CAPTURE_SETTLE=20 \
+        SIX_MEDIA_SOURCES=1
     ;;
 apps)
     set -- "$@" \

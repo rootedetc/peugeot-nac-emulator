@@ -1301,9 +1301,13 @@ void nac_home_carousel(void *self, void *out, void *extra)
  * HMI-side local emit: CommandManagerImpl::inputCmdReceived calls this signal
  * at libHmiAfwkService 0x376f5de8 (a PLT call), so the preload binds. It runs
  * after the D-Bus demarshal/ClientId match and before the carousel slot, and
- * therefore separates C1/C2 from C3/C4 in the HOME exit-139 capture. The
- * command is read through the same SOutputLine vtable[5] getter as the
- * carousel hook. PRINT-ONLY: log, then call the stock signal. */
+ * therefore separates C1/C2 from C3/C4 in the HOME exit-139 capture.
+ *
+ * PRINT-ONLY: log, then call the stock signal. Do NOT read cmd through the
+ * carousel's SOutputLine vtable[5] getter here: apps-run2 measured that this
+ * signal's first argument has word0=0x20, so the vtable load faulted at this
+ * hook (+0x5c) and masked the stock fault. The marker only needs to prove the
+ * signal was entered; cmd is therefore logged as unknown (-1). */
 static void *real_hmi_sig;
 void nac_home_hmi_sig(void *self, void *out, void *extra)
     __asm__("_ZN5uifwk15ICommandManager19sgnInputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE");
@@ -1314,11 +1318,7 @@ void nac_home_hmi_sig(void *self, void *out, void *extra)
     int cmd = -1;
     void *real = resolve(&real_hmi_sig,
         "_ZN5uifwk15ICommandManager19sgnInputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE");
-    if (out) {
-        void **vt = *(void ***)out;
-        if (vt && vt[5])
-            cmd = ((int (*)(const void *))vt[5])(out);
-    }
+    (void)out;
     if (trace_on()) {
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE hmi_sig_in cmd=%d self=%p real=%d\n",

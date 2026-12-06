@@ -159,8 +159,11 @@ class HmiMarkerHooksTest(unittest.TestCase):
         self.assertIn("NAC_HOME_TRACE hmi_sig_in", body)
         self.assertLess(body.index("NAC_HOME_TRACE hmi_sig_in"),
                         body.index("))real)(self, out, extra);"))
-        # read-only: vtable getter only, no argument/member writes
-        self.assertIn("vt[5])", body)
+        # apps-run2: this signal's first argument is not the carousel's
+        # polymorphic SOutputLine (word0=0x20), so the hook must not read a
+        # vtable from it. Log cmd=-1 and pass the stock call through untouched.
+        self.assertIn("int cmd = -1;", body)
+        self.assertNotIn("void **vt = *(void ***)out;", body)
         for banned in ("requestShow", "memcpy", "strcpy", "requestHide"):
             self.assertNotIn(banned, body, banned)
         for assignment in ("out =", "extra =", "self =", "*((unsigned char *)"):
