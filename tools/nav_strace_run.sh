@@ -137,8 +137,9 @@ preflight() {
         ok spy_diag_env persisted || bad spy_diag_env "hmi-start.sh does not use the shared diag-env helper"
     grep -q 'nac_tile_diag_load' "$ROOT/emulator-rt/guest/nac-tile-apps.sh" 2>/dev/null &&
         ok spy_diag_reader present || bad spy_diag_reader "tile launcher does not load the shared diag env"
-    grep -q 'NAC_RT_NAV_STACK_ALL' "$ROOT/emulator-rt/guest/hmi-start.sh" 2>/dev/null &&
-        ok nav_stack_all_env persisted || bad nav_stack_all_env "missing in hmi-start.sh"
+    grep -q 'NAC_RT_NAV_STACK_ALL' "$ROOT/emulator-rt/guest/nac-tile-diag-env.sh" 2>/dev/null &&
+        grep -q 'nac_tile_diag_write' "$ROOT/emulator-rt/guest/hmi-start.sh" 2>/dev/null &&
+        ok nav_stack_all_env persisted || bad nav_stack_all_env "missing from the shared diag-env helper"
     grep -q 'SIX_NAV_SPY' "$ROOT/emulator-rt/guest/nac-evidence.sh" 2>/dev/null &&
         ok spy_evidence present || bad spy_evidence "missing in nac-evidence.sh"
     grep -q 'SIX_NAV_FDT' "$ROOT/emulator-rt/guest/nac-evidence.sh" 2>/dev/null &&
