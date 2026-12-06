@@ -1299,6 +1299,10 @@ def main():
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_PROBE_SILENT', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
                  'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
+                 # B5 2026-12-06: opt-in pre-launch wait for the whole name
+                 # set NavigationApp calls after MapMatchedPosition
+                 # (mapviewer.Session, mapdataaccess.MapDataAccessControl).
+                 'NAV_STACK_ALL',
                  'NAVCORE_MOCK', 'NAVCORE_MOCK_TRACE', 'NAVCORE_LAT', 'NAVCORE_LON',
                  # T-NAV-4: guest provider for the nav engine's
                  # ActiveUserProfileManager dependency.  Without the forward the

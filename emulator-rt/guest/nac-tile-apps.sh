@@ -518,6 +518,23 @@ start_nav_stack() {
         "${NAC_RT_NAV_WAIT_SECS:-20}" /usr/bin/GenKit \
         && echo "NAC_TILE_NAV_STACK ready=MapMatchedPosition" \
         || echo "NAC_TILE_NAV_STACK timeout=MapMatchedPosition"
+    # 2026-12-06 (B5): with the data-only navcore provider owning
+    # MapMatchedPosition, NavigationApp gets past that name and its next
+    # calls are org.genivi.mapviewer.Session and
+    # com.tomtom.mapdataaccess.MapDataAccessControl (GenKit's map renderer /
+    # dataset names on the car; both were unowned at crash time in the
+    # 2026-12-06 run 1). Opt-in so no other lane's launch timing changes:
+    # wait for the full observed set and name the one that never appears.
+    # These markers deliberately do NOT use the "NAC_TILE_NAV_STACK ready="
+    # prefix the witness uses to decide the stack is up.
+    if [ "${NAC_RT_NAV_STACK_ALL:-0}" = "1" ]; then
+        for extra in org.genivi.mapviewer.Session \
+                     com.tomtom.mapdataaccess.MapDataAccessControl; do
+            wait_owner "$extra" "${NAC_RT_NAV_WAIT_SECS:-20}" /usr/bin/GenKit \
+                && echo "NAC_TILE_NAV_EXTRA ready=$extra" \
+                || echo "NAC_TILE_NAV_EXTRA timeout=$extra"
+        done
+    fi
 }
 
 start_cea_stack() {
