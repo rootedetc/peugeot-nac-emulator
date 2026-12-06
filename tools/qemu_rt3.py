@@ -649,6 +649,9 @@ ENTRY_LINE_LIMIT = 1015
 # itself (apps-m15/m21 lost boots at 1016-1019 bytes).
 DIAG_ENV_PREFIXES = (
     'NAC_TILE_', 'NAC_RT_TILE_', 'NAC_HOME_', 'NAC_RT_RUNUP_',
+    # HOME exit-139: keep the HMI crash-preload switch off the entry line too;
+    # run4 already carries several NAC_RT_* keys and the serial cap is 1015.
+    'NAC_RT_CRASH_PRELOAD',
     'NAC_RT_DBUS_WATCH', 'NAC_RT_DLT', 'NAC_RT_LUC_PROBE',
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
@@ -1291,8 +1294,8 @@ def main():
     for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU', 'BRIDGE',
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
                  'STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT', 'SIDEBAR_FRAMES', 'ITEM_TREE', 'ITEM_TEXT', 'TIMEGROUP_PROBE', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
-                 'STATUSLINE_FORCE', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
-                 'AEC_DEBUG', 'AFW_NATIVE',
+                 'STATUSLINE_FORCE', 'CRASH_PRELOAD', 'MASTER_WAIT_ATTEMPTS',
+                 'MASTER_WAIT_TIMEOUT_MS', 'AEC_DEBUG', 'AFW_NATIVE',
                  'SMP', 'TCG_THREAD', 'MEM',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
                  'REGREPLY_SECS', 'SCREEN', 'SCREEN_DEBUG',

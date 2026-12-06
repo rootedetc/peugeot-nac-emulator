@@ -1,0 +1,115 @@
+test_app_frame_hash_and_threshold_are_enforced (tests.test_home_switch_witness.JourneyVerdictTest.test_app_frame_hash_and_threshold_are_enforced) ... ok
+test_guest_marker_is_not_counted_evidence (tests.test_home_switch_witness.JourneyVerdictTest.test_guest_marker_is_not_counted_evidence) ... ok
+test_home_frame_must_be_a_real_hmi_frame (tests.test_home_switch_witness.JourneyVerdictTest.test_home_frame_must_be_a_real_hmi_frame) ... ok
+test_host_focus_and_unclicked_tile_fail (tests.test_home_switch_witness.JourneyVerdictTest.test_host_focus_and_unclicked_tile_fail) ... ok
+test_missing_count_fails (tests.test_home_switch_witness.JourneyVerdictTest.test_missing_count_fails) ... ok
+test_multitile_summary_is_not_one_boot_per_tile (tests.test_home_switch_witness.JourneyVerdictTest.test_multitile_summary_is_not_one_boot_per_tile) ... ok
+test_non_final_and_no_claim_tags_fail (tests.test_home_switch_witness.JourneyVerdictTest.test_non_final_and_no_claim_tags_fail) ... ok
+test_real_counted_evidence_passes (tests.test_home_switch_witness.JourneyVerdictTest.test_real_counted_evidence_passes) ... ok
+test_retry_evidence_is_rejected (tests.test_home_switch_witness.JourneyVerdictTest.test_retry_evidence_is_rejected) ... ok
+test_show_count_must_be_strictly_larger (tests.test_home_switch_witness.JourneyVerdictTest.test_show_count_must_be_strictly_larger) ... ok
+test_base_environment_is_not_mutated (tests.test_home_switch_witness.OneBootEnvTest.test_base_environment_is_not_mutated) ... ok
+test_retry_knobs_are_forced_off_and_tour_removed (tests.test_home_switch_witness.OneBootEnvTest.test_retry_knobs_are_forced_off_and_tour_removed) ... ok
+test_live_mode_refuses_outside_the_gate_without_booting (tests.test_home_switch_witness.ToolContractTest.test_live_mode_refuses_outside_the_gate_without_booting) ... ok
+test_report_and_home_rules_are_fail_closed (tests.test_home_switch_witness.ToolContractTest.test_report_and_home_rules_are_fail_closed) ... ok
+test_self_test_runs_without_a_guest (tests.test_home_switch_witness.ToolContractTest.test_self_test_runs_without_a_guest) ... ok
+test_witness_serialises_each_summary (tests.test_home_switch_witness.ToolContractTest.test_witness_serialises_each_summary) ... ok
+test_missing_block_is_empty (tests.test_fidelity_harness.ConsoleBlockTest.test_missing_block_is_empty) ... ok
+test_newest_block_wins (tests.test_fidelity_harness.ConsoleBlockTest.test_newest_block_wins) ... ok
+test_post_click_block_distinguishes_carousel_show (tests.test_fidelity_harness.ConsoleBlockTest.test_post_click_block_distinguishes_carousel_show) ... ok
+test_png_carries_the_same_raw_pixels_as_ppm (tests.test_fidelity_harness.FrameArtifactTest.test_png_carries_the_same_raw_pixels_as_ppm) ... ok
+test_resolves_a_run_moved_between_worktrees (tests.test_fidelity_harness.FrameArtifactTest.test_resolves_a_run_moved_between_worktrees) ... ok
+test_guest_show_and_focus_passes (tests.test_fidelity_harness.HomeVerdictTest.test_guest_show_and_focus_passes) ... ok
+test_host_focus_alone_fails (tests.test_fidelity_harness.HomeVerdictTest.test_host_focus_alone_fails) ... ok
+test_proof_label_names_host_focus_as_rejected (tests.test_fidelity_harness.HomeVerdictTest.test_proof_label_names_host_focus_as_rejected) ... ok
+test_rejected_click_fails (tests.test_fidelity_harness.HomeVerdictTest.test_rejected_click_fails) ... ok
+test_stale_guest_marker_cannot_prove_a_later_tile (tests.test_fidelity_harness.HomeVerdictTest.test_stale_guest_marker_cannot_prove_a_later_tile) ... ok
+test_unfocused_fails (tests.test_fidelity_harness.HomeVerdictTest.test_unfocused_fails) ... ok
+test_home_stage_bundles_watch_and_hmi_trace (tests.test_fidelity_harness.MailboxBundlingTest.test_home_stage_bundles_watch_and_hmi_trace) ... ok
+test_open_stage_bundles_log_and_watch (tests.test_fidelity_harness.MailboxBundlingTest.test_open_stage_bundles_log_and_watch) ... ok
+test_full_os_self_test (tests.test_fidelity_harness.MatrixSelfTest.test_full_os_self_test) ... ok
+test_capture_skip_fails (tests.test_fidelity_harness.OpenVerdictTest.test_capture_skip_fails) ... ok
+test_launch_only_fails (tests.test_fidelity_harness.OpenVerdictTest.test_launch_only_fails) ... ok
+test_real_frame_passes (tests.test_fidelity_harness.OpenVerdictTest.test_real_frame_passes) ... ok
+test_wrong_stream_fails (tests.test_fidelity_harness.OpenVerdictTest.test_wrong_stream_fails) ... ok
+test_help_is_a_text_exit (tests.test_fidelity_harness.WitnessArgvGuardTest.test_help_is_a_text_exit) ... ok
+test_unknown_option_is_refused (tests.test_fidelity_harness.WitnessArgvGuardTest.test_unknown_option_is_refused) ... ok
+test_artifacts_are_distinct (tests.test_no_fake_ui.TestCompileContract.test_artifacts_are_distinct) ... ok
+test_built_artifacts_if_present (tests.test_no_fake_ui.TestCompileContract.test_built_artifacts_if_present) ... ok
+test_default_source_excludes_drawing_symbols (tests.test_no_fake_ui.TestCompileContract.test_default_source_excludes_drawing_symbols) ... ok
+test_diag_source_defines_the_drawing_path (tests.test_no_fake_ui.TestCompileContract.test_diag_source_defines_the_drawing_path) ... ok
+test_acceptance_files_never_enable_a_host_page (tests.test_no_fake_ui.TestNoFakeUiInOneToOneLane.test_acceptance_files_never_enable_a_host_page) ... ok
+test_bridge_pages_remain_opt_in (tests.test_no_fake_ui.TestNoFakeUiInOneToOneLane.test_bridge_pages_remain_opt_in) ... ok
+test_run_real_disables_both_host_pages (tests.test_no_fake_ui.TestNoFakeUiInOneToOneLane.test_run_real_disables_both_host_pages) ... ok
+test_retry_is_bounded_and_does_not_repeat_a_real_verdict (tests.test_home_trace.BootRetryTest.test_retry_is_bounded_and_does_not_repeat_a_real_verdict) ... ok
+test_single_labelled_retry_on_no_master (tests.test_home_trace.BootRetryTest.test_single_labelled_retry_on_no_master) ... ok
+test_summary_records_the_tag (tests.test_home_trace.BootRetryTest.test_summary_records_the_tag) ... ok
+test_every_read_is_bounded (tests.test_home_trace.EvidenceScriptTest.test_every_read_is_bounded) ... ok
+test_modes_and_markers (tests.test_home_trace.EvidenceScriptTest.test_modes_and_markers) ... ok
+test_witness_sends_only_short_commands (tests.test_home_trace.EvidenceScriptTest.test_witness_sends_only_short_commands) ... ok
+test_command_line_probe_is_read_only_and_before_the_call (tests.test_home_trace.FilterProbeTest.test_command_line_probe_is_read_only_and_before_the_call) ... ok
+test_emit_fallback_is_labelled_and_opt_in (tests.test_home_trace.FilterProbeTest.test_emit_fallback_is_labelled_and_opt_in) ... ok
+test_emit_paths_never_write_past_their_stack_buffers (tests.test_home_trace.FilterProbeTest.test_emit_paths_never_write_past_their_stack_buffers) ... ok
+test_host_forwards_the_knob (tests.test_home_trace.FilterProbeTest.test_host_forwards_the_knob) ... ok
+test_opt_in_and_one_shot (tests.test_home_trace.FilterProbeTest.test_opt_in_and_one_shot) ... ok
+test_probe_a_sets_the_press_flag (tests.test_home_trace.FilterProbeTest.test_probe_a_sets_the_press_flag) ... ok
+test_probe_b_replays_the_registered_line_bytes (tests.test_home_trace.FilterProbeTest.test_probe_b_replays_the_registered_line_bytes) ... ok
+test_probe_never_forges_a_dispatch (tests.test_home_trace.FilterProbeTest.test_probe_never_forges_a_dispatch) ... ok
+test_every_home_knob_documented_by_the_shim_is_forwarded (tests.test_home_trace.HomeEnvPassthroughTest.test_every_home_knob_documented_by_the_shim_is_forwarded) ... ok
+test_witness_candidates_need_no_env (tests.test_home_trace.HomeEnvPassthroughTest.test_witness_candidates_need_no_env)
+m23: the candidate list is fixed in code, 0x24 first, 0x20 fallback. ... ok
+test_comment_records_the_reason (tests.test_home_trace.HomeInjectorHkEnableTest.test_comment_records_the_reason) ... ok
+test_enables_hks_with_the_stock_method_before_the_command (tests.test_home_trace.HomeInjectorHkEnableTest.test_enables_hks_with_the_stock_method_before_the_command) ... ok
+test_hk_enable_is_default_on_and_overridable (tests.test_home_trace.HomeInjectorHkEnableTest.test_hk_enable_is_default_on_and_overridable) ... ok
+test_calls_the_exported_setter_on_the_command_manager (tests.test_home_trace.InMasterHksTest.test_calls_the_exported_setter_on_the_command_manager) ... ok
+test_env_reaches_the_guest (tests.test_home_trace.InMasterHksTest.test_env_reaches_the_guest) ... ok
+test_opt_in_and_readback (tests.test_home_trace.InMasterHksTest.test_opt_in_and_readback) ... ok
+test_launched_app_does_not_inherit_the_console_stdin (tests.test_home_trace.LauncherStdinTest.test_launched_app_does_not_inherit_the_console_stdin)
+apps-m6: post-launch console commands were echoed but never run. ... ok
+test_marker (tests.test_home_trace.RequestedAppReassertTest.test_marker) ... ok
+test_notify_req_reports_the_preconditions_without_fixing_them (tests.test_home_trace.RequestedAppReassertTest.test_notify_req_reports_the_preconditions_without_fixing_them) ... ok
+test_reassert_is_unconditional (tests.test_home_trace.RequestedAppReassertTest.test_reassert_is_unconditional) ... ok
+test_uses_the_stock_setter_with_the_alive_string (tests.test_home_trace.RequestedAppReassertTest.test_uses_the_stock_setter_with_the_alive_string) ... ok
+test_clears_the_exact_byte_notifyalive_tests (tests.test_home_trace.RunupClearTest.test_clears_the_exact_byte_notifyalive_tests) ... ok
+test_never_touches_the_hmi_session_client (tests.test_home_trace.RunupClearTest.test_never_touches_the_hmi_session_client) ... ok
+test_runs_before_the_real_notifyalive (tests.test_home_trace.RunupClearTest.test_runs_before_the_real_notifyalive) ... ok
+test_writes_only_the_one_byte_and_fakes_nothing (tests.test_home_trace.RunupClearTest.test_writes_only_the_one_byte_and_fakes_nothing) ... ok
+test_inert_by_default (tests.test_home_trace.TraceSourceTest.test_inert_by_default) ... ok
+test_interposes_the_exact_shipped_symbols (tests.test_home_trace.TraceSourceTest.test_interposes_the_exact_shipped_symbols) ... ok
+test_log_format_is_pinned (tests.test_home_trace.TraceSourceTest.test_log_format_is_pinned) ... ok
+test_missing_symbol_cannot_break_the_master (tests.test_home_trace.TraceSourceTest.test_missing_symbol_cannot_break_the_master) ... ok
+test_no_fake_behaviour_only_logging (tests.test_home_trace.TraceSourceTest.test_no_fake_behaviour_only_logging) ... ok
+test_qstring_preview_is_bounded_and_sanity_checked (tests.test_home_trace.TraceSourceTest.test_qstring_preview_is_bounded_and_sanity_checked) ... ok
+test_no_force_req_knob_remains_in_code (tests.test_home_trace.UnconditionalKnobsTest.test_no_force_req_knob_remains_in_code)
+The knob is gone from the shim and the host whitelist (comments may ... ok
+test_env_reaches_the_guest (tests.test_home_trace.WiringTest.test_env_reaches_the_guest) ... ok
+test_guest_build_links_libc_and_libdl (tests.test_home_trace.WiringTest.test_guest_build_links_libc_and_libdl) ... ok
+test_hmi_side_preload_is_opt_in_and_print_only (tests.test_home_trace.WiringTest.test_hmi_side_preload_is_opt_in_and_print_only)
+The carousel hook lives in HMIInternalApplication, not the master. ... ok
+test_master_only_opt_in_preload (tests.test_home_trace.WiringTest.test_master_only_opt_in_preload) ... ok
+test_witness_can_enable_it_and_dumps_the_markers (tests.test_home_trace.WiringTest.test_witness_can_enable_it_and_dumps_the_markers) ... ok
+test_host_forwards_the_knob_to_the_guest (tests.test_home_crash_capture.CrashEnvForwardTest.test_host_forwards_the_knob_to_the_guest) ... ok
+test_knob_rides_the_diag_preamble_not_the_entry_line (tests.test_home_crash_capture.CrashEnvForwardTest.test_knob_rides_the_diag_preamble_not_the_entry_line) ... ok
+test_names_the_faulting_thread_with_arm_gettid (tests.test_home_crash_capture.CrashReportThreadTest.test_names_the_faulting_thread_with_arm_gettid) ... ok
+test_still_exits_after_printing (tests.test_home_crash_capture.CrashReportThreadTest.test_still_exits_after_printing) ... ok
+test_crash_library_is_first_and_bridge_is_last (tests.test_home_crash_capture.HmiCrashPreloadTest.test_crash_library_is_first_and_bridge_is_last) ... ok
+test_crash_preload_is_opt_in (tests.test_home_crash_capture.HmiCrashPreloadTest.test_crash_preload_is_opt_in) ... ok
+test_evidence_script_still_parses (tests.test_home_crash_capture.HmiCrashPreloadTest.test_evidence_script_still_parses) ... ok
+test_missing_library_is_reported_not_silently_skipped (tests.test_home_crash_capture.HmiCrashPreloadTest.test_missing_library_is_reported_not_silently_skipped) ... ok
+test_shell_still_parses (tests.test_home_crash_capture.HmiCrashPreloadTest.test_shell_still_parses) ... ok
+test_interposes_the_exact_shipped_symbols (tests.test_home_crash_capture.HmiMarkerHooksTest.test_interposes_the_exact_shipped_symbols) ... ok
+test_markers_are_documented_and_emitted (tests.test_home_crash_capture.HmiMarkerHooksTest.test_markers_are_documented_and_emitted) ... ok
+test_no_home_show_is_fabricated (tests.test_home_crash_capture.HmiMarkerHooksTest.test_no_home_show_is_fabricated) ... ok
+test_restart_timer_marker_logs_before_the_stock_call (tests.test_home_crash_capture.HmiMarkerHooksTest.test_restart_timer_marker_logs_before_the_stock_call) ... ok
+test_signal_marker_logs_before_the_stock_signal (tests.test_home_crash_capture.HmiMarkerHooksTest.test_signal_marker_logs_before_the_stock_signal) ... ok
+test_a_log_full_of_diagnostics_still_counts_zero_shows (tests.test_home_crash_capture.NoFakeHomeProofTest.test_a_log_full_of_diagnostics_still_counts_zero_shows) ... ok
+test_count_is_the_exact_requestshow_marker (tests.test_home_crash_capture.NoFakeHomeProofTest.test_count_is_the_exact_requestshow_marker) ... ok
+test_evidence_capture_keeps_the_crash_markers_bounded (tests.test_home_crash_capture.NoFakeHomeProofTest.test_evidence_capture_keeps_the_crash_markers_bounded) ... ok
+test_new_markers_are_absent_from_the_witness_proof_code (tests.test_home_crash_capture.NoFakeHomeProofTest.test_new_markers_are_absent_from_the_witness_proof_code) ... ok
+test_proof_still_requires_a_counted_show_or_guest_marker (tests.test_home_crash_capture.NoFakeHomeProofTest.test_proof_still_requires_a_counted_show_or_guest_marker) ... ok
+test_verdict_still_needs_the_guest_side (tests.test_home_crash_capture.NoFakeHomeProofTest.test_verdict_still_needs_the_guest_side) ... ok
+
+----------------------------------------------------------------------
+Ran 106 tests in 8.173s
+
+OK

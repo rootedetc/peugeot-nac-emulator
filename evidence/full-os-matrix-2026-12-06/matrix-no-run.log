@@ -1,0 +1,37 @@
+# command: python3 tools/full_os_witness.py --matrix --no-run
+# base: feab03f branch=zeron/orch-witness-matrix
+# host: arm64 macOS 27.0.1
+# date: 2026-12-06T13:15:31Z
+
+FULL target=media start
+FULL target=media rc=1 pass=False seconds=0.0
+FULL target=phone start
+FULL target=phone rc=1 pass=False seconds=0.0
+FULL target=settings start
+FULL target=settings rc=1 pass=False seconds=0.0
+FULL target=drive start
+FULL target=drive rc=1 pass=False seconds=0.0
+FULL target=apps start
+FULL target=apps rc=1 pass=False seconds=0.0
+FULL target=nav start
+FULL target=nav rc=1 pass=False seconds=0.0
+FULL screen=carousel status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=statusline status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=media status=UNCOVERED fails=['missing summary']
+FULL screen=media_tabs status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=phone status=UNCOVERED fails=['missing summary']
+FULL screen=phone_states status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=settings status=UNCOVERED fails=['missing summary']
+FULL screen=settings_subpages status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=drive status=UNCOVERED fails=['missing summary']
+FULL screen=apps status=UNCOVERED fails=['missing summary']
+FULL screen=apps_online status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=nav status=UNCOVERED fails=['missing summary']
+FULL screen=nav_map status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=climate status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=popup status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=boot_welcome status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=shutdown status=UNCOVERED fails=['no screen driver evidence directory']
+FULL screen=carplay status=UNCOVERED fails=['no screen driver evidence directory']
+FULL DONE pass=False evidence=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-witness-matrix/evidence/full report=full_os_report.json
+RC=1

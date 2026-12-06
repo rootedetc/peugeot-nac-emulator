@@ -34,6 +34,13 @@
  *
  * HMI-side half (preloaded into HMIInternalApplication instead, same
  * NAC_HOME_TRACE=1 opt-in; the symbols only exist there):
+ *   uifwk::ICommandManager::sgnInputCmdReceived(SOutputLine, SExtraParam)
+ *     @0x376fdf94: the HMI's local emit after the bus demarshal and the
+ *     ClientId match. A hook hit here splits the bus/client-slot segment
+ *     (C1/C2) from the carousel slot (C3/C4) for the exit-139 capture.
+ *   uifwk::screens::ScreenManager::restartTimer(ScreenID*)
+ *     @0x377565e0: first call in CCarouselHandler::sltInputCommandReceived,
+ *     before the HOME gate. A hit proves the carousel slot was entered.
  *   CCarouselHandler::sltInputCommandReceived(SOutputLine, SExtraParam)
  *     @0x3790ca04: logs which command the HMI's registered line emitted
  *     (getHmiCommand) and the gate byte it reads before requestShow.
@@ -75,6 +82,8 @@
  *   NAC_HOME_TRACE start_luc self=0x.. real=1
  *   NAC_HOME_TRACE event_guard self=0x.. value=0|1 real=1
  *   NAC_HOME_TRACE hks_disabled self=0x.. value=0|1 real=1
+ *   NAC_HOME_TRACE hmi_sig_in cmd=%d self=%p real=%d       (HMI half)
+ *   NAC_HOME_TRACE hmi_restart_timer self=%p id=%p real=%d (HMI half)
  *   NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d       (HMI half)
  *   NAC_HOME_SSW set=a,f,p readback=… readback2=… readback3=… (NAC_HOME_SSW)
  *   NAC_HOME_CMD_LINE bytes=… (the InputCommand::getLine() result, opt-in)
@@ -1211,6 +1220,62 @@ void nac_home_carousel(void *self, void *out, void *extra)
     }
     if (real)
         ((void (*)(void *, void *, void *))real)(self, out, extra);
+}
+
+/* ---- uifwk::ICommandManager::sgnInputCmdReceived(SOutputLine, SExtraParam)
+ * HMI-side local emit: CommandManagerImpl::inputCmdReceived calls this signal
+ * at libHmiAfwkService 0x376f5de8 (a PLT call), so the preload binds. It runs
+ * after the D-Bus demarshal/ClientId match and before the carousel slot, and
+ * therefore separates C1/C2 from C3/C4 in the HOME exit-139 capture. The
+ * command is read through the same SOutputLine vtable[5] getter as the
+ * carousel hook. PRINT-ONLY: log, then call the stock signal. */
+static void *real_hmi_sig;
+void nac_home_hmi_sig(void *self, void *out, void *extra)
+    __asm__("_ZN5uifwk15ICommandManager19sgnInputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE");
+void nac_home_hmi_sig(void *self, void *out, void *extra)
+{
+    char b[BUF];
+    int n;
+    int cmd = -1;
+    void *real = resolve(&real_hmi_sig,
+        "_ZN5uifwk15ICommandManager19sgnInputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE");
+    if (out) {
+        void **vt = *(void ***)out;
+        if (vt && vt[5])
+            cmd = ((int (*)(const void *))vt[5])(out);
+    }
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE hmi_sig_in cmd=%d self=%p real=%d\n",
+                     cmd, self, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *, void *))real)(self, out, extra);
+}
+
+/* ---- uifwk::screens::ScreenManager::restartTimer(ScreenID*)
+ * CCarouselHandler::sltInputCommandReceived calls this at
+ * libHMIInternalApplication 0x3790cb40 (a PLT call) before it reads the HOME
+ * gate, so a hit proves the carousel slot was entered (C4 localization).
+ * PRINT-ONLY: log, then call the stock function. */
+static void *real_hmi_restart;
+void nac_home_hmi_restart(void *self, void *screen)
+    __asm__("_ZN5uifwk7screens13ScreenManager12restartTimerEPNS0_8ScreenIDE");
+void nac_home_hmi_restart(void *self, void *screen)
+{
+    char b[BUF];
+    int n;
+    void *real = resolve(&real_hmi_restart,
+        "_ZN5uifwk7screens13ScreenManager12restartTimerEPNS0_8ScreenIDE");
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_TRACE hmi_restart_timer self=%p id=%p real=%d\n",
+                     self, screen, real != 0);
+        emit(b, n);
+    }
+    if (real)
+        ((void (*)(void *, void *))real)(self, screen);
 }
 
 __attribute__((constructor)) static void nac_home_trace_ctor(void)

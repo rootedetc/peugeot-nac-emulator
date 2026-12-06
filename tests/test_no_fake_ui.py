@@ -31,6 +31,7 @@ ONE_TO_ONE_FILES = (
     "tools/rt_stock_witness.py",
     "tools/six_tile_witness.py",
     "tools/full_os_witness.py",
+    "tools/home_switch_witness.py",
     "tools/combined_witness.py",
 )
 

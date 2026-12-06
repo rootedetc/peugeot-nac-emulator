@@ -27,6 +27,14 @@ class CrashReporterAttributionTest(unittest.TestCase):
         self.assertIn("read_stat_field(1,", self.src)    # pid
         self.assertIn("read_stat_field(4,", self.src)    # ppid
 
+    def test_report_names_the_faulting_thread(self):
+        # The HOME exit-139 capture has to say whether the fault was on the
+        # GUI/main thread (tid == pid) or on a QtDBus/pool thread. ARM EABI
+        # __NR_gettid is 224; there is no gettid() wrapper in glibc 2.18.
+        self.assertIn("extern long syscall(long, ...);", self.src)
+        self.assertIn("tid = syscall(224", self.src)
+        self.assertIn("ppid=%s tid=%ld pc=%08lx", self.src)
+
     def test_report_has_a_bounded_backtrace(self):
         self.assertIn("NAC_RT_CRASH_STACK n=%d fp=%08lx pc=%08lx", self.src)
         self.assertIn("i < 12 && cur && cur > sp && cur < sp + 0x800000",

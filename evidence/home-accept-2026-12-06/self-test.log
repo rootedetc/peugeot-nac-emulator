@@ -1,0 +1,18 @@
+PASS counted-show + real app/HMI frames pass
+PASS uncounted guest-marker HOME is rejected
+PASS home_show_count == baseline is rejected
+PASS missing HOME count is rejected
+PASS home=false is rejected
+PASS unclicked tile is rejected
+PASS raw pixels below threshold are rejected
+PASS HOME frame from the app stream is rejected
+PASS a multi-tile summary is rejected
+PASS no-master summary is rejected
+PASS no_claim summary is rejected
+PASS a retry evidence directory is rejected
+PASS a witness log with a boot retry is rejected
+PASS forged HOME frame hash is rejected
+PASS retry knobs are forced to one boot
+PASS per-tile environment is built without a screen tour
+
+HOME-ACCEPT SELF-TEST PASS: 16 checks, 0 QEMU, synthetic summary/PPM evidence only
