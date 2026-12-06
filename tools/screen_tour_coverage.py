@@ -368,8 +368,8 @@ def scan(evidence_root, manifest):
     for path in sorted(root.rglob(RECORD), key=lambda p: p.as_posix()):
         try:
             path.resolve().relative_to(root.resolve())
-        except ValueError:
-            continue  # never follow a symlink out of the evidence tree
+        except (OSError, ValueError):
+            continue  # never follow a broken symlink or leave the evidence tree
         run = validate_run(path, manifest, root)
         (rejected if run['rejected'] else runs).append(run)
     return runs, rejected
