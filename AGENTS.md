@@ -4,13 +4,14 @@
 
 1. `GOALS.md` — canonical goals, Definition of Done, operating rules
    (monorepo now, research material already split out), lanes.
-2. `notes/STATUS-2026-11-29.md` — **current board**: proven capabilities with
-   evidence, blockers B1–B9 each with its next observation, next actions.
+2. `notes/STATUS-2026-12-06.md` — **current board**: verified capabilities,
+   open goals, evidence and next observations.
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — hard rules for parallel agents: gate
    slots, port discipline, capacity, evidence rules.
-5. `notes/STATUS-2026-11-28.md` and `notes/CLOUD-AI-HANDOVER-2026-11-27.md` —
-   earlier boards/handovers, for detail and traps (not for planning).
+5. `notes/STATUS-2026-11-29.md`, `notes/STATUS-2026-11-28.md` and
+   `notes/CLOUD-AI-HANDOVER-2026-11-27.md` — earlier boards/handovers, for
+   detail and traps (not for planning).
 
 Do not open REPORT.md, notes/EXPLOIT-AND-PAYLOADS.md, or the nac-exploit-lab
 repo unless the task explicitly requires it.
@@ -35,9 +36,9 @@ and every run records the base sha256 before/after as evidence
 **Quick commands:** `sh tools/check_host.sh` (host checks) ·
 `NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=1 sh tools/qemu_gate.sh <cmd>` (gated run) ·
 `NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py` (build the guest runtime) ·
-`./run-real.sh --scale 2` (interactive) ·
-`python3 tools/bench_boot.py --label <name> --env NAC_RT_SMP=4 --deadline 2400`
-(boot benchmark) · full witness/stock-lane commands in the handover §2.
+`sh tools/qemu_gate.sh ./run-real.sh --scale 2` (interactive) ·
+`sh tools/qemu_gate.sh python3 tools/bench_boot.py --label <name> --env NAC_RT_SMP=4 --deadline 2400`
+(boot benchmark) · witness/stock-lane references in `notes/INDEX.md`.
 
 **Documentation rule:** current truth lives only in `GOALS.md` +
 `notes/STATUS-<date>.md` + `notes/INDEX.md`. If you change behaviour, update the

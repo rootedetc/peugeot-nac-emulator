@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-06 — current-board rollover
+
+- Created [`notes/STATUS-2026-12-06.md`](notes/STATUS-2026-12-06.md) as the
+  current evidence-led capability and priority snapshot. The November board
+  remains available as historical evidence, including its later dated entries.
+- Updated the README, goals, index and agent/onboarding pointers; corrected
+  stale claims about all-six HOME journeys, navigation data, climate service
+  naming and the instant-boot safety exception.
+
 ## 2026-12-06 — evidence and documentation refresh
 
 - **Boot:** an experimental branch-only, frame-settled comparison measured

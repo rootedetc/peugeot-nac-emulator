@@ -8,10 +8,11 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > `vehicle_tested=false` · `installable=false` · `installability_verified=false`
 > Nothing here has been run on a car or is flashable. Normal QEMU runs use
 > `snapshot=on`. The documented instant-boot exception uses a disposable qcow2
-> overlay backed by the read-only firmware image; see
+> overlay backed by the read-only firmware image; see the historical design
+> reference
 > [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
-**Current board:** [`notes/STATUS-2026-11-29.md`](notes/STATUS-2026-11-29.md)
+**Current board (2026-12-06):** [`notes/STATUS-2026-12-06.md`](notes/STATUS-2026-12-06.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
 
 ## At a glance
@@ -26,6 +27,11 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 | Climate, Media, Settings, Phone, Internet | **Incomplete data journeys** | Opening an app or owning a provider does not prove realistic content, playback, climate or connectivity. See the [goal table](GOALS.md#0-g-list--the-11-bar-canonical). |
 | Instant boot | **Experimental; usable resume unproven** | VM snapshots can be created, but the measured resume attempts stalled; no fresh post-restore interaction or five-second claim (§7.17). |
 | Screen inventory and input bar | **Tools available** | The offline screen inventory and input-bar tooling do not themselves prove complete runtime journeys. |
+
+Section numbers above refer to the preserved
+[historical investigation board](notes/STATUS-2026-11-29.md); current
+capability status and next observations are on the
+[2026-12-06 board](notes/STATUS-2026-12-06.md).
 
 ## Performance model (why TCG, not a hypervisor VM)
 
@@ -76,7 +82,7 @@ the stream.
 The primary goal is a functional one-to-one VM: reliable startup, stock HOME
 and app switching, readable status text, a real navigation map and realistic
 app data through stock interfaces. Boot speed is a parallel goal. The
-[current board](notes/STATUS-2026-11-29.md) owns the live queue and evidence.
+[current board](notes/STATUS-2026-12-06.md) owns the live queue and evidence.
 
 ## Blockers that need data or a decision
 
@@ -165,7 +171,7 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 ## Docs
 
 1. [`GOALS.md`](GOALS.md) — canonical goals, the 1:1 G-list, Definition of Done, operating rules.
-2. [`notes/STATUS-2026-11-29.md`](notes/STATUS-2026-11-29.md) — **current verified state**: proven capabilities, blockers B1–B9 with the next observation each.
+2. [`notes/STATUS-2026-12-06.md`](notes/STATUS-2026-12-06.md) — **current verified state**, open goals and evidence; the November board is historical.
 2b. [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) — parallel-agent rules: gate slots, ports, capacity.
 3. [`notes/INDEX.md`](notes/INDEX.md) — which note is current vs historical.
 4. [`FIRMWARE.md`](FIRMWARE.md) / [`ASSETS.md`](ASSETS.md) — firmware source, layout, out-of-band assets.

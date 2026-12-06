@@ -34,7 +34,8 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-11-29.md` | **Current board (authoritative):** proven capabilities, evidence, blockers, fleet/gate rules and current actions. §6 is historical; §7 contains the 2026-12-06 queue and later corrections, including the measured boot A/B and inconclusive startup tests (§§7.18–7.22). |
+| `notes/STATUS-2026-12-06.md` | **Current board (authoritative):** verified capabilities, open goals, priorities and evidence. |
+| `notes/STATUS-2026-11-29.md` | **Historical board:** preserved investigation history and evidence, including later 2026-12-06 additions (§7); superseded by the current board. |
 | `notes/STATUS-2026-11-28.md` | Previous board (historical detail for B1–B9 ancestry, drop-in fix, boot baseline) |
 | `notes/FLEET-BRIEF-2026-11-29.md` | Rulebook for the 20-agent fleet: hard rules, gate/slot/port discipline, per-package scope |
 | `notes/boot-2026-11-28.md` | Boot-speed lane: phase split, tb-size matrix, bench gate-wait fix, next targets |
