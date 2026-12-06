@@ -14,7 +14,6 @@ from pathlib import Path
 
 from build_screen_tour import MANIFEST, ROOTS
 from full_os_witness import ppm_sha256
-import uicontrols_ports
 from nac_tile_router import whd_center
 from nac_multistream import transform_click_x
 from rt_viewer import save_png
@@ -24,6 +23,10 @@ READY = 'existing_tile_route'
 CALIBRATED = 'reviewed_coordinates'
 SHOW = re.compile(r'^NAC_HMI_TRACE requestShow name=(\S+) id=(\S+)$', re.M)
 GL = re.compile(r'^NAC_TOUR_GL_FRAME seq=(\d+)$', re.M)
+# First line of every per-step guest.log: names the step whose own evidence the
+# rest of the file is, so a replayed TOUR_LOG block from another step cannot be
+# read as this step's proof.
+STEP_MARK = 'NAC_SCREEN_TOUR_STEP'
 # The app's own surface: the WHD frame (1920x720) minus the 320-px sidebars.
 APP_W, APP_H = 1280, 720
 BAD_LOG = re.compile(r'NAC_RT_CAPTURE_SKIP|NAC_PAYLOAD_MENU_ENABLED|NAC_RT_WHDSHELL_REQUEST=1'
@@ -225,13 +228,24 @@ def frame_sha(frame):
     return hashlib.sha256(frame.pixels).hexdigest()
 
 
-def frame_error(*, row, frame, previous, stream, log, threshold, queued):
+def frame_error(*, row, frame, previous, stream, log, threshold, queued,
+                previous_step=False):
+    """Why this step is not proved yet, or None when it is.
+
+    ``previous`` is the frame the step started from. For the FIRST step of a
+    tile route it is the tile's own open frame (or nothing, when the tile
+    click delivered the screen and the tour started from it), so a "must be
+    newer" test could never pass; ``previous_step`` (set only when an earlier
+    tour step produced ``previous``) keeps that strict test for in-app steps.
+    """
     if not queued or stream != row['stream']:
         return 'NACI click rejected or wrong stream'
     if (frame is None or (frame.width, frame.height) != (1920, 720)
             or len(frame.pixels) != 1920 * 720 * 3):
         return 'missing 1920x720 raw frame'
-    if previous is not None and (frame.sequence <= previous.sequence or frame.pixels == previous.pixels):
+    if (previous_step and previous is not None
+            and (frame.sequence <= previous.sequence
+                 or frame.pixels == previous.pixels)):
         return 'stale or unchanged frame'
     if BAD_LOG.search(log):
         return 'guest capture or process failure'
@@ -252,6 +266,80 @@ def ppm_matches(path, digest, threshold):
 
 
 HOME_PROOFS = ('guest-hmi-carousel-show', 'guest-marker')
+# The stock HOME ladder, in order, as the master shim logs it (the marker
+# strings tools/home_bar_witness.py already parses; emit_words is
+# CommandManager::sgnInputCmdReceived actually firing). The LAST stage the
+# master logged names where HOME stopped.
+HOME_LADDER = (
+    ('broker_entry', 'NAC_HOME_TRACE broker_entry '),
+    ('force_input', 'NAC_HOME_TRACE force_input '),
+    ('hks_enable', 'NAC_HOME_TRACE hks_enable '),
+    ('trigger_keyboard', 'NAC_HOME_TRACE trigger_keyboard '),
+    ('trigger_command', 'NAC_HOME_TRACE trigger_command '),
+    ('trigger_filters', 'NAC_HOME_TRACE trigger_filters '),
+    ('filter_ret', 'NAC_HOME_TRACE filter_ret '),
+    ('emit_words', 'NAC_HOME_TRACE emit_words '),
+)
+# The app's primary panel a tile route starts from: raised by the tile click
+# itself, not by a HOME return. SETTINGS_0006 is the Settings primary panel
+# (notes/settings-0014-calibration-2026-11-29.md §5, step 1).
+TILE_ENTRY_SCREENS = ('MEDIA_0001SkinLogic.qml', 'SETTINGS_0006SkinLogic.qml',
+                      'SETTINGS_0001SkinLogic.qml')
+HOME_STOP_MARKERS = ('NAC_TILE_HOME_CMD_MISSING', 'HKs disabled because of event guard')
+
+
+def home_accessibility(step_tokens, show_count, *, path, console=''):
+    """Can this run's HOME verdict reach the guest, for THIS screen?
+
+    The tour and the home bar both prove HOME by the guest's own carousel
+    ``requestShow``, so that needs HOME to dispatch in the guest. This is
+    evidence describing a failed HOME leg, never a substitute for the count.
+
+    * ``home_dispatch`` — the swappable HOME stage: ``emit_words`` logged and a
+      carousel show count exists.
+    * ``home_stop`` — the last ladder stage the master logged.
+    * ``home_blocker`` — the exact reason the screen's own HOME proof cannot
+      exist here, or None.
+    * ``accepted`` — every captured screen was a direct tile-entry screen (no
+      HOME return needed) or was shown after the carousel actually returned.
+    """
+    ladder = {name: console.count(marker) for name, marker in HOME_LADDER}
+    stop = [name for name, _ in HOME_LADDER if ladder[name]]
+    dispatched = bool(ladder['emit_words']) and show_count is not None
+    blocker = None
+    if show_count is None:
+        blocker = 'no carousel show count: HOME command was never counted'
+    elif not dispatched:
+        for marker in HOME_STOP_MARKERS:
+            if marker in console:
+                blocker = 'HOME blocked: ' + marker
+                break
+        else:
+            stage = stop[-1] if stop else 'broker_entry'
+            blocker = f'HOME stops before the carousel command at {stage}'
+    else:
+        accepted = True
+        first = path[0][0]['qml']
+        for token in step_tokens:
+            name = Path(token['screen']).name
+            if name in TILE_ENTRY_SCREENS or token['screen'] == first:
+                continue
+            shown_after = (token.get('home_baseline_after') is not None
+                           and show_count > token['home_baseline_after'])
+            if not shown_after:
+                accepted = False
+                blocker = (f'{name}: captured before the carousel returned, '
+                           'no counted HOME show above its baseline')
+                break
+        return {'home_dispatch': True, 'home_stop': 'emit_words',
+                'home_blocker': blocker, 'accepted': accepted,
+                'ladder': ladder, 'show_count': show_count}
+    accepted = all(Path(t['screen']).name in TILE_ENTRY_SCREENS
+                   for t in step_tokens) and bool(step_tokens)
+    return {'home_dispatch': False, 'home_stop': stop[-1] if stop else None,
+            'home_blocker': blocker, 'accepted': accepted, 'ladder': ladder,
+            'show_count': show_count}
+
 
 
 def summary_verdict(summary, path):
@@ -309,6 +397,19 @@ class Tour:
         self.attempt_wait = float(os.environ.get('TOUR_ATTEMPT_WAIT', '12'))
         self.attempts_used = []
         self.last_error = None
+        # Evidence records (one per captured step) and the carousel-show count
+        # taken before the run's first reviewed click, filled by six_tile's
+        # capture hook: the HOME verdict compares against it, so the run that
+        # captured these screens can itself say whether HOME dispatched.
+        self.step_tokens = []
+        self.home_baseline_after = None
+        # True once a captured step supplied self.previous, i.e. previous is a
+        # real earlier screen and not the tile's own open frame.
+        self.previous_step = False
+
+    def tile_root_step(self, entry):
+        """A tile route's first step is delivered by six_tile's own click."""
+        return self.index == 0 and entry.get('status') == READY
 
     def tile_click(self, frame, queued):
         self.previous, self.queued = frame, queued
@@ -341,6 +442,24 @@ class Tour:
             self.error = getattr(self, 'last_error', None) or 'timeout or app lost focus'
             return True
         if self.phase == 'baseline':
+            if self.tile_root_step(entry):
+                # The tile route's own root: six_tile_witness already sent the
+                # reviewed tile click, so nothing is clicked a second time
+                # into the running app. Its proof is that click's ack plus the
+                # app's own open-stage `requestShow` and frame, so the log
+                # window starts at the app log's first line (the show happened
+                # before the tour started).
+                if not self.queued:
+                    self.error = 'NACI tile click rejected'
+                    return True
+                self.log_start = 1
+                self.previous = None
+                self.previous_step = False
+                self.attempts = [dict(entry, placement='tile-entry')]
+                self.attempt = 0
+                self.attempt_at = now
+                self.phase = 'capture'
+                return False
             # A reviewed app click must land inside its own item_bounds cell
             # (a tile root has no rectangle: six_tile_witness clicks it).
             if not click_in_item(entry, getattr(server, 'click_transform', None)):
@@ -384,7 +503,8 @@ class Tour:
         frame = self.candidate
         self.last_error = frame_error(row=row, frame=frame, previous=self.previous,
                                       stream=stream, log=log, threshold=self.threshold,
-                                      queued=self.queued)
+                                      queued=self.queued,
+                                      previous_step=self.previous_step)
         if self.last_error:
             if (self.last_error == 'no current guest requestShow for exact QML filename'
                     and self.attempt + 1 < len(self.attempts)
@@ -414,10 +534,23 @@ class Tour:
             self.error = 'saved raw PPM failed dimension, hash or nonblack validation'
             return True
         save_png(frame, dest / 'screen.png')
-        (dest / 'guest.log').write_text(log)
+        (dest / 'guest.log').write_text(
+            f'{STEP_MARK} index={self.index + 1} screen={Path(row["qml"]).name} '
+            f'stream={stream} sequence={frame.sequence} sha256={sha}\n' + log)
+        self.step_tokens.append({
+            'index': self.index + 1, 'screen': row['qml'], 'stream': stream,
+            'sequence': frame.sequence, 'sha256': sha,
+            'previous_sequence': (self.previous.sequence
+                                  if self.previous is not None else None),
+            'cross_step_stale_check': self.previous_step,
+            'home_baseline_after': self.home_baseline_after})
         placement = (self.attempts[self.attempt] if self.attempts
                      else {'xy': entry.get('xy'), 'placement': 'direct-capture'})
-        record = {'screen': row['qml'], 'naci_queued': True,
+        if self.tile_root_step(entry):
+            # Delivered by six_tile's own reviewed tile click (recorded on the
+            # run, not a second click sent into the running app).
+            placement = dict(entry, placement='tile-entry')
+        record = {'screen': row['qml'], 'naci_queued': bool(self.queued),
                   'xy': placement['xy'],
                   'placement': placement['placement'],
                   'attempts_used': self.attempts_used,
@@ -426,6 +559,7 @@ class Tour:
                                   'w': frame.width, 'h': frame.height}}
         (dest / 'screen.json').write_text(json.dumps(record, indent=2) + '\n')
         self.results.append(record)
+        self.previous_step = True
         self.index += 1
         self.deadline = None
         self.attempt = 0
@@ -433,6 +567,24 @@ class Tour:
         self.attempts_used = []
         self.phase = 'baseline'
         return self.index == len(self.path)
+
+
+def child_env(path, ev, base=None):
+    """The environment for the six_tile child, without pinning a slot.
+
+    The gate assigns the slot only when it starts six_tile_witness, so the
+    stream ports must be resolved THERE (`qemu_slots.resolve_slot()` ->
+    ``NAC_QEMU_SLOT``). Computing slot 1 here would pin a slot-2/3 run onto
+    slot 1's ports and collide with the lane that owns them; an explicit
+    ``SIX_PORTS``/``SIX_PORT_NAMES`` from the caller is still forwarded.
+    """
+    return dict(os.environ if base is None else base,
+                SIX_TILES=path[0][0]['stream'], SIX_EVIDENCE=str(ev),
+                SIX_SCREEN_TOUR=str(ev / 'route.json'),
+                # Per-tile open retries stay off: a tour step's click must be
+                # the one the route declares, not a re-click from a retry.
+                SIX_TILE_RETRIES='0',
+                NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0')
 
 
 def main():
@@ -460,24 +612,43 @@ def main():
         parser.error(str(exc))
 
     (ev / 'route.json').write_text(json.dumps(path, indent=2) + '\n')
-    # Multi-slot gate (owner directive 2026-11-29): the slot's stream ports are
-    # shifted by 100*(slot-1); the gate exports NAC_QEMU_SLOT only to THIS
-    # process, so pass the choice down explicitly (slot 1 keeps 5555-5561).
-    slot = uicontrols_ports.slot_from_env()
-    env = dict(os.environ, SIX_TILES=path[0][0]['stream'], SIX_EVIDENCE=str(ev),
-               SIX_SCREEN_TOUR=str(ev / 'route.json'), SIX_TILE_RETRIES='0',
-               NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0',
-               SIX_PORTS=uicontrols_ports.port_range(slot),
-               SIX_STREAM_NAMES=uicontrols_ports.stream_names(slot),
-               NAC_TILE_PORT_BASE=str(uicontrols_ports.port_base(slot)),
-               NAC_RT_HMI_PORT=str(uicontrols_ports.port_base(slot)),
-               NAC_RT_APP_PORT_BASE=str(uicontrols_ports.port_base(slot) + 1))
+    env = child_env(path, ev)
     child = subprocess.run(['sh', str(ROOT / 'tools/qemu_gate.sh'), sys.executable,
                             str(ROOT / 'tools/six_tile_witness.py')], cwd=ROOT, env=env)
-    if child.returncode != 0:
-        return child.returncode
+    # The capture data the verdict uses survives a non-zero child exit too (a
+    # step can fail inside the witness while the frames it captured are real),
+    # so it is read and classified before the return code short-circuits.
+    home_blocker = None
     try:
         summary = json.loads((ev / 'summary.json').read_text())
+    except (OSError, ValueError, TypeError):
+        summary = None
+    if summary is not None:
+        tour = summary.get('screen_tour') or {}
+        # The console carries the master's HOME ladder and the stop markers.
+        console = ''
+        for name in ('console.log', 'console-final-end.log', 'console-final.log'):
+            if (ev / name).is_file():
+                console = (ev / name).read_text(errors='replace')
+                break
+        access = home_accessibility(
+            tour.get('steps') or [], tour.get('home_baseline_after'),
+            path=path, console=console)
+        access['route'] = [row['qml'] for row, _ in path]
+        (ev / 'home-access.json').write_text(json.dumps(access, indent=2) + '\n')
+        home_blocker = access['home_blocker']
+        print('screen tour HOME ' + json.dumps(
+            {k: access[k] for k in ('home_dispatch', 'home_stop',
+                                    'home_blocker', 'accepted')}), flush=True)
+    if child.returncode != 0:
+        if home_blocker:
+            print('screen tour blocked: ' + home_blocker, file=sys.stderr)
+        return child.returncode
+    if summary is None:
+        print('screen tour failed: missing or incomplete successful run summary',
+              file=sys.stderr)
+        return 1
+    try:
         ok, reason = summary_verdict(summary, path)
         if ok:
             return 0

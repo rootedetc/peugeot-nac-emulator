@@ -67,7 +67,10 @@ class CaptureTests(unittest.TestCase):
         self.assertIsNone(self.check_frame())
         for args in (
             {'queued': False}, {'stream': 'hmi'}, {'frame': None}, {'log': 'NAC_TOUR_GL_FRAME seq=12'},
-            {'previous': self.frame}, {'log': self.log.replace('seq=12', 'seq=11')},
+            # A same-frame baseline is only a failure for a LATER step: the
+            # first step of a tile route starts from its own open frame.
+            {'previous': self.frame, 'previous_step': True},
+            {'log': self.log.replace('seq=12', 'seq=11')},
             {'log': '\n'.join(reversed(self.log.splitlines()))},
             {'log': self.log.replace('MEDIA_0001', 'MEDIA_0006')},
             {'log': self.log + 'NAC_HMI_TRACE requestShow name=other.qml id=0xff\n'},
@@ -172,6 +175,137 @@ class CaptureTests(unittest.TestCase):
         broken = summary()
         broken['screen_tour']['error'] = 'timeout-tour'
         self.assertFalse(tour.summary_verdict(broken, path)[0])
+
+    def test_tile_root_step_is_capture_only(self):
+        """A tile route's root is delivered by six_tile's own tile click.
+
+        The tour must not press the carousel coordinate a second time into the
+        running app; its proof is the app's own open-stage show + frame, read
+        from the app log's first line.
+        """
+        entry = {'status': tour.READY, 'kind': 'tile', 'xy': [568, 120],
+                 'target': 'media', 'action': 'sltOpenMediaScreen()',
+                 'placement': 'primary'}
+        path = [(self.row, entry)]
+        clicks, commands = [], []
+        server = SimpleNamespace(focus='media', click_transform='subtract320',
+                                 stream_frames={'media': self.frame})
+        with tempfile.TemporaryDirectory() as directory:
+            witness = tour.Tour(path, Path(directory), 8000,
+                                lambda *a: clicks.append(a) or True,
+                                commands.append)
+            witness.tile_click(None, True)
+            # Initial capture phase: no click is sent, the whole app log is the
+            # window (the open-stage show is at its top).
+            self.assertFalse(witness.step(server, 0, ''))
+            self.assertTrue(witness.step(server, 1, self.reply(witness, self.log)))
+            self.assertEqual([], clicks)
+            self.assertEqual(1, len(witness.results))
+            self.assertEqual('tile-entry', witness.results[0]['placement'])
+            self.assertTrue(witness.results[0]['naci_queued'])
+            self.assertIn('tail -n +1 ', commands[-1])
+            step_log = (Path(directory) / '01-MEDIA_0001SkinLogic' / 'guest.log')
+            self.assertTrue(step_log.read_text().startswith(tour.STEP_MARK))
+            self.assertEqual(1, len(witness.step_tokens))
+
+    def test_tile_root_step_without_the_tile_ack_fails_closed(self):
+        entry = {'status': tour.READY, 'kind': 'tile', 'xy': [568, 120],
+                 'target': 'media', 'action': 'sltOpenMediaScreen()'}
+        server = SimpleNamespace(focus='media', click_transform='subtract320',
+                                 stream_frames={'media': self.frame})
+        with tempfile.TemporaryDirectory() as directory:
+            witness = tour.Tour([(self.row, entry)], Path(directory), 8000,
+                                lambda *a: True, lambda c: None)
+            witness.tile_click(None, False)
+            self.assertFalse(witness.step(server, 0, ''))
+            self.assertEqual([], witness.results)
+
+
+class ChildEnvTests(unittest.TestCase):
+    """The tour must not pin the slot's ports before the gate assigns one."""
+
+    PATH = [({'qml': 'Media/MEDIA_0001SkinLogic.qml', 'stream': 'media'}, {})]
+
+    def test_slot_is_resolved_by_the_child_not_here(self):
+        env = tour.child_env(self.PATH, Path('/tmp/ev'), base={'NAC_QEMU_SLOT_PREF': '2'})
+        for key in ('SIX_PORTS', 'SIX_PORT_NAMES', 'NAC_TILE_PORT_BASE',
+                    'NAC_RT_HMI_PORT', 'NAC_RT_APP_PORT_BASE'):
+            self.assertNotIn(key, env)
+        self.assertEqual('media', env['SIX_TILES'])
+        self.assertEqual('/tmp/ev/route.json', env['SIX_SCREEN_TOUR'])
+        # A tour step's click must be the declared one, never a retry re-click.
+        self.assertEqual('0', env['SIX_TILE_RETRIES'])
+        self.assertEqual('1', env['NAC_RT_TRACE_HMI'])
+
+    def test_an_explicit_caller_override_is_forwarded(self):
+        base = {'SIX_PORTS': '5655-5661', 'SIX_PORT_NAMES': '5655=hmi'}
+        env = tour.child_env(self.PATH, Path('/tmp/ev'), base=base)
+        self.assertEqual('5655-5661', env['SIX_PORTS'])
+        self.assertEqual('5655=hmi', env['SIX_PORT_NAMES'])
+
+
+class HomeAccessibilityTests(unittest.TestCase):
+    """The run must carry its own HOME verdict, or name the exact blocker."""
+
+    MEDIA = {'qml': 'HMIApplications/Media/qml/MediaHMILib/MEDIA_0001SkinLogic.qml',
+             'stream': 'media'}
+    SETTINGS = {'qml': 'HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml',
+                'stream': 'settings'}
+    BLOCKED = ('NAC_HOME_TRACE trigger_filters self=0x1 cmd=36 flag=0 real=1\n'
+               'NAC_HOME_TRACE filter_ret cmd=36 flag=0 ret=0\n')
+    STOPPED = "\n".join(line for _, line in tour.HOME_LADDER[:7])
+    DISPATCHED = "\n".join(line for _, line in tour.HOME_LADDER)
+
+    def check(self, tokens, count, console, path=None):
+        return tour.home_accessibility(tokens, count,
+                                       path=path or [(self.MEDIA, {})], console=console)
+
+    def test_blocked_home_still_accepts_a_tile_entry(self):
+        verdict = self.check([{'screen': self.MEDIA['qml']}], 1, self.BLOCKED)
+        self.assertFalse(verdict['home_dispatch'])
+        self.assertEqual('filter_ret', verdict['home_stop'])
+        self.assertTrue(verdict['accepted'])
+        self.assertIn('stops before the carousel command at filter_ret',
+                      verdict['home_blocker'])
+
+    def test_missing_capture_is_a_blocker(self):
+        verdict = self.check([{'screen': self.MEDIA['qml']}], None, self.STOPPED)
+        self.assertEqual('no carousel show count: HOME command was never counted',
+                         verdict['home_blocker'])
+
+    def test_in_app_route_needs_the_carousel_return(self):
+        tokens = [{'screen': self.MEDIA['qml'], 'home_baseline_after': None},
+                  {'screen': self.SETTINGS['qml'], 'home_baseline_after': None}]
+        verdict = self.check(tokens, 1, self.DISPATCHED, path=[(self.MEDIA, {})])
+        self.assertTrue(verdict['home_dispatch'])
+        self.assertFalse(verdict['accepted'])
+        self.assertIn('SETTINGS_0014SkinLogic.qml: captured before the carousel',
+                      verdict['home_blocker'])
+
+    def test_dispatch_shows_the_screen_after_the_return(self):
+        tokens = [{'screen': self.MEDIA['qml'], 'home_baseline_after': 1},
+                  {'screen': self.SETTINGS['qml'], 'home_baseline_after': 2}]
+        verdict = self.check(tokens, 3, self.DISPATCHED, path=[(self.MEDIA, {})])
+        self.assertTrue(verdict['home_dispatch'] and verdict['accepted'])
+        self.assertIsNone(verdict['home_blocker'])
+        # A carousel show that does NOT move off the step's own baseline is
+        # still no proof for that step.
+        verdict = self.check(tokens, 2, self.DISPATCHED, path=[(self.MEDIA, {})])
+        self.assertFalse(verdict['accepted'])
+
+    def test_stop_markers_are_named_verbatim(self):
+        verdict = self.check([{'screen': self.MEDIA['qml']}], 0,
+                             self.STOPPED + 'HKs disabled because of event guard\n')
+        self.assertEqual('HOME blocked: HKs disabled because of event guard',
+                         verdict['home_blocker'])
+        self.assertFalse(verdict['home_dispatch'])
+
+    def test_empty_ladder_claims_nothing(self):
+        verdict = self.check([{'screen': self.MEDIA['qml']}], 0, '')
+        self.assertFalse(verdict['home_dispatch'])
+        self.assertIsNone(verdict['home_stop'])
+        self.assertIn('stops before the carousel command at broker_entry',
+                      verdict['home_blocker'])
 
 
 if __name__ == '__main__':

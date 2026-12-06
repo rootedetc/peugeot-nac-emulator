@@ -282,6 +282,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         if tour is not None:
             summary['screen_tour'] = {'captured': tour.results,
                                       'requested': [row['qml'] for row, _ in tour.path],
+                                      # The HOME checkpoint: the carousel show
+                                      # count taken at the tile's own open
+                                      # stage, before the first reviewed click.
+                                      'home_baseline_after': tour.home_baseline_after,
+                                      'steps': tour.step_tokens,
                                       'error': tour.error or (None if ok else tag)}
         (EV / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         for t in SELECTED:
@@ -812,6 +817,15 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if fresh:
                 st['hmi_base'] = int(base_hits[-1])
                 st['hmi_base_ok'] = True
+                if tour is not None and tour.home_baseline_after is None:
+                    # The tour's HOME checkpoint, taken before its first
+                    # reviewed click: the run keeps it, not a later reader.
+                    tour.home_baseline_after = st['hmi_base']
+                    # Steps captured before this read carry the same baseline:
+                    # the HOME press has not happened yet at this point.
+                    for token in tour.step_tokens:
+                        if token.get('home_baseline_after') is None:
+                            token['home_baseline_after'] = st['hmi_base']
             elif now - st['hmi_base_sent'] < 20:
                 return None
             else:

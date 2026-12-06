@@ -105,7 +105,10 @@ def check_tour():
             line for line in GL_LOG.splitlines()
             if not line.startswith('NAC_TOUR_GL_FRAME')))),
         ('host failure in log', dict(log=GL_LOG + '\nNAC_TILE_APP_EXIT\n')),
-        ('stale frame', dict(previous=good, frame=media_frame(sequence=77))),
+        # A same-frame baseline is only stale for a LATER step: the first step
+        # of a tile route starts from its own open frame.
+        ('stale frame', dict(previous=good, frame=media_frame(sequence=77),
+                             previous_step=True)),
         ('empty frame', dict(frame=Frame(1, 1920, 720, bytes(16)))),
     ]
     for name, override in bad:
@@ -118,6 +121,13 @@ def check_tour():
             error = repr(exc)
         if not error:
             problems.append('frame rule accepted %r' % name)
+
+    # ... and the tile's own open frame IS the first step's honest parent.
+    err = stw.frame_error(row=row, frame=good, previous=good, stream='media',
+                          log=GL_LOG, threshold=threshold, queued=True,
+                          previous_step=False)
+    if err:
+        problems.append('first-step open frame rejected: %s' % err)
 
     # The HOME half of a tour summary must be guest-observed.
     for name, over in (
