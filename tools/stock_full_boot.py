@@ -316,6 +316,21 @@ def mock_env_lines(env) -> list[str]:
         if not re.fullmatch(r'[0-9]{1,6}', every):
             raise SystemExit(f'NAC_MOCK_VEHICLE_ECHO_EVERY_MS must be an integer (got {every!r})')
         lines.append(f'NAC_MOCK_VEHICLE_ECHO_EVERY_MS={every}')
+    # B3 post-subscribe DateTimeStatus transitions (nac_mock_vehicle.c). Same
+    # strict grammar: the mock service's Environment= list never sees a host
+    # knob unless it is spelled out here.
+    pulse_keys = ('NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS',
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_MS',
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_MAX',
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS',
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_ID')
+    for key in pulse_keys:
+        value = env.get(key)
+        if value is None:
+            continue
+        if not re.fullmatch(r'[0-9]{1,9}', value):
+            raise SystemExit(f'{key} must be a non-negative integer (got {value!r})')
+        lines.append(f'{key}={value}')
     return lines
 
 

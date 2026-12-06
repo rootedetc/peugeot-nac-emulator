@@ -1338,6 +1338,12 @@ def main():
                  # none of them changes what a consumer is given.
                  'NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_ECHO',
                  'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
+                 # B3 post-subscribe DateTimeStatus transitions (mock input).
+                 'NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS',
+                 'NAC_MOCK_CLOCK_STATUS_PULSE_MS',
+                 'NAC_MOCK_CLOCK_STATUS_PULSE_MAX',
+                 'NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS',
+                 'NAC_MOCK_CLOCK_STATUS_PULSE_ID',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
                  # Media content provider switch (nac-tile-apps.sh

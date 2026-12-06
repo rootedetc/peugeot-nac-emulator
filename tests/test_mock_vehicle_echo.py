@@ -23,11 +23,21 @@ class MockEnvTest(unittest.TestCase):
             'NAC_MOCK_VEHICLE_GETS': '1',
             'NAC_MOCK_VEHICLE_ECHO': '736=9',
             'NAC_MOCK_VEHICLE_ECHO_EVERY_MS': '30000',
+            'NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS': '60000',
+            'NAC_MOCK_CLOCK_STATUS_PULSE_MS': '6000',
+            'NAC_MOCK_CLOCK_STATUS_PULSE_MAX': '6',
+            'NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS': '60000',
+            'NAC_MOCK_CLOCK_STATUS_PULSE_ID': '737',
         })
         self.assertIn('NAC_MOCK_VEHICLE_LOG_SENDS=1', lines)
         self.assertIn('NAC_MOCK_VEHICLE_GETS=1', lines)
         self.assertIn('NAC_MOCK_VEHICLE_ECHO=736=9', lines)
         self.assertIn('NAC_MOCK_VEHICLE_ECHO_EVERY_MS=30000', lines)
+        self.assertIn('NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS=60000', lines)
+        self.assertIn('NAC_MOCK_CLOCK_STATUS_PULSE_MS=6000', lines)
+        self.assertIn('NAC_MOCK_CLOCK_STATUS_PULSE_MAX=6', lines)
+        self.assertIn('NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS=60000', lines)
+        self.assertIn('NAC_MOCK_CLOCK_STATUS_PULSE_ID=737', lines)
 
     def test_verbose_host_name_maps_to_the_helper_name(self):
         # The helper reads NAC_MOCK_VEHICLE_VERBOSE; the laned env (and the HMI
@@ -50,12 +60,27 @@ class MockEnvTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 stock_full_boot.mock_env_lines({key: 'yes'})
 
+    def test_pulse_grammar_is_strict(self):
+        for key in ('NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS',
+                    'NAC_MOCK_CLOCK_STATUS_PULSE_MS',
+                    'NAC_MOCK_CLOCK_STATUS_PULSE_MAX',
+                    'NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS',
+                    'NAC_MOCK_CLOCK_STATUS_PULSE_ID'):
+            for bad in ('-1', 'x', '1.5', ''):
+                with self.assertRaises(SystemExit):
+                    stock_full_boot.mock_env_lines({key: bad})
+
     def test_qemu_rt3_forwards_the_same_knobs(self):
         # The diagnostic lane passes NAC_MOCK_* verbatim; the list is an
         # explicit allowlist there too.
         src = (ROOT / 'tools/qemu_rt3.py').read_text()
         for name in ('NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_ECHO',
-                     'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS'):
+                     'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
+                     'NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS',
+                     'NAC_MOCK_CLOCK_STATUS_PULSE_MS',
+                     'NAC_MOCK_CLOCK_STATUS_PULSE_MAX',
+                     'NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS',
+                     'NAC_MOCK_CLOCK_STATUS_PULSE_ID'):
             self.assertIn(f"'{name}'", src)
 
 
