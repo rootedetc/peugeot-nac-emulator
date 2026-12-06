@@ -1,0 +1,78 @@
+{
+  "tiles": [
+    "media"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "media": {
+      "open": false,
+      "home": false,
+      "pixels": 10712,
+      "threshold": 8000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": false,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 13,
+        "sha256": "8d5eea8a9ce0a4939332325b3e6d01cf726e2d219e1d620951fb3cfde94125f2",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run2/01-media-open.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run2/01-media-open.ppm"
+      },
+      "frame_loaded": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 16,
+        "sha256": "8d5eea8a9ce0a4939332325b3e6d01cf726e2d219e1d620951fb3cfde94125f2",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run2/01-media-loaded.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run2/01-media-loaded.ppm"
+      },
+      "cas": {
+        "fixture_ready": true,
+        "fixture": {
+          "path": "/var/lib/mms/jukebox.db",
+          "rows": "7",
+          "sha256": "3d22fde61c7fb8296ff3852485300b3d2c1495f9d70a89a4a9313b3c4b3528f8"
+        },
+        "cas_opens": [],
+        "provider_ready": true,
+        "provider_calls": [],
+        "list_devices": false
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media/evidence/media-e2e-2026-12-06/run2",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T20:37:07",
+  "preflight": "\nPRE_MASTER_OWNED=boolean true\nPRE_MASTER_PID=1039\nPRE_MASTER_LOG\n46 /tmp/nac-hmi-master.log\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,40e9f400 out=20000000,00000000,b2000000,9892f400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,3070f600 out=02000000,00000000,2d260000,20faef00,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,f8e5f400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,0873f600,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,9892f400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,80edf400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,28eaf500,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,6819f000,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,a8000000,05000000,00000000,38f7f500 out=69000000,00000000,00000000,286bec00,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE runup_done self=0xedb750 real=1 after=1\n\nPRE_DLT\n"
+}

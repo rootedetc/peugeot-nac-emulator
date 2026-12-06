@@ -40,6 +40,10 @@ class StagingWiringTest(unittest.TestCase):
         src = STAT_SPY.read_text()
         self.assertIn('strstr(path, "/var/lib/mms")', src)
         self.assertIn('strstr(path, "jukebox")', src)
+        # narrow mode: log only the CAS path, so the tile app's own resource
+        # table polling cannot flood the app log and evict the bridge marker
+        self.assertIn('getenv("NAC_STAT_SPY_MEDIA")', src)
+        self.assertIn("NAC_STAT_SPY_MEDIA", LAUNCHER.read_text())
 
     def test_prepare_rt_packs_the_fixture(self):
         src = PREPARE.read_text()
@@ -56,6 +60,10 @@ class StagingWiringTest(unittest.TestCase):
         open_verdict = src.split("def open_verdict", 1)[1].split(
             "def console_block", 1)[0]
         self.assertNotIn("cas", open_verdict)
+        # The SOURCES interaction is opt-in and captured, not scored.
+        self.assertIn("SIX_MEDIA_SOURCES", src)
+        self.assertIn("1420, 672", src)
+        self.assertIn("frame_sources", src)
 
     def test_qemu_rt3_forwards_the_media_data_knobs(self):
         """Run1 measured fixture_ready=false: the host knobs never reached the

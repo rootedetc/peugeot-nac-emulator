@@ -129,6 +129,23 @@ class TraceSourceTest(unittest.TestCase):
         for banned in ("glDraw", "QPainter", "dbus_", "eglSwapBuffers"):
             self.assertNotIn(banned, self.src)
 
+    def test_filter_log_is_observation_only(self):
+        """NAC_HOME_FILTER_LOG names the vetoing filter on the normal press.
+
+        The probe path injects two extra commands (a double-dispatch candidate
+        for the HOME exit), so the per-filter wrappers must also log behind a
+        switch that does not dispatch anything.
+        """
+        self.assertIn('getenv("NAC_HOME_FILTER_LOG")', self.src)
+        self.assertIn("probe_env() || filter_log_env()", self.src)
+        self.assertIn("filter_log_env()", self.src)
+        start = self.src.index("static int filter_log_env")
+        fn = self.src[start:self.src.index("\n}", start) + 2]
+        self.assertNotIn("triggerCommand", fn)
+        q = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'NAC_HOME_FILTER_LOG'", q)
+        self.assertIn("'NAC_HOME_VUC'", q)
+
     def test_vuc_frame_driver_is_labelled_and_stock_filtered(self):
         """HOME via the vehicle-shaped frame, not a filter bypass.
 

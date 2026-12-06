@@ -243,7 +243,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'home_proof': 'none',
                       'bridge_loaded': False, 'gl_swap': False,
                       'capture_skip': False, 'frame': None,
-                      'frame_loaded': None, 'cas': None,
+                      'frame_loaded': None, 'frame_sources': None,
+                      'sources_clicked': False, 'cas': None,
                       'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
@@ -305,7 +306,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                        'launched', 'connected', 'connected_frame', 'retries',
                        'home_queued', 'home_focus', 'home_seen', 'home_guest',
                        'home_proof', 'bridge_loaded', 'gl_swap', 'capture_skip',
-                       'frame', 'frame_loaded', 'cas', 'attempt_errors',
+                       'frame', 'frame_loaded', 'frame_sources',
+                       'sources_clicked', 'cas', 'attempt_errors',
                        'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
@@ -925,6 +927,30 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-loaded')
                 rec['frame_loaded'] = info
                 print(f'SIX {tile} loaded capture {info}', flush=True)
+            # Optional stock interaction: open SOURCES and capture what the
+            # shipped app shows. This is the discriminator for the CAS open
+            # trigger (the app did not open /var/lib/mms at launch in run2).
+            # It runs before HOME and does not change either verdict rule.
+            if (tile == 'media'
+                    and os.environ.get('SIX_MEDIA_SOURCES', '0').strip().lower()
+                    not in ('', '0', 'no', 'false')):
+                if not st.get('media_sources_clicked'):
+                    ok = click(server, 1420, 672)
+                    rec['sources_clicked'] = ok
+                    st['media_sources_clicked'] = True
+                    st['media_sources_t0'] = now
+                    print(f'SIX media SOURCES click queued={ok}', flush=True)
+                    return None
+                if not st.get('media_sources_captured'):
+                    if now - st.get('media_sources_t0', now) >= float(
+                            os.environ.get('SIX_MEDIA_SOURCES_WAIT', '8')):
+                        st['media_sources_captured'] = True
+                        info = save(
+                            server, f'{st["idx"] + 1:02d}-{tile}-sources')
+                        rec['frame_sources'] = info
+                        print(f'SIX media SOURCES capture {info}', flush=True)
+                    else:
+                        return None
             can = getattr(server, 'can_queue', None)
             if can is not None:
                 wait_until = now + float(os.environ.get('SIX_QUEUE_WAIT', '45'))

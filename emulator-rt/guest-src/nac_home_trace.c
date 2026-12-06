@@ -621,6 +621,16 @@ static int probe_env(void)
     return e && e[0] == '1' && e[1] == '\0';
 }
 
+/* Observation-only per-filter logging for the normal send path. Unlike
+ * NAC_HOME_PROBE this injects no extra command: it only makes the five
+ * acceptInput wrappers print their own return and line words, so a single
+ * HOME press names the vetoing filter without a double dispatch. */
+static int filter_log_env(void)
+{
+    const char *e = getenv("NAC_HOME_FILTER_LOG");
+    return e && e[0] == '1' && e[1] == '\0';
+}
+
 /* ---- self-configuring SSW filter (opt-in NAC_HOME_SSW_AUTO=1) ------------
  * Measured 2026-12-01: every SInputLine the master's command path builds is
  * a different object (flux 21 vs 30, press 5/16/0), and the SSW filter only
@@ -688,7 +698,7 @@ int nac_home_f_fp(const void *self, const void *line, const void *out)
     void *real = resolve(&real_f_fp,
         "_ZNK11InputEvents15FaceplateFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
     int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("faceplate", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_log("faceplate", ret, (const int *)line);
     return ret;
 }
 
@@ -701,8 +711,8 @@ int nac_home_f_ssw(const void *self, const void *line, const void *out)
     int ret;
     ssw_auto(self, line);
     ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("ssw", ret, (const int *)line);
-    if (probe_env()) filter_state_log("ssw_after", self);
+    if (probe_env() || filter_log_env()) filter_log("ssw", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_state_log("ssw_after", self);
     return ret;
 }
 
@@ -715,7 +725,7 @@ static void filter_state_log(const char *where, const void *self)
     char b[BUF];
     int n;
     const int *s = (const int *)self;
-    if (!probe_env() || !s) return;
+    if (!(probe_env() || filter_log_env()) || !s) return;
     n = snprintf(b, sizeof b,
                  "NAC_HOME_FILTER_STATE where=%s self=%p +4=%d +8=%d +c=%d\n",
                  where, self, s[1], s[2], s[3]);
@@ -729,7 +739,7 @@ int nac_home_f_ctx(const void *self, const void *line, const void *out)
     void *real = resolve(&real_f_ctx,
         "_ZNK11InputEvents20DisplayContextFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
     int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("displayctx", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_log("displayctx", ret, (const int *)line);
     return ret;
 }
 
@@ -740,7 +750,7 @@ int nac_home_f_aud(const void *self, const void *line, const void *out)
     void *real = resolve(&real_f_aud,
         "_ZNK11InputEvents11AudioFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
     int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("audio", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_log("audio", ret, (const int *)line);
     return ret;
 }
 
@@ -751,7 +761,7 @@ int nac_home_f_swt(const void *self, const void *line, const void *out)
     void *real = resolve(&real_f_swt,
         "_ZNK11InputEvents23SteeringWheelTypeFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
     int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("steering", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_log("steering", ret, (const int *)line);
     return ret;
 }
 
