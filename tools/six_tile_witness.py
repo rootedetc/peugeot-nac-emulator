@@ -100,6 +100,38 @@ def home_proof(*, home_queued: bool, focus_now, guest_marker: bool,
     return 'none'
 
 
+def media_cas_facts(text: str) -> dict:
+    """Observations for the Media in-process CAS data path.
+
+    These are recorded, not scored: the tile's OPEN/HOME verdicts keep their
+    own fail-closed rules. A row claim additionally needs the fixture marker,
+    the shipped reader's own open line (stat spy), and visual review of the
+    captured frame.
+    """
+    text = text or ''
+    fixtures = [
+        {'path': m.group(1), 'rows': m.group(2), 'sha256': m.group(3)}
+        for m in re.finditer(
+            r'NAC_MEDIA_CAS_FIXTURE_READY path=(\S+) rows=(\S+) '
+            r'sha256=(\S+)', text)
+    ]
+    opens = [
+        {'path': m.group(1), 'flags': m.group(2), 'rc': m.group(3)}
+        for m in re.finditer(
+            r'NAC_STAT_SPY (?:open|open64) path=(/var/lib/mms/\S+) '
+            r'flags=(-?\d+) rc=(-?\d+)', text)
+    ]
+    calls = re.findall(r'NAC_MMS_MOCK_CALL[^\n]*member=(\w+)', text)
+    return {
+        'fixture_ready': bool(fixtures),
+        'fixture': fixtures[-1] if fixtures else None,
+        'cas_opens': opens,
+        'provider_ready': 'NAC_MMS_PROVIDER_READY' in text,
+        'provider_calls': calls,
+        'list_devices': 'ListDevices' in calls,
+    }
+
+
 def open_verdict(*, pixels: int, threshold: int, bridge_loaded: bool,
                  gl_swap: bool, capture_skip: bool, frame: dict, tile: str) -> bool:
     """A tile is OPEN only with a real app-stream frame from a GL swap.
@@ -211,6 +243,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'home_proof': 'none',
                       'bridge_loaded': False, 'gl_swap': False,
                       'capture_skip': False, 'frame': None,
+                      'frame_loaded': None, 'frame_sources': None,
+                      'sources_clicked': False, 'cas': None,
                       'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
@@ -272,7 +306,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                        'launched', 'connected', 'connected_frame', 'retries',
                        'home_queued', 'home_focus', 'home_seen', 'home_guest',
                        'home_proof', 'bridge_loaded', 'gl_swap', 'capture_skip',
-                       'frame', 'attempt_errors', 'errors')} for t in SELECTED},
+                       'frame', 'frame_loaded', 'frame_sources',
+                       'sources_clicked', 'cas', 'attempt_errors',
+                       'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
                    # the verdict tag itself, so a reader (and the one-shot
@@ -397,6 +433,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         rec['bridge_loaded'] = rec.get('bridge_loaded') or ('NAC_RT_BRIDGE_LOADED' in log)
         rec['gl_swap'] = rec.get('gl_swap') or ('NAC_RT_GLDIAG swap#' in log)
         rec['capture_skip'] = rec.get('capture_skip') or ('NAC_RT_CAPTURE_SKIP' in log)
+        rec['cas'] = media_cas_facts(log + '\n' + con)
         for bad in ('Aborted', 'Segmentation fault', 'NAC_TILE_APP_START_FAIL',
                     'NAC_TILE_APP_TIMEOUT', 'NAC_TILE_APP_NO_BUS'):
             if bad in log:
@@ -739,6 +776,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             frame = frames.get(tile)
             px = nonblack(frame)
             rec['pixels'] = max(rec['pixels'], px)
+            rec['cas'] = media_cas_facts(con + '\n' + (rec.get('app_log') or ''))
             rec['queued'] = rec['queued'] or any(
                 line.strip().startswith(f'NAC_TILE_ROUTER_QUEUED tile={tile}')
                 for line in con.splitlines())
@@ -834,8 +872,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # SIX_LOG_apps markers). Grep the full app log for the bridge
                 # markers, then the bounded tail, then the D-Bus watch.
                 send_cmd(f'echo SIX_LOG_{tile}; /bin/busybox grep -aE '
-                         f'"NAC_RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#" '
-                         f'/tmp/nac-tile-apps/{tile}.log 2>/dev/null | tail -6; '
+                         f'"NAC_RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#|'
+                         f'NAC_STAT_SPY|NAC_MEDIA_CAS|NAC_MMS_MOCK_CALL" '
+                         f'/tmp/nac-tile-apps/{tile}.log 2>/dev/null | tail -12; '
                          f'tail -60 /tmp/nac-tile-apps/{tile}.log; '
                          f'echo SIX_LOG_END_{tile}; '
                          'echo SIX_WATCH; /bin/busybox grep -aE '
@@ -875,6 +914,43 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if f'SIX_LOG_{tile}' not in console() and now - st['t0'] < 14:
                 return None
             rec = st['tiles'][tile]
+            # Optional second capture after the list has settled: the OPEN
+            # verdict uses the first real frame; this one shows the data the
+            # shipped app loaded, for visual review.
+            if (tile == 'media'
+                    and os.environ.get('SIX_MEDIA_CAPTURE', '0').strip().lower()
+                    not in ('', '0', 'no', 'false')
+                    and not st.get('media_extra_done')
+                    and now - st['t0'] >= float(
+                        os.environ.get('SIX_MEDIA_CAPTURE_SETTLE', '12'))):
+                st['media_extra_done'] = True
+                info = save(server, f'{st["idx"] + 1:02d}-{tile}-loaded')
+                rec['frame_loaded'] = info
+                print(f'SIX {tile} loaded capture {info}', flush=True)
+            # Optional stock interaction: open SOURCES and capture what the
+            # shipped app shows. This is the discriminator for the CAS open
+            # trigger (the app did not open /var/lib/mms at launch in run2).
+            # It runs before HOME and does not change either verdict rule.
+            if (tile == 'media'
+                    and os.environ.get('SIX_MEDIA_SOURCES', '0').strip().lower()
+                    not in ('', '0', 'no', 'false')):
+                if not st.get('media_sources_clicked'):
+                    ok = click(server, 1420, 672)
+                    rec['sources_clicked'] = ok
+                    st['media_sources_clicked'] = True
+                    st['media_sources_t0'] = now
+                    print(f'SIX media SOURCES click queued={ok}', flush=True)
+                    return None
+                if not st.get('media_sources_captured'):
+                    if now - st.get('media_sources_t0', now) >= float(
+                            os.environ.get('SIX_MEDIA_SOURCES_WAIT', '8')):
+                        st['media_sources_captured'] = True
+                        info = save(
+                            server, f'{st["idx"] + 1:02d}-{tile}-sources')
+                        rec['frame_sources'] = info
+                        print(f'SIX media SOURCES capture {info}', flush=True)
+                    else:
+                        return None
             can = getattr(server, 'can_queue', None)
             if can is not None:
                 wait_until = now + float(os.environ.get('SIX_QUEUE_WAIT', '45'))

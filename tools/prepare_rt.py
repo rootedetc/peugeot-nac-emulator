@@ -10,6 +10,9 @@ import io, json, os, re, shutil, stat, subprocess, sys, tarfile, hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import media_cas_fixture  # noqa: E402  (offline CAS DB fixture writer)
+
 EMU = ROOT / "emulator-rt"
 REPO = ROOT / "repos/psa_NAC-emulator"
 FW = ROOT / "firmware/w4-44.07.33.32"
@@ -924,6 +927,24 @@ BUSYBOX = (FW / "unpacked/rootfs-nand/ubifs-root/bin/busybox").read_bytes()
 APPLETS = ["sh", "mount", "umount", "cp", "chroot", "modprobe", "insmod", "ls", "cat",
            "test", "mkdir", "echo", "sleep", "grep", "sed", "awk", "dmesg", "ps", "kill", "head", "tail"]
 
+# Media CAS data fixture: a real-format SQLite device DB the shipped
+# libcas-mms reader opens at /var/lib/mms/<device>.db.  It is data only -- no
+# QML, no binary, no host drawing -- and is packed under
+# /nac/assets/media-cas/.  The guest tile launcher copies it into place only
+# when the opt-in NAC_TILE_MEDIA_CAS=1 is set.
+MEDIA_CAS_DIR = EMU / "build/media-cas"
+
+def stage_media_cas_fixture():
+    MEDIA_CAS_DIR.mkdir(parents=True, exist_ok=True)
+    db = MEDIA_CAS_DIR / "jukebox.db"
+    manifest = MEDIA_CAS_DIR / "jukebox.manifest.txt"
+    rows = media_cas_fixture.build_db(db, tracks=7, device="jukebox")
+    facts = media_cas_fixture.check_db(db, expect_tracks=rows)
+    media_cas_fixture.write_manifest(manifest, facts)
+    print("NAC_MEDIA_CAS_FIXTURE_PACKED path={path} rows={rows} "
+          "version={schema_version} sha256={sha256}".format(**facts))
+    return facts
+
 def pack_initrd():
     import gzip
     IMG.mkdir(parents=True, exist_ok=True)
@@ -958,6 +979,16 @@ def pack_initrd():
             if path.suffix in ('.sh', '.conf', '.xml'):
                 data = data.replace(b'\r\n', b'\n')
             overlay.extend(record(name, data, inode=inode))
+    # Media CAS data fixture (built by stage_media_cas_fixture).  Data only;
+    # the guest tile launcher copies it to /var/lib/mms/ when opted in.
+    if MEDIA_CAS_DIR.is_dir():
+        overlay.extend(record('nac/assets/media-cas',
+                              mode=stat.S_IFDIR | 0o755, inode=60000))
+        for i, path in enumerate(sorted(MEDIA_CAS_DIR.iterdir()), 60001):
+            if path.is_file():
+                overlay.extend(record(
+                    'nac/assets/media-cas/' + path.name, path.read_bytes(),
+                    mode=stat.S_IFREG | 0o644, inode=i))
     overlay.extend(record('TRAILER!!!', mode=0))
     out = IMG / "rt.cpio.gz"
     staged = IMG / 'rt.cpio.gz.building'
@@ -1253,6 +1284,7 @@ def run_all():
     build_qt_helper('font_prewarm.c', 'font-prewarm')
     build_min_test()
     sync_stock_helpers()
+    stage_media_cas_fixture()
     pack_initrd()
     pack_stock_initrd()
     print("RT payload ready (diagnostic rt.cpio.gz + stock-lane rt-stock.cpio.gz)")

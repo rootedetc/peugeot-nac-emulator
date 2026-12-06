@@ -141,9 +141,11 @@ static void *resolve(void **slot, const char *name)
 }
 
 static int probe_env(void);
+static int filter_log_env(void);
 static void filter_state_log(const char *where, const void *self);
 static void emit_shim(void *cm, int cmd);
 static void ssw_auto(const void *self, const void *line);
+static int filter_lines;
 
 /* ---- ClientBroker::sltForceInputNotification(QDBusVariant, int) ---------- */
 static void *real_broker;
@@ -257,6 +259,54 @@ static void maybe_enable_hks(void *self)
     emit(b, n);
 }
 
+/* ---- labelled vehicle-frame driver (opt-in NAC_HOME_VUC=1) --------------
+ * Why: the shipped CommandReader turns a 5-byte /dev/vuc_key frame into
+ * uifwk::command::InputCommand; CommandManager::triggerCommand then loads the
+ * SSWFilter from bytes[1..3] (setSSWInput(cm+0x1c, b1, b2, b3)) and dispatches
+ * b3 as the press. ClientBroker::sltForceInputNotification only expresses an
+ * int, so the shipped master builds {00,00,cmd,00}: b1/b2 are 0 and the SSW
+ * filter is overwritten to a state the registered carousel line cannot match
+ * (runtime run1: bytes=00000024 filter_ret=0 even with a pre-set filter). The
+ * faithful HOME press is the vehicle frame {00,01,00,24,01} (steering type 1,
+ * hnetFlux 0, pressType 0x24, pressed=1).
+ *
+ * This driver calls the SAME stock entry point CommandReader calls
+ * (CommandManager::commandReceived, a tail call to triggerCommand) with that
+ * frame. It is data/vehicle-model input, only: every shipped filter still
+ * runs, no output line is emitted here, and the HMI must still produce its
+ * own counted carousel requestShow. Logged as a labelled shim on every use.
+ * Returns 1 when it handled the command (so the 4-byte path is not also run).
+ */
+static int vuc_inject(void *self, int cmd)
+{
+    const char *e = getenv("NAC_HOME_VUC");
+    static void *real_recv;
+    char b[BUF];
+    int n;
+    unsigned char frame[8];
+    int i;
+    void *cm;
+    if (!(e && e[0] == '1' && e[1] == '\0')) return 0;
+    if (!self || cmd != 0x24) return 0;
+    cm = (char *)self + HMIMASTER_COMMANDMANAGER;
+    for (i = 0; i < 8; i++) frame[i] = 0;
+    frame[0] = 0x0f;   /* faceplate/type byte of the carousel line           */
+    frame[1] = 0x01;   /* steering-wheel type the registered line accepts   */
+    frame[2] = 0x24;   /* hnetFlux (SInputLine +8, getHnetFlux)             */
+    frame[3] = 0x05;   /* pressType (SInputLine +0xc, getPressType)         */
+    frame[4] = 0x01;   /* pressed                                           */
+    if (!real_recv)
+        real_recv = dlsym((void *)0,
+            "_ZN14CommandManager15commandReceivedERKN5uifwk7command12InputCommandE");
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_VUC SHIM=1 frame=0f01240501 method=commandReceived "
+                 "cm=%p real=%d\n", cm, real_recv != 0);
+    emit(b, n);
+    if (!real_recv || !cm) return 0;
+    ((void (*)(void *, const void *))real_recv)(cm, frame);
+    return 1;
+}
+
 /* ---- HMIMaster::forceInputNotification(int) ----------------------------- */
 static void *real_force;
 void nac_home_force(void *self, int cmd)
@@ -273,6 +323,10 @@ void nac_home_force(void *self, int cmd)
         emit(b, n);
         maybe_enable_hks(self);
     }
+    /* Labelled vehicle-frame ingress: when enabled it replaces the 4-byte
+     * broker path for the 0x24 press (see vuc_inject). */
+    if (vuc_inject(self, cmd))
+        return;
     if (real)
         ((void (*)(void *, int))real)(self, cmd);
 }
@@ -334,7 +388,9 @@ static void *real_cmd;
  * three values come from the vehicle/steering-wheel configuration.
  * This sets them through the shipped SSWFilter::setSSWInput (CommandManager
  * keeps the filter at +0x1c) and logs the readback. Configuration only: no
- * command is injected and no result is faked. */
+ * command is injected and no result is faked. Runs from the triggerCommand
+ * wrapper whenever NAC_HOME_SSW is set (independent of NAC_HOME_PROBE, whose
+ * extra dispatches are not needed for the stock broker path). */
 static void configure_ssw(void *cm)
 {
     static int done;
@@ -518,6 +574,16 @@ void nac_home_cmd(void *self, const void *cmd)
      * the shipped call, so the probe cannot see a line the shipped code has
      * already rewritten). */
     probe_command_line(cmd);
+    if (filter_log_env()) filter_lines = 0;
+    /* Vehicle-configuration fixture: when NAC_HOME_SSW is set, load the
+     * steering-wheel filter state the registered carousel line expects via the
+     * shipped SSWFilter::setSSWInput before the stock triggerCommand runs.
+     * This is DATA (the vehicle's steering-wheel config, absent in the
+     * emulator), not an injected command and not a filter bypass: the command
+     * still has to pass all five shipped filters. It used to run only inside
+     * the NAC_HOME_PROBE path, which also injected two extra commands; the
+     * probe caused double dispatches, so keep configuration separate. */
+    configure_ssw(self);
     if (real)
         ((void (*)(void *, const void *))real)(self, cmd);
     /* m25: probe what the shipped filter needs, once, after the real call. */
@@ -535,13 +601,12 @@ void nac_home_cmd(void *self, const void *cmd)
  * InputCommand cannot populate. These wrappers only CALL the shipped methods
  * and log what they returned - they never change an argument or a result. */
 static void *real_f_fp, *real_f_ssw, *real_f_ctx, *real_f_aud, *real_f_swt;
-static int filter_lines;
 
 static void filter_log(const char *name, int ret, const int *line)
 {
     char b[BUF];
     int n;
-    if (filter_lines >= 60) return;
+    if (filter_lines >= 200) return;
     filter_lines++;
     if (line)
         n = snprintf(b, sizeof b,
@@ -556,6 +621,16 @@ static void filter_log(const char *name, int ret, const int *line)
 static int probe_env(void)
 {
     const char *e = getenv("NAC_HOME_PROBE");
+    return e && e[0] == '1' && e[1] == '\0';
+}
+
+/* Observation-only per-filter logging for the normal send path. Unlike
+ * NAC_HOME_PROBE this injects no extra command: it only makes the five
+ * acceptInput wrappers print their own return and line words, so a single
+ * HOME press names the vetoing filter without a double dispatch. */
+static int filter_log_env(void)
+{
+    const char *e = getenv("NAC_HOME_FILTER_LOG");
     return e && e[0] == '1' && e[1] == '\0';
 }
 
@@ -626,7 +701,7 @@ int nac_home_f_fp(const void *self, const void *line, const void *out)
     void *real = resolve(&real_f_fp,
         "_ZNK11InputEvents15FaceplateFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
     int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("faceplate", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_log("faceplate", ret, (const int *)line);
     return ret;
 }
 
@@ -639,8 +714,8 @@ int nac_home_f_ssw(const void *self, const void *line, const void *out)
     int ret;
     ssw_auto(self, line);
     ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("ssw", ret, (const int *)line);
-    if (probe_env()) filter_state_log("ssw_after", self);
+    if (probe_env() || filter_log_env()) filter_log("ssw", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_state_log("ssw_after", self);
     return ret;
 }
 
@@ -653,7 +728,7 @@ static void filter_state_log(const char *where, const void *self)
     char b[BUF];
     int n;
     const int *s = (const int *)self;
-    if (!probe_env() || !s) return;
+    if (!(probe_env() || filter_log_env()) || !s) return;
     n = snprintf(b, sizeof b,
                  "NAC_HOME_FILTER_STATE where=%s self=%p +4=%d +8=%d +c=%d\n",
                  where, self, s[1], s[2], s[3]);
@@ -667,7 +742,7 @@ int nac_home_f_ctx(const void *self, const void *line, const void *out)
     void *real = resolve(&real_f_ctx,
         "_ZNK11InputEvents20DisplayContextFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
     int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("displayctx", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_log("displayctx", ret, (const int *)line);
     return ret;
 }
 
@@ -678,7 +753,7 @@ int nac_home_f_aud(const void *self, const void *line, const void *out)
     void *real = resolve(&real_f_aud,
         "_ZNK11InputEvents11AudioFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
     int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("audio", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_log("audio", ret, (const int *)line);
     return ret;
 }
 
@@ -689,7 +764,7 @@ int nac_home_f_swt(const void *self, const void *line, const void *out)
     void *real = resolve(&real_f_swt,
         "_ZNK11InputEvents23SteeringWheelTypeFilter11acceptInputERKNS_10SInputLineERKNS_11SOutputLineE");
     int ret = real ? ((int (*)(const void *, const void *, const void *))real)(self, line, out) : 0;
-    if (probe_env()) filter_log("steering", ret, (const int *)line);
+    if (probe_env() || filter_log_env()) filter_log("steering", ret, (const int *)line);
     return ret;
 }
 

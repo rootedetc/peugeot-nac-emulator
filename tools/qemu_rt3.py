@@ -649,6 +649,10 @@ ENTRY_LINE_LIMIT = 1015
 # itself (apps-m15/m21 lost boots at 1016-1019 bytes).
 DIAG_ENV_PREFIXES = (
     'NAC_TILE_', 'NAC_RT_TILE_', 'NAC_HOME_', 'NAC_RT_RUNUP_',
+    # Media provider fixture identity (device id / rows) is diagnostics data;
+    # route it through the short export preamble so the entry line stays under
+    # the serial buffer limit.
+    'NAC_MMS_MOCK_',
     'NAC_RT_DBUS_WATCH', 'NAC_RT_DLT', 'NAC_RT_LUC_PROBE',
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
@@ -1306,7 +1310,11 @@ def main():
                  'MOCK_NET_AUTOSTART', 'MOCK_NAV_NET_AUTOSHOW',
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_PROBE_SILENT', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
-                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
+                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL',
+                 # HMI crash capture (run4 measured a post-HOME 139 with no PC:
+                 # the switch existed in rt-start/hmi_preload but was never
+                 # forwarded, so the crash reporter never loaded).
+                 'CRASH_PRELOAD', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  # B5 2026-12-06: opt-in pre-launch wait for the whole name
                  # set NavigationApp calls after MapMatchedPosition
                  # (mapviewer.Session, mapdataaccess.MapDataAccessControl).
@@ -1364,9 +1372,20 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+                 # Media CAS data half: the fixture path/rows and the read-only
+                 # open observer are guest-side switches. Without these entries
+                 # the host passed them but the guest's extra.cmd shell never
+                 # saw them (run1 measured fixture_ready=false / stat-spy off).
+                 'NAC_TILE_MEDIA_CAS', 'NAC_TILE_MEDIA_CAS_SRC',
+                 'NAC_TILE_MEDIA_CAS_DIR', 'NAC_TILE_STAT_SPY',
+                 # Provider fixture identity: the CAS DB filename is the
+                 # device id, so the mock's SDevice id must reach the guest too.
+                 'NAC_MMS_MOCK_DEVICE', 'NAC_MMS_MOCK_TRACKS',
+                 'NAC_MMS_MOCK_ALBUM', 'NAC_MMS_MOCK_ARTIST',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
-                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
+                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO', 'NAC_HOME_VUC',
+                 'NAC_HOME_FILTER_LOG'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by

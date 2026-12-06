@@ -33,6 +33,11 @@ static int wanted(const char *path)
 {
     if (!path) return 0;
     if (getenv("NAC_STAT_SPY_ALL")) return 1;
+    /* Narrow media mode: the tile app polls its persistence resource table
+     * every few ms, which floods the app log. With this switch only the
+     * in-process CAS path (/var/lib/mms/<device>.db) is logged. */
+    if (getenv("NAC_STAT_SPY_MEDIA"))
+        return strstr(path, "/var/lib/mms") || strstr(path, "jukebox");
     if (strstr(path, "mnt-wt")) return 1;
     if (strstr(path, "mnt-rd")) return 1;
     if (strstr(path, "mnt-c")) return 1;
@@ -45,6 +50,11 @@ static int wanted(const char *path)
     if (strstr(path, "configurableDefaultData")) return 1;
     if (strstr(path, "resource-table")) return 1;
     if (strstr(path, "/Data")) return 1;
+    /* Media in-process CAS: the shipped libcas-mms opens
+     * /var/lib/mms/<device>.db; log the real path/rc without flooding the
+     * app log (opt-in observational preload only). */
+    if (strstr(path, "/var/lib/mms")) return 1;
+    if (strstr(path, "jukebox")) return 1;
     return 0;
 }
 
