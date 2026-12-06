@@ -1,0 +1,28 @@
+# command: python3 tools/six_tile_witness.py --help
+# expected: text exit, no QEMU, no evidence dir side effect
+
+Six-tile runtime witness for the combined NAC lane.
+
+One QEMU boot; every tile is clicked through the real NACI path, the real
+shipped app is started by the host tile router, its real stream is captured,
+then the stock HOME input command (ClientBroker sltForceInputNotification 0x20)
+returns the carousel and the app is killed before the next tile.
+
+Evidence (default evidence/r25): 00-carousel.png, NN-<tile>-open.png,
+NN-<tile>-home.png, per-tile app logs, console logs, summary.json.
+
+This is a witness, not a screenshot generator: PASS requires the router
+marker, a real app-stream frame above a tile threshold, the app log's
+NAC_RT_STREAM_CONNECTED, and a HOME return proven by a strictly larger counted
+`NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml` total in the
+shipped HMI log after the stock command. Visual review of the PNGs is still
+required before claiming a screen is correct.
+
+vehicle_tested=false, installable=false.
+
+six-tile-witness takes no command-line options. Configure it with SIX_* / NAC_* environment variables (SIX_TILES, SIX_EVIDENCE, SIX_DEADLINE, ...). It boots QEMU through tools/qemu_gate.sh, so --help never starts a guest.
+RC=0
+
+# unknown option:
+six-tile-witness: unsupported option(s) ['--dry-run']; this witness is configured with SIX_* / NAC_* env vars and boots QEMU. Refusing to run.
+RC=2
