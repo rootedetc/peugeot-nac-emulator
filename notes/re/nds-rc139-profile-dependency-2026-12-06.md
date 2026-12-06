@@ -1,7 +1,7 @@
-# W47 — `libNavKit.NDS.so+0x38f8b2cc` rc=139 verdict: the killer is the null `IActiveUserProfileManager`
+# RE verdict — `libNavKit.NDS.so+0x38f8b2cc` (VA) rc=139: the killer is the null `IActiveUserProfileManager`
 
-**Date:** 2026-12-06 · **Worker:** W47 (offline static RE; **no QEMU, no build, no
-workers**) · **Branch:** `zeron/orch-nav-rea-terra`
+**Date:** 2026-12-06 · **Worker:** sole lead assignment (offline static RE;
+**no QEMU, no build, no workers**) · **Branch:** `zeron/orch-nav-rea-terra`
 **Scope:** answer the lead's question — at the shipped-nav SIGSEGV, *which*
 dependency actually kills it (`IActiveUserProfileManager`, the
 mapviewer/mapdata/safetylocation D-Bus names, `/run/navkit`, or a
@@ -61,7 +61,8 @@ The constructor installs `NLocations::CLocationStorage`'s primary vtable at
 `this+0x34` to the dependency's virtual slot `+8`.
 
 The class RTTI at `0x3a47447c` (`N10NLocations16CLocationStorageE`) is a
-three-base `__vmi_class_type_info` (base descriptors at `0x3a474488`):
+three-base `__vmi_class_type_info` (base count at `0x3a474488`, descriptors from
+`0x3a47448c`):
 
 | Base typeinfo | Name | Offset |
 |---|---|---|
@@ -105,8 +106,9 @@ return &holder;                    // holder VA 0x3ab47344
 | **set()** | `0x37c74a50` | `str r1,[r0,#4]; bx lr` — registration writes `holder+4` |
 
 The holder is default-constructed with `holder+4 = 0`; only the setter writes
-it. The crash means **no provider ever called `set()` before the first
-`ILocationStorage`/`CLocationStorage` resolution.** The service name is also
+it. The crash is therefore consistent with **no provider having stored a valid
+service pointer before the first `ILocationStorage`/`CLocationStorage`
+resolution** (strong inference: the holder word was 0/never set). The service name is also
 registered at static-init time: `_INIT_402 @ 0x37bee8f0` calls
 `FUN_3819fd74(&DAT_3ab698d4, "ActiveUserProfileManager")` at `0x37beea94`
 (name literal `0x39f723a4`). Registering the *name* does not bind an
@@ -114,10 +116,10 @@ registered at static-init time: `_INIT_402 @ 0x37bee8f0` calls
 
 ## 4. Why the shipped path leaves it null: the device-specific AES key
 
-`NLocations` is not the only consumer. The shipped `CActiveUserProfileManager`
-is the object that would fill that holder. Its constructor is
-`FUN_3819d50c @ 0x3819d50c` (typeinfo `0x3a4447bc`, primary vtable
-`0x3a4446f0`). It does, in order:
+`NLocations` is not the only consumer. The shipped concrete implementation of
+that interface is `CActiveUserProfileManager` (the object the engine constructs
+to serve it). Its constructor is `FUN_3819d50c @ 0x3819d50c` (typeinfo
+`0x3a4447bc`, primary vtable `0x3a4446f0`). It does, in order:
 
 1. install the manager vptrs and copy the global profile store path
    (`DAT_3ab698ec`),
@@ -148,14 +150,15 @@ fixtures:
 |---|---|---|
 | `set` (slot `+0x10`) | `0x3822740c` | `0` |
 | `get` (slot `+0x14`) | `0x38227414` | `0xffffffff` |
-| `remove` (slot `+0x0c`) | `0x38227404` | no-op |
 
 Therefore, with the null store bound, `FUN_3824fd04` **always returns 0**
-(get ≠ 16, set = 0), the constructor throws, the throw is caught/logged as
+(get ≠ 16, set = 0) and the constructor's failure path throws; the same
+constructor also carries the diagnostic
 `CANNOT OBTAIN ENCRYPTION KEY … STORING PERSONAL DATA IS NOT AVAILABLE!`
-(literal `0x39f72330`), and **no `IActiveUserProfileManager` is registered**.
-The later `CLocationStorage` constructor then dereferences the null holder and
-dies at `0x38f8b2cc`.
+(literal `0x39f72330`, referenced from `0x3819d6f4`), so the failure is handled
+and **no `IActiveUserProfileManager` is registered**. The later
+`CLocationStorage` constructor then dereferences the null holder and dies at
+`0x38f8b2cc`.
 
 **This is the causal chain the lead asked for**, and it explains why FDT outcome
 C alone is not enough: the factory-data tree supplies device *information*; it
@@ -182,8 +185,9 @@ From the W16 map run (`NAC_RT_NAV_FDT=1`, `NAC_RT_OWNER_MAP=1`,
 
 The important ordering fact: **the mapviewer/mapdata/safetylocation calls happen
 before the crash and do not abort the app.** The crash follows the
-`MapMatchedPosition.GetPosition/GetAddress` answers, when the engine constructs
-the location storage that needs the profile manager. The run is therefore not a
+`MapMatchedPosition.GetPosition/GetAddress` calls; the faulting code is the
+location-storage constructor that needs the profile manager (inference from the
+crash site and the RTTI, not a runtime frame). The run is therefore not a
 "missing map service" abort.
 
 ## 6. Candidate-by-candidate verdict
@@ -210,12 +214,11 @@ but not the store, so step three never happens.
    `pers_admin_svc` and `ssw_pers_cache_svc` were never started
    (`emulator-rt/guest/hmi-start.sh:744–755`). Start them before
    NavKitApp/GenKit (or run the lane in a mode that calls `app_services`), with
-   the `/Data/mnt-wt` + `/Data/mnt-rd` staging already present. Then
-   `CPersistence` can initialize, the real `IConfidentialValueStore`
+   the `/Data/mnt-wt` + `/Data/mnt-rd` staging already present. This should let
+   `CPersistence` initialize, the real `IConfidentialValueStore`
    (PCL keystore backend: `usr/lib/libpcl-keystore-plugin.so.2.0.2`, sha256
    `f541a7b67ee7e57c2a3ffee65e64b5271710ea3d88697bc27eb57ce5834b3803`)
-   can persist `DeviceSpecificAESKey`, and `CActiveUserProfileManager` can
-   register.
+   persist `DeviceSpecificAESKey`, and `CActiveUserProfileManager` register.
 2. **If the persistence daemons cannot run in the lane**, provide a test-double
    `IConfidentialValueStore` through the same adaptation/reflection path: `get`
    returns exactly 16 bytes for `"DeviceSpecificAESKey"`, `set` accepts 16
@@ -275,7 +278,8 @@ to make `ROOT.NDS` clear `rc=139`.
   lane's `uds:///run/navkit` (the app's main only uses the value as a
   single-instance lock suffix; the NRemoting parser is a separate path).
 - Whether the owner map's `ROOT.NDS` hardlink layout is accepted by the NDS
-  pager (no `openat` observation; the crash precedes/follows independently).
+  pager (no `openat` observation; that layout question is independent of this
+  crash).
 
 ## Appendix — reproduction (host-only, read-only)
 
