@@ -1,0 +1,83 @@
+{
+  "tiles": [
+    "media"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "media": {
+      "open": true,
+      "home": false,
+      "pixels": 10712,
+      "threshold": 8000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 13,
+        "sha256": "6fb17b91b266a4e5e42e552b09553433e0265c9a96e227931756abed1a2e2e9a",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media2/evidence/media-e2e-2026-12-06/media2-run1/01-media-open.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media2/evidence/media-e2e-2026-12-06/media2-run1/01-media-open.ppm"
+      },
+      "frame_loaded": null,
+      "frame_sources": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 16,
+        "sha256": "6fb17b91b266a4e5e42e552b09553433e0265c9a96e227931756abed1a2e2e9a",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media2/evidence/media-e2e-2026-12-06/media2-run1/01-media-sources.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media2/evidence/media-e2e-2026-12-06/media2-run1/01-media-sources.ppm"
+      },
+      "sources_clicked": true,
+      "cas": {
+        "fixture_ready": true,
+        "fixture": {
+          "path": "/var/lib/mms/jukebox.db",
+          "rows": "7",
+          "sha256": "3d22fde61c7fb8296ff3852485300b3d2c1495f9d70a89a4a9313b3c4b3528f8"
+        },
+        "cas_opens": [],
+        "cas_seed_opens": [],
+        "cas_seed_rc": [],
+        "provider_ready": true,
+        "provider_calls": [],
+        "provider_signals": [],
+        "list_devices": false
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-media2/evidence/media-e2e-2026-12-06/media2-run1",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T21:48:43",
+  "preflight": "AC_MOCK_STATUSLINE_CLOCK_REKICK n=4 after_owner_s=120\nN; echo PRE_NAC_MOCK_PIDS t=120s master=902 hmi=1901\nMASTER_OWNED\n\n=boolean true; echo PRE_MASTER_PID=$(/bin/busybox pidof UIFwkMasterProcess 2>/de\n\nv/null); echo PRE_MASTER_LOG; wc -l /tmp/nac-hmi-master.log 2>&1; tailNAC_MOCK_PIDS t=140s master=902 hmi=1901\n -n 20 /tm\n\np/nac-hmi-master.log 2>/dev/null; echo PRE_DLT; /bin/busybox grep -NAC_MOCK_STATUSLINE_CLOCK_REKICK n=5 after_owner_s=150\naE \"not in PR\n\nCT|CKey::save|startLUCApp|notifyAlive|mRequestedAppId|ERG_OVIP_HMI_LAST_APP\" /tm\n\np/nacNAC_MOCK_PIDS t=160s master=902 hmi=1901\n-dlt-receive.log 2>/dev/null | tail -25; echo "
+}

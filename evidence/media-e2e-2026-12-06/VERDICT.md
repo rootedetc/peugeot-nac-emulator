@@ -49,3 +49,23 @@ VERDICT.md. `NAC_MEDIA_CAS_FIXTURE_PACKED` and the fixture manifest pin the
 data bytes; every frame has a raw-RGB sha256 and stream/sequence.
 
 `vehicle_tested=false`; `installable=false`.
+
+---
+
+## Later per-app acceptance run — `media2-run1` (branch `zeron/orch-app-media2`)
+
+One gated boot on the merged media lane with the AFW-native baseline and the
+single-dispatch HOME path. Result: **startup + Media open frame PASS; data and
+counted HOME NO-CLAIM.** See `media2-run1/VERDICT.md` for the full readout and
+the two next discriminators. New facts from that run:
+
+* AFW-native 8/8 extensions loaded and master owned on attempt 1 (`wait=35s`).
+* The stock provider path was exercised: **8** real
+  `com.contiautomotive.Multimedia.Manager.ListDevices` calls were answered with
+  the fixture `a(ssssiu)` device; the in-process CAS reader was still never
+  opened (no rows).
+* The real `/dev/vuc_key` node loaded (`insmod rc=0`, master held `fd=1`) and
+  the 5-byte frame wrote `rc=0`, but the stock `trigger_command`/filter/emit
+  chain did **not** run and the counted carousel `requestShow` stayed flat
+  (`1 → 1`); the HMI did not crash. A successful node write is not delivery.
+

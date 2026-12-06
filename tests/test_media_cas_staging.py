@@ -77,7 +77,8 @@ class StagingWiringTest(unittest.TestCase):
         for name in ("NAC_TILE_MEDIA_CAS", "NAC_TILE_MEDIA_CAS_SRC",
                      "NAC_TILE_MEDIA_CAS_DIR", "NAC_TILE_STAT_SPY",
                      "NAC_MMS_MOCK_DEVICE", "NAC_MMS_MOCK_TRACKS",
-                     "NAC_MMS_MOCK_ALBUM", "NAC_MMS_MOCK_ARTIST"):
+                     "NAC_MMS_MOCK_ALBUM", "NAC_MMS_MOCK_ARTIST",
+                     "NAC_MMS_MOCK_ACTIVE_DEVICE"):
             self.assertIn("'%s'" % name, src, name)
         self.assertIn("'NAC_MMS_MOCK_'", src)
 

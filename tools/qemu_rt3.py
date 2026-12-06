@@ -1385,6 +1385,10 @@ def main():
                  # device id, so the mock's SDevice id must reach the guest too.
                  'NAC_MMS_MOCK_DEVICE', 'NAC_MMS_MOCK_TRACKS',
                  'NAC_MMS_MOCK_ALBUM', 'NAC_MMS_MOCK_ARTIST',
+                 # Run media2-run1 measured value=0 in the guest: the
+                 # NAC_MMS_MOCK_ prefix in DIAG_ENV_PREFIXES only classifies a
+                 # name already in this list, it does not add new names.
+                 'NAC_MMS_MOCK_ACTIVE_DEVICE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO', 'NAC_HOME_VUC',
