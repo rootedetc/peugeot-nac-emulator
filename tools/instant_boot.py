@@ -1709,12 +1709,18 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 advance_diag_release(release, server, now)
             if st['t_first_frame'] is None:
                 # A parked capture restores SILENT: before anything reaches the
-                # viewer, release the bridge. The probe leg does not need guest
-                # input at all (the halted guest can even be released by the
-                # bridge timer); both are driven here, once per poll.
+                # viewer, release the bridge.
                 if release.get('parked_capture'):
                     await_release_update(release, server, fresh_frame_at=None)
-                    release_parked(release, server)
+                    # The one-byte 0x01 probe is the LAST resort, not the first:
+                    # it closes the probe listener, so if it fires before the
+                    # in-band CLI has been answered the park can never be read
+                    # back (resume-1, 2026-12-06: 0x01 accepted at 2.0 s, then
+                    # every NACR attempt refused). With the diag policy on,
+                    # advance_diag_release owns the order and calls this only
+                    # after its attempt budget is exhausted.
+                    if not diag_enabled():
+                        release_parked(release, server)
                 return None
             if release.get('parked_capture'):
                 await_release_update(release, server,
