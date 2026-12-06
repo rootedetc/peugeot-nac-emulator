@@ -61,7 +61,7 @@ Verified signal ids used by the real master (`CSensorFwkProxy::onNewSensorSignal
 
 | id | consumer field | mock value |
 |---|---|---|
-| 405 (0x195) | exterior temperature filtered, tenths °C | 185 = 18.5 °C |
+| 405 (0x195) | exterior temperature filtered, raw half-degree +40 °C offset (corrected 2026-12-06; the master computes `(raw-80)*5` tenths) | 117 = 18.5 °C |
 | 571–577 | units/language availability, vehicle language, distance/consumption/volume/temp unit, ambiance | 0x1f, then 0 (Celsius, km) |
 | 734 | time format (24 h) | 0 |
 | 735 | year (2-digit) | 26 |
@@ -95,8 +95,10 @@ The status-line temperature QML is
 `SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml`
 (`visible: temperatureGroup.isAvailable`, `text: temperatureGroup.tempValue`).
 `TemperatureGroup::getTemperatureAvailability` (asm @0x9b64) returns
-`getExtTemperatureAvailability() != 2`; the SHM ctor default is 0, so the group
-is available unless the master explicitly reports 2. `TemperatureGroup` rounds
+`getExtTemperatureAvailability() == 2` (corrected 2026-12-06: the earlier
+`!= 2` reading was wrong; `subs r8,r7,#2; rsbs; adcs` is an equality test —
+see `notes/ext-temperature-2026-12-06.md` §2). The SHM ctor default is 0, so
+the group is hidden until the master reports 2. `TemperatureGroup` rounds
 the tenths value to integer °C.
 
 ### 1.4 Drive / Climate and other names
