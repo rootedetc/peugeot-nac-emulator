@@ -118,11 +118,16 @@ connected.” content area.
    separates audio-context from display-context in one boot. Do **not** use
    `NAC_HOME_SSW_AUTO` or `NAC_HOME_EMIT` as a pass; both are labelled
    workarounds.
-2. **Phone data.** Read the `GDBusPropertyInfo` names/types from
-   `usr/bin/PhonePluginBtWrapper` (read-only) and answer
-   `org.freedesktop.DBus.Properties.GetAll` with the same values the mock's
-   getters return, or prove that the loader takes the aggregate fields from
-   `GetPhoneName` after `PluginManager.SetActivation(true)`. Then assert the
+2. **Phone data.** The `GDBusPropertyInfo` hypothesis is now pinned empty
+   (run 12 / `tools/phone_service_contract.py`): both the provider wrapper and
+   the TelephonyService client carry NULL property arrays, so the empty
+   `Properties.GetAll` answer is correct and is not the missing value. The
+   remaining question is the **phone ID key and activation readiness** of
+   TelephonyService's `PluginManager`: run 12's first `SetActivation(bus name,
+   true)` returned `reqError=4` and never reached the plugin stand-in, while
+   `GetActivation=1`, `GetDeviceConnection=255`, `GetPhoneType=0` and
+   `GetPhoneName=""`. Retry the stock activation until the plugin manager
+   handler accepts it, and probe the MAC/name/empty keys; then assert the
    connected content (`Pixel 7` / `Fixture Mobile` / battery 3 / signal 4) in
    `01-phone-open.png` and in `NAC_PHONE_MOCK_CALL`.
 3. Re-run the exact acceptance only after (1) or (2) is fixed, with the same
@@ -151,3 +156,62 @@ only because the witness's `pass` is false for the two unmet sub-goals. Read
 `01-phone-open.png`, the mock/telephony/aggregate section in
 `console-final-end.log`, and the `NAC_HOME_TRACE` ladder before making any
 claim. `vehicle_tested=false`; `installable=false`.
+
+## Run 12 addendum (2026-12-06, `zeron/orch-phone-complete`) — NO-CLAIM
+
+**Purpose:** pin the shipped `PhonePluginBtWrapper` GDBus property metadata and
+the `PluginManager.SetActivation(true)` contract, then see whether the
+connected-state aggregate populates before `PhoneApplication` starts.
+
+**Result:** the property/activation contract is pinned, but the aggregate did
+**not** populate. The open frame is still the shipped disconnected content
+(11,904 non-black px, `01-phone-open.png`). The counted stock HOME remains
+unproven (`host-focus-only (rejected)`), so the combined acceptance is a
+no-claim.
+
+### Contract pins
+
+- **GDBus properties: none.** Both `usr/bin/PhonePluginBtWrapper` (provider
+  view) and `usr/bin/TelephonyService` (client view) carry NULL
+  `GDBusInterfaceInfo.properties` arrays for every
+  `com.contiautomotive.PhonePlugin.*` interface. `Properties.GetAll` is
+  correctly empty (`NAC_PHONE_MOCK_PROPERTIES count=0`); the connected state
+  must come from methods/signals.
+- **SetActivation chain:** wrapper
+  `PhonePlugin.Plugin.SetActivation(active: b) -> (error: (ii))` and
+  `ActivationChanged(active: i)`;
+  parent `TelephonyService.PluginManager.SetActivation(phoneID: s,
+  activ: b) -> (reqError: i)`. The API-phone stand-in now reads the boolean,
+  stores it, and emits `ActivationChanged`; this is pinned by
+  `tools/phone_service_contract.py::check_activation`.
+
+### Run observations (evidence `app-phone-run12/`)
+
+- Boot 94.1 s, variant A, 512M/SMP1, master owned attempt 1.
+- `NAC_TILE_PHONE_ACTIVATE ... reqError=4` on the first parent call.
+- `NAC_TILE_PHONE_AGGREGATE`: `activation=1`, `connection=255`,
+  `GetPhoneType=0`, `GetPhoneName=""`, list entry
+  `("com.contiautomotive.PhonePlugin_BT", 0, "")` (type briefly 255).
+- **No `NAC_PHONE_MOCK_SET_ACTIVATION`**: the parent activation path did not
+  reach the plugin stand-in, so the stand-in's SetActivation implementation is
+  not the failing step.
+- The mock answered `GetActivation`/`GetDeviceConnection`/`GetPhoneType`
+  (n=7..13) and emitted `ActivationChanged(1)`/`DeviceConnectionChanged(2)`,
+  but the parent getters still returned their fallback values (255/0/"").
+
+### Next discriminator
+
+The first `GetPhoneDeviceList` count=1 is **not** activation readiness: the
+parent `SetActivation` handler (the `CPluginManagerSetActivation` command)
+returned `reqError=4` before forwarding to the plugin. The launcher now
+retries the stock `SetActivation` for up to 10 s and, if the bus-name key still
+maps to connection 255, probes the fixture MAC (`3c:5a:b4:11:22:33`), the
+fixture name (`Pixel 7`) and the empty string with
+`NAC_TILE_PHONE_KEY_PROBE`. The next run should read those replies and the
+mock's `NAC_PHONE_MOCK_SET_ACTIVATION` marker to identify the key the parent
+handler uses. No second QEMU was run here (one-run budget); the code change is
+unverified and this addendum is no-claim.
+
+**Safety:** `vehicle_tested=false`, `installable=false`,
+`installability_verified=false`; `snapshot=on`; no firmware/NAND/eMMC/SWL
+bytes written; no QEMU or slot lock left behind.

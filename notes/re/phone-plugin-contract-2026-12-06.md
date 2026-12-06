@@ -109,3 +109,47 @@ Offline run:
 python3 -m unittest tests.test_phone_service_contract -v
 NAC_PHONE_FIRMWARE_ROOT=/path/to/ubifs-root python3 tools/phone_service_contract.py
 ```
+
+## 2026-12-06 completion attempt — GDBus properties are empty, activation did not forward
+
+The previous "next runtime observation" suggested reading `GDBusPropertyInfo`
+and answering `GetAll` with the same values. That hypothesis is now pinned
+**empty**: the parser walks the actual `GDBusInterfaceInfo.properties` array in
+both `usr/bin/PhonePluginBtWrapper` (provider) and `usr/bin/TelephonyService`
+(client), and every `com.contiautomotive.PhonePlugin.*` interface has a NULL
+property array. `tools/phone_service_contract.py` therefore asserts an empty
+property list, and the stand-in's empty `a{sv}` `GetAll` answer is
+contract-correct. The state is exchanged by methods/signals, not properties.
+
+The same tool now pins the activation chain:
+
+```text
+TelephonyService.PluginManager.SetActivation(phoneID: s, activ: b) -> i
+  -> PhonePlugin.Plugin.SetActivation(active: b) -> (ii)
+  -> PhonePlugin.Plugin.ActivationChanged(active: i)
+```
+
+`emulator-rt/guest-src/nac_phone_mock.c` reads the boolean, stores it, and
+emits `ActivationChanged`; `NAC_PHONE_MOCK_SET_ACTIVATION` makes the forward
+visible. Gated run 12 (`evidence/phone-2026-12-06/app-phone-run12/`,
+`zeron/orch-phone-complete`) drove the stock parent method before the app:
+
+- first `NAC_TILE_PHONE_ACTIVATE` returned `reqError=4` and **never reached the
+  plugin** (no `NAC_PHONE_MOCK_SET_ACTIVATION`);
+- parent `GetActivation=1`, but `GetDeviceConnection=255`,
+  `GetPhoneType=0`, `GetPhoneName=""`; the aggregate stayed
+  `(com.contiautomotive.PhonePlugin_BT, 0, "")`;
+- the mock answered the loader's `GetActivation`/`GetDeviceConnection`/
+  `GetPhoneType` calls and emitted `ActivationChanged(1)` /
+  `DeviceConnectionChanged(2)`; the frame remained the shipped disconnected
+  content (11,904 px). HOME stayed `host-focus-only (rejected)`, so the run is
+  **NO-CLAIM**.
+
+Next discriminator: `count=1` from `GetPhoneDeviceList` is not activation
+readiness. The launcher now retries the stock `SetActivation` for up to 10 s
+and probes the bus name, fixture MAC (`3c:5a:b4:11:22:33`), fixture name
+(`Pixel 7`) and empty string when the bus-name key still maps to connection
+255. Read `NAC_TILE_PHONE_ACTIVATE`, `NAC_TILE_PHONE_AGGREGATE`,
+`NAC_TILE_PHONE_KEY_PROBE` and the mock's `NAC_PHONE_MOCK_SET_ACTIVATION`
+marker before another acceptance claim. `vehicle_tested=false`,
+`installable=false`.

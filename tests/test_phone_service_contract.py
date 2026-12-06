@@ -42,6 +42,22 @@ class PhonePluginContract(unittest.TestCase):
     def test_plugin_and_parent_contract_match_shipped_metadata(self):
         self.assertEqual(contract.check_contract(), [])
 
+    def test_shipped_plugin_has_no_gdbus_properties(self):
+        # 2026-12-06: the connected-state hypothesis named GDBusPropertyInfo
+        # values.  Both the provider wrapper and the TelephonyService client
+        # metadata carry NULL property arrays, so Properties.GetAll is
+        # correctly empty; state is methods/signals.
+        for rel in ("usr/bin/PhonePluginBtWrapper",
+                    "usr/bin/TelephonyService"):
+            parsed = contract.parse_interfaces(
+                os.path.join(contract.ROOTFS, rel),
+                list(contract.PLUGIN_INTERFACES))
+            for name, body in parsed.items():
+                self.assertEqual(body["properties"], [], f"{rel}:{name}")
+
+    def test_setactivation_contract(self):
+        self.assertEqual(contract.check_activation(), [])
+
     def test_parent_device_list_is_phone_id_type_name(self):
         # GetPhoneDeviceList is a(sis): the phone app builds connectedPhone from
         # this list, so a plugin that is active + connected must appear here.
@@ -78,6 +94,16 @@ class PhoneMockSource(unittest.TestCase):
         self.assertIn('cstreq(member, "GetActivation")', text)
         self.assertIn('g_paired ? k_device_connection_connected : 0', text)
 
+    def test_setactivation_reads_the_boolean_and_signals(self):
+        text = Path(contract.SOURCE).read_text()
+        code = contract._source_code()
+        self.assertIn("dbus_message_iter_get_basic", text)
+        self.assertIn("NAC_PHONE_MOCK_SET_ACTIVATION", text)
+        self.assertIn("g_paired = active ? 1 : 0;", code)
+        self.assertIn(
+            'emit_signal_int(conn, IFACE_PLUGIN, "ActivationChanged"',
+            code)
+
     def test_never_replaces_the_app(self):
         code = contract._source_code()
         for token in ("PhoneApplication", "system(", "execv", "fork("):
@@ -105,6 +131,18 @@ class PhoneLauncherHook(unittest.TestCase):
         hook = text.index("start_phone_provider()")
         telephony = text.index("NAC_TILE_PHONE_STACK launch=TelephonyService")
         self.assertLess(hook, telephony)
+
+    def test_activation_preflight_is_inside_the_phone_stack(self):
+        text = Path(contract.LAUNCHER).read_text()
+        stack = text.split("start_phone_stack()", 1)[1]
+        # The preflight must run in start_phone_stack, before the tile router
+        # launches PhoneApplication, and only for the paired fixture.
+        self.assertIn("NAC_TILE_PHONE_ACTIVATE", stack)
+        self.assertIn(".SetActivation string:", stack)
+        self.assertIn("NAC_TILE_PHONE_AGGREGATE", stack)
+        self.assertIn("NAC_TILE_PHONE_KEY_PROBE", stack)
+        self.assertIn('while [ "$_ai" -lt 10 ]', stack)
+        self.assertIn('[ "${NAC_TILE_PHONE_MODE:-off}" = paired ]', stack)
 
 
 class PhoneModeIsForwarded(unittest.TestCase):

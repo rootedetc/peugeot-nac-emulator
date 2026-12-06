@@ -803,6 +803,106 @@ start_phone_stack() {
         _pi=$((_pi+1)); sleep 1
     done
     echo "NAC_TILE_PHONE_STACK devices=${_devs:-0} wait=${_pi}s"
+
+    # Stock activation preflight (2026-12-06).  The shipped phone app's
+    # PhoneApi leaves the disconnected branch only after its aggregate device
+    # is active and connected.  On the car the Bluetooth stack calls
+    # TelephonyService.PluginManager.SetActivation(phoneID, true) when a phone
+    # pairs; the data-only stand-in never saw that call in app-phone run10/11,
+    # so it only answered reads and the aggregate stayed (name, 0, "").  Drive
+    # the exact shipped method here (no bytes patched, no UI drawn), then log
+    # the aggregate, activation and connection replies so the one run carries
+    # both the contract and the result.  Only the paired fixture does this;
+    # no-phone keeps the real disconnected state.
+    if [ "${NAC_TILE_PHONE_MODE:-off}" = paired ]; then
+        _id=${NAC_TILE_PHONE_ID:-}
+        if [ -z "$_id" ]; then
+            _id=$(echo "$_out" | /bin/busybox grep -a 'string "' \
+                | /bin/busybox head -1 | /bin/busybox sed \
+                's/.*string "\([^"]*\)".*/\1/' 2>/dev/null)
+        fi
+        [ -n "$_id" ] || _id=com.contiautomotive.PhonePlugin_BT
+        _ts=/com/contiautomotive/TelephonyService/TSObject
+        _pm=com.contiautomotive.TelephonyService.PluginManager
+        # app-phone run12 (2026-12-06): the first parent SetActivation call
+        # returned reqError=4 and never reached the plugin stand-in (no
+        # NAC_PHONE_MOCK_SET_ACTIVATION), i.e. the handler was still being
+        # built when GetPhoneDeviceList already reported count 1.  Retry the
+        # stock method until the handler accepts it; do not treat the first
+        # count=1 as activation readiness.
+        _ai=0
+        while [ "$_ai" -lt 10 ]; do
+            _set=$(/usr/bin/dbus-send --system --print-reply \
+                --reply-timeout=4000 \
+                --dest=com.contiautomotive.TelephonyService "$_ts" \
+                $_pm.SetActivation string:"$_id" boolean:true 2>&1)
+            _err=$(echo "$_set" | /bin/busybox grep -a 'int32' \
+                | /bin/busybox head -1 | /bin/busybox awk '{print $2}')
+            echo "NAC_TILE_PHONE_ACTIVATE try=$_ai id=$_id" \
+                "reqError=${_err:-?} reply=$(echo "$_set" \
+                | /bin/busybox head -6)"
+            _act=$(/usr/bin/dbus-send --system --print-reply \
+                --reply-timeout=2000 \
+                --dest=com.contiautomotive.TelephonyService "$_ts" \
+                $_pm.GetActivation string:"$_id" 2>&1)
+            _actv=$(echo "$_act" | /bin/busybox grep -a 'int32' \
+                | /bin/busybox head -1 | /bin/busybox awk '{print $2}')
+            _conn=$(/usr/bin/dbus-send --system --print-reply \
+                --reply-timeout=2000 \
+                --dest=com.contiautomotive.TelephonyService "$_ts" \
+                $_pm.GetDeviceConnection string:"$_id" 2>&1)
+            _connv=$(echo "$_conn" | /bin/busybox grep -a 'int32' \
+                | /bin/busybox head -1 | /bin/busybox awk '{print $2}')
+            _agg=$(/usr/bin/dbus-send --system --print-reply \
+                --reply-timeout=4000 \
+                --dest=com.contiautomotive.TelephonyService "$_ts" \
+                $_pm.GetPhoneDeviceList 2>&1)
+            echo "NAC_TILE_PHONE_AGGREGATE try=$_ai activation=${_actv:-?}" \
+                "connection=${_connv:-?} list=$(echo "$_agg" \
+                | /bin/busybox head -8)"
+            [ "$_actv" = 1 ] && [ "$_connv" = 2 ] && break
+            _ai=$((_ai+1)); sleep 1
+        done
+        # If the bus-name key still maps to the default connection (255), the
+        # parent handler may key its phone table by the plugin's MAC or name
+        # instead. Probe the candidates once and log the exact replies; this is
+        # a read/activation contract probe, not a UI path.
+        if [ "$_connv" != 2 ]; then
+            for _cand in "${NAC_TILE_PHONE_MAC:-3c:5a:b4:11:22:33}" \
+                         "${NAC_TILE_PHONE_NAME:-Pixel 7}" ""; do
+                /usr/bin/dbus-send --system --reply-timeout=3000 \
+                    --dest=com.contiautomotive.TelephonyService "$_ts" \
+                    $_pm.SetActivation string:"$_cand" boolean:true \
+                    >/dev/null 2>&1
+                _ga=$(/usr/bin/dbus-send --system --print-reply \
+                    --reply-timeout=2000 \
+                    --dest=com.contiautomotive.TelephonyService "$_ts" \
+                    $_pm.GetActivation string:"$_cand" 2>&1 \
+                    | /bin/busybox grep -a 'int32' | /bin/busybox head -1 \
+                    | /bin/busybox awk '{print $2}')
+                _gc=$(/usr/bin/dbus-send --system --print-reply \
+                    --reply-timeout=2000 \
+                    --dest=com.contiautomotive.TelephonyService "$_ts" \
+                    $_pm.GetDeviceConnection string:"$_cand" 2>&1 \
+                    | /bin/busybox grep -a 'int32' | /bin/busybox head -1 \
+                    | /bin/busybox awk '{print $2}')
+                _gt=$(/usr/bin/dbus-send --system --print-reply \
+                    --reply-timeout=2000 \
+                    --dest=com.contiautomotive.TelephonyService "$_ts" \
+                    $_pm.GetPhoneType string:"$_cand" 2>&1 \
+                    | /bin/busybox grep -a 'int32' | /bin/busybox head -1 \
+                    | /bin/busybox awk '{print $2}')
+                _gn=$(/usr/bin/dbus-send --system --print-reply \
+                    --reply-timeout=2000 \
+                    --dest=com.contiautomotive.TelephonyService "$_ts" \
+                    $_pm.GetPhoneName string:"$_cand" 2>&1 \
+                    | /bin/busybox grep -a 'string' | /bin/busybox head -1)
+                echo "NAC_TILE_PHONE_KEY_PROBE id='${_cand}'" \
+                    "activation=${_ga:-?} connection=${_gc:-?}" \
+                    "type=${_gt:-?} name=${_gn:-?}"
+            done
+        fi
+    fi
 }
 
 domain() {   # bus path iface.method

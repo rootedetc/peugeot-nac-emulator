@@ -182,6 +182,19 @@ phone)
         com.contiautomotive.TelephonyService.PluginManager.GetPhoneDeviceList \
         2>&1 | /bin/busybox head -25
     echo SIX_PHONE_DEVICE_LIST_END
+    # Activation/connection contract (2026-12-06): the aggregate list alone is
+    # not enough to distinguish "plugin active" from "plugin listed".  Read the
+    # same stock PluginManager methods the phone framework uses.
+    for _pm in GetActivation GetDeviceConnection GetPhoneType GetPhoneName; do
+        echo "SIX_PHONE_$_pm"
+        /usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
+            --dest=com.contiautomotive.TelephonyService \
+            /com/contiautomotive/TelephonyService/TSObject \
+            com.contiautomotive.TelephonyService.PluginManager.$_pm \
+            string:com.contiautomotive.PhonePlugin_BT 2>&1 \
+            | /bin/busybox head -6
+        echo "SIX_PHONE_${_pm}_END"
+    done
     # Liveness/dependency discriminator: the service can be alive-but-stuck in
     # PCL before it ever asks the plugin (app-phone run3-7: alive at +2s, bus
     # name unowned at dump time, zero NAC_PHONE_MOCK_CALL). Record the process

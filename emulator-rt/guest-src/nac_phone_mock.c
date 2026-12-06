@@ -15,10 +15,13 @@
  *         -> com.contiautomotive.PhonePlugin_BT /PPObject (this helper)
  *
  *   The contract is not guessed: the GDBus metadata in /usr/bin/TelephonyService
- *   names every method/signal/argument, and tools/phone_service_contract.py
- *   re-parses it from the staged firmware.  The helper only answers members it
- *   was taught and logs every call, including unknown ones, so the next runtime
- *   observation measures the missing member instead of guessing it.
+ *   (client view) and /usr/bin/PhonePluginBtWrapper (provider view) names every
+ *   method/signal/argument, and tools/phone_service_contract.py re-parses it
+ *   from the staged firmware.  The shipped interfaces have no GDBus properties,
+ *   so the empty Properties.GetAll answer is correct; activation is carried by
+ *   SetActivation(b)->(ii) and ActivationChanged(i).  The helper only answers
+ *   members it was taught and logs every call, including unknown ones, so the
+ *   next runtime observation measures the missing member instead of guessing it.
  *
  * WHAT IT IS NOT
  *   It does not replace PhoneApplication, TelephonyService or hfc.  It paints
@@ -77,6 +80,9 @@ extern const char *dbus_message_get_member(pointer);
 extern const char *dbus_message_get_signature(pointer);
 extern const char *dbus_message_get_path(pointer);
 extern void dbus_message_unref(pointer);
+extern int dbus_message_iter_init(pointer, void *);
+extern int dbus_message_iter_get_arg_type(void *);
+extern void dbus_message_iter_get_basic(void *, void *);
 extern void dbus_message_iter_init_append(pointer, void *);
 extern int dbus_message_iter_open_container(void *, int, const char *, void *);
 extern int dbus_message_iter_append_basic(void *, int, const void *);
@@ -464,6 +470,13 @@ static void reply_two_ints(pointer conn, pointer msg, const char *member) {
     send_and_free(conn, ret, member, "ii");
 }
 
+static void emit_signal_int(pointer conn, const char *iface, const char *member,
+                            int value);
+static void emit_signal_uint(pointer conn, const char *iface,
+                             const char *member, uint32_t value);
+static void emit_signal_string(pointer conn, const char *iface,
+                               const char *member, const char *value);
+
 static void reply_unknown(pointer conn, pointer msg, const char *iface,
                           const char *member) {
     pointer err = dbus_message_new_error(
@@ -516,9 +529,26 @@ static void handle_call(pointer conn, pointer msg) {
         return;
     }
     if (cstreq(member, "SetActivation")) {
+        /* The shipped contract is SetActivation(b) -> (ii).  Reading the
+         * boolean is the difference between the run10/11 no-op and the real
+         * provider: TelephonyService's PluginManager.SetActivation(true) is
+         * forwarded here, and the app's aggregate only leaves the
+         * disconnected branch once the plugin state changes and the shipped
+         * ActivationChanged(int) signal is emitted. */
+        void *it[32];
+        int active = 0;
         n_handled++;
-        fprintf(stderr, "NAC_PHONE_MOCK_ACTIVATION paired=%d\n", g_paired);
+        if (dbus_message_iter_init(msg, it)
+            && dbus_message_iter_get_arg_type(it) == TYPE_BOOL) {
+            dbus_message_iter_get_basic(it, &active);
+        }
+        g_paired = active ? 1 : 0;
+        fprintf(stderr,
+                "NAC_PHONE_MOCK_SET_ACTIVATION active=%d\n", g_paired);
         reply_error_pair(conn, msg, member);
+        emit_signal_int(conn, IFACE_PLUGIN, "ActivationChanged", g_paired);
+        emit_signal_int(conn, IFACE_PLUGIN, "DeviceConnectionChanged",
+                        g_paired ? k_device_connection_connected : 0);
         return;
     }
     if (cstreq(member, "GetDeviceConnection")) {
@@ -791,6 +821,12 @@ __attribute__((constructor)) static void nac_phone_mock_main(void) {
             g_paired ? k_device_connection_connected : 0);
     fprintf(stderr, "NAC_PHONE_MOCK_FIXTURE key=supported_services value=%u\n",
             g_paired ? k_supported_services_voice : 0);
+    /* The shipped PhonePlugin interfaces carry no GDBusPropertyInfo entries
+     * (tools/phone_service_contract.py parses both binaries), so an empty
+     * Properties.GetAll is correct; state is exchanged by these methods and
+     * signals.  Keep the count visible so a future contract change is
+     * distinguishable from an unimplemented property. */
+    fprintf(stderr, "NAC_PHONE_MOCK_PROPERTIES count=0\n");
 
     for (;;) {
         pointer msg;

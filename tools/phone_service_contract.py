@@ -15,8 +15,17 @@ contract.  TelephonyService and PhoneApplication stay the real binaries.
 
 This module is the single source of truth for that contract:
   * names and object paths pinned in the shipped ELF/D-Bus data,
-  * the exact GDBus method/signal signatures parsed out of TelephonyService,
+  * the exact GDBus method/signal/property signatures parsed out of both
+    TelephonyService (client view) and PhonePluginBtWrapper (provider view),
+  * the SetActivation(true) chain that gates the aggregate device list,
   * the source/launcher/build wiring checks used by the offline test.
+
+Property pin (2026-12-06): the shipped phone-plugin interfaces expose no
+GDBus properties.  Their ``GDBusInterfaceInfo.properties`` arrays are null in
+both binaries, so an empty ``org.freedesktop.DBus.Properties.GetAll`` reply is
+contract-correct and cannot be the missing connected-state data.  The state is
+carried by the Plugin methods/signals, including
+``SetActivation(b)->(ii)`` and ``ActivationChanged(i)``.
 
 Everything here is static.  A green test only proves the contract is pinned;
 it does not prove a frame.  The runtime observation is the next step:
@@ -272,6 +281,38 @@ TELEPHONY_INTERFACES = {
     },
 }
 
+# GDBusPropertyInfo pins, parsed from the same GDBus metadata.  The shipped
+# phone-plugin interfaces expose **methods/signals only**: every
+# GDBusInterfaceInfo.properties array is NULL in both PhonePluginBtWrapper
+# (provider) and TelephonyService (client).  Therefore an empty
+# org.freedesktop.DBus.Properties.GetAll answer is the contract-correct
+# behaviour for the stand-in, not a missing field.  The 2026-12-06 no-claim
+# listed "read the GDBusPropertyInfo names/types" as a hypothesis; this pin
+# records that the hypothesis is empty, so the connected state must come from
+# the method/signal surface below.  Property layout is glib's
+# (ref_count, name, signature, flags, annotations), not the older
+# (ref_count, name, flags, signature) ordering.
+PLUGIN_PROPERTIES = {
+    name: [] for name in PLUGIN_INTERFACES
+}
+TELEPHONY_PROPERTIES = {
+    name: [] for name in TELEPHONY_INTERFACES
+}
+
+# The one activation contract that gates the aggregate device list:
+#   TelephonyService.PluginManager.SetActivation(phoneID: s, activ: b) -> i
+#     -> PhonePlugin.Plugin.SetActivation(active: b) -> (ii)
+#     -> PhonePlugin.Plugin.ActivationChanged(active: i)
+# The stand-in must accept the boolean (not just answer (0,0)), store it, and
+# emit the shipped signal so TelephonyService can update its own activation
+# state.  The wrapper's method/signal metadata is parsed, not transcribed.
+ACTIVATION_PARENT = "com.contiautomotive.TelephonyService.PluginManager"
+ACTIVATION_PLUGIN = "com.contiautomotive.PhonePlugin.Plugin"
+ACTIVATION_SIGNATURE = ([("phoneID", "s"), ("activ", "b")], [("reqError", "i")])
+ACTIVATION_PLUGIN_SIGNATURE = (
+    [("active", "b")], [("error", "(ii)")])
+ACTIVATION_CHANGED = ("ActivationChanged", [("active", "i")])
+
 PINNED_ARTIFACTS = {
     # TelephonyService carries the GDBus metadata the contract is parsed from.
     "usr/bin/TelephonyService":
@@ -392,8 +433,21 @@ def _signal_list(elf, arr):
     return out
 
 
+def _property_list(elf, arr):
+    """GDBusPropertyInfo: ref_count, name, signature, flags, annotations."""
+    out = []
+    for i in range(64):
+        pi = elf.word(arr + 4 * i)
+        if not pi:
+            break
+        out.append((elf.cstr(elf.word(pi + 4)),
+                    elf.cstr(elf.word(pi + 8)),
+                    elf.word(pi + 12)))
+    return out
+
+
 def parse_interfaces(path, names):
-    """Return {interface: {methods, signals}} from shipped GDBus metadata."""
+    """Return {interface: {methods, signals, properties}} from GDBus metadata."""
     elf = _Elf(path)
     parsed = {}
     for name in names:
@@ -411,13 +465,16 @@ def parse_interfaces(path, names):
             st = ptr - 4
             methods = elf.word(st + 8)
             signals = elf.word(st + 12)
-            if not methods and not signals:
+            properties = elf.word(st + 16)
+            if not methods and not signals and not properties:
                 continue
             got = {
                 "methods": _method_list(elf, methods) if methods else [],
                 "signals": _signal_list(elf, signals) if signals else [],
+                "properties": (_property_list(elf, properties)
+                               if properties else []),
             }
-            if got["methods"] or got["signals"]:
+            if got["methods"] or got["signals"] or got["properties"]:
                 interface = got
                 break
         if interface is None:
@@ -431,6 +488,7 @@ def _normalise(interface):
         "methods": [(n, list(i), list(o))
                     for n, i, o in interface["methods"]],
         "signals": [(n, list(a)) for n, a in interface["signals"]],
+        "properties": [tuple(p) for p in interface["properties"]],
     }
 
 
@@ -469,10 +527,13 @@ def check_contract(rootfs=ROOTFS):
         return [str(exc)]
     for name, expected in PLUGIN_INTERFACES.items():
         got = _normalise(plugin[name])
-        if got != expected:
+        want = dict(expected, properties=PLUGIN_PROPERTIES[name])
+        if got != want:
             problems.append(f"plugin interface drift: {name}")
     # The shipped wrapper is the provider side of the same contract; parse it
-    # too so the stand-in cannot match only the client's proxy view.
+    # too so the stand-in cannot match only the client's proxy view.  Its
+    # GDBusPropertyInfo arrays are pinned empty: the phone-plugin state is
+    # methods/signals, so an empty Properties.GetAll is correct.
     if os.path.exists(wrapper):
         try:
             shipped = parse_interfaces(wrapper, list(PLUGIN_INTERFACES))
@@ -480,7 +541,8 @@ def check_contract(rootfs=ROOTFS):
             return [str(exc)]
         for name, expected in PLUGIN_INTERFACES.items():
             got = _normalise(shipped[name])
-            if got != expected:
+            want = dict(expected, properties=PLUGIN_PROPERTIES[name])
+            if got != want:
                 problems.append(f"wrapper interface drift: {name}")
     for name, expected in TELEPHONY_INTERFACES.items():
         got = _normalise(parent[name])
@@ -490,6 +552,8 @@ def check_contract(rootfs=ROOTFS):
         for signal in expected["signals"]:
             if signal not in got["signals"]:
                 problems.append(f"telephony signal drift: {name}.{signal[0]}")
+        if got["properties"] != TELEPHONY_PROPERTIES[name]:
+            problems.append(f"telephony property drift: {name}")
     # The wrapper is the shipped provider the stand-in replaces.  It must name
     # the same bus/path; the mock may only stand in below this boundary.
     if not os.path.exists(wrapper):
@@ -508,6 +572,71 @@ def check_contract(rootfs=ROOTFS):
                         "com.contiautomotive.PhonePlugin.Plugin"):
             if literal.encode() not in wrapper_data:
                 problems.append(f"wrapper does not pin {literal}")
+    return problems
+
+
+def check_activation(rootfs=ROOTFS):
+    """Pin the SetActivation(true) chain that gates the aggregate device list.
+
+    Static half: the shipped wrapper provider and the TelephonyService client
+    must both carry the exact method/signal signatures.  Source half: the
+    stand-in must actually read the boolean, store it and emit the shipped
+    ActivationChanged(int) signal; answering (0,0) without changing state is
+    the app-phone run10/11 behaviour that left the app disconnected.
+    """
+    problems = []
+    telephony = os.path.join(rootfs, "usr/bin/TelephonyService")
+    wrapper = os.path.join(rootfs, "usr/bin/PhonePluginBtWrapper")
+    if not (os.path.exists(telephony) and os.path.exists(wrapper)):
+        return ["firmware rootfs not staged for activation contract"]
+    try:
+        plugin = parse_interfaces(wrapper, [ACTIVATION_PLUGIN])
+        parent = parse_interfaces(telephony, [ACTIVATION_PARENT])
+    except ValueError as exc:
+        return [str(exc)]
+    methods = {m[0]: (list(m[1]), list(m[2]))
+               for m in plugin[ACTIVATION_PLUGIN]["methods"]}
+    want_in, want_out = ACTIVATION_PLUGIN_SIGNATURE
+    got = methods.get("SetActivation")
+    if got != (list(want_in), list(want_out)):
+        problems.append(
+            "wrapper SetActivation signature drift: %r != %r"
+            % (got, (want_in, want_out)))
+    signals = {s[0]: list(s[1])
+               for s in plugin[ACTIVATION_PLUGIN]["signals"]}
+    if signals.get("ActivationChanged") != list(ACTIVATION_CHANGED[1]):
+        problems.append("wrapper ActivationChanged signature drift")
+    parent_methods = {m[0]: (list(m[1]), list(m[2]))
+                      for m in parent[ACTIVATION_PARENT]["methods"]}
+    want_in, want_out = ACTIVATION_SIGNATURE
+    got = parent_methods.get("SetActivation")
+    if got != (list(want_in), list(want_out)):
+        problems.append(
+            "PluginManager.SetActivation signature drift: %r != %r"
+            % (got, (want_in, want_out)))
+    # The stand-in must consume the argument and re-emit the shipped signal.
+    with open(SOURCE, "r", encoding="utf-8") as fh:
+        text = fh.read()
+    code = _source_code()
+    for token in ("dbus_message_iter_init", "dbus_message_iter_get_basic",
+                  "TYPE_BOOL", "NAC_PHONE_MOCK_SET_ACTIVATION",
+                  'cstreq(member, "SetActivation")'):
+        if token not in text:
+            problems.append(f"mock does not implement activation: {token}")
+    if "g_paired = active" not in code:
+        problems.append("mock SetActivation does not store the boolean")
+    if ('emit_signal_int(conn, IFACE_PLUGIN, "ActivationChanged"'
+            not in code):
+        problems.append("mock SetActivation does not emit ActivationChanged")
+    # The launcher must issue the stock parent method before the app starts.
+    with open(LAUNCHER, "r", encoding="utf-8") as fh:
+        launcher = fh.read()
+    if ".SetActivation string:" not in launcher:
+        problems.append("launcher does not call PluginManager.SetActivation")
+    if "NAC_TILE_PHONE_ACTIVATE" not in launcher:
+        problems.append("launcher does not log the activation preflight")
+    if "NAC_TILE_PHONE_AGGREGATE" not in launcher:
+        problems.append("launcher does not log the aggregate preflight")
     return problems
 
 
@@ -542,7 +671,8 @@ def check_source():
     for marker in ("NAC_PHONE_MOCK_NAME_OWNED", "NAC_PHONE_MOCK_NAME_BUSY",
                    "NAC_PHONE_MOCK_CALL", "NAC_PHONE_MOCK_UNHANDLED",
                    "NAC_PHONE_MOCK_FIXTURE", "NAC_PHONE_MOCK_MODE",
-                   "NAC_PHONE_MOCK_SIGNAL"):
+                   "NAC_PHONE_MOCK_SIGNAL", "NAC_PHONE_MOCK_SET_ACTIVATION",
+                   "NAC_PHONE_MOCK_PROPERTIES"):
         if marker not in text:
             problems.append(f"missing marker: {marker}")
     if "NAC_PHONE_MOCK_MODE" not in text:
@@ -649,7 +779,8 @@ def check_build():
 
 
 def check_all(rootfs=ROOTFS):
-    return (check_artifacts(rootfs) + check_contract(rootfs) + check_source()
+    return (check_artifacts(rootfs) + check_contract(rootfs)
+            + check_activation(rootfs) + check_source()
             + check_launcher() + check_forwarding() + check_build())
 
 
