@@ -1,0 +1,28 @@
+# exact one-run command (media2-run1, 2026-12-06)
+
+Run from the `zeron/orch-app-media2` worktree after `python3 tools/prepare_rt.py`.
+The gate acquired slot 1; one QEMU boot only (`SIX_BOOT_RETRIES=0`).
+
+```sh
+export NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=1
+export NAC_RT_MEM=512M NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0
+export NAC_RT_AFW_NATIVE=1 NAC_RT_AEC_DEBUG=0 NAC_MASTER_OWN_WAIT_SECS=180
+export NAC_RT_STATUSLINE_FORCE=0 NAC_RT_SCREEN_DEBUG=0
+export NAC_RT_CRASH_PRELOAD=1 NAC_RT_VUC_KEY=1
+export NAC_HOME_CMD_MODE=vuc NAC_HOME_VUC_REQUIRE_FD=1 NAC_HOME_VUC_FALLBACK=1
+export NAC_HOME_TRACE=1 NAC_HOME_HKS=1 NAC_HOME_SSW=1,0x24,5 NAC_HOME_CMD_RETRIES=1
+export NAC_HOME_PROBE=0 NAC_HOME_SSW_AUTO=0 NAC_HOME_EMIT=0 NAC_HOME_FILTER_LOG=1
+export NAC_TILE_MMS_MODE=mock NAC_MMS_MOCK_DEVICE=jukebox NAC_MMS_MOCK_ACTIVE_DEVICE=1
+export NAC_MMS_MOCK_TRACKS='First Light|Night Drive|Open Road|City Lines|Quiet Miles|Long Way Home|Morning Run'
+export NAC_TILE_MEDIA_CAS=1 NAC_TILE_STAT_SPY=1
+export SIX_TILES=media SIX_HOME_TRACE=1 SIX_MEDIA_CAPTURE=1 SIX_MEDIA_CAPTURE_SETTLE=30
+export SIX_MEDIA_SOURCES=1 SIX_MEDIA_SOURCES_WAIT=10 SIX_MEDIA_SOURCES_X=1490 SIX_MEDIA_SOURCES_Y=672
+export SIX_BOOT_RETRIES=0 SIX_APP_WAIT=240 SIX_DEADLINE=2400 SIX_STALL=900
+export SIX_EVIDENCE="$PWD/evidence/media-e2e-2026-12-06/media2-run1"
+sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+```
+
+Note: the run used the pre-fix payload where
+`NAC_MMS_MOCK_ACTIVE_DEVICE` was not in the guest forwarding list; the guest
+logged `value=0`. The explicit forwarding entry is committed after the run and
+is not part of this evidence.
