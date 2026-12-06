@@ -24,7 +24,7 @@ written; the SD image was opened read-only (`rb`) by a purpose-built ext4 reader
 | `tools/nav_strace_run.sh` | Gated runner. `ready` / `preflight` never touch QEMU; `run` refuses to start without an explicit orchestrator grant (`--go <slot>` or `--wait-go` on a mailbox line `GO slot=<n>`). Enforces in-lane `SIX_EVIDENCE`, hashes the SD rootfs and the owner map image before/after, fails closed on a leftover QEMU or slot lock, then emits the readout. |
 | `tools/nav_strace_readout.py` | Fail-closed classifier for the three questions. Every answer is a closed value (`yes:opened`, `no:ENOENT`, `observed`, `absent`) or `inconclusive:<why>`; a missing marker is never read as a negative. |
 | `tools/nav_rootfs_probe.py` | Read-only ext4 lookup inside the boot SD image (no mount, no e2fsprogs, no root). Used to answer "is strace in the guest?" offline — see §2.1. |
-| `emulator-rt/guest-src/nac_nav_open_spy.c` + `build_nav_open_spy.sh` | Opt-in `LD_PRELOAD` `open/open64/openat/openat64/fopen/__open_2/__openat_2` + `read/pread64` + `__xstat` spy for NavKitApp/GenKit. Observes and forwards; never draws, never edits a shipped byte. Logs `NAV_SPY_*` markers (§3.4). |
+| `emulator-rt/guest-src/nac_nav_open_spy.c` + `build_nav_open_spy.sh` | Opt-in `LD_PRELOAD` `open/open64/openat/openat64/fopen/__open_2/__openat_2` + `read/pread64` + `__xstat` spy for NavKitApp/GenKit. Observes and forwards; never draws, never edits a shipped byte. Logs `NAV_SPY_*` markers (§3.3). |
 | `emulator-rt/guest/nac-tile-apps.sh` (edit) | When `NAC_RT_NAV_OPEN_SPY=1` and the `.so` exists, adds it to the existing `LD_PRELOAD` word for **NavKitApp and GenKit** (all four launcher branches) and passes `NAC_NAV_OPEN_SPY=1 NAC_NAV_SPY_LOG=… [NAC_NAV_SPY_REGISTRY=1]`. Off ⇒ behaviour unchanged. |
 | `emulator-rt/guest/hmi-start.sh` (edit) | Persists `NAC_RT_NAV_OPEN_SPY` / `NAC_RT_NAV_SPY_REGISTRY` in `/tmp/nac-tile-diag.env` (the initramfs shell does not inherit the boot env; same pattern as the stat-spy knobs). |
 | `tools/qemu_rt3.py` (edit) | Adds `NAC_RT_NAV_OPEN_SPY` / `NAC_RT_NAV_SPY_` to `DIAG_ENV_PREFIXES`, so the two switches ride the short `export` preamble instead of the 1015-byte entry line (the trap that aborted the 2026-11-29 nav run pre-QEMU). |
@@ -152,7 +152,7 @@ not promote either reading to a fact.
 
 ### 2.5 Side finding: `libNacCrash.so` prints **r2** as `fp=` (static ABI only)
 
-`emulator-rt/guest-src/nac_crash.c:120-124` maps the ucontext as
+`emulator-rt/guest-src/nac_crash.c:117-121` maps the ucontext as
 `pc=u[23]` (offset 92), `lr=u[22]` (88), `sp=u[21]` (84), `fault=u[25]` (100) —
 consistent with `sigcontext.arm_r0` at offset 32 — and then reads
 `fp = u[10]`, **offset 40**, i.e. `arm_r2`. ARM `sigcontext` has no `arm_fp`
