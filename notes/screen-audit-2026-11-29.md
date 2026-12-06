@@ -152,7 +152,7 @@ The tour runs one route per boot. `tile` rows are reachable **now** with the cur
 | App | Rows | First step |
 |---|---:|---|
 | SwlUpdater | 25 | out of the current 1:1 matrix (update UI) |
-| ClimateApplication | 24 | port exists in nac-tile-apps.sh (5562) but `com.ovip.hmi.ClimateHMIService` is never owned (runs 5/6 no-claim) |
+| ClimateApplication | 24 | port exists in nac-tile-apps.sh (5562); the launcher now waits on the owned `com.ovip.hmi.ClimateService`, but no kept run has printed the ownership answer (runs 5/6, run8 no-claim) |
 | RadioApp | 14 | `nac_radio_mock.c` exists; add a 55xx port + launcher |
 | AAuto (Android Auto) | 8 | research path only (`stage_aa_candidate.py`) |
 | AudioApp | 8 | AudioManager + null PulseAudio sink; add port + launcher |

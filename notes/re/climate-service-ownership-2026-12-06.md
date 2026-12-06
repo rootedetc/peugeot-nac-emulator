@@ -11,9 +11,11 @@ runtime failure. In this build the Climate app's D-Bus service is published as
 `com.ovip.hmi.ClimateHMIService`. `com.ovip.hmi.ClimateHMIService` is the
 *interface* name (and a D-Bus activation alias in
 `/usr/share/dbus-1/system-services/com.ovip.interHMI.Communication.ClimateHMI.service`),
-never an owned name. The emulator lane waits on — and sends the show call to — the
-impossible name, which converts "registration succeeded under another name" into
-`NAC_TILE_APP_TIMEOUT` / `no owner`.
+never an owned name. The emulator lane used to wait on — and send the show call
+to — the impossible name, which converted "registration succeeded under another
+name" into `NAC_TILE_APP_TIMEOUT` / `no owner`. The launcher, witness and home
+bar are corrected on this branch (§5); the runtime verdict is still open (§3.5,
+§6).
 
 ---
 
@@ -224,91 +226,161 @@ Not on this path (explicitly checked):
 
 ---
 
-## 4. Why the lane sees "no owner" — the measurement, not the app
+## 3.5 Run-evidence reconciliation (2026-12-06, offline)
 
-`emulator-rt/guest/nac-tile-apps.sh` and `tools/climate_witness.py` wait for and
-address the impossible name:
+The kept climate runs were re-read for this note before changing the harness.
+**None of them observed ownership of either name**, so the static contract is
+not contradicted — and the causal role of the wrong-name wait in those runs is
+not proven either:
 
-* `nac-tile-apps.sh:1009` and `:1033` — `owner_or_fail climate com.ovip.hmi.ClimateHMIService`
-* `nac-tile-apps.sh:1043-1044` — `show_domain climate com.ovip.hmi.ClimateHMIService /OClimateHMIService com.ovip.hmi.ClimateHMIService.sltShowClimateScreen int32:0`
-* `tools/climate_witness.py:17` — the same dest in the docstring/contract
+| evidence | what it actually shows | what it cannot show |
+|---|---|---|
+| `evidence/climate-2026-11-28/run5/` | the app registered its 24 sensor ids in one call; ~3526 `setSignals` writes; no launcher report (serial shell starved); frame at timeout is the carousel mirror | whether `com.ovip.hmi.ClimateService` was owned |
+| `evidence/climate-2026-11-28/run6/` | same 24-id registration; no stream frames; no `NAC_TILE_*` report (shell stopped consuming `extra.cmd`) | same |
+| `evidence/climate-fleet-run7/` | 1500 sensor-plane writes, host-side QEMU termination; the launcher's RAM log was never readable | same; the writer is not attributable to the climate app |
+| `evidence/climate-2026-12-06/run8/` (branch `zeron/orch-climate`) | B8 master stall (`NAC_MASTER_START_FAILED`), no launcher trace, no 24-id registration, no frame | same; a B8 boot cannot answer B4 |
+| `evidence/climate-2026-12-01/f3-run1/` | master owned; launcher fast-fail/`/proc` liveness guard never produced a report | app progress after exec |
+| `evidence/climate-2026-12-01/f3-run2-attempt3/` | start line delivered, but zero `NAC_TILE_*` output (mangled mailbox / silent launcher) | same |
 
-With the correct contract the wait must be on `com.ovip.hmi.ClimateService`, and
-the show call must be `--dest=com.ovip.hmi.ClimateService` with the **unchanged**
-path `/OClimateHMIService` and **unchanged** interface
+A grep over the kept evidence finds **no** `com.ovip.hmi.ClimateService`, no
+`ClimateDataServiceRegister`/`Interface found`/`DBus service config OK` line,
+and no `NAC_TILE_CLIMATE_OWNER` line. Run5/run6 are the only kept runs that
+captured the app's own sensor registration, and both lack the launcher report
+that would distinguish G3/G6 from the wrong-name wait.
+
+Conclusion for this note: the wrong-name wait is a **real harness contract bug**
+(static, §2/§4), but "the app was healthy and owned `ClimateService` in run5/6/7/8"
+remains an **inference**. A runtime claim needs the ownership line in §6, not a
+later re-reading of these captures.
+
+---
+
+## 4. Why the lane saw "no owner" — the measurement, not the app
+
+`emulator-rt/guest/nac-tile-apps.sh` and `tools/climate_witness.py` waited for
+and addressed the impossible name:
+
+* `nac-tile-apps.sh` `show_one()` climate branch — `owner_or_fail climate
+  com.ovip.hmi.ClimateHMIService` (both waits) and `show_domain climate
+  com.ovip.hmi.ClimateHMIService /OClimateHMIService
+  com.ovip.hmi.ClimateHMIService.sltShowClimateScreen int32:0`
+* `tools/climate_witness.py` — the same dest in the docstring/contract
+* `emulator-rt/guest/nac-home-bar.sh` — `CLIMATE_BUS=com.ovip.hmi.ClimateHMIService`
+
+With the correct contract the wait is on `com.ovip.hmi.ClimateService`, and the
+show call is `--dest=com.ovip.hmi.ClimateService` with the **unchanged** path
+`/OClimateHMIService` and **unchanged** interface
 `com.ovip.hmi.ClimateHMIService` (that is exactly what
-`libClimateHMIServiceBrokerLib.so` does, §2).
+`libClimateHMIServiceBrokerLib.so` does, §2). That is now what all three files
+do (§5).
 
 **Inference (no-claim):** this alone probably explains run5/6/7 and
 `climate-2026-12-01/f3-run1` (`NAC_TILE_APP_TIMEOUT` / `NAC_TILE_APP_DIED` /
 `NAC_TILE_APP_NO_OWNER`): the app can be healthy and registered as
-`com.ovip.hmi.ClimateService` while every probe looks at a name nobody owns. It
-cannot be promoted to a proven cause without one runtime observation (§6), because
-G3/G6 could also be firing.
+`com.ovip.hmi.ClimateService` while every probe looked at a name nobody owns. It
+cannot be promoted to a proven cause without one runtime observation (§6),
+because G3/G6 could also be firing — and the kept runs never printed the
+ownership line at all (§3.5).
 
 ---
 
-## 5. Verdict — minimal emulator-side change
+## 5. Verdict — minimal emulator-side change (implemented 2026-12-06)
 
 **Guest harness text only; no telecoding, no firmware/QML/binary edit, no RCT key.**
 The app needs nothing to own the name beyond what the shipped code already does —
 the name it owns is `com.ovip.hmi.ClimateService`.
 
-1. `emulator-rt/guest/nac-tile-apps.sh` `climate` branch: wait on
-   `com.ovip.hmi.ClimateService` (`owner_or_fail`, both occurrences) and send the
-   show call to `--dest=com.ovip.hmi.ClimateService` with
+Implemented on branch `zeron/orch-wave-climate-impl` (offline; no QEMU run):
+
+1. `emulator-rt/guest/nac-tile-apps.sh` `climate` branch: waits on
+   `com.ovip.hmi.ClimateService` (`owner_or_fail`, both occurrences) and sends the
+   show call to `--dest=com.ovip.hmi.ClimateService` with the unchanged
    `/OClimateHMIService com.ovip.hmi.ClimateHMIService.sltShowClimateScreen`.
-2. Same file, `climate_report`: probe **both** names
-   (`com.ovip.hmi.ClimateService` and `com.ovip.hmi.ClimateHMIService`) so the next
-   run distinguishes "wrong contract" from "app never registered", and tag the
-   expected one explicitly (e.g. `NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=…`).
-3. `tools/climate_witness.py`: docstring/contract line + the pass criterion
-   ("owns `com.ovip.hmi.ClimateService`, object `/OClimateHMIService` introspectable").
-4. Keep the unit environment parity the lane already has (`HOME`, `XDG_RUNTIME_DIR`,
-   `QT_PLUGIN_PATH` incl. `…/AppFwk/Domains`, `QML2_IMPORT_PATH`, system-bus address):
-   it is what makes G3 (`QServiceManager::loadInterface`) resolvable.
+   `CLIMATE_SERVICE` / `CLIMATE_ALIAS` / `CLIMATE_PATH` are named once at the top
+   of the file.
+2. Same file, `climate_report`: probes **both** names, prints
+   `NAC_TILE_CLIMATE_BUS expected=… alias=… path=… iface=…`, one
+   `NAC_TILE_CLIMATE_OWNER name=… owned=0|1` per name, the owner pid, the real
+   introspection (only when the expected name is owned), and the app's CLHM
+   ownership-step lines. It writes to stdout **and** `/dev/console` (`cprint`), so
+   the RAM-log redirection the witness uses can no longer hide the verdict.
+   `NAC_TILE_START_BEGIN`, `APP_LAUNCH`, `APP_SHOW`, `APP_NO_OWNER/DIED/TIMEOUT`,
+   `LUC_ARM`, `PRE_MASTER_WAIT` and `PRELAND_DEADLINE` are mirrored to the console
+   for the same reason (run8's silent launcher).
+3. `tools/climate_witness.py`: corrected contract in the docstring; saves
+   `climate-service-<tag>.txt` and prints
+   `CLIMATE SERVICE tag=… expected=… owned_expected=… owned_alias=…`; detects a
+   B8 master stall (`NAC_MASTER_START_FAILED`) as a labelled no-claim and aborts
+   early instead of burning the slot; re-delivers one short labelled start
+   (`NAC_DIAG_RESTART`) if no `NAC_TILE_START_BEGIN` appears within 90 s.
+4. `emulator-rt/guest/nac-home-bar.sh` + `tools/home_bar.py`: the AC button waits
+   on and addresses `com.ovip.hmi.ClimateService`, keeping
+   `com.ovip.hmi.ClimateHMIService` only as the interface method prefix.
+5. Offline tests: `tests/test_climate_contract.py`,
+   `tests/test_climate_run7.py`, `tests/test_climate_service_contract.py`
+   (drives the real launcher functions against a `dbus-send` fixture and checks
+   the destination/path/interface), `tests/test_home_bar.py`,
+   `tests/test_home_bar_witness.py`.
 
 Nothing here is a data fixture the app consumes; it is the *address* of the shipped
 service. The AC screen itself still needs `featurePresence`/sensor values
 (`notes/climate-feature-presence-2026-11-29.md`), which is a separate, already
-planned measurement.
+planned measurement. The vehicle mock already serves the sensor plane through the
+same `com.contiautomotive.sensor` interfaces; its `NAC_MOCK_VEHICLE_TAGIDS=1`
+mode is the opt-in data fixture used to map ids to names, not to fake a screen.
 
 ---
 
 ## 6. What static analysis cannot decide (no-claim) + next observation
 
-No-claim: **which** of G3/G3a-c/G6 stops the chain in the lane today, and whether
-`com.ovip.hmi.ClimateService` is in fact already owned in run5/6/7 (nobody looked).
-One boot decides both.
+No-claim: **which** of G3/G3a-c/G6 stops the chain in the lane today. No kept run
+has printed either ownership answer, so the static contract is the only evidence
+for the wrong-name diagnosis; §3.5 lists what each capture can and cannot show.
 
-**Single next observation (B4):** one gated `climate_witness.py` run on the 2-slot
-window, with the launcher waiting on `com.ovip.hmi.ClimateService`, and these four
-read-outs in the guest report:
+**Precondition (B8):** the boot must own `org.ovip.uifwk`. A boot with
+`NAC_MASTER_START_FAILED` is a labelled no-claim, not a B4 result; the witness now
+aborts it early as `CLIMATE MASTER_STALL`.
+
+**Single next observation (B4):** rebuild the guest payload (the launcher text
+changed), then one gated `climate_witness.py` run and read the guest report it now
+prints to the console:
 
 ```sh
-# 1. the shipped name, and the alias, side by side
-dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-  org.freedesktop.DBus.NameHasOwner string:com.ovip.hmi.ClimateService
-dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-  org.freedesktop.DBus.NameHasOwner string:com.ovip.hmi.ClimateHMIService
+# payload must contain the corrected launcher (this branch)
+NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
 
-# 2. the object the adaptor exports (only if 1a is true)
-dbus-send --system --print-reply --dest=com.ovip.hmi.ClimateService \
-  /OClimateHMIService org.freedesktop.DBus.Introspectable.Introspect | head -5
+# one QEMU through the gate; slot 1 keeps the 5555/5562 window
+NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=1 NAC_RT_SMP=1 \
+sh tools/qemu_gate.sh python3 -u tools/climate_witness.py \
+  --out evidence/climate-2026-12-06/b4-run1 --secs 900 \
+  --luc-unit ovip-sys-veh-climate
 
-# 3. the app's own CLHM log lines, which name the failing step
+# required markers, in order
+grep -aE 'NAC_MASTER_START_FAILED|NAC_RT_COMBINED_CAROUSEL_READY|NAC_TILE_START_BEGIN tile=climate|NAC_TILE_APP_LAUNCH tile=climate|NAC_TILE_CLIMATE_BUS|NAC_TILE_CLIMATE_OWNER|NAC_TILE_APP_SHOW tile=climate' \
+  evidence/climate-2026-12-06/b4-run1/console-exit.log
+
+# the app's own ownership-step lines (the report already includes them)
 grep -aE 'Interface found|accessGranted|invoking method createAdaptor|m_pClimateAdaptorPlugin is NULL|m_ServiceDbusServer is null|m_pServiceImpl is NULL|Service was registered over systemBus|DBus service config OK' \
-  /tmp/nac-tile-apps/climate.log /tmp/nac-tile-exit.log /tmp/nac-combined-hmi.log
+  evidence/climate-2026-12-06/b4-run1/climate-report-*.txt
 ```
+
+Note the show call's interface argument is still
+`com.ovip.hmi.ClimateHMIService.sltShowClimateScreen`; only the destination is
+`com.ovip.hmi.ClimateService`.
 
 Decision table:
 
 | read-out | verdict |
 |---|---|
-| 1a true, introspect ok, `DBus service config OK` present | ownership is fine; B4 was a name-contract error → close B4, keep G4 for the screen |
-| 1a false + `m_pClimateAdaptorPlugin is NULL` | G3/G3a — QSF lookup; then check `QT_PLUGIN_PATH`, DB readability, `loadInterface` dlopen error |
-| 1a false + `invoking method createAdaptor` but no `DBus service config OK` | G6 — `registerService` rejected/failed; capture the `QDBusConnection` warning |
-| no CLHM lines at all, sensor plane live | `CClimateHMIMain` never constructed (G0 class) — outside this static answer |
+| `owned_expected=1`, introspect lists `sltShowClimateScreen`, `DBus service config OK` present | ownership is fine; B4 was a name-contract error → close B4, keep G4 for the screen. The frame must still differ from the HMI/carousel mirror before any AC-screen claim |
+| `owned_expected=0`, `owned_alias=0`, no CLHM lines at all, `NAC_MOCK_VEHICLE_REGISTER n=24` present | the app ran but never constructed the adaptor (G0-class / QSF); read the app log head before calling it a service-name issue |
+| `owned_expected=0` + `m_pClimateAdaptorPlugin is NULL` | G3/G3a — QSF lookup; then check `QT_PLUGIN_PATH`, DB readability, `loadInterface` dlopen error |
+| `owned_expected=0` + `invoking method createAdaptor` but no `DBus service config OK` | G6 — `registerService` rejected/failed; capture the `QDBusConnection` warning |
+| `NAC_MASTER_START_FAILED` / `CLIMATE MASTER_STALL` | B8 host-state no-claim; retry, never count as B4 |
+
+A frame that equals the HMI frame is the app bridge mirroring the carousel, not
+the AC screen; it does not satisfy G4 even if every ownership marker above is
+green.
 
 ---
 

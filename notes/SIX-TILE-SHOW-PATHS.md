@@ -241,10 +241,12 @@ This is the single most concrete "drive never shows" bug.
 
 Note: if `prClimateButtonVisibility` is true, the same DS tile calls
 `INFO_FMUX_CLIMATE` instead of `INFO_FMUX_CONFIG`. Climate is a different binary
-(`/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication`), bus
-`com.ovip.hmi.ClimateHMIService`, path `/OClimateHMIService`, method
-`sltShowClimateScreen(int32 purpose)`. The emulator has no vehicle config, so
-the settings path is the expected one.
+(`/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication`), owned bus name
+`com.ovip.hmi.ClimateService`, path `/OClimateHMIService`, method
+`com.ovip.hmi.ClimateHMIService.sltShowClimateScreen(int32 purpose)` (the
+`ClimateHMIService` prefix is the interface/alias, not the bus name —
+`notes/re/climate-service-ownership-2026-12-06.md`). The emulator has no vehicle
+config, so the settings path is the expected one.
 
 ---
 
