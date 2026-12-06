@@ -178,6 +178,23 @@ nav)
     echo SIX_NAV_NAVKIT_LIVE
     /bin/busybox tail -60 "$WORK/navkit.log" 2>/dev/null
     echo SIX_NAV_NAVKIT_LIVE_END
+    # TH-NH-1: the runtime base/holder resolver's own markers and the crash
+    # site count.  The marker file is written by libNacNavHolderBind.so; the
+    # count answers "did the 0x38f8b2cc fault disappear" from the app log, not
+    # from a missing line in a truncated tail.
+    echo SIX_NAV_HOLDER
+    /bin/busybox grep -a '^NAC_NAV_HOLDER ' "$WORK/navkit.log" 2>/dev/null \
+        | /bin/busybox tail -40
+    /bin/busybox tail -40 /tmp/nav-holder.log 2>/dev/null
+    /bin/busybox ls -l /tmp/nav-holder.log 2>&1
+    echo SIX_NAV_HOLDER_END
+    echo SIX_NAV_CRASH_SITE
+    echo "SIX_NAV_CRASH_38F8B2CC=$(/bin/busybox grep -ac '0x38f8b2cc' "$WORK/navkit.log" 2>/dev/null)"
+    /bin/busybox grep -a 'CRASH DETECTED\|NAC_RT_CRASH sig=' "$WORK/navkit.log" 2>/dev/null \
+        | /bin/busybox head -6
+    /bin/busybox grep -a 'PRODUCT.NDS\|ROOT.NDS\|Failed to load products\|Nds Database\|productDbTable\|compatibilityMatrixTable' \
+        "$WORK/navkit.log" 2>/dev/null | /bin/busybox head -12
+    echo SIX_NAV_CRASH_SITE_END
     # B5 outcome A/B/C, as counts over the WHOLE navkit.log. The tail above
     # can miss the first lines (the factory-data-tree reader logs them at
     # startup), so absence must not be inferred from a truncated window.

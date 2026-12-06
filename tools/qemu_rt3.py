@@ -656,6 +656,9 @@ DIAG_ENV_PREFIXES = (
     # 2026-12-06 B5 follow-up: the nav open-spy switches are diagnostics too;
     # keeping them off the entry line protects the same 1015-byte budget.
     'NAC_RT_NAV_OPEN_SPY', 'NAC_RT_NAV_SPY_',
+    # TH-NH-1: the holder resolver switch is a diagnostic key too; keep it
+    # off the 1015-byte entry line.
+    'NAC_RT_NAV_HOLDER_',
 )
 
 
@@ -1320,6 +1323,9 @@ def main():
                  # reads when no device is attached (emulator-fdt.txt).
                  'NAV_FDT', 'NAV_FDT_DIR', 'NAV_FDT_SRC',
                  'NAV_OPEN_SPY', 'NAV_SPY_REGISTRY',
+                 # TH-NH-1: runtime libNavKit base/holder resolver + labelled
+                 # holder fixture (merged REA verdict). Forwards the opt-in.
+                 'NAV_HOLDER_BIND',
                  'NAV_CANARY',
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',

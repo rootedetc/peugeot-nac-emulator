@@ -299,9 +299,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                           if 'nav' in SELECTED else None)
         if nav_acceptance is not None:
             summary['nav_acceptance'] = nav_acceptance
+            summary['nav_holder'] = nav_holder_observation(console())
             (EV / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
             print('SIX_NAV_ACCEPTANCE ' + json.dumps(nav_acceptance,
                                                     sort_keys=True), flush=True)
+            print('SIX_NAV_HOLDER_OBS ' + json.dumps(summary['nav_holder'],
+                                                     sort_keys=True), flush=True)
         print(f'SIX DONE pass={ok}', flush=True)
         return 0 if ok else 1
 
@@ -1165,6 +1168,46 @@ PROFILE_CRASH = (
     'std::bad_function_call',
     'QIODevice4read',
 )
+
+def nav_holder_observation(con: str) -> dict:
+    """Read the TH-NH-1 resolver markers without turning them into a pass.
+
+    The preload is a labelled diagnostic fixture: a bound holder proves the
+    causal chain (the 0x38f8b2cc fault should disappear), never that the real
+    profile/key contract works.  `crash_0x38f8b2cc_count` comes from the
+    evidence script's count over the whole navkit.log, not from a tail.
+    """
+    lines = [l.strip() for l in con.splitlines()
+             if l.lstrip().startswith('NAC_NAV_HOLDER ')]
+    base = holder = bound = None
+    managers = []
+    for line in lines:
+        for tok in line.split():
+            if tok.startswith('bias='):
+                base = tok.split('=', 1)[1]
+            elif tok.startswith('holder='):
+                holder = tok.split('=', 1)[1]
+            elif tok.startswith('manager=') or tok.startswith('before='):
+                managers.append(tok.split('=', 1)[1])
+        if ' BIND ' in line:
+            bound = ' ok=1' in line
+    crash_count = None
+    for line in con.splitlines():
+        s = line.strip()
+        if s.startswith('SIX_NAV_CRASH_38F8B2CC='):
+            try:
+                crash_count = int(s.split('=', 1)[1])
+            except ValueError:
+                crash_count = None
+    return {
+        'markers': lines[-16:],
+        'bias': base,
+        'holder': holder,
+        'bound': bound,
+        'managers': managers[-6:],
+        'crash_0x38f8b2cc_count': crash_count,
+    }
+
 
 def nav_acceptance_verdict(con: str):
     """T-NAV-4 acceptance, computed only from markers in the console.

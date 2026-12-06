@@ -1159,6 +1159,22 @@ def build_nav_open_spy():
     print((r.stdout.strip().splitlines() or ["libNacNavOpenSpy built"])[-1])
 
 
+def build_nav_holder_bind():
+    """Opt-in runtime resolver for the libNavKit load base and the live
+    IActiveUserProfileManager holder (merged REA verdict 2026-12-06).
+
+    The previous test-double assumed the link VAs were the runtime VAs and was
+    never bound.  This preload resolves the base from /proc/self/maps, checks
+    the shipped getter/setter opcodes, then binds a labelled fixture through
+    the live holder.  Diagnostic only; no shipped byte is edited."""
+    script = EMU / "guest-src/build_nav_holder_bind.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nav holder bind build failed")
+    print((r.stdout.strip().splitlines() or ["libNacNavHolderBind built"])[-1])
+
+
 def build_pcl_spy():
     """Opt-in diagnostic LD_PRELOAD that logs the real pclInitLibrary result."""
     script = EMU / "guest-src/build_pcl_spy.sh"
@@ -1242,6 +1258,7 @@ def run_all():
     build_dbus_watch()
     build_stat_spy()
     build_nav_open_spy()
+    build_nav_holder_bind()
     build_pcl_spy()
     build_carplay_profile()
     build_pcl_seed()
