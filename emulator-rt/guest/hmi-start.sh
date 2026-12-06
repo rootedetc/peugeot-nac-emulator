@@ -806,12 +806,16 @@ elif [ "${NAC_RT_AFW_INIT:-1}" = "1" ] && [ -e /tmp/nac/libNacAfwInit.so ]; then
     if [ "${NAC_RT_DBUS_TRACE:-0}" = "1" ]; then
         afw_preload="/tmp/nac/libNacStreamBridge.so:$afw_preload"
     fi
-    # r15 proved that calling qt_plugin_instance() on libAEC.so from the
-    # LD_PRELOAD constructor BLOCKS before QCoreApplication exists (the log
-    # stops at i=3/8). Until a safe deferred trigger is proven, keep the stock
-    # AFW startup untouched and let the (now fixed) forged D-Bus reply handle
-    # onRegisterApplication. Set NAC_RT_AFW_NATIVE=1 to re-enable the
-    # constructor-time 8-extension instantiation for experimentation.
+    # Opt-in contract (parsed by nac_afw_init_env.h, shared with its host
+    # test): NAC_AFW_INIT=1 explicitly enables and loads the default
+    # 8-extension list in dependency order; =0 explicitly disables
+    # registration and keeps only the pass-through hooks; an absolute
+    # colon-separated list selects custom libraries. terra-fix-e1/e2 passed 1
+    # but the old parser treated every nonempty value except "0" as a literal
+    # path list, so it called dlopen("1") and the default list never ran
+    # (evidence NO-CLAIM). Keep native mode opt-in: r15 saw the constructor
+    # block at extension 3/8 in the old shim, so the stock/forged-reply lane
+    # stays the default until a native run is observed.
     nac_afw_init_env=1
     if [ "${NAC_RT_AFW_NATIVE:-0}" != "1" ]; then
         nac_afw_init_env=0
@@ -819,6 +823,7 @@ elif [ "${NAC_RT_AFW_INIT:-1}" = "1" ] && [ -e /tmp/nac/libNacAfwInit.so ]; then
     else
         echo "NAC_RT_AFW_NATIVE_ENABLED (8-extension ctor registration)"
     fi
+    echo "NAC_RT_AFW_INIT_ENV=$nac_afw_init_env"
     env NAC_AFW_INIT="$nac_afw_init_env" LD_PRELOAD="$afw_preload" \
         /usr/bin/ovip/AppFwk/ApplicationFwkCore \
         >/tmp/nac-hmi-framework.log 2>&1 &
