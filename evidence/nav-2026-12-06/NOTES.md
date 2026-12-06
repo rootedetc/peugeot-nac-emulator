@@ -180,13 +180,30 @@ invent: answering `GetMapData` with manufactured tiles would be fake map data.
    substitute a labelled failure answer — not map data — and see whether the
    app survives the call (still a dataset gap, but a named one).
 2. **Runtime (needs a slot):** gate the nav launch on name ownership of the
-   full observed set, not just `navigationcore.MapMatchedPosition`:
-   wait for `com.tomtom.mapdataaccess.MapDataAccessControl` +
-   `org.genivi.mapviewer.Session` (extend the `wait_owner` list in
-   `emulator-rt/guest/nac-tile-apps.sh:517`) with `NAC_TILE_NAV_WAIT_SECS` high
-   enough for GenKit. If the app still SIGSEGVs with those names owned, the
-   crash is dataset/NDS-internal; if it proceeds, the mapdata service was the
-   gate. Either outcome names the D7 remainder without inventing map data.
+   full observed set, not just `navigationcore.MapMatchedPosition`. Authored
+   offline as opt-in `NAC_RT_NAV_STACK_ALL=1` (`81b3e95`): before starting
+   NavigationApp it waits for `org.genivi.mapviewer.Session` and
+   `com.tomtom.mapdataaccess.MapDataAccessControl` with
+   `NAC_RT_NAV_WAIT_SECS`, and prints `NAC_TILE_NAV_EXTRA ready=<name>` /
+   `timeout=<name>` so a name GenKit never owns is visible. Default off, so no
+   other lane's launch timing changes; **not yet booted**. If the app still
+   SIGSEGVs with those names owned, the crash is dataset/NDS-internal; if it
+   proceeds, the mapdata service was the gate. Either outcome names the D7
+   remainder without inventing map data.
+
+   Exact next-run command (needs one slot; rebuild is required first because
+   `nac-tile-apps.sh` changed — `tools/check_host.sh` fails closed on a stale
+   payload):
+
+   ```
+   NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
+   NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 \
+   SIX_TILES=nav SIX_BOOT_RETRIES=2 SIX_DIAG=1 \
+   SIX_EVIDENCE=$PWD/evidence/nav-2026-12-06/orch-nav-fdt-run2 \
+   NAC_RT_NAV_FDT=1 NAC_RT_NAVCORE_MOCK=1 NAC_RT_NAVCORE_MOCK_TRACE=1 \
+   NAC_RT_NAV_STACK_ALL=1 NAC_RT_NAV_WAIT_SECS=60 \
+   sh tools/qemu_gate.sh python3 tools/six_tile_witness.py
+   ```
 
 ## Harness notes
 
