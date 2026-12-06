@@ -1,0 +1,15 @@
+# offline re-proof of W1 HOME run2 (origin/zeron/orch-home12 846d5cf)
+# source PNGs only: the PPMs are gitignored and were NOT copied (committed shape)
+# command: python3 tools/full_os_witness.py --matrix --no-run --screens apps --tiles apps --evidence <copy>
+
+FULL target=apps start
+FULL target=apps rc=1 pass=False seconds=0.0
+FULL screen=apps status=FAIL fails=['apps: summary pass is false', 'apps: home is false', "apps: home_proof='host-focus-only (rejected)' is not guest evidence"]
+FULL DONE pass=False evidence=/private/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/opencode/w22-evidence report=full_os_report.json
+RC=1
+
+# original summary.json still present and unmodified:
+01-apps-home.png
+01-apps-open.png
+full_os_report.json
+summary.json

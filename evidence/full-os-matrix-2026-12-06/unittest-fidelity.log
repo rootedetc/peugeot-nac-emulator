@@ -1,0 +1,28 @@
+# command: python3 -m unittest tests.test_fidelity_harness -v
+# base: feab03f
+
+test_missing_block_is_empty (tests.test_fidelity_harness.ConsoleBlockTest.test_missing_block_is_empty) ... ok
+test_newest_block_wins (tests.test_fidelity_harness.ConsoleBlockTest.test_newest_block_wins) ... ok
+test_post_click_block_distinguishes_carousel_show (tests.test_fidelity_harness.ConsoleBlockTest.test_post_click_block_distinguishes_carousel_show) ... ok
+test_png_carries_the_same_raw_pixels_as_ppm (tests.test_fidelity_harness.FrameArtifactTest.test_png_carries_the_same_raw_pixels_as_ppm) ... ok
+test_resolves_a_run_moved_between_worktrees (tests.test_fidelity_harness.FrameArtifactTest.test_resolves_a_run_moved_between_worktrees) ... ok
+test_guest_show_and_focus_passes (tests.test_fidelity_harness.HomeVerdictTest.test_guest_show_and_focus_passes) ... ok
+test_host_focus_alone_fails (tests.test_fidelity_harness.HomeVerdictTest.test_host_focus_alone_fails) ... ok
+test_proof_label_names_host_focus_as_rejected (tests.test_fidelity_harness.HomeVerdictTest.test_proof_label_names_host_focus_as_rejected) ... ok
+test_rejected_click_fails (tests.test_fidelity_harness.HomeVerdictTest.test_rejected_click_fails) ... ok
+test_unfocused_fails (tests.test_fidelity_harness.HomeVerdictTest.test_unfocused_fails) ... ok
+test_home_stage_bundles_watch_and_hmi_trace (tests.test_fidelity_harness.MailboxBundlingTest.test_home_stage_bundles_watch_and_hmi_trace) ... ok
+test_open_stage_bundles_log_and_watch (tests.test_fidelity_harness.MailboxBundlingTest.test_open_stage_bundles_log_and_watch) ... ok
+test_full_os_self_test (tests.test_fidelity_harness.MatrixSelfTest.test_full_os_self_test) ... ok
+test_capture_skip_fails (tests.test_fidelity_harness.OpenVerdictTest.test_capture_skip_fails) ... ok
+test_launch_only_fails (tests.test_fidelity_harness.OpenVerdictTest.test_launch_only_fails) ... ok
+test_real_frame_passes (tests.test_fidelity_harness.OpenVerdictTest.test_real_frame_passes) ... ok
+test_wrong_stream_fails (tests.test_fidelity_harness.OpenVerdictTest.test_wrong_stream_fails) ... ok
+test_help_is_a_text_exit (tests.test_fidelity_harness.WitnessArgvGuardTest.test_help_is_a_text_exit) ... ok
+test_unknown_option_is_refused (tests.test_fidelity_harness.WitnessArgvGuardTest.test_unknown_option_is_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 2.287s
+
+OK
+RC=0
