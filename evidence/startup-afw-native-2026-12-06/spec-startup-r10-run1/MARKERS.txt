@@ -1,0 +1,83 @@
+# AFW-native startup variant A replication #10 — extracted markers
+# source: guest-console.log (raw capture; see SHA-256 below)
+# lane: zeron/orch-d7-startup-replica10, gated slot 10, stream_port 6455
+# light guest: NAC_RT_MEM=512M NAC_RT_SMP=1
+
+## AFW framework channel (opt-in)
+430:NAC_RT_AFW_NATIVE_ENABLED (8-extension ctor registration)
+431:NAC_RT_AFW_INIT_ENV=1
+432:NAC_RT_AFW_INIT_PRELOADED
+
+## master start (attempt 1)
+438:NAC_MASTER_START attempt=1 t=544 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+440:NAC_MASTER_PID attempt=1 pid=830
+
+## live default-list constructor pass (ApplicationFwkCore), lines 459-500
+459:NAC_AFW_INIT_BEGIN trigger=constructor mode=default
+460:NAC_AFW_INIT_LIB i=1/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libPersistenceAccessManagement.so
+464:NAC_AFW_INIT_LIB i=2/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libDatabaseAccessManagement.so
+468:NAC_AFW_INIT_LIB i=3/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAEC.so
+474:NAC_AFW_INIT_LIB i=4/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libContentBrokerManager.so
+480:NAC_AFW_INIT_LIB i=5/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so
+484:NAC_AFW_INIT_LIB i=6/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libProfileManager.so
+489:NAC_AFW_INIT_LIB i=7/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libResetManager.so
+494:NAC_AFW_INIT_LIB i=8/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libSEMAppFwExtention.so
+498:NAC_AFW_INIT_AEC_DB path=/tmp/aec.db.sqlite present=0 tmp_writable=1
+499:NAC_AFW_INIT_END trigger=constructor libs=8
+500:NAC_AFW_INIT_CTOR_END
+
+Each live library line is followed by its DLOPEN_OK, INST (CallerReference -1
+-> -1) and LIB_DONE lines; the pass attempted all eight libraries and ended
+libs=8.
+
+## bounded /tmp/nac-hmi-framework.log replay
+## (hmi-start.sh nac_aec_dump; first dump at 441-442 was empty because the live
+##  pass had not logged yet)
+441:NAC_RT_AFW_LOG_BEGIN
+442:NAC_RT_AFW_LOG_END
+
+## complete log replay after the AEC DB check found the recovered database
+513:NAC_RT_AEC_DB_CHECK=FOUND path=/tmp/aec.db.sqlite
+515:NAC_RT_AFW_LOG_BEGIN
+517:NAC_AFW_INIT_BEGIN trigger=constructor mode=default
+518-555:NAC_AFW_INIT_LIB i=1..8/8 + DLOPEN_OK + INST + LIB_DONE (verbatim replay)
+556:NAC_AFW_INIT_AEC_DB path=/tmp/aec.db.sqlite present=0 tmp_writable=1
+557:NAC_AFW_INIT_END trigger=constructor libs=8
+558:NAC_AFW_INIT_CTOR_END
+
+## master ownership
+593:NAC_MASTER_WAIT owned=1 wait=34s attempt=1 pid=830 lived=0 comm=UIFwkMasterProc
+596:NAC_MASTER_WATCH_BEGIN secs=20
+597:NAC_MASTER_WATCH alive at=0s name=UIFwkMasterProcess pid=830
+598:NAC_MASTER_WATCH alive at=0s name=dbus-daemon pid=558
+599:NAC_MASTER_WATCH alive at=0s name=CarInfo pid=626
+600:NAC_MASTER_WATCH alive at=0s name=ApplicationFwkCore pid=629
+652:NAC_MASTER_WATCH alive at=2s name=VehicleMock pid=1191
+
+## absence checks (all must be 0)
+34f49eac=0
+NAC_RT_CRASH=0
+DLOPEN_FAIL=0
+INST_MISSING=0
+NAC_MASTER_START_FAILED=0
+NAC_MASTER_WAIT owned=0 occurrences=0
+
+## counts (raw guest-console.log)
+NAC_AFW_INIT_CTOR_BEGIN=2
+NAC_AFW_INIT_CTOR_END=2
+NAC_AFW_INIT_BEGIN=2
+NAC_AFW_INIT_END=2
+NAC_AFW_INIT_LIB(i=)=16 (8 live + 8 replay)
+NAC_AFW_INIT_DLOPEN_OK=16 (8 live + 8 replay)
+NAC_AFW_INIT_INST=16 (8 live + 8 replay)
+NAC_AFW_INIT_LIB_DONE=16 (8 live + 8 replay)
+AFW_LOG_BEGIN=2 AFW_LOG_END=2
+Live pass alone: 8/8 libraries, NAC_AFW_INIT_END trigger=constructor libs=8.
+(Unlike r8 there was no partial replay, so every count is 2x the live pass.)
+
+## sha256
+44bee9c4dfab27de662d2598eb4a317666019d116173fe6f4e77d35f26b5225e  guest-console.log
+5c8ac8cea5789947f2f296dcdde663ec810fe9c397b04d91ff3bb12337a1968c  probe.json
+54278ce2520742daeb11ad2d5c4a2ff2081ad0777fa36108c17cb500e701d566  lane-stdout.log
+f323d4cdf448562275553caf70f4671617295815a43269ded518330d8327c4c4  ../spec-startup-r10-build/build.log
+cc5779624bacc667bb17b839114027034c11b34f0413d95f7161978800a17610  ../spec-startup-r10-build/gate.log

@@ -1,0 +1,2 @@
+qemu-gate: acquired slot 10 (pid 79274)
+probe: no stream port: run under the multi-slot gate (NAC_QEMU_SLOTS=3 -> NAC_QEMU_SLOT) or set NAC_RT_PORT explicitly
