@@ -320,8 +320,19 @@ static const char *const stream_park_path = "/tmp/nac/stream-park";
 static int stream_park_listen = -1;       /* live only while parked */
 static int stream_park_port_cached;       /* resolved probe port, 0 = not yet */
 static int stream_park_auto_cached = -1;  /* resolved auto-release seconds */
-static volatile int stream_park_release_reason;  /* 0 none, 1 probe, 2 timer */
+static volatile int stream_park_release_reason;  /* 0 none, 1 probe, 2 timer, 3 cli */
 static const char *const stream_park_release_marker = "NAC_RT_STREAM_PARK_RELEASE";
+
+/* The parked window's probe listener is the ONLY socket a restored guest both
+ * owns and can still be dialed on (it is created AFTER the park, so loadvm can
+ * never rewind it onto a dead peer). It therefore speaks the same in-band
+ * control protocol as the frame socket: it announces the restored process with
+ * a NACP ping and answers a NACR record with the bridge's own park state
+ * (2026-12-06). The original frame-socket CLI cannot be used before a release:
+ * a parked capture holds NO stream fd by design, so there is nothing to write
+ * to until the bridge unparks. Defined below stream_cli(), where the wire
+ * state is in scope. */
+static int park_probe_control(int conn);
 
 static int stream_connect(void) {
     const char *spec = getenv("NAC_RT_STREAM");
@@ -2536,19 +2547,10 @@ static int park_window_step(long t_park_ms) {
                 park_listen_close();
             }
         } else if (c >= 0) {
-            unsigned char got[4];
-            int n = (int)recv(c, got, sizeof(got), 0);
+            /* One in-band control exchange (or the legacy 0x01 byte); the
+             * helper closes nothing, the caller's accept loop owns the fd. */
+            if (park_probe_control(c)) release = 1;
             close(c);
-            if (n > 0 && got[0] == PARK_PROBE_BYTE) {
-                release = 1;
-                stream_park_release_reason = 1;
-                fprintf(stderr, "%s reason=probe byte=%d\n",
-                        stream_park_release_marker, (int)got[0]);
-            } else {
-                /* Anything else (a probe that says 0x00, a stray client that
-                 * connects and sends nothing) is NOT a release. */
-                fprintf(stderr, "NAC_RT_STREAM_PARK_PROBE_IGNORED bytes=%d\n", n);
-            }
         }
     }
     if (!release) {
@@ -2618,15 +2620,9 @@ static int stream_link_state(void) {
 }
 
 /* Caller holds stream_lock. One CLI record in, one CLI answer out. */
-static void stream_cli(int action) {
-    char out[128];
-    int n;
-    int s = stream_sock;
-    int st = stream_link_state();
-    int want = 0;
-    if (action == STREAM_CLI_ATTEMPT || action == STREAM_CLI_STATUS)
-        want = 1;
-    n = 0;
+static int make_cli_answer(int action, int tcp_state, char *out) {
+    int n = 0;
+    int want = (action == STREAM_CLI_ATTEMPT || action == STREAM_CLI_STATUS);
     out[n++] = 'N'; out[n++] = 'A'; out[n++] = 'C'; out[n++] = 'R';
     out[n++] = (char)(action & 0xff);
     out[n++] = (char)(want ? stream_parked : (stream_parked ? 2 : 0));
@@ -2636,8 +2632,37 @@ static void stream_cli(int action) {
     out[n++] = (char)(stream_cli_attempts > 255 ? 255 : stream_cli_attempts);
     out[n++] = (char)(stream_cli_releases > 255 ? 255 : stream_cli_releases);
     out[n++] = (char)(stream_release_watch > 255 ? 255 : stream_release_watch);
-    out[n++] = (char)(stream_sock < 0 ? 0xff : (st & 0xff));
+    out[n++] = (char)(stream_sock < 0 ? 0xff : (tcp_state & 0xff));
     out[n++] = 0;   /* reserved: keeps the answer 14 bytes, wire-stable */
+    return n;
+}
+
+/* Caller holds stream_lock. Consume the captured park with no guest input:
+ * the listener is closed, the marker is unlinked (so the restore loop cannot
+ * re-park on the next step) and the reason is recorded for the marker line.
+ * Returns 1 when a latched park was actually consumed, 0 when there was none. */
+static int cli_apply_release(int reason) {
+    if (!stream_parked) return 0;
+    ++stream_cli_releases;
+    park_listen_close();
+    stream_parked = 0;
+    stream_park_release_reason = reason;
+    if (access(stream_park_path, 0) == 0) {   /* keep the guest filesystem clean */
+        extern int unlink(const char *);
+        unlink(stream_park_path);
+    }
+    return 1;
+}
+
+static void stream_cli(int action) {
+    char out[16];
+    int n;
+    int s = stream_sock;
+    int st = stream_link_state();
+    int want = 0;
+    if (action == STREAM_CLI_ATTEMPT || action == STREAM_CLI_STATUS)
+        want = 1;
+    n = make_cli_answer(action, st, out);
     if (s < 0) { stream_sock = stream_connect(); s = stream_sock; }
     if (s < 0) return;
     if (send_all(s, out, (__SIZE_TYPE__)n) != 0) {
@@ -2648,7 +2673,7 @@ static void stream_cli(int action) {
     }
     if (want) {
         ++stream_cli_attempts;
-        fprintf(stderr, "NAC_RT_STREAM_CLI action=attempt parked=%d "
+        fprintf(stderr, "NAC_RT_STREAM_CLI action=attempt transport=stream parked=%d "
                         "listen=%d park_wanted=%d link=%d own=%d bin=%d\n",
                 (int)stream_parked, (int)(stream_park_listen >= 0),
                 (int)stream_park_wanted, st, (int)stream_own_connects,
@@ -2656,23 +2681,104 @@ static void stream_cli(int action) {
         return;
     }
     if (action == STREAM_CLI_RELEASE) {
-        if (stream_parked) {
-            ++stream_cli_releases;
-            park_listen_close();
-            stream_parked = 0;   /* caller holds stream_lock (CLI dispatch) */
-            stream_park_release_reason = 3;   /* probe-out (see the marker) */
-            if (access(stream_park_path, 0) == 0) {   /* keep the guest filesystem clean */
-                extern int unlink(const char *);
-                unlink(stream_park_path);
-            }
+        if (cli_apply_release(3))   /* probe-out (see the marker) */
             fprintf(stderr, "%s reason=cli-inband bytes=%d\n",
                     stream_park_release_marker, n);
-        }
         return;
     }
     fprintf(stderr, "NAC_RT_STREAM_CLI action=%d release_watch=%d\n",
             action, (int)stream_release_watch);
 }
+
+/* The parked window's probe listener: one in-band control exchange.
+ *
+ * The restored guest has no stream fd while a captured park is latched, so the
+ * frame-socket CLI cannot be reached until AFTER a release. This listener is
+ * the one socket the host can dial in both directions before the release; it
+ * speaks the same protocol so park state is observable there:
+ *
+ *   guest -> host  NACP + u32 LE pid        (this restored process is alive)
+ *   host -> guest  NACR + u8 action + pad   (6 bytes, same record as the stream)
+ *   guest -> host  NACR + 10 state bytes    (14-byte answer, wire-identical)
+ *
+ * The legacy one-byte 0x01 serial-ACK still releases (reason=probe); a
+ * NACR release (action 2) releases in-band (reason=cli-inband).
+ * Returns 1 when the park must be released, 0 otherwise. Never blocks: an
+ * accepted socket carries a 300 ms receive timeout (a client that connects
+ * and sends nothing, e.g. the host's read-only sidecar sample). */
+static int park_probe_control(int conn) {
+    unsigned char got[24];
+    int n = 0;
+    int action = 0;
+    struct timeval tv;
+    {
+        extern int getpid(void);
+        char p[8];
+        int pid = getpid();
+        p[0] = 'N'; p[1] = 'A'; p[2] = 'C'; p[3] = 'P';
+        p[4] = (char)(pid & 0xff);
+        p[5] = (char)((pid >> 8) & 0xff);
+        p[6] = (char)((pid >> 16) & 0xff);
+        p[7] = (char)((pid >> 24) & 0xff);
+        (void)send_all(conn, p, sizeof(p));
+    }
+    tv.tv_sec = 0; tv.tv_usec = 300000;
+    setsockopt(conn, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    while (n < (int)sizeof(got)) {
+        int r = (int)recv(conn, got + n, (__SIZE_TYPE__)(sizeof(got) - n), 0);
+        if (r <= 0) break;
+        n += r;
+        if (got[0] == PARK_PROBE_BYTE) break;             /* legacy release */
+        if (n >= 5 && got[0] == 'N' && got[1] == 'A' && got[2] == 'C'
+                && got[3] == 'R') {
+            if (n >= 6) break;                            /* full record */
+            continue;
+        }
+        break;                                            /* not our protocol */
+    }
+    if (n <= 0) return 0;
+    if (got[0] == PARK_PROBE_BYTE) {
+        fprintf(stderr, "%s reason=probe byte=%d transport=listen\n",
+                stream_park_release_marker, (int)got[0]);
+        return 1;
+    }
+    if (n >= 5 && got[0] == 'N' && got[1] == 'A' && got[2] == 'C' && got[3] == 'R') {
+        action = (int)got[4];
+        if (action < 1 || action > STREAM_CLI_MAX) action = 0;
+    }
+    if (!action) {
+        fprintf(stderr, "NAC_RT_STREAM_PARK_PROBE_IGNORED bytes=%d first=%d\n",
+                n, (int)got[0]);
+        return 0;
+    }
+    {
+        char out[16];
+        int len;
+        int release = 0;
+        int parked;
+        stream_lock();
+        if (action == STREAM_CLI_RELEASE) {
+            release = cli_apply_release(3);
+        } else if (action == STREAM_CLI_ATTEMPT || action == STREAM_CLI_STATUS) {
+            ++stream_cli_attempts;
+        }
+        parked = (int)stream_parked;
+        len = make_cli_answer(action, stream_link_state(), out);
+        stream_unlock();
+        tv.tv_sec = 1; tv.tv_usec = 0;
+        setsockopt(conn, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        (void)send_all(conn, out, (__SIZE_TYPE__)len);
+        fprintf(stderr, "NAC_RT_STREAM_CLI transport=listen action=%d parked=%d "
+                        "listen=%d releases=%d bytes=%d\n",
+                action, parked, (int)(stream_park_listen >= 0),
+                (int)stream_cli_releases, n);
+        if (release)
+            fprintf(stderr, "%s reason=cli-inband transport=listen bytes=%d\n",
+                    stream_park_release_marker, len);
+        return release;
+    }
+}
+
 
 /* Session liveness ping for the host viewer: "NACP" + pid, once a second on the
  * SAME socket. It tells the live host (a) that a guest process is still
@@ -2762,12 +2868,21 @@ static void *input_thread(void *arg) {
                 stream_lock();
                 stream_parked = 0;
                 stream_unlock();
+                /* Consume the captured park. Without this a probe/timer release
+                 * would re-latch on the very next iteration (the marker is
+                 * still present), so the restored guest would never stream
+                 * again. Code-level defect found 2026-12-06; no earlier run
+                 * reached this path (B7 had zero runtime evidence). */
+                if (access(stream_park_path, 0) == 0) {
+                    extern int unlink(const char *);
+                    unlink(stream_park_path);
+                }
                 if (stream_park_release_reason == 0)
                     fprintf(stderr, "NAC_RT_STREAM_UNPARKED path=%s\n", stream_park_path);
                 else
                     fprintf(stderr, "NAC_RT_STREAM_UNPARKED reason=%s\n",
                             stream_park_release_reason == 1 ? "probe" :
-                            (stream_park_release_reason == 3 ? "probe-out" : "timer"));
+                            (stream_park_release_reason == 3 ? "cli-inband" : "timer"));
                 t_park_ms = 0;
             } else {
                 usleep(200000);
