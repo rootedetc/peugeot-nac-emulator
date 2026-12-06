@@ -1,0 +1,11 @@
+{
+  "tag": "f3-boot1-attempt1",
+  "mount": 0,
+  "slot": 2,
+  "honesty": {
+    "vehicle_tested": false,
+    "installable": false
+  },
+  "verdict": "no-setup",
+  "why": "guest entry never launched"
+}
