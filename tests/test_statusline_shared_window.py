@@ -43,7 +43,7 @@ class SharedWindowCompositionTest(unittest.TestCase):
         self.assertNotIn('set_parent', tick)
         self.assertNotIn('item_window', tick)
         self.assertIn('window_update', tick)
-        self.assertIn('NAC_RT_STATUSBAR_SHOW_SKIP reason=shared-window', HMI)
+        self.assertIn('NAC_RT_STATUSBAR_SHOW_REQUEST', HMI)
         self.assertIn('&& !hmi_shared_statusbar_mode()) {', HMI)
 
     def test_late_data_frames_are_marked(self):
@@ -97,7 +97,7 @@ class StockLaneWiringTest(unittest.TestCase):
         self.assertIn("os.environ.get('NAC_RT_AFW_NATIVE') == '1'", FULLBOOT)
 
     def test_statusbar_capture_can_wait_for_a_post_attach_pulse(self):
-        self.assertIn('min(args.timeout, args.frame_wait, 360)', FULLBOOT)
+        self.assertIn('min(args.timeout, args.frame_wait, 480)', FULLBOOT)
 
     def test_settings_fixture_is_seeded_before_the_group_binds(self):
         broker = (ROOT / 'emulator-rt/guest/stock-overlay/broker.sh').read_text()
