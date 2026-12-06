@@ -85,7 +85,12 @@ def send(proc, command, delay=None):
 
 # Seconds per byte on the emulated 115200 UART. The guest tty drops characters
 # when a line is delivered as one long burst (see ENTRY_* below).
-ENTRY_PACE = 0.03
+# Host-only knob (boot45-levers L1, notes/boot45-levers-2026-12-06.md): the typed
+# guest entry line is ~568 B, so the default pace costs ~17 s of pure sleeping
+# inside the boot budget. NAC_RT_ENTRY_PACE=0.005 removes ~14 s of that; the
+# echo-verified chunk handshake + ENTRY_ATTEMPTS retries keep a lower pace
+# fail-safe (a dropped byte is retried, never silently accepted).
+ENTRY_PACE = float(os.environ.get('NAC_RT_ENTRY_PACE', '0.03'))
 
 
 def send_bytes(proc, data, delay=None):
