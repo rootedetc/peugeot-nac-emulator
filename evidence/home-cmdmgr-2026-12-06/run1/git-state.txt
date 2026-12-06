@@ -1,0 +1,17 @@
+date=2026-12-06T22:02:09Z
+branch=zeron/orch-home-cmdmgr-shim
+head=715d8216d10471f3f1622655f734aa12fa81fff3
+guest_mem=1G
+guest_smp=1
+deadline_s=1500
+evidence=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-home-cmdmgr-shim/evidence/home-cmdmgr-2026-12-06/run1
+status:
+ M emulator-rt/build/bridge.o
+ M emulator-rt/build/home_trace.o
+ M emulator-rt/guest-src/nac_home_trace.c
+ M emulator-rt/guest/libNacHomeTrace.so
+ M emulator-rt/guest/stock-overlay/helpers/libNacHomeTrace.so
+ M tests/test_home_trace.py
+ M tools/qemu_rt3.py
+?? emulator-rt/guest/libNacNavOpenSpy.so
+?? evidence/home-cmdmgr-2026-12-06/

@@ -1,0 +1,44 @@
+# HOME discriminator 1b marker trail (console-final.log line numbers)
+# exact command: evidence/home-cmdmgr-2026-12-06/run-home-cmdmgr.sh
+# NOTE: lines 2241/2242 are the master-log tail re-dump of the single
+#       dispatch at 2151/2153; there is ONE sent=1 and ONE bus signal.
+386:/ # echo NAC_DIAG_EXPORT_OK_NAC_HOME_VUC="${NAC_HOME_VUC}"
+387:NAC_DIAG_EXPORT_OK_NAC_HOME_VUC=1
+455:NAC_MOCK_PIDS t=0s master=none hmi=none
+458:NAC_RT_AFW_NATIVE_ENABLED (8-extension ctor registration)
+549:NAC_MOCK_PIDS t=20s master=none hmi=none
+727:NAC_MASTER_WAIT owned=1 wait=13s attempt=1 pid=1116 lived=0 comm=UIFwkMasterProc
+740:NAC_MOCK_PIDS t=40s master=1116 hmi=none
+778:NAC_MOCK_PIDS t=60s master=1116 hmi=none
+812:NAC_MOCK_PIDS t=80s master=1116 hmi=none
+849:NAC_MOCK_PIDS t=100s master=1116 hmi=none
+976:NAC_RT_HMI_CRASH_PRELOAD=1
+977:NAC_HOME_TRACE_PRELOAD_HMI=/tmp/nac/libNacHomeTrace.so
+993:NAC_MOCK_PIDS t=120s master=1116 hmi=1993
+1052:NAC_MOCK_PIDS t=140s master=1116 hmi=1993
+1113:system --prNAC_MOCK_PIDS t=160s master=1116 hmi=1993
+1146:p -o "booleanNAC_MOCK_PIDS t=180s master=1116 hmi=1993
+994:NAC_HOME_TRACE loaded=1 pid=1993
+2133:SIX_HMI_BASE_COUNT=1
+2141:NAC_TILE_HK_ENABLE client=HMIInternalApplication reply=ok
+2161:NAC_TILE_HOME_CMD sent=1 command=36 client=HMIInternalApplication reply=ok
+2149:NAC_HOME_VUC SHIM=1 trigger_cmd=36 frame=0f01240501 method=commandReceived cm=0xe1bbbc real=1
+2151:NAC_HOME_TRACE trigger_command self=0xe1bbbc bytes=0f012405 hks=1 real=1
+2153:NAC_HOME_TRACE event_guard self=0xe1bbbc value=1 real=1
+2155:NAC_HOME_TRACE trigger_filters self=0xe1bbbc cmd=5 flag=1 real=1
+2157:NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+2159:NAC_HOME_VUC DONE SHIM=1 frame=0f01240501 returned=1
+2241:NAC_HOME_TRACE trigger_command self=0xe1bbbc bytes=0f012405 hks=1 real=1
+2242:NAC_HOME_TRACE event_guard self=0xe1bbbc value=1 real=1
+2243:NAC_HOME_TRACE trigger_filters self=0xe1bbbc cmd=5 flag=1 real=1
+2244:NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+2202:NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInputCmdReceived path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>] arg2=v[<typer>]
+2165:NAC_RT_COMBINED_EXIT=139
+2249:SIX_HMI_HOME_COUNT=1
+2566:/usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1[0x37552ecc]
+2567:/usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1[0x375530cc]
+2569:Segmentation fault
+# HMI-side segment markers (0 = never reached in the dead HMI):
+hmi_sig_in=0
+hmi_restart_timer=0
+carousel_cmd=0
