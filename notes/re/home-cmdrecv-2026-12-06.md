@@ -2,7 +2,8 @@
 
 **Lane:** `zeron/orch-home-cmdmgr-shim` (worktree
 `b7cbce/orch-home-cmdmgr-shim`) · **date:** 2026-12-06 · **QEMU:** one gated
-Apps boot, recorded in `evidence/home-cmdmgr-2026-12-06/`.
+Apps boot, recorded in `evidence/home-cmdmgr-2026-12-06/`. Runtime run head
+`715d8216`; driver commit `f79d2255`; evidence commit `b2e2eeee`.
 **Honesty:** `vehicle_tested=false`, `installable=false`. No firmware/QML/shipped
 byte is modified; QEMU runs with `snapshot=on`; the guest shim is an opt-in
 `LD_PRELOAD` overlay.

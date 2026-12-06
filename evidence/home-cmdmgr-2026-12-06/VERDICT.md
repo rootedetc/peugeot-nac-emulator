@@ -1,7 +1,8 @@
 # HOME discriminator 1b — labelled `CommandManager::commandReceived` — NO-CLAIM
 
 **Lane:** `zeron/orch-home-cmdmgr-shim` (worktree `b7cbce/orch-home-cmdmgr-shim`),
-branch head `715d821` + the driver change in this commit.
+base merge `715d8216` (merged HOME instrumentation), driver `f79d2255`, evidence
+commit `b2e2eee`.
 **Date:** 2026-12-06 · **One gated boot** on slot 3 (ports 5755+), released.
 **Scope:** Apps tile only. The question is whether the vehicle-shaped five-byte
 HOME frame delivered through the exact stock method `CommandReader` calls —
