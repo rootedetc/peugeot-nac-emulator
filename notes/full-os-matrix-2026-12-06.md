@@ -38,7 +38,7 @@ screen was accepted from a summary alone.
    boots QEMU; committed PNG evidence can now be re-hashed (raw `*.ppm` is
    gitignored); `--no-run` no longer overwrites the summary it audits; a
    single-run evidence directory can be re-proved; and HOME now requires a real
-   HMI frame plus a counted `requestShow` delta. Tests: 20 self-test checks,
+   HMI frame plus a counted `requestShow` delta. Tests: 21 self-test checks,
    19 fidelity tests, 0 QEMU (§5–§6).
 
 ---
@@ -376,7 +376,7 @@ All commands are offline (no QEMU, no gate):
 | Check | Result | Log |
 |---|---|---|
 | `python3 tools/full_os_witness.py --matrix --no-run` | RC=1, 18/18 rows UNCOVERED/FAIL (expected) | `evidence/full-os-matrix-2026-12-06/matrix-no-run.log` |
-| `python3 tools/full_os_witness.py --self-test` | **PASS**, 20 checks | `evidence/full-os-matrix-2026-12-06/self-test.log` |
+| `python3 tools/full_os_witness.py --self-test` | **PASS**, 21 checks | `evidence/full-os-matrix-2026-12-06/self-test.log` |
 | `python3 -m unittest tests.test_fidelity_harness -v` | **OK**, 19 tests | `evidence/full-os-matrix-2026-12-06/unittest-fidelity.log` |
 | `python3 -m unittest tests.test_no_fake_ui tests.test_screen_audit tests.test_fidelity_harness` | **OK**, 48 tests; audit in sync 505 rows | same run, output in this note |
 | off-line re-proof of W1 HOME run2 (PNG-only copy) | RC=1; `home_proof='host-focus-only (rejected)'`; input `summary.json` untouched | `evidence/full-os-matrix-2026-12-06/w1-run2-reproof.log` |

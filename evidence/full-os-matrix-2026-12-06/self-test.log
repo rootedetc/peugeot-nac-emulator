@@ -1,5 +1,5 @@
 # command: python3 tools/full_os_witness.py --self-test
-# base: feab03f
+# base: 5a42cf0
 
 PASS real-looking tile evidence passes
 PASS host-focus-only HOME is rejected
@@ -17,10 +17,11 @@ PASS real-looking extra-screen evidence passes
 PASS forged extra-screen pixel hash is rejected
 PASS unset extra-screen stream is rejected
 PASS a status-bar region without bright pixels is rejected
+PASS a drawn diagnostic page is rejected for an extra row
 PASS PNG-only extra-screen evidence passes
 PASS HMI popup row accepts the hmi stream
 PASS matrix fails closed on a missing screen
 PASS matrix passes the validated tile row
 
-FULL-OS SELF-TEST PASS: 20 checks, 0 QEMU, synthetic PPM/summary evidence only
+FULL-OS SELF-TEST PASS: 21 checks, 0 QEMU, synthetic PPM/summary evidence only
 RC=0

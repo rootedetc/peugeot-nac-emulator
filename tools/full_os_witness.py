@@ -355,6 +355,8 @@ def validate_screen_evidence(name: str, directory: Path) -> list[str]:
         fails.append(f'{name}: screen.json says {meta.get("screen")!r}')
     if not meta.get('pass'):
         fails.append(f'{name}: pass is false')
+    if meta.get('drawn_page'):
+        fails.append(f'{name}: emulator-drawn page marker present (G8)')
     proof = meta.get('pixel_proof') or {}
     src = proof.get('source')
     if src not in PIXEL_SOURCES:
@@ -741,6 +743,10 @@ def run_self_test(verbose=True) -> int:
         (screen_dir / 'screen.json').write_text(json.dumps(meta_dark))
         check(validate_screen_evidence('statusline', screen_dir),
               'a status-bar region without bright pixels is rejected')
+        meta_drawn = dict(meta, drawn_page=True)
+        (screen_dir / 'screen.json').write_text(json.dumps(meta_drawn))
+        check(validate_screen_evidence('statusline', screen_dir),
+              'a drawn diagnostic page is rejected for an extra row')
         (screen_dir / 'screen.json').write_text(json.dumps(meta))
         png_screen = ev / 'screens' / 'pngline'
         png_screen.mkdir(parents=True)
