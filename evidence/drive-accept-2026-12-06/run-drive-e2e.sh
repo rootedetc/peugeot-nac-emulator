@@ -22,7 +22,7 @@
 # written; QEMU boots with snapshot=on; no QEMU or slot lock is left behind.
 set -eu
 cd "$(dirname "$0")/../.."
-EV="${DRIVE_E2E_EV:-$PWD/evidence/drive-accept-2026-12-06/run1}"
+EV="${DRIVE_E2E_EV:-$PWD/evidence/drive-accept-2026-12-06/run-next}"
 DEADLINE="${DRIVE_E2E_DEADLINE:-1800}"
 ROOTFS="$PWD/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img"
 SIG="${DRIVE_E2E_SIGNALS:-368=252.33,404=0,755=110.214.6,812=124.1,813=0,752=30,487=62,473=1,346=0.0,744=0,806=68.0,807=72.0,808=65.0,809=45.0,810=52.0,811=38.0,818=50.0}"

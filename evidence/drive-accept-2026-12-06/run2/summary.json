@@ -1,0 +1,54 @@
+{
+  "tiles": [
+    "drive"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "drive": {
+      "open": true,
+      "home": false,
+      "pixels": 19599,
+      "threshold": 3000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 355490,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "drive",
+        "sequence": 11,
+        "sha256": "4a1df1d0d32f6094015317356b9d1019865712dbbadeff17536c4b591539267f",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-drive2/evidence/drive-accept-2026-12-06/run2/01-drive-open.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-drive2/evidence/drive-accept-2026-12-06/run2/01-drive-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-app-drive2/evidence/drive-accept-2026-12-06/run2",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T22:09:39",
+  "preflight": "\nPRE_MASTER_OWNED=boolean true\nPRE_MASTER_PID=1161\nPRE_MASTER_LOG\n61 /tmp/nac-hmi-master.log\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,704b7400 out=20000000,00000000,b2000000,38c67300,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,88397400 out=02000000,00000000,2d260000,38c67300,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,a8267400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,50cb6e00,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,88597400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,28966f00,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,e8497400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,c0f07500,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,a8000000,05000000,00000000,b8776f00 out=69000000,00000000,00000000,a0f17500,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE runup_done self=0x6d3840 real=1 after=0\n\nPRE_DLT\n"
+}
