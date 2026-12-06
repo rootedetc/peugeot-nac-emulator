@@ -1,0 +1,49 @@
+ROOTFS_IMAGE_OK sha256=6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d
+----------------------------------------------------------------------
+Ran 88 tests in 0.607s
+
+OK
+PASS Media centre -> (568,120)
+PASS Drive centre -> (1352,600)
+PASS content width is 1280, not the 1920 frame
+PASS media centre hit
+PASS media left inside
+PASS media right inside
+PASS media inside content
+PASS nav centre hit
+PASS nav left inside
+PASS nav right inside
+PASS nav inside content
+PASS settings centre hit
+PASS settings left inside
+PASS settings right inside
+PASS settings inside content
+PASS phone centre hit
+PASS phone left inside
+PASS phone right inside
+PASS phone inside content
+PASS apps centre hit
+PASS apps left inside
+PASS apps right inside
+PASS apps inside content
+PASS drive centre hit
+PASS drive left inside
+PASS drive right inside
+PASS drive inside content
+PASS left sidebar is not a tile
+PASS right sidebar is not a tile
+PASS centre dead column 816..1103
+PASS left column right edge
+PASS right column left edge
+PASS ports 5556..5561
+PASS unique appN names
+PASS maps aligned
+PASS witness points unchanged
+PASS Media tile release focused the media stream
+PASS extra.cmd starts the real media app
+PASS extra.cmd carries the router comment
+PASS sidebar click while app focused returns HOME
+PASS centre click inside an app does not steal focus
+PASS duplicate launch is debounced
+TILE ROUTER SELF-TEST PASS: 42 assertions
+HOST CHECKS PASS (focused)
