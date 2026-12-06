@@ -103,6 +103,30 @@ class GuestClimateReport(unittest.TestCase):
     def test_report_function_exists(self):
         self.assertIn('climate_report() {', self.sh)
 
+    def test_report_reaches_the_console_not_only_a_ram_log(self):
+        # Run7's launcher stdout was redirected to /tmp/nac-tile-start.log, so
+        # every plain echo in the report was invisible to the host. The report
+        # must write to /dev/console itself (cprint) and use it for its body.
+        self.assertIn('cprint() {', self.sh)
+        cprint = self.sh.split('cprint() {', 1)[1].split('}', 1)[0]
+        self.assertIn('/dev/console', cprint)
+        report = self.sh.split('climate_report() {', 1)[1].split(
+            'NAC_TILE_CLIMATE_REPORT end', 1)[0]
+        self.assertNotIn('echo "', report)
+        self.assertIn('NAC_TILE_CLIMATE_REPORT begin', report)
+        self.assertIn('NAC_TILE_CLIMATE_OWNER', report)
+
+    def test_console_markers_the_witness_keys_on(self):
+        # The witness decides "launched"/"stock_show" from the console, but the
+        # launcher stdout is a RAM file: the climate tile mirrors both markers.
+        self.assertIn('cconsole "NAC_TILE_APP_LAUNCH tile=$t', self.sh)
+        self.assertIn('cconsole "NAC_TILE_APP_SHOW tile=$t', self.sh)
+
+    def test_mock_sensor_writes_are_attributable(self):
+        mock = (REPO / 'emulator-rt' / 'guest-src' / 'nac_mock_vehicle.c').read_text()
+        self.assertIn('note_sender(pc, dbus_message_get_sender(msg));', mock)
+        self.assertIn('cli=%s', mock)
+
     def test_climate_branch_reports_on_miss_and_hit(self):
         branch = self.sh.split('    climate)\n', 1)[1].split('\n    nav)', 1)[0]
         self.assertGreaterEqual(branch.count('climate_report'), 3)

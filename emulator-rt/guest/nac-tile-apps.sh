@@ -204,6 +204,12 @@ show_domain() {   # tile dest object_path interface.method [args...]
         i=$((i+1)); sleep 1
     done
     echo "NAC_TILE_APP_SHOW tile=$t via=domain dest=$d path=$p method=$m"
+    # The climate witness keys on this exact line to distinguish the app's own
+    # screen from the master's mirror; its launcher stdout is redirected to a
+    # RAM file, so the climate tile also writes the marker to the console.
+    [ "$t" = climate ] && \
+        cconsole "NAC_TILE_APP_SHOW tile=$t via=domain dest=$d path=$p method=$m"
+    return 0
 }
 
 name_owned() {   # bus-name -> status 0 iff the name has an owner
@@ -344,29 +350,66 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
 # (the shell stops consuming extra.cmd once the app starts), but the guest can
 # always *write* to it. Everything a climate miss needs is therefore printed
 # here by the launcher itself, bounded and line-oriented.
+#
+# Climate run7 (2026-11-29) proved the previous version did NOT reach the host:
+# the witness starts the launcher as
+#   sh nac-tile-apps.sh start climate >/tmp/nac-tile-start.log 2>&1 &
+# so every plain `echo` went into that RAM file and the console carried only
+# CLIMATE_START_BG. Every line below is therefore written to stdout AND to
+# /dev/console (cprint); reading the report needs no host command and no probe.
+cprint() {
+    echo "$*"
+    echo "$*" >>/dev/console 2>/dev/null
+}
+
+# One console-only copy of a launcher marker. Used for the few lines the host
+# witness keys on (launch/show/owner verdicts), so the RAM-log redirection does
+# not hide the run's state from the console reader.
+cconsole() {
+    echo "$*" >>/dev/console 2>/dev/null
+}
+
 climate_report() {
-    echo "NAC_TILE_CLIMATE_REPORT begin"
-    echo "--- watch"
-    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
-    echo "--- exit"
-    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null
-    echo "--- applog"
-    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null
-    echo "--- stream"
+    cprint "NAC_TILE_CLIMATE_REPORT begin"
+    cprint "--- watch"
+    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- exit"
+    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- applog"
+    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- stream"
     /bin/busybox grep -a STREAM_CONNECTED "$work/climate.log" 2>/dev/null |
-        /bin/busybox tail -3
-    echo "--- dlt"
+        /bin/busybox tail -3 | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- dlt"
     /bin/busybox grep -a "Received signal" /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -12
-    echo "--- dltpresence"
+        /bin/busybox tail -12 | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- dltpresence"
     /bin/busybox grep -ai presence /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -6
-    echo "--- names"
+        /bin/busybox tail -6 | while IFS= read -r l; do cprint "$l"; done
+    cprint "--- owner"
+    # The one literal question G4 asks: does the shipped app own the AC
+    # service? NameHasOwner is answered by the real bus, never by us.
+    if name_owned com.ovip.hmi.ClimateHMIService; then
+        cprint "NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=1"
+        pidline=$(dbus-send --system --print-reply --reply-timeout=2000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.GetConnectionUnixProcessID \
+            "string:com.ovip.hmi.ClimateHMIService" 2>/dev/null |
+            /bin/busybox grep -a 'uint32' | /bin/busybox tail -1)
+        cprint "NAC_TILE_CLIMATE_OWNER_PID $pidline"
+    else
+        cprint "NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0"
+    fi
+    cprint "--- names"
     dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.ListNames 2>/dev/null |
-        /bin/busybox grep -aE "Climate|airq|thermal"
-    echo "NAC_TILE_CLIMATE_REPORT end"
+        /bin/busybox grep -aE "Climate|airq|thermal" |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "NAC_TILE_CLIMATE_REPORT end"
 }
 
 show_master_or_reclick() {   # tile
@@ -871,6 +914,11 @@ start_one() {   # tile
     apppid=$!
     echo $apppid > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"
+    # Climate's launcher stdout is redirected to a RAM file by the witness, so
+    # the launch marker (the host's "did it exec at all" fact) is also written
+    # to the console.
+    [ "$t" = climate ] && \
+        cconsole "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"
     # Climate: sample the process state until it goes, so a fast exit shows
     # WHEN it happened (the witness reads the file with a probe).
     if [ "$t" = climate ]; then
@@ -925,10 +973,13 @@ owner_or_fail() {   # tile bus
     if [ "$owner_or_fail_rc" = 0 ]; then return 0; fi
     if [ "$owner_or_fail_rc" = 2 ]; then
         echo "NAC_TILE_APP_DIED tile=$1 bus=$2"
+        [ "$1" = climate ] && cconsole "NAC_TILE_APP_DIED tile=$1 bus=$2"
     elif [ "$owner_or_fail_rc" = 3 ]; then
         # The binary is running and has not taken its service name yet: report
         # WHERE it is, so the next observation is not "it timed out" again.
         echo "NAC_TILE_APP_NO_OWNER tile=$1 bus=$2 wait=${WAIT_SECS}s alive=1"
+        [ "$1" = climate ] && \
+            cconsole "NAC_TILE_APP_NO_OWNER tile=$1 bus=$2 wait=${WAIT_SECS}s alive=1"
         echo "NAC_TILE_APP_REPORT tile=$1"
         echo "--- watch"
         /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
@@ -944,6 +995,7 @@ owner_or_fail() {   # tile bus
         echo "NAC_TILE_APP_REPORT_END tile=$1"
     else
         echo "NAC_TILE_APP_TIMEOUT tile=$1 bus=$2"
+        [ "$1" = climate ] && cconsole "NAC_TILE_APP_TIMEOUT tile=$1 bus=$2"
         echo "NAC_TILE_APP_REPORT tile=$1 reason=unattributed"
         echo "--- watch"
         /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null

@@ -126,6 +126,7 @@ extern int dbus_message_iter_next(void *);
 extern void dbus_message_iter_get_basic(void *, void *);
 extern int dbus_message_get_type(pointer);
 extern const char *dbus_message_get_member(pointer);
+extern const char *dbus_message_get_sender(pointer);
 extern const char *dbus_message_get_interface(pointer);
 extern const char *dbus_message_get_path(pointer);
 extern const char *dbus_message_get_signature(pointer);
@@ -179,6 +180,12 @@ struct peer_conn {
     pointer conn;
     int used;
     int is_peer;
+    /* Unique bus name of the client (:1.N), when the bus supplies one. It is
+     * the only honest way to attribute a setSignals/registerFor call to the
+     * process that made it: the shipped stack has several clients on this
+     * interface (CarInfo, Drive, Climate, the HMI) and the run must not credit
+     * one app for another's writes. Empty for peer connections. */
+    char uname[48];
     unsigned char registered[MAX_IDS];
     int nreg;
 };
@@ -800,6 +807,18 @@ static struct peer_conn *conn_for(pointer conn)
     return 0;
 }
 
+/* Record the client's unique bus name once, bounded (no libc strcpy here). */
+static void note_sender(struct peer_conn *pc, const char *sender)
+{
+    int i = 0;
+    if (!pc || !sender || pc->uname[0]) return;
+    while (sender[i] && i < (int)sizeof(pc->uname) - 1) {
+        pc->uname[i] = sender[i];
+        i++;
+    }
+    pc->uname[i] = 0;
+}
+
 static struct peer_conn *conn_add(pointer conn, int is_peer)
 {
     int i;
@@ -863,8 +882,9 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
                 g_extra[slot].value = (unsigned char)((i + 1) & 0xff);
         }
     }
-    fprintf(stderr, "NAC_MOCK_VEHICLE_REGISTER peer=%d on=%d n=%d total=%d ids=",
-            pc->is_peer, on, n, pc->nreg);
+    fprintf(stderr, "NAC_MOCK_VEHICLE_REGISTER peer=%d on=%d n=%d total=%d cli=%s ids=",
+            pc->is_peer, on, n, pc->nreg,
+            pc->uname[0] ? pc->uname : "peer");
     for (i = 0; i < n && i < 24; i++) fprintf(stderr, "%s%d", i ? "," : "", ids[i]);
     fprintf(stderr, "\n");
     /* B3: the clients are now registered; push the changed value. Only on a
@@ -890,6 +910,7 @@ static int handle_method(pointer conn, pointer msg)
                 path ? path : "?", iface ? iface : "?", member ? member : "?");
 
     if (!member) return 0;
+    note_sender(pc, dbus_message_get_sender(msg));
 
     /* ---- ISensorConnection socket-address methods (system bus) --------- */
     if (cstreq(member, "getSockAddress")) {
@@ -929,8 +950,9 @@ static int handle_method(pointer conn, pointer msg)
         set_calls++;
         if (g_verbose || set_calls <= 5 || set_calls % 50 == 0)
             fprintf(stderr,
-                    "NAC_MOCK_VEHICLE_SET call=%d n=%d total=%d\n",
-                    set_calls, written, g_nset);
+                    "NAC_MOCK_VEHICLE_SET call=%d n=%d total=%d cli=%s\n",
+                    set_calls, written, g_nset,
+                    pc && pc->uname[0] ? pc->uname : "?");
         return send_reply_empty(conn, msg);
     }
     if (cstreq(member, "registerFor") || cstreq(member, "unRegisterFor")) {
