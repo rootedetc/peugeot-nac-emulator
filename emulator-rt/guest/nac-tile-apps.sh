@@ -285,7 +285,9 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
         pw=$((pw + 1))
         sleep 1
     done
-    echo "NAC_TILE_PRE_MASTER_WAIT tile=$lca_t wait=${pw}s limit=${pwlimit}s owned=$(name_owned org.ovip.uifwk && echo 1 || echo 0)"
+    pw_owned=$(name_owned org.ovip.uifwk && echo 1 || echo 0)
+    echo "NAC_TILE_PRE_MASTER_WAIT tile=$lca_t wait=${pw}s limit=${pwlimit}s owned=$pw_owned"
+    [ "$lca_t" = climate ] && cconsole "NAC_TILE_PRE_MASTER_WAIT tile=$lca_t wait=${pw}s owned=$pw_owned"
     # apps-m11: notifyAlive reached the master but startLUCApp never ran, i.e.
     # the requested app id was not set. A `reply=ok` only means the broker
     # dispatched the call; setMainScreenActive assigns mRequestedAppId only
@@ -310,6 +312,8 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
     while [ "$pr" -lt "$prmax" ]; do
         if [ "$pland_end" != 0 ] && [ "$(date +%s 2>/dev/null || echo 0)" -ge "$pland_end" ]; then
             echo "NAC_TILE_PRELAND_DEADLINE secs=$pland_secs attempts=$pr"
+            [ "$lca_t" = climate ] && \
+                cconsole "NAC_TILE_PRELAND_DEADLINE tile=$lca_t secs=$pland_secs attempts=$pr ok=$okn"
             break
         fi
         pr=$((pr + 1))
@@ -821,13 +825,19 @@ start_one() {   # tile
         if [ -n "$nac_unit" ]; then
             if luc_context_arm "$t" "$nac_unit"; then
                 echo "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=armed"
+                [ "$t" = climate ] && \
+                    cconsole "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=armed"
             else
                 echo "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=unconfirmed"
+                [ "$t" = climate ] && \
+                    cconsole "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=unconfirmed"
                 # apps-m11: launching without a saved requested-app id only
                 # produces a notify_alive that never matches, i.e. a silent
                 # no-show. Skip the launch unless explicitly allowed.
                 if [ "${NAC_TILE_PRELAND_REQUIRE:-1}" = 1 ]; then
                     echo "NAC_TILE_APP_LAUNCH_SKIPPED tile=$t reason=preland_save_unconfirmed"
+                    [ "$t" = climate ] && cconsole \
+                        "NAC_TILE_APP_LAUNCH_SKIPPED tile=$t reason=preland_save_unconfirmed"
                     return 4
                 fi
             fi
@@ -1125,6 +1135,11 @@ start|show)
     t=$2
     [ -n "$t" ] || { echo "NAC_TILE_APP_USAGE"; exit 2; }
     [ -n "$(field "$t" bin)" ] || { echo "NAC_TILE_APP_UNKNOWN tile=$t"; exit 2; }
+    # Climate 2026-12-06 (run8): the launcher's stdout is a RAM file, so a start
+    # that dies between the dispatcher and the first echoed gate leaves NO
+    # trace anywhere the host can read. This first line goes to the console
+    # before any gate, so "did the launcher run at all" is always answerable.
+    [ "$t" = climate ] && cconsole "NAC_TILE_START_BEGIN tile=$t mode=$1"
     if [ "$1" = "start" ]; then
         # One starter at a time; the lock is RAM-only. The app itself outlives
         # this subshell (orphaned), which is intended.

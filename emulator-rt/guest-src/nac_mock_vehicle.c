@@ -186,6 +186,7 @@ struct peer_conn {
      * interface (CarInfo, Drive, Climate, the HMI) and the run must not credit
      * one app for another's writes. Empty for peer connections. */
     char uname[48];
+    int tag;
     unsigned char registered[MAX_IDS];
     int nreg;
 };
@@ -819,6 +820,32 @@ static void note_sender(struct peer_conn *pc, const char *sender)
     pc->uname[i] = 0;
 }
 
+/* A stable client label for the log. Peer-to-peer connections (CarInfo, the
+ * climate app's sensor client, ...) have no sender name, so they are numbered
+ * by connection slot: two clients writing setSignals must not look alike. */
+static const char *cli_tag(struct peer_conn *pc)
+{
+    static char buf[24];
+    char tmp[8];
+    int v, i = 0, d = 0;
+    if (pc && pc->uname[0]) return pc->uname;
+    buf[i++] = 'p'; buf[i++] = 'e'; buf[i++] = 'e'; buf[i++] = 'r';
+    buf[i++] = '#';
+    v = pc ? pc->tag : -1;
+    if (v <= 0) {
+        buf[i++] = '?';
+        buf[i] = 0;
+        return buf;
+    }
+    while (v > 0 && d < (int)sizeof(tmp)) {
+        tmp[d++] = (char)('0' + v % 10);
+        v /= 10;
+    }
+    while (d > 0) buf[i++] = tmp[--d];
+    buf[i] = 0;
+    return buf;
+}
+
 static struct peer_conn *conn_add(pointer conn, int is_peer)
 {
     int i;
@@ -828,6 +855,7 @@ static struct peer_conn *conn_add(pointer conn, int is_peer)
             g_conns[i].used = 1;
             g_conns[i].conn = conn;
             g_conns[i].is_peer = is_peer;
+            g_conns[i].tag = i + 1;
             dbus_connection_ref(conn);
             return &g_conns[i];
         }
@@ -883,8 +911,7 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
         }
     }
     fprintf(stderr, "NAC_MOCK_VEHICLE_REGISTER peer=%d on=%d n=%d total=%d cli=%s ids=",
-            pc->is_peer, on, n, pc->nreg,
-            pc->uname[0] ? pc->uname : "peer");
+            pc->is_peer, on, n, pc->nreg, cli_tag(pc));
     for (i = 0; i < n && i < 24; i++) fprintf(stderr, "%s%d", i ? "," : "", ids[i]);
     fprintf(stderr, "\n");
     /* B3: the clients are now registered; push the changed value. Only on a
@@ -951,8 +978,7 @@ static int handle_method(pointer conn, pointer msg)
         if (g_verbose || set_calls <= 5 || set_calls % 50 == 0)
             fprintf(stderr,
                     "NAC_MOCK_VEHICLE_SET call=%d n=%d total=%d cli=%s\n",
-                    set_calls, written, g_nset,
-                    pc && pc->uname[0] ? pc->uname : "?");
+                    set_calls, written, g_nset, cli_tag(pc));
         return send_reply_empty(conn, msg);
     }
     if (cstreq(member, "registerFor") || cstreq(member, "unRegisterFor")) {

@@ -302,14 +302,13 @@ def main():
                 state['sent_start'] = elapsed
 
             if state['stage'] == 1 and elapsed - state['sent_start'] >= 5:
-                # Run the launcher in the BACKGROUND and write its output to
-                # a RAM file. In the foreground pipeline the app's own subshell
-                # held the console's stdout open, so the interactive shell
-                # never returned and every queued diagnostic was stuck behind
-                # it (run3: probes echoed, no output). Markers are read back by
-                # the probes below.
+                # Run the launcher in the BACKGROUND so the interactive shell
+                # returns immediately. Its output goes to /dev/console, NOT to
+                # a RAM file: run8 (2026-12-06) showed that a RAM-log start
+                # leaves a silent launcher indistinguishable from a corrupted
+                # delivery, and the console is the only channel that survives.
                 send_cmd('sh /tmp/nac/nac-tile-apps.sh start climate '
-                         '>/tmp/nac-tile-start.log 2>&1 & echo CLIMATE_START_BG')
+                         '>/dev/console 2>&1 & echo CLIMATE_START_BG')
                 state['stage'] = 2
                 state['t_app'] = elapsed
 
@@ -330,6 +329,20 @@ def main():
                     state['show_retry'] += 1
                     send_cmd('sh /tmp/nac/nac-tile-apps.sh show climate')
                     state['next_retry'] = elapsed + 45
+
+            # Run8 (2026-12-06): a delivered start whose launcher printed
+            # nothing at all is ambiguous - a corrupted serial line vs an early
+            # exit before the first marker. One short, labelled re-delivery
+            # decides it; the launcher's RAM lock makes a double start safe.
+            if (state['stage'] == 2 and not launched
+                    and not state.get('restart_sent')
+                    and elapsed - state['t_app'] >= 90
+                    and 'NAC_TILE_START_BEGIN' not in con):
+                state['restart_sent'] = 1
+                print('CLIMATE START_RESTART after 90s with no launcher trace',
+                      flush=True)
+                send_cmd('sh /tmp/nac/nac-tile-apps.sh start climate& '
+                         'echo NAC_DIAG_RESTART')
 
             if frame is not None and not state['saved'] and state['stage'] >= 2:
                 nb = nonblack(frame)

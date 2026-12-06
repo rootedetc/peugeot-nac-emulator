@@ -95,6 +95,17 @@ class WitnessProbeMode(unittest.TestCase):
         self.assertIn("'00-before-show'", s)
         self.assertIn('same_as_hmi', s)
 
+    def test_start_output_goes_to_the_console(self):
+        # run8 (2026-12-06): with the RAM-log redirect a launcher that printed
+        # nothing was indistinguishable from a corrupted serial line. The
+        # start output must land on the console, with one short labelled
+        # re-delivery if no launcher trace appears.
+        s = (REPO / 'tools/climate_witness.py').read_text()
+        self.assertIn('>/dev/console 2>&1 & echo CLIMATE_START_BG', s)
+        self.assertNotIn('>/tmp/nac-tile-start.log 2>&1 & echo', s)
+        self.assertIn('NAC_DIAG_RESTART', s)
+        self.assertIn('NAC_TILE_START_BEGIN', s)
+
 
 class GuestClimateReport(unittest.TestCase):
     def setUp(self):
