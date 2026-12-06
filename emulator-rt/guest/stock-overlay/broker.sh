@@ -256,6 +256,15 @@ fi
 echo "NAC_FULLOS_HMIAFKW_AFTER step=hmi-ready"
 hmi_afwk_state
 
+# Seed the temperature availability/value early: the HMI's SettingsSharedMemory
+# segment exists as soon as the HMI's SettingsImpl starts (the getter is already
+# being called), but the status-bar group binds later and the old placement of
+# this write after the status-line group calls landed too late (run2 wrote
+# avail=2 at ~300 s, after the group had already read 0). A second write below
+# remains the final value. Data-only; no pixel is drawn here.
+echo "NAC_FULLOS_SETTINGS_SHM_EARLY"
+settings_shm
+
 # Probe the stock, app-facing status-line registration service first: it is
 # the code path that owns StatusLineSharedMemory, so it can both create the
 # segment and set the real group paths (no direct SHM poke needed).
