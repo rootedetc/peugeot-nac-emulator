@@ -536,6 +536,47 @@ class TestStreamPark(unittest.TestCase):
         self.assertEqual((self.run_dir / 'extra.cmd').read_text().strip(),
                          f'rm -f {instant_boot.PARK_FILE}')
 
+    def test_park_readback_records_the_bridge_state(self):
+        server = _FakeServer()
+        hmi = server._streams['hmi']
+        info = instant_boot.park_request()
+        self.assertIsNone(instant_boot.park_poll(info, server))
+        hmi.conn = None
+        seen = []
+
+        def probe(port, action, timeout_s=0.5):
+            seen.append((port, action))
+            return {'answered': True, 'transport': 'probe-listener',
+                    'answer': {'parked': 1, 'listen_bound': True,
+                               'own_connects': 2, 'action_name': 'attempt'}}
+
+        server.probe_cli_send = probe
+        self.assertEqual(instant_boot.park_poll(info, server), 'parked')
+        self.assertEqual(info['bridge_state']['parked'], 1)
+        self.assertEqual(seen[0][1], 1)   # CLI_ATTEMPT
+
+    def test_cli_attempt_falls_through_to_the_probe_listener(self):
+        # A parked capture has no stream fd: "not connected" on the frame
+        # socket must not hide the probe listener's answer.
+        server = _FakeServer()
+        calls = []
+
+        def cli_send(name, action, timeout_s=2.0):
+            calls.append(('stream', action))
+            return {'sent': False, 'answered': False, 'error': 'not connected'}
+
+        def probe(port, action, timeout_s=0.5):
+            calls.append(('probe', action))
+            return {'sent': True, 'answered': True,
+                    'answer': {'parked': 1, 'listen_bound': True}}
+
+        server.cli_send = cli_send
+        server.probe_cli_send = probe
+        ans, transport = instant_boot.cli_attempt(server)
+        self.assertEqual(transport, 'probe-listener')
+        self.assertTrue(ans['answered'])
+        self.assertEqual([c[0] for c in calls], ['stream', 'probe'])
+
     def test_bridge_source_uses_the_same_markers(self):
         # drift guard: the guest bridge latches on the file and prints exactly
         # the markers the driver waits for

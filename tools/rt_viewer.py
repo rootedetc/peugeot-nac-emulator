@@ -70,7 +70,8 @@ PARK_RELEASE_BYTE = b"\x01"
 PING_MAGIC = b"NACP"          # guest -> host: magic + u32 LE pid, 1 Hz
 PING_SIZE = 8
 CLI_MAGIC = b"NACR"           # host -> guest: magic + action; answer is a NACR
-CLI_SIZE = 5
+CLI_SIZE = 6                  # magic + action + one pad byte (the guest consumes
+                              # a 6-byte record; a 5-byte record was never parsed)
 CLI_ANSWER_SIZE = 14          # magic, action, parked, park_wanted, listen,
                               # own_connects, attempts, releases, watch,
                               # tcp_state, reserved
@@ -858,7 +859,7 @@ class ViewerServer:
             try:
                 st.conn.settimeout(timeout_s)
                 try:
-                    st.conn.sendall(CLI_MAGIC + bytes((action,)))
+                    st.conn.sendall(CLI_MAGIC + bytes((action, 0)))
                     info["sent"] = True
                     deadline = time.monotonic() + timeout_s
                     while len(st.parser.cli_answers) <= before:
@@ -898,6 +899,71 @@ class ViewerServer:
             except OSError as exc:
                 info["error"] = f"{type(exc).__name__}: {exc}"
             return info
+
+    def probe_cli_send(self, port, action, timeout_s=1.5):
+        """One in-band NACR exchange on the parked bridge's probe listener.
+
+        A parked capture holds NO stream fd (the park closed it before savevm),
+        so the frame-socket ``cli_send`` cannot be reached until AFTER a
+        release: there is no host->guest socket to write to. The probe listener
+        is created after the park and therefore never rewound by ``loadvm``;
+        the bridge answers the same wire record there (NACR + action -> the
+        14-byte state answer) and sends its NACP ping first. This makes the
+        park observable in BOTH directions before the release.
+
+        Returns an evidence dict; ``answered`` is the only success flag.
+        """
+        info = {"stream": "hmi", "transport": "probe-listener", "port": port,
+                "action": action, "action_name": CLI_ACTIONS.get(action, str(action)),
+                "sent": False, "answered": False, "ping_pid": None}
+        if not port:
+            info["error"] = "no probe port"
+            return info
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(timeout_s)
+        try:
+            sock.connect(("127.0.0.1", int(port)))
+        except OSError as exc:
+            info["error"] = f"{type(exc).__name__}: {exc}"
+            try:
+                sock.close()
+            except OSError:
+                pass
+            return info
+        buf = bytearray()
+        deadline = time.monotonic() + timeout_s
+        try:
+            # Send FIRST: the bridge may still be about to send its ping, and a
+            # reader that waits for the ping would pay a full timeout.
+            sock.sendall(CLI_MAGIC + bytes((action, 0)))
+            info["sent"] = True
+            while time.monotonic() < deadline:
+                if buf[:4] == PING_MAGIC and len(buf) >= PING_SIZE and info["ping_pid"] is None:
+                    info["ping_pid"] = struct.unpack("<I", bytes(buf[4:PING_SIZE]))[0]
+                at = buf.find(CLI_MAGIC)
+                if at >= 0 and len(buf) - at >= CLI_ANSWER_SIZE:
+                    info["answered"] = True
+                    info["answer"] = parse_cli_answer(
+                        bytes(buf[at:at + CLI_ANSWER_SIZE]))
+                    break
+                try:
+                    chunk = sock.recv(READ_SIZE)
+                except (socket.timeout, BlockingIOError):
+                    continue
+                if not chunk:
+                    info["error"] = "eof while waiting for the answer"
+                    break
+                buf.extend(chunk)
+        except OSError as exc:
+            info["error"] = f"{type(exc).__name__}: {exc}"
+        finally:
+            try:
+                sock.close()
+            except OSError:
+                pass
+        if info["sent"] and not info["answered"] and "error" not in info:
+            info["error"] = "no NACR answer on the probe listener"
+        return info
 
     def link_state(self, name):
         """Session liveness of one stream: ping count, pid(s), age of the last."""

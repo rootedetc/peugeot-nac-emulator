@@ -490,6 +490,86 @@ PROBE_FALLBACK_S = 3.0           # probe only after this long without an answer
 DIRECT_FOLLOWUP_S = 6.0          # CLI DIRECT after a timer release
 
 
+def cli_attempt(server) -> tuple[dict, str]:
+    """ATTEMPT over the frame socket, then the parked bridge's probe listener.
+
+    A NACR record can only travel on a socket that EXISTS. A parked capture
+    holds no stream fd by design (the park closed it before savevm), and a
+    fresh-process restore has not connected yet, so the probe listener --
+    created AFTER the park, therefore never rewound by loadvm -- is the one
+    control socket that is live BEFORE a release. Both transports are tried in
+    that order; the one that answers is recorded, and a stream attempt that was
+    merely "not connected" never hides a probe answer.
+    """
+    ans = server.cli_send('hmi', 1, timeout_s=0.6)
+    if ans.get('answered'):
+        return ans, 'stream'
+    probe = server.probe_cli_send(park_probe_port(server), 1)
+    if ans.get('error') and probe.get('answered'):
+        probe['stream_attempt_error'] = ans.get('error')
+    if probe.get('answered') or (probe.get('sent') and not ans.get('sent')):
+        return probe, 'probe-listener'
+    return ans, 'stream'
+
+
+def post_release_stream_probe(info: dict, server, timeout_s: float = 1.0) -> None:
+    """After the release, prove the FRAME socket also speaks the in-band channel.
+
+    The pre-release half of the chain is answered by the probe listener (there
+    is no stream fd while the park is latched); this is the post-release half:
+    once the bridge reconnects, a NACR STATUS on the frame socket must answer
+    with its own state, and its 1 Hz NACP pings must name this process. Both are
+    recorded; sending alone is never a pass.
+    """
+    rel = info.setdefault('post_release', {})
+    if rel.get('answered'):
+        return
+    now = time.monotonic()
+    if rel.get('t_start') is None:
+        rel['t_start'] = now
+    if rel.get('t_last') is not None and now - rel['t_last'] < 1.0:
+        return
+    rel['t_last'] = now
+    ans = server.cli_send('hmi', 4, timeout_s=timeout_s)
+    entry = {'t_s': round(now - rel['t_start'], 3), 'sent': ans.get('sent'),
+             'answered': ans.get('answered'), 'answer': ans.get('answer'),
+             'error': ans.get('error')}
+    rel.setdefault('attempts', []).append(entry)
+    link = server.link_state('hmi')
+    rel['link'] = link
+    if ans.get('answered'):
+        rel['answered'] = True
+        rel['answer'] = ans.get('answer')
+        print(f'INSTANT release: post-release NACR answered on the FRAME socket '
+              f'action=status parked={entry["answer"].get("parked")} '
+              f'releases={entry["answer"].get("releases")} '
+              f'nacp_pings={link.get("pings")} pids={link.get("pids")}', flush=True)
+
+
+def reset_release_cycle(release: dict) -> None:
+    """Start a fresh release cycle for a SECOND restore of the same capture.
+
+    A same-process reload rewinds the guest to the parked snapshot (the marker
+    lives in the guest tmpfs, which is RAM), so the bridge is parked again and
+    must be released again. The first cycle's facts are kept under 'cycles';
+    nothing is overwritten, so the evidence shows both restores.
+    """
+    hist = list(release.get('cycles') or [])
+    hist.append({k: release.get(k) for k in
+                 ('mode', 'inband', 'park_observed', 'post_release',
+                  'fresh_frame_after_load_s', 'cli_release_at_s',
+                  'claim_carrier', 'probe', 'releases', 'attempts')
+                 if k in release})
+    for key in ('released', 'release_mode', 'mode', 'inband', 'park_observed',
+                'post_release', 'probe', 'unanswered_release', 'claim_carrier',
+                'cli_release_at_s', 'fresh_frame_after_load_s', 't_start_inband'):
+        release.pop(key, None)
+    release['cycles'] = hist
+    release['cycle'] = len(hist) + 1
+    release['t_start'] = time.monotonic()
+    release['t_start_inband'] = time.monotonic() - STATE.get('t_qemu', time.monotonic())
+
+
 def advance_diag_release(info: dict, server, now: float) -> None:
     """Drive the in-band release policy once per witness poll (never blocks)."""
     if not diag_enabled() or info.get('released'):
@@ -521,20 +601,36 @@ def advance_diag_release(info: dict, server, now: float) -> None:
                       f'back to the probe port', flush=True)
             else:
                 ev['t_last_attempt'] = time.monotonic()
-                ans = server.cli_send('hmi', 1)
+                ans, transport = cli_attempt(server)
                 entry = {'t_s': round(now - t_qemu, 3), 'sent': ans.get('sent'),
-                         'answered': ans.get('answered'),
+                         'answered': ans.get('answered'), 'transport': transport,
                          'answer': ans.get('answer'), 'error': ans.get('error')}
                 record('attempts', entry)
                 if ans.get('answered'):
                     ev['attempt_done'] = True
-                    info['claim_carrier'] = 'stream-carrier-alive'
+                    answer = ans.get('answer') or {}
+                    ev['bridge_state_at_restore'] = answer
+                    info['claim_carrier'] = ('probe-carrier-alive'
+                                             if transport == 'probe-listener'
+                                             else 'stream-carrier-alive')
+                    # The bridge's OWN state, read back over a socket that
+                    # survives -loadvm: this is the park.parked=true observation.
+                    info['park_observed'] = {
+                        'source': 'bridge-nacr', 'transport': transport,
+                        't_s': entry['t_s'], 'parked': answer.get('parked'),
+                        'park_wanted': answer.get('park_wanted'),
+                        'listen_bound': answer.get('listen_bound'),
+                        'own_connects': answer.get('own_connects'),
+                    }
+                    print(f'INSTANT park: parked={answer.get("parked")} '
+                          f'source=bridge-nacr transport={transport} '
+                          f't={entry["t_s"]:.2f}s listen={answer.get("listen_bound")} '
+                          f'own={answer.get("own_connects")} '
+                          f'tcp={answer.get("tcp_state_name")}', flush=True)
                     print(f'INSTANT release: CLAIM-A carrier alive, CLI answered at '
-                          f'{entry["t_s"]:.2f}s parked={entry["answer"].get("parked")} '
-                          f'listen={entry["answer"].get("listen_bound")} '
-                          f'own={entry["answer"].get("own_connects")} '
-                          f'tcp={entry["answer"].get("tcp_state_name")}', flush=True)
-                elif ans.get('error') == 'not connected':
+                          f'{entry["t_s"]:.2f}s transport={transport} '
+                          f'parked={answer.get("parked")}', flush=True)
+                elif ans.get('error') == 'not connected' and transport == 'stream':
                     # No stream socket at all in this fresh process: the
                     # restore is complete, just nobody connected yet.
                     if now - t0 > RELEASE_ORDER_BUDGET_S:
@@ -562,10 +658,14 @@ def advance_diag_release(info: dict, server, now: float) -> None:
                   f'{answered[-1]["t_s"]:.2f}s', flush=True)
         elif time.monotonic() - ev.get('t_last_release', 0.0) >= RELEASE_ORDER_SPACING_S:
             ev['t_last_release'] = time.monotonic()
-            r = server.cli_send('hmi', 2)
+            transport = answered[-1].get('transport', 'stream')
+            if transport == 'probe-listener':
+                r = server.probe_cli_send(park_probe_port(server), 2)
+            else:
+                r = server.cli_send('hmi', 2, timeout_s=1.0)
             entry = {'t_s': round(now - t_qemu, 3), 'sent': r.get('sent'),
-                     'answered': r.get('answered'), 'answer': r.get('answer'),
-                     'error': r.get('error')}
+                     'answered': r.get('answered'), 'transport': transport,
+                     'answer': r.get('answer'), 'error': r.get('error')}
             record('releases', entry)
             if r.get('answered'):
                 ev['release_done'] = True
@@ -573,6 +673,7 @@ def advance_diag_release(info: dict, server, now: float) -> None:
                 info['mode'] = 'cli-inband'
                 info['cli_release_at_s'] = entry['t_s']
                 print(f'INSTANT release: CLI RELEASE answered at {entry["t_s"]:.2f}s '
+                      f'transport={transport} '
                       f'releases={entry["answer"].get("releases")} '
                       f'parked={entry["answer"].get("parked")} -> waiting for the '
                       f'fresh frame', flush=True)
@@ -657,6 +758,38 @@ def park_request(out=None) -> dict:
     return info
 
 
+def park_bridge_readback(info: dict, server, attempts: int = 4) -> None:
+    """Ask the (just latched) bridge for its own park state over the listener.
+
+    The socket drop proves the HMI frame stream is gone; this NACR answer
+    proves the PARK is actually latched and the probe listener is bound -- the
+    `park.parked=true` observation the instant chain starts from. Paced and
+    bounded: it must never delay the create stage for long, and a missing
+    answer is recorded, never invented.
+    """
+    port = park_probe_port(server)
+    info['bridge_probe_port'] = port
+    probe = getattr(server, 'probe_cli_send', None)
+    if probe is None:
+        info['bridge_state_error'] = 'viewer has no probe CLI (offline test fake)'
+        return
+    for attempt in range(attempts):
+        ans = probe(port, 1, timeout_s=0.5)
+        if ans.get('answered'):
+            info['bridge_state'] = ans.get('answer')
+            info['bridge_state_t_s'] = round(time.monotonic() - info['t_request'], 2)
+            print(f'INSTANT park: bridge NACR parked='
+                  f'{ans["answer"].get("parked")} '
+                  f'listen={ans["answer"].get("listen_bound")} '
+                  f'own={ans["answer"].get("own_connects")} '
+                  f't={info["bridge_state_t_s"]:.2f}s (pre-savevm)', flush=True)
+            return
+        info['bridge_state_error'] = ans.get('error')
+        time.sleep(0.2)
+    print(f'INSTANT park: bridge NACR unanswered ({info.get("bridge_state_error")}); '
+          f'the socket-drop ack stands alone', flush=True)
+
+
 def park_poll(info: dict, server) -> str | None:
     """Advance the park stage once per poll(); 'parked'/'failed'/None."""
     if info.get('parked'):
@@ -667,6 +800,7 @@ def park_poll(info: dict, server) -> str | None:
         info['seconds'] = round(time.monotonic() - info['t_request'], 2)
         print(f'INSTANT park: parked=True dt={info["seconds"]:.2f}s '
               f'ack=hmi-socket-dropped', flush=True)
+        park_bridge_readback(info, server)
         return 'parked'
     waited = time.monotonic() - info['t_request']
     if waited > PARK_WAIT_S:
@@ -1325,8 +1459,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
             # recorded; the verdict comes from a fresh frame, never a send.
             release['console'] = unpark_stream()
             release['t_start'] = time.monotonic()
-            # the in-band policy is timed from here, in the same clock as rel()
-            release['t_start_inband'] = rel()
+            # The in-band policy runs on the witness clock (now = t - t_qemu),
+            # which is 0 at spawn: -loadvm happens inside QEMU's own startup, so
+            # the first CLI attempt at 0.5 s already lands on the resumed guest
+            # (2026-12-06 fix: this used to call rel() before it was defined).
+            release['t_start_inband'] = 0.0
         else:
             # Live-fd capture (park pinned off): no release needed, the
             # bridge's ~3 s dead-peer detection reconnects on its own.
@@ -1373,6 +1510,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
             if mode == 'resume' and st.get('t_first_frame') is not None:
                 result['qemu_start_to_first_frame_s'] = st['t_first_frame']
                 result['qemu_start_to_input_ready_s'] = st.get('t_input_ready_s')
+                # A fresh process resumes with QEMU's own -loadvm, i.e. the
+                # internal load happens inside QEMU startup and has no separate
+                # observable duration. within_5s_budget stays null here (the
+                # same-process smoke run measures load->input-ready honestly);
+                # this run's honest number is qemu_start_to_input_ready_s.
+                result['resume_load_timing'] = (
+                    'fresh process: -loadvm is inside QEMU startup; '
+                    'load_to_input_ready_s is not separately observable')
             # HOME is the stock 0x20 vehicle input command, never a click:
             # report the injector reply and the counted requestShow delta.
             click = (st.get('interaction') or {}).get('click') or {}
@@ -1401,6 +1546,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 result['manifest'] = STATE['manifest']
             if st.get('park') is not None:
                 result['stream_park'] = st['park']
+            if release.get('park_observed'):
+                # The bridge's own answer over the control socket: this is the
+                # post-restore park.parked=true observation, not a host guess.
+                result['park_at_restore'] = release['park_observed']
+                result['park_parked_at_restore'] = (
+                    release['park_observed'].get('parked') == 1)
             if st.get('unpark') is not None:
                 result['stream_unpark'] = st['unpark']
             if mode in ('resume', 'create', 'smoke'):
@@ -1535,12 +1686,18 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                             and server.can_queue(x, y)):
                         st['t_input_ready_s'] = round(now, 3)
                         print(f'INSTANT resume input-ready (no-click) t={now:.2f}s', flush=True)
+                        post_release_stream_probe(release, server)
                         return finish('ok-timing-only')
                 return None
             if inter is None:
                 inter = Interaction(server, STATE['tile'], epoch=0,
                                     base_rel=STATE['t_qemu'])
             verdict = inter.step(st)
+            if st.get('t_input_ready_s') is not None:
+                # Post-release half of the in-band chain (frame socket
+                # NACP/NACR), measured AFTER input-ready so it can never
+                # inflate the restore budget.
+                post_release_stream_probe(release, server)
             if verdict is not None:
                 try:
                     server.save_png(ev / f'{label}-app.png')
@@ -1601,15 +1758,24 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 print(f'INSTANT smoke loadvm return={st["loadvm"].get("loadvm_return")!r} '
                       f'err={st["loadvm"].get("loadvm_error")} '
                       f'dt={st["t_load_return_s"]:.2f}s (load-relative)', flush=True)
-                # release the capture barrier through the guest mailbox (not the
-                # stream): the restored bridge reconnects itself and re-sends the
-                # cached real frame, which is what proves the restore live.
+                # release the capture barrier through the guest mailbox (legacy
+                # console path; kept) AND over the in-band channel, which is the
+                # only one a restored UART can carry. A parked capture holds no
+                # stream fd, so the probe listener answers ATTEMPT/RELEASE.
                 st['unpark'] = unpark_stream()
+                release['t_start'] = time.monotonic()
+                release['t_start_inband'] = inter_rel_now = time.monotonic() - t_qemu
+                print(f'INSTANT smoke: in-band release policy from t={inter_rel_now:.2f}s',
+                      flush=True)
                 inter = Interaction(server, STATE['tile'], epoch=st['restore_epoch'],
                                     base_rel=t_load)
                 # rebase the post-load clock onto the load request (review: start
                 # the clock at the load request for the same-process test)
                 return None
+            if release.get('parked_capture'):
+                # Same non-blocking release policy as fresh-process resume; the
+                # first load in this process restores the parked capture too.
+                advance_diag_release(release, server, now)
             # post-load: first fresh frame on a post-epoch HMI connection
             if (st['t_first_frame_after_load_s'] is None and inter is not None
                     and hmi is not None and hmi.generation > st['restore_epoch']
@@ -1617,6 +1783,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 f = frames.get('hmi')
                 if f is not None and nonblack(f) >= FRAME_NONBLACK_MIN:
                     st['t_first_frame_after_load_s'] = round(inter.rel(), 3)
+                    release['fresh_frame_after_load_s'] = st['t_first_frame_after_load_s']
+                    release['t_first_frame_after_load_abs_s'] = round(now, 3)
                     try:
                         server.save_png(ev / f'{label}-after-load.png')
                     except OSError:
@@ -1625,16 +1793,25 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                           f'gen={hmi.generation} seq={f.sequence}', flush=True)
             if inter is not None:
                 verdict = inter.step(st)
+                if st.get('t_input_ready_s') is not None:
+                    # Post-release half of the in-band chain (frame socket
+                    # NACP/NACR), measured AFTER input-ready so it can never
+                    # inflate the restore budget.
+                    post_release_stream_probe(release, server)
                 if verdict is not None:
-                    if st['reload'] is None and verdict == 'ok':
-                        # Tile proof done (HOME is not attempted: fail-closed).
-                        st['interaction'] = {'click': inter.click, 'home': inter.home,
-                                             'input_ready_at': inter.input_ready_at}
-                        try:
-                            server.save_png(ev / f'{label}-app.png')
-                            server.dump_stream_frames(ev / f'{label}-streams')
-                        except OSError:
-                            pass
+                    # Terminal interaction verdict. The second restore runs
+                    # regardless: rollback is a separate proof and an unproven
+                    # HOME (B1) must not hide it.
+                    st['interaction_verdict'] = verdict
+                    st['interaction_pass'] = (verdict == 'ok')
+                    st['interaction'] = {'click': inter.click, 'home': inter.home,
+                                         'input_ready_at': inter.input_ready_at}
+                    try:
+                        server.save_png(ev / f'{label}-app.png')
+                        server.dump_stream_frames(ev / f'{label}-streams')
+                    except OSError:
+                        pass
+                    if st['reload'] is None:
                         # second load AFTER the app interaction: rollback must
                         # return to the captured carousel, not the app state.
                         # No interaction is re-run after the reload, so the
@@ -1648,38 +1825,45 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                         st['reload'].update(do_loadvm(Path(STATE['run_dir']), tag))
                         st['reload']['t_return_s'] = round(time.monotonic() - t_qemu, 3)
                         st['reload']['interaction'] = 'not re-run (rollback check only)'
+                        print(f'INSTANT smoke reload return={st["reload"].get("loadvm_return")!r} '
+                              f'err={st["reload"].get("loadvm_error")} '
+                              f'dt={st["reload"]["t_return_s"]:.2f}s', flush=True)
+                        # The second load restores the PARKED capture again
+                        # (the marker is guest RAM), so release cycle 2 starts
+                        # here; the first cycle stays in the evidence.
+                        reset_release_cycle(release)
+                        st['reload']['release_cycle'] = release.get('cycle')
                         inter = None
                         return None
-                    if st['reload'] is not None:
-                        return finish('reload-failed')
+                    return finish('ok' if st.get('interaction_pass') else 'interaction-incomplete')
             if inter is None and st.get('reload') is not None:
                 # post-reload: a fresh post-epoch connection must carry the real
                 # carousel again (rollback, not the app state left behind).
+                if release.get('parked_capture') and not release.get('released'):
+                    advance_diag_release(release, server, now)
                 if (hmi is not None and hmi.generation > st['restore_epoch']
                         and hmi.frame_generation == hmi.generation
                         and frames.get('hmi') is not None
                         and nonblack(frames.get('hmi')) >= FRAME_NONBLACK_MIN):
                     st['reload']['fresh_carousel_after_reload'] = True
                     st['reload']['t_s'] = round(now - st['reload']['t_request_s'], 3)
+                    st['reload']['release_mode'] = release.get('mode')
+                    if release.get('park_observed'):
+                        st['reload']['park_observed'] = release['park_observed']
+                    post_release_stream_probe(release, server)
                     try:
                         server.save_png(ev / f'{label}-after-reload.png')
                     except OSError:
                         pass
-                    return finish('ok' if st['reload'].get('fresh_carousel_after_reload')
-                                  else 'reload-failed')
+                    within = (st.get('t_input_ready_s') is not None
+                              and st.get('t_load_return_s') is not None
+                              and st['t_input_ready_s'] - st['t_load_return_s'] <= RESTORE_BUDGET_S)
+                    ok = bool(st['reload'].get('fresh_carousel_after_reload')
+                              and st.get('interaction_pass') and within)
+                    return finish('ok' if ok else 'interaction-incomplete')
                 if now - st['reload']['t_request_s'] > 60:
                     return finish('reload-failed')
                 return None
-            if inter is not None:
-                try:
-                    server.save_png(ev / f'{label}-app.png')
-                    server.dump_stream_frames(ev / f'{label}-streams')
-                except OSError:
-                    pass
-                within = (st.get('t_input_ready_s') is not None
-                          and st.get('t_load_return_s') is not None
-                          and st['t_input_ready_s'] - st['t_load_return_s'] <= RESTORE_BUDGET_S)
-                return finish('ok' if (verdict == 'ok' and within) else 'interaction-incomplete')
         if now > deadline:
             return finish('timeout')
         if time.time() - t_wall_start > wall_deadline_s:
@@ -1835,7 +2019,11 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
     port_wait = wait_for_ports(lane_ports(),
                                timeout=float(os.environ.get('IB_PORT_WAIT', '5400')))
     gate, gate_wait = bench_boot.acquire_gate()
-    base_sha = sha256_of(qemu_rt3.ROOTFS_SD) if args.mode in ('create', 'smoke') else None
+    # Base image digest before/after EVERY instant run, resume included: the
+    # scoped overlay exception is only honest if the read-only base is proven
+    # untouched by the run that used it as a backing file.
+    base_sha = (sha256_of(qemu_rt3.ROOTFS_SD)
+                if args.mode in ('create', 'smoke', 'resume') else None)
     STATE.update(mode=args.mode, label=args.label, tag=tag, overlay=overlay,
                  evidence=ev, deadline=args.deadline, no_click=args.no_click,
                  tile=args.tile, gate_wait=gate_wait, base_sha256=base_sha,
@@ -1891,7 +2079,7 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
         rc = run_visible_emu.main()
     finally:
         nac_tile_router.TileRouter = real_router_cls
-        if args.mode in ('create', 'smoke') and base_sha is not None:
+        if args.mode in ('create', 'smoke', 'resume') and base_sha is not None:
             STATE['base_sha256_after'] = sha256_of(qemu_rt3.ROOTFS_SD)
             if args.mode == 'create':
                 STATE['snapshots_after'] = snapshot_list(overlay)

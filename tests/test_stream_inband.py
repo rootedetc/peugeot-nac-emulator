@@ -132,8 +132,8 @@ class CliOverRealSocketTest(unittest.TestCase):
         def run():
             self.guest.settimeout(3)
             data = b''
-            while len(data) < 5:
-                chunk = self.guest.recv(5 - len(data))
+            while len(data) < 6:
+                chunk = self.guest.recv(6 - len(data))
                 if not chunk:
                     return
                 data += chunk
@@ -147,7 +147,10 @@ class CliOverRealSocketTest(unittest.TestCase):
         t = self._answerer(answer(rt_viewer.CLI_RELEASE, parked=0, releases=1))
         info = self.server.cli_send('hmi', rt_viewer.CLI_RELEASE, timeout_s=2.0)
         t.join(3)
-        self.assertEqual(self.seen, [b'NACR\x02'])
+        # 6 bytes: magic + action + pad. The guest consumes six per record
+        # (see nac_stream_bridge.c input_thread); a 5-byte record is never
+        # parsed, which is why no CLI ever answered before 2026-12-06.
+        self.assertEqual(self.seen, [b'NACR\x02\x00'])
         self.assertTrue(info['sent'])
         self.assertTrue(info['answered'], info)
         self.assertEqual(info['answer']['action_name'], 'release')
@@ -206,6 +209,123 @@ class CliOverRealSocketTest(unittest.TestCase):
         self.assertEqual(state['pings'], 2)
         self.assertEqual(state['pids'], [31337])
         self.assertLess(state['last_ping_age_s'], 5)
+
+
+class ProbeListenerCliTest(unittest.TestCase):
+    """probe_cli_send against a fake parked bridge (real loopback sockets).
+
+    A parked capture has no stream fd, so the probe listener is the only control
+    socket that exists before a release. It must carry the same NACP/Ping and
+    NACR records, and a missing answer is never a pass.
+    """
+
+    def _serve_once(self, reply_parked=1, action=None, with_ping=True,
+                    with_answer=True):
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(('127.0.0.1', 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+        seen = {}
+
+        def run():
+            try:
+                conn, _ = srv.accept()
+                conn.settimeout(3)
+                if with_ping:
+                    conn.sendall(ping(5150))
+                data = b''
+                while len(data) < 6:
+                    chunk = conn.recv(6 - len(data))
+                    if not chunk:
+                        break
+                    data += chunk
+                seen['record'] = data
+                if with_answer and len(data) >= 5:
+                    conn.sendall(answer(action if action is not None else data[4],
+                                       parked=reply_parked))
+                conn.close()
+            finally:
+                srv.close()
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        return port, t, seen
+
+    def test_probe_attempt_round_trip_names_the_park(self):
+        server = rt_viewer.ViewerServer(ports=[0], names=['hmi'])
+        try:
+            port, t, seen = self._serve_once(reply_parked=1)
+            info = server.probe_cli_send(port, rt_viewer.CLI_ATTEMPT, timeout_s=2.0)
+            t.join(3)
+            self.assertEqual(seen['record'], b'NACR\x01\x00')
+            self.assertTrue(info['answered'], info)
+            self.assertEqual(info['transport'], 'probe-listener')
+            self.assertEqual(info['ping_pid'], 5150)
+            self.assertEqual(info['answer']['parked'], 1)
+            self.assertTrue(info['answer']['listen_bound'])
+        finally:
+            server.close()
+
+    def test_probe_release_answer_is_a_pass_but_silence_is_not(self):
+        server = rt_viewer.ViewerServer(ports=[0], names=['hmi'])
+        try:
+            port, t, _ = self._serve_once(reply_parked=0, action=rt_viewer.CLI_RELEASE)
+            info = server.probe_cli_send(port, rt_viewer.CLI_RELEASE, timeout_s=2.0)
+            t.join(3)
+            self.assertTrue(info['answered'], info)
+            self.assertEqual(info['answer']['action_name'], 'release')
+            self.assertEqual(info['answer']['parked'], 0)
+
+            port2, t2, _ = self._serve_once(with_answer=False)
+            silent = server.probe_cli_send(port2, rt_viewer.CLI_ATTEMPT, timeout_s=0.3)
+            t2.join(3)
+            self.assertTrue(silent['sent'])
+            self.assertFalse(silent['answered'])
+            self.assertTrue('no NACR answer' in silent['error']
+                            or 'eof' in silent['error'], silent)
+        finally:
+            server.close()
+
+    def test_probe_refused_reports_the_connection_error(self):
+        server = rt_viewer.ViewerServer(ports=[0], names=['hmi'])
+        try:
+            # bind and close: nothing listens there any more
+            probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+            probe.close()
+            info = server.probe_cli_send(port, rt_viewer.CLI_ATTEMPT, timeout_s=0.3)
+            self.assertFalse(info['sent'])
+            self.assertFalse(info['answered'])
+            self.assertIn('Error', info['error'])
+        finally:
+            server.close()
+
+
+class ProbeGuestSourceTest(unittest.TestCase):
+    """The C side must keep the probe listener on the same wire protocol."""
+
+    def setUp(self):
+        self.src = (ROOT / 'emulator-rt/guest-src/nac_stream_bridge.c').read_text()
+
+    def test_probe_listener_answers_nacr(self):
+        self.assertIn('static int park_probe_control(int conn)', self.src)
+        self.assertIn('transport=listen', self.src)
+        # the answer is built by the SAME function as the frame socket's
+        self.assertIn('make_cli_answer(action, stream_link_state(), out)', self.src)
+        self.assertIn('cli_apply_release(3)', self.src)
+
+    def test_probe_accepts_the_six_byte_record(self):
+        # the record length must match the host's CLI_SIZE (6), not the old 5
+        self.assertIn('if (n >= 6) break;', self.src)
+
+    def test_release_consumes_the_marker(self):
+        # a probe/timer release must unlink the capture marker, otherwise the
+        # restore loop re-parks on the next iteration and never streams again
+        branch = self.src.split('if (park_window_step(t_park_ms)) {', 1)[1]
+        branch = branch.split('if (stream_park_release_reason == 0)', 1)[0]
+        self.assertIn('unlink(stream_park_path);', branch)
 
 
 class ReleaseClaimTextTest(unittest.TestCase):
