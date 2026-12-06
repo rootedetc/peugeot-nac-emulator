@@ -334,7 +334,9 @@ static void *real_cmd;
  * three values come from the vehicle/steering-wheel configuration.
  * This sets them through the shipped SSWFilter::setSSWInput (CommandManager
  * keeps the filter at +0x1c) and logs the readback. Configuration only: no
- * command is injected and no result is faked. */
+ * command is injected and no result is faked. Runs from the triggerCommand
+ * wrapper whenever NAC_HOME_SSW is set (independent of NAC_HOME_PROBE, whose
+ * extra dispatches are not needed for the stock broker path). */
 static void configure_ssw(void *cm)
 {
     static int done;
@@ -518,6 +520,15 @@ void nac_home_cmd(void *self, const void *cmd)
      * the shipped call, so the probe cannot see a line the shipped code has
      * already rewritten). */
     probe_command_line(cmd);
+    /* Vehicle-configuration fixture: when NAC_HOME_SSW is set, load the
+     * steering-wheel filter state the registered carousel line expects via the
+     * shipped SSWFilter::setSSWInput before the stock triggerCommand runs.
+     * This is DATA (the vehicle's steering-wheel config, absent in the
+     * emulator), not an injected command and not a filter bypass: the command
+     * still has to pass all five shipped filters. It used to run only inside
+     * the NAC_HOME_PROBE path, which also injected two extra commands; the
+     * probe caused double dispatches, so keep configuration separate. */
+    configure_ssw(self);
     if (real)
         ((void (*)(void *, const void *))real)(self, cmd);
     /* m25: probe what the shipped filter needs, once, after the real call. */

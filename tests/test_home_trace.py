@@ -129,6 +129,28 @@ class TraceSourceTest(unittest.TestCase):
         for banned in ("glDraw", "QPainter", "dbus_", "eglSwapBuffers"):
             self.assertNotIn(banned, self.src)
 
+    def test_ssw_configuration_is_independent_of_the_probe(self):
+        """The steering-wheel values are vehicle data, not a probe side effect.
+
+        The stock ClientBroker 4-byte command can only pass the shipped
+        SSWFilter when the filter carries the registered line's steering-wheel
+        state. That configuration used to run only inside the NAC_HOME_PROBE
+        path, which also injected two extra commands (double dispatch, the
+        run2 exit-139 candidate). It must run from the triggerCommand wrapper
+        whenever NAC_HOME_SSW is set, with no probe required.
+        """
+        start = self.src.index("void nac_home_cmd(")
+        body = self.src[start:self.src.index("probe_filters(self", start)]
+        self.assertIn("configure_ssw(self);", body)
+        probe = self.src[self.src.index("static void probe_filters"):]
+        self.assertIn("configure_ssw(cm);", probe)
+        # configuration only: no injection, and it is gated by its own env
+        ssw = self.src[self.src.index("static void configure_ssw("):
+                       self.src.index("static void *real_presstype",)]
+        self.assertIn('getenv("NAC_HOME_SSW")', ssw)
+        self.assertIn("setSSWInput", ssw)
+        self.assertNotIn("triggerCommand", ssw)
+
 
 class WiringTest(unittest.TestCase):
     def test_guest_build_links_libc_and_libdl(self):
@@ -187,6 +209,20 @@ class WiringTest(unittest.TestCase):
         # the shim markers
         script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
         self.assertGreaterEqual(script.count("NAC_HOME_TRACE"), 2)
+
+    def test_hmi_crash_reporter_is_opt_in_and_chained_first(self):
+        """HOME post-emit failures need an HMI fault PC, not a stock backtrace.
+
+        The HMI's own installBacktracer() replaces handlers installed earlier,
+        so the crash lib must be first in LD_PRELOAD and re-arm itself after
+        the surface exists. Off by default; no frame or command is produced.
+        """
+        text = (ROOT / "emulator-rt/guest/rt-start.sh").read_text()
+        start = text.index("hmi_preload() {")
+        body = text[start:text.index("hmi_trace_preload() {", start)]
+        self.assertIn('"${NAC_RT_CRASH_PRELOAD:-0}" = "1"', body)
+        self.assertIn("/tmp/nac/libNacCrash.so", body)
+        self.assertIn('printf \'%s\' "${crash}${runup}$BRIDGE_SO"', body)
 
 
 class RequestedAppReassertTest(unittest.TestCase):

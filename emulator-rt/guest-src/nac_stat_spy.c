@@ -45,6 +45,11 @@ static int wanted(const char *path)
     if (strstr(path, "configurableDefaultData")) return 1;
     if (strstr(path, "resource-table")) return 1;
     if (strstr(path, "/Data")) return 1;
+    /* Media in-process CAS: the shipped libcas-mms opens
+     * /var/lib/mms/<device>.db; log the real path/rc without flooding the
+     * app log (opt-in observational preload only). */
+    if (strstr(path, "/var/lib/mms")) return 1;
+    if (strstr(path, "jukebox")) return 1;
     return 0;
 }
 

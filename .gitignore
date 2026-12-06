@@ -53,3 +53,6 @@ id_rsa*
 # minimal-variant build outputs (never committed; see tools/prepare_rt.py)
 /emulator-rt/build/*.minimal.so
 /emulator-rt/build/*.o
+
+# Media CAS fixture built by prepare_rt.py (packed into rt.cpio.gz)
+/emulator-rt/build/media-cas/
