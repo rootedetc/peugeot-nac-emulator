@@ -1,0 +1,21 @@
+run: evidence/statusline-2026-12-06/window-b-run1
+source: console.log (339942 bytes)
+
+== clock ==
+seeded                     PASS      fixture and PCL readback are green; clock anchor 2026-11-24 12:14
+master_consumption         PASS      shared_memory reports the gate true at line 4305
+timegroup_validity         PASS      clock slot exits report valid=1 (DateTime availability gate); raw second-service byte avail=[0] is not the QML gate
+shared_window_composition  PASS      shared-window swap frame seq=5 is present and 1920x720
+bright_text_pixels         PASS      frame seq=5 band (1600, 0, 1920, 90) carries 855 bright pixels in 6 components bbox=[1746, 26, 1879, 61]
+verdict: ACCEPT
+
+== temperature ==
+seeded                     PASS      mock publishes ext_temp 18.5 C (id 405); sensor sends not logged
+master_consumption         PASS      shared_memory reports the gate true at line 1561
+timegroup_validity         PASS      temperature exits report avail=1; value-slot valid=[0] (pixel stage must prove the rendered value)
+shared_window_composition  PASS      shared-window swap frame seq=5 is present and 1920x720
+bright_text_pixels         PASS      frame seq=5 band (0, 0, 320, 90) carries 687 bright pixels in 4 components bbox=[56, 26, 150, 61]
+verdict: ACCEPT
+
+overall: ACCEPT (require=both)
+vehicle_tested=false installable=false

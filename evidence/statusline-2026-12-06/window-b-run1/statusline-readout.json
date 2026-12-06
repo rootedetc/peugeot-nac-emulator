@@ -1,0 +1,975 @@
+{
+  "schema": 1,
+  "tool": "tools/statusline_acceptance.py",
+  "run_dir": "evidence/statusline-2026-12-06/window-b-run1",
+  "source": {
+    "console": "console.log",
+    "bytes": 339942
+  },
+  "stages": [
+    "seeded",
+    "master_consumption",
+    "timegroup_validity",
+    "shared_window_composition",
+    "bright_text_pixels"
+  ],
+  "labels": {
+    "clock": {
+      "stages": {
+        "seeded": {
+          "status": "PASS",
+          "detail": "fixture and PCL readback are green; clock anchor 2026-11-24 12:14",
+          "evidence": {
+            "fixture_app": "ovip-sys-hmi-uifwkmasterprocess",
+            "fixture_key": "ERG_DSN_BTEL_DATE_TIME_DISP_000",
+            "fixture_value": "01",
+            "fixture_done_ok": "0",
+            "fixture_done_reason": "seed_readback",
+            "pcl_init_rc": "0",
+            "pcl_write_rc": "1",
+            "pcl_read_hex": "01",
+            "pcl_seed_done": {
+              "ok": "2",
+              "fail": "0"
+            },
+            "clock_set_ok": 7,
+            "clock_set_failed": 1,
+            "clock_anchor": "2026-11-24 12:14",
+            "expected_text": "12:14",
+            "fixture_summary": "ok=0 is overridden by complete per-key PCL readback (fix the wrapper check, do not upgrade a failed readback)"
+          }
+        },
+        "master_consumption": {
+          "status": "PASS",
+          "detail": "shared_memory reports the gate true at line 4305",
+          "evidence": {
+            "events": [
+              {
+                "line": 1786,
+                "source": "shared_memory",
+                "value": true,
+                "text": "SettingsSharedMemory::getDateTimeDisp : TRUE"
+              },
+              {
+                "line": 4193,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17367 2026/11/24 12:16:00.018000    3798840 075 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4197,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17374 2026/11/24 12:16:00.018000    3798880 076 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4200,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17381 2026/11/24 12:16:00.039978    3799100 077 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4204,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17387 2026/11/24 12:16:00.042000    3799120 078 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4210,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17399 2026/11/24 12:16:00.054000    3799240 079 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4216,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17419 2026/11/24 12:16:00.010000    3799359 080 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4220,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17425 2026/11/24 12:16:00.010000    3799379 081 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4223,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17437 2026/11/24 12:16:00.076000    3800040 082 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4230,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17469 2026/11/24 12:16:01.896000    3818219 083 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4234,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17476 2026/11/24 12:16:01.896000    3818240 084 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4237,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17485 2026/11/24 12:16:00.012000    3818360 085 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4241,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17491 2026/11/24 12:16:00.012000    3818380 086 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4247,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17502 2026/11/24 12:16:00.019978    3818440 087 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4253,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17522 2026/11/24 12:16:00.008000    3818559 088 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4257,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17528 2026/11/24 12:16:00.008000    3818580 089 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4260,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17545 2026/11/24 12:17:00.008000    3818660 090 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4264,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17551 2026/11/24 12:17:00.008000    3818690 091 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4267,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17560 2026/11/24 12:17:00.142000    3820040 092 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4275,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17589 2026/11/24 12:17:00.016000    3840220 093 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4279,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17596 2026/11/24 12:17:00.016000    3840260 094 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4283,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17605 2026/11/24 12:17:00.036000    3840440 095 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4287,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17611 2026/11/24 12:17:00.036000    3840460 096 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4292,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17621 2026/11/24 12:17:00.048000    3840560 097 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4298,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17641 2026/11/24 12:17:00.007978    3840700 098 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4302,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17647 2026/11/24 12:17:00.007978    3840719 099 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              },
+              {
+                "line": 4305,
+                "source": "shared_memory",
+                "value": true,
+                "text": "17659 2026/11/24 12:17:00.960000    3850120 100 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : TRUE]"
+              }
+            ],
+            "hints": []
+          }
+        },
+        "timegroup_validity": {
+          "status": "PASS",
+          "detail": "clock slot exits report valid=1 (DateTime availability gate); raw second-service byte avail=[0] is not the QML gate",
+          "evidence": {
+            "exits": {
+              "reconnect_exit": {
+                "line": 1522,
+                "avail": 0,
+                "valid": 0
+              },
+              "time_format_exit": {
+                "line": 4171,
+                "avail": 0,
+                "valid": 1
+              },
+              "system_time_exit": {
+                "line": 4185,
+                "avail": 0,
+                "valid": 1
+              },
+              "display_type_exit": {
+                "line": 4178,
+                "avail": 0,
+                "valid": 1
+              }
+            },
+            "reconnect_exit": {
+              "line": 1522,
+              "avail": 0,
+              "valid": 0
+            }
+          }
+        },
+        "shared_window_composition": {
+          "status": "PASS",
+          "detail": "shared-window swap frame seq=5 is present and 1920x720",
+          "evidence": {
+            "shared_window": "0x92bab0",
+            "attached": [
+              "LW",
+              "RW"
+            ],
+            "reparented": [
+              "LW",
+              "RW"
+            ],
+            "forced_time_temp": true,
+            "groups": {
+              "LW": {
+                "group": "0x12b4558",
+                "item": "0x12b9a08",
+                "item_vis": "1",
+                "visibility": "1",
+                "parent": "0x128a2e0",
+                "loader": "0x128a2e0",
+                "item_window": "0x92bab0",
+                "loader_window": "0x92bab0",
+                "in_frame": "1",
+                "size": "190x85",
+                "live": true
+              },
+              "RW": {
+                "group": "0x12b2610",
+                "item": "0x12d1940",
+                "item_vis": "1",
+                "visibility": "1",
+                "parent": "0x12cd820",
+                "loader": "0x12cd820",
+                "item_window": "0x92bab0",
+                "loader_window": "0x92bab0",
+                "in_frame": "0",
+                "size": "320x85",
+                "live": true
+              }
+            },
+            "frame_markers": [
+              {
+                "seq": 5,
+                "window": "0x92bab0",
+                "size": "1920x720",
+                "matches_shared": true
+              }
+            ],
+            "capture_json": {
+              "g3": "NO_CLAIM",
+              "reason": "visual review required",
+              "seq": 5,
+              "stopped": "report-done+statusbar-frame",
+              "capture_timeout_seconds": 480,
+              "ppm": "frame-1920x720-seq5-seq5.ppm",
+              "png": "frame-1920x720-seq5-seq5.png"
+            },
+            "statusbar_capture_reason": "visual review required",
+            "selected_seq": 5,
+            "frames_on_disk": {
+              "5": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq5-seq5.png"
+              },
+              "4": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq4-seq4.png"
+              },
+              "3": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq3-seq3.png"
+              },
+              "2": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq2-seq2.png"
+              },
+              "6": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq6-seq6.png"
+              }
+            },
+            "frame_path": "evidence/statusline-2026-12-06/window-b-run1/frame-1920x720-seq5-seq5.png",
+            "frame_sha256": "188f01691e5aa309990d009fa68cd1999bdcf167603a9e5dbc09b777d0893713"
+          }
+        },
+        "bright_text_pixels": {
+          "status": "PASS",
+          "detail": "frame seq=5 band (1600, 0, 1920, 90) carries 855 bright pixels in 6 components bbox=[1746, 26, 1879, 61]",
+          "evidence": {
+            "band": {
+              "band": [
+                1600,
+                0,
+                1920,
+                90
+              ],
+              "measured": true,
+              "bright_pixels": 855,
+              "fraction": 0.029687,
+              "components": 6,
+              "bbox": [
+                1746,
+                26,
+                1879,
+                61
+              ],
+              "text_like": true,
+              "reason": "text-like bright ink"
+            },
+            "selected_seq": 5,
+            "non_shared_frames": [
+              {
+                "seq": 2,
+                "name": "frame-1920x720-seq2-seq2.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 3,
+                "name": "frame-1920x720-seq3-seq3.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 4,
+                "name": "frame-1920x720-seq4-seq4.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 5,
+                "name": "frame-1920x720-seq5-seq5.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 855,
+                  "fraction": 0.029687,
+                  "components": 6,
+                  "bbox": [
+                    1746,
+                    26,
+                    1879,
+                    61
+                  ],
+                  "text_like": true,
+                  "reason": "text-like bright ink"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 687,
+                  "fraction": 0.023854,
+                  "components": 4,
+                  "bbox": [
+                    56,
+                    26,
+                    150,
+                    61
+                  ],
+                  "text_like": true,
+                  "reason": "text-like bright ink"
+                }
+              },
+              {
+                "seq": 6,
+                "name": "frame-1920x720-seq6-seq6.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 855,
+                  "fraction": 0.029687,
+                  "components": 6,
+                  "bbox": [
+                    1746,
+                    26,
+                    1879,
+                    61
+                  ],
+                  "text_like": true,
+                  "reason": "text-like bright ink"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 687,
+                  "fraction": 0.023854,
+                  "components": 4,
+                  "bbox": [
+                    56,
+                    26,
+                    150,
+                    61
+                  ],
+                  "text_like": true,
+                  "reason": "text-like bright ink"
+                }
+              }
+            ],
+            "acceptance_frame": {
+              "seq": 5,
+              "name": "frame-1920x720-seq5-seq5.png",
+              "sha256": "188f01691e5aa309990d009fa68cd1999bdcf167603a9e5dbc09b777d0893713",
+              "origin": "NAC_RT_STATUSBAR_FRAME shared-window swap",
+              "size": [
+                1920,
+                720
+              ]
+            }
+          }
+        }
+      },
+      "verdict": "ACCEPT",
+      "blocked_by": null
+    },
+    "temperature": {
+      "stages": {
+        "seeded": {
+          "status": "PASS",
+          "detail": "mock publishes ext_temp 18.5 C (id 405); sensor sends not logged",
+          "evidence": {
+            "published": "ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run",
+            "sensor_id": 405,
+            "celsius": 18.5,
+            "send_markers": 0,
+            "send_bytes": []
+          }
+        },
+        "master_consumption": {
+          "status": "PASS",
+          "detail": "shared_memory reports the gate true at line 1561",
+          "evidence": {
+            "events": [
+              {
+                "line": 1071,
+                "source": "shared_memory",
+                "value": true,
+                "text": "SettingsSharedMemory::getExtTemperatureConfig : 1"
+              },
+              {
+                "line": 1561,
+                "source": "shared_memory",
+                "value": true,
+                "text": "SettingsSharedMemory::getExtTemperatureConfig : 2"
+              }
+            ],
+            "hints": []
+          }
+        },
+        "timegroup_validity": {
+          "status": "PASS",
+          "detail": "temperature exits report avail=1; value-slot valid=[0] (pixel stage must prove the rendered value)",
+          "evidence": {
+            "exits": {
+              "availability_getter": {
+                "line": 1575,
+                "avail": 1,
+                "valid": 0
+              }
+            }
+          }
+        },
+        "shared_window_composition": {
+          "status": "PASS",
+          "detail": "shared-window swap frame seq=5 is present and 1920x720",
+          "evidence": {
+            "shared_window": "0x92bab0",
+            "attached": [
+              "LW",
+              "RW"
+            ],
+            "reparented": [
+              "LW",
+              "RW"
+            ],
+            "forced_time_temp": true,
+            "groups": {
+              "LW": {
+                "group": "0x12b4558",
+                "item": "0x12b9a08",
+                "item_vis": "1",
+                "visibility": "1",
+                "parent": "0x128a2e0",
+                "loader": "0x128a2e0",
+                "item_window": "0x92bab0",
+                "loader_window": "0x92bab0",
+                "in_frame": "1",
+                "size": "190x85",
+                "live": true
+              },
+              "RW": {
+                "group": "0x12b2610",
+                "item": "0x12d1940",
+                "item_vis": "1",
+                "visibility": "1",
+                "parent": "0x12cd820",
+                "loader": "0x12cd820",
+                "item_window": "0x92bab0",
+                "loader_window": "0x92bab0",
+                "in_frame": "0",
+                "size": "320x85",
+                "live": true
+              }
+            },
+            "frame_markers": [
+              {
+                "seq": 5,
+                "window": "0x92bab0",
+                "size": "1920x720",
+                "matches_shared": true
+              }
+            ],
+            "capture_json": {
+              "g3": "NO_CLAIM",
+              "reason": "visual review required",
+              "seq": 5,
+              "stopped": "report-done+statusbar-frame",
+              "capture_timeout_seconds": 480,
+              "ppm": "frame-1920x720-seq5-seq5.ppm",
+              "png": "frame-1920x720-seq5-seq5.png"
+            },
+            "statusbar_capture_reason": "visual review required",
+            "selected_seq": 5,
+            "frames_on_disk": {
+              "5": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq5-seq5.png"
+              },
+              "4": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq4-seq4.png"
+              },
+              "3": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq3-seq3.png"
+              },
+              "2": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq2-seq2.png"
+              },
+              "6": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq6-seq6.png"
+              }
+            },
+            "frame_path": "evidence/statusline-2026-12-06/window-b-run1/frame-1920x720-seq5-seq5.png",
+            "frame_sha256": "188f01691e5aa309990d009fa68cd1999bdcf167603a9e5dbc09b777d0893713"
+          }
+        },
+        "bright_text_pixels": {
+          "status": "PASS",
+          "detail": "frame seq=5 band (0, 0, 320, 90) carries 687 bright pixels in 4 components bbox=[56, 26, 150, 61]",
+          "evidence": {
+            "band": {
+              "band": [
+                0,
+                0,
+                320,
+                90
+              ],
+              "measured": true,
+              "bright_pixels": 687,
+              "fraction": 0.023854,
+              "components": 4,
+              "bbox": [
+                56,
+                26,
+                150,
+                61
+              ],
+              "text_like": true,
+              "reason": "text-like bright ink"
+            },
+            "selected_seq": 5,
+            "non_shared_frames": [
+              {
+                "seq": 2,
+                "name": "frame-1920x720-seq2-seq2.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 3,
+                "name": "frame-1920x720-seq3-seq3.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 4,
+                "name": "frame-1920x720-seq4-seq4.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 5,
+                "name": "frame-1920x720-seq5-seq5.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 855,
+                  "fraction": 0.029687,
+                  "components": 6,
+                  "bbox": [
+                    1746,
+                    26,
+                    1879,
+                    61
+                  ],
+                  "text_like": true,
+                  "reason": "text-like bright ink"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 687,
+                  "fraction": 0.023854,
+                  "components": 4,
+                  "bbox": [
+                    56,
+                    26,
+                    150,
+                    61
+                  ],
+                  "text_like": true,
+                  "reason": "text-like bright ink"
+                }
+              },
+              {
+                "seq": 6,
+                "name": "frame-1920x720-seq6-seq6.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 855,
+                  "fraction": 0.029687,
+                  "components": 6,
+                  "bbox": [
+                    1746,
+                    26,
+                    1879,
+                    61
+                  ],
+                  "text_like": true,
+                  "reason": "text-like bright ink"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 687,
+                  "fraction": 0.023854,
+                  "components": 4,
+                  "bbox": [
+                    56,
+                    26,
+                    150,
+                    61
+                  ],
+                  "text_like": true,
+                  "reason": "text-like bright ink"
+                }
+              }
+            ],
+            "acceptance_frame": {
+              "seq": 5,
+              "name": "frame-1920x720-seq5-seq5.png",
+              "sha256": "188f01691e5aa309990d009fa68cd1999bdcf167603a9e5dbc09b777d0893713",
+              "origin": "NAC_RT_STATUSBAR_FRAME shared-window swap",
+              "size": [
+                1920,
+                720
+              ]
+            }
+          }
+        }
+      },
+      "verdict": "ACCEPT",
+      "blocked_by": null
+    }
+  },
+  "require": "both",
+  "verdict": "ACCEPT",
+  "accepted": true,
+  "safety": {
+    "vehicle_tested": false,
+    "installable": false
+  },
+  "notes": [
+    "stage evidence is independent; a seed readback is not master consumption and a marker is not a pixel",
+    "only the frame selected by NAC_RT_STATUSBAR_FRAME is measured for acceptance; other 1920x720 frames are context-only"
+  ]
+}
