@@ -16,8 +16,14 @@ systemd sees:
 /run/systemd/system/<stock unit>.d/zz-nac-qemu.conf
 /run/systemd/system/<hardware unit> -> /dev/null masks
 /run/nac-full/{prepare,report,xvfb}.sh
+/run/nac-full/startup-order.list
 /run/nac-full/mocks/<hook>.sh
 ```
 
 `mask.list` is the authoritative mask list. `variants/hmi-app-*.conf` holds the
 two HMI ExecStart variants (offscreen default, Xvfb with `--with-display`).
+`scripts/startup-order.list` is the guest-visible ordering contract: report.sh
+checks every edge against the effective `systemctl show -p After`/`-p Before`
+state and emits `NAC_FULLOS_ORDER` markers; `tools/stock_full_boot.py --check`
+validates the same edges from the overlay files, and
+`tools/stock_unit_order.py` reads recorded `units.tsv`/`console.txt` evidence.

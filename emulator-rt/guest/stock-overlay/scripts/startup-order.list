@@ -1,0 +1,81 @@
+# startup-order.list --- STOCK systemd lane ordering contract (read-only).
+#
+# One edge per line:   <earlier> <later> <lane> <reason>
+#
+# lane is `both` or `display` (the latter is only meaningful when
+# --with-display staged the Xvfb/Mesa payload; report.sh marks those edges
+# `present=na` in the offscreen lane instead of claiming a failure).
+#
+# report.sh reads this file inside the guest and emits one line per edge:
+#   NAC_FULLOS_ORDER earlier=<unit> later=<unit> present=<0|1|na> lane=<lane>
+# "present" is computed from the EFFECTIVE systemd state (`systemctl show -p
+# After <later>` or `-p Before <earlier>`), so it proves the overlay drop-ins
+# and build-time HMI variant actually merged, not just that a file exists.
+#
+# The first group mirrors the shipped target phases:
+#   oip-cpi-mandatory.target  (dbus, NSM, NSC, ...)
+#   focussed.target           (AFW, LUC HMI, UIFwk master, HMI app)
+#   unfocussed.target         (CarInfo, date-time, display units)
+# W5 selects nac-full-os.target directly and therefore has to carry those
+# phase edges itself. `notes/W5-FULL-OS.md` §3 records that the stock
+# default.target -> focussed.target link in this snapshot does not pull
+# oip-cpi-mandatory.target; W5 does not guess the missing install-time link,
+# it states the ordering it needs explicitly.
+#
+# Evidence that the phase edges matter:
+#   evidence/p0-stock-mac7/console.txt (PASS, 0 failed units) shows
+#   "Started LUC HMI." BEFORE "Starting NodeStateManager (NSM)...", i.e. the
+#   LUC request ran without waiting for the lifecycle stack. The same run
+#   started AFW/CarInfo/date-and-time while NSM/NSC were still starting.
+#   The 108 recorded units.tsv snapshots in evidence/ also show that the
+#   dependent HMI app fails in runs where the lifecycle stack is not healthy;
+#   that correlation is a reason to remove the race, not a claim that ordering
+#   alone fixes every failure (After= is not Requires=).
+#
+# Keep this file in sync with the unit/drop-in edits. The host-side
+# `python3 tools/stock_full_boot.py --check` validates every edge from the same
+# file without QEMU; tools/stock_unit_order.py adds the recorded-run
+# diagnostics.
+
+# --- prepare and the stock bus ------------------------------------------------
+nac-prepare.service dbus.service both prepare-before-stock-bus
+nac-mock-vehicle.service ovip-core-ssw-carinfo.service both sensor-names-before-carinfo
+nac-mock-vehicle.service date-and-time.service both sensor-names-before-datetime
+nac-mock-vehicle.service ovip-sys-hmi-uifwkmasterprocess.service both sensor-names-before-master
+
+# --- shipped mandatory phase: D-Bus + lifecycle ------------------------------
+nac-prepare.service node-state-manager.service both prepare-before-nsm
+nac-prepare.service node-startup-controller.service both prepare-before-nsc
+dbus.service node-state-manager.service both bus-before-nsm
+dbus.service node-startup-controller.service both bus-before-nsc
+dbus.service ovip-core-ssw-carinfo.service both bus-before-carinfo
+dbus.service date-and-time.service both bus-before-datetime
+
+# --- shipped focussed phase: AFW / LUC / master / HMI app --------------------
+nac-prepare.service ovip-core-ssw-application-framework.service both prepare-before-afw
+dbus.service ovip-core-ssw-application-framework.service both bus-before-afw
+node-state-manager.service ovip-core-ssw-application-framework.service both nsm-before-afw
+node-startup-controller.service ovip-core-ssw-application-framework.service both nsc-before-afw
+node-state-manager.service ovip-sys-hmi-start-luc.service both nsm-before-luc
+node-startup-controller.service ovip-sys-hmi-start-luc.service both nsc-before-luc
+nac-prepare.service ovip-sys-hmi-uifwkmasterprocess.service both prepare-before-master
+dbus.service ovip-sys-hmi-uifwkmasterprocess.service both bus-before-master
+node-state-manager.service ovip-sys-hmi-uifwkmasterprocess.service both nsm-before-master
+node-startup-controller.service ovip-sys-hmi-uifwkmasterprocess.service both nsc-before-master
+ovip-core-ssw-application-framework.service ovip-sys-hmi-uifwkmasterprocess.service both afw-before-master
+ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service both master-before-hmi
+ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-systemapp.service both master-before-systemapp
+ovip-core-ssw-carinfo.service ovip-sys-hmi-uifwkappprocess.service both carinfo-before-hmi
+nac-hmi-assets.service ovip-sys-hmi-uifwkappprocess.service both assets-before-hmi
+nac-net.service ovip-sys-hmi-uifwkappprocess.service both net-before-hmi
+nac-xvfb.service ovip-sys-hmi-uifwkappprocess.service display xvfb-before-hmi
+nac-xvfb.service ovip-core-ssw-display-manager.service display xvfb-before-display-manager
+nac-xvfb.service ovip-sys-hmi-uifwksurfacemanager.service display xvfb-before-surface-manager
+
+# --- unfocussed data providers and W5 diagnostics ----------------------------
+node-state-manager.service ovip-core-ssw-carinfo.service both nsm-before-carinfo
+node-startup-controller.service ovip-core-ssw-carinfo.service both nsc-before-carinfo
+node-state-manager.service date-and-time.service both nsm-before-datetime
+node-startup-controller.service date-and-time.service both nsc-before-datetime
+ovip-sys-hmi-uifwkmasterprocess.service nac-broker.service both master-before-broker
+nac-broker.service nac-report.service both broker-before-report

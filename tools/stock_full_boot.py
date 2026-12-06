@@ -58,6 +58,13 @@ FW_DTB = FW / 'emulator/images/board-rt.dtb'
 DIAG_IMAGE = ROOT / 'emulator-rt/images/rt.cpio.gz'
 IMAGE = ROOT / 'emulator-rt/images/rt-stock-full.cpio.gz'
 OVERLAY = ROOT / 'emulator-rt/guest/stock-overlay'
+STARTUP_ORDER = OVERLAY / 'scripts/startup-order.list'
+# Scripts that are always packed into /nac-full/scripts (stage.sh copies the
+# directory to /run/nac-full). startup-order.list is data, not a shell script,
+# but report.sh reads it from that runtime path.
+PACKED_SCRIPTS = ('prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh',
+                  'crash-extract.sh', 'hmi-assets.sh', 'broker.sh',
+                  'startup-order.list')
 ROOTFS = FW / 'unpacked/rootfs-nand/ubifs-root'
 EVIDENCE = ROOT / 'evidence'
 GATE = ROOT / 'tools/qemu_gate.sh'
@@ -394,13 +401,13 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     builder.add_tree(OVERLAY / 'scripts', 'nac-full/scripts')
     builder.add_tree(OVERLAY / 'helpers', 'nac-full/helpers')
     builder.add_file('nac-full/helpers/Xvfb', patched_xvfb(), 0o755)
-    scripts = ['prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh',
-               'crash-extract.sh', 'hmi-assets.sh', 'broker.sh']
+    scripts = list(PACKED_SCRIPTS)
     if app_watch:
         scripts.append('app-watch.sh')
     for script in scripts:
+        mode = 0o644 if script.endswith('.list') else 0o755
         builder.add_file(f'nac-full/scripts/{script}',
-                         (OVERLAY / script).read_bytes(), 0o755)
+                         (OVERLAY / script).read_bytes(), mode)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
     builder.add_file('nac-full/README.md', (OVERLAY / 'README.md').read_bytes(), 0o644)
     builder.add_file('nac-full/mask.list', mask_text(), 0o644)
@@ -522,9 +529,8 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
 
 
 # ----------------------------------------------------------------- inventory
-def parse_unit(path: Path) -> dict:
+def parse_unit_text(text: str) -> dict:
     """Small [Unit]/[Service]/[Install] reader for stock systemd 204 units."""
-    text = path.read_text(errors='replace')
     section = None
     data: dict[str, list[str]] = {}
     for raw in text.splitlines():
@@ -539,6 +545,103 @@ def parse_unit(path: Path) -> dict:
         key, value = line.split('=', 1)
         data.setdefault(f'{section}.{key.strip()}', []).append(value.strip())
     return data
+
+
+def parse_unit(path: Path) -> dict:
+    return parse_unit_text(path.read_text(errors='replace'))
+
+
+def _merge_unit_data(*parts: dict) -> dict:
+    merged: dict[str, list[str]] = {}
+    for data in parts:
+        for key, values in data.items():
+            merged.setdefault(key, []).extend(values)
+    return merged
+
+
+def _unit_file(name: str) -> Path | None:
+    """The unit file W5 actually stages (overlay first, then stock)."""
+    overlay = OVERLAY / 'run/systemd/system' / name
+    if overlay.is_file():
+        return overlay
+    stock = ROOTFS / 'etc/systemd/system' / name
+    return stock if stock.is_file() else None
+
+
+def effective_unit_data(name: str, extra_text: str | None = None) -> dict:
+    """Merge a unit with every .d/*.conf drop-in, as systemd does.
+
+    Used by the offline ordering-contract check. Unit files are only read;
+    the RAM-only staging order matches stage.sh (stock tree first, overlay
+    drop-ins last). This check only asks whether an edge is expressed, so the
+    merge order itself does not matter.
+    """
+    parts = []
+    base = _unit_file(name)
+    if base is not None:
+        parts.append(parse_unit(base))
+    for tree in (ROOTFS / 'etc/systemd/system', OVERLAY / 'run/systemd/system'):
+        drop_dir = tree / f'{name}.d'
+        if drop_dir.is_dir():
+            for conf in sorted(drop_dir.glob('*.conf')):
+                if not conf.is_file():
+                    continue
+                parts.append(parse_unit(conf))
+    if extra_text:
+        parts.append(parse_unit_text(extra_text))
+    return _merge_unit_data(*parts)
+
+
+def read_startup_order(path: Path = STARTUP_ORDER) -> list[tuple[str, str, str, str]]:
+    """Parse startup-order.list into (earlier, later, lane, reason) edges."""
+    entries: list[tuple[str, str, str, str]] = []
+    for number, raw in enumerate(path.read_text().splitlines(), 1):
+        line = raw.split('#', 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) < 3:
+            raise SystemExit(f'{path.name}:{number}: expected "<earlier> <later> <lane> [reason]"')
+        earlier, later, lane = parts[0], parts[1], parts[2]
+        if lane not in ('both', 'display'):
+            raise SystemExit(f'{path.name}:{number}: lane must be both|display, got {lane!r}')
+        reason = ' '.join(parts[3:]) or 'startup-order'
+        entries.append((earlier, later, lane, reason))
+    if not entries:
+        raise SystemExit(f'{path}: no ordering edges')
+    return entries
+
+
+def _dep_set(data: dict, key: str) -> set[str]:
+    deps: set[str] = set()
+    for value in data.get(key, []):
+        deps.update(value.split())
+    return deps
+
+
+def startup_order_missing() -> list[dict]:
+    """Edges from startup-order.list not expressed by the overlay.
+
+    Both directions are checked because systemd accepts either
+    ``After=<earlier>`` on the later unit or ``Before=<later>`` on the earlier
+    unit. The HMI app unit is generated from variants/*.conf at build time, so
+    both variants contribute their [Unit] dependencies here.
+    """
+    variants = '\n'.join(p.read_text() for p in sorted((OVERLAY / 'variants').glob('hmi-app-*.conf')))
+    app_name = 'ovip-sys-hmi-uifwkappprocess.service'
+    missing = []
+    for earlier, later, lane, reason in read_startup_order():
+        later_data = effective_unit_data(later)
+        earlier_data = effective_unit_data(earlier)
+        if later == app_name:
+            later_data = _merge_unit_data(later_data, parse_unit_text(variants))
+        after = _dep_set(later_data, 'Unit.After')
+        before = _dep_set(earlier_data, 'Unit.Before')
+        if earlier in after or later in before:
+            continue
+        missing.append({'earlier': earlier, 'later': later,
+                        'lane': lane, 'reason': reason})
+    return missing
 
 
 def first(data: dict, key: str, default: str = '') -> str:
@@ -769,6 +872,16 @@ def static_check() -> int:
                 fail(f'{path.relative_to(OVERLAY)}: {shell} -n: {run.stderr.strip()[:160]}')
                 break
 
+    # 6b. Every startup-order edge must be expressed by the overlay unit files
+    #     (After= on the later unit or Before= on the earlier one). This is the
+    #     offline half of report.sh's NAC_FULLOS_ORDER probe.
+    if not STARTUP_ORDER.is_file():
+        fail(f'startup order contract missing: {STARTUP_ORDER.relative_to(ROOT)}')
+    else:
+        for missing in startup_order_missing():
+            fail(f"startup order: {missing['earlier']} before {missing['later']} "
+                 f"is not expressed ({missing['reason']})")
+
     # 7. The built image has the required layout (if it exists).
     if IMAGE.is_file():
         original = FW_INITRD.read_bytes()
@@ -786,6 +899,7 @@ def static_check() -> int:
                            'nac-full/scripts/hmi-assets.sh',
                            'nac-full/scripts/crash-extract.sh',
                            'nac-full/scripts/broker.sh',
+                           'nac-full/scripts/startup-order.list',
                            'nac-full/run/systemd/system/nac-hmi-assets.service',
                            'nac-full/run/systemd/system/nac-broker.service',
                            'nac-full/scripts/mocks/20-vehicle-status.sh',
@@ -1166,6 +1280,61 @@ def fields(rest: str) -> dict:
     return out
 
 
+def order_rows(markers: dict) -> list[tuple[str, str, str]]:
+    """(earlier, later, present) rows from the guest's ordering probe."""
+    rows: list[tuple[str, str, str]] = []
+    for rest in markers.get('by_key', {}).get('NAC_FULLOS_ORDER', []):
+        data = fields(rest)
+        earlier = data.get('earlier', '')
+        later = data.get('later', '')
+        if earlier and later:
+            rows.append((earlier, later, data.get('present', '?')))
+    return rows
+
+
+def order_missing(rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """Edges that are applicable but not present (``na`` = other lane)."""
+    return [row for row in rows if row[2] not in ('1', 'na')]
+
+
+ORDER_CYCLE_START = re.compile(r'Found ordering cycle on (\S+)')
+ORDER_CYCLE_PATH = re.compile(r'Walked on cycle path to (\S+)')
+ORDER_CYCLE_DELETE = re.compile(
+    r'(?:Breaking ordering cycle by deleting job|Job) (\S+)')
+
+
+def _unit_job_name(token: str) -> str:
+    """``nac-prepare.service/start`` -> ``nac-prepare.service``."""
+    return token.split('/', 1)[0]
+
+
+def parse_ordering_cycles(text: str) -> list[dict]:
+    """Systemd's own ordering-cycle diagnostics, as one record per cycle.
+
+    systemd 204 prints the cycle path and then says which job it deleted to
+    break it. A non-empty result means the transaction systemd actually loaded
+    has an ordering defect; it is not a host-side guess.
+    """
+    cycles: list[dict] = []
+    current: dict | None = None
+    for line in text.splitlines():
+        match = ORDER_CYCLE_START.search(line)
+        if match:
+            current = {'unit': _unit_job_name(match.group(1)),
+                       'path': [_unit_job_name(match.group(1))],
+                       'deleted': ''}
+            cycles.append(current)
+            continue
+        match = ORDER_CYCLE_PATH.search(line)
+        if match and current is not None:
+            current['path'].append(_unit_job_name(match.group(1)))
+            continue
+        match = ORDER_CYCLE_DELETE.search(line)
+        if match and current is not None and not current['deleted']:
+            current['deleted'] = _unit_job_name(match.group(1))
+    return cycles
+
+
 def non_null_ptr(value: str | None) -> bool:
     """True only for a real pointer string from the bridge's %p.
 
@@ -1433,7 +1602,34 @@ def run_boot(args) -> int:
     (out_dir / 'console.txt').write_text(text)
     markers = parse_markers(text)
     (out_dir / 'markers.json').write_text(json.dumps(markers, indent=2) + '\n')
+    (out_dir / 'order.tsv').write_text(
+        'earlier\tlater\tpresent\n' +
+        ''.join(f'{earlier}\t{later}\t{present}\n'
+                for earlier, later, present in order_rows(markers)))
+    cycles = parse_ordering_cycles(text)
+    (out_dir / 'ordering-cycles.tsv').write_text(
+        'unit\tdeleted\tpath\n' +
+        ''.join(f'{cycle["unit"]}\t{cycle["deleted"] or "?"}\t'
+                f'{" -> ".join(cycle["path"])}\n' for cycle in cycles))
     result, problems, warnings = verdict(markers)
+    order = order_rows(markers)
+    order_bad = order_missing(order)
+    order_na = [row for row in order if row[2] == 'na']
+    order_checked = len(order) - len(order_na)
+    order_contract = markers.get('by_key', {}).get('NAC_FULLOS_ORDER_CONTRACT', [])
+    contract_missing = any('present=0' in line for line in order_contract)
+    if contract_missing:
+        warnings.append(
+            'NAC_FULLOS_ORDER_CONTRACT present=0: startup-order.list did not '
+            'reach /run/nac-full in the guest (order.tsv is empty)')
+    if order and order_bad:
+        warnings.append(
+            f'{len(order_bad)}/{order_checked} startup ordering edge(s) absent '
+            'from effective systemd After=/Before= (order.tsv)')
+    if cycles:
+        warnings.append(
+            f'{len(cycles)} systemd ordering cycle(s) in the console; systemd '
+            'deleted a job to break them (ordering-cycles.tsv)')
     mock_vehicle_ready = 'NAC_MOCK_VEHICLE_READY' in text
     hmi_stream_connected = 'NAC_RT_STREAM_CONNECTED' in text
     statbar_show = 'NAC_RT_STATUSBAR_SHOW_REQUEST' in text
@@ -1576,6 +1772,15 @@ def run_boot(args) -> int:
         f'- statusbar attach LW/RW: {statbar_lw}/{statbar_rw}',
         f'- compose frames: {len(compose_frames)}',
         f'- crashes: {len(crashes)}',
+        f'- startup order edges: {order_checked - len(order_bad)}/{order_checked} present'
+        f' ({len(order_na)} other-lane)',
+        f'- startup order contract: ' + (
+            'present' if order_contract and not contract_missing
+            else ('missing' if contract_missing else 'not-reported')),
+        f'- startup order missing: ' + (
+            ', '.join(f'{a}->{b}' for a, b, _ in order_bad) or '(none)'),
+        f'- systemd ordering cycles: {len(cycles)}'
+        + (' (' + ', '.join(c['unit'] for c in cycles) + ')' if cycles else ''),
         f'- names: ' + ', '.join(f'{r.get("name")}={r.get("owner")}' for r in names),
         f'- HmiAfwk states: ' + ('; '.join(markers["by_key"].get(
             'NAC_FULLOS_HMIAFKW_STATE', ['-']))),
@@ -1628,6 +1833,19 @@ def run_boot(args) -> int:
     print()
     print(f'FULL-OS WITNESS {result}')
     print(f'  stopped={stopped} elapsed={elapsed}s units={len(rows)} failed={len(failed)}')
+    if order:
+        print(f'  startup-order edges present={order_checked - len(order_bad)}/{order_checked}'
+              + (f' missing={len(order_bad)}' if order_bad else '')
+              + (f' other-lane={len(order_na)}' if order_na else ''))
+        for earlier, later, _ in order_bad:
+            print(f'  ORDER MISSING {earlier} -> {later}')
+    if contract_missing:
+        print('  startup-order contract MISSING in guest')
+    if cycles:
+        print(f'  systemd ordering cycles={len(cycles)}')
+        for cycle in cycles:
+            print(f'  ORDER CYCLE {cycle["unit"]} deleted={cycle["deleted"] or "?"} '
+                  f'path={" -> ".join(cycle["path"])}')
     for row in rows:
         print(f'  unit {row[0]:52s} {row[1]:10s} {row[2]}')
     for name in names:
