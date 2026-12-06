@@ -239,7 +239,7 @@ not proven either:
 | `evidence/climate-2026-11-28/run6/` | same 24-id registration; no stream frames; no `NAC_TILE_*` report (shell stopped consuming `extra.cmd`) | same |
 | `evidence/climate-fleet-run7/` | 1500 sensor-plane writes, host-side QEMU termination; the launcher's RAM log was never readable | same; the writer is not attributable to the climate app |
 | `evidence/climate-2026-12-06/run8/` (branch `zeron/orch-climate`) | B8 master stall (`NAC_MASTER_START_FAILED`), no launcher trace, no 24-id registration, no frame | same; a B8 boot cannot answer B4 |
-| `evidence/climate-2026-12-01/f3-run1/` | master owned; launcher fast-fail/`/proc` liveness guard never produced a report | app progress after exec |
+| `evidence/climate-2026-12-01/f3-run1/` | master owned; `wait_owner` fast-fail declared the app dead at 60 s because pidof and `/proc/*/comm` missed it, and the report stayed empty | how far the app got after exec |
 | `evidence/climate-2026-12-01/f3-run2-attempt3/` | start line delivered, but zero `NAC_TILE_*` output (mangled mailbox / silent launcher) | same |
 
 A grep over the kept evidence finds **no** `com.ovip.hmi.ClimateService`, no
