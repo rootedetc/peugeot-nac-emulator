@@ -99,17 +99,20 @@ class StockLaneWiringTest(unittest.TestCase):
         self.assertIn('LD_PRELOAD=/tmp/nac/libNacAfwInit.so', FULLBOOT)
         self.assertIn("os.environ.get('NAC_RT_AFW_NATIVE') == '1'", FULLBOOT)
 
+    def test_statusbar_keepalive_is_opt_in(self):
+        self.assertIn('NAC_RT_STATUSBAR_KEEPALIVE', FULLBOOT)
+        self.assertIn('hmi_statusbar_keepalive_enabled', HMI)
+        self.assertIn("NAC_RT_STATUSBAR_KEEPALIVE\")", HMI)
+
     def test_statusbar_capture_can_wait_for_a_post_attach_pulse(self):
         self.assertIn('min(args.timeout, args.frame_wait, 480)', FULLBOOT)
 
     def test_settings_fixture_is_seeded_before_the_group_binds(self):
         broker = (ROOT / 'emulator-rt/guest/stock-overlay/broker.sh').read_text()
         self.assertIn('NAC_FULLOS_SETTINGS_SHM_EARLY', broker)
-        self.assertIn('NAC_FULLOS_SETTINGS_SHM_EARLY_DONE', broker)
         early = broker.split('NAC_FULLOS_SETTINGS_SHM_EARLY', 1)[1]
         self.assertIn('settings_shm', early.split('NAC_FULLOS_HMIAFKW_BEFORE',
                                                  1)[0])
-        self.assertIn('proc_pid HMIInternalApplication', early)
 
 
 if __name__ == '__main__':

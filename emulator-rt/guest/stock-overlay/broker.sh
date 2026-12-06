@@ -226,29 +226,6 @@ echo "NAC_FULLOS_HMIAFKW_PIDS master=${master:-0} hmi=$(proc_pid HMIInternalAppl
 [ -n "${master:-}" ] && maps "$master" master
 [ -n "${master:-}" ] && fd_check "$master" master
 
-# Seed the temperature availability/value as soon as the HMI process exists.
-# The status-bar group binds later (attach is ~100 s after HMI start under TCG);
-# writing only after the master/internal-service waits put the value after the
-# group had already read 0 (run2/run5). The helper waits for the HMI's real
-# SettingsSharedMemory segment and writes the stock ExtTempAvailability enum.
-i=0
-while [ "$i" -lt 240 ]; do
-    hmi_early=$(proc_pid HMIInternalApplication)
-    [ -n "${hmi_early:-}" ] && break
-    i=$((i + 1))
-    sleep 1
-done
-echo "NAC_FULLOS_SETTINGS_SHM_EARLY hmi=${hmi_early:-0} wait=${i}s"
-i=0
-while [ "$i" -lt 30 ]; do
-    _sshm=$(settings_shm 2>&1)
-    echo "$_sshm"
-    echo "$_sshm" | /bin/busybox grep -q 'NAC_SETTINGS_SHM state=write' && break
-    i=$((i + 1))
-    sleep 1
-done
-echo "NAC_FULLOS_SETTINGS_SHM_EARLY_DONE written=$(echo "$_sshm" | /bin/busybox grep -c 'NAC_SETTINGS_SHM state=write') wait=${i}s"
-
 echo "NAC_FULLOS_HMIAFKW_BEFORE"
 hmi_afwk_state
 

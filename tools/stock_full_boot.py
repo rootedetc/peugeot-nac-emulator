@@ -481,6 +481,11 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         variant_text += '\nEnvironment=NAC_RT_TIMEGROUP_PROBE=1\n'
     if with_display and os.environ.get('NAC_RT_TEMPGROUP_PROBE') == '1':
         variant_text += '\nEnvironment=NAC_RT_TEMPGROUP_PROBE=1\n'
+    if with_display and os.environ.get('NAC_RT_STATUSBAR_KEEPALIVE') == '1':
+        # Opt-in experiment: re-request the stock WHD statusbar screens from
+        # the repaint tick. Default off; run7 showed the re-show path can end
+        # in an HMI fault without a captured frame.
+        variant_text += '\nEnvironment=NAC_RT_STATUSBAR_KEEPALIVE=1\n'
     if with_display and os.environ.get('NAC_RT_ITEM_TEXT') == '1':
         variant_text += '\nEnvironment=NAC_RT_ITEM_TEXT=1\n'
     if with_display and os.environ.get('NAC_RT_MOCK_VERBOSE') == '1':
@@ -1957,8 +1962,8 @@ def main() -> int:
     for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4',
                  'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT',
                  'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_TEMPGROUP_PROBE',
-                 'NAC_RT_DATETIME_DISP', 'NAC_RT_AFW_NATIVE',
-                 'NAC_RT_GRAB_STATUSLINE'):
+                 'NAC_RT_STATUSBAR_KEEPALIVE', 'NAC_RT_DATETIME_DISP',
+                 'NAC_RT_AFW_NATIVE', 'NAC_RT_GRAB_STATUSLINE'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 

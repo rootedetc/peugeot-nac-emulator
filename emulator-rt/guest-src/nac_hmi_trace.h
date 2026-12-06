@@ -884,9 +884,16 @@ static void hmi_reparent_statusbar(void *item, int right) {
  * is the same placement-only shim as the initial reparent; no pixel is drawn
  * here. Called from the GUI-thread event-loop heartbeat and from the carousel
  * afterRendering, bounded. */
+static int hmi_statusbar_keepalive_enabled(void)
+{
+    const char *v = getenv("NAC_RT_STATUSBAR_KEEPALIVE");
+    return v && v[0] == '1' && !v[1];
+}
+
 static void hmi_statusbar_keepalive(void)
 {
     static unsigned int calls;
+    if (!hmi_statusbar_keepalive_enabled()) return;
     if (!hmi_statusbar_left_id && !hmi_statusbar_right_id) return;
     if (calls >= 180) return;
     ++calls;
