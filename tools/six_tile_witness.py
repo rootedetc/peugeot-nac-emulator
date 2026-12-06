@@ -886,6 +886,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-settled')
                 st['tiles'][tile]['settled_frame'] = info
                 st['open_settled'] = True
+                # Same shipped stream, same bridge/GL provenance: if the
+                # settled frame carries more real pixels than the first paint,
+                # it is the better OPEN evidence (slow QML/persistence reads).
+                if info.get('nonblack', 0) > st['tiles'][tile]['pixels']:
+                    st['tiles'][tile]['pixels'] = info['nonblack']
+                    st['tiles'][tile]['frame'] = info
                 print(f'SIX {tile} settled pixels={info.get("nonblack")} '
                       f'{info}', flush=True)
             rec = st['tiles'][tile]
