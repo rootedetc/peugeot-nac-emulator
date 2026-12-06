@@ -210,6 +210,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'home_proof': 'none',
                       'bridge_loaded': False, 'gl_swap': False,
                       'capture_skip': False, 'frame': None,
+                      'home_frame': None,
                       'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
@@ -270,7 +271,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                        'launched', 'connected', 'connected_frame', 'retries',
                        'home_queued', 'home_focus', 'home_seen', 'home_guest',
                        'home_proof', 'bridge_loaded', 'gl_swap', 'capture_skip',
-                       'frame', 'attempt_errors', 'errors')} for t in SELECTED},
+                       'frame', 'home_frame', 'attempt_errors', 'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
                    # the verdict tag itself, so a reader (and the one-shot
@@ -904,6 +905,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['home_guest'] = False
                 rec['home_proof'] = 'none'
                 rec['frame'] = None
+                rec['home_frame'] = None
                 rec['bridge_loaded'] = False
                 rec['gl_swap'] = False
                 rec['capture_skip'] = False
@@ -973,6 +975,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if rec['home_queued'] and not guest_home and now - st['t0'] < HOME_WAIT:
                 return None   # give the real HMI time to request the carousel
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
+            # Record the captured frame's provenance/non-black count with the
+            # HOME verdict: a counted requestShow delta is the proof, but a
+            # real (non-black) HMI frame has to be there too, and the reviewer
+            # must be able to check it without re-running.
+            rec['home_frame'] = info
             # Record the facts the HOME verdict depends on so the evidence is
             # self-describing: a rejected click (queued=False) never reached the
             # guest, and focus=None is the pre-focus default, which must not be
