@@ -1364,6 +1364,17 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+                 # B9 Settings profile names (2026-12-06) - same class of bug as
+                 # NAC_TILE_MMS_MODE above, one file over.
+                 # services.d/17-pcl-fixture.sh reads NAC_RT_PCL_PROFILE_NAMES
+                 # (append ERG_OVIP_PROFILE_NAME_1..3 to the settings seed) and
+                 # NAC_RT_PCL_FIXTURE_WAIT (how long to wait for pers_admin_svc),
+                 # but the NAC_RT_* list above carries only PCL_FIXTURE,
+                 # PCL_FIXTURE_APPS and PCL_PRIVACY_BYTE. Without these entries
+                 # the hook always saw 0 and the profile-name payload was
+                 # silently skipped, so Settings kept its placeholder for a
+                 # reason unrelated to persistence.
+                 'NAC_RT_PCL_PROFILE_NAMES', 'NAC_RT_PCL_FIXTURE_WAIT',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):

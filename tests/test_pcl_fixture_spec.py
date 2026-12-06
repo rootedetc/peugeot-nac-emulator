@@ -165,7 +165,7 @@ class GeneratedAssets(unittest.TestCase):
         self.assertEqual(data, b'\x00')
 
     def test_settings_privacy_is_declared_but_not_seeded(self):
-        _, declared, seeds = self.specs['ovip-sys-hmi-settings-app']
+        _, declared, seeds = self.specs[spec.SETTINGS_APP_ID]
         self.assertIn(spec.PRIVACY_KEY, declared)
         self.assertNotIn(spec.PRIVACY_KEY, seeds)
 
@@ -207,22 +207,28 @@ class UserProfileNameFixture(unittest.TestCase):
     are user data and the fixture must stay opt-in and marked as fixture.
     """
 
-    NAMES = ('ERG_OVIP_PROFILE_NAME_1', 'ERG_OVIP_PROFILE_NAME_2',
-             'ERG_OVIP_PROFILE_NAME_3')
+    NAMES = spec.SETTINGS_PROFILE_NAME_KEYS
 
-    def test_fixture_names_are_the_keys_the_settings_lib_registers(self):
+    def _fixture_values(self):
+        values = {}
         text = (ASSETS / 'pcl-settings-userprofile.txt').read_text()
-        keys = []
         for line in text.splitlines():
             line = line.strip()
             if not line or line.startswith('#'):
                 continue
             key, hexv = line.split('\t')
-            keys.append(key)
-            raw = bytes.fromhex(hexv)
+            values[key] = bytes.fromhex(hexv)
+        return values
+
+    def test_fixture_names_are_the_keys_the_settings_lib_registers(self):
+        text = (ASSETS / 'pcl-settings-userprofile.txt').read_text()
+        self.assertIn(f'# app: {spec.SETTINGS_APP_ID}', text)
+        self.assertNotIn('ovip-sys-hmi-settings-app', text)
+        values = self._fixture_values()
+        self.assertEqual(list(values), list(self.NAMES))
+        for key, raw in values.items():
             self.assertTrue(raw, f'{key}: empty payload')
             self.assertTrue(raw.isascii(), f'{key}: not plain text')
-        self.assertEqual(keys, list(self.NAMES))
 
     def test_fixture_file_is_not_a_factory_document_value(self):
         if not spec.FACTORY_DOC.exists():
@@ -233,12 +239,43 @@ class UserProfileNameFixture(unittest.TestCase):
             self.assertNotIn(key, factory)
             self.assertNotIn(key, registry)
 
-    def test_profile_names_stay_out_of_the_factory_fixture_spec(self):
-        _, declared, seeds = spec.app_specs(spec.load_factory())[
-            'ovip-sys-hmi-settings-app']
+    def test_profile_names_are_declared_in_the_rct_but_not_seeded(self):
+        # A write-only key can never be read back: the locally created RCT row
+        # has a zeroed PersistenceConfigurationKey_s, so pclKeyGetSize() is 0.
+        # The declaration is the fix; the name bytes stay opt-in fixture data.
+        _, declared, seeds = spec.app_specs({})[spec.SETTINGS_APP_ID]
         for key in self.NAMES:
-            self.assertNotIn(key, declared)
+            self.assertIn(key, declared)
             self.assertNotIn(key, seeds)
+
+    def test_committed_settings_rct_has_the_profile_rows_under_the_right_id(self):
+        path = ASSETS / 'rct-factory-settings.itz'
+        rows = read_rct_rows(path)
+        # Exact set: a stale row from an older key list must not survive.
+        self.assertEqual(sorted(rows), sorted(spec.SETTINGS_PCL_KEYS))
+        values = self._fixture_values()
+        for key in self.NAMES:
+            self.assertIn(key, rows)
+            size, blob = rows[key]
+            self.assertEqual(size, CFG_SIZE)
+            policy, storage, rtype, perm, max_size = struct.unpack_from(
+                '<iiiii', blob, 0)
+            self.assertEqual((policy, storage, rtype, perm), (1, 0, 0, 0))
+            self.assertGreaterEqual(max_size, len(values[key]), key)
+            responsible = blob[20:20 + PERS_MAX].split(b'\0')[0].decode()
+            self.assertEqual(responsible, spec.SETTINGS_APP_ID)
+
+    def test_base_settings_seed_does_not_contain_the_names(self):
+        text = (ASSETS / 'pcl-settings.txt').read_text()
+        self.assertTrue(text.startswith(f'# app: {spec.SETTINGS_APP_ID}\n'))
+        self.assertNotIn('PROFILE_NAME', text)
+
+    def test_hook_uses_the_shipped_settings_app_id(self):
+        hook = (REPO / 'emulator-rt' / 'guest' / 'services.d' /
+                '17-pcl-fixture.sh').read_text()
+        self.assertIn('ovip-sys-hmi-settings)', hook)
+        self.assertNotIn('ovip-sys-hmi-settings-app', hook)
+        self.assertIn(spec.SETTINGS_APP_ID, hook)
 
     def test_hook_gate_is_opt_in(self):
         hook = (REPO / 'emulator-rt' / 'guest' / 'services.d' /
@@ -246,6 +283,90 @@ class UserProfileNameFixture(unittest.TestCase):
         self.assertIn('NAC_RT_PCL_PROFILE_NAMES:-0', hook)
         self.assertIn('pcl-settings-userprofile.txt', hook)
         self.assertIn('EMULATOR FIXTURE, not car data', hook)
+
+    def test_settings_witness_starts_the_persistence_services(self):
+        """A settings-only witness must not skip app_services.
+
+        pers_admin_svc is started by hmi-start's app_services(), and PCL init
+        fails with -36 without it. apps has set NAC_RT_APP_SERVICES=1 for its
+        own reason; settings-only runs need the same prerequisite so the
+        opt-in profile names can be written through pclKeyWriteData.
+        """
+        src = (REPO / 'tools' / 'six_tile_witness.py').read_text()
+        self.assertIn("'settings' in SELECTED", src)
+        self.assertIn("if 'apps' in SELECTED or 'settings' in SELECTED:", src)
+        self.assertIn("os.environ.setdefault('NAC_RT_APP_SERVICES', '1')", src)
+
+    def test_hook_knobs_are_forwarded_by_the_host_lane(self):
+        """The same failure class as NAC_TILE_MMS_MODE, one file over.
+
+        ``qemu_rt3.py`` forwards only the env names listed in its NAC_RT_* and
+        verbatim literals. ``17-pcl-fixture.sh`` reads NAC_RT_PCL_PROFILE_NAMES
+        and NAC_RT_PCL_FIXTURE_WAIT, but the NAC_RT_* list carried only
+        PCL_FIXTURE / PCL_FIXTURE_APPS / PCL_PRIVACY_BYTE, so a host that set
+        the opt-in still seeded no profile names and Settings kept its
+        placeholder. Source scan: the lists are literals and a behavioural test
+        would need a QEMU boot.
+        """
+        import re
+        src = (REPO / 'tools' / 'qemu_rt3.py').read_text()
+        hook = (REPO / 'emulator-rt' / 'guest' / 'services.d' /
+                '17-pcl-fixture.sh').read_text()
+        m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", src, re.S)
+        self.assertIsNotNone(m, 'the verbatim passthrough list moved; '
+                                'update this test')
+        block = m.group(0)
+        for knob in ('NAC_RT_PCL_PROFILE_NAMES', 'NAC_RT_PCL_FIXTURE_WAIT'):
+            self.assertIn(knob, hook, f'{knob} is not read by the hook')
+            self.assertIn(f"'{knob}'", block,
+                          f'{knob} is read in the guest but not forwarded by '
+                          f'qemu_rt3.py')
+
+
+class SettingsIdentityAndBuilder(unittest.TestCase):
+    """The Settings PCL namespace and the RCT writer must not drift again.
+
+    Static RE (notes/re/settings-pers-admin-2026-12-06.md §B.2/§C.3):
+    `libSettingsHMILib` passes the literal `ovip-sys-hmi-settings` to
+    CPersistence, and `ovip-sys-hmi-settings-app` occurs nowhere in the shipped
+    rootfs. The old id made the fixture write to a directory SettingsApp never
+    opened.
+    """
+
+    def test_app_spec_uses_the_shipped_literal(self):
+        specs = spec.app_specs({})
+        self.assertIn(spec.SETTINGS_APP_ID, specs)
+        self.assertEqual(spec.SETTINGS_APP_ID, 'ovip-sys-hmi-settings')
+        self.assertNotIn('ovip-sys-hmi-settings-app', specs)
+
+    def test_guest_rct_staging_uses_the_shipped_literal(self):
+        src = (REPO / 'emulator-rt' / 'guest' / 'hmi-start.sh').read_text()
+        self.assertIn('ovip-sys-hmi-settings)', src)
+        self.assertIn(' ovip-sys-hmi-settings ', src)
+        self.assertNotIn('ovip-sys-hmi-settings-app', src)
+
+    def test_builder_rewrites_the_rct_and_has_no_stale_rows(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'rct-factory-settings.itz'
+            # Pre-seed a stale row the way an older key list would have left it.
+            con = sqlite3.connect(path)
+            con.execute('CREATE TABLE LocalDB (ResourceID TEXT PRIMARY KEY, '
+                        'DataSize INTEGER, Data BLOB)')
+            con.execute('INSERT INTO LocalDB VALUES (?, ?, ?)',
+                        ('STALE_OLD_KEY', 212, b'\0' * 212))
+            con.commit()
+            con.close()
+            n = spec.build_unit(d, spec.SETTINGS_APP_ID, 'settings',
+                                spec.SETTINGS_PCL_KEYS, (), {})
+            self.assertEqual(n, 0)
+            rows = read_rct_rows(path)
+        self.assertEqual(sorted(rows), sorted(spec.SETTINGS_PCL_KEYS))
+        for _size, blob in rows.values():
+            self.assertEqual(blob[20:20 + PERS_MAX].split(b'\0')[0].decode(),
+                             spec.SETTINGS_APP_ID)
+        # The committed asset must be exactly what the generator writes.
+        self.assertEqual(rows, read_rct_rows(ASSETS / 'rct-factory-settings.itz'))
 
 
 if __name__ == '__main__':

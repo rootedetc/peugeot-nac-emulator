@@ -83,6 +83,25 @@ CLIMATE_PCL_KEYS = (
 
 PRIVACY_KEY = 'ERG_OVIP_PRIVACY_MODE_VALUE'   # libSettingsAppLogic 0x36bf094c
 
+# SettingsApp's PCL application namespace is the shipped literal
+# `ovip-sys-hmi-settings` (libSettingsHMILib, VMA 0x3787e838), i.e. the systemd
+# unit name without `.service`. The old `...-app` id matched no shipped unit or
+# literal, so the app looked in a different `/Data/mnt-wt/<app>/` directory than
+# the fixture staged. See notes/re/settings-pers-admin-2026-12-06.md §B.2/§C.3.
+SETTINGS_APP_ID = 'ovip-sys-hmi-settings'
+
+# The three profile-name keys libSettingsHMILib registers (CPersistence key
+# table at file offset 0x716d0). They are user data, not factory telecoding:
+# no shipped document carries them. A PCL write-only key can never be read back
+# (the locally created RCT row has a zeroed PersistenceConfigurationKey_s), so
+# the keys must be declared here; the values are written only by the opt-in
+# profile-name fixture through pclKeyWriteData.
+SETTINGS_PROFILE_NAME_KEYS = (
+    'ERG_OVIP_PROFILE_NAME_1',
+    'ERG_OVIP_PROFILE_NAME_2',
+    'ERG_OVIP_PROFILE_NAME_3',
+)
+
 # The shipped factory telecoding document has no climate key at all, but the
 # unit ships the *registry* for this build:
 #   usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv
@@ -150,9 +169,10 @@ def load_factory(path=FACTORY_DOC):
     return rct.load_resource_document(str(path))
 
 
-# Keys libSettingsAppLogic.so.1.0.0 reads through the real PCL API. None of
-# them is in the shipped factory telecoding document, so they are declared in
-# the RCT but never seeded with an invented value.
+# Keys libSettingsAppLogic.so.1.0.0 reads through the real PCL API, plus the
+# three profile-name keys registered by libSettingsHMILib. None of them is in
+# the shipped factory telecoding document, so they are declared in the RCT but
+# never seeded with an invented value.
 SETTINGS_PCL_KEYS = (
     'ERG_OVIP_PRIVACY_MODE_VALUE',
     'ERG_OVIP_DAT_DG_LUM_MANAGEMENT',
@@ -164,7 +184,7 @@ SETTINGS_PCL_KEYS = (
     'ERG_DSH_BTEL_AMBIANCE_DEFAULT_000',
     'ERG_OVIP_DBZ_BTEL_ATT_DG_ECRAN_SECOND_000',
     'ERG_OVIP_ELI_BTEL_PRIVACY_MODE_CFG_000_1',
-)
+) + SETTINGS_PROFILE_NAME_KEYS
 
 # The factory telecoding keys for language/theme/ambiance/luminosity are read
 # by the UIFwk MASTER and DispMgrDaemon at process start, not by SettingsApp.
@@ -182,7 +202,7 @@ def app_specs(factory):
         'ovip-sys-conn-internet-app': (
             'internet', INTERNET_FACTORY_KEYS + CLIMATE_PCL_KEYS,
             INTERNET_FACTORY_KEYS),
-        'ovip-sys-hmi-settings-app': (
+        SETTINGS_APP_ID: (
             'settings', SETTINGS_PCL_KEYS, ()),
         'ovip-sys-media-app': ('media', MEDIA_PCL_KEYS, ()),
         # Climate: the app imports no pcl* symbol, but the DiagnosisService it
@@ -199,6 +219,53 @@ def app_specs(factory):
     }
 
 
+def build_unit(outdir, unit, tag, declared, seeds, factory,
+               registry=None):
+    """Write one unit's RCT and seed list; return the number of seeded values.
+
+    The RCT file is removed first: a previous build must not leave rows from an
+    older key list behind. Those stale rows keep the old `responsible` app id
+    and can make a read look declared when the app's real namespace is wrong.
+    """
+    factory = factory or {}
+    registry = registry or {}
+    outdir = Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    allowed = set(factory) | set(registry)
+    missing = [k for k in seeds if k not in allowed]
+    if missing:
+        raise SystemExit(f'{unit}: keys absent from the shipped factory '
+                         'document: ' + ', '.join(missing))
+    # RCT: declare with room for the factory payload, or 4096 bytes for a
+    # declared-but-unseeded key (the app writes its own state later).
+    resource_data = {}
+    for k in declared:
+        if k in factory:
+            resource_data[k] = factory[k]
+        elif k in registry:
+            # shipped default payload, padded to the declared size; the
+            # documented emulator choice sets 01 on the visible features
+            size, data = registry[k]
+            if k in seeds and size == 1:
+                data = b'\x01'
+            resource_data[k] = data + b'\x00' * (size - len(data))
+        else:
+            resource_data[k] = b'\x00' * 4096
+    path = Path(outdir) / f'rct-factory-{tag}.itz'
+    if path.exists():
+        path.unlink()
+    rct.build(str(path), unit, resource_data=resource_data)
+    lines = []
+    for k in seeds:
+        if k in factory:
+            lines.append(f'{k}\t{factory[k].hex()}')
+        elif k in registry:
+            lines.append(f'{k}\t{"01" if registry[k][0] == 1 else registry[k][1].hex()}')
+    text = f'# app: {unit}\n' + '\n'.join(lines) + '\n'
+    (Path(outdir) / f'pcl-{tag}.txt').write_text(text)
+    return len(lines)
+
+
 def build(outdir, factory_path=FACTORY_DOC):
     factory = load_factory(factory_path)
     outdir = Path(outdir)
@@ -206,39 +273,9 @@ def build(outdir, factory_path=FACTORY_DOC):
 
     written = []
     for unit, (tag, declared, seeds) in app_specs(factory).items():
-        allowed = set(factory) | set(registry_defaults())
-        missing = [k for k in seeds if k not in allowed]
-        if missing:
-            raise SystemExit(f'{unit}: keys absent from the shipped factory '
-                             'document: ' + ', '.join(missing))
-        # RCT: declare with room for the factory payload, or 4096 bytes for a
-        # declared-but-unseeded key (the app writes its own state later).
         registry = registry_defaults() if tag == 'climate' else {}
-        resource_data = {}
-        for k in declared:
-            if k in factory:
-                resource_data[k] = factory[k]
-            elif k in registry:
-                # shipped default payload, padded to the declared size; the
-                # documented emulator choice sets 01 on the visible features
-                size, data = registry[k]
-                if k in seeds and size == 1:
-                    data = b'\x01'
-                resource_data[k] = data + b'\x00' * (size - len(data))
-            else:
-                resource_data[k] = b'\x00' * 4096
-        rct.build(str(outdir / f'rct-factory-{tag}.itz'), unit,
-                  resource_data=resource_data)
-        registry = registry_defaults() if tag == 'climate' else {}
-        lines = []
-        for k in seeds:
-            if k in factory:
-                lines.append(f'{k}\t{factory[k].hex()}')
-            elif k in registry:
-                lines.append(f'{k}\t{"01" if registry[k][0] == 1 else registry[k][1].hex()}')
-        text = f'# app: {unit}\n' + '\n'.join(lines) + '\n'
-        (outdir / f'pcl-{tag}.txt').write_text(text)
-        written.append((unit, tag, len(lines)))
+        n = build_unit(outdir, unit, tag, declared, seeds, factory, registry)
+        written.append((unit, tag, n))
     return written
 
 

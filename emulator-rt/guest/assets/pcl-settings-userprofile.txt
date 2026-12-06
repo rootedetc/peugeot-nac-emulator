@@ -1,4 +1,4 @@
-# app: ovip-sys-hmi-settings-app
+# app: ovip-sys-hmi-settings
 #
 # EMULATOR FIXTURE - NOT A READING FROM A CAR.
 #
@@ -11,6 +11,10 @@
 # 136 resources) and the shipped emb registry
 # (usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv, 1233 rows) carry
 # no PROFILE_NAME key and no name text, so there is nothing to copy.
+#
+# The app id is SettingsApp's shipped PCL literal `ovip-sys-hmi-settings`
+# (libSettingsHMILib VMA 0x3787e838), not `...-settings-app`; the RCT, its
+# `responsible` rows and NAC_PCL_SEED_APP must all use that same string.
 #
 # Without these keys the shipped QML falls back to its own "Profile N"
 # placeholders (TabProfile.qml: textForLabelUserProfileName() -> custom_1305).

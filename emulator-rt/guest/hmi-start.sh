@@ -924,7 +924,7 @@ fi
     # empty SQLite database for the known emulator units - it is data that a
     # real car has on its factory partition, never shipped binary bytes.
     if [ "${NAC_RT_SEED_RCT:-0}" = "1" ]; then
-        nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app"}
+        nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings ovip-sys-radio-app"}
         # NAC_RT_SEED_RCT_NAV=1 adds the nav stack units (B3/T-NAV-1):
         # genkit.service owns the org.genivi.navigationcore.* D-Bus names the
         # shipped NavigationApp aborts without; its persistence init needs
@@ -945,8 +945,10 @@ fi
         # NAC_RT_SEED_RCT_FACTORY=1 gives the apps an RCT that declares the
         # shipped factory telecoding resources (tools/pcl_fixture_spec.py) so
         # libNacPclSeed.so can write their values through the real PCL API.
+        # Settings is included even when the caller overrides SEED_RCT_UNITS:
+        # its RCT also declares the profile-name rows the opt-in fixture writes.
         if [ "${NAC_RT_SEED_RCT_FACTORY:-0}" = "1" ]; then
-            for nac_u in ovip-sys-media-app ovip-sys-veh-climate; do
+            for nac_u in ovip-sys-hmi-settings ovip-sys-media-app ovip-sys-veh-climate; do
                 case " $nac_rct_units " in
                     *" $nac_u "*) ;; *) nac_rct_units="$nac_rct_units $nac_u" ;;
                 esac
@@ -966,7 +968,10 @@ fi
                 navkit)
                     nac_rct=/tmp/nac/assets/rct-nav-navkit.itz ;;
                 ovip-sys-conn-internet-app) nac_rct_tag=internet ;;
-                ovip-sys-hmi-settings-app)  nac_rct_tag=settings ;;
+                # SettingsApp's PCL id is the shipped literal
+                # `ovip-sys-hmi-settings` (libSettingsHMILib 0x3787e838), not
+                # the old `...-settings-app` name that no shipped unit used.
+                ovip-sys-hmi-settings)      nac_rct_tag=settings ;;
                 ovip-sys-media-app)         nac_rct_tag=media ;;
                 ovip-sys-veh-climate)       nac_rct_tag=climate ;;
                 *)
