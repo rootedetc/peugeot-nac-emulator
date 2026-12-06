@@ -764,6 +764,39 @@ def park_request(out=None) -> dict:
     return info
 
 
+def guest_park_diag(info: dict, out=None, wait_s: float = 2.0) -> None:
+    """One-shot guest-side readback of what the bridge did at park time.
+
+    The bridge's stderr goes to /tmp/nac-combined-hmi.log INSIDE the guest and
+    is deliberately not tailed onto the console (app log flooding starves the
+    mailbox). So a probe that cannot connect must not be a blind failure: this
+    asks the live shell (create-time console works) for the bridge's park lines
+    and the guest TCP table entry for the probe port, once, bounded, and stores
+    the delimited output in the evidence. Never a claim: diagnostics only.
+    """
+    out = out or sys.stdout
+    port = info.get('bridge_probe_port')
+    hexport = f'{int(port):04X}' if port else '0'
+    command = ("sh -c 'echo PARKDIAG_BEGIN; "
+               "grep -aE \"STREAM_PARK|BRIDGE_CONNECT|STREAM_CLI\" "
+               "/tmp/nac-combined-hmi.log | tail -12; "
+               f"grep -i \"{hexport}\" /proc/net/tcp; echo PARKDIAG_END'")
+    try:
+        queue_guest_command(command)
+    except (OSError, TypeError) as exc:
+        info['guest_diag_error'] = f'{type(exc).__name__}: {exc}'
+        return
+    time.sleep(wait_s)
+    text = console()
+    block = console_block(text, 'PARKDIAG_BEGIN', 'PARKDIAG_END')
+    if block:
+        info['guest_diag'] = block.strip()
+        print(f'INSTANT park: guest diag (probe port {port}):\n{block.strip()}',
+              file=out, flush=True)
+    else:
+        info['guest_diag_error'] = 'no PARKDIAG block on the console in %.1fs' % wait_s
+
+
 def park_bridge_readback(info: dict, server, attempts: int = 4) -> None:
     """Ask the (just latched) bridge for its own park state over the listener.
 
@@ -794,6 +827,7 @@ def park_bridge_readback(info: dict, server, attempts: int = 4) -> None:
         time.sleep(0.2)
     print(f'INSTANT park: bridge NACR unanswered ({info.get("bridge_state_error")}); '
           f'the socket-drop ack stands alone', flush=True)
+    guest_park_diag(info)
 
 
 def park_poll(info: dict, server) -> str | None:
