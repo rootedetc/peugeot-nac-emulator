@@ -159,7 +159,7 @@ the climate stack that calls `QDBusConnection::registerService`.
 7. `ClimateHMIServiceStub::createAdaptor(QObject*)` (`0x6b5c`):
    - `0x6b80`: `if ([this+8] != 0) return [this+8];` (idempotent, `+8` = adaptor);
    - `0x6bb0`: `QDBusConnection bus = QDBusConnection::systemBus();`
-   - `0x6bbc/0x6bc0`: `QString::fromAscii("/OClimateHMIService", 19)` (`0xb758`);
+   - `0x6bb8/0x6bc0`: `QString::fromAscii("/OClimateHMIService", 19)` (`0xb758`);
    - `0x6bdc`: `bus.registerObject("/OClimateHMIService", parent, /*flags=*/1)`
      (`mov r3,#1`); result only selects a log line (`0x6c00` → success log
      `0x6c08…`, string `0xb774`; failure path silently joins at `0x6d58`);
@@ -193,7 +193,7 @@ the climate stack that calls `QDBusConnection::registerService`.
 | G4 | `0x378d3ddc` | `invokeMethod("createAdaptor")` returns null | nothing owned; caller does not check | (no line beyond G3's) |
 | G5 | `0x6b80` | `[this+8] != 0` (second call) | returns the existing adaptor | — |
 | G6 | `0x6d74` → `0x6d98` | `bus.registerService("com.ovip.hmi.ClimateService")` false | destroys connection, returns null ⇒ G4 | only the Qt `QDBusConnection` warning |
-| G7 | `0x6bdc` | `registerObject("/OClimateHMIService")` false (path already registered) | **not fatal** — name is still attempted | ` Object  was registered over systemBus` is the *success* line |
+| G7 | `0x6bdc` | `registerObject("/OClimateHMIService")` false (path already registered) | **not fatal** — only the `Object was registered` log line is skipped; the name is still attempted | ` Object  was registered over systemBus` (success line, `0xb774`) |
 
 Not on this path (explicitly checked):
 
