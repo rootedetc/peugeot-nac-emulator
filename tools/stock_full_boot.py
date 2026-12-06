@@ -1559,11 +1559,11 @@ def run_boot(args) -> int:
     print(f'run dir: {run_dir}')
     print(f'evidence: {out_dir}')
     # In shared-layout mode the real status bars attach late (about 200 s
-    # under TCG) and the DateTimeStatus pulse that makes clock/temperature data
-    # readable arrives after that; keep a bounded window past the old 240 s cap
-    # so a real post-attach frame can be selected. The caller's --frame-wait
-    # still caps it.
-    capture_timeout = min(args.timeout, args.frame_wait, 360) if statusbar_mode else args.timeout
+    # under TCG), the first carousel frame with the reparented QML follows, and
+    # the status-line groups can bind their data tens of seconds later. Keep a
+    # bounded window past the old 240 s cap (480 s) so a real post-attach frame
+    # can be selected. The caller's --frame-wait still caps it.
+    capture_timeout = min(args.timeout, args.frame_wait, 480) if statusbar_mode else args.timeout
     print(f'timeout: {capture_timeout}s (TCG)')
 
     console = Serial(out_dir / 'console.log', live=args.live)

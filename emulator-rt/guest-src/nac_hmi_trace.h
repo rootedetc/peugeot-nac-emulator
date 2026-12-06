@@ -134,17 +134,10 @@ static void hmi_show_real_statusbars(void) {
     static int done;
     if (done) return;
     done = 1;
-    if (hmi_shared_statusbar_mode()) {
-        /* The stock HMI already attaches both WHD status-bar screens on its
-         * own (the ATTACH/REPARENT lines precede this call). A second
-         * requestShow makes the shipped ScreenManager re-enter the statusbar
-         * screens; in run2 the group items lost their window before the first
-         * post-attach frame. In shared-window mode the reparented QML is
-         * already rendered by the carousel, so do not re-request it. */
-        fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_SKIP reason=shared-window "
-                        "note=stock-attached\n");
-        return;
-    }
+    /* The stock HMI registers STATUSBAR_LEFT/RIGHT early but in this lane it
+     * does not hand them to WindowManager until the stock status-line manager
+     * requests the show. Keep that request in shared-window mode too: run3
+     * skipped it and the screens never attached. */
     int l = hmi_request_show_screen(hmi_statusbar_left_id);
     int r = hmi_request_show_screen(hmi_statusbar_right_id);
     fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=%p call=%d side=RW id=%p call=%d manager=%p\n",
