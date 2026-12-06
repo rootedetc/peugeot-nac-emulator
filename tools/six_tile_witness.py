@@ -1278,6 +1278,19 @@ def main() -> int:
     if 'apps' in SELECTED:
         os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
         os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
+    # ---- lane services the shipped nav engine reads before it starts ----
+    # NavKitApp/GenKit are PCL clients: their CPersistence init needs the real
+    # persistence administrator and a per-unit RCT, and PCL resolves the unit
+    # from the systemd "name=systemd" cgroup. Without all three the shipped
+    # engine logs `unable to initialize persistence library` / error -32,
+    # CActiveUserProfileManager cannot persist the confidential
+    # DeviceSpecificAESKey, and the nav profile holder stays null (the
+    # 0x38f8b2cc SIGSEGV). This is data/services only - no pixels come from
+    # here; see notes/re/nds-rc139-profile-dependency-2026-12-06.md.
+    if 'nav' in SELECTED:
+        os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
+        os.environ.setdefault('NAC_RT_SEED_RCT_NAV', '1')
+        os.environ.setdefault('NAC_RT_FAKE_UNITS', '1')
     # Opt-in HOME-path trace in the real master (ClientBroker ->
     # HMIMaster::forceInputNotification -> CommandManager). The shim is inert
     # unless NAC_HOME_TRACE=1; the guest forwards it verbatim.
