@@ -247,6 +247,31 @@ class UserProfileNameFixture(unittest.TestCase):
         self.assertIn('pcl-settings-userprofile.txt', hook)
         self.assertIn('EMULATOR FIXTURE, not car data', hook)
 
+    def test_hook_knobs_are_forwarded_by_the_host_lane(self):
+        """The same failure class as NAC_TILE_MMS_MODE, one file over.
+
+        ``qemu_rt3.py`` forwards only the env names listed in its NAC_RT_* and
+        verbatim literals. ``17-pcl-fixture.sh`` reads NAC_RT_PCL_PROFILE_NAMES
+        and NAC_RT_PCL_FIXTURE_WAIT, but the NAC_RT_* list carried only
+        PCL_FIXTURE / PCL_FIXTURE_APPS / PCL_PRIVACY_BYTE, so a host that set
+        the opt-in still seeded no profile names and the Settings page kept its
+        placeholder. Source scan: the lists are literals and a behavioural test
+        would need a QEMU boot.
+        """
+        import re
+        src = (REPO / 'tools' / 'qemu_rt3.py').read_text()
+        hook = (REPO / 'emulator-rt' / 'guest' / 'services.d' /
+                '17-pcl-fixture.sh').read_text()
+        m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", src, re.S)
+        self.assertIsNotNone(m, 'the verbatim passthrough list moved; '
+                                'update this test')
+        block = m.group(0)
+        for knob in ('NAC_RT_PCL_PROFILE_NAMES', 'NAC_RT_PCL_FIXTURE_WAIT'):
+            self.assertIn(knob, hook, f'{knob} is not read by the hook')
+            self.assertIn(f"'{knob}'", block,
+                          f'{knob} is read in the guest but not forwarded by '
+                          f'qemu_rt3.py')
+
 
 if __name__ == '__main__':
     unittest.main()
