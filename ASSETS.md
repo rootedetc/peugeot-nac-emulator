@@ -85,6 +85,37 @@ placeholder). When the owner supplies the export:
 - For a remote Codex environment, mount/upload it at the same path; the prompt
   in `CODEX-REMOTE-PROMPT.md` tells the agent to run `check_assets.py` first.
 
+### OD1 canonical source DELIVERED 2026-12-06 (W16) — PSA map update tar (EXTERNAL asset, never committed)
+
+The owner supplied the official **map update tar** instead of a raw SD dump
+(CEO directive 2026-12-06, OD1 resolved):
+
+| Field | Value |
+|---|---|
+| Path | `/Users/marko/Downloads/PSA_map-eur_21.0.0-r0-NAC_EUR_WAVE4.tar` |
+| Size | 19,021,742,080 bytes |
+| SHA-256 | `27e14a904c13a1fa698007629150e70d53e84f401af3fb5ef81b8fc5fb8e6580` |
+| Format | PSA SWL update package: `UpdateInfo.xml` (UpdateType `map-eur`, `21.0.0-r0`, provider TOMTOM, EcuType `NAC_EUR_WAVE4`, UpdateID `002315011786985407`), signed `MediaVersion.ini`, `HashList.ini` per-file sha256, one `map-eur_21.0.0-r0_armv7a.ipk` meta package + 10 `.ttpkg` TomTom CS-V1.0 map containers under `SWL/002315011786985407/Data/data-pkg/NAV/MAP/` |
+| Provenance | Official Peugeot/Continental cartography download for NAC EUR WAVE4 (owner-authorized); licensed content — **never commit the tar, any extracted file, or any image built from it** |
+
+W16 handling (see `notes/nav-mapsd-wiring-2026-12-06.md`):
+
+- the tar stays at its Downloads path (read-only); the unpacked plain payload
+  and all derived images live outside the repo at
+  `/Users/marko/nac-external-assets/nav-map-eur-21.0.0-r0/`
+  (`sd-root/map/` unpacked tree, full per-file manifest `manifest-full.sha256`
+  sha256 `8f0944f8cb8f349c3d92f13f86b49aec8704f2c94a9b95cd0dd253d9c32b0f34`,
+  ext4 base `nav-map-sd.img` label `NAC_OWNER_NAV` sha256
+  `c32b07d0c11967dd7b3388dedd0f61a33517d77a8efacfa8dbfe20092b6264b9`,
+  qcow2 overlay `nav-map-sd-overlay.qcow2` backed by that base);
+- QEMU attaches only the **overlay** (`snapshot=on`; backing file opened
+  read-only — the instant-boot rule), base sha256 recorded before/after every
+  run in the run evidence (`sd-base-sha256-{before,after}.txt`);
+- the guest mounts it read-only (`mount -t ext4 -o ro,noload` at
+  `/mnt/owner-nav`) and stages `map/` to `/media/nav/map` before the nav stack
+  starts (`NAC_RT_OWNER_MAP=1` hook in `tools/six_tile_witness.py`, branch
+  `zeron/orch-nav-mapsd`); nothing under `evidence/` but logs/PNG/JSON.
+
 ### Is the public firmware download the only missing piece?
 
 * **To boot with the minimal bundle:** yes — the ~259 MB bundle (or the owner's

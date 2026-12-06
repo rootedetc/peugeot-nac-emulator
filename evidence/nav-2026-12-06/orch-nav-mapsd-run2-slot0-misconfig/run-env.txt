@@ -1,0 +1,1 @@
+host_class=owner-mac qemu=QEMU emulator version 11.1.4 run=orch-nav-mapsd-run2

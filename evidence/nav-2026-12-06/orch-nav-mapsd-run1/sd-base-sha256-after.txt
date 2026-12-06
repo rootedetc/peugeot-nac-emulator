@@ -1,0 +1,3 @@
+c32b07d0c11967dd7b3388dedd0f61a33517d77a8efacfa8dbfe20092b6264b9  /Users/marko/nac-external-assets/nav-map-eur-21.0.0-r0/nav-map-sd.img
+f02c6557a90b7e5d36da3ac81cbfb5459dadbdd689c8daf341ec6862d99dee38  /Users/marko/nac-external-assets/nav-map-eur-21.0.0-r0/nav-map-sd-overlay.qcow2
+27e14a904c13a1fa698007629150e70d53e84f401af3fb5ef81b8fc5fb8e6580  /Users/marko/Downloads/PSA_map-eur_21.0.0-r0-NAC_EUR_WAVE4.tar

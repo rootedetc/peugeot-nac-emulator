@@ -683,6 +683,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 manifest = os.environ.get(
                     'NAC_OWNER_MAP_MANIFEST',
                     '/mnt/owner-nav/owner-map-sentinel.sha256')
+                # One serial line per send (mailbox ~1015 bytes): line 1 mounts
+                # the read-only SD and runs the baked helper; line 2 (W16,
+                # t0+18) is the labelled fallback bind if the helper refused.
                 send_cmd(
                     'echo SIX_OWNER_MAP_BEGIN; '
                     'modprobe sd_mod; modprobe usb-storage; modprobe ext4; '
@@ -699,8 +702,35 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     '&& echo SIX_OWNER_MOUNTED || echo SIX_OWNER_MOUNT_FAIL; '
                     f'sh /tmp/nac/nac-owner-map.sh /mnt/owner-nav {manifest}; '
                     'echo SIX_OWNER_MAP_RC=$?; echo SIX_OWNER_MAP_END')
+                st['owner_map_fallback_at'] = now + 8
                 print(f'SIX nav owner-map staging issued label={label} '
                       f'manifest={manifest}', flush=True)
+            if (tile == 'nav'
+                    and os.environ.get('NAC_RT_OWNER_MAP') == '1'
+                    and st.get('owner_map_staged')
+                    and not st.get('owner_map_fallback_done')
+                    and st.get('owner_map_fallback_at')
+                    and now >= st['owner_map_fallback_at']):
+                # W16 2026-12-06: labelled fallback when the helper refuses
+                # because the update tar carries no assembled ROOT.NDS
+                # (missing_container). The SD tree is still the real unpacked
+                # dataset: verify the sentinel manifest in-guest, require a real
+                # PRODUCT.NDS, then bind read-only directly. Distinct marker;
+                # the helper's own READY/REFUSED lines stay in the console.
+                st['owner_map_fallback_done'] = True
+                send_cmd(
+                    'echo SIX_OWNER_MAP_FB_BEGIN; '
+                    'if [ -s /mnt/owner-nav/map/PRODUCT.NDS ] '
+                    '&& [ ! -e /media/nav/map/PRODUCT.NDS ] '
+                    '&& (cd /mnt/owner-nav && sha256sum -c '
+                    'owner-map-sentinel.sha256 >/dev/null 2>&1); then '
+                    'mount --bind /mnt/owner-nav/map /media/nav/map 2>/dev/null '
+                    '&& mount -o remount,bind,ro /media/nav/map 2>/dev/null '
+                    '&& echo NAC_NAV_MAP_SD_BIND ro=1 '
+                    '|| echo NAC_NAV_MAP_SD_BIND_FAIL; '
+                    'else echo NAC_NAV_MAP_SD_BIND skip; fi; '
+                    'echo SIX_OWNER_MAP_FB_END')
+                print('SIX nav owner-map fallback bind issued', flush=True)
             if (not rec['launched']
                     and now - st['t0'] > 20
                     and now - rec.get('last_reissue', 0.0) > 30
