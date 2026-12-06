@@ -1180,7 +1180,7 @@ void tg_display_type(void *self, int dt)
  * scalar; they never draw or alter a pixel. */
 char hmi_settings_get_datetime_disp(const void *self)
     __asm__("_ZNK20SettingsSharedMemory15getDateTimeDispEv");
-int hmi_settings_get_ext_temperature_config(void)
+int hmi_settings_get_ext_temperature_config(void *self)
     __asm__("_ZN20SettingsSharedMemory23getExtTemperatureConfigEv");
 
 char hmi_settings_get_datetime_disp(const void *self)
@@ -1198,11 +1198,14 @@ char hmi_settings_get_datetime_disp(const void *self)
     return value;
 }
 
-int hmi_settings_get_ext_temperature_config(void)
+int hmi_settings_get_ext_temperature_config(void *self)
 {
-    int (*real)(void) = dlsym(NEXT,
+    /* Non-const member: `this` is the first argument. Passing no argument here
+     * crashed the HMI inside the real getter (r0 was garbage) in the first
+     * shared-window run; keep the wrapper ABI exact and test it offline. */
+    int (*real)(void *) = dlsym(NEXT,
         "_ZN20SettingsSharedMemory23getExtTemperatureConfigEv");
-    int value = real ? real() : 0;
+    int value = real ? real(self) : 0;
     static int last = -2;
     if (value != last) {
         last = value;

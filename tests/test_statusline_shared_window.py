@@ -48,6 +48,13 @@ class DataGateMarkerTest(unittest.TestCase):
     def test_master_getters_are_wrapped_with_exact_symbols(self):
         self.assertIn('_ZNK20SettingsSharedMemory15getDateTimeDispEv', HMI)
         self.assertIn('_ZN20SettingsSharedMemory23getExtTemperatureConfigEv', HMI)
+        # Both are member calls: `this` must travel in r0. The first
+        # shared-window run passed no argument to the non-const temperature
+        # getter and the HMI died inside the real function.
+        self.assertIn('int hmi_settings_get_ext_temperature_config(void *self)',
+                      HMI)
+        self.assertIn('int (*real)(void *) = dlsym(NEXT,', HMI)
+        self.assertIn('real(self) : 0', HMI)
 
     def test_readout_accepts_the_wrapper_lines(self):
         clock = sa.eval_master_consumption(
