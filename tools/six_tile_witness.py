@@ -210,7 +210,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'home_seen': False, 'home_guest': False,
                       'home_proof': 'none',
                       'bridge_loaded': False, 'gl_swap': False,
-                      'capture_skip': False, 'frame': None,
+                      'capture_skip': False, 'frame': None, 'settled_frame': None,
                       'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
@@ -272,7 +272,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                        'launched', 'connected', 'connected_frame', 'retries',
                        'home_queued', 'home_focus', 'home_seen', 'home_guest',
                        'home_proof', 'bridge_loaded', 'gl_swap', 'capture_skip',
-                       'frame', 'attempt_errors', 'errors')} for t in SELECTED},
+                       'frame', 'settled_frame', 'attempt_errors', 'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
                    # the verdict tag itself, so a reader (and the one-shot
@@ -874,6 +874,20 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return None
             if f'SIX_LOG_{tile}' not in console() and now - st['t0'] < 14:
                 return None
+            # Opt-in settled capture: wait SIX_OPEN_SETTLE seconds after the
+            # first real frame, then save a second frame from the same app
+            # stream. This is observation only (same shipped stream, no host
+            # drawing) and lets a slow QML model/persistence read appear in
+            # the evidence instead of being judged from the first paint.
+            settle = float(os.environ.get('SIX_OPEN_SETTLE', '0') or 0)
+            if settle and not st.get('open_settled'):
+                if now - st['t0'] < settle:
+                    return None
+                info = save(server, f'{st["idx"] + 1:02d}-{tile}-settled')
+                st['tiles'][tile]['settled_frame'] = info
+                st['open_settled'] = True
+                print(f'SIX {tile} settled pixels={info.get("nonblack")} '
+                      f'{info}', flush=True)
             rec = st['tiles'][tile]
             can = getattr(server, 'can_queue', None)
             if can is not None:
@@ -996,12 +1010,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['home_guest'] = False
                 rec['home_proof'] = 'none'
                 rec['frame'] = None
+                rec['settled_frame'] = None
                 rec['bridge_loaded'] = False
                 rec['gl_swap'] = False
                 rec['capture_skip'] = False
                 st['home_retry'] = False
                 for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
                             'hmi_home_sent', 'home_cmd_sent', 'home_cmd_ok',
+                            'open_settled',
                             'home_cmd_attempts', 'home_cmd_cands', 'home_cmd_i',
                             'home_show_baseline'):
                     st.pop(key, None)
@@ -1106,6 +1122,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if now - st['t0'] < 6:
                 return None
             for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
+                        'open_settled',
                         'hmi_home_sent', 'home_cmd_sent', 'home_show_baseline',
                         'home_retry', 'home_cmd_cands', 'home_cmd_i',
                         'home_cmd_ok', 'home_cmd_attempts', 'home_clicked_at'):

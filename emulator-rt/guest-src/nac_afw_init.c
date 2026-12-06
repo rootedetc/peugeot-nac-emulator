@@ -83,6 +83,18 @@ typedef int (*qcore_exec_fn)(void);
 typedef int (*qeventloop_exec_fn)(void *, int);
 typedef void (*process_events_fn)(int);
 typedef void (*process_events2_fn)(int, int);
+/* QMetaObject::normalizedType(const char*) returns QByteArray by value.  The
+ * class is non-trivial, so ARM EABI passes the caller's storage as a hidden
+ * first argument (r0) and the type name in r1.  QMetaType::
+ * registerNormalizedType(const QByteArray&, Destructor, Constructor, int,
+ * QFlags<TypeFlag>, const QMetaObject*) is the public overload at
+ * libQt5Core 0x35ea41f4; dlsym returns its vaddr, never a C++ thunk. */
+typedef void *(*qnormalized_fn)(void *storage, const char *type);
+typedef int (*qregister_callerref_fn)(const void *normalized_type,
+                                      void (*destruct)(void *),
+                                      void *(*construct)(void *, const void *),
+                                      int size, int flags,
+                                      const void *meta_object);
 
 static unsigned long cstrlen(const char *s) { unsigned long n = 0; while (s[n]) n++; return n; }
 
@@ -143,6 +155,82 @@ static const char *REG_FNS[] = {
 };
 
 static int registration_done;
+static void *aec_handle;
+
+static int ends_with(const char *s, const char *suffix)
+{
+    unsigned long ls, lf, i;
+    if (!s || !suffix) return 0;
+    ls = cstrlen(s);
+    lf = cstrlen(suffix);
+    if (lf > ls) return 0;
+    for (i = 0; i < lf; i++)
+        if (s[ls - lf + i] != suffix[i]) return 0;
+    return 1;
+}
+
+static void *lookup_symbol(const char *name)
+{
+    void *p = dlsym((void *)0, name);
+    if (!p && aec_handle) p = dlsym(aec_handle, name);
+    return p;
+}
+
+/* The real AFW boot registers `CallerReference` as a QtDBus metatype from
+ * libAEC's plugin ctor (notes/RE-CALLERREF.md §3).  In this lane the ctor
+ * object exists but QMetaType::type("CallerReference") stays UnknownType, so
+ * QtDBus refuses to relay CApplicationControlService::registerApplication and
+ * the app never receives onRegistrationDone - it parks before its HMI/data
+ * services exist (the black 2,560-px Internet frame in the prior run).  Run
+ * the same registration the shipped ctor runs, with the shipped helper
+ * symbols; this is a metatype registration only, no service and no pixels. */
+static int register_caller_reference(void)
+{
+    qmetatype_type_fn qtype;
+    qnormalized_fn norm;
+    qregister_callerref_fn reg;
+    void (*destruct)(void *);
+    void *(*construct)(void *, const void *);
+    const void *meta;
+    unsigned char storage[32];
+    int before, after, id, i;
+
+    qtype = (qmetatype_type_fn)lookup_symbol("_ZN8QMetaType4typeEPKc");
+    before = qtype ? qtype("CallerReference") : -1;
+    if (before >= 0) {
+        fprintf(stderr, "NAC_AFW_INIT_CALLERREF already=%d\n", before);
+        return before;
+    }
+    if (!aec_handle) {
+        fprintf(stderr, "NAC_AFW_INIT_CALLERREF missing=libAEC_handle\n");
+        return -1;
+    }
+    norm = (qnormalized_fn)lookup_symbol("_ZN11QMetaObject14normalizedTypeEPKc");
+    reg = (qregister_callerref_fn)lookup_symbol(
+        "_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvEPFS3_PKvE"
+        "i6QFlagsINS_8TypeFlagEEPK11QMetaObject");
+    destruct = (void (*)(void *))dlsym(aec_handle,
+        "_ZN17QtMetaTypePrivate23QMetaTypeFunctionHelperI15CallerReferenceLb1EE8DestructEPv");
+    construct = (void *(*)(void *, const void *))dlsym(aec_handle,
+        "_ZN17QtMetaTypePrivate23QMetaTypeFunctionHelperI15CallerReferenceLb1EE9ConstructEPvPKv");
+    meta = (const void *)dlsym(aec_handle,
+        "_ZN15CallerReference16staticMetaObjectE");
+    if (!norm || !reg || !destruct || !construct || !meta) {
+        fprintf(stderr,
+                "NAC_AFW_INIT_CALLERREF missing norm=%d reg=%d destruct=%d "
+                "construct=%d meta=%d\n",
+                norm != 0, reg != 0, destruct != 0, construct != 0, meta != 0);
+        return -1;
+    }
+    for (i = 0; i < (int)sizeof(storage); i++) storage[i] = 0;
+    norm(storage, "CallerReference");
+    id = reg(storage, destruct, construct, 0x18, 3, meta);
+    after = qtype ? qtype("CallerReference") : -1;
+    fprintf(stderr,
+            "NAC_AFW_INIT_CALLERREF register=%d before=%d after=%d meta=%p\n",
+            id, before, after, meta);
+    return after;
+}
 
 static void init_one(const char *path, int idx, int total)
 {
@@ -164,6 +252,7 @@ static void init_one(const char *path, int idx, int total)
         return;
     }
     fprintf(stderr, "NAC_AFW_INIT_DLOPEN_OK i=%d handle=%p\n", idx, h);
+    if (ends_with(path, "libAEC.so")) aec_handle = h;
 
     /* QMetaType::type("CallerReference") resolves in the global scope once a
      * Qt-linked plugin has been dlopen'ed. Safe before QCoreApplication. */
@@ -257,6 +346,10 @@ static void run_registration(const char *trigger)
             init_one(item, i, total);
         }
     }
+
+    /* The shipped ctor's CallerReference registration is the remaining
+     * relay precondition for onRegisterApplication; verify it explicitly. */
+    register_caller_reference();
 
     /* Proof markers for the native AEC DB path (RAM-only /tmp, no NAND). */
     tmp_writable = (access("/tmp", W_OK) == 0);

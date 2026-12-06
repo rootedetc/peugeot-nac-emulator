@@ -88,6 +88,15 @@ BRIDGE_SO=$(bridge_so) || { echo "NAC_RT_BRIDGE selection failed; refusing to st
 # sltTemperatureGroupVisible slots so the WHD clock/temperature groups can
 # paint once their SHM records are written (opt-in; default lane unchanged).
 hmi_preload() {
+    # Opt-in crash reporter (default off): libNacCrash re-installs its
+    # SIGSEGV/SIGABRT handler after every eglCreateWindowSurface, i.e. after
+    # the stock installBacktracer(), and prints fault pc/lr/sp/fp/fault with
+    # dladdr symbols before _exit. Diagnostics only; no frame, no command.
+    crash=
+    if [ "${NAC_RT_CRASH_PRELOAD:-0}" = "1" ] && [ -e /tmp/nac/libNacCrash.so ]; then
+        crash=/tmp/nac/libNacCrash.so:
+        echo "NAC_RT_HMI_CRASH_PRELOAD=1" >&2
+    fi
     # Opt-in run-up timing shim (default off): defers the HMI's
     # setRunupComplete so the launched app's sltAlive meets HMIMaster[+0x1c9]==0
     # and the stock notifyAlive show branch can start the LUC app.
@@ -101,9 +110,9 @@ hmi_preload() {
     fi
     if [ "${NAC_RT_STATUSLINE_FORCE:-0}" = "1" ] && [ -e /tmp/nac/libNacStatuslineForce.so ]; then
         echo "NAC_RT_STATUSLINE_FORCE_PRELOAD=1" >&2
-        printf '%s' "${runup}/tmp/nac/libNacStatuslineForce.so:$BRIDGE_SO"
+        printf '%s' "${crash}${runup}/tmp/nac/libNacStatuslineForce.so:$BRIDGE_SO"
     else
-        printf '%s' "$runup$BRIDGE_SO"
+        printf '%s' "${crash}${runup}$BRIDGE_SO"
     fi
 }
 # HMI-side half of the opt-in HOME trace (same NAC_HOME_TRACE=1 switch): the

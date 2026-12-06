@@ -185,6 +185,46 @@ class AfwInitEnvContractTest(unittest.TestCase):
             self.assertIn("RESULT PASS", run.stdout)
 
 
+class CallerReferenceRegistrationTest(unittest.TestCase):
+    """The shipped ctor registers CallerReference; the shim must verify/repeat it.
+
+    Without this metatype entry QtDBus refuses to relay
+    CApplicationControlService::registerApplication, so no app receives
+    onRegistrationDone and its HMI/data services never start. The fix calls
+    the same shipped helper symbols, not a substitute service.
+    """
+
+    def setUp(self):
+        self.src = SRC.read_text()
+        self.code = C_COMMENT.sub("", self.src)
+
+    def test_registration_uses_the_shipped_helper_symbols(self):
+        self.assertIn("_ZN11QMetaObject14normalizedTypeEPKc", self.src)
+        # split across two source literals to stay readable
+        self.assertIn(
+            "_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvE",
+            self.src)
+        self.assertIn("PFS3_PKvE", self.src)
+        self.assertIn("i6QFlagsINS_8TypeFlagEEPK11QMetaObject", self.src)
+        for helper in (
+                "QMetaTypeFunctionHelperI15CallerReferenceLb1EE8DestructEPv",
+                "QMetaTypeFunctionHelperI15CallerReferenceLb1EE9ConstructEPvPKv",
+                "_ZN15CallerReference16staticMetaObjectE"):
+            self.assertIn(helper, self.src, helper)
+
+    def test_size_and_flags_match_the_shipped_ctor(self):
+        self.assertIn("reg(storage, destruct, construct, 0x18, 3, meta)",
+                      self.code)
+
+    def test_registration_runs_after_the_extension_list(self):
+        self.assertLess(self.code.index("register_caller_reference();"),
+                        self.code.index("NAC_AFW_INIT_AEC_DB"))
+
+    def test_libAEC_handle_is_captured_from_the_loaded_path(self):
+        self.assertIn('ends_with(path, "libAEC.so")', self.code)
+        self.assertIn("aec_handle = h;", self.code)
+
+
 class HmiStartAfwInitContractTest(unittest.TestCase):
     """hmi-start.sh must hand over an explicit 1 (enable) or 0 (disable)."""
 
