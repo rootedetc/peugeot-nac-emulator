@@ -12,8 +12,11 @@ These tests pin the log format, the exact interposed symbols, the inert-by-
 default gate, the dlsym(RTLD_NEXT) null guard, the guest build/link and the
 opt-in wiring (master only; the normal and DBUS_TRACE preloads unchanged).
 """
+import os
 import re
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -336,6 +339,58 @@ class HomeInjectorHkEnableTest(unittest.TestCase):
     def test_comment_records_the_reason(self):
         for marker in ("checkEventGuard", "+0x90", "setHksEnabled", "event guard"):
             self.assertIn(marker, self.text)
+
+
+class HomeInjectorVucModeTest(unittest.TestCase):
+    """NAC_HOME_CMD_MODE=vuc: the car's own five-byte frame on /dev/vuc_key.
+
+    The 4-byte broker path can only produce InputCommand {0,0,cmd,0}, so
+    triggerCommand always rewrites the SSW triple with byte[1]=0. The stock
+    frame {0f,01,24,05,01} is the one that carries (1,0x24,5), matching the
+    carousel's registered line 0f,00,24,05,00; this mode is the faithful
+    ingress test, not a new injection surface.
+    """
+
+    def setUp(self):
+        self.text = (ROOT / "emulator-rt/guest/nac-home-cmd.sh").read_text()
+
+    def test_mode_is_opt_in_and_dbus_remains_default(self):
+        self.assertIn("mode=${NAC_HOME_CMD_MODE:-dbus}", self.text)
+        self.assertIn('if [ "$mode" = vuc ]', self.text)
+
+    def test_writes_exactly_the_five_stock_bytes(self):
+        self.assertIn("printf '\\017\\001\\044\\005\\001' > \"$vuc_node\"",
+                      self.text)
+        self.assertIn("NAC_TILE_HOME_VUC frame=0f01240501", self.text)
+        self.assertNotIn("printf '\\017\\001\\044\\005\\001' > /dev/vuc_sim",
+                         self.text)
+
+    def test_reports_sent_only_on_a_successful_write(self):
+        self.assertIn("NAC_TILE_HOME_CMD sent=1 command=5 client=vehicle-frame mode=vuc",
+                      self.text)
+        self.assertIn("NAC_TILE_HOME_CMD sent=0 command=5 client=vehicle-frame mode=vuc",
+                      self.text)
+        self.assertIn('if [ "$rc" -eq 0 ]', self.text)
+
+    def test_env_reaches_the_guest(self):
+        q = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'NAC_HOME_CMD_MODE'", q)
+        self.assertIn("'NAC_HOME_VUC_NODE'", q)
+
+    def test_script_writes_the_bytes_to_the_requested_node(self):
+        # Offline: the exact bytes go to the node, nothing else is emitted to
+        # it. /bin/busybox is absent on the host, which only affects the
+        # read-only fd probe, not the frame write.
+        with tempfile.TemporaryDirectory() as td:
+            node = Path(td) / "vuc_key"
+            env = dict(os.environ, NAC_HOME_CMD_MODE="vuc",
+                       NAC_HOME_VUC_NODE=str(node), NAC_HOME_HK_ENABLE="0")
+            r = subprocess.run(
+                ["sh", str(ROOT / "emulator-rt/guest/nac-home-cmd.sh"), "36"],
+                env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(node.read_bytes(), bytes((0x0f, 0x01, 0x24, 0x05, 0x01)))
+            self.assertIn("NAC_TILE_HOME_CMD sent=1", r.stdout)
 
 
 class InMasterHksTest(unittest.TestCase):

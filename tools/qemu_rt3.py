@@ -1358,7 +1358,7 @@ def main():
                  'NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_ECHO',
                  'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
-                 'NAC_HOME_TRACE',
+                 'NAC_HOME_TRACE', 'NAC_HOME_CMD_MODE', 'NAC_HOME_VUC_NODE',
                  # Media content provider switch (nac-tile-apps.sh
                  # start_media_provider, persisted by hmi-start.sh into
                  # /tmp/nac-tile-diag.env). It was read in the guest but NEVER

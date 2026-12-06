@@ -25,17 +25,28 @@
 #
 # Env: NAC_HOME_CLIENT_ID (default HMIInternalApplication),
 #      NAC_HOME_CMD (default 32),
+#      NAC_HOME_CMD_MODE=dbus|vuc (default dbus). `vuc` writes the faithful
+#        5-byte vehicle frame {0f,01,24,05,01} to /dev/vuc_key, the ingress
+#        CommandReader::readCommand() reads in the car. The frame sets the
+#        shipped SSW triple to (1,0x24,5), which is what the carousel's own
+#        registered line 0f,00,24,05,00 carries; the broker path cannot express
+#        byte[1]=1, so this mode is the stock-frame test. No D-Bus HOME call
+#        is made in this mode.
+#      NAC_HOME_VUC_NODE (default /dev/vuc_key; /dev/vuc_sim is write-only),
 #      NAC_TILE_NAC_DIR (default /tmp/nac; holds libNacDbusCall.so),
 #      NAC_TILE_CALL_EXE (default /bin/busybox; the preload host),
 #      NAC_TILE_HOME_CMD_WAIT_MS (default 3000; reply wait).
 #
 # Markers: NAC_TILE_HOME_CMD_SPEC, NAC_TILE_HOME_CMD sent=0|1 ... reply=ok|<err>
+#          NAC_TILE_HOME_VUC frame=0f01240501 node=<path> write_rc=<n> (vuc mode)
 NAC_BUS=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}}
 NAC_DIR=${NAC_TILE_NAC_DIR:-/tmp/nac}
 CALL_EXE=${NAC_TILE_CALL_EXE:-/bin/busybox}
 client=${NAC_HOME_CLIENT_ID:-HMIInternalApplication}
 cmd=${1:-${NAC_HOME_CMD:-32}}
 wait_ms=${NAC_TILE_HOME_CMD_WAIT_MS:-3000}
+mode=${NAC_HOME_CMD_MODE:-dbus}
+vuc_node=${NAC_HOME_VUC_NODE:-/dev/vuc_key}
 
 # Stock HK enable: CommandManager::checkEventGuard() returns the master's
 # HKs-enabled flag (+0x90), which is 0 until HMIMaster::sltSetFirstTimeRunupIsDone
@@ -56,6 +67,29 @@ if [ "${NAC_HOME_HK_ENABLE:-1}" = 1 ]; then
     else
         echo "NAC_TILE_HK_ENABLE client=$client reply=no-output"
     fi
+fi
+
+# Faithful vehicle ingress: a real HOME press is a five-byte frame on
+# /dev/vuc_key (CommandReader::readCommand -> CommandManager::commandReceived).
+# The shipped triggerCommand derives the SSW triple from bytes 1..3, so only
+# this frame carries (1,0x24,5); the broker path always sends byte[1]=0.
+if [ "$mode" = vuc ]; then
+    echo "NAC_TILE_HOME_CMD_SPEC dest=vehicle-frame node=$vuc_node frame=0f01240501"
+    hp=$(/bin/busybox pidof UIFwkMasterProcess 2>/dev/null | /bin/busybox cut -d' ' -f1)
+    fds=0
+    if [ -n "$hp" ] && [ -d "/proc/$hp/fd" ]; then
+        fds=$(/bin/busybox ls -l "/proc/$hp/fd" 2>/dev/null | /bin/busybox grep -ac 'vuc_key')
+    fi
+    echo "NAC_TILE_HOME_VUC_PRE master_pid=${hp:-none} vuc_key_fds=$fds node=$vuc_node"
+    printf '\017\001\044\005\001' > "$vuc_node" 2>/dev/null
+    rc=$?
+    echo "NAC_TILE_HOME_VUC frame=0f01240501 node=$vuc_node write_rc=$rc"
+    if [ "$rc" -eq 0 ]; then
+        echo "NAC_TILE_HOME_CMD sent=1 command=5 client=vehicle-frame mode=vuc"
+        exit 0
+    fi
+    echo "NAC_TILE_HOME_CMD sent=0 command=5 client=vehicle-frame mode=vuc"
+    exit 1
 fi
 
 spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:$client|i:$cmd"
