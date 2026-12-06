@@ -1963,6 +1963,17 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
         os.environ.pop('NAC_RT_LOADVM', None)
 
     real_popen = run_visible_emu.subprocess.Popen
+    # Snapshot every launcher hook we replace below: `run_once` is called once
+    # per attempt and the hooks are process-global. Without a restore, attempt
+    # 2 would wrap attempt 1's spy (and any direct witness() test that follows
+    # would inherit a spy whose closure rebinds STATE['liveness'] to an empty
+    # monitor mid-run, hiding the real verdict).
+    saved_hooks = {
+        'Popen': real_popen,
+        'build_native_viewer': run_visible_emu.build_native_viewer,
+        'run_native_viewer': getattr(run_visible_emu, 'run_native_viewer', None),
+        'run_headless_viewer': getattr(run_visible_emu, 'run_headless_viewer', None),
+    }
     STATE['liveness'] = None
 
     def spy(cmd, *a, **k):
@@ -2038,6 +2049,12 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
         STATE['rc'] = rc
     finally:
         nac_tile_router.TileRouter = real_router_cls
+        run_visible_emu.subprocess.Popen = saved_hooks['Popen']
+        run_visible_emu.build_native_viewer = saved_hooks['build_native_viewer']
+        if saved_hooks['run_native_viewer'] is not None:
+            run_visible_emu.run_native_viewer = saved_hooks['run_native_viewer']
+        if saved_hooks['run_headless_viewer'] is not None:
+            run_visible_emu.run_headless_viewer = saved_hooks['run_headless_viewer']
         if args.mode in ('create', 'smoke') and base_sha is not None:
             STATE['base_sha256_after'] = sha256_of(qemu_rt3.ROOTFS_SD)
             if args.mode == 'create':
