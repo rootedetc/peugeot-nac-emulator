@@ -62,8 +62,8 @@ Cross-check from the recorded runs:
   `sp=749a1aa8`, i.e. code near `0x34f…` and stack near `0x749a…`.
 - `probe-a5` dump: `pc=0xeef1fa10 lr=0xeef42b61 sp=0xeef82be7` — none of those
   are in an executable mapping. `probe-e1` maps show the master at
-  `0x00008000-0x00055000` and the only loaded libraries at `0x34f40000+`
-  (ld.so), `0x34f70000+` (libc).
+  `0x00008000-0x00055000` and `ld-2.18.so` at `0x34f40000+`; `probe-a1`'s
+  crash line puts `libc-2.18.so` at `0x34f70000+`.
 - Therefore the recorded `MS_DUMP_ONE` pc/lr/sp are **not** the interrupted
   context. Fixed in this branch (dump + fault observers + tests); **any
   attribution claim from these old values is no-claim**.
