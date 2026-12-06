@@ -1,8 +1,8 @@
 # CarPlay app-init gate — exactly what `isCarPlayAvailable()` reads (RE, 2026-12-06)
 
 **Lane:** `zeron/orch-carplay-init` (P5a / B6) · **Scope:** static RE of the
-shipped image + one runtime probe design. Offline only in this file; the
-runtime half is `evidence/carplay-init-2026-12-06/`.
+shipped image (§1–§4) plus the runtime status of the probe that this note
+specifies (§5). Runtime evidence is `evidence/carplay-init-2026-12-06/`.
 `vehicle_tested=false`, `installable=false`. Nothing here writes firmware,
 NAND, eMMC or SWL bytes.
 
