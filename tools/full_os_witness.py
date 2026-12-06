@@ -74,6 +74,9 @@ REQUIRED_SCREENS = tuple(n for n, row in SCREENS.items() if row[2])
 # pre-rendered PNG) is rejected by validation.
 PIXEL_SOURCES = ('glReadPixels',)
 HOME_PROOFS = ('guest-hmi-carousel-show', 'guest-marker')
+# Rows owned by the shipped HMI shell itself: their frame legitimately comes
+# from the `hmi` stream. Every other row is an app stream and must name it.
+SHELL_SCREENS = ('carousel', 'statusline', 'popup', 'boot_welcome', 'shutdown')
 
 
 # ---------------------------------------------------------------------------
@@ -99,13 +102,187 @@ def read_ppm(path: Path):
     return width, height, rgb
 
 
-def ppm_sha256(path: Path):
+def read_png(path: Path):
+    """Return (width, height, rgb bytes) for an 8-bit RGB/RGBA PNG, else None.
+
+    Raw ``evidence/**/*.ppm`` dumps are gitignored (board §5), so committed
+    evidence has only the PNG. Acceptance still needs the *raw RGB* bytes the
+    summary hashes; this decoder re-derives them with stdlib zlib only (no
+    Pillow), which keeps ``--no-run`` usable against a git checkout.
+    """
+    import struct
+    import zlib
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return None
+    pos, width, height, depth, ctype, interlace = 8, 0, 0, 0, 0, 0
+    idat = bytearray()
+    while pos + 8 <= len(data):
+        (length,) = struct.unpack('>I', data[pos:pos + 4])
+        kind = data[pos + 4:pos + 8]
+        payload = data[pos + 8:pos + 8 + length]
+        pos += 12 + length
+        if kind == b'IHDR':
+            width, height, depth, ctype, _, _, interlace = struct.unpack(
+                '>IIBBBBB', payload)
+        elif kind == b'IDAT':
+            idat += payload
+        elif kind == b'IEND':
+            break
+    if (depth != 8 or interlace or ctype not in (2, 6)
+            or width <= 0 or height <= 0):
+        return None
+    bpp = 3 if ctype == 2 else 4
+    stride = width * bpp
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error:
+        return None
+    if len(raw) != height * (stride + 1):
+        return None
+    out = bytearray(width * height * 3)
+    prev = bytearray(stride)
+    src = 0
+    for y in range(height):
+        filt = raw[src]
+        line = bytearray(raw[src + 1:src + 1 + stride])
+        src += 1 + stride
+        if filt == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 0xFF
+        elif filt == 2:
+            for i in range(stride):
+                line[i] = (line[i] + prev[i]) & 0xFF
+        elif filt == 3:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif filt == 4:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                c = prev[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                line[i] = (line[i] + pr) & 0xFF
+        elif filt != 0:
+            return None
+        prev = line
+        off = y * width * 3
+        if bpp == 3:
+            out[off:off + width * 3] = line
+        else:
+            for x in range(width):
+                out[off + x * 3:off + x * 3 + 3] = line[x * 4:x * 4 + 3]
+    return width, height, bytes(out)
+
+
+def read_frame(path: Path):
+    """Return (width, height, rgb, kind) for a PPM or PNG frame, else (None,)*4."""
     parsed = read_ppm(path)
-    if parsed is None:
+    if parsed is not None:
+        return parsed[0], parsed[1], parsed[2], 'ppm'
+    parsed = read_png(path)
+    if parsed is not None:
+        return parsed[0], parsed[1], parsed[2], 'png'
+    return None, None, None, None
+
+
+def ppm_sha256(path: Path):
+    """Hash the raw RGB of a PPM *or* PNG frame (PNG fallback: board §5)."""
+    width, height, rgb, _ = read_frame(path)
+    if width is None:
         return None, None, None, 0
-    width, height, rgb = parsed
     nonblack = sum(1 for i in range(0, len(rgb), 3) if rgb[i:i + 3] != b'\x00\x00\x00')
     return width, height, hashlib.sha256(rgb).hexdigest(), nonblack
+
+
+def resolve_frame_artifact(frame: dict, evidence: Path, target: str) -> tuple[Path, str]:
+    """Find the saved frame for a tile row.
+
+    The witness records absolute paths, so a run moved to another worktree
+    keeps a dead path. Prefer the recorded path, then the same basename under
+    the evidence dir, then the witness' ``NN-<tile>-open`` name, then
+    ``<tile>.ppm/.png``. Returns (path, predicted kind).
+    """
+    recorded = [frame.get(k) for k in ('ppm', 'png') if frame.get(k)]
+    for value in recorded:
+        path = Path(value)
+        if path.is_file():
+            return path, path.suffix.lower().lstrip('.')
+    for value in recorded:
+        path = evidence / Path(value).name
+        if path.is_file():
+            return path, path.suffix.lower().lstrip('.')
+    for pattern in (f'*-{target}-open.ppm', f'*-{target}-open.png',
+                    f'{target}.ppm', f'{target}.png'):
+        hits = sorted(evidence.glob(pattern))
+        if hits:
+            return hits[-1], hits[-1].suffix.lower().lstrip('.')
+    fallback = Path(recorded[0]) if recorded else evidence / f'{target}.ppm'
+    return fallback, fallback.suffix.lower().lstrip('.')
+
+
+def region_counts(rgb: bytes, width: int, height: int, box: dict):
+    """(nonblack, bright) pixel counts inside an inclusive-exclusive box."""
+    x0 = max(0, int(box.get('x0', 0)))
+    x1 = min(width, int(box.get('x1', width)))
+    y0 = max(0, int(box.get('y0', 0)))
+    y1 = min(height, int(box.get('y1', height)))
+    luma_min = box.get('luma_min')
+    bright = 0
+    nonblack = 0
+    for y in range(y0, y1):
+        row = y * width * 3
+        for x in range(x0, x1):
+            i = row + x * 3
+            r, g, b = rgb[i], rgb[i + 1], rgb[i + 2]
+            if r or g or b:
+                nonblack += 1
+            if luma_min is not None and max(r, g, b) >= int(luma_min):
+                bright += 1
+    return nonblack, bright
+
+
+def _validate_home(target: str, detail: dict, evidence: Path, proof: str) -> list[str]:
+    """Fail-closed HOME: real HMI carousel frame + a counted requestShow delta."""
+    fails: list[str] = []
+    frame = detail.get('home_frame')
+    if not isinstance(frame, dict):
+        return [f'{target}: home=true without a home_frame (real HMI frame)']
+    if frame.get('stream') != 'hmi':
+        fails.append(f'{target}: home_frame stream {frame.get("stream")!r} != hmi')
+    if (frame.get('w'), frame.get('h')) != (1920, 720):
+        fails.append(f'{target}: home_frame is {frame.get("w")}x{frame.get("h")}, '
+                     'not 1920x720')
+    expect = frame.get('sha256') or ''
+    if not re.fullmatch(r'[0-9a-f]{64}', expect):
+        fails.append(f'{target}: missing/invalid home_frame sha256')
+    if proof == 'guest-hmi-carousel-show':
+        base = detail.get('home_show_baseline')
+        count = detail.get('home_show_count')
+        if not isinstance(base, int) or not isinstance(count, int):
+            fails.append(f'{target}: HOME count is not recorded '
+                         f'(baseline={base!r} count={count!r})')
+        elif count <= base:
+            fails.append(f'{target}: HOME requestShow count={count} is not > '
+                         f'baseline={base}')
+    path, _ = resolve_frame_artifact(frame, evidence, target)
+    width, height, actual, nonblack = ppm_sha256(path)
+    if width is None:
+        fails.append(f'{target}: no readable home_frame PPM/PNG at {path}')
+    else:
+        if (width, height) != (1920, 720):
+            fails.append(f'{target}: home_frame is {width}x{height}, not 1920x720')
+        if actual != expect:
+            fails.append(f'{target}: home_frame hash does not match the summary')
+        if nonblack <= 0:
+            fails.append(f'{target}: home_frame is all black')
+    return fails
 
 
 def validate_tile_evidence(target: str, summary: dict, evidence: Path) -> list[str]:
@@ -120,11 +297,20 @@ def validate_tile_evidence(target: str, summary: dict, evidence: Path) -> list[s
         fails.append(f'{target}: emulator-drawn page marker present (G8)')
     if not detail.get('open'):
         fails.append(f'{target}: open is false')
+    threshold = int(detail.get('threshold') or 1)
+    # `pixels` is the non-black count of the RAW app stream (not the composed
+    # HMI frame, whose sidebars alone are ~336k px). Check it here so a forged
+    # `open: true` cannot ride on a live sidebar.
+    if int(detail.get('pixels') or 0) < threshold:
+        fails.append(f'{target}: app-stream pixels={detail.get("pixels")} '
+                     f'below threshold={threshold}')
     if not detail.get('home'):
         fails.append(f'{target}: home is false')
     proof = detail.get('home_proof')
     if proof not in HOME_PROOFS:
         fails.append(f'{target}: home_proof={proof!r} is not guest evidence')
+    else:
+        fails.extend(_validate_home(target, detail, evidence, proof))
     if not detail.get('bridge_loaded'):
         fails.append(f'{target}: app log has no NAC_RT_BRIDGE_LOADED')
     if not detail.get('gl_swap'):
@@ -142,19 +328,18 @@ def validate_tile_evidence(target: str, summary: dict, evidence: Path) -> list[s
     expect = frame.get('sha256') or ''
     if not re.fullmatch(r'[0-9a-f]{64}', expect):
         fails.append(f'{target}: missing/invalid frame sha256')
-    ppm = Path(frame.get('ppm') or '')
-    if not ppm.is_file():
-        ppm = evidence / f'{target}.ppm'
-    width, height, actual, nonblack = ppm_sha256(ppm)
+    path, _ = resolve_frame_artifact(frame, evidence, target)
+    width, height, actual, nonblack = ppm_sha256(path)
     if width is None:
-        fails.append(f'{target}: no readable PPM at {ppm}')
+        fails.append(f'{target}: no readable frame PPM/PNG at {path}')
     else:
         if (width, height) != (1920, 720):
-            fails.append(f'{target}: PPM is {width}x{height}, not 1920x720')
+            fails.append(f'{target}: frame is {width}x{height}, not 1920x720')
         if actual != expect:
-            fails.append(f'{target}: PPM sha256 does not match the summary')
-        if nonblack < int(detail.get('threshold') or 1):
-            fails.append(f'{target}: PPM nonblack={nonblack} below threshold')
+            fails.append(f'{target}: frame hash does not match the summary')
+        if nonblack < threshold:
+            fails.append(f'{target}: composed-frame nonblack={nonblack} '
+                         f'below threshold={threshold}')
     return fails
 
 
@@ -179,9 +364,9 @@ def validate_screen_evidence(name: str, directory: Path) -> list[str]:
         # An unset stream means the capture was not attributed to a real
         # stream; never accept it (the audit's "missing/unset stream" case).
         fails.append(f'{name}: stream is unset ({stream!r})')
-    elif name in ('carousel', 'statusline') and stream != 'hmi':
+    elif name in SHELL_SCREENS and stream != 'hmi':
         fails.append(f'{name}: shell screen must come from the hmi stream, not {stream!r}')
-    elif name not in ('carousel', 'statusline') and stream == 'hmi':
+    elif name not in SHELL_SCREENS and stream == 'hmi':
         fails.append(f'{name}: app screen cannot be proven from the hmi stream')
     if (proof.get('w'), proof.get('h')) != (1920, 720):
         fails.append(f'{name}: frame is {proof.get("w")}x{proof.get("h")}, not 1920x720')
@@ -192,16 +377,43 @@ def validate_screen_evidence(name: str, directory: Path) -> list[str]:
     if not any('NAC_RT_GLDIAG swap#' in str(m) for m in markers):
         fails.append(f'{name}: no in-process eglSwapBuffers/glReadPixels marker')
     ppm = directory / (meta.get('ppm') or 'screen.ppm')
-    width, height, actual, nonblack = ppm_sha256(ppm)
+    if not ppm.is_file():
+        png = directory / (meta.get('png') or
+                           (proof.get('png') and Path(proof['png']).name) or
+                           'screen.png')
+        if png.is_file():
+            ppm = png
+    width, height, rgb, _kind = read_frame(ppm)
+    actual = hashlib.sha256(rgb).hexdigest() if width is not None else None
+    nonblack = (sum(1 for i in range(0, len(rgb), 3)
+                    if rgb[i:i + 3] != b'\x00\x00\x00')
+                if width is not None else 0)
     if width is None:
-        fails.append(f'{name}: no readable PPM at {ppm}')
+        fails.append(f'{name}: no readable PPM/PNG at {ppm}')
     else:
         if (width, height) != (1920, 720):
-            fails.append(f'{name}: PPM is {width}x{height}, not 1920x720')
+            fails.append(f'{name}: PPM/PNG is {width}x{height}, not 1920x720')
         if actual != expect:
-            fails.append(f'{name}: PPM sha256 does not match screen.json')
+            fails.append(f'{name}: pixel hash does not match screen.json')
         if nonblack < int(meta.get('threshold') or 1):
-            fails.append(f'{name}: PPM nonblack={nonblack} below threshold')
+            fails.append(f'{name}: nonblack={nonblack} below threshold')
+        # Optional per-region proof: a grouped row (carousel/statusline) can
+        # otherwise pass on sidebar art alone. Example: a status-line driver
+        # asserts bright pixels inside the clock/temperature bands.
+        for index, region in enumerate(meta.get('regions') or []):
+            if not isinstance(region, dict):
+                fails.append(f'{name}: region[{index}] is not an object')
+                continue
+            r_nonblack, r_bright = region_counts(rgb, width, height, region)
+            if 'min_nonblack' in region and r_nonblack < int(region['min_nonblack']):
+                fails.append(f'{name}: region[{index}] '
+                             f'({region.get("x0")}..{region.get("x1")},'
+                             f'{region.get("y0")}..{region.get("y1")}) '
+                             f'nonblack={r_nonblack} < {region["min_nonblack"]}')
+            if 'min_bright' in region and r_bright < int(region['min_bright']):
+                fails.append(f'{name}: region[{index}] '
+                             f'bright(luma>={region.get("luma_min", 150)})'
+                             f'={r_bright} < {region["min_bright"]}')
     # Screens that are a return-to-HOME surface must also prove the guest show.
     if meta.get('requires_home') and meta.get('home_proof') not in HOME_PROOFS:
         fails.append(f'{name}: requires_home with home_proof={meta.get("home_proof")!r}')
@@ -209,7 +421,8 @@ def validate_screen_evidence(name: str, directory: Path) -> list[str]:
 
 
 def validate_matrix(evidence: Path, screen_dirs: dict[str, Path], tiles: dict[str, dict],
-                    requested: tuple[str, ...]) -> dict:
+                    requested: tuple[str, ...],
+                    tile_dirs: dict[str, Path] | None = None) -> dict:
     """Return {'pass': bool, 'rows': {name: {'status': str, 'fails': [...]}}}."""
     rows = {}
     ok = True
@@ -222,7 +435,8 @@ def validate_matrix(evidence: Path, screen_dirs: dict[str, Path], tiles: dict[st
                               'fails': [(summary or {}).get('error', 'tile witness not run')]}
                 ok = False
                 continue
-            fails = validate_tile_evidence(name, summary, evidence / name)
+            fails = validate_tile_evidence(
+                name, summary, (tile_dirs or {}).get(name, evidence / name))
         else:
             directory = screen_dirs.get(name)
             if directory is None or not directory.is_dir():
@@ -316,13 +530,27 @@ def main() -> int:
     for target in run_targets:
         print(f'FULL target={target} start', flush=True)
         if args.no_run:
-            try:
-                summary = json.loads((args.evidence / target / 'summary.json').read_text())
-                rc = 0 if summary.get('pass') else 1
-            except (OSError, ValueError):
-                summary, rc = {'pass': False, 'error': 'missing summary'}, 1
+            candidates = [args.evidence / target / 'summary.json',
+                          args.evidence / 'summary.json']
+            summary, source = {'pass': False, 'error': 'missing summary'}, None
+            for candidate in candidates:
+                try:
+                    loaded = json.loads(candidate.read_text())
+                except (OSError, ValueError):
+                    continue
+                # A flat `<evidence>/summary.json` is a single six_tile_witness
+                # run (W1 HOME, W2 status, ...). Accept it only for a target it
+                # actually contains; never borrow another tile's summary.
+                if (candidate.parent != args.evidence
+                        or target in (loaded.get('tiles') or [])
+                        or target in (loaded.get('detail') or {})):
+                    summary, source = loaded, candidate
+                    break
+            rc = 0 if summary.get('pass') else 1
+            evidence_dir = (source.parent if source else args.evidence / target)
             result = {'target': target, 'rc': rc, 'seconds': 0.0,
-                      'summary': summary, 'evidence': str(args.evidence / target)}
+                      'summary': summary, 'evidence': str(evidence_dir),
+                      'summary_path': str(source or (args.evidence / target / 'summary.json'))}
         else:
             result = run_target(target, args.evidence, args.app_wait)
         results.append(result)
@@ -334,7 +562,8 @@ def main() -> int:
     if args.matrix:
         dirs = {name: args.screen_evidence / name for name in requested
                 if SCREENS[name][0] == 'extra'}
-        matrix = validate_matrix(args.evidence, dirs, tiles, requested)
+        tile_dirs = {r['target']: Path(r['evidence']) for r in results}
+        matrix = validate_matrix(args.evidence, dirs, tiles, requested, tile_dirs)
         for name in requested:
             row = matrix['rows'][name]
             print(f'FULL screen={name} status={row["status"]} '
@@ -351,8 +580,12 @@ def main() -> int:
         'vehicle_tested': False, 'installable': False,
         'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
     }
-    (args.evidence / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')
-    print(f'FULL DONE pass={ok} evidence={args.evidence}', flush=True)
+    # NEVER clobber the input evidence: `--no-run` is an audit of an existing
+    # run, and that run's own summary.json is the thing being audited.
+    report_name = 'full_os_report.json' if args.no_run else 'summary.json'
+    (args.evidence / report_name).write_text(json.dumps(report, indent=2) + '\n')
+    print(f'FULL DONE pass={ok} evidence={args.evidence} report={report_name}',
+          flush=True)
     return 0 if ok else 1
 
 
@@ -364,6 +597,30 @@ def main() -> int:
 def _write_ppm(path: Path, width=1920, height=720, colour=b'\x10\x20\x30', black=False):
     px = (b'\x00\x00\x00' if black else colour) * (width * height)
     path.write_bytes(b'P6\n%d %d\n255\n' % (width, height) + px)
+    return hashlib.sha256(px).hexdigest()
+
+
+def _write_png(path: Path, width=1920, height=720, colour=b'\x10\x20\x30', black=False):
+    """Write an 8-bit RGB PNG with the same pure-zlib encoder the viewer uses."""
+    import struct
+    import zlib
+    px = (b'\x00\x00\x00' if black else colour) * (width * height)
+    stride = width * 3
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        rows += px[y * stride:(y + 1) * stride]
+
+    def chunk(kind, payload):
+        body = kind + payload
+        return (struct.pack('>I', len(payload)) + body
+                + struct.pack('>I', zlib.crc32(body) & 0xFFFFFFFF))
+
+    path.write_bytes(
+        b'\x89PNG\r\n\x1a\n'
+        + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
+        + chunk(b'IDAT', zlib.compress(bytes(rows), 6))
+        + chunk(b'IEND', b''))
     return hashlib.sha256(px).hexdigest()
 
 
@@ -382,14 +639,19 @@ def run_self_test(verbose=True) -> int:
         tile_dir = ev / 'media'
         tile_dir.mkdir()
         sha = _write_ppm(tile_dir / 'media.ppm')
+        home_sha = _write_ppm(tile_dir / 'media-home.ppm', colour=b'\x30\x40\x50')
         good = {
             'pass': True,
             'detail': {'media': {
                 'open': True, 'home': True, 'home_proof': 'guest-hmi-carousel-show',
+                'pixels': 5000, 'home_show_baseline': 10, 'home_show_count': 11,
                 'bridge_loaded': True, 'gl_swap': True, 'capture_skip': False,
                 'threshold': 1000,
                 'frame': {'w': 1920, 'h': 720, 'stream': 'media', 'sha256': sha,
                           'source': 'glReadPixels', 'ppm': str(tile_dir / 'media.ppm')},
+                'home_frame': {'w': 1920, 'h': 720, 'stream': 'hmi',
+                               'sha256': home_sha,
+                               'ppm': str(tile_dir / 'media-home.ppm')},
             }},
         }
         check(not validate_tile_evidence('media', good, tile_dir),
@@ -407,6 +669,12 @@ def run_self_test(verbose=True) -> int:
               'home=false is rejected')
         check(validate_tile_evidence('media', mutated('gl_swap', False), tile_dir),
               'missing in-process GL marker is rejected')
+        check(validate_tile_evidence('media', mutated('pixels', 10), tile_dir),
+              'app-stream pixels below threshold are rejected')
+        check(validate_tile_evidence('media', mutated('home_show_count', 10), tile_dir),
+              'HOME count not greater than the baseline is rejected')
+        check(validate_tile_evidence('media', mutated('home_frame', None), tile_dir),
+              'home=true without a real HMI home_frame is rejected')
         d = mutated('frame', dict(good['detail']['media']['frame'], stream=None))
         check(validate_tile_evidence('media', d, tile_dir),
               'unset stream is rejected')
@@ -421,6 +689,28 @@ def run_self_test(verbose=True) -> int:
         check(validate_tile_evidence('media', d, bad_dir),
               'all-black frame falls below the threshold')
 
+        # Committed evidence has no PPM (gitignored): the PNG carries the same
+        # raw RGB bytes, so the same hash must validate from the PNG alone.
+        png_dir = ev / 'pngmedia'
+        png_dir.mkdir()
+        png_sha = _write_png(png_dir / '01-media-open.png')
+        png_home_sha = _write_png(png_dir / '01-media-home.png',
+                                  colour=b'\x30\x40\x50')
+        d = mutated('frame', {'w': 1920, 'h': 720, 'stream': 'media',
+                              'sha256': png_sha, 'source': 'glReadPixels',
+                              'ppm': str(png_dir / 'missing.ppm'),
+                              'png': str(png_dir / '01-media-open.png')})
+        d['detail']['media']['home_frame'] = {
+            'w': 1920, 'h': 720, 'stream': 'hmi', 'sha256': png_home_sha,
+            'png': str(png_dir / '01-media-home.png')}
+        check(not validate_tile_evidence('media', d, png_dir),
+              'PNG-only tile evidence (no committed PPM) passes')
+        d_bad = mutated('frame', dict(d['detail']['media']['frame'],
+                                      sha256='0' * 64))
+        d_bad['detail']['media']['home_frame'] = d['detail']['media']['home_frame']
+        check(validate_tile_evidence('media', d_bad, png_dir),
+              'forged PNG pixel hash is rejected')
+
         # Extra-screen row: good evidence, then a forged PPM hash.
         screen_dir = ev / 'screens' / 'statusline'
         screen_dir.mkdir(parents=True)
@@ -431,6 +721,9 @@ def run_self_test(verbose=True) -> int:
             'pixel_proof': {'source': 'glReadPixels', 'stream': 'hmi',
                             'w': 1920, 'h': 720, 'sha256': ssha,
                             'markers': ['NAC_RT_GLDIAG swap#0 draw_fb=0']},
+            'regions': [{'x0': 0, 'x1': 320, 'y0': 0, 'y1': 90,
+                         'min_nonblack': 1000, 'min_bright': 1000,
+                         'luma_min': 150}],
         }
         (screen_dir / 'screen.json').write_text(json.dumps(meta))
         check(not validate_screen_evidence('statusline', screen_dir),
@@ -443,6 +736,34 @@ def run_self_test(verbose=True) -> int:
         (screen_dir / 'screen.json').write_text(json.dumps(meta_nostream))
         check(validate_screen_evidence('media_tabs', screen_dir),
               'unset extra-screen stream is rejected')
+        meta_dark = dict(meta, regions=[{'x0': 0, 'x1': 320, 'y0': 0, 'y1': 90,
+                                         'min_bright': 10000, 'luma_min': 250}])
+        (screen_dir / 'screen.json').write_text(json.dumps(meta_dark))
+        check(validate_screen_evidence('statusline', screen_dir),
+              'a status-bar region without bright pixels is rejected')
+        (screen_dir / 'screen.json').write_text(json.dumps(meta))
+        png_screen = ev / 'screens' / 'pngline'
+        png_screen.mkdir(parents=True)
+        png_ssha = _write_png(png_screen / 'screen.png', colour=b'\xaa\xbb\xcc')
+        (png_screen / 'screen.json').write_text(json.dumps(dict(
+            meta, screen='statusline', ppm='missing.ppm', png='screen.png',
+            pixel_proof=dict(meta['pixel_proof'], sha256=png_ssha))))
+        check(not validate_screen_evidence('statusline', png_screen),
+              'PNG-only extra-screen evidence passes')
+
+        # HMI-shell rows (popup/welcome/shutdown) legitimately use `hmi`; an
+        # app row does not. This distinction used to hard-code only two names.
+        popup_dir = ev / 'screens' / 'popup'
+        popup_dir.mkdir(parents=True)
+        psha = _write_ppm(popup_dir / 'screen.ppm', colour=b'\xaa\xbb\xcc')
+        (popup_dir / 'screen.json').write_text(json.dumps({
+            'screen': 'popup', 'pass': True, 'threshold': 1000,
+            'ppm': 'screen.ppm',
+            'pixel_proof': {'source': 'glReadPixels', 'stream': 'hmi',
+                            'w': 1920, 'h': 720, 'sha256': psha,
+                            'markers': ['NAC_RT_GLDIAG swap#0']}}))
+        check(not validate_screen_evidence('popup', popup_dir),
+              'HMI popup row accepts the hmi stream')
 
         # Matrix: a missing required row is UNCOVERED and fails the run.
         matrix = validate_matrix(ev, {'statusline': screen_dir}, {'media': good},

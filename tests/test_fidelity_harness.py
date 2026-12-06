@@ -84,6 +84,51 @@ class MatrixSelfTest(unittest.TestCase):
         self.assertEqual(fow.run_self_test(verbose=False), 0)
 
 
+class WitnessArgvGuardTest(unittest.TestCase):
+    """The witness boots QEMU on start; argv must never be silently ignored."""
+
+    def _run(self, *args):
+        import subprocess
+        return subprocess.run(
+            [sys.executable, str(ROOT / 'tools/six_tile_witness.py'), *args],
+            cwd=ROOT, text=True, capture_output=True, timeout=120)
+
+    def test_help_is_a_text_exit(self):
+        proc = self._run('--help')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('takes no command-line options', proc.stdout)
+        self.assertNotIn('SIX target=', proc.stdout)
+        self.assertNotIn('SIX DONE', proc.stdout)
+
+    def test_unknown_option_is_refused(self):
+        proc = self._run('--dry-run')
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn('unsupported option', proc.stderr)
+
+
+class FrameArtifactTest(unittest.TestCase):
+    def test_png_carries_the_same_raw_pixels_as_ppm(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ppm = Path(td) / 'frame.ppm'
+            png = Path(td) / 'frame.png'
+            sha_ppm = fow._write_ppm(ppm, colour=b'\x11\x22\x33')
+            sha_png = fow._write_png(png, colour=b'\x11\x22\x33')
+            self.assertEqual(sha_ppm, sha_png)
+            self.assertEqual(fow.ppm_sha256(ppm), fow.ppm_sha256(png))
+
+    def test_resolves_a_run_moved_between_worktrees(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ev = Path(td)
+            sha = fow._write_png(ev / '01-media-open.png')
+            frame = {'w': 1920, 'h': 720, 'stream': 'media', 'sha256': sha,
+                     'png': '/old/worktree/evidence/run/01-media-open.png'}
+            path, kind = fow.resolve_frame_artifact(frame, ev, 'media')
+            self.assertEqual(path, ev / '01-media-open.png')
+            self.assertEqual(kind, 'png')
+
+
 class ConsoleBlockTest(unittest.TestCase):
     def test_newest_block_wins(self):
         text = ('SIX_HMI_BASE_BEGIN\n100\nSIX_HMI_BASE_END\n'
