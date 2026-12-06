@@ -37,6 +37,18 @@ READER_LOG=/tmp/nac-capp-pcl.log
 echo "CAPP_BEGIN label=$LABEL log=$LOG settle=$SETTLE app=$APP key=$KEY"
 
 # ---- lane prerequisites (a missing master makes every result no-setup) -----
+# rt-start.sh already waited for the master before it starts the HMI stack, but
+# wait again here (bounded) so a slow B8 boot cannot be misread as an app stall.
+n=0
+while [ "$n" -lt 180 ]; do
+    dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null \
+        | grep -q 'boolean true' && break
+    n=$((n + 1))
+    sleep 1
+done
+echo "CAPP_MASTER_WAIT wait=${n}s"
 echo "CAPP_MASTER=$(dbus-send --system --print-reply --reply-timeout=3000 \
     --dest=org.freedesktop.DBus /org/freedesktop/DBus \
     org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null | grep -c 'boolean true')"
