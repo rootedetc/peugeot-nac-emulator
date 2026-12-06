@@ -87,6 +87,17 @@ def home_verdict(*, home_queued: bool, focus_now, guest_home: bool) -> bool:
     return bool(home_queued and focus_now == 'hmi' and guest_home)
 
 
+def guest_marker_fresh(text: str, baseline) -> bool:
+    """True only for a NEW ``NAC_TILE_HOME_GUEST`` marker after the command.
+
+    The marker is printed into the shared serial console. Counting it over the
+    whole console would let a marker from tile 1 prove HOME for tiles 2..6, so
+    sequential mode must compare it with the per-tile pre-command count.
+    """
+    return (isinstance(baseline, int)
+            and text.count(HOME_GUEST_MARKER) > baseline)
+
+
 def home_proof(*, home_queued: bool, focus_now, guest_marker: bool,
                guest_shows: int, baseline: int) -> str:
     if guest_marker:
@@ -820,6 +831,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['hmi_base'] = None   # no baseline: the proof fails closed
                 st['hmi_base_ok'] = False
             st['home_show_baseline'] = st.get('hmi_base') or 0
+            # The guest marker shares the serial console with every tile; pin
+            # its pre-command count so only a new marker can prove this tile.
+            st['home_guest_prev'] = console().count(HOME_GUEST_MARKER)
             # HOME is the vehicle's own input command, not a screen click: the
             # shipped ClientBroker sltForceInputNotification(0x20) reaches
             # CCarouselHandler::sltInputCommandReceived -> requestShow(HMI_2115).
@@ -916,7 +930,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
                             'hmi_home_sent', 'home_cmd_sent', 'home_cmd_ok',
                             'home_cmd_attempts', 'home_cmd_cands', 'home_cmd_i',
-                            'home_show_baseline'):
+                            'home_show_baseline', 'home_guest_prev'):
                     st.pop(key, None)
                 st['t0'] = 0.0
                 st['stage'] = 1
@@ -947,7 +961,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return None
             con_now = console()
             shows_now = int(home_hits[-1]) if home_fresh else None
-            guest_marker = HOME_GUEST_MARKER in con_now
+            guest_marker = guest_marker_fresh(
+                con_now, st.get('home_guest_prev'))
             guest_hmi = (bool(st.get('hmi_base_ok')) and home_fresh
                          and shows_now is not None
                          and shows_now > int(st.get('hmi_base') or 0))
@@ -1029,8 +1044,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return None
             for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
                         'hmi_home_sent', 'home_cmd_sent', 'home_show_baseline',
-                        'home_retry', 'home_cmd_cands', 'home_cmd_i',
-                        'home_cmd_ok', 'home_cmd_attempts', 'home_clicked_at'):
+                        'home_guest_prev', 'home_retry', 'home_cmd_cands',
+                        'home_cmd_i', 'home_cmd_ok', 'home_cmd_attempts',
+                        'home_clicked_at'):
                 st.pop(key, None)
             st['t0'] = 0.0
             st['stage'] = 1

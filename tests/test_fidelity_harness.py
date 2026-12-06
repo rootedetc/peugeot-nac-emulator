@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import full_os_witness as fow  # noqa: E402
-from six_tile_witness import (console_block, home_proof, home_verdict,
-                               open_verdict)  # noqa: E402
+from six_tile_witness import (console_block, guest_marker_fresh, home_proof,
+                               home_verdict, open_verdict)  # noqa: E402
 
 
 GOOD_FRAME = {'w': 1920, 'h': 720, 'stream': 'media',
@@ -50,6 +50,17 @@ class HomeVerdictTest(unittest.TestCase):
         self.assertEqual(home_proof(home_queued=True, focus_now='hmi',
                                     guest_marker=False, guest_shows=3, baseline=2),
                          'guest-hmi-carousel-show')
+
+    def test_stale_guest_marker_cannot_prove_a_later_tile(self):
+        marker = 'NAC_TILE_HOME_GUEST'
+        text = 'tile1\n' + marker + '\ntile2\n'
+        # One marker already existed before tile 2 pressed HOME: not fresh.
+        self.assertFalse(guest_marker_fresh(text, 1))
+        # No baseline yet (fail closed) or no new line: not fresh.
+        self.assertFalse(guest_marker_fresh(text, None))
+        self.assertFalse(guest_marker_fresh(text, 2))
+        # A new marker after the per-tile baseline is the guest proof.
+        self.assertTrue(guest_marker_fresh(text + marker + '\n', 1))
 
 
 class OpenVerdictTest(unittest.TestCase):
