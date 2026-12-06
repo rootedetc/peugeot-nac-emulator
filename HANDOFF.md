@@ -1,22 +1,18 @@
 # HANDOFF — Peugeot NAC emulator project (READ THIS FIRST)
 
-> **START HERE (updated 2026-11-29).** Read in
+> **START HERE (refreshed 2026-12-06).** Read in
 > this order: (1) [`GOALS.md`](GOALS.md) — canonical goals/DoD/rules;
 > (2) [`notes/STATUS-2026-11-29.md`](notes/STATUS-2026-11-29.md) — **current
 > board**: proven capabilities with evidence, blockers B1–B9 + the next
 > observation for each, and the ordered next actions;
-> (3) [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) —
+> (3) [`notes/INDEX.md`](notes/INDEX.md) — current versus historical notes;
+> (4) [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) —
 > gate slots (`NAC_QEMU_SLOTS=3`), port map, capacity and evidence rules;
-> the 2026-11-27 material below is historical;
-> (4) [`notes/HANDOVER-DELTA-2026-11-27.md`](notes/HANDOVER-DELTA-2026-11-27.md) —
-> latest session record, **continuation blocks 4–5 at the bottom are the newest**:
-> nav -32 root cause fixed, B2 repros, exact next commands, sandbox recipe;
-> (5) [`notes/CLOUD-AI-HANDOVER-2026-11-27.md`](notes/CLOUD-AI-HANDOVER-2026-11-27.md)
-> — paste-ready cloud handover with the full env bootstrap;
-> (6) [`notes/INDEX.md`](notes/INDEX.md) — which notes are current vs historical.
+> earlier handovers are historical and must not be used as the current queue.
 > For a local AI on the owner Mac: the environment is already set up there
-> (Homebrew QEMU, firmware tree); boot with `./run-real.sh --scale 2`, witnesses
-> via `run-*-test.sh`, one QEMU at a time via `sh tools/qemu_gate.sh`.
+> (Homebrew QEMU, firmware tree); boot with
+> `sh tools/qemu_gate.sh ./run-real.sh --scale 2`. The default is one guest;
+> coordinated numbered slots and their limits are documented in the fleet brief.
 >
 > **Everything below is historical context (2026-11-23/24).** Its "what works"
 > and status claims are superseded by the files above — do not plan from it.

@@ -6,8 +6,10 @@ in QEMU on macOS/Linux: real kernel, real rootfs, real HMI, real app binaries,
 mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 
 > `vehicle_tested=false` · `installable=false` · `installability_verified=false`
-> Nothing here has been run on a car or is flashable. QEMU always uses
-> `snapshot=on`; the firmware and SD image are read-only inputs.
+> Nothing here has been run on a car or is flashable. Normal QEMU runs use
+> `snapshot=on`. The documented instant-boot exception uses a disposable qcow2
+> overlay backed by the read-only firmware image; see
+> [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
 **Current board:** [`notes/STATUS-2026-11-29.md`](notes/STATUS-2026-11-29.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
@@ -16,21 +18,14 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 
 | Area | State | Notes |
 |---|---|---|
-| Real firmware boots to the WHD carousel | **Works** | **60.5 s** to carousel at SMP=2 (2026-12-01 bench: net 22.7 s, master 46.4 s, HMI 59.0 s), 0 failed units, no host-drawn UI |
-| HMI lane variant (drop-in, bridge) | **Works (fixed)** | B7: cpio now emits parent dirs so `zz-nac-qemu.conf` loads |
-| Carousel, both sidebars, mouse-as-touch | **Works** | real shipped HMI, shared-layout sidebars attach/reparent |
-| Apps tile open | **Works on a healthy boot** | `open=true`, 4316 px, real swap/stream; ~50 % of boots still fail at master init (B8) |
-| HOME (0x20) | **Filter stage solved, emit pending** | HK enable proven; `NAC_HOME_SSW_AUTO=1` makes `triggerFilters` return **1**; the stock emit (`emit_input_cmd`) still does not fire (B1) |
-| Status line clock/temperature | **One value away** | SetTime fixed; the sensor **push channel is proven** (id 736 echo -> `DisplayTypeUpdate format 9` -> TimeGroup); gap is `DateTimeStatus value=3` not `1` (B3) |
-| Media tile | **Opens; provider owned but unused** | `com.contiautomotive.Multimedia` owned+READY; the shipped app makes **zero** calls to it; track rows are in-process CAS |
-| Settings | **Opens, placeholder profile** | profile names are three PCL keys; fixture ready, needs `pers_admin_svc` |
-| Climate (AC) | **App runs, never owns service** | telecoding cannot switch controls on; signal plane is the only path (B4) |
-| Navigation | **Fixture gate cleared** | `emulator-fdt.txt` parses (`COvipDeviceInformation` constructed); NavKit now dies later on a missing `navigationcore.MapMatchedPosition` service (B5) |
-| CarPlay fullscreen | **Stop point named** | `isCarPlayAvailable()` false -> `emitStopApplication()` before any UI; gate is `DIAG_DIPO_ON_OFF` (ships `00`) (B6) |
-| Instant usable boot (<30 s) | **Mechanics proven, release in-band** | savevm 0.37–0.46 s, loadvm 0.18 s; park/release now observable on the stream socket (`NACP`/`NACR`) instead of the dead UART (B7) |
-| Screen inventory | **Complete (offline)** | 505 rows / 485 SkinLogic mapped; runtime coverage 0/485 by design |
-| Physical quick-switch bar | **Implemented** | eight buttons, fact-derived states, `--buttons` witness mode |
-| Three-QEMU parallel gate | **Works** | `NAC_QEMU_SLOTS=3` + `NAC_QEMU_SLOT_PREF`, one port map in `tools/qemu_slots.py` |
+| Real firmware boot | **Partial** | Real carousel and sidebars render on healthy boots; intermittent master startup failures remain. A stock-lane zero-failed-unit run is documented, not guaranteed every boot. |
+| Boot budget | **≤45 s unmet** | A branch-only settled A/B measured 63.5/63.0 s baseline and 45.8/47.4 s with faster entry pacing; this is experimental, not a released default or accepted target (§7.18). |
+| Shipped apps and HOME | **Real frames; journeys incomplete** | Media, Settings and Apps have opened real app frames. Recent Media/Settings HOME attempts were rejected as host-focus-only; stock HOME return and switching need fresh fail-closed proof (§7.5, §7.12). |
+| Clock and temperature | **Not yet readable** | Real data reaches the time group, but availability, presentation and visible text remain unproven (§7.5). |
+| Navigation | **No map screen** | Factory-data and navcore-provider legs are proven. Owner map data was staged read-only, but NavKit still exits 139; the exact missing dependency is unresolved (§7.11b). |
+| Climate, Media, Settings, Phone, Internet | **Incomplete data journeys** | Opening an app or owning a provider does not prove realistic content, playback, climate or connectivity. See the [goal table](GOALS.md#0-g-list--the-11-bar-canonical). |
+| Instant boot | **Experimental; usable resume unproven** | VM snapshots can be created, but the measured resume attempts stalled; no fresh post-restore interaction or five-second claim (§7.17). |
+| Screen inventory and input bar | **Tools available** | The offline screen inventory and input-bar tooling do not themselves prove complete runtime journeys. |
 
 ## Performance model (why TCG, not a hypervisor VM)
 
@@ -45,9 +40,9 @@ image under KVM would require a new kernel, device tree and drivers — a port,
 not a faster VM. No full-system ARMv7 translator with near-native performance
 was found.
 
-The practical speed path is therefore **TCG plus QEMU savevm/loadvm**: keep the
-real OS and real device models, and restore a fully booted carousel instead of
-cold-booting it. Details and sources: `notes/virtualization-2026-11-28.md`.
+The practical execution path is **TCG**. QEMU savevm/loadvm is being
+investigated as an additional speed path, but a usable restored session is not
+yet proven. Details: `notes/virtualization-2026-11-28.md`.
 
 A survey of alternative emulators/JITs (`notes/alt-emulators-2026-11-28.md`)
 found no usable faster full-system path: Dynarmic is a fast A32 JIT but
@@ -61,10 +56,11 @@ GPU/IPU, and still 2–4× slower than native.
 
 ## What you can do today
 
-- Boot the real OS and click the carousel; both sidebars render and HOME works.
+- Boot the real OS and interact with the carousel on a healthy run; both
+  sidebar surfaces can render.
 - Open the shipped Media, Phone, Settings, Drive and Apps binaries and see
-  their real first frames. Apps is the first tile with a full open + guest HOME
-  proof; the other tiles are being re-proven under the stricter HOME rule.
+  their real first frames. A first frame is not proof of a complete open,
+  stock-HOME return and relaunch journey.
 - Open the stock FOM popup over the carousel.
 - Drive the emulated USB device model against the shipped kernel probe path.
 - Inspect every boot/run step through the guest console, HMI log, app logs,
@@ -77,45 +73,19 @@ the stream.
 
 ## What is being worked on
 
-1. **Instant boot.** Save the real post-carousel VM state and restore it with
-   QEMU `savevm`/`loadvm`; reconnect the guest stream and prove a tile click
-   plus HOME after resume. Target: usable carousel in under 30 s, ideally <5 s.
-2. **Apps determinism.** The LUC show is one-shot; a second confirmation run
-   raced it. The fix re-arms `sltLUCEnable` + `sltMainScreenActive` after the
-   app's own registration/alive, then requires two consecutive PASS runs.
-3. **Real content.** Media library/playback through PCL/RCT, Settings profile
-   and vehicle data, Climate thermal/airq providers, Internet connectivity —
-   all data-only through the interfaces the shipped QML already reads.
-4. **ICE-car mode.** `NAC_RT_VEHICLE=ice` skips EV/BEV/PHEV/HEV-only services
-   and screens, driven by the real vehicle-config value rather than QML edits.
-5. **Live logs.** A dedicated Tk window tails console, HMI, app and D-Bus logs;
-   `NAC_RT_VERBOSE=1` turns on the verbose sources for a run.
-6. **RE when needed.** GLM 5.3 on `opencode`/`mistral-vibe-2` with the REA skill
-   and Ghidra, targeting the NDS map contract, status-line GroupLoader and
-   screen data bindings.
-7. **AC/climate content.** Real thermal/airq providers so the shipped climate
-   screen opens with setpoints, fan, mode and temperatures — no host-drawn UI.
-8. **Physical quick-switch bar.** A separate window with HOME/AC/NAV/PHONE/
-   MEDIA/SETTINGS/DRIVE/APPS buttons that drive the stock input/show paths.
-9. **CarPlay.** Online research and GLM/REA static RE of the shipped CarPlay
-   receiver: transport, MFi/iAP2, Bluetooth/wireless, dongle and newer-CarPlay
-   patch feasibility.
-10. **CarPlay display profiles.** Fullscreen/windowed and logical-scale
-    experiments through the shipped display-config APIs (`setIsHDScreen`,
-    `setMirroring*`, `CE_CONF_Display*`), aiming at a larger CarPlay surface and
-    a denser UI instead of the small side-barred box.
+The primary goal is a functional one-to-one VM: reliable startup, stock HOME
+and app switching, readable status text, a real navigation map and realistic
+app data through stock interfaces. Boot speed is a parallel goal. The
+[current board](notes/STATUS-2026-11-29.md) owns the live queue and evidence.
 
 ## Blockers that need data or a decision
 
-- **Nav map.** `libNavKit.NDS.so` needs the real NAC cartography. The current crash involves a null profile-manager dependency; map data is
-  still needed for content. The official update tar contains none; `/media/nav/map/PSA.NKS` is a 16 KB placeholder.
-  Export the installed `/media/nav/map` tree from a matching W4 backup to
-  `~/nac-owner-nav/map` and provide the absolute parent path. The helper and
-  read-only bind spec are in `notes/re/nds-map-2026-11-28.md`.
-- **Cold boot under TCG.** The unit's native 8.5–10 s boot becomes 60–80 s in
-  software emulation. Hardware acceleration does not cover this ARMv7 guest on
-  Apple Silicon, so the usable-boot target is being pursued through suspend/resume, with cold
-  boot optimized separately.
+- **Nav map.** The owner-supplied map archive is available and was staged
+  read-only for a diagnostic run, but NavKit still crashed. The extracted
+  `ROOT.NDS` layout is a hypothesis, not proof of a working map; see the board
+  and [`ASSETS.md`](ASSETS.md). Map bytes stay outside git.
+- **Boot and resume.** The ≤45 s cold-boot target and usable instant resume
+  remain unmet. Faster entry pacing has only branch-level experimental evidence.
 - **Firmware/assets are not in git.** The kernel, rootfs, app data and Zig
   toolchain are supplied out of band; see `FIRMWARE.md` and `ASSETS.md`.
 
@@ -133,24 +103,26 @@ python3 tools/check_assets.py --staged
 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
 
 # 2. run the real OS with the carousel + on-demand apps
-./run-real.sh
+sh tools/qemu_gate.sh ./run-real.sh
 
 # live log window (console/HMI/tiles/D-Bus) + verbose guest sources
-./run-real.sh --logs
+sh tools/qemu_gate.sh ./run-real.sh --logs
 
 # physical quick-switch bar window (HOME/AC/NAV/PHONE/MEDIA/SETTINGS/DRIVE/APPS)
-./run-real.sh --home-bar
+sh tools/qemu_gate.sh ./run-real.sh --home-bar
 
 # owner's car profile: ICE, skip EV/BEV/PHEV-only hooks and screens
-NAC_RT_VEHICLE=ice ./run-real.sh
+NAC_RT_VEHICLE=ice sh tools/qemu_gate.sh ./run-real.sh
 
 # simpler single-app lane
-./run-real.sh --app
+sh tools/qemu_gate.sh ./run-real.sh --app
 ```
 
 If the assets are missing, use the owner's private boot bundle
 (`tools/fetch_boot_bundle.sh`) or the public firmware source and layout in
-`FIRMWARE.md`. QEMU runs through `tools/qemu_gate.sh`; only one QEMU at a time.
+`FIRMWARE.md`. QEMU runs only through `tools/qemu_gate.sh`. The default is one
+guest; coordinated runs may use up to three numbered slots (two during runtime
+builds), with per-slot ports and the rules in the fleet brief.
 
 Host-only checks (no QEMU):
 
@@ -161,12 +133,12 @@ python3 tools/nac_multistream.py
 python3 tools/nac_tile_router.py
 ```
 
-Boot benchmark (one real boot, all seven markers; SMP=2 is the fastest
-measured carousel config, while `run-real.sh` stays at SMP=1 until tile
-launch is proven at SMP=2):
+Boot benchmark (one real boot, all seven markers and a settled frame; this
+example uses SMP=2):
 
 ```sh
-python3 tools/bench_boot.py --label my-run --deadline 600 \
+NAC_RT_STREAM_PARK=0 sh tools/qemu_gate.sh python3 tools/bench_boot.py \
+  --label my-run --deadline 600 --frame --frame-settle 8 \
   --env NAC_RT_SMP=2 --env NAC_RT_NO_TABLET=1 --env NAC_RT_DBUS_TRACE=0
 ```
 
@@ -213,7 +185,8 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 
 ## Safety
 
-QEMU always uses `snapshot=on`; the SD image is a read-only input. Guest writes
+Normal QEMU lanes use `snapshot=on`; the documented instant-boot overlay
+exception keeps the backing firmware image read-only. Guest writes
 stay in the initramfs overlay/tmpfs and bind mounts. No NAND/eMMC writes, no
 SWL/USB flashing, no bootloader/OCOTP/HAB changes, no firmware edits. Research
 material that must not ship with the emulator lives in the private

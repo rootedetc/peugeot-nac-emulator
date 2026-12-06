@@ -34,7 +34,7 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-11-29.md` | **Current board (authoritative):** proven capabilities with evidence, blockers B1–B9 with the next observation each, fleet/gate rules, next actions. §6 = 2026-12-04/05 review queue (merged from `zeron/orch-queue-2026-12-04` at `8bba02f`); §7 = 2026-12-06 current queue, full worktree audit and worker roster — §7 wins if the two disagree |
+| `notes/STATUS-2026-11-29.md` | **Current board (authoritative):** proven capabilities, evidence, blockers, fleet/gate rules and current actions. §6 is historical; §7 contains the 2026-12-06 queue and later corrections, including the measured boot A/B and inconclusive startup tests (§§7.18–7.22). |
 | `notes/STATUS-2026-11-28.md` | Previous board (historical detail for B1–B9 ancestry, drop-in fix, boot baseline) |
 | `notes/FLEET-BRIEF-2026-11-29.md` | Rulebook for the 20-agent fleet: hard rules, gate/slot/port discipline, per-package scope |
 | `notes/boot-2026-11-28.md` | Boot-speed lane: phase split, tb-size matrix, bench gate-wait fix, next targets |
@@ -61,7 +61,7 @@ at nac-exploit-lab.
 | `notes/HANDOVER-DELTA-2026-11-27.md` | Session handoff log; **the "HANDOFF TO A LOCAL AI" block at the top is the newest session summary** (env recipes, next commands, traps), continuation blocks 4–5 below it |
 | `notes/HANDOVER-DELTA-2026-11-28.md` | Sandbox bring-up + lane-health session (2026-11-28): QEMU/Zig without root, sbx boot bench 107.9 s, the 4-vCPU MTTCG RCU-stall/app-abort reproduction on Debian QEMU 10 and 7.2, and the patient SMP=1 recipe |
 | `notes/MISTRAL-PROJECT-INSTRUCTIONS.md` | Standing project instructions for Mistral (put in project settings, applies every session) |
-| `notes/UPSTREAM-WATCH-2026-11-27.md` | Public ecosystem / upstream dependency scan (links, dates, impact) |
+| `notes/UPSTREAM-WATCH-2026-11-27.md` | Public ecosystem / upstream dependency scan; targeted benign commits-and-issues refresh dated 2026-12-06 at the top, with coverage limits |
 | `notes/PROJECT-GOALS-2026-11-24.md` | Source-of-record: owner goals verbatim (§0), per-goal status history |
 | `notes/END-TO-END-GOAL-2026-11-24.md` | Source-of-record: Definition of Done D1–D10 used by `GOALS.md` |
 | `notes/EMULATION-GUIDE.md`, `notes/EMULATION.md` | How the emulator is put together and how to run/debug it |

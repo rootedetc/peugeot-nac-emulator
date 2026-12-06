@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-06 — evidence and documentation refresh
+
+- **Boot:** an experimental branch-only, frame-settled comparison measured
+  63.5/63.0 s baseline versus 45.8/47.4 s with faster host UART entry pacing
+  (`zeron/orch-boot45-entrypace`, `b8c503a`). All four had 7/7 markers and
+  zero gate wait. The ≤45 s goal is **unmet** and the treatment is not the
+  released default; see board §7.18.
+- **Shipped UI:** Media and Settings produced real open frames, but their HOME
+  legs were rejected as host-focus-only. Clock/temperature pixels, climate
+  content, and full app journeys remain unproven; see board §§7.5 and 7.12.
+- **Navigation:** the owner-supplied map archive is available and a read-only
+  staging path was exercised, but NavKit still exits 139; no map screen or
+  successful dataset compatibility is claimed (§7.11b).
+- **Startup and resume:** the proposed framework `RTLD_NEXT` correction and
+  two startup experiments remain inconclusive (§§7.20–7.22). Snapshot creation
+  does not establish a usable restored session (§7.17).
+- README and handoff now point to the canonical goal board and document the
+  instant-overlay exception and gate rules. Earlier entries below are historical
+  snapshots, not current capability claims.
+
 ## 2026-12-01 — fleet-3: diagnosis banked, one host bug fixed
 
 **Fixed**

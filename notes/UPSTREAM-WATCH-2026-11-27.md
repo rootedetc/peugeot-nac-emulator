@@ -1,5 +1,29 @@
 # UPSTREAM WATCH — public ecosystem + dependency scan (2026-11-27)
 
+## 2026-12-06 refresh — benign emulator-relevant coverage
+
+Read-only GitHub REST API check, 2026-12-06: for each repository below, inspected
+the latest three default-branch commits and the first page of up to ten open
+issue/PR records, excluding PRs when listing issues. Commit timestamps are UTC;
+links point to the upstream records, not evidence that a project feature works
+in this emulator. No code was downloaded, executed or vendored. Comparison
+baseline: `REPOS.md` pins and board §7.17's previous audit.
+
+| Upstream | Verified changes and open issues | Implication |
+|---|---|---|
+| [psa_NAC-emulator](https://github.com/mxtpasontop/psa_NAC-emulator) | Latest commit [`472cb17`](https://github.com/mxtpasontop/psa_NAC-emulator/commit/472cb17a5977e3fffda1f2cdf1bb554524f9db73), 2026-11-21, matches our pin; no open issue records on the inspected page. | No new upstream boot or render improvement to adopt. |
+| [ubi_reader](https://github.com/onekey-sec/ubi_reader) | Latest [`5f45e50`](https://github.com/onekey-sec/ubi_reader/commit/5f45e50c813599d689b8cf88e12e7c79dec1728f), 2026-09-13, matches our pin. Open [#44](https://github.com/onekey-sec/ubi_reader/issues/44) reports UBIFS journal replay is not performed; extraction issues [#98](https://github.com/onekey-sec/ubi_reader/issues/98) and [#96](https://github.com/onekey-sec/ubi_reader/issues/96) remain open. | Treat extracted filesystem state as potentially incomplete and verify critical assets against independent hashes or image evidence; the issues are reports, not proof our extraction is affected. |
+| [stellantis-config-messer](https://github.com/plagu-fin/stellantis-config-messer) | Latest [`7f874df`](https://github.com/plagu-fin/stellantis-config-messer/commit/7f874df0522bfb31e2657e2f1a1722523dea1d51) and [`240dc99`](https://github.com/plagu-fin/stellantis-config-messer/commit/240dc991abe5db221b80364ed3df779419ad0798), 2026-12-06, are after our `a788607` pin; the latter addresses changed-field writes. No open issue records on the inspected page. | Read-only reference for configuration semantics and lossless enum handling; does not establish a working emulator data path. Do not write to a vehicle or automatically update the vendor tree. |
+| [AA fullscreen reference](https://github.com/Steprant/peugeot-nac-android-auto-fullscreen) | Latest [`76454eb`](https://github.com/Steprant/peugeot-nac-android-auto-fullscreen/commit/76454eb6d219fda242f837db76f83389785fc20a), 2026-11-24, postdates our `e8945ba` pin and describes PC video validation and NAC service limits. Two open issue records on the inspected page concern deployment/signature research, outside this refresh. | The PC result is not a NAC VM or CarPlay fullscreen proof; no integration is recommended on this evidence. |
+| [browser experiment](https://github.com/morcibacsi/psa-nac-browser-experiment) | Latest [`b5401de`](https://github.com/morcibacsi/psa-nac-browser-experiment/commit/b5401de0b2fda7f52c0a03b21b29f9e2776b7c3c), 2026-11-19, matches the pin; no open issue records on the inspected page. | No new evidence for a working Internet content provider. |
+| [psa-update](https://github.com/zeld/psa-update) | Latest `503a08e`, 2026-11-03, matches the pin; [#29](https://github.com/zeld/psa-update/issues/29) requests macOS Homebrew support. | Packaging context only; not a VM runtime fix. |
+| [nac-infotainment-updater](https://github.com/hjertmann/nac-infotainment-updater) | Latest `a4c6c8c`, 2026-03-30, matches the pin; open [#11](https://github.com/hjertmann/nac-infotainment-updater/issues/11) reports archive detection failure, and [#9](https://github.com/hjertmann/nac-infotainment-updater/issues/9) reports download resume failure. | Asset acquisition should verify archive contents and hashes independently; neither issue establishes an emulator failure. |
+
+**Coverage limits:** this is a targeted first-page review, not a complete issue
+or all-branch audit, and does not include every link in `REPOS.md` or the
+historical sections below. Existing queue/acceptance lives in `GOALS.md` and the
+current STATUS board, not in this scan.
+
 Read-only scan done 2026-11-26 (GitHub connector + web fetches). Purpose: know
 what already exists publicly before we build it, and what external changes could
 break the emulator. Re-check monthly and at the start of each new phase.
