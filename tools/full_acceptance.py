@@ -798,7 +798,8 @@ def run_self_test(verbose: bool = True) -> int:
         result = validate_runs(mapping)
         check(result['pass'], 'good synthetic six-tile evidence passes')
         check(all(result['rows'][tile]['status'] == 'PASS' for tile in TILES),
-              'all six rows PASS independently of the summary booleans')
+              'all six rows PASS with the raw-artifact checks backing the '
+              'summary')
 
         def with_copy(name):
             target = Path(tmp) / name

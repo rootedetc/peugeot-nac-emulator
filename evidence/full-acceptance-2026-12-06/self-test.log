@@ -1,5 +1,5 @@
 PASS good synthetic six-tile evidence passes
-PASS all six rows PASS independently of the summary booleans
+PASS all six rows PASS with the raw-artifact checks backing the summary
 PASS a missing tile run fails closed
 PASS a missing summary.json fails closed
 PASS a missing console log fails closed
