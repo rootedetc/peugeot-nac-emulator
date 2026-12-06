@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Run one opt-in screen route through six_tile_witness and its HOME check."""
+"""Run one opt-in screen route through six_tile_witness and its HOME check.
+
+Every run writes ``route.json`` and a machine-readable ``tour-run.json`` with
+one explicit step status (captured/attempted/not_attempted) even when it fails;
+``tools/screen_tour_coverage.py`` re-verifies those records against the
+manifest. No failed run is ever promoted to coverage by its own status string.
+"""
 from __future__ import annotations
 
 import argparse
@@ -28,6 +34,13 @@ GL = re.compile(r'^NAC_TOUR_GL_FRAME seq=(\d+)$', re.M)
 APP_W, APP_H = 1280, 720
 BAD_LOG = re.compile(r'NAC_RT_CAPTURE_SKIP|NAC_PAYLOAD_MENU_ENABLED|NAC_RT_WHDSHELL_REQUEST=1'
                      r'|PORTAL_MENU|NAC_TILE_APP_EXIT|Segmentation fault|Aborted')
+RUN_RECORD = 'tour-run.json'
+
+
+def manifest_fingerprint(manifest):
+    """Canonical parsed-content hash (formatting changes never fake a match)."""
+    payload = json.dumps(manifest, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def click_in_item(entry, transform):
@@ -309,6 +322,57 @@ class Tour:
         self.attempt_wait = float(os.environ.get('TOUR_ATTEMPT_WAIT', '12'))
         self.attempts_used = []
         self.last_error = None
+        # Machine-readable attempt record. It is written before the guest is
+        # booted and updated at every step transition, so even a killed run
+        # leaves explicit per-step unattempted/attempted/no-claim facts for
+        # tools/screen_tour_coverage.py. The parent process fills in the
+        # manifest fingerprint and final verdict after six_tile_witness exits.
+        self.record_path = self.evidence / RUN_RECORD
+        self.record_status = 'no_claim'
+        self.record_reason = 'witness booted; awaiting verdict'
+        self.steps = [{'qml': row['qml'], 'status': 'not_attempted',
+                       'reason': 'not reached'}
+                      for row, _entry in path]
+        self.write_record()
+
+    def current_step(self):
+        return self.steps[self.index] if self.index < len(self.steps) else None
+
+    def write_record(self, *, status=None, reason=None):
+        """Atomically publish the current attempt record (best-effort)."""
+        if status is not None:
+            self.record_status = status
+        if reason is not None:
+            self.record_reason = reason
+        record = {
+            'schema_version': 1,
+            'kind': 'screen-tour-run',
+            'route': [row['qml'] for row, _entry in self.path],
+            'target': self.path[-1][0]['qml'],
+            'steps': self.steps,
+            'status': self.record_status,
+            'reason': self.record_reason,
+            'vehicle_tested': False,
+            'installable': False,
+            'witness': 'six_tile_witness.py',
+        }
+        temporary = self.record_path.with_name(self.record_path.name + '.tmp')
+        try:
+            temporary.write_text(json.dumps(record, indent=2) + '\n')
+            os.replace(temporary, self.record_path)
+        except OSError:
+            # The run verdict must not depend on this bookkeeping file; a
+            # missing record only makes coverage underclaim (unattempted).
+            pass
+
+    def mark_step(self, *, status, reason):
+        step = self.current_step()
+        if step is not None:
+            step['status'] = status
+            step['reason'] = reason
+        # Keep the run-level reason in step with the latest failing step, so a
+        # killed process still leaves an honest no-claim reason.
+        self.write_record(reason=reason)
 
     def tile_click(self, frame, queued):
         self.previous, self.queued = frame, queued
@@ -339,18 +403,26 @@ class Tour:
         frame = server.stream_frames.get(stream)
         if now >= self.deadline or server.focus != stream:
             self.error = getattr(self, 'last_error', None) or 'timeout or app lost focus'
+            step = self.current_step()
+            if step is not None and step['status'] == 'not_attempted':
+                self.mark_step(status='not_attempted',
+                               reason=f'not attempted: {self.error}')
+            else:
+                self.mark_step(status='attempted', reason=self.error)
             return True
         if self.phase == 'baseline':
             # A reviewed app click must land inside its own item_bounds cell
             # (a tile root has no rectangle: six_tile_witness clicks it).
             if not click_in_item(entry, getattr(server, 'click_transform', None)):
                 self.error = 'unproven click, incompatible WHD transform or click outside item'
+                self.mark_step(status='attempted', reason=self.error)
                 return True
             baseline = self.poll_log(now, console, f'wc -l < {self.log_path}')
             if baseline is None:
                 return False
             if not baseline.strip().isdigit() or frame is None:
                 self.error = 'missing guest log baseline or parent frame'
+                self.mark_step(status='attempted', reason=self.error)
                 return True
             self.log_start = int(baseline.strip()) + 1
             self.previous = frame
@@ -360,18 +432,22 @@ class Tour:
                 # A tile root is clicked by the tile witness itself; the entry
                 # only names it, so its own xy is the click coordinate.
                 self.attempts[0]['xy'] = entry.get('xy')
+            self.mark_step(status='attempted', reason='click not queued')
             self.queued = self.click(server, *self.attempts[0]['xy'])
             self.attempt_at = now
             self.phase = 'capture'
             if not self.queued:
                 self.error = 'NACI click rejected'
+                self.mark_step(status='attempted', reason=self.error)
                 return True
+            self.mark_step(status='attempted', reason='click queued')
             return False
 
         # Capture phase only: every reviewed placement has been tried and
         # none produced the target screen.
         if self.attempts and self.attempt >= len(self.attempts):
             self.error = self.last_error or 'no reviewed click place was accepted'
+            self.mark_step(status='attempted', reason=self.error)
             return True
 
         if self.request is None or now >= self.next_request:
@@ -386,6 +462,7 @@ class Tour:
                                       stream=stream, log=log, threshold=self.threshold,
                                       queued=self.queued)
         if self.last_error:
+            self.mark_step(status='attempted', reason=self.last_error)
             if (self.last_error == 'no current guest requestShow for exact QML filename'
                     and self.attempt + 1 < len(self.attempts)
                     and now - self.attempt_at >= self.attempt_wait):
@@ -403,7 +480,11 @@ class Tour:
                 self.attempt_at = now
                 if not self.queued:
                     self.error = 'NACI click rejected'
+                    self.mark_step(status='attempted', reason=self.error)
                     return True
+                self.mark_step(
+                    status='attempted',
+                    reason='click queued (fallback %s)' % self.attempts[self.attempt]['placement'])
             return False
         dest = self.evidence / f'{self.index + 1:02d}-{Path(row["qml"]).stem}'
         dest.mkdir()
@@ -412,6 +493,7 @@ class Tour:
         sha = frame_sha(frame)
         if not ppm_matches(ppm, sha, self.threshold):
             self.error = 'saved raw PPM failed dimension, hash or nonblack validation'
+            self.mark_step(status='attempted', reason=self.error)
             return True
         save_png(frame, dest / 'screen.png')
         (dest / 'guest.log').write_text(log)
@@ -425,6 +507,16 @@ class Tour:
                                   'sequence': frame.sequence, 'sha256': sha,
                                   'w': frame.width, 'h': frame.height}}
         (dest / 'screen.json').write_text(json.dumps(record, indent=2) + '\n')
+        nonblack = sum(1 for i in range(0, len(frame.pixels), 3)
+                       if frame.pixels[i:i + 3] != b'\x00\x00\x00')
+        step = self.current_step()
+        if step is not None:
+            step.update({'status': 'captured', 'reason': None,
+                         'dir': dest.name, 'sha256': sha,
+                         'sequence': frame.sequence, 'nonblack': nonblack,
+                         'placement': placement['placement'],
+                         'attempts_used': list(self.attempts_used)})
+        self.write_record()
         self.results.append(record)
         self.index += 1
         self.deadline = None
@@ -432,7 +524,91 @@ class Tour:
         self.attempts = []
         self.attempts_used = []
         self.phase = 'baseline'
-        return self.index == len(self.path)
+        if self.index == len(self.path):
+            self.write_record(reason='awaiting host verdict')
+            return True
+        self.write_record()
+        return False
+
+
+def final_evidence_dir(ev):
+    """Follow six_tile_witness's labelled boot-retry evidence directory.
+
+    A ``no_master`` boot retry creates ``<ev>-attemptN`` and writes the real
+    summary/step record there. The parent must finalize that directory, not
+    the stalled first attempt; both stay on disk so the first attempt remains
+    an explicit no-claim. No retry directory means the original ``ev``.
+    """
+    candidates = [ev]
+    try:
+        candidates += sorted(
+            (path for path in ev.parent.iterdir()
+             if path.is_dir() and path.name.startswith(ev.name + '-attempt')),
+            key=lambda path: path.name)
+    except OSError:
+        pass
+    for candidate in reversed(candidates):
+        if ((candidate / 'summary.json').is_file()
+                or (candidate / RUN_RECORD).is_file()):
+            return candidate
+    return ev
+
+
+def finalize_run_record(record, manifest, path, summary, returncode):
+    """Combine the child's per-step record with the host's final verdict.
+
+    The child writes step facts while it drives the guest; only this process
+    has the manifest and the full summary, so the final status is decided
+    here. A missing/malformed child record is replaced by explicit
+    ``not_attempted`` steps: coverage must underclaim, never infer captures.
+    """
+    expected = [row['qml'] for row, _entry in path]
+    steps = record.get('steps') if isinstance(record, dict) else None
+    if (not isinstance(steps, list)
+            or [step.get('qml') if isinstance(step, dict) else None
+                for step in steps] != expected):
+        steps = [{'qml': qml, 'status': 'not_attempted',
+                  'reason': 'witness record missing or malformed; no step evidence'}
+                 for qml in expected]
+    else:
+        steps = [dict(step) for step in steps]
+    result = {
+        'schema_version': 1,
+        'kind': 'screen-tour-run',
+        'manifest_sha256': manifest_fingerprint(manifest),
+        'target': expected[-1],
+        'route': expected,
+        'steps': steps,
+        'status': 'no_claim',
+        'reason': None,
+        'summary_verdict': None,
+        'witness_exit': returncode,
+        'vehicle_tested': False,
+        'installable': False,
+        'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
+    }
+    if isinstance(record, dict) and record.get('reason'):
+        result['witness_reason'] = record['reason']
+    if returncode != 0:
+        result['reason'] = f'witness exit {returncode}'
+        return result
+    if summary is None:
+        result['reason'] = 'missing summary.json'
+        return result
+    try:
+        ok, reason = summary_verdict(summary, path)
+    except (KeyError, TypeError, ValueError) as exc:
+        result['reason'] = f'summary verdict could not be read: {exc}'
+        return result
+    result['summary_verdict'] = {'ok': bool(ok), 'reason': reason}
+    if not ok:
+        result['reason'] = reason or 'summary did not pass'
+    elif any(step.get('status') != 'captured' for step in steps):
+        result['reason'] = 'summary passed but not every route step was captured'
+    else:
+        result['status'] = 'verified'
+        result['reason'] = None
+    return result
 
 
 def main():
@@ -474,17 +650,33 @@ def main():
                NAC_RT_APP_PORT_BASE=str(uicontrols_ports.port_base(slot) + 1))
     child = subprocess.run(['sh', str(ROOT / 'tools/qemu_gate.sh'), sys.executable,
                             str(ROOT / 'tools/six_tile_witness.py')], cwd=ROOT, env=env)
+    final_ev = final_evidence_dir(ev)
+    if final_ev != ev:
+        print(f'screen tour: final evidence in retry dir {final_ev}', flush=True)
+    child_record = None
+    try:
+        child_record = json.loads((final_ev / RUN_RECORD).read_text())
+    except (OSError, ValueError, TypeError):
+        pass
+    summary = None
+    try:
+        summary = json.loads((final_ev / 'summary.json').read_text())
+    except (OSError, ValueError, TypeError):
+        pass
+    # Always publish the final record, including the failed/no-claim cases.
+    # tools/screen_tour_coverage.py reads this file and ignores anything that
+    # does not pass its own independent byte/log checks.
+    record = finalize_run_record(child_record, manifest, path, summary,
+                                 child.returncode)
+    try:
+        (final_ev / RUN_RECORD).write_text(json.dumps(record, indent=2) + '\n')
+    except OSError as exc:
+        print(f'screen tour: could not write {RUN_RECORD}: {exc}', file=sys.stderr)
     if child.returncode != 0:
         return child.returncode
-    try:
-        summary = json.loads((ev / 'summary.json').read_text())
-        ok, reason = summary_verdict(summary, path)
-        if ok:
-            return 0
-        print(f'screen tour failed: {reason}', file=sys.stderr)
-    except (OSError, ValueError, TypeError, KeyError):
-        print('screen tour failed: missing or incomplete successful run summary',
-              file=sys.stderr)
+    if record['status'] == 'verified':
+        return 0
+    print(f'screen tour failed: {record["reason"]}', file=sys.stderr)
     return 1
 
 
