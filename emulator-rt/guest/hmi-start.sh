@@ -68,7 +68,7 @@ mount -t tmpfs tmpfs /dev/shm
 if [ -f /tmp/nac/nac-tile-diag-env.sh ]; then
     . /tmp/nac/nac-tile-diag-env.sh
     if nac_tile_diag_write; then
-        echo "NAC_RT_TILE_DIAG_WRITE file=$NAC_TILE_DIAG_ENV nav_open_spy=${NAC_RT_NAV_OPEN_SPY:-0} nav_spy_registry=${NAC_RT_NAV_SPY_REGISTRY:-1}"
+        echo "NAC_RT_TILE_DIAG_WRITE file=$NAC_TILE_DIAG_ENV nav_open_spy=${NAC_RT_NAV_OPEN_SPY:-0} nav_spy_registry=${NAC_RT_NAV_SPY_REGISTRY:-1} phone_mode=${NAC_TILE_PHONE_MODE:-off}"
     else
         echo "NAC_RT_TILE_DIAG_WRITE_FAILED file=$NAC_TILE_DIAG_ENV"
     fi
