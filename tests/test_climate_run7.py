@@ -103,14 +103,35 @@ class GuestClimateReport(unittest.TestCase):
     def test_report_function_exists(self):
         self.assertIn('climate_report() {', self.sh)
 
+    def test_report_prints_both_service_names_and_owner_answers(self):
+        # The ownership note's next observation: probe the registered name and
+        # the interface/activation alias side by side, from the real bus. A
+        # single-name probe cannot distinguish "wrong contract" from "app never
+        # registered".
+        report = self.sh.split('climate_report() {', 1)[1].split(
+            'NAC_TILE_CLIMATE_REPORT end', 1)[0]
+        self.assertIn('NAC_TILE_CLIMATE_BUS expected=$CLIMATE_SERVICE', report)
+        self.assertIn('NAC_TILE_CLIMATE_OWNER name=$CLIMATE_SERVICE', report)
+        self.assertIn('NAC_TILE_CLIMATE_OWNER name=$CLIMATE_ALIAS', report)
+        self.assertIn('Introspectable.Introspect', report)
+        self.assertIn('NAC_TILE_CLIMATE_OWNER_PID', report)
+        # The app's own ownership-step log lines are captured, not guessed.
+        self.assertIn('invoking method createAdaptor', report)
+        self.assertIn('DBus service config OK', report)
+
     def test_climate_branch_reports_on_miss_and_hit(self):
         branch = self.sh.split('    climate)\n', 1)[1].split('\n    nav)', 1)[0]
         self.assertGreaterEqual(branch.count('climate_report'), 3)
         # The last owner_or_fail before the retry wait IS the miss path.
-        miss = branch.rsplit('owner_or_fail climate com.ovip.hmi.ClimateHMIService; then', 1)[1]
+        miss = branch.rsplit('owner_or_fail climate "$CLIMATE_SERVICE"; then', 1)[1]
         miss = miss.split('show_domain', 1)[0]
         self.assertIn('climate_report', miss)
         self.assertLess(miss.index('climate_report'), miss.index('return 1'))
+
+    def test_launcher_never_waits_on_the_interface_alias(self):
+        self.assertNotIn('owner_or_fail climate com.ovip.hmi.ClimateHMIService',
+                         self.sh)
+        self.assertNotIn('--dest=com.ovip.hmi.ClimateHMIService', self.sh)
 
     def test_one_qemu_gate_is_unchanged(self):
         gate = (REPO / 'tools' / 'qemu_gate.sh').read_text()

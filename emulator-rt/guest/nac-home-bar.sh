@@ -23,14 +23,18 @@
 #                 CommandManager -> CCarouselHandler requestShow(HMI_2115).
 #                 Implemented by /tmp/nac/nac-home-cmd.sh; the sidebar has no
 #                 HOME control on this firmware.
-#   AC            com.ovip.hmi.ClimateHMIService /OClimateHMIService
-#                 sltShowClimateScreen(int32:0) in the shipped ClimateApplication
+#   AC            com.ovip.hmi.ClimateService /OClimateHMIService
+#                 com.ovip.hmi.ClimateHMIService.sltShowClimateScreen(int32:0)
+#                 in the shipped ClimateApplication. The owned bus name is
+#                 com.ovip.hmi.ClimateService; ClimateHMIService is the
+#                 interface/activation alias (notes/re/climate-service-
+#                 ownership-2026-12-06.md).
 #   NAV..APPS     /tmp/nac/nac-tile-apps.sh start <tile> (the existing real
 #                 launcher + domain/LUC show path used by the carousel clicks);
 #                 NAC_HOME_BAR_TILE_APPS overrides the path for host-side tests.
 #
 # AC status today: no lane starts ClimateApplication, so nobody owns
-# com.ovip.hmi.ClimateHMIService. The button therefore reports
+# com.ovip.hmi.ClimateService. The button therefore reports
 # NAC_HOME_BAR_AC_UNAVAILABLE instead of showing anything. As soon as the name
 # is owned (data/services lane starts the app) the SAME button drives the real
 # show call with no code change. NAC_HOME_BAR_AC_LAUNCH=1 additionally starts
@@ -44,7 +48,7 @@ export DBUS_SYSTEM_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS
 
 TILE_APPS=${NAC_HOME_BAR_TILE_APPS:-/tmp/nac/nac-tile-apps.sh}
 HOME_CMD=${NAC_HOME_BAR_HOME_CMD:-/tmp/nac/nac-home-cmd.sh}
-CLIMATE_BUS=com.ovip.hmi.ClimateHMIService
+CLIMATE_BUS=com.ovip.hmi.ClimateService
 CLIMATE_PATH=/OClimateHMIService
 CLIMATE_IFACE=com.ovip.hmi.ClimateHMIService
 CLIMATE_METHOD=sltShowClimateScreen

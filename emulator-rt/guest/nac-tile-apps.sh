@@ -44,6 +44,15 @@ mkdir -p "$work" 2>/dev/null
 MAX_APPS=${NAC_TILE_MAX_APPS:-2}
 WAIT_SECS=${NAC_TILE_WAIT_SECS:-240}
 NB=com.ovip.interHMI.Communication
+# Climate (AC) service contract. Static RE of the shipped adaptor
+# (notes/re/climate-service-ownership-2026-12-06.md): the ONLY bus name
+# registered by ClimateHMIServiceStub::createAdaptor is
+# com.ovip.hmi.ClimateService. com.ovip.hmi.ClimateHMIService is the interface
+# name (and the D-Bus activation alias), never an owned name. Waiting on or
+# sending to the alias turns a healthy app into NAC_TILE_APP_TIMEOUT/no owner.
+CLIMATE_SERVICE=${NAC_TILE_CLIMATE_SERVICE:-com.ovip.hmi.ClimateService}
+CLIMATE_ALIAS=${NAC_TILE_CLIMATE_ALIAS:-com.ovip.hmi.ClimateHMIService}
+CLIMATE_PATH=/OClimateHMIService
 
 # Diagnostic knobs are exported by hmi-start.sh (boot env) because extra.cmd
 # runs in the initramfs shell, which does not inherit rt-start.sh's environment.
@@ -204,6 +213,12 @@ show_domain() {   # tile dest object_path interface.method [args...]
         i=$((i+1)); sleep 1
     done
     echo "NAC_TILE_APP_SHOW tile=$t via=domain dest=$d path=$p method=$m"
+    # The climate witness keys on this marker to distinguish the app's own
+    # screen from the master's mirror, but the launcher stdout is redirected to
+    # a RAM file. Mirror the decisive markers to the console.
+    [ "$t" = climate ] && \
+        cconsole "NAC_TILE_APP_SHOW tile=$t via=domain dest=$d path=$p method=$m"
+    return 0
 }
 
 name_owned() {   # bus-name -> status 0 iff the name has an owner
@@ -279,7 +294,10 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
         pw=$((pw + 1))
         sleep 1
     done
-    echo "NAC_TILE_PRE_MASTER_WAIT tile=$lca_t wait=${pw}s limit=${pwlimit}s owned=$(name_owned org.ovip.uifwk && echo 1 || echo 0)"
+    pw_owned=$(name_owned org.ovip.uifwk && echo 1 || echo 0)
+    echo "NAC_TILE_PRE_MASTER_WAIT tile=$lca_t wait=${pw}s limit=${pwlimit}s owned=$pw_owned"
+    [ "$lca_t" = climate ] && cconsole \
+        "NAC_TILE_PRE_MASTER_WAIT tile=$lca_t wait=${pw}s owned=$pw_owned"
     # apps-m11: notifyAlive reached the master but startLUCApp never ran, i.e.
     # the requested app id was not set. A `reply=ok` only means the broker
     # dispatched the call; setMainScreenActive assigns mRequestedAppId only
@@ -304,6 +322,8 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
     while [ "$pr" -lt "$prmax" ]; do
         if [ "$pland_end" != 0 ] && [ "$(date +%s 2>/dev/null || echo 0)" -ge "$pland_end" ]; then
             echo "NAC_TILE_PRELAND_DEADLINE secs=$pland_secs attempts=$pr"
+            [ "$lca_t" = climate ] && cconsole \
+                "NAC_TILE_PRELAND_DEADLINE tile=$lca_t secs=$pland_secs attempts=$pr ok=$okn"
             break
         fi
         pr=$((pr + 1))
@@ -344,29 +364,92 @@ luc_context_arm() {   # tile unit -> 0 iff the broker answered `REPLY ok`
 # (the shell stops consuming extra.cmd once the app starts), but the guest can
 # always *write* to it. Everything a climate miss needs is therefore printed
 # here by the launcher itself, bounded and line-oriented.
+#
+# The witness starts this launcher with stdout redirected to a RAM file, so a
+# plain echo in the report never reaches the host (run7 2026-11-29: the console
+# only carried CLIMATE_START_BG). Every report line is therefore written to
+# stdout AND to /dev/console; reading it needs no host command and no probe.
+cprint() {
+    echo "$*"
+    echo "$*" >>/dev/console 2>/dev/null
+}
+
+# One console-only copy of a decisive launcher marker, so the RAM-log
+# redirection cannot hide launch/show/ownership state from the host witness.
+cconsole() {
+    echo "$*" >>/dev/console 2>/dev/null
+}
+
 climate_report() {
-    echo "NAC_TILE_CLIMATE_REPORT begin"
-    echo "--- watch"
-    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
-    echo "--- exit"
-    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null
-    echo "--- applog"
-    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null
-    echo "--- stream"
+    cprint "NAC_TILE_CLIMATE_REPORT begin"
+    # The contract first: which name is expected, which one is only the
+    # interface/activation alias, and what the real bus says about each.
+    # NameHasOwner is answered by the real bus, never by us.
+    cprint "NAC_TILE_CLIMATE_BUS expected=$CLIMATE_SERVICE" \
+        "alias=$CLIMATE_ALIAS path=$CLIMATE_PATH" \
+        "iface=$CLIMATE_ALIAS"
+    if name_owned "$CLIMATE_SERVICE"; then
+        cprint "NAC_TILE_CLIMATE_OWNER name=$CLIMATE_SERVICE owned=1"
+        pidline=$(dbus-send --system --print-reply --reply-timeout=2000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.GetConnectionUnixProcessID \
+            "string:$CLIMATE_SERVICE" 2>/dev/null |
+            /bin/busybox grep -a 'uint32' | /bin/busybox tail -1)
+        cprint "NAC_TILE_CLIMATE_OWNER_PID name=$CLIMATE_SERVICE $pidline"
+    else
+        cprint "NAC_TILE_CLIMATE_OWNER name=$CLIMATE_SERVICE owned=0"
+    fi
+    if name_owned "$CLIMATE_ALIAS"; then
+        cprint "NAC_TILE_CLIMATE_OWNER name=$CLIMATE_ALIAS owned=1"
+    else
+        cprint "NAC_TILE_CLIMATE_OWNER name=$CLIMATE_ALIAS owned=0"
+    fi
+    cprint "--- introspect"
+    if name_owned "$CLIMATE_SERVICE"; then
+        dbus-send --system --print-reply --reply-timeout=2000 \
+            --dest="$CLIMATE_SERVICE" "$CLIMATE_PATH" \
+            org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null |
+            /bin/busybox head -8 |
+            while IFS= read -r l; do cprint "$l"; done
+    else
+        cprint "skipped=no_owner name=$CLIMATE_SERVICE"
+    fi
+    cprint "--- watch"
+    /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- exit"
+    /bin/busybox tail -3 /tmp/nac-tile-exit.log 2>/dev/null |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- applog"
+    /bin/busybox tail -30 "$work/climate.log" 2>/dev/null |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- clhm"
+    # The app's own lines name the failing ownership step. G3/G3a-c are the QSF
+    # lookup; G6 is registerService. Absence of all of them means
+    # CClimateHMIMain was never constructed (G0 class).
+    /bin/busybox grep -aE 'Interface found|accessGranted|invoking method createAdaptor|m_pClimateAdaptorPlugin is NULL|m_ServiceDbusServer is null|m_pServiceImpl is NULL|Service was registered over systemBus|DBus service config OK' \
+        "$work/climate.log" 2>/dev/null |
+        /bin/busybox tail -20 |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- stream"
     /bin/busybox grep -a STREAM_CONNECTED "$work/climate.log" 2>/dev/null |
-        /bin/busybox tail -3
-    echo "--- dlt"
+        /bin/busybox tail -3 |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- dlt"
     /bin/busybox grep -a "Received signal" /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -12
-    echo "--- dltpresence"
+        /bin/busybox tail -12 |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- dltpresence"
     /bin/busybox grep -ai presence /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -6
-    echo "--- names"
+        /bin/busybox tail -6 |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- names"
     dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.ListNames 2>/dev/null |
-        /bin/busybox grep -aE "Climate|airq|thermal"
-    echo "NAC_TILE_CLIMATE_REPORT end"
+        /bin/busybox grep -aE "Climate|airq|thermal" |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "NAC_TILE_CLIMATE_REPORT end"
 }
 
 show_master_or_reclick() {   # tile
@@ -778,13 +861,19 @@ start_one() {   # tile
         if [ -n "$nac_unit" ]; then
             if luc_context_arm "$t" "$nac_unit"; then
                 echo "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=armed"
+                [ "$t" = climate ] && cconsole \
+                    "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=armed"
             else
                 echo "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=unconfirmed"
+                [ "$t" = climate ] && cconsole \
+                    "NAC_TILE_LUC_ARM tile=$t unit=$nac_unit state=unconfirmed"
                 # apps-m11: launching without a saved requested-app id only
                 # produces a notify_alive that never matches, i.e. a silent
                 # no-show. Skip the launch unless explicitly allowed.
                 if [ "${NAC_TILE_PRELAND_REQUIRE:-1}" = 1 ]; then
                     echo "NAC_TILE_APP_LAUNCH_SKIPPED tile=$t reason=preland_save_unconfirmed"
+                    [ "$t" = climate ] && cconsole \
+                        "NAC_TILE_APP_LAUNCH_SKIPPED tile=$t reason=preland_save_unconfirmed"
                     return 4
                 fi
             fi
@@ -871,6 +960,8 @@ start_one() {   # tile
     apppid=$!
     echo $apppid > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"
+    [ "$t" = climate ] && cconsole \
+        "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"
     # Climate: sample the process state until it goes, so a fast exit shows
     # WHEN it happened (the witness reads the file with a probe).
     if [ "$t" = climate ]; then
@@ -925,10 +1016,13 @@ owner_or_fail() {   # tile bus
     if [ "$owner_or_fail_rc" = 0 ]; then return 0; fi
     if [ "$owner_or_fail_rc" = 2 ]; then
         echo "NAC_TILE_APP_DIED tile=$1 bus=$2"
+        [ "$1" = climate ] && cconsole "NAC_TILE_APP_DIED tile=$1 bus=$2"
     elif [ "$owner_or_fail_rc" = 3 ]; then
         # The binary is running and has not taken its service name yet: report
         # WHERE it is, so the next observation is not "it timed out" again.
         echo "NAC_TILE_APP_NO_OWNER tile=$1 bus=$2 wait=${WAIT_SECS}s alive=1"
+        [ "$1" = climate ] && cconsole \
+            "NAC_TILE_APP_NO_OWNER tile=$1 bus=$2 wait=${WAIT_SECS}s alive=1"
         echo "NAC_TILE_APP_REPORT tile=$1"
         echo "--- watch"
         /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
@@ -944,6 +1038,7 @@ owner_or_fail() {   # tile bus
         echo "NAC_TILE_APP_REPORT_END tile=$1"
     else
         echo "NAC_TILE_APP_TIMEOUT tile=$1 bus=$2"
+        [ "$1" = climate ] && cconsole "NAC_TILE_APP_TIMEOUT tile=$1 bus=$2"
         echo "NAC_TILE_APP_REPORT tile=$1 reason=unattributed"
         echo "--- watch"
         /bin/busybox tail -6 /tmp/nac-tile-app-watch.log 2>/dev/null
@@ -994,20 +1089,21 @@ show_one() {   # tile
         fi
         ;;
     climate)
-        # ClimateApp is a LastContextStart app: its HMI (and the
-        # ClimateHMIService adaptor it loads through QSF) is created from
+        # ClimateApp is a LastContextStart app: its HMI is created from
         # CClimateAppLogicMain::onStartApplication(), which the stock master
         # runs only when its Last User Context app id matches this unit
         # (HMIMaster::notifyAlive -> mRequestedAppId.indexOf(unit) ->
         # startLUCApp -> sgnShowMainScreen, notes/RE-LUC-CHAIN-2026-11-26.md).
-        # The app publishes nothing before that, so the primary source is the
-        # boot-time LUC context (NAC_RT_SEED_HMI_LUC_UNIT=ovip-sys-veh-climate);
-        # this branch waits for the domain name it then creates and only falls
-        # back to driving the stock broker when the context did not match.
+        # The service registration itself happens in main() at process startup
+        # (ClimateHMIServiceStub::createAdaptor), so wait on that real bus name,
+        # com.ovip.hmi.ClimateService - NOT the interface/alias name.
+        # Proof and the ownership guards: notes/re/climate-service-ownership-
+        # 2026-12-06.md. This branch waits on the domain, then falls back to
+        # driving the stock broker when the context did not match.
         climate_wait=$WAIT_SECS
         WAIT_SECS=${NAC_TILE_CLIMATE_WAIT_SECS:-150}
-        if ! owner_or_fail climate com.ovip.hmi.ClimateHMIService; then
-            echo "NAC_TILE_CLIMATE_LUC_FALLBACK tile=climate"
+        if ! owner_or_fail climate "$CLIMATE_SERVICE"; then
+            echo "NAC_TILE_CLIMATE_LUC_FALLBACK tile=climate bus=$CLIMATE_SERVICE"
             show_master_or_reclick climate
             if [ -e "$NAC_DIR/luc-show-enabled" ] && \
                [ -f "$NAC_DIR/services.d/96-luc-seed.sh" ]; then
@@ -1030,7 +1126,7 @@ show_one() {   # tile
                 echo "NAC_TILE_PROFILE_RESWITCH tile=climate pid=$!"
             fi
             WAIT_SECS=${NAC_TILE_CLIMATE_WAIT_SECS:-150}
-            if ! owner_or_fail climate com.ovip.hmi.ClimateHMIService; then
+            if ! owner_or_fail climate "$CLIMATE_SERVICE"; then
                 WAIT_SECS=$climate_wait
                 climate_report
                 return 1
@@ -1039,9 +1135,12 @@ show_one() {   # tile
         WAIT_SECS=$climate_wait
         climate_report
         # Stock entry point of the AC screen (adaptor XML in
-        # libClimateHMIServiceAdaptor.so): purpose 0 = normal/open.
-        show_domain climate com.ovip.hmi.ClimateHMIService /OClimateHMIService \
-            com.ovip.hmi.ClimateHMIService.sltShowClimateScreen int32:0
+        # libClimateHMIServiceAdaptor.so): purpose 0 = normal/open. The
+        # destination is the owned name (com.ovip.hmi.ClimateService); the
+        # method/interface stays com.ovip.hmi.ClimateHMIService, exactly like
+        # the shipped libClimateHMIServiceBrokerLib.so client.
+        show_domain climate "$CLIMATE_SERVICE" "$CLIMATE_PATH" \
+            "$CLIMATE_ALIAS.sltShowClimateScreen" int32:0
         /bin/busybox sleep 5
         climate_report
         ;;
@@ -1073,6 +1172,11 @@ start|show)
     t=$2
     [ -n "$t" ] || { echo "NAC_TILE_APP_USAGE"; exit 2; }
     [ -n "$(field "$t" bin)" ] || { echo "NAC_TILE_APP_UNKNOWN tile=$t"; exit 2; }
+    # Climate 2026-12-06 (run8): the launcher's stdout is a RAM file, so a start
+    # that dies between the dispatcher and the first echoed gate leaves NO
+    # trace anywhere the host can read. This first line goes to the console
+    # before any gate, so "did the launcher run at all" is always answerable.
+    [ "$t" = climate ] && cconsole "NAC_TILE_START_BEGIN tile=$t mode=$1"
     if [ "$1" = "start" ]; then
         # One starter at a time; the lock is RAM-only. The app itself outlives
         # this subshell (orphaned), which is intended.

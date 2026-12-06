@@ -78,7 +78,8 @@ class ButtonPlanTest(unittest.TestCase):
         self.assertIn("nac-home-bar.sh climate", command)
         self.assertIn("NAC_HOME_BAR_ACK seq=3 token=beef01 button=AC", command)
         script = read(GUEST_AGENT)
-        self.assertIn("com.ovip.hmi.ClimateHMIService", script)
+        self.assertIn("CLIMATE_BUS=com.ovip.hmi.ClimateService", script)
+        self.assertIn("CLIMATE_IFACE=com.ovip.hmi.ClimateHMIService", script)
         self.assertIn("/OClimateHMIService", script)
         self.assertIn("sltShowClimateScreen", script)
         self.assertIn("NAC_HOME_BAR_AC_UNAVAILABLE", script)
@@ -226,7 +227,7 @@ class GuestQueueTest(unittest.TestCase):
         self.assertIsNone(self.q.current)
 
     def test_ac_markers_become_status_text(self):
-        self.q.tick(0, ["NAC_HOME_BAR_AC_STATUS owner=no bus=com.ovip.hmi.ClimateHMIService"])
+        self.q.tick(0, ["NAC_HOME_BAR_AC_STATUS owner=no bus=com.ovip.hmi.ClimateService"])
         self.assertIn("unavailable", self.q.ac_state)
         self.q.tick(0, ["NAC_HOME_BAR_AC_SHOW_END"])
         self.assertIn("show call sent", self.q.ac_state)
@@ -503,14 +504,14 @@ class ButtonStateTest(unittest.TestCase):
 
     def test_ac_without_a_service_owner_is_held_not_faked(self):
         self.state.tick(1, console_lines=[
-            "NAC_HOME_BAR_AC_UNAVAILABLE bus=com.ovip.hmi.ClimateHMIService "
+            "NAC_HOME_BAR_AC_UNAVAILABLE bus=com.ovip.hmi.ClimateService "
             "path=/OClimateHMIService reason=no_service_owner"], ack_lines=[])
         self.assertEqual(self.state.button_state["AC"], "hold")
         self.assertIn("unavailable", self.state.ac_status())
 
     def test_ac_with_an_owner_is_not_held(self):
         self.state.tick(1, console_lines=[
-            "NAC_HOME_BAR_AC_STATUS owner=yes bus=com.ovip.hmi.ClimateHMIService"],
+            "NAC_HOME_BAR_AC_STATUS owner=yes bus=com.ovip.hmi.ClimateService"],
             ack_lines=[])
         self.assertEqual(self.state.button_state["AC"], "idle")
         self.assertIn("available", self.state.ac_status())
@@ -629,9 +630,9 @@ class StatusTextTest(unittest.TestCase):
             state = hb.BarState(Path(td), token="abc123")
             self.assertIn("not probed", state.ac_status())
             state.tick(0, console_lines=[
-                "NAC_HOME_BAR_AC_STATUS owner=no bus=com.ovip.hmi.ClimateHMIService"])
+                "NAC_HOME_BAR_AC_STATUS owner=no bus=com.ovip.hmi.ClimateService"])
             self.assertIn("unavailable", state.ac_status())
-            self.assertIn("ClimateHMIService", state.ac_status())
+            self.assertIn("no ClimateService owner", state.ac_status())
             # The module states the no-drawing contract in its docstring.
             self.assertIn("never draws into the emulated 1920x720 frame",
                           read(ROOT / "tools/home_bar.py"))
@@ -727,7 +728,7 @@ class GuestAgentTest(unittest.TestCase):
         result = self.run_agent("climate", env_extra={"OWNED": "false"})
         self.assertEqual(result.returncode, 1)
         self.assertIn("NAC_HOME_BAR_AC_UNAVAILABLE", result.stdout)
-        self.assertIn("com.ovip.hmi.ClimateHMIService", result.stdout)
+        self.assertIn("com.ovip.hmi.ClimateService", result.stdout)
         self.assertIn("reason=no_service_owner", result.stdout)
         self.assertNotIn("NAC_HOME_BAR_AC_SHOW_END", result.stdout)
 
@@ -737,7 +738,7 @@ class GuestAgentTest(unittest.TestCase):
         self.assertIn("NAC_HOME_BAR_AC_SHOW_BEGIN", result.stdout)
         self.assertIn("NAC_HOME_BAR_AC_SHOW_END", result.stdout)
         calls = self.dbus_log.read_text()
-        self.assertIn("--dest=com.ovip.hmi.ClimateHMIService", calls)
+        self.assertIn("--dest=com.ovip.hmi.ClimateService", calls)
         self.assertIn("/OClimateHMIService", calls)
         self.assertIn("com.ovip.hmi.ClimateHMIService.sltShowClimateScreen", calls)
         self.assertIn("int32:0", calls)
