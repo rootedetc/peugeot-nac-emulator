@@ -1,0 +1,38 @@
+mesa: 114 library names
+aa candidate staged: /nac/aa-candidate/r3 (6 files, no_vehicle_claim=true, cfg=1080p/360-margin)
+pixel ambiance staged: 19 files
+whd universe art staged: 12 files
+payload copied
+bridge built (default): /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/build/libNacStreamBridge.minimal.so 79220 bytes
+libNacDbusCall built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacDbusCall.so 8432 bytes
+libNacHomeTrace built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacHomeTrace.so 25248 bytes
+libNacRunupHold built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacRunupHold.so 5468 bytes
+libNacHmiRegister built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacHmiRegister.so 12660 bytes
+libNacNavcoreMock built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacNavcoreMock.so 12324 bytes
+libNacAfwInit built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacAfwInit.so 10040 bytes
+libNacRegReply built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacRegReply.so 13504 bytes
+libNacProfileMock built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacProfileMock.so 8012 bytes
+libNacProfileProvider built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacProfileProvider.so (    7920 bytes)
+libNacMmsMock built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacMmsMock.so 9184 bytes
+libNacCrash built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacCrash.so 6836 bytes
+libNacCrashFork built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacCrashFork.so 4464 bytes
+libNacX11Grab built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacX11Grab.so (    5792 bytes)
+libNacSystemdShim built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacSystemdShim.so (   18408 bytes)
+libNacLucSeed built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacLucSeed.so (    5788 bytes)
+libNacDbusWatch built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacDbusWatch.so (    8048 bytes)
+libNacStatSpy built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacStatSpy.so (    5372 bytes)
+libNacNavOpenSpy built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacNavOpenSpy.so (   12216 bytes)
+libNacNavHolderBind built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacNavHolderBind.so (   10988 bytes)
+libNacPclSpy built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacPclSpy.so (    6632 bytes)
+libNacCarPlayProfile built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacCarPlayProfile.so (    6588 bytes)
+libNacPclSeed built: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/guest/libNacPclSeed.so (    6072 bytes)
+logger backend skipped (set NAC_RT_LOGGER=1 to include)
+hello built
+qt-render-probe built
+portal-render built
+font-prewarm built
+libMinTest built
+packed /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/images/rt.cpio.gz: 49,705,306 bytes
+stock lane scripts: smoke check OK (5 scripts)
+stock initrd: 5,094,912 firmware bytes (sha256 d92c6299c1651c14...) + 37,708 overlay bytes -> /Users/marko/.local/share/opencode/worktree/b7cbce/orch-d7-startup-replica10/emulator-rt/images/rt-stock.cpio.gz (2,333,241 bytes)
+RT payload ready (diagnostic rt.cpio.gz + stock-lane rt-stock.cpio.gz)
