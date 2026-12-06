@@ -1,10 +1,19 @@
 # nac-prepare.service --- W5: RAM-only data roots + the real stock system bus.
+#
+# Ordering note (2026-12-06): do NOT put systemd-journald.socket in Before=.
+# 223 recorded console/console.log files (at this date) show the identical
+# two-node cycle "nac-prepare.service/start -> systemd-journald.socket/start ->
+# nac-prepare.service/start", and systemd breaks it by deleting
+# systemd-journald.socket/start. The socket only needs /run (already present
+# from the initramfs move); the tmpfs data roots must be ready before the
+# journald *service* starts and flushes /var, which the remaining
+# Before=systemd-journald.service edge still guarantees.
 [Unit]
 Description=NAC full-OS prepare (tmpfs data roots, stock D-Bus)
 ConditionPathExists=!/run/prohibit_service_start
 DefaultDependencies=no
 After=tmp.mount
-Before=sysinit.target systemd-journald.service systemd-journald.socket
+Before=sysinit.target systemd-journald.service
 Before=systemd-journal-flush.service systemd-tmpfiles-setup.service systemd-udevd.service
 Before=dbus.service dbus.socket multi-user.target nac-full-os.target nac-report.service
 

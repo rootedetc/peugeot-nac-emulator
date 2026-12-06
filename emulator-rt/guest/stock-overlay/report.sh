@@ -206,6 +206,56 @@ for unit in $watched; do
     echo "NAC_FULLOS_UNIT unit=${unit} active=${line:-unknown} sub=${sub:-?}"
 done
 
+# Effective startup-order contract. The host's `stock_full_boot.py --check`
+# validates the same list offline; this guest-side probe proves the overlay
+# After=/Before= edges actually merged into the units systemd loaded. It is
+# read-only (systemctl show only) and bounded: one property line per edge.
+order_file=/run/nac-full/startup-order.list
+order_edges=0
+order_missing=0
+order_lane=offscreen
+[ -e /run/nac-software-compose ] && order_lane=display
+order_has_dep() {
+    _prop=$1
+    _unit=$2
+    _want=$3
+    _value=$(systemctl show -p "$_prop" "$_unit" 2>/dev/null |
+             sed -n "s/^${_prop}=//p" | head -n 1)
+    case " ${_value:-} " in
+        *" $_want "*) return 0 ;;
+    esac
+    return 1
+}
+if [ -r "$order_file" ]; then
+    echo "NAC_FULLOS_ORDER_CONTRACT path=${order_file} present=1 lane=${order_lane}"
+    while IFS= read -r _line; do
+        _line=${_line%%#*}
+        set -- $_line
+        [ "$#" -ge 3 ] || continue
+        _earlier=$1
+        _later=$2
+        _lane=$3
+        if [ "$_lane" = display ] && [ "$order_lane" != display ]; then
+            echo "NAC_FULLOS_ORDER earlier=${_earlier} later=${_later}" \
+                 "present=na lane=display"
+            continue
+        fi
+        _present=0
+        if order_has_dep After "$_later" "$_earlier" ||
+            order_has_dep Before "$_earlier" "$_later"; then
+            _present=1
+        fi
+        order_edges=$((order_edges + 1))
+        [ "$_present" = 1 ] || order_missing=$((order_missing + 1))
+        echo "NAC_FULLOS_ORDER earlier=${_earlier} later=${_later}" \
+             "present=${_present} lane=${_lane}"
+    done <"$order_file"
+else
+    echo "NAC_FULLOS_ORDER_CONTRACT path=${order_file} present=0 lane=${order_lane}"
+fi
+echo "NAC_FULLOS_ORDER_COUNT edges=${order_edges} missing=${order_missing}" \
+     "lane=${order_lane}"
+
 # Effective HMI app unit settings: B4 runs show no HMI output at all, so record
 # what systemd will actually execute (drop-ins and stock unit merged) before
 # blaming the app. Bounded: one property block per line, never the full dump.
