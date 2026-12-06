@@ -246,8 +246,9 @@ class TestSpySourceContract(unittest.TestCase):
         # never preloaded (spy_not_loaded in the 2026-12-06 readout).
         self.assertEqual(self.tile.count('$nac_spy_env "$navkit_bin"'), 2)
         self.assertEqual(self.tile.count('$nac_spy_env "$genkit_bin"'), 2)
-        self.assertEqual(self.tile.count("$nac_ld"), 6,
-                         "guard + spy append + four launch words")
+        self.assertEqual(self.tile.count("$nac_ld"), 8,
+                         "nav spy guard/append + holder guard/append + "
+                         "four launch words")
         self.assertIn("NAC_RT_NAV_OPEN_SPY", self.hmi)
         self.assertIn("NAC_RT_TILE_DIAG_WRITE", self.hmi)
 

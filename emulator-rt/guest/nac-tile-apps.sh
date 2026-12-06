@@ -589,6 +589,28 @@ start_nav_stack() {
         # look like a clean "switch off" run.
         echo "NAC_TILE_NAV_SPY_MISSING switch=1 path=$nav_spy_so"
     fi
+    # TH-NH-1 (2026-12-06, merged REA verdict
+    # notes/re/nds-rc139-profile-dependency-2026-12-06.md): the previous
+    # test-double assumed the link VAs were the runtime VAs and never bound.
+    # This opt-in preload resolves the live libNavKit.NDS.so load bias in
+    # /proc/self/maps, validates the shipped holder getter/setter opcodes, and
+    # binds a labelled fixture through the live holder. Diagnostic only; the
+    # launch word list is unchanged when the switch is off.
+    nac_holder_env=
+    if [ "${NAC_RT_NAV_HOLDER_BIND:-0}" = "1" ]; then
+        if [ -e "$NAC_DIR/libNacNavHolderBind.so" ]; then
+            if [ -n "$nac_ld" ]; then
+                nac_ld="$nac_ld:$NAC_DIR/libNacNavHolderBind.so"
+            else
+                nac_ld="LD_PRELOAD=$NAC_DIR/libNacNavHolderBind.so"
+            fi
+            nac_holder_env="NAC_NAV_HOLDER_BIND=1 NAC_NAV_HOLDER_LOG=/tmp/nav-holder.log"
+            echo "NAC_TILE_NAV_HOLDER_BIND preload=$NAC_DIR/libNacNavHolderBind.so mode=bind"
+        else
+            # On-but-not-packed must not look like a clean "switch off" run.
+            echo "NAC_TILE_NAV_HOLDER_BIND_MISSING switch=1 path=$NAC_DIR/libNacNavHolderBind.so"
+        fi
+    fi
     /bin/mkdir -p "$nav_etc_dir" "$nav_map_dir" 2>/dev/null
     /bin/cp -a "$navkit_etc_src"/. "$nav_etc_dir"/ 2>/dev/null
     if [ -z "$(app_pid "$navkit_bin")" ]; then
@@ -602,12 +624,12 @@ start_nav_stack() {
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   NAVKIT_REFLECTION_PORT=uds:///run/navkit \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
-                  $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
+                  $nac_holder_env $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
           else
               "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                 NAVKIT_REFLECTION_PORT=uds:///run/navkit \
-                $nac_ld $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
+                $nac_ld $nac_holder_env $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
           fi )
         echo "NAC_TILE_NAV_STACK launch=NavKitApp"
     fi
@@ -622,11 +644,11 @@ start_nav_stack() {
                 "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
-                  $nac_spy_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+                  $nac_holder_env $nac_spy_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           else
               "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                $nac_ld $nac_spy_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+                $nac_ld $nac_holder_env $nac_spy_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           fi )
         echo "NAC_TILE_NAV_STACK launch=GenKit"
     fi
