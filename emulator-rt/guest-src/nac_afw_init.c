@@ -206,8 +206,13 @@ static int register_caller_reference(void)
         return -1;
     }
     norm = (qnormalized_fn)lookup_symbol("_ZN11QMetaObject14normalizedTypeEPKc");
+    /* Exact exported overload (libQt5Core 0x35ea41f4):
+     * registerNormalizedType(QByteArray const&, void(*)(void*),
+     *   void*(*)(void*, void const*), int, QFlags, QMetaObject const*).
+     * The similarly named PFS3_PKvE overload takes a one-argument
+     * constructor and is not the shipped ctor's symbol. */
     reg = (qregister_callerref_fn)lookup_symbol(
-        "_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvEPFS3_PKvE"
+        "_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvEPFS3_S3_PKvE"
         "i6QFlagsINS_8TypeFlagEEPK11QMetaObject");
     destruct = (void (*)(void *))dlsym(aec_handle,
         "_ZN17QtMetaTypePrivate23QMetaTypeFunctionHelperI15CallerReferenceLb1EE8DestructEPv");

@@ -204,8 +204,12 @@ class CallerReferenceRegistrationTest(unittest.TestCase):
         self.assertIn(
             "_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvE",
             self.src)
-        self.assertIn("PFS3_PKvE", self.src)
+        self.assertIn("PFS3_S3_PKvE", self.src)
         self.assertIn("i6QFlagsINS_8TypeFlagEEPK11QMetaObject", self.src)
+        # The similar PFS3_PKvE overload takes a one-argument constructor and
+        # is not exported by this libQt5Core; using it made dlsym return NULL
+        # (run1: NAC_AFW_INIT_CALLERREF missing norm=1 reg=0).
+        self.assertNotIn("PFS3_PKvEi6QFlags", self.code)
         for helper in (
                 "QMetaTypeFunctionHelperI15CallerReferenceLb1EE8DestructEPv",
                 "QMetaTypeFunctionHelperI15CallerReferenceLb1EE9ConstructEPvPKv",
