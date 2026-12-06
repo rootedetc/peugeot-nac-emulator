@@ -1,0 +1,193 @@
+{
+  "id": "nav-map-w4-2026-12-06",
+  "date": "2026-12-06",
+  "worker": "W16 (session ses_db4d86057ffekOTRFqj0Kipx9V), executing the CEO OD1 directive; run executed in W3 lane zeron/orch-nav-fdt (worktree b7cbce/orch-nav-fdt)",
+  "host_class": "owner-mac qemu=11.1.4 (tools/check_host.sh PASS in the run worktree before the run)",
+  "invariants": {
+    "vehicle_tested": false,
+    "installable": false,
+    "map_bytes_committed": false,
+    "source_tar_written": false,
+    "swl_installer_run": false,
+    "rootfs_snapshot_on": true
+  },
+  "source": {
+    "path": "/Users/marko/Downloads/PSA_map-eur_21.0.0-r0-NAC_EUR_WAVE4.tar",
+    "bytes": 19021742080,
+    "sha256": "27e14a904c13a1fa698007629150e70d53e84f401af3fb5ef81b8fc5fb8e6580",
+    "tar_entries": 29,
+    "structure": "SWL/002315011786985407/ (MediaHeader/MediaVersion.ini, Certificates/, HashList.ini, Data/DataList.ini, Data/packages/map-eur_21.0.0-r0_armv7a.ipk + Packages.gz, Data/data.list, Data/data-pkg/NAV/MAP/*.ttpkg) + UpdateInfo.xml at tar root",
+    "update_info": {
+      "UpdateType": "map-eur",
+      "UpdateVersion": "21.0.0-r0",
+      "UpdateSize": 19021695466,
+      "UpdateProvider": "TOMTOM",
+      "EcuType": "NAC_EUR_WAVE4",
+      "UpdateID": "002315011786985407"
+    }
+  },
+  "extraction": {
+    "staging_root": "/Users/marko/nac-owner-map-w4/",
+    "extracted_only": [
+      "SWL/002315011786985407/Data/data-pkg/NAV/MAP/ (10 .ttpkg)",
+      "UpdateInfo.xml"
+    ],
+    "extract_dir": "/Users/marko/nac-owner-map-w4/extract/",
+    "manifest_path": "/Users/marko/nac-owner-map-w4/extract.sha256",
+    "manifest_sha256": "d1c0477178d77c4bb3cb5d5496b48ecc697f119dba98f0fea787039a5ed21370",
+    "members": [
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-MAP.EUR.NDS-21.0.0_0.ttpkg",
+        "sha256": "8d66ca582d615c2efec7da1b3e861b23ed587093751bcd80b409e75fc7c8fc33",
+        "bytes": 1918561731
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-MAP.EUR.NDS-21.0.0_1.ttpkg",
+        "sha256": "4f67738269d4ba4fe1d75a0162be7da94fbd5627ec50653c2d539499dc6a09cb",
+        "bytes": 1915591203
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_0.ttpkg",
+        "sha256": "f8e059f99fadb27fcde6ef4d0919a54c42bb13f875dd8a0989e07f3cbfb5f1b9",
+        "bytes": 2147353827
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_1.ttpkg",
+        "sha256": "5e4fa5911917a18bf9a1bbf33875e74d716dcd5ef511a1f88cccdf25ab083a72",
+        "bytes": 1195166435
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_2.ttpkg",
+        "sha256": "2d53b92720b6f3429f308892f8e7011bab16a60521f2c75b5920272bb071ed96",
+        "bytes": 1961747043
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_3.ttpkg",
+        "sha256": "ffe422bc67f64aad4873c47ebe32286099d9d89205b8b49be4ece40b728fb8e8",
+        "bytes": 2008036067
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_4.ttpkg",
+        "sha256": "56de69e5b396afa7442ab67af05289d62ebba44a6c00cf863d31c6c1dce56139",
+        "bytes": 2113039107
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_5.ttpkg",
+        "sha256": "b5d72aead050c8dabdb4b8ad9a4f8f248c5e809421f690d3c805b0bd7fa865e0",
+        "bytes": 2107989219
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_6.ttpkg",
+        "sha256": "df4f0c858ad7968e0dd1a6282319aadb06b92fdf77786cb92fcd0af94cb3862d",
+        "bytes": 1773395075
+      },
+      {
+        "path_in_tar": "SWL/002315011786985407/Data/data-pkg/NAV/MAP/CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_7.ttpkg",
+        "sha256": "f10c057582e32435dd5ce3c701ea6420bf952fbf2aa8cbef4971eb3e8ed6c79f",
+        "bytes": 1880815523
+      },
+      {
+        "path_in_tar": "UpdateInfo.xml",
+        "sha256": "d9934458c017740e0ce2daf47d7004fed937aabbd687f8ab1cb134239c2855a1",
+        "bytes": 369
+      }
+    ]
+  },
+  "ttpkg_format_verdict": {
+    "container": "TomTom CS-V1.0 \"_unprot_\" package: 131-byte header (magic _unprot_, version fields, version=CS-V1.0, 32-byte hash, package=<uuid>_1_arm, package dir <uuid>_1_arm_data/) followed by an embedded ustar archive starting at byte offset 131 in every one of the 10 files, then zero padding to the package size.",
+    "inner_tree": "<uuid>_1_arm_data/DATA/00000028/<product>/<buildingblock>/... with 13 real files across the 10 packages; per-package tar lists in ~/nac-owner-map-w4/listings/.",
+    "nds_re_expectation_check": "W10 RE (notes/re/nds-crash-2026-12-06.md section 3) expects libNavKit.NDS.so to open <map_base>/ROOT.NDS as a SQLite 3.23.0 + ZipVFS (ZV-<codec>) database. VERDICT: format YES - every payload .NDS/.NUS is a ZV-zlib ZipVFS database (PRODUCT.NDS, DTM.NDS, O3D.NDS, BB_*.NDS all start with 5a 56 2d 7a 6c 69 62 00 = ZV-zlib NUL), and the NDS Classic building-block layout is present (DATA/00000028/.../UR_*/BB_*.NDS plus PRODUCT.NDS/PRODUCT.NUC). Filename NO - no payload file is literally named ROOT.NDS; the staged map/ROOT.NDS is a hardlink of DATA/00000028/00011846/00000407/PRODUCT.NDS (28,672 B), a labelled staging hypothesis; the engine's own 'Failed to open ROOT.NDS %s' / \"'/ROOT.NDS' does not exist\" diagnostics in the run console name the exact expected path.",
+    "unpacked_bytes_total": 4782010368
+  },
+  "staging": {
+    "share_dir": "/Users/marko/nac-owner-map-w4/share/",
+    "layout": "share/map/DATA/00000028/{00011846/00000407, 00024361/00000437, 00026918/00075636}/... (both package-uuid DATA trees merged, no collisions); share/map/ROOT.NDS hardlink of the U-MAP PRODUCT.NDS; ROOT.NDS hardlinks also in both product dirs; share/map/current -> DATA/00000028/00026918/00075636 (relative symlink, MIX product); share/UpdateInfo.xml",
+    "full_manifest": "/Users/marko/nac-owner-map-w4/share/owner-nav.sha256 (16 entries, host-verified sha256sum -c, build.log MANIFEST_VERIFY_RC=0)",
+    "full_manifest_sha256": "47d97c913edf49b6acf5464c73a65d29959b053ca01318ec8bdbea0df9404302",
+    "guest_sentinel_manifest": "/Users/marko/nac-owner-map-w4/share/owner-map-sentinel.sha256 (6 small entries: ROOT.NDS x3, PRODUCT.NDS, PRODUCT.NUC, UpdateInfo.xml; the in-guest check is sentinel-only because hashing 4.78 GB under TCG exceeds the run deadline - the full manifest is verified host-side before the image build)",
+    "sentinel_manifest_sha256": "e15a08496603ad93e70f3839fbb9978bb5a5f7a855710a790684024d137fca8c",
+    "share_files": [
+      {
+        "path": "./map/DATA/00000028/00011846/00000407/PRODUCT.NDS",
+        "sha256": "1b85ebc811dfe1cac1197d60a0e7795633bb4e746d46ab49b158e2a2cbd75b25"
+      },
+      {
+        "path": "./map/DATA/00000028/00011846/00000407/ROOT.NDS",
+        "sha256": "1b85ebc811dfe1cac1197d60a0e7795633bb4e746d46ab49b158e2a2cbd75b25"
+      },
+      {
+        "path": "./map/DATA/00000028/00011846/00000407/UR_3/DTM.NDS",
+        "sha256": "cacd69d77b80dfe69004393e6c3be89321e812632722934aaa0aaf1a1ad5cb09"
+      },
+      {
+        "path": "./map/DATA/00000028/00024361/00000437/UR_116/O3D.NDS",
+        "sha256": "48eeda020e115e00f94ed8b7b021801c9b6f16f1561e6567487ec58914297816"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/00000000/00000001.NUS",
+        "sha256": "a3e0ba56dd18675aae82fb96e79c806d63e41e42bfd3299fc928dd2340f4ffea"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/00000000/00000001/UR_00109/BB_00002.NDS",
+        "sha256": "cfe24368a3b7573fc5882a0232540e986b6e4af677b53e18fe5316500428da8c"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/00000000/00000001/UR_00114/BB_00002.NDS",
+        "sha256": "efd8131047f0e42977b3222ef0eaddf3357c8dc8dfbe9e12c1b19832aa9f9bfc"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/00000000/00000001/UR_00116/BB_00002.NDS",
+        "sha256": "b64aa03b54ec3f39bd0a0acbba0bce782cb7d0a39283d04bc0eeb53f76dc385b"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/00000000/00000001/UR_00122/BB_00002.NDS",
+        "sha256": "9cc7caf757d0464132b0701aea58ef8c020dfda5504a4ae521cb889cd6fb5862"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/00000000/00000001/UR_00134/BB_00002.NDS",
+        "sha256": "b9ccfc38b17031fd811f71ce59e77155caa19b7a7a41d8e05c3a154bc2631218"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/00000000/00000001/UR_00141/BB_00002.NDS",
+        "sha256": "5499baf37fc9b4627551486b063ab1aa025d509b5943bbded592280aab0390e6"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/00000000/00000001/UR_00180/BB_00001.NDS",
+        "sha256": "fdbb7531e3b19fc3e769f3b334583d9b5485f6808a29614f5ff8a310c47fc5e3"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/PRODUCT.NUC",
+        "sha256": "822ca51c13867c8e297a8911b923438cc344e8a01c31879afe0f6404ab5595cc"
+      },
+      {
+        "path": "./map/DATA/00000028/00026918/00075636/ROOT.NDS",
+        "sha256": "1b85ebc811dfe1cac1197d60a0e7795633bb4e746d46ab49b158e2a2cbd75b25"
+      },
+      {
+        "path": "./map/ROOT.NDS",
+        "sha256": "1b85ebc811dfe1cac1197d60a0e7795633bb4e746d46ab49b158e2a2cbd75b25"
+      },
+      {
+        "path": "./UpdateInfo.xml",
+        "sha256": "d9934458c017740e0ce2daf47d7004fed937aabbd687f8ab1cb134239c2855a1"
+      }
+    ],
+    "transport_image": {
+      "path": "/Users/marko/nac-owner-map-w4/nac-owner-map-w4.ext4",
+      "bytes": 5528092672,
+      "sha256": "0de6edd2c3ed95b17b5d8c15d0d75d834abf70690b17fbfc8c8b9ef9a88460ca",
+      "label": "NAC_OWNER_NAV",
+      "built": "mke2fs -q -t ext4 -O ^64bit,^metadata_csum,^orphan_file -L NAC_OWNER_NAV -d share nac-owner-map-w4.ext4 5272M (MKE2FS_RC=0)"
+    },
+    "qemu_wrapper": "/Users/marko/nac-owner-map-w4/qemu-owner-map.sh (NAC_QEMU override; appends -drive file=...ext4,if=none,id=nac-owner-map,format=raw,readonly=on -device usb-storage,drive=nac-owner-map,bus=usb-bus.0 - explicit bus required, auto-assign fails on sabrelite with \"no free ports\")"
+  },
+  "run": {
+    "lane": "zeron/orch-nav-fdt / b7cbce/orch-nav-fdt (W3 lane), host-side hook commit 796fdf1 (NAC_RT_OWNER_MAP=1 in tools/six_tile_witness.py, no rebuild needed)",
+    "command": "cd b7cbce/orch-nav-fdt && NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=3 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 SIX_TILES=nav SIX_BOOT_RETRIES=2 SIX_DIAG=1 SIX_DEADLINE=2400 SIX_EVIDENCE=$PWD/evidence/nav-2026-12-06/orch-nav-fdt-run2-mapw4 NAC_RT_NAV_FDT=1 NAC_RT_NAVCORE_MOCK=1 NAC_RT_NAVCORE_MOCK_TRACE=1 NAC_RT_NAV_STACK_ALL=1 NAC_RT_NAV_WAIT_SECS=60 NAC_RT_OWNER_MAP=1 NAC_QEMU=~/nac-owner-map-w4/qemu-owner-map.sh sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py",
+    "run_script": "/Users/marko/nac-owner-map-w4/run2.sh (records rootfs-sd.img sha256 before/after)",
+    "evidence_dir": "evidence/nav-2026-12-06/orch-nav-fdt-run2-mapw4 (in the lane worktree)",
+    "status": "attempt 2 COMPLETE (branch zeron/orch-nav-fdt commit 80d87cd, gate slot 2, host_class=owner-mac qemu=11.1.4, RUN_RC=1 pass=False): staging green - SIX_OWNER_DISK /dev/sda, SIX_OWNER_MOUNTED, NAC_OWNER_MAP_READY target=/media/nav/map ro=1 manifest_sha256=e15a0849..., SIX_OWNER_MAP_RC=0 (console-final.log lines 713-732, before NAC_TILE_NAV_STACK launch=NavKitApp); SIX_NAV_FDT 0/0/0/1 = outcome C; six NAC_NAVCORE_NAME_OWNED rc=1; NAC_TILE_APP_EXIT tile=nav rc=139 secs=101 (retry 64) at libNavKit.NDS.so+0x38f8b2cc; pixels=0 open=false home=false. VERDICT: real NDS dataset staged read-only at /media/nav/map does NOT clear rc=139 - no-claim for the map screen (D7 unmet). Next missing items: unowned org.genivi.mapviewer.Session / com.tomtom.mapdataaccess.MapDataAccessControl / com.tomtom.safetylocationinfo names (called, unowned); /run/navkit never created; whether /media/nav/map/ROOT.NDS (hardlinked PRODUCT.NDS) was opened by the engine is unobserved - next: guest strace of NavKitApp file opens (W10 section 7). Attempt 1 (evidence .../orch-nav-fdt-run2-mapw4-attempt1): transport proven but staging fired after the router start (NAC_OWNER_MAP_REFUSED nav_already_running) - harness no-claim; hook fixed in 13cfbe2.",
+    "rootfs_sd_img_sha256_before_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d (identical before and after; snapshot=on respected)",
+    "attempt1": "evidence/nav-2026-12-06/orch-nav-fdt-run2-mapw4-attempt1 (transport proven; staging-order no-claim)"
+  }
+}

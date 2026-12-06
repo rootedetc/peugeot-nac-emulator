@@ -1,0 +1,54 @@
+# Artifact pins for notes/re/home-emit-2026-12-04.md (incident B1 HOME dispatch)
+# All read directly from the shipped 44.07.33.32 rootfs; nothing written.
+# Worktree: branch zeron/orch-home-emit, based on origin/main a11d532
+
+cbb706eca74ff9927617e03ec4809f395ea38454e3813320c3d070eb841ee5f4  usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess
+d21bc3e7a6946fb1eca7cb34890da5ae0e86ddd6b436827df956e229a03d8dee  usr/bin/ovip/SSWHmi/HMISystemApplication
+0af842e06f2786a920c6edd688b252c8bf7b32e5286521f37a0b0f53cbf979ec  usr/lib/ovip/UIFramework/HMIMasterLib/libHMIMasterLib.so.1.0.0
+61ae34c1db657799595cf057ce6b6d1bbbea3e6be1fc2b2382d2ae7dd807fd04  usr/lib/ovip/UIFramework/HMIMasterClientLib/libHMIMasterClientLib.so.1.0.0
+b3dd9081676e12ff9ce16e60e750a0c100db7199f56487a4748ac966e8ebc607  usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+2bc00a67463cad20bdf6024cbd5638ed434c7a8a3d29a45d999b5d4a0639f8a8  usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+aa2364a06f826f4562da9aa063e6909fadd9ac30287f1a8337671b18101483b6  usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+e3ead07d05a05e85ac80d0756b207e3763c99653ba26935d232ce933be2b3a9f  lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
+
+# Address map (virtual addresses as linked in the DSO; ARM32, EABI5)
+libHMIMasterLib.so        ClientBroker::sltForceInputNotification     0x3778b560  (784 B)
+libHMIMasterLib.so        HMIMaster::forceInputNotification           0x3776003c   (68 B)
+libHMIMasterLib.so        CommandManager::triggerKeyboardCommand      0x377719ac  (428 B)
+libHMIMasterLib.so        CommandManager::triggerCommand              0x37771178 (2100 B)
+libHMIMasterLib.so        CommandManager::triggerFilters               0x37770b24 (1620 B)
+libHMIMasterLib.so        CommandManager::sgnInputCmdReceived (signal)0x377c382c  (104 B)
+libHMIMasterLib.so        CommandManager::sltEmitInputCommandReceived 0x37771b58  (464 B)
+libHMIMasterLib.so        InputEvents::SSWFilter::acceptInput          0x3776e1d0  (292 B)
+libHMIMasterLib.so        InputEvents::SSWFilter::setSSWInput          0x3776e36c   (68 B)
+libHMIMasterLib.so        uifwk::command::CommandReader::readCommand  0x3776e934 (1060 B)
+libHMIMasterLib.so        uifwk::command::CommandReader::readInputEvent 0x3776f3e8 (2732 B)
+libHMIMasterLib.so        HMIMaster::sltInputCmdReceived               0x3775e2c4  (200 B)
+libHMIMasterLib.so        ClientBroker::inputCmdReceived               0x3778758c (1144 B)
+libHMIMasterLib.so        ClientBroker::sgnInputCmdReceived (bus sig)  0x377c57f4  (100 B)
+libHmiCommon.so           ClientIdentification::ClientId::match        0x37590ad4  (132 B)
+libHmiCommon.so           ClientBrokerProxy::sgnInputCmdReceived       0x375b3658  (112 B)
+libHmiCommon.so           ClientBrokerProxy::sltRegisterInputCommand   0x375b7400 (1016 B)
+libHMIMasterClientLib.so  HMIMasterClientLib::sltRegisterInputCommand  0x375f81e0 (1292 B)
+libHMIMasterClientLib.so  HMIMasterClientLib::sltEmitInputCmdReceived  0x375f7900  (560 B)
+libHmiAfwkService.so      CommandManagerImpl::sltInputCmdReceived      0x376f5f5c (1428 B)
+libHmiAfwkService.so      CommandManagerImpl::inputCmdReceived         0x376f5bcc  (912 B)
+libHmiAfwkService.so      ICommandManager::sgnInputCmdReceived         0x376fdf94  (104 B)
+libHMIInternalApplication.so CCarouselHandler::registerInputCommands   0x3790dc8c (1640 B)
+libHMIInternalApplication.so CCarouselHandler::sltInputCommandReceived 0x3790ca04 (1572 B)
+libHMIInternalApplication.so CCarouselHandler::onEnterUserOnState      0x3790d2f0  (312 B)
+libHMIInternalApplication.so CCarouselHandler::onEnterVisualOffState   0x3790d1b8  (312 B)
+libHMIInternalApplication.so CCarouselHandler::sltCommandManagerInterfaceChanged 0x3790e2f4 (1200 B)
+
+# Object offsets used in this note
+CommandManager+0x0c  QList<SCommandLine> (registrations: ClientId, SInputLine@+4, SOutputLine@+0x20)
+CommandManager+0x10  QList<InputEventsFilter*> (faceplate, SSW, audio, displayctx, steering)
+CommandManager+0x14  FaceplateFilter      (state omitted)
+CommandManager+0x1c  SSWFilter            (+4 steering type, +8 hnet flux, +0xc press type)
+CommandManager+0x2c  AudioFilter
+CommandManager+0x40  DisplayContextFilter
+CommandManager+0x50  SteeringWheelTypeFilter
+CommandManager+0x90  HKs-enabled byte
+HMIMaster+0x2a4      CommandManager
+HMIMaster+0x1c9      run-up-complete byte (notifyAlive only)
+CCarouselHandler+0x54  HOME gate byte (0 at construction, 1 onEnterUserOnState, 0 onEnterVisualOffState)

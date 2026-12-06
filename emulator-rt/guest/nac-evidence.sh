@@ -192,6 +192,16 @@ nav)
     /bin/busybox grep -a 'OVIP_DEVICE_INFORMATION\|CTextFactoryDataTree\|No device code' \
         "$WORK/navkit.log" 2>/dev/null | /bin/busybox head -10
     echo SIX_NAV_FDT_END
+    # B5 open/openat spy (opt-in NAC_RT_NAV_OPEN_SPY=1): the syscall-boundary
+    # answer for /media/nav/map/ROOT.NDS and the registry window.  The spy's own
+    # log is complete; the navkit.log tail above only shows its last lines.
+    # Kept alongside SIX_NAV_FDT: the FDT A/B/C counts and the open result are
+    # independent observations and the readout uses both.
+    echo SIX_NAV_SPY
+    /bin/busybox grep -a '^NAV_SPY_' /tmp/nav-open-spy.log 2>/dev/null \
+        | /bin/busybox head -160
+    /bin/busybox ls -l /tmp/nav-open-spy.log 2>&1
+    echo SIX_NAV_SPY_END
     echo SIX_NAV_GENKIT
     /bin/busybox head -60 "$WORK/genkit.log" 2>/dev/null
     echo ---

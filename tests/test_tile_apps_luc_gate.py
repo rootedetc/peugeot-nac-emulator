@@ -481,7 +481,10 @@ class WitnessHomeWiringTest(unittest.TestCase):
         self.assertNotIn("echo PRE_MASTER_STATE=OWNED", text)
         self.assertIn("st['pre_deadline']", text)
         self.assertIn("finish('no-master', False)", text)
-        self.assertIn("tag in ('stalled', 'no-master')", text)
+        # The no-claim tag set also carries the nav owner-map fail-closed tag
+        # (2026-12-06 integration); keep both preflight outcomes in it.
+        self.assertIn("tag in ('stalled', 'no-master',", text)
+        self.assertIn("'owner-map-refused'", text)
         # The click must not happen without the master.
         self.assertIn("SIX PREFLIGHT NO-MASTER", text)
         self.assertIn("'master_owned': st.get('master_owned', 'na')", text)
