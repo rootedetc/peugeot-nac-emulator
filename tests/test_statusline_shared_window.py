@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Offline contract for the shared-window status-line path (no QEMU).
+
+The status line has two independent failure classes: the data gate inside the
+shipped HMI, and the composition/grab path. These checks pin the chosen
+remediation: in shared-window mode the real status QML is reparented into the
+carousel window and rendered by that window's scene graph, while every
+grabWindow() entry point is skipped. They also pin the read-only markers the
+merged acceptance readout consumes.
+"""
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import statusline_acceptance as sa  # noqa: E402
+
+HMI = (ROOT / 'emulator-rt/guest-src/nac_hmi_trace.h').read_text()
+BRIDGE = (ROOT / 'emulator-rt/guest-src/nac_stream_bridge.c').read_text()
+FULLBOOT = (ROOT / 'tools/stock_full_boot.py').read_text()
+SHM = (ROOT / 'emulator-rt/guest-src/nac_statusline_shm.c').read_text()
+MOCK = (ROOT / 'emulator-rt/guest-src/nac_mock_vehicle.c').read_text()
+
+
+class SharedWindowCompositionTest(unittest.TestCase):
+    def test_shared_mode_skips_every_grabwindow_entry(self):
+        self.assertIn('hmi_shared_statusbar_mode', HMI)
+        self.assertIn('NAC_RT_STATUSBAR_GRAB_SKIP', HMI)
+        self.assertIn('if (!hmi_statusbar_grab_allowed()) return;', HMI)
+        # The event-loop grab is gated on !shared mode, not on the old switch.
+        self.assertIn('} else if (getenv("NAC_RT_GRAB_STATUSLINE")) {', BRIDGE)
+        self.assertIn('if (hmi_shared_statusbar_mode()) {', BRIDGE)
+
+    def test_carousel_window_drives_the_reparented_qml(self):
+        self.assertIn('hmi_statusbar_shared_tick', HMI)
+        self.assertIn('hmi_statusbar_shared_tick();', BRIDGE)
+        self.assertIn('again=1 old_window=', HMI)
+        self.assertIn('NAC_RT_STATUSBAR_SHARED_KICK', HMI)
+
+    def test_late_data_frames_are_marked(self):
+        self.assertIn('NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d swap=%u',
+                      BRIDGE)
+        self.assertIn('n % 30 == 0 && n < 400', BRIDGE)
+
+
+class DataGateMarkerTest(unittest.TestCase):
+    def test_master_getters_are_wrapped_with_exact_symbols(self):
+        self.assertIn('_ZNK20SettingsSharedMemory15getDateTimeDispEv', HMI)
+        self.assertIn('_ZN20SettingsSharedMemory23getExtTemperatureConfigEv', HMI)
+
+    def test_readout_accepts_the_wrapper_lines(self):
+        clock = sa.eval_master_consumption(
+            'SettingsSharedMemory::getDateTimeDisp : TRUE', 'clock')
+        self.assertEqual('PASS', clock['status'])
+        temp = sa.eval_master_consumption(
+            'SettingsSharedMemory::getExtTemperatureConfig : 2', 'temperature')
+        self.assertEqual('PASS', temp['status'])
+        self.assertEqual('PASS', sa.eval_timegroup(
+            'NAC_RT_TEMPGROUP_PROBE step=availability_exit self=0x1 '
+            'avail=1 valid=1', 'temperature')['status'])
+
+    def test_settings_fixture_declares_the_available_enum(self):
+        self.assertIn('int avail = 2;', SHM)
+        self.assertNotIn('int avail = 0;', SHM)
+
+    def test_pulse_is_wired_to_the_shipped_sensor_plane(self):
+        self.assertIn('clock_status_pulse_tick(now);', MOCK)
+        self.assertIn('g_pulse_invalid && id == g_pulse_field_id', MOCK)
+
+
+class StockLaneWiringTest(unittest.TestCase):
+    def test_temp_probe_reaches_the_hmi_unit(self):
+        self.assertIn("os.environ.get('NAC_RT_TEMPGROUP_PROBE') == '1'", FULLBOOT)
+        self.assertIn('Environment=NAC_RT_TEMPGROUP_PROBE=1', FULLBOOT)
+        self.assertIn("'NAC_RT_TEMPGROUP_PROBE'", FULLBOOT)
+
+    def test_afw_native_is_an_opt_in_stock_dropin(self):
+        self.assertIn('zz-nac-afw-native.conf', FULLBOOT)
+        self.assertIn('NAC_AFW_INIT=1', FULLBOOT)
+        self.assertIn('LD_PRELOAD=/tmp/nac/libNacAfwInit.so', FULLBOOT)
+        self.assertIn("os.environ.get('NAC_RT_AFW_NATIVE') == '1'", FULLBOOT)
+
+    def test_statusbar_capture_can_wait_for_a_post_attach_pulse(self):
+        self.assertIn('min(args.timeout, args.frame_wait, 360)', FULLBOOT)
+
+
+if __name__ == '__main__':
+    unittest.main()

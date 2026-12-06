@@ -155,7 +155,7 @@ __attribute__((constructor)) static void run(void)
             _exit(1);
         }
         {
-            int avail = 0;    /* 0 = available; 2 = unavailable */
+            int avail = 2;    /* MyEnum::ExtTempAvailability::AVAILABLE */
             int temp = 185;   /* 18.5 degC in tenths */
             int old_avail = *(int *)(sb + 1392);
             int old_temp = *(int *)(sb + 1396);
