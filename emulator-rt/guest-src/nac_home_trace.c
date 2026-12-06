@@ -65,23 +65,37 @@
  *   NAC_HOME_TRACE emit_entry self=0x.. out=0x.. in=0x.. real=1
  *   NAC_HOME_TRACE emit_words out=… in=…
  *   NAC_HOME_TRACE trigger_command self=0x.. bytes=00000020 hks=1 real=1
+ *   NAC_HOME_TRACE emit_input_cmd self=0x.. cmd=32 real=1   (D-Bus method
+ *     sltEmitInputCommandReceived, NOT the dispatch signal - see below)
  *   NAC_HOME_TRACE runup_done self=0x.. real=1 after=1
  *   NAC_HOME_TRACE last_user_context str='...'
  *   NAC_HOME_TRACE set_main_screen str='...'
  *   NAC_HOME_TRACE msa_broker str='...'
  *   NAC_HOME_TRACE notify_ids cid_str='...' name_str='...'
- *   NAC_HOME_TRACE emit_input_cmd self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE notify_alive self=0x.. cid=0x.. name=0x.. real=1
  *   NAC_HOME_TRACE start_luc self=0x.. real=1
  *   NAC_HOME_TRACE event_guard self=0x.. value=0|1 real=1
  *   NAC_HOME_TRACE hks_disabled self=0x.. value=0|1 real=1
- *   NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d       (HMI half)
+ *   NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d       (HMI half; cannot
+ *     fire - CCarouselHandler is internal to the HMI executable)
  *   NAC_HOME_SSW set=a,f,p readback=… readback2=… readback3=… (NAC_HOME_SSW)
  *   NAC_HOME_CMD_LINE bytes=… (the InputCommand::getLine() result, opt-in)
  *   NAC_HOME_LINE get=press_type|hnet_flux self=.. ret=.. real=1
  *   NAC_HOME_FILTER_STATE where=ssw_after self=.. +4=.. +8=.. +c=..
  *   (NAC_HOME_PROBE=1; the two SInputLine getter interposers log only, they
  *    never supply or change a value)
+ *
+ * Symbol-name corrections (2026-12-06, offline RE):
+ *   - CommandManager::sgnInputCmdReceived's SExtraParam parameter is 11 chars,
+ *     so the real dynsym is ...RKNS2_11SExtraParamE... . The shim used
+ *     "10SExtraParam" until now, which never bound, which is why no run ever
+ *     logged emit_entry/emit_words for a dispatch. Fixed here.
+ *   - CCarouselHandler::sltInputCommandReceived is NOT in the HMI
+ *     executable's .dynsym and QObject::connectImpl stores a direct function
+ *     pointer to it, so LD_PRELOAD cannot observe it. The HMI-side proof is
+ *     the stream bridge's counted
+ *     `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml` delta,
+ *     not this hook.
  *
  * Diagnostic only; never draws, never changes behaviour unless the env opt-in
  * is set. vehicle_tested=false, installable=false.
@@ -190,8 +204,8 @@ void nac_home_reg(void *self, void *cid, void *in, void *out)
     void *real = resolve(&real_reg,
         "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE");
     if (trace_on()) {
-        words(wi, sizeof wi, in, 6);
-        words(wo, sizeof wo, out, 6);
+        words(wi, sizeof wi, in, 8);
+        words(wo, sizeof wo, out, 8);
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE reg_input in=%s out=%s real=%d\n",
                      wi, wo, real != 0);
@@ -207,20 +221,20 @@ static void *real_emit_cb;
  * (emit_shim) needs it before that point in the file. */
 void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in);
 void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
-    __asm__("_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+    __asm__("_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_11SExtraParamERKNS2_10SInputLineE");
 void nac_home_emit_cb(void *self, void *cid, void *out, void *extra, void *in)
 {
     char b[BUF], wo[96], wi[96];
     int n;
     void *real = resolve(&real_emit_cb,
-        "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+        "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_11SExtraParamERKNS2_10SInputLineE");
     if (trace_on()) {
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d\n",
                      self, out, in, real != 0);
         emit(b, n);
-        words(wo, sizeof wo, out, 6);
-        words(wi, sizeof wi, in, 6);
+        words(wo, sizeof wo, out, 8);
+        words(wi, sizeof wi, in, 8);
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE emit_words out=%s in=%s\n", wo, wi);
         emit(b, n);
@@ -298,6 +312,7 @@ void nac_home_kbd(void *self, int cmd)
 
 /* ---- CommandManager::triggerFilters(int, bool) -------------------------- */
 static void *real_filters;
+static void configure_ssw(void *cm);
 int nac_home_filters(void *self, int cmd, int flag)
     __asm__("_ZN14CommandManager14triggerFiltersEib");
 int nac_home_filters(void *self, int cmd, int flag)
@@ -312,6 +327,12 @@ int nac_home_filters(void *self, int cmd, int flag)
                      self, cmd, flag ? 1 : 0, real != 0);
         emit(b, n);
     }
+    /* Complete the vehicle/steering-wheel filter state BEFORE the stock loop
+     * reads it (opt-in NAC_HOME_SSW only, one-shot, shipped setter). Without
+     * this the master's constructor defaults (0x7fffffff/0xaf/0x20) reject
+     * every registered line, which is why every earlier HOME attempt returned
+     * 0. No line is supplied or altered here. */
+    configure_ssw(self);
     if (real)
         ret = ((int (*)(void *, int, int))real)(self, cmd, flag);
     if (trace_on()) {
@@ -334,7 +355,22 @@ static void *real_cmd;
  * three values come from the vehicle/steering-wheel configuration.
  * This sets them through the shipped SSWFilter::setSSWInput (CommandManager
  * keeps the filter at +0x1c) and logs the readback. Configuration only: no
- * command is injected and no result is faked. */
+ * command is injected and no result is faked.
+ *
+ * Corrected SInputLine layout (2026-12-06, offline RE of libHmiCommon.so.
+ * 1.0.0; the ctor @0x3758b2d0 stores its args at these offsets and the getters
+ * at 0x3758a848/a890/a8d8/a920 read them):
+ *   +0x00 steeringwheelType  +0x04 faceplateType   +0x08 hnetFlux
+ *   +0x0c pressType          +0x10 audioContext    +0x14 QList displayContext
+ *   +0x18 displayContextFilterType
+ * The carousel's registered HOME line reg_input
+ *   {0f,00,24,05,00}  =>  steering=0xf faceplate=0 hnetFlux=0x24 press=5
+ * and its registered output is {20,00,b2,00,00}, whose getHmiCommand() is the
+ * HOME command 0x20. The frozen triple for this host is therefore
+ * NAC_HOME_SSW=1,0x24,5 (steering-wheel present, the HOME line's own
+ * hnetFlux/pressType) - NOT the old 1,0,0x24, which swaps hnetFlux and
+ * pressType and can never match. This is a fixed value, not the per-line
+ * auto-config (NAC_HOME_SSW_AUTO) that accepts whatever line it is judging. */
 static void configure_ssw(void *cm)
 {
     static int done;
@@ -541,12 +577,15 @@ static void filter_log(const char *name, int ret, const int *line)
 {
     char b[BUF];
     int n;
-    if (filter_lines >= 60) return;
+    /* 40 judged lines: enough for both the stock call and the flag=1
+     * probe to log every filter for the carousel line (5 filters each). */
+    if (filter_lines >= 200) return;
     filter_lines++;
     if (line)
         n = snprintf(b, sizeof b,
-                     "NAC_HOME_FILTER name=%s ret=%d line=%08x,%08x,%08x,%08x,%08x,%08x\n",
-                     name, ret, line[0], line[1], line[2], line[3], line[4], line[5]);
+                     "NAC_HOME_FILTER name=%s ret=%d line=%08x,%08x,%08x,%08x,%08x,%08x,%08x,%08x\n",
+                     name, ret, line[0], line[1], line[2], line[3], line[4], line[5],
+                     line[6], line[7]);
     else
         n = snprintf(b, sizeof b, "NAC_HOME_FILTER name=%s ret=%d line=null\n",
                      name, ret);
@@ -700,11 +739,13 @@ int nac_home_f_swt(const void *self, const void *line, const void *out)
  * @0x3776e2fc) narrows it to the SInputLine fields the HMI registered:
  *
  *   registered carousel line: 0f,00,24,05,00
- *       +4 steeringwheel 0xf   +8 hnetFlux 0    +0xc pressType 0x24
- *       +0x10 displayCtx 5     +0x14 faceplate 0
+ *       +0 steeringwheel 0xf  +4 faceplate 0   +8 hnetFlux 0x24
+ *       +0xc pressType 5      +0x10 audioContext 0
  *   SSWFilter own state:       +4 0x7fffffff   +8 0xaf     +0xc 0x20
- *   acceptInput accepts pressType 0x1a/0x1b/0x1c/0x1e only (and for
- *   faceplate==2, hnetFlux == getHnetFlux()-0x30).
+ *   acceptInput requires filter+4 == 1 and then filter+8 == line.getHnetFlux()
+ *   and filter+0xc == line.getPressType(), i.e. NAC_HOME_SSW=1,0x24,5 for the
+ *   carousel's own HOME line (verified against libHmiCommon getters; the old
+ *   "+4 steering 0xf ... +0xc pressType 0x24" reading swapped the fields).
  *
  * The broker path can only ever produce a 4-byte InputCommand
  * { 00,00,cmd,00 }, so bytes 0,1 and 4 are always 0 and triggerFilters is
@@ -810,7 +851,7 @@ static void emit_shim(void *cm, int cmd)
     }
     if (!real_emit_cb)
         real_emit_cb = dlsym(RTLD_NEXT,
-            "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE");
+            "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_11SExtraParamERKNS2_10SInputLineE");
     n = snprintf(b, sizeof b,
                  "NAC_HOME_EMIT SHIM=1 cmd=%d flag=%d want=%d signal=%d\n",
                  cmd, flag, want, real_emit_cb != 0);
@@ -1179,10 +1220,15 @@ void nac_home_emit(void *self, int cmd)
 }
 
 /* ---- CCarouselHandler::sltInputCommandReceived(SOutputLine, SExtraParam) --
- * Runs in HMIInternalApplication. The command is read through the exported
- * getter (same vaddr in the HMI process, no struct guessing): vfn[5] is
- * inlined `ldr r3,[r0]; ldr r3,[r3,#0x14]; bx r3` for getHmiCommand(). The
- * gate byte is a breadth-first guess (see the header) and is logged as such. */
+ * Runs in HMIInternalApplication. NOTE (2026-12-06): this hook CANNOT fire.
+ * CCarouselHandler::sltInputCommandReceived is an internal symbol of the HMI
+ * executable (absent from its .dynsym; only 152 dynamic symbols total) and
+ * QObject::connectImpl stores a direct function pointer to it, so LD_PRELOAD
+ * interposition cannot see the call. Nothing depends on this marker: the
+ * HMI-side HOME proof is the stream bridge's counted
+ * `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml` delta in
+ * /tmp/nac-combined-hmi.log (SIX_HMI_BASE_COUNT -> SIX_HMI_HOME_COUNT).
+ * Kept as the record of the attempted hook; the getter read is unchanged. */
 #define CAROUSEL_GATE_OFF 0x54
 
 static void *real_carousel;
