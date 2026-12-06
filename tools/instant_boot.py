@@ -677,13 +677,12 @@ def cli_attempt(server, ctl=None) -> tuple[dict, str]:
 
 
 def cpu_sample(run_dir) -> dict:
-    """One read-only QMP look at the restored VM: status + PC (guest executing?).
+    """One read-only QMP look at the VM: status, PC/PSR, fault registers.
 
     After -loadvm the guest UART is silent and it never dials the control
-    channel (resume-5, 2026-12-06). Two PC samples answer the first question
-    that matters: is the restored guest executing at all, or is it parked in
-    one place (WFI/timer dead)? This reads the vCPU register file; it never
-    changes guest state.
+    channel (resume-5, 2026-12-06). PC sampling answered the first question
+    (resume-6: R15 frozen at ffff000c = the ARM data-abort vector, PSR in Abort
+    mode), so this also carries DFSR/DFAR when QEMU exposes them. Read-only.
     """
     if not run_dir:
         return {'error': 'no run dir'}
@@ -691,13 +690,28 @@ def cpu_sample(run_dir) -> dict:
         with qmp_connect(Path(run_dir) / 'qmp.sock', timeout=2.0, retries=1) as qmp:
             text = qmp.human_monitor('info registers')
             status = qmp.command('query-status')
+            cpregs = ''
+            try:
+                cpregs = qmp.human_monitor('info cpregs')
+            except QmpError:
+                cpregs = ''
     except (QmpError, OSError, ConnectionError, TimeoutError) as exc:
         return {'error': f'{type(exc).__name__}: {exc}'}
-    m = re.search(r'R15=([0-9a-fA-F]+)', text or '')
-    pc = re.search(r'PSR=([0-9a-fA-F]+)', text or '')
+    text = text or ''
+    m = re.search(r'R15=([0-9a-fA-F]+)', text)
+    psr = re.search(r'PSR=([0-9a-fA-F]+)', text)
+    r13 = re.search(r'R13=([0-9a-fA-F]+)', text)
+    r14 = re.search(r'R14=([0-9a-fA-F]+)', text)
+    fault = {}
+    for line in (cpregs or '').splitlines():
+        if re.search(r'\b(DFSR|DFAR|IFSR|IFAR|SCTLR|TTBR0)\b', line):
+            fault[line.split()[0].lower()] = line.strip()[:120]
     return {'status': (status or {}).get('status'),
+            'r13': r13.group(1) if r13 else None,
+            'r14': r14.group(1) if r14 else None,
             'r15': m.group(1) if m else None,
-            'psr': pc.group(1) if pc else None}
+            'psr': psr.group(1) if psr else None,
+            'fault': fault or None}
 
 
 def observe_cpu(st: dict, now: float) -> None:
@@ -1981,6 +1995,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                         print('INSTANT park: SKIPPED (NAC_RT_STREAM_PARK=0) '
                               '— live-fd capture, resume uses the ~3 s '
                               'dead-peer recovery', flush=True)
+                st['cpu_before_savevm'] = cpu_sample(STATE.get('run_dir'))
+                print(f'INSTANT create cpu before savevm '
+                      f'{st["cpu_before_savevm"]}', flush=True)
                 print(f'INSTANT create: savevm {tag} at t={now:.2f}s', flush=True)
                 st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
                 STATE['manifest'] = build_manifest(STATE['overlay'], tag)
