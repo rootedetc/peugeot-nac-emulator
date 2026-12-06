@@ -871,12 +871,22 @@ static void hmi_grab_sidebar_window(void *window) {
 
 /* The minimalegl platform reuses one EGL surface for every QQuickWindow, so
  * the sidebar windows never get an afterRendering pass of their own. Grab them
- * from the swap hook (GUI thread, right after a real swap) so their QML scene
- * reaches the compositor. Bounded; grabWindow renders the window offscreen. */
+ * from the stock event loop (QCoreApplication::sendPostedEvents) so their QML
+ * scene reaches the compositor.  Bounded; grabWindow renders the window
+ * offscreen.  One grab per wall-clock second after both bars exist: the first
+ * twenty sendPostedEvents calls happen long before the clock/temperature
+ * status pulse (~20 s after attach), so a call-count bound alone would miss
+ * the text this probe exists to capture. */
 static void hmi_grab_statusbars(void) {
+    extern long time(long *);
     static int attempts;
+    static long last_second = -1;
+    long now;
     if (!hmi_sidebar_lw_window && !hmi_sidebar_rw_window) return;
-    if (attempts >= 20) return;
+    if (attempts >= 120) return;
+    now = time(0);
+    if (now == last_second) return;
+    last_second = now;
     ++attempts;
     if (hmi_sidebar_lw_window) hmi_grab_one_window(hmi_sidebar_lw_window);
     if (hmi_sidebar_rw_window) hmi_grab_one_window(hmi_sidebar_rw_window);
@@ -1019,12 +1029,76 @@ void tg_availability(void *self)
     if (real) real(self);
 }
 
+/* --- TemperatureGroup availability probe (NAC_RT_TIMEGROUP_PROBE=1) ------
+ * Temperature is a separate gate: TemperatureGroup::getTemperatureAvailability
+ * returns (SettingsSharedMemory::getExtTemperatureConfig() == 2), and enum 2
+ * is ExtTempAvailability::AVAILABLE (disassembly pinned in
+ * notes/re/statusline-datetimedisp-reconcile-2026-12-06.md §5 and the
+ * group-plugin 0x9b64 comparison).  The group receives the enum through
+ * sltExtTemperatureAvailabilityChanged, so wrapping that slot observes the
+ * exact value the stock label uses.  avail=1 means the slot ran; valid=1 means
+ * the value is AVAILABLE.  Scalar access only; inert unless the env is "1". */
+void tg_temp_availability(void *self, int value)
+    __asm__("_ZN16TemperatureGroup36sltExtTemperatureAvailabilityChangedEN6MyEnum19ExtTempAvailabilityE");
+void tg_temp_changed(void *self, int value)
+    __asm__("_ZN16TemperatureGroup24sltExtTemperatureChangedEi");
+
+void tg_temp_availability(void *self, int value)
+{
+    static void (*real)(void *, int);
+    if (!real) real = (void (*)(void *, int))hmi_tg_real(
+        "_ZN16TemperatureGroup36sltExtTemperatureAvailabilityChangedEN6MyEnum19ExtTempAvailabilityE",
+        (void *)tg_temp_availability);
+    if (hmi_timegroup_probe_on())
+        fprintf(stderr, "NAC_RT_TEMPGROUP_PROBE step=availability_entry value=%d self=%p\n",
+                value, self);
+    if (real) real(self, value);
+    else if (hmi_timegroup_probe_on())
+        fprintf(stderr, "NAC_RT_TEMPGROUP_PROBE step=availability_real_missing source=%s\n",
+                hmi_tg_resolve_src ? hmi_tg_resolve_src : "-");
+    if (hmi_timegroup_probe_on()) {
+        int (*get_availability)(void *) = (int (*)(void *))hmi_tg_real(
+            "_ZN16TemperatureGroup26getTemperatureAvailabilityEv",
+            (void *)tg_temp_availability);
+        int available = get_availability ? get_availability(self) : -1;
+        fprintf(stderr, "NAC_RT_TEMPGROUP_PROBE step=availability_exit self=%p "
+                        "avail=1 valid=%d value=%d\n", self, value == 2, value);
+        if (available >= 0)
+            /* The shipped group getter reads SettingsSharedMemory::
+             * getExtTemperatureConfig and returns (value == 2).  This is the
+             * state the stock label uses, not a re-implementation. */
+            fprintf(stderr, "ExtTempAvailability : %d "
+                            "(TemperatureGroup::getTemperatureAvailability "
+                            "source=plugin_getter)\n", available);
+    }
+}
+
+void tg_temp_changed(void *self, int value)
+{
+    static void (*real)(void *, int);
+    if (!real) real = (void (*)(void *, int))hmi_tg_real(
+        "_ZN16TemperatureGroup24sltExtTemperatureChangedEi",
+        (void *)tg_temp_changed);
+    if (hmi_timegroup_probe_on())
+        fprintf(stderr, "NAC_RT_TEMPGROUP_PROBE step=temperature_entry value=%d self=%p\n",
+                value, self);
+    if (real) real(self, value);
+}
+
 void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     void (*real)(void *) = dlsym(NEXT, "_ZN12QQuickWindow14afterRenderingEv");
     if (!real) return;
     if (hmi_trace_enabled() || hmi_welcome_capture_enabled() || hmi_carousel_test_enabled()) hmi_last_rendered = window;
     real(window);
-    if (getenv("NAC_RT_GRAB_STATUSLINE")) hmi_grab_sidebar_window(window);
+    /* Do NOT grabWindow() here.  Under minimalegl every QQuickWindow shares one
+     * EGL surface; a grab from inside afterRendering re-enters the renderer and
+     * aborted HMIInternalApplication (terra-dt-disp-run1 signal 11 at
+     * QOpenGLContext::makeCurrent).  The remaining trigger is the stock
+     * QCoreApplication::sendPostedEvents loop in nac_stream_bridge.c.  It is
+     * not yet proven safe: spec-status-frame-run1 (2026-12-06) enabled it and
+     * the HMI still died in QQuickWindow::grabWindow -> makeCurrent at 194 s,
+     * before the clock status pulse.  Keep NAC_RT_GRAB_STATUSLINE opt-in and
+     * no-claim in the stock lane until the grab path is reworked. */
     /* First real render: the screen manager has resolved ScreenInfo by now, so
      * record the display category it actually chose for this boot. */
     if (hmi_trace_enabled()) {

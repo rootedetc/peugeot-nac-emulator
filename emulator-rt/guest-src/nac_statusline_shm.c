@@ -155,7 +155,12 @@ __attribute__((constructor)) static void run(void)
             _exit(1);
         }
         {
-            int avail = 0;    /* 0 = available; 2 = unavailable */
+            /* ExtTempAvailability::AVAILABLE is 2, not 0: the shipped
+             * TemperatureGroup::getTemperatureAvailability (group plugin
+             * 0x9b64) compares the value with 2 (notes/re/
+             * statusline-datetimedisp-reconcile-2026-12-06.md §5).  The old
+             * 0 wrote UNAVAILABLE and could never show the label. */
+            int avail = 2;    /* 2 = ExtTempAvailability::AVAILABLE */
             int temp = 185;   /* 18.5 degC in tenths */
             int old_avail = *(int *)(sb + 1392);
             int old_temp = *(int *)(sb + 1396);

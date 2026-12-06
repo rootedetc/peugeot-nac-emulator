@@ -1076,6 +1076,12 @@ static int comp_store_qimage(void *window, const unsigned char *topdown,
  * would normally compose may not happen again while the scene is idle. */
 static void comp_flush_after_grab(void) {
     if (!compose_mode) return;
+    /* The carousel surface in this frame is the shared window's last rendered
+     * frame; the grab only adds the two real status-bar QQuickWindows.  Record
+     * that so comp_recompose_and_send emits the NAC_RT_STATUSBAR_FRAME marker
+     * for this grab-triggered frame too (the main window is idle after the
+     * sidebars attach, so a later swap may never happen). */
+    if (hmi_whd_shared_window) hmi_last_rendered = hmi_whd_shared_window;
     comp_recompose_and_send(rt_width(), rt_height());
 }
 
@@ -2369,9 +2375,13 @@ void _ZN16QCoreApplication16sendPostedEventsEP7QObjecti(void *receiver, int type
             delivering = 0;
         }
     }
-    /* Safe GUI-thread grab point for the status-bar QQuickWindows: this hook is
+    /* GUI-thread grab point for the status-bar QQuickWindows: this hook is
      * called by the stock event loop outside any render pass (unlike
-     * eglSwapBuffers/afterRendering, where grabWindow() crashed the HMI). */
+     * eglSwapBuffers/afterRendering, where grabWindow() crashed the HMI).
+     * Still not a proven-safe grab under stock minimalegl:
+     * spec-status-frame-run1 (2026-12-06) crashed in QQuickWindow::grabWindow
+     * -> QOpenGLContext::makeCurrent.  Keep the switch opt-in and treat the
+     * resulting capture as NO_CLAIM until the grab path is reworked. */
     if (getenv("NAC_RT_GRAB_STATUSLINE")) hmi_grab_statusbars();
 }
 

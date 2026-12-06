@@ -406,8 +406,14 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         scripts.append('app-watch.sh')
     for script in scripts:
         mode = 0o644 if script.endswith('.list') else 0o755
+        # Startup data lives under stock-overlay/scripts/ (packed by add_tree
+        # above); the executable helpers live at the overlay root.  Resolve
+        # both so startup-order.list is not read from a non-existent root path.
+        source = OVERLAY / 'scripts' / script
+        if not source.is_file():
+            source = OVERLAY / script
         builder.add_file(f'nac-full/scripts/{script}',
-                         (OVERLAY / script).read_bytes(), mode)
+                         source.read_bytes(), mode)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
     builder.add_file('nac-full/README.md', (OVERLAY / 'README.md').read_bytes(), 0o644)
     builder.add_file('nac-full/mask.list', mask_text(), 0o644)
