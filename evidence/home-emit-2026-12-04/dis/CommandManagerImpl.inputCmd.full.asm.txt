@@ -1,0 +1,593 @@
+
+/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+376f5bcc <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE>:
+376f5bcc: e92d4ff0     	push	{r4, r5, r6, r7, r8, r9, r10, r11, lr}
+376f5bd0: e24dd0fc     	sub	sp, sp, #252
+376f5bd4: e59f6350     	ldr	r6, [pc, #0x350]        @ 0x376f5f2c <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x360>
+376f5bd8: e1a09000     	mov	r9, r0
+376f5bdc: e59f334c     	ldr	r3, [pc, #0x34c]        @ 0x376f5f30 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x364>
+376f5be0: e1a04001     	mov	r4, r1
+376f5be4: e08f6006     	add	r6, pc, r6
+376f5be8: e28d1018     	add	r1, sp, #24
+376f5bec: e58d100c     	str	r1, [sp, #0xc]
+376f5bf0: e1a07002     	mov	r7, r2
+376f5bf4: e7960003     	ldr	r0, [r6, r3]
+376f5bf8: e28d5028     	add	r5, sp, #40
+376f5bfc: e59fa330     	ldr	r10, [pc, #0x330]       @ 0x376f5f34 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x368>
+376f5c00: e5902000     	ldr	r2, [r0]
+376f5c04: e58d0004     	str	r0, [sp, #0x4]
+376f5c08: e58d20f4     	str	r2, [sp, #0xf4]
+376f5c0c: ebffac65     	bl	0x376e0da8 <_ZN6logger9qtlogging7QLogger11getInstanceEv@plt> @ imm = #-0x14e6c
+376f5c10: e3a01004     	mov	r1, #4
+376f5c14: e1a08000     	mov	r8, r0
+376f5c18: e08f000a     	add	r0, pc, r10
+376f5c1c: ebffac8e     	bl	0x376e0e5c <_ZN7QString16fromAscii_helperEPKci@plt> @ imm = #-0x14dc8
+376f5c20: e1a01008     	mov	r1, r8
+376f5c24: e28d2018     	add	r2, sp, #24
+376f5c28: e3a03004     	mov	r3, #4
+376f5c2c: e58d0018     	str	r0, [sp, #0x18]
+376f5c30: e1a00005     	mov	r0, r5
+376f5c34: ebffabc8     	bl	0x376e0b5c <_ZN6logger9qtlogging7QLogger3logERK7QStringNS_8loglevel9ELogLevelE@plt> @ imm = #-0x150e0
+376f5c38: e59fb2f8     	ldr	r11, [pc, #0x2f8]       @ 0x376f5f38 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x36c>
+376f5c3c: e1a00005     	mov	r0, r5
+376f5c40: e08f100b     	add	r1, pc, r11
+376f5c44: ebffaeb2     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x14538
+376f5c48: e28d801c     	add	r8, sp, #28
+376f5c4c: e1a0a000     	mov	r10, r0
+376f5c50: e599100c     	ldr	r1, [r9, #0xc]
+376f5c54: e1a00008     	mov	r0, r8
+376f5c58: ebffadfc     	bl	0x376e1450 <_ZNK20ClientIdentification8ClientId5getIdEv@plt> @ imm = #-0x14810
+376f5c5c: e28dc024     	add	r12, sp, #36
+376f5c60: e1a01008     	mov	r1, r8
+376f5c64: e58dc008     	str	r12, [sp, #0x8]
+376f5c68: e1a0000c     	mov	r0, r12
+376f5c6c: ebffabcf     	bl	0x376e0bb0 <_ZN7QString13toUtf8_helperERKS_@plt> @ imm = #-0x150c4
+376f5c70: e59de024     	ldr	lr, [sp, #0x24]
+376f5c74: e28db020     	add	r11, sp, #32
+376f5c78: e28d3014     	add	r3, sp, #20
+376f5c7c: e1a0000b     	mov	r0, r11
+376f5c80: e59e100c     	ldr	r1, [lr, #0xc]
+376f5c84: e59e2004     	ldr	r2, [lr, #0x4]
+376f5c88: e08e1001     	add	r1, lr, r1
+376f5c8c: ebffae6a     	bl	0x376e163c <_ZNSsC1EPKcjRKSaIcE@plt> @ imm = #-0x14658
+376f5c90: e59d0024     	ldr	r0, [sp, #0x24]
+376f5c94: e5903000     	ldr	r3, [r0]
+376f5c98: e3530000     	cmp	r3, #0
+376f5c9c: 1a000059     	bne	0x376f5e08 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x23c> @ imm = #0x164
+376f5ca0: e3a01001     	mov	r1, #1
+376f5ca4: e3a02004     	mov	r2, #4
+376f5ca8: ebffacb0     	bl	0x376e0f70 <_ZN10QArrayData10deallocateEPS_jj@plt> @ imm = #-0x14d40
+376f5cac: e1a0100b     	mov	r1, r11
+376f5cb0: e1a0000a     	mov	r0, r10
+376f5cb4: ebffad82     	bl	0x376e12c4 <_ZN6logger9LogBufferlsERKSs@plt> @ imm = #-0x149f8
+376f5cb8: e59f027c     	ldr	r0, [pc, #0x27c]        @ 0x376f5f3c <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x370>
+376f5cbc: e59de020     	ldr	lr, [sp, #0x20]
+376f5cc0: e7962000     	ldr	r2, [r6, r0]
+376f5cc4: e24e000c     	sub	r0, lr, #12
+376f5cc8: e1500002     	cmp	r0, r2
+376f5ccc: 1a00006f     	bne	0x376f5e90 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x2c4> @ imm = #0x1bc
+376f5cd0: e1a0000a     	mov	r0, r10
+376f5cd4: e59fa264     	ldr	r10, [pc, #0x264]       @ 0x376f5f40 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x374>
+376f5cd8: e08f100a     	add	r1, pc, r10
+376f5cdc: ebffae8c     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x145d0
+376f5ce0: e1a06000     	mov	r6, r0
+376f5ce4: e1a00004     	mov	r0, r4
+376f5ce8: ebffae59     	bl	0x376e1654 <_ZNK11InputEvents11SOutputLine13getHmiCommandEv@plt> @ imm = #-0x1469c
+376f5cec: ebffadf8     	bl	0x376e14d4 <_ZN5uifwk11myenumutils8toStringEN6MyEnum11EHMICommandE@plt> @ imm = #-0x14820
+376f5cf0: e1a01000     	mov	r1, r0
+376f5cf4: e1a00006     	mov	r0, r6
+376f5cf8: ebffae85     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x145ec
+376f5cfc: e59f2240     	ldr	r2, [pc, #0x240]        @ 0x376f5f44 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x378>
+376f5d00: e08f1002     	add	r1, pc, r2
+376f5d04: ebffae82     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x145f8
+376f5d08: e1a0b000     	mov	r11, r0
+376f5d0c: e1a00004     	mov	r0, r4
+376f5d10: ebffabd9     	bl	0x376e0c7c <_ZNK11InputEvents11SOutputLine13getAppCommandEv@plt> @ imm = #-0x1509c
+376f5d14: ebffab87     	bl	0x376e0b38 <_ZN5uifwk11myenumutils8toStringEN6MyEnum11EAppCommandE@plt> @ imm = #-0x151e4
+376f5d18: e1a01000     	mov	r1, r0
+376f5d1c: e1a0000b     	mov	r0, r11
+376f5d20: ebffae7b     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x14614
+376f5d24: e59f321c     	ldr	r3, [pc, #0x21c]        @ 0x376f5f48 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x37c>
+376f5d28: e08f1003     	add	r1, pc, r3
+376f5d2c: ebffae78     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x14620
+376f5d30: e1a0a000     	mov	r10, r0
+376f5d34: e1a00004     	mov	r0, r4
+376f5d38: ebffad52     	bl	0x376e1288 <_ZNK11InputEvents11SOutputLine6getUidEv@plt> @ imm = #-0x14ab8
+376f5d3c: e1a01000     	mov	r1, r0
+376f5d40: e1a0000a     	mov	r0, r10
+376f5d44: ebffabcf     	bl	0x376e0c88 <_ZN6logger9LogBufferlsEj@plt> @ imm = #-0x150c4
+376f5d48: e59f11fc     	ldr	r1, [pc, #0x1fc]        @ 0x376f5f4c <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x380>
+376f5d4c: e08f1001     	add	r1, pc, r1
+376f5d50: ebffae6f     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x14644
+376f5d54: e1a06000     	mov	r6, r0
+376f5d58: e1a00007     	mov	r0, r7
+376f5d5c: ebffabc0     	bl	0x376e0c64 <_ZNK11InputEvents11SExtraParam14getRotaryStepsEv@plt> @ imm = #-0x15100
+376f5d60: e1a01000     	mov	r1, r0
+376f5d64: e1a00006     	mov	r0, r6
+376f5d68: ebffabc6     	bl	0x376e0c88 <_ZN6logger9LogBufferlsEj@plt> @ imm = #-0x150e8
+376f5d6c: e59fe1dc     	ldr	lr, [pc, #0x1dc]        @ 0x376f5f50 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x384>
+376f5d70: e08f100e     	add	r1, pc, lr
+376f5d74: ebffae66     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x14668
+376f5d78: e1a0b000     	mov	r11, r0
+376f5d7c: e1a00007     	mov	r0, r7
+376f5d80: ebffac8f     	bl	0x376e0fc4 <_ZNK11InputEvents11SExtraParam13isAcceleratedEv@plt> @ imm = #-0x14dc4
+376f5d84: e1a01000     	mov	r1, r0
+376f5d88: e1a0000b     	mov	r0, r11
+376f5d8c: ebffabc3     	bl	0x376e0ca0 <_ZN6logger9LogBufferlsEb@plt> @ imm = #-0x150f4
+376f5d90: e59fc1bc     	ldr	r12, [pc, #0x1bc]       @ 0x376f5f54 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x388>
+376f5d94: e08f100c     	add	r1, pc, r12
+376f5d98: ebffae5d     	bl	0x376e1714 <_ZN6logger9LogBufferlsEPKc@plt> @ imm = #-0x1468c
+376f5d9c: e59d001c     	ldr	r0, [sp, #0x1c]
+376f5da0: e5908000     	ldr	r8, [r0]
+376f5da4: e3580000     	cmp	r8, #0
+376f5da8: 1a00002c     	bne	0x376f5e60 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x294> @ imm = #0xb0
+376f5dac: e3a01002     	mov	r1, #2
+376f5db0: e3a02004     	mov	r2, #4
+376f5db4: ebffac6d     	bl	0x376e0f70 <_ZN10QArrayData10deallocateEPS_jj@plt> @ imm = #-0x14e4c
+376f5db8: e1a00005     	mov	r0, r5
+376f5dbc: ebffac0b     	bl	0x376e0df0 <_ZN6logger9LogBufferD1Ev@plt> @ imm = #-0x14fd4
+376f5dc0: e59d0018     	ldr	r0, [sp, #0x18]
+376f5dc4: e5905000     	ldr	r5, [r0]
+376f5dc8: e3550000     	cmp	r5, #0
+376f5dcc: 1a000018     	bne	0x376f5e34 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x268> @ imm = #0x60
+376f5dd0: e3a01002     	mov	r1, #2
+376f5dd4: e3a02004     	mov	r2, #4
+376f5dd8: ebffac64     	bl	0x376e0f70 <_ZN10QArrayData10deallocateEPS_jj@plt> @ imm = #-0x14e70
+376f5ddc: e1a00009     	mov	r0, r9
+376f5de0: e1a01004     	mov	r1, r4
+376f5de4: e1a02007     	mov	r2, r7
+376f5de8: ebffabe2     	bl	0x376e0d78 <_ZN5uifwk15ICommandManager19sgnInputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE@plt> @ imm = #-0x15078
+376f5dec: e59d4004     	ldr	r4, [sp, #0x4]
+376f5df0: e59d90f4     	ldr	r9, [sp, #0xf4]
+376f5df4: e5947000     	ldr	r7, [r4]
+376f5df8: e1590007     	cmp	r9, r7
+376f5dfc: 1a000022     	bne	0x376f5e8c <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x2c0> @ imm = #0x88
+376f5e00: e28dd0fc     	add	sp, sp, #252
+376f5e04: e8bd8ff0     	pop	{r4, r5, r6, r7, r8, r9, r10, r11, pc}
+376f5e08: e3730001     	cmn	r3, #1
+376f5e0c: 0affffa6     	beq	0x376f5cac <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0xe0> @ imm = #-0x168
+376f5e10: e190cf9f     	ldrex	r12, [r0]
+376f5e14: e24cc001     	sub	r12, r12, #1
+376f5e18: e1802f9c     	strex	r2, r12, [r0]
+376f5e1c: e3320000     	teq	r2, #0
+376f5e20: 1afffffa     	bne	0x376f5e10 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x244> @ imm = #-0x18
+376f5e24: e35c0000     	cmp	r12, #0
+376f5e28: 1affff9f     	bne	0x376f5cac <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0xe0> @ imm = #-0x184
+376f5e2c: e59d0024     	ldr	r0, [sp, #0x24]
+376f5e30: eaffff9a     	b	0x376f5ca0 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0xd4> @ imm = #-0x198
+376f5e34: e3750001     	cmn	r5, #1
+376f5e38: 0affffe7     	beq	0x376f5ddc <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x210> @ imm = #-0x64
+376f5e3c: e190af9f     	ldrex	r10, [r0]
+376f5e40: e24aa001     	sub	r10, r10, #1
+376f5e44: e1802f9a     	strex	r2, r10, [r0]
+376f5e48: e3320000     	teq	r2, #0
+376f5e4c: 1afffffa     	bne	0x376f5e3c <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x270> @ imm = #-0x18
+376f5e50: e35a0000     	cmp	r10, #0
+376f5e54: 1affffe0     	bne	0x376f5ddc <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x210> @ imm = #-0x80
+376f5e58: e59d0018     	ldr	r0, [sp, #0x18]
+376f5e5c: eaffffdb     	b	0x376f5dd0 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x204> @ imm = #-0x94
+376f5e60: e3780001     	cmn	r8, #1
+376f5e64: 0affffd3     	beq	0x376f5db8 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x1ec> @ imm = #-0xb4
+376f5e68: e1903f9f     	ldrex	r3, [r0]
+376f5e6c: e2433001     	sub	r3, r3, #1
+376f5e70: e1802f93     	strex	r2, r3, [r0]
+376f5e74: e3320000     	teq	r2, #0
+376f5e78: 1afffffa     	bne	0x376f5e68 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x29c> @ imm = #-0x18
+376f5e7c: e3530000     	cmp	r3, #0
+376f5e80: 1affffcc     	bne	0x376f5db8 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x1ec> @ imm = #-0xd0
+376f5e84: e59d001c     	ldr	r0, [sp, #0x1c]
+376f5e88: eaffffc7     	b	0x376f5dac <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x1e0> @ imm = #-0xe4
+376f5e8c: ebfface8     	bl	0x376e1234 <__stack_chk_fail@plt> @ imm = #-0x14c60
+376f5e90: e59fb0c0     	ldr	r11, [pc, #0xc0]        @ 0x376f5f58 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x38c>
+376f5e94: e2802008     	add	r2, r0, #8
+376f5e98: e796600b     	ldr	r6, [r6, r11]
+376f5e9c: e3560000     	cmp	r6, #0
+376f5ea0: 0a00001c     	beq	0x376f5f18 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x34c> @ imm = #0x70
+376f5ea4: f57ff05f     	<unknown>
+376f5ea8: e192ef9f     	ldrex	lr, [r2]
+376f5eac: e24ec001     	sub	r12, lr, #1
+376f5eb0: e182bf9c     	strex	r11, r12, [r2]
+376f5eb4: e35b0000     	cmp	r11, #0
+376f5eb8: 1afffffa     	bne	0x376f5ea8 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x2dc> @ imm = #-0x18
+376f5ebc: f57ff05f     	<unknown>
+376f5ec0: e35e0000     	cmp	lr, #0
+376f5ec4: caffff81     	bgt	0x376f5cd0 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x104> @ imm = #-0x1fc
+376f5ec8: e28d1024     	add	r1, sp, #36
+376f5ecc: ebffac39     	bl	0x376e0fb8 <_ZNSs4_Rep10_M_destroyERKSaIcE@plt> @ imm = #-0x14f1c
+376f5ed0: eaffff7e     	b	0x376f5cd0 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x104> @ imm = #-0x208
+376f5ed4: e1a00005     	mov	r0, r5
+376f5ed8: ebffabc4     	bl	0x376e0df0 <_ZN6logger9LogBufferD1Ev@plt> @ imm = #-0x150f0
+376f5edc: e28d0018     	add	r0, sp, #24
+376f5ee0: ebffadde     	bl	0x376e1660 <_ZN7QStringD1Ev@plt> @ imm = #-0x14888
+376f5ee4: ebffacd8     	bl	0x376e124c <__cxa_end_cleanup@plt> @ imm = #-0x14ca0
+376f5ee8: eafffffb     	b	0x376f5edc <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x310> @ imm = #-0x14
+376f5eec: e28d0024     	add	r0, sp, #36
+376f5ef0: ebffad4d     	bl	0x376e142c <_ZN10QByteArrayD1Ev@plt> @ imm = #-0x14acc
+376f5ef4: e1a00008     	mov	r0, r8
+376f5ef8: ebffadd8     	bl	0x376e1660 <_ZN7QStringD1Ev@plt> @ imm = #-0x148a0
+376f5efc: eafffff4     	b	0x376f5ed4 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x308> @ imm = #-0x30
+376f5f00: eafffffb     	b	0x376f5ef4 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x328> @ imm = #-0x14
+376f5f04: e59d0020     	ldr	r0, [sp, #0x20]
+376f5f08: e28d1010     	add	r1, sp, #16
+376f5f0c: e240000c     	sub	r0, r0, #12
+376f5f10: ebffabd7     	bl	0x376e0e74 <_ZNSs4_Rep10_M_disposeERKSaIcE@plt> @ imm = #-0x150a4
+376f5f14: eafffff6     	b	0x376f5ef4 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x328> @ imm = #-0x28
+376f5f18: e51e3004     	ldr	r3, [lr, #-0x4]
+376f5f1c: e2431001     	sub	r1, r3, #1
+376f5f20: e50e1004     	str	r1, [lr, #-0x4]
+376f5f24: e1a0e003     	mov	lr, r3
+376f5f28: eaffffe4     	b	0x376f5ec0 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE+0x2f4> @ imm = #-0x70
+376f5f2c: 00018e3c     	andeq	r8, r1, r12, lsr lr
+376f5f30: 000004b4     	strheq	r0, [r0], -r4
+376f5f34: 0000b730     	andeq	r11, r0, r0, lsr r7
+376f5f38: 0000b744     	andeq	r11, r0, r4, asr #14
+376f5f3c: 00000498     	<unknown>
+376f5f40: 0000b6c0     	andeq	r11, r0, r0, asr #13
+376f5f44: 00009d6c     	andeq	r9, r0, r12, ror #26
+376f5f48: 00009d44     	andeq	r9, r0, r4, asr #26
+376f5f4c: 00009d20     	andeq	r9, r0, r0, lsr #26
+376f5f50: 00009cfc     	strdeq	r9, r10, [r0], -r12
+376f5f54: 000096f8     	strdeq	r9, r10, [r0], -r8
+376f5f58: 000005e4     	andeq	r0, r0, r4, ror #11
+
+376f5f5c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_>:
+376f5f5c: e92d4ff0     	push	{r4, r5, r6, r7, r8, r9, r10, r11, lr}
+376f5f60: e1a06001     	mov	r6, r1
+376f5f64: e59f5564     	ldr	r5, [pc, #0x564]        @ 0x376f64d0 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x574>
+376f5f68: e24dd074     	sub	sp, sp, #116
+376f5f6c: e59fc560     	ldr	r12, [pc, #0x560]       @ 0x376f64d4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x578>
+376f5f70: e28d8010     	add	r8, sp, #16
+376f5f74: e08f5005     	add	r5, pc, r5
+376f5f78: e28d4038     	add	r4, sp, #56
+376f5f7c: e1a09000     	mov	r9, r0
+376f5f80: e1a00008     	mov	r0, r8
+376f5f84: e795100c     	ldr	r1, [r5, r12]
+376f5f88: e1a0a002     	mov	r10, r2
+376f5f8c: e58d300c     	str	r3, [sp, #0xc]
+376f5f90: e5913000     	ldr	r3, [r1]
+376f5f94: e58d1008     	str	r1, [sp, #0x8]
+376f5f98: e58d306c     	str	r3, [sp, #0x6c]
+376f5f9c: ebffad37     	bl	0x376e1480 <_ZN20ClientIdentification8ClientIdC1Ev@plt> @ imm = #-0x14b24
+376f5fa0: e1a01006     	mov	r1, r6
+376f5fa4: e1a00004     	mov	r0, r4
+376f5fa8: ebffab7b     	bl	0x376e0d9c <_ZN8QVariantC1ERKS_@plt> @ imm = #-0x15214
+376f5fac: e59f0524     	ldr	r0, [pc, #0x524]        @ 0x376f64d8 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x57c>
+376f5fb0: e7957000     	ldr	r7, [r5, r0]
+376f5fb4: e5976000     	ldr	r6, [r7]
+376f5fb8: f57ff05f     	<unknown>
+376f5fbc: e3560000     	cmp	r6, #0
+376f5fc0: 0a0000a8     	beq	0x376f6268 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x30c> @ imm = #0x2a0
+376f5fc4: e1a00004     	mov	r0, r4
+376f5fc8: ebffac5a     	bl	0x376e1138 <_ZNK8QVariant8userTypeEv@plt> @ imm = #-0x14e98
+376f5fcc: e1500006     	cmp	r0, r6
+376f5fd0: 0a000100     	beq	0x376f63d8 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x47c> @ imm = #0x400
+376f5fd4: e28db018     	add	r11, sp, #24
+376f5fd8: e1a0000b     	mov	r0, r11
+376f5fdc: ebffad2a     	bl	0x376e148c <_ZN13QDBusArgumentC1Ev@plt> @ imm = #-0x14b58
+376f5fe0: e1a00004     	mov	r0, r4
+376f5fe4: e1a01006     	mov	r1, r6
+376f5fe8: e1a0200b     	mov	r2, r11
+376f5fec: ebffac4e     	bl	0x376e112c <_ZNK8QVariant7convertEiPv@plt> @ imm = #-0x14ec8
+376f5ff0: e3500000     	cmp	r0, #0
+376f5ff4: 0a0000dd     	beq	0x376f6370 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x414> @ imm = #0x374
+376f5ff8: e59d0018     	ldr	r0, [sp, #0x18]
+376f5ffc: e28d6014     	add	r6, sp, #20
+376f6000: e3a0e000     	mov	lr, #0
+376f6004: e58de018     	str	lr, [sp, #0x18]
+376f6008: e58d0014     	str	r0, [sp, #0x14]
+376f600c: e1a0000b     	mov	r0, r11
+376f6010: ebffac12     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x14fb8
+376f6014: e1a00006     	mov	r0, r6
+376f6018: e1a01008     	mov	r1, r8
+376f601c: ebffabdf     	bl	0x376e0fa0 <_ZN20ClientIdentificationrsERK13QDBusArgumentRNS_8ClientIdE@plt> @ imm = #-0x15084
+376f6020: e1a00006     	mov	r0, r6
+376f6024: ebffac0d     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x14fcc
+376f6028: e1a00004     	mov	r0, r4
+376f602c: ebffab81     	bl	0x376e0e38 <_ZN8QVariantD1Ev@plt> @ imm = #-0x151fc
+376f6030: e1a00008     	mov	r0, r8
+376f6034: e599100c     	ldr	r1, [r9, #0xc]
+376f6038: ebffac2f     	bl	0x376e10fc <_ZNK20ClientIdentification8ClientId5matchERKS0_@plt> @ imm = #-0x14f44
+376f603c: e3500000     	cmp	r0, #0
+376f6040: 0a00004e     	beq	0x376f6180 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x224> @ imm = #0x138
+376f6044: e1a00004     	mov	r0, r4
+376f6048: ebffabc2     	bl	0x376e0f58 <_ZN11InputEvents11SOutputLineC1Ev@plt> @ imm = #-0x150f8
+376f604c: e28d6048     	add	r6, sp, #72
+376f6050: e1a0100a     	mov	r1, r10
+376f6054: e1a00006     	mov	r0, r6
+376f6058: ebffab4f     	bl	0x376e0d9c <_ZN8QVariantC1ERKS_@plt> @ imm = #-0x152c4
+376f605c: e597a000     	ldr	r10, [r7]
+376f6060: f57ff05f     	<unknown>
+376f6064: e35a0000     	cmp	r10, #0
+376f6068: 0a00005d     	beq	0x376f61e4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x288> @ imm = #0x174
+376f606c: e1a00006     	mov	r0, r6
+376f6070: ebffac30     	bl	0x376e1138 <_ZNK8QVariant8userTypeEv@plt> @ imm = #-0x14f40
+376f6074: e150000a     	cmp	r0, r10
+376f6078: 0a0000c5     	beq	0x376f6394 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x438> @ imm = #0x314
+376f607c: e28db024     	add	r11, sp, #36
+376f6080: e1a0000b     	mov	r0, r11
+376f6084: ebffad00     	bl	0x376e148c <_ZN13QDBusArgumentC1Ev@plt> @ imm = #-0x14c00
+376f6088: e1a00006     	mov	r0, r6
+376f608c: e1a0100a     	mov	r1, r10
+376f6090: e1a0200b     	mov	r2, r11
+376f6094: ebffac24     	bl	0x376e112c <_ZNK8QVariant7convertEiPv@plt> @ imm = #-0x14f70
+376f6098: e3500000     	cmp	r0, #0
+376f609c: 0a0000d8     	beq	0x376f6404 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4a8> @ imm = #0x360
+376f60a0: e59d0024     	ldr	r0, [sp, #0x24]
+376f60a4: e28da020     	add	r10, sp, #32
+376f60a8: e3a01000     	mov	r1, #0
+376f60ac: e58d1024     	str	r1, [sp, #0x24]
+376f60b0: e58d0020     	str	r0, [sp, #0x20]
+376f60b4: e1a0000b     	mov	r0, r11
+376f60b8: ebffabe8     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x15060
+376f60bc: e1a0000a     	mov	r0, r10
+376f60c0: e1a01004     	mov	r1, r4
+376f60c4: ebffac66     	bl	0x376e1264 <_ZrsRK13QDBusArgumentRN11InputEvents11SOutputLineE@plt> @ imm = #-0x14e68
+376f60c8: e1a0000a     	mov	r0, r10
+376f60cc: ebffabe3     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x15074
+376f60d0: e1a00006     	mov	r0, r6
+376f60d4: ebffab57     	bl	0x376e0e38 <_ZN8QVariantD1Ev@plt> @ imm = #-0x152a4
+376f60d8: e1a00006     	mov	r0, r6
+376f60dc: ebffaad7     	bl	0x376e0c40 <_ZN11InputEvents11SExtraParamC1Ev@plt> @ imm = #-0x154a4
+376f60e0: e28da058     	add	r10, sp, #88
+376f60e4: e59d100c     	ldr	r1, [sp, #0xc]
+376f60e8: e1a0000a     	mov	r0, r10
+376f60ec: ebffab2a     	bl	0x376e0d9c <_ZN8QVariantC1ERKS_@plt> @ imm = #-0x15358
+376f60f0: e5973000     	ldr	r3, [r7]
+376f60f4: f57ff05f     	<unknown>
+376f60f8: e3530000     	cmp	r3, #0
+376f60fc: 11a05003     	movne	r5, r3
+376f6100: 0a000079     	beq	0x376f62ec <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x390> @ imm = #0x1e4
+376f6104: e1a0000a     	mov	r0, r10
+376f6108: ebffac0a     	bl	0x376e1138 <_ZNK8QVariant8userTypeEv@plt> @ imm = #-0x14fd8
+376f610c: e1500005     	cmp	r0, r5
+376f6110: 0a0000bf     	beq	0x376f6414 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4b8> @ imm = #0x2fc
+376f6114: e28d7030     	add	r7, sp, #48
+376f6118: e1a00007     	mov	r0, r7
+376f611c: ebffacda     	bl	0x376e148c <_ZN13QDBusArgumentC1Ev@plt> @ imm = #-0x14c98
+376f6120: e1a0000a     	mov	r0, r10
+376f6124: e1a01005     	mov	r1, r5
+376f6128: e1a02007     	mov	r2, r7
+376f612c: ebffabfe     	bl	0x376e112c <_ZNK8QVariant7convertEiPv@plt> @ imm = #-0x15008
+376f6130: e3500000     	cmp	r0, #0
+376f6134: 0a0000ae     	beq	0x376f63f4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x498> @ imm = #0x2b8
+376f6138: e59d0030     	ldr	r0, [sp, #0x30]
+376f613c: e28d502c     	add	r5, sp, #44
+376f6140: e3a01000     	mov	r1, #0
+376f6144: e58d1030     	str	r1, [sp, #0x30]
+376f6148: e58d002c     	str	r0, [sp, #0x2c]
+376f614c: e1a00007     	mov	r0, r7
+376f6150: ebffabc2     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x150f8
+376f6154: e1a00005     	mov	r0, r5
+376f6158: e1a01006     	mov	r1, r6
+376f615c: ebffab32     	bl	0x376e0e2c <_ZrsRK13QDBusArgumentRN11InputEvents11SExtraParamE@plt> @ imm = #-0x15338
+376f6160: e1a00005     	mov	r0, r5
+376f6164: ebffabbd     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x1510c
+376f6168: e1a0000a     	mov	r0, r10
+376f616c: ebffab31     	bl	0x376e0e38 <_ZN8QVariantD1Ev@plt> @ imm = #-0x1533c
+376f6170: e1a00009     	mov	r0, r9
+376f6174: e1a01004     	mov	r1, r4
+376f6178: e1a02006     	mov	r2, r6
+376f617c: ebffad61     	bl	0x376e1708 <_ZN5uifwk18CommandManagerImpl16inputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE@plt> @ imm = #-0x14a7c
+376f6180: e59d0010     	ldr	r0, [sp, #0x10]
+376f6184: e5904000     	ldr	r4, [r0]
+376f6188: e3540000     	cmp	r4, #0
+376f618c: 1a000009     	bne	0x376f61b8 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x25c> @ imm = #0x24
+376f6190: e3a01002     	mov	r1, #2
+376f6194: e3a02004     	mov	r2, #4
+376f6198: ebffab74     	bl	0x376e0f70 <_ZN10QArrayData10deallocateEPS_jj@plt> @ imm = #-0x15230
+376f619c: e59d9008     	ldr	r9, [sp, #0x8]
+376f61a0: e59d506c     	ldr	r5, [sp, #0x6c]
+376f61a4: e5997000     	ldr	r7, [r9]
+376f61a8: e1550007     	cmp	r5, r7
+376f61ac: 1a00009f     	bne	0x376f6430 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4d4> @ imm = #0x27c
+376f61b0: e28dd074     	add	sp, sp, #116
+376f61b4: e8bd8ff0     	pop	{r4, r5, r6, r7, r8, r9, r10, r11, pc}
+376f61b8: e3740001     	cmn	r4, #1
+376f61bc: 0afffff6     	beq	0x376f619c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x240> @ imm = #-0x28
+376f61c0: e1908f9f     	ldrex	r8, [r0]
+376f61c4: e2488001     	sub	r8, r8, #1
+376f61c8: e1802f98     	strex	r2, r8, [r0]
+376f61cc: e3320000     	teq	r2, #0
+376f61d0: 1afffffa     	bne	0x376f61c0 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x264> @ imm = #-0x18
+376f61d4: e3580000     	cmp	r8, #0
+376f61d8: 1affffef     	bne	0x376f619c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x240> @ imm = #-0x44
+376f61dc: e59d0010     	ldr	r0, [sp, #0x10]
+376f61e0: eaffffea     	b	0x376f6190 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x234> @ imm = #-0x58
+376f61e4: e28da028     	add	r10, sp, #40
+376f61e8: e59fb2ec     	ldr	r11, [pc, #0x2ec]       @ 0x376f64dc <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x580>
+376f61ec: e1a0000a     	mov	r0, r10
+376f61f0: e08f100b     	add	r1, pc, r11
+376f61f4: ebfface6     	bl	0x376e1594 <_ZN11QMetaObject14normalizedTypeEPKc@plt> @ imm = #-0x14c68
+376f61f8: e59f12e0     	ldr	r1, [pc, #0x2e0]        @ 0x376f64e0 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x584>
+376f61fc: e3003103     	<unknown>
+376f6200: e59f22dc     	ldr	r2, [pc, #0x2dc]        @ 0x376f64e4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x588>
+376f6204: e3a0c000     	mov	r12, #0
+376f6208: e1a0000a     	mov	r0, r10
+376f620c: e7951001     	ldr	r1, [r5, r1]
+376f6210: e7952002     	ldr	r2, [r5, r2]
+376f6214: e58d3000     	str	r3, [sp]
+376f6218: e3a03004     	mov	r3, #4
+376f621c: e58dc004     	str	r12, [sp, #0x4]
+376f6220: ebffac2a     	bl	0x376e12d0 <_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvEPFS3_S3_PKvEi6QFlagsINS_8TypeFlagEEPK11QMetaObject@plt> @ imm = #-0x14f58
+376f6224: e1a0a000     	mov	r10, r0
+376f6228: e59d0028     	ldr	r0, [sp, #0x28]
+376f622c: e590e000     	ldr	lr, [r0]
+376f6230: e35e0000     	cmp	lr, #0
+376f6234: 0a00005e     	beq	0x376f63b4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x458> @ imm = #0x178
+376f6238: e37e0001     	cmn	lr, #1
+376f623c: 0a000006     	beq	0x376f625c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x300> @ imm = #0x18
+376f6240: e190bf9f     	ldrex	r11, [r0]
+376f6244: e24bb001     	sub	r11, r11, #1
+376f6248: e1801f9b     	strex	r1, r11, [r0]
+376f624c: e3310000     	teq	r1, #0
+376f6250: 1afffffa     	bne	0x376f6240 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x2e4> @ imm = #-0x18
+376f6254: e35b0000     	cmp	r11, #0
+376f6258: 0a000054     	beq	0x376f63b0 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x454> @ imm = #0x150
+376f625c: f57ff05f     	<unknown>
+376f6260: e587a000     	str	r10, [r7]
+376f6264: eaffff80     	b	0x376f606c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x110> @ imm = #-0x200
+376f6268: e28d601c     	add	r6, sp, #28
+376f626c: e59f2274     	ldr	r2, [pc, #0x274]        @ 0x376f64e8 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x58c>
+376f6270: e1a00006     	mov	r0, r6
+376f6274: e08f1002     	add	r1, pc, r2
+376f6278: ebffacc5     	bl	0x376e1594 <_ZN11QMetaObject14normalizedTypeEPKc@plt> @ imm = #-0x14cec
+376f627c: e59f3260     	ldr	r3, [pc, #0x260]        @ 0x376f64e4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x588>
+376f6280: e300e103     	<unknown>
+376f6284: e59fb254     	ldr	r11, [pc, #0x254]       @ 0x376f64e0 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x584>
+376f6288: e3a0c000     	mov	r12, #0
+376f628c: e1a00006     	mov	r0, r6
+376f6290: e7952003     	ldr	r2, [r5, r3]
+376f6294: e3a03004     	mov	r3, #4
+376f6298: e795100b     	ldr	r1, [r5, r11]
+376f629c: e58de000     	str	lr, [sp]
+376f62a0: e58dc004     	str	r12, [sp, #0x4]
+376f62a4: ebffac09     	bl	0x376e12d0 <_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvEPFS3_S3_PKvEi6QFlagsINS_8TypeFlagEEPK11QMetaObject@plt> @ imm = #-0x14fdc
+376f62a8: e1a06000     	mov	r6, r0
+376f62ac: e59d001c     	ldr	r0, [sp, #0x1c]
+376f62b0: e5901000     	ldr	r1, [r0]
+376f62b4: e3510000     	cmp	r1, #0
+376f62b8: 0a000031     	beq	0x376f6384 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x428> @ imm = #0xc4
+376f62bc: e3710001     	cmn	r1, #1
+376f62c0: 0a000006     	beq	0x376f62e0 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x384> @ imm = #0x18
+376f62c4: e1902f9f     	ldrex	r2, [r0]
+376f62c8: e2422001     	sub	r2, r2, #1
+376f62cc: e1801f92     	strex	r1, r2, [r0]
+376f62d0: e3310000     	teq	r1, #0
+376f62d4: 1afffffa     	bne	0x376f62c4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x368> @ imm = #-0x18
+376f62d8: e3520000     	cmp	r2, #0
+376f62dc: 0a000027     	beq	0x376f6380 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x424> @ imm = #0x9c
+376f62e0: f57ff05f     	<unknown>
+376f62e4: e5876000     	str	r6, [r7]
+376f62e8: eaffff35     	b	0x376f5fc4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x68> @ imm = #-0x32c
+376f62ec: e28db034     	add	r11, sp, #52
+376f62f0: e59f21f4     	ldr	r2, [pc, #0x1f4]        @ 0x376f64ec <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x590>
+376f62f4: e1a0000b     	mov	r0, r11
+376f62f8: e08f1002     	add	r1, pc, r2
+376f62fc: ebffaca4     	bl	0x376e1594 <_ZN11QMetaObject14normalizedTypeEPKc@plt> @ imm = #-0x14d70
+376f6300: e59f31dc     	ldr	r3, [pc, #0x1dc]        @ 0x376f64e4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x588>
+376f6304: e300e103     	<unknown>
+376f6308: e59f11d0     	ldr	r1, [pc, #0x1d0]        @ 0x376f64e0 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x584>
+376f630c: e3a0c000     	mov	r12, #0
+376f6310: e1a0000b     	mov	r0, r11
+376f6314: e7952003     	ldr	r2, [r5, r3]
+376f6318: e3a03004     	mov	r3, #4
+376f631c: e7951001     	ldr	r1, [r5, r1]
+376f6320: e58de000     	str	lr, [sp]
+376f6324: e58dc004     	str	r12, [sp, #0x4]
+376f6328: ebffabe8     	bl	0x376e12d0 <_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvEPFS3_S3_PKvEi6QFlagsINS_8TypeFlagEEPK11QMetaObject@plt> @ imm = #-0x15060
+376f632c: e1a05000     	mov	r5, r0
+376f6330: e59d0034     	ldr	r0, [sp, #0x34]
+376f6334: e590b000     	ldr	r11, [r0]
+376f6338: e35b0000     	cmp	r11, #0
+376f633c: 0a000021     	beq	0x376f63c8 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x46c> @ imm = #0x84
+376f6340: e37b0001     	cmn	r11, #1
+376f6344: 0a000006     	beq	0x376f6364 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x408> @ imm = #0x18
+376f6348: e1902f9f     	ldrex	r2, [r0]
+376f634c: e2422001     	sub	r2, r2, #1
+376f6350: e1801f92     	strex	r1, r2, [r0]
+376f6354: e3310000     	teq	r1, #0
+376f6358: 1afffffa     	bne	0x376f6348 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x3ec> @ imm = #-0x18
+376f635c: e3520000     	cmp	r2, #0
+376f6360: 0a000017     	beq	0x376f63c4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x468> @ imm = #0x5c
+376f6364: f57ff05f     	<unknown>
+376f6368: e5875000     	str	r5, [r7]
+376f636c: eaffff64     	b	0x376f6104 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x1a8> @ imm = #-0x270
+376f6370: e28d6014     	add	r6, sp, #20
+376f6374: e1a00006     	mov	r0, r6
+376f6378: ebffac43     	bl	0x376e148c <_ZN13QDBusArgumentC1Ev@plt> @ imm = #-0x14ef4
+376f637c: eaffff22     	b	0x376f600c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0xb0> @ imm = #-0x378
+376f6380: e59d001c     	ldr	r0, [sp, #0x1c]
+376f6384: e3a01001     	mov	r1, #1
+376f6388: e3a02004     	mov	r2, #4
+376f638c: ebffaaf7     	bl	0x376e0f70 <_ZN10QArrayData10deallocateEPS_jj@plt> @ imm = #-0x15424
+376f6390: eaffffd2     	b	0x376f62e0 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x384> @ imm = #-0xb8
+376f6394: e1a00006     	mov	r0, r6
+376f6398: ebffac20     	bl	0x376e1420 <_ZNK8QVariant9constDataEv@plt> @ imm = #-0x14f80
+376f639c: e28da020     	add	r10, sp, #32
+376f63a0: e1a01000     	mov	r1, r0
+376f63a4: e1a0000a     	mov	r0, r10
+376f63a8: ebffa9f4     	bl	0x376e0b80 <_ZN13QDBusArgumentC1ERKS_@plt> @ imm = #-0x15830
+376f63ac: eaffff42     	b	0x376f60bc <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x160> @ imm = #-0x2f8
+376f63b0: e59d0028     	ldr	r0, [sp, #0x28]
+376f63b4: e3a01001     	mov	r1, #1
+376f63b8: e3a02004     	mov	r2, #4
+376f63bc: ebffaaeb     	bl	0x376e0f70 <_ZN10QArrayData10deallocateEPS_jj@plt> @ imm = #-0x15454
+376f63c0: eaffffa5     	b	0x376f625c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x300> @ imm = #-0x16c
+376f63c4: e59d0034     	ldr	r0, [sp, #0x34]
+376f63c8: e3a01001     	mov	r1, #1
+376f63cc: e3a02004     	mov	r2, #4
+376f63d0: ebffaae6     	bl	0x376e0f70 <_ZN10QArrayData10deallocateEPS_jj@plt> @ imm = #-0x15468
+376f63d4: eaffffe2     	b	0x376f6364 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x408> @ imm = #-0x78
+376f63d8: e1a00004     	mov	r0, r4
+376f63dc: ebffac0f     	bl	0x376e1420 <_ZNK8QVariant9constDataEv@plt> @ imm = #-0x14fc4
+376f63e0: e28d6014     	add	r6, sp, #20
+376f63e4: e1a01000     	mov	r1, r0
+376f63e8: e1a00006     	mov	r0, r6
+376f63ec: ebffa9e3     	bl	0x376e0b80 <_ZN13QDBusArgumentC1ERKS_@plt> @ imm = #-0x15874
+376f63f0: eaffff07     	b	0x376f6014 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0xb8> @ imm = #-0x3e4
+376f63f4: e28d502c     	add	r5, sp, #44
+376f63f8: e1a00005     	mov	r0, r5
+376f63fc: ebffac22     	bl	0x376e148c <_ZN13QDBusArgumentC1Ev@plt> @ imm = #-0x14f78
+376f6400: eaffff51     	b	0x376f614c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x1f0> @ imm = #-0x2bc
+376f6404: e28da020     	add	r10, sp, #32
+376f6408: e1a0000a     	mov	r0, r10
+376f640c: ebffac1e     	bl	0x376e148c <_ZN13QDBusArgumentC1Ev@plt> @ imm = #-0x14f88
+376f6410: eaffff27     	b	0x376f60b4 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x158> @ imm = #-0x364
+376f6414: e1a0000a     	mov	r0, r10
+376f6418: ebffac00     	bl	0x376e1420 <_ZNK8QVariant9constDataEv@plt> @ imm = #-0x15000
+376f641c: e28d502c     	add	r5, sp, #44
+376f6420: e1a01000     	mov	r1, r0
+376f6424: e1a00005     	mov	r0, r5
+376f6428: ebffa9d4     	bl	0x376e0b80 <_ZN13QDBusArgumentC1ERKS_@plt> @ imm = #-0x158b0
+376f642c: eaffff48     	b	0x376f6154 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x1f8> @ imm = #-0x2e0
+376f6430: ebffab7f     	bl	0x376e1234 <__stack_chk_fail@plt> @ imm = #-0x15204
+376f6434: e1a0000a     	mov	r0, r10
+376f6438: ebffabfb     	bl	0x376e142c <_ZN10QByteArrayD1Ev@plt> @ imm = #-0x15014
+376f643c: e1a00006     	mov	r0, r6
+376f6440: ebffaa7c     	bl	0x376e0e38 <_ZN8QVariantD1Ev@plt> @ imm = #-0x15610
+376f6444: e1a00008     	mov	r0, r8
+376f6448: ebffac84     	bl	0x376e1660 <_ZN7QStringD1Ev@plt> @ imm = #-0x14df0
+376f644c: ebffab7e     	bl	0x376e124c <__cxa_end_cleanup@plt> @ imm = #-0x15208
+376f6450: e1a00006     	mov	r0, r6
+376f6454: ebffabf4     	bl	0x376e142c <_ZN10QByteArrayD1Ev@plt> @ imm = #-0x15030
+376f6458: e1a00004     	mov	r0, r4
+376f645c: ebffaa75     	bl	0x376e0e38 <_ZN8QVariantD1Ev@plt> @ imm = #-0x1562c
+376f6460: eafffff7     	b	0x376f6444 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4e8> @ imm = #-0x24
+376f6464: e1a0000b     	mov	r0, r11
+376f6468: ebffabef     	bl	0x376e142c <_ZN10QByteArrayD1Ev@plt> @ imm = #-0x15044
+376f646c: e1a0000a     	mov	r0, r10
+376f6470: ebffaa70     	bl	0x376e0e38 <_ZN8QVariantD1Ev@plt> @ imm = #-0x15640
+376f6474: eafffff2     	b	0x376f6444 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4e8> @ imm = #-0x38
+376f6478: e1a0000b     	mov	r0, r11
+376f647c: ebffaaf7     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x15424
+376f6480: eafffff4     	b	0x376f6458 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4fc> @ imm = #-0x30
+376f6484: eafffff3     	b	0x376f6458 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4fc> @ imm = #-0x34
+376f6488: eaffffed     	b	0x376f6444 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4e8> @ imm = #-0x4c
+376f648c: e1a00007     	mov	r0, r7
+376f6490: ebffaaf2     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x15438
+376f6494: eafffff4     	b	0x376f646c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x510> @ imm = #-0x30
+376f6498: e1a00006     	mov	r0, r6
+376f649c: ebffaaef     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x15444
+376f64a0: eaffffec     	b	0x376f6458 <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4fc> @ imm = #-0x50
+376f64a4: eaffffe4     	b	0x376f643c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4e0> @ imm = #-0x70
+376f64a8: e1a0000b     	mov	r0, r11
+376f64ac: ebffaaeb     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x15454
+376f64b0: eaffffe1     	b	0x376f643c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4e0> @ imm = #-0x7c
+376f64b4: e1a00005     	mov	r0, r5
+376f64b8: ebffaae8     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x15460
+376f64bc: eaffffea     	b	0x376f646c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x510> @ imm = #-0x58
+376f64c0: e1a0000a     	mov	r0, r10
+376f64c4: ebffaae5     	bl	0x376e1060 <_ZN13QDBusArgumentD1Ev@plt> @ imm = #-0x1546c
+376f64c8: eaffffdb     	b	0x376f643c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x4e0> @ imm = #-0x94
+376f64cc: eaffffe6     	b	0x376f646c <_ZN5uifwk18CommandManagerImpl19sltInputCmdReceivedE12QDBusVariantS1_S1_+0x510> @ imm = #-0x68
+376f64d0: 00018aac     	andeq	r8, r1, r12, lsr #21
+376f64d4: 000004b4     	strheq	r0, [r0], -r4
+376f64d8: 00000588     	andeq	r0, r0, r8, lsl #11
+376f64dc: 00009544     	andeq	r9, r0, r4, asr #10
+376f64e0: 00000510     	andeq	r0, r0, r0, lsl r5
+376f64e4: 00000564     	andeq	r0, r0, r4, ror #10
+376f64e8: 000094c0     	andeq	r9, r0, r0, asr #9
+376f64ec: 0000943c     	andeq	r9, r0, r12, lsr r4

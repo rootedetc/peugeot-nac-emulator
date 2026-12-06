@@ -1,0 +1,60 @@
+# Corroborating runtime excerpts - NOT produced by this lane (no QEMU here).
+# Source: commit 38262a6, branch zeron/f3-home-ssw, read-only via git show:
+#   evidence/ssw-run4-auto-filter_ret1-2026-12-01/console-final.log
+#   evidence/ssw-run7-fallback-2026-12-01/console-final.log
+# Quoted to show that, once the SSW filter is satisfied, the master chain
+# emits the clientbroker D-Bus dispatch and triggerFilters returns 1.
+
+## run4 environment (NAC_HOME_PROBE=1 gives the per-filter lines)
+RACE=1 NAC_HOME_HKS=1 NAC_HOME_PROBE=1 NAC_HOME_EMIT=0x20 NAC_HOME_SSW_AUTO=1
+
+## run4: per-filter verdicts for the carousel HOME line in=0f,00,24,05,00
+NAC_HOME_FILTER name=audio ret=1 line=0000000f,00000000,00000024,00000005,00000000,010099f0
+NAC_HOME_FILTER name=audio ret=1 line=0000000f,00000000,00000024,00000005,00000000,01009a90
+NAC_HOME_FILTER name=displayctx ret=0 line=0000000f,00000000,00000024,00000005,00000000,01009a90
+NAC_HOME_FILTER name=displayctx ret=1 line=0000000f,00000000,00000024,00000005,00000000,010099f0
+NAC_HOME_FILTER name=faceplate ret=1 line=0000000f,00000000,00000024,00000005,00000000,010099f0
+NAC_HOME_FILTER name=faceplate ret=1 line=0000000f,00000000,00000024,00000005,00000000,01009a90
+NAC_HOME_FILTER name=ssw ret=1 line=0000000f,00000000,00000024,00000005,00000000,010099f0
+NAC_HOME_FILTER name=ssw ret=1 line=0000000f,00000000,00000024,00000005,00000000,01009a90
+NAC_HOME_FILTER name=steering ret=1 line=0000000f,00000000,00000024,00000005,00000000,010099f0
+
+## run4: ladder (force path builds {00,00,00,24,00}; filters pass only with the SSW shim)
+NAC_HOME_TRACE trigger_command self=0xf7aaec bytes=00000024 hks=1 real=1
+NAC_HOME_TRACE trigger_filters self=0xf7aaec cmd=36 flag=0 real=1
+NAC_HOME_TRACE filter_ret cmd=36 flag=0 ret=1
+NAC_HOME_TRACE trigger_filters self=0xf7aaec cmd=5 flag=0 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=0 ret=1
+NAC_HOME_TRACE trigger_filters self=0xf7aaec cmd=36 flag=1 real=1
+
+## run7 environment
+RACE=1 NAC_HOME_HKS=1 NAC_HOME_EMIT=0x20 NAC_HOME_SSW_AUTO=1
+
+## run7: HOME press and the master ladder
+NAC_TILE_HOME_CMD_SPEC dest=org.ovip.uifwk path=/Public/Broker method=sltForceInputNotification client=HMIInternalApplication command=36
+NAC_TILE_HOME_CMD_SPEC dest=org.ovip.uifwk path=/Public/Broker method=sltForceInputNotification client=HMIInternalApplication command=32
+NAC_HOME_TRACE force_input self=0x102c750 cmd=36 real=1
+NAC_HOME_TRACE trigger_keyboard self=0x102c9f4 cmd=36 real=1
+NAC_HOME_TRACE trigger_command self=0x102c9f4 bytes=00000024 hks=1 real=1
+NAC_HOME_TRACE trigger_filters self=0x102c9f4 cmd=36 flag=0 real=1
+NAC_HOME_TRACE filter_ret cmd=36 flag=0 ret=1
+NAC_HOME_TRACE force_input self=0x102c750 cmd=100127 real=1
+
+## run7: SSW re-configured from the judged line inside acceptInput (the shim that made it pass)
+NAC_HOME_SSW_AUTO set=1 flux=1 press=1
+NAC_HOME_SSW_AUTO flux=36 press=5 after=1,36,5 self=0x102ca10
+NAC_HOME_SSW_AUTO set=1 flux=1 press=1
+NAC_HOME_SSW_AUTO flux=36 press=5 after=1,36,5 self=0x102ca10
+NAC_HOME_SSW_AUTO set=1 flux=1 press=1
+NAC_HOME_SSW_AUTO flux=21 press=16 after=1,21,16 self=0x102ca10
+
+## run7: clientbroker D-Bus dispatch count (the master did emit to clients)
+16
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInputCmdReceived path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>] arg2=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInputCmdReceived path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>] arg2=v[<typer>]
+
+## run7: carousel-show counts around the press (no new show was counted)
+SIX_HMI_BASE_COUNT=1
+SIX_HMI_HOME_COUNT=1
+SIX_HMI_HOME_COUNT=1
+carousel_cmd marker count in this log: 0
