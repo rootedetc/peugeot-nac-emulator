@@ -688,7 +688,10 @@ def cpu_sample(run_dir) -> dict:
         return {'error': 'no run dir'}
     try:
         with qmp_connect(Path(run_dir) / 'qmp.sock', timeout=2.0, retries=1) as qmp:
-            text = qmp.human_monitor('info registers')
+            try:
+                text = qmp.human_monitor('info registers -a')
+            except QmpError:
+                text = qmp.human_monitor('info registers')
             status = qmp.command('query-status')
             cpregs = ''
             try:
@@ -708,6 +711,7 @@ def cpu_sample(run_dir) -> dict:
             fault[line.split()[0].lower()] = line.strip()[:120]
     return {'status': (status or {}).get('status'),
             'cpregs': (cpregs or '')[-1600:] if cpregs else None,
+            'regs_text': text[-2400:] if text else None,
             'r13': r13.group(1) if r13 else None,
             'r14': r14.group(1) if r14 else None,
             'r15': m.group(1) if m else None,

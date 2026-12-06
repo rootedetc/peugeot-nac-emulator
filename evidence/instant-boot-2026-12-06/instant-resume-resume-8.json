@@ -1,0 +1,753 @@
+{
+  "mode": "resume",
+  "label": "resume-8",
+  "tag": "nacready",
+  "attempt": 1,
+  "overlay": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-instant-release/emulator-rt/images/nac-instant.qcow2",
+  "loadvm": "nacready",
+  "reason": "boot-stalled",
+  "t_first_carousel_frame_s": null,
+  "t_carousel_marker_s": null,
+  "phases": {
+    "t_first_frame": null,
+    "t_carousel_marker": null,
+    "savevm": null,
+    "loadvm": null,
+    "restore_epoch": null,
+    "restore_server_epoch": null,
+    "park": null,
+    "unpark": {
+      "command": "rm -f /tmp/nac/stream-park",
+      "sent": true
+    },
+    "t_load_request_s": null,
+    "t_load_return_s": null,
+    "t_first_frame_after_load_s": null,
+    "t_input_ready_s": null,
+    "reload": null,
+    "interaction": null,
+    "hmi_generations": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "reconnect_markers": {
+      "NAC_RT_STREAM_CONNECTED": 0,
+      "NAC_RT_STREAM_LOST": 0
+    },
+    "hmi_link": {
+      "stream": "hmi",
+      "connected": false
+    },
+    "hmi_link_last_sig": [
+      false,
+      0,
+      [],
+      9
+    ],
+    "hmi_link_samples": [
+      {
+        "t_s": 0.0,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.07,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.12,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.17,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.23,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.28,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.33,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.38,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.43,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.49,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 0.54,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 0
+      },
+      {
+        "t_s": 3.1,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 1
+      },
+      {
+        "t_s": 5.67,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 2
+      },
+      {
+        "t_s": 8.23,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 3
+      },
+      {
+        "t_s": 10.81,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 4
+      },
+      {
+        "t_s": 13.37,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 5
+      },
+      {
+        "t_s": 15.93,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 6
+      },
+      {
+        "t_s": 18.49,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 7
+      },
+      {
+        "t_s": 21.07,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 8
+      },
+      {
+        "t_s": 21.13,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.18,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.24,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.29,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.35,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.4,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.46,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.51,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.57,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.62,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.67,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.73,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.78,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.83,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.89,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 21.94,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.0,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.05,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.11,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.16,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.22,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.27,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.33,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.38,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.43,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.49,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.54,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.6,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      },
+      {
+        "t_s": 22.65,
+        "connected": false,
+        "pings": 0,
+        "pids": [],
+        "generation": 9
+      }
+    ],
+    "cpu_samples": [
+      {
+        "status": "running",
+        "cpregs": "unknown command: 'info cpregs'\r\n",
+        "r13": "804874cc",
+        "r14": "ffff0010",
+        "r15": "ffff000c",
+        "psr": "60000197",
+        "fault": null,
+        "t_s": 3.1
+      },
+      {
+        "status": "running",
+        "cpregs": "unknown command: 'info cpregs'\r\n",
+        "r13": "804874cc",
+        "r14": "ffff0010",
+        "r15": "ffff000c",
+        "psr": "60000197",
+        "fault": null,
+        "t_s": 5.67
+      }
+    ]
+  },
+  "manifest_verified": {
+    "ok": true,
+    "tag": "nacready",
+    "overlay": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-instant-release/emulator-rt/images/nac-instant.qcow2"
+  },
+  "env": {
+    "NAC_RT_AEC_DEBUG": "1",
+    "NAC_RT_APPS": "auto",
+    "NAC_RT_APP_SERVICES": "1",
+    "NAC_RT_ASSETS_STAGED": "1",
+    "NAC_RT_CAROUSEL_KEEP_OPEN": "1",
+    "NAC_RT_CAROUSEL_TEST": "1",
+    "NAC_RT_COMPOSE": "1",
+    "NAC_RT_DBUS_TRACE": "0",
+    "NAC_RT_DBUS_WATCH": "1",
+    "NAC_RT_DISK_OVERLAY": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-instant-release/emulator-rt/images/nac-instant.qcow2",
+    "NAC_RT_DLT": "0",
+    "NAC_RT_FAKE_UNITS": "1",
+    "NAC_RT_H": "720",
+    "NAC_RT_HMI_PORT": "5555",
+    "NAC_RT_HMI_TAIL": "1",
+    "NAC_RT_LOADVM": "nacready",
+    "NAC_RT_MEM": "1G",
+    "NAC_RT_NAVIGATE": "0",
+    "NAC_RT_NO_TABLET": "1",
+    "NAC_RT_PAYLOAD_MENU": "0",
+    "NAC_RT_PEUGEOT_WELCOME": "1",
+    "NAC_RT_PORT": "5555",
+    "NAC_RT_SCREEN_DEBUG": "1",
+    "NAC_RT_SEED_HMI_LUC": "1",
+    "NAC_RT_SEED_RCT": "1",
+    "NAC_RT_SIDEBAR_SETTINGS_APP": "0",
+    "NAC_RT_SMP": "1",
+    "NAC_RT_STATUSBAR_SHOW": "1",
+    "NAC_RT_STREAM_CTL": "10.0.2.2:5606",
+    "NAC_RT_STREAM_PARK": "1",
+    "NAC_RT_STREAM_PARK_AUTO_S": "0",
+    "NAC_RT_STREAM_PARK_PORT": "5605",
+    "NAC_RT_SUPPRESS_ONOFF": "1",
+    "NAC_RT_SYSTEMD_SHIM": "1",
+    "NAC_RT_TCG_THREAD": "multi",
+    "NAC_RT_TILE_LUC_SET_APP": "1",
+    "NAC_RT_TRACE_HMI": "1",
+    "NAC_RT_W": "1920",
+    "NAC_RT_WHDSHELL": "0"
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "27.0.0",
+    "ncpu": 10,
+    "qemu": "qemu-system-arm",
+    "qemu_version": "QEMU emulator version 11.1.4"
+  },
+  "gate_wait_seconds": 0.0,
+  "port_wait_seconds": 0.0,
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-instant-release/evidence/instant-boot-2026-12-06",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-06T14:28:36",
+  "home_attempted": false,
+  "home_proof": "none",
+  "home_pass": false,
+  "home_control": "stock-0x20",
+  "home_command": null,
+  "home_reply_ok": false,
+  "home_shows_delta": null,
+  "tile_interaction_pass": false,
+  "full_interaction_pass": false,
+  "claim": "no tile proof",
+  "rootfs_base_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_base_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_base_untouched": true,
+  "stream_unpark": {
+    "command": "rm -f /tmp/nac/stream-park",
+    "sent": true
+  },
+  "control_channel": {
+    "port": 5606,
+    "connected": false,
+    "connections": 0,
+    "pings": 0,
+    "pids": [],
+    "last_ping_age_s": null,
+    "answers": 0,
+    "error": null
+  },
+  "stream_release": {
+    "requested": true,
+    "parked_capture": true,
+    "console": {
+      "command": "rm -f /tmp/nac/stream-park",
+      "sent": true
+    },
+    "probe": {
+      "port": 5605,
+      "byte": "01",
+      "sent": true,
+      "label": "serial-ack",
+      "address": "127.0.0.1:5605"
+    },
+    "t_start": 172607.352838291,
+    "t_start_inband": 0.0,
+    "inband": {
+      "enabled": true,
+      "order": "cli-attempt -> cli-release (else probe -> timer)",
+      "attempts": [
+        {
+          "t_s": -172606.813,
+          "sent": true,
+          "answered": false,
+          "transport": "probe-listener",
+          "answer": null,
+          "error": "no NACR answer on the probe listener"
+        },
+        {
+          "t_s": -172604.253,
+          "sent": true,
+          "answered": false,
+          "transport": "probe-listener",
+          "answer": null,
+          "error": "no NACR answer on the probe listener"
+        },
+        {
+          "t_s": -172601.684,
+          "sent": true,
+          "answered": false,
+          "transport": "probe-listener",
+          "answer": null,
+          "error": "no NACR answer on the probe listener"
+        },
+        {
+          "t_s": -172599.123,
+          "sent": true,
+          "answered": false,
+          "transport": "probe-listener",
+          "answer": null,
+          "error": "no NACR answer on the probe listener"
+        },
+        {
+          "t_s": -172607.281,
+          "sent": true,
+          "answered": false,
+          "transport": "probe-listener",
+          "answer": null,
+          "error": "no NACR answer on the probe listener"
+        },
+        {
+          "t_s": -172604.718,
+          "sent": true,
+          "answered": false,
+          "transport": "probe-listener",
+          "answer": null,
+          "error": "no NACR answer on the probe listener"
+        },
+        {
+          "t_s": -172602.159,
+          "sent": true,
+          "answered": false,
+          "transport": "probe-listener",
+          "answer": null,
+          "error": "no NACR answer on the probe listener"
+        },
+        {
+          "t_s": -172599.596,
+          "sent": true,
+          "answered": false,
+          "transport": "probe-listener",
+          "answer": null,
+          "error": "no NACR answer on the probe listener"
+        }
+      ],
+      "releases": [],
+      "direct": [],
+      "link_before_restore": {
+        "stream": "hmi",
+        "connected": false
+      },
+      "t_last_attempt": 172625.845470375,
+      "conn_without_answer": 8,
+      "t_last_sample": 21.072318959020777,
+      "sidecar": [
+        {
+          "t": 3.047,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        },
+        {
+          "t": 5.611,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        },
+        {
+          "t": 8.172,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        },
+        {
+          "t": 10.737,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        },
+        {
+          "t": 2.579,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        },
+        {
+          "t": 5.137,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        },
+        {
+          "t": 7.703,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        },
+        {
+          "t": 10.264,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        },
+        {
+          "t": 0.069,
+          "stream_port": 5555,
+          "probe_port": 5605,
+          "stream": "accepted",
+          "probe": "accepted"
+        }
+      ],
+      "attempt_done": true,
+      "attempt_exhausted": true
+    },
+    "unanswered_connections": [
+      {
+        "t_s": -172606.813,
+        "sent": true,
+        "answered": false,
+        "transport": "probe-listener",
+        "answer": null,
+        "error": "no NACR answer on the probe listener"
+      },
+      {
+        "t_s": -172604.253,
+        "sent": true,
+        "answered": false,
+        "transport": "probe-listener",
+        "answer": null,
+        "error": "no NACR answer on the probe listener"
+      },
+      {
+        "t_s": -172601.684,
+        "sent": true,
+        "answered": false,
+        "transport": "probe-listener",
+        "answer": null,
+        "error": "no NACR answer on the probe listener"
+      },
+      {
+        "t_s": -172599.123,
+        "sent": true,
+        "answered": false,
+        "transport": "probe-listener",
+        "answer": null,
+        "error": "no NACR answer on the probe listener"
+      },
+      {
+        "t_s": -172607.281,
+        "sent": true,
+        "answered": false,
+        "transport": "probe-listener",
+        "answer": null,
+        "error": "no NACR answer on the probe listener"
+      },
+      {
+        "t_s": -172604.718,
+        "sent": true,
+        "answered": false,
+        "transport": "probe-listener",
+        "answer": null,
+        "error": "no NACR answer on the probe listener"
+      },
+      {
+        "t_s": -172602.159,
+        "sent": true,
+        "answered": false,
+        "transport": "probe-listener",
+        "answer": null,
+        "error": "no NACR answer on the probe listener"
+      },
+      {
+        "t_s": -172599.596,
+        "sent": true,
+        "answered": false,
+        "transport": "probe-listener",
+        "answer": null,
+        "error": "no NACR answer on the probe listener"
+      }
+    ],
+    "claim_carrier": "stream-silent",
+    "probe_port": 5605,
+    "t_last_probe": 172628.424320041,
+    "probe_attempts": 1,
+    "t_probe_sent": 21.071,
+    "release_ports": "console(none: restored UART), probe=5605, slirp-forward={tcp::5605-:10.0.2.15:5605} streams={'hmi': 5555, 'media': 5556, 'nav': 5557, 'settings': 5558, 'phone': 5559, 'apps': 5560, 'drive': 5561}",
+    "release_cmd": "NAC_RT_STREAM_PARK_PORT=5605 ./run-real.sh --resume (forward host tcp::5605 -> guest 10.0.2.15:5605, view-only)",
+    "fresh_frame_after_load_s": null,
+    "input_ready_s": null,
+    "qemu_start_to_first_frame_s": null,
+    "qemu_start_to_input_ready_s": null,
+    "auto_seconds_env": 0,
+    "console_ack": {
+      "probes": 1,
+      "state": "silent",
+      "armed": false,
+      "probe_line": "test -e /tmp/nac-console-probe && echo PRESENT",
+      "console_bytes_at_probe": 0,
+      "console_bytes_now": 0,
+      "present_after_s": null
+    }
+  },
+  "release_claim": "unreleased: fresh frame at none s (8 stream connections accepted writes but answered no CLI record), over-5s-or-untimed"
+}
