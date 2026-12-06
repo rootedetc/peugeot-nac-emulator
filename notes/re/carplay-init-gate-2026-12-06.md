@@ -169,3 +169,37 @@ of bytes stored (measured in this repo: `rc=1` for a 1-byte value), so a
   `HmiAfwk` handshake), not the DIPO value.
 - Geometry (widescreen profile, `setClientProperties`) and wireless remain out
   of scope until the gate is observed open **and** a real frame exists.
+
+---
+
+## 5. Runtime status (2026-12-06, this branch) — NO-CLAIM for the gate
+
+Three gated boots (`evidence/carplay-init-2026-12-06/`, one at 12:13 and a
+12:31/12:36 pair) all hit B8: `NAC_MASTER_WAIT owned=0 wait=60s` twice then
+`NAC_MASTER_START_FAILED attempts=2`, `CAPP_MASTER=0`. The shipped app ran
+without the app framework (`CAPP_ALIVE=1`, 6 threads, `QQmlThread` +
+`QDBusConnection`) and therefore never reached `onStartApplication`; the gate
+values were **not** observed (`CAPP_GATE_CAP=none`, `CAPP_GATE_DIPO=none`,
+`CAPP_SYSCFG_MAPPED=0`, no app-side `NAC_CAPP_PCL_INIT`).
+
+Two measurements from those runs change the next-run recipe and are worth
+recording as lane facts:
+
+1. **The app's stdio is not its log channel.** `CAPP_FD1`/`CAPP_FD2` point at
+   the unit log file, yet `CAPP_LOG_BYTES=0`; the process holds `/tmp/dlt` and
+   `/tmp/dlt<pid>` (the binary links `libQLogger`/`libOvipLogger`/`libdlt.so.2`
+   and `dlt-daemon` was already running, `CAPP_DLT_PID=558`). The `CPAL_Diag`
+   lines go to **DLT**, and `dlt-receive` is absent from the booted SD rootfs,
+   so the next run must harvest the daemon (offline trace / daemon log), not
+   the unit's stderr.
+2. **PCL is not initialised in this lane.** `pers_admin_svc` and
+   `ssw_pers_cache_svc` are not running, and the read-only in-guest readback
+   returns `NAC_CAPP_PCL_INIT app=ovip-sys-conn-carplay rc=-36`. Even on a
+   master-owning boot the second gate input is unreadable until the persistence
+   administrator is up; the feature-cap query (SSW, not PCL) can still be
+   evaluated first.
+
+Next discriminating observation: one master-owning boot (`NAC_MASTER_WAIT
+owned=1`) with `pers_admin_svc` up, harvesting DLT for
+`appFwk_scGetFeatureCapValue = <N>` and ` DIAG_DIPO_ON_OFF = <byte>`.
+`setClientProperties` remains unreached; no geometry claim.

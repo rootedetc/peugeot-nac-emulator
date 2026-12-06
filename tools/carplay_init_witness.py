@@ -121,12 +121,15 @@ def between(text: str, head: str, tail: str) -> str:
 def parse(text: str) -> dict:
     text = text.replace('\r', '')
     out: dict = {}
-    for key in ('CAPP_MASTER', 'CAPP_SFW_XML', 'CAPP_SFW_DBUS',
+    for key in ('CAPP_MASTER', 'CAPP_MASTER_WAIT', 'CAPP_SFW_XML', 'CAPP_SFW_DBUS',
                 'CAPP_ALIVE', 'CAPP_ALIVE_END', 'CAPP_OPEN_QML_COUNT',
                 'CAPP_APP_FD_QML', 'CAPP_SYSCFG_MAPPED', 'CAPP_LOG_BYTES',
                 'CAPP_LOG_LINES', 'CAPP_AL_PATH', 'CAPP_PRELOAD',
                 'CAPP_GATE_CAP', 'CAPP_GATE_DIPO', 'CAPP_GATE_FEATURE',
-                'CAPP_GATE_DECISION', 'CAPP_FIRST_CLASS'):
+                'CAPP_GATE_DECISION', 'CAPP_FIRST_CLASS',
+                'CAPP_FD0', 'CAPP_FD1', 'CAPP_FD2', 'CAPP_DLT_PID',
+                'CAPP_DLT_PID_BEFORE', 'CAPP_DLT_CONF', 'CAPP_DLT_RECEIVE',
+                'CAPP_DLT_LOG_BYTES', 'CAPP_DLT_HITS'):
         m = re.findall(rf'^{key}=(.*)$', text, re.M)
         out[key.lower()] = m[-1].strip() if m else None
     out['gate_reached'] = re.findall(r'^CAPP_GATE_REACHED=(.*)$', text, re.M)
@@ -203,13 +206,29 @@ def one_boot(slot: int, settle: int, tag: str, budget: float) -> dict:
         return result
     finally:
         try:
-            deliver(run_dir, 'echo CAPP_HOST_END; poweroff -f 2>/dev/null || halt -f 2>/dev/null')
+            deliver(run_dir, 'echo CAPP_HOST_END; poweroff -f 2>/dev/null || '
+                             'reboot -f 2>/dev/null || echo o > /proc/sysrq-trigger 2>/dev/null')
         except OSError:
             pass
+        driver_timed_out = False
         try:
             proc.wait(timeout=90)
         except subprocess.TimeoutExpired:
+            driver_timed_out = True
+            # terminate + wait + kill: a bare terminate() can leave the driver
+            # (and therefore QEMU) alive, which is exactly what must not happen.
             proc.terminate()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
+        # Targeted sweep: only a QEMU whose argv names THIS run's QMP socket.
+        subprocess.run(['pkill', '-f', f'{run_dir}/qmp.sock'], check=False)
+        time.sleep(1)
         log = run_dir / 'console.log'
         if log.is_file():
             shutil.copyfile(log, out_dir / 'console.log')
@@ -220,13 +239,23 @@ def one_boot(slot: int, settle: int, tag: str, budget: float) -> dict:
                        parsed.get('pcl_reader', ''),
                        parsed.get('first_nonprobe', '')]) + '\n')
         result['parsed'] = parsed
+        result['driver_timed_out'] = driver_timed_out
         result['probe_cmd'] = PROBE_CMD.format(probe=PROBE, settle=settle)
         result['qemu_argv_note'] = ('tools/qemu_gate.sh python3 tools/qemu_rt3.py '
                                     '--console-commands --run-dir <run_dir>')
+        # A boot whose master never owned the bus is a B8 no-setup, never a
+        # CarPlay result (the app cannot register with the app framework).
+        if result.get('verdict') == 'captured' and parsed.get('capp_master') != '1':
+            result['verdict'] = 'no-claim'
+            result['why'] = ('org.ovip.uifwk never owned (B8); app ran without '
+                             'the app framework')
+        at_eof = read_text(run_dir / 'driver.out').strip().splitlines()[-1:] or ['']
+        result['driver_tail'] = at_eof[0]
         (out_dir / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
         print(f"capp-init {tag}: verdict={result['verdict']} "
               f"gate={parsed.get('gate_verdict')} "
               f"cap={parsed.get('feature_cap')} dipo={parsed.get('dipo_byte')} "
+              f"master={parsed.get('capp_master')} "
               f"-> {out_dir}", flush=True)
 
 
@@ -255,7 +284,11 @@ def main() -> int:
         res = one_boot(args.slot, args.settle, tag, args.budget)
         if res.get('verdict') == 'captured':
             return 0
-        if res.get('verdict') != 'no-setup':
+        retryable = (res.get('verdict') == 'no-setup' or
+                     'B8' in str(res.get('why', '')))
+        if not retryable:
+            return 1
+        if attempt >= args.retries:
             return 1
         print(f"capp-init: {tag} was no-setup ({res.get('why')}); retrying", flush=True)
         time.sleep(20)

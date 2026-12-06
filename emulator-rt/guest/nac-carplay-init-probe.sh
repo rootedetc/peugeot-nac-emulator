@@ -67,6 +67,33 @@ else
 fi
 echo "CAPP_APP_FILE sha=$(sha256sum "$APP" 2>/dev/null | cut -c1-16)"
 
+# ---- logging channel: the app links libQLogger/libOvipLogger/libdlt, so its
+# qDebug/qWarning output is not guaranteed to reach stderr. Record the channel
+# and capture DLT (the stock logging path) when a daemon can be started.
+echo "CAPP_DLT_PID_BEFORE=$(pidof dlt-daemon 2>/dev/null | tr ' ' ',')"
+echo "CAPP_DLT_CONF=$( [ -r /etc/dlt.conf ] && echo 1 || echo 0 )"
+DLT_LOG=/tmp/nac-capp-dlt.log
+if [ -z "$(pidof dlt-daemon 2>/dev/null)" ] && command -v dlt-daemon >/dev/null 2>&1; then
+    dlt-daemon -d >/tmp/nac-capp-dltd.log 2>&1
+    n=0
+    while [ "$n" -lt 10 ]; do
+        pidof dlt-daemon >/dev/null 2>&1 && break
+        n=$((n + 1))
+        sleep 1
+    done
+    echo "CAPP_DLT_START wait=${n}s"
+fi
+echo "CAPP_DLT_PID=$(pidof dlt-daemon 2>/dev/null | tr ' ' ',')"
+dlt_pid=
+if command -v dlt-receive >/dev/null 2>&1 && [ -n "$(pidof dlt-daemon 2>/dev/null)" ]; then
+    dlt-receive -a 127.0.0.1 >"$DLT_LOG" 2>&1 &
+    dlt_pid=$!
+    echo "CAPP_DLT_RECEIVE pid=$dlt_pid"
+else
+    : >"$DLT_LOG" 2>/dev/null
+    echo "CAPP_DLT_RECEIVE unavailable"
+fi
+
 # ---- start the shipped app exactly as the stock drop-in does ----------------
 # Platform: the unit says `-platform wayland`; wayland is masked in this lane,
 # so the documented drop-in substitutes `offscreen` (same substitution as the
@@ -91,12 +118,28 @@ while [ "$n" -lt "$SETTLE" ]; do
 done
 echo "CAPP_ALIVE=$(kill -0 "$p" 2>/dev/null && echo 1 || echo 0) settle=${n}s"
 
+# ---- DLT harvest (the app's logger stack routes qDebug/qWarning there) ----
+if [ -n "${dlt_pid:-}" ]; then
+    sleep 2
+    kill "$dlt_pid" 2>/dev/null
+fi
+if [ -r "${DLT_LOG:-/nonexistent}" ]; then
+    echo "CAPP_DLT_LOG_BYTES=$(wc -c <"$DLT_LOG" | tr -d ' ')"
+    echo "CAPP_DLT_HITS=$(grep -c -E 'CPAL_|Carplay Feature|DIAG_DIPO|CarPlay session' "$DLT_LOG" 2>/dev/null | head -n 1)"
+fi
+
 # ---- 5. process / thread state -------------------------------------------
 if [ -r "/proc/$p/status" ]; then
     grep -E '^(State|Threads|VmRSS|VmSize|SigQ)' "/proc/$p/status" 2>/dev/null \
         | sed 's/^/CAPP_STATUS /'
     echo "CAPP_WCHAN $(cat "/proc/$p/wchan" 2>/dev/null || echo -)"
     echo "CAPP_CMDLINE $(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null)"
+    # Where the app's own stdio really goes: the shipped logger stack
+    # (libQLogger/libOvipLogger/libdlt) need not write to the unit's stderr.
+    echo "CAPP_FD0=$(readlink "/proc/$p/fd/0" 2>/dev/null || echo -)"
+    echo "CAPP_FD1=$(readlink "/proc/$p/fd/1" 2>/dev/null || echo -)"
+    echo "CAPP_FD2=$(readlink "/proc/$p/fd/2" 2>/dev/null || echo -)"
+    ls -l "/proc/$p/fd" 2>/dev/null | sed -n 's/.*-> \(.*\)$/CAPP_FD_TARGET \1/p' | sort -u | head -n 20
     i=0
     for t in /proc/"$p"/task/*; do
         [ -d "$t" ] || continue
@@ -156,18 +199,20 @@ fi
 if [ -r "$LOG" ]; then
     echo "CAPP_LOG_BYTES=$(wc -c <"$LOG" | tr -d ' ')"
     echo "CAPP_LOG_LINES=$(wc -l <"$LOG" | tr -d ' ')"
-    # Short, unambiguous gate markers derived from the app's own log lines.
-    # They stay inside the serial line budget even when the qDebug text wraps.
-    cap=$(grep -o 'appFwk_scGetFeatureCapValue = [-0-9]*' "$LOG" 2>/dev/null | tail -n 1 | sed 's/.*= //')
-    dipo=$(grep -o 'DIAG_DIPO_ON_OFF = [-0-9]*' "$LOG" 2>/dev/null | tail -n 1 | sed 's/.*= //')
+    # Short, unambiguous gate markers derived from BOTH channels (unit stderr +
+    # DLT). They stay inside the serial line budget even when qDebug wraps.
+    SRC=/tmp/nac-capp-gate-src.txt
+    cat "$LOG" "${DLT_LOG:-/dev/null}" 2>/dev/null >"$SRC"
+    cap=$(grep -o 'appFwk_scGetFeatureCapValue = [-0-9]*' "$SRC" 2>/dev/null | tail -n 1 | sed 's/.*= //')
+    dipo=$(grep -o 'DIAG_DIPO_ON_OFF = [-0-9]*' "$SRC" 2>/dev/null | tail -n 1 | sed 's/.*= //')
     echo "CAPP_GATE_CAP=${cap:-none}"
     echo "CAPP_GATE_DIPO=${dipo:-none}"
-    grep -q 'Carplay Feature NOT available' "$LOG" 2>/dev/null && echo CAPP_GATE_FEATURE=not-available
-    grep -q 'Carplay Feature coded available' "$LOG" 2>/dev/null && echo CAPP_GATE_FEATURE=coded
-    grep -q 'CarPlay session is not enabled' "$LOG" 2>/dev/null && echo CAPP_GATE_DECISION=stopApplication
-    grep -q 'CPAL_Diag :: CCarPlayDiagnosis: pclInitLibrary' "$LOG" 2>/dev/null && echo CAPP_GATE_REACHED=diagnosis-ctor
-    grep -q 'CPAL_Main :: onStartApplication' "$LOG" 2>/dev/null && echo CAPP_GATE_REACHED=onStartApplication
-    first=$(grep -vE '^(NAC_CAPP_|NAC_RT_|NAC_BRIDGE_CONNECT|NAC_CARPLAY_PROFILE_)' "$LOG" 2>/dev/null | head -n 1)
+    grep -q 'Carplay Feature NOT available' "$SRC" 2>/dev/null && echo CAPP_GATE_FEATURE=not-available
+    grep -q 'Carplay Feature coded available' "$SRC" 2>/dev/null && echo CAPP_GATE_FEATURE=coded
+    grep -q 'CarPlay session is not enabled' "$SRC" 2>/dev/null && echo CAPP_GATE_DECISION=stopApplication
+    grep -q 'CPAL_Diag :: CCarPlayDiagnosis: pclInitLibrary' "$SRC" 2>/dev/null && echo CAPP_GATE_REACHED=diagnosis-ctor
+    grep -q 'CPAL_Main :: onStartApplication' "$SRC" 2>/dev/null && echo CAPP_GATE_REACHED=onStartApplication
+    first=$(grep -vE '^(NAC_CAPP_|NAC_RT_|NAC_BRIDGE_CONNECT|NAC_CARPLAY_PROFILE_)' "$SRC" 2>/dev/null | head -n 1)
     case "$first" in
         'CPAL_Main :: onStartApplication'*) echo CAPP_FIRST_CLASS=onStartApplication ;;
         QInotify*) echo CAPP_FIRST_CLASS=qinotify ;;
@@ -175,10 +220,15 @@ if [ -r "$LOG" ]; then
         *) echo CAPP_FIRST_CLASS=other ;;
     esac
     echo "CAPP_GATE_LINES_BEGIN"
-    grep -E 'CPAL_|CarPlay session|Carplay Feature|DIAG_DIPO|Null Cfg pointer|readSingleByteKey|Error while reading' "$LOG" 2>/dev/null | head -n 30
+    grep -E 'CPAL_|CarPlay session|Carplay Feature|DIAG_DIPO|Null Cfg pointer|readSingleByteKey|Error while reading' "$SRC" 2>/dev/null | head -n 30
     echo "CAPP_GATE_LINES_END"
+    echo "CAPP_DLT_HITS_BEGIN"
+    if [ -r "${DLT_LOG:-/nonexistent}" ]; then
+        grep -E 'CPAL_|Carplay Feature|DIAG_DIPO|CarPlay session' "$DLT_LOG" 2>/dev/null | head -n 30
+    fi
+    echo "CAPP_DLT_HITS_END"
     echo "CAPP_FIRST_NONPROBE_BEGIN"
-    grep -vE '^(NAC_CAPP_|NAC_RT_|NAC_BRIDGE_CONNECT|NAC_CARPLAY_PROFILE_)' "$LOG" 2>/dev/null | head -n 8
+    grep -vE '^(NAC_CAPP_|NAC_RT_|NAC_BRIDGE_CONNECT|NAC_CARPLAY_PROFILE_)' "$SRC" 2>/dev/null | head -n 8
     echo "CAPP_FIRST_NONPROBE_END"
     echo "CAPP_LOG_BEGIN"
     head -n 400 "$LOG" 2>/dev/null

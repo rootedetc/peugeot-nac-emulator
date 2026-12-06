@@ -1,0 +1,5 @@
+
+CAPP_READER NAC_CAPP_PCL_INIT app=ovip-sys-conn-carplay rc=-36
+CAPP_READER [  753.150021]~DLT~ 6120~WARNING  ~No application registered while trying to register ContextID  PCL!
+CAPP_READER [  753.152021]~DLT~ 6120~WARNING  ~No application registered while trying to register ContextID PCOM!
+
