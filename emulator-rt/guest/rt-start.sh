@@ -83,6 +83,10 @@ bridge_so() {
 BRIDGE_SO=$(bridge_so) || { echo "NAC_RT_BRIDGE selection failed; refusing to start without a bridge" >&2; exit 2; }
 
 # LD_PRELOAD chain for the HMI process. The stream bridge is always last.
+# NAC_RT_CRASH_PRELOAD=1 additionally preloads libNacCrash.so FIRST, so its
+# eglCreateWindowSurface hook is the last SIGSEGV handler installed and the
+# HMI's own installBacktracer()/libGAL handlers cannot hide the fault PC/LR
+# (HOME exit-139 capture, notes/re/home-exit139-context-2026-12-06.md §5.1).
 # NAC_RT_STATUSLINE_FORCE=1 additionally preloads libNacStatuslineForce.so,
 # which drives the real stock StatusLineApi::sltTimeGroupVisible/
 # sltTemperatureGroupVisible slots so the WHD clock/temperature groups can
@@ -99,11 +103,23 @@ hmi_preload() {
         # string was glued to the .so path and the shim never loaded)
         echo "NAC_RUNUP_HOLD_PRELOAD=1" >&2
     fi
+    # Crash reporter first: it must win the eglCreateWindowSurface hook so it
+    # can re-arm after the stock installBacktracer()/libGAL SIGSEGV handlers.
+    # Requested-but-missing is logged as 0 so a run cannot read as armed.
+    crash=
+    if [ "${NAC_RT_CRASH_PRELOAD:-0}" = "1" ]; then
+        if [ -e /tmp/nac/libNacCrash.so ]; then
+            crash=/tmp/nac/libNacCrash.so:
+            echo "NAC_RT_HMI_CRASH_PRELOAD=1" >&2
+        else
+            echo "NAC_RT_HMI_CRASH_PRELOAD=0 reason=missing_lib" >&2
+        fi
+    fi
     if [ "${NAC_RT_STATUSLINE_FORCE:-0}" = "1" ] && [ -e /tmp/nac/libNacStatuslineForce.so ]; then
         echo "NAC_RT_STATUSLINE_FORCE_PRELOAD=1" >&2
-        printf '%s' "${runup}/tmp/nac/libNacStatuslineForce.so:$BRIDGE_SO"
+        printf '%s' "${crash}${runup}/tmp/nac/libNacStatuslineForce.so:$BRIDGE_SO"
     else
-        printf '%s' "$runup$BRIDGE_SO"
+        printf '%s' "${crash}${runup}$BRIDGE_SO"
     fi
 }
 # HMI-side half of the opt-in HOME trace (same NAC_HOME_TRACE=1 switch): the
