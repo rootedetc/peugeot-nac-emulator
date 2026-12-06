@@ -977,6 +977,58 @@ void tg_reconnect(void *self)
     __asm__("_ZN9TimeGroup29sltReconnectToDateTimeServiceEv");
 void tg_availability(void *self)
     __asm__("_ZN9TimeGroup26sgnTimeAvailabilityChangedEv");
+void tg_system_time(void *self)
+    __asm__("_ZN9TimeGroup20sltSystemTimeChangedEv");
+void tg_time_format(void *self, int fmt)
+    __asm__("_ZN9TimeGroup21sltTimeFormatReceivedEN3afw8datetime11ETimeFormatE");
+void tg_display_type(void *self, int dt)
+    __asm__("_ZN9TimeGroup21sltDisplayTypeUpdatedEN3afw8datetime12EDisplayTypeE");
+
+/* All four DateTimeService business signals refresh TimeGroup through
+ * TimeGroup::getTime(), which is a PULL (IDateTimeService getters + ASN system
+ * time). Logging the avail/valid bytes after each slot therefore separates
+ * "signal never reached the client" from "reached, but the pull is gated":
+ *   display_type_exit avail=? valid=?   -> push worked, status/format pulled.
+ * No return values are touched; every wrapper is (this[, int]) -> void. */
+void tg_system_time(void *self)
+{
+    void (*real)(void *) = (void (*)(void *))hmi_tg_real(
+        "_ZN9TimeGroup20sltSystemTimeChangedEv", (void *)tg_system_time);
+    if (hmi_timegroup_probe_on()) {
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=system_time_entry self=%p\n", self);
+        hmi_timegroup_self = self;
+    }
+    if (real) real(self);
+    hmi_timegroup_bytes("system_time_exit", self);
+}
+
+void tg_time_format(void *self, int fmt)
+{
+    void (*real)(void *, int) = (void (*)(void *, int))hmi_tg_real(
+        "_ZN9TimeGroup21sltTimeFormatReceivedEN3afw8datetime11ETimeFormatE",
+        (void *)tg_time_format);
+    if (hmi_timegroup_probe_on()) {
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=time_format_entry fmt=%d self=%p\n",
+                fmt, self);
+        hmi_timegroup_self = self;
+    }
+    if (real) real(self, fmt);
+    hmi_timegroup_bytes("time_format_exit", self);
+}
+
+void tg_display_type(void *self, int dt)
+{
+    void (*real)(void *, int) = (void (*)(void *, int))hmi_tg_real(
+        "_ZN9TimeGroup21sltDisplayTypeUpdatedEN3afw8datetime12EDisplayTypeE",
+        (void *)tg_display_type);
+    if (hmi_timegroup_probe_on()) {
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=display_type_entry value=%d self=%p\n",
+                dt, self);
+        hmi_timegroup_self = self;
+    }
+    if (real) real(self, dt);
+    hmi_timegroup_bytes("display_type_exit", self);
+}
 
 void tg_status_updated(void *self, int status)
 {

@@ -89,6 +89,20 @@ def main() -> int:
     if not seen:
         print('(no probe lines: NAC_RT_TIMEGROUP_PROBE did not reach the HMI unit)')
 
+    print('\n-- B3 sensor/push markers')
+    for needle, label in (
+            (r'NAC_MOCK_CLOCK_STATUS_PULSE', 'status_pulse'),
+            (r'NAC_MOCK_VEHICLE_ECHO_FIRE', 'echo_fire'),
+            (r'NAC_MOCK_VEHICLE_SEND .*id=73[4-9]', 'send_clock'),
+            (r'NAC_MOCK_STATUSLINE_DATETIME_STATUS value=', 'carinfo_status')):
+        hits2 = [(i, l.strip()) for i, l in enumerate(lines, 1) if re.search(needle, l)]
+        if not hits2:
+            print(f'miss {label}')
+            continue
+        print(f'hit  {label} (first {min(len(hits2), 4)} of {len(hits2)})')
+        for i, l in hits2[:4]:
+            print(f'{i:>7}  {l[:118]}')
+
     # Q1: ordering. Is any DateTimeService instance traffic before the first
     # reconnect entry?
     recon = first(r'NAC_RT_TIMEGROUP_PROBE step=reconnect_entry')[0]

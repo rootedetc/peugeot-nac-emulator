@@ -1004,12 +1004,20 @@ static void comp_recompose_and_send(int fw, int fh) {
     stream_lock();
     if (hmi_whd_shared_window && hmi_last_rendered == hmi_whd_shared_window &&
         hmi_sidebar_lw_item && hmi_sidebar_rw_item) {
+        /* The status line's data (a pulled clock/temperature) arrives a few
+         * seconds after the sidebars attach, so the first post-attach swap is
+         * usually still empty. Keep marking later swaps (a bounded, sparse
+         * sample) so the host witness can choose a frame that actually has
+         * the labels; the group dump stays on the first few swaps only. */
         static unsigned int witnessed_swaps;
-        if (witnessed_swaps++ < 16) {
-            hmi_dump_group_loaders(hmi_sidebar_lw_item);
-            hmi_dump_group_loaders(hmi_sidebar_rw_item);
-            fprintf(stderr, "NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d\n",
-                    frame_seq, hmi_whd_shared_window, fw, fh);
+        unsigned int n = witnessed_swaps++;
+        if (n < 8 || (n % 30 == 0 && n < 400)) {
+            if (n < 8) {
+                hmi_dump_group_loaders(hmi_sidebar_lw_item);
+                hmi_dump_group_loaders(hmi_sidebar_rw_item);
+            }
+            fprintf(stderr, "NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d swap=%u\n",
+                    frame_seq, hmi_whd_shared_window, fw, fh, n);
         }
     }
     send_frame_packet(comp_canvas, fw, fh);
