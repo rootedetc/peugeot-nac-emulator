@@ -369,15 +369,41 @@ setup; its exact call site is **no-claim** (the literal exists in
 * Whether the cap blob's other bits must be set for other features
   (GN_BASE/COVER_ART/VOICEREC/MIRRORLINK/VIDEO) — we only set DIPO.
 
-**Integrity observation (not from this lane):** the unpacked rootfs contains
-`usr/lib/ovip/Conn/libCarPlayAL.so.1.probe` — same size as the shipped lib,
-mtime **2026-12-01 22:01**, sha256
-`ae25d4adfd3dcd4f9286df166872ea425ab9cbb04862bcdf575aca27492afa35`, differing
-from the shipped `libCarPlayAL.so.1.0.0` (`d413022b…`, mtime 2023-08-21) at
-file offset `0x832c5` (vaddr `0x37d832c5`, just past `isCarPlayAvailable`).
-It is **not used for any claim here** and was preserved untouched. It looks
-like a probe copy left by an earlier lane in the shared firmware tree; the
-owner/lead should decide whether the unpacked tree must be re-extracted.
+**Integrity observation (not from this lane):** the unpacked rootfs also
+contains `usr/lib/ovip/Conn/libCarPlayAL.so.1.probe` — a **documented B6 probe
+copy**, not a silent corruption: `evidence/carplay-2026-12-01/prepare-probe.py`
+deterministically patches the `isCarPlayAvailable` debug/return load at
+**vaddr `0x37d832c4`** (`ldr r0,[sp,#4]; ldrb r1,[r0,#0x14]` → `mov r0,#1;
+mov r0,r0`) so the routine takes the “available” branch; sha256
+`ae25d4adfd3dcd4f9286df166872ea425ab9cbb04862bcdf575aca27492afa35`, mtime
+2026-12-01 22:01. It is bind-mounted over the shipped path inside a guest RAM
+overlay by `tools/carplay_b6_witness.py` / `f3-carplay-entry.sh`; the shipped
+`libCarPlayAL.so.1.0.0` is byte-identical (`d413022b…`) and the loader symlinks
+(`libCarPlayAL.so{,.1,.1.0}`) point at the shipped file. **No claim in this
+note uses the probe.** Flag for the lead: the probe copy lives inside the
+shared unpacked firmware tree rather than a gitignored mirror — worth
+confirming that is the intended location.
+
+*Cross-check of that probe against this RE:* it patches the same function this
+note identifies (`isCarPlayAvailable` `0x37d831bc`), which is independent
+confirmation that the DIPO gate is the first stop; it does **not** show that the
+gate can be opened by data.
+
+**Cross-check of the B6 probe's effect (important, static):**
+`prepare-probe.py` patches vaddr `0x37d832c4`, but in the shipped
+`isCarPlayAvailable` (spans `0x37d831bc`–`0x37d833b4`) that address is the
+**second debug-string block**:
+`ldr r0,[sp,#4]; ldrb r1,[r0,#0x14]; cmp r1,#0; bne 0x37d83350`, used only to
+choose a log suffix. The routine's return is `ldrb r0,[r8,#8]` at
+**`0x37d832e4`**, where `r8 = this` (set at `0x37d831d0`), i.e. `this[8]`; the
+patch does not touch it. So the probe copy cannot make `isCarPlayAvailable()`
+return true — at most it suppresses the "not available" string. This is an
+observation from the shipped disassembly plus the documented patch bytes (no
+runtime was run here); it means the B6 "what comes after the gate" question is
+still **untested**, and §8's data-only open is the correct experiment.
+*Flag for the lead:* the claim in `evidence/carplay-2026-12-01/NOTES.md` §2
+that the probe makes `isCarPlayAvailable()` return true is not supported by the
+patch site; that evidence window should be re-labelled as a log-selection probe.
 
 ---
 
