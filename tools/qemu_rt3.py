@@ -1325,6 +1325,9 @@ def main():
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
                  'MASTER_EARLY', 'VERBOSE', 'VEHICLE', 'NO_EV', 'VEHICLE_KIND',
+                 'MASTER_FAULT', 'MASTER_OWN_WAIT_SECS', 'MASTER_DUMP_EARLY_SECS',
+                 'MASTER_DUMP_MAX', 'MASTER_DUMP_READY_WAIT_SECS', 'MASTER_MAPS_DUMP',
+                 'MASTER_LIVENESS_SECS', 'MASTER_SVC_WAIT_SECS',
                  'VEHICLE_SOURCE', 'EV_ENABLED',
                  # instant-boot capture barrier: without this the guest never
                  # sees the knob and rt-start defaults it to 0, so the bridge
