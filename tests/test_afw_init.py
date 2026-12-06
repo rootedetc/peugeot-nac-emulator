@@ -13,16 +13,24 @@ captured from /tmp/nac-hmi-framework.log, i.e. the ApplicationFwkCore process,
 not the master (notes/re/b8-rtld-next-audit-2026-12-06.md).
 
 These tests pin the one-line fix (RTLD_NEXT = -1), forbid a negative literal
-other than -1 in any guest RTLD_NEXT definition, and keep the null-guarded
-pass-through and the ApplicationFwkCore-only preload wiring.
+other than -1 in any guest RTLD_NEXT definition, keep the null-guarded
+pass-through and the ApplicationFwkCore-only preload wiring, and pin the
+NAC_AFW_INIT opt-in contract that terra-fix-e1/e2 exposed: enabled mode must
+load the default library list, never dlopen the literal path "1", and
+enable/disable must be explicit.
 """
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "emulator-rt/guest-src/nac_afw_init.c"
 GUEST_SRC = ROOT / "emulator-rt/guest-src"
+ENV_HEADER = GUEST_SRC / "nac_afw_init_env.h"
+ENV_TEST = GUEST_SRC / "test_afw_init_env.c"
 PREPARE = ROOT / "tools/prepare_rt.py"
 HMI_START = ROOT / "emulator-rt/guest/hmi-start.sh"
 
@@ -30,6 +38,8 @@ HMI_START = ROOT / "emulator-rt/guest/hmi-start.sh"
 RTLD_NEXT_DEF = re.compile(
     r"#define\s+RTLD_NEXT\s+\(\s*\(void\s*\*\)\s*(-?(?:0x)?[0-9A-Fa-f]+)\s*[lL]?\s*\)"
 )
+
+C_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 
 HOOKS = (
     "_ZN16QCoreApplication4execEv",
@@ -61,6 +71,12 @@ class RtldNextDefinitionTest(unittest.TestCase):
     def test_no_dlsym_call_with_a_hardcoded_minus_two(self):
         self.assertNotRegex(self.src, r"dlsym\s*\(\s*\(void\s*\*\)\s*-2")
         self.assertNotRegex(self.src, r"RTLD_NEXT\s+\(\(void\s*\*\)-2")
+
+    def test_no_minus_two_handle_in_executable_code(self):
+        # Comments keep the historical fault description; no executable line
+        # may carry a -2 handle (glibc's only negative sentinel is -1).
+        code = C_COMMENT.sub("", self.src)
+        self.assertNotIn("-2", code, "a -2 handle is back in the shim code")
 
 
 class PassThroughTest(unittest.TestCase):
@@ -113,6 +129,86 @@ class BuildAndPreloadScopeTest(unittest.TestCase):
         master_end = text.index("start_master_native", master_start + 25)
         self.assertNotIn("NacAfwInit", text[master_start:master_end],
                          "the master must not inherit this shim")
+
+
+class AfwInitEnvContractTest(unittest.TestCase):
+    """NAC_AFW_INIT: explicit enable/disable, default list, no literal path."""
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_shim_includes_the_shared_classifier(self):
+        self.assertIn('#include "nac_afw_init_env.h"', self.src)
+        self.assertIn("nac_afw_init_classify(env)", self.src)
+        self.assertIn("nac_afw_init_item_is_abs_path", self.src)
+
+    def test_old_treat_every_nonempty_value_as_a_path_list_is_gone(self):
+        # terra-fix-e1/e2: `NAC_AFW_INIT=1` took the custom-list branch and
+        # called dlopen("1"), so the default list never ran.
+        code = C_COMMENT.sub("", self.src)
+        self.assertNotIn("if (!env || !*env)", code)
+        self.assertNotRegex(code, r"env\[0\]\s*==\s*'0'")
+
+    def test_custom_items_are_validated_before_dlopen(self):
+        code = C_COMMENT.sub("", self.src)
+        loop = code[code.index("while ((item = next_item(&cursor)) != 0)"):]
+        self.assertLess(loop.index("nac_afw_init_item_is_abs_path(item)"),
+                        loop.index("init_one(item, i, total)"))
+
+    def test_default_list_is_eight_absolute_paths(self):
+        match = re.search(
+            r"static const char \*DEFAULT_LIBS\[\] = \{(.*?)\n\};",
+            self.src, re.S)
+        self.assertIsNotNone(match)
+        libs = re.findall(r'"([^"]*)"', match.group(1))
+        self.assertEqual(len(libs), 8, libs)
+        for path in libs:
+            self.assertTrue(path.startswith("/"), path)
+        self.assertNotIn("1", libs, "a bare token is not a library path")
+
+    def test_host_contract_harness_passes(self):
+        # Compiles and runs the SAME classifier/validator the guest shim
+        # includes. This is the behavioural proof, not a source grep.
+        cc = shutil.which("cc") or shutil.which("clang")
+        if not cc:
+            self.skipTest("no host cc")
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "t_afw_init_env"
+            build = subprocess.run(
+                [cc, "-std=c99", "-Wall", "-Wextra", "-Werror",
+                 "-I", str(GUEST_SRC), "-o", str(binary), str(ENV_TEST)],
+                capture_output=True, text=True, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True,
+                                 timeout=60)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("RESULT PASS", run.stdout)
+
+
+class HmiStartAfwInitContractTest(unittest.TestCase):
+    """hmi-start.sh must hand over an explicit 1 (enable) or 0 (disable)."""
+
+    def setUp(self):
+        self.text = HMI_START.read_text()
+
+    def test_enabled_and_disabled_are_explicit(self):
+        self.assertRegex(
+            self.text,
+            r"nac_afw_init_env=1\n"
+            r"    if \[ \"\$\{NAC_RT_AFW_NATIVE:-0\}\" != \"1\" \]; then\n"
+            r"        nac_afw_init_env=0\n")
+
+    def test_marker_reports_the_handed_over_value(self):
+        marker = 'echo "NAC_RT_AFW_INIT_ENV=$nac_afw_init_env"'
+        self.assertIn(marker, self.text)
+        self.assertLess(self.text.index(marker),
+                        self.text.index('env NAC_AFW_INIT="$nac_afw_init_env"'))
+
+    def test_contract_is_documented_next_to_the_handoff(self):
+        block = self.text[self.text.index("Opt-in contract"):]
+        block = block[:block.index("NAC_RT_AFW_INIT_ENV=")]
+        self.assertIn("default", block)
+        self.assertIn("8-extension", block)
 
 
 if __name__ == "__main__":

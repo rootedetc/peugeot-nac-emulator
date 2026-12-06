@@ -40,16 +40,21 @@
  * has a /tmp/aec.db.sqlite recovery path, so /tmp (tmpfs, writable) can host
  * the real AEC DB in the RAM-only lane -- no NAND/eMMC writes.
  *
- * Env:
- *   NAC_AFW_INIT=0                  disable entirely (hmi-start.sh default on)
- *   NAC_AFW_INIT_CTOR=0            skip the constructor path, use hooks only
- *   NAC_AFW_INIT_NOSKIP_INST=1     (default) call qt_plugin_instance at ctor
- *   NAC_AFW_INIT="path:path:..."   override the library list
+ * Env (parsed by nac_afw_init_env.h, shared with the offline host test):
+ *   NAC_AFW_INIT unset/""/1/default/on/yes/true
+ *                                   enable and load the default library list
+ *   NAC_AFW_INIT=0/off/no/false     disable registration; hooks pass through
+ *   NAC_AFW_INIT="/a.so:/b.so"      custom list (absolute paths only)
+ *   NAC_AFW_INIT=anything else      invalid: log and use the default list
+ *   NAC_AFW_INIT_CTOR=0             skip the constructor path, use hooks only
+ *   NAC_AFW_INIT_NOSKIP_INST=1      (default) call qt_plugin_instance at ctor
  *
  * Built -nostdlib against the guest's real libc/libdl (same pattern as
  * nac_dbus_call.c); never linked -z now. Diagnostic only: no guest rootfs
  * writes, no NAND/eMMC/SWL/bootloader/OCOTP changes.
  */
+#include "nac_afw_init_env.h"
+
 extern int fprintf(void *, const char *, ...);
 extern char *getenv(const char *);
 extern char *strchr(const char *, int);
@@ -172,7 +177,7 @@ static void init_one(const char *path, int idx, int total)
         /* Loud, greppable marker: proves instantiation of every one of the 8. */
         fprintf(stderr, "NAC_AFW_INIT_INST i=%d/%d lib=%s inst=%p CallerReference %d -> %d\n",
                 idx, total, path, obj, before,
-                qtype ? qtype("CallerReference") : -2);
+                qtype ? qtype("CallerReference") : -1);
     } else {
         fprintf(stderr, "NAC_AFW_INIT_INST_MISSING i=%d err=%s\n",
                 idx, "qt_plugin_instance not exported");
@@ -183,11 +188,11 @@ static void init_one(const char *path, int idx, int total)
         if (fn) {
             fn();
             fprintf(stderr, "NAC_AFW_INIT_REGTYPE i=%d fn=%s -> CallerReference=%d\n",
-                    idx, REG_FNS[r], qtype ? qtype("CallerReference") : -2);
+                    idx, REG_FNS[r], qtype ? qtype("CallerReference") : -1);
         }
     }
 
-    after = qtype ? qtype("CallerReference") : -2;
+    after = qtype ? qtype("CallerReference") : -1;
     fprintf(stderr, "NAC_AFW_INIT_LIB_DONE i=%d/%d CallerReference=%d\n",
             idx, total, after);
 }
@@ -199,6 +204,7 @@ static void run_registration(const char *trigger)
     char *cursor;
     char *item;
     int i;
+    int mode;
     int total = 0;
     int tmp_writable;
     int db_present;
@@ -207,31 +213,46 @@ static void run_registration(const char *trigger)
     registration_done = 1;                 /* idempotent across ctor + hooks */
 
     env = getenv("NAC_AFW_INIT");
-    if (env && env[0] == '0') {
+    mode = nac_afw_init_classify(env);
+    if (mode == NAC_AFW_INIT_DISABLED) {
         fprintf(stderr, "NAC_AFW_INIT_DISABLED trigger=%s\n", trigger);
         return;
     }
+    if (mode == NAC_AFW_INIT_INVALID) {
+        /* A typo must not silently dlopen a bare token; loud fallback. */
+        fprintf(stderr, "NAC_AFW_INIT_BAD_VALUE value=%s expected=0|1|default|/abs/path[:/abs/path] fallback=default\n",
+                env);
+        mode = NAC_AFW_INIT_DEFAULT;
+    }
 
-    fprintf(stderr, "NAC_AFW_INIT_BEGIN trigger=%s\n", trigger);
+    fprintf(stderr, "NAC_AFW_INIT_BEGIN trigger=%s mode=%s\n", trigger,
+            mode == NAC_AFW_INIT_CUSTOM ? "custom" : "default");
 
-    if (!env || !*env) {
+    if (mode == NAC_AFW_INIT_DEFAULT) {
         for (i = 0; DEFAULT_LIBS[i]; i++) total++;
         for (i = 0; DEFAULT_LIBS[i]; i++)
             init_one(DEFAULT_LIBS[i], i + 1, total);
     } else {
-        /* custom colon-separated list; count first so i/N is meaningful */
+        /* custom colon-separated list; count the valid paths first so i/N is
+         * meaningful, then load only absolute paths. */
         char tmp[1024];
         char *c2;
         cstrncpy(tmp, env, sizeof(tmp) - 1);
         tmp[sizeof(tmp) - 1] = '\0';
         c2 = tmp;
-        while (next_item(&c2)) total++;
+        while ((item = next_item(&c2)) != 0)
+            if (nac_afw_init_item_is_abs_path(item)) total++;
 
         cstrncpy(buf, env, sizeof(buf) - 1);
         buf[sizeof(buf) - 1] = '\0';
         cursor = buf;
         i = 0;
         while ((item = next_item(&cursor)) != 0) {
+            if (!nac_afw_init_item_is_abs_path(item)) {
+                fprintf(stderr, "NAC_AFW_INIT_BAD_ITEM value=%s (not an absolute path)\n",
+                        item);
+                continue;
+            }
             i++;
             init_one(item, i, total);
         }
