@@ -74,10 +74,13 @@ PY
 shasum -a 256 emulator-rt/images/rt.cpio.gz
 ```
 
-Then one gated boot (slot 3 proposed; gate assigns the actual slot):
+Then one gated boot. Do not pin a slot in the busy portfolio window: the gate
+assigns the first free slot and exports `NAC_QEMU_SLOT`, and the probe derives
+its stream port from it. Cap the gate at 9 slots so the assigned number always
+fits `master_stall_probe.lane_slot()` (1..9):
 
 ```sh
-NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=3 NAC_QEMU_MAX_HOST_SLOTS=10 \
+NAC_QEMU_SLOTS=10 NAC_QEMU_MAX_HOST_SLOTS=9 \
 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 \
 NAC_RT_AEC_DEBUG=0 NAC_RT_AFW_NATIVE=1 \
 NAC_RT_HMI_TAIL=0 NAC_MASTER_OWN_WAIT_SECS=180 \
