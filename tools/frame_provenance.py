@@ -1345,9 +1345,11 @@ def _verify_sidecar(entry: dict, path: Path, root: Path, run: dict, *,
                              f'marker[{position}] has no valid offset', path)
                         continue
                     encoded = text.encode('utf-8')
-                    if offset + len(encoded) > len(console_bytes):
+                    prefix_limit = size if _is_int(size) and size >= 0 else len(console_bytes)
+                    if offset + len(encoded) > prefix_limit:
                         _add(problems, 'FRAME_MARKER_OFFSET_MISMATCH',
-                             f'marker[{position}] runs past the console', path)
+                             f'marker[{position}] runs past the capture prefix',
+                             path)
                     elif console_bytes[offset:offset + len(encoded)] != encoded:
                         _add(problems, 'FRAME_MARKER_OFFSET_MISMATCH',
                              f'marker[{position}] text/offset is not in the '

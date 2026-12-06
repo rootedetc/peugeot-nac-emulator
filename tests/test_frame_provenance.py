@@ -535,6 +535,19 @@ class VerifierTests(FrameTestBase):
         report = self.verify(ev)
         self.assertIn('FRAME_MARKER_OFFSET_MISMATCH', codes(report))
 
+    def test_marker_after_capture_prefix_fails(self):
+        ev = self.make_run()
+        console = ev / fp.CONSOLE_FILE
+        before = console.read_bytes()
+        marker = (b'NAC_RT_GLDIAG swap#9 draw_fb=0 read_fb=0 exposed=1 '
+                  b'renderer=Gallium 0.4 on softpipe')
+        console.write_bytes(before + marker + b'\r\n')
+        offset = len(before)
+        self.mutate_sidecar(ev, lambda entry: entry.__setitem__(
+            'markers', [{'text': marker.decode(), 'offset': offset}]))
+        report = self.verify(ev)
+        self.assertIn('FRAME_MARKER_OFFSET_MISMATCH', codes(report))
+
     def test_capture_skip_marker_fails(self):
         console = default_console() + b'NAC_RT_CAPTURE_SKIP reason=held\r\n'
         ev = self.make_run(console=console)
