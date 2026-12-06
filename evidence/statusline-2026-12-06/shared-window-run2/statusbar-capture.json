@@ -1,0 +1,7 @@
+{
+  "g3": "NO_CLAIM",
+  "reason": "missing visible clock or temperature group on the shared window",
+  "seq": null,
+  "stopped": "statusbar-frame-timeout",
+  "capture_timeout_seconds": 360
+}

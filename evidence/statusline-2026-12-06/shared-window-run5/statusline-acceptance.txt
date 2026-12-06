@@ -1,0 +1,21 @@
+run: evidence/statusline-2026-12-06/shared-window-run5
+source: console.log (425028 bytes)
+
+== clock ==
+seeded                     PASS      fixture and PCL readback are green; clock anchor 2026-11-24 12:14
+master_consumption         PASS      shared_memory reports the gate true at line 5212
+timegroup_validity         FAIL      display_type_exit avail=0 valid=1; system_time_exit avail=0 valid=1; time_format_exit avail=0 valid=1; status_updated_exit avail=0 valid=1
+shared_window_composition  PASS      shared-window swap frame seq=5 is present and 1920x720
+bright_text_pixels         FAIL      frame seq=5 band (1600, 0, 1920, 90) measured, but no text-like bright ink: no bright pixels
+verdict: NO_CLAIM (blocked at timegroup_validity)
+
+== temperature ==
+seeded                     PASS      mock publishes ext_temp 18.5 C (id 405); sensor sends consistent
+master_consumption         FAIL      shared_memory reports the gate false at line 2057
+timegroup_validity         FAIL      temperature exits not avail=1 valid=1: availability_getter
+shared_window_composition  PASS      shared-window swap frame seq=5 is present and 1920x720
+bright_text_pixels         FAIL      frame seq=5 band (0, 0, 320, 90) measured, but no text-like bright ink: no bright pixels
+verdict: NO_CLAIM (blocked at master_consumption)
+
+overall: NO_CLAIM (require=both)
+vehicle_tested=false installable=false
