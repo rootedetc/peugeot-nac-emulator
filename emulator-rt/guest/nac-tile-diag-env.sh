@@ -42,6 +42,14 @@ nac_tile_diag_write() {
         printf 'NAC_RT_VEHICLE_KIND=%s\n' "${NAC_RT_VEHICLE_KIND:-auto}"
         printf 'NAC_RT_NAV_OPEN_SPY=%s\n' "${NAC_RT_NAV_OPEN_SPY:-0}"
         printf 'NAC_RT_NAV_SPY_REGISTRY=%s\n' "${NAC_RT_NAV_SPY_REGISTRY:-1}"
+        # REA verdict 2026-12-06 (0x38f8b2cc): the shipped nav profile manager
+        # needs the real persistence stack (PAS + PCL) before NavKitApp/GenKit.
+        # Persistence is on by default for the nav stack; the PCL spy is a
+        # read-only observation (pclInitLibrary/persIpcRegisterToPAS rc).
+        printf 'NAC_RT_NAV_PERSIST=%s\n' "${NAC_RT_NAV_PERSIST:-1}"
+        printf 'NAC_RT_NAV_PCL_SPY=%s\n' "${NAC_RT_NAV_PCL_SPY:-0}"
+        printf 'NAC_RT_NAV_CONF_STORE=%s\n' "${NAC_RT_NAV_CONF_STORE:-0}"
+        printf 'NAC_TILE_NAV_PERSIST_WAIT_SECS=%s\n' "${NAC_TILE_NAV_PERSIST_WAIT_SECS:-30}"
         printf 'NAC_TILE_CLIMATE_PORT=%s\n' "${NAC_TILE_CLIMATE_PORT:-5562}"
         printf 'NAC_TILE_MMS_MODE=%s\n' "${NAC_TILE_MMS_MODE:-off}"
     } >"$nac_tdiag_tmp" 2>/dev/null; then
@@ -61,6 +69,8 @@ nac_tile_diag_load() {
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL
     export NAC_RT_NAV_WAIT_SECS NAC_RT_NAV_STACK_ALL NAC_RT_EV_ENABLED
     export NAC_RT_VEHICLE_KIND NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY
+    export NAC_RT_NAV_PERSIST NAC_RT_NAV_PCL_SPY NAC_RT_NAV_CONF_STORE
+    export NAC_TILE_NAV_PERSIST_WAIT_SECS
     export NAC_TILE_CLIMATE_PORT NAC_TILE_MMS_MODE NAC_TILE_PORT_BASE
     return 0
 }

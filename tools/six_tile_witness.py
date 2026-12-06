@@ -1271,6 +1271,20 @@ def main() -> int:
     if 'apps' in SELECTED:
         os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
         os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
+    # ---- nav persistence verdict (REA 2026-12-06) -------------------------
+    # `libNavKit.NDS.so+0x38f8b2cc` is the null IActiveUserProfileManager
+    # holder: the shipped profile manager cannot persist DeviceSpecificAESKey
+    # while PCL/PAS is not up. The nav lane therefore starts the stock
+    # persistence stack at boot (app_services + nav RCTs), makes the launcher
+    # prove it before NavKitApp/GenKit (NAC_RT_NAV_PERSIST), and records the
+    # real PCL return codes through the read-only interposer. All are data/
+    # service fixtures; no shipped byte changes.
+    if 'nav' in SELECTED:
+        os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
+        os.environ.setdefault('NAC_RT_SEED_RCT_NAV', '1')
+        os.environ.setdefault('NAC_RT_FAKE_UNITS', '1')
+        os.environ.setdefault('NAC_RT_NAV_PERSIST', '1')
+        os.environ.setdefault('NAC_RT_NAV_PCL_SPY', '1')
     # Opt-in HOME-path trace in the real master (ClientBroker ->
     # HMIMaster::forceInputNotification -> CommandManager). The shim is inert
     # unless NAC_HOME_TRACE=1; the guest forwards it verbatim.

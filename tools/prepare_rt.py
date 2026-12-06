@@ -1169,6 +1169,21 @@ def build_pcl_spy():
     print((r.stdout.strip().splitlines() or ["libNacPclSpy built"])[-1])
 
 
+def build_nav_conf_store():
+    """Opt-in labelled test-double IConfidentialValueStore (REA verdict).
+
+    A data fixture, not the fix and not a shipped byte: the preload answers
+    exactly 16 bytes for DeviceSpecificAESKey and binds through the shipped
+    holder setter.  Only preloaded when NAC_RT_NAV_CONF_STORE=1.
+    """
+    script = EMU / "guest-src/build_nav_conf_store.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nav conf store build failed")
+    print((r.stdout.strip().splitlines() or ["libNacNavConfStore built"])[-1])
+
+
 def build_carplay_profile():
     """Opt-in LD_PRELOAD that applies a NAC_CARPLAY_PROFILE display profile
     inside the shipped CarPlayApplication (T-CARPLAY-7; runtime shim only,
@@ -1243,6 +1258,7 @@ def run_all():
     build_stat_spy()
     build_nav_open_spy()
     build_pcl_spy()
+    build_nav_conf_store()
     build_carplay_profile()
     build_pcl_seed()
     build_logger()

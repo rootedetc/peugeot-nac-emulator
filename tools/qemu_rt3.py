@@ -656,6 +656,11 @@ DIAG_ENV_PREFIXES = (
     # 2026-12-06 B5 follow-up: the nav open-spy switches are diagnostics too;
     # keeping them off the entry line protects the same 1015-byte budget.
     'NAC_RT_NAV_OPEN_SPY', 'NAC_RT_NAV_SPY_',
+    # 2026-12-06 nav persistence verdict: the pre-NavKit persistence guard and
+    # its PCL observation are diagnostic switches, not entry-line payload.
+    'NAC_RT_NAV_PERSIST', 'NAC_RT_NAV_PCL_SPY',
+    # labelled test-double store switch (REA verdict)
+    'NAC_RT_NAV_CONF_STORE',
 )
 
 
@@ -1320,6 +1325,11 @@ def main():
                  # reads when no device is attached (emulator-fdt.txt).
                  'NAV_FDT', 'NAV_FDT_DIR', 'NAV_FDT_SRC',
                  'NAV_OPEN_SPY', 'NAV_SPY_REGISTRY',
+                 # REA verdict 2026-12-06: start/prove PAS+PCL before
+                 # NavKitApp/GenKit and observe the real PCL init rc.
+                 'NAV_PERSIST', 'NAV_PCL_SPY',
+                 # labelled IConfidentialValueStore test-double (REA verdict)
+                 'NAV_CONF_STORE',
                  'NAV_CANARY',
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',
@@ -1364,6 +1374,9 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+                 # REA verdict 2026-12-06: the nav persistence guard's wait is a
+                 # tile switch (NAC_TILE_*), not a NAC_RT_* name.
+                 'NAC_TILE_NAV_PERSIST_WAIT_SECS',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):

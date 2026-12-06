@@ -244,10 +244,11 @@ class TestSpySourceContract(unittest.TestCase):
         # NavKitApp and GenKit, fake-unit and plain branches. The plain
         # branches used to omit $nac_ld, so the switch arrived but the .so was
         # never preloaded (spy_not_loaded in the 2026-12-06 readout).
-        self.assertEqual(self.tile.count('$nac_spy_env "$navkit_bin"'), 2)
-        self.assertEqual(self.tile.count('$nac_spy_env "$genkit_bin"'), 2)
-        self.assertEqual(self.tile.count("$nac_ld"), 6,
-                         "guard + spy append + four launch words")
+        self.assertEqual(self.tile.count('$nac_spy_env $nac_conf_env "$navkit_bin"'), 2)
+        self.assertEqual(self.tile.count('$nac_spy_env $nac_conf_env "$genkit_bin"'), 2)
+        self.assertEqual(self.tile.count("$nac_ld"), 10,
+                         "guard + spy append + pcl guard/append + conf guard/append + four launch words")
+        self.assertIn('"${NAC_RT_NAV_CONF_STORE:-0}" = "1"', self.tile)
         self.assertIn("NAC_RT_NAV_OPEN_SPY", self.hmi)
         self.assertIn("NAC_RT_TILE_DIAG_WRITE", self.hmi)
 
@@ -367,6 +368,29 @@ class TestMapStagingIntegration(unittest.TestCase):
             self.assertIn(f"ok {key}", self.runner, key)
         self.assertIn("grep -q 'snapshot=on'", self.runner)
         self.assertIn("SIX_BOOT_RETRIES", self.runner)
+
+    def test_nav_persistence_switches_are_persisted_and_preamble(self):
+        """REA 2026-12-06: the pre-NavKit PAS/PCL guard must travel the same
+        diag-env path as the spy switches and stay off the 1015-byte line."""
+        helper = (REPO / "emulator-rt/guest/nac-tile-diag-env.sh").read_text()
+        self.assertIn("NAC_RT_NAV_PERSIST", helper)
+        self.assertIn("NAC_RT_NAV_PCL_SPY", helper)
+        self.assertIn("NAC_RT_NAV_CONF_STORE", helper)
+        self.assertIn("export NAC_RT_NAV_PERSIST NAC_RT_NAV_PCL_SPY "
+                      "NAC_RT_NAV_CONF_STORE", helper)
+        self.assertIn("NAC_RT_NAV_PERSIST", self.tile)
+        self.assertIn("NAC_RT_NAV_PCL_SPY", self.tile)
+        self.assertIn("NAC_RT_NAV_CONF_STORE", self.tile)
+        import qemu_rt3
+        pre, inline = qemu_rt3.split_diag_env({
+            'NAC_RT_NAV_PERSIST': '1',
+            'NAC_RT_NAV_PCL_SPY': '1',
+            'NAC_RT_NAV_CONF_STORE': '1',
+            'NAC_RT_SMP': '1'})
+        self.assertIn('NAC_RT_NAV_PERSIST', pre)
+        self.assertIn('NAC_RT_NAV_PCL_SPY', pre)
+        self.assertIn('NAC_RT_NAV_CONF_STORE', pre)
+        self.assertIn('NAC_RT_SMP', inline)
 
     def test_spy_and_stack_switches_stay_off_the_entry_line(self):
         import qemu_rt3

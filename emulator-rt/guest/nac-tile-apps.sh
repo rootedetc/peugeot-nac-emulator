@@ -544,8 +544,64 @@ show_master_or_reclick() {   # tile
     echo "NAC_TILE_LUC_REARM_EXHAUSTED tile=$1 attempts=$nmax"
 }
 
+# ---- REA verdict 2026-12-06: persistence before NavKitApp/GenKit ----------
+# `libNavKit.NDS.so+0x38f8b2cc` is a null IActiveUserProfileManager holder:
+# the shipped CActiveUserProfileManager cannot obtain/persist the 16-byte
+# DeviceSpecificAESKey while the bound IConfidentialValueStore is the null
+# store. The stock path is the real PAS (`pers_admin_svc`) plus the cache
+# service and a PCL-initialising app unit. app_services() already starts them
+# for app/combined lanes, but the nav tile can be launched from a lane that
+# skipped it; this guard starts the same stock daemons before the engine and
+# waits (bounded) for the admin bus name. It only starts processes and reads
+# /proc + the bus; no file/shipped byte is changed.
+nav_pers_start() {   # name binary
+    nps_name=$1 nps_bin=$2
+    [ -x "$nps_bin" ] || { echo "NAC_TILE_NAV_PERSIST missing=$nps_bin"; return 1; }
+    [ -n "$(app_pid "$nps_bin")" ] && { echo "NAC_TILE_NAV_PERSIST already=$nps_name"; return 0; }
+    ( ${NAC_TILE_BUSYBOX:-/bin/busybox} env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+        XDG_RUNTIME_DIR=/tmp LC_ALL=C \
+        DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+        DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+        "$nps_bin" >"$work/nav-$nps_name.log" 2>&1 & )
+    echo "NAC_TILE_NAV_PERSIST start=$nps_name bin=$nps_bin"
+}
+
+ensure_nav_persistence() {
+    [ "${NAC_RT_NAV_PERSIST:-1}" = "1" ] || {
+        echo "NAC_TILE_NAV_PERSIST skipped=${NAC_RT_NAV_PERSIST:-1}"
+        return 0
+    }
+    # The stock units are pas-daemon.service and the pers cache service; both
+    # are optional processes in the diagnostic stack, so a missing binary only
+    # labels the result, it never aborts the launch.
+    nav_pers_start persadm "${NAC_TILE_PERS_ADMIN_BIN:-/usr/bin/pers_admin_svc}"
+    nav_pers_start perscache "${NAC_TILE_PERS_CACHE_BIN:-/usr/bin/ssw_pers_cache_svc}"
+    pwait=0
+    plimit=${NAC_TILE_NAV_PERSIST_WAIT_SECS:-30}
+    while [ "$pwait" -lt "$plimit" ]; do
+        name_owned org.genivi.persistence.admin && break
+        pwait=$((pwait + 1))
+        sleep 1
+    done
+    pas_pid=$(app_pid "${NAC_TILE_PERS_ADMIN_BIN:-/usr/bin/pers_admin_svc}")
+    cache_pid=$(app_pid "${NAC_TILE_PERS_CACHE_BIN:-/usr/bin/ssw_pers_cache_svc}")
+    if name_owned org.genivi.persistence.admin; then
+        echo "NAC_TILE_NAV_PERSIST ready=1 wait=${pwait}s pas_pid=${pas_pid:-none} cache_pid=${cache_pid:-none} name=org.genivi.persistence.admin order=before-navkit"
+        cconsole "NAC_TILE_NAV_PERSIST ready=1 wait=${pwait}s pas_pid=${pas_pid:-none} cache_pid=${cache_pid:-none} order=before-navkit"
+        return 0
+    fi
+    echo "NAC_TILE_NAV_PERSIST ready=0 wait=${pwait}s pas_pid=${pas_pid:-none} cache_pid=${cache_pid:-none} name=org.genivi.persistence.admin proceeding=1"
+    cconsole "NAC_TILE_NAV_PERSIST ready=0 wait=${pwait}s pas_pid=${pas_pid:-none} cache_pid=${cache_pid:-none} proceeding=1"
+    return 1
+}
+
 start_nav_stack() {
     [ "${NAC_TILE_NAV_STACK:-1}" = 1 ] || return 0
+    # REA verdict ordering: the profile manager's AES key needs PCL/PAS before
+    # the NDS engine constructs NLocations::CLocationStorage. Start and prove
+    # it before the first engine process; a `ready=0` line labels the run.
+    ensure_nav_persistence || true
+
     # Guest paths/commands. Defaults are the real guest locations; the offline
     # test (tests/test_nav_open_spy_wiring.py) points them at a sandbox. No
     # runtime behaviour changes when any of them is unset.
@@ -566,6 +622,22 @@ start_nav_stack() {
     nac_ld=
     if [ "${NAC_RT_STAT_SPY:-0}" = "1" ] && [ -e "$NAC_DIR/libNacStatSpy.so" ]; then
         nac_ld="LD_PRELOAD=$NAC_DIR/libNacStatSpy.so:$NAC_DIR/libNacPclSpy.so"
+    fi
+    # REA verdict probe: preload only the PCL interposer so the run records the
+    # real pclInitLibrary/persIpcRegisterToPAS return codes for the two nav
+    # engines. Read-only observation; when STAT_SPY already carried it this is
+    # a no-op.
+    if [ "${NAC_RT_NAV_PCL_SPY:-0}" = "1" ]; then
+        if [ -e "$NAC_DIR/libNacPclSpy.so" ]; then
+            case "$nac_ld" in
+                *libNacPclSpy.so*) ;;
+                "") nac_ld="LD_PRELOAD=$NAC_DIR/libNacPclSpy.so" ;;
+                *) nac_ld="$nac_ld:$NAC_DIR/libNacPclSpy.so" ;;
+            esac
+            echo "NAC_TILE_NAV_PCL_SPY preload=$NAC_DIR/libNacPclSpy.so"
+        else
+            echo "NAC_TILE_NAV_PCL_SPY_MISSING path=$NAC_DIR/libNacPclSpy.so"
+        fi
     fi
     # Opt-in nav open/openat spy (B5 / NDS dataset question).  Observes and
     # forwards only; the launcher behaviour is unchanged when the switch is off.
@@ -589,6 +661,26 @@ start_nav_stack() {
         # look like a clean "switch off" run.
         echo "NAC_TILE_NAV_SPY_MISSING switch=1 path=$nav_spy_so"
     fi
+    # REA verdict (2026-12-06) labelled test-double, opt-in only: a fixture
+    # IConfidentialValueStore answers 16 bytes for DeviceSpecificAESKey and is
+    # bound through the shipped holder setter.  It is NOT the real store and
+    # NOT a shipped byte; the run that uses it says so in every marker.
+    nac_conf_env=
+    if [ "${NAC_RT_NAV_CONF_STORE:-0}" = "1" ]; then
+        if [ -e "$NAC_DIR/libNacNavConfStore.so" ]; then
+            if [ -n "$nac_ld" ]; then
+                nac_ld="$nac_ld:$NAC_DIR/libNacNavConfStore.so"
+            else
+                nac_ld="LD_PRELOAD=$NAC_DIR/libNacNavConfStore.so"
+            fi
+            nac_conf_env="NAC_NAV_CONF_STORE=1 NAC_NAV_CONF_STORE_LOG=/tmp/nav-conf-store.log"
+            echo "NAC_TILE_NAV_CONF_STORE preload=$NAC_DIR/libNacNavConfStore.so test_double=1"
+            cconsole "NAC_TILE_NAV_CONF_STORE preload=$NAC_DIR/libNacNavConfStore.so test_double=1"
+        else
+            echo "NAC_TILE_NAV_CONF_STORE_MISSING path=$NAC_DIR/libNacNavConfStore.so"
+            cconsole "NAC_TILE_NAV_CONF_STORE_MISSING path=$NAC_DIR/libNacNavConfStore.so"
+        fi
+    fi
     /bin/mkdir -p "$nav_etc_dir" "$nav_map_dir" 2>/dev/null
     /bin/cp -a "$navkit_etc_src"/. "$nav_etc_dir"/ 2>/dev/null
     if [ -z "$(app_pid "$navkit_bin")" ]; then
@@ -602,12 +694,12 @@ start_nav_stack() {
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   NAVKIT_REFLECTION_PORT=uds:///run/navkit \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
-                  $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
+                  $nac_spy_env $nac_conf_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
           else
               "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                 NAVKIT_REFLECTION_PORT=uds:///run/navkit \
-                $nac_ld $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
+                $nac_ld $nac_spy_env $nac_conf_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
           fi )
         echo "NAC_TILE_NAV_STACK launch=NavKitApp"
     fi
@@ -622,11 +714,11 @@ start_nav_stack() {
                 "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
-                  $nac_spy_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+                  $nac_spy_env $nac_conf_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           else
               "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                $nac_ld $nac_spy_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+                $nac_ld $nac_spy_env $nac_conf_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           fi )
         echo "NAC_TILE_NAV_STACK launch=GenKit"
     fi
