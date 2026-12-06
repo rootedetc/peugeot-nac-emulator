@@ -716,13 +716,13 @@ start_phone_provider() {
     [ -n "$old" ] && kill "$old" 2>/dev/null
     DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
         NAC_PHONE_MOCK_MODE="$mode" \
-        NAC_PHONE_MOCK_NAME="${NAC_PHONE_MOCK_NAME:-NAC Phone Fixture}" \
-        NAC_PHONE_MOCK_MODEL="${NAC_PHONE_MOCK_MODEL:-NAC Phone Fixture}" \
-        NAC_PHONE_MOCK_MANUFACTURER="${NAC_PHONE_MOCK_MANUFACTURER:-OpenCode}" \
-        NAC_PHONE_MOCK_SW_VERSION="${NAC_PHONE_MOCK_SW_VERSION:-1.0-fixture}" \
-        NAC_PHONE_MOCK_IMEI="${NAC_PHONE_MOCK_IMEI:-000000000000000}" \
-        NAC_PHONE_MOCK_OPERATOR="${NAC_PHONE_MOCK_OPERATOR:-Fixture}" \
-        NAC_PHONE_MOCK_MAC="${NAC_PHONE_MOCK_MAC:-00:11:22:33:44:55}" \
+        NAC_PHONE_MOCK_NAME="${NAC_PHONE_MOCK_NAME:-Pixel 7}" \
+        NAC_PHONE_MOCK_MODEL="${NAC_PHONE_MOCK_MODEL:-Pixel 7}" \
+        NAC_PHONE_MOCK_MANUFACTURER="${NAC_PHONE_MOCK_MANUFACTURER:-Google}" \
+        NAC_PHONE_MOCK_SW_VERSION="${NAC_PHONE_MOCK_SW_VERSION:-14.0-fixture}" \
+        NAC_PHONE_MOCK_IMEI="${NAC_PHONE_MOCK_IMEI:-353918070000010}" \
+        NAC_PHONE_MOCK_OPERATOR="${NAC_PHONE_MOCK_OPERATOR:-Fixture Mobile}" \
+        NAC_PHONE_MOCK_MAC="${NAC_PHONE_MOCK_MAC:-3c:5a:b4:11:22:33}" \
         LD_PRELOAD="$NAC_DIR/libNacPhoneMock.so" \
         /bin/busybox sleep 900 >/tmp/nac-phone-mock.log 2>&1 &
     echo $! >/tmp/nac-phone-mock.pid
