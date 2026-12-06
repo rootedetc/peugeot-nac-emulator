@@ -1,0 +1,54 @@
+{
+  "tiles": [
+    "phone"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "phone": {
+      "open": true,
+      "home": false,
+      "pixels": 11904,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 347795,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "phone",
+        "sequence": 11,
+        "sha256": "39780688be5fddf15a5fa9611ad6e130d3bb86f45bcb8b4a6c42d2baeee7df43",
+        "png": "evidence/phone-2026-12-06/app-phone-run1/01-phone-open.png",
+        "ppm": "evidence/phone-2026-12-06/app-phone-run1/01-phone-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "evidence/phone-2026-12-06/app-phone-run1",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T19:53:52",
+  "preflight": "\nPRE_MASTER_OWNED=boolean true\nPRE_MASTER_PID=822\nPRE_MASTER_LOG\n3 /tmp/nac-hmi-master.log\nNAC_FAKE_UNIT_START unit=ovip-sys-hmi-uifwkmasterprocess.service pid=822 t=793 argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen\nQInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory\nQInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory\nPRE_DLT\n"
+}

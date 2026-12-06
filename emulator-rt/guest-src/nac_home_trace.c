@@ -257,6 +257,46 @@ static void maybe_enable_hks(void *self)
     emit(b, n);
 }
 
+/* ---- labelled vehicle-frame fallback (NAC_HOME_VUC=1) ------------------
+ * The stock ingress is a 5-byte write on /dev/vuc_key (ntw.ko) read by
+ * CommandReader::readCommand, which calls CommandManager::commandReceived.
+ * When the emulated key device accepts the write but delivers nothing (the
+ * vuc node is read-side; spec-home-c measured vuc_key_fds=0 before ntw.ko was
+ * loaded, app-phone run5 fd=1/write rc=0 but no trigger_command), this shim
+ * calls that exact stock method with the same 5-byte HOME frame
+ * {00,01,00,24,01}. It is a labelled emulator-side vehicle-frame driver, not
+ * a change to shipped code: the HMI still has to perform its own requestShow.
+ * Frame bytes: byte1=1 is the SSW steering-wheel type, byte3=0x24 the HOME
+ * press, byte4=1 the press flag (notes/re/home-emit-2026-12-04.md §3.4/§5.5).
+ */
+static void *real_cmdrecv;
+static int vuc_calls;
+static int vuc_on(void)
+{
+    const char *e = getenv("NAC_HOME_VUC");
+    return e && e[0] == '1' && e[1] == '\0';
+}
+static void inject_vuc_frame(void *self)
+{
+    char b[BUF];
+    int n;
+    struct { unsigned char b[8]; } frame = {{0, 1, 0, 0x24, 1, 0, 0, 0}};
+    void *real;
+    if (vuc_calls >= 2) return;
+    real = resolve(&real_cmdrecv,
+                   "_ZN14CommandManager15commandReceivedERKN5uifwk7command12InputCommandE");
+    if (trace_on()) {
+        n = snprintf(b, sizeof b,
+                     "NAC_HOME_VUC SHIM=1 frame=0001002401 real=%d\n",
+                     real != 0);
+        emit(b, n);
+    }
+    if (!real) return;
+    vuc_calls++;
+    ((void (*)(void *, const void *))real)(
+        (char *)self + HMIMASTER_COMMANDMANAGER, &frame);
+}
+
 /* ---- HMIMaster::forceInputNotification(int) ----------------------------- */
 static void *real_force;
 void nac_home_force(void *self, int cmd)
@@ -272,6 +312,13 @@ void nac_home_force(void *self, int cmd)
                      self, cmd, real != 0);
         emit(b, n);
         maybe_enable_hks(self);
+    }
+    if (vuc_on()) {
+        /* Labelled fallback: deliver the stock 5-byte vehicle frame through
+         * the same method CommandReader uses, instead of the 4-byte force
+         * command that can never satisfy the SSW type gate. */
+        inject_vuc_frame(self);
+        return;
     }
     if (real)
         ((void (*)(void *, int))real)(self, cmd);

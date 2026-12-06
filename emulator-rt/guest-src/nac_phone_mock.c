@@ -105,6 +105,7 @@ extern int dbus_message_iter_close_container(void *, void *);
 #define TYPE_INT32 ((int)'i')
 #define TYPE_ARRAY ((int)'a')
 #define TYPE_STRUCT ((int)'(')
+#define TYPE_VARIANT ((int)'v')
 
 static int cstreq(const char *a, const char *b) {
     if (!a || !b) return 0;
@@ -431,6 +432,25 @@ static void reply_empty_calls(pointer conn, pointer msg, const char *member) {
     send_and_free(conn, ret, member, "q+a(qiii(si)b)");
 }
 
+/* org.freedesktop.DBus.Properties.GetAll -> a{sv}.
+ *
+ * GDBus proxy construction fetches all properties of every proxied interface;
+ * without this member the proxy is never created and TelephonyService never
+ * asks the plugin's own getters (app-phone run8/9 logged six GetAll calls and
+ * zero aggregation). The fixture has no writable properties, so a valid empty
+ * dictionary is the honest answer; all state is exposed by the interface
+ * methods/signals the mock already implements. */
+static void reply_empty_props(pointer conn, pointer msg, const char *member) {
+    pointer ret = dbus_message_new_method_return(msg);
+    void *it[32];
+    void *ar[32];
+    if (!ret) return;
+    dbus_message_iter_init_append(ret, it);
+    if (dbus_message_iter_open_container(it, TYPE_ARRAY, "{sv}", ar))
+        dbus_message_iter_close_container(it, ar);
+    send_and_free(conn, ret, member, "a{sv}");
+}
+
 /* Audio.GetHandsfreeActive -> ii */
 static void reply_two_ints(pointer conn, pointer msg, const char *member) {
     pointer ret = dbus_message_new_method_return(msg);
@@ -479,6 +499,12 @@ static void handle_call(pointer conn, pointer msg) {
     if (cstreq(member, "Ping")) {
         n_handled++;
         reply_empty(conn, msg, member);
+        return;
+    }
+    if (cstreq(member, "GetAll") && iface
+        && cstreq(iface, "org.freedesktop.DBus.Properties")) {
+        n_handled++;
+        reply_empty_props(conn, msg, member);
         return;
     }
 

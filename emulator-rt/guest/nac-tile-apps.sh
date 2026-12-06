@@ -232,6 +232,13 @@ name_owned() {   # bus-name -> status 0 iff the name has an owner
 tile_unit() {   # tile -> LUC unit string (empty when the tile has none)
     case "$1" in
         apps) echo ovip-sys-conn-internet-app.service ;;
+        # Phone has a shipped unit (ovip-sys-conn-phone-app.service) and its
+        # RCT is seeded by hmi-start's NAC_RT_SEED_RCT list. Without the stock
+        # sltMainScreenActive context call the phone tile opened, but the HMI
+        # stayed in a context where the carousel HOME line's display-context
+        # filter vetoed the dispatch (app-phone run8: filter_ret=0 with SSW
+        # state 1/0/0x24 already valid).
+        phone) echo ovip-sys-conn-phone-app.service ;;
         nav)  echo navapp.service ;;
         climate) echo ovip-sys-veh-climate.service ;;
         *)    echo "" ;;
@@ -749,15 +756,53 @@ start_phone_stack() {
     start_phone_provider
     if [ -x /usr/bin/hfc ] && [ -z "$(app_pid /usr/bin/hfc)" ]; then
         ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
             LD_LIBRARY_PATH=/usr/lib/ /usr/bin/hfc 1 >"$work/hfc.log" 2>&1 & )
-        echo "NAC_TILE_PHONE_STACK launch=hfc"
+        echo "NAC_TILE_PHONE_STACK launch=hfc pid=$!"
     fi
     if [ -x /usr/bin/TelephonyService ] && [ -z "$(app_pid /usr/bin/TelephonyService)" ]; then
+        # TelephonyService imports the stock persistence client library and
+        # resolves its resources through sd_pid_get_unit; the shipped unit is
+        # oip-pi-telephonyservice.service (WatchdogSec=10, BusName=
+        # com.contiautomotive.TelephonyService). Started outside that unit,
+        # the service exited before owning the name and never called the
+        # plugin (app-phone run1/run2: empty telephony.log, bus name absent,
+        # zero NAC_PHONE_MOCK_CALL). nac-fake-unit.sh is the same cgroup
+        # stand-in nav/genkit already use; no library is patched, the process
+        # really runs in that unit. The rc is written to telephony.log so a
+        # dead service is distinguishable from an absent plugin.
         ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
-            XDG_RUNTIME_DIR=/tmp /usr/bin/TelephonyService >"$work/telephony.log" 2>&1 & )
-        echo "NAC_TILE_PHONE_STACK launch=TelephonyService"
+            XDG_RUNTIME_DIR=/tmp NAC_RT_FAKE_UNITS="${NAC_RT_FAKE_UNITS:-1}" \
+            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
+            /bin/sh "$NAC_DIR/nac-fake-unit.sh" oip-pi-telephonyservice.service \
+            /usr/bin/TelephonyService >"$work/telephony.log" 2>&1
+          echo "NAC_TILE_PHONE_TELEPHONY_EXIT rc=$?" >>"$work/telephony.log" ) &
+        echo "NAC_TILE_PHONE_STACK launch=TelephonyService pid=$! unit=oip-pi-telephonyservice.service"
     fi
     sleep 2
+    for _pb in /usr/bin/hfc /usr/bin/TelephonyService; do
+        _pp=$(app_pid "$_pb")
+        echo "NAC_TILE_PHONE_STACK_ALIVE bin=${_pb##*/} pid=${_pp:-0}"
+    done
+    # Readiness gate on the stock interface: PhoneApplication is started right
+    # after this function, and under TCG the plugin scan can still be running.
+    # Wait (bounded) until TelephonyService's own GetPhoneDeviceList reports a
+    # device, so the shipped app's PhoneApi sees the connected list at startup
+    # instead of caching the disconnected state. Read-only stock call.
+    _pi=0
+    _devs=0
+    while [ "$_pi" -lt "${NAC_TILE_PHONE_READY_SECS:-20}" ]; do
+        _out=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+            --dest=com.contiautomotive.TelephonyService \
+            /com/contiautomotive/TelephonyService/TSObject \
+            com.contiautomotive.TelephonyService.PluginManager.GetPhoneDeviceList \
+            2>/dev/null)
+        _devs=$(echo "$_out" | /bin/busybox grep -a 'uint16' \
+            | /bin/busybox head -1 | /bin/busybox awk '{print $2}')
+        [ -n "$_devs" ] && [ "$_devs" -ge 1 ] 2>/dev/null && break
+        _pi=$((_pi+1)); sleep 1
+    done
+    echo "NAC_TILE_PHONE_STACK devices=${_devs:-0} wait=${_pi}s"
 }
 
 domain() {   # bus path iface.method

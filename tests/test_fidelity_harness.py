@@ -137,15 +137,20 @@ class MailboxBundlingTest(unittest.TestCase):
 
     def test_home_stage_bundles_watch_and_hmi_trace(self):
         # The bundle moved into the short guest evidence script because a
-        # single long extra.cmd line is truncated (apps-m7). The witness must
-        # still send exactly one HOME evidence command, and the script must
-        # emit both the watch and the HMI carousel count.
+        # single long extra.cmd line is truncated (apps-m7). The witness still
+        # sends exactly one full HOME evidence command; the carousel count is
+        # now also polled with the fast `homecount` mode (no watch/log dump)
+        # so a slow TCG guest cannot be read before its requestShow lands.
         src = (ROOT / 'tools/six_tile_witness.py').read_text()
-        hits = [c for c in self._calls(src) if 'nac-evidence.sh home' in c]
+        hits = [c for c in self._calls(src) if 'nac-evidence.sh home ' in c]
         self.assertEqual(len(hits), 1, 'HOME stage must send one evidence command')
+        self.assertTrue(any('nac-evidence.sh homecount ' in c
+                            for c in self._calls(src)),
+                        'HOME proof must be sampled through the fast counter')
         script = (ROOT / 'emulator-rt/guest/nac-evidence.sh').read_text()
         self.assertIn('SIX_WATCH_HOME', script)
         self.assertIn('SIX_HMI_HOME_BEGIN', script)
+        self.assertIn('homecount)', script)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,54 @@
+{
+  "tiles": [
+    "phone"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "phone": {
+      "open": true,
+      "home": false,
+      "pixels": 11904,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 347795,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "phone",
+        "sequence": 13,
+        "sha256": "9f697144bfdd13ce05b7ca0b03127b3a8018417dae5d364c9f16fa807945ddac",
+        "png": "evidence/phone-2026-12-06/app-phone-run2/01-phone-open.png",
+        "ppm": "evidence/phone-2026-12-06/app-phone-run2/01-phone-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "evidence/phone-2026-12-06/app-phone-run2",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T20:10:56",
+  "preflight": "; echo PRE_MASTER_OWNED\n\n=boolean true; echo PRE_MASTER_PID=$(/bin/busybox pidof UIFwkMasterProcess 2>/de\n\nv/null); echo PRE_MANAC_MOCK_PIDS t=140s master=826 hmi=1810\nSTER_LOG; wc -l /tmp/nac-hmi-master.log 2>&1; tail -n 20 /tm\n\np/nac-hmi-masNAC_MOCK_STATUSLINE_CLOCK_REKICK n=5 after_owner_s=150\nter.log 2>/dev/null; echo PRE_DLT; /bin/busybox grep -aE \"not in PR\n\nCT|CKey::saNAC_MOCK_PIDS t=160s master=826 hmi=1810\nve|startLUCApp|notifyAlive|mRequestedAppId|ERG_OVIP_HMI_LAST_APP\" /tm\n\np/nac-dlt-receive.log 2>/dev/null | tail -25; echo "
+}
