@@ -1176,8 +1176,16 @@ def main() -> int:
     # The working reference lane (w6-app-lucshow-6) also ran the app-service
     # hooks and the foreground W1 broker registration; without them the apps
     # context call is skipped and the app never reaches its first swap.
-    if 'apps' in SELECTED:
+    #
+    # Settings also needs app_services: its CPersistence calls go through
+    # libpersistence_client_library -> org.genivi.persistence.admin, which
+    # app_services starts (pers_admin_svc). Without NAC_RT_APP_SERVICES=1 a
+    # settings-only witness logs NAC_RT_APP_SERVICES_SKIPPED and pclInitLibrary
+    # fails with -36, so the opt-in profile-name fixture never has a PAS to
+    # write to. This is a service prerequisite, not a data/UI shortcut.
+    if 'apps' in SELECTED or 'settings' in SELECTED:
         os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
+    if 'apps' in SELECTED:
         os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
     # Opt-in HOME-path trace in the real master (ClientBroker ->
     # HMIMaster::forceInputNotification -> CommandManager). The shim is inert

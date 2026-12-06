@@ -32,10 +32,14 @@ NAC_PCL_SEED=/tmp/nac/libNacPclSeed.so
 NAC_PCL_DIR=/tmp/nac/assets
 [ -e "$NAC_PCL_SEED" ] || { echo "NAC_PCL_FIXTURE_NO_SEEDER path=$NAC_PCL_SEED"; return 0; }
 
+# SettingsApp passes the shipped literal `ovip-sys-hmi-settings` to
+# pclInitLibrary (libSettingsHMILib VMA 0x3787e838), not the old
+# `...-settings-app` name that matched no shipped unit. The app id, the RCT
+# directory and NAC_PCL_SEED_APP must all be the same string.
 nac_pcl_tag() {
     case "$1" in
         ovip-sys-conn-internet-app) echo internet ;;
-        ovip-sys-hmi-settings-app)  echo settings ;;
+        ovip-sys-hmi-settings)      echo settings ;;
         ovip-sys-media-app)         echo media ;;
         ovip-sys-veh-climate)       echo climate ;;
         *) echo "" ;;
@@ -58,7 +62,7 @@ if ! pidof pers_admin_svc >/dev/null 2>&1; then
 fi
 echo "NAC_PCL_FIXTURE_PERSADMIN wait=${n}s"
 
-apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-media-app ovip-sys-veh-climate"}
+apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings ovip-sys-media-app ovip-sys-veh-climate"}
 for unit in $apps; do
     tag=$(nac_pcl_tag "$unit")
     if [ -z "$tag" ]; then
