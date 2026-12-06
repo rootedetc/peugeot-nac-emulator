@@ -594,3 +594,15 @@ Decision table:
   are prerequisites for the next native-AFW observation, and that the real
   AFW’s `libProfileManager` must reach `CProfileManager::onStart` for
   `com.ovip.afw.ProfileManagement` to be owned.
+
+---
+
+## Tooling note
+
+Static bytes and instructions were read with GNU/LLVM `objdump`; decompilation
+used Ghidra 12.1.4 headless in a temporary project (read-only import, no target
+execution). REA’s connected Ghidra provider refused 12.1.4 as older than its
+12.2 floor, so the REA MCP was used for its target-free parsers
+(`inspect_native_initializers`, `inspect_elf_dependencies`) and the Ghidra
+decompiler was driven directly; no REA tool was needed for the final claims.
+No QEMU, no `prepare_rt`, no worker, and no firmware byte was touched.
