@@ -1,0 +1,103 @@
+# Marker index — spec-startup-r7-run1 (guest-console.log line numbers)
+# Note: NAC_RT_AFW_LOG_BEGIN/END brackets are nac_aec_dump replays of
+# /tmp/nac-hmi-framework.log. The live AFW pass is the block after
+# NAC_RT_AFW_INIT_PRELOADED, before the first replay.
+
+NAC_RT_AFW_NATIVE_ENABLED  count=1
+NAC_RT_AFW_INIT_ENV=1      count=1
+NAC_RT_AFW_INIT_PRELOADED  count=1
+NAC_RT_AEC_DB_CHECK        count=1
+NAC_RT_AFW_LOG_BEGIN       count=2
+NAC_RT_AFW_LOG_END         count=2
+NAC_AFW_INIT_CTOR_BEGIN    count=2
+NAC_AFW_INIT_BEGIN         count=2
+NAC_AFW_INIT_DLOPEN_OK     count=16
+NAC_AFW_INIT_INST          count=16
+NAC_AFW_INIT_REGTYPE       count=12
+NAC_AFW_INIT_LIB_DONE      count=16
+NAC_AFW_INIT_END           count=2
+NAC_AFW_INIT_CTOR_END      count=2
+NAC_MASTER_PROBE           count=1
+NAC_MASTER_BUS_WAIT        count=1
+NAC_MASTER_SVC_WAIT        count=1
+NAC_MASTER_START           count=1
+NAC_MASTER_PID             count=1
+NAC_MASTER_WAIT            count=1
+NAC_MASTER_WATCH alive     count=5
+
+## exact key lines
+
+429:NAC_RT_AFW_NATIVE_ENABLED (8-extension ctor registration)
+430:NAC_RT_AFW_INIT_ENV=1
+431:NAC_RT_AFW_INIT_PRELOADED
+433:NAC_MASTER_PROBE t=527 socket=1 listnames=1 path=/run/dbus/system_bus_socket
+434:NAC_MASTER_BUS_WAIT wait=0s ready=1
+435:NAC_MASTER_MOCK_WAIT done=1 mode=hmi
+436:NAC_MASTER_SVC_WAIT wait=0s missing=none
+437:NAC_MASTER_START attempt=1 t=527 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+439:NAC_MASTER_PID attempt=1 pid=831
+440:NAC_RT_AFW_LOG_BEGIN
+441:NAC_RT_AFW_LOG_END
+457:NAC_AFW_INIT_CTOR_BEGIN
+458:NAC_AFW_INIT_BEGIN trigger=constructor mode=default
+498:NAC_AFW_INIT_END trigger=constructor libs=8
+499:NAC_AFW_INIT_CTOR_END
+511:NAC_RT_AEC_DB_CHECK=FOUND path=/tmp/aec.db.sqlite
+513:NAC_RT_AFW_LOG_BEGIN
+514:NAC_AFW_INIT_CTOR_BEGIN
+515:NAC_AFW_INIT_BEGIN trigger=constructor mode=default
+555:NAC_AFW_INIT_END trigger=constructor libs=8
+556:NAC_AFW_INIT_CTOR_END
+568:NAC_RT_AFW_LOG_END
+591:NAC_MASTER_WAIT owned=1 wait=31s attempt=1 pid=831 lived=0 comm=UIFwkMasterProc
+594:NAC_MASTER_WATCH_BEGIN secs=20
+595:NAC_MASTER_WATCH alive at=0s name=UIFwkMasterProcess pid=831
+596:NAC_MASTER_WATCH alive at=0s name=dbus-daemon pid=558
+597:NAC_MASTER_WATCH alive at=0s name=CarInfo pid=626
+598:NAC_MASTER_WATCH alive at=0s name=ApplicationFwkCore pid=629
+
+## live AFW pass (first block, 8 libraries)
+
+NAC_AFW_INIT_CTOR_BEGIN
+NAC_AFW_INIT_BEGIN trigger=constructor mode=default
+NAC_AFW_INIT_LIB i=1/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libPersistenceAccessManagement.so
+NAC_AFW_INIT_DLOPEN_OK i=1 handle=0x1fae450
+NAC_AFW_INIT_INST i=1/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libPersistenceAccessManagement.so inst=0x1fb0888 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=1/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=2/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libDatabaseAccessManagement.so
+NAC_AFW_INIT_DLOPEN_OK i=2 handle=0x1fbfdf8
+NAC_AFW_INIT_INST i=2/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libDatabaseAccessManagement.so inst=0x1fc08b0 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=2/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=3/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAEC.so
+NAC_AFW_INIT_DLOPEN_OK i=3 handle=0x1fc0b28
+NAC_AFW_INIT_INST i=3/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAEC.so inst=0x1fc1b88 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=3 fn=_Z38registerApplicationControlServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_REGTYPE i=3 fn=_Z41registerApplicationManagementServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=3/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=4/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libContentBrokerManager.so
+NAC_AFW_INIT_DLOPEN_OK i=4 handle=0x1fc94d0
+NAC_AFW_INIT_INST i=4/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libContentBrokerManager.so inst=0x1fc9dd0 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=4 fn=_Z30registerContentBrokerMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_REGTYPE i=4 fn=_Z31registerControlServiceMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=4/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=5/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so
+NAC_AFW_INIT_DLOPEN_OK i=5 handle=0x1fcba38
+NAC_AFW_INIT_INST i=5/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so inst=0x1fcbec8 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=5/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=6/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libProfileManager.so
+NAC_AFW_INIT_DLOPEN_OK i=6 handle=0x1fcc5e0
+NAC_AFW_INIT_INST i=6/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libProfileManager.so inst=0x1fcca38 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=6 fn=_Z28registerProfileMgmtMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=6/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=7/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libResetManager.so
+NAC_AFW_INIT_DLOPEN_OK i=7 handle=0x1fcd460
+NAC_AFW_INIT_INST i=7/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libResetManager.so inst=0x1fb07e8 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=7 fn=_Z38registerApplicationControlServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=7/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=8/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libSEMAppFwExtention.so
+NAC_AFW_INIT_DLOPEN_OK i=8 handle=0x1fce4f8
+NAC_AFW_INIT_INST i=8/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libSEMAppFwExtention.so inst=0x1fcf7a0 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=8/8 CallerReference=-1
+NAC_AFW_INIT_AEC_DB path=/tmp/aec.db.sqlite present=0 tmp_writable=1
+NAC_AFW_INIT_END trigger=constructor libs=8
+NAC_AFW_INIT_CTOR_END

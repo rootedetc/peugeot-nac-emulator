@@ -1,0 +1,2 @@
+qemu-gate: acquired slot 7 (pid 28025)
+probe: evidence dir /Users/marko/.local/share/opencode/worktree/b7cbce/orch-startup-replica7/evidence/startup-afw-native-2026-12-06/spec-startup-r7-run1 already has files; use a new --evidence path for a new run
