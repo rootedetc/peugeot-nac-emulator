@@ -53,6 +53,7 @@ import re
 import signal
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -65,6 +66,7 @@ import bench_boot  # noqa: E402  (acquire_gate / release_gate / host_snapshot)
 import nac_tile_router  # noqa: E402
 import qemu_rt3  # noqa: E402  (ROOTFS_SD, RT, IMG, disk_overlay, loadvm_tag)
 import qemu_slots  # noqa: E402  (slot-derived ports; one source of truth)
+import rt_viewer  # noqa: E402  (NACP/NACR wire constants + answer parser)
 import run_visible_emu  # noqa: E402
 from nac_tile_router import whd_center  # noqa: E402
 from qmp_client import QmpClient, QmpError, connect as qmp_connect  # noqa: E402
@@ -378,6 +380,7 @@ def build_manifest(overlay: Path, tag: str) -> dict:
         'ports': ','.join(str(p) for p in lane_ports()),
         'stream_names': stream_names(),
         'probe_port': park_probe_port_now(),
+        'control_port': qemu_slots.control_port(slot_number()),
         'profile': dict(PINNED_PROFILE),
     }
 
@@ -423,6 +426,9 @@ def verify_manifest(overlay: Path, tag: str) -> tuple[dict, list]:
     if manifest.get('probe_port') not in (None, park_probe_port_now()):
         failures.append(f"probe_port: capture {manifest.get('probe_port')!r} != "
                         f"this slot's {park_probe_port_now()!r}")
+    if manifest.get('control_port') not in (None, qemu_slots.control_port(slot_number())):
+        failures.append(f"control_port: capture {manifest.get('control_port')!r} != "
+                        f"this slot's {qemu_slots.control_port(slot_number())!r}")
     base_sha = sha256_of(qemu_rt3.ROOTFS_SD)
     if manifest.get('rootfs_base_sha256') != base_sha:
         failures.append('rootfs-sd.img sha256 changed since capture')
@@ -451,6 +457,10 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
     env['NAC_RT_PORT'] = str(port_base())
     env['NAC_RT_HMI_PORT'] = str(port_base())
     env['NAC_RT_STREAM_PARK_PORT'] = str(park_probe_port_now())
+    # Guest -> host reverse control channel (the only direction the parked
+    # capture can use on this host; host -> guest hostfwd does not reach the
+    # guest application). Host listener is ViewerServer's control channel.
+    env['NAC_RT_STREAM_CTL'] = f'10.0.2.2:{qemu_slots.control_port(slot_number())}'
     env['NAC_QEMU_SLOT'] = str(slot_number())
     if mode in ('create', 'resume') and overlay is not None:
         env['NAC_RT_DISK_OVERLAY'] = str(overlay)
@@ -491,17 +501,170 @@ DIRECT_FOLLOWUP_S = 6.0          # CLI DIRECT after a timer release
 SIDECAR_SAMPLE_S = 2.0           # carrier readback cadence while unanswered
 
 
-def cli_attempt(server) -> tuple[dict, str]:
-    """ATTEMPT over the frame socket, then the parked bridge's probe listener.
+class ControlChannel:
+    """Host end of the guest-initiated parked control channel (2026-12-06).
+
+    While a capture is parked the guest dials 10.0.2.2:<control_port> -- the
+    same direction every frame stream uses -- and serves NACP/NACR there. The
+    host binds this listener before QEMU starts, so the park state can be read
+    and released AFTER a -loadvm, when host -> guest delivery through the slirp
+    hostfwd does not reach the guest application (create-1/2, resume-1/2 on
+    2026-12-06: the host connect completes but no byte is ever answered).
+
+    Non-blocking and self-healing: the restored guest reconnects on its own
+    (its first post-load ping fails against the pre-load peer), and a new
+    connection replaces the old one here.
+    """
+
+    def __init__(self, port, out=None):
+        self.port = int(port)
+        self.out = out or sys.stdout
+        self.conn = None
+        self.buf = bytearray()
+        self.pings = 0
+        self.pids = set()
+        self.answers = []
+        self.last_ping = None
+        self.connections = 0
+        self.error = None
+        self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.listener.bind(('127.0.0.1', self.port))
+        self.listener.listen(4)
+        self.listener.setblocking(False)
+        self.port = self.listener.getsockname()[1]   # 0 -> the bound port
+
+    def _drop(self, reason='closed'):
+        if self.conn is not None:
+            try:
+                self.conn.close()
+            except OSError:
+                pass
+        self.conn = None
+        self.buf.clear()
+        self.error = reason
+
+    def poll(self):
+        if self.conn is None:
+            try:
+                conn, _ = self.listener.accept()
+            except (BlockingIOError, OSError):
+                return
+            conn.setblocking(False)
+            self.conn = conn
+            self.connections += 1
+            self.buf.clear()
+        try:
+            data = self.conn.recv(65536)
+        except (BlockingIOError, OSError):
+            return
+        if not data:
+            self._drop('eof')
+            return
+        self.buf.extend(data)
+        self._parse()
+
+    def _parse(self):
+        while True:
+            pick = None
+            for tag, size in ((rt_viewer.PING_MAGIC, rt_viewer.PING_SIZE),
+                              (rt_viewer.CLI_MAGIC, rt_viewer.CLI_ANSWER_SIZE)):
+                at = self.buf.find(tag)
+                if at >= 0 and (pick is None or at < pick[0]):
+                    pick = (at, size, tag)
+            if pick is None:
+                if len(self.buf) > 3:
+                    del self.buf[:-3]
+                return
+            at, size, tag = pick
+            if len(self.buf) - at < size:
+                if at:
+                    del self.buf[:at]
+                return
+            raw = bytes(self.buf[at:at + size])
+            del self.buf[:at + size]
+            if tag == rt_viewer.PING_MAGIC:
+                self.pings += 1
+                self.pids.add(struct.unpack('<I', raw[4:8])[0])
+                self.last_ping = time.monotonic()
+            else:
+                self.answers.append(rt_viewer.parse_cli_answer(raw))
+
+    def send(self, action, timeout=1.5):
+        """One NACR record on the live control connection; answered is the pass."""
+        info = {'transport': 'control', 'port': self.port, 'action': action,
+                'sent': False, 'answered': False}
+        if self.conn is None:
+            # The guest dials on its own schedule (500 ms retry while parked);
+            # give it a bounded moment instead of declaring "not connected" on
+            # the first poll.
+            deadline = time.monotonic() + min(1.0, max(0.1, timeout))
+            while self.conn is None and time.monotonic() < deadline:
+                self.poll()
+                time.sleep(0.01)
+        if self.conn is None:
+            info['error'] = 'not connected'
+            return info
+        before = len(self.answers)
+        try:
+            self.conn.setblocking(True)
+            self.conn.settimeout(1.0)
+            self.conn.sendall(rt_viewer.CLI_MAGIC + bytes((action, 0)))
+            info['sent'] = True
+        except OSError as exc:
+            info['error'] = f'{type(exc).__name__}: {exc}'
+            self._drop('send failed')
+            return info
+        finally:
+            if self.conn is not None:
+                try:
+                    self.conn.setblocking(False)
+                except OSError:
+                    pass
+        deadline = time.monotonic() + timeout
+        while len(self.answers) <= before and time.monotonic() < deadline:
+            self.poll()
+            time.sleep(0.01)
+        if len(self.answers) > before:
+            info['answered'] = True
+            info['answer'] = dict(self.answers[before])
+        elif 'error' not in info:
+            info['error'] = 'no NACR answer on the control channel'
+        return info
+
+    def state(self):
+        return {
+            'port': self.port, 'connected': self.conn is not None,
+            'connections': self.connections, 'pings': self.pings,
+            'pids': sorted(self.pids),
+            'last_ping_age_s': (round(time.monotonic() - self.last_ping, 3)
+                                if self.last_ping else None),
+            'answers': len(self.answers), 'error': self.error,
+        }
+
+    def close(self):
+        self._drop('closed by host')
+        try:
+            self.listener.close()
+        except OSError:
+            pass
+
+
+def cli_attempt(server, ctl=None) -> tuple[dict, str]:
+    """ATTEMPT over the control channel, then the frame socket, then the probe.
 
     A NACR record can only travel on a socket that EXISTS. A parked capture
-    holds no stream fd by design (the park closed it before savevm), and a
-    fresh-process restore has not connected yet, so the probe listener --
-    created AFTER the park, therefore never rewound by loadvm -- is the one
-    control socket that is live BEFORE a release. Both transports are tried in
-    that order; the one that answers is recorded, and a stream attempt that was
-    merely "not connected" never hides a probe answer.
+    holds no stream fd by design, and after restore host -> guest hostfwd does
+    not reach the guest application (2026-12-06), so the guest-initiated
+    control channel is the only transport that can answer BEFORE a release.
+    The frame socket (live captures / after a release) and the probe listener
+    (legacy inbound path) remain as fallbacks; the transport that answered is
+    recorded, and silence on one never hides an answer from another.
     """
+    if ctl is not None:
+        ans = ctl.send(rt_viewer.CLI_ATTEMPT, timeout=1.0)
+        if ans.get('answered'):
+            return ans, 'control'
     ans = server.cli_send('hmi', 1, timeout_s=0.6)
     if ans.get('answered'):
         return ans, 'stream'
@@ -615,10 +778,12 @@ def observe_hmi_after_restore(st: dict, server, now: float) -> None:
     }
 
 
-def advance_diag_release(info: dict, server, now: float) -> None:
+def advance_diag_release(info: dict, server, now: float, ctl=None) -> None:
     """Drive the in-band release policy once per witness poll (never blocks)."""
     if not diag_enabled() or info.get('released'):
         return
+    if ctl is not None:
+        ctl.poll()
     t_qemu = STATE.get('t_qemu', now)
     ev = info.setdefault('inband', {
         'enabled': True, 'order': 'cli-attempt -> cli-release (else probe -> timer)',
@@ -646,7 +811,7 @@ def advance_diag_release(info: dict, server, now: float) -> None:
                       f'back to the probe port', flush=True)
             else:
                 ev['t_last_attempt'] = time.monotonic()
-                ans, transport = cli_attempt(server)
+                ans, transport = cli_attempt(server, ctl)
                 entry = {'t_s': round(now - t_qemu, 3), 'sent': ans.get('sent'),
                          'answered': ans.get('answered'), 'transport': transport,
                          'answer': ans.get('answer'), 'error': ans.get('error')}
@@ -708,7 +873,9 @@ def advance_diag_release(info: dict, server, now: float) -> None:
         elif time.monotonic() - ev.get('t_last_release', 0.0) >= RELEASE_ORDER_SPACING_S:
             ev['t_last_release'] = time.monotonic()
             transport = answered[-1].get('transport', 'stream')
-            if transport == 'probe-listener':
+            if transport == 'control' and ctl is not None:
+                r = ctl.send(rt_viewer.CLI_RELEASE, timeout=1.5)
+            elif transport == 'probe-listener':
                 r = server.probe_cli_send(park_probe_port(server), 2)
             else:
                 r = server.cli_send('hmi', 2, timeout_s=1.0)
@@ -841,40 +1008,60 @@ def guest_park_diag(info: dict, out=None, wait_s: float = 2.0) -> None:
         info['guest_diag_error'] = 'no PARKDIAG block on the console in %.1fs' % wait_s
 
 
-def park_bridge_readback(info: dict, server, attempts: int = 4) -> None:
-    """Ask the (just latched) bridge for its own park state over the listener.
+def park_bridge_readback(info: dict, server, ctl=None, attempts: int = 4) -> None:
+    """Ask the (just latched) bridge for its own park state.
 
     The socket drop proves the HMI frame stream is gone; this NACR answer
-    proves the PARK is actually latched and the probe listener is bound -- the
-    `park.parked=true` observation the instant chain starts from. Paced and
-    bounded: it must never delay the create stage for long, and a missing
-    answer is recorded, never invented.
+    proves the PARK is actually latched and the control listener is bound -- the
+    `park.parked=true` observation the instant chain starts from. The
+    guest-initiated control channel is tried first (the only transport that
+    works in BOTH directions here); the probe listener is the legacy fallback.
+    Paced and bounded; a missing answer is recorded, never invented.
     """
     port = park_probe_port(server)
     info['bridge_probe_port'] = port
+    if ctl is not None:
+        for _ in range(attempts):
+            ans = ctl.send(rt_viewer.CLI_ATTEMPT, timeout=0.8)
+            if ans.get('answered'):
+                info['bridge_state'] = ans.get('answer')
+                info['bridge_state_transport'] = 'control'
+                info['bridge_state_t_s'] = round(time.monotonic() - info['t_request'], 2)
+                print(f'INSTANT park: bridge NACR parked='
+                      f'{ans["answer"].get("parked")} '
+                      f'transport=control '
+                      f'own={ans["answer"].get("own_connects")} '
+                      f't={info["bridge_state_t_s"]:.2f}s (pre-savevm)', flush=True)
+                return
+            info['bridge_state_error'] = ans.get('error')
+            time.sleep(0.2)
     probe = getattr(server, 'probe_cli_send', None)
     if probe is None:
-        info['bridge_state_error'] = 'viewer has no probe CLI (offline test fake)'
-        return
-    for attempt in range(attempts):
-        ans = probe(port, 1, timeout_s=0.5)
-        if ans.get('answered'):
-            info['bridge_state'] = ans.get('answer')
-            info['bridge_state_t_s'] = round(time.monotonic() - info['t_request'], 2)
-            print(f'INSTANT park: bridge NACR parked='
-                  f'{ans["answer"].get("parked")} '
-                  f'listen={ans["answer"].get("listen_bound")} '
-                  f'own={ans["answer"].get("own_connects")} '
-                  f't={info["bridge_state_t_s"]:.2f}s (pre-savevm)', flush=True)
+        info['bridge_state_error'] = info.get('bridge_state_error') or \
+            'viewer has no probe CLI (offline test fake)'
+        if ctl is None:
             return
-        info['bridge_state_error'] = ans.get('error')
-        time.sleep(0.2)
+    else:
+        for attempt in range(attempts):
+            ans = probe(port, 1, timeout_s=0.5)
+            if ans.get('answered'):
+                info['bridge_state'] = ans.get('answer')
+                info['bridge_state_transport'] = 'probe-listener'
+                info['bridge_state_t_s'] = round(time.monotonic() - info['t_request'], 2)
+                print(f'INSTANT park: bridge NACR parked='
+                      f'{ans["answer"].get("parked")} '
+                      f'listen={ans["answer"].get("listen_bound")} '
+                      f'own={ans["answer"].get("own_connects")} '
+                      f't={info["bridge_state_t_s"]:.2f}s (pre-savevm)', flush=True)
+                return
+            info['bridge_state_error'] = ans.get('error')
+            time.sleep(0.2)
     print(f'INSTANT park: bridge NACR unanswered ({info.get("bridge_state_error")}); '
           f'the socket-drop ack stands alone', flush=True)
     guest_park_diag(info)
 
 
-def park_poll(info: dict, server) -> str | None:
+def park_poll(info: dict, server, ctl=None) -> str | None:
     """Advance the park stage once per poll(); 'parked'/'failed'/None."""
     if info.get('parked'):
         return 'parked'
@@ -884,7 +1071,7 @@ def park_poll(info: dict, server) -> str | None:
         info['seconds'] = round(time.monotonic() - info['t_request'], 2)
         print(f'INSTANT park: parked=True dt={info["seconds"]:.2f}s '
               f'ack=hmi-socket-dropped', flush=True)
-        park_bridge_readback(info, server)
+        park_bridge_readback(info, server, ctl)
         return 'parked'
     waited = time.monotonic() - info['t_request']
     if waited > PARK_WAIT_S:
@@ -1535,6 +1722,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
     }
     release: dict = {'requested': park_enabled(), 'parked_capture': park_enabled(),
                      'console': None, 'probe': None}
+    # Guest-initiated control channel: bind BEFORE QEMU spawns so a restored
+    # guest can dial it as soon as it resumes (the guest retries every 500 ms).
+    ctl = None
+    if park_enabled():
+        try:
+            ctl = ControlChannel(qemu_slots.control_port(slot_number()))
+            print(f'INSTANT control: listening on 127.0.0.1:{ctl.port} '
+                  f'(guest reverse channel 10.0.2.2:{ctl.port})', flush=True)
+        except OSError as exc:
+            STATE['control_channel_error'] = f'{type(exc).__name__}: {exc}'
+            print(f'INSTANT control: listener FAILED {exc!r}', flush=True)
     if mode == 'resume':
         if park_enabled():
             # Fresh process on a PARKED capture: the console command is queued
@@ -1639,6 +1837,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
             if st.get('unpark') is not None:
                 result['stream_unpark'] = st['unpark']
             if mode in ('resume', 'create', 'smoke'):
+                result['control_channel'] = (
+                    ctl.state() if ctl is not None
+                    else {'error': STATE.get('control_channel_error')})
                 result['stream_release'] = dict(
                     release,
                     release_ports=release_ports(server),
@@ -1726,7 +1927,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                     if st['park'] is None:
                         st['park'] = park_request()
                         return None
-                    verdict = park_poll(st['park'], server)
+                    verdict = park_poll(st['park'], server, ctl)
                     if verdict is None:
                         return None
                     if verdict == 'failed':
@@ -1752,7 +1953,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 return finish('ok' if st['savevm'].get('valid') else 'savevm-invalid')
         elif mode == 'resume':
             if release.get('parked_capture') and not st['done']:
-                advance_diag_release(release, server, now)
+                advance_diag_release(release, server, now, ctl=ctl)
             if st['t_first_frame'] is None:
                 # A parked capture restores SILENT: before anything reaches the
                 # viewer, release the bridge.
@@ -1813,7 +2014,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                         if st['park'] is None:
                             st['park'] = park_request()
                             return None
-                        verdict = park_poll(st['park'], server)
+                        verdict = park_poll(st['park'], server, ctl)
                         if verdict is None:
                             return None
                         if verdict == 'failed':
@@ -1871,7 +2072,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
             if release.get('parked_capture'):
                 # Same non-blocking release policy as fresh-process resume; the
                 # first load in this process restores the parked capture too.
-                advance_diag_release(release, server, now)
+                advance_diag_release(release, server, now, ctl=ctl)
             # post-load: first fresh frame on a post-epoch HMI connection
             if (st['t_first_frame_after_load_s'] is None and inter is not None
                     and hmi is not None and hmi.generation > st['restore_epoch']
@@ -1936,7 +2137,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 # post-reload: a fresh post-epoch connection must carry the real
                 # carousel again (rollback, not the app state left behind).
                 if release.get('parked_capture') and not release.get('released'):
-                    advance_diag_release(release, server, now)
+                    advance_diag_release(release, server, now, ctl=ctl)
                 if (hmi is not None and hmi.generation > st['restore_epoch']
                         and hmi.frame_generation == hmi.generation
                         and frames.get('hmi') is not None

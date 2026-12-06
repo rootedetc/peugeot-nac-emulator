@@ -30,6 +30,7 @@ extern int strcmp(const char *, const char *);
 extern char *strstr(const char *, const char *);
 extern __SIZE_TYPE__ strlen(const char *);
 extern void *memcpy(void *, const void *, __SIZE_TYPE__);
+extern void *memmove(void *, const void *, __SIZE_TYPE__);
 extern void *memset(void *, int, __SIZE_TYPE__);
 typedef struct _IO_FILE FILE;
 extern FILE *stderr;
@@ -333,6 +334,27 @@ static const char *const stream_park_release_marker = "NAC_RT_STREAM_PARK_RELEAS
  * to until the bridge unparks. Defined below stream_cli(), where the wire
  * state is in scope. */
 static int park_probe_control(int conn);
+/* Reverse control channel state (definition follows stream_cli()). */
+static int stream_ctl_sock = -1;
+static int stream_ctl_port;
+static char stream_ctl_host[64];
+static int stream_ctl_parsed;
+static long stream_ctl_last_try_ms;
+static long stream_ctl_last_ping_ms;
+static unsigned char stream_ctl_in[16];
+static int stream_ctl_have;
+
+/* Reverse control channel while parked (2026-12-06). Host -> guest delivery
+ * through the slirp hostfwd is NOT usable on this lane (the host connect is
+ * accepted by slirp but never reaches the guest application: create-1
+ * ECONNRESET, create-2 EOF, resume 20 s of unanswered NACR). Guest -> host is
+ * how every frame already travels (10.0.2.2:<port>), so while parked the
+ * bridge dials NAC_RT_STREAM_CTL and serves the same NACP/NACR records there.
+ * The socket is redundant by design: it pings every 800 ms and is closed and
+ * re-dialled on any error, so a snapshot that captures it live can never leave
+ * the restored guest silent (the first post-load ping fails against the dead
+ * peer and the loop reconnects to the new host). */
+static int stream_ctl_step(void);
 
 static int stream_connect(void) {
     const char *spec = getenv("NAC_RT_STREAM");
@@ -2515,9 +2537,13 @@ static int park_listen_open(void) {
         fprintf(stderr, "NAC_RT_STREAM_PARK_LISTEN rc=-1 port=%d reason=listen\n", port);
         close(s); return -1;
     }
-    {   /* The listener never blocks: recv() on the accepted client gives up
-         * immediately and the loop's own usleep() paces the window. */
-        struct timeval tv; tv.tv_sec = 0; tv.tv_usec = 0;
+    {   /* 1 ms accept timeout: accept() then returns EAGAIN instead of
+         * sleeping in the kernel. A BLOCKING accept captured by savevm is a
+         * dead end after loadvm (nothing can ever wake it on this lane), and
+         * while parked it also starved the release timer and the marker-file
+         * path. 1 ms is the shortest portable timeout that is not "disabled"
+         * (SO_RCVTIMEO 0 means wait forever on Linux). */
+        struct timeval tv; tv.tv_sec = 0; tv.tv_usec = 1000;
         setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     }
     stream_park_listen = s;
@@ -2553,6 +2579,9 @@ static int park_window_step(long t_park_ms) {
             close(c);
         }
     }
+    /* The reverse channel is the one that can still reach the host after a
+     * loadvm (guest -> host); service it every parked-window step. */
+    if (!release && stream_ctl_step()) release = 1;
     if (!release) {
         int auto_s = park_auto_seconds();
         if (auto_s > 0 && t_park_ms > 0 && park_monotonic_ms() - t_park_ms >= (long)auto_s * 1000L) {
@@ -2779,6 +2808,142 @@ static int park_probe_control(int conn) {
     }
 }
 
+/* ---- reverse control channel while parked (2026-12-06) -------------------- */
+/* Parse NAC_RT_STREAM_CTL "host:port" once. 0 = disabled. */
+static int stream_ctl_spec(void) {
+    const char *spec;
+    const char *colon;
+    __SIZE_TYPE__ i, n;
+    if (stream_ctl_parsed) return stream_ctl_port;
+    stream_ctl_parsed = 1;
+    spec = getenv("NAC_RT_STREAM_CTL");
+    if (!spec || !*spec) return 0;
+    for (i = 0; spec[i]; i++) if (spec[i] == ':') break;
+    if (!spec[i]) return 0;
+    colon = spec + i;
+    n = (__SIZE_TYPE__)(colon - spec);
+    if (n > sizeof(stream_ctl_host) - 1) n = sizeof(stream_ctl_host) - 1;
+    memcpy(stream_ctl_host, spec, n); stream_ctl_host[n] = 0;
+    stream_ctl_port = atoi(colon + 1);
+    if (stream_ctl_port <= 0 || stream_ctl_port > 65535) stream_ctl_port = 0;
+    return stream_ctl_port;
+}
+
+static void stream_ctl_close(void) {
+    if (stream_ctl_sock >= 0) {
+        close(stream_ctl_sock);
+        stream_ctl_sock = -1;
+    }
+    stream_ctl_have = 0;
+}
+
+static int stream_ctl_open(void) {
+    int port = stream_ctl_spec();
+    struct sockaddr_in addr;
+    struct timeval tv;
+    int s;
+    if (!port) return -1;
+    s = socket(AF_INET, SOCK_STREAM, 0);
+    if (s < 0) return -1;
+    tv.tv_sec = 1; tv.tv_usec = 0;
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    tv.tv_sec = 0; tv.tv_usec = 50000;   /* 50 ms: one control read per step */
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons((unsigned short)port);
+    addr.sin_addr.s_addr = inet_addr(stream_ctl_host);
+    if (connect(s, &addr, sizeof(addr)) != 0) {
+        close(s);
+        return -1;
+    }
+    stream_ctl_sock = s;
+    stream_ctl_have = 0;
+    stream_ctl_last_ping_ms = 0;
+    {
+        extern int getpid(void);
+        fprintf(stderr, "NAC_RT_STREAM_CTL_CONNECTED host=%s port=%d pid=%d\n",
+                stream_ctl_host, port, getpid());
+    }
+    return 0;
+}
+
+/* One non-blocking step of the parked control channel. Returns 1 when the
+ * host's NACR release was applied (same effect as the probe byte). */
+static int stream_ctl_step(void) {
+    long now;
+    int release = 0;
+    if (!stream_ctl_spec()) return 0;
+    now = park_monotonic_ms();
+    if (stream_ctl_sock < 0) {
+        if (now - stream_ctl_last_try_ms < 500) return 0;
+        stream_ctl_last_try_ms = now;
+        (void)stream_ctl_open();
+        return 0;
+    }
+    if (now - stream_ctl_last_ping_ms >= 800) {
+        extern int getpid(void);
+        char p[8];
+        int pid = getpid();
+        p[0] = 'N'; p[1] = 'A'; p[2] = 'C'; p[3] = 'P';
+        p[4] = (char)(pid & 0xff); p[5] = (char)((pid >> 8) & 0xff);
+        p[6] = (char)((pid >> 16) & 0xff); p[7] = (char)((pid >> 24) & 0xff);
+        stream_ctl_last_ping_ms = now;
+        if (send_all(stream_ctl_sock, p, sizeof(p)) != 0) {
+            fprintf(stderr, "NAC_RT_STREAM_CTL_LOST reason=ping\n");
+            stream_ctl_close();
+            return 0;
+        }
+    }
+    for (;;) {
+        int n = (int)recv(stream_ctl_sock, stream_ctl_in + stream_ctl_have,
+                          (__SIZE_TYPE__)(sizeof(stream_ctl_in) - stream_ctl_have), 0);
+        if (n < 0) {
+            extern int *__errno_location(void);
+            int e = *__errno_location();
+            if (e == 11 || e == 4) return release;   /* EAGAIN/EWOULDBLOCK, EINTR */
+            fprintf(stderr, "NAC_RT_STREAM_CTL_LOST reason=recv errno=%d\n", e);
+            stream_ctl_close();
+            return release;
+        }
+        if (n == 0) {
+            fprintf(stderr, "NAC_RT_STREAM_CTL_LOST reason=eof\n");
+            stream_ctl_close();
+            return release;
+        }
+        stream_ctl_have += n;
+        while (stream_ctl_have >= 6 && stream_ctl_in[0] == 'N' && stream_ctl_in[1] == 'A'
+                && stream_ctl_in[2] == 'C' && stream_ctl_in[3] == 'R') {
+            int action = (int)stream_ctl_in[4];
+            char out[16];
+            int len;
+            stream_lock();
+            if (action == STREAM_CLI_RELEASE) release = cli_apply_release(3);
+            else if (action == STREAM_CLI_ATTEMPT || action == STREAM_CLI_STATUS)
+                ++stream_cli_attempts;
+            len = make_cli_answer(action, stream_link_state(), out);
+            stream_unlock();
+            if (send_all(stream_ctl_sock, out, (__SIZE_TYPE__)len) != 0) {
+                stream_ctl_close();
+                return release;
+            }
+            fprintf(stderr, "NAC_RT_STREAM_CLI transport=ctl action=%d parked=%d "
+                            "releases=%d bytes=%d\n", action,
+                    (int)stream_parked, (int)stream_cli_releases, len);
+            if (release) {
+                fprintf(stderr, "%s reason=cli-inband transport=ctl bytes=%d\n",
+                        stream_park_release_marker, len);
+            }
+            memmove(stream_ctl_in, stream_ctl_in + 6,
+                    (__SIZE_TYPE__)(stream_ctl_have - 6));
+            stream_ctl_have -= 6;
+        }
+        if (stream_ctl_have == (int)sizeof(stream_ctl_in)) stream_ctl_have = 0;
+        if (release) return release;
+        if (n < (int)sizeof(stream_ctl_in)) return release;   /* read drained */
+    }
+}
+
 
 /* Session liveness ping for the host viewer: "NACP" + pid, once a second on the
  * SAME socket. It tells the live host (a) that a guest process is still
@@ -2865,6 +3030,7 @@ static void *input_thread(void *arg) {
             }
             if (park_window_step(t_park_ms)) {
                 park_listen_close();
+                stream_ctl_close();   /* the parked control channel is done */
                 stream_lock();
                 stream_parked = 0;
                 stream_unlock();

@@ -16,6 +16,7 @@ No QEMU is started here. Covered:
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -460,6 +461,93 @@ class TestRouterReset(unittest.TestCase):
             self.assertIsNone(router._press)
             self.assertEqual(router._last_launch, {})
             self.assertEqual(server.focus, 'hmi')
+
+
+class TestControlChannel(unittest.TestCase):
+    """The guest-initiated reverse control channel (2026-12-06).
+
+    Host -> guest delivery through the slirp hostfwd never reached the guest
+    application (create-1 ECONNRESET, create-2 EOF, resume: accepted but no
+    answer), so the parked bridge dials the host instead. These tests pin the
+    host end against a fake guest over real loopback sockets.
+    """
+
+    def _guest(self, port, pid=777, answer_parked=1, close_after=True):
+        seen = {}
+
+        def run():
+            sock = socket.create_connection(('127.0.0.1', port), timeout=3)
+            try:
+                sock.sendall(b'NACP' + struct.pack('<I', pid))
+                data = b''
+                while len(data) < 6:
+                    chunk = sock.recv(6 - len(data))
+                    if not chunk:
+                        return
+                    data += chunk
+                seen['record'] = data
+                sock.sendall(b'NACR' + bytes((data[4], answer_parked, 1, 1,
+                                              0, 1, 0, 1, 1, 0)))
+                if not close_after:
+                    time.sleep(0.5)
+            finally:
+                time.sleep(0.05)
+                sock.close()
+
+        t = threading.Thread(target=run, daemon=True)
+        t.start()
+        return t, seen
+
+    def test_attempt_round_trip_records_the_pid(self):
+        ch = instant_boot.ControlChannel(0)
+        try:
+            t, seen = self._guest(ch.port)
+            info = ch.send(rt_viewer.CLI_ATTEMPT, timeout=2.0)
+            t.join(3)
+            self.assertEqual(seen['record'], b'NACR\x01\x00')
+            self.assertTrue(info['answered'], info)
+            self.assertEqual(info['transport'], 'control')
+            self.assertEqual(info['answer']['parked'], 1)
+            state = ch.state()
+            self.assertEqual(state['pids'], [777])
+            self.assertGreaterEqual(state['pings'], 1)
+        finally:
+            ch.close()
+
+    def test_release_answer_and_reconnect_are_self_healing(self):
+        ch = instant_boot.ControlChannel(0)
+        try:
+            t, _ = self._guest(ch.port, answer_parked=0)
+            ch.poll()
+            info = ch.send(rt_viewer.CLI_RELEASE, timeout=2.0)
+            t.join(3)
+            self.assertTrue(info['answered'], info)
+            self.assertEqual(info['answer']['action_name'], 'release')
+            self.assertEqual(info['answer']['parked'], 0)
+            # the guest drops the old socket (restore/peer death): the next
+            # connection must be served, never a stale "connected" claim
+            deadline = time.monotonic() + 2
+            while ch.conn is not None and time.monotonic() < deadline:
+                ch.poll()
+                time.sleep(0.01)
+            self.assertIsNone(ch.conn)
+            t2, _ = self._guest(ch.port, pid=778)
+            info2 = ch.send(rt_viewer.CLI_ATTEMPT, timeout=2.0)
+            t2.join(3)
+            self.assertTrue(info2['answered'], info2)
+            self.assertEqual(ch.state()['pids'], [777, 778])
+        finally:
+            ch.close()
+
+    def test_no_guest_is_not_connected(self):
+        ch = instant_boot.ControlChannel(0)
+        try:
+            info = ch.send(rt_viewer.CLI_ATTEMPT, timeout=0.2)
+            self.assertFalse(info['answered'])
+            self.assertFalse(info['sent'])
+            self.assertEqual(info['error'], 'not connected')
+        finally:
+            ch.close()
 
 
 class TestStreamPark(unittest.TestCase):

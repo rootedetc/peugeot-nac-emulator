@@ -133,6 +133,19 @@ def slot_ports(slot=None, streams=LANE_STREAMS):
     return [port_for(name, slot) for name in streams]
 
 
+# Reverse control channel (instant boot, 2026-12-06): a host listener the
+# GUEST dials (10.0.2.2:<control_port>) while its capture is parked. Host ->
+# guest delivery through the slirp hostfwd is not usable on this lane, but
+# guest -> host (10.0.2.2) is how every frame stream already works. base+51
+# stays inside the slot's own 100-port block (streams use +0..+7, the probe
+# listener +50).
+CONTROL_OFFSET = 51
+
+
+def control_port(slot=None):
+    return port_for('hmi', slot) + CONTROL_OFFSET
+
+
 def ports_range(slot=None, streams=LANE_STREAMS):
     """`--ports` value: `5555-5561` (legacy) or `5655-5661` (slot 2)."""
     ports = slot_ports(slot, streams)

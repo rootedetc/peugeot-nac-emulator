@@ -649,6 +649,9 @@ DIAG_ENV_PREFIXES = (
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
     'NAC_RT_NAV_FDT', 'NAC_RT_NAV_FDT_DIR', 'NAC_RT_NAV_FDT_SRC',
+    # 2026-12-06 B7: the reverse control-channel address is diagnostic env too
+    # (guest -> host; the parked bridge dials it). Keep it off the entry line.
+    'NAC_RT_STREAM_CTL',
 )
 
 
@@ -1320,7 +1323,7 @@ def main():
                  # post-restore release of a parked capture (no guest input):
                  # probe port on the host stream range, and the bridge's own
                  # release timer in seconds (0 = never, -1 = capture default)
-                 'STREAM_PARK', 'STREAM_PARK_PORT', 'STREAM_PARK_AUTO_S'):
+                 'STREAM_PARK', 'STREAM_PARK_PORT', 'STREAM_PARK_AUTO_S', 'STREAM_CTL'):
         key = 'NAC_RT_' + name
         if os.environ.get(key):
             assignments[key] = os.environ[key]

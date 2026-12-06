@@ -328,6 +328,37 @@ class ProbeGuestSourceTest(unittest.TestCase):
         self.assertIn('unlink(stream_park_path);', branch)
 
 
+class ReverseControlSourceTest(unittest.TestCase):
+    """The reverse control channel must stay wired end to end (2026-12-06)."""
+
+    def test_guest_dials_the_control_channel(self):
+        src = (ROOT / 'emulator-rt/guest-src/nac_stream_bridge.c').read_text()
+        self.assertIn('NAC_RT_STREAM_CTL_CONNECTED', src)
+        self.assertIn('static int stream_ctl_step(void)', src)
+        self.assertIn('transport=ctl', src)
+        # a parked capture's socket is closed and re-dialled, never trusted
+        self.assertIn('NAC_RT_STREAM_CTL_LOST', src)
+
+    def test_rt_start_forwards_the_ctl_env_to_the_hmi(self):
+        src = (ROOT / 'emulator-rt/guest/rt-start.sh').read_text()
+        self.assertIn('NAC_RT_STREAM_CTL=${NAC_RT_STREAM_CTL:-}', src)
+
+    def test_launcher_forwards_and_preamble_splits_the_ctl_env(self):
+        src = (ROOT / 'tools/qemu_rt3.py').read_text()
+        self.assertIn("'STREAM_CTL'", src)
+        self.assertIn("'NAC_RT_STREAM_CTL',", src)
+
+    def test_control_port_is_inside_the_slot_block(self):
+        import qemu_slots
+        for slot in (1, 2, 3):
+            ctl = qemu_slots.control_port(slot)
+            self.assertEqual(ctl, qemu_slots.port_for('hmi', slot) + 51)
+            self.assertNotIn(ctl, qemu_slots.slot_ports(slot))
+            self.assertNotEqual(ctl, qemu_slots.probe_port(slot))
+            # never in the next slot's stream window
+            self.assertLess(ctl, qemu_slots.port_for('hmi', slot) + 100)
+
+
 class ReleaseClaimTextTest(unittest.TestCase):
     """_release_claim must name WHAT failed, never just 'unreleased'."""
 
