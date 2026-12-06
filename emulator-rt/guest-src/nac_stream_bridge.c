@@ -1004,12 +1004,20 @@ static void comp_recompose_and_send(int fw, int fh) {
     stream_lock();
     if (hmi_whd_shared_window && hmi_last_rendered == hmi_whd_shared_window &&
         hmi_sidebar_lw_item && hmi_sidebar_rw_item) {
+        /* The status line's data (a pulled clock/temperature) arrives a few
+         * seconds after the sidebars attach, so the first post-attach swap is
+         * usually still empty. Keep marking later swaps (a bounded, sparse
+         * sample) so the host witness can choose a frame that actually has
+         * the labels; the group dump stays on the first few swaps only. */
         static unsigned int witnessed_swaps;
-        if (witnessed_swaps++ < 16) {
-            hmi_dump_group_loaders(hmi_sidebar_lw_item);
-            hmi_dump_group_loaders(hmi_sidebar_rw_item);
-            fprintf(stderr, "NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d\n",
-                    frame_seq, hmi_whd_shared_window, fw, fh);
+        unsigned int n = witnessed_swaps++;
+        if (n < 8 || (n % 30 == 0 && n < 400)) {
+            if (n < 8) {
+                hmi_dump_group_loaders(hmi_sidebar_lw_item);
+                hmi_dump_group_loaders(hmi_sidebar_rw_item);
+            }
+            fprintf(stderr, "NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d swap=%u\n",
+                    frame_seq, hmi_whd_shared_window, fw, fh, n);
         }
     }
     send_frame_packet(comp_canvas, fw, fh);
@@ -2369,10 +2377,17 @@ void _ZN16QCoreApplication16sendPostedEventsEP7QObjecti(void *receiver, int type
             delivering = 0;
         }
     }
-    /* Safe GUI-thread grab point for the status-bar QQuickWindows: this hook is
-     * called by the stock event loop outside any render pass (unlike
-     * eglSwapBuffers/afterRendering, where grabWindow() crashed the HMI). */
-    if (getenv("NAC_RT_GRAB_STATUSLINE")) hmi_grab_statusbars();
+    /* A safe GUI-thread grab point for the status-bar QQuickWindows is kept
+     * only for the old separate-window experiment. In shared-window mode the
+     * bars are reparented into the carousel scene and grabWindow() is both
+     * unnecessary and fatal (QOpenGLContext::makeCurrent abort), so the tick
+     * below only asks the carousel window to repaint. */
+    if (hmi_shared_statusbar_mode()) {
+        static unsigned int shared_ticks;
+        if ((++shared_ticks % 20) == 0) hmi_statusbar_shared_tick();
+    } else if (getenv("NAC_RT_GRAB_STATUSLINE")) {
+        hmi_grab_statusbars();
+    }
 }
 
 /* ---- D-Bus call tracing (NAC_RT_DBUS_TRACE=1) -----------------------------

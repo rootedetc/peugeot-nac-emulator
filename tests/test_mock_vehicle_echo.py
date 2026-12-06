@@ -50,6 +50,30 @@ class MockEnvTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 stock_full_boot.mock_env_lines({key: 'yes'})
 
+    def test_pulse_knobs_are_forwarded_and_strict(self):
+        env = {'NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS': '60000',
+               'NAC_MOCK_CLOCK_STATUS_PULSE_MS': '6000',
+               'NAC_MOCK_CLOCK_STATUS_PULSE_MAX': '8',
+               'NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS': '45000',
+               'NAC_MOCK_CLOCK_STATUS_PULSE_ID': '737'}
+        lines = stock_full_boot.mock_env_lines(env)
+        for key, value in env.items():
+            self.assertIn(f'{key}={value}', lines)
+        for bad in ('-1', '1e3', 'yes', ' 1'):
+            with self.assertRaises(SystemExit):
+                stock_full_boot.mock_env_lines(
+                    {'NAC_MOCK_CLOCK_STATUS_PULSE_MAX': bad})
+
+    def test_mock_drives_the_pulse_from_the_main_loop(self):
+        src = (ROOT / 'emulator-rt/guest-src/nac_mock_vehicle.c').read_text()
+        self.assertIn('clock_status_pulse_tick(now);', src)
+        self.assertIn('NAC_MOCK_CLOCK_STATUS_PULSE phase=invalid', src)
+        self.assertIn('NAC_MOCK_CLOCK_STATUS_PULSE phase=valid', src)
+        # 0x7f is CarInfo's per-field invalid sentinel; the pulse must inject
+        # it only for the configured field id.
+        self.assertIn('g_pulse_invalid && id == g_pulse_field_id', src)
+        self.assertIn('buf[0] = 0x7f;', src)
+
     def test_qemu_rt3_forwards_the_same_knobs(self):
         # The diagnostic lane passes NAC_MOCK_* verbatim; the list is an
         # explicit allowlist there too.
