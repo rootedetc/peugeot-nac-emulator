@@ -1,0 +1,10 @@
+identity: window=400x265 view=400x240 clicks=[(10, 10), (199, 119), (390, 230)]
+identity: received=[(b'NACI', 1, 10, 10), (b'NACI', 2, 10, 10), (b'NACI', 1, 199, 119), (b'NACI', 2, 199, 119), (b'NACI', 1, 390, 230), (b'NACI', 2, 390, 230)]
+identity: PASS 6 mapped NACI record(s), 0 bar click(s) rejected
+pillarbox: window=900x500 view=900x475 clicks=[(54, 0), (449, 237), (844, 474), (10, 200), (855, 200)]
+pillarbox: received=[(b'NACI', 1, 0, 0), (b'NACI', 2, 0, 0), (b'NACI', 1, 199, 119), (b'NACI', 2, 199, 119), (b'NACI', 1, 399, 239), (b'NACI', 2, 399, 239)]
+pillarbox: PASS 6 mapped NACI record(s), 2 bar click(s) rejected
+letterbox: window=900x800 view=900x775 clicks=[(450, 117), (450, 386), (450, 656), (450, 50), (450, 657)]
+letterbox: received=[(b'NACI', 1, 200, 0), (b'NACI', 2, 200, 0), (b'NACI', 1, 200, 119), (b'NACI', 2, 200, 119), (b'NACI', 1, 200, 239), (b'NACI', 2, 200, 239)]
+letterbox: PASS 6 mapped NACI record(s), 2 bar click(s) rejected
+PASS: viewer mouse events map deterministically through resized/letterboxed views
