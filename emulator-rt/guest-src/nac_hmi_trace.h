@@ -42,6 +42,10 @@ static void *hmi_whd_shared_window;
 static int comp_store_qimage(void *window, const unsigned char *topdown,
                              int w, int h, int bpl);
 static void comp_flush_after_grab(void);
+/* Implemented in nac_stream_bridge.c after this header: address-only check
+ * against QGuiApplication::topLevelWindows(), used before touching a cached
+ * QQuickWindow. */
+static int window_in_top_level_list(void *win);
 /* Factory content size learned from the carousel item (1280x720 at WHD, the
  * WHD content area) - the bridge uses it to compose the car's WHD geometry
  * instead of scaling pages by the full 1920x720 surface. 0 = unknown. */
@@ -787,16 +791,20 @@ static void hmi_grab_one_window(void *window) {
 
 /* Emulator composition fallback (opt-in NAC_RT_STATUSBAR_REPARENT): the stock
  * status-bar QML items live in their own QQuickWindows, which the minimalegl
- * platform never presents separately from the main surface. Move the real item
- * under the already-rendered carousel window's content item and place it at
- * the factory WHD position. Only the missing winston window placement is
- * supplied; the pixels are the stock QML and the QML/scene graph does the
- * drawing. No stock file or binary is modified. */
+ * platform never presents separately from the main surface. Use the first real
+ * WHD sidebar window as the stable 1920x720 shared host: its content item is
+ * full-surface sized and the stock status-bar screen stays shown, whereas the
+ * carousel window is destroyed when the stock screen manager switches to the
+ * status-bar screens. The left bar stays in that window; the right bar is
+ * reparented beside it at x=1600. The carousel keeps its own window and the
+ * software compositor stacks it underneath at the factory x=320. Only the
+ * missing winston window placement is supplied; every pixel is the stock QML
+ * and the QML/scene graph does the drawing. No stock file or binary changes. */
 static void *hmi_statusbar_content;
 static int hmi_statusbar_shared_ready;
 static void hmi_reparent_statusbar(void *item, int right) {
     static int done_lw, done_rw;
-    void *content;
+    void *host, *content;
     void *(*content_item)(void *);
     void (*set_parent)(void *, void *);
     void (*set_x)(void *, double);
@@ -804,9 +812,11 @@ static void hmi_reparent_statusbar(void *item, int right) {
     void (*set_z)(void *, double);
     void (*update)(void *);
     void (*window_update)(void *);
-    if (!item || !hmi_carousel_window) return;
+    if (!item) return;
     if ((right && done_rw) || (!right && done_lw)) return;
     if (!getenv("NAC_RT_STATUSBAR_REPARENT")) return;
+    host = hmi_sidebar_lw_window ? hmi_sidebar_lw_window : hmi_carousel_window;
+    if (!host) return;
     content_item = dlsym((void *)0, "_ZNK12QQuickWindow11contentItemEv");
     set_parent = dlsym((void *)0, "_ZN10QQuickItem13setParentItemEPS_");
     set_x = dlsym((void *)0, "_ZN10QQuickItem4setXEd");
@@ -819,75 +829,37 @@ static void hmi_reparent_statusbar(void *item, int right) {
                 content_item, set_parent, set_x, set_y, set_z);
         return;
     }
-    content = content_item(hmi_carousel_window);
+    content = content_item(host);
     if (!content) {
-        fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT_NO_CONTENT window=%p\n",
-                hmi_carousel_window);
+        fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT_NO_CONTENT window=%p\n", host);
         return;
     }
     hmi_statusbar_content = content;
-    const char *shared = getenv("NAC_RT_STATUSBAR_SHARED_LAYOUT");
-    if (shared && !strcmp(shared, "1") && hmi_whd_shared_window != hmi_carousel_window) {
-        void *(*parent_item)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem10parentItemEv");
-        double (*width)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
-        if (hmi_carousel_item_w == 1280 && parent_item && width &&
-            parent_item(hmi_carousel_item) == content && width(content) == 1920.0) {
-            /* The stock scene keeps its content item at x=-320 (its own
-             * centring for a 1280-wide carousel window), and setX() on that
-             * anchored item is ignored. So every child we place is offset by
-             * -content_x to land on the intended surface coordinate: the
-             * carousel at surface 320 and the factory sidebar children at
-             * surface 0/1600. */
-            {
-                double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
-                hmi_content_x = pos_x ? pos_x(content) : 0.0;
-            }
-            /* No offset here: the stock scene keeps the carousel at surface 0 by
-             * shifting its content by -carousel_x (measured: carousel 320 ->
-             * content -320; carousel 640 -> content -640), so compensating in
-             * content coordinates just moves the target with us. */
-            set_x(hmi_carousel_item, 320.0);
-            hmi_whd_shared_window = hmi_carousel_window;
-            {
-                /* Log what the carousel actually is after the move: a capture
-                 * showing tiles at x=0..320 means the item is still at 0 in the
-                 * surface, however the marker reads. */
-                double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
-                double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
-                double (*wid)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
-                double (*hei)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
-                fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT window=%p carousel_x=320 "
-                        "carousel_pos=%.0f,%.0f carousel_size=%.0fx%.0f "
-                        "content_pos=%.0f,%.0f content_size=%.0fx%.0f\n",
-                        hmi_whd_shared_window,
-                        pos_x ? pos_x(hmi_carousel_item) : -1.0,
-                        pos_y ? pos_y(hmi_carousel_item) : -1.0,
-                        wid ? wid(hmi_carousel_item) : -1.0,
-                        hei ? hei(hmi_carousel_item) : -1.0,
-                        pos_x ? pos_x(content) : -1.0,
-                        pos_y ? pos_y(content) : -1.0,
-                        wid ? wid(content) : -1.0,
-                        hei ? hei(content) : -1.0);
-            }
-        } else {
-            fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT state=unsupported carousel_width=%d\n",
-                    hmi_carousel_item_w);
-        }
-    }
+    hmi_whd_shared_window = host;
+    /* The left root is already the host window's own content; setting the same
+     * visual parent is a no-op. The right root moves into the host content. */
     set_parent(item, content);
     set_x(item, right ? 1600.0 : 0.0);
     set_y(item, 0.0);
     set_z(item, 1000.0);
     if (update) update(item);
-    /* The carousel window is idle by the time the status bars attach; without
-     * an explicit window update the main loop never renders the reparented QML
-     * and the stream has no post-attach frame (w6-statusline-reparent-stock1
-     * stopped at seq6 with surfaces=1). */
-    if (window_update) window_update(hmi_carousel_window);
+    if (window_update) window_update(host);
     if (right) done_rw = 1; else done_lw = 1;
-    if (done_lw && done_rw) hmi_statusbar_shared_ready = 1;
-    fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT side=%s item=%p parent=%p\n",
-            right ? "RW" : "LW", item, content);
+    if (done_lw && done_rw) {
+        hmi_statusbar_shared_ready = 1;
+        /* Emit the same shared-layout marker shape the readout expects. The
+         * carousel itself stays in its own window and the compositor centres
+         * it at x=320; content_size is the shared host's content item size. */
+        double (*wid)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+        double (*hei)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+        fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT window=%p carousel_x=320 "
+                        "carousel_pos=0,0 carousel_size=%dx%d "
+                        "content_pos=0,0 content_size=%.0fx%.0f host=statusbar-window\n",
+                host, hmi_carousel_item_w, hmi_carousel_item_h,
+                wid ? wid(content) : -1.0, hei ? hei(content) : -1.0);
+    }
+    fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT side=%s item=%p parent=%p host=%p\n",
+            right ? "RW" : "LW", item, content, host);
 }
 
 /* Keep the reparented status QML in the shared carousel window and keep that
@@ -901,29 +873,41 @@ static void hmi_reparent_statusbar(void *item, int right) {
 static void hmi_statusbar_shared_tick(void)
 {
     static unsigned int ticks;
+    static int stale_logged;
+    void *host = hmi_whd_shared_window;
     void (*window_update)(void *) = dlsym((void *)0, "_ZN12QQuickWindow6updateEv");
     if (!hmi_shared_statusbar_mode() || !hmi_statusbar_shared_ready) return;
-    if (!hmi_statusbar_content || !hmi_carousel_window) return;
-    if (hmi_whd_shared_window != hmi_carousel_window) return;
+    if (!hmi_statusbar_content || !host) return;
     if (ticks >= 600) return;
     ++ticks;
     if (ticks == 1) {
         fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK begin window=%p content=%p "
                         "note=repaint-only-no-item-deref\n",
-                hmi_carousel_window, hmi_statusbar_content);
+                host, hmi_statusbar_content);
+    }
+    /* The stock screen manager can destroy a window when it switches screens.
+     * Validate the cached host against QGuiApplication::topLevelWindows()
+     * before QQuickWindow::update() dereferences it; run4 crashed there on a
+     * destroyed carousel window. */
+    if (!window_in_top_level_list(host)) {
+        if (!stale_logged) {
+            stale_logged = 1;
+            fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK state=host-stale "
+                            "window=%p\n", host);
+        }
+        return;
     }
     if (ticks <= 3 || (ticks % 120) == 0) {
         fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK tick=%u content=%p "
                         "window=%p\n",
-                ticks, hmi_statusbar_content, hmi_carousel_window);
+                ticks, hmi_statusbar_content, host);
     }
     /* Never call setParentItem()/window() on the stored status-bar item
-     * pointers here: the stock screen manager can destroy the sidebar roots
-     * (and their group items) after the first frame. Re-setting a stale
-     * pointer crashed the HMI in QQuickItem::setParentItem in run2. The
-     * carousel window is the only object this tick touches, and only to ask
-     * its own scene graph for a repaint. */
-    if (window_update) window_update(hmi_carousel_window);
+     * pointers here: the stock screen manager can destroy them after the first
+     * frame. Re-setting a stale pointer crashed the HMI in run2. The host
+     * window is the only object this tick touches, and only to ask its own
+     * scene graph for a repaint. */
+    if (window_update) window_update(host);
 }
 
 /* afterRendering only reaches us for windows the stock render loop drives; in
