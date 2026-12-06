@@ -1,0 +1,314 @@
+ROOTFS_IMAGE_OK sha256=6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d
+PASS multi-stream server bound two named listeners
+PASS stream_frames exposes both raw frames
+PASS latest_frame == composited_frame == 1920x720 WHD
+PASS composited frame has .pixels/.width/.height
+PASS left sidebar [0,320) comes from hmi (RED)
+PASS right sidebar [1600,1920) comes from hmi (RED)
+PASS centre [320,1600) comes from focused app (GREEN)
+PASS full-frame app cropped from x=0 (WHD 330 == app x=10 GREEN, not the BLUE strip at app x>=320)
+PASS server.focus tracks set_focus('app0')
+PASS disabled app falls back to hmi centre (BLUE)
+PASS re-enabled app restores centre (GREEN)
+PASS queue_input accepted a centre click
+PASS received exactly 1 NACI record(s) (13 bytes)
+PASS click (400,300) routes to app0 with lx=80, ly=300, NACI unchanged: (b'NACI', 1, 80, 300)
+PASS hmi stream received no input
+PASS queue_input accepted a sidebar click
+PASS received exactly 1 NACI record(s) (13 bytes)
+PASS click (100,200) routes to hmi with coordinates unchanged: (b'NACI', 1, 100, 200)
+PASS app0 stream received no input
+PASS queue_click_burst accepted a centre click
+PASS received exactly 3 NACI record(s) (39 bytes)
+PASS burst keeps 3 packets in move/press/release order at lx=80: [(b'NACI', 0, 80, 300), (b'NACI', 1, 80, 300), (b'NACI', 2, 80, 300)]
+PASS queue_click_stream accepted an explicit-target event
+PASS received exactly 1 NACI record(s) (13 bytes)
+PASS queue_click_stream sends verbatim stream-local coordinates: (b'NACI', 2, 80, 300)
+PASS queue_click_burst_stream accepted a targeted burst
+PASS received exactly 3 NACI record(s) (39 bytes)
+PASS targeted burst preserves move/press/release ordering
+PASS app0 disconnect leaves hmi connected and composite alive
+PASS server.save_ppm dumps the composited frame
+PASS server.save_png writes a valid PNG signature
+PASS dump_stream_frames captures every raw stream plus the composite
+PASS dump_stream_frames writes manifest.json
+PASS received exactly 1 NACI record(s) (13 bytes)
+PASS NAC_RT_CLICK_TRANSFORM=none keeps centre x=400 (no -320): (b'NACI', 1, 400, 300)
+PASS replace mode shows the focused app's full 1920x720 frame
+PASS non-WHD hmi (800x480) rescaled into a 1920x720 composite
+PASS scaled hmi sidebars stay RED
+PASS 1280x720 content-local app pasted into centre
+PASS single-port --port alias stays single-stream
+PASS single-port latest_frame is the raw 5x3 frame, unchanged
+PASS single-port composited_frame/stream_frames['hmi'] alias latest_frame
+PASS single-port queue_input accepted
+PASS received exactly 1 NACI record(s) (13 bytes)
+PASS single-port queue_input keeps original map_input semantics (4,2): (b'NACI', 1, 4, 2)
+PASS single-port queue_click_burst accepted
+PASS received exactly 3 NACI record(s) (39 bytes)
+PASS single-port burst keeps 3 ordered packets unchanged: [(b'NACI', 0, 1, 1), (b'NACI', 1, 1, 1), (b'NACI', 2, 1, 1)]
+PASS module-level save_ppm/save_png helpers present
+PASS WHD zone boundaries [0,320)/[320,1600)/[1600,1920) are exact
+
+MULTISTREAM SELF-TEST PASS: 50 assertions, 0 QEMU, 0 guest .so, synthetic NACF frames only
+PASS Media centre -> (568,120)
+PASS Drive centre -> (1352,600)
+PASS content width is 1280, not the 1920 frame
+PASS media centre hit
+PASS media left inside
+PASS media right inside
+PASS media inside content
+PASS nav centre hit
+PASS nav left inside
+PASS nav right inside
+PASS nav inside content
+PASS settings centre hit
+PASS settings left inside
+PASS settings right inside
+PASS settings inside content
+PASS phone centre hit
+PASS phone left inside
+PASS phone right inside
+PASS phone inside content
+PASS apps centre hit
+PASS apps left inside
+PASS apps right inside
+PASS apps inside content
+PASS drive centre hit
+PASS drive left inside
+PASS drive right inside
+PASS drive inside content
+PASS left sidebar is not a tile
+PASS right sidebar is not a tile
+PASS centre dead column 816..1103
+PASS left column right edge
+PASS right column left edge
+PASS ports 5556..5561
+PASS unique appN names
+PASS maps aligned
+PASS witness points unchanged
+PASS Media tile release focused the media stream
+PASS extra.cmd starts the real media app
+PASS extra.cmd carries the router comment
+PASS sidebar click while app focused returns HOME
+PASS centre click inside an app does not steal focus
+PASS duplicate launch is debounced
+TILE ROUTER SELF-TEST PASS: 42 assertions
+..................................................carplay: NAC_CARPLAY_PROFILE: unknown profile 'bogus' (expected full|compact|hd|dense|stock); passthrough
+..........................................................................................................................................................................................................................................bench: clearing stale qemu gate /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmp1pa2sy_e/gate.lock (pid 999999 gone)
+.bench: stale gate /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmppt11hsyl/gate.lock (pid 999999 gone) but a QEMU is still running; waiting
+...bench: clearing stale qemu gate /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmppt11hsyl/gate.lock (pid 999999 gone)
+.Exception in thread Thread-3 (worker):
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/threading.py", line 1219, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/threading.py", line 1161, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/tests/test_gate_hardening.py", line 99, in worker
+    acquired.append(bench_boot.acquire_gate())
+                    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/tools/bench_boot.py", line 158, in acquire_gate
+    lock.mkdir()
+    ~~~~~~~~~~^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/pathlib/__init__.py", line 1210, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmppt11hsyl/gate.lock'
+Exception in thread Thread-2 (worker):
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/threading.py", line 1219, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/threading.py", line 1161, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/tests/test_gate_hardening.py", line 53, in worker
+    acquired.append(bench_boot.acquire_gate())
+                    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/tools/bench_boot.py", line 158, in acquire_gate
+    lock.mkdir()
+    ~~~~~~~~~~^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/pathlib/__init__.py", line 1210, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmpxuqg0x00/gate.lock'
+.Exception in thread Thread-4 (worker):
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/threading.py", line 1219, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/threading.py", line 1161, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/tests/test_gate_hardening.py", line 164, in worker
+    acquired.append(bench_boot.acquire_gate())
+                    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/tools/bench_boot.py", line 158, in acquire_gate
+    lock.mkdir()
+    ~~~~~~~~~~^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/pathlib/__init__.py", line 1210, in mkdir
+    os.mkdir(self, mode)
+    ~~~~~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmpic632_ug/gate.lock'
+bench: gate /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmpd3a5r28l/gate.lock already held by ancestor pid 54004 (nested run); reusing it
+..guest entry: attempt 1/3: line accepted but no guest entry marker within 0s; not retyping it
+.guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 185 bytes
+.guest entry: attempt 1/3: no shell prompt after a probe newline (serial input not responding)
+guest entry: attempt 2/3: no shell prompt after a probe newline (serial input not responding)
+guest entry: attempt 3/3: no shell prompt after a probe newline (serial input not responding)
+guest entry: guest entry did not reach the guest after 3 attempts
+.guest entry: attempt 1/3: serial echo stalled after 8/185 bytes; discarding the partial line
+guest entry: attempt 2/3: guest confirmed the entry (NAC_ROOTFS_OK) after 185 bytes
+.guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 172 bytes
+.guest entry: attempt 1/3: diag export NAC_TILE_MMS_MODE did not take effect in the guest (expected NAC_TILE_MMS_MODE='mock'; preamble line was not executed)
+guest entry: attempt 2/3: diag export NAC_TILE_MMS_MODE did not take effect in the guest (expected NAC_TILE_MMS_MODE='mock'; preamble line was not executed)
+guest entry: attempt 3/3: diag export NAC_TILE_MMS_MODE did not take effect in the guest (expected NAC_TILE_MMS_MODE='mock'; preamble line was not executed)
+guest entry: guest entry did not reach the guest after 3 attempts
+.guest entry: attempt 1/3: diag export NAC_TILE_MMS_MODE did not take effect in the guest (expected NAC_TILE_MMS_MODE='mock'; preamble line was not executed)
+guest entry: attempt 2/3: diag export NAC_TILE_MMS_MODE did not take effect in the guest (expected NAC_TILE_MMS_MODE='mock'; preamble line was not executed)
+guest entry: attempt 3/3: diag export NAC_TILE_MMS_MODE did not take effect in the guest (expected NAC_TILE_MMS_MODE='mock'; preamble line was not executed)
+guest entry: guest entry did not reach the guest after 3 attempts
+.guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 172 bytes
+........................................................../Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/tests/test_home_bar.py:580: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  colours = {c for c in image.convert("RGB").getdata()}
+.........HBW press AC stream=None
+HBW buttons pass=False missing=AC
+.HBW press MEDIA stream=media
+HBW buttons pass=True missing=
+.........HBW check boot=True
+HBW check tile_ack=False
+......................................................................................................................./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed file <_io.TextIOWrapper name='/dev/null' mode='w' encoding='utf-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+.......instant: evidence write failed for /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmpuhldmiw7: IsADirectoryError: [Errno 21] Is a directory: '/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmpuhldmiw7'
+..........INSTANT input-ready at t=0.00s (gen=5 epoch=4)
+INSTANT tile click media at (568,120) queued=True t=0.21s
+INSTANT app frame tile=media px=921600 t=0.29s open=True
+INSTANT HOME 0x20 cmd queued=True focus=hmi t=0.29s
+INSTANT home 0x20 proof=none pass=False open=True error=guest broker reply not ok
+.INSTANT input-ready at t=0.00s (gen=5 epoch=4)
+INSTANT tile click media at (568,120) queued=True t=0.21s
+INSTANT app frame tile=media px=921600 t=0.29s open=True
+INSTANT HOME 0x20 cmd queued=True focus=hmi t=0.29s
+INSTANT home 0x20 proof=none pass=False open=True error=no new counted requestShow after the 0x20 command
+..INSTANT input-ready at t=0.00s (gen=5 epoch=4)
+INSTANT tile click media at (568,120) queued=True t=0.20s
+INSTANT app frame tile=media px=921600 t=0.29s open=True
+INSTANT HOME 0x20 cmd queued=True focus=hmi t=0.29s
+INSTANT home 0x20 proof=guest-hmi-carousel-show pass=True open=True error=None
+..Formatting '/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/emulator-rt/images/.test-manifest.qcow2', fmt=qcow2 cluster_size=65536 extended_l2=off compression_type=zlib size=1073741824 backing_file=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img backing_fmt=raw lazy_refcounts=off refcount_bits=16
+.Formatting '/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/emulator-rt/images/.test-instant-overlay.qcow2', fmt=qcow2 cluster_size=65536 extended_l2=off compression_type=zlib size=1073741824 backing_file=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-c/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img backing_fmt=raw lazy_refcounts=off refcount_bits=16
+.........INSTANT release: probe port=56803 sent=False ConnectionRefusedError: [Errno 61] Connection refused
+INSTANT release: GAVE UP probe port never accepted in 30s (1 attempts): ConnectionRefusedError: [Errno 61] Connection refused
+.INSTANT release: probe port=56805 sent=False ConnectionRefusedError: [Errno 61] Connection refused
+INSTANT release: probe ACCEPTED on attempt 2 t=0.0s (guest listener is up)
+..INSTANT release: probe port=56808 sent=False ConnectionRefusedError: [Errno 61] Connection refused
+INSTANT release: GAVE UP probe port never accepted in 30s (1 attempts): ConnectionRefusedError: [Errno 61] Connection refused
+..INSTANT release: released mode=cache-or-direct t=1.25s
+.INSTANT release: probe port=56810 sent=True
+.INSTANT release: released mode=timer t=61.00s
+............/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=3, family=1, type=1, proto=0, laddr=/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmp53x5guhx/qmp.sock>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=3, family=1, type=1, proto=0, laddr=/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmp37j6dka1/qmp.sock>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+....INSTANT park: parked=True dt=0.00s ack=hmi-socket-dropped
+..INSTANT park: parked=False dt=1.10s hmi stream still connected 1s after the touch command (bridge latch not confirmed)
+.INSTANT park: parked=False dt=1.10s hmi stream still connected 1s after the touch command (bridge latch not confirmed)
+.INSTANT unpark: sent=True
+.../opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedReader name=5>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/suite.py:107: ResourceWarning: unclosed file <_io.BufferedReader name=3>
+  for index, test in enumerate(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..........INSTANT uncaught SystemExit: SystemExit(3)
+.INSTANT uncaught KeyboardInterrupt: KeyboardInterrupt()
+.INSTANT witness exception: RuntimeError('host viewer blew up')
+INSTANT DONE {"label": "fault", "load_to_input_ready_s": null, "mode": "create", "phases": {"hmi_generations": [], "interaction": null, "loadvm": null, "park": null, "reconnect_markers": {}, "reload": null, "restore_epoch": null, "restore_server_epoch": null, "savevm": null, "t_carousel_marker": null, "t_first_frame": null, "t_first_frame_after_load_s": null, "t_input_ready_s": null, "t_load_request_s": null, "t_load_return_s": null, "unpark": null}, "reason": "exception", "t_carousel_marker_s": null, "t_first_carousel_frame_s": null, "within_5s_budget": null}
+.INSTANT unpark: sent=False OSError: no run directory yet; the guest mailbox is not available
+INSTANT liveness: QEMU exited at t=0.0s pid=4242 rc=-6 qmp=None
+INSTANT DONE {"label": "fault", "load_to_input_ready_s": null, "mode": "resume", "phases": {"hmi_generations": [], "interaction": null, "loadvm": null, "park": null, "reconnect_markers": {}, "reload": null, "restore_epoch": null, "restore_server_epoch": null, "savevm": null, "t_carousel_marker": null, "t_first_frame": null, "t_first_frame_after_load_s": null, "t_input_ready_s": null, "t_load_request_s": null, "t_load_return_s": null, "unpark": {"command": "rm -f /tmp/nac/stream-park", "error": "OSError: no run directory yet; the guest mailbox is not available", "sent": false}}, "reason": "qemu-died", "t_carousel_marker_s": null, "t_first_carousel_frame_s": null, "within_5s_budget": null}
+.................................................................................................................................................................................................................................................................s.......................................................coverage report missing: [Errno 2] No such file or directory: '/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmpyqfrn50t/coverage.json'
+coverage report is stale: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/tmpyqfrn50t/coverage.json
+............................................................................../opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=5, family=2, type=1, proto=6, laddr=('127.0.0.1', 56849), raddr=('127.0.0.1', 56846)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=6, family=2, type=1, proto=6, laddr=('127.0.0.1', 56848), raddr=('127.0.0.1', 56846)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=6, laddr=('127.0.0.1', 56847), raddr=('127.0.0.1', 56846)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=6, laddr=('127.0.0.1', 56851), raddr=('127.0.0.1', 56850)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+...../opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=6, laddr=('127.0.0.1', 56854), raddr=('127.0.0.1', 56852)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=6, laddr=('127.0.0.1', 56857), raddr=('127.0.0.1', 56855)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=6, family=2, type=1, proto=6, laddr=('127.0.0.1', 56860), raddr=('127.0.0.1', 56858)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=6, laddr=('127.0.0.1', 56859), raddr=('127.0.0.1', 56858)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=6, family=2, type=1, proto=6, laddr=('127.0.0.1', 56863), raddr=('127.0.0.1', 56861)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=6, laddr=('127.0.0.1', 56862), raddr=('127.0.0.1', 56861)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=6, family=2, type=1, proto=6, laddr=('127.0.0.1', 56866), raddr=('127.0.0.1', 56864)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=6, laddr=('127.0.0.1', 56865), raddr=('127.0.0.1', 56864)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=6, family=2, type=1, proto=6, laddr=('127.0.0.1', 56869), raddr=('127.0.0.1', 56867)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=4, family=2, type=1, proto=6, laddr=('127.0.0.1', 56868), raddr=('127.0.0.1', 56867)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/unittest/case.py:637: ResourceWarning: unclosed <socket.socket fd=6, family=2, type=1, proto=6, laddr=('127.0.0.1', 56872), raddr=('127.0.0.1', 56870)>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..........................................ssssssss.........................
+----------------------------------------------------------------------
+Ran 1049 tests in 74.936s
+
+OK (skipped=9)
+505 rows, 485 SkinLogic, gaps={'framebuffer': 109, 'service_owner': 272, 'map_dataset': 117, 'subpage_navigation': 2, 'screen_data': 5}, routes={'tile': 6, 'tile_subpage': 3, 'launcher': 78, 'none': 418}, runtime={'open': 5, 'blocked': 1, 'not_attempted': 499}
+audit in sync: 505 rows
+505 rows, 485 SkinLogic, gaps={'framebuffer': 109, 'service_owner': 272, 'map_dataset': 117, 'subpage_navigation': 2, 'screen_data': 5}, routes={'tile': 6, 'tile_subpage': 3, 'launcher': 78, 'none': 418}, runtime={'open': 5, 'blocked': 1, 'not_attempted': 499}
+screen coverage: 0/505 verified (0/485 SkinLogic), 505 no-claim
+coverage in sync: 0/505 verified (0/485 SkinLogic), 505 no-claim
+STAGED BOOT BUNDLE
+  OK   firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img    1024.0 MiB  (boot SD rootfs)
+  OK   firmware/w4-44.07.33.32/emulator/images/zImage       2.5 MiB  (kernel)
+  OK   firmware/w4-44.07.33.32/emulator/images/board-rt.dtb       0.1 MiB  (diagnostic DT)
+  OK   firmware/w4-44.07.33.32/emulator/images/earlyaudio-dynamic-emmc.cpio       4.9 MiB  (stock initramfs)
+  OK   firmware/w4-44.07.33.32/extract/SWL/001315031692686757/Firmware/AUTO/1010110/NAC_B2/OVIP/readwrite-data.tar.gz       0.6 MiB  (RW data tar)
+  OK   firmware/w4-44.07.33.32/extract/SWL/001315031692686757/Firmware/AUTO/Universes/ui-app-data-resource.tar.gz       6.9 MiB  (app data)
+  OK   firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/bin/busybox       0.7 MiB  (busybox)
+  OK   firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc-2.18.so       1.2 MiB  (guest libc)
+  OK   firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libdl-2.18.so       0.0 MiB  (guest libdl)
+  OK   firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/libdbus-1.so.3       0.2 MiB  (guest libdbus)
+  OK   emulator-rt/guest/assets/readwrite-data.tar.gz       0.6 MiB  (staged RW tar)
+  OK   emulator-rt/guest/assets/ui-app-data-resource.tar.gz       6.9 MiB  (staged app data)
+  OK   emulator-rt/guest/assets/factory-welcome.png       0.0 MiB  (staged GM welcome)
+  OK   emulator-rt/guest/assets/factory-peugeot-welcome.png       0.0 MiB  (staged Peugeot welcome)
+  OK   emulator-rt/guest/assets/pixel-ambiance/FOND_Utilitaires.png       0.0 MiB  (staged Pixel art)
+  OK   emulator-rt/guest/assets/pixel-whd/FOND_trame_whd.png       0.3 MiB  (staged Pixel_hd art)
+  OK   tools/zig/zig     172.8 MiB  (Zig 0.14.1 toolchain (external))
+
+DEBIAN PACKAGES: 58 in emulator-rt/debs (render-packages.json present)
+
+ASSETS OK
+HOST CHECKS PASS
