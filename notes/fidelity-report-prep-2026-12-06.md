@@ -3,7 +3,8 @@
 **Lane:** W14, OFFLINE fidelity prep · branch `zeron/orch-fidelity-prep` ·
 worktree `/Users/marko/.local/share/opencode/worktree/b7cbce/orch-fidelity-prep`
 **Board:** `notes/STATUS-2026-11-29.md` §7 (orchestrator-owned; §7.6 registers
-this worker). This note does not edit the board, `GOALS.md` or `INDEX.md`.
+this worker, §7.7 grants W2 the B3 runtime slot). This note does not edit the
+board, `GOALS.md` or `INDEX.md`.
 **Honesty:** `vehicle_tested=false`, `installable=false`. This lane ran **no
 QEMU, no gate and no build**. Every number below is re-derivable offline from
 committed files; nothing here is a render, a pass or a new runtime claim.
@@ -248,13 +249,17 @@ level (§9), not a downgrade.
 
 Preconditions: a tree containing W2's `50e6f24` (or main after merge), a gate
 slot granted by the orchestrator, `host_class=owner-mac qemu=… slot=<n>` recorded
-in the run, `NAC_RT_STREAM_PARK=0`, no build while three guests run.
+in the run, `NAC_RT_STREAM_PARK=0`, no build while three guests run. **Board
+§7.7 already grants W2 slot 2** for exactly this observation — run dir
+`evidence/statusline-2026-12-06/orch-status-d1-run1`, port shifted +100
+(5655) versus the prebuilt 5555 frame. If that run lands first, skip Step 1 and
+go to Step 2 with its evidence dir.
 
 **Step 1 — the run** (W2's declared command assembled from the branch's own env
-names; this note did not execute it):
+names; this note did not execute it). Slot-2 form, matching §7.7:
 
 ```sh
-NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=1 sh tools/qemu_gate.sh env \
+NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh env \
   NAC_MOCK_BSI_CLOCK=1 NAC_MOCK_BSI_CLOCK_IDS=735,737,738,739,740 \
   NAC_MOCK_VEHICLE_ECHO=736=9 NAC_MOCK_VEHICLE_ECHO_EVERY_MS=60000 \
   NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS=120000 \
@@ -262,20 +267,20 @@ NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=1 sh tools/qemu_gate.sh env \
   NAC_RT_TIMEGROUP_PROBE=1 NAC_RT_STATUSBAR_REPARENT=1 \
   NAC_RT_STATUSLINE_FORCE=1 \
   python3 -u tools/stock_full_boot.py --with-display --skip-build \
-    --stream-port 5555 --frame-wait 300 \
-    --evidence evidence/statusline-2026-12-06/b3-echo736-frame
+    --stream-port 5655 --frame-wait 300 \
+    --evidence evidence/statusline-2026-12-06/orch-status-d1-run1
 ```
 
-Evidence dir: `evidence/statusline-2026-12-06/b3-echo736-frame/` (new; same
-layout as the run3 dir: `console.log`, `summary.md`, `markers.json`,
-`statusbar-capture.json`, the `1920x720` PNG).
+Evidence dir: `evidence/statusline-2026-12-06/orch-status-d1-run1/` (W2's
+granted run; same layout as the run3 dir: `console.log`, `summary.md`,
+`markers.json`, `statusbar-capture.json`, the `1920x720` PNG).
 
 **Step 2 — read the gate out of that run** (offline):
 
 ```sh
 grep -E 'NAC_RT_GROUP side=(LW|RW).*in_frame=|NAC_MOCK_STATUSLINE_DATETIME_STATUS|DisplayTypeUpdate|sltDisplayTypeUpdated' \
-  evidence/statusline-2026-12-06/b3-echo736-frame/console.log
-python3 tools/statusline_clock_readout.py evidence/statusline-2026-12-06/b3-echo736-frame
+  evidence/statusline-2026-12-06/orch-status-d1-run1/console.log
+python3 tools/statusline_clock_readout.py evidence/statusline-2026-12-06/orch-status-d1-run1
 ```
 
 Pass conditions for the gate (not for acceptance): `DATETIME_STATUS value=1`
@@ -285,7 +290,7 @@ Pass conditions for the gate (not for acceptance): `DATETIME_STATUS value=1`
 **Step 3 — regenerate the three diff rows** (offline; `<stamp>` = run stamp):
 
 ```sh
-F=evidence/statusline-2026-12-06/b3-echo736-frame
+F=evidence/statusline-2026-12-06/orch-status-d1-run1
 P=$(ls $F/*1920x720*.png | tail -1)
 python3 tools/fidelity_diff.py --capture "$P" --screen statusline \
   --id b3-statusline-<stamp> --console $F/console.log --out $F/statusline
