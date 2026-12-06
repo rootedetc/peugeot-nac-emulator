@@ -92,10 +92,10 @@ IDA/Hopper/Kuna unconfigured — `binary_session` reports
 `GOALS.md` §5.6. No decompilation is invented or paraphrased.
 
 Address bases used: app `.text` VMA `0x196e0` (load segment VMA `0x8000`, file
-offset = VMA − `0x8000`); `libClimateHMILib` link base `0x378b0000`;
+offset = VMA − `0x8000`); `libClimateHMILib` base `0x378b0000`;
 `libHMIApplicationBaseClassLib` base `0x377e0000`; `libHMIMasterClientLib` base
-`0x375f0000`; `libHmiScreenManager` base `0x37737000`; `libclimateapi` base
-`0x37850000`; adaptor is non-PIC-ish, VMA = file offset (`.text` `0x42a4…`).
+`0x375f0000`; `libHmiScreenManager` base `0x37720000`; `libclimateapi` base
+`0x37840000`; adaptor is non-PIC-ish, VMA = file offset (`.text` `0x42a4…`).
 
 ---
 
