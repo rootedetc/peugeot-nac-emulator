@@ -790,6 +790,70 @@ app_diag() {   # tile|all
 #
 # No app is replaced: every pixel still comes from the shipped MediaApp. See
 # notes/data-providers-2026-11-29.md §A.
+#
+# CAS data half (opt-in NAC_TILE_MEDIA_CAS=1): the library/track rows are read
+# in-process by the shipped libcas-mms from /var/lib/mms/<device>.db, not over
+# D-Bus (notes/re/media-data-path-2026-12-04.md). This hook copies the
+# real-format SQLite fixture that tools/prepare_rt.py packed under
+# /tmp/nac/assets/media-cas/ to that exact path BEFORE MediaApp starts, and
+# logs the fact. It only writes a data file into the snapshot overlay; no
+# shipped byte, QML or host drawing is touched.
+stage_media_cas() {
+    [ "${NAC_TILE_MEDIA_CAS:-0}" = 1 ] || {
+        echo "NAC_MEDIA_CAS_FIXTURE_OFF switch=${NAC_TILE_MEDIA_CAS:-unset}"
+        return 0
+    }
+    src_dir=${NAC_TILE_MEDIA_CAS_SRC:-/tmp/nac/assets/media-cas}
+    src=$src_dir/jukebox.db
+    [ -f "$src" ] || {
+        echo "NAC_MEDIA_CAS_FIXTURE_MISSING src=$src"
+        return 1
+    }
+    target_dir=${NAC_TILE_MEDIA_CAS_DIR:-/var/lib/mms}
+    /bin/mkdir -p "$target_dir" 2>/dev/null || {
+        echo "NAC_MEDIA_CAS_FIXTURE_MKDIR_FAIL dir=$target_dir"
+        return 1
+    }
+    rows=unknown
+    man=$src_dir/jukebox.manifest.txt
+    [ -f "$man" ] && rows=$(/bin/busybox sed -n 's/^rows=//p' "$man" 2>/dev/null)
+    [ -n "$rows" ] || rows=unknown
+    # The device id the app asks for is the CAS filename. jukebox is the local
+    # store; when the mock provider advertises another id, stage that name too
+    # (the app may pass either). Identical bytes, so the stat-spy open can only
+    # match the DB the shipped reader really requested.
+    ids="jukebox"
+    dev=${NAC_MMS_MOCK_DEVICE:-}
+    if [ -n "$dev" ] && [ "$dev" != jukebox ]; then ids="$ids $dev"; fi
+    for id in $ids; do
+        case "$id" in
+            ''|*[!A-Za-z0-9_.-]*) echo "NAC_MEDIA_CAS_FIXTURE_BAD_ID id=$id"; continue ;;
+        esac
+        dst=$target_dir/$id.db
+        if /bin/cp "$src" "$dst" 2>/dev/null; then
+            /bin/chmod 0644 "$dst" 2>/dev/null
+            sha=$(/bin/busybox sha256sum "$dst" 2>/dev/null | /bin/busybox awk '{print $1}')
+            echo "NAC_MEDIA_CAS_FIXTURE_READY path=$dst rows=$rows sha256=${sha:-unknown} src=$src"
+        else
+            echo "NAC_MEDIA_CAS_FIXTURE_COPY_FAIL path=$dst src=$src"
+        fi
+    done
+    # The device tree the fixture's directorys row names.  The shipped reader
+    # resolves it through `SELECT directory ...` and may stat the track files
+    # before it renders a row.  Empty placeholder files are data only (the
+    # metadata comes from the real CAS rows); no shipped byte is touched.
+    cas_root=${NAC_TILE_MEDIA_CAS_ROOT:-/media/datastore_rw/jukebox}
+    /bin/mkdir -p "$cas_root" 2>/dev/null
+    i=1
+    while [ "$i" -le 7 ]; do
+        f=$cas_root/$(printf '%02d-demo-track.mp3' "$i")
+        [ -e "$f" ] || : > "$f" 2>/dev/null
+        i=$((i+1))
+    done
+    echo "NAC_MEDIA_CAS_TREE path=$cas_root files=7"
+    return 0
+}
+
 start_media_provider() {
     # Report what this shell actually sees, so a missing knob is a measured
     # fact in the console rather than an inference (data-fleet-2/3 both showed a
@@ -860,6 +924,10 @@ start_one() {   # tile
         echo "NAC_TILE_APP_ALREADY tile=$t pid=$(app_pid "$bin")"
         return 0
     fi
+    # Media CAS data fixture must be in place before the app opens the DB.
+    case "$t" in
+        media) stage_media_cas ;;
+    esac
     case "$t" in
         nav) start_nav_stack ;;
         phone) start_phone_stack ;;
@@ -892,6 +960,35 @@ start_one() {   # tile
     [ -e "$NAC_DIR/libNacStrlenGuard.so" ] && preload="$NAC_DIR/libNacStrlenGuard.so:$preload"
     [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e "$NAC_DIR/libNacCrash.so" ] &&
         preload="$NAC_DIR/libNacCrash.so:$preload"
+    # Opt-in read-only open observer for the media data path: proves whether
+    # the shipped app opened /var/lib/mms/<device>.db (the in-process CAS) and
+    # with what result. Prints NAC_STAT_SPY open ... into the app log; it
+    # observes and forwards only. Same .so the master/nav lanes already use.
+    if [ "${NAC_TILE_STAT_SPY:-0}" = 1 ] || [ "${NAC_RT_STAT_SPY:-0}" = 1 ]; then
+        if [ -e "$NAC_DIR/libNacStatSpy.so" ]; then
+            preload="$NAC_DIR/libNacStatSpy.so:$preload"
+            echo "NAC_TILE_STAT_SPY_PRELOAD tile=$t path=$NAC_DIR/libNacStatSpy.so"
+        else
+            echo "NAC_TILE_STAT_SPY_MISSING tile=$t path=$NAC_DIR/libNacStatSpy.so"
+        fi
+    fi
+    # Opt-in Media CAS open observer/redirect (data only).  The library rows
+    # are read in-process by the shipped libcas-mms.so; this preload logs the
+    # exact path MediaApp asks for and forwards the open to the fixture staged
+    # by stage_media_cas() above.  It never defines a row reader, and it is
+    # restricted to the Media tile so no other app's DB open is touched.
+    cas_seed_db=
+    if [ "$t" = media ] && [ "${NAC_TILE_MEDIA_CAS:-0}" = 1 ]; then
+        cas_dir=${NAC_TILE_MEDIA_CAS_DIR:-/var/lib/mms}
+        cas_dev=${NAC_TILE_MEDIA_CAS_DEVICE:-${NAC_MMS_MOCK_DEVICE:-jukebox}}
+        cas_seed_db=$cas_dir/$cas_dev.db
+        if [ -e "$NAC_DIR/libNacCasSeed.so" ]; then
+            preload="$NAC_DIR/libNacCasSeed.so:$preload"
+            echo "NAC_TILE_CAS_SEED tile=media preload=1 db=$cas_seed_db"
+        else
+            echo "NAC_TILE_CAS_SEED tile=media preload=0 db=$cas_seed_db missing=$NAC_DIR/libNacCasSeed.so"
+        fi
+    fi
     # The stock master shows an app only after HMIMaster::notifyAlive() matches
     # mRequestedAppId (the Last User Context app id). On a real car that string
     # comes from persistence, written when the HMI activates an app's main
@@ -962,6 +1059,7 @@ start_one() {   # tile
             OVIP_UIFWK_WELCOME_ANIMATION=0 OVIP_UIFWK_DUMP_QML_TREE=1 \
             DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
             NAC_RT_DBUS_TRACE="$dbustrace" NAC_RT_STREAM=10.0.2.2:"$port" \
+            NAC_STAT_SPY_MEDIA="${NAC_TILE_STAT_SPY_MEDIA:-${NAC_TILE_STAT_SPY:-0}}" \
             NAC_RT_W=${NAC_RT_W:-1920} NAC_RT_H=${NAC_RT_H:-720} \
             NAC_RT_SCREEN=all NAC_RT_SCREEN_DEBUG=0 NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
             NAC_RT_PEUGEOT_WELCOME=0 NAC_RT_CAROUSEL_TEST=0 NAC_RT_CAROUSEL_KEEP_OPEN=0 \
@@ -970,7 +1068,7 @@ start_one() {   # tile
             NAC_RT_NAVIGATE=0 NAC_RT_WHDSHELL=0 NAC_RT_COMPOSE=0 \
             NAC_RT_STATUSBAR_SHOW=0 NAC_RT_WM_PLACE=0 \
             NAC_RT_PAYLOAD_RESTART=0 NAC_RT_EPOCH=0 \
-            NAC_RT_APP_UNIT="$t" \
+            NAC_RT_APP_UNIT="$t" NAC_RT_CAS_SEED_DB="$cas_seed_db" \
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH="$NAC_DIR/mesa/dri" \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \
             LD_PRELOAD="$preload" \

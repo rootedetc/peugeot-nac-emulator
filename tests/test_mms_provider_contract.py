@@ -146,6 +146,27 @@ class MockIsAStandInNotAReplacement(unittest.TestCase):
         self.assertIn("NAC_MMS_MOCK_DEVICE", self.src)
         self.assertIn("NAC_MMS_MOCK_FIXTURE key=device", self.src)
 
+    def test_fixture_device_type_is_an_app_accepted_value(self):
+        # media2-run1 sent type 0.  The shipped app filters the ListDevices
+        # reply through CMMSManagerAdapter::isDeviceMediaCompatibleAndEnabledByCoding,
+        # whose accepted _mms_device_type values do NOT include 0, so the
+        # device was dropped before a source could be selected and the CAS
+        # open was never reached.  Pin an accepted fixture type and make it
+        # observable in the provider log.
+        self.assertIn("NAC_MMS_MOCK_DEVICE_TYPE", self.src)
+        self.assertIn("static int g_type = 0x801;", self.src)
+        self.assertIn("NAC_MMS_MOCK_FIXTURE key=device_type", self.src)
+        self.assertIn("const int source_type = g_type;", self.src)
+        self.assertIn("int type = g_type;", self.src)
+
+    def test_device_announcements_stay_enabled_long_enough_for_app_start(self):
+        # The app's proxies attach after the app process is exec'd; a provider
+        # that announced only for the first ten seconds could be silent by the
+        # time the shipped app subscribed.  Keep the fixture-announcement
+        # cadence bounded but long (5 s interval, 120 emissions = 10 min).
+        self.assertIn("(tick - 40) % 50 == 0", self.src)
+        self.assertIn("emitted < 120", self.src)
+
     def test_list_devices_uses_the_pinned_sdevice_struct(self):
         # SDevice's wire form is (ssssiu), pinned by the shipped demarshaller
         # com::contiautomotive::Multimedia::operator>>(QDBusArgument&, SDevice&)
