@@ -1,0 +1,45 @@
+{
+  "alternative": "E",
+  "slot": null,
+  "stream_port": 5555,
+  "master_wait": [
+    {
+      "owned": 1,
+      "wait_s": 38,
+      "attempt": 1
+    },
+    {
+      "owned": 1,
+      "wait_s": 38,
+      "attempt": 1
+    }
+  ],
+  "master_owned_attempt1": true,
+  "stall_point": null,
+  "post_requestname": false,
+  "requestname_seen": false,
+  "dump_markers": [],
+  "dump_ready": false,
+  "fetch_done": false,
+  "dump_one": [],
+  "threads": [],
+  "master_preload": [],
+  "svc_wait": "NAC_MASTER_SVC_WAIT wait=0s missing=none",
+  "mock_owner": [
+    "NAC_MASTER_MOCK_DEAD name=com.ovip.afw.ProfileManagement owned=1 pid=638 lived=0 wait=8s",
+    "NAC_MASTER_MOCK_RESTART reason=not_live name=com.ovip.afw.ProfileManagement what=profile attempt=1",
+    "NAC_MASTER_MOCK_RESTART_FAILED name=com.ovip.afw.ProfileManagement owned=1",
+    "NAC_MASTER_MOCK_OWNER name=com.contiautomotive.sensor owned=0 pid=none lived=unknown wait=0s why=not_started_yet",
+    "NAC_MASTER_MOCK_DEAD name=com.ovip.afw.ProfileManagement owned=1 pid=638 lived=0 wait=8s",
+    "NAC_MASTER_MOCK_RESTART reason=not_live name=com.ovip.afw.ProfileManagement what=profile attempt=1",
+    "NAC_MASTER_MOCK_RESTART_FAILED name=com.ovip.afw.ProfileManagement owned=1",
+    "NAC_MASTER_MOCK_OWNER name=com.contiautomotive.sensor owned=0 pid=none lived=unknown wait=0s why=not_started_yet"
+  ],
+  "crash_lines": [],
+  "tasks": [],
+  "harness_confirmed": true,
+  "qemu_broken_pipe": false,
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-05T12:15:48"
+}

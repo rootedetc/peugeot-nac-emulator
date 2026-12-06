@@ -1,0 +1,34 @@
+{
+  "alternative": "A",
+  "slot": null,
+  "stream_port": 5555,
+  "master_wait": [],
+  "master_owned_attempt1": null,
+  "stall_point": null,
+  "post_requestname": false,
+  "requestname_seen": false,
+  "dump_markers": [],
+  "dump_ready": true,
+  "master_preload": [
+    "NAC_MASTER_PRELOAD path=/tmp/nac/libNacMasterStallTiming.so:/tmp/nac/libNacProfileMockTiming.so:/tmp/nac/libNacMasterStallDump.so",
+    "NAC_MASTER_PRELOAD path=/tmp/nac/libNacMasterStallTiming.so:/tmp/nac/libNacProfileMockTiming.so:/tmp/nac/libNacMasterStallDump.so"
+  ],
+  "svc_wait": "NAC_MASTER_SVC_WAIT wait=0s missing=none",
+  "mock_owner": [],
+  "crash_lines": [
+    "NAC_RT_CRASH sig=11 pc=34f49eac lr=35074e18 sp=749a1aa8 fault=000001ce pc in /lib/ld-linux-armhf.so.3 (base 0x34f40000)",
+    "NAC_RT_CRASH_LR in /lib/libc.so.6 (base 0x34f70000)",
+    "NAC_RT_CRASH sig=11 pc=34f49eac lr=35074e18 sp=749a1aa8 fault=000001ce pc in /lib/ld-linux-armhf.so.3 (base 0x34f40000)",
+    "NAC_RT_CRASH_LR in /lib/libc.so.6 (base 0x34f70000)",
+    "NAC_RT_CRASH sig=11 pc=34f49eac lr=35074e18 sp=749a1aa8 fault=000001ce pc in /lib/ld-linux-armhf.so.3 (base 0x34f40000)",
+    "NAC_RT_CRASH_LR in /lib/libc.so.6 (base 0x34f70000)",
+    "NAC_RT_CRASH sig=11 pc=34f49eac lr=35074e18 sp=749a1aa8 fault=000001ce pc in /lib/ld-linux-armhf.so.3 (base 0x34f40000)",
+    "NAC_RT_CRASH_LR in /lib/libc.so.6 (base 0x34f70000)"
+  ],
+  "tasks": [],
+  "harness_confirmed": true,
+  "qemu_broken_pipe": false,
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-04T22:20:15"
+}
