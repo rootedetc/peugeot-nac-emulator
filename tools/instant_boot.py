@@ -707,6 +707,7 @@ def cpu_sample(run_dir) -> dict:
         if re.search(r'\b(DFSR|DFAR|IFSR|IFAR|SCTLR|TTBR0)\b', line):
             fault[line.split()[0].lower()] = line.strip()[:120]
     return {'status': (status or {}).get('status'),
+            'cpregs': (cpregs or '')[-1600:] if cpregs else None,
             'r13': r13.group(1) if r13 else None,
             'r14': r14.group(1) if r14 else None,
             'r15': m.group(1) if m else None,
@@ -1526,12 +1527,25 @@ def qmp_session(run_dir: Path, fn, timeout=600.0):
         return fn(qmp)
 
 
-def do_savevm(run_dir: Path, tag: str) -> dict:
-    """QMP human-monitor-command savevm, validated with info snapshots/query-status."""
-    out: dict = {'tag': tag}
+def do_savevm(run_dir: Path, tag: str, stop_first: bool = False) -> dict:
+    """QMP human-monitor-command savevm, validated with info snapshots/query-status.
+
+    ``stop_first`` pauses the vCPUs for the save and resumes them afterwards:
+    a capture at a clean translation-block boundary instead of an arbitrary
+    instant. The 2026-12-06 resumes abort in the guest's data-abort vector
+    right after -loadvm although the guest was healthy at save time, so the
+    capture instant is the variable under test (recorded, never assumed).
+    """
+    out: dict = {'tag': tag, 'stopped_first': bool(stop_first)}
     t0 = time.monotonic()
 
     def run(qmp: QmpClient):
+        if stop_first:
+            try:
+                out['stop'] = qmp.command('stop')
+                time.sleep(0.25)
+            except QmpError as exc:
+                out['stop_error'] = str(exc)
         out['savevm_return'] = qmp.human_monitor(f'savevm {tag}')
         out['info_snapshots'] = qmp.human_monitor('info snapshots')
         out['parsed'] = parse_info_snapshots(out['info_snapshots'], tag)
@@ -1539,6 +1553,11 @@ def do_savevm(run_dir: Path, tag: str) -> dict:
             out['query_status'] = qmp.command('query-status')
         except QmpError as exc:
             out['query_status_error'] = str(exc)
+        if stop_first:
+            try:
+                out['cont'] = qmp.command('cont')
+            except QmpError as exc:
+                out['cont_error'] = str(exc)
         return out
 
     try:
@@ -1999,7 +2018,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 print(f'INSTANT create cpu before savevm '
                       f'{st["cpu_before_savevm"]}', flush=True)
                 print(f'INSTANT create: savevm {tag} at t={now:.2f}s', flush=True)
-                st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
+                st['savevm'] = do_savevm(Path(STATE['run_dir']), tag,
+                                         stop_first=os.environ.get('IB_SAVEVM_STOP') == '1')
                 STATE['manifest'] = build_manifest(STATE['overlay'], tag)
                 manifest_path(STATE['overlay']).write_text(
                     json.dumps(STATE['manifest'], indent=2) + '\n')
@@ -2087,7 +2107,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                                   '— live-fd capture, resume uses the ~3 s '
                                   'dead-peer recovery', flush=True)
                     print(f'INSTANT smoke: savevm {tag} at t={now:.2f}s', flush=True)
-                    st['savevm'] = do_savevm(Path(STATE['run_dir']), tag)
+                    st['savevm'] = do_savevm(Path(STATE['run_dir']), tag,
+                                         stop_first=os.environ.get('IB_SAVEVM_STOP') == '1')
                     print(f'INSTANT smoke savevm valid={st["savevm"].get("valid")}', flush=True)
                     if not st['savevm'].get('valid'):
                         return finish('savevm-invalid')
