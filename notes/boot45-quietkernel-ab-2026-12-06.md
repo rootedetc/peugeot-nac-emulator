@@ -22,13 +22,15 @@ measured.
    It only rewrites `-append`: `ignore_loglevel` is dropped, **nothing else
    changes** (`console=ttymxc0,115200 clk_ignore_unused nowatchdog root=… rootwait`
    stay in both arms).
-2. **Expected boot win: 0.0 s** (point estimate). The admissible 66.0/68.9 s pair
-   and the settled 64.7/63.4 s pair contain **zero RCU-stall dumps**, and only
-   `ignore_loglevel` is removed, which suppresses only `printk(KERN_DEBUG)`
-   console output. In the two committed console logs that is **5 confirmed
+2. **Expected boot win: 0.0 s** (point estimate). The two committed console
+   logs of the admissible 66.0/68.9 s pair contain **zero RCU-stall dumps**, and
+   only `ignore_loglevel` is removed, which suppresses only
+   `printk(KERN_DEBUG)` console output. In those two logs that is **5 confirmed
    lines / 284 bytes** (plus 2 `pcpu-alloc` lines / 108 bytes whose level is
    unresolved) out of 37,984–38,093 console bytes — **≈ 1.0 %** of the console,
-   all inside the `NAC_ROOTFS_OK` phase.
+   all inside the `NAC_ROOTFS_OK` phase. (The settled 64.7/63.4 s pair has no
+   committed console log, so no RCU-line count is claimed for it; its phase
+   shape is consistent.)
 3. **Hard ceiling, even in the impossible case that all 24 KB of kernel console
    output disappeared:** 24,387 B × 10 bit/B ÷ 115200 baud = **2.12 s**, and only
    on `NAC_ROOTFS_OK`. The dominant phases (three dead waits 15.2–17.6 s, HMI
