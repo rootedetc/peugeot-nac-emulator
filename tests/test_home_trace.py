@@ -50,6 +50,8 @@ MARKERS = (
     "NAC_HOME_TRACE reg_input in=%s out=%s real=%d",
     "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d",
     "NAC_HOME_TRACE emit_words out=%s in=%s",
+    "NAC_HOME_TRACE hmi_sig_in cmd=%d self=%p real=%d",
+    "NAC_HOME_TRACE hmi_restart_timer self=%p id=%p real=%d",
     "NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d",
 )
 
@@ -71,6 +73,8 @@ SYMBOLS = (
     "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString",
     "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE",
     "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE",
+    "_ZN5uifwk15ICommandManager19sgnInputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE",
+    "_ZN5uifwk7screens13ScreenManager12restartTimerEPNS0_8ScreenIDE",
 )
 
 
@@ -104,8 +108,9 @@ class TraceSourceTest(unittest.TestCase):
         # 17 original hooks + the five InputEventsFilter::acceptInput observers
         # added 2026-11-30 (B1: they name the vetoing filter) + the four
         # SInputLine getter interposers added 2026-12-01 (B1: what does the
-        # synthetic command line carry).
-        self.assertEqual(self.src.count("resolve(&real_"), 26)
+        # synthetic command line carry) + the two HMI-side PC/LR markers added
+        # 2026-12-06 (ICommandManager signal, ScreenManager::restartTimer).
+        self.assertEqual(self.src.count("resolve(&real_"), 28)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)
@@ -128,6 +133,73 @@ class TraceSourceTest(unittest.TestCase):
         # no drawing, no Qt/dbus, no writes into the frame
         for banned in ("glDraw", "QPainter", "dbus_", "eglSwapBuffers"):
             self.assertNotIn(banned, self.src)
+
+    def test_filter_log_is_observation_only(self):
+        """NAC_HOME_FILTER_LOG names the vetoing filter on the normal press.
+
+        The probe path injects two extra commands (a double-dispatch candidate
+        for the HOME exit), so the per-filter wrappers must also log behind a
+        switch that does not dispatch anything.
+        """
+        self.assertIn('getenv("NAC_HOME_FILTER_LOG")', self.src)
+        self.assertIn("probe_env() || filter_log_env()", self.src)
+        self.assertIn("if (filter_log_env()) filter_lines = 0;", self.src)
+        start = self.src.index("static int filter_log_env")
+        fn = self.src[start:self.src.index("\n}", start) + 2]
+        self.assertNotIn("triggerCommand", fn)
+        q = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'NAC_HOME_FILTER_LOG'", q)
+        self.assertIn("'NAC_HOME_VUC'", q)
+
+    def test_vuc_frame_driver_is_labelled_and_stock_filtered(self):
+        """HOME via the vehicle-shaped frame, not a filter bypass.
+
+        Run1 measured the broker's 4-byte command driving triggerCommand to
+        setSSWInput(cm+0x1c, 0, 0, 0x24), so triggerFilters returned 0. The
+        faithful CommandReader frame is {00,01,00,24,01}; the driver must call
+        the stock commandReceived with exactly that frame, log the labelled
+        shim, and NOT also run the 4-byte path.
+        """
+        start = self.src.index("static int vuc_inject(")
+        body = self.src[start:self.src.index("void nac_home_force", start)]
+        self.assertIn('getenv("NAC_HOME_VUC")', body)
+        self.assertIn("frame[0] = 0x0f", body)
+        self.assertIn("frame[1] = 0x01", body)
+        # getHnetFlux reads +8, getPressType +0xc (libHmiCommon 0x3758a8d8 /
+        # 0x3758a920): the registered line 0f,00,24,05,00 therefore carries
+        # flux 0x24 and pressType 5, which is what the frame must set.
+        self.assertIn("frame[2] = 0x24", body)
+        self.assertIn("frame[3] = 0x05", body)
+        self.assertIn("frame[4] = 0x01", body)
+        self.assertIn('dlsym((void *)0', body)
+        self.assertIn("_ZN14CommandManager15commandReceived", body)
+        self.assertIn("NAC_HOME_VUC SHIM=1 frame=0f01240501", body)
+        force = self.src[self.src.index("void nac_home_force"):
+                         self.src.index("/* ---- CommandManager::triggerKeyboardCommand")]
+        self.assertIn("if (vuc_inject(self, cmd))\n        return;", force)
+        self.assertNotIn("sgnInputCmdReceived", body)
+
+    def test_ssw_configuration_is_independent_of_the_probe(self):
+        """The steering-wheel values are vehicle data, not a probe side effect.
+
+        The stock ClientBroker 4-byte command can only pass the shipped
+        SSWFilter when the filter carries the registered line's steering-wheel
+        state. That configuration used to run only inside the NAC_HOME_PROBE
+        path, which also injected two extra commands (double dispatch, the
+        run2 exit-139 candidate). It must run from the triggerCommand wrapper
+        whenever NAC_HOME_SSW is set, with no probe required.
+        """
+        start = self.src.index("void nac_home_cmd(")
+        body = self.src[start:self.src.index("probe_filters(self", start)]
+        self.assertIn("configure_ssw(self);", body)
+        probe = self.src[self.src.index("static void probe_filters"):]
+        self.assertIn("configure_ssw(cm);", probe)
+        # configuration only: no injection, and it is gated by its own env
+        ssw = self.src[self.src.index("static void configure_ssw("):
+                       self.src.index("static void *real_presstype",)]
+        self.assertIn('getenv("NAC_HOME_SSW")', ssw)
+        self.assertIn("setSSWInput", ssw)
+        self.assertNotIn("triggerCommand", ssw)
 
 
 class WiringTest(unittest.TestCase):
@@ -187,6 +259,23 @@ class WiringTest(unittest.TestCase):
         # the shim markers
         script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
         self.assertGreaterEqual(script.count("NAC_HOME_TRACE"), 2)
+
+    def test_hmi_crash_reporter_is_opt_in_and_chained_first(self):
+        """HOME post-emit failures need an HMI fault PC, not a stock backtrace.
+
+        The HMI's own installBacktracer() replaces handlers installed earlier,
+        so the crash lib must be first in LD_PRELOAD and re-arm itself after
+        the surface exists. Off by default; no frame or command is produced.
+        """
+        text = (ROOT / "emulator-rt/guest/rt-start.sh").read_text()
+        start = text.index("hmi_preload() {")
+        body = text[start:text.index("hmi_trace_preload() {", start)]
+        self.assertIn('"${NAC_RT_CRASH_PRELOAD:-0}" = "1"', body)
+        self.assertIn("/tmp/nac/libNacCrash.so", body)
+        self.assertIn('printf \'%s\' "${crash}${runup}$BRIDGE_SO"', body)
+        # the switch must reach the guest, not only exist in rt-start.sh
+        q = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'CRASH_PRELOAD'", q)
 
 
 class RequestedAppReassertTest(unittest.TestCase):
@@ -351,9 +440,11 @@ class InMasterHksTest(unittest.TestCase):
         self.assertIn("hks_enable self=%p cm=%p real=1 after=%d", self.src)
         self.assertIn("cm + CM_HKS_ENABLED", self.src)
         # enabled inside force_input, so triggerCommand inside the real call
-        # sees the byte already set
+        # (or the labelled vehicle-frame driver, which calls the same stock
+        # commandReceived) sees the byte already set
         body = self.src.split("maybe_enable_hks(self);", 1)[1]
-        self.assertIn("if (real)", body.split("}")[0] + "}" if False else body[:120])
+        self.assertIn("if (vuc_inject(self, cmd))", body[:400])
+        self.assertIn("if (real)", body[:700])
 
     def test_env_reaches_the_guest(self):
         q = (ROOT / "tools/qemu_rt3.py").read_text()
