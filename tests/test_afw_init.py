@@ -229,6 +229,37 @@ class CallerReferenceRegistrationTest(unittest.TestCase):
         self.assertIn("aec_handle = h;", self.code)
 
 
+class ShippedQtCoreSymbolTest(unittest.TestCase):
+    """The symbol must exist in the shipped libQt5Core, not just look right.
+
+    The first runtime attempt used the PFS3_PKvE overload, which this
+    libQt5Core does not export; dlsym returned NULL and AFW still could not
+    relay CallerReference. Reading the shipped .dynsym is the offline check
+    that would have caught it.
+    """
+
+    QT_CORE = (ROOT / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/"
+               "ubifs-root/usr/lib/libQt5Core.so.5.5.0")
+
+    def test_exported_symbol_matches_the_shim(self):
+        if not self.QT_CORE.exists():
+            self.skipTest("shipped rootfs not present")
+        nm = shutil.which("nm")
+        if not nm:
+            self.skipTest("no nm")
+        run = subprocess.run([nm, "-D", str(self.QT_CORE)],
+                             capture_output=True, text=True, timeout=120)
+        if run.returncode != 0:
+            self.skipTest("nm cannot read the ARM ELF here")
+        symbols = run.stdout
+        self.assertIn(
+            "_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvE"
+            "PFS3_S3_PKvEi6QFlagsINS_8TypeFlagEEPK11QMetaObject", symbols)
+        self.assertNotIn(
+            "_ZN9QMetaType22registerNormalizedTypeERK10QByteArrayPFvPvE"
+            "PFS3_PKvEi6QFlagsINS_8TypeFlagEEPK11QMetaObject", symbols)
+
+
 class HmiStartAfwInitContractTest(unittest.TestCase):
     """hmi-start.sh must hand over an explicit 1 (enable) or 0 (disable)."""
 
