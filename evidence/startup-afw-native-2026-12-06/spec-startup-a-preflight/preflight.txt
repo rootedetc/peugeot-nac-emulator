@@ -1,0 +1,30 @@
+# Offline preflight — spec-startup-a AFW native default-list contract
+time=2026-12-06T17:50:34Z
+host=Darwin Markos-MacBook-Pro.local 27.0.0 Darwin Kernel Version 27.0.0: Tue Aug 11 21:02:59 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_T8142 arm64
+qemu=QEMU emulator version 11.1.4
+HEAD=471676194d84c2f9a0e68b3f2ae349c5a54de319 branch=zeron/orch-spec-startup-a
+clean=0
+shim_sha256=535bdc57b7b2136053f35021f03e2148c37de6dc45b6b0a1e32fe418bea76319
+shim_signature_old_minus2_mvn1=7
+shim_signature_fixed_minus1_mvn0=0
+rt_cpio_exists=no
+firmware_symlink=/Users/marko/Documents/peugeot/firmware
+zig_symlink=/Users/marko/Documents/peugeot/tools/zig/zig
+qemu_live=32368,32992,
+slot_locks=/tmp/nac-qemu-gate.lock.slot1 /tmp/nac-qemu-gate.lock.slot2 
+target_evidence=evidence/startup-afw-native-2026-12-06/spec-startup-a-run1
+Ran 17 tests in 0.204s
+
+OK
+Ran 26 tests in 0.001s
+
+OK
+=== default extension hashes (read-only firmware) ===
+9cf791e1627b44ec24e994ea5f747be2140613319c6a37f840953b5f017e7623  firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Core/private/Extensions/libPersistenceAccessManagement.so
+b5f03a34f66f5d10bbb867f4fffe3f86aa39b43383f1837f9f8fbd53f5b0aba2  firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Core/private/Extensions/libDatabaseAccessManagement.so
+9935e7e20561771a4dd6697604ae71e978a6316e83582c90aa70f83ad6cf3991  firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Core/private/Extensions/libAEC.so
+428a0ea27cb09ef080afcc8161551116b51b606e0194544a49ba94420a8fd6d9  firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Core/private/Extensions/libContentBrokerManager.so
+e8a59955253f452386c5eb3944a6dee953c79bfa012faf3e9865366054cd50a3  firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so
+5b194abd30c5beea89b421876eae8e669c6e65ea72d5598891e082a5b17adfa8  firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Core/private/Extensions/libProfileManager.so
+4955e46899fde6b95a84c16c054ad9fb7edba2be3fbe862054d050ccd419583b  firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Core/private/Extensions/libResetManager.so
+a9927e425243df7149015d9ebca697efd3ee2ceec734cb21d26ad366111c71e0  firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/ovip/AppFwk/Core/private/Extensions/libSEMAppFwExtention.so
