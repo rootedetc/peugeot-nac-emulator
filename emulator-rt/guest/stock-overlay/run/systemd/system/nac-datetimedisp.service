@@ -31,6 +31,8 @@ StandardError=tty
 TTYPath=/dev/console
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=HOME=/home/root
+Environment=XDG_RUNTIME_DIR=/tmp
 Environment=NAC_DATETIMEDISP_START_PAS=1
 ExecStart=/bin/sh /tmp/nac/datetimedisp-seed.sh
 TimeoutStartSec=300
