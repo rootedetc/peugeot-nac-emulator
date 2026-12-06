@@ -1,0 +1,58 @@
+{
+  "run": "orch-app-nav-run1",
+  "date": "2026-12-06",
+  "branch": "zeron/orch-app-nav",
+  "base_commit": "fe78908",
+  "head_at_run": "e67869d",
+  "gate": {
+    "slots": 10,
+    "slot_pref": 3,
+    "slot_assigned": 3,
+    "max_host_slots": 9,
+    "stream_ports": "5755-5761",
+    "qemu": "$HOME/nac-owner-map-w4/qemu-owner-map.sh",
+    "owner_map_image": "~/nac-owner-map-w4/nac-owner-map-w4.ext4",
+    "owner_map_sha256": "0de6edd2c3ed95b17b5d8c15d0d75d834abf70690b17fbfc8c8b9ef9a88460ca"
+  },
+  "guest": {
+    "NAC_RT_MEM": "512M",
+    "NAC_RT_SMP": "1",
+    "NAC_RT_STREAM_PARK": "0",
+    "NAC_RT_AFW_NATIVE": "1",
+    "NAC_RT_AEC_DEBUG": "0",
+    "NAC_RT_APP_SERVICES": "1",
+    "NAC_RT_SEED_RCT": "1",
+    "NAC_RT_SEED_RCT_NAV": "1",
+    "NAC_RT_FAKE_UNITS": "1",
+    "NAC_RT_NAV_FDT": "1",
+    "NAC_RT_NAVCORE_MOCK": "1",
+    "NAC_RT_NAVCORE_MOCK_TRACE": "1",
+    "NAC_RT_NAV_STACK_ALL": "1",
+    "NAC_RT_NAV_WAIT_SECS": "60",
+    "NAC_RT_NAV_OPEN_SPY": "1",
+    "NAC_RT_OWNER_MAP": "1",
+    "NAC_RT_PROFILE_PROVIDER": "1",
+    "NAC_HOME_TRACE": "1",
+    "NAC_HOME_SSW": "1,0x24,5",
+    "NAC_HOME_HKS": "1",
+    "NAC_RT_CRASH_PRELOAD": "1"
+  },
+  "witness": {
+    "SIX_TILES": "nav",
+    "SIX_BOOT_RETRIES": "0",
+    "SIX_DIAG": "1",
+    "SIX_DEADLINE": "2400",
+    "SIX_APP_WAIT": "260"
+  },
+  "build": {
+    "command": "NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py",
+    "libNacAfwInit_sha256": "d0245bddc87e2c4b0e0962131dfaf65f4b2832e43e8fcb1de5a43a1b8b8d9aea",
+    "rt_cpio_gz_sha256": "5984861cea9e139ea997d5854d16d90c1c89ad77535f71bc9c0241b43994e86b",
+    "rootfs_sd_sha256_before_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d"
+  },
+  "honesty": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  }
+}
