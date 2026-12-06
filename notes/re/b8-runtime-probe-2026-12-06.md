@@ -29,7 +29,7 @@ master guard and AFW start; `emulator-rt/guest-src/nac_master_stall_dump.c`,
 | `probe-a1` 2026-12-06 (`zeron/orch-b8-stall` `01bdd2e`) | B8 reproduced on the owner Mac; early dump, maps, and fetch worked; the run exposed the dump observer's `signal()` self-crash, which `01bdd2e` fixes with `sigaction(SA_SIGINFO)` | Which process produced `pc=34f49eac`; master `pc/wchan` (the dump missed it) |
 | RTLD_NEXT audit (`notes/re/b8-rtld-next-audit-2026-12-06.md`) | `34f49eac` is `ld-2.18.so+0x9eac` = `_dl_lookup_symbol_x` on `dlsym(handle=(void *)-2)`; the only in-tree producer is `nac_afw_init.c`, preloaded into **ApplicationFwkCore**, not the master; the source fix is `RTLD_NEXT=-1` | That the AFW crash is B8's cause; that the fix makes the master own; any runtime result before a rebuild |
 | Built shim on `main` | `emulator-rt/guest/libNacAfwInit.so` is still the pre-fix artifact `sha256 535bdc57…a76319` | A source-only merge changes the boot; `prepare_rt` must rebuild it |
-| `terra-fix-e1/e2` (`zeron/orch-b8-fix-terra` `4a94bf0`) | Rebuilt shim `4cfc5de3…e530`; e1 had the constructor disabled; e2 hit the old `dlopen("1")` contract bug; both saw `NAC_RT_CRASH pc=3637d858` (`libQt5DBus`, `QDBusMessage::service()+0x8`, fault `0xb`) | Process attribution: both runs set `NAC_RT_HMI_TAIL=1`, so the framework live tail and the master live tail were interleaved on the console. The crash line could be AFW or master. Neither run is a clean AFW verdict. |
+| `terra-fix-e1/e2` (`zeron/orch-b8-fix-terra` `4a94bf0`) | Rebuilt shim `4cfc5de3…e530`; e1 had the constructor disabled; e2 hit the old `dlopen("1")` contract bug; both kept `NAC_RT_HMI_TAIL=0` and saw `NAC_RT_CRASH pc=3637d858` in the framework channel (`libQt5DBus`, `QDBusMessage::service()+0x8`, fault `0xb`) | The framework channel attributes the crash to **ApplicationFwkCore at process level**, but the line has no pid. The master was `lived=0` with no crash signature because it had no tagged fault observer. Neither run attributes the master. |
 | `probe-f1` (alt F) | Fault observer preloaded | It was inert: `NAC_MASTER_FAULT` is **not forwarded** by `tools/qemu_rt3.py` (the verbatim master list stops at `NAC_MASTER_GUARD`), so `NAC_MASTER_FAULT_READY` never appeared |
 
 Consequences for the design:
@@ -39,8 +39,10 @@ Consequences for the design:
    `NAC_MASTER_*` knob.
 2. Do not run alt F alone: it has no timing/dump and the one missing forward
    makes it inert.
-3. Do not set `NAC_RT_HMI_TAIL=1`: that is what made e1/e2's crash channel
-   ambiguous. The master log is fetched host-side after the verdict instead.
+3. Keep `NAC_RT_HMI_TAIL=0` as e1/e2 did: the AFW framework stream is then the
+   only live log, so a framework `NAC_RT_CRASH` is AFW-channel. Do not repeat
+   `probe-f1`'s `HMI_TAIL=1`, which mixes the master live tail into the same
+   console. The master log is fetched host-side after the verdict instead.
 4. Do not set `NAC_RT_AFW_NATIVE=1`: the 8-extension constructor is a second
    variable and is not needed; the `-2` fault happened in the **interposer**
    at the first `QEventLoop::exec`, even with the constructor disabled.
@@ -77,9 +79,10 @@ Why this is discriminating:
   prints `NAC_MASTER_FAULT pid=… sig=… pc=… lr=… sp=… addr=…` plus
   `NAC_MASTER_FAULT_READY`; this is the only pid-tagged master-fault evidence.
 - **Channel separation:** `NAC_RT_HMI_TAIL=0` leaves the AFW framework live
-  tail as the only live log on the console. Any `NAC_RT_CRASH` there is
-  framework-channel; the master's own log is fetched after the verdict and is
-  tagged by the fault observer. This fixes the e1/e2 ambiguity.
+  tail as the only live log on the console, the same discipline e1/e2 used.
+  Any `NAC_RT_CRASH` there is framework-channel; the master's own log is
+  fetched after the verdict and is tagged by the fault observer. This adds the
+  master attribution e1/e2 did not have.
 
 ### 2.1 Run-branch prerequisites (not done here)
 
@@ -293,7 +296,7 @@ ls -l evidence/master-stall-2026-12-06/probe-g1
 | Signature | Location | Meaning | Action in this run |
 |---|---|---|---|
 | `pc=34f49eac`, `fault=0x1ce` | `ld-2.18.so+0x9eac` (`_dl_lookup_symbol_x`) | old `nac_afw_init` `RTLD_NEXT=-2` | must be gone; if present, the image has the old shim → `NO_CLAIM_STALE_SHIM` |
-| `pc=3637d858`, `fault=0xb` | `libQt5DBus.so.5`, `QDBusMessage::service()+0x8` | separate QtDBus null-deref seen in fix-terra e1/e2; channel was ambiguous there | record raw pc/channel; if in the framework channel it is an AFW guest-code fault; if tagged to the master it is a master guest-code fault |
+| `pc=3637d858`, `fault=0xb` | `libQt5DBus.so.5`, `QDBusMessage::service()+0x8` | separate QtDBus null-deref seen in the framework channel in fix-terra e1/e2 (`HMI_TAIL=0`); AFW process-level, no pid | record raw pc/channel; framework channel = AFW guest-code fault; a master-tagged occurrence = master guest-code fault |
 | `pc=76f50628` / `pc in libNacMasterStallDump.so` | dump observer `+0x10628` | old `signal()` handler self-crash | old observer; abort instrument verdict |
 | `pc=0xeef1fa10 …` | old dump `ucontext` values | wrong offsets (`r6/r8/r9`) | old observer; no pc/wchan claim |
 
