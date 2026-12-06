@@ -50,6 +50,11 @@ from nac_multistream import (
 HOST = "127.0.0.1"
 FRAME_HEADER = struct.Struct("<4sIIII")  # magic, sequence, width, height, RGB24 bytes
 INPUT_PACKET = struct.Struct("<4sBII")   # magic, 0=move/1=press/2=release, x, y
+# Host-internal record: the AppKit window sends view-local pointer coordinates
+# plus the geometry it is displaying. The transport maps them to guest pixels
+# with input_coords.map_pointer (deterministic, letterbox-aware) and only then
+# emits the NACI record the guest understands. Never sent to a guest.
+VIEW_INPUT_PACKET = struct.Struct("<4sBIIIIII")  # NACV, kind, x, y, view w/h, frame w/h
 MAX_DIMENSION = 4096
 MAX_FRAME_BYTES = 24 * 1024 * 1024
 READ_SIZE = 64 * 1024

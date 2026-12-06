@@ -180,6 +180,52 @@ server.queue_click_burst_stream(name, x, y, gap_ms=35.0)        # full burst
 Bypasses WHD zone routing entirely: `x,y` are already in that stream's own
 frame space (no `-320`). Raises `KeyError` for an unknown stream name.
 
+### Display resize / letterbox mapping (host side, 2026-12-06)
+
+The AppKit viewer window is resizable and keeps the frame's aspect ratio
+("contain"): unused view space is a black bar, never a stretched image. The
+same integer content rectangle is the single source of truth for drawing and
+for pointer mapping, so a resize cannot shift a click.
+
+The AppKit → Python pipe uses a host-internal `NACV` record
+(`VIEW_INPUT_PACKET = "<4sBIIIIII"`): `kind`, view-local `x,y`, view size, and
+the displayed frame size. `rt_viewer_mac.run_native_viewer` maps it with
+`tools/input_coords.map_pointer` and only then queues the unchanged 13-byte
+guest `NACI` record. A legacy already-mapped `NACI` record from an older
+viewer binary is still accepted.
+
+Mapping is integer/rational, corner based, and has no float rounding:
+
+```
+cx, cy, cw, ch = content_rect(view_w, view_h, frame_w, frame_h)
+frame_x = floor((view_x - cx) * frame_w / cw)      # clamped to [0, frame_w)
+frame_y = floor((view_y - cy) * frame_h / ch)      # clamped to [0, frame_h)
+```
+
+Rules:
+* a press outside the content rectangle (letterbox bar) is **not** sent;
+* a held drag keeps sending its clamped edge pixel, so release after dragging
+  out cannot jump to the origin;
+* a move in a bar without a held button is ignored;
+* geometry is carried per event, so a resize during a drag maps later moves and
+  the release against the new geometry;
+* view/frame dimensions must be positive; a corrupt `NACV` record is dropped
+  rather than taking the viewer down.
+
+Tests (no QEMU, no guest):
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*input*.py'
+/usr/bin/python3 tools/test_viewer_input.py     # real AppKit window, ~10 s
+```
+
+`tools/test_viewer_input.py` builds the real viewer, feeds one 400x240 NACF
+frame, resizes the window to identity / pillarbox / letterbox and synthesizes
+real NSWindow mouseDown/mouseUp events. Observed 2026-12-06 on the owner Mac:
+6 mapped NACI records in each case, 2 bar clicks rejected in each letterboxed
+case. Exact frame-edge points at the window's own resize border belong to the
+window manager and are covered by the unit tests instead.
+
 ## 6. Backwards compatibility (mandatory, verified)
 
 * `ViewerServer(port=5555)` / `--port 5555` / `--port 0` creates exactly one
