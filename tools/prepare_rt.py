@@ -912,6 +912,23 @@ def build_pcl_seed():
     print((r.stdout.strip().splitlines() or ["libNacPclSeed built"])[-1])
 
 
+def build_capp_init():
+    """Observation-only preload for the shipped CarPlay app init gate (B6).
+
+    Interposes pclInitLibrary/pclKeyGetSize/pclKeyReadData and .qml opens,
+    forwarding every call; also performs one read-only PCL read when the
+    constructor is given NAC_CAPP_PCL_READ_KEY. Read-only: it writes no key
+    and touches no shipped byte. Loaded only by the B6 probe
+    (tools/carplay_init_witness.py), never by a default lane.
+    """
+    script = EMU / "guest-src/build_capp_init.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("capp init probe build failed")
+    print((r.stdout.strip().splitlines() or ["libNacCappInit built"])[-1])
+
+
 def record(name, data=b'', mode=stat.S_IFREG | 0o755, inode=1):
     name = name.encode() + b'\0'
     fields = [inode, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name), 0]
@@ -1230,6 +1247,7 @@ def run_all():
     build_pcl_spy()
     build_carplay_profile()
     build_pcl_seed()
+    build_capp_init()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')
