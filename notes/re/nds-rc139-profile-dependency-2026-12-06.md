@@ -199,6 +199,13 @@ crash site and the RTTI, not a runtime frame). The run is therefore not a
 | `/run/navkit` | **Not the dereferenced dependency** (transport symptom) | Nothing on the `0x38f8b22c`/`0x38f8b330` path opens or stats `/run/navkit`; the holder getter is a pure in-process static. The directory is absent, and the provider helper never bound, but that explains *why no provider set the holder*, not the SIGSEGV itself. |
 | `ROOT.NDS` open | **Not the killer** | The canonical owner tree was staged read-only (`NAC_OWNER_MAP_READY … manifest_sha256=e15a0849…`) and the same `rc=139` occurred (101 s / 64 s). The constructor path performs no file I/O; the map open is downstream. The staged `ROOT.NDS` is a hardlink of the 28,672-byte `ZV-zlib` `PRODUCT.NDS`; no payload file is literally named `ROOT.NDS`, so the layout hypothesis remains unverified — but it cannot explain this fault. |
 
+A mapviewer/mapdata/safetylocation error can still be an **upstream trigger**
+(an error path that reaches the location-storage construction), but the
+dereference is the profile holder; the fix must fill that holder regardless.
+For contrast, the earlier run with unowned `MapMatchedPosition` died as an
+uncaught D-Bus `ServiceUnknown` (`rc=134`); this run has the navcore mock and
+dies later at `rc=139` — the two failure classes are distinct.
+
 **What the shipped stack expects after FDT outcome C:** device info parsed →
 navigationcore/map D-Bus stack up → **a persistent `IConfidentialValueStore`
 that can return/persist the 16-byte `DeviceSpecificAESKey`** → the active
