@@ -1336,6 +1336,9 @@ def main():
                  'MASTER_FAULT', 'MASTER_OWN_WAIT_SECS', 'MASTER_DUMP_EARLY_SECS',
                  'MASTER_DUMP_MAX', 'MASTER_DUMP_READY_WAIT_SECS', 'MASTER_MAPS_DUMP',
                  'MASTER_LIVENESS_SECS', 'MASTER_SVC_WAIT_SECS',
+                 # Stock vehicle input node (opt-in): hmi-start loads oip/ntw.ko
+                 # before the master so CommandReader can open /dev/vuc_key.
+                 'VUC_KEY',
                  'VEHICLE_SOURCE', 'EV_ENABLED',
                  # instant-boot capture barrier: without this the guest never
                  # sees the knob and rt-start defaults it to 0, so the bridge
@@ -1385,7 +1388,9 @@ def main():
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO', 'NAC_HOME_VUC',
-                 'NAC_HOME_FILTER_LOG'):
+                 'NAC_HOME_FILTER_LOG',
+                 'NAC_HOME_CMD_MODE', 'NAC_HOME_VUC_NODE',
+                 'NAC_HOME_VUC_REQUIRE_FD', 'NAC_HOME_VUC_FALLBACK'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by
