@@ -55,6 +55,18 @@ class SharedWindowCompositionTest(unittest.TestCase):
         self.assertIn('n % 30 == 0 && n < 400', BRIDGE)
 
 
+class MockSensorOverrideTest(unittest.TestCase):
+    def test_sensor_override_reaches_the_mock_unit(self):
+        import stock_full_boot as sfb
+        lines = sfb.mock_env_lines({'NAC_MOCK_VEHICLE_SIGNALS': '734=1'})
+        self.assertIn('NAC_MOCK_VEHICLE_SIGNALS=734=1', lines)
+
+    def test_sensor_override_rejects_shell_text(self):
+        import stock_full_boot as sfb
+        with self.assertRaises(SystemExit):
+            sfb.mock_env_lines({'NAC_MOCK_VEHICLE_SIGNALS': '734=1; rm -rf /'})
+
+
 class DataGateMarkerTest(unittest.TestCase):
     def test_master_getters_are_wrapped_with_exact_symbols(self):
         self.assertIn('_ZNK20SettingsSharedMemory15getDateTimeDispEv', HMI)

@@ -531,8 +531,8 @@ for f in /tmp/dltoffline/*.dlt; do
     # see master consumption; the console is only a transport, the strings and
     # values are the stock processes' own. Keep the display filter too.
     /usr/bin/dlt-convert -a "$f" 2>/dev/null |
-        grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display|DateTimeDisp|isDateTimeDisp|ExtTemp|TemperatureGroup|CKey|mDateTimeDisp' |
-        tail -n 80
+        grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display|DateTimeDisp|isDateTimeDisp|ExtTemp|TemperatureGroup|CKey|mDateTimeDisp|STATE_EXT_TEMP|DAT_LI_EXT_TEMP|CExtTemperature|INFO_SET_EXT_TEMP' |
+        tail -n 120
 done
 echo "NAC_FULLOS_DLT_END"
 

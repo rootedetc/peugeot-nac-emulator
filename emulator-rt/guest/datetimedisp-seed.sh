@@ -31,6 +31,12 @@
 #   NAC_DATETIMEDISP_SEEDER    libNacPclSeed.so (default /tmp/nac/libNacPclSeed.so)
 #   NAC_DATETIMEDISP_PAS_WAIT  seconds to wait for PAS (default 30)
 #   NAC_DATETIMEDISP_START_PAS 1 = start the real pers_admin_svc if absent
+#   NAC_DATETIMEDISP_TEMP      1 = also seed the outside-temperature display
+#                              enable key (ERG_OVIP_AD4_BTEL_T_EXT_000=01).
+#                              The master CExtTemperature state machine loads
+#                              that CKey before it can report AVAILABLE; the
+#                              real car gets it from the same factory/dealer
+#                              telecoding data, not from our mock sensor plane.
 #
 # Markers: NAC_DATETIMEDISP_* plus the seeder's NAC_PCL_SEED_* lines.
 
@@ -44,6 +50,9 @@ RCT=${NAC_DATETIMEDISP_RCT:-/tmp/nac/assets/rct-master-datetimedisp.itz}
 SEEDER=${NAC_DATETIMEDISP_SEEDER:-/tmp/nac/libNacPclSeed.so}
 PAS_WAIT=${NAC_DATETIMEDISP_PAS_WAIT:-30}
 START_PAS=${NAC_DATETIMEDISP_START_PAS:-0}
+TEMP=${NAC_DATETIMEDISP_TEMP:-0}
+TEMP_KEY=${NAC_DATETIMEDISP_TEMP_KEY:-ERG_OVIP_AD4_BTEL_T_EXT_000}
+TEMP_VALUE=${NAC_DATETIMEDISP_TEMP_VALUE:-01}
 SEED_FILE=/tmp/nac-datetimedisp-seed.txt
 SEED_LOG=/tmp/nac-datetimedisp-seed.log
 PAS_LOG=/tmp/nac-persadm-datetimedisp.log
@@ -52,7 +61,10 @@ log() {
     echo "NAC_DATETIMEDISP_$*"
 }
 
-log "BEGIN app=$APP key=$KEY value=$VALUE rct=$RCT"
+log "BEGIN app=$APP key=$KEY value=$VALUE temp=$TEMP rct=$RCT"
+if [ "$TEMP" = "1" ]; then
+    log "TEMP_KEY key=$TEMP_KEY value=$TEMP_VALUE"
+fi
 
 if [ ! -f "$RCT" ]; then
     log "MISSING what=rct path=$RCT"
@@ -121,9 +133,14 @@ if [ "$pas_up" != "1" ]; then
     exit 0
 fi
 
-# 3. Write the one byte with the real PCL API (libNacPclSeed constructor:
+# 3. Write the one-byte keys with the real PCL API (libNacPclSeed constructor:
 #    pclInitLibrary(app,0) -> pclKeyWriteData(0,key,0,0,buf,1)).
-printf '%s\t%s\n' "$KEY" "$VALUE" >"$SEED_FILE" 2>/dev/null || {
+{
+    printf '%s\t%s\n' "$KEY" "$VALUE"
+    if [ "$TEMP" = "1" ]; then
+        printf '%s\t%s\n' "$TEMP_KEY" "$TEMP_VALUE"
+    fi
+} >"$SEED_FILE" 2>/dev/null || {
     log "STOP reason=seed_file path=$SEED_FILE"
     exit 0
 }
@@ -137,9 +154,17 @@ rc=$?
 cat "$SEED_LOG"
 log "SEED_RC rc=$rc"
 
-if grep -q "NAC_PCL_SEED_DONE app=$APP ok=1 fail=0" "$SEED_LOG" &&
-   grep -q "NAC_PCL_SEED_READ key=$KEY .*hex=$VALUE" "$SEED_LOG"; then
-    log "DONE ok=1 app=$APP key=$KEY value=$VALUE"
+ok=1
+grep -q "NAC_PCL_SEED_READ key=$KEY .*hex=$VALUE" "$SEED_LOG" || ok=0
+if [ "$TEMP" = "1" ]; then
+    grep -q "NAC_PCL_SEED_READ key=$TEMP_KEY .*hex=$TEMP_VALUE" "$SEED_LOG" || ok=0
+fi
+# The seeder reports ok=<number of keys written>; a two-key fixture is
+# therefore ok=2, not ok=1.  Match any positive count so the wrapper summary
+# does not contradict its own successful per-key readbacks.
+if grep -Eq "NAC_PCL_SEED_DONE app=$APP ok=[1-9][0-9]* fail=0" "$SEED_LOG" &&
+   [ "$ok" = "1" ]; then
+    log "DONE ok=1 app=$APP key=$KEY value=$VALUE temp=$TEMP"
 else
     log "DONE ok=0 app=$APP reason=seed_readback"
 fi

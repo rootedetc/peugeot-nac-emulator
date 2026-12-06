@@ -22,6 +22,7 @@ import stock_full_boot as sfb  # noqa: E402
 
 APP = 'ovip-sys-hmi-uifwkmasterprocess'
 KEY = 'ERG_DSN_BTEL_DATE_TIME_DISP_000'
+TEMP_KEY = 'ERG_OVIP_AD4_BTEL_T_EXT_000'
 FIXTURE = REPO / 'emulator-rt' / 'guest' / 'assets' / 'rct-master-datetimedisp.itz'
 SCRIPT = REPO / 'emulator-rt' / 'guest' / 'datetimedisp-seed.sh'
 HMI_START = REPO / 'emulator-rt' / 'guest' / 'hmi-start.sh'
@@ -41,26 +42,30 @@ def rows_of(path):
 
 
 class DateTimeDispRctFixture(unittest.TestCase):
-    def test_committed_fixture_declares_only_the_master_rows_plus_the_key(self):
+    def test_committed_fixture_declares_only_the_master_rows_plus_the_keys(self):
         rows = rows_of(FIXTURE)
         self.assertEqual(sorted(rows),
-                         sorted(set(mrf.DEFAULT_RESOURCES) | {KEY}))
+                         sorted(set(mrf.DEFAULT_RESOURCES) | {KEY, TEMP_KEY}))
         self.assertEqual(len(rows[KEY]), 212)
+        self.assertEqual(len(rows[TEMP_KEY]), 212)
 
-    def test_row_is_a_local_one_byte_master_resource(self):
-        blob = rows_of(FIXTURE)[KEY]
-        policy, storage, type_, permission, max_size = struct.unpack(
-            '<5i', blob[:20])
-        self.assertEqual((policy, storage, type_, permission, max_size),
-                         (1, 0, 0, 0, 1))
-        self.assertEqual(blob[20:84].split(b'\x00')[0], APP.encode())
-        self.assertEqual(blob[84:148].split(b'\x00')[0], b'')
-        self.assertEqual(blob[148:212].split(b'\x00')[0], b'A_CUSTOM_ID')
+    def test_rows_are_local_one_byte_master_resources(self):
+        rows = rows_of(FIXTURE)
+        for key in (KEY, TEMP_KEY):
+            blob = rows[key]
+            policy, storage, type_, permission, max_size = struct.unpack(
+                '<5i', blob[:20])
+            self.assertEqual((policy, storage, type_, permission, max_size),
+                             (1, 0, 0, 0, 1), key)
+            self.assertEqual(blob[20:84].split(b'\x00')[0], APP.encode())
+            self.assertEqual(blob[84:148].split(b'\x00')[0], b'')
+            self.assertEqual(blob[148:212].split(b'\x00')[0], b'A_CUSTOM_ID')
 
     def test_fixture_matches_the_reproducible_builder(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / 'rebuilt.itz'
-            mrf.build(str(out), APP, (), {KEY: b'\x01'})
+            mrf.build(str(out), APP, (),
+                      {KEY: b'\x01', TEMP_KEY: b'\x01'})
             rebuilt = rows_of(out)
         committed = rows_of(FIXTURE)
         self.assertEqual(sorted(rebuilt), sorted(committed))
@@ -83,6 +88,8 @@ class SeedScriptContract(unittest.TestCase):
                 f'NAC_DATETIMEDISP_APP:-{APP}',
                 f'NAC_DATETIMEDISP_KEY:-{KEY}',
                 'NAC_DATETIMEDISP_VALUE:-01',
+                f'NAC_DATETIMEDISP_TEMP_KEY:-{TEMP_KEY}',
+                'NAC_DATETIMEDISP_TEMP:-0',
                 'libNacPclSeed.so',
                 'NAC_PCL_SEED_APP="$APP"',
                 'NAC_PCL_SEED_FILE="$SEED_FILE"',
@@ -95,6 +102,13 @@ class SeedScriptContract(unittest.TestCase):
         for reason in ('reason=rct_not_staged', 'reason=pas_missing',
                        'reason=seed_readback'):
             self.assertIn(reason, text)
+
+    def test_seed_can_write_the_temperature_display_key(self):
+        text = SCRIPT.read_text()
+        self.assertIn('NAC_DATETIMEDISP_TEMP:-0', text)
+        self.assertIn('NAC_DATETIMEDISP_TEMP_KEY:-', text)
+        self.assertIn('$TEMP_KEY', text)
+        self.assertIn('"$TEMP_VALUE"', text)
 
     def test_seed_never_writes_a_firmware_or_rootfs_path(self):
         text = SCRIPT.read_text()
@@ -129,6 +143,7 @@ class StockLaneContract(unittest.TestCase):
                 'Before=ovip-sys-hmi-uifwkmasterprocess.service',
                 'After=nac-prepare.service dbus.service',
                 'Environment=NAC_DATETIMEDISP_START_PAS=1',
+                'Environment=NAC_DATETIMEDISP_TEMP=1',
                 'ExecStart=/bin/sh /tmp/nac/datetimedisp-seed.sh',
                 'RemainAfterExit=yes'):
             self.assertIn(needle, text)

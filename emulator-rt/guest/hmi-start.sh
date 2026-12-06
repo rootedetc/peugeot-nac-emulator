@@ -997,7 +997,7 @@ fi
     # The script starts the real pers_admin_svc in this lane when
     # NAC_RT_APP_SERVICES did not, because pclInitLibrary() needs it.
     if [ "${NAC_RT_DATETIME_DISP:-0}" = "1" ]; then
-        NAC_DATETIMEDISP_START_PAS=1 \
+        NAC_DATETIMEDISP_START_PAS=1 NAC_DATETIMEDISP_TEMP=1 \
             /bin/sh /tmp/nac/datetimedisp-seed.sh
     fi
     if [ "$master_early" = "1" ]; then
