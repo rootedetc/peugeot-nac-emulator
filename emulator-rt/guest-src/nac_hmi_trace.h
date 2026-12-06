@@ -813,7 +813,21 @@ static void hmi_reparent_statusbar(void *item, int right) {
     void (*update)(void *);
     void (*window_update)(void *);
     if (!item) return;
-    if ((right && done_rw) || (!right && done_lw)) return;
+    if ((right && done_rw) || (!right && done_lw)) {
+        /* A new attach after the stock screen manager destroyed the previous
+         * host window must be allowed to reparent again. The address-only
+         * topLevelWindows check is safe to run on a stale pointer. */
+        if (hmi_whd_shared_window && !window_in_top_level_list(hmi_whd_shared_window)) {
+            fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT state=host-stale-reset old=%p\n",
+                    hmi_whd_shared_window);
+            done_lw = done_rw = 0;
+            hmi_statusbar_shared_ready = 0;
+            hmi_statusbar_content = 0;
+            hmi_whd_shared_window = 0;
+        } else {
+            return;
+        }
+    }
     if (!getenv("NAC_RT_STATUSBAR_REPARENT")) return;
     host = hmi_sidebar_lw_window ? hmi_sidebar_lw_window : hmi_carousel_window;
     if (!host) return;
@@ -1269,12 +1283,11 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     }
     /* Late labels: re-send the status-line visibility signal for a few frames
      * after attach so asynchronously created clock/temperature Labels can pick
-     * it up (their visibility is bound to provider availability). In
-     * shared-window mode the initial attach call is enough and the retries are
-     * skipped: the stock StatusLineApi re-entry correlates with the statusbar
-     * root losing its window in run2. */
-    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()
-            && !hmi_shared_statusbar_mode()) {
+     * it up (their visibility is bound to data availability). This also keeps
+     * the stock status-line manager's screens shown; the host window is the
+     * statusbar window, so re-entry no longer touches a transient carousel
+     * window. */
+    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()) {
         static int force_tick;
         if (++force_tick % 12 == 0 && force_tick <= 96)
             hmi_force_statusline_visibility();

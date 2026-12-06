@@ -44,10 +44,10 @@ class SharedWindowCompositionTest(unittest.TestCase):
         self.assertNotIn('item_window', tick)
         self.assertIn('window_update', tick)
         self.assertIn('NAC_RT_STATUSBAR_SHOW_REQUEST', HMI)
-        self.assertIn('&& !hmi_shared_statusbar_mode()) {', HMI)
         self.assertIn('host=statusbar-window', HMI)
         self.assertIn('window_in_top_level_list(host)', HMI)
         self.assertIn('hmi_whd_shared_window = host;', HMI)
+        self.assertIn('state=host-stale-reset', HMI)
 
     def test_late_data_frames_are_marked(self):
         self.assertIn('NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d swap=%u',
@@ -105,9 +105,11 @@ class StockLaneWiringTest(unittest.TestCase):
     def test_settings_fixture_is_seeded_before_the_group_binds(self):
         broker = (ROOT / 'emulator-rt/guest/stock-overlay/broker.sh').read_text()
         self.assertIn('NAC_FULLOS_SETTINGS_SHM_EARLY', broker)
+        self.assertIn('NAC_FULLOS_SETTINGS_SHM_EARLY_DONE', broker)
         early = broker.split('NAC_FULLOS_SETTINGS_SHM_EARLY', 1)[1]
-        self.assertIn('settings_shm', early.split('NAC_FULLOS_STATUSLINE_PROBE',
+        self.assertIn('settings_shm', early.split('NAC_FULLOS_HMIAFKW_BEFORE',
                                                  1)[0])
+        self.assertIn('proc_pid HMIInternalApplication', early)
 
 
 if __name__ == '__main__':
