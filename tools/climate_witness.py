@@ -5,6 +5,11 @@ service entry point and capture the real frame + the D-Bus/sensor call list.
 One QEMU boot through tools/qemu_gate.sh. No host-drawn UI: the only pixels are
 the shipped ClimateApplication's own QML streamed by libNacStreamBridge.so.
 
+Service contract (static RE, notes/re/climate-service-ownership-2026-12-06.md):
+the shipped adaptor REGISTERS the bus name com.ovip.hmi.ClimateService and
+exports /OClimateHMIService with interface com.ovip.hmi.ClimateHMIService.
+The latter is the interface / activation alias, never an owned name.
+
 Usage (repo root, one QEMU at a time):
   sh tools/qemu_gate.sh python3 -u tools/climate_witness.py \
       --out evidence/climate-2026-11-28/run1 --secs 420
@@ -14,8 +19,8 @@ What it does in the guest (console commands, data/control only):
   2. sh /tmp/nac/nac-tile-apps.sh start climate
      -> launches /usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication on
         port 5562 and calls the stock
-        com.ovip.hmi.ClimateHMIService /OClimateHMIService
-        sltShowClimateScreen(0) entry point
+        com.ovip.hmi.ClimateService /OClimateHMIService
+        com.ovip.hmi.ClimateHMIService.sltShowClimateScreen(0) entry point
   3. snapshot the 5562 stream, the console, the app log, and every
      NAC_MOCK_VEHICLE_REGISTER / NAC_MOCK_VEHICLE_CALL / NAC_DBUS_CALL line
 """
@@ -72,6 +77,40 @@ def _climate_reports(lines):
         if inside and 'NAC_TILE_CLIMATE_REPORT end' in line:
             inside = False
     return out
+
+
+def _climate_service(lines):
+    """The decisive ownership lines from the guest report, verbatim."""
+    keys = ('NAC_TILE_CLIMATE_BUS', 'NAC_TILE_CLIMATE_OWNER',
+            'NAC_TILE_CLIMATE_OWNER_PID', 'NAC_TILE_START_BEGIN',
+            'NAC_TILE_APP_LAUNCH tile=climate', 'NAC_TILE_APP_SHOW tile=climate',
+            'NAC_TILE_APP_NO_OWNER tile=climate',
+            'NAC_TILE_APP_DIED tile=climate',
+            'NAC_TILE_APP_TIMEOUT tile=climate')
+    return [l for l in lines if any(k in l for k in keys)]
+
+
+def _service_verdict(lines):
+    """(expected_owned, alias_owned) from the guest report, or (None, None).
+
+    The guest prints one NAC_TILE_CLIMATE_OWNER line per name; anything else
+    (missing report, master stall) is a no-claim, never a False.
+    """
+    expected = alias = None
+    for line in lines:
+        if 'NAC_TILE_CLIMATE_OWNER' not in line:
+            continue
+        name = value = None
+        for token in line.split():
+            if token.startswith('name='):
+                name = token.split('=', 1)[1]
+            elif token.startswith('owned='):
+                value = token.split('=', 1)[1]
+        if name == 'com.ovip.hmi.ClimateService':
+            expected = value == '1'
+        elif name == 'com.ovip.hmi.ClimateHMIService':
+            alias = value == '1'
+    return expected, alias
 
 
 def bands(frame):
@@ -232,6 +271,15 @@ def main():
         # is busy. Saved verbatim so a miss can be read without the console.
         (out / f'climate-report-{tag}.txt').write_text('\n'.join(
             _climate_reports(lines)) + '\n')
+        # Service-contract evidence: the expected owned name vs the activation
+        # alias, plus the launcher's launch/show verdicts. Read from the guest
+        # report; never synthesised.
+        (out / f'climate-service-{tag}.txt').write_text('\n'.join(
+            _climate_service(lines)) + '\n')
+        expected, alias = _service_verdict(lines)
+        print(f'CLIMATE SERVICE tag={tag} expected=com.ovip.hmi.ClimateService '
+              f'owned_expected={expected} alias=com.ovip.hmi.ClimateHMIService '
+              f'owned_alias={alias}', flush=True)
         (out / f'received-signal-{tag}.txt').write_text('\n'.join(
             l for l in lines if 'Received signal' in l) + '\n')
         (out / f'dbus-calls-{tag}.txt').write_text('\n'.join(
@@ -296,22 +344,49 @@ def main():
             carousel = 'NAC_RT_COMBINED_CAROUSEL_READY' in con
             launched = 'NAC_TILE_APP_LAUNCH tile=climate' in con
             shown = 'NAC_TILE_APP_SHOW tile=climate' in con
+            # B8 (master never owns org.ovip.uifwk) makes the LUC show path
+            # impossible: the boot is a labelled no-claim, not a climate result.
+            # Abort early instead of burning the slot; tools/climate_run.sh
+            # retries a boot that produced no verdict.
+            if 'NAC_MASTER_START_FAILED' in con and not state.get('stall_reported'):
+                state['stall_reported'] = 1
+                frame = (getattr(server, 'stream_frames', {}) or {}).get('climate')
+                snapshot(server, frame, 'master-stall')
+                print('CLIMATE MASTER_STALL outcome=no-claim '
+                      'reason=master_never_owned_org.ovip.uifwk', flush=True)
+                return 1
 
             if state['stage'] == 0 and carousel:
                 state['stage'] = 1
                 state['sent_start'] = elapsed
 
             if state['stage'] == 1 and elapsed - state['sent_start'] >= 5:
-                # Run the launcher in the BACKGROUND and write its output to
-                # a RAM file. In the foreground pipeline the app's own subshell
-                # held the console's stdout open, so the interactive shell
-                # never returned and every queued diagnostic was stuck behind
-                # it (run3: probes echoed, no output). Markers are read back by
-                # the probes below.
+                # Run the launcher in the BACKGROUND and keep its verbose log
+                # in a RAM file. The interactive shell must return immediately
+                # (run3: a foreground pipeline held the console open and every
+                # queued diagnostic was stuck behind it). The decisive markers
+                # (START_BEGIN/LAUNCH/SHOW/OWNER) are mirrored to /dev/console
+                # by the launcher, and climate_report() writes there too, so a
+                # RAM redirect can no longer hide the ownership verdict.
                 send_cmd('sh /tmp/nac/nac-tile-apps.sh start climate '
                          '>/tmp/nac-tile-start.log 2>&1 & echo CLIMATE_START_BG')
                 state['stage'] = 2
                 state['t_app'] = elapsed
+
+            # Run8 (2026-12-06): a delivered start whose launcher printed
+            # nothing at all is ambiguous - a corrupted serial line vs an early
+            # exit before the first marker. The launcher now writes
+            # NAC_TILE_START_BEGIN to /dev/console before any gate; one short
+            # labelled re-delivery decides it if that line never appears.
+            if (state['stage'] == 2 and not launched
+                    and not state.get('restart_sent')
+                    and elapsed - state['t_app'] >= 90
+                    and 'NAC_TILE_START_BEGIN' not in con):
+                state['restart_sent'] = 1
+                print('CLIMATE START_RESTART after 90s with no launcher trace',
+                      flush=True)
+                send_cmd('sh /tmp/nac/nac-tile-apps.sh start climate& '
+                         'echo NAC_DIAG_RESTART')
 
             if state['stage'] == 2 and launched:
                 age = elapsed - state['t_app']
@@ -350,8 +425,8 @@ def main():
                 if stock_show and not same and nb > 4000:
                     state['saved'] = 1
                     snapshot(server, frame, '01-climate')
-                    send_cmd('grep -a "onStartApplication\\|ClimateHMIService" '
-                             '/tmp/nac-tile-apps/climate.log')
+                    send_cmd('grep -aE "Interface found|DBus service config OK'
+                             '|ClimateService" /tmp/nac-tile-apps/climate.log')
                     time.sleep(a.settle)
                     snapshot(server, frame, '02-climate-final')
                     return 0

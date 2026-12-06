@@ -16,9 +16,12 @@ from the shipped OS:
          320 px sidebars have no HOME control on this firmware: a (120,150)
          click is the notification/settings icon, not HOME.
   AC     the shipped ClimateApplication's own domain show method,
-         com.ovip.hmi.ClimateHMIService /OClimateHMIService
-         sltShowClimateScreen(int32:0). No lane starts that app yet, so the
-         button honestly reports the missing service instead of faking a screen.
+         com.ovip.hmi.ClimateService /OClimateHMIService
+         com.ovip.hmi.ClimateHMIService.sltShowClimateScreen(int32:0). The
+         owned bus name is ClimateService; ClimateHMIService is the interface
+         and activation alias (notes/re/climate-service-ownership-2026-12-06.md).
+         No lane starts that app yet, so the button honestly reports the missing
+         service instead of faking a screen.
   tiles  the existing real tile launcher: nac-tile-apps.sh start <tile>
          (NAV, PHONE, MEDIA, SETTINGS, DRIVE, APPS).
 
@@ -128,11 +131,11 @@ BOOT_READY_MARKER = "NAC_RT_COMBINED_CAROUSEL_READY"
 AC_STATE_MARKERS = (
     ("NAC_HOME_BAR_AGENT_MISSING",
      "guest agent missing (rebuild the payload: ./run-real.sh --build)"),
-    ("NAC_HOME_BAR_AC_STATUS owner=yes", "available: ClimateHMIService owner present"),
-    ("NAC_HOME_BAR_AC_STATUS owner=no", "unavailable: no ClimateHMIService owner"),
+    ("NAC_HOME_BAR_AC_STATUS owner=yes", "available: ClimateService owner present"),
+    ("NAC_HOME_BAR_AC_STATUS owner=no", "unavailable: no ClimateService owner"),
     ("NAC_HOME_BAR_AC_SHOW_END",
      "show call sent to the shipped app (no climate stream in this lane)"),
-    ("NAC_HOME_BAR_AC_UNAVAILABLE", "unavailable: no ClimateHMIService owner"),
+    ("NAC_HOME_BAR_AC_UNAVAILABLE", "unavailable: no ClimateService owner"),
     ("NAC_HOME_BAR_AC_LAUNCH_TIMEOUT", "launch started, service never came up"),
     ("NAC_HOME_BAR_AC_LAUNCH_SKIPPED", "launch skipped (no shipped binary)"),
     ("NAC_HOME_BAR_AC_LAUNCH", "shipped app launched (no climate stream)"),

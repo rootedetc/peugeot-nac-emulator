@@ -44,8 +44,12 @@ class ClimateServiceContract(unittest.TestCase):
             r'<arg direction="in" type="i" name="purpose"/>')
         self.assertIn(b'/OClimateHMIService', d)
 
-    def test_both_service_names_are_registered_by_the_app(self):
-        # ClimateHMIServiceStub::createAdaptor registers both names.
+    def test_owned_name_is_the_service_the_interface_is_hmi_alias(self):
+        # The adaptor contains both literals, but only ClimateService is passed
+        # to QDBusConnection::registerService (0x6d74 in
+        # libClimateHMIServiceAdaptor.so). ClimateHMIService is the embedded
+        # introspection XML's interface name and the D-Bus activation alias.
+        # Full static chain: notes/re/climate-service-ownership-2026-12-06.md.
         d = read_bytes(ADAPTOR)
         self.assertIn(b'com.ovip.hmi.ClimateHMIService', d)
         self.assertIn(b'com.ovip.hmi.ClimateService', d)
@@ -90,8 +94,11 @@ class EmulatorEntryPoints(unittest.TestCase):
         # QEMU gate: +100 per slot), so the climate override sits on the shift.
         self.assertIn('climate ${NAC_TILE_CLIMATE_PORT:-$(_shift 7)}', s)
         self.assertIn('_tile_base=${NAC_TILE_PORT_BASE:-5555}', s)
-        self.assertIn('com.ovip.hmi.ClimateHMIService', s)
-        self.assertIn('sltShowClimateScreen int32:0', s)
+        self.assertIn('CLIMATE_SERVICE=${NAC_TILE_CLIMATE_SERVICE:-'
+                      'com.ovip.hmi.ClimateService}', s)
+        self.assertIn('CLIMATE_ALIAS=${NAC_TILE_CLIMATE_ALIAS:-'
+                      'com.ovip.hmi.ClimateHMIService}', s)
+        self.assertIn('"$CLIMATE_ALIAS.sltShowClimateScreen" int32:0', s)
         self.assertIn('/OClimateHMIService', s)
 
     def test_launcher_maps_the_climate_luc_unit(self):
@@ -107,15 +114,22 @@ class EmulatorEntryPoints(unittest.TestCase):
         # sltMainScreenActive + bounded master wait + post-launch re-arm).
         s = read_text('emulator-rt/guest/nac-tile-apps.sh')
         branch = s.split('    climate)\n', 1)[1].split('\n    nav)', 1)[0]
-        self.assertLess(branch.index('owner_or_fail climate '
-                                     'com.ovip.hmi.ClimateHMIService'),
+        self.assertLess(branch.index('owner_or_fail climate "$CLIMATE_SERVICE"'),
                         branch.index('show_master_or_reclick climate'))
         self.assertIn('NAC_TILE_CLIMATE_WAIT_SECS', branch)
+        # The impossible wait is gone: the interface/alias name is never used
+        # as a bus destination or ownership test.
+        self.assertNotIn('owner_or_fail climate com.ovip.hmi.ClimateHMIService',
+                         branch)
+        self.assertIn('show_domain climate "$CLIMATE_SERVICE" "$CLIMATE_PATH"',
+                      branch)
+        self.assertIn('"$CLIMATE_ALIAS.sltShowClimateScreen" int32:0', branch)
 
     def test_witness_uses_the_same_entry_point(self):
         s = read_text('tools/climate_witness.py')
         self.assertIn("start climate", s)
         self.assertIn("'climate'", s)
+        self.assertIn('com.ovip.hmi.ClimateService', s)
 
     def test_witness_seeds_the_climate_luc_context(self):
         # Root cause of the 2026-11-28 run1 miss: the master's Last User
