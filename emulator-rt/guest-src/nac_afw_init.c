@@ -63,7 +63,12 @@ extern FILE *stderr;
 #define RTLD_NOW    2
 #define RTLD_NOLOAD 4
 #define RTLD_GLOBAL 0x100
-#define RTLD_NEXT   ((void *)-2l)
+/* glibc armhf RTLD_NEXT is (void *)-1 (libc-2.18.so do_sym: `cmn r6,#1`).
+ * -2 is NOT a sentinel: do_sym treats it as a `struct link_map *` and
+ * _dl_lookup_symbol_x faults on `handle + 0x1d0` (ld-2.18.so+0x9eac,
+ * fault 0x1ce). That value killed ApplicationFwkCore in the B8 probes;
+ * see notes/re/b8-rtld-next-audit-2026-12-06.md. */
+#define RTLD_NEXT   ((void *)-1l)
 
 #define F_OK 0
 #define W_OK 2
