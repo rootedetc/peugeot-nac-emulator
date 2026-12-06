@@ -115,6 +115,9 @@ continuous RE, which runs in parallel).
 reached carousel at 63.5/63.0 s and two with faster UART entry pacing at
 45.8/47.4 s, all with seven markers and zero gate wait. This is a measured
 improvement, **not** a ≤45 s pass or a stock-lane reliability verdict.
+The owner accepts roughly 46–47 s for now and has de-prioritized further speed
+optimization in favor of end-to-end UI functionality; the formally stated
+≤45 s goal above remains unmet unless explicitly revised.
 
 **Current focus (2026-12-06):** P3 real-UI breadth (HOME dispatch, status-line
 pixels, navigation and realistic app data) and reliable startup are the critical
