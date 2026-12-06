@@ -649,6 +649,9 @@ DIAG_ENV_PREFIXES = (
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
     'NAC_RT_NAV_FDT', 'NAC_RT_NAV_FDT_DIR', 'NAC_RT_NAV_FDT_SRC',
+    # 2026-12-06 B5 follow-up: the nav open-spy switches are diagnostics too;
+    # keeping them off the entry line protects the same 1015-byte budget.
+    'NAC_RT_NAV_OPEN_SPY', 'NAC_RT_NAV_SPY_',
 )
 
 

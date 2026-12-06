@@ -178,6 +178,14 @@ nav)
     echo SIX_NAV_NAVKIT_LIVE
     /bin/busybox tail -60 "$WORK/navkit.log" 2>/dev/null
     echo SIX_NAV_NAVKIT_LIVE_END
+    # B5 open/openat spy (opt-in NAC_RT_NAV_OPEN_SPY=1): the syscall-boundary
+    # answer for /media/nav/map/ROOT.NDS and the registry window.  The spy's own
+    # log is complete; the navkit.log tail above only shows its last lines.
+    echo SIX_NAV_SPY
+    /bin/busybox grep -a '^NAV_SPY_' /tmp/nav-open-spy.log 2>/dev/null \
+        | /bin/busybox head -160
+    /bin/busybox ls -l /tmp/nav-open-spy.log 2>&1
+    echo SIX_NAV_SPY_END
     echo SIX_NAV_GENKIT
     /bin/busybox head -60 "$WORK/genkit.log" 2>/dev/null
     echo ---

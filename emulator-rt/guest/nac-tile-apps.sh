@@ -55,6 +55,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
     export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT
     export NAC_TILE_PORT_BASE NAC_TILE_MMS_MODE
+    export NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
 # /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
@@ -471,6 +472,22 @@ start_nav_stack() {
     if [ "${NAC_RT_STAT_SPY:-0}" = "1" ] && [ -e /tmp/nac/libNacStatSpy.so ]; then
         nac_ld="LD_PRELOAD=/tmp/nac/libNacStatSpy.so:/tmp/nac/libNacPclSpy.so"
     fi
+    # Opt-in nav open/openat spy (B5 / NDS dataset question).  Observes and
+    # forwards only; the launcher behaviour is unchanged when the switch is off
+    # or the .so is absent.  Markers: NAV_SPY_* in navkit.log + the spy log
+    # /tmp/nav-open-spy.log (printed by nac-evidence.sh nav).
+    nac_spy_env=
+    if [ "${NAC_RT_NAV_OPEN_SPY:-0}" = "1" ] && [ -e /tmp/nac/libNacNavOpenSpy.so ]; then
+        if [ -n "$nac_ld" ]; then
+            nac_ld="$nac_ld:/tmp/nac/libNacNavOpenSpy.so"
+        else
+            nac_ld="LD_PRELOAD=/tmp/nac/libNacNavOpenSpy.so"
+        fi
+        nac_spy_env="NAC_NAV_OPEN_SPY=1 NAC_NAV_SPY_LOG=/tmp/nav-open-spy.log"
+        [ "${NAC_RT_NAV_SPY_REGISTRY:-1}" = "1" ] &&
+            nac_spy_env="$nac_spy_env NAC_NAV_SPY_REGISTRY=1"
+        echo "NAC_TILE_NAV_SPY preload=/tmp/nac/libNacNavOpenSpy.so registry=${NAC_RT_NAV_SPY_REGISTRY:-1}"
+    fi
     /bin/mkdir -p /media/datastore_rw/nav/navengine/etc /media/nav/map 2>/dev/null
     /bin/cp -a /etc/navkit/. /media/datastore_rw/nav/navengine/etc/ 2>/dev/null
     if [ -z "$(app_pid /usr/bin/NavKitApp)" ]; then
@@ -484,12 +501,12 @@ start_nav_stack() {
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   NAVKIT_REFLECTION_PORT=uds:///run/navkit \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
-                  /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
+                  $nac_spy_env /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
           else
               /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                 NAVKIT_REFLECTION_PORT=uds:///run/navkit \
-                /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
+                $nac_spy_env /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
           fi )
         echo "NAC_TILE_NAV_STACK launch=NavKitApp"
     fi
@@ -504,11 +521,11 @@ start_nav_stack() {
                 /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
-                  /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+                  $nac_spy_env /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           else
               /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+                $nac_spy_env /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           fi )
         echo "NAC_TILE_NAV_STACK launch=GenKit"
     fi
