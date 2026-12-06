@@ -1,0 +1,23 @@
+test_all_six_pass (tests.test_full_acceptance.AggregationTest.test_all_six_pass) ... ok
+test_artifact_outside_run_directory_fails (tests.test_full_acceptance.AggregationTest.test_artifact_outside_run_directory_fails) ... ok
+test_black_app_center_fails_despite_sidebars (tests.test_full_acceptance.AggregationTest.test_black_app_center_fails_despite_sidebars) ... ok
+test_missing_tile_fails_closed (tests.test_full_acceptance.AggregationTest.test_missing_tile_fails_closed) ... ok
+test_png_only_committed_evidence_passes (tests.test_full_acceptance.AggregationTest.test_png_only_committed_evidence_passes) ... ok
+test_stock_0x20_ack_required (tests.test_full_acceptance.AggregationTest.test_stock_0x20_ack_required) ... ok
+test_stock_home_client_required (tests.test_full_acceptance.AggregationTest.test_stock_home_client_required) ... ok
+test_summary_cannot_override_raw_home_delta (tests.test_full_acceptance.AggregationTest.test_summary_cannot_override_raw_home_delta) ... ok
+test_swapped_home_frame_fails (tests.test_full_acceptance.AggregationTest.test_swapped_home_frame_fails) ... ok
+test_count_nonblack_region_and_early_stop (tests.test_full_acceptance.ArtifactParserTest.test_count_nonblack_region_and_early_stop) ... ok
+test_echoed_grep_is_not_an_app_log_block (tests.test_full_acceptance.ArtifactParserTest.test_echoed_grep_is_not_an_app_log_block) ... ok
+test_ppm_header_comments_are_allowed (tests.test_full_acceptance.ArtifactParserTest.test_ppm_header_comments_are_allowed) ... ok
+test_ppm_raster_may_start_with_whitespace (tests.test_full_acceptance.ArtifactParserTest.test_ppm_raster_may_start_with_whitespace) ... ok
+test_duplicate_run_mapping_is_a_usage_error (tests.test_full_acceptance.CliTest.test_duplicate_run_mapping_is_a_usage_error) ... ok
+test_manifest_and_explicit_runs (tests.test_full_acceptance.CliTest.test_manifest_and_explicit_runs) ... ok
+test_missing_root_exits_1 (tests.test_full_acceptance.CliTest.test_missing_root_exits_1) ... ok
+test_report_is_written_and_summaries_are_untouched (tests.test_full_acceptance.CliTest.test_report_is_written_and_summaries_are_untouched) ... ok
+test_synthetic_self_test (tests.test_full_acceptance.FullAcceptanceSelfTest.test_synthetic_self_test) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 1.603s
+
+OK

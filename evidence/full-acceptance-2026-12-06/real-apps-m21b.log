@@ -1,0 +1,9 @@
+ACCEPT report=evidence/full-acceptance-2026-12-06/real-apps-m21b-report.json
+ACCEPT tile=media status=FAIL dir=None fails=['media: no evidence directory supplied']
+ACCEPT tile=phone status=FAIL dir=None fails=['phone: no evidence directory supplied']
+ACCEPT tile=settings status=FAIL dir=None fails=['settings: no evidence directory supplied']
+ACCEPT tile=drive status=FAIL dir=None fails=['drive: no evidence directory supplied']
+ACCEPT tile=nav status=FAIL dir=None fails=['nav: no evidence directory supplied']
+ACCEPT tile=apps status=FAIL dir=evidence/apps-2026-11-28/apps-m21b fails=['apps: summary pass is not true', 'apps: summary home is not true', 'apps: summary home_guest is not true', "apps: summary home_proof 'host-focus-only (rejected)' is not guest evidence", 'apps HOME frame: missing frame metadata', 'apps: raw HOME requestShow count 1 is not > baseline 1', 'apps: summary HOME counts are not recorded (baseline=None count=None)']
+ACCEPT DONE pass=False
+rc=1

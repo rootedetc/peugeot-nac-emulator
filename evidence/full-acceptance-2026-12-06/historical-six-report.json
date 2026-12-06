@@ -1,0 +1,179 @@
+{
+  "mode": "offline-evidence",
+  "runtime_claim": false,
+  "vehicle_tested": false,
+  "installable": false,
+  "tiles_required": [
+    "media",
+    "phone",
+    "settings",
+    "drive",
+    "nav",
+    "apps"
+  ],
+  "tiles_supplied": [
+    "apps",
+    "drive",
+    "media",
+    "phone",
+    "settings"
+  ],
+  "pass": false,
+  "global_fails": [],
+  "rows": {
+    "media": {
+      "tile": "media",
+      "dir": "evidence/r25",
+      "status": "FAIL",
+      "fails": [
+        "media: summary bridge_loaded is not true",
+        "media: summary gl_swap is not true",
+        "media: summary capture_skip is not false",
+        "media: summary home_queued is not true",
+        "media: summary home_focus None is not hmi",
+        "media: summary home_guest is not true",
+        "media: summary home_proof None is not guest evidence",
+        "media open frame: missing frame metadata",
+        "media HOME frame: missing frame metadata",
+        "media: app log has no NAC_RT_BRIDGE_LOADED",
+        "media: raw console has no SIX_HMI_HOME_COUNT"
+      ],
+      "facts": {
+        "frame": {},
+        "home_frame": {},
+        "console": "evidence/r25/console-final-end.log",
+        "app_log_chars": 575
+      },
+      "summary_path": "evidence/r25/summary.json"
+    },
+    "phone": {
+      "tile": "phone",
+      "dir": "evidence/r32",
+      "status": "FAIL",
+      "fails": [
+        "phone: summary bridge_loaded is not true",
+        "phone: summary gl_swap is not true",
+        "phone: summary capture_skip is not false",
+        "phone: summary home_queued is not true",
+        "phone: summary home_focus None is not hmi",
+        "phone: summary home_guest is not true",
+        "phone: summary home_proof None is not guest evidence",
+        "phone open frame: missing frame metadata",
+        "phone HOME frame: missing frame metadata",
+        "phone: app log has no NAC_RT_BRIDGE_LOADED",
+        "phone: raw console has no SIX_HMI_HOME_COUNT"
+      ],
+      "facts": {
+        "frame": {},
+        "home_frame": {},
+        "console": "evidence/r32/console-final-end.log",
+        "app_log_chars": 814
+      },
+      "summary_path": "evidence/r32/summary.json"
+    },
+    "settings": {
+      "tile": "settings",
+      "dir": "evidence/guard-settings",
+      "status": "FAIL",
+      "fails": [
+        "settings: summary bridge_loaded is not true",
+        "settings: summary gl_swap is not true",
+        "settings: summary capture_skip is not false",
+        "settings: summary home_queued is not true",
+        "settings: summary home_focus None is not hmi",
+        "settings: summary home_guest is not true",
+        "settings: summary home_proof None is not guest evidence",
+        "settings open frame: missing frame metadata",
+        "settings HOME frame: missing frame metadata",
+        "settings: app log has no NAC_RT_BRIDGE_LOADED",
+        "settings: raw console has no SIX_HMI_HOME_COUNT"
+      ],
+      "facts": {
+        "frame": {},
+        "home_frame": {},
+        "console": "evidence/guard-settings/console-final-end.log",
+        "app_log_chars": 6173
+      },
+      "summary_path": "evidence/guard-settings/summary.json"
+    },
+    "drive": {
+      "tile": "drive",
+      "dir": "evidence/guard-drive",
+      "status": "FAIL",
+      "fails": [
+        "drive: summary bridge_loaded is not true",
+        "drive: summary gl_swap is not true",
+        "drive: summary capture_skip is not false",
+        "drive: summary home_queued is not true",
+        "drive: summary home_focus None is not hmi",
+        "drive: summary home_guest is not true",
+        "drive: summary home_proof None is not guest evidence",
+        "drive open frame: missing frame metadata",
+        "drive HOME frame: missing frame metadata",
+        "drive: app log has no NAC_RT_BRIDGE_LOADED",
+        "drive: raw console has no SIX_HMI_HOME_COUNT"
+      ],
+      "facts": {
+        "frame": {},
+        "home_frame": {},
+        "console": "evidence/guard-drive/console-final-end.log",
+        "app_log_chars": 8832
+      },
+      "summary_path": "evidence/guard-drive/summary.json"
+    },
+    "nav": {
+      "tile": "nav",
+      "dir": null,
+      "status": "FAIL",
+      "fails": [
+        "nav: no evidence directory supplied"
+      ],
+      "facts": {},
+      "summary_path": null
+    },
+    "apps": {
+      "tile": "apps",
+      "dir": "evidence/apps-2026-11-28/apps-m21b",
+      "status": "FAIL",
+      "fails": [
+        "apps: summary pass is not true",
+        "apps: summary home is not true",
+        "apps: summary home_guest is not true",
+        "apps: summary home_proof 'host-focus-only (rejected)' is not guest evidence",
+        "apps HOME frame: missing frame metadata",
+        "apps: raw HOME requestShow count 1 is not > baseline 1",
+        "apps: summary HOME counts are not recorded (baseline=None count=None)"
+      ],
+      "facts": {
+        "frame": {
+          "sequence": 13,
+          "path": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-wave-acceptance-impl/evidence/apps-2026-11-28/apps-m21b/01-apps-open.png",
+          "w": 1920,
+          "h": 720,
+          "sha256": "daa1067cfcebcd90cb291a2448edc36a899a9db811fdb310e541a83cb834d0be",
+          "kind": "png",
+          "nonblack_at_least": 2000,
+          "left_at_least": 1,
+          "center_at_least": 2000,
+          "right_at_least": 1
+        },
+        "home_frame": {},
+        "console": "evidence/apps-2026-11-28/apps-m21b/console-final-end.log",
+        "app_log_chars": 6466,
+        "raw_home_baseline": 1,
+        "raw_home_count": 1,
+        "raw_home_commands": [
+          32,
+          36
+        ],
+        "raw_home_command_clients": [
+          "HMIInternalApplication",
+          "HMIInternalApplication"
+        ]
+      },
+      "summary_path": "evidence/apps-2026-11-28/apps-m21b/summary.json"
+    }
+  },
+  "finished": "2026-12-06T17:41:36",
+  "tool": "tools/full_acceptance.py"
+}

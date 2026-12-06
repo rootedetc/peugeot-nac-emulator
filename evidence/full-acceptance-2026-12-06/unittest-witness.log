@@ -1,0 +1,119 @@
+test_retry_is_bounded_and_does_not_repeat_a_real_verdict (tests.test_home_trace.BootRetryTest.test_retry_is_bounded_and_does_not_repeat_a_real_verdict) ... ok
+test_single_labelled_retry_on_no_master (tests.test_home_trace.BootRetryTest.test_single_labelled_retry_on_no_master) ... ok
+test_summary_records_the_tag (tests.test_home_trace.BootRetryTest.test_summary_records_the_tag) ... ok
+test_every_read_is_bounded (tests.test_home_trace.EvidenceScriptTest.test_every_read_is_bounded) ... ok
+test_modes_and_markers (tests.test_home_trace.EvidenceScriptTest.test_modes_and_markers) ... ok
+test_witness_sends_only_short_commands (tests.test_home_trace.EvidenceScriptTest.test_witness_sends_only_short_commands) ... ok
+test_command_line_probe_is_read_only_and_before_the_call (tests.test_home_trace.FilterProbeTest.test_command_line_probe_is_read_only_and_before_the_call) ... ok
+test_emit_fallback_is_labelled_and_opt_in (tests.test_home_trace.FilterProbeTest.test_emit_fallback_is_labelled_and_opt_in) ... ok
+test_emit_paths_never_write_past_their_stack_buffers (tests.test_home_trace.FilterProbeTest.test_emit_paths_never_write_past_their_stack_buffers) ... ok
+test_host_forwards_the_knob (tests.test_home_trace.FilterProbeTest.test_host_forwards_the_knob) ... ok
+test_opt_in_and_one_shot (tests.test_home_trace.FilterProbeTest.test_opt_in_and_one_shot) ... ok
+test_probe_a_sets_the_press_flag (tests.test_home_trace.FilterProbeTest.test_probe_a_sets_the_press_flag) ... ok
+test_probe_b_replays_the_registered_line_bytes (tests.test_home_trace.FilterProbeTest.test_probe_b_replays_the_registered_line_bytes) ... ok
+test_probe_never_forges_a_dispatch (tests.test_home_trace.FilterProbeTest.test_probe_never_forges_a_dispatch) ... ok
+test_every_home_knob_documented_by_the_shim_is_forwarded (tests.test_home_trace.HomeEnvPassthroughTest.test_every_home_knob_documented_by_the_shim_is_forwarded) ... ok
+test_witness_candidates_need_no_env (tests.test_home_trace.HomeEnvPassthroughTest.test_witness_candidates_need_no_env)
+m23: the candidate list is fixed in code, 0x24 first, 0x20 fallback. ... ok
+test_comment_records_the_reason (tests.test_home_trace.HomeInjectorHkEnableTest.test_comment_records_the_reason) ... ok
+test_enables_hks_with_the_stock_method_before_the_command (tests.test_home_trace.HomeInjectorHkEnableTest.test_enables_hks_with_the_stock_method_before_the_command) ... ok
+test_hk_enable_is_default_on_and_overridable (tests.test_home_trace.HomeInjectorHkEnableTest.test_hk_enable_is_default_on_and_overridable) ... ok
+test_calls_the_exported_setter_on_the_command_manager (tests.test_home_trace.InMasterHksTest.test_calls_the_exported_setter_on_the_command_manager) ... ok
+test_env_reaches_the_guest (tests.test_home_trace.InMasterHksTest.test_env_reaches_the_guest) ... ok
+test_opt_in_and_readback (tests.test_home_trace.InMasterHksTest.test_opt_in_and_readback) ... ok
+test_launched_app_does_not_inherit_the_console_stdin (tests.test_home_trace.LauncherStdinTest.test_launched_app_does_not_inherit_the_console_stdin)
+apps-m6: post-launch console commands were echoed but never run. ... ok
+test_marker (tests.test_home_trace.RequestedAppReassertTest.test_marker) ... ok
+test_notify_req_reports_the_preconditions_without_fixing_them (tests.test_home_trace.RequestedAppReassertTest.test_notify_req_reports_the_preconditions_without_fixing_them) ... ok
+test_reassert_is_unconditional (tests.test_home_trace.RequestedAppReassertTest.test_reassert_is_unconditional) ... ok
+test_uses_the_stock_setter_with_the_alive_string (tests.test_home_trace.RequestedAppReassertTest.test_uses_the_stock_setter_with_the_alive_string) ... ok
+test_clears_the_exact_byte_notifyalive_tests (tests.test_home_trace.RunupClearTest.test_clears_the_exact_byte_notifyalive_tests) ... ok
+test_never_touches_the_hmi_session_client (tests.test_home_trace.RunupClearTest.test_never_touches_the_hmi_session_client) ... ok
+test_runs_before_the_real_notifyalive (tests.test_home_trace.RunupClearTest.test_runs_before_the_real_notifyalive) ... ok
+test_writes_only_the_one_byte_and_fakes_nothing (tests.test_home_trace.RunupClearTest.test_writes_only_the_one_byte_and_fakes_nothing) ... ok
+test_inert_by_default (tests.test_home_trace.TraceSourceTest.test_inert_by_default) ... ok
+test_interposes_the_exact_shipped_symbols (tests.test_home_trace.TraceSourceTest.test_interposes_the_exact_shipped_symbols) ... ok
+test_log_format_is_pinned (tests.test_home_trace.TraceSourceTest.test_log_format_is_pinned) ... ok
+test_missing_symbol_cannot_break_the_master (tests.test_home_trace.TraceSourceTest.test_missing_symbol_cannot_break_the_master) ... ok
+test_no_fake_behaviour_only_logging (tests.test_home_trace.TraceSourceTest.test_no_fake_behaviour_only_logging) ... ok
+test_qstring_preview_is_bounded_and_sanity_checked (tests.test_home_trace.TraceSourceTest.test_qstring_preview_is_bounded_and_sanity_checked) ... ok
+test_no_force_req_knob_remains_in_code (tests.test_home_trace.UnconditionalKnobsTest.test_no_force_req_knob_remains_in_code)
+The knob is gone from the shim and the host whitelist (comments may ... ok
+test_env_reaches_the_guest (tests.test_home_trace.WiringTest.test_env_reaches_the_guest) ... ok
+test_guest_build_links_libc_and_libdl (tests.test_home_trace.WiringTest.test_guest_build_links_libc_and_libdl) ... ok
+test_hmi_side_preload_is_opt_in_and_print_only (tests.test_home_trace.WiringTest.test_hmi_side_preload_is_opt_in_and_print_only)
+The carousel hook lives in HMIInternalApplication, not the master. ... ok
+test_master_only_opt_in_preload (tests.test_home_trace.WiringTest.test_master_only_opt_in_preload) ... ok
+test_witness_can_enable_it_and_dumps_the_markers (tests.test_home_trace.WiringTest.test_witness_can_enable_it_and_dumps_the_markers) ... ok
+test_crash_without_provider_is_no_claim (tests.test_nav_acceptance.NoRoundUp.test_crash_without_provider_is_no_claim) ... ok
+test_diag_plus_crash_is_not_proved (tests.test_nav_acceptance.NoRoundUp.test_diag_plus_crash_is_not_proved) ... ok
+test_nothing_is_no_claim (tests.test_nav_acceptance.NoRoundUp.test_nothing_is_no_claim) ... ok
+test_only_full_evidence_proves (tests.test_nav_acceptance.NoRoundUp.test_only_full_evidence_proves) ... ok
+test_reason_always_present (tests.test_nav_acceptance.NoRoundUp.test_reason_always_present) ... ok
+test_silent_engine_is_no_claim (tests.test_nav_acceptance.NoRoundUp.test_silent_engine_is_no_claim) ... ok
+test_unasked_provider_is_no_claim (tests.test_nav_acceptance.NoRoundUp.test_unasked_provider_is_no_claim) ... ok
+test_guest_table_matches_host_mapping (tests.test_qemu_slots.GuestContractTests.test_guest_table_matches_host_mapping) ... ok
+test_instant_boot_lane_tables_are_slot_derived (tests.test_qemu_slots.LaneWiringTests.test_instant_boot_lane_tables_are_slot_derived) ... ok
+test_lanes_import_the_shared_module (tests.test_qemu_slots.LaneWiringTests.test_lanes_import_the_shared_module) ... ok
+test_lanes_resolve_at_import_in_each_slot (tests.test_qemu_slots.LaneWiringTests.test_lanes_resolve_at_import_in_each_slot) ... ok
+test_no_retired_port_literals_in_code (tests.test_qemu_slots.LaneWiringTests.test_no_retired_port_literals_in_code) ... ok
+test_pref_alone_moves_the_lanes (tests.test_qemu_slots.LaneWiringTests.test_pref_alone_moves_the_lanes) ... ok
+test_probe_offset_stays_inside_its_own_slot_block (tests.test_qemu_slots.LaneWiringTests.test_probe_offset_stays_inside_its_own_slot_block) ... ok
+test_resume_probe_default_comes_from_the_shared_map (tests.test_qemu_slots.LaneWiringTests.test_resume_probe_default_comes_from_the_shared_map) ... ok
+test_explicit_port_parser (tests.test_qemu_slots.PrecedenceTests.test_explicit_port_parser) ... ok
+test_explicit_that_is_not_a_slot_falls_through (tests.test_qemu_slots.PrecedenceTests.test_explicit_that_is_not_a_slot_falls_through) ... ok
+test_order_is_explicit_then_slot_then_pref_then_legacy (tests.test_qemu_slots.PrecedenceTests.test_order_is_explicit_then_slot_then_pref_then_legacy) ... ok
+test_padded_or_non_numeric_env_is_ignored (tests.test_qemu_slots.PrecedenceTests.test_padded_or_non_numeric_env_is_ignored) ... ok
+test_climate_ports_follow_the_slot (tests.test_qemu_slots.SlotWindowTests.test_climate_ports_follow_the_slot) ... ok
+test_lane_args_explicit_wins (tests.test_qemu_slots.SlotWindowTests.test_lane_args_explicit_wins) ... ok
+test_probe_port_is_slot_derived_not_constant (tests.test_qemu_slots.SlotWindowTests.test_probe_port_is_slot_derived_not_constant) ... ok
+test_six_tile_lane_ports (tests.test_qemu_slots.SlotWindowTests.test_six_tile_lane_ports) ... ok
+test_w1_app_lane_uses_its_own_window (tests.test_qemu_slots.SlotWindowTests.test_w1_app_lane_uses_its_own_window) ... ok
+test_default_follows_nac_qemu_slot (tests.test_qemu_slots.TestDefaultSlotResolvesFromEnv.test_default_follows_nac_qemu_slot) ... ok
+test_explicit_zero_is_still_legacy (tests.test_qemu_slots.TestDefaultSlotResolvesFromEnv.test_explicit_zero_is_still_legacy) ... ok
+test_no_env_stays_legacy (tests.test_qemu_slots.TestDefaultSlotResolvesFromEnv.test_no_env_stays_legacy) ... ok
+test_bus_error_is_reported_and_fails (tests.test_tile_apps_luc_gate.HomeCommandTest.test_bus_error_is_reported_and_fails) ... ok
+test_command_override_and_client_override (tests.test_tile_apps_luc_gate.HomeCommandTest.test_command_override_and_client_override) ... ok
+test_default_is_the_stock_0x20_home_command (tests.test_tile_apps_luc_gate.HomeCommandTest.test_default_is_the_stock_0x20_home_command) ... ok
+test_no_reply_output_fails_closed (tests.test_tile_apps_luc_gate.HomeCommandTest.test_no_reply_output_fails_closed) ... ok
+test_script_is_posix_and_ships_in_the_guest_payload (tests.test_tile_apps_luc_gate.HomeCommandTest.test_script_is_posix_and_ships_in_the_guest_payload) ... ok
+test_app_launch_comes_after_the_gate_in_start_one (tests.test_tile_apps_luc_gate.LucGateTest.test_app_launch_comes_after_the_gate_in_start_one) ... ok
+test_env_opt_in_creates_the_marker_and_logs_it (tests.test_tile_apps_luc_gate.LucGateTest.test_env_opt_in_creates_the_marker_and_logs_it) ... ok
+test_gate_blocks_on_the_master_before_sending (tests.test_tile_apps_luc_gate.LucGateTest.test_gate_blocks_on_the_master_before_sending) ... ok
+test_gate_refuses_when_no_save_true_appears (tests.test_tile_apps_luc_gate.LucGateTest.test_gate_refuses_when_no_save_true_appears) ... ok
+test_gate_takes_the_bounded_failure_path_without_any_ok (tests.test_tile_apps_luc_gate.LucGateTest.test_gate_takes_the_bounded_failure_path_without_any_ok) ... ok
+test_gate_waits_for_a_new_save_true (tests.test_tile_apps_luc_gate.LucGateTest.test_gate_waits_for_a_new_save_true)
+apps-m11: reply=ok without CKey::save TRUE leaves the requested id ... ok
+test_hard_deadlines_cannot_hang_the_run (tests.test_tile_apps_luc_gate.LucGateTest.test_hard_deadlines_cannot_hang_the_run) ... ok
+test_hmi_start_marker_is_honoured_when_env_is_off (tests.test_tile_apps_luc_gate.LucGateTest.test_hmi_start_marker_is_honoured_when_env_is_off) ... ok
+test_launch_is_skipped_when_the_gate_refuses (tests.test_tile_apps_luc_gate.LucGateTest.test_launch_is_skipped_when_the_gate_refuses) ... ok
+test_no_luc_call_when_the_opt_in_is_off (tests.test_tile_apps_luc_gate.LucGateTest.test_no_luc_call_when_the_opt_in_is_off) ... ok
+test_partial_ok_still_arms (tests.test_tile_apps_luc_gate.LucGateTest.test_partial_ok_still_arms) ... ok
+test_pre_launch_gate_waits_for_the_master_and_counts_ok_replies (tests.test_tile_apps_luc_gate.LucGateTest.test_pre_launch_gate_waits_for_the_master_and_counts_ok_replies) ... ok
+test_rearm_is_bounded_when_the_app_never_swaps (tests.test_tile_apps_luc_gate.LucGateTest.test_rearm_is_bounded_when_the_app_never_swaps) ... ok
+test_witness_home_proof_counts_guest_shows_and_fails_closed (tests.test_tile_apps_luc_gate.LucGateTest.test_witness_home_proof_counts_guest_shows_and_fails_closed)
+HOME needs a strictly larger counted carousel-show total. ... ok
+test_witness_verdicts_are_not_weakened_by_this_change (tests.test_tile_apps_luc_gate.LucGateTest.test_witness_verdicts_are_not_weakened_by_this_change) ... ok
+test_clientbroker_call_evidence_is_dumped (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_clientbroker_call_evidence_is_dumped)
+The watcher now decodes clientbroker calls: keep the ClientId + ... ok
+test_early_guest_exit_still_writes_evidence (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_early_guest_exit_still_writes_evidence)
+A failed boot must leave summary.json + the master/DLT dump. ... ok
+test_evidence_dump_has_an_ack_retry (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_evidence_dump_has_an_ack_retry) ... ok
+test_master_preflight_runs_before_the_tile (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_master_preflight_runs_before_the_tile)
+A failed show must be attributable: master ownership + CKey::save. ... ok
+test_preflight_probes_are_ack_paced (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_preflight_probes_are_ack_paced)
+apps-m7: 6 s probes overwrote unread ones (2 answers in 120 s). ... ok
+test_preflight_retries_for_a_late_master_then_no_claims (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_preflight_retries_for_a_late_master_then_no_claims)
+apps-m3 failed only because the master was late: wait, then decide. ... ok
+test_proof_label_cannot_contradict_the_verdict (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_proof_label_cannot_contradict_the_verdict) ... ok
+test_six_diag_zero_is_off (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_six_diag_zero_is_off)
+SIX_DIAG=0 used to be truthy and overwrote a pending tile start. ... ok
+test_slt_msa_error_replies_are_counted (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_slt_msa_error_replies_are_counted) ... ok
+test_witness_imports_every_module_it_uses (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_witness_imports_every_module_it_uses)
+A missing `import re` crashed a live apps-m run at the HOME stage. ... ok
+test_witness_uses_the_stock_home_command_not_a_sidebar_click (tests.test_tile_apps_luc_gate.WitnessHomeWiringTest.test_witness_uses_the_stock_home_command_not_a_sidebar_click) ... ok
+
+----------------------------------------------------------------------
+Ran 101 tests in 2.972s
+
+OK

@@ -1,0 +1,31 @@
+PASS good synthetic six-tile evidence passes
+PASS all six rows PASS independently of the summary booleans
+PASS a missing tile run fails closed
+PASS a missing summary.json fails closed
+PASS a missing console log fails closed
+PASS a counted HOME with no requestShow delta fails even when the summary says home=true
+PASS a HOME delta from command 36 without the 0x20 ack fails
+PASS summary HOME counts that contradict the raw console fail
+PASS a black app center fails despite non-black shell sidebars
+PASS a forged app frame hash fails
+PASS a forged HOME frame hash fails
+PASS a HOME frame that is not the hmi stream fails
+PASS HOME evidence identical to the open frame fails
+PASS a HOME frame captured before the open frame fails
+PASS a missing in-process bridge marker fails
+PASS NAC_RT_CAPTURE_SKIP fails
+PASS NAC_RT_COMBINED_EXIT=139 fails
+PASS an emulator-drawn page fails (G8)
+PASS a summary that lowers its own threshold fails
+PASS a multi-tile summary cannot stand in for one tile
+PASS two tiles pointing at the same run directory fail
+PASS CLI exits 0 for good evidence
+PASS CLI writes a passing JSON report
+PASS a second CLI run still passes
+PASS the acceptance gate never rewrites the run summary it audits
+PASS six explicit --run mappings pass
+PASS a JSON manifest mapping passes
+PASS a manifest missing one tile exits 1
+PASS an unknown --run tile is a command-line error
+
+FULL-ACCEPTANCE SELF-TEST PASS: 29 checks, 0 QEMU, synthetic PPM evidence only

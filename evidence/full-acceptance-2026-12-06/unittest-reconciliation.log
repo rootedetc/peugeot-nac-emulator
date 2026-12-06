@@ -1,0 +1,74 @@
+test_missing_block_is_empty (tests.test_fidelity_harness.ConsoleBlockTest.test_missing_block_is_empty) ... ok
+test_newest_block_wins (tests.test_fidelity_harness.ConsoleBlockTest.test_newest_block_wins) ... ok
+test_post_click_block_distinguishes_carousel_show (tests.test_fidelity_harness.ConsoleBlockTest.test_post_click_block_distinguishes_carousel_show) ... ok
+test_png_carries_the_same_raw_pixels_as_ppm (tests.test_fidelity_harness.FrameArtifactTest.test_png_carries_the_same_raw_pixels_as_ppm) ... ok
+test_resolves_a_run_moved_between_worktrees (tests.test_fidelity_harness.FrameArtifactTest.test_resolves_a_run_moved_between_worktrees) ... ok
+test_guest_show_and_focus_passes (tests.test_fidelity_harness.HomeVerdictTest.test_guest_show_and_focus_passes) ... ok
+test_host_focus_alone_fails (tests.test_fidelity_harness.HomeVerdictTest.test_host_focus_alone_fails) ... ok
+test_proof_label_names_host_focus_as_rejected (tests.test_fidelity_harness.HomeVerdictTest.test_proof_label_names_host_focus_as_rejected) ... ok
+test_rejected_click_fails (tests.test_fidelity_harness.HomeVerdictTest.test_rejected_click_fails) ... ok
+test_unfocused_fails (tests.test_fidelity_harness.HomeVerdictTest.test_unfocused_fails) ... ok
+test_home_stage_bundles_watch_and_hmi_trace (tests.test_fidelity_harness.MailboxBundlingTest.test_home_stage_bundles_watch_and_hmi_trace) ... ok
+test_open_stage_bundles_log_and_watch (tests.test_fidelity_harness.MailboxBundlingTest.test_open_stage_bundles_log_and_watch) ... ok
+test_full_os_self_test (tests.test_fidelity_harness.MatrixSelfTest.test_full_os_self_test) ... ok
+test_capture_skip_fails (tests.test_fidelity_harness.OpenVerdictTest.test_capture_skip_fails) ... ok
+test_launch_only_fails (tests.test_fidelity_harness.OpenVerdictTest.test_launch_only_fails) ... ok
+test_real_frame_passes (tests.test_fidelity_harness.OpenVerdictTest.test_real_frame_passes) ... ok
+test_wrong_stream_fails (tests.test_fidelity_harness.OpenVerdictTest.test_wrong_stream_fails) ... ok
+test_help_is_a_text_exit (tests.test_fidelity_harness.WitnessArgvGuardTest.test_help_is_a_text_exit) ... ok
+test_unknown_option_is_refused (tests.test_fidelity_harness.WitnessArgvGuardTest.test_unknown_option_is_refused) ... ok
+test_all_six_pass (tests.test_full_acceptance.AggregationTest.test_all_six_pass) ... ok
+test_artifact_outside_run_directory_fails (tests.test_full_acceptance.AggregationTest.test_artifact_outside_run_directory_fails) ... ok
+test_black_app_center_fails_despite_sidebars (tests.test_full_acceptance.AggregationTest.test_black_app_center_fails_despite_sidebars) ... ok
+test_missing_tile_fails_closed (tests.test_full_acceptance.AggregationTest.test_missing_tile_fails_closed) ... ok
+test_png_only_committed_evidence_passes (tests.test_full_acceptance.AggregationTest.test_png_only_committed_evidence_passes) ... ok
+test_stock_0x20_ack_required (tests.test_full_acceptance.AggregationTest.test_stock_0x20_ack_required) ... ok
+test_stock_home_client_required (tests.test_full_acceptance.AggregationTest.test_stock_home_client_required) ... ok
+test_summary_cannot_override_raw_home_delta (tests.test_full_acceptance.AggregationTest.test_summary_cannot_override_raw_home_delta) ... ok
+test_swapped_home_frame_fails (tests.test_full_acceptance.AggregationTest.test_swapped_home_frame_fails) ... ok
+test_count_nonblack_region_and_early_stop (tests.test_full_acceptance.ArtifactParserTest.test_count_nonblack_region_and_early_stop) ... ok
+test_echoed_grep_is_not_an_app_log_block (tests.test_full_acceptance.ArtifactParserTest.test_echoed_grep_is_not_an_app_log_block) ... ok
+test_ppm_header_comments_are_allowed (tests.test_full_acceptance.ArtifactParserTest.test_ppm_header_comments_are_allowed) ... ok
+test_ppm_raster_may_start_with_whitespace (tests.test_full_acceptance.ArtifactParserTest.test_ppm_raster_may_start_with_whitespace) ... ok
+test_duplicate_run_mapping_is_a_usage_error (tests.test_full_acceptance.CliTest.test_duplicate_run_mapping_is_a_usage_error) ... ok
+test_manifest_and_explicit_runs (tests.test_full_acceptance.CliTest.test_manifest_and_explicit_runs) ... ok
+test_missing_root_exits_1 (tests.test_full_acceptance.CliTest.test_missing_root_exits_1) ... ok
+test_report_is_written_and_summaries_are_untouched (tests.test_full_acceptance.CliTest.test_report_is_written_and_summaries_are_untouched) ... ok
+test_synthetic_self_test (tests.test_full_acceptance.FullAcceptanceSelfTest.test_synthetic_self_test) ... ok
+test_artifacts_are_distinct (tests.test_no_fake_ui.TestCompileContract.test_artifacts_are_distinct) ... ok
+test_built_artifacts_if_present (tests.test_no_fake_ui.TestCompileContract.test_built_artifacts_if_present) ... ok
+test_default_source_excludes_drawing_symbols (tests.test_no_fake_ui.TestCompileContract.test_default_source_excludes_drawing_symbols) ... ok
+test_diag_source_defines_the_drawing_path (tests.test_no_fake_ui.TestCompileContract.test_diag_source_defines_the_drawing_path) ... ok
+test_acceptance_files_never_enable_a_host_page (tests.test_no_fake_ui.TestNoFakeUiInOneToOneLane.test_acceptance_files_never_enable_a_host_page) ... ok
+test_bridge_pages_remain_opt_in (tests.test_no_fake_ui.TestNoFakeUiInOneToOneLane.test_bridge_pages_remain_opt_in) ... ok
+test_run_real_disables_both_host_pages (tests.test_no_fake_ui.TestNoFakeUiInOneToOneLane.test_run_real_disables_both_host_pages) ... ok
+test_check_mode_is_clean (tests.test_screen_audit.CommittedOutputTests.test_check_mode_is_clean) ... ok
+test_json_matches_builder (tests.test_screen_audit.CommittedOutputTests.test_json_matches_builder) ... ok
+test_report_mentions_every_row (tests.test_screen_audit.CommittedOutputTests.test_report_mentions_every_row) ... ok
+test_report_stamps_no_claims (tests.test_screen_audit.CommittedOutputTests.test_report_stamps_no_claims) ... ok
+test_stale_output_fails_closed (tests.test_screen_audit.CommittedOutputTests.test_stale_output_fails_closed) ... ok
+test_denominators (tests.test_screen_audit.ManifestShapeTests.test_denominators) ... ok
+test_every_row_has_a_title_and_service (tests.test_screen_audit.ManifestShapeTests.test_every_row_has_a_title_and_service) ... ok
+test_exactly_six_tile_routes (tests.test_screen_audit.ManifestShapeTests.test_exactly_six_tile_routes) ... ok
+test_tour_manifest_still_validates (tests.test_screen_audit.ManifestShapeTests.test_tour_manifest_still_validates) ... ok
+test_denominators_agree_with_rows (tests.test_screen_audit.MappingTests.test_denominators_agree_with_rows) ... ok
+test_every_app_maps (tests.test_screen_audit.MappingTests.test_every_app_maps) ... ok
+test_framebuffer_rows_are_streamless_apps (tests.test_screen_audit.MappingTests.test_framebuffer_rows_are_streamless_apps) ... ok
+test_known_runtime_rows (tests.test_screen_audit.MappingTests.test_known_runtime_rows) ... ok
+test_nav_blocked_by_map_dataset (tests.test_screen_audit.MappingTests.test_nav_blocked_by_map_dataset) ... ok
+test_one_audit_row_per_manifest_row (tests.test_screen_audit.MappingTests.test_one_audit_row_per_manifest_row) ... ok
+test_route_and_gap_are_known_classes (tests.test_screen_audit.MappingTests.test_route_and_gap_are_known_classes) ... ok
+test_service_of_follows_lane (tests.test_screen_audit.MappingTests.test_service_of_follows_lane) ... ok
+test_tile_roots (tests.test_screen_audit.MappingTests.test_tile_roots) ... ok
+test_order_follows_gap_priority (tests.test_screen_audit.PriorityOrderTests.test_order_follows_gap_priority) ... ok
+test_order_is_total_and_stable (tests.test_screen_audit.PriorityOrderTests.test_order_is_total_and_stable) ... ok
+test_priority_classes_are_not_empty (tests.test_screen_audit.PriorityOrderTests.test_priority_classes_are_not_empty) ... ok
+test_show_first_rows_are_the_reachable_ones (tests.test_screen_audit.PriorityOrderTests.test_show_first_rows_are_the_reachable_ones) ... ok
+
+----------------------------------------------------------------------
+Ran 66 tests in 4.043s
+
+OK
+505 rows, 485 SkinLogic, gaps={'framebuffer': 109, 'service_owner': 272, 'map_dataset': 117, 'subpage_navigation': 2, 'screen_data': 5}, routes={'tile': 6, 'tile_subpage': 3, 'launcher': 78, 'none': 418}, runtime={'open': 5, 'blocked': 1, 'not_attempted': 499}
+audit in sync: 505 rows
+505 rows, 485 SkinLogic, gaps={'framebuffer': 109, 'service_owner': 272, 'map_dataset': 117, 'subpage_navigation': 2, 'screen_data': 5}, routes={'tile': 6, 'tile_subpage': 3, 'launcher': 78, 'none': 418}, runtime={'open': 5, 'blocked': 1, 'not_attempted': 499}
