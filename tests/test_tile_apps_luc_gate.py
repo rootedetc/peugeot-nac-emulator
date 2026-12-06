@@ -550,3 +550,69 @@ class WitnessHomeWiringTest(unittest.TestCase):
         self.assertIn("SIX_HMI_BASE_COUNT=", text)
         self.assertIn("SIX_HMI_HOME_COUNT=", text)
         self.assertIn("'home_cmd': rec.get('home_queued'", text)
+
+
+class DriveMasterShowPath(unittest.TestCase):
+    """Drive uses the stock LUC main-screen path, not purpose 0.
+
+    RE 2026-12-06: HMITransitionHandler::sltShowDriveScreen(0) explicitly
+    calls ElectricalBusinessApp::writeHybridLucKey(true) and shows
+    HYBRID_0110. The owner's car is ICE; the drive tile must show the shipped
+    DRIVE_0001 primary screen through the master's own LUC show. These are
+    source-contract checks only (the runtime observation is evidence).
+    """
+
+    def test_drive_unit_is_in_the_luc_table(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("drive) echo ovip-sys-veh-drive-app.service ;;", text)
+
+    def test_drive_master_show_is_opt_in_and_skips_purpose_zero(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("NAC_TILE_DRIVE_MASTER_SHOW", text)
+        self.assertIn('echo "NAC_TILE_APP_SHOW tile=drive via=master-luc"', text)
+        self.assertIn("show_master_or_reclick drive", text)
+        # The old domain purpose-0 call remains only as the compatibility
+        # branch; the master-show branch must not call it.
+        self.assertIn("sltShowDriveScreen", text)
+        master = text.split('echo "NAC_TILE_APP_SHOW tile=drive via=master-luc"')[1]
+        self.assertNotIn("sltShowDriveScreen", master.split("else", 1)[0])
+
+    def test_drive_master_show_does_not_require_the_preland_save(self):
+        text = LAUNCHER.read_text()
+        self.assertIn('NAC_TILE_PRELAND_REQUIRE=${NAC_TILE_PRELAND_REQUIRE:-0}',
+                      text)
+
+    def test_switch_is_written_and_loaded_by_the_shared_helper(self):
+        helper = (ROOT / "emulator-rt/guest/nac-tile-diag-env.sh").read_text()
+        self.assertIn("NAC_TILE_DRIVE_MASTER_SHOW", helper)
+        self.assertIn("NAC_RT_DRIVE_MASTER_SHOW", helper)
+        qemu = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'DRIVE_MASTER_SHOW'", qemu)
+
+    def test_drive_show_purpose_is_a_stock_enum_not_a_boolean(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("NAC_TILE_DRIVE_SHOW_ARG", text)
+        self.assertIn("int32:${NAC_TILE_DRIVE_SHOW_ARG:-0}", text)
+        helper = (ROOT / "emulator-rt/guest/nac-tile-diag-env.sh").read_text()
+        self.assertIn("NAC_RT_DRIVE_SHOW_ARG", helper)
+        qemu = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'DRIVE_SHOW_ARG'", qemu)
+
+    def test_drive_no_show_is_an_explicit_hypothesis_switch(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("NAC_TILE_DRIVE_NO_SHOW", text)
+        self.assertIn("via=none reason=default_primary_screen", text)
+        helper = (ROOT / "emulator-rt/guest/nac-tile-diag-env.sh").read_text()
+        self.assertIn("NAC_RT_DRIVE_NO_SHOW", helper)
+        qemu = (ROOT / "tools/qemu_rt3.py").read_text()
+        self.assertIn("'DRIVE_NO_SHOW'", qemu)
+
+    def test_fake_unit_preload_is_applied_after_the_wrapper(self):
+        launcher = LAUNCHER.read_text()
+        wrapper = (ROOT / "emulator-rt/guest/nac-fake-unit.sh").read_text()
+        # The bridge needs libpthread; busybox (the wrapper) does not link it,
+        # so the wrapper must start without LD_PRELOAD and apply the chain only
+        # when exec'ing the app.
+        self.assertIn("preload_arg=\"NAC_FAKE_UNIT_APP_PRELOAD=$preload\"", launcher)
+        self.assertIn("NAC_FAKE_UNIT_APP_PRELOAD", wrapper)
+        self.assertIn('exec "$@"', wrapper)

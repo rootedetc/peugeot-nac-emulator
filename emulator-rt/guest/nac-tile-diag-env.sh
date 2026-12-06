@@ -44,6 +44,10 @@ nac_tile_diag_write() {
         printf 'NAC_RT_NAV_SPY_REGISTRY=%s\n' "${NAC_RT_NAV_SPY_REGISTRY:-1}"
         printf 'NAC_TILE_CLIMATE_PORT=%s\n' "${NAC_TILE_CLIMATE_PORT:-5562}"
         printf 'NAC_TILE_MMS_MODE=%s\n' "${NAC_TILE_MMS_MODE:-off}"
+        printf 'NAC_TILE_DRIVE_MASTER_SHOW=%s\n' "${NAC_RT_DRIVE_MASTER_SHOW:-0}"
+        printf 'NAC_TILE_DRIVE_NO_SHOW=%s\n' "${NAC_RT_DRIVE_NO_SHOW:-0}"
+        printf 'NAC_TILE_DRIVE_SHOW_ARG=%s\n' "${NAC_RT_DRIVE_SHOW_ARG:-0}"
+        printf 'NAC_TILE_CONSOLE_TRACE=%s\n' "${NAC_RT_TILE_CONSOLE_TRACE:-0}"
     } >"$nac_tdiag_tmp" 2>/dev/null; then
         mv "$nac_tdiag_tmp" "$nac_tdiag_file" 2>/dev/null && return 0
     fi
@@ -62,5 +66,7 @@ nac_tile_diag_load() {
     export NAC_RT_NAV_WAIT_SECS NAC_RT_NAV_STACK_ALL NAC_RT_EV_ENABLED
     export NAC_RT_VEHICLE_KIND NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY
     export NAC_TILE_CLIMATE_PORT NAC_TILE_MMS_MODE NAC_TILE_PORT_BASE
+    export NAC_TILE_DRIVE_MASTER_SHOW NAC_TILE_DRIVE_NO_SHOW \
+        NAC_TILE_DRIVE_SHOW_ARG NAC_TILE_CONSOLE_TRACE
     return 0
 }

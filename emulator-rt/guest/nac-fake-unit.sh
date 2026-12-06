@@ -39,4 +39,11 @@ fi
 if [ -n "${NAC_MASTER_PRELOAD:-}" ]; then
     LD_PRELOAD="${NAC_MASTER_PRELOAD}${LD_PRELOAD:+:$LD_PRELOAD}" exec "$@"
 fi
+# Tile-app preload (stream bridge etc.). The wrapper itself runs with an empty
+# LD_PRELOAD: busybox does not link libpthread, so a bridge that needs
+# pthread_create would abort in the loader before the app is exec'd. The
+# launcher passes the chain here and it is applied only to the final exec.
+if [ -n "${NAC_FAKE_UNIT_APP_PRELOAD:-}" ]; then
+    LD_PRELOAD="${NAC_FAKE_UNIT_APP_PRELOAD}${LD_PRELOAD:+:$LD_PRELOAD}" exec "$@"
+fi
 exec "$@"

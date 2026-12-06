@@ -38,6 +38,7 @@ nac_pcl_tag() {
         ovip-sys-hmi-settings-app)  echo settings ;;
         ovip-sys-media-app)         echo media ;;
         ovip-sys-veh-climate)       echo climate ;;
+        ovip-sys-veh-drive-app)     echo drive ;;
         *) echo "" ;;
     esac
 }
