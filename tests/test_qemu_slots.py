@@ -1,6 +1,6 @@
 """One port source of truth: every lane resolves its 55xx ports the same way.
 
-Owner directive 2026-11-29: up to three QEMUs run concurrently, each in its own
+Owner directive 2026-12-06: up to ten QEMUs run concurrently, each in its own
 100-port window. ``tools/qemu_slots.py`` is the only definition of that
 mapping. These tests pin the contract for the four lanes that used to carry
 their own copy of it:
@@ -49,15 +49,22 @@ class PrecedenceTests(unittest.TestCase):
 
     def test_explicit_that_is_not_a_slot_falls_through(self):
         env = {'NAC_QEMU_SLOT': '2'}
-        for junk in ('', '0', '4', 'x', None, ' 2', 5):
+        for junk in ('', '0', '11', 'x', None, ' 2', 11):
             with self.subTest(value=junk):
                 self.assertEqual(2, slots.resolve_slot(env, explicit=junk))
+        for good in ('4', 4, '10', 10):
+            with self.subTest(value=good):
+                self.assertEqual(int(good), slots.resolve_slot(env, explicit=good))
 
     def test_padded_or_non_numeric_env_is_ignored(self):
-        for bad in ('', ' 2', '2 ', 'two', '-1', '0', '4'):
+        for bad in ('', ' 2', '2 ', 'two', '-1', '0', '11'):
             with self.subTest(value=bad):
                 self.assertEqual(0, slots.slot_from_env({'NAC_QEMU_SLOT': bad}))
                 self.assertEqual(0, slots.pref_from_env({'NAC_QEMU_SLOT_PREF': bad}))
+        for good in ('1', '4', '10'):
+            with self.subTest(value=good):
+                self.assertEqual(int(good),
+                                 slots.slot_from_env({'NAC_QEMU_SLOT': good}))
 
     def test_explicit_port_parser(self):
         self.assertEqual(5900, slots.explicit_port('5900'))
@@ -68,15 +75,20 @@ class PrecedenceTests(unittest.TestCase):
 
 
 class SlotWindowTests(unittest.TestCase):
-    """Slots 1/2/3 and the no-slot default, as the lanes compute them."""
+    """Slots 1..10 and the no-slot default, as the lanes compute them."""
 
     def test_six_tile_lane_ports(self):
         self.assertEqual('5555-5561', slots.ports_range(0))
         self.assertEqual('5655-5661', slots.ports_range(1 + 1))
         self.assertEqual('5755-5761', slots.ports_range(3))
+        self.assertEqual('6455-6461', slots.ports_range(10))
+        self.assertEqual('5855-5861', slots.ports_range(4))
         self.assertEqual(
             '5655=hmi,5656=media,5657=nav,5658=settings,5659=phone,'
             '5660=apps,5661=drive', slots.stream_names(2))
+        self.assertEqual(
+            '6455=hmi,6456=media,6457=nav,6458=settings,6459=phone,'
+            '6460=apps,6461=drive', slots.stream_names(10))
 
     def test_lane_args_explicit_wins(self):
         self.assertEqual(['--ports', '5900-5905', '--stream-names', '5900=hmi'],
@@ -92,7 +104,9 @@ class SlotWindowTests(unittest.TestCase):
         for slot, hmi, climate, base in ((0, 5555, 5562, 5556),
                                          (1, 5555, 5562, 5556),
                                          (2, 5655, 5662, 5656),
-                                         (3, 5755, 5762, 5756)):
+                                         (3, 5755, 5762, 5756),
+                                         (4, 5855, 5862, 5856),
+                                         (10, 6455, 6462, 6456)):
             with self.subTest(slot=slot):
                 self.assertEqual(hmi, slots.port_for('hmi', slot))
                 self.assertEqual(climate, slots.port_for('climate', slot))
@@ -113,6 +127,7 @@ class SlotWindowTests(unittest.TestCase):
         self.assertEqual(5605, slots.probe_port(1))
         self.assertEqual(5705, slots.probe_port(2))
         self.assertEqual(5805, slots.probe_port(3))
+        self.assertEqual(6505, slots.probe_port(10))
         self.assertNotIn(5705, {slots.port_for('hmi', 2)})
 
 
@@ -140,10 +155,10 @@ class LaneWiringTests(unittest.TestCase):
         # when nothing is exported) and the host would listen on two ports.
         import qemu_rt3
         self.assertEqual(qemu_rt3.PARK_PROBE_OFFSET, slots.PARK_PROBE_OFFSET)
-        for slot in (0, 1, 2, 3):
+        for slot in (0, 1, 2, 3, 4, 10):
             probe = slots.probe_port(slot)
             self.assertNotIn(probe, slots.slot_ports(slot, slots.STREAMS))
-            for other in (1, 2, 3):
+            for other in range(1, 11):
                 self.assertNotIn(probe, slots.slot_ports(other, slots.STREAMS))
 
     def test_instant_boot_lane_tables_are_slot_derived(self):
@@ -152,7 +167,8 @@ class LaneWiringTests(unittest.TestCase):
                   'print(i.slot_number(), ",".join(str(p) for p in i.lane_ports()))\n'
                   'print(i.stream_names())\n')
         # slot_number() maps the resolver's legacy 0 to slot 1 (same window).
-        for slot, reported, first in ((0, 1, 5555), (2, 2, 5655), (3, 3, 5755)):
+        for slot, reported, first in ((0, 1, 5555), (2, 2, 5655),
+                                      (3, 3, 5755), (10, 10, 6455)):
             with self.subTest(slot=slot):
                 env = dict(os.environ)
                 env.pop('NAC_QEMU_SLOT', None)
@@ -189,6 +205,8 @@ class LaneWiringTests(unittest.TestCase):
             '1': (1, 5555, 5562, 1, 5605),
             '2': (2, 5655, 5662, 2, 5705),
             '3': (3, 5755, 5762, 3, 5805),
+            '4': (4, 5855, 5862, 4, 5905),
+            '10': (10, 6455, 6462, 10, 6505),
         }
         for value, want in expected.items():
             with self.subTest(slot=value):
@@ -223,7 +241,7 @@ class GuestContractTests(unittest.TestCase):
         sh = (
             'p0=${NAC_TILE_PORT_BASE:-5556}; '
             'echo $p0 $((p0+1)) $((p0+2)) $((p0+3)) $((p0+4)) $((p0+5)) $((p0+6))')
-        for slot in (0, 1, 2, 3):
+        for slot in (0, 1, 2, 3, 4, 10):
             with self.subTest(slot=slot):
                 env = dict(os.environ)
                 env.pop('NAC_TILE_PORT_BASE', None)
@@ -262,6 +280,7 @@ class TestDefaultSlotResolvesFromEnv(unittest.TestCase):
     def test_default_follows_nac_qemu_slot(self):
         self.assertEqual('5655-5661', self._env_slot_ports('2'))
         self.assertEqual('5755-5761', self._env_slot_ports('3'))
+        self.assertEqual('6455-6461', self._env_slot_ports('10'))
 
     def test_no_env_stays_legacy(self):
         self.assertEqual('5555-5561', self._env_slot_ports(None))

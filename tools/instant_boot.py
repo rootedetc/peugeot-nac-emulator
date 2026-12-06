@@ -112,9 +112,9 @@ RELEASE_PROBE_BUDGET_S = 30.0
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
-# Fleet slot policy (brief 2026-11-29): up to three concurrent QEMUs, slot N
-# shifts every 55xx port by 100*(N-1). Every number comes from the ONE map,
-# tools/qemu_slots.py -- an explicit IB_PORTS wins there, then the gate's
+# Fleet slot policy (owner directive 2026-12-06): up to ten concurrent QEMUs,
+# slot N shifts every 55xx port by 100*(N-1). Every number comes from the ONE
+# map, tools/qemu_slots.py -- an explicit IB_PORTS wins there, then the gate's
 # NAC_QEMU_SLOT, then the lane's NAC_QEMU_SLOT_PREF, then slot 1.
 STREAM_KEYS = ('hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive')
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Per-slot stream ports for concurrent QEMU lanes (owner directive 2026-11-29).
+"""Per-slot stream ports for concurrent QEMU lanes (owner directive 2026-12-06).
 
-Three QEMUs may run at once. Each lane owns a 100-port window so that HMI,
-app and tile streams never collide:
+Up to ten QEMUs may run at once on the verified owner Mac. Each lane owns a
+100-port window so that HMI, app and tile streams never collide:
 
     slot 1: 5555 hmi, 5556 media, 5557 nav, 5558 settings, 5559 phone,
             5560 apps, 5561 drive, 5562 climate
     slot 2: 5655 ... 5662   (same order, +100)
     slot 3: 5755 ... 5762   (same order, +200)
+    ...
+    slot 10: 6455 ... 6462  (same order, +900)
 
 The guest already shifts itself from `NAC_RT_HMI_PORT` / `NAC_RT_APP_PORT_BASE`
 (`emulator-rt/guest/rt-start.sh:540-541`), but two things were still hardcoded
@@ -33,7 +35,7 @@ import os
 
 BASE_HMI = 5555
 SHIFT = 100
-MAX_SLOT = 3
+MAX_SLOT = 10
 # The instant-boot park/release probe sits INSIDE the slot block, never at
 # +100: +100 would land exactly on the next slot's stream base (slot 1 probe
 # 5655 == slot 2 hmi 5655). Same value as qemu_rt3.PARK_PROBE_OFFSET; a test
@@ -48,7 +50,7 @@ LANE_STREAMS = STREAMS[:7]
 
 
 def _parse_slot(value):
-    """1..3 -> itself, anything else -> 0 (legacy).
+    """1..10 -> itself, anything else -> 0 (legacy).
 
     Strict on purpose: the gate writes a bare digit. Anything padded or
     otherwise odd is treated as "no slot" and stays on the legacy ports, so a
@@ -163,7 +165,8 @@ def probe_port(slot=0):
     """The instant-boot park/release probe port for a slot.
 
     Inside the slot block (``hmi + 50``): slot 1 -> 5605, slot 2 -> 5705,
-    slot 3 -> 5805. The bridge's own unexported default is ``stream + 100``,
+    slot 3 -> 5805, ..., slot 10 -> 6505. The bridge's own unexported default
+    is ``stream + 100``,
     which overlaps the next slot's HMI, so a multi-slot lane must export
     ``NAC_RT_STREAM_PARK_PORT`` to this value (run-real.sh and instant_boot do).
     """
