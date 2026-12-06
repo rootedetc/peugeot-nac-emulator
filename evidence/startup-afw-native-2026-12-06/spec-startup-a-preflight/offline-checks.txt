@@ -1,0 +1,9 @@
+command: python3 -m unittest tests.test_afw_init tests.test_master_stall_probe
+...........................................
+----------------------------------------------------------------------
+Ran 43 tests in 0.146s
+
+OK
+
+command: python3 -m py_compile tools/master_stall_probe.py tools/qemu_rt3.py tools/prepare_rt.py
+py_compile OK
