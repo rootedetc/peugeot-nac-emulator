@@ -314,9 +314,10 @@ The master has already done all pre-registration work visible on the bus:
 * `GetSessionState` ×2;
 * then **no** `RequestName org.ovip.uifwk`.
 
-That is exactly `[0xf6]` likely satisfied (ProductLcSession is a default NSM
-session) and `[0xf5]` missing. The master is not blocked in a syscall; it is
-sitting in its normal event loop with the gate open on one side only.
+The most consistent reading is that `[0xf6]` is satisfied (ProductLcSession is
+a default NSM session) and `[0xf5]` is missing. The master is not blocked in a
+syscall; it is sitting in its normal event loop with the gate open on one side
+only.
 
 The alternative (`[0xf5]` set, `[0xf6]` missing) is possible if both
 `GetSessionState` replies fail (e.g. the NSM session table is not ready), but
