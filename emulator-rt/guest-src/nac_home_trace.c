@@ -1263,10 +1263,15 @@ void nac_home_emit(void *self, int cmd)
 }
 
 /* ---- CCarouselHandler::sltInputCommandReceived(SOutputLine, SExtraParam) --
- * Runs in HMIInternalApplication. The command is read through the exported
- * getter (same vaddr in the HMI process, no struct guessing): vfn[5] is
- * inlined `ldr r3,[r0]; ldr r3,[r3,#0x14]; bx r3` for getHmiCommand(). The
- * gate byte is a breadth-first guess (see the header) and is logged as such. */
+ * Runs in HMIInternalApplication. The gate byte is a breadth-first guess (see
+ * the header) and is logged as such.
+ *
+ * PRINT-ONLY: do NOT call the carousel's SOutputLine vtable[5] getter from
+ * this shim. apps-run2/media-run2 showed the shim's copy of that inlined getter
+ * (`ldr r3,[r0]; ldr r3,[r3,#0x14]; bx r3`) faulted at +0x5c with fault=0x34,
+ * i.e. the same bad output object the stock handler is about to read. Let the
+ * shipped handler make that read in its own code so the crash PC names the
+ * real fault site instead of this hook. */
 #define CAROUSEL_GATE_OFF 0x54
 
 static void *real_carousel;
@@ -1280,11 +1285,7 @@ void nac_home_carousel(void *self, void *out, void *extra)
     int gate = -1;
     void *real = resolve(&real_carousel,
         "_ZN16CCarouselHandler23sltInputCommandReceivedERKN11InputEvents11SOutputLineERKNS0_11SExtraParamE");
-    if (out) {
-        void **vt = *(void ***)out;
-        if (vt && vt[5])
-            cmd = ((int (*)(const void *))vt[5])(out);
-    }
+    (void)out;
     if (self)
         gate = (int)(*((unsigned char *)self + CAROUSEL_GATE_OFF));
     if (trace_on()) {

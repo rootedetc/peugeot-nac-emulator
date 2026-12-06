@@ -246,7 +246,10 @@ class WiringTest(unittest.TestCase):
         src = SRC.read_text()
         # the probe only reads (a getter and one byte) and always calls through
         self.assertIn("CAROUSEL_GATE_OFF 0x54", src)
-        self.assertIn("vt[5])(out)", src)
+        # apps-run2/media-run2: the shim's copy of the carousel vtable getter
+        # faulted before the stock handler ran, so the hooks must not read it.
+        self.assertNotIn("void **vt = *(void ***)out;", src)
+        self.assertIn("int cmd = -1;", src)
         self.assertIn("if (real)\n"
                       "        ((void (*)(void *, void *, void *))real)"
                       "(self, out, extra);", src)

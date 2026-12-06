@@ -118,7 +118,17 @@ settings)
         NAC_RT_PCL_FIXTURE_APPS=ovip-sys-hmi-settings
     ;;
 drive)
-    set -- "$@" NAC_RT_MEM=1G
+    # Drive opens a real shipped frame with the factory RCT/PCL fixture (run3/
+    # run8 on zeron/orch-app-drive). The W1 broker hook is required for the
+    # stock HOME force path; without it drive-run3 stopped before force_input.
+    set -- "$@" \
+        NAC_RT_MEM=512M \
+        NAC_W1_BROKER_HOOK=1 \
+        NAC_RT_APP_SERVICES=1 \
+        NAC_RT_SEED_RCT=1 \
+        NAC_RT_SEED_RCT_FACTORY=1 \
+        NAC_RT_PCL_FIXTURE=1 \
+        NAC_RT_PCL_FIXTURE_APPS=ovip-sys-veh-drive-app
     ;;
 *)
     echo "unknown APP=$APP" >&2
