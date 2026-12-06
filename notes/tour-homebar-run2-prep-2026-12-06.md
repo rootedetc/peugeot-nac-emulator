@@ -1,7 +1,8 @@
 # Tour witness + home-bar run2 — offline run prep (W13, 2026-12-06)
 
 **Lane:** `zeron/orch-tour-prep` · **Worker:** W13 (offline, no QEMU) ·
-**Branch base:** `main` @ `ae30e0f` · **Status:** prep only; nothing below was run.
+**Branch base:** `main` @ `633c6e9` (rebased; prep written against `ae30e0f`) ·
+**Status:** prep only; nothing below was run.
 **Honesty:** `vehicle_tested=false`, `installable=false`. No QEMU, no gate lock,
 no `prepare_rt` build in this lane. No host-drawn UI, no invented coordinates,
 no pre-rendered frames. Every claim below cites shipped QML bytes, a committed
@@ -153,7 +154,7 @@ token, retries with a new seq, `NAC_HOME_BAR_QUEUE_FULL` on overflow.
 | Button | Stock path (guest) | Evidence that can pass |
 |---|---|---|
 | **HOME** | `sh /tmp/nac/nac-home-bar.sh home` → `nac-home-cmd.sh` → ClientBroker `sltForceInputNotification(v:s="HMIInternalApplication", i:32)` (vehicle command `0x20`) → `CCarouselHandler::sltInputCommandReceived` → `requestShow(HMI_2115)` | guest ack + broker `reply=ok` + a **strictly larger counted** `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml`. Host focus is never evidence. **Not a screen click.** The old `(120,150)` click was removed (it is the notification/settings icon on 44.07). |
-| **AC** | `nac-home-bar.sh climate`: `NameHasOwner com.ovip.hmi.ClimateHMIService`; if owned → `sltShowClimateScreen int32:0`, else `NAC_HOME_BAR_AC_UNAVAILABLE reason=no_service_owner` | **record-only** — never a pass until a climate service owner exists (G4/B4) |
+| **AC** | `nac-home-bar.sh climate`: `NameHasOwner com.ovip.hmi.ClimateHMIService`; if owned → `sltShowClimateScreen int32:0`, else `NAC_HOME_BAR_AC_UNAVAILABLE reason=no_service_owner` | **record-only** — never a pass until a climate service owner exists (G4/B4). Note the probe name itself is now known to be wrong: W11 (`notes/re/climate-service-ownership-2026-12-06.md`) found no shipped component registers `com.ovip.hmi.ClimateHMIService`; the adaptor registers **`com.ovip.hmi.ClimateService`**, and ownership is guarded in `ClimateDataServiceRegister::registerService()` (`0x378d3ac8`). So run2's AC line will read `no_service_owner` by construction; renaming the probe is a B4-lane change, not this prep's. |
 | **NAV / PHONE / MEDIA / SETTINGS / DRIVE / APPS** | `nac-tile-apps.sh start <tile>` (the same launcher the carousel router uses) + viewer focus on that stream | guest ack + the tile's **own new frame sequence** + focus + the launcher's own marker |
 
 There is no BACK button: the shipped WHD shell has no verified BACK control and
@@ -393,8 +394,11 @@ python3 tools/uicontrols_selftest.py                       # fail-closed cases O
 python3 tools/screen_tour_witness.py                       # 505 rows / 485 SkinLogic
 python3 tools/screen_tour_witness.py --screen SETTINGS_0014SkinLogic.qml
 #   -> SETTINGS_0006SkinLogic.qml -> SETTINGS_0014SkinLogic.qml  (the declared 2-step route)
-python3 -m unittest discover -s tests                      # unchanged: 22 pre-existing
-#   asset-missing failures, verified identical before/after by stash + rediff
+python3 -m unittest discover -s tests
+# pre-port baseline on the old base: 22 asset-missing failures; after rebasing on
+# 633c6e9 exactly one remains — test_instant_boot.TestFleetSlots needs the
+# initrd that only a prepare_rt build creates in this worktree. No failure is in
+# a file this lane touched (verified by stash + rediff before the rebase).
 ```
 
 **Not ported from `f3-tour-bar`** (out of scope for a prep lane, they touch the
