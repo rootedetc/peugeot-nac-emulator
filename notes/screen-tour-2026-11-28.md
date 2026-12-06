@@ -109,6 +109,11 @@ Expected evidence for the first probe:
   occurrences in the HMI log must be strictly larger than the count taken
   before the command. `NAC_TILE_HOME_GUEST` is the alternative marker; host
   viewer focus is never evidence. A passing run ends with `SIX DONE pass=True`.
+- `tour-run.json` records the route and every step as `captured`, `attempted`
+  or `not_attempted`. The child leaves it `no_claim`; only the host's final
+  summary check can mark the run `verified`. A failed boot retry keeps its own
+  `-attemptN` directory, and the final record is written where the summary
+  actually lives, so a stalled first attempt cannot hide a later pass.
 
 The largest known data gap is the **NDS map dataset** for the 117 Nav
 SkinLogic files. The Nav work reported in `db572e3` reached the shipped
@@ -117,11 +122,50 @@ NavKit code with the navigationcore services available. It reports a 16 KB
 dataset. Vehicle/CAN HVAC state, paired-phone data, media library state
 and Internet content are separate prerequisites.
 
+## Machine-checked coverage (2026-12-06)
+
+`tools/screen_tour_coverage.py` is the machine check between the 505-row
+manifest and runtime evidence. It scans `evidence/**/tour-run.json` records
+written by the tour witness and re-verifies, rather than trusts, every capture:
+manifest fingerprint, exact resolved route, PPM RGB SHA-256 and 1920x720
+dimensions, PNG dimensions, `screen.json` identity, guest `requestShow` plus
+`NAC_TOUR_GL_FRAME` sequence, and the existing fail-closed summary/HOME verdict.
+A record that claims `verified` while any check fails is rejected as evidence.
+
+Every manifest row gets exactly one status: `verified`,
+`captured_unverified`, `frame_only_no_claim`, `attempted_unverified`,
+`evidence_rejected` or `unattempted`. The denominator is the full 505 rows /
+485 SkinLogic files, not
+only the routes that are currently runnable, so unreached screens stay
+explicit. Ordinary open-frame PNGs (such as the legacy Media/Phone/Settings/Apps
+first frames) never become verified: they are listed as
+`frame_only_no_claim` after their file and dimensions are checked. Only a
+`tour-run.json` route record can become verified, and a `no_claim` run never
+does.
+
+The committed baseline is `tools/screen_tour_coverage.json`:
+**0/505 rows verified, 0/485 SkinLogic**. Of the 505 unverified rows, 5 are
+explicit `frame_only_no_claim` legacy first frames (Media, Phone, Settings,
+Apps, carousel), 1 is an `attempted_unverified` blocked Nav run, and 499 are
+`unattempted`. Eight rows have a resolved runnable route. This is a coverage
+baseline, not a screen claim.
+
+```sh
+python3 tools/screen_tour_coverage.py --check
+```
+
+`--check` exits non-zero when the committed report and the evidence disagree.
+A failed tour boot still writes `tour-run.json`, with each step explicitly
+`captured`, `attempted` or `not_attempted` and a no-claim reason. No QEMU is
+started by this tool.
+
 ## Static verification
 
 ```sh
 python3 tools/screen_tour_witness.py
 python3 -m unittest discover -s tools -p test_screen_tour.py
+python3 -m unittest discover -s tests -p test_screen_tour_coverage.py
+python3 tools/screen_tour_coverage.py --check
 python3 tools/full_os_witness.py --self-test
 ```
 

@@ -228,7 +228,7 @@ class ButtonModeTest(unittest.TestCase):
         witness, args = self.make_witness(["AC"])
 
         def pump(predicate, timeout, label):
-            witness.state.guest.ac_state = "unavailable: no ClimateHMIService owner"
+            witness.state.guest.ac_state = "unavailable: no ClimateService owner"
             return True
 
         def tick():

@@ -95,6 +95,12 @@ class CaptureTests(unittest.TestCase):
             self.assertFalse(witness.step(server, 0, ''))
             self.assertFalse(witness.step(server, 1, self.reply(witness, self.log)))
             self.assertEqual(1, len(witness.results))
+            record = json.loads(
+                (Path(directory) / tour.RUN_RECORD).read_text())
+            self.assertEqual('no_claim', record['status'])
+            self.assertEqual('captured', record['steps'][0]['status'])
+            self.assertEqual('not_attempted', record['steps'][1]['status'])
+            self.assertIn('sha256', record['steps'][0])
             self.assertFalse(witness.step(server, 2, ''))
             self.assertFalse(witness.step(server, 3, self.reply(witness, '100\n')))
             self.assertEqual([(600, 380)], clicks)
@@ -124,12 +130,17 @@ class CaptureTests(unittest.TestCase):
                 server = SimpleNamespace(focus='media', click_transform=transform,
                                          stream_frames={'media': self.frame})
                 calls = []
-                witness = tour.Tour([(self.row, entry)], Path('.'), 8000,
-                                    lambda *args: calls.append(args), calls.append)
-                witness.phase = 'baseline'
-                self.assertTrue(witness.step(server, 0, ''))
-                self.assertIn('click', witness.error)
-                self.assertEqual([], calls)
+                with tempfile.TemporaryDirectory() as directory:
+                    witness = tour.Tour([(self.row, entry)], Path(directory), 8000,
+                                        lambda *args: calls.append(args), calls.append)
+                    witness.phase = 'baseline'
+                    self.assertTrue(witness.step(server, 0, ''))
+                    self.assertIn('click', witness.error)
+                    self.assertEqual([], calls)
+                    record = json.loads(
+                        (Path(directory) / tour.RUN_RECORD).read_text())
+                    self.assertEqual('no_claim', record['status'])
+                    self.assertEqual('attempted', record['steps'][0]['status'])
 
     @staticmethod
     def reply(witness, log):
@@ -172,6 +183,86 @@ class CaptureTests(unittest.TestCase):
         broken = summary()
         broken['screen_tour']['error'] = 'timeout-tour'
         self.assertFalse(tour.summary_verdict(broken, path)[0])
+
+
+class RunRecordTests(unittest.TestCase):
+    """The machine-readable attempt record is explicit about every step."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.manifest = json.loads(MANIFEST.read_text())
+        cls.qml = tour.match_screen(cls.manifest['screens'],
+                                    'MEDIA_0001SkinLogic.qml')
+        cls.path = tour.route(cls.manifest, cls.qml)
+
+    def record(self, status='captured'):
+        return {'schema_version': 1, 'kind': 'screen-tour-run',
+                'route': [self.qml], 'target': self.qml,
+                'steps': [{'qml': self.qml, 'status': status,
+                           'reason': None if status == 'captured' else 'no frame'}],
+                'reason': 'awaiting host verdict',
+                'vehicle_tested': False, 'installable': False}
+
+    def summary(self, **detail):
+        return {'pass': True, 'drawn_page': False,
+                'screen_tour': {'captured': [{'screen': self.qml}],
+                                'error': None},
+                'detail': {'media': dict({'home': True, 'home_queued': True,
+                                          'home_proof': 'guest-hmi-carousel-show'},
+                                         **detail)}}
+
+    def final(self, *, summary=True, code=0, record='default'):
+        value = self.record() if record == 'default' else record
+        return tour.finalize_run_record(
+            value, self.manifest, self.path, self.summary() if summary else None,
+            code)
+
+    def test_verified_requires_every_step_and_summary(self):
+        good = self.final()
+        self.assertEqual('verified', good['status'])
+        self.assertIsNone(good['reason'])
+        self.assertEqual(self.qml, good['target'])
+        self.assertEqual([self.qml], good['route'])
+        self.assertEqual(tour.manifest_fingerprint(self.manifest),
+                         good['manifest_sha256'])
+
+    def test_no_claim_cases_stay_explicit(self):
+        for result in (self.final(code=1), self.final(summary=False),
+                       self.final(record=self.record('attempted')),
+                       tour.finalize_run_record(None, self.manifest, self.path,
+                                                self.summary(), 0)):
+            with self.subTest(status=result['status']):
+                self.assertEqual('no_claim', result['status'])
+                self.assertTrue(result['reason'])
+                self.assertEqual([self.qml],
+                                 [step['qml'] for step in result['steps']])
+
+    def test_failed_summary_is_no_claim(self):
+        bad = self.summary(home_proof='host-focus-only (rejected)')
+        result = tour.finalize_run_record(
+            self.record(), self.manifest, self.path, bad, 0)
+        self.assertEqual('no_claim', result['status'])
+        self.assertEqual({'ok': False, 'reason': 'media: HOME not observed by the guest'},
+                         result['summary_verdict'])
+
+    def test_missing_child_record_is_all_unattempted(self):
+        result = tour.finalize_run_record(None, self.manifest, self.path,
+                                          self.summary(), 1)
+        self.assertEqual('no_claim', result['status'])
+        self.assertEqual(['not_attempted'],
+                         [step['status'] for step in result['steps']])
+        self.assertIn('no step evidence', result['steps'][0]['reason'])
+
+    def test_final_evidence_follows_labelled_boot_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ev = Path(directory) / 'screen-tour'
+            ev.mkdir()
+            self.assertEqual(ev, tour.final_evidence_dir(ev))
+            retry = Path(directory) / 'screen-tour-attempt2'
+            retry.mkdir()
+            self.assertEqual(ev, tour.final_evidence_dir(ev))  # empty retry
+            (retry / 'summary.json').write_text('{}\n')
+            self.assertEqual(retry, tour.final_evidence_dir(ev))
 
 
 if __name__ == '__main__':

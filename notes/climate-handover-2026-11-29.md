@@ -1,5 +1,14 @@
 # Climate (AC) lane — handover to fleet-climate, 2026-11-29
 
+> **Corrected 2026-12-06 (see `notes/re/climate-service-ownership-2026-12-06.md`).**
+> The owned bus name is `com.ovip.hmi.ClimateService`; the 30-byte
+> `com.ovip.hmi.ClimateHMIService` is the interface name and D-Bus activation
+> alias, never an owned name. The runs below that waited on or looked for the
+> alias could not observe ownership even if the app had registered correctly.
+> The launcher/witness/home bar now use the owned name and report both; no run
+> in this note is evidence that the app never registered. Everything else here
+> is preserved as the 2026-11-29 record.
+
 Branch `zeron/falcon-data`, tip `875b3f5` (pushed). Everything below is done and
 in the repo; nothing is running and nothing is half-written.
 
