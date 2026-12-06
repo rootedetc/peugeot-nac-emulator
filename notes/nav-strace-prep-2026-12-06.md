@@ -443,12 +443,13 @@ with `snapshot=on`. The wrapper's map image is attached `readonly=on`.
 
 ```
 python3 -m unittest tests.test_nav_strace_prep -v        # 36 tests OK
-sh tools/check_host.sh                                  # 799 tests, 1 failure + 1 error
+sh tools/check_host.sh                                  # final: 799 tests, 1 error
 ```
 
-The one failure was the brittle assertion `tag in ('stalled', 'no-master')`
-in `tests/test_tile_apps_luc_gate.py`, updated for the new
-`owner-map-refused` no-claim tag. The one error is environmental and unrelated:
+The initial run also failed the brittle assertion
+`tag in ('stalled', 'no-master')` in `tests/test_tile_apps_luc_gate.py`; it is
+updated for the new `owner-map-refused` no-claim tag. The remaining error is
+environmental and unrelated:
 `test_instant_boot.TestFleetSlots` needs `emulator-rt/images/rt.cpio.gz`, which
 this clean worktree does not have (that image is produced by the forbidden
 `prepare_rt` build). No nav test fails.
