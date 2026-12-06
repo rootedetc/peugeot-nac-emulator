@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import run_visible_emu  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
 from nac_tile_router import PORTS, whd_center  # noqa: E402
+from owner_map_result import owner_map_result  # noqa: E402
 from screen_tour_witness import Tour  # noqa: E402
 
 TILES = ('media', 'nav', 'settings', 'phone', 'apps', 'drive')
@@ -617,13 +618,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                         os.environ.get('SIX_OWNER_MAP_WAIT', '150'))
                     while time.monotonic() < om_deadline:
                         con = console()
-                        if ('SIX_OWNER_MAP_END' in con
-                                or 'NAC_OWNER_MAP_READY' in con
-                                or 'NAC_OWNER_MAP_REFUSED' in con):
+                        if owner_map_result(con)[0]:
                             break
                         time.sleep(1.0)
                     con = console()
-                    owner_ready = 'NAC_OWNER_MAP_READY' in con
+                    owner_ready = owner_map_result(con)[1]
                     owner_refused = 'NAC_OWNER_MAP_REFUSED' in con
                     st['owner_map_ready'] = owner_ready
                     st['owner_map_refused'] = owner_refused

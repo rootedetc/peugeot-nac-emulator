@@ -303,6 +303,7 @@ do_run() {
 
     console=$ev/console-final.log
     [ -f "$console" ] || console=$ev/console.log
+    [ -f "$console" ] || console=$ev/console-owner-map-refused-end.log
     readout_rc=1
     if [ -f "$console" ]; then
         python3 "$ROOT/tools/nav_strace_readout.py" "$console" \
@@ -314,9 +315,9 @@ do_run() {
         say "NAV_STRACE_READOUT_MISSING console log not found under $ev"
     fi
 
-    python3 - "$ev/run.json" <<PY
+python3 - "$ev/run.json" <<PY
 import json, sys
-json.dump({
+data = {
   "tag": "$tag", "slot": $slot, "started": "$started", "ended": "$ended",
   "gate_run_rc": $run_rc, "readout_rc": $readout_rc,
   "rootfs_before": "$rootfs_before", "rootfs_after": "$rootfs_after",
@@ -337,7 +338,10 @@ json.dump({
           "NAC_RT_OWNER_MAP": "1",
           "NAC_QEMU_SLOTS": "3", "NAC_QEMU_SLOT_PREF": "$slot"},
   "vehicle_tested": False, "installable": False
-}, sys.stdout, indent=2)
+}
+with open(sys.argv[1], "w") as out:
+    json.dump(data, out, indent=2)
+    out.write("\\n")
 PY
     say "NAV_STRACE_RUN_JSON $ev/run.json"
 
