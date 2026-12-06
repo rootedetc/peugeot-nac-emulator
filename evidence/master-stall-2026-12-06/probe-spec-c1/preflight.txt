@@ -1,0 +1,15 @@
+Sun Dec  6 17:53:30 UTC 2026
+Darwin Markos-MacBook-Pro.local 27.0.0 Darwin Kernel Version 27.0.0: Tue Aug 11 21:02:59 PDT 2026; root:xnu-13432.1.9~1/RELEASE_ARM64_T8142 arm64
+QEMU emulator version 11.1.4
+zeron/orch-spec-startup-c
+471676194d84c2f9a0e68b3f2ae349c5a54de319
+d0245bddc87e2c4b0e0962131dfaf65f4b2832e43e8fcb1de5a43a1b8b8d9aea  emulator-rt/guest/libNacAfwInit.so
+f849a8320862973e56f0d8a771305bb2d2c6e271cb1fd5f798eb51df235ac6e5  emulator-rt/guest/libNacCrash.so
+db05ab86190755c27e7b714659e33abd8c2441bf48763a93e39d4f7c70c5523f  emulator-rt/images/rt.cpio.gz
+6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d  firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img
+locks:
+/tmp/nac-qemu-gate.lock.slot1
+/tmp/nac-qemu-gate.lock.slot2
+qemu:
+32368 /opt/homebrew/bin/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 1 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -nic user,model=imx.enet -qmp unix:/tmp/nac-visible-rv21qven/qmp.sock,server=on,wait=off -serial stdio -kernel /Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-a/firmware/w4-44.07.33.32/emulator/images/zImage -dtb /Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-a/firmware/w4-44.07.33.32/emulator/images/board-rt.dtb -initrd /Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-a/emulator-rt/images/rt.cpio.gz -append console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh -drive file=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-home-a/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3
+32992 /opt/homebrew/bin/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -nic user,model=imx.enet -qmp unix:/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-fullos-3om41cm6/qmp.sock,server=on,wait=off -serial stdio -kernel /Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-startup-b/firmware/w4-44.07.33.32/emulator/images/zImage -dtb /Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-startup-b/firmware/w4-44.07.33.32/emulator/images/board-rt.dtb -initrd /Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-startup-b/emulator-rt/images/rt-stock-full.cpio.gz -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=/Users/marko/.local/share/opencode/worktree/b7cbce/orch-spec-startup-b/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3
