@@ -1,0 +1,82 @@
+{
+  "label": "boot45-base-r1",
+  "rc": 130,
+  "deadline": 300.0,
+  "gate_wait_seconds": 0.0,
+  "gate": {
+    "slots": "3",
+    "slot": "2",
+    "slot_pref": "2",
+    "held_by_wrapper": true,
+    "hmi_port": 5655,
+    "nested_reuse": {
+      "pid": null,
+      "lock": "/tmp/nac-qemu-gate.lock.slot2",
+      "slot": 2,
+      "via": "wrapper-env"
+    }
+  },
+  "env": {
+    "NAC_RT_APPS": "0",
+    "NAC_RT_CAROUSEL_KEEP_OPEN": "1",
+    "NAC_RT_CAROUSEL_TEST": "1",
+    "NAC_RT_COMPOSE": "1",
+    "NAC_RT_DBUS_TRACE": "0",
+    "NAC_RT_DLT": "0",
+    "NAC_RT_H": "720",
+    "NAC_RT_HMI_TAIL": "0",
+    "NAC_RT_NO_TABLET": "1",
+    "NAC_RT_PEUGEOT_WELCOME": "1",
+    "NAC_RT_SMP": "2",
+    "NAC_RT_STATUSBAR_SHOW": "1",
+    "NAC_RT_STREAM_PARK": "0",
+    "NAC_RT_SUPPRESS_ONOFF": "1",
+    "NAC_RT_W": "1920"
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "27.0.0",
+    "ncpu": 10,
+    "qemu": "qemu-system-arm",
+    "qemu_version": "QEMU emulator version 11.1.4"
+  },
+  "markers": {
+    "NAC_RT_NET_READY": 24.2,
+    "NAC_HMI_START_BEGIN": 24.2,
+    "NAC_RT_MASTER_READY_FOR_COMBINED": 47.9,
+    "NAC_RT_COMBINED_PORTS": 48.4,
+    "NAC_RT_COMBINED_HMI_PID": 50.4,
+    "NAC_RT_COMBINED_HMI_READY": 62.0,
+    "NAC_RT_COMBINED_CAROUSEL_READY": 63.5
+  },
+  "phase_markers": {
+    "NAC_ROOTFS_OK": 23.2,
+    "NAC_RT_SYSTEMD_USER_TIMEOUT": 32.3,
+    "NAC_RT_SIDEBAR_SERVICES_STARTED": 32.3,
+    "NAC_RT_NSC_STARTED": 32.3,
+    "NAC_HMI_START_END": 39.8,
+    "NAC_RT_DISPCFG_FAIL": 41.9,
+    "NAC_RT_DISPMGR_TIMEOUT": 47.4
+  },
+  "frame": {
+    "w": 1920,
+    "h": 720,
+    "sha256": "2f95f73dcb72e9f4f5fc56b4221ae4fc862b5f181cfa2cc51e5d8594e10cc101",
+    "nonblack": 466755,
+    "left_sha256": "32887ee6e3a0af18206bbcd6e4ed1df0d48b10486547f202be0b9b944239ef5a",
+    "left_nonblack": 168267,
+    "centre_sha256": "8d7558fbc42aaada062d1fcda459de0e7173174ddbf1a1aba750650a1370c4b3",
+    "centre_nonblack": 130864,
+    "right_sha256": "5c01a07b6f57c24ae688b0e1300340b61f5f9068311158f9bfe58148949eda2f",
+    "right_nonblack": 167624,
+    "sidebars_sha256": "ec4d60f6c46d6c4288651cf751ce1c7fb2f598fda5bce1b1a0ae066d620bda4f",
+    "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-boot45/evidence/boot-bench/boot45-base-r1.png",
+    "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-boot45/evidence/boot-bench/boot45-base-r1.ppm"
+  },
+  "all_markers_seen": true,
+  "wall_seconds": 74.8,
+  "witness_log": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-boot45/evidence/boot-bench/boot45-base-r1.witness.log",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-06T14:26:52"
+}
