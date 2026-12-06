@@ -106,8 +106,11 @@ NAC_AFW_INIT_CALLERREF missing norm=1 reg=0 destruct=1 construct=1 meta=1
 ```
 
 The corrected symbol (`PFS3_S3_PKvE`) is committed; `libNacAfwInit.so` is
-rebuilt (`sha256 f4035ed3…`) and the payload is repacked. The next single
-observation is the same command with that payload:
+rebuilt (`sha256 f4035ed3…`) and the payload is repacked
+(`rt.cpio.gz` sha256 `f25d61a8…`). The next single observation is the same
+command with that payload (a fresh checkout must first run
+`NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py`; the built payload is
+gitignored):
 
 ```sh
 APP_INTERNET2_EV=$PWD/evidence/app-internet2-2026-12-06/run2 \
