@@ -323,6 +323,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         # (NAC_RT_PAYLOAD_MENU) and the WHD shell sidebars are bridge-rendered
         # diagnostics, never acceptable as infotainment-screen evidence (G8).
         con_all = console()
+        # Re-read the CAS observations now that the guest's finish dump (which
+        # carries SIX_MMS_PROVIDER and the app log) has been collected.  The
+        # stage-time sample above can predate the provider block, which made
+        # media-content run1's summary show empty provider arrays even though
+        # the final console had 41 calls and 78 signals.
+        for _tile in SELECTED:
+            st['tiles'][_tile]['cas'] = media_cas_facts(con_all)
         drawn_page = ('NAC_PAYLOAD_MENU_ENABLED' in con_all
                       or 'NAC_RT_WHDSHELL_REQUEST=1' in con_all
                       or 'PORTAL_MENU' in con_all)
