@@ -58,6 +58,15 @@ if [ "${NAC_HOME_HK_ENABLE:-1}" = 1 ]; then
     fi
 fi
 
+# Opt-in HOME finalizer marker: only this marker lets the HMI-side shim call
+# the stock CCarouselHandler::openCarousel in place of the broken stock
+# QDBusVariant demarshal. The marker is consumed by that shim.
+if [ "${NAC_HOME_HMI_DIRECT:-0}" = "1" ]; then
+    mkdir -p /tmp/nac 2>/dev/null
+    : > /tmp/nac/home-direct.arm 2>/dev/null
+    echo "NAC_TILE_HOME_HMI_DIRECT_ARM path=/tmp/nac/home-direct.arm"
+fi
+
 spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:$client|i:$cmd"
 echo "NAC_TILE_HOME_CMD_SPEC dest=org.ovip.uifwk path=/Public/Broker method=sltForceInputNotification client=$client command=$cmd"
 

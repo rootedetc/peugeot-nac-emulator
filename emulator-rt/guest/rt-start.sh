@@ -586,7 +586,18 @@ case "${NAC_RT_MODE:-hmi}" in
         # HMI lane: stock HMIInternalApplication on the WHD software display,
         # with the same env knobs as launch_hmi() plus both bus addresses.
         nac_hmi_preload=$(hmi_preload)
-        nac_hmi_preload="$nac_hmi_preload$(hmi_trace_preload)"
+        # The opt-in direct HOME finalizer must be the first definition of
+        # CHMIInternalApplicationMain::C1Ev so it can learn the HMI main
+        # object; the stream bridge also interposes that ctor and would win
+        # if it stayed first. Its own RTLD_NEXT chain still reaches the
+        # bridge and the stock function.
+        if [ "${NAC_HOME_HMI_DIRECT:-0}" = "1" ] && \
+           [ -e /tmp/nac/libNacHomeTrace.so ]; then
+            echo "NAC_HOME_HMI_DIRECT_PRELOAD_FIRST=1" >&2
+            nac_hmi_preload="/tmp/nac/libNacHomeTrace.so:$nac_hmi_preload"
+        else
+            nac_hmi_preload="$nac_hmi_preload$(hmi_trace_preload)"
+        fi
         software_display /bin/busybox env QT_QPA_PLATFORM=${NAC_RT_QPA_PLATFORM:-minimalegl} QSG_RENDER_LOOP=basic \
             OVIP_UIFWK_WELCOME_ANIMATION=1 OVIP_UIFWK_DUMP_QML_TREE=1 \
             NAC_RT_GROUP_DUMP=${NAC_RT_GROUP_DUMP:-0} \

@@ -1370,7 +1370,13 @@ def main():
                  'NAC_TILE_MMS_MODE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
-                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
+                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO',
+                 # 2026-12-06 drive acceptance: faithful vehicle-frame
+                 # driver and the opt-in HMI direct finalizer. Verbatim
+                 # names (not NAC_RT_*) so they must be listed here.
+                 'NAC_HOME_VUC', 'NAC_HOME_VUC_REQUIRE_FD',
+                 'NAC_HOME_CMD_MODE', 'NAC_HOME_FILTER_LOG',
+                 'NAC_HOME_HMI_DIRECT', 'NAC_HOME_CMD_RETRIES'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by
