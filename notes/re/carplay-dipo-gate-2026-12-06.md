@@ -47,8 +47,8 @@ offsets are given where they are the stable evidence anchor.
    to `01`**, and if a key cannot be read the byte keeps its initial `1`
    (fail-open). In today's emulator the master's RCT declares none of them, so
    this gate is fail-open; it must be kept open deliberately if it is seeded.
-4. **Every other ERG_OVIP key on the startup chain is enumerated in §4**
-   (startup constructors called from `CCarPlayManagerModel::CCarPlayManagerModel`
+4. **Every other ERG_OVIP key on the startup chain is enumerated in §5**
+   (startup constructors called from `CCarPlayManagerModel`'s constructor
    / `CCarPlayDiagnosis` ctor / managers' `init`). Only the DIPO cap+coding
    pair and the HMI off-board OR-gate block *CarPlay availability*; the rest
    are parameters (video timing/LUM, carline/brand/manufacturer/model),
@@ -185,8 +185,9 @@ So the **exact cap input is `ERG_OVIP_LOADING_SETUP_VARIANTS`, byte 2, bit 4
 `usr/lib/libswlprodext.so` (`… could not be read from persistency !`),
 `usr/bin/DiagSvcTsw` (read at `0x27c1c`, function start `0x27bd8`) and
 `usr/bin/diagMgrProcess` (string at vaddr `0x20cec`). It has **no row in the
-registry CSV and no value in the two shipped factory-default documents**, so on
-a unit where PCL works but the blob was never produced the cap is `0`.
+registry CSV and no value in any of the four shipped factory-default
+documents**, so on a unit where PCL works but the blob was never produced the
+cap is `0`.
 
 `ERG_OVIP_SVR_APPLE_DIPO` (`0x0100bf80`, size 1, default `00`, owner
 `ovip-core-ssw-diag-calibration`, `Calibration_Fct_SVR`, `CodingCstCodingFile.xml`
@@ -345,7 +346,7 @@ setup; its exact call site is **no-claim** (the literal exists in
 * Registry/factory values: DIPO `00`; MirrorLink `00` in registry but `01` in
   the shipped factory documents; `ERG_OVIP_BTEL_BT` /
   `ERG_OVIP_APW_BTEL_OPTION_BLUETOOTH_000` / `ERG_OVIP_SVR_APPLE_SIRI_EF` `01`
-  in the factory documents; `LOADING_SETUP_VARIANTS` absent from both.
+  in the factory documents; `LOADING_SETUP_VARIANTS` absent from all four.
 
 **Inferences (labelled):**
 * The car stores telecoding keys in a shared PCL scope so that
@@ -372,9 +373,9 @@ setup; its exact call site is **no-claim** (the literal exists in
 **Integrity observation (not from this lane):** the unpacked rootfs also
 contains `usr/lib/ovip/Conn/libCarPlayAL.so.1.probe` — a **documented B6 probe
 copy**, not a silent corruption: `evidence/carplay-2026-12-01/prepare-probe.py`
-deterministically patches the `isCarPlayAvailable` debug/return load at
+deterministically patches the **debug-string selection** load at
 **vaddr `0x37d832c4`** (`ldr r0,[sp,#4]; ldrb r1,[r0,#0x14]` → `mov r0,#1;
-mov r0,r0`) so the routine takes the “available” branch; sha256
+mov r0,r0`); sha256
 `ae25d4adfd3dcd4f9286df166872ea425ab9cbb04862bcdf575aca27492afa35`, mtime
 2026-12-01 22:01. It is bind-mounted over the shipped path inside a guest RAM
 overlay by `tools/carplay_b6_witness.py` / `f3-carplay-entry.sh`; the shipped
@@ -384,24 +385,18 @@ note uses the probe.** Flag for the lead: the probe copy lives inside the
 shared unpacked firmware tree rather than a gitignored mirror — worth
 confirming that is the intended location.
 
-*Cross-check of that probe against this RE:* it patches the same function this
-note identifies (`isCarPlayAvailable` `0x37d831bc`), which is independent
-confirmation that the DIPO gate is the first stop; it does **not** show that the
-gate can be opened by data.
-
 **Cross-check of the B6 probe's effect (important, static):**
-`prepare-probe.py` patches vaddr `0x37d832c4`, but in the shipped
-`isCarPlayAvailable` (spans `0x37d831bc`–`0x37d833b4`) that address is the
-**second debug-string block**:
-`ldr r0,[sp,#4]; ldrb r1,[r0,#0x14]; cmp r1,#0; bne 0x37d83350`, used only to
+`isCarPlayAvailable` spans `0x37d831bc`–`0x37d833b4`. The patched
+`0x37d832c4` is the **second debug-string block**
+(`ldr r0,[sp,#4]; ldrb r1,[r0,#0x14]; cmp r1,#0; bne 0x37d83350`), used only to
 choose a log suffix. The routine's return is `ldrb r0,[r8,#8]` at
 **`0x37d832e4`**, where `r8 = this` (set at `0x37d831d0`), i.e. `this[8]`; the
 patch does not touch it. So the probe copy cannot make `isCarPlayAvailable()`
-return true — at most it suppresses the "not available" string. This is an
+return true — at most it changes which debug string is printed. This is an
 observation from the shipped disassembly plus the documented patch bytes (no
 runtime was run here); it means the B6 "what comes after the gate" question is
 still **untested**, and §8's data-only open is the correct experiment.
-*Flag for the lead:* the claim in `evidence/carplay-2026-12-01/NOTES.md` §2
+*Flag for the lead:* the claim in `evidence/carplay-2026-12-01/NOTES.md` §0/§2
 that the probe makes `isCarPlayAvailable()` return true is not supported by the
 patch site; that evidence window should be re-labelled as a log-selection probe.
 
@@ -484,7 +479,7 @@ for this run; use the shipped `libCarPlayAL.so.1.0.0` sha `d413022b…`.)*
 R=firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root
 objdump -d "$R/usr/lib/ovip/Conn/libCarPlayAL.so.1.0.0" > /tmp/cpal.dis
 strings -a -t x "$R/usr/lib/ovip/Conn/libCarPlayAL.so.1.0.0" | \
-  grep ERG_OVIP                      # file offsets; +0x37d3d978-0x3d978 = vaddr
+  grep ERG_OVIP                      # vaddr = file offset + 0x37d00000
 objdump -d "$R/usr/lib/libSystemConfiguration.so" | sed -n '/scGetFeatureCapValue/,/^$/p'
 objdump -d "$R/usr/lib/ovip/UIFramework/HMIMasterLib/libHMIMasterLib.so.1.0.0" | \
   sed -n '/COffboardStateAvailabilityC2Ev/,/^$/p'
