@@ -582,6 +582,20 @@ def observe_hmi_after_restore(st: dict, server, now: float) -> None:
     link = server.link_state('hmi')
     st['hmi_link'] = link
     hmi = hmi_stream(server)
+    generation = getattr(hmi, 'generation', None) if hmi is not None else None
+    sig = (bool(link.get('connected')), int(link.get('pings') or 0),
+           tuple(link.get('pids') or ()), generation)
+    if st.get('hmi_link_last_sig') != sig:
+        st['hmi_link_last_sig'] = list(sig)
+        samples = st.setdefault('hmi_link_samples', [])
+        if len(samples) < 48:
+            # A changing pid set across a reconnect is the difference between
+            # "the same restored process reconnected" and "the HMI process was
+            # relaunched" -- the two explanations for accept churn with no
+            # frame (resume-3, 2026-12-06).
+            samples.append({'t_s': round(now, 2), 'connected': sig[0],
+                            'pings': sig[1], 'pids': list(sig[2]),
+                            'generation': sig[3]})
     if hmi is None:
         return
     latest = getattr(hmi, 'latest', None)
