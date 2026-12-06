@@ -36,6 +36,12 @@ case "$MODE" in
 finish)
     echo SIX_SCRIPT
     /bin/busybox tail -60 "$WORK/../nac-tile-apps.log" 2>/dev/null
+    echo SIX_PHONE_MOCK
+    /bin/busybox tail -160 /tmp/nac-phone-mock.log 2>/dev/null
+    echo SIX_PHONE_MOCK_END
+    echo SIX_PHONE_TELEPHONY
+    /bin/busybox tail -80 "$WORK/telephony.log" 2>/dev/null
+    echo SIX_PHONE_TELEPHONY_END
     echo SIX_HMI_GROUPS
     /bin/busybox tail -n 4000 "$HMI_LOG" 2>/dev/null | /bin/busybox grep -aE \
         'NAC_RT_GROUP|NAC_RT_STATUSBAR_(ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|NAC_RT_STATUSLINE_FORCE|NAC_RT_SCREENAREA' | /bin/busybox tail -300
@@ -98,7 +104,7 @@ finish)
     echo SIX_LIST
     /bin/sh /tmp/nac/nac-tile-apps.sh list
     echo SIX_PS
-    /bin/busybox ps 2>/dev/null | /bin/busybox grep -aE 'HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb' | /bin/busybox head -20
+    /bin/busybox ps 2>/dev/null | /bin/busybox grep -aE 'HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb|TelephonyService|/usr/bin/hfc' | /bin/busybox head -20
     echo SIX_DONE
     ;;
 timeout)
@@ -136,6 +142,68 @@ timeout)
     echo SIX_DLT_TIMEOUT_$TILE
     bounded "$DLT" 4000 'CKey::save|writeLastUserContext|startLUCApp|notifyAlive|LUCRegister|LUC' | /bin/busybox tail -40
     echo SIX_DLT_TIMEOUT_END_$TILE
+    ;;
+homecount)
+    # Fast carousel-show count, safe to poll while the HMI is still working:
+    # the full `home` dump above takes seconds per section, which on a
+    # 512M/SMP=1 TCG guest delayed the sample past the actual requestShow
+    # (app-phone run1: the count said 1 while the HMI showed the carousel ~30s
+    # after the stock command). The proof is unchanged; only sampling is paced.
+    echo SIX_HMI_HOME_BEGIN
+    echo "SIX_HMI_HOME_COUNT=$(/bin/busybox grep -ac "$SHOW_MARKER" "$HMI_LOG" 2>/dev/null)"
+    echo SIX_HMI_HOME_END
+    ;;
+phone)
+    # PHONE_0004 data-path evidence: what the plugin stand-in was asked, what
+    # the shipped TelephonyService logged, and what its own aggregate says.
+    # Read-only; no reply is faked and no UI is drawn here.
+    echo SIX_LOG_phone
+    /bin/busybox grep -aE 'NAC_RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#' \
+        "$WORK/phone.log" 2>/dev/null | /bin/busybox tail -6
+    /bin/busybox tail -60 "$WORK/phone.log" 2>/dev/null
+    echo SIX_LOG_END_phone
+    echo SIX_PHONE_MOCK_LOG
+    /bin/busybox tail -160 /tmp/nac-phone-mock.log 2>/dev/null
+    echo SIX_PHONE_MOCK_LOG_END
+    echo SIX_PHONE_TELEPHONY_LOG
+    /bin/busybox tail -100 "$WORK/telephony.log" 2>/dev/null
+    echo SIX_PHONE_TELEPHONY_LOG_END
+    echo SIX_PHONE_NAMES
+    /usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListNames 2>/dev/null \
+        | /bin/busybox grep -aoE '"[^"]*(Phone|Telephony|hfc)[^"]*"' \
+        | /bin/busybox head -20
+    echo SIX_PHONE_NAMES_END
+    echo SIX_PHONE_DEVICE_LIST
+    /usr/bin/dbus-send --system --print-reply --reply-timeout=4000 \
+        --dest=com.contiautomotive.TelephonyService \
+        /com/contiautomotive/TelephonyService/TSObject \
+        com.contiautomotive.TelephonyService.PluginManager.GetPhoneDeviceList \
+        2>&1 | /bin/busybox head -25
+    echo SIX_PHONE_DEVICE_LIST_END
+    # Liveness/dependency discriminator: the service can be alive-but-stuck in
+    # PCL before it ever asks the plugin (app-phone run3-7: alive at +2s, bus
+    # name unowned at dump time, zero NAC_PHONE_MOCK_CALL). Record the process
+    # state and the RCT file the fake unit makes it look up, so the next run
+    # can separate "exited" from "blocked before RequestName".
+    echo SIX_PHONE_PS
+    /bin/busybox ps 2>/dev/null | /bin/busybox grep -aE 'TelephonyService|/usr/bin/hfc' | /bin/busybox head -6
+    tp=$(/bin/busybox ps 2>/dev/null | /bin/busybox grep -a '/usr/bin/TelephonyService' \
+        | /bin/busybox grep -av grep | /bin/busybox awk '{print $1}' \
+        | /bin/busybox head -1)
+    if [ -n "$tp" ]; then
+        /bin/busybox grep -aE '^(State|Threads|VmRSS):' "/proc/$tp/status" 2>/dev/null
+        echo "NAC_PHONE_TELEPHONY_WCHAN $(/bin/busybox cat "/proc/$tp/wchan" 2>/dev/null)"
+        /bin/busybox cat "/proc/$tp/stack" 2>/dev/null | /bin/busybox head -8
+        /bin/busybox cat "/proc/$tp/cgroup" 2>/dev/null | /bin/busybox head -4
+        /bin/busybox ls -l "/proc/$tp/fd" 2>/dev/null | /bin/busybox tail -6
+    else
+        echo NAC_PHONE_TELEPHONY_ABSENT
+    fi
+    /bin/busybox ls -l /Data/mnt-wt/oip-pi-telephonyservice/resource-table-cfg.itz \
+        /Data/mnt-wt/oip-pi-telephonyservice.service/resource-table-cfg.itz 2>&1
+    echo SIX_PHONE_PS_END
     ;;
 home)
     echo SIX_WATCH_HOME

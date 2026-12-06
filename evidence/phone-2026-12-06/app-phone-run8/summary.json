@@ -1,0 +1,54 @@
+{
+  "tiles": [
+    "phone"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "phone": {
+      "open": true,
+      "home": false,
+      "pixels": 11904,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 347795,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "phone",
+        "sequence": 12,
+        "sha256": "cc5733a9a4fbc1a825f398c86f5f531246a5f9586ca9733e26c5c0414849446b",
+        "png": "evidence/phone-2026-12-06/app-phone-run8/01-phone-open.png",
+        "ppm": "evidence/phone-2026-12-06/app-phone-run8/01-phone-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "evidence/phone-2026-12-06/app-phone-run8",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T21:21:01",
+  "preflight": "\nPRE_MASTER_OWNED=boolean true\nPRE_MASTER_PID=1234\nPRE_MASTER_LOG\n154 /tmp/nac-hmi-master.log\nNAC_HOME_LINE get=hnet_flux self=0x7eb55138 ret=30 real=1\n\nNAC_HOME_LINE get=press_type self=0x7eb55138 ret=16 real=1\n\nNAC_HOME_LINE get=hnet_flux self=0x7eb55138 ret=168 real=1\n\nNAC_HOME_LINE get=press_type self=0x7eb55138 ret=5 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,a8000000,05000000,00000000,50f72200 out=69000000,00000000,00000000,58ee2200,dc480a35,2d040040 real=1\n\nNAC_HOME_LINE get=hnet_flux self=0x7eb55138 ret=168 real=1\n\nNAC_HOME_LINE get=press_type self=0x7eb55138 ret=5 real=1\n\nNAC_HOME_LINE get=hnet_flux self=0x7eb55138 ret=168 real=1\n\nNAC_HOME_LINE get=press_type self=0x7eb55138 ret=5 real=1\n\nNAC_HOME_TRACE runup_done self=0x1a0808 real=1 after=1\n\nPRE_DLT\n"
+}

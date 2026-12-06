@@ -1307,6 +1307,11 @@ def main():
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_PROBE_SILENT', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
                  'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
+                 # 2026-12-06 HOME D3: load the shipped ntw.ko so the master's
+                 # CommandReader owns /dev/vuc_key and the 5-byte vehicle HOME
+                 # frame can be written (spec-home-c left it unforwarded: the
+                 # guest always loaded nothing, vuc_key_fds=0).
+                 'VUC_KEY',
                  # B5 2026-12-06: opt-in pre-launch wait for the whole name
                  # set NavigationApp calls after MapMatchedPosition
                  # (mapviewer.Session, mapdataaccess.MapDataAccessControl).
@@ -1369,7 +1374,12 @@ def main():
                  'NAC_TILE_PHONE_MODE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
-                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
+                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO',
+                 # 2026-12-06 HOME D3: labelled 5-byte vehicle-frame fallback
+                 # in libNacHomeTrace.so (commandReceived with the stock frame
+                 # CommandReader would build). Without this forward the shim
+                 # always used the 4-byte force path.
+                 'NAC_HOME_VUC'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by

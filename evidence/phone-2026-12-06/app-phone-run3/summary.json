@@ -1,0 +1,54 @@
+{
+  "tiles": [
+    "phone"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "phone": {
+      "open": true,
+      "home": false,
+      "pixels": 11904,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 347795,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "phone",
+        "sequence": 15,
+        "sha256": "3b004f505bf3452ebe0e9d1089af6586c4e607437998f37c9b7760a3a66adae0",
+        "png": "evidence/phone-2026-12-06/app-phone-run3/01-phone-open.png",
+        "ppm": "evidence/phone-2026-12-06/app-phone-run3/01-phone-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "evidence/phone-2026-12-06/app-phone-run3",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T20:29:15",
+  "preflight": "\nPRE_MASTER_OWNED=boolean true\nPRE_MASTER_PID=1114\nPRE_MASTER_LOG\n47 /tmp/nac-hmi-master.log\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,f015ee00 out=20000000,00000000,b2000000,7801ef00,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,08e9ec00 out=02000000,00000000,2d260000,e8fdec00,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,f089e400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,b050ec00,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,7085e400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,7085e400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,7085e400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,7085e400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,a8000000,05000000,00000000,48aaee00 out=69000000,00000000,00000000,7085e400,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE runup_done self=0xe5d8f8 real=1 after=1\n\nPRE_DLT\n"
+}

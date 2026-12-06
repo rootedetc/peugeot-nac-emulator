@@ -924,7 +924,7 @@ fi
     # empty SQLite database for the known emulator units - it is data that a
     # real car has on its factory partition, never shipped binary bytes.
     if [ "${NAC_RT_SEED_RCT:-0}" = "1" ]; then
-        nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app"}
+        nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app oip-pi-telephonyservice ovip-sys-conn-phone-app"}
         # NAC_RT_SEED_RCT_NAV=1 adds the nav stack units (B3/T-NAV-1):
         # genkit.service owns the org.genivi.navigationcore.* D-Bus names the
         # shipped NavigationApp aborts without; its persistence init needs
@@ -999,6 +999,24 @@ fi
     if [ "${NAC_RT_DATETIME_DISP:-0}" = "1" ]; then
         NAC_DATETIMEDISP_START_PAS=1 \
             /bin/sh /tmp/nac/datetimedisp-seed.sh
+    fi
+    # ---- stock vehicle key ingress (/dev/vuc_key, opt-in) ------------------
+    # The shipped CommandManager constructs CommandReader, which opens
+    # /dev/vuc_key. The node is created by the shipped ntw.ko; without the
+    # module the master runs with no key fd and a 5-byte vehicle frame is
+    # never read (spec-home-c: vuc_key_fds=0). Load the stock module from the
+    # read-only rootfs (no bytes changed) before the master starts. HOME needs
+    # {b0,1,0,0x24,1}: byte[1]=1 satisfies the SSW type gate that the 4-byte
+    # triggerKeyboardCommand path cannot express (notes/re/
+    # home-emit-2026-12-04.md §3.4).
+    if [ "${NAC_RT_VUC_KEY:-0}" = "1" ]; then
+        nac_vuc_mod=$(/bin/busybox find /lib/modules -name ntw.ko 2>/dev/null | /bin/busybox head -n 1)
+        if [ -n "$nac_vuc_mod" ] && /bin/busybox insmod "$nac_vuc_mod" 2>/tmp/nac-vuc-insmod.err; then
+            echo "NAC_RT_VUC_KEY_LOADED mod=$nac_vuc_mod"
+        else
+            echo "NAC_RT_VUC_KEY_LOAD_FAILED mod=${nac_vuc_mod:-missing} err=$(/bin/busybox cat /tmp/nac-vuc-insmod.err 2>/dev/null | /bin/busybox head -n 2 | /bin/busybox tr '\n' ' ')"
+        fi
+        /bin/busybox ls -l /dev/vuc_key /dev/vuc_sim 2>&1
     fi
     if [ "$master_early" = "1" ]; then
         echo NAC_RT_MASTER_EARLY_REUSED

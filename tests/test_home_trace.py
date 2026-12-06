@@ -105,7 +105,9 @@ class TraceSourceTest(unittest.TestCase):
         # added 2026-11-30 (B1: they name the vetoing filter) + the four
         # SInputLine getter interposers added 2026-12-01 (B1: what does the
         # synthetic command line carry).
-        self.assertEqual(self.src.count("resolve(&real_"), 26)
+        # +1 for the labelled NAC_HOME_VUC fallback (CommandManager::
+        # commandReceived), added 2026-12-06 with the 5-byte vehicle frame.
+        self.assertEqual(self.src.count("resolve(&real_"), 27)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)
@@ -351,9 +353,14 @@ class InMasterHksTest(unittest.TestCase):
         self.assertIn("hks_enable self=%p cm=%p real=1 after=%d", self.src)
         self.assertIn("cm + CM_HKS_ENABLED", self.src)
         # enabled inside force_input, so triggerCommand inside the real call
-        # sees the byte already set
+        # sees the byte already set. The 2026-12-06 VUC fallback branch runs
+        # between the enable and the real 4-byte call; it must return before
+        # the 4-byte force, and the non-VUC path still guards the real call.
         body = self.src.split("maybe_enable_hks(self);", 1)[1]
-        self.assertIn("if (real)", body.split("}")[0] + "}" if False else body[:120])
+        self.assertIn("if (vuc_on())", body)
+        self.assertIn("inject_vuc_frame(self);", body)
+        self.assertIn("if (real)\n        ((void (*)(void *, int))real)(self, cmd);",
+                      self.src)
 
     def test_env_reaches_the_guest(self):
         q = (ROOT / "tools/qemu_rt3.py").read_text()

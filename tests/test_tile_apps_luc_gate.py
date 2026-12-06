@@ -405,9 +405,14 @@ class HomeCommandTest(unittest.TestCase):
         self.assertIn("NAC_TILE_HOME_CMD sent=1 command=32 "
                       "client=HMIInternalApplication reply=ok", r.stdout)
         lines = self.calls.read_text().strip().splitlines()
-        # the injector first enables HKs with the stock broker method, then
-        # sends the HOME command
+        # 2026-12-06: the injector re-asserts the stock internal-app identity
+        # just-in-time, then enables HKs, then sends the HOME command (the
+        # boot-time W1 registration can be overwritten later in the boot).
         self.assertEqual(lines[0], "org.ovip.uifwk|/Public/Broker|"
+                                   "org.ovip.uifwk.clientbroker."
+                                   "setHMIInternalAppId|"
+                                   "V:s:HMIInternalApplication")
+        self.assertEqual(lines[1], "org.ovip.uifwk|/Public/Broker|"
                                    "org.ovip.uifwk.clientbroker."
                                    "sltSetFirstTimeRunupIsDone|"
                                    "V:s:HMIInternalApplication")
@@ -459,7 +464,11 @@ class WitnessHomeWiringTest(unittest.TestCase):
 
     def test_proof_label_cannot_contradict_the_verdict(self):
         text = WITNESS.read_text()
-        self.assertIn("guest_shows=shows_now if guest_hmi else 0", text)
+        # The sampled count is only allowed to label the proof when the same
+        # sample produced the counted delta; the flag is stored at verdict time
+        # so a later re-read cannot upgrade a host-focus-only result.
+        self.assertIn("guest_shows=shows_now if st.get('home_guest_hmi') else 0",
+                      text)
         script = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
         self.assertIn("SIX_MASTER_TAIL", script)
         self.assertIn("CKey::save", script)
