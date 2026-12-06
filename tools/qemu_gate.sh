@@ -13,6 +13,16 @@
 # pick non-colliding stream ports (see the fleet brief) and must never run more
 # than one QEMU per slot.
 #
+# The slot count is configuration, not a hard-coded cap. Owner target
+# (2026-12-06, verified host facts): 10 concurrent QEMU VMs on the owner Mac
+# (24 GiB RAM / hw.memsize 25,769,803,776 B, 10 cores, 264 GiB free disk).
+# Per-guest budget is NAC_RT_MEM=1G guest RAM; measured host RSS for one
+# booting TCG guest is about 1.2-1.6 GiB, so 10 guests fit a ~20 GiB budget
+# with margin. The earlier 3-slot cap and the 4 GiB/swap-kill note were the
+# old cloud sandbox, not this host. NAC_QEMU_MAX_HOST_SLOTS is an optional
+# host-aware ceiling; the build-time limit stays NAC_QEMU_BUILD_SLOTS=2.
+# Instant-boot park-port rules (+50 per slot) are unchanged.
+#
 # A held lock whose pid is gone (agent crashed) is removed automatically.
 #
 # Keep-alive keeper (2026-11-29 create-5, unioned 2026-12-06 from
@@ -33,9 +43,16 @@
 # reason=qemu-gone-child-killed / gate-keeper, never an invented marker.
 set -eu
 LOCK=${NAC_QEMU_GATE:-/tmp/nac-qemu-gate.lock}
-SLOTS=${NAC_QEMU_SLOTS:-1}
+SLOTS=${NAC_QEMU_SLOTS:-10}
 case "$SLOTS" in ''|*[!0-9]*) SLOTS=1 ;; esac
 [ "$SLOTS" -lt 1 ] && SLOTS=1
+# Optional host-aware ceiling: never grant more slots than this, even when
+# NAC_QEMU_SLOTS is higher. Unset = no ceiling beyond NAC_QEMU_SLOTS.
+MAX_HOST=${NAC_QEMU_MAX_HOST_SLOTS:-}
+case "$MAX_HOST" in ''|*[!0-9]*) MAX_HOST=$SLOTS ;; esac
+[ "$MAX_HOST" -lt 1 ] && MAX_HOST=1
+[ "$MAX_HOST" -gt "$SLOTS" ] && MAX_HOST=$SLOTS
+SLOTS=$MAX_HOST
 
 SELFDIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 # shellcheck source=tools/qemu_gate_lib.sh

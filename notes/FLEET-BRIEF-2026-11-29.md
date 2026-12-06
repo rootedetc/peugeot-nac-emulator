@@ -10,24 +10,33 @@ work package in one git worktree.
   D-Bus reply or a pass. No host-drawn UI, no pre-rendered screens.
 - Never write firmware, NAND, eMMC or SWL bytes. Guest-only overlays/env and
   host-side tools only.
-- **QEMU slots (owner directive 2026-11-29 evening): up to THREE concurrent
-  QEMUs are allowed.** Always run through `sh tools/qemu_gate.sh …` with
-  `NAC_QEMU_SLOTS=3`; the gate assigns you `NAC_QEMU_SLOT=1..3`. Do NOT start a
+- **QEMU slots (owner directive 2026-12-06, host-class verified): up to TEN
+  concurrent QEMUs on the owner Mac** (24 GiB RAM / 10 cores / 264 GiB free
+  disk; `hw.memsize` 25,769,803,776 B). Always run through
++  `sh tools/qemu_gate.sh …` with
+  `NAC_QEMU_SLOTS=10`; the gate assigns you `NAC_QEMU_SLOT=1..10` and
+  `NAC_QEMU_MAX_HOST_SLOTS` can cap a smaller host. Do NOT start a
   QEMU until the lead messages you `GO`. Send `READY <task> cmd=<one line>
   eta=<min>` and wait. Leave no QEMU and no slot lock.
+  The 2026-11-29 "three QEMUs" rule was the old 4 GiB cloud sandbox, not this
+  Mac.
 - **Every lane EXCEPT fleet-instant sets `NAC_RT_STREAM_PARK=0`.** With the
   default, `qemu_rt3` adds a `hostfwd tcp::<base+50>` to every boot; two lanes on
   one slot then collide on that host port (this cost data run4 a boot). Only the
   instant-boot lane needs the park probe.
-- **Capacity**: three QEMUs is the ceiling and only with no `prepare_rt` build
-  running; with a build use two. Three guests + a build reached swap 2.6 GiB/4 GiB
-  and QEMU was SIGKILLed mid-run (climate run7). The gate refuses to exceed
-  `NAC_QEMU_SLOTS` live QEMUs, including children that outlived their lock.
+- **Capacity (host-class qualified, 2026-12-06):** on the owner Mac
+  (24 GiB / 10 cores) the target is 10 concurrent QEMUs at `NAC_RT_MEM=1G`
+  guest RAM each (measured host RSS ~1.2-1.6 GiB per booting TCG guest, so a
+  ~20 GiB budget with margin); with a `prepare_rt` build running use two
+  slots. The historic "three guests + a build SIGKILLed QEMU at 2.6 GiB swap
+  of 4 GiB" observation was the old 4 GiB cloud sandbox, not this host. The
+  gate refuses to exceed `NAC_QEMU_SLOTS` live QEMUs, including children that
+  outlived their lock.
 - **Port discipline per slot** (avoid collisions): add `100*(slot-1)` to every
   55xx port you set - slot 1 keeps 5555/5560, slot 2 uses 5655/5660, slot 3
   uses 5755/5760. Use `NAC_RT_STREAM=10.0.2.2:<5555+100*(slot-1)>`, and shift
   `--ports`/tile ports the same way. In a multi-slot window use
-  `NAC_RT_SMP=1` so three TCG guests do not starve the host.
+  `NAC_RT_SMP=1` so ten TCG guests do not starve the 10-core host.
 - Work only in your own worktree (given in your prompt), on branch
   `zeron/fleet-<name>`. Small commits, push after each meaningful step.
   Never force-push, never edit `GOALS.md`, `notes/STATUS-*.md` or

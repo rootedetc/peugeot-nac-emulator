@@ -19,8 +19,11 @@ repo unless the task explicitly requires it.
 **Non-negotiables:** `vehicle_tested=false`, `installable=false`; QEMU
 `snapshot=on` only; never write firmware/NAND/eMMC/SWL; never fake renders or
 evidence; no edits to shipped firmware/QML/binary bytes; **QEMU only through
-`tools/qemu_gate.sh`** — up to three at once with `NAC_QEMU_SLOTS=3` +
-`NAC_QEMU_SLOT_PREF=1|2|3` (ports shift by 100/slot from `tools/qemu_slots.py`),
+`tools/qemu_gate.sh`** — up to ten at once on the owner Mac (24 GiB / 10
+cores; host-class verified 2026-12-06) with `NAC_QEMU_SLOTS=10` +
+`NAC_QEMU_SLOT_PREF=1|..|10` (ports shift by 100/slot from
+`tools/qemu_slots.py`); 2 slots during a `prepare_rt` build; the old 3-slot
+cap was the 4 GiB cloud sandbox, not this host;
 never outside the gate, and leave none running; `git pull --rebase`, small
 commits, never force-push.
 
@@ -34,7 +37,7 @@ and every run records the base sha256 before/after as evidence
 (`evidence/instant-boot-*/instant-*.json`). All other lanes keep `snapshot=on`.
 
 **Quick commands:** `sh tools/check_host.sh` (host checks) ·
-`NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=1 sh tools/qemu_gate.sh <cmd>` (gated run) ·
+`NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=1 sh tools/qemu_gate.sh <cmd>` (gated run) ·
 `NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py` (build the guest runtime) ·
 `sh tools/qemu_gate.sh ./run-real.sh --scale 2` (interactive) ·
 `sh tools/qemu_gate.sh python3 tools/bench_boot.py --label <name> --env NAC_RT_SMP=4 --deadline 2400`

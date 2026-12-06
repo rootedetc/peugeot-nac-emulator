@@ -296,6 +296,10 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
     # so -smp up to 4 is legitimate; defaults reproduce the lane exactly.
     smp = os.environ.get('NAC_RT_SMP') or '1'
     tcg_thread = os.environ.get('NAC_RT_TCG_THREAD') or 'multi'
+    # Per-guest RAM budget. Default 1G: on the owner Mac (24 GiB, 10 cores)
+    # the measured host cost of one idle-but-booting TCG guest is roughly
+    # 1.2-1.6 GiB RSS, so 10 guests fit in a ~20 GiB budget with margin;
+    # NAC_RT_MEM can lower a single lane (e.g. 512M) for denser ramps.
     mem = os.environ.get('NAC_RT_MEM') or '1G'
     tb_size = os.environ.get('NAC_RT_TB_SIZE')
     if not re.fullmatch(r'[1-9][0-9]?', smp):
