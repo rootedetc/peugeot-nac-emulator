@@ -4,7 +4,7 @@ wall-clock timestamps to guest console markers, JSON result.
 
 Usage:
   python3 tools/bench_boot.py --label smp4 \
-      [--deadline 1800] [--env NAC_RT_SMP=4] ...
+      [--deadline 1800] [--env NAC_RT_SMP=4] [--watch all] [--frame] ...
   NAC_RT_SMP=4 NAC_RT_TCG_THREAD=multi python3 tools/bench_boot.py --label smp4
 
 Runs through tools/qemu_gate.sh (one QEMU globally), boots the combined lane
@@ -37,6 +37,97 @@ DEFAULT_MARKERS = (
     'NAC_RT_COMBINED_HMI_READY',
     'NAC_RT_COMBINED_CAROUSEL_READY',
 )
+
+# Intermediate boot markers for `--watch all`: they split the measured boot into
+# the phases the boot lane compares (kernel/rootfs, hmi-start staging, display
+# stack waits, master, HMI Qt/QML init). They are printed as phase_markers and
+# are NEVER part of the acceptance set.
+BOOT_PHASES = (
+    'NAC_ROOTFS_OK',
+    'NAC_RT_NET_READY',
+    'NAC_HMI_START_BEGIN',
+    'NAC_RT_SYSTEMD_USER_READY',
+    'NAC_RT_SYSTEMD_USER_TIMEOUT',
+    'NAC_RT_SIDEBAR_SERVICES_STARTED',
+    'NAC_RT_NSC_STARTED',
+    'NAC_HMI_START_END',
+    'NAC_RT_DISPCFG_READY',
+    'NAC_RT_DISPCFG_FAIL',
+    'NAC_RT_DISPMGR_READY',
+    'NAC_RT_DISPMGR_TIMEOUT',
+    'NAC_RT_MASTER_READY_FOR_COMBINED',
+    'NAC_RT_COMBINED_PORTS',
+    'NAC_RT_HMI_LAUNCH',
+    'NAC_RT_COMBINED_HMI_PID',
+    'NAC_RT_COMBINED_HMI_READY',
+    'NAC_RT_COMBINED_CAROUSEL_READY',
+)
+
+
+def read_ppm(path):
+    """Parse a binary P6 PPM written by run_headless_viewer (no dependencies)."""
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    if not data.startswith(b'P6\n'):
+        return None
+    parts = data.split(b'\n', 3)
+    if len(parts) != 4:
+        return None
+    try:
+        width, height = (int(v) for v in parts[1].split())
+    except ValueError:
+        return None
+    pixels = parts[3]
+    if width <= 0 or height <= 0 or len(pixels) != width * height * 3:
+        return None
+    return width, height, pixels
+
+
+def _region(pixels, width, x0, x1, height):
+    """RGB bytes of columns [x0,1)..[x1) for every row, row-major."""
+    out = bytearray()
+    for y in range(height):
+        row = y * width * 3
+        out += pixels[row + x0 * 3:row + x1 * 3]
+    return bytes(out)
+
+
+def frame_stats(width, height, pixels):
+    """Whole-frame and per-sidebar digests for the T-BOOT-4 fidelity gate.
+
+    The boot bench's markers cannot see a blank sidebar, so an opt-in `--frame`
+    capture records the pixels it scored: identical sidebar sha256 between two
+    runs is byte equality of the shipped-UI sidebars, and the nonblack counts
+    can be compared with the settled witness baselines (168,267 / 167,624).
+    """
+    import hashlib
+
+    def nonblack(region):
+        return sum(1 for i in range(0, len(region), 3)
+                   if region[i] or region[i + 1] or region[i + 2])
+
+    regions = {
+        'left': (0, 320),
+        'centre': (320, 1600),
+        'right': (1600, 1920),
+    }
+    stats = {
+        'w': width, 'h': height,
+        'sha256': hashlib.sha256(pixels).hexdigest(),
+        'nonblack': nonblack(pixels),
+    }
+    for name, (x0, x1) in regions.items():
+        if width < x1:
+            continue
+        region = _region(pixels, width, x0, x1, height)
+        stats[f'{name}_sha256'] = hashlib.sha256(region).hexdigest()
+        stats[f'{name}_nonblack'] = nonblack(region)
+    left = _region(pixels, width, 0, 320, height)
+    right = _region(pixels, width, 1600, 1920, height)
+    stats['sidebars_sha256'] = hashlib.sha256(left + right).hexdigest()
+    return stats
 
 
 def env_snapshot(env):
@@ -248,12 +339,21 @@ def main() -> int:
     ap.add_argument('--markers', default=','.join(DEFAULT_MARKERS))
     ap.add_argument('--watch', default='',
                     help='extra phase markers to timestamp in "phase_markers" '
-                         '(comma-separated; NOT part of the acceptance set)')
+                         '(comma-separated; NOT part of the acceptance set; '
+                         '"all" = the built-in BOOT_PHASES split)')
+    ap.add_argument('--frame', action='store_true',
+                    help='capture the last frame as evidence/boot-bench/<label>.'
+                         '{ppm,png} and record per-region sha256/nonblack counts '
+                         '("frame") for the sidebar byte-equality gate')
+    ap.add_argument('--slot', type=int, default=None,
+                    help='gate slot whose port window to bind (default: resolve '
+                         'NAC_QEMU_SLOT / NAC_QEMU_SLOT_PREF, else legacy 5555)')
     ap.add_argument('--env', action='append', default=[],
                     help='KEY=VALUE forwarded to the guest env (repeatable)')
     args = ap.parse_args()
     markers = [m for m in args.markers.split(',') if m]
-    watch = [m for m in args.watch.split(',') if m and m not in markers]
+    watch = BOOT_PHASES if (args.watch or '').strip() == 'all' else args.watch.split(',')
+    watch = [m for m in watch if m and m not in markers]
 
     out_dir = ROOT / 'evidence' / 'boot-bench'
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -278,21 +378,33 @@ def main() -> int:
             ap.error(f'bad --env {kv!r}')
         env[key] = value
 
+    # Slot window: the guest combined lane derives its stream port from the
+    # argv below, so a slot-2/3 grant must move HMI (and the stream name) off
+    # 5555 or it collides with slot 1. No slot (legacy) keeps 5555 byte for
+    # byte; an explicit --slot pins the window.
+    from qemu_slots import port_for, resolve_slot
+    slot = resolve_slot(explicit=args.slot)
+    hmi_port = port_for('hmi', slot) if slot else 5555
     # One QEMU globally. The bench owns the gate itself (unless the caller
     # already holds it), so the queue wait is NOT part of the measured boot.
     inner = [sys.executable, '-u', str(ROOT / 'tools/run_visible_emu.py'),
              '--mode', 'combined', '--skip-build', '--console-commands', '--headless',
-             '--ports', '5555', '--stream-names', '5555=hmi', '--scale', '1']
+             '--ports', str(hmi_port), '--stream-names', f'{hmi_port}=hmi',
+             '--scale', '1']
+    if args.frame:
+        inner += ['--snapshot', str(out_dir / f'{args.label}.ppm')]
     gate = None
     gate_wait = 0.0
     cmd = inner
-    if os.environ.get('NAC_QEMU_GATE_HELD') != '1':
-        gate, gate_wait = acquire_gate()
-        # run_visible_emu must not take the gate a second time (deadlock).
-        env['NAC_QEMU_GATE_HELD'] = '1'
-        if gate_wait >= 1:
-            print(f'bench {args.label}: gate acquired after {gate_wait:.0f}s wait',
-                  flush=True)
+    # Take (or, under tools/qemu_gate.sh, reuse) the gate here so the JSON
+    # records which lock was used and how long this lane actually waited: a
+    # wrapper-held slot is reused without waiting, and the queue wait never
+    # enters t0. A bare invocation takes the legacy single lock itself.
+    gate, gate_wait = acquire_gate()
+    env['NAC_QEMU_GATE_HELD'] = '1'
+    if gate_wait >= 1:
+        print(f'bench {args.label}: gate acquired after {gate_wait:.0f}s wait',
+              flush=True)
     print(f'bench {args.label}: {" ".join(cmd)}', flush=True)
     t0 = time.monotonic()
     try:
@@ -370,15 +482,43 @@ def main() -> int:
         rc = proc.wait()
         if gate is not None:
             release_gate(gate)
+    frame = None
+    if args.frame:
+        ppm_path = out_dir / f'{args.label}.ppm'
+        parsed = read_ppm(ppm_path)
+        if parsed is None:
+            print(f'bench {args.label}: --frame requested but no readable '
+                  f'frame at {ppm_path}', flush=True)
+        else:
+            width, height, pixels = parsed
+            frame = frame_stats(width, height, pixels)
+            png_path = out_dir / f'{args.label}.png'
+            try:
+                from rt_viewer import Frame, save_png
+                save_png(Frame(sequence=0, width=width, height=height,
+                               pixels=pixels), png_path)
+                frame['png'] = str(png_path)
+            except Exception as exc:  # noqa: BLE001 - PNG is evidence, not a gate
+                print(f'bench {args.label}: PNG write failed: {exc}', flush=True)
+            frame['ppm'] = str(ppm_path)
     result = {
         'label': args.label,
         'rc': rc,
         'deadline': args.deadline,
         'gate_wait_seconds': round(gate_wait, 1),
+        'gate': {
+            'slots': os.environ.get('NAC_QEMU_SLOTS'),
+            'slot': os.environ.get('NAC_QEMU_SLOT'),
+            'slot_pref': os.environ.get('NAC_QEMU_SLOT_PREF'),
+            'held_by_wrapper': os.environ.get('NAC_QEMU_GATE_HELD') == '1',
+            'hmi_port': hmi_port,
+            'nested_reuse': NESTED_GATE.get('reused'),
+        },
         'env': env_snapshot(env),
         'host': host_snapshot(),
         'markers': seen,
         'phase_markers': phase,
+        'frame': frame,
         'all_markers_seen': all(m in seen for m in markers),
         'wall_seconds': round(time.monotonic() - t0, 1),
         'witness_log': str(log_path),
