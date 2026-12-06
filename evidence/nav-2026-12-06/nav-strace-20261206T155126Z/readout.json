@@ -1,0 +1,118 @@
+{
+  "generated": "2026-12-06T15:56:19Z",
+  "answers": {
+    "q1_root_nds_open": {
+      "staging_refused": "no",
+      "answer": "inconclusive:spy_not_loaded",
+      "detail": "no NAV_SPY_LOAD: the preload did not reach NavKitApp, so the syscall question is unanswered"
+    },
+    "q2_registry_slot0": {
+      "answer": "inconclusive:no_registry_snapshot",
+      "detail": "registry dump off or the address window was unreadable; rerun with NAC_NAV_SPY_REGISTRY=1"
+    },
+    "q3_navkit_socket": {
+      "answer": "socket_seen",
+      "lines": [
+        "chroot /mnt/root /bin/sh -c 'echo SIX_NAV_DIAG2 apps=$(/bin/busybox pidof NavigationApp NavKitApp GenKit 2>/dev/null | tr \"\\n\" \",\"); echo SIX_NAV_DIAG2_APPS \"$apps\"; echo SIX_NAV_DIAG2_SOCK; /bin/busybox ss -lx 2>/dev/null | /bin/busybox grep -a navkit || echo NO_NAVKIT_SOCKET; ls -l /tmp/navkit 2>/dev/null; echo SIX_NAV_DIAG2_APP; cat /tmp/nac-tile-apps/nav.log 2>/dev/null | tail -400; echo SIX_NAV_DIAG2_NAVKIT; cat /tmp/nac-tile-apps/navkit.log 2>/dev/null | tail -120; echo SIX_NAV_DIAG2_PROVIDER; cat /tmp/nac-profile-provider.log 2>/dev/null | tail -60; echo SIX_NAV_DIAG2_END'"
+      ],
+      "owner": "unknown: `ss -lx` names the path, not the owner; `ls -l /run/navkit` + /proc/<pid>/fd links are the next observation"
+    }
+  },
+  "supporting": {
+    "spy_loaded": false,
+    "spy_log_lines": 0,
+    "owner_map_ready": [
+      "NAC_OWNER_MAP_READY target=/media/nav/map ro=1 manifest_sha256=e15a08496603ad93e70f3839fbb9978bb5a5f7a855710a790684024d137fca8c"
+    ],
+    "owner_map_refused": [],
+    "nav_fdt_block": [
+      "SIX_NAV_FDT",
+      "SIX_NAV_FDT_END",
+      "SIX_NAV_FDT",
+      "SIX_NAV_FDT_END"
+    ],
+    "navcore_names_owned": 12,
+    "dbus_calls": {
+      "org.freedesktop.DBus": {
+        "RequestName": 2,
+        "GetNameOwner": 202,
+        "NameHasOwner": 47
+      },
+      "org.genivi.NodeStateManager": {
+        "RegisterShutdownClient": 1,
+        "RegisterSession": 2,
+        "GetSessionState": 2,
+        "SetSessionState": 1
+      },
+      "com.ovip.afwk.ResourcesResetManager": {
+        "registerResetClient": 5
+      },
+      "com.ovip.afw.ApplicationExecutionControl": {
+        "onRequestApplicationDetails": 1,
+        "onRegisterApplication": 3
+      },
+      "com.contiautomotive.sensor": {
+        "getSockAddress": 5
+      },
+      "org.ovip.uifwk": {
+        "sltApplicationIdAvailable": 4,
+        "allocateBroker": 6,
+        "sltStartSession": 6,
+        "sltInitializationDone": 6,
+        "sltAlive": 3
+      },
+      "com.phoneapp.service.dbus": {
+        "isDialAvailable": 4
+      },
+      "org.genivi.navigationcore.Session": {
+        "CreateSession": 4
+      },
+      "org.genivi.mapviewer.Session": {
+        "CreateSession": 4
+      },
+      "com.tomtom.safetylocationinfo.SafetyLocationInfoControl": {
+        "GetSafetyLocationInfo": 4
+      },
+      "org.genivi.trafficincidentsservice.TrafficIncidents": {
+        "AddFeedInformationListener": 4
+      },
+      "com.tomtom.mapdataaccess.MapDataAccessControl": {
+        "GetMapData": 4,
+        "GetMapAttributes": 3
+      },
+      "org.genivi.navigationcore.MapMatchedPosition": {
+        "GetPosition": 4,
+        "GetAddress": 4
+      },
+      "com.contiautomotive.carinfo": {
+        "GetGPSynchro": 3,
+        "GetDisplayFormat": 9,
+        "GetTimezone": 3,
+        "GetDateTimeStatus": 3
+      }
+    },
+    "service_unknown_lines": 0,
+    "app_exit": [
+      "NAC_TILE_APP_EXIT tile=nav rc=139 secs=94",
+      "NAC_TILE_APP_EXIT tile=nav rc=139 secs=64"
+    ],
+    "crashes": [],
+    "pixels": [],
+    "tracked_opens": [],
+    "reads": [],
+    "summary": {},
+    "navkit_socket_absent_lines": 5
+  },
+  "open_questions_remaining": [
+    {
+      "question": "q1_root_nds_open",
+      "why": "inconclusive:spy_not_loaded",
+      "detail": "no NAV_SPY_LOAD: the preload did not reach NavKitApp, so the syscall question is unanswered"
+    },
+    {
+      "question": "q2_registry_slot0",
+      "why": "inconclusive:no_registry_snapshot",
+      "detail": "registry dump off or the address window was unreadable; rerun with NAC_NAV_SPY_REGISTRY=1"
+    }
+  ]
+}

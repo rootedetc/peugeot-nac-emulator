@@ -147,8 +147,7 @@ def classify(text: str) -> dict:
             facts["service_unknown"] += 1
         if "NO_NAVKIT_SOCKET" in line:
             facts["navkit_socket_absent"] += 1
-        if "navkit" in line and ("ss -lx" in line or "LISTEN" in line
-                                 or "SIX_NAV_SOCK" in line):
+        if "navkit" in line and ("LISTEN" in line or "SIX_NAV_SOCK" in line):
             facts["navkit_socket_lines"].append(line.strip())
         if "NAC_OWNER_MAP_READY" in line:
             facts["owner_map_ready"].append(line.strip())
@@ -267,17 +266,17 @@ def q2(facts: dict) -> dict:
 
 
 def q3(facts: dict) -> dict:
+    if facts["navkit_socket_absent"]:
+        return {"answer": "absent",
+                "detail": "NO_NAVKIT_SOCKET observed after the crash: the "
+                          "socket was absent at crash time; an echoed shell "
+                          "command containing the marker is not a socket line"}
     if facts["navkit_socket_lines"]:
         return {"answer": "socket_seen",
                 "lines": facts["navkit_socket_lines"][:6],
                 "owner": "unknown: `ss -lx` names the path, not the owner; "
                          "`ls -l /run/navkit` + /proc/<pid>/fd links are the "
                          "next observation"}
-    if facts["navkit_socket_absent"]:
-        return {"answer": "absent",
-                "detail": "NO_NAVKIT_SOCKET observed after the crash: the "
-                          "reflection socket never existed, so neither "
-                          "NavKitApp nor GenKit completed the listener setup"}
     return {"answer": "inconclusive:no_socket_probe",
             "detail": "the nav evidence mode did not run (no NO_NAVKIT_SOCKET "
                       "and no ss output)"}

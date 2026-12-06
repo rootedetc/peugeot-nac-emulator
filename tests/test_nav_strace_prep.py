@@ -131,6 +131,13 @@ class TestQ3Socket(unittest.TestCase):
             ["answers"]["q3_navkit_socket"]
         self.assertEqual(ans["answer"], "absent")
 
+    def test_echoed_diag_command_is_not_a_socket_line(self):
+        command = ("chroot /mnt/root /bin/sh -c '... ss -lx ... "
+                   "grep -a navkit || echo NO_NAVKIT_SOCKET ...'")
+        ans = classify("SIX_NAV_SOCK\n" + command + "\nNO_NAVKIT_SOCKET\n") \
+            ["answers"]["q3_navkit_socket"]
+        self.assertEqual(ans["answer"], "absent")
+
     def test_ss_line_means_socket_seen(self):
         ans = classify("u_str LISTEN 0 5 /run/navkit 12345 * 6789") \
             ["answers"]["q3_navkit_socket"]
