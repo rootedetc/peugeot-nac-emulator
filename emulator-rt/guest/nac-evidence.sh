@@ -88,6 +88,9 @@ finish)
     echo SIX_MASTER_TAIL
     /bin/busybox tail -n 150 "$MASTER_LOG" 2>/dev/null
     echo SIX_MASTER_TAIL_END
+    echo SIX_MMS_PROVIDER
+    /bin/busybox tail -200 /tmp/nac-mms-mock.log 2>/dev/null
+    echo SIX_MMS_PROVIDER_END
     echo SIX_SHOWS
     bounded "$HMI_LOG" 4000 'NAC_HMI_TRACE requestShow' | /bin/busybox tail -40
     echo SIX_SHOWS_END

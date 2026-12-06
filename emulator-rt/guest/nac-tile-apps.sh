@@ -838,6 +838,19 @@ stage_media_cas() {
             echo "NAC_MEDIA_CAS_FIXTURE_COPY_FAIL path=$dst src=$src"
         fi
     done
+    # The device tree the fixture's directorys row names.  The shipped reader
+    # resolves it through `SELECT directory ...` and may stat the track files
+    # before it renders a row.  Empty placeholder files are data only (the
+    # metadata comes from the real CAS rows); no shipped byte is touched.
+    cas_root=${NAC_TILE_MEDIA_CAS_ROOT:-/media/datastore_rw/jukebox}
+    /bin/mkdir -p "$cas_root" 2>/dev/null
+    i=1
+    while [ "$i" -le 7 ]; do
+        f=$cas_root/$(printf '%02d-demo-track.mp3' "$i")
+        [ -e "$f" ] || : > "$f" 2>/dev/null
+        i=$((i+1))
+    done
+    echo "NAC_MEDIA_CAS_TREE path=$cas_root files=7"
     return 0
 }
 
