@@ -30,7 +30,7 @@ written; the SD image was opened read-only (`rb`) by a purpose-built ext4 reader
 | `tools/qemu_rt3.py` (edit) | Adds `NAC_RT_NAV_OPEN_SPY` / `NAC_RT_NAV_SPY_` to `DIAG_ENV_PREFIXES`, so the two switches ride the short `export` preamble instead of the 1015-byte entry line (the trap that aborted the 2026-11-29 nav run pre-QEMU). |
 | `emulator-rt/guest/nac-evidence.sh` (edit) | `nav` mode prints the spy log (`SIX_NAV_SPY` … `SIX_NAV_SPY_END`, bounded `head -160`), so the markers reach the console evidence even when `tail -60 navkit.log` truncates. |
 | `tools/prepare_rt.py` (edit) | `build_nav_open_spy()` in `run_all()` so the `.so` is built into the guest runtime with every other helper. |
-| `tests/test_nav_strace_prep.py` | 28 offline tests: readout classifier on synthetic logs, spy/wiring structural contract (markers emitted, registry window pinned, data-only token check, launcher gating), runner fail-closed behaviour (no grant ⇒ exit 4, bad slot ⇒ exit 2, no `qemu-system-arm` invocation outside the gate). |
+| `tests/test_nav_strace_prep.py` | 30 offline tests: readout classifier on synthetic logs, spy/wiring structural contract (markers emitted, registry window pinned, data-only token check, launcher gating), runner fail-closed behaviour (no grant ⇒ exit 4, bad slot ⇒ exit 2, no `qemu-system-arm` invocation outside the gate). |
 
 Not built in this pass (per the fleet rule "build host side only with a slot
 GO"): `libNacNavOpenSpy.so` and `rt.cpio.gz`. The C source passed a
@@ -232,6 +232,15 @@ block (expect `0/0/0/1` = outcome C), six `NAC_NAVCORE_NAME_OWNED … rc=1`,
 `ServiceUnknown` count, `NAC_TILE_APP_EXIT tile=nav rc=… secs=…`,
 `NAC_RT_CRASH …` lines and `SIX nav open pixels=…`.
 
+**Staging refusals are never read as dataset answers.** §7.17 run5 on
+`zeron/orch-nav-mapsd` ended `NAC_OWNER_MAP_REFUSED reason=missing_container`
+(the overlay presented the tree without the `ROOT.NDS`/`PRODUCT.NDS` names the
+helper requires), so the engine saw no dataset and an `ENOENT` there says nothing
+about NDS. The readout carries `staging_refused=<reason|no>` on Q1 and, when a
+refusal is present and the open did not succeed, prefixes the detail with
+"staging was refused … this run does NOT discriminate the dataset question".
+Fix staging first; only then does Q1's answer mean what it says.
+
 The readout is fail-closed: `VERDICT COMPLETE` only when Q1–Q3 all have a
 non-inconclusive answer; otherwise the JSON lists `open_questions_remaining`
 with the exact missing observation. Exit 7 from the runner means "run finished,
@@ -384,7 +393,7 @@ LC_ALL=C strings -a "$FW/usr/lib/navkit/libNavKit.NDS.so" \
   | grep -E "IServiceRegistration.*ILocationStorage" | sort -u
 
 # 3. offline checks for this pass
-python3 -m unittest tests.test_nav_strace_prep -v          # 28 tests
+python3 -m unittest tests.test_nav_strace_prep -v          # 30 tests
 python3 tools/nav_strace_readout.py --self-test
 clang -fsyntax-only -target armv7-linux-gnueabihf -std=gnu99 \
     -Wall -Wextra -fno-builtin emulator-rt/guest-src/nac_nav_open_spy.c

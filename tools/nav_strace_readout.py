@@ -199,13 +199,21 @@ def q1(facts: dict) -> dict:
     """ROOT.NDS open: the dataset question at the syscall boundary."""
     roots = facts["root_events"]
     reads = sum(r["bytes"] for r in facts["reads"])
+    refused = facts["owner_map_refused"]
+    staging = ""
+    if refused:
+        # `NAC_OWNER_MAP_REFUSED reason=<r>`: the dataset never reached
+        # /media/nav/map, so an ENOENT here does NOT discriminate the dataset.
+        staging = refused[0].split("reason=", 1)[-1].split()[0] if "reason=" in \
+            refused[0] else "refused"
+    base = {"staging_refused": staging or "no"}
     if not roots:
         if facts["spy_loaded"]:
-            return {"answer": "inconclusive:spy_loaded_no_root_event",
+            return {**base, "answer": "inconclusive:spy_loaded_no_root_event",
                     "detail": "the spy ran but never saw ROOT.NDS; check the "
                               "filter/offset and whether NavKitApp is the "
                               "process that opens the dataset"}
-        return {"answer": "inconclusive:spy_not_loaded",
+        return {**base, "answer": "inconclusive:spy_not_loaded",
                 "detail": "no NAV_SPY_LOAD: the preload did not reach "
                           "NavKitApp, so the syscall question is unanswered"}
     first = roots[0]
@@ -219,17 +227,18 @@ def q1(facts: dict) -> dict:
                  f"{':' + first['errno_name'] if first.get('errno_name') else ''})"
     else:
         answer = f"yes:{result}"
-    return {
-        "answer": answer,
-        "events": len(roots),
-        "read_bytes_total": reads,
-        "detail": ("opened and read %d bytes -> the SQLite/ZipVFS pager "
-                   "consumed the file" % reads) if result == "ok" and reads
-                  else ("opened but zero bytes read -> open succeeded, the "
-                        "engine did not get to the pager") if result == "ok"
-                  else "syscall-level result; the engine's own diagnostics "
-                       "(sqlite3_open / 'Failed to open ROOT.NDS') must agree",
-    }
+    detail = ("opened and read %d bytes -> the SQLite/ZipVFS pager "
+              "consumed the file" % reads) if result == "ok" and reads \
+             else ("opened but zero bytes read -> open succeeded, the engine "
+                   "did not get to the pager") if result == "ok" \
+             else "syscall-level result; the engine's own diagnostics " \
+                  "(sqlite3_open / 'Failed to open ROOT.NDS') must agree"
+    if staging and result != "ok":
+        detail = (f"staging was refused (reason={staging}), so this run does "
+                  f"NOT discriminate the dataset question; fix staging first. "
+                  + detail)
+    return {**base, "answer": answer, "events": len(roots),
+            "read_bytes_total": reads, "detail": detail}
 
 
 def q2(facts: dict) -> dict:

@@ -80,6 +80,24 @@ class TestQ1RootNds(unittest.TestCase):
         self.assertEqual(rep["answers"]["q1_root_nds_open"]["answer"],
                          "inconclusive:spy_loaded_no_root_event")
 
+    def test_refused_staging_is_flagged_so_enoent_is_not_misread(self):
+        """run5 on zeron/orch-nav-mapsd refused with missing_container; an
+        ENOENT then says nothing about the dataset."""
+        rep = classify("\n".join([
+            SPY_LOAD, ROOT_LINE.format(res="enoent"),
+            "NAC_OWNER_MAP_REFUSED reason=missing_container"]))
+        ans = rep["answers"]["q1_root_nds_open"]
+        self.assertEqual(ans["answer"], "no:ENOENT")
+        self.assertEqual(ans["staging_refused"], "missing_container")
+        self.assertIn("does NOT discriminate", ans["detail"])
+
+    def test_successful_staging_is_reported_as_no_refusal(self):
+        rep = classify("\n".join([
+            SPY_LOAD, ROOT_LINE.format(res="ok"),
+            "NAC_OWNER_MAP_READY target=/media/nav/map ro=1 manifest_sha256=ab"]))
+        self.assertEqual(rep["answers"]["q1_root_nds_open"]["staging_refused"],
+                         "no")
+
 
 class TestQ2Registry(unittest.TestCase):
     def test_two_phases_report_the_last_window(self):
