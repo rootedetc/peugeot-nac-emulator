@@ -96,9 +96,9 @@ Additional pins added by this implementation:
   `MMS_DB_is_using_clean_metadata_ex(sqlite3 *db)` (per-handle, global list).
   `MMSCasController::setCleanMetadata(const QString&, bool)` is the app-side
   caller. The observer logs the per-handle clean answer after each open.
-* The tracklist view template is
-  `CREATE VIEW %Q AS SELECT 1 AS 'idx',track_id FROM basic_track_data WHERE
-  class & %d ORDER BY LOWER(filename)`; `tracklist_listing` has
+* The tracklist view template is `CREATE VIEW IF NOT EXISTS %Q AS SELECT 1
+  AS 'idx',track_id FROM basic_track_data WHERE class & %d ORDER BY
+  LOWER(filename)`; `tracklist_listing` has
   `(id, table_name, tracklist_label, tracklist_id, class)` and the class
   selects the view.
 
@@ -143,7 +143,8 @@ Markers: `NAC_MEDIA_CAS_FIXTURE_STAGED path=… device=… bytes=… sha256=…`
 (the `nac_runup_hold.c` dual-logger pattern, so a witness that tails only the
 last app-log lines still sees it).
 
-**Safety:** the only write is `/var/lib/mms/<device>.db` inside the guest,
+**Safety:** the only guest-side write is `/var/lib/mms/<device>.db` (plus
+its directory) inside the guest,
 which is the QEMU snapshot overlay (`format=raw,snapshot=on`); the base
 `rootfs-sd.img` is never written. No QML/binary bytes change, no D-Bus member
 is fabricated, no UI is drawn.
