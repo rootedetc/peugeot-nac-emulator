@@ -298,6 +298,7 @@ void nac_home_kbd(void *self, int cmd)
 
 /* ---- CommandManager::triggerFilters(int, bool) -------------------------- */
 static void *real_filters;
+static void configure_ssw(void *cm);
 int nac_home_filters(void *self, int cmd, int flag)
     __asm__("_ZN14CommandManager14triggerFiltersEib");
 int nac_home_filters(void *self, int cmd, int flag)
@@ -312,6 +313,13 @@ int nac_home_filters(void *self, int cmd, int flag)
                      self, cmd, flag ? 1 : 0, real != 0);
         emit(b, n);
     }
+    /* Complete the vehicle/steering-wheel filter state BEFORE the stock loop
+     * reads it (opt-in NAC_HOME_SSW only, one-shot, shipped setter). The
+     * broker's own dispatch calls triggerFilters directly, so configuring
+     * inside triggerCommand runs too late for the first press. Without this
+     * the master's constructor defaults reject every registered line. No line
+     * is supplied or altered here. */
+    configure_ssw(self);
     if (real)
         ret = ((int (*)(void *, int, int))real)(self, cmd, flag);
     if (trace_on()) {
