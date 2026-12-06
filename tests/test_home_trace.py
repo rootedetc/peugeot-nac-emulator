@@ -194,6 +194,63 @@ class WiringTest(unittest.TestCase):
         self.assertGreaterEqual(script.count("NAC_HOME_TRACE"), 2)
 
 
+class CommandReceivedDriverTest(unittest.TestCase):
+    """Discriminator 1b: HOME through the stock CommandManager::commandReceived.
+
+    The shipped vehicle ingress is a five-byte frame read by CommandReader and
+    handed to CommandManager::commandReceived; the 4-byte ClientBroker int path
+    cannot express bytes 1-3, so the SSW filter is overwritten to a state the
+    registered carousel line cannot match. The opt-in driver must call the
+    exact stock entry point with the faithful frame and stay a labelled input,
+    never a dispatch or a render.
+    """
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_opt_in_is_a_named_labelled_shim(self):
+        self.assertIn('getenv("NAC_HOME_VUC")', self.src)
+        self.assertIn(
+            '"NAC_HOME_VUC SHIM=1 trigger_cmd=%d frame=0f01240501 "', self.src)
+        self.assertIn('"NAC_HOME_VUC DONE SHIM=1 frame=0f01240501 returned=1\\n"',
+                      self.src)
+
+    def test_uses_the_stock_entry_point_and_exact_frame(self):
+        start = self.src.index("static int vuc_inject(")
+        body = self.src[start:self.src.index("/* ---- HMIMaster::forceInputNotification", start)]
+        # the same exported method CommandReader calls, resolved by name
+        self.assertIn("dlsym((void *)0", body)
+        self.assertIn("_ZN14CommandManager15commandReceived", body)
+        self.assertNotIn("triggerKeyboardCommand", body)
+        # the registered carousel line: steering 1, flux 0x24, press 5
+        for line in ("frame[0] = 0x0f", "frame[1] = 0x01", "frame[2] = 0x24",
+                     "frame[3] = 0x05", "frame[4] = 0x01"):
+            self.assertIn(line, body)
+        # five meaningful bytes; the rest are zero padding
+        self.assertIn("for (i = 0; i < 8; i++) frame[i] = 0;", body)
+
+    def test_only_home_requests_and_replaces_the_4byte_path(self):
+        start = self.src.index("static int vuc_inject(")
+        body = self.src[start:self.src.index("/* ---- HMIMaster::forceInputNotification", start)]
+        self.assertIn("(cmd != 0x24 && cmd != 0x20)", body)
+        force = self.src[self.src.index("void nac_home_force"):
+                         self.src.index("/* ---- CommandManager::triggerKeyboardCommand")]
+        self.assertIn("if (vuc_inject(self, cmd))\n        return;", force)
+        # HKS is enabled before the injection, and the 4-byte leaf is skipped
+        self.assertLess(force.index("maybe_enable_hks(self);"),
+                        force.index("vuc_inject(self, cmd)"))
+
+    def test_never_fakes_a_dispatch_or_a_frame(self):
+        body = self.src[self.src.index("static int vuc_inject("):
+                        self.src.index("/* ---- HMIMaster::forceInputNotification")]
+        for banned in ("sgnInputCmdReceived", "requestShow", "ScreenManager",
+                       "glDraw", "QPainter", "eglSwapBuffers"):
+            self.assertNotIn(banned, body, banned)
+
+    def test_host_forwards_the_knob(self):
+        self.assertIn("'NAC_HOME_VUC'", QEMU_RT3.read_text())
+
+
 class RequestedAppReassertTest(unittest.TestCase):
     """The HMI's own setMainScreenActive('HmiSessionState') replaces
     mRequestedAppId, so notifyAlive can never match the app (m21b/m23).
@@ -357,8 +414,12 @@ class InMasterHksTest(unittest.TestCase):
         self.assertIn("cm + CM_HKS_ENABLED", self.src)
         # enabled inside force_input, so triggerCommand inside the real call
         # sees the byte already set
-        body = self.src.split("maybe_enable_hks(self);", 1)[1]
-        self.assertIn("if (real)", body.split("}")[0] + "}" if False else body[:120])
+        force = self.src[self.src.index("void nac_home_force"):
+                         self.src.index("/* ---- CommandManager::triggerKeyboardCommand")]
+        self.assertIn("maybe_enable_hks(self);", force)
+        self.assertIn("if (real)", force)
+        self.assertLess(force.index("maybe_enable_hks(self);"),
+                        force.index("if (real)"))
 
     def test_env_reaches_the_guest(self):
         q = (ROOT / "tools/qemu_rt3.py").read_text()

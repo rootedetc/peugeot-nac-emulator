@@ -85,6 +85,12 @@
  *   NAC_HOME_TRACE hmi_sig_in cmd=%d self=%p real=%d       (HMI half)
  *   NAC_HOME_TRACE hmi_restart_timer self=%p id=%p real=%d (HMI half)
  *   NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d       (HMI half)
+ *   NAC_HOME_VUC SHIM=1 trigger_cmd=%d frame=0f01240501 method=commandReceived cm=%p real=%d
+ *     (NAC_HOME_VUC=1; the labelled stock-frame driver: the exact five-byte
+ *      frame the vehicle CommandReader builds, delivered through the same
+ *      stock CommandManager::commandReceived entry, instead of the 4-byte
+ *      broker path that cannot express bytes 1-3)
+ *   NAC_HOME_VUC DONE SHIM=1 frame=0f01240501 returned=1
  *   NAC_HOME_SSW set=a,f,p readback=… readback2=… readback3=… (NAC_HOME_SSW)
  *   NAC_HOME_CMD_LINE bytes=… (the InputCommand::getLine() result, opt-in)
  *   NAC_HOME_LINE get=press_type|hnet_flux self=.. ret=.. real=1
@@ -266,6 +272,68 @@ static void maybe_enable_hks(void *self)
     emit(b, n);
 }
 
+/* ---- labelled vehicle-frame driver (opt-in NAC_HOME_VUC=1) --------------
+ * Discriminator 1b (2026-12-06): HOME through the method CommandReader calls.
+ *
+ * Measured path: the shipped CommandReader builds a FIVE-byte
+ * uifwk::command::InputCommand from /dev/vuc_key and calls
+ * CommandManager::commandReceived(InputCommand const&), a 64-byte wrapper that
+ * tail-calls triggerCommand. triggerCommand loads the SSWFilter from bytes
+ * 1..3 (setSSWInput(cm+0x1c, b1, b2, b3)) and dispatches byte 3 as the press.
+ * ClientBroker::sltForceInputNotification only carries an int, so the master
+ * builds {00,00,cmd,00}: bytes 1/2 are 0 and the filter is overwritten to a
+ * state the registered carousel line cannot match. The VUC TX write
+ * (run-ntw-run1, c9a818d) never reached this path because CommandReader reads
+ * the RX side.
+ *
+ * The registered carousel line is 0f,00,24,05,00; getHnetFlux reads its +8
+ * (0x24) and getPressType its +0xc (5) - runtime run1: filter (1,0x24,5)
+ * accepted exactly that line and all five shipped filters returned 1. The
+ * faithful HOME press frame is therefore {0f,01,24,05,01}.
+ *
+ * This driver replaces the 4-byte broker leaf for a HOME request (0x24 press
+ * or 0x20 request) with that frame, passed to the SAME stock entry point the
+ * vehicle reader calls. It injects no output, draws nothing, and does not
+ * touch the HMI; the counted carousel requestShow remains the only verdict.
+ * The marker is on every use so no reader can mistake it for a real VUC read.
+ * Revert: unset NAC_HOME_VUC (the 4-byte stock path returns).
+ */
+static int vuc_inject(void *self, int cmd)
+{
+    const char *e = getenv("NAC_HOME_VUC");
+    static void *real_recv;
+    char b[BUF];
+    int n;
+    unsigned char frame[8];
+    int i;
+    void *cm;
+    if (!(e && e[0] == '1' && e[1] == '\0')) return 0;
+    if (!self || (cmd != 0x24 && cmd != 0x20)) return 0;
+    cm = (char *)self + HMIMASTER_COMMANDMANAGER;
+    for (i = 0; i < 8; i++) frame[i] = 0;
+    frame[0] = 0x0f;   /* first byte of the registered carousel line         */
+    frame[1] = 0x01;   /* SSWFilter +4: steering-wheel type 1                */
+    frame[2] = 0x24;   /* SSWFilter +8: registered line getHnetFlux()        */
+    frame[3] = 0x05;   /* SSWFilter +0xc: registered line getPressType()     */
+    frame[4] = 0x01;   /* pressed (triggerFilters flag)                      */
+    /* The shipped entry point is exported by the master library itself; this
+     * is not an interposer, so resolve it by name from the default scope. */
+    if (!real_recv)
+        real_recv = dlsym((void *)0,
+            "_ZN14CommandManager15commandReceivedERKN5uifwk7command12InputCommandE");
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_VUC SHIM=1 trigger_cmd=%d frame=0f01240501 "
+                 "method=commandReceived cm=%p real=%d\n",
+                 cmd, cm, real_recv != 0);
+    emit(b, n);
+    if (!real_recv || !cm) return 0;
+    ((void (*)(void *, const void *))real_recv)(cm, frame);
+    n = snprintf(b, sizeof b,
+                 "NAC_HOME_VUC DONE SHIM=1 frame=0f01240501 returned=1\n");
+    emit(b, n);
+    return 1;
+}
+
 /* ---- HMIMaster::forceInputNotification(int) ----------------------------- */
 static void *real_force;
 void nac_home_force(void *self, int cmd)
@@ -282,6 +350,11 @@ void nac_home_force(void *self, int cmd)
         emit(b, n);
         maybe_enable_hks(self);
     }
+    /* The labelled stock-frame driver replaces the 4-byte broker leaf for a
+     * HOME request; see vuc_inject. The D-Bus reply is produced by the broker
+     * slot itself, so the witness still sees sent=1/reply=ok. */
+    if (vuc_inject(self, cmd))
+        return;
     if (real)
         ((void (*)(void *, int))real)(self, cmd);
 }
