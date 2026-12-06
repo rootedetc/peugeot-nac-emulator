@@ -337,6 +337,15 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
         tablet = False
     if tablet:
         argv += USBTABLET
+    # Opt-in QEMU debug log (instant-boot restore diagnosis, 2026-12-06):
+    # the resumed guest aborts in its data-abort vector; -d guest_errors,unimp
+    # names the first unimplemented/illegal access after the load. Mask is
+    # restricted to QEMU's own letter/comma vocabulary.
+    debug = os.environ.get('NAC_QEMU_DEBUG')
+    if debug:
+        if not re.fullmatch(r'[a-z_,]+', debug):
+            raise SystemExit(f'NAC_QEMU_DEBUG must be [a-z_,]+, got {debug!r}')
+        argv += ['-d', debug, '-D', str(run_dir / 'qemu-debug.log')]
     loadvm = loadvm_tag()
     if loadvm is not None:
         # Resume from an internal snapshot taken by a previous run of this

@@ -2481,6 +2481,11 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
                             ev / f'instant-{args.mode}-{args.label}-console.log')
             except OSError:
                 pass
+            try:
+                shutil.copy(Path(run_dir) / 'qemu-debug.log',
+                            ev / f'instant-{args.mode}-{args.label}-qemu-debug.log')
+            except OSError:
+                pass
         # Every exit path (including a witness crash before finish()) leaves a
         # JSON behind: the run's configuration and the failure it reached.
         # A run that was stopped (signal, deadline) can leave only the
