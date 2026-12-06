@@ -22,6 +22,8 @@ tools/__pycache__/
 # --- built images (prepare_rt.py regenerates) ------------------------------
 emulator-rt/images/
 emulator-rt/guest/mesa/
+# Media CAS fixture DB is generated at build time (tools/media_cas_fixture.py)
+emulator-rt/guest/assets/media-cas/
 
 # --- local boot bundles (upload to a private release; never commit) --------
 dist/

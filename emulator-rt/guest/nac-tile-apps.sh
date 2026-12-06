@@ -55,6 +55,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
     export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT
     export NAC_TILE_PORT_BASE NAC_TILE_MMS_MODE
+    export NAC_RT_MEDIA_CAS_FIXTURE NAC_RT_MEDIA_CAS_DEVICE NAC_RT_MEDIA_CAS_DIR
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
 # /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
@@ -757,6 +758,25 @@ start_one() {   # tile
     [ -e "$NAC_DIR/libNacStrlenGuard.so" ] && preload="$NAC_DIR/libNacStrlenGuard.so:$preload"
     [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e "$NAC_DIR/libNacCrash.so" ] &&
         preload="$NAC_DIR/libNacCrash.so:$preload"
+    # Media CAS seed (opt-in, data only): the library rows are read in-process
+    # by the shipped libcas-mms.so.  services.d/50-media-cas-fixture.sh staged
+    # the SQLite fixture; this preload logs the path the app actually asks for
+    # and forwards the open to the fixture.  Restricted to the Media tile so
+    # no other app's DB open is touched.
+    cas_seed_db=
+    if [ "$t" = media ] && [ "${NAC_RT_MEDIA_CAS_FIXTURE:-0}" = 1 ]; then
+        cas_dir=${NAC_RT_MEDIA_CAS_DIR:-/var/lib/mms}
+        cas_dev=${NAC_RT_MEDIA_CAS_DEVICE:-jukebox}
+        cas_seed_db=$cas_dir/$cas_dev.db
+        if [ -e "$NAC_DIR/libNacCasSeed.so" ]; then
+            preload="$NAC_DIR/libNacCasSeed.so:$preload"
+            cas_preload=1
+        else
+            cas_preload=0
+        fi
+        if [ -e "$cas_seed_db" ]; then cas_db_state=present; else cas_db_state=absent; fi
+        echo "NAC_TILE_CAS_SEED tile=media preload=$cas_preload db=$cas_seed_db state=$cas_db_state"
+    fi
     # The stock master shows an app only after HMIMaster::notifyAlive() matches
     # mRequestedAppId (the Last User Context app id). On a real car that string
     # comes from persistence, written when the HMI activates an app's main
@@ -830,6 +850,7 @@ start_one() {   # tile
             NAC_RT_STATUSBAR_SHOW=0 NAC_RT_WM_PLACE=0 \
             NAC_RT_PAYLOAD_RESTART=0 NAC_RT_EPOCH=0 \
             NAC_RT_APP_UNIT="$t" \
+            NAC_RT_CAS_SEED_DB="$cas_seed_db" \
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH="$NAC_DIR/mesa/dri" \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \
             LD_PRELOAD="$preload" \

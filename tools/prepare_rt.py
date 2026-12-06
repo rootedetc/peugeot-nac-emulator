@@ -1135,6 +1135,46 @@ def build_systemd_shim():
     print((r.stdout.strip().splitlines() or ["libNacSystemdShim built"])[-1])
 
 
+def build_cas_seed():
+    """Opt-in Media CAS open observer/redirect (in-process reader).
+
+    The Media library rows are read in-process by libAfwMediaAppFrameworkService
+    .so -> libcas-mms.so.  This preload logs the path the app asks for and
+    redirects it to the data-only fixture staged by
+    services.d/50-media-cas-fixture.sh.  It never defines a row reader.
+    """
+    script = EMU / "guest-src/build_cas_seed.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("cas seed build failed")
+    print((r.stdout.strip().splitlines() or ["libNacCasSeed built"])[-1])
+
+
+def stage_media_cas_fixture():
+    """Write the Media CAS device DB fixture into the payload assets.
+
+    Contract and schema pins: tools/media_cas_fixture.py, recovered from the
+    shipped libcas-mms-plugin.so DDL.  Data only; the shipped reader still
+    produces every row.  Opt-in at boot via
+    services.d/50-media-cas-fixture.sh (NAC_RT_MEDIA_CAS_FIXTURE=1).
+    """
+    if str(ROOT / "tools") not in sys.path:
+        sys.path.insert(0, str(ROOT / "tools"))
+    import media_cas_fixture
+    device = os.environ.get("NAC_RT_MEDIA_CAS_DEVICE",
+                            media_cas_fixture.DEFAULT_DEVICE)
+    tracks = int(os.environ.get("NAC_RT_MEDIA_CAS_TRACKS", "7"))
+    out = GUEST / "assets" / "media-cas" / f"{device}.db"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.exists():
+        out.unlink()
+    n = media_cas_fixture.build_db(out, tracks=tracks, device=device)
+    facts = media_cas_fixture.check_db(out, expect_tracks=n)
+    print("media-cas fixture staged: path={path} rows={rows} "
+          "version={schema_version} sha256={sha256}".format(**facts))
+
+
 def build_stat_spy():
     """Opt-in diagnostic LD_PRELOAD that logs PCL stat/fopen candidate paths."""
     script = EMU / "guest-src/build_stat_spy.sh"
@@ -1209,6 +1249,7 @@ def sync_stock_helpers():
 def run_all():
     extract_debs()
     copy_payload()
+    stage_media_cas_fixture()
     build_bridge()
     build_dbus_call()
     build_home_trace()
@@ -1230,6 +1271,7 @@ def run_all():
     build_pcl_spy()
     build_carplay_profile()
     build_pcl_seed()
+    build_cas_seed()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')
