@@ -429,3 +429,31 @@ reports `qemu_start_to_input_ready_s` and says why the load duration is not
 separately observable.
 
 Runs: `evidence/instant-2026-12-06/` via `run_ib.sh` (slot 1, SMP=1).
+
+### 2026-12-06 runtime result — the blocker moved to QEMU's `loadvm`
+
+Two findings from the gated runs (full table in
+`evidence/instant-boot-2026-12-06/NOTES.md`):
+
+* **The reverse control channel works.** While parked the bridge dials
+  `NAC_RT_STREAM_CTL` (guest → host, `10.0.2.2:base+51`) and answers
+  NACP/NACR there; create-3/4/5 read `parked=1 own_connects=1` back **before**
+  savevm, in 1.9–2.3 s. Host → guest delivery through the slirp hostfwd is
+  unusable on this lane (create-1 ECONNRESET, create-2 EOF, resumes accepted
+  but never answered), which is why the reverse direction was added.
+* **`-loadvm` does not restore a runnable guest.** Every fresh-process resume
+  restores the VM (`loadvm 'nacready': resumed guest`), and the vCPU is
+  immediately frozen at the ARM high-vector page: `R15=ffff000c`,
+  `PSR=60000197` (abt32) at t=3 s and t=5 s, while the guest was healthy at
+  save time (`create-4`: `r15=7365d4ae PSR=60000030`, Thumb user mode).
+  `-d int` names it: `Prefetch Abort … IFSR 0x9 IFAR 0x8023c550`, then the
+  loop `IFSR 0x1b IFAR 0xffff000c` (excerpt kept). A vCPU-stopped save
+  (create-5) aborts identically, so it is not the capture instant. Because the
+  guest never executes, it never dials the control channel (`connections=0`),
+  never reconnects the HMI stream, and no post-restore frame exists:
+  `within_5s_budget=null`, tile/HOME not reached, both restores no-claim.
+
+Next observation: compare cp15 `SCTLR/TTBR0/TTBCR/DACR` before savevm and after
+`loadvm` (GDB stub / `info tlb`), then a QEMU 11.1.3 and `-cpu` matrix, and a
+same-process smoke `loadvm` as the in-process control. A QEMU build that
+restores the MMU state is the prerequisite for any <30 s claim.

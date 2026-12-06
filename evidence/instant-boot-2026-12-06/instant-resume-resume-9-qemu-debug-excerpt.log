@@ -1,0 +1,38 @@
+# excerpt of a 500 MB '-d int' log from resume-9 (2026-12-06).
+# The first exception after -loadvm, then the repeating high-vector loop.
+# full log line count: 16649140
+
+Taking exception 3 [Prefetch Abort] on CPU 0
+...from EL3 to EL3
+...with ESR 0x21/0x8600003f
+...with IFSR 0x9 IFAR 0x8023c550
+Taking exception 3 [Prefetch Abort] on CPU 0
+...from EL3 to EL3
+...with ESR 0x21/0x8600003f
+...with IFSR 0x1b IFAR 0xffff000c
+Taking exception 3 [Prefetch Abort] on CPU 0
+...from EL3 to EL3
+...with ESR 0x21/0x8600003f
+...with IFSR 0x1b IFAR 0xffff000c
+Taking exception 3 [Prefetch Abort] on CPU 0
+...from EL3 to EL3
+...with ESR 0x21/0x8600003f
+...with IFSR 0x1b IFAR 0xffff000c
+Taking exception 3 [Prefetch Abort] on CPU 0
+...from EL3 to EL3
+...with ESR 0x21/0x8600003f
+...with IFSR 0x1b IFAR 0xffff000c
+Taking exception 3 [Prefetch Abort] on CPU 0
+...from EL3 to EL3
+...with ESR 0x21/0x8600003f
+...with IFSR 0x1b IFAR 0xffff000c
+
+# --- the loop repeats: the last 8 lines of the full log ---
+Taking exception 3 [Prefetch Abort] on CPU 0
+...from EL3 to EL3
+...with ESR 0x21/0x8600003f
+...with IFSR 0x1b IFAR 0xffff000c
+Taking exception 3 [Prefetch Abort] on CPU 0
+...from EL3 to EL3
+...with ESR 0x21/0x8600003f
+...with IFSR 0x1b IFAR 0xffff000c
