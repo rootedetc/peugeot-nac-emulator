@@ -158,6 +158,7 @@ static int filter_lines;
 
 /* ---- ClientBroker::sltForceInputNotification(QDBusVariant, int) ---------- */
 static void *real_broker;
+static int vuc_inject(void *self, int cmd);
 void nac_home_broker(void *self, void *cid, int cmd)
     __asm__("_ZN12ClientBroker25sltForceInputNotificationE12QDBusVarianti");
 void nac_home_broker(void *self, void *cid, int cmd)
@@ -171,6 +172,23 @@ void nac_home_broker(void *self, void *cid, int cmd)
                      "NAC_HOME_TRACE broker_entry self=%p cid=%p cmd=%d real=%d\n",
                      self, cid, cmd, real != 0);
         emit(b, n);
+    }
+    /* The broker's descriptor+0x20 state is a client-bookkeeping gate, not the
+     * vehicle command path: in this lane the HMI registers under its own id
+     * ('-3172-0' in notify_ids), so a lookup by 'HMIInternalApplication'
+     * returns a fresh descriptor with state 0 and the stock function returns
+     * before HMIMaster::forceInputNotification. The opt-in VUC driver already
+     * replaces the *frame* with the vehicle's own; when enabled, deliver it
+     * through the same HMIMaster object the stock branch would call instead
+     * of returning early. Labelled, opt-in, no line/output is faked. */
+    if (vuc_inject(*(void **)((char *)self + 0xc), cmd)) {
+        if (trace_on()) {
+            n = snprintf(b, sizeof b,
+                         "NAC_HOME_TRACE broker_force_direct master=%p cmd=%d\n",
+                         *(void **)((char *)self + 0xc), cmd);
+            emit(b, n);
+        }
+        return;
     }
     if (real)
         ((void (*)(void *, void *, int))real)(self, cid, cmd);
