@@ -1,0 +1,26 @@
+# command: python3 tools/full_os_witness.py --self-test
+# base: feab03f
+
+PASS real-looking tile evidence passes
+PASS host-focus-only HOME is rejected
+PASS home=false is rejected
+PASS missing in-process GL marker is rejected
+PASS app-stream pixels below threshold are rejected
+PASS HOME count not greater than the baseline is rejected
+PASS home=true without a real HMI home_frame is rejected
+PASS unset stream is rejected
+PASS missing pixel hash is rejected
+PASS all-black frame falls below the threshold
+PASS PNG-only tile evidence (no committed PPM) passes
+PASS forged PNG pixel hash is rejected
+PASS real-looking extra-screen evidence passes
+PASS forged extra-screen pixel hash is rejected
+PASS unset extra-screen stream is rejected
+PASS a status-bar region without bright pixels is rejected
+PASS PNG-only extra-screen evidence passes
+PASS HMI popup row accepts the hmi stream
+PASS matrix fails closed on a missing screen
+PASS matrix passes the validated tile row
+
+FULL-OS SELF-TEST PASS: 20 checks, 0 QEMU, synthetic PPM/summary evidence only
+RC=0
