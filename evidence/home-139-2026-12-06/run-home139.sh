@@ -111,9 +111,17 @@ apps)
         NAC_RT_PCL_FIXTURE_APPS=ovip-sys-conn-internet-app \
         NAC_RT_DLT=1
     ;;
+phone)
+    # Phone opens its shipped disconnected screen without the phone mock; the
+    # HOME path is the same stock ladder. One boot only.
+    set -- "$@" \
+        NAC_RT_MEM=512M \
+        NAC_W1_BROKER_HOOK=1
+    ;;
 settings)
     set -- "$@" \
         NAC_RT_MEM=1G \
+        NAC_W1_BROKER_HOOK=1 \
         NAC_RT_PCL_FIXTURE=1 \
         NAC_RT_PCL_FIXTURE_APPS=ovip-sys-hmi-settings
     ;;
