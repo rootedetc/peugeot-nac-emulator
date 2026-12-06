@@ -145,7 +145,8 @@ Profile backend (unchanged): `IProfileManagementService` /
 | item | value | source |
 |---|---|---|
 | unit | `ovip-sys-veh-climate.service` → `/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication -platform wayland` | unit file |
-| service names (both owned by the app) | `com.ovip.hmi.ClimateHMIService`, `com.ovip.hmi.ClimateService` | `ClimateHMIServiceStub::createAdaptor`, `libClimateHMIServiceAdaptor.so` |
+| owned bus name | `com.ovip.hmi.ClimateService` (the only name passed to `QDBusConnection::registerService`) | `ClimateHMIServiceStub::createAdaptor`, `libClimateHMIServiceAdaptor.so` |
+| interface / activation alias | `com.ovip.hmi.ClimateHMIService` (interface name; activation alias in `com.ovip.interHMI.Communication.ClimateHMI.service` — never an owned bus name) | adaptor introspection XML + system-services file |
 | object / method | `/OClimateHMIService`, `com.ovip.hmi.ClimateHMIService.sltShowClimateScreen(i purpose)` (NoReply) | adaptor introspection XML |
 | sibling data interface | `sgnClimateDataNotification(i, s)`, `getStructuredata() -> (bbbbssssssssssssssssssssbii)`, programming methods | same XML |
 | thermal IPC | `QSharedMemory`/`QSystemSemaphore` keys `com.continental.thermal.shm` / `com.continental.thermal.sem` (not D-Bus) | adaptor + `libClimateHMILib` imports |
@@ -159,17 +160,19 @@ The stock entry point above is therefore the way to open it:
 ```sh
 # guest, after the climate app is up (systemd unit or the tile launcher):
 dbus-send --system --type=method_call \
-  --dest=com.ovip.hmi.ClimateHMIService /OClimateHMIService \
+  --dest=com.ovip.hmi.ClimateService /OClimateHMIService \
   com.ovip.hmi.ClimateHMIService.sltShowClimateScreen int32:0
 ```
 
 **For the physical-button window (other lane):** call exactly that method with
 `purpose=0` on the system bus; `0` is the normal-open purpose used by the
-emulator's domain-show path (`tools/nac-tile-apps.sh climate`). Do not invent a
-second show name: this is the shipped adaptor, and the app owns the name. If the
-app is not running, start `ovip-sys-veh-climate.service` (or
-`nac-tile-apps.sh start climate`) first. `com.vehicle.airq` must be left to the
-app — pre-owning it makes the app log “com.vehicle.airq is already running”.
+emulator's domain-show path (`tools/nac-tile-apps.sh climate`). Use the owned
+destination `com.ovip.hmi.ClimateService`; `com.ovip.hmi.ClimateHMIService` is
+the interface/method prefix, not a second bus name
+(`notes/re/climate-service-ownership-2026-12-06.md`). If the app is not running,
+start `ovip-sys-veh-climate.service` (or `nac-tile-apps.sh start climate`) first.
+`com.vehicle.airq` must be left to the app — pre-owning it makes the app log
+“com.vehicle.airq is already running”.
 
 ### C.2 Data plane (captured, not invented)
 
@@ -268,10 +271,13 @@ This section is the honest state after four boots. It supersedes any earlier
   count, so success is `rc>0`): run2 read back `hex=01` / `hex=0b01` for all
   nine internet factory values.
 
-**Still blocking.** The app never owns `com.ovip.hmi.ClimateHMIService` (or
-`com.ovip.hmi.ClimateService`), so the shipped
-`/OClimateHMIService.sltShowClimateScreen(0)` cannot be sent, and no AC frame
-exists. `NAC_TILE_APP_TIMEOUT` (run3) and `NAC_TILE_APP_DIED` (run2) are two
+**Still blocking.** No kept run has printed an ownership answer for
+`com.ovip.hmi.ClimateService` (or the alias), so the shipped
+`/OClimateHMIService.sltShowClimateScreen(0)` has never been observed to land and
+no AC frame exists. The 2026-12-06 launcher fix now waits on and addresses the
+owned name; the next run prints both answers
+(`notes/re/climate-service-ownership-2026-12-06.md` §3.5–§6).
+`NAC_TILE_APP_TIMEOUT` (run3) and `NAC_TILE_APP_DIED` (run2) are two
 different observations of the same miss:
 
 | run | launch → marker | marker | meaning |

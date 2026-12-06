@@ -50,6 +50,11 @@ from nac_multistream import (
 HOST = "127.0.0.1"
 FRAME_HEADER = struct.Struct("<4sIIII")  # magic, sequence, width, height, RGB24 bytes
 INPUT_PACKET = struct.Struct("<4sBII")   # magic, 0=move/1=press/2=release, x, y
+# Host-internal record: the AppKit window sends view-local pointer coordinates
+# plus the geometry it is displaying. The transport maps them to guest pixels
+# with input_coords.map_pointer (deterministic, letterbox-aware) and only then
+# emits the NACI record the guest understands. Never sent to a guest.
+VIEW_INPUT_PACKET = struct.Struct("<4sBIIIIII")  # NACV, kind, x, y, view w/h, frame w/h
 MAX_DIMENSION = 4096
 MAX_FRAME_BYTES = 24 * 1024 * 1024
 READ_SIZE = 64 * 1024
@@ -61,6 +66,19 @@ POLL_MS = 15
 # listener. The host sends exactly that byte and nothing else -- it is a
 # liveness handshake, never guest input.
 PARK_RELEASE_BYTE = b"\x01"
+
+# Ordinary cold-boot reconnect policy (no savevm involved). The shipped
+# bridge pings NACP once a second on its live stream, so a connection that has
+# been silent for several seconds while a newer TCP connection waits is not
+# the guest's current socket (a close() with unread input, a guest restart or
+# an orphaned slirp peer can leave the old fd half-open with no FIN). A
+# newcomer only becomes a takeover candidate after it has sent a protocol
+# record (a complete NACF frame or a NACP ping), so an unrelated local connect
+# can never steal the rendered stream. Both knobs are evidence-calibrated and
+# can be overridden: NAC_RT_STALE_STREAM_S=0 disables takeover.
+DEFAULT_STALE_STREAM_S = 10.0
+DEFAULT_PENDING_STREAM_S = 2.0
+MAX_ACCEPTS_PER_POLL = 8
 
 # In-band control records (nac_stream_bridge.c, "in-band release over the
 # stream channel"). The guest writes these on the SAME socket as the frames;
@@ -104,6 +122,23 @@ def parse_cli_answer(raw):
         "tcp_state": None if state == 0xFF else state,
         "tcp_state_name": TCP_STATES.get(state, f"unknown({state})"),
     }
+
+
+def _seconds_setting(explicit, env_name, default):
+    """Resolve a non-negative seconds setting: explicit arg, env, default."""
+    if explicit is not None:
+        value = float(explicit)
+        if value < 0:
+            raise ValueError(f"{env_name} (or the explicit value) must be >= 0")
+        return value
+    raw = os.environ.get(env_name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if value >= 0 else default
 
 
 @dataclass(frozen=True)
@@ -206,6 +241,27 @@ class FrameParser:
         elif tag == b"NACR":
             self.cli_answers.append(parse_cli_answer(raw))
 
+    @property
+    def partial_frame(self):
+        """Bytes of an incomplete, valid NACF frame held at the buffer start.
+
+        Disconnect evidence only: a partial *control* record or plain junk is
+        not a torn frame and must not be counted as one. Returns 0 unless the
+        buffer contains (after junk) a complete header declaring a legal frame
+        whose body is still short -- exactly the shape ``feed`` waits on.
+        """
+        buf = self.buffer
+        at = buf.find(b"NACF")
+        if at < 0:
+            return 0
+        if len(buf) - at < FRAME_HEADER.size:
+            return len(buf) - at
+        _, _seq, width, height, size = FRAME_HEADER.unpack_from(buf, at)
+        if (0 < width <= MAX_DIMENSION and 0 < height <= MAX_DIMENSION
+                and size == width * height * 3 and size <= MAX_FRAME_BYTES):
+            return len(buf) - at
+        return 0
+
 
 class InputQueue:
     """Send 13-byte records without interleaving or losing partial writes."""
@@ -267,6 +323,29 @@ class _Stream:
     disconnect_reason: object = None
     enabled: bool = True
     latest: object = None      # most recent raw Frame (held across disconnects)
+    # Connection bookkeeping for the cold-boot reconnect policy. ``last_rx`` is
+    # the monotonic time of the last byte on the CURRENT connection (set on
+    # accept, so a silent-but-open fd ages from its accept); ``rx_bytes`` counts
+    # bytes on it, so "accepted but never spoke" is distinguishable from "spoke
+    # and went quiet".
+    adopted_at: float = 0.0
+    last_rx: float = 0.0
+    rx_bytes: int = 0
+    torn_frames: int = 0       # partial frames discarded at disconnect/replace
+    partial_bytes: int = 0     # bytes of those discarded partial frames
+    accept_error: object = None
+    replaced: int = 0          # stale incumbents replaced by a verified newcomer
+    # A newer TCP connection accepted while ``conn`` is still held. It is
+    # drained immediately (so the guest's 3 s send timeout cannot fire), but it
+    # only replaces the incumbent under the policy in _resolve_pending().
+    pending: object = None
+    pending_parser: object = None
+    pending_at: float = 0.0
+    pending_last_rx: float = 0.0
+    pending_valid: bool = False
+    pending_frames: int = 0
+    pending_rx: int = 0
+    pending_latest: object = None
 
     @property
     def connected(self):
@@ -294,10 +373,22 @@ class ViewerServer:
     ``ViewerServer(ports=[5555,5556,5557])`` / ``port_range=(5555,5557)`` /
     ``NAC_RT_STREAM_PORTS`` creates one listener per port. ``latest_frame`` is
     the composited 1920x720 WHD frame; raw frames are in ``stream_frames``.
+
+    Reconnect policy (ordinary cold boot)
+    -------------------------------------
+    The shipped bridge redials after a failed send, so a newer TCP connection
+    is always accepted and drained even while an incumbent fd is still held
+    (a half-open peer can otherwise wedge the stream). It only replaces the
+    incumbent after sending a NACF/NACP record and only when the incumbent has
+    been silent for ``stale_after_s`` seconds (default 10 s; the live bridge
+    pings once a second) or has never sent a byte. ``stale_after_s=0`` keeps
+    the legacy "incumbent wins until EOF" behaviour. Input is only ever sent
+    to the connection that supplied the displayed frame.
     """
 
     def __init__(self, port=5555, *, ports=None, port_range=None, names=None,
-                 view_mode=None, click_transform=None):
+                 view_mode=None, click_transform=None,
+                 stale_after_s=None, pending_grace_s=None):
         if ports is None and port_range is None:
             ports = env_ports()
         if ports is None and port_range is not None:
@@ -323,6 +414,12 @@ class ViewerServer:
         self.click_transform = click_transform or env_click_transform()
         if self.click_transform not in CLICK_TRANSFORMS:
             raise ValueError("click_transform must be one of %s" % (CLICK_TRANSFORMS,))
+        # 0 disables stale takeover (the legacy "one connection at a time,
+        # wait for EOF" behaviour); a positive value is seconds of silence.
+        self.stale_after_s = _seconds_setting(
+            stale_after_s, "NAC_RT_STALE_STREAM_S", DEFAULT_STALE_STREAM_S)
+        self.pending_grace_s = _seconds_setting(
+            pending_grace_s, "NAC_RT_PENDING_STREAM_S", DEFAULT_PENDING_STREAM_S)
 
         name_map = dict(env_name_map())
         index_names = {}
@@ -439,54 +536,188 @@ class ViewerServer:
     # -- lifecycle ----------------------------------------------------------
 
     def _accept(self, st):
-        if st.conn is not None:
+        """Drain this poll's waiters; only the newest connection is kept.
+
+        The old code refused to accept at all while ``st.conn`` was set. A
+        cold-boot guest that closes and redials (its NACF send failed, or its
+        HMI restarted) can then queue behind an incumbent whose FIN never
+        arrives -- a half-open slirp peer, or a close() with unread input that
+        became an RST the host has not read yet. The guest's cached 4.1 MB
+        frame would block into its 3 s SO_SNDTIMEO and every retry would fail
+        the same way. Accepting the waiter fixes that, and keeping only the
+        newest one avoids adopting an older dead retry as the live stream.
+
+        Transient accept errors (ECONNABORTED, EMFILE, ...) are recorded on the
+        stream, never raised: one rejected handshake must not end the viewer.
+        """
+        newest = None
+        for _ in range(MAX_ACCEPTS_PER_POLL):
+            try:
+                conn, _ = st.listener.accept()
+            except BlockingIOError:
+                break
+            except OSError as exc:
+                st.accept_error = f"{type(exc).__name__}: {exc}"
+                break
+            try:
+                conn.setblocking(False)
+            except OSError as exc:
+                st.accept_error = f"{type(exc).__name__}: {exc}"
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                continue
+            if newest is not None:
+                try:
+                    newest.close()
+                except OSError:
+                    pass
+            newest = conn
+        if newest is None:
             return
-        try:
-            conn, _ = st.listener.accept()
-        except BlockingIOError:
-            return
-        try:
-            conn.setblocking(False)
-        except OSError:
-            conn.close()
-            raise
+        st.accept_error = None
+        if st.conn is None:
+            # No incumbent: the newest waiter is the stream, exactly like the
+            # old accept path (and generation bumps once).
+            if st.pending is not None:
+                self._drop_pending(st, "superseded by a newer connection")
+            self._adopt(st, newest)
+        else:
+            self._park_pending(st, newest)
+
+    def _adopt(self, st, conn, *, parser=None, frames=0, latest=None,
+               rx_bytes=0, last_rx=None):
+        """Make ``conn`` the live connection and reset per-connection state."""
+        now = time.monotonic()
         st.conn = conn
-        st.parser = FrameParser()
+        st.parser = parser if parser is not None else FrameParser()
         st.input = InputQueue()
         st.generation += 1
         self._generation += 1
-        st.frames = 0
-        # Deliberately NOT resetting st.frame_generation: queue_input must keep
-        # refusing until this new connection actually streams a frame (the
-        # original frame_generation == generation guard).
+        st.frames = frames
+        st.adopted_at = now
+        st.last_rx = last_rx or now
+        st.rx_bytes = rx_bytes
         st.disconnect_reason = None
+        if latest is not None:
+            # This frame arrived on the connection that now owns the stream, so
+            # it is fresh for the frame_generation == generation guard.
+            st.latest = latest
+            st.frame_generation = st.generation
+        # Deliberately NOT resetting st.frame_generation when there is no
+        # frame: queue_input must keep refusing until this new connection
+        # actually streams one (the original freshness guard).
+
+    def _park_pending(self, st, conn):
+        """Hold a newer waiter without displacing the incumbent yet."""
+        if st.pending is not None:
+            self._drop_pending(st, "superseded by a newer connection")
+        now = time.monotonic()
+        st.pending = conn
+        st.pending_parser = FrameParser()
+        st.pending_at = st.pending_last_rx = now
+        st.pending_valid = False
+        st.pending_frames = 0
+        st.pending_rx = 0
+        st.pending_latest = None
+
+    def _drop_pending(self, st, reason):
+        """Close and forget the parked waiter (never touches the incumbent)."""
+        conn = st.pending
+        st.pending = st.pending_parser = None
+        st.pending_valid = False
+        st.pending_frames = 0
+        st.pending_rx = 0
+        st.pending_latest = None
+        if conn is not None:
+            try:
+                conn.close()
+            except OSError:
+                pass
+        return conn is not None
+
+    def _promote_pending(self, st, *, take_over=False):
+        """Replace the connection with the verified newer one.
+
+        ``take_over`` is True only when a silent-but-open incumbent is being
+        displaced; a promotion after EOF is the ordinary accept path and is
+        not counted in ``st.replaced``.
+        """
+        conn = st.pending
+        if conn is None:
+            return False
+        parser = st.pending_parser
+        frames = st.pending_frames
+        latest = st.pending_latest
+        rx_bytes = st.pending_rx
+        last_rx = st.pending_last_rx
+        old = st.conn
+        if old is not None:
+            self._note_torn(st)
+            try:
+                old.close()
+            except OSError:
+                pass
+        st.pending = st.pending_parser = None
+        st.pending_valid = False
+        st.pending_frames = 0
+        st.pending_rx = 0
+        st.pending_latest = None
+        self._adopt(st, conn, parser=parser, frames=frames, latest=latest,
+                    rx_bytes=rx_bytes, last_rx=last_rx)
+        st.total_frames += frames
+        if take_over:
+            st.replaced += 1
+        return True
+
+    @staticmethod
+    def _note_torn(st):
+        """Record a partial frame that cannot be completed (evidence only)."""
+        parser = st.parser
+        if parser is not None:
+            torn = parser.partial_frame
+            if torn:
+                st.torn_frames += 1
+                st.partial_bytes += torn
 
     def _disconnect_stream(self, st, reason):
+        self._note_torn(st)
         st.disconnect_reason = reason
-        if st.conn is not None:
-            st.conn.close()
-        st.conn = st.parser = st.input = None
+        conn, st.conn = st.conn, None
+        st.parser = st.input = None
+        st.last_rx = 0.0
+        st.rx_bytes = 0
+        if conn is not None:
+            try:
+                conn.close()
+            except OSError:
+                pass
 
     def _disconnect(self, reason, stream=None):
-        """Legacy one-arg form disconnects every stream."""
+        """Legacy one-arg form disconnects every stream (and parked waiters)."""
         if stream is None:
             for st in self._order:
                 self._disconnect_stream(st, reason)
+                self._drop_pending(st, reason)
         else:
             self._disconnect_stream(stream, reason)
+            self._drop_pending(stream, reason)
 
     def drop_all_streams(self, reason):
         """Restore barrier for in-process loadvm (instant-boot smoke test).
 
-        Closes every guest socket and clears all held raw frames, so a stale
-        frame retained before the restore can never be presented as a fresh
-        post-load frame: only connections accepted after this call bump the
-        generation, and queue_input keeps refusing until such a connection
-        actually streams a frame. Returns the new epoch (server generation).
+        Closes every guest socket (including a parked newer waiter) and clears
+        all held raw frames, so a stale frame or a pre-barrier connection can
+        never be presented as a fresh post-load stream: only connections
+        accepted after this call bump the generation, and queue_input keeps
+        refusing until such a connection actually streams a frame. Returns the
+        new epoch (server generation).
         """
         with self._lock:
             for st in self._order:
                 self._disconnect_stream(st, reason)
+                self._drop_pending(st, reason)
                 st.latest = None
                 st.frame_generation = 0
             # The barrier epoch is the generation BEFORE the bump: the first
@@ -516,9 +747,15 @@ class ViewerServer:
 
     def close(self):
         with self._lock:
+            # _disconnect already drops parked waiters for the all-streams form;
+            # keep the explicit listener close best-effort so a double close or
+            # a dead fd never masks the shutdown.
             self._disconnect("listener closed")
             for st in self._order:
-                st.listener.close()
+                try:
+                    st.listener.close()
+                except OSError:
+                    pass
 
     def __enter__(self):
         return self
@@ -571,12 +808,18 @@ class ViewerServer:
         """Accept guests, drain a bounded amount of data, flush input, composite.
 
         One stream's disconnect/error is isolated: the other listeners stay
-        bound and their held frames stay available.
+        bound and their held frames stay available. A newer connection parked
+        while the incumbent still looks open is drained here too (so the
+        guest's cached frame never blocks into its send timeout) and may
+        replace a silent incumbent in :meth:`_resolve_pending`.
         """
         with self._lock:
             changed = False
             for st in self._order:
                 self._accept(st)
+            for st in self._order:
+                if st.pending is not None:
+                    self._drain_pending(st)
             for st in self._order:
                 if st.conn is None:
                     continue
@@ -591,28 +834,120 @@ class ViewerServer:
             for st in self._order:
                 if st.conn is None:
                     continue
-                try:
-                    for _ in range(MAX_READS_PER_POLL):
-                        try:
-                            data = st.conn.recv(READ_SIZE)
-                        except BlockingIOError:
-                            break
-                        if not data:
-                            self._disconnect_stream(st, "guest disconnected")
-                            break
-                        count, frame = st.parser.feed(data)
-                        if count:
-                            st.frames += count
-                            st.total_frames += count
-                            st.latest = frame
-                            st.frame_generation = st.generation
-                            changed = True
-                except OSError as exc:
-                    self._disconnect_stream(st, f"socket error: {exc}")
+                count, frame, got, eof, error = self._drain(st.conn, st.parser)
+                if got:
+                    st.last_rx = time.monotonic()
+                    st.rx_bytes += got
+                if count:
+                    st.frames += count
+                    st.total_frames += count
+                    st.latest = frame
+                    st.frame_generation = st.generation
+                    changed = True
+                if eof:
+                    self._disconnect_stream(st, "guest disconnected")
+                elif error is not None:
+                    self._disconnect_stream(st, f"socket error: {error}")
+            if self._resolve_pending():
+                changed = True
             self._sync_legacy()
             if changed or self._composite_sig is None:
                 self._composite_sig = None
                 self._rebuild_composite()
+
+    def _drain(self, conn, parser):
+        """Read up to MAX_READS_PER_POLL chunks from one socket.
+
+        Returns ``(frames, newest, bytes_read, eof, error)``. A short read is
+        normal; only a zero-byte read is EOF. The parser owns any partial
+        record across calls, so a frame split over many reads is completed
+        without ever being exposed torn.
+        """
+        count = 0
+        newest = None
+        total = 0
+        for _ in range(MAX_READS_PER_POLL):
+            try:
+                data = conn.recv(READ_SIZE)
+            except BlockingIOError:
+                return count, newest, total, False, None
+            except OSError as exc:
+                return count, newest, total, False, exc
+            if not data:
+                return count, newest, total, True, None
+            total += len(data)
+            found, frame = parser.feed(data)
+            if found:
+                count += found
+                newest = frame
+        return count, newest, total, False, None
+
+    def _drain_pending(self, st):
+        """Keep a parked newcomer drained and collect takeover evidence."""
+        count, frame, got, eof, error = self._drain(st.pending, st.pending_parser)
+        now = time.monotonic()
+        if got:
+            st.pending_last_rx = now
+            st.pending_rx += got
+        if count:
+            st.pending_frames += count
+            st.pending_latest = frame
+            st.pending_valid = True
+        parser = st.pending_parser
+        if parser is not None and (parser.pings or parser.cli_answers):
+            # A NACP ping (1 Hz from the real bridge) already proves the peer
+            # speaks this protocol even before its first frame completes.
+            st.pending_valid = True
+        if eof:
+            self._drop_pending(st, "guest disconnected before takeover")
+        elif error is not None:
+            self._drop_pending(st, f"socket error before takeover: {error}")
+
+    def _resolve_pending(self):
+        """Promote or drop a parked newcomer; return True if a stream changed.
+
+        Promotion is deliberately conservative: the incumbent must have gone
+        silent for ``stale_after_s`` (the live bridge pings every second) or
+        have never sent a single byte while the newcomer sat waiting, and the
+        newcomer must have produced protocol evidence. A live incumbent always
+        keeps the stream -- input stays bound to the connection that supplied
+        the displayed frame.
+        """
+        changed = False
+        now = time.monotonic()
+        for st in self._order:
+            if st.pending is None:
+                continue
+            if st.conn is None:
+                # The incumbent is already gone (EOF/error in this poll): the
+                # parked connection is the only candidate, adopt it now.
+                changed |= self._promote_pending(st)
+                continue
+            silent = now - (st.last_rx or st.adopted_at or st.pending_at)
+            # The incumbent proved it is alive AFTER this waiter arrived.
+            incumbent_alive = st.last_rx >= st.pending_at
+            # Accepted but never spoke a single byte (not even a NACP ping): it
+            # cannot be the live shipped bridge, so a verified waiter may take
+            # over without waiting for the full stale window.
+            unused = st.rx_bytes == 0 and (now - st.adopted_at) >= self.pending_grace_s
+            waiter_quiet = now - max(st.pending_at, st.pending_last_rx) >= self.pending_grace_s
+            if st.pending_valid and (
+                    unused or (self.stale_after_s > 0 and silent >= self.stale_after_s)):
+                changed |= self._promote_pending(st, take_over=True)
+            elif self.stale_after_s > 0 and incumbent_alive and (
+                    waiter_quiet or now - st.pending_at >= max(
+                        self.stale_after_s, self.pending_grace_s)):
+                # A live incumbent keeps the stream; the extra socket is only
+                # a duplicate/probe and must not shadow it. Bound its stay so a
+                # second live client cannot be drained forever.
+                self._drop_pending(st, "live connection kept; newer waiter dropped")
+            elif not st.pending_valid and waiter_quiet:
+                # Nothing protocol-shaped arrived on the waiter: discard it.
+                self._drop_pending(st, "waiter sent no stream record")
+            # Otherwise the incumbent is silent and the waiter is still
+            # proving itself (a 4.1 MB cached frame can span several polls):
+            # keep draining it until it is verified or goes quiet.
+        return changed
 
     def _sync_legacy(self):
         p = self._primary
@@ -900,11 +1235,31 @@ class ViewerServer:
             return info
 
     def link_state(self, name):
-        """Session liveness of one stream: ping count, pid(s), age of the last."""
+        """Session liveness of one stream: ping count, pid(s), age of the last.
+
+        The reconnect/cleanup fields are host-side truth and safe to record in
+        evidence: ``rx_bytes``/``silent_s`` describe the CURRENT connection,
+        ``pending`` a newer waiter, ``replaced`` stale incumbents that yielded,
+        and ``torn_frames``/``partial_bytes`` partial NACF records discarded at
+        disconnect (never presented as frames).
+        """
         with self._lock:
             st = self._streams.get(name)
-            if st is None or st.parser is None or st.conn is None:
+            if st is None:
                 return {"stream": name, "connected": False}
+            extra = {
+                "pending": st.pending is not None,
+                "pending_valid": bool(st.pending_valid),
+                "replaced": st.replaced,
+                "rx_bytes": st.rx_bytes,
+                "silent_s": (round(time.monotonic() - st.last_rx, 3)
+                             if st.conn is not None and st.last_rx else None),
+                "torn_frames": st.torn_frames,
+                "partial_bytes": st.partial_bytes,
+                "accept_error": st.accept_error,
+            }
+            if st.parser is None or st.conn is None:
+                return {"stream": name, "connected": False, **extra}
             p = st.parser
             return {"stream": name, "connected": True,
                     "pings": p.pings, "pids": sorted(p.pids),
@@ -912,7 +1267,7 @@ class ViewerServer:
                                         if p.last_ping else None),
                     "last_ping_pid": p.last_ping[1] if p.last_ping else None,
                     "cli_answers": len(p.cli_answers),
-                    "unparsed_bytes": p.unparsed}
+                    "unparsed_bytes": p.unparsed, **extra}
 
     # -- parked-capture release (instant boot) -------------------------------
 

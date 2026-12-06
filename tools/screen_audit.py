@@ -516,8 +516,9 @@ def render_report(audit):
     fb = collections.Counter(r['app'] for r in rows if r['gap'] == 'framebuffer')
     add('| App | Rows | First step |\n|---|---:|---|')
     first_step = {
-        'ClimateApplication': 'port exists in nac-tile-apps.sh (5562) but '
-        '`com.ovip.hmi.ClimateHMIService` is never owned (runs 5/6 no-claim)',
+        'ClimateApplication': 'port exists in nac-tile-apps.sh (5562); the '
+        'launcher now waits on the owned `com.ovip.hmi.ClimateService`, but no '
+        'kept run has printed the ownership answer (runs 5/6, run8 no-claim)',
         'RadioApp': '`nac_radio_mock.c` exists; add a 55xx port + launcher',
         'AudioApp': 'AudioManager + null PulseAudio sink; add port + launcher',
         'CarPlayApplication': '`com.ovip.carplay.CarPlayQtService` owner=0 '
