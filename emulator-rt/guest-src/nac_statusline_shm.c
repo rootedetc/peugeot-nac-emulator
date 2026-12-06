@@ -76,6 +76,40 @@ static int find_shmid_path(const char *keyfile)
     return shmget(key, 0, 0);
 }
 
+/* The settings segment is created by the HMI's QSharedMemory before the Qt
+ * key file is necessarily visible; the keyfile-only lookup made the early
+ * broker seed fail for 30 s in run6. Scan /proc/sysvipc/shm for the 1428-byte
+ * SettingsSharedMemory segment and accept it when the two ints this helper
+ * writes (offset 1392/1396) are plausible. Read-only checks; no stock file. */
+static int find_settings_shmid(void)
+{
+    FILE *f = fopen("/proc/sysvipc/shm", "r");
+    char line[512];
+    int found = -1;
+    if (!f) return -1;
+    while (fgets(line, sizeof(line), f)) {
+        int shmid = -1;
+        unsigned long size = 0;
+        if (sscanf(line, "%*s %d %*s %lu", &shmid, &size) == 2 &&
+            size >= 1428 && size <= 8192 && shmid >= 0) {
+            char *base = (char *)shmat(shmid, 0, 0);
+            if (base != (char *)-1 && base) {
+                int avail = *(int *)(base + 1392);
+                int temp = *(int *)(base + 1396);
+                shmdt(base);
+                if (avail >= -1 && avail <= 2 && temp >= -1000 && temp <= 1000) {
+                    found = shmid;
+                    break;
+                }
+            } else if (base == (char *)-1) {
+                continue;
+            }
+        }
+    }
+    fclose(f);
+    return found;
+}
+
 static int find_shmid(int allow_scan)
 {
     FILE *f;
@@ -145,6 +179,7 @@ __attribute__((constructor)) static void run(void)
     if (!strcmp(mode, "settings-write")) {
         int sid = find_shmid_path(SETTINGS_KEYFILE);
         char *sb;
+        if (sid < 0) sid = find_settings_shmid();
         if (sid < 0) {
             printf("NAC_SETTINGS_SHM state=absent keyfile=absent size=1428\n");
             _exit(1);

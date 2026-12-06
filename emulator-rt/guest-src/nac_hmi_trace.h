@@ -884,6 +884,20 @@ static void hmi_reparent_statusbar(void *item, int right) {
  * is the same placement-only shim as the initial reparent; no pixel is drawn
  * here. Called from the GUI-thread event-loop heartbeat and from the carousel
  * afterRendering, bounded. */
+static void hmi_statusbar_keepalive(void)
+{
+    static unsigned int calls;
+    if (!hmi_statusbar_left_id && !hmi_statusbar_right_id) return;
+    if (calls >= 180) return;
+    ++calls;
+    hmi_request_show_screen(hmi_statusbar_left_id);
+    hmi_request_show_screen(hmi_statusbar_right_id);
+    if (calls <= 3 || (calls % 20) == 0) {
+        fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_KEEPALIVE n=%u host=%p\n",
+                calls, hmi_whd_shared_window);
+    }
+}
+
 static void hmi_statusbar_shared_tick(void)
 {
     static unsigned int ticks;
@@ -902,20 +916,25 @@ static void hmi_statusbar_shared_tick(void)
     /* The stock screen manager can destroy a window when it switches screens.
      * Validate the cached host against QGuiApplication::topLevelWindows()
      * before QQuickWindow::update() dereferences it; run4 crashed there on a
-     * destroyed carousel window. */
+     * destroyed carousel window. A stale host is re-shown: the stock status
+     * line manager creates the screens transiently, and the new attach is
+     * reparented by the stale-reset path above. */
     if (!window_in_top_level_list(host)) {
         if (!stale_logged) {
             stale_logged = 1;
             fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK state=host-stale "
                             "window=%p\n", host);
         }
+        if ((ticks % 10) == 0) hmi_statusbar_keepalive();
         return;
     }
+    stale_logged = 0;
     if (ticks <= 3 || (ticks % 120) == 0) {
         fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK tick=%u content=%p "
                         "window=%p\n",
                 ticks, hmi_statusbar_content, host);
     }
+    if ((ticks % 60) == 0) hmi_statusbar_keepalive();
     /* Never call setParentItem()/window() on the stored status-bar item
      * pointers here: the stock screen manager can destroy them after the first
      * frame. Re-setting a stale pointer crashed the HMI in run2. The host
