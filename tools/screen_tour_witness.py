@@ -370,7 +370,9 @@ class Tour:
         if step is not None:
             step['status'] = status
             step['reason'] = reason
-        self.write_record()
+        # Keep the run-level reason in step with the latest failing step, so a
+        # killed process still leaves an honest no-claim reason.
+        self.write_record(reason=reason)
 
     def tile_click(self, frame, queued):
         self.previous, self.queued = frame, queued
