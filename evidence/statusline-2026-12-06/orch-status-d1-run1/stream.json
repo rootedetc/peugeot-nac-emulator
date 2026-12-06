@@ -1,0 +1,22 @@
+{
+  "port": 5655,
+  "connected": true,
+  "frames": 7,
+  "bytes": 29038084,
+  "first_seq": 0,
+  "last_seq": 6,
+  "first_ppm": "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-last-1920x720-seq6.ppm",
+  "nonblack_1920x720_ppm": "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq2-seq2.ppm",
+  "nonblack_1920x720_png": "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq2-seq2.png",
+  "nonblack_frames": [
+    "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq2-seq2.ppm",
+    "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq3-seq3.ppm",
+    "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq4-seq4.ppm",
+    "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq5-seq5.ppm",
+    "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq6-seq6.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq6-seq6.ppm",
+  "last_nonblack_1920x720_png": "evidence/statusline-2026-12-06/orch-status-d1-run1/frame-1920x720-seq6-seq6.png",
+  "error": null
+}

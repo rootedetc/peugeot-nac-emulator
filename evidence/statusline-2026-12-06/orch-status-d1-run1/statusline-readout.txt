@@ -1,0 +1,69 @@
+== evidence/statusline-2026-12-06/orch-status-d1-run1/console.log  (5317 lines)
+
+-- chain (first occurrence each)
+      -  mock_bsi_frame     (absent)
+    679  carinfo_register   NAC_MOCK_VEHICLE_REGISTER n=1 ids=404
+      -  bsi_datetime       (absent)
+      -  proc_bsi_dt        (absent)
+      -  proc_bsi_status    (absent)
+      -  sig_valid          (absent)
+      -  dt_status_changed  (absent)
+      -  emit_status        (absent)
+      -  emit_status_err    (absent)
+      -  cari_complete      (absent)
+    560  clock_set          NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:00 ok=0 error=org.freedesktop.DBus.Error.ServiceUnknown
+      -  qsf_sync           (absent)
+   3178  qsf_display_type   15670 2026/11/24 12:17:00.042000    4463679 173 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpd
+      -  qsf_status         (absent)
+      -  tg_status_slot     (absent)
+      -  tg_system_time     (absent)
+   3179  tg_display_type    15671 2026/11/24 12:17:00.042000    4463679 230 ECU1 UIAP FWKT log info V 1 [ void TimeGroup::sltDisplayTypeUp
+
+-- TimeGroup probe
+(no probe lines: NAC_RT_TIMEGROUP_PROBE did not reach the HMI unit)
+
+-- B3 sensor/push markers
+hit  status_pulse (first 4 of 13)
+    548  NAC_MOCK_CLOCK_STATUS_PULSE armed every_ms=60000 len_ms=6000 max=6 first_ms=60000 id=737
+   1330  NAC_MOCK_CLOCK_STATUS_PULSE phase=invalid n=1 id=737 value=127
+   1334  NAC_MOCK_CLOCK_STATUS_PULSE phase=valid n=1 id=737
+   1717  NAC_MOCK_CLOCK_STATUS_PULSE phase=invalid n=2 id=737 value=127
+hit  echo_fire (first 1 of 1)
+    567  NAC_MOCK_VEHICLE_ECHO_FIRE id=736 value=9 clients=1
+hit  send_clock (first 4 of 132)
+    730  NAC_MOCK_VEHICLE_SEND call=1 path=sensor peer=1 id=734 sig=(iiay) len=1 bytes=0
+    731  NAC_MOCK_VEHICLE_SEND call=1 path=sensor peer=1 id=735 sig=(iiay) len=1 bytes=26
+    732  NAC_MOCK_VEHICLE_SEND call=1 path=sensor peer=1 id=736 sig=(iiay) len=1 bytes=9
+    733  NAC_MOCK_VEHICLE_SEND call=1 path=sensor peer=1 id=737 sig=(iiay) len=1 bytes=11
+hit  carinfo_status (first 4 of 7)
+    691  NAC_MOCK_STATUSLINE_DATETIME_STATUS value=0
+    950  NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+   1179  NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+   1612  NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+
+-- Q1 ordering
+cannot answer: reconnect entry never seen
+
+-- Q2 sender
+miss bsi_datetime       
+miss proc_bsi_dt        
+miss proc_bsi_status    
+miss sig_valid          
+miss dt_status_changed  
+miss emit_status        
+miss emit_status_err    
+miss qsf_status         
+miss tg_status_slot     
+
+step=status_updated_entry          ABSENT (acceptance fails)
+
+-- status line groups
+  NAC_RT_GROUP side=RW depth=1 index=0 loader=0x1d79898 visibility=1 group=0x1d64388 item=0x1d7d9b0 item_vis=1 opacity=1.00 size=320x85 parent=0x1d79898
+  NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1d7c628 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_windo
+  NAC_RT_GROUP side=RW depth=1 index=0 loader=0x1d79898 visibility=1 group=0x1d64388 item=0x1d7d9b0 item_vis=1 opacity=1.00 size=320x85 parent=0x1d79898
+  NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1d7c628 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_windo
+
+-- capture verdict
+  {   "g3": "NO_CLAIM",   "reason": "missing shared-layout marker",   "seq": null,   "stopped": "statusbar-frame-timeout",   "capture_timeout_seconds": 240 }
+
+frames: ['frame-1920x720-seq2-seq2.png', 'frame-1920x720-seq3-seq3.png', 'frame-1920x720-seq4-seq4.png', 'frame-1920x720-seq5-seq5.png', 'frame-1920x720-seq6-seq6.png']
