@@ -67,7 +67,7 @@ FWROOT = (ROOT / "firmware" / "w4-44.07.33.32" / "unpacked" / "rootfs-nand"
 sys.path.insert(0, str(ROOT / "tools"))
 import prepare_rt  # noqa: E402
 
-ALTERNATIVES = ("E", "A", "B1", "B2", "C")
+ALTERNATIVES = ("E", "A", "B1", "B2", "C", "F")
 
 # hmi-start.sh prints NAC_MASTER_WAIT, then signals SIGUSR1, sleeps 1 s and
 # copies the master stderr. Stopping on the verdict line itself killed QEMU
@@ -93,6 +93,7 @@ FETCH_COMMAND = ("cat /tmp/nac-master-dump.log 2>/dev/null; "
 # observer below.
 TIMING_OBSERVERS = ("/tmp/nac/libNacMasterStallTiming.so",)
 DUMP_OBSERVER = "/tmp/nac/libNacMasterStallDump.so"
+FAULT_OBSERVER = "/tmp/nac/libNacMasterFault.so"
 
 
 def zig_cc(directory: Path, source_text: str, name: str, *, shared: bool,
@@ -115,7 +116,8 @@ def zig_cc(directory: Path, source_text: str, name: str, *, shared: bool,
     return out
 
 
-def observability(directory: Path, *, timing: bool, dump: bool) -> dict:
+def observability(directory: Path, *, timing: bool, dump: bool,
+                  fault: bool = False) -> dict:
     """.so files for the initrd and the env/argv knobs that activate them."""
     files, env = {}, {}
     preload = []
@@ -125,6 +127,16 @@ def observability(directory: Path, *, timing: bool, dump: bool) -> dict:
             (EMU / "guest-src" / "nac_master_stall_timing.c").read_text(),
             "nac_master_stall_timing", shared=True).read_bytes()
         preload = list(TIMING_OBSERVERS)
+    if fault:
+        files["libNacMasterFault.so"] = zig_cc(
+            directory,
+            (EMU / "guest-src" / "nac_master_fault.c").read_text(),
+            "nac_master_fault", shared=True).read_bytes()
+        preload.append(FAULT_OBSERVER)
+        env["NAC_MASTER_FAULT"] = "1"
+        # The one-line fault marker goes to the master's stderr; stream it.
+        if "NAC_RT_HMI_TAIL" not in os.environ:
+            env["NAC_RT_HMI_TAIL"] = "1"
     if dump:
         files["libNacMasterStallDump.so"] = zig_cc(
             directory,
@@ -240,7 +252,11 @@ def main(argv=None) -> int:
     with tempfile.TemporaryDirectory(prefix="nac-mstall-") as tmp:
         tmpdir = Path(tmp)
         entries = {}
-        if alt != "E":
+        if alt == "F":
+            obs = observability(tmpdir, timing=False, dump=False, fault=True)
+            entries.update(obs["files"])
+            env.update(obs["env"])
+        elif alt != "E":
             obs = observability(tmpdir, timing=True, dump=True)
             entries.update(obs["files"])
             env.update(obs["env"])
@@ -333,7 +349,7 @@ def main(argv=None) -> int:
             raise SystemExit(f"probe: stream port {port} is already in use by another lane; "
                              f"set NAC_RT_PORT to a free one")
         lane_log = evidence / "lane-stdout.log"
-        want_dump = alt != "E"
+        want_dump = alt not in ("E", "F")
         verdict_at = None
         fetch_at = None
         with lane_log.open("wb") as log:
@@ -491,6 +507,8 @@ def _finish(console: Path, evidence: Path, alt: str, text: str = "",
         "mock_owner": re.findall(
             r"NAC_MASTER_MOCK_(?:OWNER|DEAD|RESTART|RESTART_FAILED) .*", text),
         "crash_lines": re.findall(r"NAC_RT_CRASH(?:_LR)? .*", text),
+        "fault_lines": re.findall(r"NAC_MASTER_FAULT .*", text),
+        "fault_ready": "NAC_MASTER_FAULT_READY" in text,
         "tasks": re.findall(
             r"MS_DUMP_BEGIN pid=\d+ sig=\d+ n=\d+ pc=0x[0-9a-f]+ lr=0x[0-9a-f]+"
             r" sp=0x[0-9a-f]+|MS_DUMP_WCHAN .*", text),

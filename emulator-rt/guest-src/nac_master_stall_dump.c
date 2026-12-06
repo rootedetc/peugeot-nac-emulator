@@ -18,11 +18,16 @@
  * Output (one block per signal):
  *   MS_DUMP_BEGIN pid=<pid> sig=<n> n=<count> pc=0x<hex> lr=0x<hex> sp=0x<hex>
  *   MS_DUMP_ONE pid=<pid> pc=0x<hex> lr=0x<hex> sp=0x<hex>
- *   MS_DUMP_WCHAN <kernel wait channel>
+ *   MS_DUMP_WCHAN <wchan of the thread that ran the handler>
  *   MS_DUMP_THREAD tid=<n> comm=<name> state=<S> wchan=<channel>
  *   MS_DUMP_STACK <kernel stack lines, when the kernel provides them>
  *   MS_DUMP_STAT  <thread state>
  *   MS_DUMP_END
+ *
+ * MS_DUMP_WCHAN is /proc/self/wchan of the handler's own thread, which is
+ * running by definition while the handler executes, so it normally reads "0".
+ * The per-thread MS_DUMP_THREAD rows are the authority on who is blocked and
+ * where; MS_DUMP_STAT's first field names the handling tid.
  */
 extern int fprintf(void *, const char *, ...);
 extern char *getenv(const char *);
@@ -226,14 +231,19 @@ static void dump_handler(int sig, void *info, void *uctx)
     if (v && v[0]) max = strtol(v, 0, 10);
     if (max <= 0 || dump_count >= max) return;
     ++dump_count;
-    /* ucontext_t, ARM EABI (4-byte): uc_mcontext.arm_sp has no VFP padding
-     * here, so sp is at +0x38, lr at +0x40 and pc at +0x44 of the context. */
+    /* ucontext_t, ARM EABI (4-byte words): uc_flags at +0, uc_link at +4,
+     * stack_t at +8 (12 bytes), so uc_mcontext (struct sigcontext: trap_no,
+     * error_code, oldmask, r0..r10, fp, ip, sp, lr, pc, cpsr, fault_address)
+     * starts at +0x14 and arm_sp/arm_lr/arm_pc land at +0x54/+0x58/+0x5c.
+     * Same offsets as libNacCrash.so (nac_crash.c u[21]/u[22]/u[23]); the
+     * earlier +0x38/+0x40/+0x44 read arm_r6/r8/r9 and produced addresses
+     * outside every executable mapping (probe-a5, 2026-12-04). */
     file = fopen("/tmp/nac-master-dump.log", "a");
-    dump_to(stderr, sig, (unsigned long)words[0x44 / 4],
-            (unsigned long)words[0x40 / 4], (unsigned long)words[0x38 / 4]);
+    dump_to(stderr, sig, (unsigned long)words[0x5c / 4],
+            (unsigned long)words[0x58 / 4], (unsigned long)words[0x54 / 4]);
     if (file) {
-        dump_to(file, sig, (unsigned long)words[0x44 / 4],
-                (unsigned long)words[0x40 / 4], (unsigned long)words[0x38 / 4]);
+        dump_to(file, sig, (unsigned long)words[0x5c / 4],
+                (unsigned long)words[0x58 / 4], (unsigned long)words[0x54 / 4]);
         fclose(file);
     }
 }

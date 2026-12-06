@@ -18,6 +18,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 TIMING = ROOT / "emulator-rt/guest-src/nac_master_stall_timing.c"
 DUMP = ROOT / "emulator-rt/guest-src/nac_master_stall_dump.c"
+FAULT = ROOT / "emulator-rt/guest-src/nac_master_fault.c"
 HMI_START = ROOT / "emulator-rt/guest/hmi-start.sh"
 FAKE_UNIT = ROOT / "emulator-rt/guest/nac-fake-unit.sh"
 PROBE = ROOT / "tools/master_stall_probe.py"
@@ -69,12 +70,23 @@ class DumpObserverTest(unittest.TestCase):
                        "MS_DUMP_STAT", "MS_DUMP_END", "NAC_MASTER_DUMP_READY pid="):
             self.assertIn(marker, self.text, marker)
 
-    def test_context_offsets_documented(self):
-        # pc/lr/sp read out of the ARM EABI ucontext_t (4-byte variant)
-        self.assertIn("words[0x44 / 4]", self.text)
-        self.assertIn("words[0x40 / 4]", self.text)
-        self.assertIn("words[0x38 / 4]", self.text)
+    def test_context_offsets_match_the_arm_sigcontext(self):
+        # ucontext_t on ARM: uc_mcontext (struct sigcontext) starts at +0x14;
+        # arm_sp/arm_lr/arm_pc are +0x54/+0x58/+0x5c. The observer used
+        # +0x38/+0x40/+0x44 (= arm_r6/r8/r9) and probe-a5 printed addresses
+        # outside every executable mapping. libNacCrash.so is the proven
+        # reference: it reads u[21]/u[22]/u[23] = those same offsets.
+        self.assertIn("words[0x5c / 4]", self.text)
+        self.assertIn("words[0x58 / 4]", self.text)
+        self.assertIn("words[0x54 / 4]", self.text)
         self.assertIn("ucontext_t, ARM EABI", self.text)
+        self.assertNotIn("words[0x44 / 4]", self.text)
+        self.assertNotIn("words[0x38 / 4]", self.text)
+        crash = (ROOT / "emulator-rt/guest-src/nac_crash.c").read_text()
+        for idx in ("u[21]", "u[22]", "u[23]"):
+            self.assertIn(idx, crash)
+        # sp=21, lr=22, pc=23 words == 0x54, 0x58, 0x5c
+        self.assertEqual([21 * 4, 22 * 4, 23 * 4], [0x54, 0x58, 0x5c])
 
     def test_inert_by_default_and_bounded(self):
         self.assertIn('getenv("NAC_MASTER_DUMP")', self.text)
@@ -88,6 +100,44 @@ class DumpObserverTest(unittest.TestCase):
         self.assertIn("signal(SIGUSR1_NR, (void *)dump_handler)", self.text)
         code = self.text[self.text.index("#define SIGUSR1_NR"):]
         for banned in ("ptrace(", "PTRACE", "dbus_"):
+            self.assertNotIn(banned, code)
+
+
+class FaultObserverTest(unittest.TestCase):
+    """nac_master_fault.c: record the faulting context behind the shipped
+    backtracer without replacing it (SIGSEGV handler chaining)."""
+
+    def setUp(self):
+        self.text = FAULT.read_text()
+
+    def test_marker_and_ready_line_are_pinned(self):
+        self.assertIn('"NAC_MASTER_FAULT pid="', self.text)
+        self.assertIn('"NAC_MASTER_FAULT_READY\\n", 23', self.text)
+        self.assertIn("/tmp/nac-master-fault.log", self.text)
+
+    def test_context_offsets_match_the_arm_sigcontext(self):
+        # same ARM ucontext_t offsets as nac_crash.c / the dump observer:
+        # sp +0x54, lr +0x58, pc +0x5c, fault_address +0x64.
+        for word in ("w[0x5c / 4]", "w[0x58 / 4]", "w[0x54 / 4]",
+                     "w[0x64 / 4]"):
+            self.assertIn(word, self.text)
+        self.assertNotIn("w[0x38 / 4]", self.text)
+        self.assertNotIn("w[0x44 / 4]", self.text)
+
+    def test_inert_by_default(self):
+        self.assertIn('getenv("NAC_MASTER_FAULT")', self.text)
+        self.assertIn("v[0] != '1' || v[1] != '\\0'", self.text)
+
+    def test_chains_to_the_shipped_handler(self):
+        # the shipped backtracer must still run: remember what it installed
+        # through sigaction/signal, call its wrapper, and keep the fatal
+        # default (reset + re-raise) when there was none.
+        self.assertIn("s->handler = act->handler", self.text)
+        self.assertIn("if (s->flags & SA_SIGINFO)", self.text)
+        self.assertIn("kill(getpid(), sig)", self.text)
+        # and it must not fake or replace semantics
+        code = self.text[self.text.index("int sigaction("):]
+        for banned in ("dbus_", "ptrace("):
             self.assertNotIn(banned, code)
 
 
@@ -170,7 +220,7 @@ class ProbeTest(unittest.TestCase):
         self.text = PROBE.read_text()
 
     def test_alternatives_are_labelled(self):
-        self.assertIn('ALTERNATIVES = ("E", "A", "B1", "B2", "C")', self.text)
+        self.assertIn('ALTERNATIVES = ("E", "A", "B1", "B2", "C", "F")', self.text)
         self.assertIn('--alternative', self.text)
 
     def test_run_dir_exists_but_console_log_does_not(self):
@@ -278,7 +328,7 @@ class ProbeTest(unittest.TestCase):
         # and copies stderr. probe-a6-style stopping on the verdict line would
         # kill QEMU first; keep polling for MS_DUMP_END for a bounded grace.
         self.assertIn("DUMP_GRACE_S", self.text)
-        self.assertIn('want_dump = alt != "E"', self.text)
+        self.assertIn('want_dump = alt not in ("E", "F")', self.text)
         self.assertIn('"MS_DUMP_END" in text', self.text)
         self.assertIn("time.monotonic() - verdict_at >= DUMP_GRACE_S", self.text)
 

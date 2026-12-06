@@ -545,6 +545,22 @@ start_master_guarded() {
                 done
             ) &
         fi
+        # B8 (2026-12-04): absolute crash PCs in the shipped master's own
+        # backtrace can only be rebased with the library load address. This is
+        # a separate, read-only sampler (no signal into the master): at 1/3/6 s
+        # print the relevant /proc/<pid>/maps lines to the console. Opt-in.
+        if [ "${NAC_MASTER_MAPS_DUMP:-0}" = "1" ] && [ -n "$mp" ]; then
+            (
+                for s in 1 3 6; do
+                    sleep "$s"
+                    [ -r "/proc/$mp/maps" ] || { echo "NAC_MASTER_MAPS_GONE pid=$mp after=${s}s"; break; }
+                    echo "NAC_MASTER_MAPS_BEGIN pid=$mp after=${s}s"
+                    grep -E 'libHMIUtils|libc-|ld-|UIFwkMaster|libQt5Core' \
+                        "/proc/$mp/maps" 2>/dev/null | sed 's/^/NAC_MASTER_MAP /'
+                    echo "NAC_MASTER_MAPS_END pid=$mp after=${s}s"
+                done
+            ) &
+        fi
         w=0; owned_now=0
         olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}
         while [ "$w" -lt "$olimit" ]; do
