@@ -1,0 +1,27 @@
+{
+  "alternative": "E",
+  "slot": 1,
+  "stream_port": 5555,
+  "master_wait": [
+    {
+      "owned": 0,
+      "wait_s": 60,
+      "attempt": 1
+    },
+    {
+      "owned": 0,
+      "wait_s": 60,
+      "attempt": 1
+    }
+  ],
+  "master_owned_attempt1": false,
+  "stall_point": null,
+  "post_requestname": false,
+  "dump_markers": [],
+  "tasks": [],
+  "harness_confirmed": true,
+  "qemu_broken_pipe": false,
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-06T15:02:12"
+}
