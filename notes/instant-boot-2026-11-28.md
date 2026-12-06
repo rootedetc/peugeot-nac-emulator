@@ -381,3 +381,51 @@ retyped. Full suite: `python3 -m unittest discover -s tests` (284 tests,
   no QEMU is alive. Gate queue per the operator 2026-11-28: data-lane climate
   witness -> home-bar witness -> this lane's smoke-1 / create-2 / resume-1 /
   resume-2; nothing starts before the explicit gate release.
+
+## 2026-12-06 — B7: make park/release observable over the stream (code offline-verified)
+
+State on entry: in-band `NACP`/`NACR` code was merged (2026-12-01) but had
+**zero runtime evidence**; `load_to_input_ready_s=null` in every run. Three
+code-level defects explained why, all fixed here (no QEMU run yet):
+
+1. **The wire record could never be parsed.** The host wrote a 5-byte record
+   (`NACR` + action) while the guest only parses complete 6-byte records and
+   consumes 6 (`pos += 6`). Every CLI write was left pending forever.
+   `CLI_SIZE` is now 6 (magic + action + pad); the host sends the pad.
+2. **There is no frame socket to write to while the park is latched.** A parked
+   capture holds `stream_sock = -1` by design, so the frame-socket CLI cannot
+   answer `attempt` before a release (the 2026-12-01 policy tried it first and
+   then fell back to the one-byte probe, which is not the in-band channel). The
+   bridge's **probe listener** (created after the park, never rewound by
+   `loadvm`) now speaks the same protocol: it sends a `NACP` ping naming the
+   restored pid, answers a `NACR` attempt/status with the bridge's own park
+   state, and releases on a `NACR` release as well as the legacy `0x01`. It
+   also has a 300 ms receive timeout (a connect-and-close sidecar sample must
+   not block the input thread).
+3. **A probe/timer release re-parked itself.** The marker file stayed in place,
+   so the next loop iteration re-latched and the guest never streamed. Every
+   release path now unlinks the marker; `cli_apply_release()` reports whether it
+   actually consumed a park (no fake release marker).
+4. **Fresh-process resume crashed before QEMU.** `release['t_start_inband'] =
+   rel()` ran before `def rel()` in `witness()` (UnboundLocalError). Fixed to
+   0.0 (the witness clock is 0 at QEMU spawn; `-loadvm` is inside startup).
+
+Host side: `ViewerServer.probe_cli_send()` (transport `probe-listener`);
+`cli_attempt()` tries the frame socket, then the probe listener, and records
+which answered; `park_bridge_readback()` asks the just-latched bridge for
+`parked=1` **before** `savevm`; `post_release_stream_probe()` asks the
+reconnected **frame socket** for a NACR status and records the NACP pings/pids
+after the release. `smoke` mode now runs the same in-band release (it used to
+rely on the dead UART mailbox), always performs the second restore even when
+HOME is unproven, and starts a **second release cycle** for it (the reload
+rewinds the guest to the parked snapshot). Resume evidence records the base
+`rootfs-sd.img` sha256 before/after too.
+
+Claim gate unchanged: no `<30 s` claim until two fresh restores each reach a
+current-generation, input-ready carousel within 5 s of the load and the tile +
+stock-HOME leg is proven. `within_5s_budget` is only non-null where the internal
+`loadvm` duration is measured (same-process smoke); a fresh-process resume
+reports `qemu_start_to_input_ready_s` and says why the load duration is not
+separately observable.
+
+Runs: `evidence/instant-2026-12-06/` via `run_ib.sh` (slot 1, SMP=1).
