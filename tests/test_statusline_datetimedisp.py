@@ -150,6 +150,15 @@ class StockLaneContract(unittest.TestCase):
                       text)
         self.assertIn('NAC_RT_DATETIME_DISP', text)
 
+    def test_grab_statusline_reaches_the_hmi_unit_not_just_the_host(self):
+        # The bridge reads the variable inside the shipped HMI process; a host
+        # shell variable alone never crosses into the guest.  The build must
+        # append it to the HMI unit variant (opt-in), or the pixel readout is a
+        # guaranteed no-claim.
+        text = (REPO / 'tools' / 'stock_full_boot.py').read_text()
+        self.assertIn("os.environ.get('NAC_RT_GRAB_STATUSLINE') == '1'", text)
+        self.assertIn('Environment=NAC_RT_GRAB_STATUSLINE=1', text)
+
 
 if __name__ == '__main__':
     unittest.main()

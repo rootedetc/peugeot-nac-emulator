@@ -119,7 +119,7 @@ master with no `DateTimeDisp` seed.
 | `emulator-rt/guest/hmi-start.sh` | New `NAC_RT_DATETIME_DISP=1` block after the RCT copy and before `start_master_guarded`; `NAC_RT_MASTER_EARLY` now skips when the fixture is requested. Covers the diagnostic `app|combined` lane. |
 | `emulator-rt/guest/stock-overlay/run/systemd/system/nac-datetimedisp.service` (new, sha256 `e5e2715498fb33a2b3d4e0542dacb364f0bbbdcf16adb8884f6a844461c6bcd1`) | Stock-lane oneshot: `Before=ovip-sys-hmi-uifwkmasterprocess.service`, `After=nac-prepare.service dbus.service`, `Wants/After=pas-daemon.service`, condition-gated on `/run/nac-full/with-datetimedisp` and `/tmp/nac/datetimedisp-seed.sh`, `RemainAfterExit=yes` (keeps a directly-started PAS in the cgroup). |
 | `emulator-rt/guest/stock-overlay/run/systemd/system/nac-full-os.target` | `Wants=nac-datetimedisp.service`; the unit itself does nothing unless the condition marker exists. |
-| `tools/stock_full_boot.py` | `datetimedisp_marker()` validates `NAC_RT_DATETIME_DISP=0|1` and emits `nac-full/scripts/with-datetimedisp` only for `1`; stage.sh copies `/nac-full/scripts/` to `/run/nac-full/`, so the unit condition is true only for the opt-in build. |
+| `tools/stock_full_boot.py` | `datetimedisp_marker()` validates `NAC_RT_DATETIME_DISP=0|1` and emits `nac-full/scripts/with-datetimedisp` only for `1`; stage.sh copies `/nac-full/scripts/` to `/run/nac-full/`, so the unit condition is true only for the opt-in build. Also forwards `NAC_RT_GRAB_STATUSLINE=1` into the HMI unit variant when requested (host env does not cross into the guest; without that the pixel readout is a guaranteed no-claim). |
 | `tests/test_statusline_datetimedisp.py` (new, 12 tests) | Offline contract: RCT row schema/reproducibility, default asset unchanged, script/ordering/unit/target, opt-in marker, fail-closed markers, no firmware path writes. |
 
 The stock lane's diagnostic `/nac` payload (only present with `--with-display`)
@@ -188,7 +188,10 @@ One gated stock-lane run, after exactly two builds (the worker did neither):
 2. `python3 -u tools/stock_full_boot.py --with-display …` without
    `--skip-build` and with `NAC_RT_DATETIME_DISP=1` in the host env, so the
    marker `/run/nac-full/with-datetimedisp` is emitted and the stock image
-   includes the new unit.
+   includes the new unit. Add `NAC_RT_GRAB_STATUSLINE=1` to the build env if the
+   pixel leg is in scope: the build now appends it to the HMI unit variant
+   (the guest cannot see the host shell variable otherwise; the data/getter
+   markers do not need it).
 3. The run command (slot 1/2/3 per the gate; ports shift by 100/slot):
 
 ```sh

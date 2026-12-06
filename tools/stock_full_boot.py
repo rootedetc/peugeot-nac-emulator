@@ -462,6 +462,12 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         # way to tie a crash pc/lr (or a NAC_RT_GROUP pointer) to a module, since
         # the stock crash report has no maps member and ASLR moves the bases.
         variant_text += '\nEnvironment=NAC_HMI_MAPS=1\n'
+    if with_display and os.environ.get('NAC_RT_GRAB_STATUSLINE') == '1':
+        # The bridge reads this inside the HMI process.  The host env does not
+        # cross into the guest, so bake it into the stock HMI unit variant
+        # (same switch the diagnostic lane uses; the grab is a safe event-loop
+        # read of the real stock status-bar widgets, never a drawn frame).
+        variant_text += '\nEnvironment=NAC_RT_GRAB_STATUSLINE=1\n'
     if os.environ.get('NAC_FULLOS_QUIET') == '1':
         # The variant defaults NAC_RT_DBUS_TRACE=1, which floods the serial
         # console and slows TCG boots badly on loaded hosts. Later
@@ -1691,7 +1697,8 @@ def main() -> int:
         ap.error('shared status-bar layout requires display, stream and positive time bounds')
     for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4',
                  'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT',
-                 'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_DATETIME_DISP'):
+                 'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_DATETIME_DISP',
+                 'NAC_RT_GRAB_STATUSLINE'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 
