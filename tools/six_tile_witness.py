@@ -669,6 +669,38 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # say which one proved the stream.
                 rec['connected_frame'] = True
                 rec['connected'] = True
+            if (tile == 'nav'
+                    and os.environ.get('NAC_RT_OWNER_MAP') == '1'
+                    and not st.get('owner_map_staged')
+                    and now - st['t0'] > 10):
+                # W16/OD1 (CEO 2026-12-06): stage the canonical map-tar
+                # payload (read-only USB/ext4 transport image) before the
+                # nav stack starts. Host-side opt-in only -- no guest file
+                # changes, so no prepare_rt rebuild is needed. One serial
+                # line (the extra.cmd mailbox is single-slot, ~1015 bytes).
+                st['owner_map_staged'] = True
+                label = os.environ.get('NAC_OWNER_MAP_LABEL', 'NAC_OWNER_NAV')
+                manifest = os.environ.get(
+                    'NAC_OWNER_MAP_MANIFEST',
+                    '/mnt/owner-nav/owner-map-sentinel.sha256')
+                send_cmd(
+                    'echo SIX_OWNER_MAP_BEGIN; '
+                    'modprobe sd_mod; modprobe usb-storage; modprobe ext4; '
+                    'mkdir -p /mnt/owner-nav /media/datastore_rw/nav/navengine/etc; '
+                    'cp -a /etc/navkit/. /media/datastore_rw/nav/navengine/etc/ '
+                    '2>/dev/null; '
+                    'd=""; i=0; '
+                    'while [ -z "$d" ] && [ "$i" -lt 15 ]; do '
+                    f'd=$(/sbin/blkid -L {label} 2>/dev/null '
+                    f'|| blkid -L {label} 2>/dev/null); '
+                    '[ -n "$d" ] || sleep 1; i=$((i+1)); done; '
+                    'echo SIX_OWNER_DISK "$d"; '
+                    'mount -t ext4 -o ro,noload "$d" /mnt/owner-nav '
+                    '&& echo SIX_OWNER_MOUNTED || echo SIX_OWNER_MOUNT_FAIL; '
+                    f'sh /tmp/nac/nac-owner-map.sh /mnt/owner-nav {manifest}; '
+                    'echo SIX_OWNER_MAP_RC=$?; echo SIX_OWNER_MAP_END')
+                print(f'SIX nav owner-map staging issued label={label} '
+                      f'manifest={manifest}', flush=True)
             if (not rec['launched']
                     and now - st['t0'] > 20
                     and now - rec.get('last_reissue', 0.0) > 30
