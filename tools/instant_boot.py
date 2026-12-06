@@ -488,6 +488,7 @@ RELEASE_ORDER_SPACING_S = 2.0    # one CLI exchange per connection, paced
 RELEASE_ORDER_BUDGET_S = 20.0    # CLI ATTEMPT budget before the probe fallback
 PROBE_FALLBACK_S = 3.0           # probe only after this long without an answer
 DIRECT_FOLLOWUP_S = 6.0          # CLI DIRECT after a timer release
+SIDECAR_SAMPLE_S = 2.0           # carrier readback cadence while unanswered
 
 
 def cli_attempt(server) -> tuple[dict, str]:
@@ -689,13 +690,14 @@ def advance_diag_release(info: dict, server, now: float) -> None:
                 print('INSTANT release: CLI RELEASE sent 3x with no answer: '
                       'the socket accepts writes but nothing reads them', flush=True)
     # ----- carrier readback: the sidecar socket, sampled while waiting ------
+    # (release['probe'] starts as None, so unwrap it before .get())
     sampling = (ev['attempts'] and not ev.get('attempt_done')) or \
-               (ev.get('attempt_exhausted') and not info.get('probe', {}).get('sent'))
+               (ev.get('attempt_exhausted') and not (info.get('probe') or {}).get('sent'))
     if sampling and now - ev.get('t_last_sample', -1e9) >= SIDECAR_SAMPLE_S:
         ev['t_last_sample'] = now
         ev.setdefault('sidecar', []).append(sidecar_sample(server))
     # ----- probe fallback (attempt exhausted, or a release went unanswered) --
-    probe_done = info.get('probe', {}).get('sent')
+    probe_done = (info.get('probe') or {}).get('sent')
     if (ev.get('attempt_exhausted') or info.get('unanswered_release')) and not probe_done:
         if not answered:
             info['claim_carrier'] = info.get('claim_carrier') or 'stream-silent'
@@ -1575,6 +1577,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 result['qemu_img_snapshot_l'] = STATE['snapshots_after']
             if STATE.get('sigterm'):
                 result['sigterm'] = STATE['sigterm']
+            if STATE.get('witness_exception'):
+                result['witness_exception'] = STATE['witness_exception']
             write_evidence(ev / f'instant-{mode}-{label}.json', result)
         except Exception as exc:  # noqa: BLE001 - evidence must survive a build error
             print(f'INSTANT witness result build failed: {exc!r}', flush=True)
@@ -1582,6 +1586,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                       'evidence_build_error': f'{type(exc).__name__}: {exc}'}
             if STATE.get('sigterm'):
                 result['sigterm'] = STATE['sigterm']
+            if STATE.get('witness_exception'):
+                result['witness_exception'] = STATE['witness_exception']
             write_evidence(ev / f'instant-{mode}-{label}.json', result)
         finally:
             # never let the console line be the only surviving artifact
@@ -1890,7 +1896,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 return finish('guest-exited')
             time.sleep(0.05)
     except Exception as exc:  # noqa: BLE001 - never leave QEMU orphaned
-        print(f'INSTANT witness exception: {exc!r}', flush=True)
+        # Keep the traceback: a bare repr cost one run's diagnosis on
+        # 2026-12-06 (a NoneType.get crash with no frame in the evidence).
+        import traceback
+        tb = traceback.format_exc()
+        STATE['witness_exception'] = {'error': repr(exc), 'traceback': tb}
+        print(f'INSTANT witness exception: {exc!r}\n{tb}', flush=True)
         return finish('exception')
     except (SystemExit, KeyboardInterrupt) as exc:
         # qemu_rt3/run_visible_emu turn SIGTERM/SIGINT into SystemExit/

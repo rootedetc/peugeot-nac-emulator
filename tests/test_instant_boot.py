@@ -577,6 +577,35 @@ class TestStreamPark(unittest.TestCase):
         self.assertTrue(ans['answered'])
         self.assertEqual([c[0] for c in calls], ['stream', 'probe'])
 
+    def test_advance_diag_release_survives_unanswered_attempt(self):
+        # release['probe'] starts as None; the old code called .get('sent') on
+        # it and killed the whole witness before any frame (resume-1,
+        # 2026-12-06). The policy must record the attempt and return.
+        server = _FakeServer()
+
+        def cli_send(name, action, timeout_s=2.0):
+            return {'sent': False, 'answered': False, 'error': 'not connected'}
+
+        def probe(port, action, timeout_s=1.5):
+            return {'sent': True, 'answered': False, 'error': 'refused'}
+
+        server.cli_send = cli_send
+        server.probe_cli_send = probe
+        release = {'requested': True, 'parked_capture': True, 'console': None,
+                   'probe': None, 't_start_inband': 0.0}
+        old_diag, old_sidecar = instant_boot.diag_enabled, instant_boot.sidecar_sample
+        instant_boot.diag_enabled = lambda: True
+        instant_boot.sidecar_sample = lambda srv: {'stream': 'skipped'}
+        try:
+            instant_boot.advance_diag_release(release, server, 1.0)
+        finally:
+            instant_boot.diag_enabled = old_diag
+            instant_boot.sidecar_sample = old_sidecar
+        self.assertEqual(len(release['inband']['attempts']), 1)
+        self.assertFalse(release['inband']['attempts'][0]['answered'])
+        self.assertEqual(release['inband']['attempts'][0]['transport'],
+                         'probe-listener')
+
     def test_bridge_source_uses_the_same_markers(self):
         # drift guard: the guest bridge latches on the file and prints exactly
         # the markers the driver waits for
