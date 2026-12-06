@@ -1,0 +1,41 @@
+# nac-datetimedisp.service --- opt-in B3 DateTimeDisp PCL data fixture.
+#
+# Runs one oneshot before the stock UIFwkMasterProcess unit: it declares
+# ERG_DSN_BTEL_DATE_TIME_DISP_000 in the master's per-application RCT and
+# writes one byte through the shipped persistence client
+# (pclKeyWriteData), which is the same interface the car's factory/dealer
+# telecoding data materialises through.  The master's CSettingsManager ctor
+# then loads the byte and publishes isDateTimeDisp()=1 to the status-line
+# TimeGroup.
+#
+# Opt-in only: the target pulls this unit, but it does nothing unless the
+# image carries /run/nac-full/with-datetimedisp and the diagnostic payload
+# (/tmp/nac/datetimedisp-seed.sh).  Tools/stock_full_boot.py writes the
+# marker only for NAC_RT_DATETIME_DISP=1.  No stock unit or firmware byte is
+# modified; every file this unit writes lives in the disposable /Data tmpfs.
+[Unit]
+Description=NAC B3 DateTimeDisp PCL fixture (data only)
+ConditionPathExists=/run/nac-full/with-datetimedisp
+ConditionPathExists=/tmp/nac/datetimedisp-seed.sh
+DefaultDependencies=no
+After=nac-prepare.service dbus.service
+Before=ovip-sys-hmi-uifwkmasterprocess.service
+Wants=pas-daemon.service
+After=pas-daemon.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=HOME=/home/root
+Environment=XDG_RUNTIME_DIR=/tmp
+Environment=NAC_DATETIMEDISP_START_PAS=1
+ExecStart=/bin/sh /tmp/nac/datetimedisp-seed.sh
+TimeoutStartSec=300
+
+[Install]
+WantedBy=nac-full-os.target

@@ -330,6 +330,23 @@ def mock_unit_text(text: str, lines: list[str]) -> str:
     return text.replace(marker, marker + block, 1)
 
 
+def datetimedisp_marker(env):
+    """Opt-in marker for the B3 DateTimeDisp PCL fixture unit.
+
+    The unit is always part of the overlay tree but is condition-gated on
+    /run/nac-full/with-datetimedisp; only a build with NAC_RT_DATETIME_DISP=1
+    emits that marker (and the unit additionally needs the diagnostic
+    /tmp/nac/datetimedisp-seed.sh payload).  Unset/0 keeps the default unit
+    set inert, exactly like the other opt-in stock-lane fixtures.
+    """
+    flag = env.get('NAC_RT_DATETIME_DISP')
+    if flag is None or flag == '':
+        return None
+    if flag not in ('0', '1'):
+        raise SystemExit(f'NAC_RT_DATETIME_DISP must be 0 or 1 (got {flag!r})')
+    return b'1\n' if flag == '1' else None
+
+
 def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     """firmware initramfs + /nac (optional) + /nac-full/* + /init last."""
     if not FW_INITRD.is_file():
@@ -343,6 +360,15 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     if with_display:
         add_diag_nac(builder)
         builder.add_file('nac-full/with-display', b'1\n', 0o644)
+    datetimedisp = datetimedisp_marker(os.environ)
+    if datetimedisp:
+        # /nac-full/scripts is copied to /run/nac-full by stage.sh; the unit's
+        # ConditionPathExists then enables the opt-in PCL seed.  The seed
+        # script + RCT asset themselves come from the diagnostic /nac payload
+        # (present only with --with-display), which the unit also checks.
+        builder.add_file('nac-full/scripts/with-datetimedisp',
+                         datetimedisp, 0o644)
+        print('  + B3 DateTimeDisp PCL fixture marker')
 
     # Guest scripts and unit tree. The opt-in app-watch diagnostic
     # (NAC_FULLOS_APP_WATCH=1) adds its unit + script; it is excluded from the
@@ -436,6 +462,12 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         # way to tie a crash pc/lr (or a NAC_RT_GROUP pointer) to a module, since
         # the stock crash report has no maps member and ASLR moves the bases.
         variant_text += '\nEnvironment=NAC_HMI_MAPS=1\n'
+    if with_display and os.environ.get('NAC_RT_GRAB_STATUSLINE') == '1':
+        # The bridge reads this inside the HMI process.  The host env does not
+        # cross into the guest, so bake it into the stock HMI unit variant
+        # (same switch the diagnostic lane uses; the grab is a safe event-loop
+        # read of the real stock status-bar widgets, never a drawn frame).
+        variant_text += '\nEnvironment=NAC_RT_GRAB_STATUSLINE=1\n'
     if os.environ.get('NAC_FULLOS_QUIET') == '1':
         # The variant defaults NAC_RT_DBUS_TRACE=1, which floods the serial
         # console and slows TCG boots badly on loaded hosts. Later
@@ -1664,7 +1696,9 @@ def main() -> int:
             and (not args.with_display or args.no_stream or args.frame_wait <= 0 or args.timeout <= 0)):
         ap.error('shared status-bar layout requires display, stream and positive time bounds')
     for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4',
-                 'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT', 'NAC_RT_TIMEGROUP_PROBE'):
+                 'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT',
+                 'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_DATETIME_DISP',
+                 'NAC_RT_GRAB_STATUSLINE'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 

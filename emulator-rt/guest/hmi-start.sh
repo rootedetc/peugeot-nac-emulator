@@ -564,7 +564,8 @@ app|combined)
     if [ "${NAC_RT_MASTER_EARLY:-0}" = "1" ]; then
         if [ "${NAC_RT_AEC_DEBUG:-1}" != "1" ]; then
             echo NAC_RT_MASTER_EARLY_SKIPPED reason=aec_debug
-        elif [ "${NAC_RT_SEED_RCT:-0}" = "1" ] || [ "${NAC_RT_SEED_HMI_LUC:-0}" = "1" ]; then
+        elif [ "${NAC_RT_SEED_RCT:-0}" = "1" ] || [ "${NAC_RT_SEED_HMI_LUC:-0}" = "1" ] ||
+             [ "${NAC_RT_DATETIME_DISP:-0}" = "1" ]; then
             echo NAC_RT_MASTER_EARLY_SKIPPED reason=persistence_seed
         else
             master_early=1
@@ -982,6 +983,18 @@ fi
             done
         done
         echo "NAC_RCT_SEED units=$nac_rct_units"
+    fi
+    # ---- B3 clock availability: opt-in DateTimeDisp PCL fixture -----------
+    # The master's CSettingsManager ctor reads ERG_DSN_BTEL_DATE_TIME_DISP_000
+    # through the real PCL client before SharedMemoryManager publishes the
+    # isDateTimeDisp() flag.  Seed the declared RCT row and the one byte here,
+    # before start_master_guarded, so the ctor's CKey::load() sees it.  This is
+    # data only (registry default 00 -> fixture 01); no stock file is changed.
+    # The script starts the real pers_admin_svc in this lane when
+    # NAC_RT_APP_SERVICES did not, because pclInitLibrary() needs it.
+    if [ "${NAC_RT_DATETIME_DISP:-0}" = "1" ]; then
+        NAC_DATETIMEDISP_START_PAS=1 \
+            /bin/sh /tmp/nac/datetimedisp-seed.sh
     fi
     if [ "$master_early" = "1" ]; then
         echo NAC_RT_MASTER_EARLY_REUSED

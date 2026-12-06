@@ -1,5 +1,18 @@
 # B3 status-line availability gate — `DateTimeDisp` is shared-memory settings (2026-12-06)
 
+> **Correction 2026-12-06 (W26/W27 reconciliation):** the app-side getter
+> reads shared memory (this note), but the shared-memory byte is loaded at
+> master construction from the PCL resource
+> `ERG_DSN_BTEL_DATE_TIME_DISP_000` in the **master's** namespace
+> (`ovip-sys-hmi-uifwkmasterprocess`) by
+> `CSettingsManager::C1 -> CKey::load(bool&) -> pclKeyReadData`. The sentence
+> in §3 below (“not a telecoding key we can write”) is therefore too strong:
+> it is not writable from the host directly, but it is writable in-guest
+> through the real PCL client, with an RCT row declaring the resource first.
+> The SSW Coding registry and the PCL RCT row are two different layers, not
+> alternatives. Verified addresses and the implemented opt-in fixture:
+> `notes/re/statusline-datetimedisp-reconcile-2026-12-06.md`.
+
 Addendum to `evidence/statusline-2026-12-06/README.md` (§2 "availability is
 gated") and board §7.12. Host-side static read only; nothing executed, no
 firmware byte written.
