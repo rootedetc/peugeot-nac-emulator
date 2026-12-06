@@ -1,0 +1,52 @@
+# W24 offline validation — 2026-12-06T14:15:05Z
+# host: Darwin arm64 | no QEMU, no gate slot, no build
+
+## sh -n
+seed_dipo_keys.sh: syntax OK
+dipo_observe.sh: syntax OK
+
+## no-GO refusal (seed)
+PREPARE FIRST: sh tools/seed_dipo_keys.sh --prepare
+READY P5a dipo-seed cmd=NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=1 NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 NAC_RT_APP_SERVICES=1 NAC_RT_SEED_RCT=1 NAC_RT_SEED_RCT_UNITS=ovip-sys-conn-carplay sh tools/seed_dipo_keys.sh --go slot=1 eta=8
+seed_dipo_keys: NO GO -- not starting QEMU.
+The only command this script will run after an explicit GO slot=<n> is:
+  NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=<n> NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 \
+  NAC_RT_APP_SERVICES=1 NAC_RT_SEED_RCT=1 NAC_RT_SEED_RCT_UNITS=ovip-sys-conn-carplay \
+  sh tools/qemu_gate.sh python3 -u tools/run_visible_emu.py \
+     --mode combined --console-commands --headless --skip-build --run-dir <evidence>/run-slot<n>
+Guest side waits for org.genivi.persistence.admin, then pclKeyWriteData for:
+  ERG_OVIP_LOADING_SETUP_VARIANTS = 00001000000000000000   (DIPO = byte 2 bit 4)
+  ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 = 01
+exit=3
+
+## no-GO refusal (observe)
+READY P5a dipo-observe cmd=NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=1 NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 NAC_RT_APP_SERVICES=1 sh tools/dipo_observe.sh --go slot=1 --secs 120 eta=10
+dipo_observe: NO GO -- not starting QEMU.
+The only command this script will run after an explicit GO slot=<n> is:
+  NAC_QEMU_SLOTS=3 NAC_QEMU_SLOT_PREF=<n> NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 \
+  NAC_RT_APP_SERVICES=1 sh tools/qemu_gate.sh python3 -u tools/run_visible_emu.py \
+     --mode combined --console-commands --headless --skip-build --run-dir <evidence>/run-slot<n>
+Observed names: com.contiautomotive.cedc, com.ovip.carplay.CarPlayQtService,
+  com.contiautomotive.WIFI.MgrService, org.genivi.persistence.admin,
+  com.ovip.uifwk, com.contiautomotive.Multimedia.
+exit=3
+
+## --prepare (generated fixture; deleted afterwards, not committed)
+RCT fixture: /Users/marko/.local/share/opencode/worktree/b7cbce/orch-dipo-seed/emulator-rt/guest/assets/rct-dipo-carplay.itz app=ovip-sys-conn-carplay magic=b'SQLite format 3\x00'
+seed_dipo_keys: generated
+  /Users/marko/.local/share/opencode/worktree/b7cbce/orch-dipo-seed/emulator-rt/guest/assets/rct-dipo-carplay.itz
+  /Users/marko/.local/share/opencode/worktree/b7cbce/orch-dipo-seed/emulator-rt/guest/assets/pcl-carplay-dipo.txt
+Both are EMULATOR FIXTURES (only DIPO asserted; not car data).
+Now build the guest image (expensive; <=2 guests, never at the 3-guest ceiling):
+  NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
+f76d611cd16392cb58887ee0be60a73d085891a4686ce29d0a72f52936d280e4  emulator-rt/guest/assets/rct-dipo-carplay.itz
+e8a022c13a094ebbbdb6f172c27a761e6c3de2cb2941d5a1e180d72cae178e35  emulator-rt/guest/assets/pcl-carplay-dipo.txt
+ERG_OVIP_LOADING_SETUP_VARIANTS	00001000000000000000
+ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000	01
+RCT LocalDB rows: [('ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000', 212), ('ERG_OVIP_LOADING_SETUP_VARIANTS', 212)]
+
+## REA evidence ids (portable export reader; session ledger, re-derivable)
+libSystemConfiguration.so ev_827bc21b4da1c4debda2e20655bf8799e348d816e1b08824098a0a01fcdd79be
+libCarPlayAL.so.1.0.0     ev_09afd60e33a869752027e8027338b6e7637af7e57efa817cd8985f89ced3e6a4
+libSystemConfigurationService.so ev_de39c9f252d871061b24563072d32302dc3d9788c2f783a3553aaf9cba6c5298
+libpersistence_client_library.so.7.3.10 ev_3a22b1456844bedc4f121b27b169c04274d8bc45a573ba041e37813861bf5b99
