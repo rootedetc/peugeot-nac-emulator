@@ -571,6 +571,36 @@ def reset_release_cycle(release: dict) -> None:
     release['t_start_inband'] = time.monotonic() - STATE.get('t_qemu', time.monotonic())
 
 
+def observe_hmi_after_restore(st: dict, server, now: float) -> None:
+    """Record what the HMI stream is doing after a restore (host-side, cheap).
+
+    The restored UART is dead, so the only truthful post-restore facts are on
+    the stream channel: NACP pings (bridge alive + pid), connection generation
+    churn, and whatever frame bytes actually arrive. Naming them beats guessing
+    why no frame passed the carousel threshold (resume-2, 2026-12-06).
+    """
+    link = server.link_state('hmi')
+    st['hmi_link'] = link
+    hmi = hmi_stream(server)
+    if hmi is None:
+        return
+    latest = getattr(hmi, 'latest', None)
+    if latest is None:
+        return
+    seq = getattr(latest, 'sequence', None)
+    if st.get('hmi_latest_seq') == seq:
+        return
+    st['hmi_latest_seq'] = seq
+    f = server.stream_frames.get('hmi') or latest
+    px = nonblack(f) if f is not None else 0
+    st['hmi_latest_frame'] = {
+        'sequence': seq, 'width': getattr(f, 'width', None),
+        'height': getattr(f, 'height', None), 'nonblack': px,
+        'generation': getattr(hmi, 'generation', None),
+        'frame_generation': getattr(hmi, 'frame_generation', None),
+    }
+
+
 def advance_diag_release(info: dict, server, now: float) -> None:
     """Drive the in-band release policy once per witness poll (never blocks)."""
     if not diag_enabled() or info.get('released'):
@@ -1642,6 +1672,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
         hmi = hmi_stream(server)
         if hmi is not None:
             st['hmi_generations'].add(hmi.generation)
+        if mode in ('resume', 'smoke'):
+            observe_hmi_after_restore(st, server, now)
         if st['t_first_frame'] is None:
             f = frames.get('hmi')
             if f is not None and f.width == 1920 and f.height == 720 and nonblack(f) >= FRAME_NONBLACK_MIN:
