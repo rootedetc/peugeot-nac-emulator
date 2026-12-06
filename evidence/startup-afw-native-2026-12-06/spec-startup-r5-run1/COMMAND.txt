@@ -1,0 +1,37 @@
+Startup variant A replication #5 (spec-startup-r5)
+Date: 2026-12-06
+Branch: zeron/orch-startup-replica5
+HEAD: 2abd6c5904e0d28aa74312538cb07d3f7526c42f (main at spawn; no rebase)
+
+Build:
+  NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
+
+Build results (identical to variant A / r1-r3 fixed artifacts):
+  libNacAfwInit.so sha256 d0245bddc87e2c4b0e0962131dfaf65f4b2832e43e8fcb1de5a43a1b8b8d9aea
+  rt.cpio.gz       sha256 ddb293996eff2a74c0e91e823dd07ecf893db8dfe712e0b838bb7be0e2df55e4
+  initrd entry nac/libNacAfwInit.so sha256 d0245bddc87e2c4b0e0962131dfaf65f4b2832e43e8fcb1de5a43a1b8b8d9aea
+  shim signature: 0x mvn r0,#1 (old RTLD_NEXT=-2), 7x mvn r0,#0 (fixed RTLD_NEXT=-1)
+
+Gated boot (own slot 5; gate released it on exit):
+  NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=5 NAC_QEMU_MAX_HOST_SLOTS=9 \
+  NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 \
+  NAC_RT_AEC_DEBUG=0 NAC_RT_AFW_NATIVE=1 \
+  NAC_RT_HMI_TAIL=0 NAC_MASTER_OWN_WAIT_SECS=180 \
+  sh tools/qemu_gate.sh python3 tools/master_stall_probe.py \
+    --alternative E \
+    --evidence "$PWD/evidence/startup-afw-native-2026-12-06/spec-startup-r5-run1" \
+    --timeout 1200
+
+Observed gate lines:
+  qemu-gate: acquired slot 5 (pid 77664)
+  master-stall-probe slot=5 stream_port=5955
+
+Probe result:
+  master_owned_attempt1 = true
+  NAC_MASTER_WAIT owned=1 wait=24s attempt=1 pid=834 lived=0 comm=UIFwkMasterProc
+  NAC_AFW_INIT_END trigger=constructor libs=8
+  34f49eac occurrences = 0
+  NAC_RT_CRASH occurrences = 0
+
+Honesty: vehicle_tested=false, installable=false.
+No firmware/NAND/eMMC/SWL writes; QEMU snapshot=on via tools/qemu_gate.sh.
