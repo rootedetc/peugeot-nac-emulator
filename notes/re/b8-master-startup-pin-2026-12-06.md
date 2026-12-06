@@ -56,9 +56,9 @@ loses one of those one-shot events, not a random master fault.
    the mock can overwrite the target, and later registrants never get a notify.
    Either way the master stays alive in `QGuiApplication::exec()` with no
    `RequestName` — exactly the B8 shape (`owned=0`, master present, no request).
-   The current B8 probe lane is **hmi/native**, so (a) is the primary mechanism
-   there; the combined lane’s (b) is a separate, equally concrete way to starve
-   the same gate.
+   The current B8 probe lane is **hmi/native**, so the AFW/AFW-activation
+   mechanism is primary there; the combined lane’s mock-single-client mechanism
+   is a separate, equally concrete way to starve the same gate.
 
 5. **Concrete fix hypothesis:** make the ProfileManagement provider
    deterministic and multi-client, and make the AFW shim safe to enable:
