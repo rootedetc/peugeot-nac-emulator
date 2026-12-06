@@ -1,0 +1,21 @@
+run: evidence/statusline-2026-12-06/spec-status-frame-run1
+source: console.log (307397 bytes)
+
+== clock ==
+seeded                     PASS      fixture and PCL readback are green; clock anchor 2026-11-24 12:14
+master_consumption         NO_CLAIM  no clock master-consumption marker in the console
+timegroup_validity         NO_CLAIM  reconnect_exit avail=0 valid=0 is pre-signal; no clock slot exit was observed
+shared_window_composition  FAIL      missing visible clock or temperature group on the shared window
+bright_text_pixels         NO_CLAIM  no shared-window swap frame was selected; 4 other 1920x720 frame(s) were measured for context only and never count as status-line evidence
+verdict: NO_CLAIM (blocked at master_consumption)
+
+== temperature ==
+seeded                     PASS      mock publishes ext_temp 18.5 C (id 405); sensor sends not logged
+master_consumption         NO_CLAIM  no temperature master-consumption marker in the console
+timegroup_validity         NO_CLAIM  no temperature availability probe in this run; visibility of the group is not availability of the value
+shared_window_composition  FAIL      missing visible clock or temperature group on the shared window
+bright_text_pixels         NO_CLAIM  no shared-window swap frame was selected; 4 other 1920x720 frame(s) were measured for context only and never count as status-line evidence
+verdict: NO_CLAIM (blocked at master_consumption)
+
+overall: NO_CLAIM (require=both)
+vehicle_tested=false installable=false

@@ -1,0 +1,21 @@
+listen 127.0.0.1:5655
+connected peer=127.0.0.1:59587
+disconnected
+connected peer=127.0.0.1:59588
+disconnected
+connected peer=127.0.0.1:59589
+disconnected
+connected peer=127.0.0.1:59590
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=851921
+selected seq=2 dims=1920x720 nonzero_bytes=851921 frame=evidence/statusline-2026-12-06/spec-status-frame-run1/frame-1920x720-seq2-seq2.ppm png=evidence/statusline-2026-12-06/spec-status-frame-run1/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=1127048
+selected seq=3 dims=1920x720 nonzero_bytes=1127048 frame=evidence/statusline-2026-12-06/spec-status-frame-run1/frame-1920x720-seq3-seq3.ppm png=evidence/statusline-2026-12-06/spec-status-frame-run1/frame-1920x720-seq3-seq3.png
+frame seq=4 dims=1920x720 bytes=4147200 nonzero_bytes=995017
+selected seq=4 dims=1920x720 nonzero_bytes=995017 frame=evidence/statusline-2026-12-06/spec-status-frame-run1/frame-1920x720-seq4-seq4.ppm png=evidence/statusline-2026-12-06/spec-status-frame-run1/frame-1920x720-seq4-seq4.png
+frame seq=5 dims=1920x720 bytes=4147200 nonzero_bytes=995017
+selected seq=5 dims=1920x720 nonzero_bytes=995017 frame=evidence/statusline-2026-12-06/spec-status-frame-run1/frame-1920x720-seq5-seq5.ppm png=evidence/statusline-2026-12-06/spec-status-frame-run1/frame-1920x720-seq5-seq5.png
+disconnected
+connected peer=127.0.0.1:59595
+disconnected

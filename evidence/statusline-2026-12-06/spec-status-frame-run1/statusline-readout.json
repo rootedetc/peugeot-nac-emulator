@@ -1,0 +1,588 @@
+{
+  "schema": 1,
+  "tool": "tools/statusline_acceptance.py",
+  "run_dir": "evidence/statusline-2026-12-06/spec-status-frame-run1",
+  "source": {
+    "console": "console.log",
+    "bytes": 307397
+  },
+  "stages": [
+    "seeded",
+    "master_consumption",
+    "timegroup_validity",
+    "shared_window_composition",
+    "bright_text_pixels"
+  ],
+  "labels": {
+    "clock": {
+      "stages": {
+        "seeded": {
+          "status": "PASS",
+          "detail": "fixture and PCL readback are green; clock anchor 2026-11-24 12:14",
+          "evidence": {
+            "fixture_app": "ovip-sys-hmi-uifwkmasterprocess",
+            "fixture_key": "ERG_DSN_BTEL_DATE_TIME_DISP_000",
+            "fixture_value": "01",
+            "fixture_done_ok": "1",
+            "pcl_init_rc": "0",
+            "pcl_write_rc": "1",
+            "pcl_read_hex": "01",
+            "pcl_seed_done": {
+              "ok": "1",
+              "fail": "0"
+            },
+            "clock_set_ok": 7,
+            "clock_set_failed": 1,
+            "clock_anchor": "2026-11-24 12:14",
+            "expected_text": "12:14"
+          }
+        },
+        "master_consumption": {
+          "status": "NO_CLAIM",
+          "detail": "no clock master-consumption marker in the console",
+          "evidence": {
+            "events": [],
+            "hints": []
+          }
+        },
+        "timegroup_validity": {
+          "status": "NO_CLAIM",
+          "detail": "reconnect_exit avail=0 valid=0 is pre-signal; no clock slot exit was observed",
+          "evidence": {
+            "exits": {
+              "reconnect_exit": {
+                "line": 1479,
+                "avail": 0,
+                "valid": 0
+              }
+            },
+            "reconnect_exit": {
+              "line": 1479,
+              "avail": 0,
+              "valid": 0
+            }
+          }
+        },
+        "shared_window_composition": {
+          "status": "FAIL",
+          "detail": "missing visible clock or temperature group on the shared window",
+          "evidence": {
+            "shared_window": "0x257c930",
+            "attached": [
+              "LW",
+              "RW"
+            ],
+            "reparented": [
+              "LW",
+              "RW"
+            ],
+            "forced_time_temp": true,
+            "groups": {
+              "LW": {
+                "group": "0x2640930",
+                "item": "0x2643190",
+                "item_vis": "1",
+                "visibility": "1",
+                "parent": "0x2611980",
+                "loader": "0x2611980",
+                "item_window": "(nil)",
+                "loader_window": "(nil)",
+                "in_frame": "1",
+                "size": "150x85",
+                "live": false
+              },
+              "RW": {
+                "group": "0x26449e0",
+                "item": "0x265dab0",
+                "item_vis": "1",
+                "visibility": "1",
+                "parent": "0x2659990",
+                "loader": "0x2659990",
+                "item_window": "(nil)",
+                "loader_window": "(nil)",
+                "in_frame": "0",
+                "size": "320x85",
+                "live": false
+              }
+            },
+            "frame_markers": [
+              {
+                "seq": 5,
+                "window": "0x257c930",
+                "size": "1920x720",
+                "matches_shared": true
+              }
+            ],
+            "capture_json": {
+              "g3": "NO_CLAIM",
+              "reason": "missing visible clock or temperature group on the shared window",
+              "seq": null,
+              "stopped": "statusbar-frame-timeout",
+              "capture_timeout_seconds": 240
+            },
+            "statusbar_capture_reason": "missing visible clock or temperature group on the shared window",
+            "selected_seq": null,
+            "frames_on_disk": {
+              "5": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq5-seq5.png"
+              },
+              "4": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq4-seq4.png"
+              },
+              "3": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq3-seq3.png"
+              },
+              "2": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq2-seq2.png"
+              }
+            }
+          }
+        },
+        "bright_text_pixels": {
+          "status": "NO_CLAIM",
+          "detail": "no shared-window swap frame was selected; 4 other 1920x720 frame(s) were measured for context only and never count as status-line evidence",
+          "evidence": {
+            "selected_seq": null,
+            "non_shared_frames": [
+              {
+                "seq": 2,
+                "name": "frame-1920x720-seq2-seq2.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 3,
+                "name": "frame-1920x720-seq3-seq3.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 4,
+                "name": "frame-1920x720-seq4-seq4.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 5,
+                "name": "frame-1920x720-seq5-seq5.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              }
+            ],
+            "acceptance_frame": null
+          }
+        }
+      },
+      "verdict": "NO_CLAIM",
+      "blocked_by": "master_consumption"
+    },
+    "temperature": {
+      "stages": {
+        "seeded": {
+          "status": "PASS",
+          "detail": "mock publishes ext_temp 18.5 C (id 405); sensor sends not logged",
+          "evidence": {
+            "published": "ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run",
+            "sensor_id": 405,
+            "celsius": 18.5,
+            "send_markers": 0,
+            "send_bytes": []
+          }
+        },
+        "master_consumption": {
+          "status": "NO_CLAIM",
+          "detail": "no temperature master-consumption marker in the console",
+          "evidence": {
+            "events": [],
+            "hints": []
+          }
+        },
+        "timegroup_validity": {
+          "status": "NO_CLAIM",
+          "detail": "no temperature availability probe in this run; visibility of the group is not availability of the value",
+          "evidence": {
+            "exits": {}
+          }
+        },
+        "shared_window_composition": {
+          "status": "FAIL",
+          "detail": "missing visible clock or temperature group on the shared window",
+          "evidence": {
+            "shared_window": "0x257c930",
+            "attached": [
+              "LW",
+              "RW"
+            ],
+            "reparented": [
+              "LW",
+              "RW"
+            ],
+            "forced_time_temp": true,
+            "groups": {
+              "LW": {
+                "group": "0x2640930",
+                "item": "0x2643190",
+                "item_vis": "1",
+                "visibility": "1",
+                "parent": "0x2611980",
+                "loader": "0x2611980",
+                "item_window": "(nil)",
+                "loader_window": "(nil)",
+                "in_frame": "1",
+                "size": "150x85",
+                "live": false
+              },
+              "RW": {
+                "group": "0x26449e0",
+                "item": "0x265dab0",
+                "item_vis": "1",
+                "visibility": "1",
+                "parent": "0x2659990",
+                "loader": "0x2659990",
+                "item_window": "(nil)",
+                "loader_window": "(nil)",
+                "in_frame": "0",
+                "size": "320x85",
+                "live": false
+              }
+            },
+            "frame_markers": [
+              {
+                "seq": 5,
+                "window": "0x257c930",
+                "size": "1920x720",
+                "matches_shared": true
+              }
+            ],
+            "capture_json": {
+              "g3": "NO_CLAIM",
+              "reason": "missing visible clock or temperature group on the shared window",
+              "seq": null,
+              "stopped": "statusbar-frame-timeout",
+              "capture_timeout_seconds": 240
+            },
+            "statusbar_capture_reason": "missing visible clock or temperature group on the shared window",
+            "selected_seq": null,
+            "frames_on_disk": {
+              "5": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq5-seq5.png"
+              },
+              "4": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq4-seq4.png"
+              },
+              "3": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq3-seq3.png"
+              },
+              "2": {
+                "formats": [
+                  "png"
+                ],
+                "name": "frame-1920x720-seq2-seq2.png"
+              }
+            }
+          }
+        },
+        "bright_text_pixels": {
+          "status": "NO_CLAIM",
+          "detail": "no shared-window swap frame was selected; 4 other 1920x720 frame(s) were measured for context only and never count as status-line evidence",
+          "evidence": {
+            "selected_seq": null,
+            "non_shared_frames": [
+              {
+                "seq": 2,
+                "name": "frame-1920x720-seq2-seq2.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 3,
+                "name": "frame-1920x720-seq3-seq3.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 4,
+                "name": "frame-1920x720-seq4-seq4.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              },
+              {
+                "seq": 5,
+                "name": "frame-1920x720-seq5-seq5.png",
+                "used_for_claim": false,
+                "clock": {
+                  "band": [
+                    1600,
+                    0,
+                    1920,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                },
+                "temperature": {
+                  "band": [
+                    0,
+                    0,
+                    320,
+                    90
+                  ],
+                  "measured": true,
+                  "bright_pixels": 0,
+                  "fraction": 0.0,
+                  "components": 0,
+                  "bbox": null,
+                  "text_like": false,
+                  "reason": "no bright pixels"
+                }
+              }
+            ],
+            "acceptance_frame": null
+          }
+        }
+      },
+      "verdict": "NO_CLAIM",
+      "blocked_by": "master_consumption"
+    }
+  },
+  "require": "both",
+  "verdict": "NO_CLAIM",
+  "accepted": false,
+  "safety": {
+    "vehicle_tested": false,
+    "installable": false
+  },
+  "notes": [
+    "stage evidence is independent; a seed readback is not master consumption and a marker is not a pixel",
+    "only the frame selected by NAC_RT_STATUSBAR_FRAME is measured for acceptance; other 1920x720 frames are context-only"
+  ]
+}
