@@ -650,7 +650,11 @@ def advance_diag_release(info: dict, server, now: float) -> None:
     answered = [a for a in ev['attempts'] if a.get('answered')]
     if answered and not ev.get('release_done'):
         ans = answered[-1]['answer'] or {}
-        if ans.get('parked') in (0, None) and not ans.get('park_wanted'):
+        if ans.get('parked') in (0, None):
+            # Not latched any more: either the park never survived the restore
+            # or another transport already released it (console marker in the
+            # same-process smoke run). Nothing to release; say so instead of
+            # sending a no-op RELEASE and calling it in-band.
             ev['release_done'] = True
             ev['release_mode'] = 'none-needed'
             info['mode'] = 'cache-or-direct'
