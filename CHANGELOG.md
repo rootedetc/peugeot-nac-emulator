@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-06 — focused app-switch / relaunch witness
+
+- Added `tools/app_switch_witness.py`: one gated boot drives a fixed sequence
+  (`media -> HOME -> settings -> HOME -> media -> HOME` by default) and fails
+  closed unless **every** transition has a fresh real stream frame (new stream
+  generation or newer sequence, first observed after the trigger) and its
+  counted guest-side marker — `NAC_TILE_APP_SHOW_SENT` for an app show, the
+  shipped HMI's `MenuPopup_GeneralMenuLogic.qml` `requestShow` count for HOME.
+  It reuses the existing tile launcher, `nac-home-cmd.sh` and
+  `nac-evidence.sh`; it does not change HOME HMI instrumentation, does not use
+  the SSW workaround, and does not aggregate full-OS acceptance.
+- Added `tests/test_app_switch_witness.py` (offline): freshness, counted
+  markers, fail-closed open/HOME verdicts, nonce-scoped evidence parsing,
+  no-pass-without-all-legs, and source checks for the stock inputs/honesty
+  flags. No runtime evidence is claimed by either change.
+
 ## 2026-12-06 — current-board rollover
 
 - Created [`notes/STATUS-2026-12-06.md`](notes/STATUS-2026-12-06.md) as the

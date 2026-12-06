@@ -155,6 +155,15 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
   SIX_EVIDENCE=evidence/my-six-tile python3 -u tools/six_tile_witness.py
 ```
 
+Focused app-switch / relaunch witness (each transition must have a fresh real
+stream frame and its counted guest-side app-show / carousel-requestShow marker):
+
+```sh
+sh tools/qemu_gate.sh env NAC_RT_STREAM_PARK=0 \
+  ASW_SEQUENCE=media,settings,media \
+  ASW_EVIDENCE=evidence/my-app-switch python3 -u tools/app_switch_witness.py
+```
+
 ## Layout
 
 | Path | What |
