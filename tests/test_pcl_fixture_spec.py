@@ -87,6 +87,12 @@ class GeneratedAssets(unittest.TestCase):
                 if key in self.factory:
                     self.assertEqual(raw, self.factory[key], f'{unit}:{key}')
                     continue
+                if tag == 'drive':
+                    # The one non-factory drive value is the documented ICE
+                    # fixture (no hybrid); it must stay exactly that byte.
+                    self.assertIn(key, spec.DRIVE_FIXTURE_VALUES, f'{unit}:{key}')
+                    self.assertEqual(raw, spec.DRIVE_FIXTURE_VALUES[key])
+                    continue
                 # Climate fixture choice: every seeded registry key is a
                 # single-byte resource the registry defines, set to 01 as the
                 # documented emulator assumption (never claimed as the car's
@@ -168,6 +174,52 @@ class GeneratedAssets(unittest.TestCase):
         _, declared, seeds = self.specs['ovip-sys-hmi-settings-app']
         self.assertIn(spec.PRIVACY_KEY, declared)
         self.assertNotIn(spec.PRIVACY_KEY, seeds)
+
+
+class DriveFixture(unittest.TestCase):
+    """Drive: the app's own PCL namespace gets the shipped factory values."""
+
+    def setUp(self):
+        if not spec.FACTORY_DOC.exists():
+            self.skipTest('firmware rootfs not staged')
+        self.factory = spec.load_factory()
+        self.specs = spec.app_specs(self.factory)
+
+    def test_drive_unit_is_the_name_the_shipped_app_passes_to_pcl(self):
+        # DriveApplication disassembly at 0x69798 calls
+        # pclInitLibrary("ovip-sys-veh-drive-app", 0); the RCT directory must
+        # use the same name or the app cannot see the seeded rows.
+        self.assertIn('ovip-sys-veh-drive-app', self.specs)
+
+    def test_drive_seeds_factory_values_plus_declared_fixture(self):
+        _, declared, seeds = self.specs['ovip-sys-veh-drive-app']
+        self.assertEqual(set(seeds),
+                         set(self.factory) | set(spec.DRIVE_FIXTURE_VALUES))
+        for key in spec.DRIVE_PCL_KEYS:
+            self.assertIn(key, declared)
+        # The only non-factory seed is the documented ICE fixture byte; every
+        # other payload is the shipped factory value verbatim.
+        path = ASSETS / 'pcl-drive.txt'
+        lines = {}
+        for line in path.read_text().splitlines():
+            if not line or line.startswith('#'):
+                continue
+            key, hexdata = line.split('\t')
+            lines[key] = bytes.fromhex(hexdata)
+        for key, raw in self.factory.items():
+            self.assertEqual(lines[key], raw, key)
+        self.assertEqual(lines['ERG_OVIP_DRIVE_HYBRID_LUC_KEY'], b'\x00')
+
+    def test_drive_rct_declares_registry_and_factory_resources(self):
+        _, declared, _ = self.specs['ovip-sys-veh-drive-app']
+        registry = spec.registry_rows()
+        self.assertTrue(registry)
+        for key in ('ERG_OVIP_DRIVE_HYBRID_LUC_KEY',
+                    'ERG_OVIP_AKS_BTEL_AAS_000',
+                    'ERG_OVIP_DRG_BTEL_INIT_DSGI_001'):
+            self.assertIn(key, declared)
+        self.assertTrue(set(self.factory) <= set(declared))
+        self.assertTrue(set(registry) <= set(declared))
 
 
 class SeederContract(unittest.TestCase):

@@ -946,7 +946,11 @@ fi
         # shipped factory telecoding resources (tools/pcl_fixture_spec.py) so
         # libNacPclSeed.so can write their values through the real PCL API.
         if [ "${NAC_RT_SEED_RCT_FACTORY:-0}" = "1" ]; then
-            for nac_u in ovip-sys-media-app ovip-sys-veh-climate; do
+            # ovip-sys-veh-drive-app is the unit DriveApplication itself passes
+            # to pclInitLibrary(); its factory telecoding fixture is
+            # rct-factory-drive.itz (data only, see tools/pcl_fixture_spec.py).
+            for nac_u in ovip-sys-media-app ovip-sys-veh-climate \
+                         ovip-sys-veh-drive-app; do
                 case " $nac_rct_units " in
                     *" $nac_u "*) ;; *) nac_rct_units="$nac_rct_units $nac_u" ;;
                 esac
@@ -969,6 +973,7 @@ fi
                 ovip-sys-hmi-settings-app)  nac_rct_tag=settings ;;
                 ovip-sys-media-app)         nac_rct_tag=media ;;
                 ovip-sys-veh-climate)       nac_rct_tag=climate ;;
+                ovip-sys-veh-drive-app)     nac_rct_tag=drive ;;
                 *)
                     nac_rct=/tmp/nac/assets/rct-empty.itz ;;
             esac

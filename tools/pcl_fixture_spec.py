@@ -81,6 +81,35 @@ CLIMATE_PCL_KEYS = (
     'ERG_OVIP_E84_BTEL_FRAGRANCE_CFG_000',
 )
 
+# Drive: the shipped DriveApplication calls
+#   pclInitLibrary("ovip-sys-veh-drive-app", 0)
+# and reads the four literals below through its own PCL client (plus the
+# telecoding values its DiagnosisService reads through the same library). The
+# factory document carries all of the vehicle option/function values; the
+# registry CSV supplies the shipped 00 default for the rest. Seeding the whole
+# factory document gives the drive unit the same telecoding a factory-
+# provisioned car has, no invented values.
+DRIVE_PCL_KEYS = (
+    'ERG_DUI_BTEL_OBC_STT_000',            # Stop & Start on-board computer
+    'ERG_OVIP_D32_BTEL_TYPE_ENERGIE_000',  # energy type
+    'ERG_OVIP_DAT_ODB_RATE_GALLON',        # consumption rate unit
+    'ERG_OVIP_DAT_ODB_RATE_MI',
+    'ERG_OVIP_OPTION_IDVR',                # IDVR option (captured literal)
+    # Declared so the DiagnosisService read finds a real (zero = no hybrid)
+    # row for the owner's ICE car; the factory document carries no value.
+    'ERG_OVIP_DRIVE_HYBRID_LUC_KEY',
+)
+DRIVE_UNIT = 'ovip-sys-veh-drive-app'
+# Emulator fixture choice, NOT a car value: the owner's NAC is ICE.  The
+# DriveApplication reads this key once at init; the tile show call with the
+# stock purpose 0 writes it back as 1 (hybrid) before showing HYBRID_0110.
+# Declaring it zero (and using the non-hybrid show path) is what makes the
+# shipped app load its DRIVE_0001 primary screen.  Every factory-backed value
+# still comes from the shipped document.
+DRIVE_FIXTURE_VALUES = {
+    'ERG_OVIP_DRIVE_HYBRID_LUC_KEY': b'\x00',
+}
+
 PRIVACY_KEY = 'ERG_OVIP_PRIVACY_MODE_VALUE'   # libSettingsAppLogic 0x36bf094c
 
 # The shipped factory telecoding document has no climate key at all, but the
@@ -96,8 +125,8 @@ REGISTRY_CSV = (REPO / 'firmware' / 'w4-44.07.33.32' / 'unpacked' /
                 'Si' / 'OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv')
 
 
-def registry_defaults(path=REGISTRY_CSV):
-    """key -> (size, default_bytes) for the climate telecoding resources."""
+def registry_rows(path=REGISTRY_CSV):
+    """key -> (size, shipped_default_bytes) for every registry resource."""
     import csv
     import re as _re
     if not path.exists():
@@ -108,8 +137,6 @@ def registry_defaults(path=REGISTRY_CSV):
             if len(row) < 19 or not row[1].startswith('ERG_'):
                 continue
             key = row[1]
-            if not (_re.search(r'CLIM|AIRFLOW|HEATED_SEAT|AirQuality', key)):
-                continue
             try:
                 size = int(row[3])
             except ValueError:
@@ -118,6 +145,13 @@ def registry_defaults(path=REGISTRY_CSV):
             data = bytes.fromhex(m.group(1)) if m else b''
             out[key] = (size, data[:size])
     return out
+
+
+def registry_defaults(path=REGISTRY_CSV):
+    """key -> (size, default_bytes) for the climate telecoding resources."""
+    import re as _re
+    return {k: v for k, v in registry_rows(path).items()
+            if _re.search(r'CLIM|AIRFLOW|HEATED_SEAT|AirQuality', k)}
 
 
 # --- EMULATOR FIXTURE CHOICE, NOT THE CAR'S CODING -----------------------
@@ -196,6 +230,17 @@ def app_specs(factory):
             tuple(dict.fromkeys(CLIMATE_PCL_KEYS +
                                 tuple(registry_defaults().keys()))),
             CLIMATE_FIXTURE_PRESENT),
+        # Drive: DriveApplication itself calls pclInitLibrary with this unit
+        # name and reads the factory vehicle telecoding through the real PCL
+        # client. Declare the whole factory document plus the shipped registry
+        # defaults, and seed the factory values (all from the shipped
+        # document; the registry-only keys stay at their shipped 00 default).
+        # This is data only; the UI still renders through the shipped app.
+        'ovip-sys-veh-drive-app': (
+            'drive',
+            tuple(dict.fromkeys(tuple(factory) + tuple(registry_rows()) +
+                                DRIVE_PCL_KEYS)),
+            tuple(factory) + tuple(DRIVE_FIXTURE_VALUES)),
     }
 
 
@@ -206,34 +251,43 @@ def build(outdir, factory_path=FACTORY_DOC):
 
     written = []
     for unit, (tag, declared, seeds) in app_specs(factory).items():
-        allowed = set(factory) | set(registry_defaults())
+        # Keep every pre-existing fixture byte-identical: only climate (the
+        # documented 01 choice) and the new drive unit use the registry sizes.
+        # The other units keep their historical 4096-byte declared rows.
+        registry = (registry_rows() if tag == 'drive'
+                    else registry_defaults() if tag == 'climate' else {})
+        allowed = (set(factory) | set(registry_rows()) |
+                   set(DRIVE_FIXTURE_VALUES if tag == 'drive' else ()))
         missing = [k for k in seeds if k not in allowed]
         if missing:
             raise SystemExit(f'{unit}: keys absent from the shipped factory '
                              'document: ' + ', '.join(missing))
         # RCT: declare with room for the factory payload, or 4096 bytes for a
         # declared-but-unseeded key (the app writes its own state later).
-        registry = registry_defaults() if tag == 'climate' else {}
+        # Climate keeps the documented 01 fixture choice for the visible
+        # features; every other unit uses the shipped default payload.
+        fixture_values = DRIVE_FIXTURE_VALUES if tag == 'drive' else {}
         resource_data = {}
         for k in declared:
             if k in factory:
                 resource_data[k] = factory[k]
+            elif k in fixture_values:
+                resource_data[k] = fixture_values[k]
             elif k in registry:
-                # shipped default payload, padded to the declared size; the
-                # documented emulator choice sets 01 on the visible features
                 size, data = registry[k]
-                if k in seeds and size == 1:
+                if tag == 'climate' and k in seeds and size == 1:
                     data = b'\x01'
                 resource_data[k] = data + b'\x00' * (size - len(data))
             else:
                 resource_data[k] = b'\x00' * 4096
         rct.build(str(outdir / f'rct-factory-{tag}.itz'), unit,
                   resource_data=resource_data)
-        registry = registry_defaults() if tag == 'climate' else {}
         lines = []
         for k in seeds:
             if k in factory:
                 lines.append(f'{k}\t{factory[k].hex()}')
+            elif k in fixture_values:
+                lines.append(f'{k}\t{fixture_values[k].hex()}')
             elif k in registry:
                 lines.append(f'{k}\t{"01" if registry[k][0] == 1 else registry[k][1].hex()}')
         text = f'# app: {unit}\n' + '\n'.join(lines) + '\n'

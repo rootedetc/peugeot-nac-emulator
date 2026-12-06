@@ -1324,6 +1324,10 @@ def main():
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
+                 # Drive tile: use the stock master LUC main-screen path instead
+                 # of the domain sltShowDriveScreen(0) hybrid branch.
+                 'DRIVE_MASTER_SHOW', 'DRIVE_NO_SHOW', 'DRIVE_SHOW_ARG',
+                 'TILE_CONSOLE_TRACE',
                  'MASTER_EARLY', 'VERBOSE', 'VEHICLE', 'NO_EV', 'VEHICLE_KIND',
                  'MASTER_FAULT', 'MASTER_OWN_WAIT_SECS', 'MASTER_DUMP_EARLY_SECS',
                  'MASTER_DUMP_MAX', 'MASTER_DUMP_READY_WAIT_SECS', 'MASTER_MAPS_DUMP',

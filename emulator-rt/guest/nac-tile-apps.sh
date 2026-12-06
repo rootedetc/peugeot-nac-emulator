@@ -234,6 +234,11 @@ tile_unit() {   # tile -> LUC unit string (empty when the tile has none)
         apps) echo ovip-sys-conn-internet-app.service ;;
         nav)  echo navapp.service ;;
         climate) echo ovip-sys-veh-climate.service ;;
+        # Drive is a stock systemd app (ovip-sys-veh-drive-app.service). Its
+        # primary screen is shown by the master's LUC main-screen path; the
+        # domain call sltShowDriveScreen(0) is NOT that path - purpose 0
+        # writes the hybrid LUC key and shows HYBRID_0110 (RE 2026-12-06).
+        drive) echo ovip-sys-veh-drive-app.service ;;
         *)    echo "" ;;
     esac
 }
@@ -892,6 +897,12 @@ start_one() {   # tile
     [ -e "$NAC_DIR/libNacStrlenGuard.so" ] && preload="$NAC_DIR/libNacStrlenGuard.so:$preload"
     [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e "$NAC_DIR/libNacCrash.so" ] &&
         preload="$NAC_DIR/libNacCrash.so:$preload"
+    # The fake-unit wrapper is a /bin/sh script; busybox does not link
+    # libpthread, so preloading the bridge into the wrapper makes the loader
+    # fail on pthread_create before the app starts (run4 2026-12-06). Hand the
+    # preload to the wrapper instead; it applies it to the final exec. The
+    # default direct path keeps the historical LD_PRELOAD argument.
+    preload_arg="LD_PRELOAD=$preload"
     # The stock master shows an app only after HMIMaster::notifyAlive() matches
     # mRequestedAppId (the Last User Context app id). On a real car that string
     # comes from persistence, written when the HMI activates an app's main
@@ -908,6 +919,13 @@ start_one() {   # tile
     # retries until the broker answers ok BEFORE the app is launched; every
     # attempt's D-Bus return is logged. The app launch below is reachable only
     # after that bounded gate returns (armed or UNCONFIRMED).
+    # Drive's master-show lane: the pre-land save is a hint, not a launch
+    # gate. The post-launch LUC re-arm (show_master_or_reclick) retries the
+    # same stock call once the app owns its bus name, so a missing save here
+    # must not turn a real drive observation into a skipped launch.
+    if [ "$t" = drive ] && [ "${NAC_TILE_DRIVE_MASTER_SHOW:-0}" = 1 ]; then
+        NAC_TILE_PRELAND_REQUIRE=${NAC_TILE_PRELAND_REQUIRE:-0}
+    fi
     if luc_set_app_enabled; then
         nac_unit=$(tile_unit "$t")
         if [ -n "$nac_unit" ]; then
@@ -944,10 +962,21 @@ start_one() {   # tile
         # fixture writes. No reply is faked; the process really is in that
         # cgroup (see nac-fake-unit.sh).
         cli=
+        drive_unit=ovip-sys-veh-drive-app.service
         if [ "$t" = climate ] && [ "${NAC_RT_FAKE_UNITS:-0}" = 1 ] && \
            [ -x /tmp/nac/nac-fake-unit.sh ]; then
             cli="/tmp/nac/nac-fake-unit.sh ovip-sys-veh-climate.service"
             echo "NAC_TILE_FAKE_UNIT tile=$t unit=ovip-sys-veh-climate.service"
+        elif [ "$t" = drive ] && [ "${NAC_RT_FAKE_UNITS:-0}" = 1 ] && \
+             [ -x /tmp/nac/nac-fake-unit.sh ]; then
+            # Run the shipped app inside its own stock unit cgroup, exactly as
+            # systemd would; NSM/PCL unit lookups then resolve. No reply or
+            # pixel is faked.
+            cli="/tmp/nac/nac-fake-unit.sh $drive_unit"
+            echo "NAC_TILE_FAKE_UNIT tile=$t unit=$drive_unit"
+        fi
+        if [ -n "$cli" ]; then
+            preload_arg="NAC_FAKE_UNIT_APP_PRELOAD=$preload"
         fi
         t_start=$(/bin/busybox date +%s)
         /bin/busybox env -i \
@@ -973,7 +1002,7 @@ start_one() {   # tile
             NAC_RT_APP_UNIT="$t" \
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH="$NAC_DIR/mesa/dri" \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \
-            LD_PRELOAD="$preload" \
+            $preload_arg \
             $cli "$bin" -platform minimalegl >"$work/$t.log" 2>&1
         rc=$?
         # NAC_TILE_CONSOLE_TRACE=1 mirrors the launcher's markers (and the app
@@ -1119,8 +1148,28 @@ show_one() {   # tile
     drive)
         owner_or_fail drive com.ovip.hmi.DriveService || return 1
         broker com.ovip.hmi.DriveService DriveApp
-        show_domain drive com.ovip.hmi.DriveService /ODriveHMIService \
-            com.ovip.hmi.DriveHMIService.sltShowDriveScreen int32:0
+        if [ "${NAC_TILE_DRIVE_NO_SHOW:-0}" = 1 ]; then
+            # Diagnostic/acceptance hypothesis (2026-12-06): the shipped app's
+            # non-hybrid init registers DRIVE_0001 as its primary screen and
+            # may render it without a show call. Only the real app is started;
+            # no domain purpose call and no master show are made.
+            echo "NAC_TILE_APP_SHOW tile=drive via=none reason=default_primary_screen"
+        elif [ "${NAC_TILE_DRIVE_MASTER_SHOW:-0}" = 1 ]; then
+            # Stock path: the master starts the LUC app and its own
+            # sgnShowMainScreen makes the shipped app show its primary screen.
+            # No emulator-drawn pixels and no domain purpose call: purpose 0
+            # is the hybrid branch (writeHybridLucKey(true) -> HYBRID_0110).
+            echo "NAC_TILE_APP_SHOW tile=drive via=master-luc"
+            show_master_or_reclick drive
+        else
+            # Purpose is a stock enum, not a boolean: purpose 0 is the
+            # hybrid branch (writes the hybrid LUC key and shows HYBRID_0110).
+            # The default stays 0 for compatibility; a purpose sweep uses
+            # NAC_TILE_DRIVE_SHOW_ARG to identify the DRIVE_0001/OBC panel.
+            show_domain drive com.ovip.hmi.DriveService /ODriveHMIService \
+                com.ovip.hmi.DriveHMIService.sltShowDriveScreen \
+                int32:${NAC_TILE_DRIVE_SHOW_ARG:-0}
+        fi
         ;;
     phone)
         if owner_or_fail phone com.ovip.hmi.PhoneService; then
