@@ -81,7 +81,15 @@ but its content area is black, the app never owns
    `NAC_RT_AEC_DEBUG=1` (the known forged-reply app lane) or fix the real AFW
    `onRegisterApplication` reply. The acceptance test is: app owns
    `com.ovip.hmi.internet.InternetDataService`, the PCL features render in
-   `INTERNET_0006SkinLogic`, and the centre is not black.
+   `INTERNET_0006SkinLogic`, and the centre is not black. The parameterised
+   runner makes that one variable:
+
+   ```
+   APP_INTERNET_EV=$PWD/evidence/app-internet-2026-12-06/run6 \
+   APP_INTERNET_MEM=1G APP_INTERNET_DEADLINE=900 \
+   APP_INTERNET_AEC_DEBUG=1 \
+   sh evidence/app-internet-2026-12-06/run-app-internet.sh
+   ```
 3. **512 MiB:** only retry after reducing the guest's reserved/unevictable
    memory or raising the guest RAM; a 512 MiB guest with 269 MB managed cannot
    hold this combined lane.

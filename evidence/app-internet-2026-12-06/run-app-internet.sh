@@ -29,6 +29,7 @@ VUC_NODE="${APP_INTERNET_VUC_NODE:-/dev/vuc_key}"
 HOME_MODE="${APP_INTERNET_HOME_MODE:-vuc}"
 HOME_TRACE="${APP_INTERNET_HOME_TRACE:-1}"
 VUC_KEY="${APP_INTERNET_VUC_KEY:-1}"
+AEC_DEBUG="${APP_INTERNET_AEC_DEBUG:-0}"
 ROOTFS="$PWD/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img"
 mkdir -p "$EV"
 
@@ -40,6 +41,7 @@ mkdir -p "$EV"
     echo "deadline_s=$DEADLINE"
     echo "vuc_node=$VUC_NODE"
     echo "home_mode=$HOME_MODE home_trace=$HOME_TRACE vuc_key=$VUC_KEY"
+    echo "aec_debug=$AEC_DEBUG"
     echo "evidence=$EV"
     echo "status:"
     git status --short
@@ -75,7 +77,7 @@ NAC_QEMU_SLOT_PREF=10 \
 NAC_RT_STREAM_PARK=0 \
 NAC_RT_MEM="$MEM" \
 NAC_RT_SMP=1 \
-NAC_RT_AEC_DEBUG=0 \
+NAC_RT_AEC_DEBUG="$AEC_DEBUG" \
 NAC_RT_AFW_NATIVE=1 \
 NAC_RT_VUC_KEY="$VUC_KEY" \
 NAC_RT_CRASH_PRELOAD=1 \
