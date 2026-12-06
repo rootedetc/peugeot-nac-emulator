@@ -1,0 +1,66 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": true,
+      "home": false,
+      "pixels": 4316,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 340207,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "apps",
+        "sequence": 15,
+        "sha256": "2dbc044995b681d7e527aa614cb721f3cfa7e46e19ba9c36b1a8c26f5f5c0e0b",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-home12/evidence/home-2026-12-06/orch-home12-run2/01-apps-open.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-home12/evidence/home-2026-12-06/orch-home12-run2/01-apps-open.ppm"
+      },
+      "home_frame": {
+        "nonblack": 466755,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "hmi",
+        "sequence": 20,
+        "sha256": "40790a9535183cf95de2e88757cb47cec4fe1f7364d56e3e9a16d4bb85e6b19f",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-home12/evidence/home-2026-12-06/orch-home12-run2/01-apps-home.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-home12/evidence/home-2026-12-06/orch-home12-run2/01-apps-home.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-home12/evidence/home-2026-12-06/orch-home12-run2",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T12:44:35",
+  "preflight": "\nPRE_MASTER_OWNED=boolean true\nPRE_MASTER_PID=1249\nPRE_MASTER_LOG\n192 /tmp/nac-hmi-master.log\nNAC_HOME_LINE get=hnet_flux self=0x7ec22188 ret=30 real=1\n\nNAC_HOME_LINE get=press_type self=0x7ec22188 ret=16 real=1\n\nNAC_HOME_LINE get=hnet_flux self=0x7ec22188 ret=168 real=1\n\nNAC_HOME_LINE get=press_type self=0x7ec22188 ret=5 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,a8000000,05000000,00000000,00cc1401,01000000,000e3a6f out=69000000,00000000,00000000,98b01c01,dc480a35,2d040040,00000000,02000000 real=1\n\nNAC_HOME_LINE get=hnet_flux self=0x7ec22188 ret=168 real=1\n\nNAC_HOME_LINE get=press_type self=0x7ec22188 ret=5 real=1\n\nNAC_HOME_LINE get=hnet_flux self=0x7ec22188 ret=168 real=1\n\nNAC_HOME_LINE get=press_type self=0x7ec22188 ret=5 real=1\n\nNAC_HOME_TRACE runup_done self=0x1163778 real=1 after=1\n\nPRE_DLT\n"
+}

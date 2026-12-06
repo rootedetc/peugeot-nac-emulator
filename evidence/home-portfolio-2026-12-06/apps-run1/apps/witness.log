@@ -1,0 +1,17 @@
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5655,5656,5657,5658,5659,5660,5661 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-rv21qven
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:5705 -> guest 10.0.2.15:5705
+QEMU pid 32368; diagnostic lane
+Console: /tmp/nac-visible-rv21qven/console.log
+QMP: /tmp/nac-visible-rv21qven/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 745 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-rv21qven/extra.cmd
+SIX carousel ready
+SIX PREFLIGHT window=120s
+SIX PREFLIGHT DEADLINE after 120s (probes=10, no OWNED); no click, no-claim
+SIX RUN SUMMARY tile=apps boot_time_s=200.3 master_owned=False ckey_save=na tile_click_queued=False slt_msa_replies=0 slt_msa_non_ok=0 app_launch=False slt_alive=False swap=False stream_connected=False pixels=0 home_proof=none home_cmd=False home_guest=False open=False home=False
+SIX SUMMARY {"apps": {"attempt_errors": [], "bridge_loaded": false, "capture_skip": false, "connected": false, "connected_frame": false, "errors": [], "frame": null, "gl_swap": false, "home": false, "home_focus": null, "home_frame": null, "home_guest": false, "home_proof": "none", "home_queued": false, "home_seen": false, "home_show_baseline": null, "home_show_count": null, "launched": false, "open": false, "pixels": 0, "queued": false, "retries": 0, "threshold": 2000}}
+SIX DONE pass=False
+Guest launcher exited (1); logs in /tmp/nac-visible-rv21qven

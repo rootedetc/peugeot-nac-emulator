@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import full_os_witness as fow  # noqa: E402
-from six_tile_witness import (console_block, home_proof, home_verdict,
-                               open_verdict)  # noqa: E402
+from six_tile_witness import (console_block, guest_marker_fresh, home_proof,
+                               home_verdict, open_verdict)  # noqa: E402
 
 
 GOOD_FRAME = {'w': 1920, 'h': 720, 'stream': 'media',
@@ -50,6 +50,17 @@ class HomeVerdictTest(unittest.TestCase):
         self.assertEqual(home_proof(home_queued=True, focus_now='hmi',
                                     guest_marker=False, guest_shows=3, baseline=2),
                          'guest-hmi-carousel-show')
+
+    def test_stale_guest_marker_cannot_prove_a_later_tile(self):
+        marker = 'NAC_TILE_HOME_GUEST'
+        text = 'tile1\n' + marker + '\ntile2\n'
+        # One marker already existed before tile 2 pressed HOME: not fresh.
+        self.assertFalse(guest_marker_fresh(text, 1))
+        # No baseline yet (fail closed) or no new line: not fresh.
+        self.assertFalse(guest_marker_fresh(text, None))
+        self.assertFalse(guest_marker_fresh(text, 2))
+        # A new marker after the per-tile baseline is the guest proof.
+        self.assertTrue(guest_marker_fresh(text + marker + '\n', 1))
 
 
 class OpenVerdictTest(unittest.TestCase):
@@ -82,6 +93,51 @@ class OpenVerdictTest(unittest.TestCase):
 class MatrixSelfTest(unittest.TestCase):
     def test_full_os_self_test(self):
         self.assertEqual(fow.run_self_test(verbose=False), 0)
+
+
+class WitnessArgvGuardTest(unittest.TestCase):
+    """The witness boots QEMU on start; argv must never be silently ignored."""
+
+    def _run(self, *args):
+        import subprocess
+        return subprocess.run(
+            [sys.executable, str(ROOT / 'tools/six_tile_witness.py'), *args],
+            cwd=ROOT, text=True, capture_output=True, timeout=120)
+
+    def test_help_is_a_text_exit(self):
+        proc = self._run('--help')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('takes no command-line options', proc.stdout)
+        self.assertNotIn('SIX target=', proc.stdout)
+        self.assertNotIn('SIX DONE', proc.stdout)
+
+    def test_unknown_option_is_refused(self):
+        proc = self._run('--dry-run')
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn('unsupported option', proc.stderr)
+
+
+class FrameArtifactTest(unittest.TestCase):
+    def test_png_carries_the_same_raw_pixels_as_ppm(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ppm = Path(td) / 'frame.ppm'
+            png = Path(td) / 'frame.png'
+            sha_ppm = fow._write_ppm(ppm, colour=b'\x11\x22\x33')
+            sha_png = fow._write_png(png, colour=b'\x11\x22\x33')
+            self.assertEqual(sha_ppm, sha_png)
+            self.assertEqual(fow.ppm_sha256(ppm), fow.ppm_sha256(png))
+
+    def test_resolves_a_run_moved_between_worktrees(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ev = Path(td)
+            sha = fow._write_png(ev / '01-media-open.png')
+            frame = {'w': 1920, 'h': 720, 'stream': 'media', 'sha256': sha,
+                     'png': '/old/worktree/evidence/run/01-media-open.png'}
+            path, kind = fow.resolve_frame_artifact(frame, ev, 'media')
+            self.assertEqual(path, ev / '01-media-open.png')
+            self.assertEqual(kind, 'png')
 
 
 class ConsoleBlockTest(unittest.TestCase):

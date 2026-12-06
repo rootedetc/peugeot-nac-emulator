@@ -45,7 +45,6 @@ if BAD:
     raise SystemExit(f'six-tile-witness: unknown tile(s) {BAD}; choose from {TILES}')
 
 EV = Path(os.environ.get('SIX_EVIDENCE', ROOT / 'evidence' / 'r25'))
-EV.mkdir(parents=True, exist_ok=True)
 STATE: dict = {}
 # Monotonic time the QEMU process is spawned (set in main, just before
 # run_visible_emu.main()). boot_time_s in the per-run summary is measured from
@@ -87,6 +86,17 @@ def home_verdict(*, home_queued: bool, focus_now, guest_home: bool) -> bool:
     guest-observed show of the stock carousel after the command.
     """
     return bool(home_queued and focus_now == 'hmi' and guest_home)
+
+
+def guest_marker_fresh(text: str, baseline) -> bool:
+    """True only for a NEW ``NAC_TILE_HOME_GUEST`` marker after the command.
+
+    The marker is printed into the shared serial console. Counting it over the
+    whole console would let a marker from tile 1 prove HOME for tiles 2..6, so
+    sequential mode must compare it with the per-tile pre-command count.
+    """
+    return (isinstance(baseline, int)
+            and text.count(HOME_GUEST_MARKER) > baseline)
 
 
 def home_proof(*, home_queued: bool, focus_now, guest_marker: bool,
@@ -211,6 +221,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'home_proof': 'none',
                       'bridge_loaded': False, 'gl_swap': False,
                       'capture_skip': False, 'frame': None,
+                      'home_frame': None,
+                      'home_show_baseline': None, 'home_show_count': None,
                       'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
@@ -272,7 +284,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                        'launched', 'connected', 'connected_frame', 'retries',
                        'home_queued', 'home_focus', 'home_seen', 'home_guest',
                        'home_proof', 'bridge_loaded', 'gl_swap', 'capture_skip',
-                       'frame', 'attempt_errors', 'errors')} for t in SELECTED},
+                       'frame', 'home_frame', 'home_show_baseline',
+                       'home_show_count', 'attempt_errors', 'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
                    # the verdict tag itself, so a reader (and the one-shot
@@ -910,6 +923,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['hmi_base'] = None   # no baseline: the proof fails closed
                 st['hmi_base_ok'] = False
             st['home_show_baseline'] = st.get('hmi_base') or 0
+            # The guest marker shares the serial console with every tile; pin
+            # its pre-command count so only a new marker can prove this tile.
+            st['home_guest_prev'] = console().count(HOME_GUEST_MARKER)
             # HOME is the vehicle's own input command, not a screen click: the
             # shipped ClientBroker sltForceInputNotification(0x20) reaches
             # CCarouselHandler::sltInputCommandReceived -> requestShow(HMI_2115).
@@ -996,6 +1012,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['home_guest'] = False
                 rec['home_proof'] = 'none'
                 rec['frame'] = None
+                rec['home_frame'] = None
+                rec['home_show_baseline'] = None
+                rec['home_show_count'] = None
                 rec['bridge_loaded'] = False
                 rec['gl_swap'] = False
                 rec['capture_skip'] = False
@@ -1003,7 +1022,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
                             'hmi_home_sent', 'home_cmd_sent', 'home_cmd_ok',
                             'home_cmd_attempts', 'home_cmd_cands', 'home_cmd_i',
-                            'home_show_baseline'):
+                            'home_show_baseline', 'home_guest_prev'):
                     st.pop(key, None)
                 st['t0'] = 0.0
                 st['stage'] = 1
@@ -1034,7 +1053,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return None
             con_now = console()
             shows_now = int(home_hits[-1]) if home_fresh else None
-            guest_marker = HOME_GUEST_MARKER in con_now
+            guest_marker = guest_marker_fresh(
+                con_now, st.get('home_guest_prev'))
             guest_hmi = (bool(st.get('hmi_base_ok')) and home_fresh
                          and shows_now is not None
                          and shows_now > int(st.get('hmi_base') or 0))
@@ -1065,6 +1085,15 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if rec['home_queued'] and not guest_home and now - st['t0'] < HOME_WAIT:
                 return None   # give the real HMI time to request the carousel
             info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
+            # Record the captured frame's provenance/non-black count with the
+            # HOME verdict: a counted requestShow delta is the proof, but a
+            # real (non-black) HMI frame has to be there too, and the reviewer
+            # must be able to check it without re-running.
+            rec['home_frame'] = info
+            # The counted proof itself, so full_os_witness can require
+            # `count > baseline` instead of trusting a bare proof string.
+            rec['home_show_baseline'] = int(st.get('home_show_baseline') or 0)
+            rec['home_show_count'] = shows_now
             # Record the facts the HOME verdict depends on so the evidence is
             # self-describing: a rejected click (queued=False) never reached the
             # guest, and focus=None is the pre-focus default, which must not be
@@ -1107,8 +1136,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return None
             for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
                         'hmi_home_sent', 'home_cmd_sent', 'home_show_baseline',
-                        'home_retry', 'home_cmd_cands', 'home_cmd_i',
-                        'home_cmd_ok', 'home_cmd_attempts', 'home_clicked_at'):
+                        'home_guest_prev', 'home_retry', 'home_cmd_cands',
+                        'home_cmd_i', 'home_cmd_ok', 'home_cmd_attempts',
+                        'home_clicked_at'):
                 st.pop(key, None)
             st['t0'] = 0.0
             st['stage'] = 1
@@ -1222,6 +1252,32 @@ def nav_acceptance_verdict(con: str):
 
 
 def main() -> int:
+    global EV
+    # ---- argv guard (hygiene, board §7.7) ---------------------------------
+    # This witness is configured exclusively through SIX_*/NAC_* env vars and
+    # its first real action is a gated QEMU boot. It used to silently ignore
+    # argv, so `six_tile_witness.py --help` actually booted a guest and wrote
+    # evidence into whatever cwd was current (the r25 incident, 2026-12-06).
+    # Refuse every option instead of booting; `--help` is a pure text exit.
+    argv = sys.argv[1:]
+    if '-h' in argv or '--help' in argv:
+        print(__doc__.strip())
+        print('\nsix-tile-witness takes no command-line options. Configure it '
+              'with SIX_* / NAC_* environment variables (SIX_TILES, SIX_EVIDENCE, '
+              'SIX_DEADLINE, ...). It boots QEMU through tools/qemu_gate.sh, so '
+              '--help never starts a guest.', flush=True)
+        return 0
+    unknown = [a for a in argv if a.startswith('-')]
+    if unknown:
+        print(f'six-tile-witness: unsupported option(s) {unknown}; this witness '
+              'is configured with SIX_* / NAC_* env vars and boots QEMU. '
+              'Refusing to run.', file=sys.stderr, flush=True)
+        return 2
+
+    # Only a real run creates the evidence directory; --help/refused options
+    # must leave the tree untouched (the r25 incident wrote into main's cwd).
+    EV.mkdir(parents=True, exist_ok=True)
+
     # setdefault so a cloud caller can tone down the serial-flooding debug
     # flags (e.g. NAC_RT_DBUS_TRACE=0) on slow TCG boots; unset env keeps the
     # previous defaults exactly.
@@ -1298,7 +1354,7 @@ def main() -> int:
                 + ['--scale', '1'])
     if sys.platform != 'darwin':
         sys.argv.append('--headless')
-    global RUN_T0, EV
+    global RUN_T0
     RUN_T0 = time.monotonic()
     rc = run_visible_emu.main()
     # ---- boot retry (opt-out: SIX_BOOT_RETRIES=0) -------------------------

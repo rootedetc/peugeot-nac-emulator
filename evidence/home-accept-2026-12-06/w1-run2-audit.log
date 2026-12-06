@@ -1,0 +1,3 @@
+HOME ACCEPT tile=apps start
+HOME ACCEPT tile=apps status=FAIL fails=["apps: home_proof='host-focus-only (rejected)', not 'guest-hmi-carousel-show'", 'apps: HOME count not recorded (baseline=None count=None)', 'apps: summary pass is false', 'apps: home is false', "apps: home_proof='host-focus-only (rejected)' is not guest evidence"]
+HOME ACCEPT DONE pass=False evidence=/private/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/opencode/home-audit-3BLSaE
