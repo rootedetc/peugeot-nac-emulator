@@ -145,10 +145,54 @@ carousel click at t0+30 → before `start nav`.) Slot: granted by the gate
 Evidence dir: `evidence/nav-2026-12-06/orch-nav-mapsd-run1/` (PNG + logs +
 markers + `sd-base-sha256-{before,after}.txt` only — never map bytes).
 
-## 5. Run verdict (D7)
+## 5. Run verdict (D7) — 2026-12-06, host_class=owner-mac qemu=11.1.4
 
-<!-- filled after the run: see evidence/nav-2026-12-06/orch-nav-mapsd-run1/ -->
-RUN IN FLIGHT at time of writing.
+**Verdict: NO — we do not get past FDT outcome C to a real map/guidance screen.
+With the map SD wired and staged read-only at `/media/nav/map` before the nav
+stack starts, the Nav tile still exits `rc=139` in the shipped
+`libNavKit.NDS.so` at the same anchor `0x38f8b2cc` (pixels=0, no frame).**
+
+| Run (evidence dir) | What it proved | Result |
+|---|---|---|
+| `orch-nav-mapsd-run1` | baseline: `NAC_RT_NAV_STACK_ALL=1` + FDT outcome C (0/0/0/1), map SD attached but transport fault (usb-bus.2 = dtb-disabled controller, device never enumerated → `SIX_OWNER_MOUNT_FAIL`, nothing staged) | `rc=139` at `0x38f8b2cc`, pixels=0 — no-claim transport leg |
+| `orch-nav-mapsd-run2-slot0-misconfig`, `orch-nav-mapsd-run2-sdcard-noenum` | wrapper attempts that put the map card in the rootfs SD slot / on the shared sd-bus (second card never enumerates: the dtb enables one usdhc) | NO-CLAIM harness faults, kept as evidence |
+| `orch-nav-mapsd-run3` | both boot retries hit B8 (master never owned, `SIX PREFLIGHT DEADLINE … no OWNED`) | no-claim (B8 lottery), but the usb-storage card **did** enumerate (`usb 2-1: QEMU USB HARDDRIVE`) — transport proven |
+| `orch-nav-mapsd-run4` | usb-storage on **usb-bus.1** (02184200, status okay): `SIX_OWNER_DISK /dev/sda`, `SIX_OWNER_MOUNTED`; staging line still fired after `start nav` (stage-2 t0 reset) → helper refused `nav_already_running` | `rc=139` at `0x38f8b2cc`; hook moved to preflight end (commit `6553d02`) |
+| `orch-nav-mapsd-run5` | **map SD staged in time**: staging at preflight end → `SIX_OWNER_DISK /dev/sda`, `SIX_OWNER_MOUNTED`, helper refused `missing_container` (no `ROOT.NDS` in the plain payload, as §2 verdict predicted), labelled fallback `NAC_NAV_MAP_SD_BIND ro=1` bound the unpacked dataset onto `/media/nav/map` **before** `NAC_TILE_NAV_STACK launch=NavKitApp`; FDT outcome C 0/0/0/1; navcore mock names owned/called, `ServiceUnknown`=0 | **`NAC_TILE_APP_EXIT tile=nav rc=139 secs=107`, `CRASH DETECTED with signal 11`, bt#2.. = `libNavKit.NDS.so [0x38f8b2cc]`, pixels=0, `open=false`** — navkit.log shows FDT parsed (`OVIP_DEVICE_INFORMATION`) and **no NDS/map file diagnostic at all** before the crash |
+
+Base sha256 identical before/after every run (`c32b07d0…` for
+`nav-map-sd.img`, `f02c6557…` overlay, `27e14a90…` tar) — the asset was never
+written (`sd-base-sha256-{before,after}.txt` in each evidence dir).
+
+### Reading of the verdict (observations vs inference)
+
+- **Observed:** with the real unpacked map payload (PRODUCT.NDS at the map
+  base + all plain building blocks) present read-only at `/media/nav/map`, the
+  crash anchor, timing (~107 s) and backtrace are byte-for-byte the same shape
+  as without any map. The engine emitted no `Failed to open ROOT.NDS …` /
+  `Failed to open read-only PRODUCT.NDS` diagnostic before dying — it never
+  reached the dataset-open path.
+- **Inference (consistent with W10 `notes/re/nds-crash-2026-12-06.md` and GLM
+  `notes/re/glm-re-2026-11-28.md`, not runtime-proven):** `0x38f8b2cc` is the
+  null `IActiveUserProfileManager` dependency in `NLocations::CLocationStorage`
+  construction (the service is never registered into its `NKEServiceHolder`),
+  so the crash gate is the profile service, not the dataset — supplying a map
+  alone would not have fixed it, exactly as W10 predicted.
+- **Next discriminating observations (in order):**
+  1. Register/stub `IActiveUserProfileManager` before the `ILocationStorage`
+     service resolves (the T-NAV-4 profile-provider lane; `/run/navkit` still
+     never appears in these runs) → prediction: the crash moves past
+     `0x38f8b2cc` and the first NDS diagnostic names the exact missing file —
+     expected `/media/nav/map/ROOT.NDS` ENOENT (`Failed to open ROOT.NDS …`),
+     because the update tar's plain payload carries no assembled `ROOT.NDS`.
+  2. To obtain `ROOT.NDS` itself, the protected `.ttpkg` regions (~13.6 GB of
+     the 19 GB tar) must be unpacked — only the shipped
+     `com.tomtom.swl.IMapModuleLoader` with the unit's key material does that
+     on a real head unit, or an owner dump of the installed `/media/nav/map`
+     partition (`/dev/mmcblk1p4`/`p8`) remains the alternative OD1 source.
+- **No-claim:** crash attribution beyond the anchor (backtrace corrupt), any
+  map-frame pixels, and whether the engine would accept the plain building
+  blocks once past the profile gate.
 
 ## 6. Coordination
 
