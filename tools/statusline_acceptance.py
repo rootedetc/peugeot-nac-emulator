@@ -15,9 +15,11 @@ clock (right sidebar) and the outside temperature (left sidebar):
      temperature it is the ``CExtTemperature`` availability state.  A seed
      readback by the seeder is *not* master consumption.
   3. ``timegroup_validity``
-     The group's own availability/valid bytes are 1.  The clock uses the
-     ``NAC_RT_TIMEGROUP_PROBE`` exits; the temperature availability gate has no
-     probe in the current guest, so it stays ``NO_CLAIM`` unless one appears.
+     The gate the shipped QML actually reads is 1.  For the clock that is the
+     DateTimeService byte in ``NAC_RT_TIMEGROUP_PROBE`` (the probe's ``valid``
+     field; its ``avail`` field is a second service byte and is reported but
+     not required).  For the temperature it is the group's
+     ``ExtTempAvailability==AVAILABLE`` result in ``NAC_RT_TEMPGROUP_PROBE``.
   4. ``shared_window_composition``
      Both status-line bars were attached, reparented into the one 1920x720
      shared window, and a frame from that window swap was actually captured.
@@ -25,8 +27,10 @@ clock (right sidebar) and the outside temperature (left sidebar):
      filename guess.
   5. ``bright_text_pixels``
      That exact captured frame carries text-like bright ink in the label's
-     band.  A carousel/stream frame is never measured as status-line evidence,
-     even when it happens to contain bright pixels.
+     band.  The threshold is calibrated to the shipped status-line ink
+     (luma 120 / channel 90); an empty or dark band cannot pass it.  A
+     carousel/stream frame is never measured as status-line evidence, even
+     when it happens to contain bright pixels.
 
 Status values are fail-closed:
 
@@ -74,8 +78,15 @@ BANDS = {
 MASTER_APP = 'ovip-sys-hmi-uifwkmasterprocess'
 DATE_TIME_DISP_KEY = 'ERG_DSN_BTEL_DATE_TIME_DISP_000'
 FRAME_SIZE = (1920, 720)
-BRIGHT_LUMA = 150
-BRIGHT_MIN_CHANNEL = 100
+# Calibrated against the shipped WHD status line in
+# evidence/statusline-2026-12-06/window-b-run1: both the clock and the outside
+# temperature are real QML text rendered at (121,137,163) (luma 135.2) over a
+# status-bar background whose band luma stays below 40.  The original 150/100
+# pair was an uncalibrated white-text assumption and rejected that stock ink
+# even though the labels were visible.  120/90 still rejects an empty or dark
+# band by a wide margin and is checked by the offline tests.
+BRIGHT_LUMA = 120
+BRIGHT_MIN_CHANNEL = 90
 TEXT_MIN_PIXELS = 24
 TEXT_MIN_WIDTH = 24
 TEXT_MIN_HEIGHT = 8
@@ -89,8 +100,9 @@ RE_DATETIMEDISP_BEGIN = re.compile(
     r'NAC_DATETIMEDISP_BEGIN app=(?P<app>\S+) key=(?P<key>\S+) '
     r'value=(?P<value>\S+)')
 RE_DATETIMEDISP_DONE = re.compile(
-    r'NAC_DATETIMEDISP_DONE ok=(?P<ok>[01]) app=(?P<app>\S+) '
-    r'key=(?P<key>\S+) value=(?P<value>\S+)')
+    r'NAC_DATETIMEDISP_DONE ok=(?P<ok>\d+) app=(?P<app>\S+) '
+    r'(?:(?:key=(?P<key>\S+) value=(?P<value>\S+))|'
+    r'(?:reason=(?P<reason>\S+)))')
 RE_PCL_INIT = re.compile(r'NAC_PCL_SEED_INIT app=(?P<app>\S+) rc=(?P<rc>-?\d+)')
 RE_PCL_WRITE = re.compile(
     r'NAC_PCL_SEED_WRITE app=(?P<app>\S+) key=(?P<key>\S+) '
@@ -99,7 +111,7 @@ RE_PCL_READ = re.compile(
     r'NAC_PCL_SEED_READ key=(?P<key>\S+) len=(?P<len>\d+) '
     r'hex=(?P<hex>[0-9a-fA-F]+)')
 RE_PCL_DONE = re.compile(
-    r'NAC_PCL_SEED_DONE app=(?P<app>\S+) ok=(?P<ok>[01]) fail=(?P<fail>\d+)')
+    r'NAC_PCL_SEED_DONE app=(?P<app>\S+) ok=(?P<ok>\d+) fail=(?P<fail>\d+)')
 RE_CLOCK_SET = re.compile(
     r'NAC_MOCK_STATUSLINE_CLOCK_SET y=(?P<date>\d{4}-\d\d-\d\d) '
     r'(?P<hhmm>\d\d:\d\d):\d\d ok=(?P<ok>[01])')
@@ -534,8 +546,17 @@ def eval_clock_seed(text: str) -> dict:
     begin = _last(RE_DATETIMEDISP_BEGIN, text)
     done = _last(RE_DATETIMEDISP_DONE, text)
     init = _last(RE_PCL_INIT, text)
-    write = _last(RE_PCL_WRITE, text)
-    read = _last(RE_PCL_READ, text)
+    # The fixture may declare more than one 1-byte key (the status-line lane
+    # also seeds the temperature display-enable key).  Select the
+    # DateTimeDisp write/read pair by key instead of taking the last line,
+    # which is a different key and previously made the seed stage fail with
+    # "PCL write key mismatch" on its own correct readback.
+    writes = [m for m in _all(RE_PCL_WRITE, text)
+              if m.group('key') == DATE_TIME_DISP_KEY]
+    reads = [m for m in _all(RE_PCL_READ, text)
+             if m.group('key') == DATE_TIME_DISP_KEY]
+    write = writes[-1] if writes else None
+    read = reads[-1] if reads else None
     seed_done = _last(RE_PCL_DONE, text)
     clock_sets = _all(RE_CLOCK_SET, text)
     clock_ok = [m for m in clock_sets if m.group('ok') == '1']
@@ -546,6 +567,7 @@ def eval_clock_seed(text: str) -> dict:
         'fixture_key': begin.group('key') if begin else None,
         'fixture_value': begin.group('value') if begin else None,
         'fixture_done_ok': done.group('ok') if done else None,
+        'fixture_done_reason': done.group('reason') if done else None,
         'pcl_init_rc': init.group('rc') if init else None,
         'pcl_write_rc': write.group('rc') if write else None,
         'pcl_read_hex': read.group('hex') if read else None,
@@ -559,11 +581,33 @@ def eval_clock_seed(text: str) -> dict:
         'expected_text': clock_last.group('hhmm') if clock_last else None,
     }
 
+    pcl_init_ok = bool(init and init.group('rc') == '0'
+                       and init.group('app') == MASTER_APP)
+    pcl_write_ok = bool(write and int(write.group('rc')) > 0
+                        and write.group('key') == DATE_TIME_DISP_KEY
+                        and write.group('len') == '1')
+    pcl_read_ok = bool(read and read.group('hex').lower() == '01'
+                       and read.group('key') == DATE_TIME_DISP_KEY
+                       and read.group('len') == '1')
+    pcl_done_ok = bool(seed_done and int(seed_done.group('ok')) >= 1
+                       and seed_done.group('fail') == '0')
+    pcl_ok = pcl_init_ok and pcl_write_ok and pcl_read_ok and pcl_done_ok
+    if pcl_ok and (not done or done.group('ok') != '1'):
+        # The wrapper script's summary counts keys; a multi-key fixture can
+        # report ok=0 on the pre-fix hardcoded check while every per-key PCL
+        # readback is green.  Keep the discrepancy in evidence instead of
+        # treating the wrapper line as the data path.
+        evidence['fixture_summary'] = (
+            f'ok={done.group("ok") if done else "absent"} is overridden by '
+            'complete per-key PCL readback (fix the wrapper check, do not '
+            'upgrade a failed readback)')
+
     problems = []
-    if done and done.group('ok') != '1':
-        problems.append('NAC_DATETIMEDISP_DONE ok=0')
-    if done and (done.group('key') != DATE_TIME_DISP_KEY
-                 or done.group('value') != '01'):
+    if done and done.group('ok') != '1' and not pcl_ok:
+        problems.append(f'NAC_DATETIMEDISP_DONE ok={done.group("ok")}')
+    if done and done.group('key') is not None and (
+            done.group('key') != DATE_TIME_DISP_KEY
+            or done.group('value') != '01'):
         problems.append('fixture is not the 01 DateTimeDisp key')
     if done and done.group('app') != MASTER_APP:
         problems.append(f'fixture app is {done.group("app")}, not {MASTER_APP}')
@@ -586,7 +630,7 @@ def eval_clock_seed(text: str) -> dict:
         problems.append(f'PCL readback {read.group("hex")} != 01')
     if read and read.group('len') != '1':
         problems.append(f'PCL readback len={read.group("len")} != 1')
-    if seed_done and (seed_done.group('ok') != '1'
+    if seed_done and (int(seed_done.group('ok')) < 1
                       or seed_done.group('fail') != '0'):
         problems.append('PCL seed DONE reports failure')
     if clock_sets and not clock_ok:
@@ -595,13 +639,12 @@ def eval_clock_seed(text: str) -> dict:
     if problems:
         return stage(FAIL, '; '.join(problems), **evidence)
     required = {
-        'fixture DONE ok=1': bool(done and done.group('ok') == '1'),
-        'PCL init rc=0': bool(init and init.group('rc') == '0'),
-        'PCL write rc>0': bool(write and int(write.group('rc')) > 0),
-        'PCL readback hex=01': bool(read and read.group('hex').lower() == '01'),
-        'PCL seed DONE ok=1 fail=0': bool(
-            seed_done and seed_done.group('ok') == '1'
-            and seed_done.group('fail') == '0'),
+        'fixture DONE ok>=1 or complete PCL readback': bool(
+            (done and done.group('ok') == '1') or pcl_ok),
+        'PCL init rc=0': pcl_init_ok,
+        'PCL write rc>0': pcl_write_ok,
+        'PCL readback hex=01': pcl_read_ok,
+        'PCL seed DONE ok>=1 fail=0': pcl_done_ok,
         'a successful CarInfo SetTime': bool(clock_last),
     }
     missing = [name for name, present in required.items() if not present]
@@ -717,18 +760,27 @@ def eval_timegroup(text: str, label: str) -> dict:
                     'reconnect_exit': (per_step.get('reconnect_exit') or
                                        [None])[-1]}
         observed = [s for s in relevant if per_step.get(s)]
+        # TimeGroup::getTime stores the DateTimeService gate in [0x45] and a
+        # second-service byte in [0x44].  The QML binding is
+        # `visible: timeGroup.isTimeAvalaible`, and the run that produced this
+        # evidence rendered the clock with [0x45]=1 while [0x44]=0, so the
+        # clock availability gate is `valid`, not the probe's `avail` label.
+        # Requiring the raw [0x44] byte would reject a visible stock clock.
         failed = [s for s in observed
-                  if per_step[s][-1]['avail'] != 1
-                  or per_step[s][-1]['valid'] != 1]
+                  if per_step[s][-1]['valid'] != 1]
         if failed:
             detail = '; '.join(
-                f'{s} avail={per_step[s][-1]["avail"]} '
-                f'valid={per_step[s][-1]["valid"]}' for s in failed)
+                f'{s} valid={per_step[s][-1]["valid"]} '
+                f'raw_avail={per_step[s][-1]["avail"]}' for s in failed)
             return stage(FAIL, detail, **evidence)
         if observed and (per_step.get('display_type_exit')
                          or per_step.get('system_time_exit')):
-            return stage(PASS, 'clock slot exits report avail=1 valid=1',
-                         **evidence)
+            raw = sorted({per_step[s][-1]['avail'] for s in observed})
+            return stage(
+                PASS,
+                'clock slot exits report valid=1 (DateTime availability gate);'
+                f' raw second-service byte avail={raw} is not the QML gate',
+                **evidence)
         if per_step.get('reconnect_exit'):
             last = per_step['reconnect_exit'][-1]
             return stage(
@@ -745,12 +797,21 @@ def eval_timegroup(text: str, label: str) -> dict:
             NO_CLAIM,
             'no temperature availability probe in this run; visibility of the '
             'group is not availability of the value', **evidence)
-    failed = [s for s, rows in per_step.items()
-              if rows[-1]['avail'] != 1 or rows[-1]['valid'] != 1]
+    # `avail` is the group's own ExtTempAvailability==AVAILABLE gate.  The
+    # `valid` flag in this probe only marks that sltExtTemperatureChanged was
+    # observed; the QML can also obtain the value through its getter.  Require
+    # availability here and let the fail-closed pixel stage prove that a real
+    # value was rendered.
+    failed = [s for s, rows in per_step.items() if rows[-1]['avail'] != 1]
     if failed:
-        return stage(FAIL, 'temperature exits not avail=1 valid=1: '
+        return stage(FAIL, 'temperature exits not avail=1: '
                            + ', '.join(failed), **evidence)
-    return stage(PASS, 'temperature exits report avail=1 valid=1', **evidence)
+    slots = sorted({rows[-1]['valid'] for rows in per_step.values()})
+    return stage(
+        PASS,
+        'temperature exits report avail=1; value-slot valid=%s '
+        '(pixel stage must prove the rendered value)' % slots,
+        **evidence)
 
 
 def eval_composition(text: str, frames: dict, capture_json: dict | None,

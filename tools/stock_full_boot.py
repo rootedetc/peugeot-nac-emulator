@@ -323,6 +323,35 @@ def mock_env_lines(env) -> list[str]:
         if not re.fullmatch(r'[0-9]{1,6}', every):
             raise SystemExit(f'NAC_MOCK_VEHICLE_ECHO_EVERY_MS must be an integer (got {every!r})')
         lines.append(f'NAC_MOCK_VEHICLE_ECHO_EVERY_MS={every}')
+    # Steady-state sensor overrides (id=value or id=byte.byte.byte). The mock
+    # helper already parses this; without forwarding the unit never sees it.
+    # Used by the status-line lane to set the real CarInfo time-format sensor
+    # (id 734=1 -> 12h) instead of editing the mock's 24h default.
+    signals = env.get('NAC_MOCK_VEHICLE_SIGNALS')
+    if signals is not None:
+        if not re.fullmatch(
+                r'[0-9]{1,4}=[0-9]{1,3}(\.[0-9]{1,3})*'
+                r'(,[0-9]{1,4}=[0-9]{1,3}(\.[0-9]{1,3})*){0,15}',
+                signals):
+            raise SystemExit('NAC_MOCK_VEHICLE_SIGNALS must be '
+                             'id=value[,id=value] (got '
+                             f'{signals!r})')
+        lines.append(f'NAC_MOCK_VEHICLE_SIGNALS={signals}')
+    # B3 post-subscribe DateTimeStatus transitions (nac_mock_vehicle.c). Same
+    # strict grammar: the mock service's Environment= list never sees a host
+    # knob unless it is spelled out here.
+    pulse_keys = ('NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS',
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_MS',
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_MAX',
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS',
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_ID')
+    for key in pulse_keys:
+        value = env.get(key)
+        if value is None:
+            continue
+        if not re.fullmatch(r'[0-9]{1,9}', value):
+            raise SystemExit(f'{key} must be a non-negative integer (got {value!r})')
+        lines.append(f'{key}={value}')
     return lines
 
 
@@ -406,8 +435,14 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         scripts.append('app-watch.sh')
     for script in scripts:
         mode = 0o644 if script.endswith('.list') else 0o755
+        # Startup data lives under stock-overlay/scripts/ (packed by add_tree
+        # above); the executable helpers live at the overlay root. Resolve both
+        # so startup-order.list is not read from a non-existent root path.
+        source = OVERLAY / 'scripts' / script
+        if not source.is_file():
+            source = OVERLAY / script
         builder.add_file(f'nac-full/scripts/{script}',
-                         (OVERLAY / script).read_bytes(), mode)
+                         source.read_bytes(), mode)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
     builder.add_file('nac-full/README.md', (OVERLAY / 'README.md').read_bytes(), 0o644)
     builder.add_file('nac-full/mask.list', mask_text(), 0o644)
@@ -458,6 +493,8 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         variant_text += '\nEnvironment=NAC_RT_ITEM_TREE=1\n'
     if with_display and os.environ.get('NAC_RT_TIMEGROUP_PROBE') == '1':
         variant_text += '\nEnvironment=NAC_RT_TIMEGROUP_PROBE=1\n'
+    if with_display and os.environ.get('NAC_RT_TEMPGROUP_PROBE') == '1':
+        variant_text += '\nEnvironment=NAC_RT_TEMPGROUP_PROBE=1\n'
     if with_display and os.environ.get('NAC_RT_ITEM_TEXT') == '1':
         variant_text += '\nEnvironment=NAC_RT_ITEM_TEXT=1\n'
     if with_display and os.environ.get('NAC_RT_MOCK_VERBOSE') == '1':
@@ -483,6 +520,19 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     builder.add_file(
         'nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf',
         variant_text.encode(), 0o644)
+    if os.environ.get('NAC_RT_AFW_NATIVE') == '1':
+        # Startup variant A baseline on the stock unit owner: the diagnostic
+        # lane starts ApplicationFwkCore from hmi-start.sh with the fixed AFW
+        # shim; the stock lane starts the same shipped binary from systemd.
+        # This opt-in drop-in runs that same binary with the same preload and
+        # NAC_AFW_INIT contract (default 8-extension list). Our own overlay
+        # file only; no shipped byte is touched.
+        builder.add_file(
+            'nac-full/run/systemd/system/'
+            'ovip-core-ssw-application-framework.service.d/zz-nac-afw-native.conf',
+            b'[Service]\nEnvironment=NAC_AFW_INIT=1\n'
+            b'Environment=LD_PRELOAD=/tmp/nac/libNacAfwInit.so\n', 0o644)
+        print('  + AFW-native ApplicationFwkCore preload')
 
     # T-CARPLAY-7: CarPlay display profiles (opt-in). The NAC_CARPLAY_* vars
     # are forwarded into nac-report.service's environment so report.sh can
@@ -988,6 +1038,11 @@ class FrameListener:
         self.png_path = None
         self.nonblack_frames = []
         self.sidebar_ink: dict[int, int] = {}
+        # Per-band text-like ink (clock band 1600..1919, temperature band
+        # 0..319, both y 0..89). The strict predicate matches the acceptance
+        # readout; the capture loop waits for both bands before it stops, so a
+        # late temperature label is not missed by an early clock-only frame.
+        self.band_ink: dict[int, tuple[int, int]] = {}
         self.side_frames: dict[int, tuple[Path, Path | None]] = {}
         self.sidebar_saves = 0
         self.frame_pairs: dict[int, tuple[Path, Path]] = {}
@@ -1088,6 +1143,7 @@ class FrameListener:
             self.last_path = self._save(seq, width, height, payload, 'last-1920x720')
             if nonzero:
                 self.sidebar_ink[seq] = self._sidebar_ink(width, height, payload)
+                self.band_ink[seq] = self._band_ink(width, height, payload)
                 frame = self._save(seq, width, height, payload, f'1920x720-seq{seq}')
                 self.nonblack_frames.append(str(frame))
                 self.last_nonblack_path = frame
@@ -1116,6 +1172,31 @@ class FrameListener:
                 if r > threshold or g > threshold or b > threshold:
                     ink += 1
         return ink
+
+    @staticmethod
+    def _band_ink(width: int, height: int, payload: bytes) -> tuple[int, int]:
+        """Visible text ink per status band: (temperature, clock).
+
+        This is only the capture-loop stop hint. Acceptance measures the
+        selected frame again with its own fail-closed predicate; a frame that
+        merely has visible ink here cannot pass the pixel stage by itself.
+        """
+        clock = temp = 0
+        stride = width * 3
+        bands = ((0, min(320, width), 'temp'), (1600, width, 'clock'))
+        for y in range(0, min(90, height)):
+            row = payload[y * stride:(y + 1) * stride]
+            for x0, x1, tag in bands:
+                for x in range(x0, x1):
+                    o = x * 3
+                    r, g, b = row[o], row[o + 1], row[o + 2]
+                    luma = (r * 299 + g * 587 + b * 114) // 1000
+                    if luma >= 100 and min(r, g, b) >= 60:
+                        if tag == 'clock':
+                            clock += 1
+                        else:
+                            temp += 1
+        return temp, clock
 
     def _save(self, seq: int, width: int, height: int, payload: bytes, label: str) -> Path:
         path = self.out_dir / f'frame-{label}-seq{seq}.ppm'
@@ -1522,7 +1603,12 @@ def run_boot(args) -> int:
     (out_dir / 'qemu-argv.txt').write_text(' '.join(cmd) + '\n')
     print(f'run dir: {run_dir}')
     print(f'evidence: {out_dir}')
-    capture_timeout = min(args.timeout, args.frame_wait, 240) if statusbar_mode else args.timeout
+    # In shared-layout mode the real status bars attach late (about 200 s
+    # under TCG), the first carousel frame with the reparented QML follows, and
+    # the status-line groups can bind their data tens of seconds later. Keep a
+    # bounded window past the old 240 s cap (480 s) so a real post-attach frame
+    # can be selected. The caller's --frame-wait still caps it.
+    capture_timeout = min(args.timeout, args.frame_wait, 480) if statusbar_mode else args.timeout
     print(f'timeout: {capture_timeout}s (TCG)')
 
     console = Serial(out_dir / 'console.log', live=args.live)
@@ -1556,8 +1642,14 @@ def run_boot(args) -> int:
                     serial_tail = console.tail.decode('utf-8', 'replace')
                 seq, _ = statusbar_capture(serial_tail, listener.frame_pairs, listener.sidebar_ink)
                 if seq is not None and console.has(b'NAC_FULLOS_REPORT_DONE'):
-                    stopped = 'report-done+statusbar-frame'
-                    break
+                    temp_ink, clock_ink = listener.band_ink.get(seq, (0, 0))
+                    # A clock-only early frame is not enough: the outside
+                    # temperature label arrives later. Keep the bounded capture
+                    # running until a shared-window frame carries visible ink in
+                    # both bands, or the deadline decides the run.
+                    if temp_ink >= 24 and clock_ink >= 24:
+                        stopped = 'report-done+statusbar-frame'
+                        break
             if (not args.hold) and console.has(b'NAC_FULLOS_REPORT_DONE') \
                     and not statusbar_mode:
                 if report_at is None:
@@ -1915,7 +2007,8 @@ def main() -> int:
         ap.error('shared status-bar layout requires display, stream and positive time bounds')
     for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4',
                  'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT',
-                 'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_DATETIME_DISP',
+                 'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_TEMPGROUP_PROBE',
+                 'NAC_RT_DATETIME_DISP', 'NAC_RT_AFW_NATIVE',
                  'NAC_RT_GRAB_STATUSLINE'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')

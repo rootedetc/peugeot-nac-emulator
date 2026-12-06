@@ -34,6 +34,10 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=HOME=/home/root
 Environment=XDG_RUNTIME_DIR=/tmp
 Environment=NAC_DATETIMEDISP_START_PAS=1
+# Also seed the master CExtTemperature display-enable CKey. This is the same
+# data-only fixture class as DateTimeDisp (factory/dealer telecoding data) and
+# is what lets the real state machine reach AVAILABLE instead of PRES/ABS.
+Environment=NAC_DATETIMEDISP_TEMP=1
 ExecStart=/bin/sh /tmp/nac/datetimedisp-seed.sh
 TimeoutStartSec=300
 

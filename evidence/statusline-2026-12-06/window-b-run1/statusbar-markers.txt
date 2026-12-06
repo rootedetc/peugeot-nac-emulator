@@ -1,0 +1,45 @@
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:00 ok=0 error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_MOCK_STATUSLINE_DATETIME_STATUS error=org.freedesktop.DBus.Error.ServiceUnknown
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:18 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:48 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:18 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:12:48 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:18 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_25 item=0x1297a88 window=0x92bab0
+NAC_RT_STATUSBAR_REPARENT side=LW item=0x1297a88 parent=0x12835b0 host=0x92bab0
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x128a2e0 visibility=1 group=0x12b4558 item=0x12b9a08 item_vis=1 opacity=1.00 size=190x85 parent=0x128a2e0 item_window=0x92bab0 loader_window=0x92bab0 item_pos=25,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0x1282df0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x12ae568 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x12ae6d0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x12cd1d8 window=0x12cc370
+NAC_RT_STATUSLINE_FORCE api=0x12ae6f8 time=1 temp=1
+NAC_RT_STATUSBAR_SHARED_LAYOUT window=0x92bab0 carousel_x=320 carousel_pos=0,0 carousel_size=1280x720 content_pos=0,0 content_size=1920x720 host=statusbar-window
+NAC_RT_STATUSBAR_REPARENT side=RW item=0x12cd1d8 parent=0x12835b0 host=0x92bab0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x12cd820 visibility=1 group=0x12b2610 item=0x12d1940 item_vis=1 opacity=1.00 size=320x85 parent=0x12cd820 item_window=0x92bab0 loader_window=0x92bab0 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x12d05b0 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x128a2e0 visibility=1 group=0x12b4558 item=0x12b9a08 item_vis=1 opacity=1.00 size=190x85 parent=0x128a2e0 item_window=0x92bab0 loader_window=0x92bab0 item_pos=25,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0x1282df0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x12ae568 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x12ae6d0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x12cd820 visibility=1 group=0x12b2610 item=0x12d1940 item_vis=1 opacity=1.00 size=320x85 parent=0x12cd820 item_window=0x92bab0 loader_window=0x92bab0 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x12d05b0 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_STATUSBAR_FRAME seq=5 window=0x92bab0 size=1920x720 swap=0
+NAC_RT_GROUP_DUMP swap=6 lw=0x1297a88 rw=0x12cd1d8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0x128a2e0 visibility=1 group=0x12b4558 item=0x12b9a08 item_vis=1 opacity=1.00 size=190x85 parent=0x128a2e0 item_window=0x92bab0 loader_window=0x92bab0 item_pos=25,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0x1282df0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x12ae568 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x12ae6d0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x12cd820 visibility=1 group=0x12b2610 item=0x12d1940 item_vis=1 opacity=1.00 size=320x85 parent=0x12cd820 item_window=0x92bab0 loader_window=0x92bab0 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x12d05b0 visibility=0 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x92bab0 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:13:48 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1
+NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:14:19 ok=1
+NAC_MOCK_STATUSLINE_DATETIME_STATUS value=1

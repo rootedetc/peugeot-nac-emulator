@@ -238,6 +238,21 @@ static long long g_last_owned_kick_ms;
 static int g_owned_kicks;
 static int g_owned_kick_every_ms = 30000;
 static int g_owned_kick_max = 6;
+/* B3 date/time-status pulse. CarInfo publishes DateTimeStatusUpdated only when
+ * its composite status changes, and the HMI's TimeGroup subscribes long after
+ * the boot burst. Toggling one clock field through the shipped sensor plane
+ * makes a real status transition *after* the client is connected: the
+ * per-field validator maps 0x7f to 3 (invalid) and a normal 1..N value to 1,
+ * so 3->1 publishes two real status emissions. Bounded and opt-in. */
+static int g_pulse_every_ms;          /* 0 = off (default)                    */
+static int g_pulse_len_ms = 6000;     /* how long 0x7f is pushed             */
+static int g_pulse_max = 6;
+static int g_pulse_first_ms = 60000;  /* first pulse after CarInfo owns      */
+static int g_pulse_field_id = 737;    /* month: 1..12 validator, 0x7f invalid */
+static int g_pulse_count;
+static int g_pulse_invalid;
+static long long g_pulse_next_ms;
+static long long g_pulse_until_ms;
 static long long g_last_broker_ms;
 static int g_broker_enabled = 1;
 static int g_broker_rounds;
@@ -381,6 +396,14 @@ static int signal_value_ex(int id, unsigned char *buf, int max)
             for (j = 0; j < n; j++) buf[j] = g_set[i].data[j];
             return n;
         }
+    /* B3 status pulse: 0x7f is the invalid sentinel CarInfo's per-field
+     * validator maps to status 3. Explicit extras/echo/setSignals above still
+     * win, and the pulse only touches one clock field id. */
+    if (g_pulse_invalid && id == g_pulse_field_id) {
+        if (max < 1) return 0;
+        buf[0] = 0x7f;
+        return 1;
+    }
     if (g_bsi_clock && bsi_clock_id(id)) {
         int n = bsi_clock_frame(buf, max);
         if (n > 0) { clock_ready = 1; return n; }
@@ -1357,6 +1380,30 @@ static void carinfo_owned_kick_tick(void)
     kick_carinfo_clock();
 }
 
+/* Drive one real DateTimeStatus transition per pulse window. The invalid phase
+ * lasts g_pulse_len_ms (at least two notify rounds), then the steady valid
+ * value is restored and the next pulse is scheduled. */
+static void clock_status_pulse_tick(long long now)
+{
+    if (g_pulse_every_ms <= 0 || !g_carinfo_owned) return;
+    if (g_pulse_count >= g_pulse_max && !g_pulse_invalid) return;
+    if (!g_pulse_invalid) {
+        if (g_pulse_next_ms == 0) g_pulse_next_ms = now + g_pulse_first_ms;
+        if (now < g_pulse_next_ms) return;
+        g_pulse_invalid = 1;
+        g_pulse_until_ms = now + g_pulse_len_ms;
+        g_pulse_count++;
+        fprintf(stderr, "NAC_MOCK_CLOCK_STATUS_PULSE phase=invalid n=%d id=%d value=127\n",
+                g_pulse_count, g_pulse_field_id);
+        return;
+    }
+    if (now < g_pulse_until_ms) return;
+    g_pulse_invalid = 0;
+    g_pulse_next_ms = now + g_pulse_every_ms;
+    fprintf(stderr, "NAC_MOCK_CLOCK_STATUS_PULSE phase=valid n=%d id=%d\n",
+            g_pulse_count, g_pulse_field_id);
+}
+
 /* --------------------------------------------------------- peer server */
 static void new_peer_connection(pointer server, pointer conn, void *data)
 {
@@ -1446,6 +1493,26 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         const char *e = getenv("NAC_MOCK_CLOCK_OWNED_EVERY_MS");
         if (k && k[0] >= '0' && k[0] <= '9') g_owned_kick_max = (int)strtol(k, 0, 10);
         if (e && e[0] >= '0' && e[0] <= '9') g_owned_kick_every_ms = (int)strtol(e, 0, 10);
+    }
+    {
+        /* B3: bounded post-subscribe status transitions (see the globals). */
+        const char *ms = getenv("NAC_MOCK_CLOCK_STATUS_PULSE_MS");
+        const char *ev = getenv("NAC_MOCK_CLOCK_STATUS_PULSE_EVERY_MS");
+        const char *mx = getenv("NAC_MOCK_CLOCK_STATUS_PULSE_MAX");
+        const char *fi = getenv("NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS");
+        const char *fi_id = getenv("NAC_MOCK_CLOCK_STATUS_PULSE_ID");
+        if (ms && ms[0] >= '0' && ms[0] <= '9') g_pulse_len_ms = (int)strtol(ms, 0, 10);
+        if (ev && ev[0] >= '0' && ev[0] <= '9') g_pulse_every_ms = (int)strtol(ev, 0, 10);
+        if (mx && mx[0] >= '0' && mx[0] <= '9') g_pulse_max = (int)strtol(mx, 0, 10);
+        if (fi && fi[0] >= '0' && fi[0] <= '9') g_pulse_first_ms = (int)strtol(fi, 0, 10);
+        if (fi_id && fi_id[0] >= '0' && fi_id[0] <= '9') g_pulse_field_id = (int)strtol(fi_id, 0, 10);
+        if (g_pulse_len_ms < 4000) g_pulse_len_ms = 4000;
+        if (g_pulse_max < 0) g_pulse_max = 0;
+        if (g_pulse_max > 60) g_pulse_max = 60;
+        if (g_pulse_every_ms > 0)
+            fprintf(stderr, "NAC_MOCK_CLOCK_STATUS_PULSE armed every_ms=%d len_ms=%d "
+                    "max=%d first_ms=%d id=%d\n", g_pulse_every_ms, g_pulse_len_ms,
+                    g_pulse_max, g_pulse_first_ms, g_pulse_field_id);
     }
     if (broker_env && broker_env[0] == '0') g_broker_enabled = 0;
     if (rounds_env) g_broker_max_rounds = (int)strtol(rounds_env, 0, 10);
@@ -1701,6 +1768,7 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         now = mono_ms();
         carinfo_owner_tick();
         carinfo_owned_kick_tick();
+        clock_status_pulse_tick(now);
         if (g_necho && (now - g_last_echo_ms) >= g_echo_every_ms) {
             int e, any = 0;
             for (e = 0; e < g_necho; e++)

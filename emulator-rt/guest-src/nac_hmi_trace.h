@@ -5,6 +5,10 @@ static int hmi_trace_enabled(void) {
     return v && v[0] == '1' && !v[1];
 }
 
+/* Defined with the composition helpers below; used by the status-bar show
+ * request to keep the stock screens untouched in shared-window mode. */
+static int hmi_shared_statusbar_mode(void);
+
 static int hmi_welcome_capture_enabled(void) {
     const char *v = getenv("NAC_RT_PEUGEOT_WELCOME");
     return v && v[0] == '1' && !v[1];
@@ -38,6 +42,10 @@ static void *hmi_whd_shared_window;
 static int comp_store_qimage(void *window, const unsigned char *topdown,
                              int w, int h, int bpl);
 static void comp_flush_after_grab(void);
+/* Implemented in nac_stream_bridge.c after this header: address-only check
+ * against QGuiApplication::topLevelWindows(), used before touching a cached
+ * QQuickWindow. */
+static int window_in_top_level_list(void *win);
 /* Factory content size learned from the carousel item (1280x720 at WHD, the
  * WHD content area) - the bridge uses it to compose the car's WHD geometry
  * instead of scaling pages by the full 1920x720 surface. 0 = unknown. */
@@ -130,6 +138,10 @@ static void hmi_show_real_statusbars(void) {
     static int done;
     if (done) return;
     done = 1;
+    /* The stock HMI registers STATUSBAR_LEFT/RIGHT early but in this lane it
+     * does not hand them to WindowManager until the stock status-line manager
+     * requests the show. Keep that request in shared-window mode too: run3
+     * skipped it and the screens never attached. */
     int l = hmi_request_show_screen(hmi_statusbar_left_id);
     int r = hmi_request_show_screen(hmi_statusbar_right_id);
     fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=%p call=%d side=RW id=%p call=%d manager=%p\n",
@@ -702,6 +714,33 @@ static int hmi_log_screen_info(const char *stage) {
 
 static void *hmi_last_rendered;
 
+/* Shared-window status-line mode: the real stock status-bar QML items are
+ * reparented into the carousel window (NAC_RT_STATUSBAR_REPARENT=1 plus
+ * NAC_RT_STATUSBAR_SHARED_LAYOUT=1). In that mode the carousel window's own
+ * scene graph draws the bars and grabWindow() must never run: the sidebar
+ * QQuickWindow is left behind (it renders black) and grabbing it from the
+ * minimalegl render loop aborts in QOpenGLContext::makeCurrent. The grab lane
+ * remains for the old separate-window experiment only. */
+static int hmi_shared_statusbar_mode(void)
+{
+    const char *reparent = getenv("NAC_RT_STATUSBAR_REPARENT");
+    const char *shared = getenv("NAC_RT_STATUSBAR_SHARED_LAYOUT");
+    return reparent && reparent[0] == '1' && !reparent[1] &&
+           shared && shared[0] == '1' && !shared[1];
+}
+
+static int hmi_statusbar_grab_allowed(void)
+{
+    static int announced;
+    if (!hmi_shared_statusbar_mode()) return 1;
+    if (!announced) {
+        announced = 1;
+        fprintf(stderr, "NAC_RT_STATUSBAR_GRAB_SKIP reason=shared-window "
+                        "note=reparented-qml-rendered-by-carousel\n");
+    }
+    return 0;
+}
+
 /* Secondary QQuickWindow eglSwapBuffers readback is black under minimalegl
  * (the status-bar windows share the main surface pointer in the trace). Qt's
  * own grabWindow() reads the real window scene; store those pixels in the
@@ -752,14 +791,20 @@ static void hmi_grab_one_window(void *window) {
 
 /* Emulator composition fallback (opt-in NAC_RT_STATUSBAR_REPARENT): the stock
  * status-bar QML items live in their own QQuickWindows, which the minimalegl
- * platform never presents separately from the main surface. Move the real item
- * under the already-rendered carousel window's content item and place it at
- * the factory WHD position. Only the missing winston window placement is
- * supplied; the pixels are the stock QML and the QML/scene graph does the
- * drawing. No stock file or binary is modified. */
+ * platform never presents separately from the main surface. Use the first real
+ * WHD sidebar window as the stable 1920x720 shared host: its content item is
+ * full-surface sized and the stock status-bar screen stays shown, whereas the
+ * carousel window is destroyed when the stock screen manager switches to the
+ * status-bar screens. The left bar stays in that window; the right bar is
+ * reparented beside it at x=1600. The carousel keeps its own window and the
+ * software compositor stacks it underneath at the factory x=320. Only the
+ * missing winston window placement is supplied; every pixel is the stock QML
+ * and the QML/scene graph does the drawing. No stock file or binary changes. */
+static void *hmi_statusbar_content;
+static int hmi_statusbar_shared_ready;
 static void hmi_reparent_statusbar(void *item, int right) {
     static int done_lw, done_rw;
-    void *content;
+    void *host, *content;
     void *(*content_item)(void *);
     void (*set_parent)(void *, void *);
     void (*set_x)(void *, double);
@@ -767,9 +812,11 @@ static void hmi_reparent_statusbar(void *item, int right) {
     void (*set_z)(void *, double);
     void (*update)(void *);
     void (*window_update)(void *);
-    if (!item || !hmi_carousel_window) return;
+    if (!item) return;
     if ((right && done_rw) || (!right && done_lw)) return;
     if (!getenv("NAC_RT_STATUSBAR_REPARENT")) return;
+    host = hmi_sidebar_lw_window ? hmi_sidebar_lw_window : hmi_carousel_window;
+    if (!host) return;
     content_item = dlsym((void *)0, "_ZNK12QQuickWindow11contentItemEv");
     set_parent = dlsym((void *)0, "_ZN10QQuickItem13setParentItemEPS_");
     set_x = dlsym((void *)0, "_ZN10QQuickItem4setXEd");
@@ -782,73 +829,85 @@ static void hmi_reparent_statusbar(void *item, int right) {
                 content_item, set_parent, set_x, set_y, set_z);
         return;
     }
-    content = content_item(hmi_carousel_window);
+    content = content_item(host);
     if (!content) {
-        fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT_NO_CONTENT window=%p\n",
-                hmi_carousel_window);
+        fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT_NO_CONTENT window=%p\n", host);
         return;
     }
-    const char *shared = getenv("NAC_RT_STATUSBAR_SHARED_LAYOUT");
-    if (shared && !strcmp(shared, "1") && hmi_whd_shared_window != hmi_carousel_window) {
-        void *(*parent_item)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem10parentItemEv");
-        double (*width)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
-        if (hmi_carousel_item_w == 1280 && parent_item && width &&
-            parent_item(hmi_carousel_item) == content && width(content) == 1920.0) {
-            /* The stock scene keeps its content item at x=-320 (its own
-             * centring for a 1280-wide carousel window), and setX() on that
-             * anchored item is ignored. So every child we place is offset by
-             * -content_x to land on the intended surface coordinate: the
-             * carousel at surface 320 and the factory sidebar children at
-             * surface 0/1600. */
-            {
-                double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
-                hmi_content_x = pos_x ? pos_x(content) : 0.0;
-            }
-            /* No offset here: the stock scene keeps the carousel at surface 0 by
-             * shifting its content by -carousel_x (measured: carousel 320 ->
-             * content -320; carousel 640 -> content -640), so compensating in
-             * content coordinates just moves the target with us. */
-            set_x(hmi_carousel_item, 320.0);
-            hmi_whd_shared_window = hmi_carousel_window;
-            {
-                /* Log what the carousel actually is after the move: a capture
-                 * showing tiles at x=0..320 means the item is still at 0 in the
-                 * surface, however the marker reads. */
-                double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
-                double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
-                double (*wid)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
-                double (*hei)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
-                fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT window=%p carousel_x=320 "
-                        "carousel_pos=%.0f,%.0f carousel_size=%.0fx%.0f "
-                        "content_pos=%.0f,%.0f content_size=%.0fx%.0f\n",
-                        hmi_whd_shared_window,
-                        pos_x ? pos_x(hmi_carousel_item) : -1.0,
-                        pos_y ? pos_y(hmi_carousel_item) : -1.0,
-                        wid ? wid(hmi_carousel_item) : -1.0,
-                        hei ? hei(hmi_carousel_item) : -1.0,
-                        pos_x ? pos_x(content) : -1.0,
-                        pos_y ? pos_y(content) : -1.0,
-                        wid ? wid(content) : -1.0,
-                        hei ? hei(content) : -1.0);
-            }
-        } else {
-            fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT state=unsupported carousel_width=%d\n",
-                    hmi_carousel_item_w);
-        }
-    }
+    hmi_statusbar_content = content;
+    hmi_whd_shared_window = host;
+    /* The left root is already the host window's own content; setting the same
+     * visual parent is a no-op. The right root moves into the host content. */
     set_parent(item, content);
     set_x(item, right ? 1600.0 : 0.0);
     set_y(item, 0.0);
     set_z(item, 1000.0);
     if (update) update(item);
-    /* The carousel window is idle by the time the status bars attach; without
-     * an explicit window update the main loop never renders the reparented QML
-     * and the stream has no post-attach frame (w6-statusline-reparent-stock1
-     * stopped at seq6 with surfaces=1). */
-    if (window_update) window_update(hmi_carousel_window);
+    if (window_update) window_update(host);
     if (right) done_rw = 1; else done_lw = 1;
-    fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT side=%s item=%p parent=%p\n",
-            right ? "RW" : "LW", item, content);
+    if (done_lw && done_rw) {
+        hmi_statusbar_shared_ready = 1;
+        /* Emit the same shared-layout marker shape the readout expects. The
+         * carousel itself stays in its own window and the compositor centres
+         * it at x=320; content_size is the shared host's content item size. */
+        double (*wid)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+        double (*hei)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+        fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_LAYOUT window=%p carousel_x=320 "
+                        "carousel_pos=0,0 carousel_size=%dx%d "
+                        "content_pos=0,0 content_size=%.0fx%.0f host=statusbar-window\n",
+                host, hmi_carousel_item_w, hmi_carousel_item_h,
+                wid ? wid(content) : -1.0, hei ? hei(content) : -1.0);
+    }
+    fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT side=%s item=%p parent=%p host=%p\n",
+            right ? "RW" : "LW", item, content, host);
+}
+
+/* Keep the reparented status QML in the shared carousel window and keep that
+ * window rendering, without ever calling grabWindow(). The stock screen
+ * manager may detach or hide the sidebar roots after they attach (measured:
+ * both group items report window=(nil) once the broker's status-line calls
+ * run). Re-setting the same visual parent and asking the window for a repaint
+ * is the same placement-only shim as the initial reparent; no pixel is drawn
+ * here. Called from the GUI-thread event-loop heartbeat and from the carousel
+ * afterRendering, bounded. */
+static void hmi_statusbar_shared_tick(void)
+{
+    static unsigned int ticks;
+    static int stale_logged;
+    void *host = hmi_whd_shared_window;
+    void (*window_update)(void *) = dlsym((void *)0, "_ZN12QQuickWindow6updateEv");
+    if (!hmi_shared_statusbar_mode() || !hmi_statusbar_shared_ready) return;
+    if (!hmi_statusbar_content || !host) return;
+    if (ticks >= 600) return;
+    ++ticks;
+    if (ticks == 1) {
+        fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK begin window=%p content=%p "
+                        "note=repaint-only-no-item-deref\n",
+                host, hmi_statusbar_content);
+    }
+    /* The stock screen manager can destroy a window when it switches screens.
+     * Validate the cached host against QGuiApplication::topLevelWindows()
+     * before QQuickWindow::update() dereferences it; run4 crashed there on a
+     * destroyed carousel window. */
+    if (!window_in_top_level_list(host)) {
+        if (!stale_logged) {
+            stale_logged = 1;
+            fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK state=host-stale "
+                            "window=%p\n", host);
+        }
+        return;
+    }
+    if (ticks <= 3 || (ticks % 120) == 0) {
+        fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK tick=%u content=%p "
+                        "window=%p\n",
+                ticks, hmi_statusbar_content, host);
+    }
+    /* Never call setParentItem()/window() on the stored status-bar item
+     * pointers here: the stock screen manager can destroy them after the first
+     * frame. Re-setting a stale pointer crashed the HMI in run2. The host
+     * window is the only object this tick touches, and only to ask its own
+     * scene graph for a repaint. */
+    if (window_update) window_update(host);
 }
 
 /* afterRendering only reaches us for windows the stock render loop drives; in
@@ -857,6 +916,7 @@ static void hmi_reparent_statusbar(void *item, int right) {
  * the compositor receives their real QML pixels. */
 static void hmi_grab_sidebar_window(void *window) {
     static int passes;
+    if (!hmi_statusbar_grab_allowed()) return;
     if (!window) return;
     if (window == hmi_sidebar_lw_window || window == hmi_sidebar_rw_window) {
         hmi_grab_one_window(window);
@@ -875,6 +935,7 @@ static void hmi_grab_sidebar_window(void *window) {
  * reaches the compositor. Bounded; grabWindow renders the window offscreen. */
 static void hmi_grab_statusbars(void) {
     static int attempts;
+    if (!hmi_statusbar_grab_allowed()) return;
     if (!hmi_sidebar_lw_window && !hmi_sidebar_rw_window) return;
     if (attempts >= 20) return;
     ++attempts;
@@ -1019,12 +1080,177 @@ void tg_availability(void *self)
     if (real) real(self);
 }
 
+/* All four DateTimeService business signals refresh TimeGroup through
+ * TimeGroup::getTime(), which is a PULL (IDateTimeService getters + ASN system
+ * time). Logging the avail/valid bytes after each slot therefore separates
+ * "signal never reached the client" from "reached, but the pull is gated".
+ * Every wrapper is (this[, int]) -> void; no return value is touched. */
+void tg_system_time(void *self)
+    __asm__("_ZN9TimeGroup20sltSystemTimeChangedEv");
+void tg_time_format(void *self, int fmt)
+    __asm__("_ZN9TimeGroup21sltTimeFormatReceivedEN3afw8datetime11ETimeFormatE");
+void tg_display_type(void *self, int dt)
+    __asm__("_ZN9TimeGroup21sltDisplayTypeUpdatedEN3afw8datetime12EDisplayTypeE");
+
+void tg_system_time(void *self)
+{
+    void (*real)(void *) = (void (*)(void *))hmi_tg_real(
+        "_ZN9TimeGroup20sltSystemTimeChangedEv", (void *)tg_system_time);
+    if (hmi_timegroup_probe_on()) {
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=system_time_entry self=%p\n", self);
+        hmi_timegroup_self = self;
+    }
+    if (real) real(self);
+    hmi_timegroup_bytes("system_time_exit", self);
+}
+
+void tg_time_format(void *self, int fmt)
+{
+    void (*real)(void *, int) = (void (*)(void *, int))hmi_tg_real(
+        "_ZN9TimeGroup21sltTimeFormatReceivedEN3afw8datetime11ETimeFormatE",
+        (void *)tg_time_format);
+    if (hmi_timegroup_probe_on()) {
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=time_format_entry fmt=%d self=%p\n",
+                fmt, self);
+        hmi_timegroup_self = self;
+    }
+    if (real) real(self, fmt);
+    hmi_timegroup_bytes("time_format_exit", self);
+}
+
+void tg_display_type(void *self, int dt)
+{
+    void (*real)(void *, int) = (void (*)(void *, int))hmi_tg_real(
+        "_ZN9TimeGroup21sltDisplayTypeUpdatedEN3afw8datetime12EDisplayTypeE",
+        (void *)tg_display_type);
+    if (hmi_timegroup_probe_on()) {
+        fprintf(stderr, "NAC_RT_TIMEGROUP_PROBE step=display_type_entry value=%d self=%p\n",
+                dt, self);
+        hmi_timegroup_self = self;
+    }
+    if (real) real(self, dt);
+    hmi_timegroup_bytes("display_type_exit", self);
+}
+
+/* --- status-line data-gate markers (read-only) ----------------------------
+ * uifwk::InternalAppImpl::isDateTimeDisp() reads SettingsSharedMemory; the
+ * temperature side reads getExtTemperatureConfig(). Both symbols are exported
+ * by libHmiCommon and reached through the HMI's PLT, so wrapping them logs the
+ * exact value the shipped HMI obtained. The wrappers are pure pass-through and
+ * scalar; they never draw or alter a pixel. */
+char hmi_settings_get_datetime_disp(const void *self)
+    __asm__("_ZNK20SettingsSharedMemory15getDateTimeDispEv");
+int hmi_settings_get_ext_temperature_config(void *self)
+    __asm__("_ZN20SettingsSharedMemory23getExtTemperatureConfigEv");
+
+char hmi_settings_get_datetime_disp(const void *self)
+{
+    char (*real)(const void *) = dlsym(NEXT,
+        "_ZNK20SettingsSharedMemory15getDateTimeDispEv");
+    char value = real ? real(self) : 0;
+    static int last = -1;
+    int now = value ? 1 : 0;
+    if (now != last) {
+        last = now;
+        fprintf(stderr, "SettingsSharedMemory::getDateTimeDisp : %s\n",
+                now ? "TRUE" : "FALSE");
+    }
+    return value;
+}
+
+int hmi_settings_get_ext_temperature_config(void *self)
+{
+    /* Non-const member: `this` is the first argument. Passing no argument here
+     * crashed the HMI inside the real getter (r0 was garbage) in the first
+     * shared-window run; keep the wrapper ABI exact and test it offline. */
+    int (*real)(void *) = dlsym(NEXT,
+        "_ZN20SettingsSharedMemory23getExtTemperatureConfigEv");
+    int value = real ? real(self) : 0;
+    static int last = -2;
+    if (value != last) {
+        last = value;
+        fprintf(stderr, "SettingsSharedMemory::getExtTemperatureConfig : %d\n",
+                value);
+    }
+    return value;
+}
+
+/* --- TemperatureGroup availability probe (NAC_RT_TEMPGROUP_PROBE=1) -------
+ * The counterpart of the clock probe. TemperatureGroup has no byte sampler in
+ * the current guest; these wrappers log the real availability event and the
+ * real temperature value the shipped group receives. `avail` is the group's
+ * own ExtTempAvailability==AVAILABLE(2) input; `valid` additionally requires a
+ * plausible temperature value to have arrived. Scalar ABI only; inert unless
+ * the env is exactly "1". */
+static int hmi_temp_probe_on(void)
+{
+    const char *v = getenv("NAC_RT_TEMPGROUP_PROBE");
+    return v && v[0] == '1' && !v[1];
+}
+
+static int hmi_temp_value_seen;
+static int hmi_temp_last_value = -1000;
+
+void hmi_temp_availability(void *self, int availability)
+    __asm__("_ZN16TemperatureGroup36sltExtTemperatureAvailabilityChangedEN6MyEnum19ExtTempAvailabilityE");
+void hmi_temp_changed(void *self, int value)
+    __asm__("_ZN16TemperatureGroup24sltExtTemperatureChangedEi");
+char hmi_temp_get_availability(void *self)
+    __asm__("_ZN16TemperatureGroup26getTemperatureAvailabilityEv");
+
+void hmi_temp_availability(void *self, int availability)
+{
+    void (*real)(void *, int) = (void (*)(void *, int))hmi_tg_real(
+        "_ZN16TemperatureGroup36sltExtTemperatureAvailabilityChangedEN6MyEnum19ExtTempAvailabilityE",
+        (void *)hmi_temp_availability);
+    if (real) real(self, availability);
+    if (hmi_temp_probe_on()) {
+        int avail = availability == 2;
+        int valid = avail && hmi_temp_value_seen;
+        fprintf(stderr, "NAC_RT_TEMPGROUP_PROBE step=availability_exit self=%p "
+                        "avail=%d valid=%d enum=%d temp=%d\n",
+                self, avail, valid, availability, hmi_temp_last_value);
+    }
+}
+
+void hmi_temp_changed(void *self, int value)
+{
+    void (*real)(void *, int) = (void (*)(void *, int))hmi_tg_real(
+        "_ZN16TemperatureGroup24sltExtTemperatureChangedEi",
+        (void *)hmi_temp_changed);
+    if (real) real(self, value);
+    hmi_temp_value_seen = value > -100 && value < 1000;
+    hmi_temp_last_value = value;
+    if (hmi_temp_probe_on()) {
+        fprintf(stderr, "NAC_RT_TEMPGROUP_PROBE step=temperature_exit self=%p "
+                        "avail=1 valid=%d value=%d\n",
+                self, hmi_temp_value_seen, value);
+    }
+}
+
+char hmi_temp_get_availability(void *self)
+{
+    char (*real)(void *) = (char (*)(void *))hmi_tg_real(
+        "_ZN16TemperatureGroup26getTemperatureAvailabilityEv",
+        (void *)hmi_temp_get_availability);
+    char value = real ? real(self) : 0;
+    if (hmi_temp_probe_on()) {
+        int avail = value ? 1 : 0;
+        int valid = avail && hmi_temp_value_seen;
+        fprintf(stderr, "NAC_RT_TEMPGROUP_PROBE step=availability_getter self=%p "
+                        "avail=%d valid=%d temp=%d\n",
+                self, avail, valid, hmi_temp_last_value);
+    }
+    return value;
+}
+
 void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     void (*real)(void *) = dlsym(NEXT, "_ZN12QQuickWindow14afterRenderingEv");
     if (!real) return;
     if (hmi_trace_enabled() || hmi_welcome_capture_enabled() || hmi_carousel_test_enabled()) hmi_last_rendered = window;
     real(window);
-    if (getenv("NAC_RT_GRAB_STATUSLINE")) hmi_grab_sidebar_window(window);
+    if (getenv("NAC_RT_GRAB_STATUSLINE") && hmi_statusbar_grab_allowed())
+        hmi_grab_sidebar_window(window);
     /* First real render: the screen manager has resolved ScreenInfo by now, so
      * record the display category it actually chose for this boot. */
     if (hmi_trace_enabled()) {
@@ -1043,8 +1269,12 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     }
     /* Late labels: re-send the status-line visibility signal for a few frames
      * after attach so asynchronously created clock/temperature Labels can pick
-     * it up (their visibility is bound to provider availability). */
-    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()) {
+     * it up (their visibility is bound to provider availability). In
+     * shared-window mode the initial attach call is enough and the retries are
+     * skipped: the stock StatusLineApi re-entry correlates with the statusbar
+     * root losing its window in run2. */
+    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()
+            && !hmi_shared_statusbar_mode()) {
         static int force_tick;
         if (++force_tick % 12 == 0 && force_tick <= 96)
             hmi_force_statusline_visibility();

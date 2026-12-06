@@ -525,9 +525,14 @@ ls -l /tmp/dltoffline 2>/dev/null | head -n 20
 for f in /tmp/dltoffline/*.dlt; do
     [ -f "$f" ] || continue
     echo "NAC_FULLOS_DLT_FILE $f"
+    # B3 status-line data path: the shipped HMI/master log the real
+    # SettingsSharedMemory getters and the external-temperature state to DLT.
+    # Surface those lines so the fail-closed statusline_acceptance readout can
+    # see master consumption; the console is only a transport, the strings and
+    # values are the stock processes' own. Keep the display filter too.
     /usr/bin/dlt-convert -a "$f" 2>/dev/null |
-        grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display' |
-        tail -n 20
+        grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display|DateTimeDisp|isDateTimeDisp|ExtTemp|TemperatureGroup|CKey|mDateTimeDisp|STATE_EXT_TEMP|DAT_LI_EXT_TEMP|CExtTemperature|INFO_SET_EXT_TEMP' |
+        tail -n 120
 done
 echo "NAC_FULLOS_DLT_END"
 

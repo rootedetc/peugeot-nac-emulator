@@ -465,6 +465,96 @@ class StageContradictionTest(unittest.TestCase):
                          ['bright_text_pixels']['status'])
 
 
+class CalibratedStockInkTest(unittest.TestCase):
+    """The shipped WHD status line renders in stock steel-blue ink."""
+
+    def test_stock_ink_is_text_like_under_the_calibrated_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / 'run'
+            run.mkdir()
+            rgb = blank_rgb()
+            # Same geometry as the real frame, with the measured stock colour.
+            for x0 in (1746, 1772, 1798, 1824):
+                fill_block(rgb, x0, 26, 10, 35, colour=b'\x79\x89\xa3')
+            for x0 in (56, 82, 108, 134):
+                fill_block(rgb, x0, 26, 10, 35, colour=b'\x79\x89\xa3')
+            write_pair(run, 5, bytes(rgb))
+            (run / 'console.log').write_text(
+                seed_markers() + statusbar_markers(5))
+            result = sa.evaluate_run(run)
+        for label in sa.LABELS:
+            stage = result['labels'][label]['stages']['bright_text_pixels']
+            self.assertEqual('PASS', stage['status'], stage['detail'])
+        self.assertEqual('ACCEPT', result['verdict'])
+
+    def test_empty_band_still_fails_with_the_calibrated_threshold(self):
+        raster = sa.Raster(W, H, bytes(blank_rgb()))
+        measured = sa.measure_band(raster, sa.BANDS['clock'])
+        self.assertFalse(measured['text_like'])
+        self.assertEqual(0, measured['bright_pixels'])
+
+
+class RawGateSemanticsTest(unittest.TestCase):
+    def test_clock_uses_the_datetime_valid_byte_not_the_raw_second_byte(self):
+        # The real window-b run: clock visible in the frame with the probe's
+        # second-service byte 0 and the DateTime gate 1.
+        stage = sa.eval_timegroup(
+            'NAC_RT_TIMEGROUP_PROBE step=display_type_exit self=0x1 '
+            'avail=0 valid=1\n', 'clock')
+        self.assertEqual('PASS', stage['status'], stage['detail'])
+        self.assertIn('raw second-service byte avail=[0]', stage['detail'])
+
+    def test_temperature_requires_availability_and_leaves_value_to_pixels(self):
+        stage = sa.eval_timegroup(
+            'NAC_RT_TEMPGROUP_PROBE step=availability_getter self=0x1 '
+            'avail=1 valid=0 temp=-1000\n', 'temperature')
+        self.assertEqual('PASS', stage['status'], stage['detail'])
+        self.assertIn('value-slot valid=[0]', stage['detail'])
+
+    def test_temperature_unavailable_is_a_fail(self):
+        stage = sa.eval_timegroup(
+            'NAC_RT_TEMPGROUP_PROBE step=availability_getter self=0x1 '
+            'avail=0 valid=0 temp=-1000\n', 'temperature')
+        self.assertEqual('FAIL', stage['status'])
+
+    def test_multi_key_seed_selects_the_datetime_disp_rows(self):
+        text = (
+            'NAC_DATETIMEDISP_BEGIN app=ovip-sys-hmi-uifwkmasterprocess '
+            'key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 rct=/tmp/x\n'
+            'NAC_PCL_SEED_INIT app=ovip-sys-hmi-uifwkmasterprocess rc=0\n'
+            'NAC_PCL_SEED_WRITE app=ovip-sys-hmi-uifwkmasterprocess '
+            'key=ERG_DSN_BTEL_DATE_TIME_DISP_000 len=1 rc=1 ok\n'
+            'NAC_PCL_SEED_READ key=ERG_DSN_BTEL_DATE_TIME_DISP_000 len=1 hex=01\n'
+            'NAC_PCL_SEED_WRITE app=ovip-sys-hmi-uifwkmasterprocess '
+            'key=ERG_OVIP_AD4_BTEL_T_EXT_000 len=1 rc=1 ok\n'
+            'NAC_PCL_SEED_READ key=ERG_OVIP_AD4_BTEL_T_EXT_000 len=1 hex=01\n'
+            'NAC_PCL_SEED_DONE app=ovip-sys-hmi-uifwkmasterprocess ok=2 fail=0\n'
+            'NAC_DATETIMEDISP_DONE ok=1 app=ovip-sys-hmi-uifwkmasterprocess '
+            'key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01\n'
+            'NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:00 ok=1\n')
+        stage = sa.eval_clock_seed(text)
+        self.assertEqual('PASS', stage['status'], stage['detail'])
+        self.assertEqual('2', stage['evidence']['pcl_seed_done']['ok'])
+
+    def test_pre_fix_multi_key_summary_is_overridden_only_by_complete_evidence(self):
+        base = (
+            'NAC_DATETIMEDISP_BEGIN app=ovip-sys-hmi-uifwkmasterprocess '
+            'key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 rct=/tmp/x\n'
+            'NAC_PCL_SEED_INIT app=ovip-sys-hmi-uifwkmasterprocess rc=0\n'
+            'NAC_PCL_SEED_WRITE app=ovip-sys-hmi-uifwkmasterprocess '
+            'key=ERG_DSN_BTEL_DATE_TIME_DISP_000 len=1 rc=1 ok\n'
+            'NAC_PCL_SEED_READ key=ERG_DSN_BTEL_DATE_TIME_DISP_000 len=1 hex=01\n'
+            'NAC_PCL_SEED_DONE app=ovip-sys-hmi-uifwkmasterprocess ok=2 fail=0\n'
+            'NAC_DATETIMEDISP_DONE ok=0 app=ovip-sys-hmi-uifwkmasterprocess '
+            'reason=seed_readback\n'
+            'NAC_MOCK_STATUSLINE_CLOCK_SET y=2026-11-24 12:11:00 ok=1\n')
+        stage = sa.eval_clock_seed(base)
+        self.assertEqual('PASS', stage['status'], stage['detail'])
+        self.assertIn('ok=0 is overridden', stage['evidence']['fixture_summary'])
+        broken = base.replace('hex=01', 'hex=00')
+        self.assertEqual('FAIL', sa.eval_clock_seed(broken)['status'])
+
+
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
