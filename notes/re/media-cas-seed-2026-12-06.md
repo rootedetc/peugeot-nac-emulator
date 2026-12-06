@@ -443,6 +443,26 @@ device row** and may be the trigger that makes the app select/open the CAS DB.
 It **cannot** supply track rows. Keep the mock for the source row; use the
 fixture DB for rows. A pass sentence must name both facts it actually observed.
 
+### 5.5 Not the library: PCL/RCT remembers state only
+
+`libMediaAppLogic.so` calls `pclInitLibrary("ovip-sys-media-app", 0)` and only
+reads/writes remembered-state keys (pinned in the prior note §2.5, not
+re-derived here):
+
+```
+ERG_OVIP_ENT_DEVS_IDS_MAPPING
+ERG_OVIP_ENT_REMOTE_DEV_PLAYMODE_INFO
+ERG_OVIP_ENT_LOCAL_DEV_PLAYMODE_INFO
+ERG_OVIP_ENT_USB_MAPPING
+ERG_OVIP_ENT_USB_SERIAL_NUM
+ERG_OVIP_ENT_LAST_CONNECTED_DEVICES
+ERG_WAVE2_ENT_LAST_USB_SOURCE
+```
+
+These affect last-source/play-mode resume, **not** the track rows; do not seed
+them as a substitute for the CAS DB. The payload layouts were not recovered and
+are not needed for this task.
+
 ---
 
 ## 6. Observations vs inferences, and no-claim items
