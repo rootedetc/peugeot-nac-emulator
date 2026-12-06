@@ -4,12 +4,13 @@
 
 1. `GOALS.md` — canonical goals, Definition of Done, operating rules
    (monorepo now, research material already split out), lanes.
-2. `notes/STATUS-2026-12-06.md` — **current board**: verified capabilities,
-   open goals, evidence and next observations.
+2. `notes/STATUS-2026-12-07.md` — **current board**: overnight state, verified
+   verdicts, open discriminators.
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — hard rules for parallel agents: gate
    slots, port discipline, capacity, evidence rules.
-5. `notes/STATUS-2026-11-29.md`, `notes/STATUS-2026-11-28.md` and
+5. `notes/STATUS-2026-12-06.md`, `notes/STATUS-2026-11-29.md`,
+   `notes/STATUS-2026-11-28.md` and
    `notes/CLOUD-AI-HANDOVER-2026-11-27.md` — earlier boards/handovers, for
    detail and traps (not for planning).
 

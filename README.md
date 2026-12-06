@@ -12,7 +12,7 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > reference
 > [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
-**Current board (2026-12-06):** [`notes/STATUS-2026-12-06.md`](notes/STATUS-2026-12-06.md)
+**Current board (2026-12-07):** [`notes/STATUS-2026-12-07.md`](notes/STATUS-2026-12-07.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
 
 ## At a glance
@@ -31,7 +31,7 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 Section numbers above refer to the preserved
 [historical investigation board](notes/STATUS-2026-11-29.md); current
 capability status and next observations are on the
-[2026-12-06 board](notes/STATUS-2026-12-06.md).
+[2026-12-07 board](notes/STATUS-2026-12-07.md).
 
 ## Performance model (why TCG, not a hypervisor VM)
 
@@ -82,7 +82,7 @@ the stream.
 The primary goal is a functional one-to-one VM: reliable startup, stock HOME
 and app switching, readable status text, a real navigation map and realistic
 app data through stock interfaces. Boot speed is a parallel goal. The
-[current board](notes/STATUS-2026-12-06.md) owns the live queue and evidence.
+[current board](notes/STATUS-2026-12-07.md) owns the live queue and evidence.
 
 ## Blockers that need data or a decision
 
@@ -171,7 +171,7 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 ## Docs
 
 1. [`GOALS.md`](GOALS.md) — canonical goals, the 1:1 G-list, Definition of Done, operating rules.
-2. [`notes/STATUS-2026-12-06.md`](notes/STATUS-2026-12-06.md) — **current verified state**, open goals and evidence; the November board is historical.
+2. [`notes/STATUS-2026-12-07.md`](notes/STATUS-2026-12-07.md) — **current verified state** and open discriminators; earlier boards are historical.
 2b. [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) — parallel-agent rules: gate slots, ports, capacity.
 3. [`notes/INDEX.md`](notes/INDEX.md) — which note is current vs historical.
 4. [`FIRMWARE.md`](FIRMWARE.md) / [`ASSETS.md`](ASSETS.md) — firmware source, layout, out-of-band assets.

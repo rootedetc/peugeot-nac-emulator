@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-07 — overnight roll-forward
+
+- New current board [`notes/STATUS-2026-12-07.md`](notes/STATUS-2026-12-07.md);
+  the 2026-12-06 board is historical with all evidence preserved.
+- Recorded overnight verdicts: AFW-native startup 10/10 master-owned; QEMU not
+  the bottleneck; nav anchor `0x38f8b2cc` cleared with `CPersistence -32`
+  remaining; per-app matrix; status line G3 accepted; HOME passes all five
+  filters then HMI exit-139; 10-slot gate on the verified 24 GiB host.
+
 ## 2026-12-06 — current-board rollover
 
 - Created [`notes/STATUS-2026-12-06.md`](notes/STATUS-2026-12-06.md) as the
