@@ -1,0 +1,20 @@
+# Settings end-to-end acceptance run1 — preflight
+
+branch: ef7f772 (zeron/orch-app-settings)
+date: 2026-12-06T18:46:08Z
+
+## Build artifacts
+d0245bddc87e2c4b0e0962131dfaf65f4b2832e43e8fcb1de5a43a1b8b8d9aea  emulator-rt/guest/libNacAfwInit.so
+120f185fbfc8d4ee1fb5289d387592ea8c911a408182e07812f95ca5a91b55fa  emulator-rt/guest/libNacHomeTrace.so
+bc8e6f141a267c8d1565a2969402fb08aafcc882df51439c9d7e3cd8166cd109  emulator-rt/images/rt.cpio.gz
+ba5526febfbb64a31b8730382a426a170e0f30cc4f86d31915ad2647defa8cce  emulator-rt/images/rt-stock.cpio.gz
+
+## Host
+arm64
+25769803776
+10
+/dev/disk3s5   926Gi   645Gi   254Gi    72%    2.9M  2.7G    0%   /System/Volumes/Data
+
+## Gate state at start
+no slot locks
+no qemu

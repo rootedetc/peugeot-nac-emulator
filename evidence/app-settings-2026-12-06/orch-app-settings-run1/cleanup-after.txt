@@ -1,0 +1,5 @@
+run1 released the gate slot and QEMU before run2 was launched.
+Evidence captured at run2 start (after run1's launcher exited), file
+../orch-app-settings-run2/PREFLIGHT.txt:
+  "gate before: no slot locks / no qemu"
+Rootfs base sha256 unchanged in run1: rootfs-sha256-before.txt == rootfs-sha256-after.txt.

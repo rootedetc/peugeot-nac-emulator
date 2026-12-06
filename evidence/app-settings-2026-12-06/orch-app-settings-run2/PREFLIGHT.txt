@@ -1,0 +1,16 @@
+# Settings end-to-end acceptance run2 — preflight
+
+run1 result: settings open=true pixels=34912; HOME broker_entry only (no force_input); PCL profile names seeded+readback ok
+run2 discriminator: NAC_W1_BROKER_HOOK=1 (stock foreground allocateBroker/sltStartSession/sltInitializationDone for HMIInternalApplication; the Apps HOME lane that reached trigger_command had it, run1 did not)
+                 + SIX_OPEN_SETTLE=20 settled frame
+
+branch: fe4c926
+date: 2026-12-06T18:56:43Z
+
+d0245bddc87e2c4b0e0962131dfaf65f4b2832e43e8fcb1de5a43a1b8b8d9aea  emulator-rt/guest/libNacAfwInit.so
+120f185fbfc8d4ee1fb5289d387592ea8c911a408182e07812f95ca5a91b55fa  emulator-rt/guest/libNacHomeTrace.so
+bc8e6f141a267c8d1565a2969402fb08aafcc882df51439c9d7e3cd8166cd109  emulator-rt/images/rt.cpio.gz
+
+gate before:
+no slot locks
+no qemu
