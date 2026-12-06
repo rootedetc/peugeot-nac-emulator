@@ -216,6 +216,25 @@ static void install_handlers(void) {
     real_sigaction(7 /* SIGBUS */, &sa, 0);
 }
 
+/* uifwk::utils::installBacktracer() is the HMI's own SIGSEGV handler install
+ * (libHMIUtils 0x37552e54 -> Backtracer::getInstance 0x375531fc, singleton ctor
+ * 0x37553128). Runtime run apps-run1 showed the stock framework frames
+ * (libHMIUtils.so.1[0x37552ecc]/[0x375530cc]) instead of this report, so the
+ * HMI calls it after the last eglCreateWindowSurface re-arm. Interpose the
+ * entry point, run the stock install, then re-arm this reporter so the fault
+ * PC/LR/tid is captured instead of the stock frame list. */
+extern void nac_crash_install_backtracer(void);
+void nac_crash_install_backtracer(void)
+    __asm__("_ZN5uifwk5utils17installBacktracerEv");
+void nac_crash_install_backtracer(void)
+{
+    static void (*real)(void);
+    if (!real)
+        real = (void (*)(void))dlsym(NEXT, "_ZN5uifwk5utils17installBacktracerEv");
+    if (real) real();
+    install_handlers();
+}
+
 __attribute__((constructor)) static void nac_crash_ctor(void) {
     struct stack_abi st;
     char comm[32];
