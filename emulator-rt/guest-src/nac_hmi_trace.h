@@ -5,6 +5,10 @@ static int hmi_trace_enabled(void) {
     return v && v[0] == '1' && !v[1];
 }
 
+/* Defined with the composition helpers below; used by the status-bar show
+ * request to keep the stock screens untouched in shared-window mode. */
+static int hmi_shared_statusbar_mode(void);
+
 static int hmi_welcome_capture_enabled(void) {
     const char *v = getenv("NAC_RT_PEUGEOT_WELCOME");
     return v && v[0] == '1' && !v[1];
@@ -130,6 +134,17 @@ static void hmi_show_real_statusbars(void) {
     static int done;
     if (done) return;
     done = 1;
+    if (hmi_shared_statusbar_mode()) {
+        /* The stock HMI already attaches both WHD status-bar screens on its
+         * own (the ATTACH/REPARENT lines precede this call). A second
+         * requestShow makes the shipped ScreenManager re-enter the statusbar
+         * screens; in run2 the group items lost their window before the first
+         * post-attach frame. In shared-window mode the reparented QML is
+         * already rendered by the carousel, so do not re-request it. */
+        fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_SKIP reason=shared-window "
+                        "note=stock-attached\n");
+        return;
+    }
     int l = hmi_request_show_screen(hmi_statusbar_left_id);
     int r = hmi_request_show_screen(hmi_statusbar_right_id);
     fprintf(stderr, "NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=%p call=%d side=RW id=%p call=%d manager=%p\n",
@@ -892,61 +907,29 @@ static void hmi_reparent_statusbar(void *item, int right) {
  * afterRendering, bounded. */
 static void hmi_statusbar_shared_tick(void)
 {
-    static unsigned int ticks, repairs;
-    void *items[2];
-    const char *sides[2];
-    int i;
-    void *(*item_window)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6windowEv");
-    void *(*parent_item)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem10parentItemEv");
-    int (*is_visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
-    void (*set_parent)(void *, void *) = dlsym((void *)0, "_ZN10QQuickItem13setParentItemEPS_");
-    void (*set_x)(void *, double) = dlsym((void *)0, "_ZN10QQuickItem4setXEd");
-    void (*set_y)(void *, double) = dlsym((void *)0, "_ZN10QQuickItem4setYEd");
-    void (*set_z)(void *, double) = dlsym((void *)0, "_ZN10QQuickItem4setZEd");
-    void (*update)(void *) = dlsym((void *)0, "_ZN10QQuickItem6updateEv");
+    static unsigned int ticks;
     void (*window_update)(void *) = dlsym((void *)0, "_ZN12QQuickWindow6updateEv");
     if (!hmi_shared_statusbar_mode() || !hmi_statusbar_shared_ready) return;
     if (!hmi_statusbar_content || !hmi_carousel_window) return;
     if (hmi_whd_shared_window != hmi_carousel_window) return;
-    if (ticks >= 300) return;
+    if (ticks >= 600) return;
     ++ticks;
     if (ticks == 1) {
-        fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK begin window=%p content=%p\n",
+        fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK begin window=%p content=%p "
+                        "note=repaint-only-no-item-deref\n",
                 hmi_carousel_window, hmi_statusbar_content);
     }
-    items[0] = hmi_sidebar_lw_item;
-    items[1] = hmi_sidebar_rw_item;
-    sides[0] = "LW";
-    sides[1] = "RW";
-    for (i = 0; i < 2; ++i) {
-        void *item = items[i];
-        void *win, *parent;
-        int vis;
-        if (!item || !set_parent || !set_x || !set_y) continue;
-        win = item_window ? item_window(item) : 0;
-        parent = parent_item ? parent_item(item) : 0;
-        vis = is_visible ? is_visible(item) : 1;
-        if (parent == hmi_statusbar_content && win == hmi_whd_shared_window)
-            continue;
-        if (!vis || repairs >= 24) continue;
-        set_parent(item, hmi_statusbar_content);
-        set_x(item, i ? 1600.0 : 0.0);
-        set_y(item, 0.0);
-        if (set_z) set_z(item, 1000.0);
-        if (update) update(item);
-        ++repairs;
-        fprintf(stderr, "NAC_RT_STATUSBAR_REPARENT side=%s item=%p parent=%p "
-                        "again=1 old_window=%p old_parent=%p repairs=%u\n",
-                sides[i], item, hmi_statusbar_content, win, parent, repairs);
+    if (ticks <= 3 || (ticks % 120) == 0) {
+        fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK tick=%u content=%p "
+                        "window=%p\n",
+                ticks, hmi_statusbar_content, hmi_carousel_window);
     }
-    if (ticks <= 3 || (ticks % 60) == 0) {
-        fprintf(stderr, "NAC_RT_STATUSBAR_SHARED_KICK tick=%u lw_win=%p rw_win=%p "
-                        "content=%p window=%p repairs=%u\n",
-                ticks,
-                (item_window && hmi_sidebar_lw_item) ? item_window(hmi_sidebar_lw_item) : 0,
-                (item_window && hmi_sidebar_rw_item) ? item_window(hmi_sidebar_rw_item) : 0,
-                hmi_statusbar_content, hmi_carousel_window, repairs);
-    }
+    /* Never call setParentItem()/window() on the stored status-bar item
+     * pointers here: the stock screen manager can destroy the sidebar roots
+     * (and their group items) after the first frame. Re-setting a stale
+     * pointer crashed the HMI in QQuickItem::setParentItem in run2. The
+     * carousel window is the only object this tick touches, and only to ask
+     * its own scene graph for a repaint. */
     if (window_update) window_update(hmi_carousel_window);
 }
 
@@ -1309,8 +1292,12 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     }
     /* Late labels: re-send the status-line visibility signal for a few frames
      * after attach so asynchronously created clock/temperature Labels can pick
-     * it up (their visibility is bound to provider availability). */
-    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()) {
+     * it up (their visibility is bound to provider availability). In
+     * shared-window mode the initial attach call is enough and the retries are
+     * skipped: the stock StatusLineApi re-entry correlates with the statusbar
+     * root losing its window in run2. */
+    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()
+            && !hmi_shared_statusbar_mode()) {
         static int force_tick;
         if (++force_tick % 12 == 0 && force_tick <= 96)
             hmi_force_statusline_visibility();

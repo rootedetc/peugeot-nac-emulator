@@ -35,8 +35,16 @@ class SharedWindowCompositionTest(unittest.TestCase):
     def test_carousel_window_drives_the_reparented_qml(self):
         self.assertIn('hmi_statusbar_shared_tick', HMI)
         self.assertIn('hmi_statusbar_shared_tick();', BRIDGE)
-        self.assertIn('again=1 old_window=', HMI)
         self.assertIn('NAC_RT_STATUSBAR_SHARED_KICK', HMI)
+        # The tick must not re-enter QQuickItem::setParentItem on stored item
+        # pointers: run2 showed the stock screen manager can destroy them.
+        tick = HMI.split('static void hmi_statusbar_shared_tick(void)')[1]
+        tick = tick.split('static void hmi_grab_sidebar_window', 1)[0]
+        self.assertNotIn('set_parent', tick)
+        self.assertNotIn('item_window', tick)
+        self.assertIn('window_update', tick)
+        self.assertIn('NAC_RT_STATUSBAR_SHOW_SKIP reason=shared-window', HMI)
+        self.assertIn('&& !hmi_shared_statusbar_mode()) {', HMI)
 
     def test_late_data_frames_are_marked(self):
         self.assertIn('NAC_RT_STATUSBAR_FRAME seq=%u window=%p size=%dx%d swap=%u',
@@ -90,6 +98,13 @@ class StockLaneWiringTest(unittest.TestCase):
 
     def test_statusbar_capture_can_wait_for_a_post_attach_pulse(self):
         self.assertIn('min(args.timeout, args.frame_wait, 360)', FULLBOOT)
+
+    def test_settings_fixture_is_seeded_before_the_group_binds(self):
+        broker = (ROOT / 'emulator-rt/guest/stock-overlay/broker.sh').read_text()
+        self.assertIn('NAC_FULLOS_SETTINGS_SHM_EARLY', broker)
+        early = broker.split('NAC_FULLOS_SETTINGS_SHM_EARLY', 1)[1]
+        self.assertIn('settings_shm', early.split('NAC_FULLOS_STATUSLINE_PROBE',
+                                                 1)[0])
 
 
 if __name__ == '__main__':
