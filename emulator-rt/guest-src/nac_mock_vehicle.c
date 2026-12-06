@@ -27,7 +27,9 @@
  * has a valid, advancing wall clock even without an RTC/CAN date-time frame.
  *
  * Values are injected as shipped sensor signal ids:
- *   405 external temperature (tenths degC, 185 = 18.5)  -> master status line
+ *   405 external temperature, raw BSI half-degree with +40 C offset
+ *       (raw = C*2 + 80; the shipped CExtTemperature converts it with
+ *        (raw - 80) * 5 = tenths C, so raw 117 == 18.5 C) -> master status line
  *   571..577 units/language/ambiance, 734..740 clock fields
  * A function-local signal table (below) is the single place to change values.
  *
@@ -37,6 +39,10 @@
  *   NAC_MOCK_VEHICLE_SECS      lifetime (default 36000)
  *   NAC_MOCK_VEHICLE_SIGNALS   extra "id=value,id=v1.v2.v3" overrides
  *                              (one byte, or a multi-byte payload)
+ *   NAC_MOCK_EXT_TEMP_RAW      raw byte for sensor 405 (default 185, the
+ *                              historical value; the shipped master computes
+ *                              (raw-80)*5 tenths, so 117 = 18.5 C and 185 =
+ *                              52.5 C; 0..250 is valid, >250 = unavailable)
  *   NAC_MOCK_BSI_CLOCK         1 = pack the 5-byte BSI clock frame (ann_yy,
  *                              month, day, hour, minute) into the clock ids
  *   NAC_MOCK_BSI_CLOCK_IDS     ids that carry that frame (default
@@ -338,6 +344,25 @@ static int bsi_clock_id(int id)
     return 0;
 }
 
+/* Sensor 405 raw byte. The shipped CSensorFwkProxy stores the byte unchanged
+ * at +0x24; CExtTemperature::SM::get_DAT_LI_EXT_TEMP accepts <=250 and
+ * do_STATE_EXT_TEMP_CELSIUS converts (raw - 0x50) * 5 to tenths degC, i.e.
+ * raw = C*2 + 80. 117 is 18.5 C; 185 (the historical default) is 52.5 C.
+ * The default stays 185 so an unchanged lane reproduces its old input; the
+ * opt-in NAC_MOCK_EXT_TEMP_RAW=117 (or NAC_MOCK_VEHICLE_SIGNALS=405=117)
+ * supplies the correct byte for the temperature observation. */
+#define EXT_TEMP_RAW_DEFAULT 185
+static int ext_temp_raw(void)
+{
+    const char *env = getenv("NAC_MOCK_EXT_TEMP_RAW");
+    long v;
+    if (!env || !env[0]) return EXT_TEMP_RAW_DEFAULT;
+    v = strtol(env, 0, 10);
+    if (v < 0) v = 0;
+    if (v > 255) v = 255;
+    return (int)v;
+}
+
 /* One byte per id (what every historical run saw). */
 static int signal_value_ex(int id, unsigned char *buf, int max);
 static unsigned char signal_value(int id)
@@ -387,7 +412,7 @@ static int signal_value_ex(int id, unsigned char *buf, int max)
     }
     if (max < 1) return 0;
     switch (id) {
-    case 405: buf[0] = 185; return 1; /* outside temperature: tenths degC (18.5) */
+    case 405: buf[0] = (unsigned char)ext_temp_raw(); return 1; /* see ext_temp_raw() */
     case 571: buf[0] = 0x1f; return 1; /* units/language availability bits         */
     case 572: buf[0] = 0; return 1;   /* vehicle language (0)                     */
     case 573: buf[0] = 0; return 1;   /* distance unit (km)                       */
@@ -1635,11 +1660,27 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
                 (powertrain_is_ev() ? "1" : "0"),
             cstreq(g_powertrain, "auto") ? "default" : "NAC_RT_VEHICLE");
     fprintf(stderr,
-            "NAC_MOCK_VEHICLE_VALUES powertrain:%s published=ext_temp:18.5C(temp_id405),"
+            "NAC_MOCK_VEHICLE_VALUES powertrain:%s published=ext_temp:raw(id405),"
             "temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),"
             "driving_state:run intended=speed:0->60km/h,fuel:62%%,range:380km,"
             "odometer:42123km,coolant:90C,doors:closed,climate:21C\n",
             g_powertrain);
+    {
+        /* Effective value after NAC_MOCK_VEHICLE_SIGNALS overrides, so the
+         * marker never claims a different byte than the one published. */
+        int raw = (int)signal_value(405);
+        int tenths = raw <= 0xfa ? (raw - 0x50) * 5 : -1;
+        const char *source = "default";
+        int i;
+        for (i = 0; i < g_nextra; i++)
+            if (g_extra[i].id == 405) source = "NAC_MOCK_VEHICLE_SIGNALS";
+        if (!cstreq(source, "NAC_MOCK_VEHICLE_SIGNALS") &&
+            getenv("NAC_MOCK_EXT_TEMP_RAW"))
+            source = "NAC_MOCK_EXT_TEMP_RAW";
+        fprintf(stderr,
+                "NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=%d tenths=%d source=%s\n",
+                raw, tenths, source);
+    }
 
     start = mono_ms();
     g_last_clock_ms = 0;

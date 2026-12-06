@@ -45,6 +45,14 @@ def cfg_blob(policy=1, storage=0, type_=0, permission=0, max_size=4096,
 
 
 DEFAULT_RESOURCES = {
+    # CExtTemperature::SM reads this key in do_STATE_DISPLAY_SETTING at master
+    # start (decomp/hmimaster-full.c, CKey ctor "ERG_OVIP_AD4_BTEL_T_EXT_000").
+    # The shipped registry
+    # (usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv) declares it
+    # with size 1 and shipped default 00 (absent); the emulator declares it so
+    # the opt-in pre-master fixture may write 01 through PCL. Declaring the
+    # row alone changes no value: without the fixture the key is still absent.
+    "ERG_OVIP_AD4_BTEL_T_EXT_000": dict(type_=0),
     # HMIMaster::writeLastUserContext()'s Last-App-Id key.
     # NOTE 2026-11-28: declaring these storage=1 (shared) correlates with the
     # master never owning org.ovip.uifwk (apps-m3/m4, A/B run A: master pid

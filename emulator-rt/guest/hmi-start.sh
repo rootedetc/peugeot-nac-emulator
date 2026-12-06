@@ -983,6 +983,40 @@ fi
         done
         echo "NAC_RCT_SEED units=$nac_rct_units"
     fi
+    # ---- external-temperature availability fixture (opt-in) ----------------
+    # CExtTemperature::SM loads ERG_OVIP_AD4_BTEL_T_EXT_000 in
+    # do_STATE_DISPLAY_SETTING at master start. Without it the state machine
+    # settles in EXT_TEMP_ABS (SettingsSharedMemory availability 0), and
+    # slt_Ch_DAT_LI_EXT_TEMP only leaves states 2/3, so a later sensor 405
+    # value cannot make the status-line group visible (TemperatureGroup::
+    # getTemperatureAvailability returns availability == 2). This is the only
+    # pre-master point where the RCT is present and pers_admin_svc is up.
+    # 01 is an EMULATOR FIXTURE (the shipped registry default is 00); the
+    # value is written through the real PCL client and logged as fixture.
+    if [ "${NAC_RT_EXT_TEMP_AVAIL:-0}" = "1" ] && [ "$master_early" != "1" ]; then
+        nac_ext_seed=/tmp/nac/assets/pcl-master-exttemp.txt
+        nac_ext_rct=/Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/resource-table-cfg.itz
+        n=0
+        while [ "$n" -lt "${NAC_RT_EXT_TEMP_WAIT:-10}" ] &&
+              ! { pidof pers_admin_svc >/dev/null 2>&1 &&
+                  dbus_name_present org.genivi.persistence.admin; }; do
+            n=$((n + 1))
+            sleep 1
+        done
+        if [ -f "$nac_ext_seed" ] && [ -e /tmp/nac/libNacPclSeed.so ] &&
+           [ -f "$nac_ext_rct" ] && pidof pers_admin_svc >/dev/null 2>&1 &&
+           dbus_name_present org.genivi.persistence.admin; then
+            LD_PRELOAD=/tmp/nac/libNacPclSeed.so \
+                NAC_PCL_SEED_APP=ovip-sys-hmi-uifwkmasterprocess \
+                NAC_PCL_SEED_FILE="$nac_ext_seed" \
+                /bin/busybox sleep 2
+            echo "NAC_EXT_TEMP_AVAIL_SEED key=ERG_OVIP_AD4_BTEL_T_EXT_000 value=01 source=emulator-fixture"
+        else
+            echo "NAC_EXT_TEMP_AVAIL_SEED_SKIP file=$nac_ext_seed rct=$( [ -f "$nac_ext_rct" ] && echo 1 || echo 0 ) persadmin=$( pidof pers_admin_svc >/dev/null 2>&1 && echo 1 || echo 0 ) persbus=$( dbus_name_present org.genivi.persistence.admin && echo 1 || echo 0 ) wait=${n}s"
+        fi
+    elif [ "${NAC_RT_EXT_TEMP_AVAIL:-0}" = "1" ]; then
+        echo "NAC_EXT_TEMP_AVAIL_SEED_SKIP reason=master_early_master (fixture must precede master start)"
+    fi
     if [ "$master_early" = "1" ]; then
         echo NAC_RT_MASTER_EARLY_REUSED
     elif [ "${NAC_MASTER_GUARD:-1}" = "1" ]; then
