@@ -1348,6 +1348,12 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+                 # Opt-in playback-state fixture for the same provider. The
+                 # guest persists it into /tmp/nac-tile-diag.env and the
+                 # launcher passes it to libNacMmsMock.so as
+                 # NAC_MMS_MOCK_PLAYBACK; without this entry the knob would
+                 # never reach the guest (the data-fleet-2..7 failure mode).
+                 'NAC_TILE_MMS_PLAYBACK',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):

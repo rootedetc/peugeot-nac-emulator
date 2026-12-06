@@ -13,6 +13,9 @@ not guessed. The Media tile's own stream (port 5556) is captured: those pixels
 come only from the shipped MEDIA_0008 QML.
 
 NO host drawing, no fixture pixels, no QML edits. vehicle_tested=false.
+`--playback-state` additionally asks the provider for the opt-in
+GetPlaybackStatus fixture; it is recorded separately from the provider pass
+and is not a UI claim.
 
 Usage (one QEMU, inside the gate):
   NAC_MMS_MODE=mock sh tools/qemu_gate.sh python3 -u tools/mms_provider_witness.py \
@@ -57,6 +60,12 @@ def main() -> int:
     ap.add_argument('--mode', choices=('mock', 'real'), default=None,
                     help='provider mode; defaults to $NAC_MMS_MODE (off=>mock)')
     ap.add_argument('--threshold', type=int, default=8000)
+    ap.add_argument('--playback-state', default=None,
+                    choices=('off', 'error', 'playing', 'paused', 'stopped',
+                             'fastforward', 'rewind', 'still', 'trackend'),
+                    help='opt-in MMS playback fixture; default off (or '
+                         '$NAC_TILE_MMS_PLAYBACK) keeps the measurement-only '
+                         'provider behaviour')
     a = ap.parse_args()
 
     # The evidence directory lives in a one-element list so the boot-retry loop
@@ -82,6 +91,11 @@ def main() -> int:
     # then persists it into /tmp/nac-tile-diag.env for the launcher.
     os.environ['NAC_TILE_MMS_MODE'] = mode
     os.environ['NAC_MMS_MODE'] = mode
+    playback_state = a.playback_state or os.environ.get(
+        'NAC_TILE_MMS_PLAYBACK', 'off')
+    # NAC_TILE_* so the diag-env preamble carries it; hmi-start.sh persists it
+    # and the launcher maps it to the provider's NAC_MMS_MOCK_PLAYBACK.
+    os.environ['NAC_TILE_MMS_PLAYBACK'] = playback_state
 
     # Fleet slot (NAC_QEMU_SLOT=1..3): the gate assigns it; every 55xx port
     # shifts by 100*(slot-1). tools/qemu_slots.py is the fleet's single source
@@ -233,6 +247,17 @@ def main() -> int:
         members = sorted({l.split('member=')[1].split()[0]
                           for l in prov_lines if 'member=' in l})
         n_calls = len([l for l in prov_lines if 'member=' in l])
+        # Playback fixture is a separate, opt-in observation. It is recorded
+        # but never folded into the provider pass: a source row can be served
+        # without the app ever asking for playback state.
+        play_calls = [l for l in prov_lines
+                      if 'NAC_MMS_MOCK_CALL' in l
+                      and 'member=GetPlaybackStatus' in l]
+        play_replies = [l for l in prov_lines
+                        if 'NAC_MMS_MOCK_REPLY' in l
+                        and 'member=GetPlaybackStatus' in l]
+        play_fixture = [l for l in prov_lines
+                        if 'NAC_MMS_MOCK_PLAYBACK_FIXTURE' in l]
         owned = ('NAC_MMS_MOCK_NAME_OWNED' in con
                  or 'NAC_MMS_PROVIDER_PREOWNED' in con)
         ready = 'NAC_MMS_PROVIDER_READY' in con
@@ -276,6 +301,16 @@ def main() -> int:
             'provider_ready': ready,
             'provider_members': members,
             'provider_calls': n_calls,
+            'playback_state_env': playback_state,
+            'playback_fixture': bool(play_fixture),
+            'playback_calls': len(play_calls),
+            'playback_replies': len(play_replies),
+            # True only when the provider logged the fixture AND the shipped
+            # chain called GetPlaybackStatus AND the provider answered with the
+            # pinned struct. A frame is still required for any UI claim, so
+            # this flag is an interface observation, not a UI pass.
+            'playback_observed': bool(play_fixture and play_calls
+                                      and play_replies),
             'app_launch': launched,
             'build_md5': build_md5,
             'shipped_launcher_md5': shipped_md5,
@@ -306,7 +341,8 @@ def main() -> int:
     def witness(server, binary, *, scale, snapshot_path, poll_child):
         del binary, scale, snapshot_path
         st['t0'] = time.monotonic()
-        print(f'MMS VIEWER_START mode={mode}', flush=True)
+        print(f'MMS VIEWER_START mode={mode} playback={playback_state}',
+              flush=True)
         launched = False
         while True:
             el = time.monotonic() - st['t0']

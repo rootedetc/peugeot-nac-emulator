@@ -36,6 +36,11 @@
  *   NAC_MMS_MOCK_TRACKS   '|'-separated titles, e.g. "Alpha|Bravo"
  *   NAC_MMS_MOCK_ALBUM    album name for the fixture list
  *   NAC_MMS_MOCK_ARTIST   artist name for the fixture list
+ *   NAC_MMS_MOCK_PLAYBACK opt-in playback state (default off):
+ *                         error|playing|paused|stopped|fastforward|rewind|
+ *                         still|trackend, or the numeric code 0..7. Only
+ *                         GetPlaybackStatus is answered; every other member
+ *                         stays in the measurement path (UNHANDLED).
  *
  * MARKERS (all on stderr; the launcher redirects them to
  * /tmp/nac-mms-mock.log):
@@ -45,6 +50,9 @@
  *   NAC_MMS_MOCK_REPLY n=N member=... bytes=N
  *   NAC_MMS_MOCK_UNHANDLED n=N iface=... member=...
  *   NAC_MMS_MOCK_FIXTURE key=... value=...
+ *   NAC_MMS_MOCK_PLAYBACK_FIXTURE state=... code=...
+ *   NAC_MMS_MOCK_PLAYBACK_OFF value=...
+ *   NAC_MMS_MOCK_PLAYBACK_BAD value=...
  *   NAC_MMS_MOCK_DONE calls=N handled=N unhandled=N
  *
  * vehicle_tested=false, installable=false.
@@ -103,12 +111,86 @@ static int cstreq(const char *a, const char *b) {
     return *a == *b;
 }
 
+/* Case-insensitive compare for fixture env values only (no <ctype.h> here). */
+static int cieq(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) {
+        char ca = *a;
+        char cb = *b;
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb - 'A' + 'a');
+        if (ca != cb) return 0;
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+static int parse_int(const char *s, int *out) {
+    int value = 0;
+    int any = 0;
+    if (!s) return 0;
+    while (*s >= '0' && *s <= '9') {
+        value = value * 10 + (*s - '0');
+        s++;
+        any = 1;
+    }
+    if (!any || *s) return 0;
+    *out = value;
+    return 1;
+}
+
+/* `_mms_playback_state` names, in code order. The table is NOT invented: the
+ * eight strings are the ones MMS_PRINT_playback_state selects from its own
+ * rodata table in usr/lib/libcas-mms.so (vaddr 0x37ac4444; table entries
+ * 0x37ad4fa2..0x37ad5111). */
+static const struct playback_state_name {
+    const char *name;
+    int code;
+} k_playback_states[] = {
+    {"error", 0},
+    {"playing", 1},
+    {"paused", 2},
+    {"stopped", 3},
+    {"fastforward", 4},
+    {"rewind", 5},
+    {"still", 6},
+    {"trackend", 7},
+};
+
+#define N_PLAYBACK_STATES \
+    ((int)(sizeof(k_playback_states) / sizeof(k_playback_states[0])))
+
+static int playback_lookup(const char *name, int *code) {
+    int i;
+    int number;
+    if (!name || !*name) return 0;
+    if (parse_int(name, &number)) {
+        if (number < 0 || number >= N_PLAYBACK_STATES) return 0;
+        *code = number;
+        return 1;
+    }
+    for (i = 0; i < N_PLAYBACK_STATES; i++) {
+        if (cieq(name, k_playback_states[i].name)) {
+            *code = k_playback_states[i].code;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static unsigned long n_calls = 0;
 static unsigned long n_handled = 0;
 static unsigned long n_unhandled = 0;
 
 /* The device the shipped app sees in its source list. Logged as fixture. */
 static const char *g_device = "USBMassStorage";
+
+/* Playback fixture is OFF unless NAC_MMS_MOCK_PLAYBACK names a state. Keeping
+ * it off preserves the pre-existing measurement behaviour byte-for-byte: an
+ * untaught member gets an empty method_return and an UNHANDLED line. */
+static int playback_enabled = 0;
+static int playback_state = 1;   /* playing, only used when enabled */
 
 /* Introspection: the interfaces the shipped proxy names, WITH the members
  * this helper actually answers. A member only appears here after its reply
@@ -127,6 +209,32 @@ static const char k_introspect[] =
     "</interface>"
     "<interface name=\"com.contiautomotive.Multimedia.File\"/>"
     "<interface name=\"com.contiautomotive.Multimedia.Playback\"/>"
+    "<interface name=\"com.contiautomotive.Multimedia.Bookmark\"/>"
+    "<interface name=\"com.contiautomotive.Multimedia.Capture\"/>"
+    "</node>";
+
+/* Same tree, plus the one Playback member this build actually answers when the
+ * playback fixture is opt-in. Selecting between two literal trees (rather than
+ * declaring the member unconditionally) keeps the measurement-first rule: an
+ * introspection tree must not name a member the current run cannot answer. */
+static const char k_introspect_playback[] =
+    "<node>"
+    "<interface name=\"com.contiautomotive.Multimedia.Manager\">"
+    "<method name=\"Introspect\"><arg name=\"xml\" type=\"s\" direction=\"out\"/></method>"
+    "<method name=\"ListDevices\">"
+    "<arg name=\"devices\" type=\"a(ssssiu)\" direction=\"out\"/></method>"
+    "<signal name=\"DeviceConnected\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
+    "<signal name=\"DeviceDisconnected\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
+    "<signal name=\"DeviceReady\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
+    "</interface>"
+    "<interface name=\"com.contiautomotive.Multimedia.File\"/>"
+    "<interface name=\"com.contiautomotive.Multimedia.Playback\">"
+    "<method name=\"GetPlaybackStatus\">"
+    "<arg name=\"uuid\" type=\"s\" direction=\"in\"/>"
+    "<arg name=\"content_type\" type=\"i\" direction=\"in\"/>"
+    "<arg name=\"status\" type=\"(iiiiiii)\" direction=\"out\"/>"
+    "</method>"
+    "</interface>"
     "<interface name=\"com.contiautomotive.Multimedia.Bookmark\"/>"
     "<interface name=\"com.contiautomotive.Multimedia.Capture\"/>"
     "</node>";
@@ -196,6 +304,51 @@ static void reply_device_array(pointer conn, pointer msg, const char *member,
             n_handled, member ? member : "?", n);
 }
 
+/* GetPlaybackStatus reply: one `(iiiiiii)` struct.
+ *
+ * The wire form is pinned by the shipped demarshaller
+ *   com::contiautomotive::Multimedia::operator>>(QDBusArgument&, SPlaybackStatus&)
+ * at 0x37c7a734 in libAfwMediaAppFrameworkService.so: beginStructure, seven
+ * QDBusArgument::operator>>(int&) reads, endStructure. The same struct is
+ * logged field-by-field in MMSPlaybackController::PlaybackStatusChangedSlot
+ * (0x37c5750c), which names the offsets this fixture fills:
+ *   0x00 playback, 0x04 random, 0x08 repeat, 0x0c equalizer,
+ *   0x10 scan, 0x14 last mode. 0x18 is not labelled by that slot and is left
+ *   0 here rather than guessed. Secondary values are the shipped
+ *   MMS_PRINT_*_mode codes for "NOT SUPPORTED" (0); only the playback field is
+ *   exercised by this fixture. All values are data, logged as fixture.
+ */
+static void reply_playback_status(pointer conn, pointer msg, const char *member) {
+    pointer ret = dbus_message_new_method_return(msg);
+    void *it[32];
+    void *st[32];
+    int v[7];
+    int i;
+    if (!ret) return;
+    v[0] = playback_state;
+    v[1] = 0;   /* random: MMS_PRINT_random_mode 0 = NOT SUPPORTED */
+    v[2] = 0;   /* repeat: MMS_PRINT_repeat_mode 0 = NOT SUPPORTED */
+    v[3] = 0;   /* equalizer: MMS_PRINT_equalizer_mode 0 = NOT SUPPORTED */
+    v[4] = 0;   /* scan: MMS_PRINT_scan_mode 0 = NOT SUPPORTED */
+    v[5] = 0;   /* last mode: not recovered; 0 is a fixture value */
+    v[6] = 0;   /* not labelled by PlaybackStatusChangedSlot; left 0 */
+    dbus_message_iter_init_append(ret, it);
+    if (!dbus_message_iter_open_container(it, TYPE_STRUCT, 0, st)) {
+        dbus_message_unref(ret);
+        return;
+    }
+    for (i = 0; i < 7; i++)
+        dbus_message_iter_append_basic(st, TYPE_INT32, &v[i]);
+    dbus_message_iter_close_container(it, st);
+    dbus_connection_send(conn, ret, 0);
+    dbus_connection_flush(conn);
+    dbus_message_unref(ret);
+    fprintf(stderr,
+            "NAC_MMS_MOCK_REPLY n=%lu member=%s sig=(iiiiiii) "
+            "playback=%d random=0 repeat=0 equalizer=0 scan=0 last_mode=0 field6=0\n",
+            n_handled, member ? member : "?", v[0]);
+}
+
 static void handle_call(pointer conn, pointer msg) {
     const char *iface = dbus_message_get_interface(msg);
     const char *member = dbus_message_get_member(msg);
@@ -206,7 +359,15 @@ static void handle_call(pointer conn, pointer msg) {
 
     if (member && cstreq(member, "Introspect")) {
         n_handled++;
-        reply(conn, msg, member, "s", k_introspect);
+        reply(conn, msg, member, "s",
+              playback_enabled ? k_introspect_playback : k_introspect);
+        return;
+    }
+    /* Opt-in playback-state fixture. When the knob is off this member falls
+     * through to the UNHANDLED path, exactly as before the fixture existed. */
+    if (member && cstreq(member, "GetPlaybackStatus") && playback_enabled) {
+        n_handled++;
+        reply_playback_status(conn, msg, member);
         return;
     }
     /* ListDevices: the shipped app shows one source row per device. The stock
@@ -232,6 +393,8 @@ __attribute__((constructor)) static void nac_mms_mock_main(void) {
     unsigned char err[256];
     const char *dev;
     const char *tracks;
+    const char *playback;
+    int playback_code;
     pointer conn;
     int rc;
     (void)TYPE_VARIANT;
@@ -252,6 +415,25 @@ __attribute__((constructor)) static void nac_mms_mock_main(void) {
     dev = getenv("NAC_MMS_MOCK_DEVICE");
     if (dev && *dev) g_device = dev;
     tracks = getenv("NAC_MMS_MOCK_TRACKS");
+    /* Opt-in only: no value, "off" or "0" keeps the fixture disabled. A value
+     * that does not name a pinned state is rejected (BAD), never guessed. */
+    playback = getenv("NAC_MMS_MOCK_PLAYBACK");
+    if (playback && *playback
+        && !cieq(playback, "off") && !cieq(playback, "0")) {
+        if (playback_lookup(playback, &playback_code)) {
+            playback_enabled = 1;
+            playback_state = playback_code;
+            fprintf(stderr,
+                    "NAC_MMS_MOCK_PLAYBACK_FIXTURE state=%s code=%d "
+                    "random=0 repeat=0 equalizer=0 scan=0 last_mode=0 field6=0\n",
+                    playback, playback_code);
+        } else {
+            fprintf(stderr, "NAC_MMS_MOCK_PLAYBACK_BAD value=%s\n", playback);
+        }
+    } else {
+        fprintf(stderr, "NAC_MMS_MOCK_PLAYBACK_OFF value=%s\n",
+                (playback && *playback) ? playback : "(unset)");
+    }
     fprintf(stderr, "NAC_MMS_MOCK_NAME_OWNED name=%s path=%s\n", MMS_NAME, MMS_PATH);
     fprintf(stderr, "NAC_MMS_MOCK_FIXTURE key=device value=%s\n", g_device);
     fprintf(stderr, "NAC_MMS_MOCK_FIXTURE key=tracks value=%s\n",

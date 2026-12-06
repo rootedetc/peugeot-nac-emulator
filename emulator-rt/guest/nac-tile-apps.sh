@@ -54,7 +54,7 @@ if [ -f /tmp/nac-tile-diag.env ]; then
     # processes and only see exported variables; sourcing alone is not enough.
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
     export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT
-    export NAC_TILE_PORT_BASE NAC_TILE_MMS_MODE
+    export NAC_TILE_PORT_BASE NAC_TILE_MMS_MODE NAC_TILE_MMS_PLAYBACK
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
 # /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
@@ -659,7 +659,7 @@ start_media_provider() {
     # Report what this shell actually sees, so a missing knob is a measured
     # fact in the console rather than an inference (data-fleet-2/3 both showed a
     # silent early return with no trace of which value arrived).
-    echo "NAC_MMS_PROVIDER_ENV mode=${NAC_TILE_MMS_MODE:-unset} alias=${NAC_MMS_MODE:-unset} diagenv=$([ -f /tmp/nac-tile-diag.env ] && echo present || echo absent)"
+    echo "NAC_MMS_PROVIDER_ENV mode=${NAC_TILE_MMS_MODE:-unset} alias=${NAC_MMS_MODE:-unset} playback=${NAC_TILE_MMS_PLAYBACK:-unset} diagenv=$([ -f /tmp/nac-tile-diag.env ] && echo present || echo absent)"
     [ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ] || {
         echo "NAC_MMS_PROVIDER_OFF mode=${NAC_TILE_MMS_MODE:-unset}"
         return 0
@@ -679,6 +679,7 @@ start_media_provider() {
         NAC_MMS_MOCK_TRACKS="${NAC_MMS_MOCK_TRACKS:-}" \
         NAC_MMS_MOCK_ALBUM="${NAC_MMS_MOCK_ALBUM:-}" \
         NAC_MMS_MOCK_ARTIST="${NAC_MMS_MOCK_ARTIST:-}" \
+        NAC_MMS_MOCK_PLAYBACK="${NAC_TILE_MMS_PLAYBACK:-${NAC_MMS_MOCK_PLAYBACK:-off}}" \
         LD_PRELOAD="$NAC_DIR/libNacMmsMock.so" \
         /bin/busybox sleep 900 >/tmp/nac-mms-mock.log 2>&1 &
     echo $! >/tmp/nac-mms-mock.pid

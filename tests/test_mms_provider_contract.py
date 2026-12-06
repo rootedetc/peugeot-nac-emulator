@@ -129,10 +129,13 @@ class MockIsAStandInNotAReplacement(unittest.TestCase):
     def test_introspection_declares_only_answered_members(self):
         # Introspection may name a member only after handle_call answers it.
         # That keeps the tree honest: the shipped framework introspects the
-        # object before it builds its proxies.
-        node = re.search(r'k_introspect\[\]\s*=\s*(.*?);', self.src, re.S)
-        self.assertIsNotNone(node)
-        declared = set(re.findall(r'<method name=\\?"([^\\"]+)\\?"', node.group(1)))
+        # object before it builds its proxies. The playback fixture has its own
+        # tree (only selected when the opt-in is on), so scan every tree.
+        nodes = re.findall(r'k_introspect[a-z_]*\[\]\s*=\s*(.*?);', self.src, re.S)
+        self.assertTrue(nodes, "no introspection tree found")
+        declared = set()
+        for node in nodes:
+            declared |= set(re.findall(r'<method name=\\?"([^\\"]+)\\?"', node))
         self.assertTrue(declared, "introspection declares no members")
         handled = set(re.findall(r'cstreq\(member,\s*\\?"([^\\"]+)\\?"\)', self.src))
         self.assertEqual(declared - handled, set(),
@@ -252,7 +255,7 @@ class MediaModeIsForwardedToTheGuest(unittest.TestCase):
         for name in ("hmi-start.sh", "nac-tile-apps.sh", "rt-start.sh"):
             guest += read(ROOT / "emulator-rt/guest" / name)
         # Names the guest reads that a host knob sets.
-        for knob in ("NAC_TILE_MMS_MODE",):
+        for knob in ("NAC_TILE_MMS_MODE", "NAC_TILE_MMS_PLAYBACK"):
             self.assertIn(knob, guest, f"{knob} is not read by the guest scripts")
             m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", self.src, re.S)
             self.assertIn(f"'{knob}'", m.group(0),
