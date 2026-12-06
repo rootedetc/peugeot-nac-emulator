@@ -1145,6 +1145,20 @@ def build_stat_spy():
     print((r.stdout.strip().splitlines() or ["libNacStatSpy built"])[-1])
 
 
+def build_nav_open_spy():
+    """Opt-in nav open/openat spy (B5 / NDS dataset question, W10 §7).
+
+    Only preloaded when NAC_RT_NAV_OPEN_SPY=1, so default boots are unchanged.
+    Report: tools/nav_strace_readout.py; plan: notes/nav-strace-prep-2026-12-06.md.
+    """
+    script = EMU / "guest-src/build_nav_open_spy.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nav open spy build failed")
+    print((r.stdout.strip().splitlines() or ["libNacNavOpenSpy built"])[-1])
+
+
 def build_pcl_spy():
     """Opt-in diagnostic LD_PRELOAD that logs the real pclInitLibrary result."""
     script = EMU / "guest-src/build_pcl_spy.sh"
@@ -1227,6 +1241,7 @@ def run_all():
     build_luc_seed()
     build_dbus_watch()
     build_stat_spy()
+    build_nav_open_spy()
     build_pcl_spy()
     build_carplay_profile()
     build_pcl_seed()

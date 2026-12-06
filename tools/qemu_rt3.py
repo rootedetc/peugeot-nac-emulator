@@ -653,6 +653,9 @@ DIAG_ENV_PREFIXES = (
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
     'NAC_RT_NAV_FDT', 'NAC_RT_NAV_FDT_DIR', 'NAC_RT_NAV_FDT_SRC',
+    # 2026-12-06 B5 follow-up: the nav open-spy switches are diagnostics too;
+    # keeping them off the entry line protects the same 1015-byte budget.
+    'NAC_RT_NAV_OPEN_SPY', 'NAC_RT_NAV_SPY_',
 )
 
 
@@ -1304,6 +1307,10 @@ def main():
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_PROBE_SILENT', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
                  'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
+                 # B5 2026-12-06: opt-in pre-launch wait for the whole name
+                 # set NavigationApp calls after MapMatchedPosition
+                 # (mapviewer.Session, mapdataaccess.MapDataAccessControl).
+                 'NAV_STACK_ALL',
                  'NAVCORE_MOCK', 'NAVCORE_MOCK_TRACE', 'NAVCORE_LAT', 'NAVCORE_LON',
                  # T-NAV-4: guest provider for the nav engine's
                  # ActiveUserProfileManager dependency.  Without the forward the
@@ -1312,6 +1319,7 @@ def main():
                  # T-NAV-4 second front: stage the factory data tree NavKitApp
                  # reads when no device is attached (emulator-fdt.txt).
                  'NAV_FDT', 'NAV_FDT_DIR', 'NAV_FDT_SRC',
+                 'NAV_OPEN_SPY', 'NAV_SPY_REGISTRY',
                  'NAV_CANARY',
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',

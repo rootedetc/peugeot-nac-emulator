@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import run_visible_emu  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
 from nac_tile_router import PORTS, whd_center  # noqa: E402
+from owner_map_result import owner_map_result  # noqa: E402
 from screen_tour_witness import Tour  # noqa: E402
 
 TILES = ('media', 'nav', 'settings', 'phone', 'apps', 'drive')
@@ -260,7 +261,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             ok = ok and not tour.error and len(tour.results) == len(tour.path)
         summary = {'tiles': SELECTED, 'pass': ok,
                    'drawn_page': drawn_page,
-                   'no_claim': not ok and (tag in ('stalled', 'no-master')
+                   'no_claim': not ok and (tag in ('stalled', 'no-master',
+                                                   'owner-map-refused')
                                            or rcu_stall),
                    'rcu_stall': rcu_stall,
                    'smp': os.environ.get('NAC_RT_SMP') or '1',
@@ -277,6 +279,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                    # boot retry below) never has to infer it from proxies
                    'tag': tag,
                    'finished': time.strftime('%Y-%m-%dT%H:%M:%S')}
+        if st.get('owner_map_ready') is not None:
+            summary['owner_map'] = {
+                'ready': bool(st.get('owner_map_ready')),
+                'refused': bool(st.get('owner_map_refused')),
+                'manifest_sha256': st.get('owner_map_manifest_sha256'),
+            }
         if st.get('preflight'):
             summary['preflight'] = st['preflight'][-2000:]
         if tour is not None:
@@ -571,6 +579,79 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             elif now - st['t0'] >= SETTLE:
                 rec = st['tiles'][tile]
                 rec['attempted'] = True
+                if (tile == 'nav'
+                        and os.environ.get('NAC_RT_OWNER_MAP') == '1'
+                        and not st.get('owner_map_staged')):
+                    # W16/OD1 (CEO 2026-12-06): stage the canonical map-tar
+                    # payload (read-only USB/ext4 transport) BEFORE the
+                    # carousel click reaches the guest tile router, so the
+                    # helper runs before NavKitApp/GenKit/NavigationApp start
+                    # (attempt 1 proved the transport works but fired after the
+                    # router's start: NAC_OWNER_MAP_REFUSED nav_already_running).
+                    # Host-side opt-in only; no guest file change, no rebuild.
+                    st['owner_map_staged'] = True
+                    label = os.environ.get('NAC_OWNER_MAP_LABEL', 'NAC_OWNER_NAV')
+                    manifest = os.environ.get(
+                        'NAC_OWNER_MAP_MANIFEST',
+                        '/mnt/owner-nav/owner-map-sentinel.sha256')
+                    send_cmd(
+                        'echo SIX_OWNER_MAP_BEGIN; '
+                        'modprobe sd_mod; modprobe usb-storage; modprobe ext4; '
+                        'mkdir -p /mnt/owner-nav /media/datastore_rw/nav/navengine/etc; '
+                        'cp -a /etc/navkit/. /media/datastore_rw/nav/navengine/etc/ '
+                        '2>/dev/null; '
+                        'd=""; i=0; '
+                        'while [ -z "$d" ] && [ "$i" -lt 15 ]; do '
+                        f'd=$(/sbin/blkid -L {label} 2>/dev/null '
+                        f'|| blkid -L {label} 2>/dev/null); '
+                        '[ -n "$d" ] || sleep 1; i=$((i+1)); done; '
+                        'echo SIX_OWNER_DISK "$d"; '
+                        'mount -t ext4 -o ro,noload "$d" /mnt/owner-nav '
+                        '&& echo SIX_OWNER_MOUNTED || echo SIX_OWNER_MOUNT_FAIL; '
+                        f'sh /tmp/nac/nac-owner-map.sh /mnt/owner-nav {manifest}; '
+                        'echo SIX_OWNER_MAP_RC=$?; echo SIX_OWNER_MAP_END')
+                    print(f'SIX nav owner-map staging issued label={label} '
+                          f'manifest={manifest}', flush=True)
+                    # The click must not beat the single-slot mailbox: wait
+                    # (bounded) for the staging result before queueing it.
+                    om_deadline = time.monotonic() + float(
+                        os.environ.get('SIX_OWNER_MAP_WAIT', '150'))
+                    while time.monotonic() < om_deadline:
+                        con = console()
+                        if owner_map_result(con)[0]:
+                            break
+                        time.sleep(1.0)
+                    con = console()
+                    owner_ready = owner_map_result(con)[1]
+                    owner_refused = 'NAC_OWNER_MAP_REFUSED' in con
+                    st['owner_map_ready'] = owner_ready
+                    st['owner_map_refused'] = owner_refused
+                    reason = ''
+                    m = re.search(r'NAC_OWNER_MAP_REFUSED reason=(\S+)', con)
+                    if m:
+                        reason = m.group(1)
+                    m = re.search(r'NAC_OWNER_MAP_READY .*?manifest_sha256=(\S+)',
+                                  con)
+                    if m:
+                        st['owner_map_manifest_sha256'] = m.group(1)
+                    print('SIX nav owner-map ready=' + str(owner_ready)
+                          + ' refused=' + str(owner_refused)
+                          + (' reason=' + reason if reason else ''),
+                          flush=True)
+                    if not owner_ready:
+                        # FAIL CLOSED (2026-12-06 integration): with the
+                        # owner-map opt-in on, a missing READY means the real
+                        # dataset is not at /media/nav/map (refused mount,
+                        # failed manifest, or timeout). Clicking nav now would
+                        # produce an ENOENT that says nothing about the
+                        # dataset; stop with a labelled no-claim instead.
+                        rec['errors'].append(
+                            'owner map staging refused: '
+                            + (reason or 'no NAC_OWNER_MAP_READY'))
+                        print('SIX nav owner-map FAIL_CLOSED reason='
+                              + (reason or 'no-ready-marker')
+                              + ' no click, no-claim', flush=True)
+                        return finish('owner-map-refused', False)
                 x, y = whd_center(tile)
                 can = getattr(server, 'can_queue', None)
                 if can is not None:
@@ -683,6 +764,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                                  and 'NAC_TILE_NAV_STACK launch=' in con
                                  and 'NAC_TILE_NAV_STACK ready=' not in con
                                  and 'NAC_TILE_NAV_STACK timeout=' not in con)
+                # With NAC_RT_NAV_STACK_ALL=1 the launcher waits for the two
+                # GenKit-owned map names AFTER MapMatchedPosition is ready, so
+                # a re-issue during that window would start a second stack.
+                # Treat the named wait as pending until both EXTRA results are
+                # on the console (ready or timeout are both answers).
+                if (tile == 'nav'
+                        and os.environ.get('NAC_RT_NAV_STACK_ALL') == '1'
+                        and 'NAC_TILE_NAV_STACK ready=' in con
+                        and len(re.findall(
+                            r'NAC_TILE_NAV_EXTRA (?:ready|timeout)=', con)) < 2):
+                    stack_pending = True
                 if not stack_pending:
                     rec['last_reissue'] = now
                     send_cmd(f'sh /tmp/nac/nac-tile-apps.sh start {tile} '

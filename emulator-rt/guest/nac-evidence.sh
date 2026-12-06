@@ -178,6 +178,30 @@ nav)
     echo SIX_NAV_NAVKIT_LIVE
     /bin/busybox tail -60 "$WORK/navkit.log" 2>/dev/null
     echo SIX_NAV_NAVKIT_LIVE_END
+    # B5 outcome A/B/C, as counts over the WHOLE navkit.log. The tail above
+    # can miss the first lines (the factory-data-tree reader logs them at
+    # startup), so absence must not be inferred from a truncated window.
+    #   A: "Open : file ... does not exist"  -> staging/path wrong
+    #   B: "No device code! Gonna crash now!" -> found, key did not bind
+    #   C: neither, plus COvipDeviceInformation -> tree parsed
+    echo SIX_NAV_FDT
+    /bin/busybox grep -ac 'CTextFactoryDataTree' "$WORK/navkit.log" 2>/dev/null
+    /bin/busybox grep -ac 'does not exist' "$WORK/navkit.log" 2>/dev/null
+    /bin/busybox grep -ac 'No device code' "$WORK/navkit.log" 2>/dev/null
+    /bin/busybox grep -ac 'OVIP_DEVICE_INFORMATION' "$WORK/navkit.log" 2>/dev/null
+    /bin/busybox grep -a 'OVIP_DEVICE_INFORMATION\|CTextFactoryDataTree\|No device code' \
+        "$WORK/navkit.log" 2>/dev/null | /bin/busybox head -10
+    echo SIX_NAV_FDT_END
+    # B5 open/openat spy (opt-in NAC_RT_NAV_OPEN_SPY=1): the syscall-boundary
+    # answer for /media/nav/map/ROOT.NDS and the registry window.  The spy's own
+    # log is complete; the navkit.log tail above only shows its last lines.
+    # Kept alongside SIX_NAV_FDT: the FDT A/B/C counts and the open result are
+    # independent observations and the readout uses both.
+    echo SIX_NAV_SPY
+    /bin/busybox grep -a '^NAV_SPY_' /tmp/nav-open-spy.log 2>/dev/null \
+        | /bin/busybox head -160
+    /bin/busybox ls -l /tmp/nav-open-spy.log 2>&1
+    echo SIX_NAV_SPY_END
     echo SIX_NAV_GENKIT
     /bin/busybox head -60 "$WORK/genkit.log" 2>/dev/null
     echo ---
