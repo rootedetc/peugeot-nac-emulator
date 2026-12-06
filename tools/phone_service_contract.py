@@ -59,13 +59,17 @@ MODES = ("off", "no-phone", "paired")
 # translateDbusToQt* functions; "connected" = 2 is the branch that enables the
 # devices-available state in libphoneapi.so (see notes/re/).
 FIXTURE = {
-    "name": "NAC Phone Fixture",
-    "model": "NAC Phone Fixture",
-    "manufacturer": "OpenCode",
-    "sw_version": "1.0-fixture",
-    "imei": "000000000000000",
-    "operator": "Fixture",
-    "mac": "00:11:22:33:44:55",
+    # Values a real paired handset would expose, kept clearly synthetic:
+    # "Fixture Mobile" and the -fixture SW version identify the data as a test
+    # fixture in the frame itself. The phone name/operator are the two strings
+    # PHONE_0004 renders (ReceptionBatteryInfo.qml / ConnectedContentArea.qml).
+    "name": "Pixel 7",
+    "model": "Pixel 7",
+    "manufacturer": "Google",
+    "sw_version": "14.0-fixture",
+    "imei": "353918070000010",
+    "operator": "Fixture Mobile",
+    "mac": "3c:5a:b4:11:22:33",
     "battery_level": 3,
     "signal_strength": 4,
     "service_availability": 2,
@@ -289,6 +293,10 @@ PINNED_ARTIFACTS = {
 SOURCE = os.path.join(REPO, "emulator-rt", "guest-src", "nac_phone_mock.c")
 LAUNCHER = os.path.join(REPO, "emulator-rt", "guest", "nac-tile-apps.sh")
 HMI_START = os.path.join(REPO, "emulator-rt", "guest", "hmi-start.sh")
+# The tile-diagnostics switch file (writer/loader) is the single place the
+# NAC_TILE_* knobs are persisted; hmi-start.sh sources it. The phone mode is
+# persisted there, not in hmi-start.sh, since the 2026-12-06 unification.
+DIAG_ENV = os.path.join(REPO, "emulator-rt", "guest", "nac-tile-diag-env.sh")
 QEMU_RT3 = os.path.join(REPO, "tools", "qemu_rt3.py")
 PREPARE = os.path.join(REPO, "tools", "prepare_rt.py")
 BUILD_SH = os.path.join(REPO, "emulator-rt", "guest-src",
@@ -599,12 +607,18 @@ def check_launcher():
 
 def check_forwarding():
     problems = []
+    with open(DIAG_ENV, "r", encoding="utf-8") as fh:
+        diag = fh.read()
+    if "NAC_TILE_PHONE_MODE=%s" not in diag:
+        problems.append("nac-tile-diag-env.sh does not write NAC_TILE_PHONE_MODE")
+    if "${NAC_TILE_PHONE_MODE:-off}" not in diag:
+        problems.append("nac-tile-diag-env.sh phone mode default is not off")
+    if "export NAC_TILE_PHONE_MODE" not in diag:
+        problems.append("nac-tile-diag-env.sh does not export NAC_TILE_PHONE_MODE")
     with open(HMI_START, "r", encoding="utf-8") as fh:
         hmi = fh.read()
-    if "NAC_TILE_PHONE_MODE=%s" not in hmi:
-        problems.append("hmi-start.sh does not persist NAC_TILE_PHONE_MODE")
-    if "${NAC_TILE_PHONE_MODE:-off}" not in hmi:
-        problems.append("hmi-start.sh phone mode default is not off")
+    if "nac-tile-diag-env.sh" not in hmi:
+        problems.append("hmi-start.sh does not source the tile diag env helper")
     with open(QEMU_RT3, "r", encoding="utf-8") as fh:
         qemu = fh.read()
     m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", qemu, re.S)

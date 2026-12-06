@@ -111,10 +111,13 @@ class PhoneModeIsForwarded(unittest.TestCase):
     def test_forwarding_contract(self):
         self.assertEqual(contract.check_forwarding(), [])
 
-    def test_hmi_start_persists_the_mode(self):
-        text = Path(contract.HMI_START).read_text()
+    def test_diag_env_persists_the_mode(self):
+        # 2026-12-06: the persisted switch list moved into one shared helper.
+        text = Path(contract.DIAG_ENV).read_text()
         self.assertIn("NAC_TILE_PHONE_MODE=%s", text)
-        self.assertIn('"${NAC_TILE_PHONE_MODE:-off}"', text)
+        self.assertIn("${NAC_TILE_PHONE_MODE:-off}", text)
+        self.assertIn("export NAC_TILE_PHONE_MODE", text)
+        self.assertIn("nac-tile-diag-env.sh", Path(contract.HMI_START).read_text())
 
     def test_qemu_rt3_forwards_the_mode(self):
         text = Path(contract.QEMU_RT3).read_text()
