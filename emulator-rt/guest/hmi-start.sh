@@ -1000,6 +1000,41 @@ fi
         NAC_DATETIMEDISP_START_PAS=1 \
             /bin/sh /tmp/nac/datetimedisp-seed.sh
     fi
+    # ---- stock vehicle input node (opt-in, HOME ingress) ------------------
+    # The car's HOME key is a five-byte frame on /dev/vuc_key, created by the
+    # stock oip/ntw.ko and read by CommandManager's CommandReader. The
+    # diagnostic lane did not load ntw.ko, so the spec-home-c run1 write
+    # succeeded with no reader (vuc_key_fds=0). Load the shipped module BEFORE
+    # the master starts; data/device only, no shipped byte is changed. The
+    # guest injector still fails closed unless the master holds the node open.
+    if [ "${NAC_RT_VUC_KEY:-0}" = "1" ]; then
+        ntw=
+        for f in /lib/modules/*/kernel/oip/ntw.ko; do
+            [ -f "$f" ] && ntw=$f && break
+        done
+        echo "NAC_RT_VUC_MODULE path=${ntw:-missing}"
+        if [ -c /dev/vuc_key ]; then
+            echo "NAC_RT_VUC_INSMOD already_loaded"
+        elif [ -n "$ntw" ]; then
+            insmod "$ntw" >/tmp/nac-vuc-insmod.log 2>&1
+            rc=$?
+            echo "NAC_RT_VUC_INSMOD rc=$rc path=$ntw"
+            if [ -s /tmp/nac-vuc-insmod.log ]; then
+                tail -n 12 /tmp/nac-vuc-insmod.log 2>/dev/null | \
+                    while IFS= read -r line; do echo "NAC_RT_VUC_INSMOD_LOG $line"; done
+            fi
+            sleep 1
+        else
+            echo NAC_RT_VUC_INSMOD rc=missing
+        fi
+        for node in /dev/vuc_key /dev/vuc_key2 /dev/vuc_key3 /dev/vuc_sim; do
+            if [ -c "$node" ]; then kind=char
+            elif [ -e "$node" ]; then kind=other
+            else kind=absent
+            fi
+            echo "NAC_RT_VUC_NODE path=$node kind=$kind"
+        done
+    fi
     if [ "$master_early" = "1" ]; then
         echo NAC_RT_MASTER_EARLY_REUSED
     elif [ "${NAC_MASTER_GUARD:-1}" = "1" ]; then
