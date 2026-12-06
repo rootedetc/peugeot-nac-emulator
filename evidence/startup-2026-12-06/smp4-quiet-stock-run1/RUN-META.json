@@ -1,0 +1,178 @@
+{
+  "label": "startup-2026-12-06/smp4-quiet-stock-run1",
+  "claim": "no-claim",
+  "harness_result": "PARTIAL",
+  "lane": "stock_full_boot.py",
+  "branch": "zeron/orch-spec-startup-b",
+  "repo_commit": "471676194d84c2f9a0e68b3f2ae349c5a54de319",
+  "run_start_local": "2026-12-06T18:49:57+01:00",
+  "command": "NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=1 NAC_RT_SMP=4 NAC_RT_QUIET_KERNEL=1 NAC_RT_STREAM_PARK=0 sh tools/qemu_gate.sh python3 -u tools/stock_full_boot.py --with-display --timeout 2400 --skip-build --evidence evidence/startup-2026-12-06/smp4-quiet-stock-run1",
+  "gate": {
+    "slots": 10,
+    "slot_pref": 1,
+    "slot_acquired": 1,
+    "acquisition_line": "qemu-gate: acquired slot 1 (pid 32968)",
+    "queue_wait_recorded": false
+  },
+  "env": {
+    "NAC_RT_SMP": "4",
+    "NAC_RT_QUIET_KERNEL": "1",
+    "NAC_RT_STREAM_PARK": "0",
+    "NAC_RT_MEM": "1G (default)",
+    "NAC_FULLOS_QUIET": null
+  },
+  "qemu_argv_checks": {
+    "smp": 4,
+    "ignore_loglevel_present": false,
+    "rootfs_snapshot": "on",
+    "usb_tablet": true
+  },
+  "host": {
+    "machine": "arm64",
+    "macos": "27.0.1 (26A434)",
+    "darwin": "27.0.0",
+    "ncpu": 10,
+    "memsize_bytes": 25769803776,
+    "qemu_version": "QEMU emulator version 11.1.4",
+    "co_tenancy_observed": "one other QEMU (worktree orch-spec-home-a, -smp 1, diagnostic lane) was alive during part of this run; sibling check_host unittest activity was also present"
+  },
+  "image": {
+    "path": "emulator-rt/images/rt-stock-full.cpio.gz",
+    "sha256": "649560738bed0f2df91e511c9a748c4c6d9f9ff2aa8e417d65adfc0f3cea8a21",
+    "bytes": 50143828,
+    "built_from": "current tree via stock_full_boot.build_image(True, 5555); display=1",
+    "diag_initrd": {
+      "path": "emulator-rt/images/rt.cpio.gz",
+      "sha256": "db05ab86190755c27e7b714659e33abd8c2441bf48763a93e39d4f7c70c5523f"
+    }
+  },
+  "firmware_inputs": {
+    "zImage_sha256": "6b20aa706a3d155c95b538c8e9d58c6b178ff6819c8b7db995c706612648c852",
+    "rootfs_sd_sha256": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "board_rt_dtb_sha256": "805fa06aaa16293f2c8f64ac1d5e6b5f7466d44fcf69e0902ac0f400b1217c52"
+  },
+  "timing": {
+    "measured_wall_seconds": 269,
+    "stopped_reason": "report-done",
+    "frame_wait_seconds": 120,
+    "derived_report_seconds": 149,
+    "derivation": "stock_full_boot.py waits args.frame_wait=120 s after NAC_FULLOS_REPORT_DONE when no non-black frame arrives; 269 s - 120 s = 149 s for the report (1 s poll granularity).",
+    "master_ownership_wall_seconds": null,
+    "master_ownership_timing_note": "broker reported master owner=1 with wait=2s; exact master wall time not timestamped by this harness"
+  },
+  "master_ownership": {
+    "claimed": true,
+    "broker_marker": "NAC_FULLOS_BROKER_MASTER owner=1 wait=2s",
+    "name": "org.ovip.uifwk owner=1",
+    "master_process": "UIFwkMasterProcess pid=2486",
+    "master_unit": "ovip-sys-hmi-uifwkmasterprocess.service active=running"
+  },
+  "failures": {
+    "failed_units": [
+      "node-startup-controller.service active=failed sub=failed"
+    ],
+    "failed_unit_count": 1,
+    "hmi_app_unit": "ovip-sys-hmi-uifwkappprocess.service active=failed sub=failed",
+    "hmi_app_exit": "status=134 (SIGABRT), pid 3013",
+    "hmi_crash_frames": [
+      "/usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1[0x37552ecc]",
+      "/usr/lib/ovip/UIFramework/HMIUtils/libHMIUtils.so.1[0x3755305c]"
+    ],
+    "crashes_tsv": [
+      "sem_cfg pid=1266 signal=6",
+      "sem_dm_server pid=7655 signal=6"
+    ],
+    "internal_app_service_owner": 0
+  },
+  "frames": {
+    "connected": true,
+    "frames": 1,
+    "non_black_frames": 0,
+    "statusbar_attach_lw": false,
+    "statusbar_attach_rw": false
+  },
+  "console": {
+    "console_log_bytes": 1309988,
+    "console_txt_bytes": 1286667,
+    "mock_carinfo_signal_lines": 9272,
+    "mock_carinfo_signal_bytes": 915765,
+    "time_has_been_changed_lines": 4450,
+    "time_has_been_changed_bytes": 109674,
+    "bluetooth_service_lines": 1576,
+    "bluetooth_service_bytes": 92386,
+    "kernel_lines": 640,
+    "kernel_bytes": 44660,
+    "nac_fullos_marker_lines": 257,
+    "wire_lower_bound_seconds_at_115200_8N1": 113.7
+  },
+  "baselines": {
+    "smp1_stock_lane": [
+      {
+        "path": "evidence/m5-20261126-221017",
+        "finished": "2026-11-26 (committed 2026-11-28)",
+        "smp": 1,
+        "ignore_loglevel": true,
+        "result": "PASS",
+        "stopped_seconds": 125,
+        "failed_units": 0,
+        "master_owner": 1,
+        "master_pid": 2100,
+        "internal_app_service": 1,
+        "non_black_frames": 3,
+        "statusbars": "True/True"
+      },
+      {
+        "path": "evidence/m5-20261126-212903",
+        "smp": 1,
+        "ignore_loglevel": true,
+        "result": "PASS",
+        "stopped_seconds": 129,
+        "failed_units": 0,
+        "master_owner": 1,
+        "master_pid": 2122,
+        "internal_app_service": 1,
+        "non_black_frames": 4,
+        "statusbars": "True/True"
+      },
+      {
+        "path": "evidence/m5-20261126-212545",
+        "smp": 1,
+        "ignore_loglevel": true,
+        "result": "PASS",
+        "stopped_seconds": 134,
+        "failed_units": 0,
+        "master_owner": 1,
+        "master_pid": 2206,
+        "internal_app_service": 1,
+        "non_black_frames": 3,
+        "statusbars": "True/True"
+      }
+    ],
+    "smp4_prior_context": {
+      "path": "evidence/p0-stock-mac7",
+      "date": "2026-11-27",
+      "smp": 4,
+      "ignore_loglevel": true,
+      "NAC_FULLOS_QUIET": "1",
+      "result": "PASS",
+      "stopped_seconds": 82,
+      "failed_units": 0,
+      "master_owner": 1,
+      "master_pid": 2329,
+      "internal_app_service": 1,
+      "non_black_frames": 2,
+      "statusbars": "True/True"
+    }
+  },
+  "limitations": [
+    "One run only; no same-commit SMP=1 control was executed in this lane.",
+    "SMP=1 baselines are historical (2026-11-26) and predate the 2026-11-29 unconditional NAC_MOCK_CARINFO_SIGNAL logging and other stock-lane changes.",
+    "The p0-stock-mac7 SMP=4 comparison predates the same logging.",
+    "The 269 s total includes a 120 s frame wait; report-done is derived as about 149 s, not directly timestamped.",
+    "A concurrent SMP=1 QEMU and sibling host tests were active during part of the run; timing is not a quiet-host measurement.",
+    "The HMI app SIGABRT and node-startup-controller failure mean this run cannot support a stock-lane PASS or a speed claim."
+  ],
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false
+}

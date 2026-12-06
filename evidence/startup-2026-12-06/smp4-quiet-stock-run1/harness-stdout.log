@@ -1,0 +1,76 @@
+qemu-gate: acquired slot 1 (pid 32968)
+run dir: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-fullos-3om41cm6
+evidence: evidence/startup-2026-12-06/smp4-quiet-stock-run1
+timeout: 2400s (TCG)
+stream listener: 127.0.0.1:5555 (guest 10.0.2.2)
+stream: connected=True frames=1 bytes=4148636
+
+FULL-OS WITNESS PARTIAL
+  stopped=report-done elapsed=269s units=20 failed=1
+  unit multi-user.target                                    active     active
+  unit nac-prepare.service                                  active     exited
+  unit nac-xvfb.service                                     active     exited
+  unit dbus.service                                         active     running
+  unit node-state-manager.service                           active     running
+  unit node-startup-controller.service                      failed     failed
+  unit ovip-sys-hmi-start-luc.service                       active     running
+  unit ovip-core-ssw-application-framework.service          active     running
+  unit ovip-core-ssw-display-config.service                 inactive   dead
+  unit ovip-core-ssw-display-manager.service                inactive   dead
+  unit ovip-sys-hmi-uifwksurfacemanager.service             inactive   dead
+  unit ovip-sys-hmi-uifwkmasterprocess.service              active     running
+  unit ovip-sys-hmi-uifwkappprocess.service                 failed     failed
+  unit ovip-sys-hmi-systemapp.service                       active     running
+  unit ovip-core-ssw-carinfo.service                        active     running
+  unit date-and-time.service                                active     running
+  unit dlt.service                                          active     running
+  unit nac-hmi-assets.service                               active     exited
+  unit nac-broker.service                                   active     exited
+  unit ovip-sys-conn-carplayapplication.service             unknown    dead
+  name org.freedesktop.DBus                                 owner=1
+  name org.ovip.uifwk                                       owner=1
+  name org.ovip.uifwk.hmilc                                 owner=1
+  name com.ovip.uifwk.internalApplicationService            owner=0
+  name org.genivi.NodeStateManager                          owner=1
+  name org.freedesktop.systemd1                             owner=1
+  name com.contiautomotive.InfrastructureServices.DateAndTime owner=1
+  name com.contiautomotive.carinfo                          owner=1
+  name com.ovip.carplay.CarPlayQtService                    owner=0
+  name com.contiautomotive.DisplayConfigurationService      owner=0
+  name com.contiautomotive.DisplayManager                   owner=0
+  name com.ovip.afw.ApplicationExecutionControl             owner=1
+  name com.contiautomotive.sensor                           owner=1
+  name com.contiautomotive.sensorserver                     owner=1
+  qsf com.ovip.afw.HmiAfwk.CommandManagerInterface         object=0x1011550 error=0
+  qsf com.ovip.afw.HmiAfwk.SettingsInterface               object=0x101db88 error=0
+  qsf com.ovip.afw.HmiAfwk.SettingsInterface               object=0x109fc00 error=0
+  qsf com.ovip.afw.HmiAfwk.InternalAppInterface            object=0x109c200 error=0
+  qsf com.ovip.afw.HmiAfwk.CommandManagerInterface         object=0x1099538 error=0
+  qsf com.ovip.afw.HmiAfwk.SettingsInterface               object=0x10a7478 error=0
+  qsf com.ovip.afw.carinfo.DateTime                        object=0x10a6620 error=0
+  qsf com.ovip.afw.HmiAfwk.InternalAppInterface            object=0x10aa728 error=0
+  qsf com.ovip.afw.HmiAfwk.SettingsInterface               object=0x10abdd0 error=0
+  qsf com.ovip.afw.HmiAfwk.CommandManagerInterface         object=0x10aea08 error=0
+  qsf com.ovip.afw.HmiAfwk.InternalAppInterface            object=0x10bbb28 error=0
+  qsf com.ovip.afw.HmiAfwk.InternalAppInterface            object=0x10cbda8 error=0
+  qsf com.ovip.afw.ControlService.ControlServiceInterface  object=0x1169e50 error=0
+  qsf com.ovip.afw.UserSwitchDetection.UserSwitchDetectionInterface object=0x114a7e0 error=0
+  qsf com.ovip.afw.HmiAfwk.SettingsInterface               object=0x119a508 error=0
+  qsf com.ovip.afw.HmiAfwk.WidgetSettingsInterface         object=0x1160ee8 error=0
+  qsf com.ovip.afw.HmiAfwk.SettingsInterface               object=0x119c118 error=0
+  qsf com.ovip.afw.HmiAfwk.WidgetSettingsInterface         object=0x119b110 error=0
+  proc NodeStateManager         pid=1301
+  proc node-startup-controller  pid=8016
+  proc ApplicationFwkCore       pid=1302
+  proc UIFwkMasterProcess       pid=2486
+  proc HMISystemApplication     pid=2986
+  proc CarInfo                  pid=1313
+  proc date-and-time            pid=1314
+  proc dbus-daemon              pid=1253
+  stream connected=True frames=1 png=None
+  sidebars attach LW=False RW=False compose_frames=1 last_png=None
+  PROBLEM NACF stream connected but no non-black 1920x720 frame (frames=1)
+  PROBLEM stock status bars not attached (LW/RW markers)
+  WARN software-compose path: stock wayland display units skipped; DisplayManager/DisplayConfiguration names are not claimed
+  WARN HMI unit is failed/failed; process/frame are live (READY not observed)
+  evidence evidence/startup-2026-12-06/smp4-quiet-stock-run1

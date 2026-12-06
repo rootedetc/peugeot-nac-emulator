@@ -1,0 +1,16 @@
+{
+  "port": 5555,
+  "connected": true,
+  "frames": 1,
+  "bytes": 4148636,
+  "first_seq": 0,
+  "last_seq": 0,
+  "first_ppm": "evidence/startup-2026-12-06/smp4-quiet-stock-run1/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "evidence/startup-2026-12-06/smp4-quiet-stock-run1/frame-last-1920x720-seq0.ppm",
+  "nonblack_1920x720_ppm": null,
+  "nonblack_1920x720_png": null,
+  "nonblack_frames": [],
+  "last_nonblack_1920x720_ppm": null,
+  "last_nonblack_1920x720_png": null,
+  "error": null
+}
