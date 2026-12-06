@@ -70,6 +70,7 @@ extern void dbus_connection_set_exit_on_disconnect(pointer, int);
 extern int dbus_connection_send(pointer, pointer, uint32_t *);
 extern void dbus_connection_flush(pointer);
 extern pointer dbus_message_new_method_return(pointer);
+extern pointer dbus_message_new_signal(const char *, const char *, const char *);
 extern int dbus_message_get_type(pointer);
 extern const char *dbus_message_get_interface(pointer);
 extern const char *dbus_message_get_member(pointer);
@@ -86,6 +87,7 @@ extern int dbus_message_iter_close_container(void *, void *);
  * QDBusConnection::systemBus(). */
 #define MMS_NAME "com.contiautomotive.Multimedia"
 #define MMS_PATH "/com/contiautomotive/Multimedia"
+#define MMS_MANAGER "com.contiautomotive.Multimedia.Manager"
 
 #define BUS_SYSTEM 1
 #define MSG_METHOD_CALL 1
@@ -124,6 +126,7 @@ static const char k_introspect[] =
     "<signal name=\"DeviceConnected\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
     "<signal name=\"DeviceDisconnected\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
     "<signal name=\"DeviceReady\"><arg type=\"s\"/><arg type=\"i\"/></signal>"
+    "<signal name=\"ActiveDeviceChanged\"><arg type=\"s\"/><arg type=\"i\"/><arg type=\"s\"/><arg type=\"s\"/></signal>"
     "</interface>"
     "<interface name=\"com.contiautomotive.Multimedia.File\"/>"
     "<interface name=\"com.contiautomotive.Multimedia.Playback\"/>"
@@ -196,6 +199,60 @@ static void reply_device_array(pointer conn, pointer msg, const char *member,
             n_handled, member ? member : "?", n);
 }
 
+/* Fixture device signals (opt-in NAC_MMS_MOCK_ACTIVE_DEVICE=1).
+ *
+ * The shipped framework subscribes to the provider's own Manager signals
+ * (IMMSManager/MmsManagerItf: DeviceConnected, DeviceReady,
+ * ActiveDeviceChanged); a provider that only answers ListDevices leaves the
+ * Media app with no active source until the user opens the source screen.
+ * These are DATA signals announcing the same fixture device the ListDevices
+ * reply already describes -- never a reply to a request and never a screen.
+ * The app must still open the real CAS DB; the row pixels come from the
+ * shipped reader.
+ *
+ * Signatures are pinned by the shipped C++ signal declarations:
+ *   DeviceConnected/DeviceReady(const QString, int)          -> (s i)
+ *   ActiveDeviceChanged(const QString, int, const QString,
+ *                       const QString)                       -> (s i s s)
+ */
+static void emit_device_si(pointer conn, const char *member) {
+    pointer msg = dbus_message_new_signal(MMS_PATH, MMS_MANAGER, member);
+    void *it[32];
+    const char *name = g_device;
+    int type = 0;
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, it);
+    dbus_message_iter_append_basic(it, TYPE_STRING, &name);
+    dbus_message_iter_append_basic(it, TYPE_INT32, &type);
+    dbus_connection_send(conn, msg, 0);
+    dbus_connection_flush(conn);
+    dbus_message_unref(msg);
+    fprintf(stderr, "NAC_MMS_MOCK_SIGNAL member=%s device=%s type=%d\n",
+            member, g_device, type);
+}
+
+static void emit_active_device(pointer conn) {
+    pointer msg = dbus_message_new_signal(MMS_PATH, MMS_MANAGER,
+                                          "ActiveDeviceChanged");
+    void *it[32];
+    const char *name = g_device;
+    const char *uuid = g_device;
+    const char *path = "/media/datastore_rw/jukebox";
+    int type = 0;
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, it);
+    dbus_message_iter_append_basic(it, TYPE_STRING, &name);
+    dbus_message_iter_append_basic(it, TYPE_INT32, &type);
+    dbus_message_iter_append_basic(it, TYPE_STRING, &uuid);
+    dbus_message_iter_append_basic(it, TYPE_STRING, &path);
+    dbus_connection_send(conn, msg, 0);
+    dbus_connection_flush(conn);
+    dbus_message_unref(msg);
+    fprintf(stderr,
+            "NAC_MMS_MOCK_SIGNAL member=ActiveDeviceChanged device=%s type=%d "
+            "uuid=%s path=%s\n", g_device, type, uuid, path);
+}
+
 static void handle_call(pointer conn, pointer msg) {
     const char *iface = dbus_message_get_interface(msg);
     const char *member = dbus_message_get_member(msg);
@@ -232,8 +289,12 @@ __attribute__((constructor)) static void nac_mms_mock_main(void) {
     unsigned char err[256];
     const char *dev;
     const char *tracks;
+    const char *active;
     pointer conn;
     int rc;
+    int tick = 0;
+    int emitted = 0;
+    int emit_active;
     (void)TYPE_VARIANT;
     dbus_error_init(err);
     conn = dbus_bus_get(BUS_SYSTEM, err);
@@ -252,10 +313,14 @@ __attribute__((constructor)) static void nac_mms_mock_main(void) {
     dev = getenv("NAC_MMS_MOCK_DEVICE");
     if (dev && *dev) g_device = dev;
     tracks = getenv("NAC_MMS_MOCK_TRACKS");
+    active = getenv("NAC_MMS_MOCK_ACTIVE_DEVICE");
+    emit_active = (active && active[0] == '1' && active[1] == '\0') ? 1 : 0;
     fprintf(stderr, "NAC_MMS_MOCK_NAME_OWNED name=%s path=%s\n", MMS_NAME, MMS_PATH);
     fprintf(stderr, "NAC_MMS_MOCK_FIXTURE key=device value=%s\n", g_device);
     fprintf(stderr, "NAC_MMS_MOCK_FIXTURE key=tracks value=%s\n",
             (tracks && *tracks) ? tracks : "(none)");
+    fprintf(stderr, "NAC_MMS_MOCK_FIXTURE key=active_device value=%d\n",
+            emit_active);
     for (;;) {
         pointer msg;
         /* 100 ms poll keeps the loop responsive without spinning the guest
@@ -265,6 +330,17 @@ __attribute__((constructor)) static void nac_mms_mock_main(void) {
             if (dbus_message_get_type(msg) == MSG_METHOD_CALL)
                 handle_call(conn, msg);
             dbus_message_unref(msg);
+        }
+        /* Announce the fixture source to a subscriber that attached after
+         * the provider started.  Repeats are harmless: the same device is
+         * announced, and only the shipped app decides what to do with it. */
+        tick++;
+        if (emit_active && tick >= 40 && (tick - 40) % 100 == 0 &&
+            emitted < 6) {
+            emitted++;
+            emit_device_si(conn, "DeviceConnected");
+            emit_device_si(conn, "DeviceReady");
+            emit_active_device(conn);
         }
     }
 }

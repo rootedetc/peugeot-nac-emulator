@@ -122,12 +122,27 @@ def media_cas_facts(text: str) -> dict:
             r'flags=(-?\d+) rc=(-?\d+)', text)
     ]
     calls = re.findall(r'NAC_MMS_MOCK_CALL[^\n]*member=(\w+)', text)
+    seed_opens = [
+        {'req': m.group(1), 'redirect': m.group(2), 'seed': m.group(3)}
+        for m in re.finditer(
+            r'NAC_CAS_SEED open_req=(\S+) redirect=(\S+) seed=(\S+)', text)
+    ]
+    seed_rc = [
+        {'rc': m.group(1), 'clean': m.group(2)}
+        for m in re.finditer(r'NAC_CAS_SEED open_rc=(-?\d+) clean=(-?\d+)',
+                             text)
+    ]
+    signals = re.findall(
+        r'NAC_MMS_MOCK_SIGNAL member=(\w+)', text)
     return {
         'fixture_ready': bool(fixtures),
         'fixture': fixtures[-1] if fixtures else None,
         'cas_opens': opens,
+        'cas_seed_opens': seed_opens,
+        'cas_seed_rc': seed_rc,
         'provider_ready': 'NAC_MMS_PROVIDER_READY' in text,
         'provider_calls': calls,
+        'provider_signals': signals,
         'list_devices': 'ListDevices' in calls,
     }
 
@@ -873,7 +888,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # markers, then the bounded tail, then the D-Bus watch.
                 send_cmd(f'echo SIX_LOG_{tile}; /bin/busybox grep -aE '
                          f'"NAC_RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#|'
-                         f'NAC_STAT_SPY|NAC_MEDIA_CAS|NAC_MMS_MOCK_CALL" '
+                         f'NAC_STAT_SPY|NAC_MEDIA_CAS|NAC_CAS_SEED|NAC_MMS_MOCK_CALL|'
+                         f'NAC_MMS_MOCK_SIGNAL" '
                          f'/tmp/nac-tile-apps/{tile}.log 2>/dev/null | tail -12; '
                          f'tail -60 /tmp/nac-tile-apps/{tile}.log; '
                          f'echo SIX_LOG_END_{tile}; '
@@ -935,11 +951,20 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and os.environ.get('SIX_MEDIA_SOURCES', '0').strip().lower()
                     not in ('', '0', 'no', 'false')):
                 if not st.get('media_sources_clicked'):
-                    ok = click(server, 1420, 672)
+                    # The left/right 320 px sidebars are part of the composed
+                    # frame; the shipped source button's label sits at the far
+                    # right of the app's own bottom row.  The old 1420 hit the
+                    # gap between List and SOURCES (run4: no redraw, no CAS
+                    # open).  Defaults are overridable so a screenshot can
+                    # re-target without another witness edit.
+                    sx = int(os.environ.get('SIX_MEDIA_SOURCES_X', '1490'))
+                    sy = int(os.environ.get('SIX_MEDIA_SOURCES_Y', '672'))
+                    ok = click(server, sx, sy)
                     rec['sources_clicked'] = ok
                     st['media_sources_clicked'] = True
                     st['media_sources_t0'] = now
-                    print(f'SIX media SOURCES click queued={ok}', flush=True)
+                    print(f'SIX media SOURCES click=({sx},{sy}) queued={ok}',
+                          flush=True)
                     return None
                 if not st.get('media_sources_captured'):
                     if now - st.get('media_sources_t0', now) >= float(

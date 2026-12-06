@@ -1166,6 +1166,22 @@ def build_systemd_shim():
     print((r.stdout.strip().splitlines() or ["libNacSystemdShim built"])[-1])
 
 
+def build_cas_seed():
+    """Opt-in Media CAS open observer/redirect (in-process reader).
+
+    The Media library rows are read in-process by
+    libAfwMediaAppFrameworkService.so -> libcas-mms.so.  This preload logs the
+    path the app asks for and redirects it to the data-only fixture staged by
+    the Media tile launcher.  It never defines a row reader.
+    """
+    script = EMU / "guest-src/build_cas_seed.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("cas seed build failed")
+    print((r.stdout.strip().splitlines() or ["libNacCasSeed built"])[-1])
+
+
 def build_stat_spy():
     """Opt-in diagnostic LD_PRELOAD that logs PCL stat/fopen candidate paths."""
     script = EMU / "guest-src/build_stat_spy.sh"
@@ -1272,6 +1288,7 @@ def run_all():
     build_luc_seed()
     build_dbus_watch()
     build_stat_spy()
+    build_cas_seed()
     build_nav_open_spy()
     build_pcl_spy()
     build_carplay_profile()

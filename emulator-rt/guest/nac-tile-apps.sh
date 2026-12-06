@@ -959,6 +959,23 @@ start_one() {   # tile
             echo "NAC_TILE_STAT_SPY_MISSING tile=$t path=$NAC_DIR/libNacStatSpy.so"
         fi
     fi
+    # Opt-in Media CAS open observer/redirect (data only).  The library rows
+    # are read in-process by the shipped libcas-mms.so; this preload logs the
+    # exact path MediaApp asks for and forwards the open to the fixture staged
+    # by stage_media_cas() above.  It never defines a row reader, and it is
+    # restricted to the Media tile so no other app's DB open is touched.
+    cas_seed_db=
+    if [ "$t" = media ] && [ "${NAC_TILE_MEDIA_CAS:-0}" = 1 ]; then
+        cas_dir=${NAC_TILE_MEDIA_CAS_DIR:-/var/lib/mms}
+        cas_dev=${NAC_TILE_MEDIA_CAS_DEVICE:-${NAC_MMS_MOCK_DEVICE:-jukebox}}
+        cas_seed_db=$cas_dir/$cas_dev.db
+        if [ -e "$NAC_DIR/libNacCasSeed.so" ]; then
+            preload="$NAC_DIR/libNacCasSeed.so:$preload"
+            echo "NAC_TILE_CAS_SEED tile=media preload=1 db=$cas_seed_db"
+        else
+            echo "NAC_TILE_CAS_SEED tile=media preload=0 db=$cas_seed_db missing=$NAC_DIR/libNacCasSeed.so"
+        fi
+    fi
     # The stock master shows an app only after HMIMaster::notifyAlive() matches
     # mRequestedAppId (the Last User Context app id). On a real car that string
     # comes from persistence, written when the HMI activates an app's main
@@ -1038,7 +1055,7 @@ start_one() {   # tile
             NAC_RT_NAVIGATE=0 NAC_RT_WHDSHELL=0 NAC_RT_COMPOSE=0 \
             NAC_RT_STATUSBAR_SHOW=0 NAC_RT_WM_PLACE=0 \
             NAC_RT_PAYLOAD_RESTART=0 NAC_RT_EPOCH=0 \
-            NAC_RT_APP_UNIT="$t" \
+            NAC_RT_APP_UNIT="$t" NAC_RT_CAS_SEED_DB="$cas_seed_db" \
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH="$NAC_DIR/mesa/dri" \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \
             LD_PRELOAD="$preload" \

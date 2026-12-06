@@ -49,6 +49,7 @@ wait_ms=${NAC_TILE_HOME_CMD_WAIT_MS:-3000}
 mode=${NAC_HOME_CMD_MODE:-dbus}
 vuc_node=${NAC_HOME_VUC_NODE:-/dev/vuc_key}
 vuc_require_fd=${NAC_HOME_VUC_REQUIRE_FD:-1}
+vuc_fallback=${NAC_HOME_VUC_FALLBACK:-0}
 
 # Stock HK enable: CommandManager::checkEventGuard() returns the master's
 # HKs-enabled flag (+0x90), which is 0 until HMIMaster::sltSetFirstTimeRunupIsDone
@@ -89,18 +90,30 @@ if [ "$mode" = vuc ]; then
     echo "NAC_TILE_HOME_VUC_PRE master_pid=${hp:-none} vuc_key_fds=$fds node=$vuc_node kind=$node_kind"
     if [ "$vuc_require_fd" = 1 ] && [ "$fds" -lt 1 ]; then
         echo "NAC_TILE_HOME_VUC_SKIP reason=no_master_fd node=$vuc_node kind=$node_kind"
-        echo "NAC_TILE_HOME_CMD sent=0 command=5 client=vehicle-frame mode=vuc reply=no-reader"
-        exit 1
+        if [ "$vuc_fallback" = 1 ]; then
+            # Labelled fallback: the same stock ClientBroker command the
+            # diagnostic lane has used, delivered by the caller's D-Bus shim.
+            # It is one stock dispatch; the counted requestShow still decides.
+            echo "NAC_TILE_HOME_VUC_FALLBACK reason=no_master_fd mode=dbus"
+        else
+            echo "NAC_TILE_HOME_CMD sent=0 command=5 client=vehicle-frame mode=vuc reply=no-reader"
+            exit 1
+        fi
+    else
+        printf '\017\001\044\005\001' > "$vuc_node" 2>/dev/null
+        rc=$?
+        echo "NAC_TILE_HOME_VUC frame=0f01240501 node=$vuc_node write_rc=$rc"
+        if [ "$rc" -eq 0 ]; then
+            echo "NAC_TILE_HOME_CMD sent=1 command=5 client=vehicle-frame mode=vuc"
+            exit 0
+        fi
+        if [ "$vuc_fallback" = 1 ]; then
+            echo "NAC_TILE_HOME_VUC_FALLBACK reason=write_rc_$rc mode=dbus"
+        else
+            echo "NAC_TILE_HOME_CMD sent=0 command=5 client=vehicle-frame mode=vuc reply=write-rc-$rc"
+            exit 1
+        fi
     fi
-    printf '\017\001\044\005\001' > "$vuc_node" 2>/dev/null
-    rc=$?
-    echo "NAC_TILE_HOME_VUC frame=0f01240501 node=$vuc_node write_rc=$rc"
-    if [ "$rc" -eq 0 ]; then
-        echo "NAC_TILE_HOME_CMD sent=1 command=5 client=vehicle-frame mode=vuc"
-        exit 0
-    fi
-    echo "NAC_TILE_HOME_CMD sent=0 command=5 client=vehicle-frame mode=vuc reply=write-rc-$rc"
-    exit 1
 fi
 
 spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:$client|i:$cmd"

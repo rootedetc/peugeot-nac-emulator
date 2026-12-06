@@ -60,9 +60,14 @@ class StagingWiringTest(unittest.TestCase):
         open_verdict = src.split("def open_verdict", 1)[1].split(
             "def console_block", 1)[0]
         self.assertNotIn("cas", open_verdict)
-        # The SOURCES interaction is opt-in and captured, not scored.
+        # The SOURCES interaction is opt-in and captured, not scored. The
+        # click is env-overridable so a screenshot can re-target it; the
+        # defaults hit the shipped source label (run4's 1420 hit the gap).
         self.assertIn("SIX_MEDIA_SOURCES", src)
-        self.assertIn("1420, 672", src)
+        self.assertIn("SIX_MEDIA_SOURCES_X", src)
+        self.assertIn("SIX_MEDIA_SOURCES_Y", src)
+        self.assertIn("'1490'", src)
+        self.assertIn("'672'", src)
         self.assertIn("frame_sources", src)
 
     def test_qemu_rt3_forwards_the_media_data_knobs(self):
