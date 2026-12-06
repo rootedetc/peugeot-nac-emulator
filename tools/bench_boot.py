@@ -402,6 +402,11 @@ def main() -> int:
     # enters t0. A bare invocation takes the legacy single lock itself.
     gate, gate_wait = acquire_gate()
     env['NAC_QEMU_GATE_HELD'] = '1'
+    print(f'bench {args.label}: gate={gate} slot={os.environ.get("NAC_QEMU_SLOT")} '
+          f'slots={os.environ.get("NAC_QEMU_SLOTS")} '
+          f'pref={os.environ.get("NAC_QEMU_SLOT_PREF")} '
+          f'wait={gate_wait:.1f}s',
+          flush=True)
     if gate_wait >= 1:
         print(f'bench {args.label}: gate acquired after {gate_wait:.0f}s wait',
               flush=True)
