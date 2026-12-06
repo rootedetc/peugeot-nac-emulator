@@ -44,3 +44,5 @@ Wants=ovip-core-ssw-carinfo.service
 Wants=date-and-time.service
 Wants=dlt.service
 Wants=nac-mocks.target
+# Opt-in B3 data fixture (condition-gated, see nac-datetimedisp.service).
+Wants=nac-datetimedisp.service
