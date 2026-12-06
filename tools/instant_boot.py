@@ -676,6 +676,44 @@ def cli_attempt(server, ctl=None) -> tuple[dict, str]:
     return ans, 'stream'
 
 
+def cpu_sample(run_dir) -> dict:
+    """One read-only QMP look at the restored VM: status + PC (guest executing?).
+
+    After -loadvm the guest UART is silent and it never dials the control
+    channel (resume-5, 2026-12-06). Two PC samples answer the first question
+    that matters: is the restored guest executing at all, or is it parked in
+    one place (WFI/timer dead)? This reads the vCPU register file; it never
+    changes guest state.
+    """
+    if not run_dir:
+        return {'error': 'no run dir'}
+    try:
+        with qmp_connect(Path(run_dir) / 'qmp.sock', timeout=2.0, retries=1) as qmp:
+            text = qmp.human_monitor('info registers')
+            status = qmp.command('query-status')
+    except (QmpError, OSError, ConnectionError, TimeoutError) as exc:
+        return {'error': f'{type(exc).__name__}: {exc}'}
+    m = re.search(r'R15=([0-9a-fA-F]+)', text or '')
+    pc = re.search(r'PSR=([0-9a-fA-F]+)', text or '')
+    return {'status': (status or {}).get('status'),
+            'r15': m.group(1) if m else None,
+            'psr': pc.group(1) if pc else None}
+
+
+def observe_cpu(st: dict, now: float) -> None:
+    """Take up to two PC samples 2 s apart, once each (non-blocking otherwise)."""
+    samples = st.setdefault('cpu_samples', [])
+    if len(samples) >= 2:
+        return
+    want = 1.0 if not samples else 3.0
+    if now < want or (samples and now - samples[-1].get('t_s', 0) < 1.5):
+        return
+    sample = cpu_sample(STATE.get('run_dir'))
+    sample['t_s'] = round(now, 2)
+    samples.append(sample)
+    print(f'INSTANT cpu sample t={now:.2f}s {sample}', flush=True)
+
+
 def post_release_stream_probe(info: dict, server, timeout_s: float = 1.0) -> None:
     """After the release, prove the FRAME socket also speaks the in-band channel.
 
@@ -1952,6 +1990,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                       f'parsed={st["savevm"].get("parsed")}', flush=True)
                 return finish('ok' if st['savevm'].get('valid') else 'savevm-invalid')
         elif mode == 'resume':
+            observe_cpu(st, now)
             if release.get('parked_capture') and not st['done']:
                 advance_diag_release(release, server, now, ctl=ctl)
             if st['t_first_frame'] is None:
