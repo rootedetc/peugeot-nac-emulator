@@ -70,7 +70,7 @@ SYMBOLS = (
     "_ZN16CCarouselHandler23sltInputCommandReceivedERKN11InputEvents11SOutputLineERKNS0_11SExtraParamE",
     "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString",
     "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE",
-    "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_10SExtraParamERKNS2_10SInputLineE",
+    "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_11SExtraParamERKNS2_10SInputLineE",
 )
 
 
@@ -510,8 +510,52 @@ class RunupClearTest(unittest.TestCase):
             self.assertNotIn(banned, clear, banned)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class FrozenSswConfigTest(unittest.TestCase):
+    """B1: the SSW filter state has to exist BEFORE the stock loop runs.
+
+    The old probe configured the filter only after the stock triggerCommand had
+    already returned, so every stock HOME call was rejected and only the
+    labelled flag=1 probe could ever accept a line. The 2026-12-06 boot
+    configures it on entry to triggerFilters with a FROZEN triple taken from
+    the carousel's own registered HOME line (steering 1, hnetFlux 0x24,
+    pressType 5), not from whatever line happens to be judged.
+    """
+
+    def setUp(self):
+        self.src = SRC.read_text()
+
+    def test_configures_before_the_stock_filter_loop(self):
+        start = self.src.index(
+            "int nac_home_filters(void *self, int cmd, int flag)\n{")
+        body = self.src[start:self.src.index("/* ---- CommandManager::triggerCommand")]
+        self.assertIn("configure_ssw(self);", body)
+        self.assertLess(body.index("configure_ssw(self);"),
+                        body.index("))real)(self, cmd, flag);"))
+
+    def test_signal_symbol_is_the_real_11_char_sextraparam(self):
+        # the shipped dynsym is ...RKNS2_11SExtraParamE...; the old
+        # 10SExtraParam spelling never bound, so no emit marker ever printed.
+        self.assertIn("RKNS2_11SExtraParamE", self.src)
+        self.assertNotIn("RKNS2_10SExtraParamE", self.src)
+
+    def test_documents_the_measured_line_layout_and_frozen_triple(self):
+        self.assertIn("+0x08 hnetFlux", self.src)
+        self.assertIn("+0x0c pressType", self.src)
+        self.assertIn("NAC_HOME_SSW=1,0x24,5", self.src)
+        self.assertIn("0x3758b2d0", self.src)
+
+    def test_hmi_hook_is_documented_as_unobservable(self):
+        # the interposer cannot bind to an internal HMI symbol; the HMI-side
+        # proof is the bridge's counted requestShow delta.
+        self.assertIn("this hook CANNOT fire", self.src)
+        self.assertIn("MenuPopup_GeneralMenuLogic.qml", self.src)
+
+
+class EmitFallbackTest(unittest.TestCase):
+    """The labelled fallback must never recurse into its own RTLD_NEXT handle."""
+
+    def setUp(self):
+        self.src = SRC.read_text()
 
     def test_fallback_never_calls_an_rtld_next_handle_from_a_hook(self):
         # RTLD_NEXT resolves relative to its CALLER, so calling the handle
@@ -528,7 +572,7 @@ if __name__ == "__main__":
         # the self-configuring filter derives its triple from the line being
         # judged, through the shipped SSWFilter::setSSWInput, and never writes
         # the filter's members directly
-        body = self.src[self.src.index("static void ssw_auto"):
+        body = self.src[self.src.index("static void ssw_auto(const void *self, const void *line)\n{"):
                         self.src.index("int nac_home_f_fp(")]
         self.assertIn('getenv("NAC_HOME_SSW_AUTO")', body)
         self.assertIn('"_ZN11InputEvents9SSWFilter11setSSWInputEiii"', body)
@@ -539,3 +583,7 @@ if __name__ == "__main__":
         for banned in ("= 1;", "s[1] =", "s[2] =", "s[3] ="):
             self.assertNotIn(banned, body, banned)
         self.assertIn("'NAC_HOME_SSW_AUTO'", QEMU_RT3.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
