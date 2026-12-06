@@ -34,7 +34,7 @@ screen was accepted from a summary alone.
    have a static member mapping. `boot_welcome` and `carplay` have none, and a
    grouped row can currently be claimed by one `screen.json`. This is the
    largest remaining harness gap (§5, gap G8).
-4. Five harness gaps were fixed offline on this branch: `--help` no longer
+4. Seven harness gaps were fixed offline on this branch: `--help` no longer
    boots QEMU; committed PNG evidence can now be re-hashed (raw `*.ppm` is
    gitignored); `--no-run` no longer overwrites the summary it audits; a
    single-run evidence directory can be re-proved; and HOME now requires a real
@@ -309,7 +309,7 @@ Settings/Drive/Apps alike; Nav has no frame to return from yet.
 
 ## 5. Harness gaps found (and what was fixed on this branch)
 
-### 5.1 Fixed offline on this branch
+### 5.1 Gap inventory (the Fix column is what this branch did)
 
 | # | Gap (concrete) | Why it mattered | Fix |
 |---|---|---|---|
