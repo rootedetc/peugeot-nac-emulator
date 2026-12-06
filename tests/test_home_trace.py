@@ -50,6 +50,8 @@ MARKERS = (
     "NAC_HOME_TRACE reg_input in=%s out=%s real=%d",
     "NAC_HOME_TRACE emit_entry self=%p out=%p in=%p real=%d",
     "NAC_HOME_TRACE emit_words out=%s in=%s",
+    "NAC_HOME_TRACE hmi_sig_in cmd=%d self=%p real=%d",
+    "NAC_HOME_TRACE hmi_restart_timer self=%p id=%p real=%d",
     "NAC_HOME_TRACE carousel_cmd cmd=%d gate=%d real=%d",
 )
 
@@ -71,6 +73,8 @@ SYMBOLS = (
     "_ZN12ClientBroker19sltMainScreenActiveE12QDBusVariant7QString",
     "_ZN14CommandManager23sltRegisterInputCommandEN20ClientIdentification8ClientIdERKN11InputEvents10SInputLineERKNS2_11SOutputLineE",
     "_ZN14CommandManager19sgnInputCmdReceivedEN20ClientIdentification8ClientIdERKN11InputEvents11SOutputLineERKNS2_11SExtraParamERKNS2_10SInputLineE",
+    "_ZN5uifwk15ICommandManager19sgnInputCmdReceivedERKN11InputEvents11SOutputLineERKNS1_11SExtraParamE",
+    "_ZN5uifwk7screens13ScreenManager12restartTimerEPNS0_8ScreenIDE",
 )
 
 
@@ -104,8 +108,9 @@ class TraceSourceTest(unittest.TestCase):
         # 17 original hooks + the five InputEventsFilter::acceptInput observers
         # added 2026-11-30 (B1: they name the vetoing filter) + the four
         # SInputLine getter interposers added 2026-12-01 (B1: what does the
-        # synthetic command line carry).
-        self.assertEqual(self.src.count("resolve(&real_"), 26)
+        # synthetic command line carry) + the two HMI-side PC/LR markers added
+        # 2026-12-06 (ICommandManager signal, ScreenManager::restartTimer).
+        self.assertEqual(self.src.count("resolve(&real_"), 28)
         self.assertGreaterEqual(self.src.count("if (real)"), 8)
         self.assertIn("real ? ((int (*)(void *))real)(self) : -1", self.src)
         self.assertNotIn("real(self", self.src)

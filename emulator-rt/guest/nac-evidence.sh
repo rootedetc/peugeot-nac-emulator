@@ -32,6 +32,20 @@ bounded() {   # file lines pattern
     /bin/busybox tail -n "$2" "$1" 2>/dev/null | /bin/busybox grep -aE "$3"
 }
 
+# HOME exit-139 capture: the crash lib's ARMED line is at the START of the HMI
+# log and its PC/LR report is the last thing it writes. Two bounded reads keep
+# both without grepping the whole file (the render trace is huge). The two
+# NAC_HOME_TRACE lines are the HMI-side markers that localise the fault
+# segment; neither is a HOME proof (only a counted requestShow delta is).
+hmi_crash_block() {
+    /bin/busybox head -n 400 "$HMI_LOG" 2>/dev/null | \
+        /bin/busybox grep -aE 'NAC_RT_CRASH_HANDLER_ARMED'
+    /bin/busybox tail -n 400 "$HMI_LOG" 2>/dev/null | \
+        /bin/busybox grep -aE \
+        'NAC_RT_CRASH|NAC_HOME_TRACE hmi_(sig_in|restart_timer)|NAC_HMI_TRACE requestShow' | \
+        /bin/busybox tail -120
+}
+
 case "$MODE" in
 finish)
     echo SIX_SCRIPT
@@ -43,6 +57,9 @@ finish)
     echo SIX_HMILOG
     /bin/busybox tail -120 "$HMI_LOG" 2>/dev/null
     echo SIX_HMILOG_END
+    echo SIX_HMI_CRASH
+    hmi_crash_block
+    echo SIX_HMI_CRASH_END
     echo SIX_HMIAFWK
     /bin/busybox tail -n 4000 "$HMI_LOG" 2>/dev/null | /bin/busybox grep -aE \
         'Allocation finished|Service not available|IInternalApp interface|ISettings interface|IDateTimeService not available' | /bin/busybox tail -40
@@ -136,6 +153,9 @@ timeout)
     echo SIX_DLT_TIMEOUT_$TILE
     bounded "$DLT" 4000 'CKey::save|writeLastUserContext|startLUCApp|notifyAlive|LUCRegister|LUC' | /bin/busybox tail -40
     echo SIX_DLT_TIMEOUT_END_$TILE
+    echo SIX_HMI_CRASH
+    hmi_crash_block
+    echo SIX_HMI_CRASH_END
     ;;
 home)
     echo SIX_WATCH_HOME
@@ -150,6 +170,9 @@ home)
     echo SIX_HMI_HOME_BEGIN
     echo "SIX_HMI_HOME_COUNT=$(/bin/busybox grep -ac "$SHOW_MARKER" "$HMI_LOG" 2>/dev/null)"
     echo SIX_HMI_HOME_END
+    echo SIX_HMI_CRASH
+    hmi_crash_block
+    echo SIX_HMI_CRASH_END
     ;;
 nav)
     # T-NAV-4: the nav stack's own diagnostics, as short commands from a
