@@ -66,24 +66,63 @@ extracted QML/UI) and `firmware/w4-44.07.33.32/unpacked/rwdata/` (18 MiB).
   using a private transfer (external disk, private object store, or the remote
   runner's persistent volume). Do not add it to git.
 
-### Owner map-SD dump (OD1 — owner confirmed 2026-12-06, path pending)
+### Owner NDS map dataset (OD1 — canonical source confirmed 2026-12-06, CEO)
 
-The complete installed `/media/nav/map` tree from the owner's matching W4 unit
-(NDS map dataset; the official update tar ships only the 16 KB `PSA.NKS`
-placeholder). When the owner supplies the export:
+**Canonical source (size + sha256 verified on the owner Mac 2026-12-06):**
+`/Users/marko/Downloads/PSA_map-eur_21.0.0-r0-NAC_EUR_WAVE4.tar` —
+19,021,742,080 bytes, SHA-256
+`27e14a904c13a1fa698007629150e70d53e84f401af3fb5ef81b8fc5fb8e6580`.
+It is an SWL update container (`SWL/002315011786985407/`, 29 tar entries); the
+actual NDS map payload is `SWL/002315011786985407/Data/data-pkg/NAV/MAP/`:
+10 `.ttpkg` packages (2× `CG-TT-PSA.P6CNS.U-MAP.EUR.NDS-21.0.0_{0,1}`, 8×
+`CG-TT-PSA.P6CNS.U-mMAPPUR.PIN.NAV.EUR.MIX.NDS-21.0.1_{0..7}`) plus
+`UpdateInfo.xml` at the tar root (`UpdateType=map-eur`,
+`UpdateVersion=21.0.0-r0`, `UpdateProvider=TOMTOM`,
+`EcuType=NAC_EUR_WAVE4`, `UpdateID=002315011786985407`,
+`UpdateSize=19021695466`). The firmware tar ships only the 16 KB `PSA.NKS`
+placeholder; this map tar is the real dataset. W16 format verdict (STATUS
+§7.8): each `.ttpkg` = 131-byte `CS-V1.0` `_unprot_` header (`version=CS-V1.0`,
+32-byte hash, `package=<uuid>_1_arm`) + an embedded ustar archive starting at
+offset 131 + zero padding to the package size; the unpacked payload is
+4,782,010,368 bytes of `ZV-zlib` ZipVFS NDS databases under
+`<uuid>_1_arm_data/DATA/00000028/…` (`PRODUCT.NDS`, `PRODUCT.NUC`,
+`UR_*/BB_*.NDS`, `DTM.NDS`, `O3D.NDS`, `00000001.NUS`) — **no file literally
+named `ROOT.NDS`** (the engine's open anchor per W10 RE is
+`/media/nav/map/ROOT.NDS`; staged as a hardlink of the product DB, labelled
+hypothesis).
 
-- keep it **outside the repo tree** at `~/nac-owner-nav/` (parent of `map/`),
-  with a per-file `owner-nav.sha256` manifest in the parent — never commit it
-  or any image built from it (vehicle-proprietary cartography; same rule as
-  `firmware/`);
-- record path + manifest sha256 + provenance here and in the run evidence
-  JSON (STATUS §7.6 OD1-plan step a);
-- the QEMU lane attaches it read-only via a disposable ext4 image
-  (`~/nac-owner-map-w4.ext4`, `-drive …,readonly=on` + `usb-storage`, rootfs
-  stays `snapshot=on`) and stages it into the guest with
-  `emulator-rt/guest/nac-owner-map.sh` before the nav stack starts.
-- For a remote Codex environment, mount/upload it at the same path; the prompt
-  in `CODEX-REMOTE-PROMPT.md` tells the agent to run `check_assets.py` first.
+W16 staging — all **outside the repo tree**, never committed (vehicle-
+proprietary cartography, same rule as `firmware/`; the source tar is opened
+read-only and never written):
+
+- extraction (ONLY the NAV/MAP payload + `UpdateInfo.xml`):
+  `~/nac-owner-map-w4/extract/` with per-file manifest
+  `~/nac-owner-map-w4/extract.sha256` (10 `.ttpkg` + `UpdateInfo.xml`);
+- unpacked/staged tree `~/nac-owner-map-w4/share/` (`share/map/DATA/…`,
+  `map/ROOT.NDS` hardlink, `map/current` → MIX product dir, `UpdateInfo.xml`)
+  with the full manifest `share/owner-nav.sha256` (host-verified
+  `sha256sum -c`) and the in-guest sentinel `share/owner-map-sentinel.sha256`
+  (6 small entries; full manifest would take too long to hash under TCG);
+- disposable read-only transport image
+  `~/nac-owner-map-w4/nac-owner-map-w4.ext4` (5,528,092,672 bytes, SHA-256
+  `0de6edd2c3ed95b17b5d8c15d0d75d834abf70690b17fbfc8c8b9ef9a88460ca`,
+  built `mke2fs -t ext4 -O ^64bit,^metadata_csum,^orphan_file -L NAC_OWNER_NAV
+  -d share …`), attached via `~/nac-owner-map-w4/qemu-owner-map.sh` (`NAC_QEMU`
+  override) as `-drive …,format=raw,readonly=on -device
+  usb-storage,drive=…,bus=usb-bus.0` — rootfs stays `snapshot=on`;
+- provenance + per-file hashes in the evidence JSON
+  `evidence/nav-map-w4-2026-12-06/extraction-manifest.json` (STATUS §7.6
+  OD1-plan step a; §7.8 verdict).
+
+The QEMU lane (W3 run2, executed by W16 in `zeron/orch-nav-fdt`, gate-only via
+`tools/qemu_gate.sh`) mounts the image read-only at `/mnt/owner-nav` and
+stages it into `/media/nav/map` with the baked
+`emulator-rt/guest/nac-owner-map.sh` before the nav stack starts (host-side
+opt-in `NAC_RT_OWNER_MAP=1` in `tools/six_tile_witness.py`, commit `796fdf1`;
+no rebuild). The SWL installer/update path is **never** run on the guest
+(SWL writes forbidden) — the nav lane stages DATA only. For a remote Codex
+environment, place the tar at the same path; `tools/check_assets.py` runs
+first per `CODEX-REMOTE-PROMPT.md`.
 
 ### Is the public firmware download the only missing piece?
 
