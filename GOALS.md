@@ -109,6 +109,12 @@ continuous RE, which runs in parallel).
 | **P4** | **Injection-surface milestone**: a guest-visible notification/menu surface is delivered through the shipped service and UI paths and is observable | Stock popup (proven), guest-script page, AA-fullscreen apply/revert all reproducible from a documented command. Details: nac-exploit-lab repo (private) | 2 |
 | **P5** | CarPlay track (goals 4, 5, 7) + systematic hidden/debug audit. Split: P5a wired/wireless CarPlay service+UI state; P5b widescreen/ultrawide layouts; P5c "newer CarPlay" feasibility + efficiency (protocol version, newer iPhones, latency); P5d hidden/debug inventory | goals 4–5 proven as scoped (phone/car test required); P5c produces a reviewed feasibility note (what is achievable without Apple licensing) plus any enabled improvements; goal-6 inventory in `notes/` | 4, 5, 6, 7 |
 
+**Boot measurement update (2026-12-06, board §7.18):** on the
+`zeron/orch-boot45-entrypace` experimental branch, two settled baseline boots
+reached carousel at 63.5/63.0 s and two with faster UART entry pacing at
+45.8/47.4 s, all with seven markers and zero gate wait. This is a measured
+improvement, **not** a ≤45 s pass or a stock-lane reliability verdict.
+
 **Current focus (2026-12-06):** P3 real-UI breadth (HOME dispatch, status-line
 pixels, nav data provider) is the critical path; the boot stage-1 ≤45 s / stretch
 ≤30 s lane runs in parallel (board §7). P0/P1 remain green. The CarPlay track
