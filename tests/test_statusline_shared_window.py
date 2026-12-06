@@ -44,6 +44,7 @@ class SharedWindowCompositionTest(unittest.TestCase):
         self.assertNotIn('item_window', tick)
         self.assertIn('window_update', tick)
         self.assertIn('NAC_RT_STATUSBAR_SHOW_REQUEST', HMI)
+        self.assertIn('&& !hmi_shared_statusbar_mode()) {', HMI)
         self.assertIn('host=statusbar-window', HMI)
         self.assertIn('window_in_top_level_list(host)', HMI)
         self.assertIn('hmi_whd_shared_window = host;', HMI)

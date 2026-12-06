@@ -1309,11 +1309,11 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     }
     /* Late labels: re-send the status-line visibility signal for a few frames
      * after attach so asynchronously created clock/temperature Labels can pick
-     * it up (their visibility is bound to data availability). This also keeps
-     * the stock status-line manager's screens shown; the host window is the
-     * statusbar window, so re-entry no longer touches a transient carousel
-     * window. */
-    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()) {
+     * it up (their visibility is bound to data availability). In shared-window
+     * mode the initial attach call is enough; the retries were part of the
+     * run6/7 host churn and run5's clean shared composition had them off. */
+    if (hmi_sidebar_lw_item && hmi_sidebar_rw_item && hmi_trace_enabled()
+            && !hmi_shared_statusbar_mode()) {
         static int force_tick;
         if (++force_tick % 12 == 0 && force_tick <= 96)
             hmi_force_statusline_visibility();
