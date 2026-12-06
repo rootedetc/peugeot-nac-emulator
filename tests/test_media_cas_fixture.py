@@ -138,6 +138,26 @@ class MediaCasFixture(unittest.TestCase):
             cas.build_db(b, tracks=3)
             self.assertEqual(cas._sha256(a), cas._sha256(b))
 
+    def test_rebuild_over_the_same_path_is_repeatable(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / 'jukebox.db'
+            cas.build_db(db, tracks=7)
+            first = cas.check_db(db, expect_tracks=7)['sha256']
+            cas.build_db(db, tracks=7)
+            self.assertEqual(cas.check_db(db, expect_tracks=7)['sha256'], first)
+
+    def test_hash_does_not_depend_on_the_build_second(self):
+        # The evidence manifest records the fixture sha256; a CURRENT_TIMESTAMP
+        # default would silently change it between builds.
+        import time
+        with tempfile.TemporaryDirectory() as td:
+            a = Path(td) / 'a.db'
+            b = Path(td) / 'b.db'
+            cas.build_db(a, tracks=3)
+            time.sleep(1.1)
+            cas.build_db(b, tracks=3)
+            self.assertEqual(cas._sha256(a), cas._sha256(b))
+
 
 class PrepareRtPacksFixture(unittest.TestCase):
     """The runtime build must pack the fixture under /nac/assets/media-cas."""

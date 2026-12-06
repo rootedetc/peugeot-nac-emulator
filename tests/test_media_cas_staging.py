@@ -19,6 +19,7 @@ LAUNCHER = ROOT / "emulator-rt/guest/nac-tile-apps.sh"
 PREPARE = ROOT / "tools/prepare_rt.py"
 WITNESS = ROOT / "tools/six_tile_witness.py"
 STAT_SPY = ROOT / "emulator-rt/guest-src/nac_stat_spy.c"
+QEMU_RT3 = ROOT / "tools/qemu_rt3.py"
 
 
 class StagingWiringTest(unittest.TestCase):
@@ -55,6 +56,17 @@ class StagingWiringTest(unittest.TestCase):
         open_verdict = src.split("def open_verdict", 1)[1].split(
             "def console_block", 1)[0]
         self.assertNotIn("cas", open_verdict)
+
+    def test_qemu_rt3_forwards_the_media_data_knobs(self):
+        """Run1 measured fixture_ready=false: the host knobs never reached the
+        guest because they were absent from the env forwarding lists."""
+        src = QEMU_RT3.read_text()
+        for name in ("NAC_TILE_MEDIA_CAS", "NAC_TILE_MEDIA_CAS_SRC",
+                     "NAC_TILE_MEDIA_CAS_DIR", "NAC_TILE_STAT_SPY",
+                     "NAC_MMS_MOCK_DEVICE", "NAC_MMS_MOCK_TRACKS",
+                     "NAC_MMS_MOCK_ALBUM", "NAC_MMS_MOCK_ARTIST"):
+            self.assertIn("'%s'" % name, src, name)
+        self.assertIn("'NAC_MMS_MOCK_'", src)
 
 
 class StagingRuntimeTest(unittest.TestCase):

@@ -649,6 +649,10 @@ ENTRY_LINE_LIMIT = 1015
 # itself (apps-m15/m21 lost boots at 1016-1019 bytes).
 DIAG_ENV_PREFIXES = (
     'NAC_TILE_', 'NAC_RT_TILE_', 'NAC_HOME_', 'NAC_RT_RUNUP_',
+    # Media provider fixture identity (device id / rows) is diagnostics data;
+    # route it through the short export preamble so the entry line stays under
+    # the serial buffer limit.
+    'NAC_MMS_MOCK_',
     'NAC_RT_DBUS_WATCH', 'NAC_RT_DLT', 'NAC_RT_LUC_PROBE',
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
@@ -1364,9 +1368,19 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+                 # Media CAS data half: the fixture path/rows and the read-only
+                 # open observer are guest-side switches. Without these entries
+                 # the host passed them but the guest's extra.cmd shell never
+                 # saw them (run1 measured fixture_ready=false / stat-spy off).
+                 'NAC_TILE_MEDIA_CAS', 'NAC_TILE_MEDIA_CAS_SRC',
+                 'NAC_TILE_MEDIA_CAS_DIR', 'NAC_TILE_STAT_SPY',
+                 # Provider fixture identity: the CAS DB filename is the
+                 # device id, so the mock's SDevice id must reach the guest too.
+                 'NAC_MMS_MOCK_DEVICE', 'NAC_MMS_MOCK_TRACKS',
+                 'NAC_MMS_MOCK_ALBUM', 'NAC_MMS_MOCK_ARTIST',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
-                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
+                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO', 'NAC_HOME_VUC'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by

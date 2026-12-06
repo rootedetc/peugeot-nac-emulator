@@ -129,6 +129,30 @@ class TraceSourceTest(unittest.TestCase):
         for banned in ("glDraw", "QPainter", "dbus_", "eglSwapBuffers"):
             self.assertNotIn(banned, self.src)
 
+    def test_vuc_frame_driver_is_labelled_and_stock_filtered(self):
+        """HOME via the vehicle-shaped frame, not a filter bypass.
+
+        Run1 measured the broker's 4-byte command driving triggerCommand to
+        setSSWInput(cm+0x1c, 0, 0, 0x24), so triggerFilters returned 0. The
+        faithful CommandReader frame is {00,01,00,24,01}; the driver must call
+        the stock commandReceived with exactly that frame, log the labelled
+        shim, and NOT also run the 4-byte path.
+        """
+        start = self.src.index("static int vuc_inject(")
+        body = self.src[start:self.src.index("void nac_home_force", start)]
+        self.assertIn('getenv("NAC_HOME_VUC")', body)
+        self.assertIn("frame[1] = 0x01", body)
+        self.assertIn("frame[2] = 0x00", body)
+        self.assertIn("frame[3] = 0x24", body)
+        self.assertIn("frame[4] = 0x01", body)
+        self.assertIn('dlsym((void *)0', body)
+        self.assertIn("_ZN14CommandManager15commandReceived", body)
+        self.assertIn("NAC_HOME_VUC SHIM=1 frame=0001002401", body)
+        force = self.src[self.src.index("void nac_home_force"):
+                         self.src.index("/* ---- CommandManager::triggerKeyboardCommand")]
+        self.assertIn("if (vuc_inject(self, cmd))\n        return;", force)
+        self.assertNotIn("sgnInputCmdReceived", body)
+
     def test_ssw_configuration_is_independent_of_the_probe(self):
         """The steering-wheel values are vehicle data, not a probe side effect.
 
@@ -387,9 +411,11 @@ class InMasterHksTest(unittest.TestCase):
         self.assertIn("hks_enable self=%p cm=%p real=1 after=%d", self.src)
         self.assertIn("cm + CM_HKS_ENABLED", self.src)
         # enabled inside force_input, so triggerCommand inside the real call
-        # sees the byte already set
+        # (or the labelled vehicle-frame driver, which calls the same stock
+        # commandReceived) sees the byte already set
         body = self.src.split("maybe_enable_hks(self);", 1)[1]
-        self.assertIn("if (real)", body.split("}")[0] + "}" if False else body[:120])
+        self.assertIn("if (vuc_inject(self, cmd))", body[:400])
+        self.assertIn("if (real)", body[:700])
 
     def test_env_reaches_the_guest(self):
         q = (ROOT / "tools/qemu_rt3.py").read_text()

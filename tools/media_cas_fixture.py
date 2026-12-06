@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import sqlite3
 import sys
@@ -160,13 +161,19 @@ def build_db(path, tracks=7, device=DEFAULT_DEVICE, root=DEFAULT_ROOT):
         raise ValueError('tracks must be >= 1')
     if not _DEVICE_RE.match(device):
         raise ValueError(f'invalid device id: {device!r}')
+    # The builder is deterministic and re-runnable: start from an empty file so
+    # a repeat build cannot hit a UNIQUE constraint on the previous rows.
+    if os.path.exists(path):
+        os.unlink(path)
     con = sqlite3.connect(path)
     try:
         con.executescript(DDL)
         with con:
             con.execute('DELETE FROM db_scheme_version')
-            con.execute('INSERT INTO db_scheme_version(version) VALUES (?)',
-                        (SCHEMA_VERSION,))
+            # Pin the row's date: the column default is CURRENT_TIMESTAMP,
+            # which would make the evidence sha256 change on every rebuild.
+            con.execute('INSERT INTO db_scheme_version(version, created_date) '
+                        'VALUES (?, ?)', (SCHEMA_VERSION, '2026-01-01 00:00:00'))
             con.execute('DELETE FROM directorys')
             con.execute('INSERT INTO directorys VALUES (1, ?)', (root,))
             for table in ('artists', 'albums', 'genres', 'composers',
