@@ -5,6 +5,12 @@
 **Honesty:** `vehicle_tested=false`, `installable=false`. Nothing here is a runtime
 pass. The shipped firmware bytes were not modified.
 
+**One sentence:** the `0x9eac` crash is the emulator shim’s `RTLD_NEXT=-2`
+killing AFW, and the master’s permanent “no `org.ovip.uifwk`” state is a
+no-retry AND gate waiting for a one-shot ProfileManagement user-change and an
+NSM session-sync reply; the roughly-half behaviour is the provider race that
+loses one of those one-shot events, not a random master fault.
+
 ---
 
 ## Verdict (up front)
