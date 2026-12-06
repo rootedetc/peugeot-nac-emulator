@@ -976,7 +976,11 @@ def main(argv: list[str] | None = None) -> int:
     if not run_dir.is_dir():
         print(f'{run_dir}: not a directory', file=sys.stderr)
         return 2
-    result = evaluate_run(run_dir, args.require)
+    try:
+        result = evaluate_run(run_dir, args.require)
+    except SystemExit as exc:
+        print(exc, file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(result, indent=2))
     else:

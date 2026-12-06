@@ -490,6 +490,12 @@ class CliTest(unittest.TestCase):
         self.assertEqual(2, proc.returncode)
         self.assertIn('not a directory', proc.stderr)
 
+    def test_directory_without_run_files_is_a_usage_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = run_tool(tmp, '--json')
+        self.assertEqual(2, proc.returncode)
+        self.assertIn('no console.log', proc.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()
