@@ -253,12 +253,13 @@ ls -l evidence/master-stall-2026-12-06/probe-g1
   constructor is off, and the interposers are the ones being exercised.
 - `NAC_MASTER_PRELOAD path=/tmp/nac/libNacMasterStallTiming.so:/tmp/nac/libNacMasterFault.so:/tmp/nac/libNacMasterStallDump.so`
   (`probe.json.master_preload`). Any other set is an instrument failure.
-- `NAC_MASTER_FAULT_READY` and `NAC_MASTER_DUMP_READY pid=<master-pid>` in the
-  fetched `/tmp/nac-hmi-master.log`. If either is absent, the corresponding
-  observer did not load; the affected verdict is no-claim.
-- `NAC_MASTER_PID attempt=N pid=<mp>`; every `MS_DUMP_ONE`,
-  `NAC_MASTER_FAULT`, and `NAC_RT_CRASH comm=UIFwkMasterProce` must carry the
-  same pid to be attributed to this attempt.
+- `NAC_MASTER_FAULT_READY` (no pid) and `NAC_MASTER_DUMP_READY
+  pid=<master-pid>` in the fetched `/tmp/nac-hmi-master.log`. If either is
+  absent, the corresponding observer did not load; the affected verdict is
+  no-claim.
+- `NAC_MASTER_PID attempt=N pid=<mp>`; every `MS_DUMP_ONE` and
+  `NAC_MASTER_FAULT` must carry the same pid to be attributed to this attempt.
+  A bridge `NAC_RT_CRASH` without `comm=`/`pid=` is **not** master-attributed.
 - Maps present: `NAC_MASTER_MAPS_BEGIN/END` (1/3/6 s), not only
   `NAC_MASTER_MAPS_GONE`, for the pc rebase.
 
@@ -287,9 +288,10 @@ ls -l evidence/master-stall-2026-12-06/probe-g1
 - `NAC_MASTER_START_FAILED attempts=2` only if both attempts fail.
 - `NAC_MASTER_FAULT pid=<mp> sig=… pc=… lr=… sp=… addr=…` — the master
   crash tag.
-- `NAC_RT_CRASH sig=11 comm=UIFwkMasterProce pid=<mp> …` — optional second
-  tag if the bridge reporter wins the handler race; absence is not a no-fault
-  result if `NAC_MASTER_FAULT_READY` was present.
+- A bridge `NAC_RT_CRASH sig=… pc=…` line in the master log is **untagged** in
+  the current reporter (no `comm=`/`pid=`). It is context, not a master fault
+  tag: absence is not a no-fault result, and presence is not proof the master
+  faulted. Only `NAC_MASTER_FAULT pid=<mp>` attributes the master.
 
 ### 3.4 Known fault signatures (do not confuse them)
 
@@ -299,6 +301,11 @@ ls -l evidence/master-stall-2026-12-06/probe-g1
 | `pc=3637d858`, `fault=0xb` | `libQt5DBus.so.5`, `QDBusMessage::service()+0x8` | separate QtDBus null-deref seen in the framework channel in fix-terra e1/e2 (`HMI_TAIL=0`); AFW process-level, no pid | record raw pc/channel; framework channel = AFW guest-code fault; a master-tagged occurrence = master guest-code fault |
 | `pc=76f50628` / `pc in libNacMasterStallDump.so` | dump observer `+0x10628` | old `signal()` handler self-crash | old observer; abort instrument verdict |
 | `pc=0xeef1fa10 …` | old dump `ucontext` values | wrong offsets (`r6/r8/r9`) | old observer; no pc/wchan claim |
+
+If AFW still dies at `3637d858` with the constructor disabled, it crashed
+before/independently of the `QEventLoop::exec` interposer. That boot neither
+validates nor invalidates the `RTLD_NEXT=-1` fix: absence of `34f49eac` is
+necessary but not sufficient to say "the -1 shim works".
 
 ---
 
@@ -314,20 +321,32 @@ no-claim rows.
 | 1 | any | any | preflight or instrument marker missing; stale shim; no `NAC_ROOTFS_OK`; port/host error | `NO_CLAIM_PREFLIGHT` or `NO_CLAIM_HOST` | none; fix the instrument and re-plan |
 | 2 | `pc=34f49eac` | any | any | `NO_CLAIM_STALE_SHIM` | the boot did not contain the rebuilt `-1` shim; no master/AFW conclusion |
 | 3 | other crash, e.g. `3637d858` | owned (`owned=1`, any wait) | no master tag | `AFW_GUEST_FAULT_MASTER_OWNS` | AFW guest-code fault is real but **not necessary** for master ownership; do not call the AFW fix sufficient |
-| 4 | other crash | dead before 180 s | `NAC_MASTER_FAULT pid=<mp>` or tagged master crash | `BOTH_GUEST_FAULTS` | both processes faulted; guest-code fault class; record both pcs; no timing claim |
+| 4 | other crash | dead before 180 s | `NAC_MASTER_FAULT pid=<mp>` | `BOTH_GUEST_FAULTS` | both processes faulted; guest-code fault class; record both pcs; no timing claim |
 | 5 | other crash | alive at 180 s, `lived=1`, main thread `S` with a wait `wchan` | no master tag | `AFW_FAULT_MASTER_BLOCKED` | AFW guest-code fault exists, but the master is **blocked, not faulted**; machine/timing or a missing-event wait. If the last `NAC_MASTER_CALL_MS` names an AFW-owned service, label a guest-fault chain, not pure timing |
 | 6 | clean (no framework crash; AFW alive at verdict) | owned `<60 s` | no tag | `CONTROL_NO_STALL` | no B8 reproduction; not a fix and not a causal result |
-| 7 | clean | owned `60–180 s` | no tag, dump shows a wait | `MASTER_LATE_TIMING` | machine/timing supported: the master eventually completed |
+| 7 | clean | owned `60–180 s` | no tag (a dump is optional) | `MASTER_LATE_TIMING` | machine/timing supported: the master eventually completed |
 | 8 | clean | alive at 180 s, `lived=1`, `MS_DUMP_THREAD` main thread `S` with `poll_schedule_timeout`/`futex_wait_queue_me`/`pipe_wait`, pc inside an `r-xp` map | no master tag; `NAC_MASTER_FAULT_READY` present | `MASTER_BLOCKED_NO_FAULT` | fatal master fault excluded; blocked wait is consistent with machine/timing or a missing event. It is **not** proof the host is too slow |
 | 9 | clean | alive at 180 s, but main thread `R`/`wchan=0` at every sample, or pc not in any mapped `r-xp` | no master tag | `NO_CLAIM_SPIN_OR_BAD_DUMP` | observer cannot distinguish a spin from a bad sample; next = CPU profile, not another blind boot |
-| 10 | clean | dead before 180 s | `NAC_MASTER_FAULT pid=<mp>` / tagged crash | `MASTER_GUEST_FAULT` | guest-code fault confirmed; pc/lr/addr are the next RE input |
+| 10 | clean | dead before 180 s | `NAC_MASTER_FAULT pid=<mp>` | `MASTER_GUEST_FAULT` | guest-code fault confirmed; pc/lr/addr are the next RE input |
 | 11 | clean | dead before 180 s | no tag, no `MS_DUMP_ONE`, no crash line | `NO_CLAIM_DEATH_UNATTRIBUTED` | clean exit vs unreported fault is unresolved; next = `_exit`/exit-status observer, not a timing claim |
-| 12 | AFW dead, no crash line | any | any | `NO_CLAIM_AFW_DEATH` | AFW death is unattributed; master verdict may still be usable only if its own row is fully satisfied, otherwise no-claim |
+| 12 | other crash | dead before 180 s | no master tag, no `MS_DUMP_ONE` | `NO_CLAIM_MASTER_DEATH_WITH_AFW_FAULT` | AFW guest-code fault observed; master death unattributed; do not call it timing or a master fault; next = the tagged observer or an exit-status observer |
+| 13 | AFW dead, no crash line | any | any | `NO_CLAIM_AFW_DEATH` | AFW death is unattributed; master verdict may still be usable only if its own row is fully satisfied, otherwise no-claim |
 
-**Pass definition for this observation:** a row 2–11 is "passed" only when all
-its required markers are in the evidence and no preflight/host row applies.
+**Row 8 refinement (missing peer vs live wait):** take the last
+`NAC_MASTER_CALL_MS … svc=<name>` before the stall and compare it with the
+ownership evidence. If `<name>`'s owner is recorded dead/absent
+(`NAC_MASTER_WATCH died …`, `NAC_MASTER_CENSUS … appfwk=empty`,
+`NAC_MASTER_MOCK_DEAD`), classify `MASTER_BLOCKED_MISSING_PEER`: a
+guest-code/service fault chain, not machine timing. If the owner is alive and
+the master is still blocked, the evidence is consistent with machine/timing or
+an in-guest deadlock; it is not proof of either. Record `svc=` and the owner
+state with the verdict.
+
+**Pass definition for this observation:** rows 3–10 are "passed" only when all
+their required markers are in the evidence and no preflight/host row applies.
 "Passed" means the observation is interpretable; it never means the emulator is
-fixed, B8 is eliminated, or the AFW fix is validated.
+fixed, B8 is eliminated, or the AFW fix is validated. Rows 2 and 11–13 are
+no-claim by construction.
 
 **Always no-claim:** B8 root cause, boot reliability, a fix's sufficiency, the
 AFW crash's per-crash pid (the framework reporter has no pid), and any
