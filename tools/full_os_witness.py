@@ -25,6 +25,11 @@ Usage
   python3 tools/full_os_witness.py --matrix --screens all \
       --screen-evidence evidence/full/screens
   python3 tools/full_os_witness.py --self-test        # no QEMU, synthetic
+
+For the final six-tile journey verdict, run ``tools/full_acceptance.py
+--root <this run's evidence root>`` after this harness.  That gate re-derives
+open/HOME from the raw console and frame artifacts instead of trusting the
+summaries, and requires all six tiles.
 """
 from __future__ import annotations
 
@@ -84,20 +89,51 @@ SHELL_SCREENS = ('carousel', 'statusline', 'popup', 'boot_welcome', 'shutdown')
 # ---------------------------------------------------------------------------
 
 def read_ppm(path: Path):
-    """Return (width, height, rgb bytes) for a binary P6 PPM, else None."""
+    """Return (width, height, rgb bytes) for a binary P6 PPM, else None.
+
+    Parse the header token-by-token instead of ``split(None, 4)``: the binary
+    raster may begin with a whitespace byte (0x20 is a perfectly valid first
+    channel value), and PPM comments are legal between header tokens.
+    """
     try:
         data = path.read_bytes()
     except OSError:
         return None
-    parts = data.split(None, 4)
-    if len(parts) != 5 or parts[0] != b'P6':
+    if not data.startswith(b'P6'):
+        return None
+    pos = 0
+
+    def token():
+        nonlocal pos
+        while pos < len(data):
+            if data[pos:pos + 1] == b'#':
+                while pos < len(data) and data[pos:pos + 1] not in (b'\r', b'\n'):
+                    pos += 1
+                continue
+            if data[pos:pos + 1] not in b' \t\r\n':
+                break
+            pos += 1
+        start = pos
+        while pos < len(data) and data[pos:pos + 1] not in b' \t\r\n':
+            pos += 1
+        return data[start:pos]
+
+    if token() != b'P6':
         return None
     try:
-        width, height = int(parts[1]), int(parts[2])
+        width, height, maxval = int(token()), int(token()), int(token())
     except ValueError:
         return None
-    rgb = parts[4]
-    if width <= 0 or height <= 0 or len(rgb) != width * height * 3:
+    if width <= 0 or height <= 0 or maxval != 255:
+        return None
+    # The spec allows exactly one whitespace character after maxval; tolerate
+    # a CRLF pair emitted by text-mode writers.
+    if data[pos:pos + 2] == b'\r\n':
+        pos += 2
+    elif data[pos:pos + 1] in b' \t\r\n':
+        pos += 1
+    rgb = data[pos:]
+    if len(rgb) != width * height * 3:
         return None
     return width, height, rgb
 
