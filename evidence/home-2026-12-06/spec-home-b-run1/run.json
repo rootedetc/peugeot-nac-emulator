@@ -1,0 +1,43 @@
+{
+  "variant": "zeron/orch-spec-home-b",
+  "task": "one gated apps run; faithful 5-byte HOME frame via /dev/vuc_key; crash-PC capture armed; counted guest carousel show required",
+  "qemu_gate": "slot 1",
+  "boots": 1,
+  "env": {
+    "NAC_QEMU_SLOTS": "10",
+    "NAC_QEMU_SLOT_PREF": "1",
+    "NAC_RT_STREAM_PARK": "0",
+    "NAC_RT_SMP": "1",
+    "NAC_RT_CRASH_PRELOAD": "1",
+    "NAC_RT_STATUSLINE_FORCE": "0",
+    "NAC_HOME_TRACE": "1",
+    "NAC_HOME_HKS": "1",
+    "NAC_HOME_CMD_MODE": "vuc",
+    "NAC_HOME_CMD_RETRIES": "1",
+    "SIX_TILES": "apps",
+    "SIX_HOME_TRACE": "1",
+    "SIX_BOOT_RETRIES": "0",
+    "SIX_DEADLINE": "1800"
+  },
+  "home_frame_prepared": "0f01240501",
+  "home_frame_sent": false,
+  "rootfs_sha256_before_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "payload_sha256": {
+    "libNacHomeTrace.so": "8699ec735e0790d505b1c396df06c6b48a8730c2c41ac213ab27313ccf9635ec",
+    "libNacCrash.so": "83b6242ae3b107490730fa48ac4911150c2b23ee0fd4a7f47d1c46d5c23ab3a2",
+    "rt.cpio.gz": "7da78cb66259729aeabaa0ca191a8b2010c4c96ad02b2f617872d3bdcbd1fecd"
+  },
+  "evidence": {
+    "runner.log": "739d7164254dcbdb00658b70006200643ccfad520b3155c1dc45268a2f64ed35",
+    "summary.json": "c323baca3c723a811acfdd079b0359b6b138049985af9aab7c65744399c4d71d",
+    "console-no-master.log": "aeaf9c811c9384732758a33e7483b484e7fa5ff9f7cac63dfce70072fd87b8cf",
+    "console-no-master-end.log": "c659f768d90fe3df65988dc9452070cded72a5f3c374cda09ef25697ae633a75",
+    "zz-final.png": "18b022e9e3099e9a1d34080444ed8b9dce079177a4c13cb9fe6ea708b191e0c1"
+  },
+  "verdict": "no-claim",
+  "tag": "no-master",
+  "reason": "master never owned org.ovip.uifwk (2 stock-guard attempts, owned=0); witness stopped at preflight; no Apps click; no HOME frame written; no counted carousel show; no SIGSEGV for the armed crash reporter",
+  "vehicle_tested": false,
+  "installable": false,
+  "run_local": "2026-12-06 19:05-19:12 (host local)"
+}
