@@ -223,4 +223,41 @@ Temperature is judged separately: if the clock leg is green, the next
 temperature observation is the master's `CExtTemperature`/`sgnTExtFilt` log
 with the mock's sensor 405; a PCL `T_EXT` write is not assumed sufficient.
 
+## 9. Fail-closed acceptance readout
+
+`tools/statusline_acceptance.py` reads one run directory and reports five
+independent stages for each label instead of collapsing them into one verdict:
+
+| stage | clock evidence | temperature evidence |
+|---|---|---|
+| `seeded` | `NAC_DATETIMEDISP_*` + `NAC_PCL_SEED_*` readback + a successful `NAC_MOCK_STATUSLINE_CLOCK_SET` | `NAC_MOCK_VEHICLE_VALUES` `ext_temp` (id 405), cross-checked against any `NAC_MOCK_VEHICLE_SEND` |
+| `master_consumption` | `mDateTimeDispKey` / `getDateTimeDisp` / `isDateTimeDisp` true or false | `do_STATE_EXT_TEMP_AVAIL` / `UNAVAIL`, `getExtTemperatureConfig`, `ExtTempAvailability` |
+| `timegroup_validity` | `NAC_RT_TIMEGROUP_PROBE step=*_exit avail/valid`; `reconnect_exit` alone is pre-signal and does not count | no temperature-availability probe exists yet, so this is `NO_CLAIM` unless a future `NAC_RT_TEMPGROUP_PROBE` appears |
+| `shared_window_composition` | harness `statusbar_capture`: shared layout + both attach/reparent/visible groups + a frame marker tied to the 1920×720 swap | same shared frame |
+| `bright_text_pixels` | text-like bright ink in `1600..1920 × 0..90` of **that** captured frame | text-like bright ink in `0..320 × 0..90` |
+
+`PASS` requires positive evidence, `FAIL` means the evidence explicitly
+contradicts the stage, and `NO_CLAIM` means the observation is absent.  The
+overall verdict is `ACCEPT` only when all five stages pass for the requested
+labels; normal carousel/stream frames are measured for context only and can
+never satisfy the pixel stage.
+
+On the current `terra-dt-disp-run1` evidence the readout reports
+`seeded=PASS` for both labels (clock anchor 12:14; ext_temp 18.5 °C at id 405),
+`master_consumption=NO_CLAIM`, no clock slot exit, no shared-window frame, and
+0 bright pixels in both bands of the two real carousel frames — overall
+`NO_CLAIM`, blocking at master consumption.  This matches the no-claim note
+without upgrading any stage.
+
+Readout (offline, current evidence):
+
+```sh
+python3 tools/statusline_acceptance.py \
+  evidence/statusline-2026-12-06/terra-dt-disp-run1
+```
+
+The next gated observation uses the command in §8 step 3 (slot/port per the
+gate) and then the same readout on the new evidence directory.  The readout
+does not boot QEMU, build anything or write into `evidence/`.
+
 `vehicle_tested=false`, `installable=false`.
