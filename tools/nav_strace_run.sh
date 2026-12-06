@@ -91,6 +91,7 @@ OWNER_IMG=$OWNER_DIR/nac-owner-map-w4.ext4
 ROOTFS=$ROOT/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img
 SPY_SO=$ROOT/emulator-rt/guest/libNacNavOpenSpy.so
 SPY_SRC=$ROOT/emulator-rt/guest-src/nac_nav_open_spy.c
+RT_CPIO=$ROOT/emulator-rt/images/rt.cpio.gz
 
 # ---------------------------------------------------------------- preflight --
 # Usage: preflight <slot|0>
@@ -131,8 +132,11 @@ preflight() {
     # The merge with the map-staging lane must keep the whole chain: the boot
     # script persists the switches, the evidence mode prints both the FDT
     # A/B/C counts and the spy log, and the classifier exists.
-    grep -q 'NAC_RT_NAV_OPEN_SPY' "$ROOT/emulator-rt/guest/hmi-start.sh" 2>/dev/null &&
-        ok spy_diag_env persisted || bad spy_diag_env "missing in hmi-start.sh"
+    grep -q 'nac_tile_diag_write' "$ROOT/emulator-rt/guest/hmi-start.sh" 2>/dev/null &&
+        [ -f "$ROOT/emulator-rt/guest/nac-tile-diag-env.sh" ] &&
+        ok spy_diag_env persisted || bad spy_diag_env "hmi-start.sh does not use the shared diag-env helper"
+    grep -q 'nac_tile_diag_load' "$ROOT/emulator-rt/guest/nac-tile-apps.sh" 2>/dev/null &&
+        ok spy_diag_reader present || bad spy_diag_reader "tile launcher does not load the shared diag env"
     grep -q 'NAC_RT_NAV_STACK_ALL' "$ROOT/emulator-rt/guest/hmi-start.sh" 2>/dev/null &&
         ok nav_stack_all_env persisted || bad nav_stack_all_env "missing in hmi-start.sh"
     grep -q 'SIX_NAV_SPY' "$ROOT/emulator-rt/guest/nac-evidence.sh" 2>/dev/null &&
@@ -149,6 +153,17 @@ preflight() {
         ok spy_built "$(sha256_of "$SPY_SO")"
     else
         bad spy_built "missing: sh emulator-rt/guest-src/build_nav_open_spy.sh && NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py"
+    fi
+    # The host file above is not enough: the guest looks in the packed runtime.
+    # A stale rt.cpio.gz silently launches the OLD launcher (the exact
+    # spy_not_loaded failure), so require the shared helper and the launcher's
+    # spy marker inside the archive the boot will actually use.
+    if [ -f "$RT_CPIO" ] &&
+       gzip -dc "$RT_CPIO" 2>/dev/null | grep -aq 'nac/nac-tile-diag-env.sh' &&
+       gzip -dc "$RT_CPIO" 2>/dev/null | grep -aq 'NAC_TILE_NAV_SPY_MISSING'; then
+        ok runtime_nav_spy_wiring current
+    else
+        bad runtime_nav_spy_wiring "rt.cpio.gz is missing or stale: run build before run"
     fi
 
     if [ -x "$OWNER_QEMU" ] && [ -f "$OWNER_IMG" ]; then

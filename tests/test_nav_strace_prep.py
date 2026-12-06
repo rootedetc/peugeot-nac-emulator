@@ -71,6 +71,29 @@ class TestQ1RootNds(unittest.TestCase):
                          "inconclusive:spy_not_loaded")
         self.assertTrue(rep["open_questions_remaining"])
 
+    def test_launcher_preload_without_spy_load_is_attributed(self):
+        """A requested preload that never initialised is not 'never arrived'."""
+        rep = classify("NAC_TILE_NAV_SPY preload=/tmp/nac/libNacNavOpenSpy.so "
+                       "registry=1\nNAC_TILE_NAV_STACK launch=NavKitApp")
+        self.assertEqual(rep["answers"]["q1_root_nds_open"]["answer"],
+                         "inconclusive:spy_preload_not_loaded")
+        self.assertTrue(rep["supporting"]["nav_spy_preload"])
+        self.assertIn("NAV_SPY_LOAD", rep["answers"]["q1_root_nds_open"]["detail"])
+
+    def test_missing_artifact_is_not_misread_as_switch_off(self):
+        rep = classify("NAC_TILE_NAV_SPY_MISSING switch=1 "
+                       "path=/tmp/nac/libNacNavOpenSpy.so")
+        self.assertEqual(rep["answers"]["q1_root_nds_open"]["answer"],
+                         "inconclusive:spy_artifact_missing")
+        self.assertTrue(rep["supporting"]["nav_spy_missing"])
+
+    def test_diag_env_failure_is_attributed(self):
+        rep = classify("NAC_RT_TILE_DIAG_WRITE_MISSING "
+                       "helper=/tmp/nac/nac-tile-diag-env.sh")
+        self.assertEqual(rep["answers"]["q1_root_nds_open"]["answer"],
+                         "inconclusive:spy_diag_env_problem")
+        self.assertTrue(rep["supporting"]["nav_spy_diag_problem"])
+
     def test_spy_loaded_without_root_event_says_so(self):
         rep = classify("\n".join([
             SPY_LOAD,
@@ -218,9 +241,15 @@ class TestSpySourceContract(unittest.TestCase):
 
     def test_launcher_preload_is_gated_and_reaches_both_engines(self):
         self.assertIn('"${NAC_RT_NAV_OPEN_SPY:-0}" = "1"', self.tile)
-        self.assertEqual(self.tile.count("$nac_spy_env /usr/bin/"),
-                         4, "NavKitApp and GenKit, fake-unit and plain branches")
+        # NavKitApp and GenKit, fake-unit and plain branches. The plain
+        # branches used to omit $nac_ld, so the switch arrived but the .so was
+        # never preloaded (spy_not_loaded in the 2026-12-06 readout).
+        self.assertEqual(self.tile.count('$nac_spy_env "$navkit_bin"'), 2)
+        self.assertEqual(self.tile.count('$nac_spy_env "$genkit_bin"'), 2)
+        self.assertEqual(self.tile.count("$nac_ld"), 6,
+                         "guard + spy append + four launch words")
         self.assertIn("NAC_RT_NAV_OPEN_SPY", self.hmi)
+        self.assertIn("NAC_RT_TILE_DIAG_WRITE", self.hmi)
 
     def test_evidence_prints_the_spy_log(self):
         self.assertIn("SIX_NAV_SPY", self.evidence)
@@ -304,10 +333,15 @@ class TestMapStagingIntegration(unittest.TestCase):
     def test_nav_stack_all_is_persisted_and_exported(self):
         """fdt run2 set NAC_RT_NAV_STACK_ALL=1 but the tile shell never saw it
         (0 NAC_TILE_NAV_EXTRA markers). Pin the missing wiring."""
-        self.assertIn("NAC_RT_NAV_STACK_ALL", self.hmi)
-        self.assertIn(
-            "export NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY "
-            "NAC_RT_NAV_STACK_ALL", self.tile)
+        helper = (REPO / "emulator-rt/guest/nac-tile-diag-env.sh").read_text()
+        self.assertIn("NAC_RT_NAV_STACK_ALL", helper)
+        self.assertIn("export NAC_RT_NAV_WAIT_SECS NAC_RT_NAV_STACK_ALL",
+                      helper)
+        self.assertIn("export NAC_RT_VEHICLE_KIND NAC_RT_NAV_OPEN_SPY "
+                      "NAC_RT_NAV_SPY_REGISTRY", helper)
+        # Both directions must use the one shared key list, not a local copy.
+        self.assertIn("nac_tile_diag_write", self.hmi)
+        self.assertIn("nac_tile_diag_load", self.tile)
         self.assertIn('"${NAC_RT_NAV_STACK_ALL:-0}" = "1"', self.tile)
 
     def test_refused_staging_fails_closed_before_the_click(self):
@@ -325,7 +359,9 @@ class TestMapStagingIntegration(unittest.TestCase):
         self.assertNotIn('die 6 "QEMU left behind', self.runner)
 
     def test_runner_preflights_the_merged_wiring_and_snapshot_rule(self):
-        for key in ("spy_diag_env", "nav_stack_all_env", "spy_evidence",
+        for key in ("spy_diag_env", "spy_diag_reader",
+                    "runtime_nav_spy_wiring", "nav_stack_all_env",
+                    "spy_evidence",
                     "nav_fdt_evidence", "rootfs_snapshot",
                     "owner_wrapper_image", "owner_helper"):
             self.assertIn(f"ok {key}", self.runner, key)

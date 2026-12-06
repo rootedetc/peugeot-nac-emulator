@@ -48,14 +48,14 @@ NB=com.ovip.interHMI.Communication
 # Diagnostic knobs are exported by hmi-start.sh (boot env) because extra.cmd
 # runs in the initramfs shell, which does not inherit rt-start.sh's environment.
 # The file is RAM-only and absent in normal boots, so defaults stay untouched.
-if [ -f /tmp/nac-tile-diag.env ]; then
-    . /tmp/nac-tile-diag.env
-    # The child wrappers (nac-fake-unit.sh, nac-spy-exec.sh) are separate
-    # processes and only see exported variables; sourcing alone is not enough.
-    export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL NAC_RT_NAV_WAIT_SECS
-    export NAC_RT_EV_ENABLED NAC_RT_VEHICLE_KIND NAC_TILE_CLIMATE_PORT
-    export NAC_TILE_PORT_BASE NAC_TILE_MMS_MODE
-    export NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY NAC_RT_NAV_STACK_ALL
+# Writer (hmi-start.sh) and reader share one helper, so the switch list and the
+# persistence path cannot drift; nac_tile_diag_load exports every key for the
+# child wrappers (nac-fake-unit.sh, nav stack), which are separate processes.
+if [ -f "$NAC_DIR/nac-tile-diag-env.sh" ]; then
+    . "$NAC_DIR/nac-tile-diag-env.sh"
+    nac_tile_diag_load || true
+else
+    echo "NAC_TILE_DIAG_ENV_MISSING helper=$NAC_DIR/nac-tile-diag-env.sh"
 fi
 # apps 2026-11-28 (lead): do not rely on hmi-start.sh having created
 # /tmp/nac/luc-show-enabled first - if the opt-in is in this shell's env,
@@ -463,76 +463,94 @@ show_master_or_reclick() {   # tile
 
 start_nav_stack() {
     [ "${NAC_TILE_NAV_STACK:-1}" = 1 ] || return 0
-    [ -x /usr/bin/NavKitApp ] || return 0
+    # Guest paths/commands. Defaults are the real guest locations; the offline
+    # test (tests/test_nav_open_spy_wiring.py) points them at a sandbox. No
+    # runtime behaviour changes when any of them is unset.
+    navkit_bin=${NAC_TILE_NAVKIT_BIN:-/usr/bin/NavKitApp}
+    genkit_bin=${NAC_TILE_GENKIT_BIN:-/usr/bin/GenKit}
+    nav_spy_so=${NAC_TILE_NAV_SPY_SO:-$NAC_DIR/libNacNavOpenSpy.so}
+    nav_engine_dir=${NAC_TILE_NAV_ENGINE_DIR:-/media/datastore_rw/nav/navengine}
+    nav_etc_dir=${NAC_TILE_NAV_ETC_DIR:-/media/datastore_rw/nav/navengine/etc}
+    nav_map_dir=${NAC_TILE_NAV_MAP_DIR:-/media/nav/map}
+    navkit_etc_src=${NAC_TILE_NAVKIT_ETC:-/etc/navkit}
+    nav_bb=${NAC_TILE_BUSYBOX:-/bin/busybox}
+    nav_fake_unit=${NAC_TILE_FAKE_UNIT_HELPER:-/tmp/nac/nac-fake-unit.sh}
+    [ -x "$navkit_bin" ] || return 0
     # LD_PRELOAD for the STAT_SPY must be expanded HERE (this shell has the
     # exported switches); inside `env -i ... "LD_PRELOAD=${LD_PRELOAD:-}"` it
     # would expand in this shell anyway, but going through spy-exec first made
     # it empty in the child. Pass it as a ready-made env word instead.
     nac_ld=
-    if [ "${NAC_RT_STAT_SPY:-0}" = "1" ] && [ -e /tmp/nac/libNacStatSpy.so ]; then
-        nac_ld="LD_PRELOAD=/tmp/nac/libNacStatSpy.so:/tmp/nac/libNacPclSpy.so"
+    if [ "${NAC_RT_STAT_SPY:-0}" = "1" ] && [ -e "$NAC_DIR/libNacStatSpy.so" ]; then
+        nac_ld="LD_PRELOAD=$NAC_DIR/libNacStatSpy.so:$NAC_DIR/libNacPclSpy.so"
     fi
     # Opt-in nav open/openat spy (B5 / NDS dataset question).  Observes and
-    # forwards only; the launcher behaviour is unchanged when the switch is off
-    # or the .so is absent.  Markers: NAV_SPY_* in navkit.log + the spy log
-    # /tmp/nav-open-spy.log (printed by nac-evidence.sh nav).
+    # forwards only; the launcher behaviour is unchanged when the switch is off.
+    # Markers: NAV_SPY_* in navkit.log + the spy log /tmp/nav-open-spy.log
+    # (printed by nac-evidence.sh nav). NAC_RT_NAV_OPEN_SPY and
+    # NAC_RT_NAV_SPY_REGISTRY arrive through the shared diag-env helper above.
     nac_spy_env=
-    if [ "${NAC_RT_NAV_OPEN_SPY:-0}" = "1" ] && [ -e /tmp/nac/libNacNavOpenSpy.so ]; then
+    if [ "${NAC_RT_NAV_OPEN_SPY:-0}" = "1" ] && [ -e "$nav_spy_so" ]; then
         if [ -n "$nac_ld" ]; then
-            nac_ld="$nac_ld:/tmp/nac/libNacNavOpenSpy.so"
+            nac_ld="$nac_ld:$nav_spy_so"
         else
-            nac_ld="LD_PRELOAD=/tmp/nac/libNacNavOpenSpy.so"
+            nac_ld="LD_PRELOAD=$nav_spy_so"
         fi
         nac_spy_env="NAC_NAV_OPEN_SPY=1 NAC_NAV_SPY_LOG=/tmp/nav-open-spy.log"
         [ "${NAC_RT_NAV_SPY_REGISTRY:-1}" = "1" ] &&
             nac_spy_env="$nac_spy_env NAC_NAV_SPY_REGISTRY=1"
-        echo "NAC_TILE_NAV_SPY preload=/tmp/nac/libNacNavOpenSpy.so registry=${NAC_RT_NAV_SPY_REGISTRY:-1}"
+        echo "NAC_TILE_NAV_SPY preload=$nav_spy_so registry=${NAC_RT_NAV_SPY_REGISTRY:-1}"
+    elif [ "${NAC_RT_NAV_OPEN_SPY:-0}" = "1" ]; then
+        # The switch reached the launcher but the runtime did not pack the
+        # preload. Say it out loud: launching without the observation must not
+        # look like a clean "switch off" run.
+        echo "NAC_TILE_NAV_SPY_MISSING switch=1 path=$nav_spy_so"
     fi
-    /bin/mkdir -p /media/datastore_rw/nav/navengine/etc /media/nav/map 2>/dev/null
-    /bin/cp -a /etc/navkit/. /media/datastore_rw/nav/navengine/etc/ 2>/dev/null
-    if [ -z "$(app_pid /usr/bin/NavKitApp)" ]; then
-        ( cd /media/datastore_rw/nav/navengine && \
-          if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ] && [ -x /tmp/nac/nac-fake-unit.sh ]; then
+    /bin/mkdir -p "$nav_etc_dir" "$nav_map_dir" 2>/dev/null
+    /bin/cp -a "$navkit_etc_src"/. "$nav_etc_dir"/ 2>/dev/null
+    if [ -z "$(app_pid "$navkit_bin")" ]; then
+        ( cd "$nav_engine_dir" && \
+          if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ] && [ -x "$nav_fake_unit" ]; then
               # PCL resolves the RCT by sd_pid_get_unit: without the fake
               # cgroup the seeded /Data/mnt-wt/navkit rows are never found
               # (the B3 "error -32"). NAC_RT_SEED_RCT_NAV provides the rows.
-              /bin/sh /tmp/nac/nac-fake-unit.sh navkit.service \
-                /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+              /bin/sh "$nav_fake_unit" navkit.service \
+                "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   NAVKIT_REFLECTION_PORT=uds:///run/navkit \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
-                  $nac_spy_env /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
+                  $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
           else
-              /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+              "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                 NAVKIT_REFLECTION_PORT=uds:///run/navkit \
-                $nac_spy_env /usr/bin/NavKitApp >"$work/navkit.log" 2>&1 &
+                $nac_ld $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
           fi )
         echo "NAC_TILE_NAV_STACK launch=NavKitApp"
     fi
     sleep 2
-    if [ -z "$(app_pid /usr/bin/GenKit)" ]; then
-        ( cd /media/datastore_rw/nav/navengine/etc && \
-          if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ] && [ -x /tmp/nac/nac-fake-unit.sh ]; then
+    if [ -z "$(app_pid "$genkit_bin")" ]; then
+        ( cd "$nav_etc_dir" && \
+          if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ] && [ -x "$nav_fake_unit" ]; then
               # genkit.service is the shipped owner of the
               # org.genivi.navigationcore.* D-Bus names; same RCT-unit reason
               # as NavKitApp above.
-              /bin/sh /tmp/nac/nac-fake-unit.sh genkit.service \
-                /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+              /bin/sh "$nav_fake_unit" genkit.service \
+                "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
-                  $nac_spy_env /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+                  $nac_spy_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           else
-              /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+              "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                $nac_spy_env /usr/bin/GenKit -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
+                $nac_ld $nac_spy_env "$genkit_bin" -c deauville-genkit-config.xml >"$work/genkit.log" 2>&1 &
           fi )
         echo "NAC_TILE_NAV_STACK launch=GenKit"
     fi
     # GenKit's PCL init + provider registration takes minutes under TCG;
     # NAC_TILE_NAV_WAIT_SECS (default 20) extends the bus-name wait.
     wait_owner org.genivi.navigationcore.MapMatchedPosition \
-        "${NAC_RT_NAV_WAIT_SECS:-20}" /usr/bin/GenKit \
+        "${NAC_RT_NAV_WAIT_SECS:-20}" "$genkit_bin" \
         && echo "NAC_TILE_NAV_STACK ready=MapMatchedPosition" \
         || echo "NAC_TILE_NAV_STACK timeout=MapMatchedPosition"
     # 2026-12-06 (B5): with the data-only navcore provider owning

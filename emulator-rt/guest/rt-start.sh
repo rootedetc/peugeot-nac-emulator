@@ -559,7 +559,7 @@ case "${NAC_RT_MODE:-hmi}" in
         NAC_TILE_PORT_BASE=${NAC_TILE_PORT_BASE:-$nac_hmi_port}
         export NAC_TILE_PORT_BASE
         printf 'NAC_TILE_PORT_BASE=%s\n' "$NAC_TILE_PORT_BASE" \
-            >> /tmp/nac-tile-diag.env 2>/dev/null || true
+            >> "${NAC_TILE_DIAG_ENV:-/tmp/nac-tile-diag.env}" 2>/dev/null || true
         echo "NAC_RT_TILE_PORT_BASE base=$NAC_TILE_PORT_BASE"
         stage_hmi_visual_assets
         # ---- Qt / fontconfig process isolation (r20) ----------------------

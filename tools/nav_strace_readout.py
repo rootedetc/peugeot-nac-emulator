@@ -97,6 +97,9 @@ def classify(text: str) -> dict:
         "owner_map_refused": [],
         "nav_fdt_block": [],
         "navcore_owned": [],
+        "nav_spy_preload": [],
+        "nav_spy_missing": [],
+        "nav_spy_diag_problem": [],
         "app_exit": [],
         "crashes": [],
         "pixels": [],
@@ -157,6 +160,18 @@ def classify(text: str) -> dict:
             facts["nav_fdt_block"].append(line.strip())
         if "NAC_NAVCORE_NAME_OWNED" in line:
             facts["navcore_owned"].append(line.strip())
+        # Wiring of the opt-in nav open-spy: where the observation stopped.
+        # These are launcher/boot markers, not spy output, so a missing
+        # NAV_SPY_LOAD can be attributed instead of guessed.
+        if "NAC_TILE_NAV_SPY preload=" in line:
+            facts["nav_spy_preload"].append(line.strip())
+        if "NAC_TILE_NAV_SPY_MISSING" in line:
+            facts["nav_spy_missing"].append(line.strip())
+        if any(token in line for token in (
+                "NAC_RT_TILE_DIAG_WRITE_MISSING",
+                "NAC_RT_TILE_DIAG_WRITE_FAILED",
+                "NAC_TILE_DIAG_ENV_MISSING")):
+            facts["nav_spy_diag_problem"].append(line.strip())
         if "NAC_TILE_APP_EXIT tile=nav" in line or "SIX_NAV_APP_EXIT" in line:
             facts["app_exit"].append(line.strip())
         if "NAC_RT_CRASH" in line:
@@ -180,6 +195,9 @@ def classify(text: str) -> dict:
             "owner_map_refused": facts["owner_map_refused"],
             "nav_fdt_block": facts["nav_fdt_block"],
             "navcore_names_owned": len(facts["navcore_owned"]),
+            "nav_spy_preload": facts["nav_spy_preload"],
+            "nav_spy_missing": facts["nav_spy_missing"],
+            "nav_spy_diag_problem": facts["nav_spy_diag_problem"],
             "dbus_calls": facts["dbus_calls"],
             "service_unknown_lines": facts["service_unknown"],
             "app_exit": facts["app_exit"],
@@ -212,9 +230,27 @@ def q1(facts: dict) -> dict:
                     "detail": "the spy ran but never saw ROOT.NDS; check the "
                               "filter/offset and whether NavKitApp is the "
                               "process that opens the dataset"}
+        if facts["nav_spy_missing"]:
+            return {**base, "answer": "inconclusive:spy_artifact_missing",
+                    "detail": "the launcher saw NAC_RT_NAV_OPEN_SPY=1 but "
+                              "reported NAC_TILE_NAV_SPY_MISSING: the runtime "
+                              "did not pack libNacNavOpenSpy.so, so the "
+                              "syscall question is unanswered"}
+        if facts["nav_spy_preload"]:
+            return {**base, "answer": "inconclusive:spy_preload_not_loaded",
+                    "detail": "the launcher requested the spy preload but no "
+                              "NAV_SPY_LOAD appeared: the .so was in the env "
+                              "word list and did not initialise; inspect the "
+                              "loader error in navkit.log"}
+        if facts["nav_spy_diag_problem"]:
+            return {**base, "answer": "inconclusive:spy_diag_env_problem",
+                    "detail": "the launcher could not load the tile diag env "
+                              "(NAC_TILE_DIAG_ENV_MISSING / write failed), so "
+                              "the switch never reached the nav launch"}
         return {**base, "answer": "inconclusive:spy_not_loaded",
-                "detail": "no NAV_SPY_LOAD: the preload did not reach "
-                          "NavKitApp, so the syscall question is unanswered"}
+                "detail": "no NAC_TILE_NAV_SPY preload marker and no "
+                          "NAV_SPY_LOAD: the switches did not reach the tile "
+                          "launch; the syscall question is unanswered"}
     first = roots[0]
     result = first["result"]
     if result == "enoent":

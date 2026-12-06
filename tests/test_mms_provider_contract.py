@@ -199,7 +199,11 @@ class MediaLauncherHook(unittest.TestCase):
         self.assertIn('[ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ]', self.sh)
         self.assertIn('NAC_MMS_PROVIDER_OFF', self.sh)
         hmi = read(ROOT / "emulator-rt/guest/hmi-start.sh")
-        self.assertIn("NAC_TILE_MMS_MODE=%s", hmi)
+        diag = read(ROOT / "emulator-rt/guest/nac-tile-diag-env.sh")
+        # The writer/reader key list is shared, so the Media knob is persisted
+        # by the helper that hmi-start.sh invokes.
+        self.assertIn("nac_tile_diag_write", hmi)
+        self.assertIn("NAC_TILE_MMS_MODE=%s", diag)
 
     def test_provider_starts_before_app_launch(self):
         hook = self.sh.index("start_media_provider() {")

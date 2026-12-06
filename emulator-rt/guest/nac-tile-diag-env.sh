@@ -1,0 +1,66 @@
+#!/bin/sh
+# nac-tile-diag-env.sh — ONE definition of the tile-diagnostics switch file.
+#
+# Why this file exists: on-demand tile apps are launched by nac-tile-apps.sh
+# from the extra.cmd channel, i.e. in a shell that does not inherit
+# hmi-start.sh's exports. hmi-start.sh therefore persists the diagnostic
+# switches into a RAM file and the launcher loads them back.
+#
+# The writer and the loader used to repeat the key list by hand. A key added or
+# forwarded on only one side was then silently ignored: the host forwarded
+# NAC_RT_NAV_OPEN_SPY/NAC_RT_NAV_SPY_REGISTRY and the spy .so was packed, but
+# the launcher's copy of the switch list could lose it, so libNacNavOpenSpy.so
+# never reached NavKitApp. Both directions now share the list below.
+#
+# The file is RAM-only (/tmp), written during boot and absent in normal boots.
+# Defaults are the launcher's historical ones: tracing off, nav stack wait 20 s,
+# nav open spy off, registry snapshot on when the spy is on.
+#
+# Usage:
+#   . /tmp/nac/nac-tile-diag-env.sh
+#   nac_tile_diag_write     # hmi-start.sh, boot environment -> file
+#   nac_tile_diag_load      # nac-tile-apps.sh, file -> exported launcher env
+#
+# NAC_TILE_DIAG_ENV overrides the path for the offline tests only; the guest
+# default is the real persistence path used by the boot lane and the launcher.
+
+NAC_TILE_DIAG_ENV=${NAC_TILE_DIAG_ENV:-/tmp/nac-tile-diag.env}
+
+nac_tile_diag_write() {
+    nac_tdiag_file=${NAC_TILE_DIAG_ENV:-/tmp/nac-tile-diag.env}
+    nac_tdiag_tmp=${nac_tdiag_file}.tmp.$$
+    if {
+        printf 'NAC_TILE_DBUS_TRACE=%s\n' "${NAC_RT_DBUS_TRACE:-0}"
+        printf 'NAC_TILE_QML_TRACE=%s\n' "${NAC_RT_APP_QML_TRACE:-0}"
+        printf 'NAC_TILE_QT_DEBUG=%s\n' "${NAC_RT_APP_QT_DEBUG:-0}"
+        printf 'NAC_RT_FAKE_UNITS=%s\n' "${NAC_RT_FAKE_UNITS:-0}"
+        printf 'NAC_RT_STAT_SPY=%s\n' "${NAC_RT_STAT_SPY:-0}"
+        printf 'NAC_RT_STAT_SPY_ALL=%s\n' "${NAC_RT_STAT_SPY_ALL:-0}"
+        printf 'NAC_RT_NAV_WAIT_SECS=%s\n' "${NAC_RT_NAV_WAIT_SECS:-20}"
+        printf 'NAC_RT_NAV_STACK_ALL=%s\n' "${NAC_RT_NAV_STACK_ALL:-0}"
+        printf 'NAC_RT_EV_ENABLED=%s\n' "${NAC_RT_EV_ENABLED:-1}"
+        printf 'NAC_RT_VEHICLE_KIND=%s\n' "${NAC_RT_VEHICLE_KIND:-auto}"
+        printf 'NAC_RT_NAV_OPEN_SPY=%s\n' "${NAC_RT_NAV_OPEN_SPY:-0}"
+        printf 'NAC_RT_NAV_SPY_REGISTRY=%s\n' "${NAC_RT_NAV_SPY_REGISTRY:-1}"
+        printf 'NAC_TILE_CLIMATE_PORT=%s\n' "${NAC_TILE_CLIMATE_PORT:-5562}"
+        printf 'NAC_TILE_MMS_MODE=%s\n' "${NAC_TILE_MMS_MODE:-off}"
+    } >"$nac_tdiag_tmp" 2>/dev/null; then
+        mv "$nac_tdiag_tmp" "$nac_tdiag_file" 2>/dev/null && return 0
+    fi
+    rm -f "$nac_tdiag_tmp" 2>/dev/null
+    return 1
+}
+
+nac_tile_diag_load() {
+    nac_tdiag_file=${NAC_TILE_DIAG_ENV:-/tmp/nac-tile-diag.env}
+    [ -f "$nac_tdiag_file" ] || return 1
+    . "$nac_tdiag_file"
+    # The launcher's children (nav stack, fake-unit wrapper, provider mocks)
+    # are separate processes and only see exported variables.
+    export NAC_TILE_DBUS_TRACE NAC_TILE_QML_TRACE NAC_TILE_QT_DEBUG
+    export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL
+    export NAC_RT_NAV_WAIT_SECS NAC_RT_NAV_STACK_ALL NAC_RT_EV_ENABLED
+    export NAC_RT_VEHICLE_KIND NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY
+    export NAC_TILE_CLIMATE_PORT NAC_TILE_MMS_MODE NAC_TILE_PORT_BASE
+    return 0
+}
