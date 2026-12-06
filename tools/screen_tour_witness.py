@@ -587,6 +587,27 @@ def child_env(path, ev, base=None):
                 NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0')
 
 
+def final_evidence(ev):
+    """The attempt directory whose summary decides this run.
+
+    six_tile_witness retries a B8 ``no-master`` boot into ``<ev>-attempt<n>``
+    (each attempt keeps its own labelled evidence). The LAST attempt is the one
+    that carries a verdict, so the tour must read that summary and console, not
+    the first attempt's no-claim one.
+    """
+    candidates = [(0, Path(ev))]
+    if Path(ev).parent.is_dir():
+        for child in Path(ev).parent.glob(Path(ev).name + '-attempt*'):
+            match = re.search(r'-attempt(\d+)$', child.name)
+            if match and child.is_dir():
+                candidates.append((int(match.group(1)), child))
+    best = None
+    for _, directory in sorted(candidates, key=lambda item: item[0]):
+        if (directory / 'summary.json').is_file():
+            best = directory
+    return best or Path(ev)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, default=ROOT / MANIFEST)
@@ -618,9 +639,10 @@ def main():
     # The capture data the verdict uses survives a non-zero child exit too (a
     # step can fail inside the witness while the frames it captured are real),
     # so it is read and classified before the return code short-circuits.
+    decided = final_evidence(ev)
     home_blocker = None
     try:
-        summary = json.loads((ev / 'summary.json').read_text())
+        summary = json.loads((decided / 'summary.json').read_text())
     except (OSError, ValueError, TypeError):
         summary = None
     if summary is not None:
@@ -628,13 +650,14 @@ def main():
         # The console carries the master's HOME ladder and the stop markers.
         console = ''
         for name in ('console.log', 'console-final-end.log', 'console-final.log'):
-            if (ev / name).is_file():
-                console = (ev / name).read_text(errors='replace')
+            if (decided / name).is_file():
+                console = (decided / name).read_text(errors='replace')
                 break
         access = home_accessibility(
             tour.get('steps') or [], tour.get('home_baseline_after'),
             path=path, console=console)
         access['route'] = [row['qml'] for row, _ in path]
+        access['evidence_dir'] = str(decided)
         (ev / 'home-access.json').write_text(json.dumps(access, indent=2) + '\n')
         home_blocker = access['home_blocker']
         print('screen tour HOME ' + json.dumps(

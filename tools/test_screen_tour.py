@@ -244,6 +244,28 @@ class ChildEnvTests(unittest.TestCase):
         self.assertEqual('5655=hmi', env['SIX_PORT_NAMES'])
 
 
+class FinalEvidenceTests(unittest.TestCase):
+    """A B8 retry's evidence directory is the one that decides the run."""
+
+    def test_last_attempt_with_a_summary_wins(self):
+        with tempfile.TemporaryDirectory() as root:
+            ev = Path(root) / 'run1'
+            ev.mkdir()
+            (Path(root) / 'run1-attempt2').mkdir()
+            (Path(root) / 'run1-attempt3').mkdir()
+            (ev / 'summary.json').write_text('{"tag": "no-master"}')
+            (Path(root) / 'run1-attempt2' / 'summary.json').write_text('{}')
+            self.assertEqual(Path(root) / 'run1-attempt2', tour.final_evidence(ev))
+            (Path(root) / 'run1-attempt3' / 'summary.json').write_text('{}')
+            self.assertEqual(Path(root) / 'run1-attempt3', tour.final_evidence(ev))
+
+    def test_no_attempt_falls_back_to_the_requested_dir(self):
+        with tempfile.TemporaryDirectory() as root:
+            ev = Path(root) / 'run1'
+            ev.mkdir()
+            self.assertEqual(ev, tour.final_evidence(ev))
+
+
 class HomeAccessibilityTests(unittest.TestCase):
     """The run must carry its own HOME verdict, or name the exact blocker."""
 
