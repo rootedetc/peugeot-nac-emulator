@@ -1,0 +1,90 @@
+{
+  "tiles": [
+    "media",
+    "settings"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "media": {
+      "open": true,
+      "home": false,
+      "pixels": 10712,
+      "threshold": 8000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 14,
+        "sha256": "0b494f703312cb7705602eadc1acb28884aea1294488d26eb4bc7aadad6abf2d",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-media-settings/evidence/media-settings-2026-12-06/orch-media-settings-run1/01-media-open.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-media-settings/evidence/media-settings-2026-12-06/orch-media-settings-run1/01-media-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    },
+    "settings": {
+      "open": true,
+      "home": false,
+      "pixels": 33786,
+      "threshold": 3000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": true,
+      "home_focus": "hmi",
+      "home_seen": true,
+      "home_guest": false,
+      "home_proof": "host-focus-only (rejected)",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 369677,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "settings",
+        "sequence": 29,
+        "sha256": "ee7d3aab406103dcc87a9cf42fbd8ae9c4c1c2ed734361955e427f3971e5fac4",
+        "png": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-media-settings/evidence/media-settings-2026-12-06/orch-media-settings-run1/02-settings-open.png",
+        "ppm": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-media-settings/evidence/media-settings-2026-12-06/orch-media-settings-run1/02-settings-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME not observed by guest (host focus only)"
+      ]
+    }
+  },
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/orch-media-settings/evidence/media-settings-2026-12-06/orch-media-settings-run1",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-06T13:42:12",
+  "preflight": "; echo PRE_MASTER_OWNED\n\n=boolean true; echo PNAC_MOCK_PIDS t=160s master=1031 hmi=2202\nRE_MASTER_PID=$(/bin/busybox pidof UIFwkMasterProcess 2>/de\n\nv/null); echo PRE_MASTER_LOG; wc -l /tmp/nac-hmi-master.log 2>&1; tail -n 20 /tm\n\npNAC_MOCK_STATUSLINE_CLOCK_REKICK n=6 after_owner_s=180\n/nac-hmi-masNAC_MOCK_PIDS t=180s master=1031 hmi=2202\nter.log 2>/dev/null; echo PRE_DLT; /bin/busybox grep -aE \"not in PR\n\nCT|CKey::save|startLUCApp|notifyAlive|mRequestedAppId|ERG_OVIP_HMI_LAST_APP\" /tm\n\np/nac-dlt-receive.log 2>/dev/null | tail -25; echo "
+}
