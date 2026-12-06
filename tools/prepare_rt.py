@@ -642,6 +642,46 @@ def build_mms_mock():
     print("libNacMmsMock built:", out, out.stat().st_size, "bytes")
 
 
+def build_phone_mock():
+    """Bluetooth phone-plugin stand-in for /usr/bin/PhonePluginBtWrapper.
+
+    TelephonyService's CDbusPluginLoader aggregates
+    com.contiautomotive.PhonePlugin_BT into its own PhoneDeviceList; the
+    shipped wrapper is not started by nac-tile-apps.sh, so the phone app only
+    ever sees no-phone. This helper owns the plugin name and answers the
+    shipped com.contiautomotive.PhonePlugin.* contract (pinned by
+    tools/phone_service_contract.py). -nostdlib .so linked against the guest's
+    real libdbus-1.so.3/libc."""
+    out = GUEST / "libNacPhoneMock.so"
+    env = dict(os.environ)
+    env["ZIG_CACHE_DIR"] = "/tmp/zig-cache"
+    env["ZIG_GLOBAL_CACHE_DIR"] = "/tmp/zig-global-cache"
+    env["TMPDIR"] = "/tmp"
+    obj = EMU / "build/phone_mock.o"
+    obj.parent.mkdir(exist_ok=True)
+    cc = [str(ZIG), "cc", "-target", "arm-linux.3.10.0-gnueabihf.2.18",
+          "-mcpu=cortex_a9", "-Os", "-fno-stack-protector", "-nostdlib",
+          "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fPIC",
+          "-c", "-o", str(obj), str(EMU / "guest-src/nac_phone_mock.c")]
+    r = subprocess.run(cc, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-phone-mock compile failed")
+    rootfs = FW / "unpacked/rootfs-nand/ubifs-root"
+    libs = [rootfs / "usr/lib/libdbus-1.so.3", rootfs / "lib/libc.so.6"]
+    for lib in libs:
+        if not lib.exists():
+            raise SystemExit(f"nac-phone-mock: missing host copy of guest lib {lib}")
+    ld = [str(ZIG), "ld.lld", "-m", "armelf_linux_eabi", "-shared",
+          "--hash-style=both", "--allow-shlib-undefined",
+          "-o", str(out), str(obj)] + [str(lib) for lib in libs]
+    r = subprocess.run(ld, env=env, capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-phone-mock link failed")
+    print("libNacPhoneMock built:", out, out.stat().st_size, "bytes")
+
+
 def build_crash():
     """Always-built crash reporter preload (independent of the bridge's
     NAC_RT_MINIMAL build mode): prints the SIGSEGV PC/LR/SP + mapped library."""
@@ -1234,6 +1274,7 @@ def run_all():
     build_profile_mock()
     build_profile_provider()
     build_mms_mock()
+    build_phone_mock()
     build_crash()
     build_crash_fork()
     build_x11_grab()

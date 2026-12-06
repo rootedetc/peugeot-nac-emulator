@@ -672,8 +672,81 @@ start_cea_stack() {
     sleep 2
 }
 
+# Opt-in Bluetooth phone-plugin stand-in (NAC_TILE_PHONE_MODE=paired|no-phone).
+#
+# Existing phone path (unchanged by default): start hfc + TelephonyService,
+# then the shipped PhoneApplication.  The shipped Bluetooth plugin
+# (/usr/bin/PhonePluginBtWrapper) is NOT started by this launcher, so
+# TelephonyService has no plugin to aggregate and the app always renders the
+# real "no phone connected" screen (evidence/final-phone).
+#
+# This hook starts the data-only stand-in libNacPhoneMock.so on the *plugin*
+# boundary com.contiautomotive.PhonePlugin_BT.  TelephonyService and
+# PhoneApplication stay the real binaries; the mock only answers the shipped
+# com.contiautomotive.PhonePlugin.* contract pinned by
+# tools/phone_service_contract.py.  It stands down if a real plugin already
+# owns the name.
+#
+# The knob is NAC_TILE_*-prefixed so the gate's typed export preamble and
+# hmi-start.sh's diag env carry it into the guest (same trap as
+# NAC_TILE_MMS_MODE, data-fleet-2..7).
+start_phone_provider() {
+    mode=${NAC_TILE_PHONE_MODE:-off}
+    echo "NAC_PHONE_PROVIDER_ENV mode=$mode"
+    case "$mode" in
+        off|"")
+            echo "NAC_PHONE_PROVIDER_OFF mode=${mode:-unset}"
+            return 0
+            ;;
+        paired|no-phone) ;;
+        *)
+            echo "NAC_PHONE_PROVIDER_BAD_MODE mode=$mode"
+            return 1
+            ;;
+    esac
+    [ -e "$NAC_DIR/libNacPhoneMock.so" ] || {
+        echo "NAC_PHONE_PROVIDER_MISSING path=$NAC_DIR/libNacPhoneMock.so"
+        return 1
+    }
+    if owned com.contiautomotive.PhonePlugin_BT; then
+        echo "NAC_PHONE_PROVIDER_PREOWNED name=com.contiautomotive.PhonePlugin_BT"
+        return 0
+    fi
+    old=$(cat /tmp/nac-phone-mock.pid 2>/dev/null)
+    [ -n "$old" ] && kill "$old" 2>/dev/null
+    DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
+        NAC_PHONE_MOCK_MODE="$mode" \
+        NAC_PHONE_MOCK_NAME="${NAC_PHONE_MOCK_NAME:-NAC Phone Fixture}" \
+        NAC_PHONE_MOCK_MODEL="${NAC_PHONE_MOCK_MODEL:-NAC Phone Fixture}" \
+        NAC_PHONE_MOCK_MANUFACTURER="${NAC_PHONE_MOCK_MANUFACTURER:-OpenCode}" \
+        NAC_PHONE_MOCK_SW_VERSION="${NAC_PHONE_MOCK_SW_VERSION:-1.0-fixture}" \
+        NAC_PHONE_MOCK_IMEI="${NAC_PHONE_MOCK_IMEI:-000000000000000}" \
+        NAC_PHONE_MOCK_OPERATOR="${NAC_PHONE_MOCK_OPERATOR:-Fixture}" \
+        NAC_PHONE_MOCK_MAC="${NAC_PHONE_MOCK_MAC:-00:11:22:33:44:55}" \
+        LD_PRELOAD="$NAC_DIR/libNacPhoneMock.so" \
+        /bin/busybox sleep 900 >/tmp/nac-phone-mock.log 2>&1 &
+    echo $! >/tmp/nac-phone-mock.pid
+    echo "NAC_PHONE_PROVIDER_START pid=$! mode=$mode"
+    i=0
+    while [ "$i" -lt 20 ]; do
+        if /bin/busybox grep -q 'NAC_PHONE_MOCK_NAME_OWNED' /tmp/nac-phone-mock.log 2>/dev/null; then
+            echo "NAC_PHONE_PROVIDER_READY name=com.contiautomotive.PhonePlugin_BT secs=$((i/2))"
+            return 0
+        fi
+        if /bin/busybox grep -q 'NAC_PHONE_MOCK_NAME_BUSY' /tmp/nac-phone-mock.log 2>/dev/null; then
+            echo "NAC_PHONE_PROVIDER_BUSY name=com.contiautomotive.PhonePlugin_BT"
+            return 1
+        fi
+        i=$((i+1)); sleep 0.5
+    done
+    echo "NAC_PHONE_PROVIDER_TIMEOUT secs=10"
+    return 1
+}
+
 start_phone_stack() {
     [ "${NAC_TILE_PHONE_STACK:-1}" = 1 ] || return 0
+    # The plugin must own the name before TelephonyService scans the bus.
+    start_phone_provider
     if [ -x /usr/bin/hfc ] && [ -z "$(app_pid /usr/bin/hfc)" ]; then
         ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
             LD_LIBRARY_PATH=/usr/lib/ /usr/bin/hfc 1 >"$work/hfc.log" 2>&1 & )

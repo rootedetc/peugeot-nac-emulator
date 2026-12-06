@@ -1364,6 +1364,9 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+                 # Phone plugin stand-in switch: read by nac-tile-apps.sh
+                 # start_phone_provider(), persisted by hmi-start.sh.
+                 'NAC_TILE_PHONE_MODE',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
