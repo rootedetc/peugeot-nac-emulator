@@ -23,6 +23,10 @@ PAS backend           : org.genivi.persistence.admin  (/usr/bin/pers_admin_svc)
 `0`/absent therefore means **"date/time display disabled"**; any non-zero value
 is logged as `true` and makes `isDateTimeDisp()` return 1.
 
+It is **not** an RCT resource row and **not** a QSettings/INI value: it is a
+SSW/PAS telecoding Coding key, read through the persistence client library
+(`pclKeyReadData`) and cached in the HMI master's shared memory.
+
 This corrects the earlier claim in `notes/re/status-datetimedisp-shm-2026-12-06.md`
 that the gate is "not a telecoding key we can write": the app-side getter does
 read shared memory, but that shared memory is initialised from this named PCL
