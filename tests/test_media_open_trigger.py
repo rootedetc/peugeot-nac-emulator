@@ -384,14 +384,26 @@ class WitnessMomentMachine(unittest.TestCase):
     """Drive the real state machine with a fake server; no QEMU, no guest."""
 
     def setUp(self):
-        os.environ.setdefault('SIX_TILES', 'media')
-        os.environ.setdefault('SIX_EVIDENCE', tempfile.mkdtemp(prefix='mot-ev-'))
+        # Never leak process state into the rest of the suite: the witness
+        # module reads SIX_* from os.environ at import and writes evidence to
+        # SIX_EVIDENCE. Both are set here and restored on exit.
         import importlib.util
+
+        self._saved_env = dict(os.environ)
+        self.addCleanup(self._restore_env)
+        self._ev = tempfile.TemporaryDirectory(prefix='mot-ev-')
+        self.addCleanup(self._ev.cleanup)
+        os.environ['SIX_TILES'] = 'media'
+        os.environ['SIX_EVIDENCE'] = self._ev.name
         spec = importlib.util.spec_from_file_location(
             '_witness_probe', WITNESS)
         self.mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.mod)
         self.con = {'t': ''}
+
+    def _restore_env(self):
+        os.environ.clear()
+        os.environ.update(self._saved_env)
 
     def run_three(self, appended_at_sources):
         m = self.mod
