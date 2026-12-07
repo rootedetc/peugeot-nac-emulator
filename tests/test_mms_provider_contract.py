@@ -190,7 +190,11 @@ class MediaLauncherHook(unittest.TestCase):
 
     def test_hook_defined_and_media_wired(self):
         self.assertIn("start_media_provider()", self.sh)
-        self.assertRegex(self.sh, r"media\)\s*start_media_provider\s*;;")
+        # The media branch of start_one's service-prep dispatch calls the
+        # provider. It now sits behind the stock-writer indexer's conditional
+        # stand-down, so the literal `media) start_media_provider ;;` no longer
+        # exists; the call itself must still be wired.
+        self.assertRegex(self.sh, r"\n\s+start_media_provider\n")
 
     def test_opt_in_only(self):
         # Default must be off so every other lane's behaviour is unchanged.
@@ -207,11 +211,14 @@ class MediaLauncherHook(unittest.TestCase):
 
     def test_provider_starts_before_app_launch(self):
         hook = self.sh.index("start_media_provider() {")
-        call = self.sh.index("media) start_media_provider ;;")
+        # The media branch of start_one's service-prep dispatch calls the
+        # provider. It may sit behind the stock-writer indexer's conditional
+        # stand-down (NAC_TILE_MMS_INDEX), but the call must still be there,
+        # inside start_one, ahead of the launch.
+        call = self.sh.index("                start_media_provider\n")
         launch = self.sh.index("NAC_TILE_APP_LAUNCH tile=$t")
         self.assertLess(hook, call)
         self.assertLess(call, launch)
-        # and the call must sit inside start_one's service-prep dispatch
         self.assertLess(self.sh.index("start_one() {"), call)
 
     def test_waits_for_the_name_before_launching(self):

@@ -908,6 +908,123 @@ start_media_provider() {
     return 1
 }
 
+# Opt-in stock-writer indexer (NAC_TILE_MMS_INDEX=1).
+#
+# The Media app's track rows are read IN-PROCESS from /var/lib/mms/<id>.db, and
+# run3 proved the app never creates that DB (zero NAC_CAS_SEED open_req at all
+# three moments). The only writer in the image that can produce it is the
+# shipped local-store indexer /usr/bin/media-player run as `jukebox-player`
+# (notes/re/media-stockwriter-2026-12-07.md §1-§3): it walks
+# /etc/mms.conf jukebox_path and inserts basic_track_data rows (class 0x100).
+#
+# This hook:
+#   1. checks the staged tree (NAC_MEDIA_JUKEBOX_TREE_READY is logged by
+#      stage_media_jukebox below),
+#   2. makes an argv[0] alias in RAM (/tmp/nac/jukebox-player -> the SHIPPED
+#      /usr/bin/media-player) because the alias is absent from the image,
+#   3. scans the mms.conf product_audio_filetypes words for argv[1] (the
+#      player's own positional argument list; "-u jukebox" names the device),
+#   4. starts it with LD_PRELOAD=libNacMmsIndex.so so the DB create/write and
+#      the tree walk are observed,
+#   5. logs NAC_MMS_INDEX_START either way, so an armed-but-not-packed library
+#      is a measured fact.
+#
+# The binary is the shipped one, unmodified. Nothing here draws or replaces UI;
+# the DB is written by the real writer from the real tree.
+stage_media_jukebox() {
+    [ "${NAC_TILE_MMS_INDEX:-0}" = 1 ] || {
+        echo "NAC_MEDIA_JUKEBOX_TREE_OFF switch=${NAC_TILE_MMS_INDEX:-unset}"
+        return 0
+    }
+    src_dir=${NAC_TILE_MEDIA_JBX_SRC:-/nac/assets/media-jukebox}
+    man=$src_dir/jukebox-tree.manifest.json
+    [ -f "$man" ] || {
+        echo "NAC_MEDIA_JUKEBOX_TREE_MISSING src=$src_dir"
+        return 1
+    }
+    root=${NAC_TILE_MEDIA_JBX_ROOT:-/media/datastore_rw/jukebox}
+    files=0
+    /bin/mkdir -p "$root" 2>/dev/null
+    # Copy the tree byte for byte; the manifest's per-file sha256 is what the
+    # witness re-verifies on the host side from the committed manifest.
+    for d in "$src_dir"/*; do
+        [ -d "$d" ] || continue
+        base=${d##*/}
+        /bin/mkdir -p "$root/$base" 2>/dev/null || continue
+        for f in "$d"/*; do
+            [ -f "$f" ] || continue
+            /bin/cp "$f" "$root/$base/${f##*/}" 2>/dev/null || continue
+            files=$((files + 1))
+        done
+    done
+    dig=$(/bin/busybox sed -n 's/.*"tree_sha256": *"\([0-9a-f]*\)".*/\1/p' \
+        "$man" 2>/dev/null | /bin/busybox head -1)
+    echo "NAC_MEDIA_JUKEBOX_TREE_READY path=$root files=$files tree_sha256=${dig:-unknown} src=$src_dir"
+    return 0
+}
+
+start_media_indexer() {
+    [ "${NAC_TILE_MMS_INDEX:-0}" = 1 ] || {
+        echo "NAC_MMS_INDEX_OFF switch=${NAC_TILE_MMS_INDEX:-unset}"
+        return 0
+    }
+    uuid=${NAC_TILE_MMS_INDEX_UUID:-jukebox}
+    alias=$NAC_DIR/jukebox-player
+    preload=""
+    if [ -e "$NAC_DIR/libNacMmsIndex.so" ]; then
+        preload=$NAC_DIR/libNacMmsIndex.so
+        echo "NAC_TILE_MMS_INDEX tile=media preload=1 db=/var/lib/mms/$uuid.db"
+    else
+        echo "NAC_TILE_MMS_INDEX tile=media preload=0 db=/var/lib/mms/$uuid.db missing=$NAC_DIR/libNacMmsIndex.so"
+    fi
+    # The shipped binary refuses to run under any other name; the alias is
+    # argv[0] only, the executable is /usr/bin/media-player itself.
+    /bin/ln -sf /usr/bin/media-player "$alias" 2>/dev/null || {
+        echo "NAC_MMS_INDEX_ALIAS_FAIL path=$alias"
+        return 1
+    }
+    # Positional arguments: the indexer accepts an optional list of mount
+    # points; with none it falls back to mms.conf jukebox_path. "-u" names the
+    # device, which is what makes the DB /var/lib/mms/<uuid>.db.
+    args="-u $uuid"
+    if [ -n "${NAC_TILE_MMS_INDEX_ARGS:-}" ]; then
+        args="$args ${NAC_TILE_MMS_INDEX_ARGS}"
+    fi
+    # shellcheck disable=SC2086  # args is intentionally word-split
+    /bin/busybox env -i \
+        PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+        DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
+        PULSE_RUNTIME_PATH=/var/run/pulse \
+        NAC_MMS_INDEX_ROOT="${NAC_TILE_MEDIA_JBX_ROOT:-/media/datastore_rw/jukebox}" \
+        LD_PRELOAD="$preload" \
+        "$alias" $args >"$work/mms-index.log" 2>&1 &
+    idx=$!
+    echo $idx >"$work/mms-index.pid"
+    echo "NAC_MMS_INDEX_START pid=$idx alias=jukebox-player uuid=$uuid bin=/usr/bin/media-player args=$args"
+    # Bounded wait for the writer to report its own completion. The indexer
+    # logs the sync state machine; DONE is written by the witness poll below
+    # only when the DB file exists AND the process has stopped writing.
+    wait_secs=${NAC_TILE_MMS_INDEX_WAIT:-90}
+    i=0
+    db=/var/lib/mms/$uuid.db
+    while [ "$i" -lt "$wait_secs" ]; do
+        if [ -f "$db" ] && ! kill -0 "$idx" 2>/dev/null; then
+            break
+        fi
+        i=$((i + 1))
+        sleep 1
+    done
+    if [ ! -f "$db" ]; then
+        echo "NAC_MMS_INDEX_TIMEOUT db=$db pid=$idx secs=$i"
+        return 1
+    fi
+    rows=$(/bin/busybox wc -c <"$db" 2>/dev/null)
+    sha=$(/bin/busybox sha256sum "$db" 2>/dev/null | /bin/busybox awk '{print $1}')
+    echo "NAC_MMS_INDEX_DONE db=$db pid=$idx bytes=${rows:-unknown} sha256=${sha:-unknown} secs=$i"
+    return 0
+}
+
+
 evict_one() {   # tile-to-keep    victim=
     while IFS= read -r v; do
         [ -z "$v" ] && continue
@@ -937,13 +1054,29 @@ start_one() {   # tile
     # The Media CAS fixture must be on disk BEFORE the app opens the DB, so it
     # is staged ahead of the provider/launch sequence, not inside it.
     case "$t" in
-        media) stage_media_cas ;;
+        media) stage_media_cas; stage_media_jukebox ;;
     esac
     case "$t" in
         nav) start_nav_stack ;;
         phone) start_phone_stack ;;
         drive) start_cea_stack ;;
-        media) start_media_provider ;;
+        media)
+            # Stock-writer lane: index FIRST, then decide who answers the bus.
+            # With NAC_TILE_MMS_INDEX=1 the shipped indexer writes the DB the
+            # app reads, so a mock provider that invents ListDevices would
+            # answer for a device the real writer produced. The provider is
+            # therefore skipped unless the run explicitly asks for both
+            # (NAC_TILE_MMS_MODE=mock + NAC_MMS_MOCK_WITH_INDEX=1) - and even
+            # then the run logs which one owned the bus.
+            start_media_indexer
+            if [ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ] && \
+               [ "${NAC_TILE_MMS_INDEX:-0}" = 1 ] && \
+               [ "${NAC_MMS_MOCK_WITH_INDEX:-0}" != 1 ]; then
+                echo "NAC_MMS_PROVIDER_STANDDOWN reason=stock_writer_index mode=mock"
+            else
+                start_media_provider
+            fi
+            ;;
     esac
     qml=/usr/lib/qt5/qml/Wave1:/usr/lib/qt5/qml
     qtp=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework

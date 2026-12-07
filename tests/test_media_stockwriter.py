@@ -1,0 +1,410 @@
+#!/usr/bin/env python3
+"""Offline tests for the Media stock-writer branch (no QEMU, no firmware build).
+
+Companion to `notes/re/media-stockwriter-2026-12-07.md` and
+`notes/media-stockwriter-run-2026-12-07.md`.  These pin, entirely on the host:
+
+  1. the guest observer's marker formatter, by compiling the REAL
+     `nac_mms_index_format()` from `emulator-rt/guest-src/nac_mms_index.c`
+     natively and checking exact bytes;
+  2. the jukebox-tree fixture: deterministic bytes, valid WAVs, tags present,
+     extension inside `product_audio_filetypes`, and a tamper-detecting check;
+  3. the fail-closed classifier in `tools/media_stockwriter_readout.py`
+     (rows-written / no-reader / no-rows / no-writer / no-data / no-claim),
+     including a real SQLite row count;
+  4. the static RE pins this branch rests on — the shipped indexer is
+     `media-player`, `mms` is NOT the indexer, `jukebox-player` is absent, and
+     `mms`'s `0x800` spawn path execs `ipod-player` — asserted against the
+     read-only firmware tree when it is available;
+  5. the observer's build script targets the guest ABI and is opt-in, and the
+     observer never defines a row reader.
+
+Run: python3 -m unittest tests.test_media_stockwriter -v
+`vehicle_tested=false`, `installable=false`.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import media_jukebox_fixture as JBX  # noqa: E402
+import media_stockwriter_readout as RD  # noqa: E402
+
+SRC = ROOT / "emulator-rt/guest-src/nac_mms_index.c"
+BUILD = ROOT / "emulator-rt/guest-src/build_mms_index.sh"
+JBOX = ROOT / "tools/media_jukebox_fixture.py"
+FIRMWARE = ROOT / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+
+_HARNESS = r"""
+#include <stdio.h>
+int nac_mms_index_format(char *buf, unsigned long cap, const char *kind,
+                         const char *fields);
+int main(int argc, char **argv)
+{
+    char buf[640];
+    int n;
+    if (argc < 3) return 2;
+    n = nac_mms_index_format(buf, sizeof buf, argv[1],
+                             argv[2][0] ? argv[2] : (const char *)0);
+    fwrite(buf, 1, (size_t)n, stdout);
+    return 0;
+}
+"""
+
+
+class FormatterContract(unittest.TestCase):
+    """The exact bytes the guest prints, without a guest."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = Path(cls.tmp.name)
+        src = d / "fmt_unit.c"
+        # Stop at the first interposer: the formatter needs only snprintf.
+        text = SRC.read_text()
+        head = text.split("int MMS_DB_open_database", 1)[0]
+        src.write_text(head + "\n")
+        harness = d / "harness.c"
+        harness.write_text(_HARNESS)
+        cls.exe = d / "fmt_test"
+        r = subprocess.run(["cc", "-O0", "-o", str(cls.exe), str(harness),
+                            str(src)], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise unittest.SkipTest("native cc unavailable: " + r.stderr[-400:])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def fmt(self, kind, fields):
+        r = subprocess.run([str(self.exe), kind, fields], capture_output=True,
+                           text=True, timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_db_marker_exact_bytes(self):
+        self.assertEqual(self.fmt("DB", "event=done n=1 rc=0"),
+                         "NAC_MMS_INDEX_DB event=done n=1 rc=0\n")
+
+    def test_walk_marker_exact_bytes(self):
+        self.assertEqual(
+            self.fmt("WALK", "event=open n=2 path=/media/datastore_rw/jukebox"),
+            "NAC_MMS_INDEX_WALK event=open n=2 path=/media/datastore_rw/jukebox\n")
+
+    def test_null_fields_are_labelled_not_crashing(self):
+        self.assertEqual(self.fmt("DB", ""), "NAC_MMS_INDEX_DB \n")
+
+    def test_formatter_matches_python_classifier(self):
+        # A console built from the C formatter must classify as rows-written.
+        lines = [
+            self.fmt("START", "pid=1 alias=jukebox-player uuid=jukebox").strip(),
+            self.fmt("DB", "event=open n=1 path=/var/lib/mms/jukebox.db flags=2 rc=-1").strip(),
+            self.fmt("DB", "event=done n=1 rc=0").strip(),
+            self.fmt("WALK", "event=open n=2 path=/media/datastore_rw/jukebox").strip(),
+            self.fmt("DONE", "rows=3 sha256=abc").strip(),
+            "NAC_MEDIA_JUKEBOX_TREE_READY path=/media/datastore_rw/jukebox files=3 tree_sha256=abc",
+            "NAC_TILE_MMS_INDEX tile=media preload=1 db=/var/lib/mms/jukebox.db",
+            "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db",
+        ]
+        out = RD._classify_rows("\n".join(lines), 3)
+        self.assertEqual(out["verdict"], "rows-written", out)
+
+
+class ObserverSource(unittest.TestCase):
+    def test_build_script_targets_the_guest_abi(self):
+        text = BUILD.read_text()
+        self.assertIn("arm-linux.3.10.0-gnueabihf.2.18", text)
+        self.assertIn("-nostdlib", text)
+        self.assertIn("libNacMmsIndex.so", text)
+
+    def test_observer_defines_no_row_reader(self):
+        """Faking the reader would prove nothing (G8/D8)."""
+        text = SRC.read_text()
+        for sym in ("MMS_DBs_get_track_info", "MMS_DB_get_num_tracks",
+                    "MMS_DB_browse", "MMS_DBs_get_total_basic_track_count"):
+            self.assertNotIn(f"{sym}(", text)
+
+    def test_observer_only_observes_and_forwards(self):
+        text = SRC.read_text()
+        # Every interposer must call through to the resolved real function.
+        for real in ("real_cas_open(", "real_opendir(", "real_unlink(",
+                     "fn(path, flags, mode)"):
+            self.assertIn(real, text)
+
+    def test_observer_watches_the_two_real_paths(self):
+        text = SRC.read_text()
+        self.assertIn("/media/datastore_rw/jukebox", text)
+        self.assertIn("/var/lib/mms", text)
+
+    def test_observer_is_opt_in_by_env(self):
+        text = SRC.read_text()
+        self.assertIn("NAC_MMS_INDEX_ROOT", text)
+        self.assertIn("NAC_MMS_INDEX_DBDIR", text)
+
+
+class JukeboxTree(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name) / "jukebox"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_build_is_deterministic(self):
+        a = JBX.build_tree(str(self.dir))
+        b = JBX.build_tree(str(self.dir))
+        self.assertEqual(a["tree_sha256"], b["tree_sha256"])
+        self.assertEqual(len(a["entries"]), 3)
+
+    def test_files_are_valid_wavs(self):
+        m = JBX.build_tree(str(self.dir))
+        JBX.check_tree(str(self.dir))
+        for e in m["entries"]:
+            p = self.dir / e["relpath"]
+            with wave.open(str(p)) as w:
+                self.assertEqual(w.getnchannels(), 1)
+                self.assertEqual(w.getframerate(), JBX.SAMPLE_RATE)
+                self.assertEqual(w.getsampwidth(), 2)
+                self.assertAlmostEqual(w.getnframes() / w.getframerate(),
+                                       JBX.FRAME_SECONDS, places=6)
+
+    def test_tags_are_present_ascii(self):
+        JBX.build_tree(str(self.dir))
+        p = self.dir / "01-fixture-artist/01-fixture-track-one.wav"
+        raw = p.read_bytes()
+        self.assertIn(b"INFO", raw)
+        self.assertIn(b"INAM", raw)
+        self.assertIn(b"Fixture Track One", raw)
+        self.assertIn(b"IART", raw)
+
+    def test_extension_is_in_product_audio_filetypes(self):
+        # /etc/mms.conf product_audio_filetypes=mp3|mp2|ogg|wav|wma|aac|m4a|m4b
+        allowed = set("mp3|mp2|ogg|wav|wma|aac|m4a|m4b".split("|"))
+        m = JBX.build_tree(str(self.dir))
+        for e in m["entries"]:
+            self.assertIn(e["ext"], allowed)
+
+    def test_tree_stays_small(self):
+        m = JBX.build_tree(str(self.dir))
+        self.assertLess(m["total_bytes"], 64 * 1024)
+
+    def test_check_detects_tampering(self):
+        JBX.build_tree(str(self.dir))
+        JBX.check_tree(str(self.dir), 3)
+        p = self.dir / "01-fixture-artist/01-fixture-track-one.wav"
+        data = bytearray(p.read_bytes())
+        data[-1] ^= 0xFF
+        p.write_bytes(bytes(data))
+        with self.assertRaises(SystemExit):
+            JBX.check_tree(str(self.dir), 3)
+
+    def test_check_detects_a_missing_file(self):
+        JBX.build_tree(str(self.dir))
+        (self.dir / "02-fixture-artist/03-fixture-track-three.wav").unlink()
+        with self.assertRaises(SystemExit):
+            JBX.check_tree(str(self.dir), 3)
+
+    def test_manifest_records_the_root_and_digest(self):
+        JBX.build_tree(str(self.dir))
+        man = self.dir / JBX.MANIFEST_NAME
+        self.assertTrue(man.is_file())
+        data = json.loads(man.read_text())
+        self.assertEqual(data["root"], "/media/datastore_rw/jukebox")
+        self.assertEqual(len(data["tree_sha256"]), 64)
+
+    def test_cli_build_and_check(self):
+        r = subprocess.run([sys.executable, str(JBOX), "build", "--out", str(self.dir)],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NAC_MEDIA_JUKEBOX_TREE_READY", r.stdout)
+        r = subprocess.run([sys.executable, str(JBOX), "check", "--out", str(self.dir)],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NAC_MEDIA_JUKEBOX_TREE_OK", r.stdout)
+
+
+class Classifier(unittest.TestCase):
+    """Fail-closed ladder, including a real SQLite row count."""
+
+    BASE = "\n".join([
+        "NAC_MEDIA_JUKEBOX_TREE_READY path=/media/datastore_rw/jukebox files=3 tree_sha256=abc",
+        "NAC_TILE_MMS_INDEX tile=media preload=1 db=/var/lib/mms/jukebox.db",
+        "NAC_MMS_INDEX_START pid=812 alias=jukebox-player uuid=jukebox",
+        "NAC_MMS_INDEX_DB event=open n=1 path=/var/lib/mms/jukebox.db flags=2 rc=-1",
+        "NAC_MMS_INDEX_DB event=done n=1 rc=0",
+        "NAC_MMS_INDEX_WALK event=open n=2 path=/media/datastore_rw/jukebox",
+        "NAC_MMS_INDEX_DONE rows=3 sha256=deadbeef",
+        "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db",
+    ])
+
+    def _db(self, path, rows):
+        con = sqlite3.connect(path)
+        con.execute("CREATE TABLE basic_track_data (track_id INTEGER PRIMARY KEY,"
+                    " filename TEXT, directory_id INTEGER, class INTEGER, flags INTEGER)")
+        for i in range(rows):
+            con.execute("INSERT INTO basic_track_data VALUES (?,?,?,?,?)",
+                        (i + 1, f"t{i}.wav", 1, 0x100, 0))
+        con.execute("INSERT INTO basic_track_data VALUES (99,'v.mp4',1,0x200,0)")
+        con.commit()
+        con.close()
+
+    def test_rows_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            out = RD.classify(self.BASE, db)
+            self.assertEqual(out["verdict"], "rows-written", out)
+            self.assertEqual(out["db_rows"], 3)  # video row excluded
+            self.assertTrue(out["rows_ok"])
+
+    def test_no_reader_when_the_app_never_opened(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            console = self.BASE.replace(
+                "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db", "")
+            out = RD.classify(console, db)
+            self.assertEqual(out["verdict"], "no-reader", out)
+
+    def test_no_rows_when_the_writer_wrote_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 0)
+            out = RD.classify(self.BASE, db)
+            self.assertEqual(out["verdict"], "no-rows", out)
+            self.assertFalse(out["rows_ok"])
+
+    def test_no_writer_when_the_db_never_opened_ok(self):
+        console = self.BASE.replace("NAC_MMS_INDEX_DB event=done n=1 rc=0", "")
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            out = RD.classify(console, db)
+            self.assertEqual(out["verdict"], "no-writer", out)
+
+    def test_no_data_when_the_indexer_never_started(self):
+        console = self.BASE.replace(
+            "NAC_MMS_INDEX_START pid=812 alias=jukebox-player uuid=jukebox", "")
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            out = RD.classify(console, db)
+            self.assertEqual(out["verdict"], "no-data", out)
+
+    def test_no_data_when_the_indexer_never_finished(self):
+        console = self.BASE.replace("NAC_MMS_INDEX_DONE rows=3 sha256=deadbeef", "")
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            out = RD.classify(console, db)
+            self.assertEqual(out["verdict"], "no-data", out)
+
+    def test_no_claim_when_the_run_was_not_armed(self):
+        out = RD.classify("just a boot log\n", None)
+        self.assertEqual(out["verdict"], "no-claim", out)
+
+    def test_no_data_without_a_db_snapshot(self):
+        out = RD.classify(self.BASE, None)
+        self.assertEqual(out["verdict"], "no-data", out)
+
+    def test_unreadable_db_is_reported_not_fatal(self):
+        out = RD.classify(self.BASE, "/nonexistent/x.db")
+        self.assertEqual(out["verdict"], "no-data", out)
+        self.assertIsNotNone(out["db_error"])
+
+    def test_exit_code_is_fail_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, "console.log")
+            with open(log, "w") as f:
+                f.write(self.BASE)
+            r = subprocess.run([sys.executable,
+                                str(ROOT / "tools/media_stockwriter_readout.py"),
+                                "--console", log], capture_output=True, text=True,
+                               timeout=60)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("MEDIA_STOCKWRITER", r.stdout)
+
+    def test_self_test_passes(self):
+        r = subprocess.run([sys.executable,
+                            str(ROOT / "tools/media_stockwriter_readout.py"),
+                            "--self-test"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("8/8 passed", r.stdout)
+
+
+@unittest.skipUnless(FIRMWARE.is_dir(), "firmware tree not present")
+class StaticPins(unittest.TestCase):
+    """The RE claims this branch rests on, asserted against the real tree."""
+
+    def _strings(self, rel):
+        r = subprocess.run(["strings", "-a", str(FIRMWARE / rel)],
+                           capture_output=True, text=True, timeout=120)
+        return r.stdout
+
+    def test_media_player_reads_jukebox_path(self):
+        self.assertIn("jukebox_path", self._strings("usr/bin/media-player"))
+        self.assertIn("Jukebox Player", self._strings("usr/bin/media-player"))
+
+    def test_mms_is_not_the_indexer(self):
+        s = self._strings("usr/bin/mms")
+        self.assertNotIn("jukebox_path", s)
+        self.assertNotIn("jukebox-player", s)
+
+    def test_jukebox_player_alias_is_absent(self):
+        self.assertFalse((FIRMWARE / "usr/bin/jukebox-player").exists())
+        self.assertTrue((FIRMWARE / "usr/bin/msc-player").is_symlink())
+
+    def test_mms_spawn_dispatcher_classes(self):
+        # 0x14ebc cmp r9,#0x10 ; 0x14ec4 cmp r9,#0x800 ; fork at 0x15104
+        data = (FIRMWARE / "usr/bin/mms").read_bytes()
+        text_off, text_addr = 0x6310, 0xE310
+
+        def word(addr):
+            return struct.unpack_from("<I", data, text_off + addr - text_addr)[0]
+
+        self.assertEqual(word(0x14EBC), 0xE3590010)  # cmp r9, #0x10
+        self.assertEqual(word(0x14EC4), 0xE3590B02)  # cmp r9, #0x800
+        self.assertEqual(word(0x14FC8) & 0xFF000000, 0xEB000000)  # bl g_shell_parse_argv
+        self.assertEqual(word(0x15104) & 0xFF000000, 0xEB000000)  # bl fork
+
+    def test_indexer_artifact_sha256(self):
+        want = "ef4780ed634e92e7f82d0656a9e0d89b4e0c997ec4d274ec141a1acd7183bc30"
+        h = hashlib.sha256((FIRMWARE / "usr/bin/media-player").read_bytes()).hexdigest()
+        self.assertEqual(h, want)
+
+    def test_mms_artifact_sha256(self):
+        want = "6fc6c39f1369058c36814db4620cd31bc3bbc490ad2610de0ce407e953f54a76"
+        h = hashlib.sha256((FIRMWARE / "usr/bin/mms").read_bytes()).hexdigest()
+        self.assertEqual(h, want)
+
+    def test_conf_pins(self):
+        want = "45de17faa7b9064dfec6e5b2900b0d586bb3683171a096532998f52026d718dc"
+        h = hashlib.sha256((FIRMWARE / "etc/mms.conf").read_bytes()).hexdigest()
+        self.assertEqual(h, want)
+
+    def test_conf_audio_filetypes_admit_wav(self):
+        text = (FIRMWARE / "etc/mms.conf").read_text()
+        line = [ln for ln in text.splitlines()
+                if ln.startswith("product_audio_filetypes")][0]
+        self.assertIn("wav", line.split("=", 1)[1].split("|"))
+
+    def test_conf_paths(self):
+        text = (FIRMWARE / "etc/mms.conf").read_text()
+        self.assertIn("mms_rw_dir=/var/lib/mms", text)
+        self.assertIn("jukebox_path=/media/datastore_rw/jukebox", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

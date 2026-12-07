@@ -228,10 +228,10 @@ class GuestWiring(unittest.TestCase):
         src = LAUNCHER.read_text()
         self.assertIn("stage_media_cas()", src)
         self.assertIn("NAC_MEDIA_CAS_FIXTURE_READY path=", src)
-        self.assertIn("media) stage_media_cas ;;", src)
+        self.assertIn("media) stage_media_cas", src)
         # ordering: staging must be its own case block ahead of the provider
-        stage_at = src.index("media) stage_media_cas ;;")
-        provider_at = src.index("media) start_media_provider ;;")
+        stage_at = src.index("media) stage_media_cas")
+        provider_at = src.index("                start_media_provider\n")
         self.assertLess(stage_at, provider_at)
 
     def test_launcher_preloads_both_observers_for_media(self):

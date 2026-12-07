@@ -1390,6 +1390,15 @@ def main():
                  'NAC_TILE_MEDIA_SOURCES_Y', 'NAC_TILE_MEDIA_SELECT',
                  'NAC_TILE_MEDIA_SELECT_X', 'NAC_TILE_MEDIA_SELECT_Y',
                  'NAC_TILE_MEDIA_MOMENT_WAIT',
+                 # Media stock-writer indexer switches
+                 # (notes/re/media-stockwriter-2026-12-07.md): the launcher
+                 # stages the jukebox tree and starts the SHIPPED indexer. Same
+                 # rule as above - a knob read in the guest but not forwarded
+                 # here is measured "off".
+                 'NAC_TILE_MMS_INDEX', 'NAC_TILE_MMS_INDEX_UUID',
+                 'NAC_TILE_MMS_INDEX_ARGS', 'NAC_TILE_MMS_INDEX_WAIT',
+                 'NAC_TILE_MEDIA_JBX_SRC', 'NAC_TILE_MEDIA_JBX_ROOT',
+                 'NAC_MMS_MOCK_WITH_INDEX',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
