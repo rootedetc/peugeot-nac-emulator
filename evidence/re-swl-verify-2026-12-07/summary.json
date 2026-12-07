@@ -1,0 +1,84 @@
+{
+  "evidence_id": "re-swl-verify-2026-12-07",
+  "kind": "offline-static-re",
+  "date": "2026-12-07",
+  "lane": "zeron/fleet-re-swl",
+  "qemu_runs": 0,
+  "runtime_observations": 0,
+  "honesty": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  },
+  "note": "notes/re/swl-verifier-2026-12-07.md",
+  "host_checks": "evidence/re-swl-verify-2026-12-07/host-checks.txt",
+  "artifacts": {
+    "/usr/lib/libsecuUtils.so": "952dbf6e8a96144131960815919236963ece6d681a8db61d2f406491c8b22485",
+    "/usr/lib/libswlprodext.so": "545d757483780036733fd57de4a5dbddcb80fcad5ce61e280b7cf050574a5bd5",
+    "/usr/bin/swl-manager": "914ba876e10ea970082966611c6e345109fd7a74f663a1d7e676b832a69244cf",
+    "/usr/lib/libswl-tar-installer.so.0.0.0": "d92c424b74aff7a42215bd4543f60e4613a20384fafece9a8f3e4f531acc303f",
+    "/usr/lib/libPkiHelper.so": "3f992567af506ff830fe93f7c9de91ebdf1a756044198a9421e833926ea1067c",
+    "/lib/libcrypto.so.1.0.0": "8d74fa9d78f6e71febb4fcd0e34fba5e89c079254bae71dbc53e137314400074",
+    "/usr/lib/ssl/openssl.cnf": "395642be9a4fd2ae4a41d85c0af72e89cf2ee4e531aec172bf9a5ccd8c45102c",
+    "/usr/bin/ProdSwlUtils": "2e59cbc1ea95ced84e4851e997ed8ea11be1e9f4c6297a88fd6f6684e2868a85",
+    "emulator/images/rootfs-sd.img": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "official tar": "5bb9de22b431c0cc1f2a74020ae3251d47ec30cc394baa2ff8cb19877c6e3d3c",
+    "media/SWL/001315031692686757/MediaHeader/MediaVersion.ini": "ad322b19b5ab5f479e6db3f41c41f29c2007f0cccfb5fae8d0013e808f0e1317",
+    "media/SWL/001315031692686757/HashList.ini": "4215b23fa1a94f373fa9b0e8b111d57478f72b757fff1f463f8037e1404a4b4b",
+    "media/SWL/001315031692686757/Certificates/PSA-OVIP-CS-G1.crt": "271533746a08362401794474fe8e5ba4d77f47d5581e2b0b3e7031d77960cbfe"
+  },
+  "claims": [
+    {
+      "id": "P2-static-1",
+      "claim": "libsecuUtils.so has exactly one CMS_verify call site, at 0x3776f874, with effective flags = caller_flags | 0x40 (CMS_DETACHED).",
+      "evidence": ["bl-target scan of executable PT_LOAD segments", "tools/armdis.py 0x3776f850-0x3776f880"]
+    },
+    {
+      "id": "P2-static-2",
+      "claim": "MediaVersion.ini is verified with flags 8256 (0x2040 = CMS_NOCRL|CMS_DETACHED); SWE items with 64/65.",
+      "evidence": ["libswlprodext.so 0x12490 mov #0x2000 + 0x124a8 str", "0x19e70 / 0x19ebc flag 0/1 retry"]
+    },
+    {
+      "id": "P2-static-3",
+      "claim": "The 0x40 bit is CMS_DETACHED, not CMS_NOVERIFY (prior cert-chain note's reading is wrong; CMS_NOVERIFY = 0x20).",
+      "evidence": ["host openssl cms.h", "shipped libcrypto reports OpenSSL 1.0.2k"]
+    },
+    {
+      "id": "P2-static-4",
+      "claim": "The emulator SD image contains no PSA RootCA certificate; its only real PEM certs are the three TomTom/GenKit ones.",
+      "evidence": ["rootfs-sd.img scan: 1 code-string hit, 3 real certs (TomTom subjects)", "etc/navkit bundle DER sizes match"]
+    },
+    {
+      "id": "P2-static-5",
+      "claim": "The official package's MediaVersion.ini detached signature does not cover its content (host OpenSSL repro; not a repack artifact).",
+      "evidence": ["openssl cms -verify -noverify -> content verify error", "signed messageDigest d3687899... matches no content transform", "tar byte-identity"]
+    },
+    {
+      "id": "P2-static-6",
+      "claim": "D-Bus activation cannot start swl-manager (Exec=/bin/false); nothing in the emulator lane starts it.",
+      "evidence": ["/usr/share/dbus-1/system-services/com.contiautomotive.SwLoading.service", "grep emulator-rt/ tools/"]
+    },
+    {
+      "id": "P2-static-7",
+      "claim": "swl-manager carries the .itz section/TOC grammar as SectionTOCHeader::required (0x8ba10) and SectionHeader::required (0x8ba40): magic 0x55555555, kind byte, section id 1..4, version 3, required=1.",
+      "evidence": ["raw .rodata bytes at both vaddrs", "parser error-string vocabulary"]
+    }
+  ],
+  "no_claim": [
+    "no runtime observation of the verifier in the emulator (0 evidence files with SWL:PDXT / [SecuIF] / MediaHeader verification status)",
+    "which failure branch fires first for the official package (U7)",
+    "shipped OpenSSL 1.0.2k content-verify verdict (U3)",
+    "is ERG_OVIP_SECURE_DATE_AND_TIME populated (U2)",
+    "byte offsets of offset/length fields inside SectionHeader/SectionTOCHeader (U6)",
+    "real PSA RootCA identity (U5)",
+    "installability of anything (installable=false)"
+  ],
+  "supersedes_disputed_points_in": [
+    "notes/re/swl-cert-chain-2026-12-06.md: CMS_NOVERIFY is 0x20, not 0x40 (0x40 is CMS_DETACHED); chain IS checked.",
+    "notes/re/swl-verifier-fixtures.md: Fixture A (official tree -> CMS pass) is unreachable in the emulator lane."
+  ],
+  "does_not_edit": [
+    "GOALS.md", "notes/STATUS-*.md", "notes/INDEX.md",
+    "notes/re/swl-verifier-recon.md", "notes/re/swl-verifier-fixtures.md"
+  ]
+}

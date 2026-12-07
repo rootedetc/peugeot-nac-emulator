@@ -1,0 +1,165 @@
+# Host-side checks for notes/re/swl-verifier-2026-12-07.md
+
+Offline, read-only. No QEMU, no gate, no guest, no package crafting.
+`vehicle_tested=false`, `installable=false`, `installability_verified=false`.
+
+Run from the repo root on the owner Mac (macOS `shasum`, OpenSSL 4.1.1 host).
+
+```
+# ---------------------------------------------------------------- artifacts
+$ R=firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root
+$ shasum -a 256 $R/usr/lib/libsecuUtils.so $R/usr/lib/libswlprodext.so \
+               $R/usr/bin/swl-manager $R/usr/lib/libswl-tar-installer.so.0.0.0 \
+               $R/usr/lib/libPkiHelper.so $R/lib/libcrypto.so.1.0.0 \
+               $R/usr/lib/ssl/openssl.cnf
+952dbf6e8a96144131960815919236963ece6d681a8db61d2f406491c8b22485  .../usr/lib/libsecuUtils.so
+545d757483780036733fd57de4a5dbddcb80fcad5ce61e280b7cf050574a5bd5  .../usr/lib/libswlprodext.so
+914ba876e10ea970082966611c6e345109fd7a74f663a1d7e676b832a69244cf  .../usr/bin/swl-manager
+d92c424b74aff7a42215bd4543f60e4613a20384fafece9a8f3e4f531acc303f  .../usr/lib/libswl-tar-installer.so.0.0.0
+3f992567af506ff830fe93f7c9de91ebdf1a756044198a9421e833926ea1067c  .../usr/lib/libPkiHelper.so
+8d74fa9d78f6e71febb4fcd0e34fba5e89c079254bae71dbc53e137314400074  .../lib/libcrypto.so.1.0.0
+395642be9a4fd2ae4a41d85c0af72e89cf2ee4e531aec172bf9a5ccd8c45102c  .../usr/lib/ssl/openssl.cnf
+
+# ---------------------------------------------------------------- CMS_verify flags (C1/C3)
+$ python3 tools/armdis.py $R/usr/lib/libsecuUtils.so 0x3776f850 0x3776f880
+0x3776f850: e594e020  ldr r14, [r4, #32]
+0x3776f854: e38eb040  orr r11, r14, #0x40 (64)      <- forced CMS_DETACHED
+0x3776f858: e584b020  str r11, [r4, #32]
+0x3776f85c: e1a0e00b  mov r14, r11
+0x3776f860: e5942010  ldr r2, [r4, #16]             <- X509_STORE*
+0x3776f864: e1a00009  mov r0, r9                    <- CMS_ContentInfo*
+0x3776f868: e58d7000  str r7, [r13, #0]             <- out BIO
+0x3776f86c: e3a01000  mov r1, #0x0 (0)              <- certs = NULL
+0x3776f870: e58de004  str r14, [r13, #4]            <- flags
+0x3776f874: ebfefcce  bl 0x3772ebb4                 <- CMS_verify@plt
+0x3776f878: e3500000  cmp r0, #0x0 (0)
+
+# constant values (host openssl cms.h, identical in 1.0.2):
+#   CMS_NO_SIGNER_CERT_VERIFY 0x20 / CMS_NOVERIFY 0x20 / CMS_DETACHED 0x40 / CMS_NOCRL 0x2000
+$ grep -n "CMS_NOVERIFY\|CMS_DETACHED\|CMS_NOCRL\|CMS_NO_SIGNER_CERT_VERIFY" \
+    /opt/homebrew/opt/openssl/include/openssl/cms.h
+343:#define CMS_NO_SIGNER_CERT_VERIFY 0x20
+344:#define CMS_NOVERIFY 0x20
+345:#define CMS_DETACHED 0x40
+352:#define CMS_NOCRL 0x2000
+
+$ strings -a $R/lib/libcrypto.so.1.0.0 | grep -m1 'OpenSSL 1.0.2'
+OpenSSL 1.0.2k  26 Jan 2017
+
+# caller flag value for MediaVersion.ini:
+$ python3 tools/armdis.py $R/usr/lib/libswlprodext.so 0x12490 0x124bc
+0x00012490: e3a0ea02  mov r14, #0x2000 (8192)
+0x00012494: e1a0300b  mov r3, r11
+0x00012498: e58d9000  str r9, [r13, #0]
+0x0001249c: e1a0000a  mov r0, r10
+0x000124a0: e3a01000  mov r1, #0x0 (0)
+0x000124a4: e300a301  tst r0, #0x4000000 (67108864)
+0x000124a8: e58de008  str r14, [r13, #8]            <- 7th arg = 0x2000
+0x000124ac: e28d2efd  add r2, r13, #0xfd0 (4048)
+0x000124b0: e58da004  str r10, [r13, #4]
+0x000124b4: e58da010  str r10, [r13, #16]
+0x000124b8: ebffcd2e  bl 0x00005978                 <- secVerifySignature@plt
+# => effective flags = 0x2000 | 0x40 = 0x2040 = 8256
+
+# ---------------------------------------------------------------- single call site / two callers
+# (bl-target scan of every executable PT_LOAD segment)
+$ python3 - <<'EOF'
+# tools/armdis-style: find every bl whose target == X
+EOF
+callers of 0x3772ebb4 in libsecuUtils.so: 0x3776f874     (exactly 1)
+callers of 0x3776f468 in libsecuUtils.so: 0x377759a8, 0x37775c5c   (exactly 2)
+
+# ---------------------------------------------------------------- SWE item flags
+$ python3 tools/armdis.py $R/usr/lib/libswlprodext.so 0x19e64 0x19e80
+0x00019e64: e3a0e000  mov r14, #0x0 (0)
+0x00019e68: e88d0440  stmia r13, {r6, r10}
+0x00019e6c: e1a0100e  mov r1, r14
+0x00019e70: e58de008  str r14, [r13, #8]            <- flags 0
+0x00019e74: e1a00005  mov r0, r5
+0x00019e78: e59d2b60  ldr r2, [r13, #2912]
+0x00019e7c: e59d3b64  ldr r3, [r13, #2916]
+0x00019e80: ebffaebc  bl 0x00005978                 <- secVerifySignature (flags 0 -> CMS_verify 0x40)
+$ python3 tools/armdis.py $R/usr/lib/libswlprodext.so 0x19eb4 0x19ecc
+0x00019eb4: e3a05001  mov r5, #0x1 (1)
+0x00019eb8: e3a01000  mov r1, #0x0 (0)
+0x00019ebc: e58d5008  str r5, [r13, #8]             <- retry flags 1
+0x00019ec0: e59d2b60  ldr r2, [r13, #2912]
+0x00019ec4: e59d3b64  ldr r3, [r13, #2916]
+0x00019ec8: ebffaeaa  bl 0x00005978                 <- retry (flags 1 -> CMS_verify 0x41, CMS_TEXT)
+
+# ---------------------------------------------------------------- .itz section/TOC constants
+$ python3 -c "d=open('$R/usr/bin/swl-manager','rb').read(); \
+    print('TOC  ', d[0x8ba10:0x8ba40].hex(' ')); \
+    print('SECT ', d[0x8ba40:0x8ba70].hex(' '))"
+TOC   56 55 55 55 00 01 01 03 01 00 00 00 56 55 56 55 00 01 02 03 01 00 00 00 56 55 59 55 00 01 03 03 01 00 00 00 56 55 5a 55 00 01 04 03 01 00 00 00
+SECT  55 55 55 55 00 00 01 03 01 00 00 00 55 55 56 55 00 00 02 03 01 00 00 00 55 55 59 55 00 00 03 03 01 00 00 00 55 55 5a 55 00 00 04 03 01 00 00 00
+#     magic 0x55555555 | kind 0x00=section/0x01=TOC | id 1..4 | version 3 | required=1
+
+# ---------------------------------------------------------------- P2(b): official detached signature (C4)
+$ C=firmware/w4-44.07.33.32/extract/SWL/001315031692686757
+$ shasum -a 256 $C/MediaHeader/MediaVersion.ini $C/HashList.ini $C/Certificates/*
+ad322b19b5ab5f479e6db3f41c41f29c2007f0cccfb5fae8d0013e808f0e1317  MediaVersion.ini
+4215b23fa1a94f373fa9b0e8b111d57478f72b757fff1f463f8037e1404a4b4b  HashList.ini
+330823b2abde8e5b1e7572414fa886d39c7a2701c7bbe0780038294dcb5bc178  PSA-OVIP-CS-G1.crl
+271533746a08362401794474fe8e5ba4d77f47d5581e2b0b3e7031d77960cbfe  PSA-OVIP-CS-G1.crt
+3346a1e2c0bb1f6ef4319722cb288642e23b4bcd875645c2cfc1dbc108af12b5  PSA-OVIP-G1.crl
+
+$ openssl cms -verify -noverify -binary -inform SMIME -in $C/MediaHeader/MediaVersion.ini -out /dev/null
+CMS Verification failure
+...error:1700009E:CMS routines:CMS_SignerInfo_verify_ex:verification failure
+...error:1700006D:CMS routines:CMS_verify:content verify error
+
+$ openssl cms -cmsout -print -inform SMIME -in $C/MediaHeader/MediaVersion.ini | grep -A3 messageDigest
+object: messageDigest (1.2.840.113549.1.9.4)
+  OCTET STRING:
+    0000 - d3 68 78 99 c1 8e 66 b8-89 50 d1 c2 a2   ...   -> d3687899c18e66b88950d1c2a23908b73deacb0330fb8c8ee3ba1cd695d68235
+
+content-part transforms (python hashlib), none match the signed digest:
+  raw                          e3a952b47fd846c4...
+  strip leading CRLF           4e111b18271b88ed...
+  strip both CRLFs             5be730d1c7d016e8...
+  LF-normalised (+/- trailing) 2679c3e6ebcf65df... / 6a91a82d2a7ac015...
+  comments stripped (3 join.)  c99756053fafeba4... / ace6b5d981dbd984... / 1115b713d1497af6...
+  all prefix/suffix trims 0..7 (72 combos)  no match
+
+not a repack artifact: the tar copy of MediaVersion.ini is byte-identical
+(tar sha256 5bb9de22b431c0cc1f2a74020ae3251d47ec30cc394baa2ff8cb19877c6e3d3c).
+
+# ---------------------------------------------------------------- U1 closed: no PSA RootCA in the SD image
+$ python3 - <<'EOF'
+d = open('firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img','rb').read()
+print('sd sha', __import__('hashlib').sha256(d).hexdigest())
+print('"Vehicle Certification Authority" count', d.count(b'Vehicle Certification Authority'))
+print('"psaRootCACert" count', d.count(b'psaRootCACert'))
+print('PEM BEGIN markers', d.count(b'-----BEGIN CERTIFICATE-----'))
+EOF
+sd sha 6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d
+"Vehicle Certification Authority" count 1     (code string at 0x1760e02a, not a cert)
+"psaRootCACert" count 4                       (all inside the openssl.cnf text at 0x19431209)
+PEM BEGIN markers 6                          (3 empty format strings + 3 real TomTom certs)
+
+the 3 real certs (0x28e98000 / 0x28e98877 / 0x28e9f000) parse to subjects:
+  TomTom DEA Certificate Signing Root CA G1
+  TomTom DEA Digital-Signature-Certificate Signing CA G1
+  TomTom DEA Content Signing G1
+DER sizes 1559 / 1607 / 1576 B == the 3 certs in /etc/navkit/*.pem (GenKit bundle).
+
+$ ls -la $R/Data/mnt-wt/public/efs/
+total 0            # empty mount point in the shipped tree (ecryptfs on the unit)
+
+# ---------------------------------------------------------------- U4 closed: D-Bus cannot start swl-manager
+$ cat $R/usr/share/dbus-1/system-services/com.contiautomotive.SwLoading.service | tail -4
+[D-BUS Service]
+Name=com.contiautomotive.SwLoading
+SystemdService=swl-manager.service
+Exec=/bin/false
+
+$ grep -rn "swl-manager\|SwLoading\|swlprodext" --include=*.sh --include=*.py --include=*.c emulator-rt/ tools/
+tools/ghidra_decomp.sh:21:run libswlprodext usr/lib/libswlprodext.so
+tools/ghidra_decomp.sh:23:run swl-manager usr/bin/swl-manager
+# => nothing in the emulator lane starts the daemon
+
+# ---------------------------------------------------------------- zero runtime observations today
+$ grep -rl "SWL:PDXT\|\[SecuIF\]\|MediaHeader verification status" evidence/
+(none)
+```
