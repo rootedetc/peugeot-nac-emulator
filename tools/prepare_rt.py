@@ -642,6 +642,26 @@ def build_mms_mock():
     print("libNacMmsMock built:", out, out.stat().st_size, "bytes")
 
 
+def build_phone_mock():
+    """Bluetooth phone-plugin stand-in for /usr/bin/PhonePluginBtWrapper.
+
+    TelephonyService's plugin loader aggregates
+    com.contiautomotive.PhonePlugin_BT into its own PhoneDeviceList; the
+    shipped wrapper is not started by nac-tile-apps.sh, so the phone app only
+    ever sees no-phone. This helper owns the plugin name and answers the
+    shipped com.contiautomotive.PhonePlugin.* contract (pinned by
+    tools/phone_service_contract.py and notes/re/
+    phone-telephony-contract-2026-12-07.md §4). -nostdlib .so linked against
+    the guest's real libdbus-1.so.3/libc. Built always (the .so is inert
+    unless the launcher starts it via NAC_TILE_PHONE_MODE)."""
+    script = EMU / "guest-src/build_phone_mock.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-phone-mock build failed")
+    print((r.stdout.strip().splitlines() or ["libNacPhoneMock built"])[-1])
+
+
 def build_crash():
     """Always-built crash reporter preload (independent of the bridge's
     NAC_RT_MINIMAL build mode): prints the SIGSEGV PC/LR/SP + mapped library."""
@@ -1315,6 +1335,7 @@ def run_all():
     build_profile_mock()
     build_profile_provider()
     build_mms_mock()
+    build_phone_mock()
     build_crash()
     build_crash_fork()
     build_x11_grab()
