@@ -57,6 +57,15 @@ HARD RULES
     `snapshot=on` from the one source that defines it.
   * vehicle_tested=false / installable=false stand for every outcome.
 
+QEMU / STREAM NOTE (read before the slot)
+  The fleet grant is `NAC_RT_SMP=1`, and `qemu_rt3.qemu_argv` always adds
+  `-nic user,model=imx.enet`, whose hostfwd (the stream park port) needs at
+  least two guest CPUs. On this host `-smp 1` is therefore expected to abort
+  QEMU BEFORE anything runs. The slot-9 command in the plan note above is kept
+  byte-identical to the fleet grant and is UNVERIFIED here (offline package);
+  `NAC_RT_SMP=2` (or `NAC_RT_STREAM_PARK` left at its default) is the standing
+  fallback if QEMU refuses to start — never a verdict either way.
+
 USAGE (inside the gate only)
   python3 tools/swl_validate_session2.py --run-dir <dir> [--deadline 1500]
                                          [--media PATH --pkg-image IMG]

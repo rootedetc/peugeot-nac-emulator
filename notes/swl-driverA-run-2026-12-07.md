@@ -467,3 +467,14 @@ lead has read it. `/tmp/nac-swl-9e/qmp.sock` is 24 bytes, far under the
 * **Not a P2(a) pass under any outcome**: `installable=false` and
   `vehicle_tested=false` stand.
 
+### 8.8 Known grant/lane conflict (read before running 8.6)
+
+The fleet grant for this lane is `NAC_RT_SMP=1`. `qemu_rt3.qemu_argv()` always
+appends `-nic user,model=imx.enet` and (with `NAC_RT_STREAM_PARK=0`) its
+hostfwd; QEMU's slirp hostfwd requires at least two guest CPUs, so `-smp 1`
+is **expected** to abort QEMU before the guest starts on this host. The 8.6
+line is kept byte-identical to the grant (the lead owns the slot env) and is
+marked **UNVERIFIED**: if QEMU refuses to start, the fallback is
+`NAC_RT_SMP=2` (or leaving `NAC_RT_STREAM_PARK` at its default). Either way a
+refusal is a harness outcome, not a verdict.
+
