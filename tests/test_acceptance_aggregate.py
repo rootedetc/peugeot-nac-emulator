@@ -629,6 +629,29 @@ class TestReportAndExit(unittest.TestCase):
                              '--require', 'g2', '--quiet')
         self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
 
+    def test_mixed_no_claim_and_not_run_exits_three(self):
+        witness_dir(self.ev / 'acc-1')          # every tile proven
+        lane_verdict(self.ev / 'settings-run1', 'NO-CLAIM', '')
+        proc = self.run_tool('--root', str(self.ev), '--out', str(self.out),
+                             '--require', 'g2,g6,g7', '--quiet')
+        # g6 has no verdict file at all (NOT-RUN), g7 is NO-CLAIM: both are
+        # "not shown", so the overall word is NO-CLAIM and rc is 3.
+        self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
+        report = json.loads((self.out / 'acceptance-report.json').read_text())
+        self.assertEqual(report['overall'], A.NO_CLAIM)
+        self.assertEqual(report['counts'][A.NOT_RUN], 1)
+        self.assertEqual(report['counts'][A.NO_CLAIM], 1)
+
+    def test_root_label_names_the_worktree(self):
+        witness_dir(self.ev / 'acc-1')
+        proc = self.run_tool('--root', str(self.ev), '--out', str(self.out),
+                             '--require', 'g2', '--quiet')
+        self.assertIn(proc.returncode, (0,), proc.stdout + proc.stderr)
+        report = json.loads((self.out / 'acceptance-report.json').read_text())
+        self.assertEqual(len(report['evidence_roots']), 1)
+        self.assertTrue(report['evidence_roots'][0].endswith('/evidence'),
+                        report['evidence_roots'])
+
     def test_empty_evidence_exits_three_not_zero(self):
         proc = self.run_tool('--root', str(self.ev), '--out', str(self.out),
                              '--quiet')

@@ -1898,7 +1898,9 @@ def build_report(rows, roots, *, max_age_days=DEFAULT_MAX_AGE_DAYS,
     if counts[FAIL]:
         overall = FAIL
     elif counts[NO_CLAIM] or counts[NOT_RUN]:
-        overall = NO_CLAIM if counts[NO_CLAIM] else NOT_RUN
+        # A mixture is still "expected, not shown": overall NO-CLAIM, and the
+        # NOT-RUN rows are named individually in the table/JSON.
+        overall = NO_CLAIM
     else:
         overall = PASS
     unknown = [r.id for r in required if r.verdict not in VERDICTS]
@@ -1919,7 +1921,7 @@ def build_report(rows, roots, *, max_age_days=DEFAULT_MAX_AGE_DAYS,
         'not_required': [r.id for r in rows if not r.required],
         'staleness': staleness,
         'stale': stale_fail,
-        'evidence_roots': [rel(p) for p in roots],
+        'evidence_roots': [_root_label(p) for p in roots],
         'head': {'commit': head.get('commit'), 'branch': head.get('branch')},
         'support_modules_sha256': _support_modules(),
         'honesty': {'vehicle_tested': False, 'installable': False,
@@ -1928,6 +1930,12 @@ def build_report(rows, roots, *, max_age_days=DEFAULT_MAX_AGE_DAYS,
                     'note': 'offline aggregator: reads evidence, starts nothing'},
         'notes': list(pair_notes or []),
     }
+
+
+def _root_label(root: Path) -> str:
+    """A root's name as the operator typed it: the last two path components
+    (`fleet-media-run/evidence`), which is unambiguous across worktrees."""
+    return '/'.join(Path(root).resolve().parts[-2:])
 
 
 def _staleness(rows, max_age_days) -> list[dict]:

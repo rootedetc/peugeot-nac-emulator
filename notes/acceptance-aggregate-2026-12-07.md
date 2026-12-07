@@ -72,7 +72,7 @@ informational (`required: false`) and never change D9's exit code.
 |---|---|---|
 | **0** | `PASS` | Every **in-scope** criterion (default `g1,g2,g3,g4,g5,g6,g7`) is `PASS`, and every PASS's cited evidence was re-read successfully at build time. A PASS whose evidence is **not committed yet** is still `0` but appears under `STALE / UNPINNED` in the table and in `staleness` in the JSON — it is not re-verifiable until the evidence is committed. |
 | **1** | `FAIL` | At least one in-scope criterion is `FAIL`, or `--verify-only` found a PASS whose cited artifact changed/disappeared, or `--max-age-days N` found a PASS older than N days (the row becomes `STALE: …` + `FAIL`). The report names the criterion and the files. |
-| **3** | `NO-CLAIM` / `NOT-RUN` | Nothing failed, but at least one in-scope criterion is `NO-CLAIM` (evidence exists, decides nothing yet) or `NOT-RUN` (evidence absent/corrupt). **D9 is not green**; this is the honest red, not a pass. |
+| **3** | `NO-CLAIM` / `NOT-RUN` | Nothing failed, but at least one in-scope criterion is `NO-CLAIM` (evidence exists, decides nothing yet) or `NOT-RUN` (evidence absent/corrupt). Both are "expected, not shown", so the overall word is `NO-CLAIM` and the individual `NOT-RUN` rows are named in the table and in `counts`. **D9 is not green**; this is the honest red, not a pass. |
 | **2** | — | Tool/usage error (bad `--root`, unknown `--require` name, unreadable report for `--verify-only`). Never a verdict. |
 
 **The pass rule is fail-closed:** missing file → `NOT-RUN`; truncated or
@@ -118,7 +118,7 @@ artifact changed or vanished (it rewrites the same report with
 ## 4. Offline tests (no QEMU)
 
 ```sh
-python3 -m unittest tests.test_acceptance_aggregate -v     # 54 tests
+python3 -m unittest tests.test_acceptance_aggregate -v     # 56 tests
 ```
 
 Synthetic evidence trees in temp dirs, one per classification: all-PASS
