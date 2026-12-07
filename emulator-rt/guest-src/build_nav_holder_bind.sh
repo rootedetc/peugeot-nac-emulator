@@ -73,11 +73,23 @@ fi
 # preload must never reproduce the shipped stub's throw-without-unwind mode.
 for m in NAC_NAV_HOLDER BASE MANAGER BIND WATCH FAIL libNavKit.NDS.so \
          shipped_setter NAC_NAV_PERS_GATE NAC_NAV_PERS_KEY TRACE_BYE \
-         this_bad slot08_store mutex_roundtrip; do
+         this_bad slot08_store mutex_roundtrip \
+         SHAPE_GUESS CONSUMER OBSERVER_PROBE errno_name refused=not_our_block; do
     grep -q "$m" "$OUT" || {
         echo "build_nav_holder_bind: marker missing from output: $m" >&2
         exit 1; }
 done
+# run4: the pinned words the SHAPE_GUESS / CONSUMER lines report, and the one
+# mutex offset the fixture asserts nothing about (it must NOT be re-written)
+for w in 0x38f8b22c 0x38f8b2c8 0xe5843038; do
+    grep -q "$w" "$SRC" || {
+        echo "build_nav_holder_bind: source lost the pinned word $w" >&2
+        exit 1; }
+done
+if grep -q 'FX_V44W\|FX_V3CW' "$SRC"; then
+    echo "build_nav_holder_bind: source writes a vptr word over the mutex" >&2
+    exit 1
+fi
 if grep -q ".eh_frame" "$OUT" || grep -q "libstdc++" "$OUT"; then
     echo "build_nav_holder_bind: unexpected unwind/libstdc++ artifacts" >&2
     exit 1

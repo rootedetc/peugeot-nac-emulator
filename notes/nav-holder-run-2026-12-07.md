@@ -363,9 +363,15 @@ So `0x40` was the ABI note's `+0x38` mis-echoed by our own harness, and the
 "discrepancy" dissolves. `FX_MUTEX` is now `0x38`, the `SHAPE` line prints
 `mutex_off=0x38 … ctor_mutex_off=0x38 abi_mutex_off=0x38` (so a single evidence
 line carries all three), and two host tests read the image words above and
-fail if the constants ever disagree with it. The +0x3c/+0x40/+0x44 words that
-land inside the 24-byte mutex are written before `pthread_mutex_init()`, exactly
-as the shipped ctor orders them.
+fail if the constants ever disagree with it.
+
+**Corrected 2026-12-07 (plus/minus the run4 prep):** the last sentence of the
+original text ("the +0x3c/+0x40/+0x44 words … are written before
+`pthread_mutex_init()`") described the *shim's* order, not the shipped ctor's, and
+the shipped ctor's own writes at `+0x3c/+0x44` are only reached on its
+**success** branch (`0x3819d5b0..d5c4`, after `0x3819d5dc bl 0x3824fd04` and
+`0x3819d5e4 beq 0x3819d810` on failure), i.e. they come **after** the member
+ctor that built `+0x38`. That inversion is what broke the fixture — see §11.
 
 ---
 
@@ -394,3 +400,196 @@ Nothing above is a runtime value.
 
 `safety: vehicle_tested=false, installable=false, installability_verified=false`.
 
+
+---
+
+## 11. nav run4 prep — why the bind did not engage, and the fix
+
+**Package:** nav run4 prep (branch `zeron/fleet-nav-mutex-fix`, base
+`zeron/fleet-nav-crash-pc` @ `d252195e`). **OFFLINE**: no QEMU, no guest run, no
+`prepare_rt` from here. Everything in this section is either a read-only fact
+about the pinned image / the run3 console, or a **prediction** the gated run4
+must test. `vehicle_tested=false`, `installable=false`,
+`installability_verified=false`.
+
+### 11.1 run3's fact, restated
+
+`evidence/nav-2026-12-07/run3/console-final.log:801-804`:
+
+```
+NAC_NAV_HOLDER SHAPE size=0x68 mutex_off=0x38 mutex_size=0x18 ctor_mutex_off=0x38 abi_mutex_off=0x38 in_object=1
+NAC_NAV_HOLDER FIXTURE obj=0x76f40e80 vptr=0x76f20df0 mutex_off=0x38 mutex_rc=0 mutex_roundtrip=22 slot08_store=1
+NAC_NAV_HOLDER FAIL step=fixture reason=mutex_not_usable a=0x16 b=0x76f40e80
+```
+
+`a=0x16` = **22**. The shipped setter was never called, so `MANAGER state=null`
+and the gate was no-claim (`SIX_NAV_CRASH_38F8B2CC=38` unchanged).
+
+### 11.2 Root cause of `roundtrip=22` — the fixture wrote its own "vptrs" over its mutex
+
+`build_fixture()` **in run3's source** did, in this order:
+
+1. `pthread_mutex_init(o + 0x38, NULL)` → `mutex_rc=0`;
+2. `o[0x34] = full vptr word` (`0xe1a04000`-class),
+   `o[0x3e] = full vptr word`, `o[0x44] = full vptr word` (`FX_V3CW`/`FX_V44W`
+   of the run3 source);
+3. lock/unlock `o + 0x38` → **22**.
+
+Words 2 and 3 of that write land **inside** the 24-byte glibc 2.18
+`pthread_mutex_t` at `+0x38`: `+0x3e` overwrites bytes 6..9 (`__count`/`__owner`)
+and `+0x44` overwrites bytes 12..15 (`__kind`), i.e. the mutex was re-broken
+after being initialised. `pthread_mutex_lock` answers **EINVAL (22)** for a
+mutex whose `__kind` is garbage — so the number is a **fixture self-inflicted
+wound**, not evidence that a fixture's mutex cannot work.
+
+Reproduced offline (model of the 24-byte guest mutex, `tests/nav_wart_mutation.c`):
+
+```
+old_mutex_before= 00000000 00000000 00000000 00000000 00000000 00000000
+old_mutex_after=  00000000 0df00000 000076f2 76f20df0 00000000 00000000
+new_mutex_after=  00000000 00000000 00000000 00000000 00000000 00000000
+off=0x38 old_roundtrip=22 new_roundtrip=0 kind_after=1995574768
+```
+
+Also note what that vptr word **was not**: `0x76f20df0` is a *heap* address
+(inside the preload's data), but every real vtable pointer in this library lives
+in the module's `.data.rel.ro` (`0x3a40acc8..0x3a493890`, RW segment), and
+`vptr_class()` already returns `"heap"` → `this_bad=1` for any object carrying
+it. So writing it could only ever produce a `this_bad=1` read-out.
+
+### 11.3 The same conflict is in shipped code — `+0x38` is a vptr word *and* the mutex
+
+`0x3823a150 add r6,r0,#56` makes the gate lock `this+0x38`. The observer
+consumer `0x38f8b22c` (`NLocations::CLocationStorage`'s ctor) writes a **vptr
+word at `this+0x38`** — at `0x38f8b2c8`, three instructions before the
+observed fault:
+
+```
+38f8b278 str r3,[r4,#0x0c]  38f8b27c str r3,[r4,#0x10]  38f8b280 str r3,[r4,#0x14]
+38f8b2a0 strb r2,[r4,#0x44]  ; 0 (restored after the loop at 0x38f8b308)
+38f8b2a8 str r5,[r4,#0x40]   ; the dependency (the bound manager)
+38f8b2b0 add r1,r4,#0x34     ; r1 = this+0x34  <- the observer sub-object
+38f8b2c0 str ip,[r4]         ; primary vptr
+38f8b2c4 str r2,[r4,#0x34]
+38f8b2c8 str r3,[r4,#0x38]   ; <- vptr word at the MUTEX offset
+38f8b2cc ldr lr,[r5]         ; <- the SIGSEGV PC (null/invalid r5)
+38f8b2d0 ldr ip,[lr,#8]
+38f8b2d4 blx ip               ; dep->vtable[2](dep, this+0x34)  = slot +0x08
+```
+
+Called from `0x38f8b330` with `r5 = holder->word0()` (the bound manager):
+`0x38f8b33c bl 0x37c7cab4` (holder) → `0x38f8b344 ldr r1,[r3]` (slot 0 =
+`0x37c74a48`) → `0x38f8b348 blx r1` (`manager`) → `0x38f8b354 bl 0x38f8b22c`.
+And **`0x3823b4d4`** — which the earlier chain note called "global runtime
+getter" — is only the `__cxa_guard`-protected accessor of the module-wide holder
+(`0x3823b4d4..0x3823b510`, stores a pointer at `[r4,#8]`, returns `r1+#4`): it
+neither initialises nor clears the profile manager, and it is not a service.
+
+**Consequence, stated as an inference, not a fact:** an object that is *both* a
+manager (mutex at `+0x38`) and a `CLocationStorage` (vptr word at `+0x38`) cannot
+have a working mutex at `+0x38` after construction. So the all-zero/`return 0`
+"manager" of the earlier fixtures was arguably the structurally *consistent*
+choice for this path, and the run3 fixture's mutex would also have been
+clobbered the first time `0x38f8b22c` ran on it. Both readings are decided by
+run4, not here (§11.6 verdicts).
+
+### 11.4 The fix (fixture re-laid out, nothing asserts what shipped code will write)
+
+| Before (run3) | run4 |
+|---|---|
+| `+0x38` = real mutex, then `+0x34`/`+0x3e`/`+0x44` vptr words written over it | **nothing of ours is written at `+0x38..+0x4f` after `pthread_mutex_init`**; the lock/unlock probe runs **after every write this fixture makes** |
+| `+0x34` = full vptr word all along | `+0x34` = **0** until an observer is registered; then the handler writes `obs` there — which is `self+0x08`, the value the consumer's `0x38f8b2cc` will read (run3 nested a pointer at `+0x08` instead, so that read would have been garbage) |
+| `+0x08` read as `(self+FX_REG)` with `self = r0` | `+0x08` resolves the **object top** (`self & ~0x7f`), refuses loudly (`SLOT8 … refused=not_our_block`) when `r0` is not a block this fixture owns, and logs `OBSERVER_PROBE obs=… w0=… mapped=0/1` the first time it stores |
+| (none) | `SHAPE_GUESS` line names what `0x38f8b22c` will write, read from the image, **as a prediction**: `ext_ctor=0x38f8b22c vptr_off=0x38 mutex=0x38 clone=0 vptr_word=0xe5843038 zeroes_mutex=1 dtor_thunk=0xe5843014 probe=0xe5843038 lexical=0x38` |
+| (none) | `CONSUMER` line re-reads those words from the live image at bind time (`w14/w38/w3c/w40`, `v38_pinned=1`); a mismatch is `FAIL step=consumer` |
+| `mutex_roundtrip=22` with no name | `errno_name=EINVAL|EDEADLK|EBUSY|EAGAIN|EPERM|unmapped` on every mutex rc |
+| (none) | `OBSERVER obj=… registered=0/1 consumer=…` at bind end, so a console says whether the shipped arm ran even when no `NAC_NAV_PERS_GATE` line can print |
+
+`+0x00`/`+0x04` stay `fixture_vt` (pure shape, outside the mutex), `+0x0c`/`+0x10`
+are dtor thunks that never free, every other vtable word stays NULL so a stray
+virtual call faults loudly. The bind still goes **only** through the shipped
+setter (`0x37c74a50`) and is accepted only if the shipped getter
+(`0x37c74a48`) returns the fixture (`BIND … ok=1`).
+
+### 11.5 What run4 can and cannot observe (`NAC_NAV_PERS_GATE`)
+
+`TRACE pers=refused reason=tas_range` is a **documented harness limit** (the
+preload is mapped ~973 MiB outside the ±32 MiB an A32 `bl` reaches; §9.1), and
+the fix does **not** relocate shipped control flow. So run4's observations are:
+
+* the **bind** arms: `SHAPE`, `SHAPE_GUESS`, `FIXTURE … mutex_roundtrip=0
+  errno_name=0`, `BIND … ok=1`, `OBSERVER … registered=0/1`;
+* the **manager** arms: `MANAGER before=0x0 state=null` / `MANAGER state=real`
+  (plus `MANAGER_DETAIL class=…`), and `WATCH … state=…` after the fact;
+* the **crash counters**: `SIX_NAV_CRASH_38F8B2CC`, `SIX_NAV_CRASH_3823A168`,
+  and `SIX_NAV_CRASH_PRELOAD_LINES` (`NAC_RT_CRASH sig=… pc=… lr=…`);
+* the **consumer** words (`CONSUMER … v38_pinned=1`) — image facts, stable.
+
+`NAC_NAV_PERS_GATE` lines can only print if the trace ever arms; with the
+current preload placement they most likely will not, and their absence in run4
+**must not be read as "the gate never ran"**.
+
+### 11.6 The run4 command (slot placeholder — run only after the lead's `GO slot=<n>`)
+
+`prepare_rt` must have rebuilt `libNacNavHolderBind.so` in the run worktree
+(the shim is baked there; this package does not build the guest `.so`).
+
+```sh
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> \
+NAC_QEMU=$HOME/nac-owner-map-w4/qemu-owner-map.sh NAC_RT_OWNER_MAP=1 \
+NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M \
+NAC_RT_NAV_FDT=1 NAC_RT_NAVCORE_MOCK=1 \
+NAC_RT_NAV_HOLDER_BIND=1 NAC_RT_CRASH_PRELOAD=1 \
+SIX_TILES=nav SIX_BOOT_RETRIES=1 SIX_DIAG=1 SIX_DEADLINE=2400 \
+SIX_EVIDENCE=/tmp/nav-r4 sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+```
+
+(`SIX_EVIDENCE` absolute and short — the QMP socket path is < 104 bytes. No
+store fixture: the stock control is `get rc=-1` / `fd04_rc=0`; an `rc=16` line
+is a fabricated stand-in and must be labelled.) Copy `/tmp/nav-r4` into
+`evidence/nav-2026-12-07/run4/` and commit it with the console.
+
+### 11.7 Verdict table for run4 (fill exactly one row)
+
+| Observed | Verdict | Next step |
+|---|---|---|
+| `FIXTURE … mutex_roundtrip=0 errno_name=0` + `BIND … ok=1` + `MANAGER state=real` + `SIX_NAV_CRASH_38F8B2CC=0` | **0x38f8b2cc null-holder deref CLOSED** (the bind engaged and the holder stopped being null), or the app never reached the site — the console must also show `NAC_TILE_NAV_CRASH bind=preload` and either a `NAC_RT_CRASH sig=` line or `NO_CRASH_LINE`; a run with no crash line at all can only say **"site not reached"** | next RE target = whatever PC appears next (if any); map view/screenshot is a *separate* claim |
+| bind engaged (`BIND … ok=1`, `MANAGER state=real`) **and** `SIX_NAV_CRASH_38F8B2CC>0` | **holder still null at the consumer** even though the shipped getter returned the fixture (or the crash is a *different* deref at that PC: `CONSUMER_PROBE`/`OBSERVER_PROBE` say which) | escalate to RE of the holder registration path: which service supplies `IActiveUserProfileManager` and when `0x38f8b330` runs relative to the bind (`MANAGER before=…` is that timing) |
+| `FAIL step=fixture reason=mutex_not_usable` again | the mutex is still being broken — read `errno_name=` and the new `SHAPE_GUESS`/`CONSUMER` lines before touching anything else; **do not** re-add vptr writes at `+0x38` | report, do not tune returns |
+| `SLOT8 … refused=not_our_block w0=…` from shipped code | the shipped consumer passed an `r0` that is not this fixture's block (killing the `+0x38` reading, §11.3) | that `w0` names what `this` really was |
+| `OBSERVER_PROBE obs=… match_self34=1` then crash at `0x38f8b2cc` | the value about to be dereferenced **is** the `+0x38` word — direct evidence for §11.3 | RE the vptr-word-vs-mutex conflict, not the holder |
+| `TRACE pers=refused reason=tas_range` (expected) | harness limit, **not** an app result | nothing to read from `NAC_NAV_PERS_GATE` |
+| no `NAC_NAV_HOLDER` lines at all | **no-claim** | the shim never loaded: check `NAC_TILE_NAV_HOLDER_BIND` / `…_MISSING` and `prepare_rt` |
+
+**Before any of that** the run must show `CONSUMER … v38_pinned=1`; `=0` means
+the image in that guest is not the pinned one (`ff996fbe…`) and the row above
+does not apply.
+
+### 11.8 Offline verification actually run here
+
+```
+python3 -m unittest tests.test_nav_run4_prep      -> 8/8 OK
+python3 -m unittest tests.test_nav_holder_run      -> 18/18 OK (1 skipped)
+tests/nav_fixture_harness.c (guest source, host cc, -DNAC_NAV_HOLDER_TEST)
+    against the pinned image -> 9 PASS, fails=0
+        PASS consumer_w14_observer_word 0x38f8b280 = 0xe5843014
+        PASS consumer_w40_dependency_store 0x38f8b2a8 = 0xe5845040
+        PASS consumer_w38_vptr_over_mutex 0x38f8b2c8 = 0xe5843038
+        PASS consumer_w3c_faulting_load 0x38f8b2cc = 0xe595e000
+        PASS gate_add_r6_r0_38 0x3823a150 = 0xe2806038
+        PASS consumer_passes_this34 0x38f8b2b0 = 0xe2841034
+        PASS build_fixture rc=1 / second_roundtrip rc=0 / word_v34_is_zero (host ABI)
+tests/nav_wart_mutation.c -> old_roundtrip=22 new_roundtrip=0   (run3 reproduced)
+sh emulator-rt/guest-src/build_nav_holder_bind.sh   -> NOT run here (no tools/zig
+    in this worktree); the guest source was instead ARM-compiled by hand with the
+    same zig 0.14.1 binary from /private/tmp and linked with the firmware's
+    libc.so.6/libdl.so.2: libNacNavHolderBind.so 24,760 B, .dynsym defines nothing
+    (all hidden), undefined = the 14 libc symbols only -> **UNVERIFIED** until
+    the lead's prepare_rt rebuild.
+```
+
+**No-claim:** the guest `.so` was **not** produced by `prepare_rt` here and is
+**UNVERIFIED**; the ARM hand-build only proves the source compiles and links under
+the same recipe. Nothing in §11 is a runtime value.
+
+`safety: vehicle_tested=false, installable=false, installability_verified=false`.
