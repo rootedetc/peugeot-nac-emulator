@@ -4,6 +4,8 @@
 `.../worktree/b7cbce/fleet-climate-run`). **Status: OFFLINE PREP ONLY** — no
 QEMU was started, no gate lock was taken, no `prepare_rt` build was run. The
 lead owns the QEMU GO and the board.
+**§8 (the b4-run3/B8 prep) lives on `zeron/fleet-climate-b8`** (worktree
+`.../worktree/b7cbce/fleet-climate-b8`), same offline-only status.
 **Honesty:** `vehicle_tested=false`, `installable=false`,
 `installability_verified=false`. Nothing in this note is a runtime result; every
 runtime statement is a **plan** or a **decision rule**.
@@ -59,6 +61,14 @@ python3 -m unittest tests.test_climate_g4_readout tests.test_climate_entry_budge
                       tests.test_climate_service_contract \
                       tests.test_climate_feature_presence
 python3 tools/climate_g4_readout.py --selftest
+```
+
+**b4-run3 additions** (`zeron/fleet-climate-b8`):
+
+```sh
+python3 -m unittest tests.test_climate_b8        # 31 offline tests
+python3 tools/climate_b8.py --selftest           # same, runnable from any cwd
+python3 tools/climate_b8.py --variants           # the three one-line commands
 ```
 
 ## 3. The gated run (one boot; lead's slot)
@@ -182,6 +192,212 @@ distinct frame with `owned=0`.
 
 ---
 
-*No runtime claim is made by this note. `vehicle_tested=false`,
-`installable=false`, `installability_verified=false`. No QEMU was started; no
-firmware, QML or binary byte was modified.*
+## 8. b4-run2 → b4-run3: the B8 prep (offline, `zeron/fleet-climate-b8`)
+
+**Status: OFFLINE ONLY.** No QEMU, no gate lock, no `prepare_rt` build. b4-run2
+stalled on master ownership (`CLIMATE MASTER_STALL`, `NAC_MASTER_WAIT owned=0`
+attempts 1–2). This section applies the ext-temp B8 diagnosis
+([`exttemp-run9-2026-12-07.md`](exttemp-run9-2026-12-07.md)) to this lane instead
+of guessing, and it turned up **two things that change the run plan**.
+
+### 8.1 The measured env diff: b4-run1 vs b4-run2
+
+Both runs' guest entry lines were read from the consoles
+(`/tmp/nac-climate-b4-run{1,2}/console.log`) with the console's own 80-column
+wrap undone (`tools/climate_b8.py --diff`). **39 keys each**, and the only
+differences are:
+
+| key | b4-run1 (`owned=1` in 15 s) | b4-run2 (stall) |
+|---|---|---|
+| `NAC_RT_SEED_HMI_LUC_UNIT` | `ovip-sys-veh-climate` | **`ovip-sys-veh-climate.service`** |
+| `NAC_RT_EPOCH` | `1796668798` | `1796670429` |
+
+Everything else — `NAC_RT_AFW_NATIVE=1`, `NAC_RT_SEED_RCT=1`,
+`NAC_RT_SEED_RCT_FACTORY=1`, `NAC_RT_PCL_FIXTURE=1`, `NAC_RT_APP_SERVICES=1`,
+`NAC_MOCK_VEHICLE_TAGIDS=1`, `NAC_RT_STREAM_PARK=0`, `NAC_RT_SMP=1` — is
+**identical**. So `AFW_NATIVE` was **not** the missing knob in b4-run2: the
+climate witness does *not* set it, yet run1 (same witness) owned the master, so
+the guest default already owned in run1's boot.
+
+**The one real delta is a `.service` suffix.** `hmi-start.sh:897` appends
+`.service` unconditionally:
+
+```sh
+nac_hmi_luc_unit="luc@${NAC_RT_SEED_HMI_LUC_UNIT:-ovip-sys-conn-internet-app}.service"
+```
+
+b4-run2 was launched with `--luc-unit ovip-sys-veh-climate.service`, so the
+guest wrote and logged
+`NAC_HMI_LUC_SEED unit=luc@ovip-sys-veh-climate.service.service`; b4-run1 wrote
+`luc@ovip-sys-veh-climate.service`. The documented command in §3 and
+`tools/climate_witness.py`'s `--luc-unit` default both use the bare unit, so
+b4-run2 deviated from the plan.
+
+**What this does and does not mean.** The LUC file is read by the master's
+`writeLastUserContext`/app-start path, i.e. **after** it owns `org.ovip.uifwk`;
+with a double-suffixed unit the LUC app id matches nothing, so the climate app
+would never be started as the LUC app even on an owning boot. It is **not**
+proven to cause a master stall, and the ext-temp note's `[0xf5]`/`[0xf6]`
+one-shot AND-gate remains the standing B8 model. Recorded as **U4** (§8.5).
+
+**b4-run2 never reached the fixtures.** Its console has **zero**
+`NAC_RT_SERVICE_HOOK*`, `NAC_PCL_*`, `NAC_TILE_*` and `NAC_RT_COMBINED_*` lines;
+it ends `NAC_HMI_START_END` → `NAC_RT_NSM_DRIVE_SKIPPED` and stops. b4-run1
+continues past that into the carousel. So b4-run2 is a stall certified at the
+guard, with nothing downstream measured — a no-claim, as the board says.
+
+### 8.2 Two structural facts the plan has to respect
+
+**(i) The PCL fixture is always *post*-master in this lane.** `NAC_RT_PCL_FIXTURE`
+is served by `emulator-rt/guest/services.d/17-pcl-fixture.sh`, a *service hook*.
+`service-hooks.sh` is sourced only from `rt-start.sh`, in the on-demand-app
+paths and AFTER `. /tmp/nac/hmi-start.sh` (which is what runs
+`start_master_guarded`). The only *pre*-master fixture in the guest is the
+`NAC_RT_EXT_TEMP_AVAIL` block at `hmi-start.sh:1027`, and the climate witness
+does not set it. So the witness's `NAC_RT_PCL_FIXTURE=1` comment ("PCL factory
+fixture through the real client") describes a hook that runs **after** the
+master — it cannot be the pre-master seeding that ext-temp run6 had. Any
+seeded-vs-unseeded reading of a climate run must therefore key on
+`NAC_RCT_SEED` (pre-master, `hmi-start.sh:1003`) and not on `NAC_PCL_SEED_*`
+(post-master). `tools/climate_b8.py` reports the ordering explicitly
+(`before_master=0|1|-`) so a run cannot be misread.
+
+**(ii) `NAC_MASTER_OWN_WAIT_SECS` cannot be set from the host — a live bug.**
+`tools/qemu_rt3.py:1346` lists `'MASTER_OWN_WAIT_SECS'` **inside the `NAC_RT_`-
+prefixed loop**, so the guest receives `NAC_RT_MASTER_OWN_WAIT_SECS`, while the
+guard reads the bare name (`hmi-start.sh:487`,
+`olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}`). Nothing translates between them.
+Consequence: the `NAC_MASTER_OWN_WAIT_SECS=180` in
+`evidence/home-139-2026-12-06/run-home139.sh` and in the earlier plan was
+**inert** — it never left the host process env (home-139's own console carries
+no such line, and its master owned in 15 s, so it never noticed).
+**A 180 s ownership window is not reachable in this lane today**; every run,
+including b4-run3 variant (a), gets the guard's **60 s** default. Variant (a) is
+therefore specified **without** the knob rather than with a lying one. Fixing
+this is a one-line guest/host change and is **the lead's call**, not this
+package's (see §8.6).
+
+### 8.3 The b4-run3 variants (one line each)
+
+All three are the **climate witness lane**, one boot at a time,
+`NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot>`, `NAC_RT_SMP=1`,
+`NAC_RT_STREAM_PARK=0`. `<slot>` is the lead's to grant; ports shift by
+`100*(slot-1)` (`tools/qemu_slots.py`). `--run-dir` is absolute and short
+(QMP path limit; two ext-temp runs died on a relative path). Outputs go to
+short `/tmp` dirs and can be moved into `evidence/` afterwards.
+
+**Precondition:** the guest payload must be built **in this worktree** first
+(`python3 tools/prepare_rt.py`, 2 slots during the build), because
+`climate_report` and the `--- applogrcv` section live in the payload.
+
+```sh
+cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-climate-b8
+NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
+```
+
+**(a) control — the owned-run shape that actually reaches the guest**
+
+```sh
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 NAC_RT_AFW_NATIVE=1 NAC_MOCK_VEHICLE_LOG_SENDS=1 NAC_MOCK_VEHICLE_VERBOSE=1 sh tools/qemu_gate.sh python3 -u tools/climate_witness.py --out /tmp/clb3a --secs 900 --run-dir /tmp/nac-clb3-<slot> --luc-unit ovip-sys-veh-climate --probe-mode none
+```
+
+**(b) U1 — seeded vs unseeded persistence store (SEED_RCT off)**
+
+```sh
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 NAC_RT_AFW_NATIVE=1 NAC_RT_SEED_RCT=0 NAC_RT_SEED_RCT_FACTORY=0 NAC_RT_PCL_FIXTURE=0 sh tools/qemu_gate.sh python3 -u tools/climate_witness.py --out /tmp/clb3b --secs 900 --run-dir /tmp/nac-clb3-<slot> --luc-unit ovip-sys-veh-climate --probe-mode none
+```
+
+**(c) sensor plane — SENSOR_RENAME armed**
+
+```sh
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 NAC_RT_AFW_NATIVE=1 NAC_MOCK_VEHICLE_SENSOR_RENAME=1 NAC_MOCK_VEHICLE_VERBOSE=1 sh tools/qemu_gate.sh python3 -u tools/climate_witness.py --out /tmp/clb3c --secs 900 --run-dir /tmp/nac-clb3-<slot> --luc-unit ovip-sys-veh-climate --probe-mode none
+```
+
+**Order: a → b → c.** (a) first, because it is the cheapest falsification of
+"this lane is just flaky at the board's B8 base rate". (b) second: it is the
+U1 discriminator and its *expected* failure mode (the app's PCL init failing a
+different way) is itself the measurement. (c) last: it is inert unless
+`NAC_MOCK_VEHICLE_SENSOR_RENAME_ARMED` appears (block 0 of the grep list).
+
+### 8.4 The B8 grep list (block A + the fixture ordering + the cut)
+
+Add these to §5. `L` is the run's console (`console-exit.log` once moved into
+`evidence/`, or `console.log` in the `/tmp` run dir).
+
+```sh
+L=/tmp/clb3<v>/console-exit.log
+
+# ---- block 0: knob plumbing (go/no-go for variant c) ----------------------
+grep -anE 'NAC_MOCK_VEHICLE_(SENSOR_RENAME_ARMED|SENSOR_RENAME_INVALID|PEER_RELISTEN_ARMED)' "$L"
+#   variant c: SENSOR_RENAME_ARMED MUST be present, else the variant is INERT.
+#   variant a/b: ARMED must be ABSENT (no knob passed).
+
+# ---- block A: master liveness / ownership / guard path --------------------
+grep -anE 'NAC_MASTER_(PROBE|BUS_WAIT|MOCK_WAIT|MOCK_OWNER|MOCK_DEAD|MOCK_RESTART|MOCK_RESTART_FAILED|SVC_WAIT|START|CENSUS|PID|WAIT|RETRY|START_FAILED|WATCH_BEGIN|WATCH alive|WATCH died|STALL_POINT|DUMP)' "$L"
+#   accept: one NAC_MASTER_START attempt=1 ... NAC_MASTER_WAIT owned=1
+#   reject: NAC_MASTER_START_FAILED / NAC_MASTER_WAIT owned=0  -> B8 no-claim
+
+# ---- block B: pre-master fixture, and its ORDERING vs the master -----------
+grep -anE 'NAC_RCT_SEED|NAC_EXT_TEMP_AVAIL_SEED|NAC_PCL_SEED_(INIT|WRITE|READ|DONE)|NAC_PCL_FIXTURE' "$L"
+#   ACCEPT for "seeded before the master": the NAC_RCT_SEED line number is BELOW
+#   the NAC_MASTER_START line number.
+#   NAC_PCL_* lines are expected to be ABOVE (post-master service hook, §8.2i).
+#   An absent NAC_RCT_SEED with SEED_RCT=1 is a no-claim about seeding.
+
+# ---- b4-run2's delta: the LUC unit actually written ----------------------
+grep -anE 'NAC_HMI_LUC_SEED unit=' "$L"
+#   must read luc@ovip-sys-veh-climate.service -- a DOUBLED
+#   ".service.service" means --luc-unit carried the suffix (b4-run2's shape).
+
+# ---- block G: the B8 cut --------------------------------------------------
+sed -n '/SIX_MASTER_TAIL/,/SIX_MASTER_TAIL_END/p' "$L" | tr -d '\000' | grep -cE 'method=confirm|onRequestApplicationDetails|method=RequestName'
+#   The climate witness does NOT call nac-evidence.sh, so this block is EMPTY
+#   in this lane -- the cut is UNMEASURED here, not "0". Only six_tile_witness
+#   emits SIX_MASTER_TAIL. Say "unmeasured", never "the master sent no confirm".
+```
+
+The G3-vs-G6 split readout (§4 item 4) is unchanged and still comes from
+`climate-clhm-*.txt` + `NAC_TILE_CLIMATE_OWNER … owned=0|1` — b4-run3 adds a
+block, it does not replace one.
+
+`python3 tools/climate_b8.py --evidence <dir>` prints all of the above as
+`CLIMATE_B8*` lines, including `before_master=0|1|-`.
+
+### 8.5 Open items (no-claim)
+
+| id | item | status |
+|---|---|---|
+| **U4** | does the doubled `luc@….service.service` unit (b4-run2) affect master ownership, or only the post-ownership LUC app start? | **open** — it is a real run-line deviation, and the file is read after ownership, so the mechanism is *not* established either way |
+| **U1** | seeded vs unseeded `CPersistence` as a stall cause | **open** — variant (b) is the discriminator; §8.2(i) shows the climate witness's `NAC_RT_PCL_FIXTURE` cannot serve as the "seeded" side |
+| **U3** | the ~50 % B8 base rate in this lane | **open** — b4-run1 owned, b4-run2 stalled; n=2 says nothing |
+| **U5** | can the cut be measured in the climate lane at all? | **open** — needs `nac-evidence.sh` (or an equivalent) called from the climate witness; not changed here |
+
+### 8.6 Lead actions this package does not take
+
+1. **`NAC_MASTER_OWN_WAIT_SECS` forwarding** (§8.2ii): either rename the
+   `qemu_rt3.py` list entry into the verbatim loop, or make `hmi-start.sh` read
+   `NAC_RT_MASTER_OWN_WAIT_SECS`. Until then no lane has a >60 s guard window
+   and every "180 s" run line is inert.
+2. **Climate-lane B8 trace** (§8.5 U5): have `climate_witness.py` issue
+   `sh /tmp/nac/nac-evidence.sh finish climate` (or a bounded `SIX_MASTER_TAIL`
+   equivalent) when the stall is detected, so block G stops being unmeasured.
+
+Both are guest/host behaviour changes and are deliberately **not** made here.
+
+---
+
+## 9. Honesty (the whole note, §1–§8)
+
+`vehicle_tested=false`, `installable=false`, `installability_verified=false`.
+**No QEMU was started by this package**: no gate lock was taken, no guest was
+contacted, no `prepare_rt` build was run, and no firmware, QML or binary byte was
+modified. Every runtime statement in §8 is a **plan** or a **reading of an
+existing console**, never a result of a run this branch started. The b4-run3
+variants are commands for the lead to schedule on a slot it grants; none of them
+has been executed here.
+
+The two lead-visible findings in §8 — the inert `NAC_MASTER_OWN_WAIT_SECS`
+forward (§8.2ii) and the always-post-master `NAC_RT_PCL_FIXTURE` hook (§8.2i) —
+are **offline source facts**, reproducible with `grep`/`git show` on `main`
+today, and are pinned by `tests/test_climate_b8.py` so they cannot silently
+regress into "measured" claims.
