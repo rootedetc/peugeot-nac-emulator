@@ -1322,6 +1322,26 @@ def build_wifi_mock():
     print((r.stdout.strip().splitlines() or ["libNacWifiMock built"])[-1])
 
 
+def build_master_gate_probe():
+    """Opt-in read-only observer of the master-own gate f5/f6/f7 (B8, 2026-12-07)."""
+    script = EMU / "guest-src/build_master_gate_probe.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("master gate probe build failed")
+    print((r.stdout.strip().splitlines() or ["libNacMasterGateProbe built"])[-1])
+
+
+def build_profile_provider_multi():
+    """Opt-in multi-client ProfileManagement provider (B8, 2026-12-07)."""
+    script = EMU / "guest-src/build_profile_provider_multi.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("profile provider multi build failed")
+    print((r.stdout.strip().splitlines() or ["libNacProfileProviderMulti built"])[-1])
+
+
 def build_nav_holder_bind():
     """Opt-in runtime resolver for the libNavKit load base and the live
     IActiveUserProfileManager holder (merged REA verdict 2026-12-06).
@@ -1412,6 +1432,8 @@ def run_all():
     build_regreply()
     build_profile_mock()
     build_profile_provider()
+    build_master_gate_probe()
+    build_profile_provider_multi()
     build_mms_mock()
     build_phone_mock()
     build_crash()

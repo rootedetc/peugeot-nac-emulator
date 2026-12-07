@@ -280,3 +280,15 @@ class TestDefaultSlotResolvesFromEnv(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestMasterOwnWaitForward(unittest.TestCase):
+    """2026-12-07: hmi-start.sh reads the BARE NAC_MASTER_OWN_WAIT_SECS, so the
+    knob must be in qemu_rt3's verbatim forward list (the NAC_RT_-prefixed
+    forward never reached the guest and the >60 s guard was inert)."""
+
+    def test_bare_master_own_wait_secs_is_forwarded_verbatim(self):
+        src = (Path(__file__).resolve().parents[1] / 'tools' / 'qemu_rt3.py').read_text()
+        self.assertIn("'NAC_MASTER_OWN_WAIT_SECS'", src)
+        self.assertIn("'MASTER_GATE'", src)
+        self.assertIn("'PROFILE_PROVIDER_MULTI'", src)

@@ -1349,6 +1349,8 @@ def main():
                  'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
                  'MASTER_EARLY', 'VERBOSE', 'VEHICLE', 'NO_EV', 'VEHICLE_KIND',
                  'MASTER_FAULT', 'MASTER_OWN_WAIT_SECS', 'MASTER_DUMP_EARLY_SECS',
+                 # 2026-12-07 lead: B8 root-cause shims (fleet-b8-rootcause).
+                 'MASTER_GATE', 'PROFILE_PROVIDER_MULTI',
                  'MASTER_DUMP_MAX', 'MASTER_DUMP_READY_WAIT_SECS', 'MASTER_MAPS_DUMP',
                  'MASTER_LIVENESS_SECS', 'MASTER_SVC_WAIT_SECS',
                  # Stock vehicle input node (opt-in): hmi-start loads oip/ntw.ko
@@ -1379,6 +1381,9 @@ def main():
                  # and the getSignals (pull) log. Mock-side diagnostics only;
                  # none of them changes what a consumer is given.
                  'NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_ECHO',
+                 # 2026-12-07 lead: hmi-start.sh reads the BARE name, so the
+                 # NAC_RT_-prefixed forward never reached it (inert >60s guard).
+                 'NAC_MASTER_OWN_WAIT_SECS',
                  'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
                  # 2026-12-07 ext-temp run7 (zeron/fleet-exttemp-run7): the
                  # sensor-rename / peer-relisten knobs must reach the guest or

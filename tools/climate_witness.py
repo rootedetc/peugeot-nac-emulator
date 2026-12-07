@@ -406,6 +406,22 @@ def main():
                 state['stall_reported'] = 1
                 frame = (getattr(server, 'stream_frames', {}) or {}).get('climate')
                 snapshot(server, frame, 'master-stall')
+                # 2026-12-07 lead: measure block G (the NAC_MASTER_* trace at
+                # stall) instead of leaving it absent.
+                try:
+                    con_now = con if callable(getattr(con, '__call__', None)) else None
+                except Exception:
+                    con_now = None
+                try:
+                    text = con() if callable(con) else ''
+                except Exception:
+                    text = ''
+                import re as _re
+                tail = _re.findall(r'NAC_MASTER_[A-Z_]+[^\n]*', text or '')
+                print('SIX_MASTER_TAIL')
+                for line in tail[-40:]:
+                    print(line, flush=True)
+                print('SIX_MASTER_TAIL_END')
                 print('CLIMATE MASTER_STALL outcome=no-claim '
                       'reason=master_never_owned_org.ovip.uifwk', flush=True)
                 return 1
