@@ -71,3 +71,38 @@ and a real streamed HMI frame from the stock lane.
 | Entire OS | n/a | W5 multi-user PASS (headless), display+stream next |
 
 This table is intentionally blunt; update it only from fresh evidence.
+
+## 6. 2026-12-07 — reproducible acceptance entry point (D9, offline this wave)
+
+New `tools/acceptance_run.sh` wraps a witness in the QEMU gate with one
+pinned slot and one evidence dir, then prints a per-tile PASS/NO-CLAIM table
+from the witness's own `summary.json` (fail-closed: anything without
+`open=true` AND `home=true` prints NO-CLAIM):
+
+```sh
+# dry-run (offline, starts nothing):
+sh tools/acceptance_run.sh --dry-run --slot 9 --tag smoke [--witness six_tile|full_os] [--tiles media,apps] [--deadline 2400] [--mem 512M] [-- KEY=VAL ...]
+
+# one gated run (slot 9 stays clear of the runtime lanes on 1..8):
+sh tools/acceptance_run.sh --witness six_tile --slot 9 --tag run1
+# writes evidence/acceptance-<date>-<tag>/{command.txt,runner.log,summary-table.txt,qemu-after.txt,gate-state-after.txt}
+```
+
+Env matrix (the single definition of the lane, recorded verbatim into
+`command.txt` on every run):
+
+| var | value | why |
+|---|---|---|
+| `NAC_QEMU_SLOTS` | 10 | owner Mac capacity (2026-12-06 verified) |
+| `NAC_QEMU_SLOT_PREF` | `--slot`, default 9 | gate pin; ports shift 100*(slot-1) via `tools/qemu_slots.py` (`MAX_SLOT=10` since main `53adc13`) |
+| `NAC_RT_STREAM_PARK` | 0 | every lane except fleet-instant |
+| `NAC_RT_SMP` | 1 | multi-slot TCG lanes must not starve the host |
+| `NAC_RT_MEM` | 512M default, `--mem` to override | light guest under contention |
+| `SIX_EVIDENCE` | `evidence/acceptance-<date>-<tag>` | witness output dir |
+| `SIX_TILES` / `SIX_DEADLINE` | `--tiles` / `--deadline` | six_tile knobs |
+
+Offline checks green on `zeron/fleet-acceptance`: `sh -n` + `--dry-run`
+(prints env+cmd, starts nothing), `python3 tools/full_os_witness.py --help`,
+`--self-test` (12 checks, 0 QEMU), `python3 tests/test_qemu_slots.py` 21/21.
+The gated runtime validation of this entry point is NEXT wave (needs a slot);
+`vehicle_tested=false`, `installable=false`.
