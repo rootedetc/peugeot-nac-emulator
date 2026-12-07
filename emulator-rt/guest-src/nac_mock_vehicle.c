@@ -58,6 +58,24 @@
  *   NAC_MOCK_CLOCK_OWNED_KICKS bounded SetTime re-kicks after CarInfo owns the
  *                              name (default 6; 0 disables)
  *   NAC_MOCK_CLOCK_OWNED_EVERY_MS spacing of those re-kicks (default 30000)
+ *   NAC_MOCK_VEHICLE_SENSOR_RENAME  1 = ext-temp run7 knob R-a: once, AFTER the
+ *                              real master owns org.ovip.uifwk, ReleaseName +
+ *                              RequestName com.contiautomotive.sensor so the
+ *                              master's ServiceWatcher sees one real
+ *                              serviceRemoved+serviceAdded and re-emits
+ *                              sgnInterfaceChanged (notes/re/
+ *                              exttemp-master-sensorplane-2026-12-07.md §7).
+ *                              Default 0 = never fires; the default path is
+ *                              unchanged. The name is only re-requested when
+ *                              the mock (or whichever owner exists) is the
+ *                              current holder; a foreign owner is reported and
+ *                              never touched.
+ *   NAC_MOCK_VEHICLE_PEER_RELISTEN  1 = R-b secondary (default 0): unlink the
+ *                              peer socket before dbus_server_listen and let a
+ *                              second helper replace a dead one from the pid
+ *                              file instead of giving up (see
+ *                              peer_listen_and_ready()). Default 0 keeps the
+ *                              historical single listen + PEER_LISTEN_FAIL.
  *
  * Markers: NAC_MOCK_VEHICLE_*, NAC_MOCK_STATUSLINE_* and
  * NAC_MOCK_CARINFO_SIGNAL* (watch on CarInfo's DateTime signals).
@@ -107,6 +125,8 @@ typedef void *pointer;
 
 extern pointer dbus_bus_get(int, void *);
 extern int dbus_bus_request_name(pointer, const char *, unsigned int, void *);
+extern int dbus_bus_release_name(pointer, const char *, void *);
+extern pointer dbus_bus_get_unique_name(pointer);
 extern void dbus_error_init(void *);
 extern int dbus_error_is_set(const void *);
 extern void dbus_error_free(void *);
@@ -244,6 +264,25 @@ static long long g_last_owned_kick_ms;
 static int g_owned_kicks;
 static int g_owned_kick_every_ms = 30000;
 static int g_owned_kick_max = 6;
+/* Ext-temp run7 knob R-a (NAC_MOCK_VEHICLE_SENSOR_RENAME, default off). The
+ * master's CSensorFwkProxy only registers its sensor ids inside
+ * reconnectToService, which is reached only through the QSF client's
+ * sgnInterfaceChanged. One real name flap of com.contiautomotive.sensor after
+ * the master owns org.ovip.uifwk makes the master's ServiceWatcher see a
+ * serviceRemoved+serviceAdded pair, which is the stock reason for that signal
+ * (notes/re/exttemp-master-sensorplane-2026-12-07.md §7). Fires at most once
+ * and only when the master is up and the name is held by this mock. */
+static int g_sensor_rename;
+static int g_master_owned;
+static int g_master_owner_last = -1;
+static long long g_master_owner_tick_ms;
+static int g_sensor_rename_state;          /* 0 = armed, 1 = done, -1 = failed */
+static long long g_sensor_rename_last_ms;
+static int g_sensor_rename_attempts;
+static int g_peer_relisten;
+/* DBusError used by peer_listen_and_ready(); file-scope so both the first
+ * listen and the opt-in relisten share one place. */
+static nac_slot g_peer_err;
 /* B3 date/time-status pulse. CarInfo publishes DateTimeStatusUpdated only when
  * its composite status changes, and the HMI's TimeGroup subscribes long after
  * the boot burst. Toggling one clock field through the shipped sensor plane
@@ -599,6 +638,214 @@ static int name_has_owner(const char *name)
     }
     if (dbus_error_is_set(&err)) dbus_error_free(&err);
     return owned;
+}
+
+/* ------------------------------------------------- ext-temp run7: sensor name */
+/* Both knobs below are OFF by default. With them unset this file behaves
+ * exactly as before: no ReleaseName/RequestName after startup, no unlink
+ * before the peer listen, no new marker on the boot path. */
+
+static int read_pid_file(const char *path);
+static void new_peer_connection(pointer server, pointer conn, void *data);
+
+/* Who owns com.contiautomotive.sensor right now? 1 = this mock's connection,
+ * 0 = nobody, -1 = another connection. GetNameOwner returns an error when the
+ * name is free (org.freedesktop.DBus.Error.NameHasNoOwner). */
+static int sensor_name_owned_by_mock(void)
+{
+    pointer msg, ret;
+    nac_slot err, it, data;
+    const char *iface = "org.freedesktop.DBus";
+    const char *path = "/org/freedesktop/DBus";
+    const char *member = "GetNameOwner";
+    const char *name = "com.contiautomotive.sensor";
+    const char *mine = dbus_bus_get_unique_name(g_sys_conn);
+    int owner = 0;
+    dbus_error_init(&err);
+    msg = dbus_message_new_method_call(iface, path, iface, member);
+    if (!msg) return 0;
+    dbus_message_iter_init_append(msg, &it);
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_STRING, &name);
+    ret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 2000, &err);
+    dbus_message_unref(msg);
+    if (ret) {
+        if (dbus_message_get_type(ret) != DBUS_MESSAGE_TYPE_ERROR &&
+            dbus_message_iter_init(ret, &data) &&
+            dbus_message_iter_get_arg_type(&data) == DBUS_TYPE_STRING) {
+            const char *o = 0;
+            dbus_message_iter_get_basic(&data, &o);
+            owner = (o && mine && cstreq(o, mine)) ? 1 : -1;
+        }
+        dbus_message_unref(ret);
+    }
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    return owner;
+}
+
+/* A short pause between ReleaseName and RequestName. Both calls block on
+ * their own reply, so ordering is already serialised; the gap exists so the
+ * two bus events (NameOwnerChanged for the release, then for the acquire) are
+ * distinct messages a watcher can act on in turn rather than a burst. Bounded
+ * and small: it runs inside the main loop at most once per run. */
+static void dither_ms(int ms)
+{
+    struct pollfd {
+        int fd;
+        short events;
+        short revents;
+    } fd;
+    /* No nanosleep in the -nostdlib ABI list, so wait on the system-bus fd. */
+    if (!dbus_connection_get_unix_fd(g_sys_conn, &fd.fd) || fd.fd < 0) return;
+    fd.events = 1;
+    fd.revents = 0;
+    poll(&fd, 1, ms);
+}
+
+/* R-a: one name flap after the master owns org.ovip.uifwk. Called from the
+ * main loop; every guard is a marker, and a foreign owner is never touched. */
+static void sensor_rename_tick(long long now)
+{
+    int state, rc;
+    const char *name = "com.contiautomotive.sensor";
+    if (!g_sensor_rename || g_sensor_rename_state != 0) return;
+    if (!g_master_owned) return;
+    /* Bounded retries only: a name that another process owns at every
+     * attempt is a lane problem, not something the mock should fight. */
+    if (g_sensor_rename_attempts >= 3) {
+        g_sensor_rename_state = -1;
+        fprintf(stderr,
+                "NAC_MOCK_VEHICLE_RENAME_FAIL reason=attempts_exhausted attempts=%d\n",
+                g_sensor_rename_attempts);
+        return;
+    }
+    if (g_sensor_rename_last_ms && now - g_sensor_rename_last_ms < 3000) return;
+    g_sensor_rename_last_ms = now;
+    state = sensor_name_owned_by_mock();
+    if (state < 0) {
+        g_sensor_rename_attempts++;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_RENAME_SKIP reason=owner_not_mock attempt=%d\n",
+                g_sensor_rename_attempts);
+        return;
+    }
+    if (state == 0) {
+        g_sensor_rename_attempts++;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_RENAME_SKIP reason=no_owner attempt=%d\n",
+                g_sensor_rename_attempts);
+        return;
+    }
+    g_sensor_rename_attempts++;
+    fprintf(stderr, "NAC_MOCK_VEHICLE_RENAME_BEGIN name=%s master=1 attempt=%d\n",
+            name, g_sensor_rename_attempts);
+    {
+        nac_slot err;
+        dbus_error_init(&err);
+        rc = dbus_bus_release_name(g_sys_conn, name, &err);
+        if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    }
+    fprintf(stderr, "NAC_MOCK_VEHICLE_RENAME_RELEASE name=%s rc=%d\n", name, rc);
+    dither_ms(400);
+    {
+        nac_slot err;
+        dbus_error_init(&err);
+        /* same flags as the ctor's first RequestName: no DO_NOT_QUEUE, no
+         * REPLACE - the mock only ever takes a name nobody holds. */
+        rc = dbus_bus_request_name(g_sys_conn, name, 0, &err);
+        if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    }
+    fprintf(stderr, "NAC_MOCK_VEHICLE_RENAME_REQUEST name=%s rc=%d\n", name, rc);
+    if (rc != 1) {
+        /* RequestName's only other stock answer for us is ALREADY_OWNER (4);
+         * that means the ReleaseName did not take effect, which makes the
+         * flap unobservable, so it counts as a failure for the accept rule. */
+        g_sensor_rename_state = (rc == 4) ? 0 : -1;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_RENAME_FAIL reason=request_rc rc=%d\n", rc);
+        return;
+    }
+    g_sensor_rename_state = 1;
+    fprintf(stderr, "NAC_MOCK_VEHICLE_RENAME rc=1 name=%s once=1 after_master=1\n", name);
+}
+
+/* The master owns org.ovip.uifwk only after its init sequence; polling its
+ * ownership from our own loop is the same shape as carinfo_owner_tick and
+ * costs one NameHasOwner every 5 s. Logs the 0 -> 1 edge once. */
+static void master_owner_tick(void)
+{
+    long long now = mono_ms();
+    int owned;
+    nac_slot err;
+    if (!g_sensor_rename || !g_sys_conn) return;
+    if (now - g_master_owner_tick_ms < 5000) return;
+    g_master_owner_tick_ms = now;
+    dbus_error_init(&err);
+    owned = dbus_bus_name_has_owner(g_sys_conn, BROKER_DEST, &err);
+    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    if (owned == g_master_owner_last) return;
+    g_master_owner_last = owned;
+    g_master_owned = owned;
+    fprintf(stderr, "NAC_MOCK_VEHICLE_MASTER_OWNER name=%s owned=%d\n",
+            BROKER_DEST, owned);
+}
+
+/* R-b secondary (NAC_MOCK_VEHICLE_PEER_RELISTEN=1): the first listen stays
+ * byte-for-byte the historical call; only a second helper (a respawn) unlinks
+ * the stale socket and retries once, and only after checking the pid file of
+ * the previous helper. A live previous helper is left strictly alone. */
+static int peer_relisten_fallback(void)
+{
+    /* SENSOR_BUS_ADDR is "unix:path=/tmp/nac-sensor-bus"; the socket the
+     * mock must unlink is the path part after the "unix:path=" prefix. */
+    const char *pfx = "unix:path=";
+    const char *path = &SENSOR_BUS_ADDR[(int)sizeof("unix:path=") - 1];
+    const char *pidf = "/tmp/nac-mock-vehicle.pid";
+    struct nac_error_head *eh = (struct nac_error_head *)&g_peer_err;
+    int i, plen = (int)sizeof("unix:path=") - 1, ok = 1;
+    int prev, alive, urc;
+    extern int unlink(const char *);
+    extern int getpid(void);
+    extern int kill(int, int);
+    for (i = 0; i < plen; i++)
+        if (SENSOR_BUS_ADDR[i] != pfx[i]) ok = 0;
+    if (!ok) path = SENSOR_BUS_ADDR;   /* defensive: never unlink a guessed path */
+    prev = read_pid_file(pidf);
+    alive = prev > 0 && prev != getpid() && kill(prev, 0) == 0;
+    fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_RELISTEN rc=0 err=%s prev_pid=%d alive=%d\n",
+            eh->name ? eh->name : "(null)", prev, alive);
+    if (alive) {
+        fprintf(stderr,
+                "NAC_MOCK_VEHICLE_PEER_RELISTEN_SKIP reason=previous_helper_alive pid=%d\n",
+                prev);
+        return 0;
+    }
+    urc = unlink(path);
+    fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_RELISTEN unlink=%s rc=%d\n", path, urc);
+    dbus_error_init(&g_peer_err);
+    g_server = dbus_server_listen(SENSOR_BUS_ADDR, &g_peer_err);
+    fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_RELISTEN rc=%d err=%s\n",
+            g_server && !dbus_error_is_set(&g_peer_err) ? 1 : 0,
+            dbus_error_is_set(&g_peer_err) && eh->name ? eh->name : "(null)");
+    return g_server && !dbus_error_is_set(&g_peer_err);
+}
+
+static void peer_listen_and_ready(void)
+{
+    dbus_error_init(&g_peer_err);
+    g_server = dbus_server_listen(SENSOR_BUS_ADDR, &g_peer_err);
+    if ((!g_server || dbus_error_is_set(&g_peer_err)) && g_peer_relisten) {
+        /* fall through to the historical failure marker when the retry fails */
+        (void)peer_relisten_fallback();
+    }
+    if (!g_server || dbus_error_is_set(&g_peer_err)) {
+        struct nac_error_head *peh = (struct nac_error_head *)&g_peer_err;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_LISTEN_FAIL err=%s\n",
+                peh->name ? peh->name : "(null)");
+        if (dbus_error_is_set(&g_peer_err)) dbus_error_free(&g_peer_err);
+        return;
+    }
+    dbus_server_set_new_connection_function(g_server, (void *)new_peer_connection, 0, 0);
+    dbus_server_set_watch_functions(g_server, (void *)watch_add, (void *)watch_remove,
+                                    (void *)watch_toggle, 0, 0);
+    fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_READY addr=%s\n",
+            dbus_server_get_address(g_server));
 }
 
 static int object_introspectable(const char *dest, const char *path)
@@ -1539,6 +1786,26 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
                     "max=%d first_ms=%d id=%d\n", g_pulse_every_ms, g_pulse_len_ms,
                     g_pulse_max, g_pulse_first_ms, g_pulse_field_id);
     }
+    {
+        /* Ext-temp run7 knobs. Both default OFF: unset/empty/'0' keeps the
+         * historical behaviour exactly (no post-start rename, single listen).
+         * Any other value is reported and treated as off, so a typo cannot
+         * silently turn an experiment on. */
+        const char *rn = getenv("NAC_MOCK_VEHICLE_SENSOR_RENAME");
+        const char *pr = getenv("NAC_MOCK_VEHICLE_PEER_RELISTEN");
+        g_sensor_rename = rn && rn[0] == '1' && !rn[1];
+        g_peer_relisten = pr && pr[0] == '1' && !pr[1];
+        if (rn && rn[0] && !g_sensor_rename)
+            fprintf(stderr, "NAC_MOCK_VEHICLE_SENSOR_RENAME_INVALID value=%s default=0\n", rn);
+        if (pr && pr[0] && !g_peer_relisten)
+            fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_RELISTEN_INVALID value=%s default=0\n", pr);
+        if (g_sensor_rename)
+            fprintf(stderr,
+                    "NAC_MOCK_VEHICLE_SENSOR_RENAME_ARMED name=com.contiautomotive.sensor "
+                    "after_master=%s once=1\n", BROKER_DEST);
+        if (g_peer_relisten)
+            fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_RELISTEN_ARMED addr=%s\n", SENSOR_BUS_ADDR);
+    }
     if (broker_env && broker_env[0] == '0') g_broker_enabled = 0;
     if (rounds_env) g_broker_max_rounds = (int)strtol(rounds_env, 0, 10);
     if (powertrain_env && powertrain_env[0]) {
@@ -1654,21 +1921,12 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         }
     }
 
-    /* Peer D-Bus server first: getSockAddress must return a live address. */
-    dbus_error_init(&err);
-    g_server = dbus_server_listen(SENSOR_BUS_ADDR, &err);
-    if (!g_server || dbus_error_is_set(&err)) {
-        ename = ((struct nac_error_head *)&err)->name;
-        fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_LISTEN_FAIL err=%s\n",
-                ename ? ename : "(null)");
-        if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    /* Peer D-Bus server first: getSockAddress must return a live address.
+     * With NAC_MOCK_VEHICLE_PEER_RELISTEN unset the body is exactly the
+     * historical listen (same call, same failure marker). */
+    peer_listen_and_ready();
+    if (!g_server || dbus_error_is_set(&g_peer_err))
         return;
-    }
-    dbus_server_set_new_connection_function(g_server, (void *)new_peer_connection, 0, 0);
-    dbus_server_set_watch_functions(g_server, (void *)watch_add, (void *)watch_remove,
-                                    (void *)watch_toggle, 0, 0);
-    fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_READY addr=%s\n",
-            dbus_server_get_address(g_server));
 
     dbus_error_init(&err);
     g_sys_conn = dbus_bus_get(DBUS_BUS_SYSTEM, &err);
@@ -1809,6 +2067,8 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         now = mono_ms();
         carinfo_owner_tick();
         carinfo_owned_kick_tick();
+        master_owner_tick();
+        sensor_rename_tick(now);
         clock_status_pulse_tick(now);
         if (g_necho && (now - g_last_echo_ms) >= g_echo_every_ms) {
             int e, any = 0;
