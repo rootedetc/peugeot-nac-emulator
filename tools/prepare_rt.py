@@ -940,7 +940,7 @@ def build_b9_rct():
     would leave the seeded name unreadable. Data only (a copy of the packed
     factory RCT plus three declared rows); no shipped byte is touched.
     """
-    tool = REPO / "tools" / "settings_b9_rct_fixture.py"
+    tool = ROOT / "tools" / "settings_b9_rct_fixture.py"  # 2026-12-07 lead fix: the tool lives in OUR tools/, not the vendored upstream
     r = subprocess.run([sys.executable, str(tool)], capture_output=True, text=True)
     if r.returncode != 0:
         print(r.stdout); print(r.stderr)
