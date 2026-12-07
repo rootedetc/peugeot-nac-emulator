@@ -1372,6 +1372,11 @@ def main():
                  # none of them changes what a consumer is given.
                  'NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_ECHO',
                  'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
+                 # 2026-12-07 ext-temp run7 (zeron/fleet-exttemp-run7): the
+                 # sensor-rename / peer-relisten knobs must reach the guest or
+                 # the run measures nothing (must show ..._ARMED on console).
+                 'NAC_MOCK_VEHICLE_SENSOR_RENAME',
+                 'NAC_MOCK_VEHICLE_PEER_RELISTEN',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
                  # Media content provider switch (nac-tile-apps.sh
