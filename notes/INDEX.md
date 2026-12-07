@@ -114,9 +114,11 @@ at nac-exploit-lab.
   `re/phone-telephony-contract-2026-12-07.md`, `re/media-mock-contract-2026-12-07.md`,
   `re/swl-verifier-2026-12-07.md`, `re/nav-cpersistence-32-2026-12-07.md`,
   `re/confstore-abi-2026-12-07.md`, `re/internet-service-contract-2026-12-07.md`,
-  `re/internet-features-u1-2026-12-07.md`, `phone-run-2026-12-07.md`,
-  `nav-holder-run-2026-12-07.md`, `swl-driverA-run-2026-12-07.md`,
-  `ext-temperature-2026-12-06.md`, `climate-ownership-plan-2026-12-07.md`
+  `re/internet-features-u1-2026-12-07.md`, `re/wifi-mgrservice-contract-2026-12-07.md`,
+  `phone-run-2026-12-07.md`, `nav-holder-run-2026-12-07.md`,
+  `swl-driverA-run-2026-12-07.md`, `media-open-trigger-run-2026-12-07.md`,
+  `climate-r1-run-2026-12-07.md`, `ext-temperature-2026-12-06.md`,
+  `climate-ownership-plan-2026-12-07.md`
 - RE specs: `re/` (distilled static-RE specs with artifact SHA-256 pins;
   current: `re/swl-verifier-recon.md` update-verifier recon,
   `re-2026-11-28.md` HmiAfwk in-process correction + navcore provider contract
