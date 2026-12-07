@@ -36,6 +36,13 @@ case "$MODE" in
 finish)
     echo SIX_SCRIPT
     /bin/busybox tail -60 "$WORK/../nac-tile-apps.log" 2>/dev/null
+    # r2: the shipped indexer's own log (its start, DB, stat probes, walk and
+    # failure lines) rides the end-of-run dump, so a no-rows result does not
+    # need one more console round trip to explain itself.
+    echo SIX_MEDIA_INDEX_LOG
+    /bin/busybox grep -aE 'NAC_MMS_INDEX|NAC_MEDIA_JUKEBOX|jukebox|mms' \
+        "$WORK/mms-index.log" 2>/dev/null | /bin/busybox tail -80
+    echo SIX_MEDIA_INDEX_LOG_END
     echo SIX_HMI_GROUPS
     /bin/busybox tail -n 4000 "$HMI_LOG" 2>/dev/null | /bin/busybox grep -aE \
         'NAC_RT_GROUP|NAC_RT_STATUSBAR_(ATTACH|REPARENT|SHARED_LAYOUT|FRAME)|NAC_RT_STATUSLINE_FORCE|NAC_RT_SCREENAREA' | /bin/busybox tail -300
@@ -176,11 +183,23 @@ media)
     echo SIX_MEDIA_INDEX
     echo "SIX_MEDIA_INDEX_WALK=$(/bin/busybox grep -ac 'NAC_MMS_INDEX_WALK' /tmp/nac-tile-apps/mms-index.log /dev/null 2>/dev/null | /bin/busybox awk -F: '{s+=$2} END{print s+0}')"
     echo "SIX_MEDIA_INDEX_DB=$(/bin/busybox grep -ac 'NAC_MMS_INDEX_DB' /tmp/nac-tile-apps/mms-index.log /dev/null 2>/dev/null | /bin/busybox awk -F: '{s+=$2} END{print s+0}')"
+    # r2: the two run-r1 failure modes each get their own line, so a repeat is
+    # readable from the summary alone: is the tree on disk, is the writer's DB
+    # directory writable, and did the writer's own opendir of the tree succeed.
+    echo "SIX_MEDIA_INDEX_TREE_FILES=$(/bin/busybox find /media/datastore_rw/jukebox -type f 2>/dev/null | /bin/busybox wc -l)"
+    echo "SIX_MEDIA_INDEX_DBDIR=$(/bin/busybox ls -ld /var/lib/mms 2>/dev/null | /bin/busybox awk '{print $1}')"
+    echo "SIX_MEDIA_INDEX_PAYLOAD=$(/bin/busybox ls -d /tmp/nac/assets/media-jukebox /nac/assets/media-jukebox 2>/dev/null | /bin/busybox tr '\n' ' ')"
+    /bin/busybox grep -a '^NAC_MMS_INDEX_WALK event=result' /tmp/nac-tile-apps/mms-index.log 2>/dev/null \
+        | /bin/busybox tail -3 | /bin/busybox sed -e 's/^/SIX_MEDIA_INDEX_WALK_RESULT /'
+    /bin/busybox grep -a '^NAC_MMS_INDEX_PATH ' /tmp/nac-tile-apps/mms-index.log 2>/dev/null \
+        | /bin/busybox tail -8 | /bin/busybox sed -e 's/^/SIX_MEDIA_INDEX_PATH /'
+    /bin/busybox grep -aE '^NAC_MMS_INDEX_(DBDIR|CHECK|TIMEOUT|STALE_DB|LOG )|^NAC_MMS_INDEX_START ' \
+        /tmp/nac-tile-apps/mms-index.log 2>/dev/null \
+        | /bin/busybox tail -12 | /bin/busybox sed -e 's/^/SIX_MEDIA_INDEX_HARNESS /'
     for db in /var/lib/mms/jukebox.db /var/lib/mms/${NAC_TILE_MMS_INDEX_UUID:-jukebox}.db; do
         [ -f "$db" ] || continue
         echo "SIX_MEDIA_INDEX_DB_FILE path=$db size=$(/bin/busybox wc -c <"$db" 2>/dev/null) sha256=$(/bin/busybox sha256sum "$db" 2>/dev/null | /bin/busybox awk '{print $1}')"
     done
-    echo "SIX_MEDIA_INDEX_TREE files=$(/bin/busybox find /media/datastore_rw/jukebox -type f 2>/dev/null | /bin/busybox wc -l)"
     /bin/busybox grep -aE 'NAC_MMS_INDEX_(START|DONE|TIMEOUT|DB|WALK)' \
         /tmp/nac-tile-apps/mms-index.log 2>/dev/null \
         | /bin/busybox tail -20 | /bin/busybox sed -e 's/^/SIX_MEDIA_INDEX_MARK /'

@@ -165,6 +165,27 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn("start_media_indexer() {", self.sh)
         self.assertIn('[ "${NAC_TILE_MMS_INDEX:-0}" = 1 ]', self.sh)
 
+    def test_r2_payload_root_is_not_the_initramfs_path(self):
+        """run r1 read the fixture from /nac, which the chroot cannot see."""
+        self.assertIn("nac_payload_root() {", self.sh)
+        self.assertIn('src_dir=${NAC_TILE_MEDIA_JBX_SRC:-$payload/assets/media-jukebox}', self.sh)
+        self.assertNotIn('src_dir=${NAC_TILE_MEDIA_JBX_SRC:-/nac/', self.sh)
+        self.assertIn("cas_payload=$(nac_payload_root)", self.sh)
+
+    def test_r2_dbdir_is_created_before_the_start(self):
+        self.assertIn("nac_ensure_dbdir() {", self.sh)
+        self.assertIn("nac_mms_rw_dir() {", self.sh)
+        ensure = self.sh.index('nac_ensure_dbdir "$rwdir"')
+        start = self.sh.index('"$alias" $args')
+        self.assertLess(ensure, start, "the dir must exist before the writer starts")
+        self.assertIn("NAC_MMS_INDEX_DBDIR path=$d state=$st writable=$w", self.sh)
+        # it reads the stock config instead of hard-coding the path twice
+        self.assertIn("mms_rw_dir", self.sh)
+        self.assertIn("/var/lib/mms", self.sh)
+
+    def test_r2_start_line_repeats_the_s1_gap(self):
+        self.assertIn("s1_gap=no_shipped_starter_in_image", self.sh)
+
     def test_alias_points_at_the_shipped_binary(self):
         self.assertIn("/bin/ln -sf /usr/bin/media-player", self.sh)
 
@@ -192,6 +213,8 @@ class EnvForwarding(unittest.TestCase):
         for knob in ("NAC_TILE_MMS_INDEX", "NAC_TILE_MMS_INDEX_UUID",
                      "NAC_TILE_MMS_INDEX_ARGS", "NAC_TILE_MMS_INDEX_WAIT",
                      "NAC_TILE_MEDIA_JBX_SRC", "NAC_TILE_MEDIA_JBX_ROOT",
+                     # r2: resolved inside the chroot, overridable from outside
+                     "NAC_TILE_PAYLOAD_ROOT", "NAC_TILE_MMS_CONF",
                      "NAC_MMS_MOCK_WITH_INDEX"):
             self.assertIn(f"'{knob}'", src, knob)
 
@@ -205,6 +228,13 @@ class EnvForwarding(unittest.TestCase):
         src = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
         self.assertIn("SIX_MEDIA_INDEX", src)
         self.assertIn("SIX_MEDIA_INDEX_DB_FILE", src)
+
+    def test_evidence_snapshot_names_the_r1_failure_modes(self):
+        src = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        for line in ("SIX_MEDIA_INDEX_TREE_FILES", "SIX_MEDIA_INDEX_DBDIR",
+                     "SIX_MEDIA_INDEX_WALK_RESULT", "SIX_MEDIA_INDEX_PATH",
+                     "SIX_MEDIA_INDEX_HARNESS", "SIX_MEDIA_INDEX_LOG"):
+            self.assertIn(line, src, line)
 
 
 class JukeboxTree(unittest.TestCase):
@@ -286,6 +316,127 @@ class JukeboxTree(unittest.TestCase):
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("NAC_MEDIA_JUKEBOX_TREE_OK", r.stdout)
+
+
+class LauncherRuntime(unittest.TestCase):
+    """Run the REAL launcher functions on the host (no QEMU, no rootfs).
+
+    The r1 failures were path mistakes inside a shell hook, which a source-text
+    assertion cannot catch.  These tests source nac-tile-apps.sh with
+    NAC_TILE_LIB_ONLY=1 and call the staging functions in a temp directory.
+    Every /bin/busybox call is shadowed by a PATH shim, so the host run behaves
+    like the guest's busybox without needing one.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        self.bin = self.d / "bin"
+        self.bin.mkdir()
+        bb = self.bin / "busybox"
+        bb.write_text('#!/bin/sh\nexec "$@"\n')
+        bb.chmod(0o755)
+        self.payload = self.d / "payload"
+        self.src = self.payload / "assets" / "media-jukebox"
+        self.src.mkdir(parents=True)
+        JBX.build_tree(str(self.src), files=3)
+        self.media = self.d / "media"
+        self.var = self.d / "var"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run(self, env_extra: str, body: str) -> tuple[int, str]:
+        script = self.d / "run.sh"
+        script.write_text(
+            "set -e\n"
+            f"PATH={self.bin}:/usr/bin:/bin:$PATH\n"
+            f"NAC_TILE_LIB_ONLY=1 NAC_DIR={self.d / 'nac'} "
+            f"NAC_TILE_WORK={self.d / 'work'} "
+            f"NAC_TILE_PAYLOAD_ROOT={self.payload} "
+            f"NAC_TILE_MEDIA_JBX_ROOT={self.media / 'jukebox'} "
+            "NAC_TILE_MMS_INDEX=1\n"
+            f"export NAC_TILE_LIB_ONLY NAC_DIR NAC_TILE_WORK NAC_TILE_PAYLOAD_ROOT "
+            f"NAC_TILE_MEDIA_JBX_ROOT NAC_TILE_MMS_INDEX\n"
+            f"{env_extra}\n"
+            f". '{ROOT / 'emulator-rt/guest/nac-tile-apps.sh'}'\n"
+            f"{body}\n")
+        r = subprocess.run(["sh", str(script)], capture_output=True, text=True,
+                           timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_stage_copies_the_tree_to_the_path_the_writer_reads(self):
+        rc, out = self._run("", "stage_media_jukebox")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("NAC_MEDIA_JUKEBOX_TREE_READY", out)
+        self.assertNotIn("TREE_MISSING", out)
+        staged = sorted(p.name for p in (self.media / "jukebox").rglob("*.wav"))
+        self.assertEqual(len(staged), 3, staged)
+        self.assertIn("seen=3", out)
+
+    def test_missing_payload_is_named_with_its_candidates(self):
+        rc, out = self._run(f"NAC_TILE_MEDIA_JBX_SRC={self.d}/nope",
+                            "stage_media_jukebox || echo LAUNCHER_RC=$?")
+        self.assertIn("NAC_MEDIA_JUKEBOX_TREE_MISSING", out)
+        self.assertIn("NAC_MEDIA_JUKEBOX_TREE_CANDIDATE", out)
+        self.assertIn("LAUNCHER_RC=1", out)
+
+    def test_dbdir_is_created_writable(self):
+        rc, out = self._run("", f"nac_ensure_dbdir {self.var}/lib/mms")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"NAC_MMS_INDEX_DBDIR path={self.var}/lib/mms state=created "
+                      "writable=1", out)
+        self.assertTrue((self.var / "lib/mms").is_dir())
+
+    def test_dbdir_existing_is_reported_not_recreated(self):
+        (self.var / "lib/mms").mkdir(parents=True)
+        rc, out = self._run("", f"nac_ensure_dbdir {self.var}/lib/mms")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("state=exists writable=1", out)
+
+    def test_dbdir_failure_is_fatal_and_named(self):
+        blocker = self.d / "blocker"
+        blocker.write_text("x")
+        rc, out = self._run("", f"if nac_ensure_dbdir {blocker}/lib/mms; then "
+                                "echo LAUNCHER_RC=0; else echo LAUNCHER_RC=1; fi")
+        self.assertIn("state=FAILED writable=0", out)
+        self.assertIn("LAUNCHER_RC=1", out)
+
+    def test_payload_root_falls_back_to_the_chroot_copy(self):
+        # $NAC_DIR is /tmp/nac inside the chroot; its sibling assets/ is the
+        # payload.  r1 looked at /nac instead and found nothing.
+        root = self.d / "chroot"
+        nac = root / "tmp" / "nac"
+        nac.mkdir(parents=True)
+        (root / "tmp" / "assets" / "media-jukebox").mkdir(parents=True)
+        script = self.d / "pr.sh"
+        script.write_text(
+            f"PATH={self.bin}:/usr/bin:/bin:$PATH\n"
+            f"NAC_TILE_LIB_ONLY=1 NAC_DIR={nac} NAC_TILE_WORK={self.d / 'work'} "
+            "NAC_TILE_PAYLOAD_ROOT=\n"
+            ". '" + str(ROOT / 'emulator-rt/guest/nac-tile-apps.sh') + "'\n"
+            "NAC_DIR=" + str(nac) + "\n"
+            "nac_payload_root\n")
+        r = subprocess.run(["sh", str(script)], capture_output=True, text=True,
+                           timeout=60,
+                           env={**os.environ, "NAC_TILE_PAYLOAD_ROOT": ""})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        got = os.path.realpath(r.stdout.strip().splitlines()[-1])
+        self.assertEqual(got, os.path.realpath(root / "tmp"))
+
+    def test_rw_dir_comes_from_the_stock_config(self):
+        cfg = self.d / "mms.conf"
+        # The path comes from the config, not from a hard-coded literal.
+        cfg.write_text("[MMS]\nmms_rw_dir=/var/lib/mms\njukebox_path=/media/x\n")
+        rc, out = self._run(f"NAC_TILE_MMS_CONF={cfg}", "nac_mms_rw_dir")
+        self.assertIn("/var/lib/mms", out)
+        cfg.write_text("[MMS]\nmms_rw_dir=/srv/mmsdb\n")
+        rc, out = self._run(f"NAC_TILE_MMS_CONF={cfg}", "nac_mms_rw_dir")
+        self.assertIn("/srv/mmsdb", out)
+        # An unreadable config falls back to the documented default.
+        rc, out = self._run(f"NAC_TILE_MMS_CONF={self.d}/no-such.conf",
+                            "nac_mms_rw_dir")
+        self.assertIn("/var/lib/mms", out)
 
 
 class Classifier(unittest.TestCase):
@@ -394,7 +545,7 @@ class Classifier(unittest.TestCase):
                             str(ROOT / "tools/media_stockwriter_readout.py"),
                             "--self-test"], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("8/8 passed", r.stdout)
+        self.assertRegex(r.stdout, r"self-test: (\d+)/\1 passed")
 
 
 @unittest.skipUnless(FIRMWARE.is_dir(), "firmware tree not present")

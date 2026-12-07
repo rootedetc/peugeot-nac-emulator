@@ -38,12 +38,12 @@ and reader accept?**
 |---|---|---|
 | RE note | `notes/re/media-stockwriter-2026-12-07.md` | pins, addresses, the "no starter in this image" finding, S1–S3 |
 | tree fixture | `tools/media_jukebox_fixture.py` | builds/verifies the 3-file / 2-dir WAV tree + manifest (data only) |
-| observer | `emulator-rt/guest-src/nac_mms_index.c` | `NAC_MMS_INDEX_{DB,WALK,UNLINK,NO_REAL}` in the indexer process |
+| observer | `emulator-rt/guest-src/nac_mms_index.c` | `NAC_MMS_INDEX_{DB,WALK,PATH,CHECK,UNLINK,NO_REAL}` in the indexer process |
 | observer build | `emulator-rt/guest-src/build_mms_index.sh` | `-nostdlib` guest ABI → `libNacMmsIndex.so` |
-| launcher hook | `emulator-rt/guest/nac-tile-apps.sh` `stage_media_jukebox()` / `start_media_indexer()` | stage the tree, argv[0] alias, start the shipped binary, bounded wait |
-| classifier | `tools/media_stockwriter_readout.py` | `MEDIA_STOCKWRITER {…}` verdict, fail-closed |
-| evidence snapshot | `emulator-rt/guest/nac-evidence.sh` mode `media` | adds `SIX_MEDIA_INDEX*` (read-only) |
-| tests | `tests/test_media_stockwriter.py` | 38 offline tests, no QEMU |
+| launcher hook | `emulator-rt/guest/nac-tile-apps.sh` `nac_payload_root()` / `nac_mms_rw_dir()` / `nac_ensure_dbdir()` / `stage_media_jukebox()` / `start_media_indexer()` | resolve the in-chroot payload root, stage the tree, create `mms_rw_dir`, argv[0] alias, start the shipped binary, bounded wait |
+| classifier | `tools/media_stockwriter_readout.py` | `MEDIA_STOCKWRITER {…}` verdict, fail-closed, errno-aware |
+| evidence snapshot | `emulator-rt/guest/nac-evidence.sh` mode `media` + `finish` | `SIX_MEDIA_INDEX*` (tree files, dbdir, walk result, stat probes, harness lines) + the indexer's own log |
+| tests | `tests/test_media_stockwriter.py` | 57 offline tests, no QEMU (7 of them RUN the launcher functions on the host) |
 | PLT tool | `tools/plt_map.py` | correct BL call-site scan for these PIE binaries |
 
 **Honesty limits of the observer:** it never defines a row reader
@@ -57,7 +57,56 @@ does not depend on a guest-side reader this package could have faked.
 image starts `jukebox-player` (§3.1 of the RE note). The launcher creates the
 `argv[0]` alias in RAM and starts `/usr/bin/media-player` itself. The binary,
 its config and everything it does are stock; **who started it is not.** That is
-labelled here and must be repeated in any claim.
+labelled here, in `NAC_MMS_INDEX_START … s1_gap=no_shipped_starter_in_image`,
+and must be repeated in any claim.
+
+---
+
+## 2b. Run r1 (2026-12-07, slot 5) — what actually failed, and r2's fix
+
+r1's console (`/tmp/nac-media-stockwriter-r1/console-final.log`) shows
+`NAC_MEDIA_JUKEBOX_TREE_MISSING src=/nac/assets/media-jukebox`,
+`NAC_MMS_INDEX_DB event=create … rc=-1` twice, no DB and no rows. Two harness
+faults, not indexer behaviour:
+
+1. **Fixture invisible to the indexer (chroot).** The tile launcher runs inside
+   the guest chroot (`enter-guest-rt.sh`: `chroot /mnt/root /bin/sh …`), so its
+   `/` is the firmware rootfs. The payload is packed at `/nac` and copied to
+   `/tmp/nac` **in the initramfs**, so inside the chroot the payload is
+   `/tmp/nac` (i.e. `/mnt/root/tmp/nac`) — `/nac` does not exist. r1 read its
+   fixture from `/nac/assets/media-jukebox`, found nothing, staged nothing, and
+   the indexer had no tree to walk. Fix: `nac_payload_root()` resolves the
+   payload the way every other in-chroot hook does (`$NAC_DIR/../assets` =
+   `/tmp/nac/assets`, then `/nac`, then the `/mnt/root/...` projections), logs
+   the candidates it tried (`NAC_MEDIA_JUKEBOX_TREE_VIEW`,
+   `…_TREE_MISSING` + `…_TREE_CANDIDATE`), and `stage_media_jukebox` re-reads
+   the staged tree (`seen=`, `dirs=`) so "staged nowhere" and "staged where the
+   writer cannot see" are different lines. `stage_media_cas` had the same bug
+   and is fixed the same way.
+2. **DB directory absent.** `/var/lib/mms` is created by
+   `/etc/tmpfiles.d/mms.conf`, which only runs under stock systemd. The
+   diagnostic lane mounts a fresh tmpfs on `/var` and never runs tmpfiles, so
+   the directory did not exist and the writer's `open(O_CREAT)` on
+   `/var/lib/mms/jukebox.db` could not succeed — this is r1's `create rc=-1`.
+   Fix: `nac_mms_rw_dir()` reads `mms_rw_dir` from the stock `/etc/mms.conf`
+   (falling back to `/var/lib/mms`), `nac_ensure_dbdir()` creates it (0770,
+   the tmpfiles mode) before the start and logs
+   `NAC_MMS_INDEX_DBDIR path=… state=created|exists|FAILED writable=0|1`; a
+   failure aborts the start (`NAC_MMS_INDEX_DBDIR_FAIL`). The observer also
+   prints `NAC_MMS_INDEX_CHECK event=dbdir exists=<0|1> errno=<e>` whenever the
+   writer's DB open fails.
+
+Both fixes are guest-filesystem staging only (a directory in the tmpfs overlay,
+fixture bytes copied to the tree the writer already reads). No firmware rootfs
+byte, QML file or binary is touched, and the guard that keeps
+`stage_media_cas` from staging the indexer's own DB is unchanged.
+
+**Observer/classifier additions (r2):** `WALK event=result … ok= errno=` for
+the writer's own `opendir` of the tree, `DB event=done … rc= errno=` for every
+open result, `PATH event=… kind=root|db|dbdir` for the stat probes the writer
+makes (the guest's `stat` is `__xstat@GLIBC_2.4` — the plain `stat` symbol is
+not exported by this libc — so all four spellings are interposed), and
+`CHECK event=dbdir`. The classifier gains `no-dbdir` and `no-visible-tree`.
 
 ---
 
@@ -83,8 +132,17 @@ build in this package).
 
 ## 4. The gated run (one command, slot placeholder)
 
-Replace `<slot>` (1..10). Ports shift 100 × (slot − 1); the witness derives
-them from `qemu_slots.py`.
+**r2 (2026-12-07, after the fixes in §2b).** Replace `<slot>` (1..10). Build
+first (§3). Ports shift 100 × (slot − 1); the witness derives them from
+`qemu_slots.py`.
+
+```sh
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_AFW_NATIVE=1 NAC_RT_AEC_DEBUG=0 NAC_MASTER_OWN_WAIT_SECS=180 NAC_RT_STATUSLINE_FORCE=0 NAC_TILE_MMS_INDEX=1 NAC_TILE_MMS_INDEX_UUID=jukebox NAC_TILE_MMS_INDEX_WAIT=120 NAC_TILE_MEDIA_CAS=1 NAC_TILE_STAT_SPY=1 NAC_TILE_DBUS_TRACE=1 SIX_TILES=media SIX_BOOT_RETRIES=0 SIX_DEADLINE=1500 SIX_STALL=600 SIX_EVIDENCE=/tmp/nac-media-stockwriter-r2 sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+```
+
+**r1 (2026-12-07, slot 5) — superseded, kept for the record.** Same command
+with `SIX_EVIDENCE=/tmp/nac-media-stockwriter-r1`; it produced
+`NAC_MEDIA_JUKEBOX_TREE_MISSING` and `create rc=-1` (§2b).
 
 ```sh
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> \
@@ -102,6 +160,10 @@ sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
 
 * `NAC_TILE_MMS_INDEX=1` arms staging + the indexer + the observer. Off by
   default, so no other lane changes.
+* `NAC_TILE_PAYLOAD_ROOT` / `NAC_TILE_MEDIA_JBX_SRC` / `NAC_TILE_MMS_CONF` are
+  r2 escape hatches, normally left unset: the launcher resolves
+  `/tmp/nac/assets` (the chroot copy of `/nac`) and the stock `/etc/mms.conf`
+  itself.
 * `NAC_TILE_MMS_MODE` is deliberately **not** set: with the stock writer on,
   the mock provider stands down (`NAC_MMS_PROVIDER_STANDDOWN`) rather than
   answer `ListDevices` for a device the real writer produced. To compare the
@@ -182,6 +244,31 @@ SIX_MEDIA_INDEX_MARK NAC_MMS_INDEX_DONE …
 
 ## 7. Offline test result (this branch)
 
+### r2 (2026-12-07, after §2b)
+
+```text
+$ python3 -m unittest tests.test_media_stockwriter -v
+Ran 57 tests — OK
+
+$ python3 tools/media_stockwriter_readout.py --self-test
+self-test: 10/10 passed      (rows-written / no-reader / no-rows / no-writer /
+                              no-data / no-claim / no-dbdir / no-visible-tree /
+                              no-data-without-snapshot / marker format)
+$ sh emulator-rt/guest-src/build_mms_index.sh
+libNacMmsIndex built: …/guest/libNacMmsIndex.so (11216 bytes)
+```
+
+7 of the 57 tests **execute the real launcher functions** on the host
+(`NAC_TILE_LIB_ONLY=1`, `/bin/busybox` shadowed by a PATH shim): the tree is
+copied to the writer's root, a missing payload is named with its candidates,
+`mms_rw_dir` comes from the config (not a literal), the DB directory is
+created 0770 and a failure is fatal, and the chroot payload root resolves to
+`$NAC_DIR/..`. A source-text assertion cannot catch a path mistake inside a
+shell hook — run r1 is the proof of that.
+
+### r1 (2026-12-07, before §2b)
+
+
 ```text
 $ python3 -m unittest tests.test_media_stockwriter -v
 Ran 38 tests — OK
@@ -205,16 +292,30 @@ drift from the text the classifier expects.
 
 **Observation (offline, this package):** the tree fixture, observer, launcher
 hook, evidence snapshot and classifier exist, build, and are unit-tested; the
-observer's build produces a guest-ABI `.so` exporting exactly the five
-interposers and the formatter; the tree and library are inside `rt.cpio.gz`.
+observer's build produces a guest-ABI `.so` exporting exactly the interposers
+and the formatter; the tree and library are inside `rt.cpio.gz`.
 
-**Inference (not proof):** that `media-player` under the `jukebox-player` alias
-will complete an index of this tree in a TCG guest within the bounded wait, and
-that the DB it writes is the schema-1 layout the reader opens.
+**Observation (r1 runtime, `/tmp/nac-media-stockwriter-r1/console-final.log`):**
+the shipped binary started under the `jukebox-player` alias
+(`NAC_MMS_INDEX_START pid=2722`), the observer was preloaded
+(`NAC_TILE_MMS_INDEX tile=media preload=1`), the tree was **not** staged
+(`NAC_MEDIA_JUKEBOX_TREE_MISSING src=/nac/assets/media-jukebox`), and the
+writer's DB open did not succeed. Exactly which call failed is **not** proven
+by r1: its console carries no result line, and its `rc=-1` lines are the
+observer's attempt lines (a pair per call), not failures. r2 prints the result
+line with errno for every attempt so this cannot recur.
+
+**Inference (not proof):** that the launcher's `/nac` path is the reason the
+tree was missing (it is the only path the hook used, and `/nac` is the
+initramfs path the chroot hides — §2b), and that the absent `/var/lib/mms`
+is the reason the DB open failed (no tmpfiles runs in this lane; the directory
+never appears in the r1 console).
 
 **No-claim:** everything about runtime — whether the indexer starts, whether it
 finishes, whether it writes rows, whether the app then opens that DB. §1 is the
-list of questions this run answers.
+list of questions this run answers. The S1 gap (no shipped starter for
+`jukebox-player` in this image) is unchanged: any pass still rests on the
+harness having started the stock binary itself.
 
 ---
 
