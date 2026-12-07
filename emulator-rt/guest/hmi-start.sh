@@ -60,17 +60,23 @@ mkdir -p /run/dbus /tmp/dltoffline /run/systemd/system /dev/shm
 mount -t tmpfs tmpfs /dev/shm
 
 # On-demand tile-app diagnostics (nac-tile-apps.sh diag) are launched from the
-# initramfs shell, which does not inherit this environment. Persist the two
-# trace switches in RAM so the launcher can pick them up; normal boots keep
-# both at 0 and the launcher behaviour is byte-identical.
-printf 'NAC_TILE_DBUS_TRACE=%s\nNAC_TILE_QML_TRACE=%s\nNAC_TILE_QT_DEBUG=%s\nNAC_RT_FAKE_UNITS=%s\nNAC_RT_STAT_SPY=%s\nNAC_RT_STAT_SPY_ALL=%s\nNAC_RT_NAV_WAIT_SECS=%s\nNAC_RT_EV_ENABLED=%s\nNAC_RT_VEHICLE_KIND=%s\nNAC_TILE_CLIMATE_PORT=%s\nNAC_TILE_MMS_MODE=%s\n' \
-    "${NAC_RT_DBUS_TRACE:-0}" "${NAC_RT_APP_QML_TRACE:-0}" "${NAC_RT_APP_QT_DEBUG:-0}" \
-    "${NAC_RT_FAKE_UNITS:-0}" "${NAC_RT_STAT_SPY:-0}" "${NAC_RT_STAT_SPY_ALL:-0}" \
-    "${NAC_RT_NAV_WAIT_SECS:-20}" \
-    "${NAC_RT_EV_ENABLED:-1}" "${NAC_RT_VEHICLE_KIND:-auto}" \
-    "${NAC_RT_TILE_CLIMATE_PORT:-5562}" \
-    "${NAC_TILE_MMS_MODE:-off}" \
-    > /tmp/nac-tile-diag.env 2>/dev/null
+# initramfs shell, which does not inherit this environment. Persist the switches
+# in RAM so the launcher can pick them up; normal boots keep the historic
+# defaults and the launcher behaviour is byte-identical.
+#
+# ONE definition of the switch list: emulator-rt/guest/nac-tile-diag-env.sh.
+# This block used to carry its own printf key list, which silently kept losing
+# names added to the shared writer (phone run13, 2026-12-07: NAC_TILE_PHONE_MODE
+# was in the shared list, never in this copy, so the launcher read mode=off and
+# the whole D6 provider arm was inert). The writer is proven, not assumed: when
+# the helper is missing or cannot write, say so on the console.
+if [ -f /tmp/nac/nac-tile-diag-env.sh ] && \
+        . /tmp/nac/nac-tile-diag-env.sh 2>/dev/null && \
+        nac_tile_diag_write; then
+    echo NAC_RT_TILE_DIAG_ENV_WRITTEN path=${NAC_TILE_DIAG_ENV:-/tmp/nac-tile-diag.env}
+else
+    echo NAC_RT_TILE_DIAG_ENV_WRITE_FAILED helper=/tmp/nac/nac-tile-diag-env.sh
+fi
 
 # ---- AEC / persistence writable staging (PRIMARY fix for real-app exit) ----
 # RE, all literals from the shipped read-only rootfs:

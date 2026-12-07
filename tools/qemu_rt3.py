@@ -666,6 +666,11 @@ DIAG_ENV_PREFIXES = (
     # TH-NH-1: the holder resolver switch is a diagnostic key too; keep it
     # off the 1015-byte entry line.
     'NAC_RT_NAV_HOLDER_',
+    # D6 phone lane (2026-12-07): the provider/sweep fixture values are
+    # diagnostics data like the Media provider identity above. Prefixing the
+    # whole NAC_PHONE_MOCK_ family keeps them off the serial line; the two
+    # NAC_TILE_PHONE_* ones are already covered by 'NAC_TILE_'.
+    'NAC_PHONE_MOCK_',
 )
 
 
@@ -1394,6 +1399,24 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+
+                 # Phone tile (D6) provider knobs, same trap as NAC_TILE_MMS_MODE
+                 # above and measured again in phone run13 (2026-12-07): the
+                 # lane passed NAC_TILE_PHONE_MODE=paired / _KEY_PROBE=1 and the
+                 # mock fixture values, the guest console showed NONE of them,
+                 # the launcher therefore read mode=off, no stand-in armed, and
+                 # the run ended NO_DATA with zero NAC_TILE_PHONE_* /
+                 # NAC_PHONE_* markers. DIAG_ENV_PREFIXES only classifies names
+                 # already listed here (they ride the short export preamble and
+                 # stay off the 1015-byte entry line); it never adds names.
+                 'NAC_TILE_PHONE_MODE', 'NAC_TILE_PHONE_KEY_PROBE',
+                 'NAC_TILE_PHONE_KEYS',
+                 'NAC_PHONE_MOCK_DEVICE_CONNECTION', 'NAC_PHONE_MOCK_TYPE_SWEEP',
+                 # The stand-in's own knobs the launcher reads; forwarding them
+                 # keeps a diagnostic run from having to patch start_phone_provider.
+                 'NAC_PHONE_MOCK_ACTIVATION', 'NAC_PHONE_MOCK_PHONES',
+                 # Stack/readiness knobs (hfc + TelephonyService + bounded wait).
+                 'NAC_TILE_PHONE_STACK', 'NAC_TILE_PHONE_READY_SECS',
 
                  # Media CAS data half: the fixture path/rows and the read-only
                  # open observer are guest-side switches. Without these entries

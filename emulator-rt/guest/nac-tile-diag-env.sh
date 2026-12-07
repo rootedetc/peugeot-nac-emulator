@@ -56,6 +56,13 @@ nac_tile_diag_write() {
         printf 'NAC_PHONE_MOCK_DEVICE_CONNECTION=%s\n' \
             "${NAC_PHONE_MOCK_DEVICE_CONNECTION:-2}"
         printf 'NAC_PHONE_MOCK_TYPE_SWEEP=%s\n' "${NAC_PHONE_MOCK_TYPE_SWEEP:-}"
+        # Values start_phone_provider passes to the stand-in besides the sweep
+        # knobs. Written here too so the launcher's own children see the run's
+        # fixture text; qemu_rt3 forwards the same names verbatim.
+        printf 'NAC_PHONE_MOCK_ACTIVATION=%s\n' "${NAC_PHONE_MOCK_ACTIVATION:-}"
+        printf 'NAC_PHONE_MOCK_PHONES=%s\n' "${NAC_PHONE_MOCK_PHONES:-}"
+        printf 'NAC_TILE_PHONE_STACK=%s\n' "${NAC_TILE_PHONE_STACK:-1}"
+        printf 'NAC_TILE_PHONE_READY_SECS=%s\n' "${NAC_TILE_PHONE_READY_SECS:-20}"
     } >"$nac_tdiag_tmp" 2>/dev/null; then
         mv "$nac_tdiag_tmp" "$nac_tdiag_file" 2>/dev/null && return 0
     fi
@@ -80,5 +87,7 @@ nac_tile_diag_load() {
     # qemu_rt3's verbatim forward list, so both paths carry them.
     export NAC_TILE_PHONE_MODE NAC_TILE_PHONE_KEY_PROBE NAC_TILE_PHONE_KEYS
     export NAC_PHONE_MOCK_DEVICE_CONNECTION NAC_PHONE_MOCK_TYPE_SWEEP
+    export NAC_PHONE_MOCK_ACTIVATION NAC_PHONE_MOCK_PHONES
+    export NAC_TILE_PHONE_STACK NAC_TILE_PHONE_READY_SECS
     return 0
 }
