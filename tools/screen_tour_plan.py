@@ -1009,15 +1009,21 @@ def build_plan(manifest, ui_root: Path = APPS_DIR, factor: float = 1.0) -> dict:
 
 
 def _display_path(path: Path) -> str:
-    """Repo-relative POSIX path when the tree is under the repo, else as-is.
+    """Repo-relative POSIX path, else the canonical UI path from PLAN_JSON.
 
     The plan is committed, so it must never bake in this host's absolute
-    worktree path (a checkout elsewhere would then always look "stale").
+    worktree path (a checkout elsewhere would then always look "stale"). The
+    UI tree is normally a symlink in a worktree, which ``resolve()`` would
+    follow out of the repo — so the repo-relative form is computed from the
+    *unresolved* path, and anything outside the repo falls back to the
+    repo-relative constant.
     """
-    try:
-        return path.resolve().relative_to(ROOT).as_posix()
-    except (OSError, ValueError):
-        return Path(path).as_posix()
+    for candidate in (path, ROOT / UI):
+        try:
+            return candidate.relative_to(ROOT).as_posix()
+        except ValueError:
+            continue
+    return UI.as_posix()
 
 
 def _recount(plan):

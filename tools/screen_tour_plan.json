@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "ui_root": "/Users/marko/.local/share/opencode/worktree/b7cbce/fleet-screen-tour/firmware/w4-44.07.33.32/unpacked/ui/media/datastore/ui",
+  "ui_root": "firmware/w4-44.07.33.32/unpacked/ui/media/datastore/ui",
   "manifest": "tools/screen_tour_manifest.json",
   "apps": {
     "media": {
