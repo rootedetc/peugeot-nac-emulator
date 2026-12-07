@@ -572,8 +572,12 @@ def summarise(app, results, skipped, plan_steps, *, extra_exceptions=()):
         'installable': False,
         'installability_verified': False,
     }
-    # Pass only when the plan had steps and every one of them opened for real.
-    summary['pass'] = bool(results) and counts[OPEN] == len(results)
+    # Pass only when the plan really had steps, every one of them opened for
+    # real, and NOTHING was skipped or excepted: a validated skip is not an
+    # open screen, so it can never sit inside a passing tour.
+    summary['pass'] = (bool(results) and counts[OPEN] == len(results)
+                       and counts.get('exception', 0) == 0
+                       and counts.get('not_attempted', 0) == 0)
     return summary
 
 
