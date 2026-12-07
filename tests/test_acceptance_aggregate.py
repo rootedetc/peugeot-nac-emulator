@@ -374,6 +374,18 @@ class TestTiles(unittest.TestCase):
         row = self.row(ev)
         self.assertEqual(row.verdict, A.FAIL, row.reason)
 
+    def test_pinned_run_decides_even_if_another_covers_more(self):
+        """--g2 pins the journey: a history run must not outvote it."""
+        full = self.tmp / 'history-six-tile'
+        witness_dir(full)                       # a complete (old) journey
+        mine = self.tmp / 'wave2-apps'
+        witness_dir(mine, tiles=('apps',), open_map={'apps': False})
+        row = A.g2_tiles([mine], tiles=('apps',))
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        # and the same dirs unpinned still pick the complete run
+        row2 = A.g2_tiles([full, mine])
+        self.assertEqual(row2.verdict, A.PASS, row2.reason)
+
     def test_tile_never_attempted_is_not_run(self):
         ev = self.tmp / 'run1'
         witness_dir(ev, tiles=('media', 'phone'))

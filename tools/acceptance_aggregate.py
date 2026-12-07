@@ -1788,7 +1788,10 @@ def build_rows(roots, pair, require=None, budget=BOOT_STAGE1_BUDGET) -> list[Row
                 bench.append(p)
         rows.append(g1_from_roots(roots, bench))
     if 'g2' in want:
-        dirs = _witness_dirs(roots) + _pair_dirs(pair, 'g2')
+        # An explicit --g2 dir pins the journey: looking at other runs too
+        # would let a historical six-tile run outvote the one being judged.
+        dirs = (_pair_dirs(pair, 'g2') if _pair_dirs(pair, 'g2')
+                else _witness_dirs(roots))
         rows.append(g2_tiles(dirs))
     if 'g3' in want:
         rows.append(g3_statusline(roots, _pair_dirs(pair, 'g3')))
