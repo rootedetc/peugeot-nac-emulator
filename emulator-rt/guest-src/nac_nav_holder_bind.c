@@ -686,8 +686,15 @@ static struct trace_rec {
     u32 orig0;
 } g_tr[TR_NS];
 
-/* The two live site addresses the assembly trampoline dispatches on. */
-static ulong g_tr_gate_va, g_tr_fd04_va;
+/* The two live site addresses the assembly trampoline dispatches on.
+ * NOT static: nac_nav_holder_trace.S references them through .word
+ * g_tr_gate_va(GOT), which needs a link-time definition in this module.
+ * -fvisibility=hidden keeps them out of .dynsym (no libc interposition);
+ * the build script's nm -D check still passes.  (2026-12-07 lead fix:
+ * static made the GOT slot undefined at load -> NavKitApp died with
+ * "symbol lookup error: libNacNavHolderBind.so: undefined symbol:
+ * g_tr_gate_va" and the bind never engaged, nav-holder-run1 no-claim.) */
+ulong g_tr_gate_va, g_tr_fd04_va;
 
 static int g_tr_state = TR_OFF;
 static const char *g_tr_reason = "switch_off";
