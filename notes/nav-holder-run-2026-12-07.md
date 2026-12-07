@@ -168,10 +168,12 @@ Notes on the command:
   mutex-object identity is still wrong; the object in the `this` role is not a
   shipped object. Next: use `NAC_NAV_PERS_GATE this=.. this_vt=.. reg=..` to
   name the object (fixture? heap?) instead of re-tuning returns.
-* **U1a still open (unnamed)** — `SIX_NAV_CRASH_3823A168>0` **without**
-  `this_bad=1`: either the trace never armed (check #5) or `this` is shipped
-  and the mutex at `this+0x38` is still bad — a shipped-object defect, a
-  different fix.
+* **U1a still open (object shipped)** — trace `armed` (#5) and
+  `SIX_NAV_CRASH_3823A168>0` **without** `this_bad=1`: the object IS a shipped
+  object and its `this+0x38` mutex is still unusable — a shipped-object
+  defect, a different fix (read `lock rc=..` / `mutex_roundtrip=..`).
+* **Inconclusive** — `SIX_NAV_CRASH_3823A168>0` with `TRACE pers=refused`:
+  say which `reason=` refused; the run was observation-only.
 * **No-claim** — no gate markers at all: say so, with the console path; do not
   infer anything about nav.
 
