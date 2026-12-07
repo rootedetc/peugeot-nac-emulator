@@ -897,7 +897,38 @@ start_phone_stack() {
     # The plugin must own the name before TelephonyService scans the bus:
     # otherwise the loader has no plugin and the parent SetActivation takes its
     # "no plugin for that phoneID" branch (TelephonyService 0x63ee4).
+    #
+    # FAIL LOUD (phone run14 prep, 2026-12-07): this call's exit status used to
+    # be discarded, so a stand-in that never armed (mode never reached the
+    # guest -> "off", knob typo -> BAD_MODE, .so missing, bus name taken)
+    # produced a silent run: TelephonyService came up with no plugin, the probe
+    # answered reqError=4 or not at all, and the host read NO_DATA as if the
+    # D-Bus contract had failed. Every one of those cases is now a decisive
+    # NAC_TILE_PHONE_PROVIDER_ARMED arm=0 reason=<why> line on the console
+    # (cconsole, because the launcher stdout is a RAM file).
+    nac_phone_arm_rc=0
     start_phone_provider
+    nac_phone_arm_rc=$?
+    _phone_mode=${NAC_TILE_PHONE_MODE:-off}
+    _phone_arm=0
+    case "$_phone_mode" in
+        # An explicit `off`/unset is the historic lane: nothing was asked for,
+        # so "not armed" is correct and must not read as a failure.
+        off|"") _phone_why=disabled ;;
+        *) if [ "$nac_phone_arm_rc" = 0 ]; then
+               _phone_arm=1; _phone_why=armed
+           else
+               _phone_why=provider_failed_rc${nac_phone_arm_rc}
+           fi ;;
+    esac
+    echo "NAC_TILE_PHONE_PROVIDER_ARMED arm=$_phone_arm mode=$_phone_mode reason=$_phone_why rc=$nac_phone_arm_rc"
+    cconsole "NAC_TILE_PHONE_PROVIDER_ARMED arm=$_phone_arm mode=$_phone_mode reason=$_phone_why rc=$nac_phone_arm_rc"
+    if [ "$_phone_arm" = 0 ] && [ "$_phone_why" != disabled ]; then
+        # The fixture was ASKED for and did not arrive: no probe, no app claim.
+        echo "NAC_TILE_PHONE_PROVIDER_NOT_ARMED mode=$_phone_mode no_probe=1"
+        cconsole "NAC_TILE_PHONE_PROVIDER_NOT_ARMED mode=$_phone_mode no_probe=1"
+        return 1
+    fi
     if [ -x /usr/bin/hfc ] && [ -z "$(app_pid /usr/bin/hfc)" ]; then
         ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
             XDG_RUNTIME_DIR=/tmp \
@@ -1336,7 +1367,16 @@ start_one() {   # tile
     esac
     case "$t" in
         nav) start_nav_stack ;;
-        phone) start_phone_stack ;;
+        phone)
+            # A phone stack that did not arm is a measured fact, not a timeout:
+            # report it at the dispatcher (RAM pid/exit logs cannot carry it)
+            # and refuse the launch so no app frame is ever claimed for it.
+            if ! start_phone_stack; then
+                echo "NAC_TILE_APP_START_FAIL tile=phone reason=phone_provider_not_armed"
+                cconsole "NAC_TILE_APP_START_FAIL tile=phone reason=phone_provider_not_armed"
+                return 1
+            fi
+            ;;
         drive) start_cea_stack ;;
         media)
             # Stock-writer lane: index FIRST, then decide who answers the bus.
