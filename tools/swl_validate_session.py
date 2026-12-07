@@ -44,6 +44,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 SHELL_PROMPT = re.compile(rb"(?:^|\n)/ # ")
+# 2026-12-07 lead: busybox sh on a pipe prints no pre-input prompt, and the
+# earlyaudio initramfs switches root seconds after unpacking -- so waiting
+# for the prompt alone types the entry into the WRONG console (systemd).
+# Match the unpack line too and type shortly after it.
+BOOT_MARK = re.compile(rb"Unpacking initramfs|" + rb"(?:^|\n)/ # ")
 END_RE = re.compile(rb"^NAC_SWL_(?:ENTRY|HELPER_BUILD)_END .*$", re.M)
 ROOTFS_OK = re.compile(rb"NAC_ROOTFS_OK")
 # A helper/entry FAILURE line means the probe never reached the stock verifier.
@@ -111,8 +116,8 @@ def main(argv=None):
     ap.add_argument("--run-dir", type=Path, help="run directory (default: fresh /tmp)")
     ap.add_argument("--deadline", type=int,
                     default=int(os.environ.get("NAC_SWL_DEADLINE", "1500")))
-    ap.add_argument("--entry-timeout", type=int, default=900,
-                    help="seconds to wait for the initramfs shell prompt")
+    ap.add_argument("--entry-timeout", type=int, default=180,
+                    help="seconds to wait for the initramfs shell prompt/unpack")
     ap.add_argument("--media", default=os.environ.get("NAC_SWL_MEDIA_PATH"))
     ap.add_argument("--calls", default=os.environ.get("NAC_SWL_CALLS"))
     ap.add_argument("--dlt-probe", default=os.environ.get("NAC_SWL_DLT_PROBE"))
@@ -165,7 +170,7 @@ def main(argv=None):
 
     rc, why = 5, "unknown"
     try:
-        if not wait_console(SHELL_PROMPT, console, t0 + args.entry_timeout, proc):
+        if not wait_console(BOOT_MARK, console, t0 + args.entry_timeout, proc):
             # 2026-12-07 lead fix (driver-A run1 was no_initramfs_prompt): the
             # RT initramfs shell is busybox sh on a PIPE -- it does not print
             # an interactive "/ # " prompt before receiving input, so waiting
@@ -174,6 +179,7 @@ def main(argv=None):
             # after the prompt wait expires; the entry is idempotent
             # (swl-probe.sh re-checks the mount) and the END marker still
             # decides the verdict.
+            time.sleep(15)  # let the initramfs shell come up after unpack
             print("SWL_SESSION_PROMPT absent; typing entry blind "
                   "(busybox sh on a pipe shows no pre-input prompt)", flush=True)
             send_bytes(proc, (line + "\n").encode("ascii"))
@@ -189,6 +195,7 @@ def main(argv=None):
             else:
                 why = "no_end_marker_blind_entry"
         else:
+            time.sleep(15)
             print("SWL_SESSION_PROMPT seen", flush=True)
             send_bytes(proc, (line + "\n").encode("ascii"))
             print("SWL_SESSION_ENTRY_TYPED bytes=%d" % len(line), flush=True)
