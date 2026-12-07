@@ -1390,9 +1390,21 @@ def main():
                  'NAC_TILE_MEDIA_SOURCES_Y', 'NAC_TILE_MEDIA_SELECT',
                  'NAC_TILE_MEDIA_SELECT_X', 'NAC_TILE_MEDIA_SELECT_Y',
                  'NAC_TILE_MEDIA_MOMENT_WAIT',
+                 # Phone lane (D6, 2026-12-07): the plugin stand-in switch and
+                 # its fixture knobs (see the dedicated loop below).
+                 'NAC_TILE_PHONE_MODE', 'NAC_TILE_PHONE_KEY_PROBE',
+                 'NAC_TILE_PHONE_KEYS', 'NAC_TILE_PHONE_STACK',
+                 'NAC_PHONE_MOCK_DEVICE_CONNECTION', 'NAC_PHONE_MOCK_TYPE_SWEEP',
+                 'NAC_PHONE_MOCK_ACTIVATION',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
+        if os.environ.get(name) is not None:
+            assignments[name] = os.environ[name]
+    # Phone fixture strings (D6): the stand-in's identity values. Forwarded
+    # separately so the list above stays one line per switch, not per fixture.
+    for name in ('NAC_PHONE_MOCK_NAME', 'NAC_PHONE_MOCK_OPERATOR',
+                 'NAC_PHONE_MOCK_MAC'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by
