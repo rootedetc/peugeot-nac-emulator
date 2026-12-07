@@ -1181,6 +1181,48 @@ def build_cas_seed():
     print((r.stdout.strip().splitlines() or ["libNacCasSeed built"])[-1])
 
 
+def build_mms_index():
+    """Opt-in observer for the shipped jukebox indexer (stock-writer branch).
+
+    Interposes MMS_DB_open_database, open/open64 and opendir in the indexer
+    process and prints NAC_MMS_INDEX_* markers. Observe-and-forward only;
+    nothing preloads it unless NAC_TILE_MMS_INDEX=1. RE + plan:
+    notes/re/media-stockwriter-2026-12-07.md.
+    """
+    script = EMU / "guest-src/build_mms_index.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("mms index observer build failed")
+    print((r.stdout.strip().splitlines() or ["libNacMmsIndex built"])[-1])
+
+
+def stage_media_jukebox_fixture():
+    """Pack the minimal jukebox TREE the shipped indexer scans.
+
+    tools/media_jukebox_fixture.py writes emulator-rt/guest/assets/media-jukebox/
+    (the tree + manifest), which pack_initrd() picks up as
+    /nac/assets/media-jukebox/. Data only: no DB is written here, because the
+    DB must come from the real writer (notes/re/media-stockwriter-2026-12-07.md
+    §5.3). A failed build is fatal: a run with the switch on and no tree would
+    measure a missing input, not the writer.
+    """
+    import sys  # noqa: PLC0415 - local to the fixture staging step
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import media_jukebox_fixture  # noqa: PLC0415 - tools/media_jukebox_fixture.py
+
+    dest = GUEST / "assets" / "media-jukebox"
+    dest.mkdir(parents=True, exist_ok=True)
+    n = int(os.environ.get("NAC_MEDIA_JBX_FILES", "3"))
+    facts = media_jukebox_fixture.build_tree(str(dest), files=n)
+    media_jukebox_fixture.check_tree(str(dest), expect_files=n)
+    print(f"NAC_MEDIA_JUKEBOX_TREE_PACKED path={dest} files={facts['files']} "
+          f"tree_sha256={facts['tree_sha256'][:16]}")
+
+
 def stage_media_cas_fixture():
     """Pack the data-only CAS fixture the Media reader opens.
 
@@ -1365,6 +1407,8 @@ def run_all():
     build_stat_spy()
     build_cas_seed()
     stage_media_cas_fixture()
+    build_mms_index()
+    stage_media_jukebox_fixture()
     build_nav_open_spy()
     build_nav_holder_bind()
     build_wifi_mock()
