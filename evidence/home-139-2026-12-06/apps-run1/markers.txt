@@ -1,0 +1,70 @@
+### console-final.log
+NAC_RT_HMI_CRASH_PRELOAD=1
+NAC_RT_CRASH_HANDLER_ARMED comm=InternetApplica
+SIX_HMI_BASE_COUNT=1
+NAC_HOME_VUC SHIM=1 frame=0f01240501 method=commandReceived cm=0x547b84 real=1
+NAC_HOME_TRACE trigger_filters self=0x547b84 cmd=5 flag=1 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xa44ac8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xad9648 real=1
+NAC_HOME_TRACE carousel_cmd cmd=-1 gate=1 real=1
+NAC_HOME_TRACE hmi_restart_timer self=0x9d5618 id=0xad74a8 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xae9980 real=1
+NAC_HOME_TRACE trigger_filters self=0x547b84 cmd=5 flag=1 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+SIX_HMI_HOME_COUNT=2
+SIX_HMI_CRASH
+NAC_RT_CRASH_HANDLER_ARMED comm=HMIInternalAppl
+NAC_RT_CRASH_HANDLER_ARMED comm=HMIInternalAppl
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xa44ac8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xad9648 real=1
+NAC_HOME_TRACE hmi_restart_timer self=0x9d5618 id=0xad74a8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xae9980 real=1
+SIX_HMI_CRASH_END
+### console-final-end.log
+NAC_RT_HMI_CRASH_PRELOAD=1
+NAC_RT_CRASH_HANDLER_ARMED comm=InternetApplica
+SIX_HMI_BASE_COUNT=1
+NAC_HOME_VUC SHIM=1 frame=0f01240501 method=commandReceived cm=0x547b84 real=1
+NAC_HOME_TRACE trigger_filters self=0x547b84 cmd=5 flag=1 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xa44ac8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xad9648 real=1
+NAC_HOME_TRACE carousel_cmd cmd=-1 gate=1 real=1
+NAC_HOME_TRACE hmi_restart_timer self=0x9d5618 id=0xad74a8 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xae9980 real=1
+NAC_HOME_TRACE trigger_filters self=0x547b84 cmd=5 flag=1 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+SIX_HMI_HOME_COUNT=2
+SIX_HMI_CRASH
+NAC_RT_CRASH_HANDLER_ARMED comm=HMIInternalAppl
+NAC_RT_CRASH_HANDLER_ARMED comm=HMIInternalAppl
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xa44ac8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xad9648 real=1
+NAC_HOME_TRACE hmi_restart_timer self=0x9d5618 id=0xad74a8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xae9980 real=1
+SIX_HMI_CRASH_END
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xa44ac8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xad9648 real=1
+NAC_HOME_TRACE carousel_cmd cmd=-1 gate=1 real=1
+NAC_HOME_TRACE hmi_restart_timer self=0x9d5618 id=0xad74a8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xae9980 real=1
+SIX_HMI_CRASH
+NAC_RT_CRASH_HANDLER_ARMED comm=HMIInternalAppl
+NAC_RT_CRASH_HANDLER_ARMED comm=HMIInternalAppl
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xa44ac8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xad9648 real=1
+NAC_HOME_TRACE hmi_restart_timer self=0x9d5618 id=0xad74a8 real=1
+NAC_HOME_TRACE hmi_sig_in cmd=-1 self=0xae9980 real=1
+SIX_HMI_CRASH_END
+NAC_HOME_TRACE trigger_filters self=0x547b84 cmd=5 flag=1 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+NAC_HOME_TRACE trigger_filters self=0x547b84 cmd=5 flag=1 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+NAC_HOME_VUC SHIM=1 frame=0f01240501 method=commandReceived cm=0x547b84 real=1
+NAC_HOME_TRACE trigger_filters self=0x547b84 cmd=5 flag=1 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+### runner.log
+SIX PREFLIGHT window=300s
+SIX PREFLIGHT master_owned=yes after 9s (probes=1)
+SIX PREFLIGHT PRE_MASTER_OWNED=boolean true | PRE_MASTER_PID=1112 | PRE_MASTER_LOG

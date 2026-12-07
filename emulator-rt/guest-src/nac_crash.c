@@ -1,6 +1,8 @@
 /*
  * libNacCrash.so - tiny, always-built SIGSEGV/SIGABRT/SIGBUS reporter for the
- * real app processes in the diagnostic lane.
+ * real app processes in the diagnostic lane (and, on the explicit
+ * NAC_RT_CRASH_PRELOAD=1 opt-in, the combined HMI for the HOME exit-139
+ * PC/LR capture).
  *
  * The stream bridge also carries a crash reporter, but the shared
  * rt.cpio.gz is often rebuilt with NAC_RT_MINIMAL=1 (which compiles that
@@ -13,16 +15,18 @@
  *   - prints the faulting PC/LR/SP, fault address, mapped library and - since
  *     2026-12-01 - WHO crashed and from where:
  *
- *   NAC_RT_CRASH sig=11 comm=<name> pid=<n> ppid=<n> pc=... lr=... sp=...
- *                 fp=... fault=...
+ *   NAC_RT_CRASH sig=11 comm=<name> pid=<n> ppid=<n> tid=<n> pc=... lr=...
+ *                 sp=... fp=... fault=...
  *   NAC_RT_CRASH pc_sym=... in /usr/lib/... | pc in ... (base ...)
  *   NAC_RT_CRASH_LR sym=... in ...
  *   NAC_RT_CRASH_STACK n=<i> fp=... pc=... : <sym> in <lib> | unmapped
  *
- * `comm=`/`pid=` make a crash report attributable. Before 2026-12-01 the
- * marker named no pid, so the ld.so SIGSEGV seen on the master stall could
+ * `comm=`/`pid=`/`ppid=` make a crash report attributable. Before 2026-12-01
+ * the marker named no pid, so the ld.so SIGSEGV seen on the master stall could
  * not be tied to any process (evidence master-stall-2026-11-29/probe-a6/
- * NO-CLAIM.md, "which pid does the crash reporter name? None").
+ * NO-CLAIM.md, "which pid does the crash reporter name? None"). `tid=` (added
+ * 2026-12-06 for the HOME exit-139 capture) answers GUI-vs-pool thread: on
+ * Linux tid == pid is the main thread; otherwise it is a manager/worker thread.
  *
  * Observation only: no shipped file is touched; _exit(128+sig) after print.
  * Preload order: libNacCrash.so FIRST, then libNacStreamBridge.so, so the egl
@@ -43,6 +47,9 @@ extern long read(int, void *, ulong);
 extern int close(int);
 extern void _exit(int);
 extern char *getenv(const char *);
+/* ARM EABI has no gettid() wrapper in this libc (glibc 2.18); __NR_gettid is
+ * 224. The signal handler calls it only to name the faulting thread. */
+extern long syscall(long, ...);
 
 struct Dl_info { const char *dli_fname; void *dli_fbase; const char *dli_sname; void *dli_saddr; };
 extern int dladdr(const void *, struct Dl_info *);
@@ -123,16 +130,18 @@ static void crash_handler(int sig, void *si, void *uc) {
     char buf[768];
     char comm[32], pid[16], ppid[16];
     const char *tag;
+    long tid;
     int n, i;
     (void)si;
     read_field("/proc/self/comm", comm, sizeof(comm));
     read_stat_field(1, pid, sizeof(pid));
     read_stat_field(4, ppid, sizeof(ppid));
+    tid = syscall(224 /* __NR_gettid */);
     n = snprintf(buf, sizeof(buf),
-                 "NAC_RT_CRASH sig=%d comm=%s pid=%s ppid=%s pc=%08lx lr=%08lx "
-                 "sp=%08lx fp=%08lx fault=%08lx",
+                 "NAC_RT_CRASH sig=%d comm=%s pid=%s ppid=%s tid=%ld pc=%08lx "
+                 "lr=%08lx sp=%08lx fp=%08lx fault=%08lx",
                  sig, comm[0] ? comm : "?", pid[0] ? pid : "?",
-                 ppid[0] ? ppid : "?", pc, lr, sp, fp, fa);
+                 ppid[0] ? ppid : "?", tid, pc, lr, sp, fp, fa);
     if (n > 0 && real_dladdr && real_dladdr((void *)pc, &info)) {
         if (info.dli_sname)
             n += snprintf(buf + n, sizeof(buf) - (ulong)n, " pc_sym=%s+0x%lx in %s\n",
@@ -205,6 +214,25 @@ static void install_handlers(void) {
     real_sigaction(11 /* SIGSEGV */, &sa, 0);
     real_sigaction(6 /* SIGABRT */, &sa, 0);
     real_sigaction(7 /* SIGBUS */, &sa, 0);
+}
+
+/* uifwk::utils::installBacktracer() is the HMI's own SIGSEGV handler install
+ * (libHMIUtils 0x37552e54 -> Backtracer::getInstance 0x375531fc, singleton ctor
+ * 0x37553128). Runtime run apps-run1 showed the stock framework frames
+ * (libHMIUtils.so.1[0x37552ecc]/[0x375530cc]) instead of this report, so the
+ * HMI calls it after the last eglCreateWindowSurface re-arm. Interpose the
+ * entry point, run the stock install, then re-arm this reporter so the fault
+ * PC/LR/tid is captured instead of the stock frame list. */
+extern void nac_crash_install_backtracer(void);
+void nac_crash_install_backtracer(void)
+    __asm__("_ZN5uifwk5utils17installBacktracerEv");
+void nac_crash_install_backtracer(void)
+{
+    static void (*real)(void);
+    if (!real)
+        real = (void (*)(void))dlsym(NEXT, "_ZN5uifwk5utils17installBacktracerEv");
+    if (real) real();
+    install_handlers();
 }
 
 __attribute__((constructor)) static void nac_crash_ctor(void) {

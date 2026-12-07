@@ -649,6 +649,13 @@ ENTRY_LINE_LIMIT = 1015
 # itself (apps-m15/m21 lost boots at 1016-1019 bytes).
 DIAG_ENV_PREFIXES = (
     'NAC_TILE_', 'NAC_RT_TILE_', 'NAC_HOME_', 'NAC_RT_RUNUP_',
+    # Media provider fixture identity (device id / rows) is diagnostics data;
+    # route it through the short export preamble so the entry line stays under
+    # the serial buffer limit.
+    'NAC_MMS_MOCK_',
+    # HOME exit-139: keep the HMI crash-preload switch off the entry line too;
+    # run4 already carries several NAC_RT_* keys and the serial cap is 1015.
+    'NAC_RT_CRASH_PRELOAD',
     'NAC_RT_DBUS_WATCH', 'NAC_RT_DLT', 'NAC_RT_LUC_PROBE',
     # 2026-11-29 B5: the nav FDT fixture keys rode the entry line and pushed it
     # past the 1015-byte serial cap (23:17 run aborted pre-QEMU, 1036 bytes).
@@ -659,10 +666,6 @@ DIAG_ENV_PREFIXES = (
     # TH-NH-1: the holder resolver switch is a diagnostic key too; keep it
     # off the 1015-byte entry line.
     'NAC_RT_NAV_HOLDER_',
-    # The Media provider fixtures and the open-trigger switches are typed as
-    # exports too: the discriminator run sets five provider keys plus the CAS
-    # switches at once, and on the entry line they would eat the boot's budget.
-    'NAC_MMS_MOCK_',
 )
 
 
@@ -1301,7 +1304,7 @@ def main():
     for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU', 'BRIDGE',
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
                  'STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT', 'SIDEBAR_FRAMES', 'ITEM_TREE', 'ITEM_TEXT', 'TIMEGROUP_PROBE', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
-                 'STATUSLINE_FORCE', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
+                 'STATUSLINE_FORCE', 'CRASH_PRELOAD', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
                  'AEC_DEBUG', 'AFW_NATIVE',
                  'SMP', 'TCG_THREAD', 'MEM',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',
@@ -1313,7 +1316,8 @@ def main():
                  'MOCK_NET_AUTOSTART', 'MOCK_NAV_NET_AUTOSHOW',
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_PROBE_SILENT', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
-                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL', 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'EXT_TEMP_AVAIL', 'EXT_TEMP_WAIT', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
+                 'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL',
+                 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  # B5 2026-12-06: opt-in pre-launch wait for the whole name
                  # set NavigationApp calls after MapMatchedPosition
                  # (mapviewer.Session, mapdataaccess.MapDataAccessControl).
@@ -1329,7 +1333,7 @@ def main():
                  'NAV_OPEN_SPY', 'NAV_SPY_REGISTRY',
                  # TH-NH-1: runtime libNavKit base/holder resolver + labelled
                  # holder fixture (merged REA verdict). Forwards the opt-in.
-                 'NAV_HOLDER_BIND', 'NAV_HOLDER_TRACE',
+                 'NAV_HOLDER_BIND',
                  'NAV_CANARY',
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',
@@ -1338,6 +1342,9 @@ def main():
                  'MASTER_FAULT', 'MASTER_OWN_WAIT_SECS', 'MASTER_DUMP_EARLY_SECS',
                  'MASTER_DUMP_MAX', 'MASTER_DUMP_READY_WAIT_SECS', 'MASTER_MAPS_DUMP',
                  'MASTER_LIVENESS_SECS', 'MASTER_SVC_WAIT_SECS',
+                 # Stock vehicle input node (opt-in): hmi-start loads oip/ntw.ko
+                 # before the master so CommandReader can open /dev/vuc_key.
+                 'VUC_KEY',
                  'VEHICLE_SOURCE', 'EV_ENABLED',
                  # instant-boot capture barrier: without this the guest never
                  # sees the knob and rt-start defaults it to 0, so the bridge
@@ -1358,7 +1365,7 @@ def main():
                  'NAC_MOCK_VEHICLE_CLOCK_KICKS',
                  'NAC_MOCK_VEHICLE_POWERTRAIN', 'NAC_MOCK_VEHICLE_SIGNALS',
                  'NAC_MOCK_VEHICLE_VERBOSE', 'NAC_MOCK_VEHICLE_DEFAULT',
-                 'NAC_MOCK_VEHICLE_TAGIDS', 'NAC_MOCK_EXT_TEMP_RAW',
+                 'NAC_MOCK_VEHICLE_TAGIDS',
                  # B3 push-vs-pull probe: send log, opt-in changed-value echo
                  # and the getSignals (pull) log. Mock-side diagnostics only;
                  # none of them changes what a consumer is given.
@@ -1374,37 +1381,26 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
-                 # Media open-trigger discriminator switches
-                 # (notes/media-open-trigger-run-2026-12-07.md). These are the
-                 # knobs the launcher reads to stage the CAS fixture, preload
-                 # the MMS_DB_open_database observer, narrow the stat spy and
-                 # announce the provider device. A knob read in the guest but
-                 # not forwarded here is measured "off" (data-fleet-2..7).
+                 # Media CAS data half: the fixture path/rows and the read-only
+                 # open observer are guest-side switches. Without these entries
+                 # the host passed them but the guest's extra.cmd shell never
+                 # saw them (run1 measured fixture_ready=false / stat-spy off).
                  'NAC_TILE_MEDIA_CAS', 'NAC_TILE_MEDIA_CAS_SRC',
-                 'NAC_TILE_MEDIA_CAS_DIR', 'NAC_TILE_MEDIA_CAS_DEVICE',
-                 'NAC_TILE_STAT_SPY', 'NAC_TILE_STAT_SPY_MEDIA',
-                 'NAC_MMS_MOCK_DEVICE', 'NAC_MMS_MOCK_DEVICE_TYPE',
+                 'NAC_TILE_MEDIA_CAS_DIR', 'NAC_TILE_STAT_SPY',
+                 # Provider fixture identity: the CAS DB filename is the
+                 # device id, so the mock's SDevice id must reach the guest too.
+                 'NAC_MMS_MOCK_DEVICE', 'NAC_MMS_MOCK_TRACKS',
+                 'NAC_MMS_MOCK_ALBUM', 'NAC_MMS_MOCK_ARTIST',
+                 # Run media2-run1 measured value=0 in the guest: the
+                 # NAC_MMS_MOCK_ prefix in DIAG_ENV_PREFIXES only classifies a
+                 # name already in this list, it does not add new names.
                  'NAC_MMS_MOCK_ACTIVE_DEVICE',
-                 'NAC_MMS_MOCK_TRACKS', 'NAC_MMS_MOCK_ALBUM', 'NAC_MMS_MOCK_ARTIST',
-                 'NAC_TILE_MEDIA_SOURCES', 'NAC_TILE_MEDIA_SOURCES_X',
-                 'NAC_TILE_MEDIA_SOURCES_Y', 'NAC_TILE_MEDIA_SELECT',
-                 'NAC_TILE_MEDIA_SELECT_X', 'NAC_TILE_MEDIA_SELECT_Y',
-                 'NAC_TILE_MEDIA_MOMENT_WAIT',
-                 # Phone lane (D6, 2026-12-07): the plugin stand-in switch and
-                 # its fixture knobs (see the dedicated loop below).
-                 'NAC_TILE_PHONE_MODE', 'NAC_TILE_PHONE_KEY_PROBE',
-                 'NAC_TILE_PHONE_KEYS', 'NAC_TILE_PHONE_STACK',
-                 'NAC_PHONE_MOCK_DEVICE_CONNECTION', 'NAC_PHONE_MOCK_TYPE_SWEEP',
-                 'NAC_PHONE_MOCK_ACTIVATION',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
-                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):
-        if os.environ.get(name) is not None:
-            assignments[name] = os.environ[name]
-    # Phone fixture strings (D6): the stand-in's identity values. Forwarded
-    # separately so the list above stays one line per switch, not per fixture.
-    for name in ('NAC_PHONE_MOCK_NAME', 'NAC_PHONE_MOCK_OPERATOR',
-                 'NAC_PHONE_MOCK_MAC'):
+                 'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO', 'NAC_HOME_VUC',
+                 'NAC_HOME_FILTER_LOG',
+                 'NAC_HOME_CMD_MODE', 'NAC_HOME_VUC_NODE',
+                 'NAC_HOME_VUC_REQUIRE_FD', 'NAC_HOME_VUC_FALLBACK'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by

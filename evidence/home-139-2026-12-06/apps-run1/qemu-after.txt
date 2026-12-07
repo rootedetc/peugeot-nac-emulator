@@ -1,0 +1,1 @@
+6369 /bin/zsh +o nomatch -c sleep 45; tail -6 /Users/marko/.local/share/opencode/shell/b7cbce5b30ccf870a45e2e54eed4c8a1c66411aa/sh_251448a52001hPWdMkP3guyoC4.out 2>/dev/null; echo '--- qemu:'; pgrep -c qemu-system 2>/dev/null || echo 0; ls /tmp/nac-qemu-gate.lock.slot* -d 2>/dev/null
