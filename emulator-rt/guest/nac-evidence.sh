@@ -169,6 +169,22 @@ media)
         | /bin/busybox sort | /bin/busybox uniq -c | /bin/busybox sort -rn \
         | /bin/busybox head -25
     echo SIX_MEDIA_CALLS_END
+    # Stock-writer branch (notes/re/media-stockwriter-2026-12-07.md): the
+    # shipped indexer wrote the DB. Read-only: the DB is only listed and
+    # sha256'd here; its rows are counted on the host from a copy so the
+    # classification never depends on a guest-side SQL reader.
+    echo SIX_MEDIA_INDEX
+    echo "SIX_MEDIA_INDEX_WALK=$(/bin/busybox grep -ac 'NAC_MMS_INDEX_WALK' /tmp/nac-tile-apps/mms-index.log /dev/null 2>/dev/null | /bin/busybox awk -F: '{s+=$2} END{print s+0}')"
+    echo "SIX_MEDIA_INDEX_DB=$(/bin/busybox grep -ac 'NAC_MMS_INDEX_DB' /tmp/nac-tile-apps/mms-index.log /dev/null 2>/dev/null | /bin/busybox awk -F: '{s+=$2} END{print s+0}')"
+    for db in /var/lib/mms/jukebox.db /var/lib/mms/${NAC_TILE_MMS_INDEX_UUID:-jukebox}.db; do
+        [ -f "$db" ] || continue
+        echo "SIX_MEDIA_INDEX_DB_FILE path=$db size=$(/bin/busybox wc -c <"$db" 2>/dev/null) sha256=$(/bin/busybox sha256sum "$db" 2>/dev/null | /bin/busybox awk '{print $1}')"
+    done
+    echo "SIX_MEDIA_INDEX_TREE files=$(/bin/busybox find /media/datastore_rw/jukebox -type f 2>/dev/null | /bin/busybox wc -l)"
+    /bin/busybox grep -aE 'NAC_MMS_INDEX_(START|DONE|TIMEOUT|DB|WALK)' \
+        /tmp/nac-tile-apps/mms-index.log 2>/dev/null \
+        | /bin/busybox tail -20 | /bin/busybox sed -e 's/^/SIX_MEDIA_INDEX_MARK /'
+    echo SIX_MEDIA_INDEX_END
     ;;
 nav)
     # T-NAV-4: the nav stack's own diagnostics, as short commands from a

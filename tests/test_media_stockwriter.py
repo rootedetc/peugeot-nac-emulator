@@ -154,6 +154,59 @@ class ObserverSource(unittest.TestCase):
         self.assertIn("NAC_MMS_INDEX_DBDIR", text)
 
 
+class LauncherWiring(unittest.TestCase):
+    """The guest hook must not let a stale fake DB stand in for the writer's."""
+
+    def setUp(self):
+        self.sh = (ROOT / "emulator-rt/guest/nac-tile-apps.sh").read_text()
+
+    def test_indexer_functions_exist_and_are_opt_in(self):
+        self.assertIn("stage_media_jukebox() {", self.sh)
+        self.assertIn("start_media_indexer() {", self.sh)
+        self.assertIn('[ "${NAC_TILE_MMS_INDEX:-0}" = 1 ]', self.sh)
+
+    def test_alias_points_at_the_shipped_binary(self):
+        self.assertIn("/bin/ln -sf /usr/bin/media-player", self.sh)
+
+    def test_cas_fixture_skips_the_db_the_indexer_owns(self):
+        self.assertIn("NAC_MEDIA_CAS_FIXTURE_SKIP reason=stock_writer_owns_db", self.sh)
+        # the skip must be keyed on the same uuid the indexer writes
+        self.assertIn("idx_uuid=${NAC_TILE_MMS_INDEX_UUID:-jukebox}", self.sh)
+        self.assertIn('[ "$id" = "$idx_uuid" ]', self.sh)
+
+    def test_provider_stands_down_unless_explicitly_paired(self):
+        self.assertIn("NAC_MMS_PROVIDER_STANDDOWN reason=stock_writer_index", self.sh)
+        self.assertIn("NAC_MMS_MOCK_WITH_INDEX", self.sh)
+
+    def test_indexer_runs_before_the_app_launch(self):
+        idx = self.sh.index("start_media_indexer\n")
+        launch = self.sh.index("NAC_TILE_APP_LAUNCH tile=$t")
+        self.assertLess(idx, launch)
+
+
+class EnvForwarding(unittest.TestCase):
+    """A knob read in the guest but not forwarded is measured 'off'."""
+
+    def test_qemu_rt3_forwards_every_indexer_knob(self):
+        src = (ROOT / "tools/qemu_rt3.py").read_text()
+        for knob in ("NAC_TILE_MMS_INDEX", "NAC_TILE_MMS_INDEX_UUID",
+                     "NAC_TILE_MMS_INDEX_ARGS", "NAC_TILE_MMS_INDEX_WAIT",
+                     "NAC_TILE_MEDIA_JBX_SRC", "NAC_TILE_MEDIA_JBX_ROOT",
+                     "NAC_MMS_MOCK_WITH_INDEX"):
+            self.assertIn(f"'{knob}'", src, knob)
+
+    def test_prepare_rt_builds_and_packs_the_tree(self):
+        src = (ROOT / "tools/prepare_rt.py").read_text()
+        self.assertIn("build_mms_index()", src)
+        self.assertIn("stage_media_jukebox_fixture()", src)
+        self.assertIn('"media-jukebox"', src)
+
+    def test_evidence_snapshot_reports_the_indexer(self):
+        src = (ROOT / "emulator-rt/guest/nac-evidence.sh").read_text()
+        self.assertIn("SIX_MEDIA_INDEX", src)
+        self.assertIn("SIX_MEDIA_INDEX_DB_FILE", src)
+
+
 class JukeboxTree(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

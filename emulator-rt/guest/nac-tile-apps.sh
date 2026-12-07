@@ -812,6 +812,18 @@ stage_media_cas() {
         echo "NAC_MEDIA_CAS_FIXTURE_OFF switch=${NAC_TILE_MEDIA_CAS:-unset}"
         return 0
     }
+    # Stock-writer branch (notes/re/media-stockwriter-2026-12-07.md): when the
+    # shipped indexer is going to own /var/lib/mms/<uuid>.db, staging the
+    # prebuilt CAS fixture over that path would replace the writer's own output
+    # with a file this package built - which is exactly the fake-DB experiment
+    # run3 already answered. The CAS bytes are therefore NOT staged for the
+    # device the indexer owns; the observer stays armed so the reader
+    # cross-check still records the app's open.
+    idx_uuid=
+    if [ "${NAC_TILE_MMS_INDEX:-0}" = 1 ]; then
+        idx_uuid=${NAC_TILE_MMS_INDEX_UUID:-jukebox}
+        echo "NAC_MEDIA_CAS_FIXTURE_SKIP reason=stock_writer_owns_db id=$idx_uuid"
+    fi
     src_dir=${NAC_TILE_MEDIA_CAS_SRC:-/nac/assets/media-cas}
     src=$src_dir/jukebox.db
     [ -f "$src" ] || {
@@ -834,6 +846,10 @@ stage_media_cas() {
         case "$id" in
             ''|*[!A-Za-z0-9_.-]*) echo "NAC_MEDIA_CAS_FIXTURE_BAD_ID id=$id"; continue ;;
         esac
+        if [ -n "$idx_uuid" ] && [ "$id" = "$idx_uuid" ]; then
+            # Left absent on purpose: the real writer creates it.
+            continue
+        fi
         dst=$target_dir/$id.db
         if /bin/cp "$src" "$dst" 2>/dev/null; then
             /bin/chmod 0644 "$dst" 2>/dev/null

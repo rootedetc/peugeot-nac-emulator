@@ -331,6 +331,13 @@ Staging `<id>.db` was the CAS-seed experiment and run3 proved the reader never
 opens it. Staging a **tree** is the different experiment this branch exists to
 run: the writer is the thing under test.
 
+The launcher therefore **refuses to stage the prebuilt CAS fixture over the
+device the indexer owns** (`NAC_MEDIA_CAS_FIXTURE_SKIP
+reason=stock_writer_owns_db`): with `NAC_TILE_MEDIA_CAS=1` the observer still
+arms the reader cross-check, but the `<uuid>.db` file is left absent so only
+the real writer can create it. Without that guard, a run could "succeed" by
+reading the file this package built — a fake under G8/D8.
+
 ---
 
 ## 6. Where the DB must land
