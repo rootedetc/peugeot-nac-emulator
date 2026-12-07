@@ -210,11 +210,14 @@ Searched exhaustively in this image:
 | D-Bus activation files | none for a player |
 | `mms-device-monitor` | `main`/`spawner`/`launch_helper` with a table of `msc-player`,`mmc-player`,`dvd-player`,`ipod-player`,`cd-player` (`0xf6a1`–`0xf6ce`) and `%s:Unknown device type: %s (%d)` (`0xf6d8`); **no jukebox entry** |
 | `mms` | §2.3 — the `0x800` path forks and execs **`ipod-player`**, not an indexer |
+| every non-`.so` text file in the rootfs | `grep -rIl 'media-player\|jukebox-player\|JBOX'` returns **nothing** — no script names the binary |
 
-**Observation (static, certain):** in this image no shipped mechanism starts
-`jukebox-player`. On the real car it is presumably started by a startup script
-or a lifecycle request from the node-state manager that is not shipped in this
-rootfs tree, or by an OTA/`/Data` script the emulator does not stage.
+**Observation (static, certain for the artifacts above):** within the shipped
+rootfs tree, no mechanism starts `jukebox-player`. This is a statement about
+the files in this image, **not** about a running system: a `/Data` or
+factory-partition script, an OTA-delivered cron/timer, or a lifecycle request
+from the node-state manager could start it on a real unit and none of those are
+present in the firmware tree the emulator stages.
 
 **Inference (not proof):** the Jukebox indexer is expected to run under the
 `unfocussed`/resident model, started once at boot by something outside the
