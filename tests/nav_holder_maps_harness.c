@@ -42,9 +42,8 @@ int main(int argc, char **argv)
            (unsigned long)(0x10000000UL + NAVKIT_HOLDER_VA),
            (unsigned long)(0x10000000UL + NAVKIT_HOLDER_VTABLE_VA));
     /* the fixture shape the shim promises (notes/re/confstore-abi §6 Part 2) */
-    printf("fixture size=0x%x mutex_off=0x%x mutex_end=0x%x v34=0x%x "
-           "v3c=0x%x v44=0x%x\n", (unsigned)FX_SIZE, (unsigned)FX_MUTEX,
-           (unsigned)FX_MUTEX_END, (unsigned)FX_V34W, (unsigned)FX_V3CW,
-           (unsigned)FX_V44W);
+    printf("fixture size=0x%x mutex_off=0x%x mutex_end=0x%x v34=0x%x\n",
+           (unsigned)FX_SIZE, (unsigned)FX_MUTEX,
+           (unsigned)FX_MUTEX_END, (unsigned)FX_V34W);
     return 0;
 }

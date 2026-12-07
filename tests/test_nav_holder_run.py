@@ -361,10 +361,14 @@ class SourceGuardsTest(unittest.TestCase):
         src = C_SRC.read_text()
         # +0x08 must STORE r1 (register-observer), not answer a question
         slot8 = src[src.index("static void slot_register(void)"):]
-        slot8 = slot8[:slot8.index("static void slot_base(void)")]
+        slot8 = slot8[:slot8.index("static void slot_registration(void)")]
         self.assertIn("mov %0, r0", slot8)
         self.assertIn("mov %1, r1", slot8)
-        self.assertIn("*(volatile u32 *)(self + FX_REG) = (u32)obs;", slot8)
+        # run4: the object owning +0x08 is the block top (r0 may be a base
+        # sub-object such as the consumer's this+0x34)
+        self.assertIn("top = self & ~0x7fUL", slot8)
+        self.assertIn("*(volatile u32 *)(top + FX_REG) = (u32)obs;", slot8)
+        self.assertIn("refused=not_our_block", slot8)
         # a real mutex at +0x38-family, initialised, never a constant
         self.assertIn("pthread_mutex_init(o + FX_MUTEX, 0)", src)
         self.assertIn("mutex_roundtrip=%d", src)

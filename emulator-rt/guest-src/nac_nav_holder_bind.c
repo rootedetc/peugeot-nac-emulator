@@ -26,16 +26,24 @@
  *   +0x08                 REGISTER OBSERVER: store r1 in the object, ret 0
  *   +0x0c / +0x10          dtor thunks: return, never free self
  *   +0x18..+0x30           null, so a stray virtual call NPEs loudly
- *   +0x34                  fixture vptr word (third base vptr)
- *   +0x38                  zero (the mutex is at +0x40: at +0x38 its 24
- *                          bytes would contain the +0x3c and +0x44 words
- *                          the ctor also writes)
- *   +0x3e                  fixture vptr word (fourth base vptr)
- *   +0x40                  a REAL pthread_mutex_init'd mutex (24 bytes, the
- *                          guest glibc 2.18 size, pinned by the build)
- *   +0x44                  fixture vptr word (fifth base vptr), whose high
- *                          half is inside the mutex region and is written
- *                          BEFORE the mutex is initialised
+ *   +0x34                  byte word 0 of the observer sub-object: NULL until
+ *                          the first registration, then self+0x08 (a pointer
+ *                          INTO self -- never dereferenced here)
+ *   +0x38                  a REAL pthread_mutex_init'd mutex (24 bytes,
+ *                          glibc 2.18, pinned by the build), ends at +0x50
+ *   +0x38..+0x4f           OVERLAP by construction: the shipped observer
+ *                          consumer 0x38f8b22c writes its THIRD base vptr at
+ *                          this+0x38 (0x38f8b2c8 `str r3,[r4,#0x38]`), i.e.
+ *                          over the mutex's bytes 12..16.  So there is no
+ *                          "correct vptrs AND usable mutex" layout, and the
+ *                          old build (which wrote that word itself and then
+ *                          asserted lock/unlock == 0) refused with
+ *                          mutex_roundtrip=22 = EINVAL, POSIX's "not an
+ *                          initialised mutex".  The mutex is the load-bearing
+ *                          one (0x3823a168 is a pthread_mutex_lock fault), so
+ *                          nothing here writes +0x38/+0x3c/+0x44 any more and
+ *                          the write shape +0x34/+0x38 is logged as a
+ *                          PREDICTION for the gated run, never asserted.
  *   +0x50..+0x67           zero
  *
  * It is deliberately NOT a store and NOT a service: this file never touches
@@ -94,9 +102,17 @@
  *   NAC_NAV_HOLDER BASE bias=.. image=.. holder=.. getter=.. setter=.. ...
  *   NAC_NAV_HOLDER NULSTORE set=.. set4=.. get=.. get4=.. shipped=1|0
  *   NAC_NAV_HOLDER SHAPE size=.. mutex_off=.. mutex_size=.. in_object=1
+ *   NAC_NAV_HOLDER SHAPE_GUESS ext_ctor=0x38f8b22c vptr_off=0x38 mutex=0x38
+ *                      clone=0 vptr_word=0x0 zeroes_mutex=1 dtor_thunk=0x0
+ *                      probe=rc lexical=0x4c (a PREDICTION about how the
+ *                      shipped observer consumer writes, not a measurement)
  *   NAC_NAV_HOLDER FIXTURE obj=.. vptr=.. mutex_off=.. mutex_rc=..
  *                      mutex_roundtrip=.. slot08_store=1
  *   NAC_NAV_HOLDER FIXTURE_SELFTEST reg_stored=.. multi_vptr=.. end=1
+ *   NAC_NAV_HOLDER OBSERVER obj=.. registered=0|1 consumer=.. slot08_store=1
+ *                      (registered=1 = the shipped consumer called slot +0x08)
+ *   NAC_NAV_HOLDER OBSERVER_PROBE obs=.. w0=.. region=.. mapped=..
+ *   NAC_NAV_HOLDER OBSERVER_PROBE obs_vptr=.. match_self34=0|1
  *   NAC_NAV_HOLDER MANAGER before=.. state=real|null
  *   NAC_NAV_HOLDER MANAGER state=real            (the goal marker)
  *   NAC_NAV_HOLDER MANAGER_DETAIL mgr=.. vptr=.. class=..
@@ -198,6 +214,23 @@ extern int pthread_mutex_unlock(void *);
 #define NAVKIT_GET_VA 0x37c74a48UL
 #define NAVKIT_SET_VA 0x37c74a50UL
 
+/* Who CONSUMES a registered IActiveUserProfileManagerObserver.
+ *
+ * 0x38f8b330 is the factory that resolves the holder and passes the manager
+ * to NLocations::CLocationStorage's ctor (0x38f8b22c):
+ *   38f8b33c bl 0x37c7cab4   ; &holder
+ *   38f8b340 ldr r3,[r0]     ; holder->vptr (0x3a428cd0)
+ *   38f8b344 ldr r1,[r3]     ; slot 0 = 0x37c74a48
+ *   38f8b348 blx r1          ; manager = holder->word0()   <- the fixture
+ *   38f8b354 bl 0x38f8b22c   ; CLocationStorage(this, manager)
+ * 0x3823b4d4 (also at 0x38f8b338) is only the __cxa_guard-protected accessor
+ * of the module's global holder: it is NOT a service and it never inits or
+ * clears the profile manager.  The path from the holder to any work on the
+ * manager goes through this ctor, so its writes are what the fixture must
+ * survive (RE-derived 2026-12-07, nav run4 prep). */
+#define NAVKIT_OBS_CONSUMER_VA 0x38f8b22cUL  /* NLocations::CLocationStorage ctor */
+#define NAVKIT_OBS_CALLER_VA 0x38f8b330UL    /* the factory that passes `dep`    */
+
 /* notes/re/confstore-abi-2026-12-07.md §2/§3: the gate and the key function. */
 #define NAVKIT_GATE_VA 0x3823a144UL       /* body 0x3823a144..0x3823a2f4 */
 #define NAVKIT_GATE_END_VA 0x3823a2f4UL
@@ -261,32 +294,58 @@ extern int pthread_mutex_unlock(void *);
 #define ARM_LDR_PC_SP_POST 0xe49df004u   /* ldr  pc,[sp],#4        0x3823a050 */
 #define ARM_CMP_R0_0 0xe3500000u         /* cmp  r0,#0             0x3823a178 */
 #define ARM_ADD_R6_R0_38 0xe2806038u     /* add  r6,r0,#56         0x3823a150 */
+/* The shipped observer consumer 0x38f8b22c's writes (read-only image words;
+ * builder pins them, tests re-read them from the pinned library): */
+#define ARM_STR_R3_R4_4 0xe5843004u      /* str r3,[r4,#4]         0x38f8b274 */
+#define ARM_STR_R3_R4_14 0xe5843014u     /* str r3,[r4,#0x14]      0x38f8b280 */
+#define ARM_STR_R5_R4_40 0xe5845040u     /* str r5,[r4,#0x40]      0x38f8b2a8 */
+#define ARM_STR_R3_R4_38 0xe5843038u     /* str r3,[r4,#0x38]      0x38f8b2c8 */
+#define ARM_LDR_LR_R5 0xe595e000u        /* ldr lr,[r5]            0x38f8b2cc */
 #define ARM_B_IMM(off) (0xea000000u | ((u32)((long)(off) >> 2) & 0x00ffffffu))
 
 #define ARM_BL_IMM(off) (0xeb000000u | ((u32)((long)(off) >> 2) & 0x00ffffffu))
 #define ELF_MAGIC 0x464c457fu
 
-/* Fixture object layout (bytes). */
+/* Fixture object layout (bytes).
+ *
+ * THE ONE THING TO KNOW: the shipped observer consumer writes its third base
+ * vptr at this+0x38 (0x38f8b2c8 `str r3,[r4,#0x38]`), which is exactly where
+ * the gate locks (0x3823a150 `add r6,r0,#56`).  The object therefore cannot
+ * have BOTH a correct +0x38 vptr word and a usable mutex at +0x38 -- see the
+ * 0x38f8b22c walk in SHAPE_GUESS.  nav run3's fixture wrote that word and
+ * then tested lock/unlock, got 22 (EINVAL), and refused to bind at all, so
+ * the holder stayed null.  nav run4 keeps the mutex (the 0x3823a168 fault is
+ * a lock fault; the vptr-word reading is the observation the run is for) and
+ * asserts NOTHING about a +0x38 write it does itself. */
 #define FX_VPTR    0x00
 #define FX_VPTR2   0x04
 #define FX_REG     0x08            /* register-observer: store r1 here   */
-#define FX_REG_OBS 0x0c            /* second copy, so the log shows r1   */
-#define FX_V34W    0x34            /* secondary vptr word, ctor 0x3819d5bc */
-#define FX_V3CW    0x3e            /* secondary vptr word, ctor 0x3819d5c0 (hi half) */
-#define FX_V44W    0x44            /* secondary vptr word, ctor 0x3819d5c4 */
+#define FX_REG_OBS 0x0c            /* copy written only when +0x0c is not a
+                                    * slot word (guest: slot_dtor) so the
+                                    * log can still show r1              */
+#define FX_V34W    0x34            /* byte vptr word (self+0x08 once the
+                                    * shipped consumer runs 0x38f8b280
+                                    * `str r3,[r4,#0x14]`) -- NULL until
+                                    * slot_registration has been called   */
 #define FX_MUTEX   0x38            /* real pthread_mutex_t (24 bytes): the
                                     * MEASURED offset -- the ctor builds its
                                     * member at +0x38 (0x3819d574
-                                    * `str r1,[r6],#52` with r6 = this+0x38,
-                                    * then 0x3819d584 `add r9,r4,#60`) and the
-                                    * gate body locks/unlocks this+0x38
+                                    * `str r1,[r6],#0x34` with r6 = this+0x38,
+                                    * then 0x3819d584 `add sb,r4,#0x3c`) and
+                                    * the gate body locks/unlocks this+0x38
                                     * (0x3823a150 `add r6,r0,#56`, unlock
                                     * 0x3823a214, second pair 0x3823a264..
                                     * 0x3823a29c).  nav-holder-run2 logged
                                     * mutex_off=0x40 because THIS constant said
                                     * 0x40; it was never an observed object
-                                    * offset.  See §3 of the run note. */
+                                    * offset.  See note §3 / §11.        */
 #define FX_MUTEX_END 0x50          /* +0x38 + 24 bytes */
+/* written by the shipped consumer, never by this fixture (logged only) */
+#define FX_CONS_V34 0x14           /* `str r3,[r4,#0x14]` @0x38f8b280     */
+#define FX_CONS_V40 0x40           /* dependency word @0x38f8b2a8         */
+#define FX_CONS_V38 0x38           /* `str r3,[r4,#0x38]` @0x38f8b2c8     */
+#define FX_CONS_V00 0x00           /* `str ip,[r4]`       @0x38f8b2c0     */
+#define FX_CONS_V44B 0x44          /* (consumer only: strb #0 @0x38f8b2a0) */
 
 #define FX_SIZE    0x68
 #define FX_REGION  0x70            /* read-only copy used for classing   */
@@ -330,6 +389,15 @@ static int g_have_base, g_done, g_bound, g_mode_bind = 1, g_words;
 static int g_log = -1;
 static ulong g_fail_sig;
 static int g_reg_logs, g_base_logs, g_dtor_calls;
+/* nav run4: registration + observer read-out (see build_fixture / slot_).
+ * `unused` only for the host harness builds, which compile the ARM slot
+ * entries out (ARM_CALLS == 0). */
+static int g_obs_registered __attribute__((unused));
+static int g_obs_probe_done __attribute__((unused));
+static int g_slotreg_calls __attribute__((unused));
+static int g_mutex_roundtrip __attribute__((unused));
+static ulong g_obs_owner __attribute__((unused));
+static ulong g_obs_frozen_v34 __attribute__((unused));
 
 /* The pinned first two words of each traced site (notes §2): a different
  * guest build refuses the trace instead of patching an unknown prologue. */
@@ -341,7 +409,15 @@ static int g_trace_pers, g_trace_fd04;
  * pointer is declared here so the classing helpers can name it). */
 static u8 g_fixture[FX_SIZE] __attribute__((aligned(16)));
 static void *g_fixture_vt[24] __attribute__((aligned(16)));
+/* the observer object lives at the fixture's +0x34: its word 0 is the
+ * registration entry, every other word stays NULL (loud) */
+static void *g_observer_vt[8] __attribute__((aligned(16)));
 static u8 g_fixture_copy[FX_REGION] __attribute__((aligned(4)));
+/* the self-test's observer stand-in: a static, zeroed buffer, never written */
+static u32 g_self_observer[8];
+
+static const char *region_name(ulong addr);
+static const char *mutex_err_name(int rc);
 
 static int streq(const char *a, const char *b)
 {
@@ -599,27 +675,108 @@ static int navkit_bias(ulong *out)
 /* ====================================================================== */
 
 /* +0x08: REGISTER OBSERVER.  A setter, not a query (note §2.2/§5):
- * 0x3819d6b8 calls it with r1 = the observer and never tests r0. */
+ * 0x3819d6b8 calls it with r1 = the observer and never tests r0.
+ *
+ * One consumer hands the fixture a REAL observer object: 0x38f8b22c stores
+ * the dependency at this+0x40 and passes this+0x34 to it (0x38f8b2b0/b2d4),
+ * so slot +0x08 sees r0 = self+0x34 and r1 = the observer.  The store must
+ * therefore also land at the TOP of the object -- that is the word the vptr
+ * read-out needs (it points at self+0x08, i.e. the dtor thunk).  It points
+ * INTO self, so it is never dereferenced here. */
 static void slot_register(void)
 {
 #if ARM_CALLS
-    ulong self, obs;
+    ulong self, obs, top, frozen;
     __asm__ volatile("mov %0, r0\n\tmov %1, r1" : "=r"(self), "=r"(obs));
-    if (self) {
-        *(volatile u32 *)(self + FX_REG) = (u32)obs;
-        *(volatile u32 *)(self + FX_REG_OBS) = (u32)obs;
+    /* the asm frame consumed (=r) registers: 32 bytes, past a 0x68 object */
+    top = self & ~0x7fUL;
+    /* r0 may be a base sub-object of the fixture, but never of anything
+     * outside its own block: refuse the write when r0 is clearly not a
+     * fixture block we can write, instead of faulting inside the shipped
+     * call.  (run3's self-test passed the object ITSELF as r0, so the store
+     * landed at object+0x08 -- a nested pointer, not the observer.) */
+    if (!top) {
+        emitf("NAC_NAV_HOLDER SLOT8 self=0x0 r1=0x%lx stored=0x0 "
+              "n=%d refused=null_self\n", obs, ++g_reg_logs);
+        __asm__ volatile("mov r0, #0\n\tbx lr");
+    }
+    {
+        ulong c0;
+        int wr;
+        if (!in_map(top, FX_SIZE, 0, 0)) {
+            emitf("NAC_NAV_HOLDER SLOT8 self=0x%lx r1=0x%lx stored=0x0 n=%d "
+                  "refused=not_our_block w0=0 writable=0 mapped=0\n", self, obs,
+                  ++g_reg_logs);
+            __asm__ volatile("mov r0, #0\n\tbx lr");
+        }
+        c0 = *(volatile u32 *)top;
+        wr = in_map(top, FX_SIZE, 0, 1);
+        if (!wr || c0 != (u32)(ulong)g_fixture_vt) {
+            emitf("NAC_NAV_HOLDER SLOT8 self=0x%lx r1=0x%lx stored=0x0 n=%d "
+                  "refused=not_our_block w0=0x%lx writable=%d\n", self, obs,
+                  ++g_reg_logs, c0, wr);
+            __asm__ volatile("mov r0, #0\n\tbx lr");
+        }
+    }
+    /* r0 may be a base sub-object (self+0x34/+0x38): the store belongs to
+     * the object that owns +0x08, i.e. the top of THIS block. */
+    g_obs_registered = 1;
+    if (!g_obs_owner) g_obs_owner = self;
+    *(volatile u32 *)(top + FX_REG) = (u32)obs;
+    /* read the registered observer's offset-0 word once: the shipped
+     * consumer reads it at 0x38f8b2cc (`ldr lr,[r5]`), so the console
+     * should say whether that address is even mapped. */
+    if (!g_obs_probe_done) {
+        g_obs_probe_done = 1;
+        if (!obs) {
+            emitf("NAC_NAV_HOLDER OBSERVER_PROBE obs=0x0 mapped=0 "
+                  "note=null_observer\n");
+        } else if (!in_map(obs, 4, 0, 0)) {
+            emitf("NAC_NAV_HOLDER OBSERVER_PROBE obs=0x%lx mapped=0 "
+                  "region=%s\n", obs, region_name(obs));
+        } else {
+            frozen = (ulong)*(volatile u32 *)obs;
+            emitf("NAC_NAV_HOLDER OBSERVER_PROBE obs=0x%lx w0=0x%lx region=%s "
+                  "mapped=1\n", obs, frozen, region_name(obs));
+            if (g_obs_frozen_v34) {
+                if (frozen == g_obs_frozen_v34)
+                    emitf("NAC_NAV_HOLDER OBSERVER_PROBE obs_vptr=0x%lx "
+                          "match_self34=1\n", frozen);
+                else
+                    emitf("NAC_NAV_HOLDER OBSERVER_PROBE obs_vptr=0x%lx "
+                          "match_self34=0 self34=0x%lx\n", frozen,
+                          g_obs_frozen_v34);
+            }
+        }
     }
     g_reg_logs++;
     emitf("NAC_NAV_HOLDER SLOT8 self=0x%lx r1=0x%lx stored=0x%lx n=%d\n",
-          self, obs,
-          self ? (ulong)*(volatile u32 *)(self + FX_REG) : 0UL, g_reg_logs);
+          self, obs, (ulong)*(volatile u32 *)(top + FX_REG), g_reg_logs);
     __asm__ volatile("mov r0, #0\n\tbx lr");
 #endif
 }
 
-/* +0x00 / +0x04 / +0x34 / +0x3c / +0x44: the five base vptr words the ctor
- * writes all point at this one vtable, so this entry serves each base.  It
- * answers 0 (a null manager handle) and says so. */
+/* +0x00 of the (stored) observer: what 0x38f8b22c's `ldr lr,[r5]` would
+ * read, and whether it is the top-plus-0x34 word the write shape predicts. */
+static void slot_registration(void)
+{
+#if ARM_CALLS
+    ulong self;
+    __asm__ volatile("mov %0, r0" : "=r"(self));
+    g_slotreg_calls++;
+    emitf("NAC_NAV_HOLDER OBSERVER obj=0x%lx slot=d0 self34=0x%lx n=%d\n",
+          self, self ? *(volatile u32 *)(self + FX_V34W) : 0UL,
+          g_slotreg_calls);
+    /* answer with /this/ so the caller's r1 (= self+0x08) survives a
+     * `this = this->slot()+0x34` computation; the shipped consumer does not
+     * branch here, so this is log-only */
+    __asm__ volatile("bx lr");
+#endif
+}
+
+/* +0x00 / +0x04 / +0x34 / +0x3c / +0x44 when present: base vptr words all
+ * point at this one vtable, so this entry serves each base.  It answers 0 (a
+ * null manager handle) and says so. */
 static void slot_base(void)
 {
 #if ARM_CALLS
@@ -638,6 +795,7 @@ static void slot_dtor(void)
 #if ARM_CALLS
     ulong self;
     __asm__ volatile("mov %0, r0" : "=r"(self));
+    *(volatile u32 *)(self + FX_REG_OBS) = *(volatile u32 *)(self + FX_REG);
     g_dtor_calls++;
     emitf("NAC_NAV_HOLDER DTOR self=0x%lx kept=1\n", self);
     __asm__ volatile("bx lr");
@@ -657,47 +815,70 @@ static void *fixture_vtable(void)
     return g_fixture_vt;
 }
 
+/* The vtable the fixture's observer object (+0x38) gets: word 0 is the
+ * registration entry, every other word stays NULL (loud). */
+static void *observer_vtable(void)
+{
+    g_observer_vt[0] = (void *)(ulong)slot_registration;
+    return g_observer_vt;
+}
+
 static int build_fixture(void)
 {
     u8 *o = g_fixture;
-    int rc, rt;
+    int rc, rt = 0;
 
     memzero(o, sizeof g_fixture);
     (void)fixture_vtable();
-    /* A REAL mutex (at FX_MUTEX = the MEASURED +0x38) -- the 0x3823a168 fault
-     * is pthread_mutex_lock on a bad mutex address, so this is the fix
-     * candidate, not a return value.  Every vptr word is written BEFORE the
-     * init: the +0x3c and +0x44 words fall inside the mutex's 24 bytes, and
-     * that is exactly the order the shipped ctor uses (vptrs at
-     * 0x3819d5b8..0x3819d5c4, the member ctor at 0x3819d584), so a
-     * re-construction rewrites them over raw bytes, never over a live lock. */
+    /* A REAL mutex at FX_MUTEX = the MEASURED +0x38 -- the 0x3823a168 fault
+     * is pthread_mutex_lock on a bad mutex address, so the mutex (not a
+     * return value) is the load-bearing word.  NOTHING is written at
+     * +0x38..+0x4f after the init: run3 wrote the +0x3c/+0x44 words over the
+     * initialised mutex and the round trip came back 22 (EINVAL).  The four
+     * words the shipped consumer (0x38f8b22c) writes -- +0x00, +0x14,
+     * +0x38, +0x40 -- are reported as a SHAPE_GUESS prediction instead. */
     rc = pthread_mutex_init(o + FX_MUTEX, 0);
     *(volatile u32 *)(o + FX_VPTR) = (u32)(ulong)g_fixture_vt;
     *(volatile u32 *)(o + FX_VPTR2) = (u32)(ulong)g_fixture_vt;
-    {
-        *(volatile u32 *)(o + FX_V34W) = (u32)(ulong)g_fixture_vt;
-        *(volatile u32 *)(o + FX_V3CW) = (u32)(ulong)g_fixture_vt;
-        *(volatile u32 *)(o + FX_V44W) = (u32)(ulong)g_fixture_vt;
-    }
+    /* +0x34 is the observer object's first byte (consumer writes it at
+     * 0x38f8b280 once registration runs).  NULL until then, and nulling it
+     * BEFORE any lazy mutation keeps it loud on a stray call. */
+    *(volatile u32 *)(o + FX_V34W) = 0;
 
     emitf("NAC_NAV_HOLDER SHAPE size=0x%x mutex_off=0x%x mutex_size=0x%x "
           "ctor_mutex_off=0x38 abi_mutex_off=0x38 in_object=1\n",
           (unsigned)sizeof g_fixture, (unsigned)FX_MUTEX,
           (unsigned)NAC_NAV_HOLDER_EXPECT_MUTEX);
+    {
+        /* What the shipped consumer will do to this object -- read from the
+         * pinned image, printed as a PREDICTION (never asserted). */
+        const u32 v0 = ARM_STR_R3_R4_14;     /* 0x38f8b280: the +0x34 word */
+        const u32 v38 = ARM_STR_R3_R4_38;    /* 0x38f8b2c8: over the mutex  */
+        emitf("NAC_NAV_HOLDER SHAPE_GUESS ext_ctor=0x%lx vptr_off=0x%x "
+              "mutex=0x%x clone=0 vptr_word=0x%08x zeroes_mutex=1 "
+              "dtor_thunk=0x%08x probe=0x%08x lexical=0x%x\n",
+              NAVKIT_OBS_CONSUMER_VA, (unsigned)FX_MUTEX, (unsigned)FX_MUTEX,
+              v38, v0, v38, (unsigned)FX_MUTEX);
+    }
     if (rc != 0) {
         emitf("NAC_NAV_HOLDER FIXTURE obj=0x%lx vptr=0x%lx mutex_off=0x%x "
-              "mutex_rc=%d mutex_roundtrip=-1 slot08_store=1\n", (ulong)o,
-              (ulong)g_fixture_vt, (unsigned)FX_MUTEX, rc);
+              "mutex_rc=%d errno_name=%s mutex_roundtrip=-1 slot08_store=1\n",
+              (ulong)o, (ulong)g_fixture_vt, (unsigned)FX_MUTEX, rc,
+              mutex_err_name(rc));
         fail("fixture", "mutex_init_failed", (ulong)rc, (ulong)o);
         return 0;
     }
     /* Self-check the mutex is usable before it is ever described as such:
-     * a lock/unlock round trip on this very object. */
+     * a lock/unlock round trip on this very object, AFTER every write this
+     * fixture makes (that ordering is what run3 got wrong). */
+    g_obs_frozen_v34 = *(volatile u32 *)(o + FX_V34W);
     rt = pthread_mutex_lock(o + FX_MUTEX);
     if (rt == 0) rt = pthread_mutex_unlock(o + FX_MUTEX);
+    g_mutex_roundtrip = rt;
     emitf("NAC_NAV_HOLDER FIXTURE obj=0x%lx vptr=0x%lx mutex_off=0x%x "
-          "mutex_rc=%d mutex_roundtrip=%d slot08_store=1\n", (ulong)o,
-          (ulong)g_fixture_vt, (unsigned)FX_MUTEX, rc, rt);
+          "mutex_rc=%d mutex_roundtrip=%d errno_name=%s slot08_store=1\n",
+          (ulong)o, (ulong)g_fixture_vt, (unsigned)FX_MUTEX, rc, rt,
+          mutex_err_name(rt));
     if (rt != 0) {
         fail("fixture", "mutex_not_usable", (ulong)rt, (ulong)o);
         return 0;
@@ -883,6 +1064,61 @@ static const char *build_check_copy(ulong bias)
     return 0;
 }
 
+/* Why the shipped observer consumer is the site that matters for run4.
+ * 0x38f8b22c is NLocations::CLocationStorage's constructor; it receives the
+ * bound IActiveUserProfileManagerObserver as `dep` and does, in order:
+ *   38f8b274 str r3,[r4,#0x04]  (zeroes member #1)
+ *   38f8b27c..28c str r3,[r4,#0x10..0x24]
+ *   38f8b280 str r3,[r4,#0x14]  <- writes the word at this+0x34+0 (its
+ *                                  THIRD base vptr; `this+0x34` is the
+ *                                  IActiveUserProfileManagerObserver sub-
+ *                                  object it passes to the manager below)
+ *   38f8b2a8 str r5,[r4,#0x40]  (stores the dependency)
+ *   38f8b2b0 add r1,r4,#0x34
+ *   38f8b2c0 str ip,[r4]        (primary vptr)
+ *   38f8b2c4 str r2,[r4,#0x34]
+ *   38f8b2c8 str r3,[r4,#0x38]  <- THE CONFLICT: 0x3823a150 locks this+0x38
+ *   38f8b2cc ldr lr,[r5] ; 38f8b2d0 ldr ip,[lr,#8] ; 38f8b2d4 blx ip
+ *                                  dep->vtable[2](dep, this+0x34)
+ * and only then restores its own vptrs.  0x3823b4d4 (also bl'd at
+ * 0x38f8b338) is just the __cxa_guard-protected accessor of the module-wide
+ * holder: it neither initialises nor clears the profile manager.
+ *
+ * The fixture writes NOTHING at +0x38/+0x3c/+0x44, so if +0x38 is ever
+ * `ldr`-ed as a vptr the guest faults there -- loudly, which is the point.
+ * 0 on success. */
+static const char *consumer_words(ulong bias)
+{
+    u32 w34, w38, w38b, w40;
+    ulong base = bias + NAVKIT_OBS_CONSUMER_VA;
+
+    /* The words this check reads are the ones that decided the run3 SIGSEGV
+     * (faulting PC 0x38f8b2cc).  base = the ctor entry 0x38f8b22c, so
+     *   +0x54 = 0x38f8b280 str r3,[r4,#0x14]   (observer-object word)
+     *   +0x9c = 0x38f8b2c8 str r3,[r4,#0x38]   (the vptr word AT the mutex)
+     *   +0xa0 = 0x38f8b2cc ldr lr,[r5]         (the faulting load)
+     *   +0x7c = 0x38f8b2a8 str r5,[r4,#0x40]   (dependency store) */
+    if (image_read(base + 0x54, &w34, 1) != 0 ||
+        image_read(base + 0x9c, &w38, 1) != 0 ||
+        image_read(base + 0xa0, &w38b, 1) != 0 ||
+        image_read(base + 0x7c, &w40, 1) != 0) {
+        emitf("NAC_NAV_HOLDER CONSUMER va=0x%lx read=unmapped\n", base);
+        return "unmapped";
+    }
+    emitf("NAC_NAV_HOLDER CONSUMER va=0x%lx caller=0x%lx w14=0x%08x "
+          "w38=0x%08x w3c=0x%08x w40=0x%08x v38_pinned=%d\n", base,
+          bias + NAVKIT_OBS_CALLER_VA, w34, w38, w38b, w40,
+          (w38 == ARM_STR_R3_R4_38 && w38b == ARM_LDR_LR_R5 &&
+           w40 == ARM_STR_R5_R4_40 && w34 == ARM_STR_R3_R4_14) ? 1 : 0);
+    /* the vptr word at the mutex offset ... */
+    if (w38 != ARM_STR_R3_R4_38) return "v38_word_mismatch";
+    /* ... is followed by the dependency dereference the SIGSEGV named */
+    if (w38b != ARM_LDR_LR_R5) return "v38_deref_mismatch";
+    if (w40 != ARM_STR_R5_R4_40) return "dep_word_mismatch";
+    if (w34 != ARM_STR_R3_R4_14) return "v34_word_mismatch";
+    return 0;
+}
+
 static void trace_restore(void);
 
 /* Install both site traces.  Called once, at bind time. */
@@ -916,6 +1152,8 @@ static void trace_install(ulong bias)
     }
     if (!why) why = check_body(bias);
     if (!why) why = build_check_copy(bias);
+    if (why) emitf("NAC_NAV_HOLDER TRACE_WARN site=gate reason=%s "
+                   "action=refused\n", why);
     if (!why) {
         for (i = 0; i < TR_NS; i++) {
             ulong va = sites[i];
@@ -972,6 +1210,23 @@ static int mutex_roundtrip(ulong mutex)
     return rt;
 }
 
+/* POSIX pthread mutex error numbers, spelled out so a console line is
+ * readable without a header: run3's `mutex_roundtrip=22` was EINVAL, which
+ * means "the bytes at that address are not an initialised mutex". */
+static const char *mutex_err_name(int rc)
+{
+    switch (rc) {
+    case 0: return "0";
+    case 1: return "EPERM";
+    case 11: return "EAGAIN";
+    case 16: return "EBUSY";
+    case 22: return "EINVAL";
+    case 35: return "EDEADLK";
+    case -1000: return "unmapped";
+    default: return "other";
+    }
+}
+
 /* ---- the gate tracer: does the body's real work, returns its value ------ */
 
 ulong nac_holder_trace_gate_body(ulong self)
@@ -994,17 +1249,33 @@ ulong nac_holder_trace_gate_body(ulong self)
      * `this`, so it cannot be re-derived here.  The guard is reported only
      * when `this` is the PAL object itself (guard at this+0x18); otherwise
      * it is reported as unknown and the lock is NOT taken (the shipped body
-     * would have skipped it), which keeps this conservative. */
+     * would have skipped it), which keeps this conservative.
+     *
+     * WHY THIS SITE CANNOT SEE THE MANAGER: run4's hypothesis is that the
+     * shipped observer consumer (0x38f8b22c) writes its third base vptr at
+     * `this+0x38` -- the very offset this body locks.  A message object with
+     * a live mutex at +0x38 and a vptr word at +0x38 are the same bytes, so
+     * the 0x3823a144 body is not the thing that runs on a bound manager; the
+     * trace refusal (tas_range) only means the console gets no gate lines. */
     guard = (self && in_map(self + 0x18, 4, 0, 0))
             ? (ulong)*(volatile u32 *)(self + 0x18) : 0UL;
     if (guard) {
         lrc = (long)((int (*)(void *))g_gate_lock_va)((void *)(self + FX_MUTEX));
-        emitf("NAC_NAV_PERS_GATE lock rc=%ld guard=1 this=0x%lx mutex=0x%lx\n",
-              lrc, self, self + FX_MUTEX);
-        if (lrc != 0) return (ulong)lrc;   /* 0x3823a168 compares this value */
+        emitf("NAC_NAV_PERS_GATE lock rc=%ld guard=1 this=0x%lx mutex=0x%lx "
+              "errno_name=%s\n", lrc, self, self + FX_MUTEX,
+              mutex_err_name((int)lrc));
+        if (lrc != 0) {
+            emitf("NAC_NAV_PERS_GATE this_bad=%d reason=lock_failed this=0x%lx "
+                  "mutex=0x%lx rc=%ld\n",
+                  streq(vptr_class(self), "shipped") ? 0 : 1, self,
+                  self + FX_MUTEX, lrc);
+            return (ulong)lrc;   /* 0x3823a168 compares this value */
+        }
     } else {
+        int mrt = mutex_roundtrip(self + FX_MUTEX);
         emitf("NAC_NAV_PERS_GATE lock rc=skip guard=0 this=0x%lx "
-              "mutex_roundtrip=%d\n", self, mutex_roundtrip(self + FX_MUTEX));
+              "mutex_roundtrip=%d errno_name=%s\n", self, mrt,
+              mutex_err_name(mrt));
     }
     rc = g_check_copy[0] ? ((ulong (*)(ulong))(ulong)g_check_copy)(self)
                          : ((ulong (*)(ulong))(g_bias +
@@ -1148,6 +1419,14 @@ static int resolve_and_bind(void)
           g_trace_fd04 ? (g_tr_state == TR_ESTABLISHED ? "armed" : "refused")
                        : "off",
           g_tr_reason);
+    /* nav run4: the shipped OBSERVER CONSUMER is the site that decides
+     * whether a bound manager is usable (0x38f8b22c writes this+0x38, the
+     * same offset the gate locks).  Report its words as read, so the next
+     * read-out of this run is tied to the pinned image, not to a memory. */
+    {
+        const char *cwhy = consumer_words(bias);
+        if (cwhy) fail("consumer", cwhy, bias + NAVKIT_OBS_CONSUMER_VA, 0);
+    }
     mgr = ((ulong (*)(ulong))g_get)(holder);
     g_last_manager = mgr;
     if (mgr) {
@@ -1187,18 +1466,25 @@ static int resolve_and_bind(void)
     }
     g_fake = fake;
     /* Exercise the fixture's own slots through their vtable entries once, so
-     * the console shows what the stand-in does before shipped code uses it. */
+     * the console shows what the stand-in does before shipped code uses it.
+     * The observer is the fixture's own +0x34 word here (the same relative
+     * position the shipped consumer computes), and it is a static zeroed
+     * buffer, so nothing is ever written to an address we do not own. */
 #if ARM_CALLS
     g_reg_logs = 0;
     g_base_logs = 0;
-    ((void (*)(ulong, ulong))g_fixture_vt[SLOT_REG / 4])(fake, 0x4f425352UL);
+    ((void (*)(ulong, ulong))g_fixture_vt[SLOT_REG / 4])(fake + FX_V34W,
+                                                         (ulong)&g_self_observer);
     (void)((ulong (*)(ulong))g_fixture_vt[SLOT_BASE / 4])(fake);
     emitf("NAC_NAV_HOLDER FIXTURE_SELFTEST reg_stored=0x%lx multi_vptr=%d "
           "dtor_calls=%d end=1\n", (ulong)*(volatile u32 *)(fake + FX_REG),
-          (*(volatile u32 *)(fake + FX_V34W) == (u32)(ulong)g_fixture_vt &&
-           *(volatile u32 *)(fake + FX_V3CW) == (u32)(ulong)g_fixture_vt &&
-           *(volatile u32 *)(fake + FX_V44W) == (u32)(ulong)g_fixture_vt) ? 1 : 0,
-          g_dtor_calls);
+          (g_mutex_roundtrip == 0 &&
+           *(volatile u32 *)(fake + FX_V34W) == 0) ? 1 : 0, g_dtor_calls);
+    /* make the shipped-registration arm readable even if the app never
+     * reaches the consumer: say once, out loud, which arm this boot took */
+    emitf("NAC_NAV_HOLDER OBSERVER obj=0x%lx registered=%d consumer=0x%lx "
+          "slot08_store=1 end=1\n", fake, g_obs_registered, 
+          g_bias + NAVKIT_OBS_CONSUMER_VA);
 #endif
     g_done = 1;
     g_bound = 1;
