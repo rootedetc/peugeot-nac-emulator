@@ -96,7 +96,7 @@ settings $(_shift 3) /usr/bin/ovip/Settings/SettingsApp
 phone $(_shift 4) /usr/bin/ovip/Conn/PhoneApplication
 apps $(_shift 5) /usr/bin/ovip/Conn/InternetApplication
 drive $(_shift 6) /usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
-climate ${NAC_TILE_CLIMATE_PORT:-$(_shift 7)}"
+climate ${NAC_TILE_CLIMATE_PORT:-$(_shift 7)} /usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication"
 
 field() {   # tile port|bin|name
     echo "$PORTS" | while read -r t p b; do
