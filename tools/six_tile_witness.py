@@ -317,6 +317,61 @@ def send_cmd(text: str) -> None:
         staged = Path(d) / ('extra.cmd.new.%d' % os.getpid())
         staged.write_text(text + '\n')
         os.replace(staged, target)
+        # The guest mailbox is a SINGLE slot: qemu_rt3.py reads extra.cmd
+        # wholesale, and two sends inside one poll window lose the first.
+        # nav run4 lost its whole evidence dump that way (the console shows
+        # `sh /tmp/nac/nac-evidence.sh nav nav` echoed but none of its
+        # output blocks: no SIX_LOG_nav, no SIX_NAV_HOLDER, no SIX_NAV_FDT).
+        # Remember what should come back so the caller can re-stage it once.
+        PENDING_CMD['text'] = text
+        PENDING_CMD['sent'] = time.time()
+        PENDING_CMD['retried'] = False
+
+
+PENDING_CMD = {'text': None, 'sent': 0.0, 'retried': False}
+
+
+def _cmd_echo_key(text: str) -> str:
+    """A substring of the command that the guest shell echoes back verbatim.
+
+    The guest echoes the delivered line (run4: the interleaved `echo SIX_DIAG;
+    for p in $(/bin/busybox pidof …` text), so a distinctive tail is enough.
+    Short commands that carry no unique word return '' and are never retried.
+    """
+    for token in reversed(text.replace('\n', ' ').split()):
+        cleaned = token.strip(';"\'`')
+        if len(cleaned) >= 8 and cleaned.isascii():
+            return cleaned
+    return ''
+
+
+def retry_lost_cmd(console_text: str, window: float = 12.0) -> bool:
+    """Re-stage the last send_cmd ONCE if the guest never echoed it.
+
+    Returns True when a retry was staged. Caller prints the marker; this
+    function only acts on evidence (the echo is absent) and never invents one.
+    """
+    text = PENDING_CMD.get('text')
+    if not text or PENDING_CMD.get('retried'):
+        return False
+    if time.time() - PENDING_CMD.get('sent', 0.0) < window:
+        return False
+    key = _cmd_echo_key(text)
+    if not key:
+        return False
+    if key in console_text:
+        PENDING_CMD['text'] = None
+        return False
+    d = STATE.get('run_dir')
+    if not d:
+        return False
+    PENDING_CMD['retried'] = True
+    PENDING_CMD['sent'] = time.time()
+    target = Path(d) / 'extra.cmd'
+    staged = Path(d) / ('extra.cmd.new.%d' % os.getpid())
+    staged.write_text(text + '\n')
+    os.replace(staged, target)
+    return True
 
 
 def dump_console(tag: str) -> None:
@@ -1019,6 +1074,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                         con = console()
                         if owner_map_result(con)[0]:
                             break
+                        if retry_lost_cmd(con):
+                            print('SIX CMD RETRY reason=no_echo '
+                                  'cmd=owner-map-staging', flush=True)
                         time.sleep(1.0)
                     con = console()
                     owner_ready = owner_map_result(con)[1]

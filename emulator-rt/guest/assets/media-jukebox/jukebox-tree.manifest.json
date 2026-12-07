@@ -1,0 +1,48 @@
+{
+  "NAC_MEDIA_JUKEBOX_TREE": 1,
+  "entries": [
+    {
+      "ext": "wav",
+      "filename": "01-fixture-track-one.wav",
+      "relpath": "01-fixture-artist/01-fixture-track-one.wav",
+      "sha256": "cb57d1ec4bc40bf603867a921291fc4ecdbb55b2faf1d3daec72fa92b03cd658",
+      "size": 8150,
+      "tags": {
+        "ALBUM": "Fixture Album One",
+        "ARTIST": "Fixture Artist One",
+        "TITLE": "Fixture Track One"
+      }
+    },
+    {
+      "ext": "wav",
+      "filename": "02-fixture-track-two.wav",
+      "relpath": "01-fixture-artist/02-fixture-track-two.wav",
+      "sha256": "1978859e02ff4a2a40db0c307f38261d0cafe9565323f18b976e3e4a2c4b68e6",
+      "size": 8150,
+      "tags": {
+        "ALBUM": "Fixture Album One",
+        "ARTIST": "Fixture Artist One",
+        "TITLE": "Fixture Track Two"
+      }
+    },
+    {
+      "ext": "wav",
+      "filename": "03-fixture-track-three.wav",
+      "relpath": "02-fixture-artist/03-fixture-track-three.wav",
+      "sha256": "baaf99b15ebf4272d9e5e49e62f8afbb5d83c04987cdf6386e41476080708db3",
+      "size": 8152,
+      "tags": {
+        "ALBUM": "Fixture Album Two",
+        "ARTIST": "Fixture Artist Two",
+        "TITLE": "Fixture Track Three"
+      }
+    }
+  ],
+  "ext_allowed_by": "product_audio_filetypes (/etc/mms.conf)",
+  "files": 3,
+  "frame_seconds": 0.5,
+  "root": "/media/datastore_rw/jukebox",
+  "sample_rate": 8000,
+  "total_bytes": 24452,
+  "tree_sha256": "a6389e2f4a4966c4a815d894eb2fb93e55e60116f02b2e98801d40d3d173b059"
+}

@@ -44,6 +44,12 @@ nac_tile_diag_write() {
         printf 'NAC_RT_NAV_SPY_REGISTRY=%s\n' "${NAC_RT_NAV_SPY_REGISTRY:-1}"
         printf 'NAC_RT_NAV_HOLDER_BIND=%s\n' "${NAC_RT_NAV_HOLDER_BIND:-0}"
         printf 'NAC_RT_NAV_HOLDER_TRACE=%s\n' "${NAC_RT_NAV_HOLDER_TRACE:-0}"
+        # nav run5 (notes/re/nav-prebus-death-2026-12-07.md §7): the hang
+        # watchdog period in ms (0 = off) and the stock NAVKIT_REFLECTION_PORT
+        # suffix form.  Both are diagnostics; both default to the run4 values.
+        printf 'NAC_RT_NAV_HOLDER_WD=%s\n' "${NAC_RT_NAV_HOLDER_WD:-0}"
+        printf 'NAC_RT_NAV_REFLECTION_SUFFIX=%s\n' \
+            "${NAC_RT_NAV_REFLECTION_SUFFIX:-0}"
         # nav run3: name NavKitApp's crash PC.  Read by start_nav_stack (the
         # app is launched there, not by start_one), which adds libNacCrash.so
         # first in NavKitApp's LD_PRELOAD.
@@ -81,6 +87,7 @@ nac_tile_diag_load() {
     export NAC_RT_NAV_WAIT_SECS NAC_RT_NAV_STACK_ALL NAC_RT_EV_ENABLED
     export NAC_RT_VEHICLE_KIND NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY
     export NAC_RT_NAV_HOLDER_BIND NAC_RT_NAV_HOLDER_TRACE NAC_RT_CRASH_PRELOAD
+    export NAC_RT_NAV_HOLDER_WD NAC_RT_NAV_REFLECTION_SUFFIX
     export NAC_TILE_CLIMATE_PORT NAC_TILE_MMS_MODE NAC_TILE_PORT_BASE
     # Phone lane (D6): the launcher's provider/sweep knobs.  Only the switch
     # names are persisted here; every NAC_PHONE_MOCK_* fixture value is also in

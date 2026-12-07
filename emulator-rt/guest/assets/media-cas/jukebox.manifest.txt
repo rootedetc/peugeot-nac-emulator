@@ -1,0 +1,5 @@
+NAC_MEDIA_CAS_MANIFEST 1
+rows=7
+version=1
+sha256=03a1a2c3f22cf6785767e9527b645d9165e675cc946285d2ebc1117fe6b3537f
+root=/media/datastore_rw/jukebox

@@ -334,7 +334,11 @@ class HostHarnessTest(unittest.TestCase):
 class SourceGuardsTest(unittest.TestCase):
     def test_switch_names_are_forwarded(self):
         self.assertIn("'NAV_HOLDER_BIND'", QEMU_RT.read_text())
+        # TRACE rides the prefixed NAC_RT_NAV_HOLDER_ export preamble AND the
+        # bare-name forward list; run4 asked for `pers` and the preload still
+        # logged `reason=switch_off` because the name was missing here.
         self.assertIn("'NAV_HOLDER_TRACE'", QEMU_RT.read_text())
+        self.assertIn("NAV_HOLDER_TRACE", QEMU_RT.read_text())
         self.assertIn("NAC_RT_NAV_HOLDER_", QEMU_RT.read_text())  # preamble
         self.assertIn("NAC_RT_NAV_HOLDER_BIND", HELPER.read_text())
         self.assertIn("NAC_RT_NAV_HOLDER_TRACE", HELPER.read_text())

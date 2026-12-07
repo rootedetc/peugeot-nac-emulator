@@ -1342,6 +1342,18 @@ def main():
                  # TH-NH-1: runtime libNavKit base/holder resolver + labelled
                  # holder fixture (merged REA verdict). Forwards the opt-in.
                  'NAV_HOLDER_BIND',
+                 # nav run4 REGRESSION (found in run5 prep, 5c7e-fleet-
+                 # nav-prebus): the trace switch was written to the guest diag
+                 # file and exported by the launcher, but qemu_rt3 never
+                 # forwarded it - run4 asked for NAC_RT_NAV_HOLDER_TRACE=pers
+                 # and the preload still logged `TRACE pers=off fd04=off
+                 # reason=switch_off` (the switch never arrived).
+                 'NAV_HOLDER_TRACE',
+                 # nav run5 (notes/re/nav-prebus-death-2026-12-07.md §7):
+                 # the hang watchdog period and the stock reflection-port
+                 # suffix.  Both are NAC_RT_NAV_* diagnostics, so they ride
+                 # the short export preamble, never the 1015-byte entry line.
+                 'NAV_HOLDER_WD', 'NAV_REFLECTION_SUFFIX',
                  'NAV_CANARY',
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',

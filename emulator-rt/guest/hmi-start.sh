@@ -60,6 +60,11 @@ mkdir -p /run/dbus /tmp/dltoffline /run/systemd/system /dev/shm
 mount -t tmpfs tmpfs /dev/shm
 
 # On-demand tile-app diagnostics (nac-tile-apps.sh diag) are launched from the
+# initramfs shell, which does not inherit this environment. Persist the
+# diagnostic switches in RAM so the launcher can pick them up; normal boots
+# keep every one of them at its default and the launcher behaviour is
+# byte-identical.
+#
 # initramfs shell, which does not inherit this environment. Persist the switches
 # in RAM so the launcher can pick them up; normal boots keep the historic
 # defaults and the launcher behaviour is byte-identical.
@@ -76,6 +81,25 @@ if [ -f /tmp/nac/nac-tile-diag-env.sh ] && \
     echo NAC_RT_TILE_DIAG_ENV_WRITTEN path=${NAC_TILE_DIAG_ENV:-/tmp/nac-tile-diag.env}
 else
     echo NAC_RT_TILE_DIAG_ENV_WRITE_FAILED helper=/tmp/nac/nac-tile-diag-env.sh
+fi
+# nav run4 REGRESSION (found in run5 prep, notes/re/nav-prebus-death-
+# 2026-12-07.md §2.2): this file used to be a hand-written printf list that
+# carried 11 keys, while nac-tile-apps.sh read the shared list from
+# nac-tile-diag-env.sh. The 13 keys that only existed in the shared list -
+# NAC_RT_NAV_OPEN_SPY, NAC_RT_NAV_SPY_REGISTRY, NAC_RT_NAV_STACK_ALL,
+# NAC_RT_NAV_HOLDER_BIND, NAC_RT_NAV_HOLDER_TRACE, NAC_RT_CRASH_PRELOAD,
+# the NAC_TILE_PHONE_* / NAC_PHONE_MOCK_* family and (added 2026-12-07 with
+# this fix) NAC_RT_NAV_HOLDER_WD / NAC_RT_NAV_REFLECTION_SUFFIX - were
+# therefore NEVER persisted, so the launcher always saw them unset. That is
+# why run4 asked for NAC_RT_NAV_HOLDER_TRACE=pers and the preload still
+# logged `TRACE pers=off fd04=off reason=switch_off`: the switch never
+# reached it. One definition only: nac_tile_diag_write().
+nactile_diag_helper=/tmp/nac/nac-tile-diag-env.sh
+if [ -f "$nactile_diag_helper" ]; then
+    . "$nactile_diag_helper"
+    nac_tile_diag_write || echo NAC_TILE_DIAG_WRITE_FAILED
+else
+    echo NAC_TILE_DIAG_HELPER_MISSING path=$nactile_diag_helper
 fi
 
 # ---- AEC / persistence writable staging (PRIMARY fix for real-app exit) ----
