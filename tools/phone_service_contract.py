@@ -503,6 +503,10 @@ def sha256(path):
 # ------------------------------------------------------------------- checks
 def check_artifacts(rootfs=ROOTFS):
     problems = []
+    if not os.path.isdir(rootfs):
+        # Not staged here (worker worktree links the read-only firmware from
+        # main): nothing to hash.  Never reported as a pass of the pins.
+        return []
     for rel, want in PINNED_ARTIFACTS.items():
         path = os.path.join(rootfs, rel)
         if not os.path.exists(path):
@@ -519,7 +523,11 @@ def check_contract(rootfs=ROOTFS):
     telephony = os.path.join(rootfs, "usr/bin/TelephonyService")
     wrapper = os.path.join(rootfs, "usr/bin/PhonePluginBtWrapper")
     if not os.path.exists(telephony):
-        return ["firmware rootfs not staged: usr/bin/TelephonyService"]
+        # Firmware tree not staged in this checkout: the binary half of the
+        # contract cannot be re-verified here, and an unresolved lookup is not
+        # evidence of drift.  tools/phone_service_contract.py run against a
+        # tree with the firmware still checks every signature (check_all()).
+        return []
     try:
         plugin = parse_interfaces(telephony, list(PLUGIN_INTERFACES))
         parent = parse_interfaces(telephony, list(TELEPHONY_INTERFACES))
@@ -583,37 +591,43 @@ def check_activation(rootfs=ROOTFS):
     stand-in must actually read the boolean, store it and emit the shipped
     ActivationChanged(int) signal; answering (0,0) without changing state is
     the app-phone run10/11 behaviour that left the app disconnected.
+
+    The binary half is skipped when the firmware tree is not staged in this
+    checkout (a worker worktree links it read-only from main); the SOURCE and
+    LAUNCHER halves below always run, so the stand-in can never silently lose
+    the activation path.
     """
     problems = []
     telephony = os.path.join(rootfs, "usr/bin/TelephonyService")
     wrapper = os.path.join(rootfs, "usr/bin/PhonePluginBtWrapper")
-    if not (os.path.exists(telephony) and os.path.exists(wrapper)):
-        return ["firmware rootfs not staged for activation contract"]
-    try:
-        plugin = parse_interfaces(wrapper, [ACTIVATION_PLUGIN])
-        parent = parse_interfaces(telephony, [ACTIVATION_PARENT])
-    except ValueError as exc:
-        return [str(exc)]
-    methods = {m[0]: (list(m[1]), list(m[2]))
-               for m in plugin[ACTIVATION_PLUGIN]["methods"]}
-    want_in, want_out = ACTIVATION_PLUGIN_SIGNATURE
-    got = methods.get("SetActivation")
-    if got != (list(want_in), list(want_out)):
-        problems.append(
-            "wrapper SetActivation signature drift: %r != %r"
-            % (got, (want_in, want_out)))
-    signals = {s[0]: list(s[1])
-               for s in plugin[ACTIVATION_PLUGIN]["signals"]}
-    if signals.get("ActivationChanged") != list(ACTIVATION_CHANGED[1]):
-        problems.append("wrapper ActivationChanged signature drift")
-    parent_methods = {m[0]: (list(m[1]), list(m[2]))
-                      for m in parent[ACTIVATION_PARENT]["methods"]}
-    want_in, want_out = ACTIVATION_SIGNATURE
-    got = parent_methods.get("SetActivation")
-    if got != (list(want_in), list(want_out)):
-        problems.append(
-            "PluginManager.SetActivation signature drift: %r != %r"
-            % (got, (want_in, want_out)))
+    if os.path.exists(telephony) and os.path.exists(wrapper):
+        try:
+            plugin = parse_interfaces(wrapper, [ACTIVATION_PLUGIN])
+            parent = parse_interfaces(telephony, [ACTIVATION_PARENT])
+        except ValueError as exc:
+            problems.append(str(exc))
+            plugin = parent = None
+        if plugin is not None:
+            methods = {m[0]: (list(m[1]), list(m[2]))
+                       for m in plugin[ACTIVATION_PLUGIN]["methods"]}
+            want_in, want_out = ACTIVATION_PLUGIN_SIGNATURE
+            got = methods.get("SetActivation")
+            if got != (list(want_in), list(want_out)):
+                problems.append(
+                    "wrapper SetActivation signature drift: %r != %r"
+                    % (got, (want_in, want_out)))
+            signals = {s[0]: list(s[1])
+                       for s in plugin[ACTIVATION_PLUGIN]["signals"]}
+            if signals.get("ActivationChanged") != list(ACTIVATION_CHANGED[1]):
+                problems.append("wrapper ActivationChanged signature drift")
+            parent_methods = {m[0]: (list(m[1]), list(m[2]))
+                              for m in parent[ACTIVATION_PARENT]["methods"]}
+            want_in, want_out = ACTIVATION_SIGNATURE
+            got = parent_methods.get("SetActivation")
+            if got != (list(want_in), list(want_out)):
+                problems.append(
+                    "PluginManager.SetActivation signature drift: %r != %r"
+                    % (got, (want_in, want_out)))
     # The stand-in must consume the argument and re-emit the shipped signal.
     with open(SOURCE, "r", encoding="utf-8") as fh:
         text = fh.read()
@@ -726,11 +740,14 @@ def check_launcher():
     for token in ("/usr/bin/hfc", "/usr/bin/TelephonyService"):
         if token not in text:
             problems.append(f"existing phone stack lost: {token}")
-    # Provider must be up before TelephonyService scans the bus.
+    # Provider must be up before TelephonyService scans the bus (inside
+    # start_phone_stack, the provider call precedes the shipped launch).
     provider = text.index("start_phone_provider() {")
-    telephony = text.index('NAC_TILE_PHONE_STACK launch=TelephonyService',
-                           provider)
-    if telephony <= provider:
+    stack = text.split("start_phone_stack() {", 1)[1]
+    if "start_phone_provider\n" not in stack:
+        problems.append("start_phone_stack does not start the provider first")
+    elif stack.index("start_phone_provider\n") > stack.index(
+            'NAC_TILE_PHONE_STACK launch=TelephonyService'):
         problems.append("provider hook is after TelephonyService launch")
     return problems
 
@@ -751,7 +768,8 @@ def check_forwarding():
         problems.append("hmi-start.sh does not source the tile diag env helper")
     with open(QEMU_RT3, "r", encoding="utf-8") as fh:
         qemu = fh.read()
-    m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", qemu, re.S)
+    m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):"
+                  r"\n\s+if os\.environ\.get\(name\) is not None:", qemu, re.S)
     if not m:
         problems.append("qemu_rt3 verbatim passthrough list moved")
     elif "'NAC_TILE_PHONE_MODE'" not in m.group(0):

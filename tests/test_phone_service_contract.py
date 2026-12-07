@@ -128,8 +128,11 @@ class PhoneLauncherHook(unittest.TestCase):
 
     def test_provider_is_started_before_telephony_service(self):
         text = Path(contract.LAUNCHER).read_text()
-        hook = text.index("start_phone_provider()")
-        telephony = text.index("NAC_TILE_PHONE_STACK launch=TelephonyService")
+        # Inside start_phone_stack the provider call must precede the shipped
+        # TelephonyService launch: the plugin loader scans the bus at startup.
+        stack = text.split("start_phone_stack() {", 1)[1]
+        hook = stack.index("start_phone_provider\n")
+        telephony = stack.index("NAC_TILE_PHONE_STACK launch=TelephonyService")
         self.assertLess(hook, telephony)
 
     def test_activation_preflight_is_inside_the_phone_stack(self):
@@ -141,7 +144,8 @@ class PhoneLauncherHook(unittest.TestCase):
         self.assertIn(".SetActivation string:", stack)
         self.assertIn("NAC_TILE_PHONE_AGGREGATE", stack)
         self.assertIn("NAC_TILE_PHONE_KEY_PROBE", stack)
-        self.assertIn('while [ "$_ai" -lt 10 ]', stack)
+        # The probe loop must be bounded (one attempt per candidate key).
+        self.assertIn('for _k in $_keys; do', stack)
         self.assertIn('[ "${NAC_TILE_PHONE_MODE:-off}" = paired ]', stack)
 
 
@@ -160,7 +164,8 @@ class PhoneModeIsForwarded(unittest.TestCase):
     def test_qemu_rt3_forwards_the_mode(self):
         text = Path(contract.QEMU_RT3).read_text()
         import re
-        m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", text, re.S)
+        m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):"
+                  r"\n\s+if os\.environ\.get\(name\) is not None:", text, re.S)
         self.assertIsNotNone(m)
         self.assertIn("'NAC_TILE_PHONE_MODE'", m.group(0))
 
@@ -181,6 +186,87 @@ class PhoneContractCommand(unittest.TestCase):
         problems = (contract.check_source() + contract.check_launcher()
                     + contract.check_forwarding() + contract.check_build())
         self.assertEqual(problems, [])
+
+
+
+class PhoneRunContract(unittest.TestCase):
+    """The one-command gated lane (notes/phone-run-2026-12-07.md).
+
+    Static pins only: the launcher keys every probe candidate, the readout
+    tool parses the markers it emits, and the run plan document names the
+    same knobs.  Nothing here boots QEMU.
+    """
+
+    RUN_PLAN = REPO / "notes" / "phone-run-2026-12-07.md"
+
+    def test_plan_exists_and_names_the_env(self):
+        self.assertTrue(self.RUN_PLAN.is_file(), "run plan note missing")
+        text = self.RUN_PLAN.read_text()
+        for token in ("NAC_TILE_PHONE_MODE=paired",
+                      "NAC_TILE_PHONE_KEY_PROBE=1",
+                      "NAC_PHONE_MOCK_DEVICE_CONNECTION=2",
+                      "NAC_QEMU_SLOT_PREF=",
+                      "NAC_RT_STREAM_PARK=0", "NAC_RT_SMP=1",
+                      "NAC_RT_MEM=512M", "sh tools/qemu_gate.sh",
+                      "01-phone-open.png", "11904"):
+            self.assertIn(token, text, f"run plan does not name {token}")
+        self.assertNotIn("vehicle_tested=true", text)
+        self.assertIn("vehicle_tested=false", text)
+        self.assertIn("installable=false", text)
+
+    def test_launcher_probes_all_pinned_keys(self):
+        text = (REPO / "emulator-rt" / "guest" / "nac-tile-apps.sh").read_text()
+        block = text.split("phone_activation_probe() {", 1)[1]
+        for key in ("/com/contiautomotive/Telephony/BtObject0",
+                    "/com/contiautomotive/PhonePlugin_BT/PPObject",
+                    "com.contiautomotive.PhonePlugin_BT"):
+            self.assertIn(key, block, f"probe does not try {key}")
+
+    def test_readout_self_test_is_green(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "phone_readout", REPO / "tools" / "phone_readout.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(mod.self_test(verbose=False), 0)
+
+    def test_readout_reads_the_run12_shape_as_no_claim(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "phone_readout", REPO / "tools" / "phone_readout.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        log = (
+            "NAC_TILE_PHONE_ACTIVATE id=com.contiautomotive.PhonePlugin_BT "
+            "rc=0 reply=method return\n   int32 4\n"
+            "NAC_PHONE_MOCK_SET_ACTIVATION active=1\n")
+        got = mod.readout(log, None, has_frame=False)
+        self.assertEqual(got["keys"]["verdict"], "KEY_NONE")
+        self.assertEqual(got["forward"], "FORWARD_SEEN")
+        self.assertEqual(got["verdict"], "NO-CLAIM")
+
+    def test_readout_accepts_a_key_zero_frame_changed_run(self):
+        import importlib.util, tempfile
+        spec = importlib.util.spec_from_file_location(
+            "phone_readout", REPO / "tools" / "phone_readout.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        log = (
+            "NAC_TILE_PHONE_ACTIVATE try=1 key='/com/contiautomotive/Telephony/BtObject0' "
+            "reqError=0\n"
+            "NAC_TILE_PHONE_AGGREGATE try=1 key='k' activation=0 connection=2 type=1 "
+            "list=[Pixel 7,2,1]\n"
+            "NAC_PHONE_MOCK_SET_ACTIVATION active=1\n")
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "summary.json").write_text(
+                '{"detail": {"phone": {"pixels": 24110}}}')
+            (Path(td) / "01-phone-open.png").write_bytes(b"not a png")
+            got = mod.readout(log, Path(td))
+        # An undecodable PNG is never a frame change: the pass rule fails closed.
+        self.assertEqual(got["keys"]["verdict"], "KEY_ZERO")
+        self.assertEqual(got["aggregate"]["verdict"], "AGGREGATE_NONEMPTY")
+        self.assertEqual(got["frame"]["verdict"], "FRAME_UNAVAILABLE")
+        self.assertEqual(got["verdict"], "NO-CLAIM")
 
 
 if __name__ == "__main__":
