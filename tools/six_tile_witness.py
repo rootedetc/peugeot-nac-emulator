@@ -16,6 +16,14 @@ NAC_RT_STREAM_CONNECTED, and a HOME return proven by a strictly larger counted
 shipped HMI log after the stock command. Visual review of the PNGs is still
 required before claiming a screen is correct.
 
+HOME proof lane (2026-12-07, `notes/home-witness-2026-12-08.md`): the counted
+proof is delegated to `tools/home_witness.py`, which pairs every block with a
+per-run token and reads only guest-emitted records (no console substring
+sampling), dispatches the stock `0x20` command exactly once per tile, and
+requires a fresh carousel frame. `SIX_HOME_WITNESS=0` restores the older
+console-sampling rule for comparison runs; the token-based rule is the default
+and the only rule that can produce `home=true` from a counted delta.
+
 vehicle_tested=false, installable=false.
 """
 from __future__ import annotations
@@ -33,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import run_visible_emu  # noqa: E402
+import home_witness as HW  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
 from nac_tile_router import PORTS, whd_center  # noqa: E402
 from owner_map_result import owner_map_result  # noqa: E402
@@ -71,6 +80,145 @@ THRESHOLD = {
 HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
 HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'
 HOME_WAIT = float(os.environ.get('SIX_HOME_WAIT', '25'))
+# ---- home_witness lane (2026-12-07, notes/home-witness-2026-12-08.md) -------
+# The counted HOME proof itself lives in tools/home_witness.py: per-run token,
+# guest-emitted records, one dispatch per tile. This witness drives it.
+# SIX_HOME_WITNESS=0 falls back to the pre-2026-12-07 console sampling.
+def home_witness_off() -> bool:
+    """SIX_HOME_WITNESS=0/no/false disables the token-paired HOME proof.
+
+    Unset and empty mean ON (the token rule is the default).
+    """
+    value = os.environ.get('SIX_HOME_WITNESS')
+    if value is None:
+        return False
+    return value.strip().lower() in ('0', 'no', 'false')
+HOME_HW_BASELINE_WAIT = float(os.environ.get('SIX_HOME_BASELINE_WAIT', '60'))
+# How long the guest's `HOME_WIT_STAGE_*_OK` marker may take (one re-send).
+HW_STAGE_WAIT = float(os.environ.get('SIX_HOME_STAGE_WAIT', '45'))
+# A HOME return must render a carousel: these are the minimum non-black pixels
+# of the post-HOME HMI frame per tile (the carousel alone measured 129706 in
+# apps-run1, a full WHD carousel 466755 in the same run's 00-carousel). The
+# margin covers the app stream still being composited for a few frames.
+def home_threshold(tile: str) -> int:
+    return int(os.environ.get('SIX_HOME_PIXELS_' + tile.upper(),
+                              os.environ.get('SIX_HOME_PIXELS', '100000')))
+# The carousel's own 320..1600 content region must be non-empty as well.
+HOME_CAROUSEL_X0, HOME_CAROUSEL_X1 = 320, 1600
+
+
+def hw_stage_marker(idx: int) -> str:
+    return 'HOME_WIT_STAGE_WIT_OK' if idx == 0 else 'HOME_WIT_STAGE_INJ_OK'
+
+
+def hw_ready(st, now, send, tile: str) -> bool:
+    """Stage the home_witness guest helpers (one send each, bounded re-send).
+
+    Returns True once both `HOME_WIT_STAGE_*_OK` markers are on the console.
+    The staging commands carry no token and no record text, so a lost or torn
+    staging send can never be mistaken for a block. A staging failure sets
+    `st['hw_stage_ok']=False`, and every HOME verdict then fails closed with
+    the missing block named.
+    """
+    st.setdefault('hw_stage_at', {})
+    st.setdefault('hw_retried', set())
+    for idx in (0, 1):
+        key = str(idx)
+        if hw_stage_marker(idx) in console():
+            continue
+        sent = st['hw_stage_at'].get(key)
+        if sent is None:
+            send(HW.stage_commands()[idx])
+            st['hw_stage_at'][key] = now
+            return False
+        if now - sent < HW_STAGE_WAIT:
+            return False
+        if idx in st['hw_retried']:
+            st['hw_stage_ok'] = False
+            st['hw_stage_failed'] = key
+            print(f'SIX {tile} home_witness helper stage {key} not confirmed '
+                  'twice; HOME proof fails closed', flush=True)
+            return True
+        st['hw_retried'].add(idx)
+        st['hw_stage_at'].pop(key, None)
+        return False
+    st['hw_stage_ok'] = True
+    return True
+
+
+def hw_count(blocks_) -> int | None:
+    """`show_count` of the newest block, or None when absent/garbled."""
+    if not blocks_:
+        return None
+    raw = HW.values(blocks_[-1]).get('show_count')
+    try:
+        return int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def hw_crash_since(dispatch_t, text: str) -> int:
+    """`NAC_RT_CRASH sig=` lines printed after the dispatch block.
+
+    The console is cumulative, so the crash window is everything from the
+    newest DISPATCH record onward; a crash before it (an earlier tile's app
+    aborting) is not charged to this HOME.
+    """
+    text = text or ''
+    marker = '\n' + HW.MARK + ' '
+    idx = text.rfind(marker)
+    if idx >= 0:
+        tail = text[idx:]
+        # start after the whole dispatch block when one is present
+        end = tail.find(HW.MARK + ' END DISPATCH')
+        if end >= 0:
+            tail = tail[end:]
+        return HW.count_crash_lines(tail)
+    return HW.count_crash_lines(text)
+
+
+def hw_write(tile: str, verdict: dict) -> Path:
+    """Write the per-tile machine-checkable verdict and the run accumulator.
+
+    `<NN>-<tile>-home.json` is the D9 artifact for THIS tile;
+    `home-verdicts.json` accumulates every tile of the run so far (rewritten,
+    never appended, so it can never hold two contradictory copies).
+    """
+    n = len(list(EV.glob('*-%s-home.json' % tile)))
+    path = EV / ('%02d-%s-home.json' % (n + 1, tile))
+    path.write_text(json.dumps(verdict, indent=2, sort_keys=True) + '\n')
+    acc = EV / 'home-verdicts.json'
+    try:
+        data = json.loads(acc.read_text())
+    except (OSError, ValueError):
+        data = {}
+    data[tile] = verdict
+    acc.write_text(json.dumps(data, indent=2, sort_keys=True) + '\n')
+    return path
+
+
+def hmi_frame_stats(server) -> dict:
+    """Real pixel stats of the viewer's newest HMI frame (bridge frames only).
+
+    ``frame_t`` is the monotonic time the HMI stream DELIVERED its newest
+    complete frame (``StreamState.frame_t``, not ``last_rx``: the bridge also
+    sends a 1 Hz NACP ping, so "bytes arrived" cannot order a frame against the
+    HOME dispatch). Comparing it with the dispatch time is what makes a stale
+    carousel still unable to satisfy the proof. ``carousel`` counts the content
+    region (320..1600) only.
+    """
+    st = getattr(server, '_streams', {}).get('hmi')
+    frame = getattr(st, 'latest', None) if st is not None else None
+    if frame is None:
+        frame = getattr(server, 'latest_frame', None)
+        st = None
+    if frame is None:
+        return {'frame_t': None, 'nonblack': 0, 'carousel': None}
+    frame_t = getattr(st, 'frame_t', None) if st is not None else None
+    return {'frame_t': frame_t or None,
+            'nonblack': nonblack(frame),
+            'carousel': region_nonblack(frame, HOME_CAROUSEL_X0,
+                                        HOME_CAROUSEL_X1)}
 # HOME input candidates, in order: 0x24 is the press code of the HMI's own
 # registered carousel line (SInputLine(0xf,0,0x24,5,0) -> SOutputLine(0x20));
 # 0x20 is the HMI command CCarouselHandler maps to requestShow(HMI_2115).
@@ -215,6 +363,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
     }
+    # home_witness run state: one token per boot, one staged helper set, and a
+    # monotonic dispatch counter so a second dispatch is visible to every tile.
+    st['hw_dispatch_n'] = 0
     total = len(SELECTED)
     tour_path = os.environ.get('SIX_SCREEN_TOUR')
     tour = None
@@ -296,10 +447,33 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             summary['screen_tour'] = {'captured': tour.results,
                                       'requested': [row['qml'] for row, _ in tour.path],
                                       'error': tour.error or (None if ok else tag)}
+        # ---- home_witness run verdict (D9 wording, nav separate) -----------
+        if not home_witness_off():
+            per = {t: st['tiles'][t].get('home_verdict') for t in SELECTED}
+            hw = HW.summary_verdict(per, tiles=SELECTED)
+            # a run that could not even stage its helpers says so explicitly
+            if not st.get('hw_stage_ok', False):
+                for row in hw['tiles'].values():
+                    if row.get('verdict') == 'pass':
+                        row['verdict'] = 'no-claim'
+                        row.setdefault('fail_closed', []).append(
+                            'home_witness helpers not staged')
+                hw['pass'] = False
+                hw['helper_stage_failed'] = st.get('hw_stage_failed')
+            hw['token'] = st.get('hw_token')
+            hw['witness_dispatches_total'] = st.get('hw_dispatch_n', 0)
+            summary['home_witness'] = hw
+            summary['home_verdicts'] = {t: per[t] for t in SELECTED}
+            # D9: the run exits 0 only when the home_witness verdict is green;
+            # otherwise the legacy `ok` alone can never produce a pass.
+            ok = bool(ok and hw['pass'])
         (EV / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
         for t in SELECTED:
             print(run_summary(t), flush=True)
         print('SIX SUMMARY ' + json.dumps(summary['detail'], sort_keys=True), flush=True)
+        if 'home_witness' in summary:
+            print('SIX_HOME_WITNESS_SUMMARY '
+                  + json.dumps(summary['home_witness'], sort_keys=True), flush=True)
         nav_acceptance = (nav_acceptance_verdict(console())
                           if 'nav' in SELECTED else None)
         if nav_acceptance is not None:
@@ -371,11 +545,19 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             'open': rec.get('open', False),
             'home': rec.get('home', False),
         }
+        hwv = rec.get('home_verdict') or {}
+        if hwv:
+            # the machine-checkable HOME facts (home_witness.prove_home)
+            fields['hw_delta'] = hwv.get('show_delta')
+            fields['hw_reply'] = hwv.get('dispatch', {}).get('reply')
+            fields['hw_via'] = hwv.get('home_via', 'na')
         order = ('tile', 'boot_time_s', 'master_owned', 'ckey_save',
                  'tile_click_queued', 'slt_msa_replies',
                  'slt_msa_non_ok', 'app_launch', 'slt_alive', 'swap',
                  'stream_connected', 'pixels', 'home_proof', 'home_cmd',
                  'home_guest', 'open', 'home')
+        order = order + tuple(k for k in ('hw_delta', 'hw_reply', 'hw_via')
+                              if k in fields)
         return 'SIX RUN SUMMARY ' + ' '.join(f'{k}={fields[k]}' for k in order)
 
     def app_log_tail(tile: str) -> str:
@@ -911,6 +1093,32 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # missing baseline fails closed instead of counting startup shows
             # (apps-i's HOME block was fetched with `tail -n +3` after a
             # corrupted baseline; this rule cannot reproduce that).
+            #
+            # 2026-12-07 home_witness lane: the count is taken through a
+            # TOKEN-PAIRED GUEST RECORD (home_witness.baseline_command), not by
+            # sampling a marker string anywhere in the console. apps-run2 lost
+            # a real HOME this way ("sent=1 reply=ok" present, witness read
+            # no-output); a record either exists for this run's token or the
+            # proof fails closed.
+            if not home_witness_off():
+                if 'hw_token' not in st:
+                    st['hw_token'] = HW.new_token()
+                    st['hw_retried'] = set()
+                    st['hw_dispatch_n'] = 0
+                if not hw_ready(st, now, send_cmd, tile):
+                    return None
+                if 'hw_base_sent' not in st:
+                    send_cmd(HW.baseline_command(st['hw_token']))
+                    st['hw_base_sent'] = now
+                    return None
+                base = HW.blocks(HW.parse_records(console(), st['hw_token']),
+                                 HW.BASELINE)
+                if len(base) < 1 and now - st['hw_base_sent'] < HOME_HW_BASELINE_WAIT:
+                    return None
+                st['home_show_baseline'] = hw_count(base)
+                st['hmi_base'] = st['home_show_baseline']
+                st['hmi_base_ok'] = st['home_show_baseline'] is not None
+                st['hmi_base_sent'] = now
             if 'hmi_base_sent' not in st:
                 st['hmi_base_prev'] = len(
                     re.findall(r'SIX_HMI_BASE_COUNT=(\d+)', console()))
@@ -937,8 +1145,47 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # CCarouselHandler::sltInputCommandReceived -> requestShow(HMI_2115).
             # The 320 px sidebars have no HOME icon on this firmware (they hold
             # notification/settings), so the old (120,150) click was not HOME.
-            # home_queued is now "the guest acknowledged the stock command",
-            # which is stronger than a NACI click: the reply is the master's.
+            if not home_witness_off():
+                # ONE dispatch per tile, by construction: hw_ready() stages the
+                # injector, HW.assert_single_dispatch() refuses a second call,
+                # and the injector itself counts its invocations.
+                if 'hw_disp_sent' not in st:
+                    HW.assert_single_dispatch(st.get('hw_dispatch_n', 0), tile)
+                    cand = HOME_CMD_CANDIDATES[0]
+                    send_cmd(HW.dispatch_command(st['hw_token'], cand))
+                    st['hw_dispatch_n'] = st.get('hw_dispatch_n', 0) + 1
+                    st['hw_disp_sent'] = now
+                    st['home_cmd_sent'] = now
+                    st['home_clicked_at'] = now
+                    st['home_cmd_attempts'] = 1
+                    return None
+                disp = HW.blocks(HW.parse_records(console(), st['hw_token']),
+                                 HW.DISPATCH)
+                if not disp and now - st['hw_disp_sent'] < HW.HOME_BLOCK_WAIT:
+                    return None
+                vals = HW.values(disp[0]) if disp else {}
+                ack = HW._injector_ack(vals) if disp else {}
+                st['home_cmd_last'] = ('sent=%s command=%s reply=%s' % (
+                    ack.get('sent'), ack.get('command'), ack.get('reply'))
+                    if disp else 'no-output')
+                cmd_ok = bool(ack.get('sent') == '1'
+                              and (ack.get('reply') == 'ok'
+                                   or (ack.get('vuc_frame') == '0f01240501'
+                                       and ack.get('vuc_write_rc') == '0')))
+                st['home_cmd_ok'] = cmd_ok
+                if cmd_ok:
+                    # The master switches the LUC app; return the viewer to the
+                    # HMI frame (host routing only - the verdict still needs a
+                    # NEW guest requestShow counted below).
+                    server.set_focus('hmi')
+                rec['home_queued'] = cmd_ok
+                rec['hw_blocks'] = {'dispatch': len(disp)}
+                print(f'SIX {tile} HOME command ok={cmd_ok} '
+                      f'reply={st.get("home_cmd_last", "?")} '
+                      f'focus={server.focus}', flush=True)
+                st['stage'] = 4
+                st['t0'] = now
+                return None
             if 'home_cmd_sent' not in st:
                 st['home_cmd_prev'] = len(
                     re.findall(r'NAC_TILE_HOME_CMD sent=', console()))
@@ -1034,7 +1281,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
                             'hmi_home_sent', 'home_cmd_sent', 'home_cmd_ok',
                             'home_cmd_attempts', 'home_cmd_cands', 'home_cmd_i',
-                            'home_show_baseline'):
+                            'home_show_baseline',
+                            # a retried tile starts a fresh home_witness window;
+                            # hw_dispatch_n is deliberately NOT reset (a tile
+                            # that was dispatched once and retried would
+                            # otherwise look like a first dispatch again)
+                            'hw_base_sent', 'hw_disp_sent', 'hw_ver_sent',
+                            'hw_stage_at', 'hw_retried'):
                     st.pop(key, None)
                 st['t0'] = 0.0
                 st['stage'] = 1
@@ -1048,6 +1301,80 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if now - st['t0'] < 5:
                 return None
             check_tile(tile)
+            if not home_witness_off():
+                # ---- home_witness lane: counted, token-paired, fail-closed ---
+                if 'hw_ver_sent' not in st:
+                    send_cmd(HW.verify_command(st['hw_token']))
+                    st['hw_ver_sent'] = now
+                    return None
+                ver = HW.blocks(HW.parse_records(console(), st['hw_token']),
+                                HW.VERIFY)
+                shows = hw_count(ver)
+                frame = hmi_frame_stats(server)
+                disp_t = st.get('hw_disp_sent')
+                fresh = bool(frame.get('frame_t') is not None
+                             and disp_t is not None
+                             and frame['frame_t'] >= disp_t)
+                frame['fresh'] = fresh
+                shown = (shows is not None
+                         and st.get('home_show_baseline') is not None
+                         and shows - st['home_show_baseline'] >= 1)
+                # Wait for the carousel to be BOTH counted and rendered; or, if
+                # that never happens, for the bounded settle to run out.
+                if (now - st['hw_ver_sent'] < HW.HOME_SETTLE + HOME_WAIT
+                        and not (shown and fresh
+                                 and frame['nonblack'] >= home_threshold(tile))):
+                    return None
+                crash_since = hw_crash_since(disp_t, console())
+                v = HW.prove_home(
+                    text=console(), token=st['hw_token'], tile=tile,
+                    dispatch_index=st.get('hw_dispatch_n', 0),
+                    frame_t=frame.get('frame_t'),
+                    dispatch_t=st.get('hw_disp_sent'),
+                    nonblack=frame.get('nonblack') or 0,
+                    home_threshold=home_threshold(tile),
+                    carousel_nonblack=frame.get('carousel'),
+                    crash_since_dispatch=crash_since,
+                    open_ok=None)
+                rec['open'] = open_verdict(
+                    pixels=rec['pixels'], threshold=rec['threshold'],
+                    bridge_loaded=rec['bridge_loaded'],
+                    gl_swap=rec['gl_swap'],
+                    capture_skip=rec['capture_skip'],
+                    frame=rec.get('frame') or {}, tile=tile)
+                v['open'] = rec['open']
+                info = save(server, f'{st["idx"] + 1:02d}-{tile}-home')
+                v['frame']['png'] = info.get('png')
+                rec['home'] = bool(v['home'])
+                rec['home_queued'] = bool(rec.get('home_queued'))
+                rec['home_guest'] = bool(v['home'])
+                rec['home_proof'] = v['home_proof']
+                rec['home_focus'] = focus_now
+                rec['home_verdict'] = v
+                rec['home_blocks'] = {
+                    'baseline': len(HW.blocks(
+                        HW.parse_records(console(), st['hw_token']), HW.BASELINE)),
+                    'dispatch': len(HW.blocks(
+                        HW.parse_records(console(), st['hw_token']), HW.DISPATCH)),
+                    'verify': len(ver),
+                    'frame': frame,
+                    'threshold': home_threshold(tile),
+                }
+                hw_write(tile, v)
+                if not rec['home']:
+                    rec['errors'].append('HOME fail-closed: '
+                                         + '; '.join(v['fail_closed'])[:400])
+                print(f'SIX {tile} home={rec["home"]} '
+                      f'home_proof={rec["home_proof"]} open={rec["open"]} '
+                      f'delta={v["show_delta"]} frame_nonblack='
+                      f'{frame.get("nonblack")} carousel={frame.get("carousel")} '
+                      f'reasons={v["fail_closed"]} {info}', flush=True)
+                send_cmd(f'sh /tmp/nac/nac-tile-apps.sh kill {tile} '
+                         f'2>/dev/null; echo SIX_KILLED_{tile}')
+                st['idx'] += 1
+                st['stage'] = 5
+                st['t0'] = now
+                return None
             # B2 observable + guest HOME proof in ONE extra.cmd: the mailbox is
             # single-slot, so two sends in a row lose the first (the old code
             # lost SIX_WATCH_HOME). The D-Bus watch is dumped AFTER the HOME
@@ -1147,7 +1474,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
                         'hmi_home_sent', 'home_cmd_sent', 'home_show_baseline',
                         'home_retry', 'home_cmd_cands', 'home_cmd_i',
-                        'home_cmd_ok', 'home_cmd_attempts', 'home_clicked_at'):
+                        'home_cmd_ok', 'home_cmd_attempts', 'home_clicked_at',
+                        # home_witness per-tile state: a new tile gets a fresh
+                        # baseline/dispatch window (its own token stays, and the
+                        # dispatch counter stays monotonic so a second dispatch
+                        # for ANY tile is still visible in every verdict)
+                        'hw_base_sent', 'hw_disp_sent', 'hw_ver_sent',
+                        'hw_stage_at', 'hw_retried'):
                 st.pop(key, None)
             st['t0'] = 0.0
             st['stage'] = 1

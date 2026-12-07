@@ -330,6 +330,11 @@ class _Stream:
     # and went quiet".
     adopted_at: float = 0.0
     last_rx: float = 0.0
+    # Monotonic time at which ``latest`` was DELIVERED as a complete frame
+    # (not merely "bytes arrived": the bridge also sends a 1 Hz NACP ping, so
+    # last_rx alone cannot order a frame against an event). The HOME witness
+    # uses this to refuse a stale carousel still.
+    frame_t: float = 0.0
     rx_bytes: int = 0
     torn_frames: int = 0       # partial frames discarded at disconnect/replace
     partial_bytes: int = 0     # bytes of those discarded partial frames
@@ -605,6 +610,7 @@ class ViewerServer:
             # it is fresh for the frame_generation == generation guard.
             st.latest = latest
             st.frame_generation = st.generation
+            st.frame_t = now
         # Deliberately NOT resetting st.frame_generation when there is no
         # frame: queue_input must keep refusing until this new connection
         # actually streams one (the original freshness guard).
@@ -843,6 +849,7 @@ class ViewerServer:
                     st.total_frames += count
                     st.latest = frame
                     st.frame_generation = st.generation
+                    st.frame_t = time.monotonic()
                     changed = True
                 if eof:
                     self._disconnect_stream(st, "guest disconnected")
