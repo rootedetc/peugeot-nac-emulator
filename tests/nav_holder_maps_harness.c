@@ -1,4 +1,4 @@
-/* Host-side regression harness for the guest maps reader.
+/* Host-side regression harness for the guest maps reader (nav holder shim).
  *
  * Why: the 2026-12-06 nav-holder run 1 loaded the resolver but a single
  * read(fd, 64 KiB) only returned the first 4 KiB procfs page (58 lines); the
@@ -7,7 +7,7 @@
  * (NAC_NAV_HOLDER_TEST swaps /proc/self/maps for a fixture path) and proves
  * the reader crosses page boundaries and that the load bias is recovered.
  *
- * Build/run (tests/test_nav_holder_bind.py does this automatically):
+ * Build/run (tests/test_nav_holder_run.py does this automatically):
  *   cc -DNAC_NAV_HOLDER_TEST -I emulator-rt/guest-src \
  *      tests/nav_holder_maps_harness.c -o /tmp/nav-holder-maps
  *   /tmp/nav-holder-maps <fixture.maps>
@@ -41,5 +41,10 @@ int main(int argc, char **argv)
            (unsigned long)(0x10000000UL + NAVKIT_SET_VA),
            (unsigned long)(0x10000000UL + NAVKIT_HOLDER_VA),
            (unsigned long)(0x10000000UL + NAVKIT_HOLDER_VTABLE_VA));
+    /* the fixture shape the shim promises (notes/re/confstore-abi §6 Part 2) */
+    printf("fixture size=0x%x mutex_off=0x%x mutex_end=0x%x v34=0x%x "
+           "v3c=0x%x v44=0x%x\n", (unsigned)FX_SIZE, (unsigned)FX_MUTEX,
+           (unsigned)FX_MUTEX_END, (unsigned)FX_V34W, (unsigned)FX_V3CW,
+           (unsigned)FX_V44W);
     return 0;
 }
