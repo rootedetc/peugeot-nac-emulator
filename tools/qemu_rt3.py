@@ -1318,6 +1318,9 @@ def main():
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_PROBE_SILENT', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
                  'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL',
                  'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
+                 # 2026-12-07 REGRESSION FIX: restored (dropped by 485db123);
+                 # these become NAC_RT_EXT_TEMP_AVAIL / NAC_RT_EXT_TEMP_WAIT.
+                 'EXT_TEMP_AVAIL', 'EXT_TEMP_WAIT',
                  # B5 2026-12-06: opt-in pre-launch wait for the whole name
                  # set NavigationApp calls after MapMatchedPosition
                  # (mapviewer.Session, mapdataaccess.MapDataAccessControl).
@@ -1378,9 +1381,8 @@ def main():
                  'NAC_MOCK_VEHICLE_SENSOR_RENAME',
                  'NAC_MOCK_VEHICLE_PEER_RELISTEN',
                  # 2026-12-07 REGRESSION FIX (dropped by the 485db123 union
-                 # merge; test_ext_temperature_fixture fails without these):
-                 # ext-temp fixture knobs from 62da13ce must reach the guest.
-                 'NAC_RT_EXT_TEMP_AVAIL', 'NAC_RT_EXT_TEMP_WAIT',
+                 # merge): NAC_MOCK_EXT_TEMP_RAW is verbatim; the two
+                 # NAC_RT_-prefixed knobs live in the prefixed list below.
                  'NAC_MOCK_EXT_TEMP_RAW',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
