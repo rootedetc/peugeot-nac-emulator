@@ -1,0 +1,34 @@
+qemu-gate: acquired slot 4 (pid 5562)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5855,5856,5857,5858,5859,5860,5861 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-ytql0x4k
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:5905 -> guest 10.0.2.15:5905
+QEMU pid 5605; diagnostic lane
+Console: /tmp/nac-visible-ytql0x4k/console.log
+QMP: /tmp/nac-visible-ytql0x4k/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 734 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-ytql0x4k/extra.cmd
+SIX carousel ready
+SIX PREFLIGHT window=120s
+SIX PREFLIGHT master_owned=yes after 9s (probes=1)
+SIX PREFLIGHT 
+SIX 00-carousel {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'hmi', 'sequence': 6, 'sha256': '712a821651df8de4653b4a7aa93e1e2dc8b6e3ac682d2fea986d4e2530eecc56', 'png': '/tmp/nav-r4/00-carousel.png', 'ppm': '/tmp/nav-r4/00-carousel.ppm'}
+SIX nav owner-map staging issued label=NAC_OWNER_NAV manifest=/mnt/owner-nav/owner-map-sentinel.sha256
+SIX nav owner-map ready=True refused=False
+NAC_TILE_ROUTER tile=nav app=NavigationApp port=5557 focus=nav
+SIX nav click=(568,360) queued=True
+SIX nav re-issued launch after missing marker
+SIX nav APP DIED pixels=0 {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'nav', 'sequence': 7, 'sha256': '712a821651df8de4653b4a7aa93e1e2dc8b6e3ac682d2fea986d4e2530eecc56', 'png': '/tmp/nav-r4/01-nav-died.png', 'ppm': '/tmp/nav-r4/01-nav-died.ppm'}
+SIX nav retry #1
+SIX 00-carousel {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'nav', 'sequence': 7, 'sha256': '712a821651df8de4653b4a7aa93e1e2dc8b6e3ac682d2fea986d4e2530eecc56', 'png': '/tmp/nav-r4/00-carousel.png', 'ppm': '/tmp/nav-r4/00-carousel.ppm'}
+SIX nav click=(568,360) queued=True
+SIX nav APP DIED pixels=0 {'nonblack': 466755, 'w': 1920, 'h': 720, 'left': 168267, 'right': 167624, 'stream': 'nav', 'sequence': 7, 'sha256': '712a821651df8de4653b4a7aa93e1e2dc8b6e3ac682d2fea986d4e2530eecc56', 'png': '/tmp/nav-r4/01-nav-died.png', 'ppm': '/tmp/nav-r4/01-nav-died.ppm'}
+SIX witness exception: KeyError('hw_token')
+SIX RUN SUMMARY tile=nav boot_time_s=89.8 master_owned=True ckey_save=na tile_click_queued=True slt_msa_replies=80 slt_msa_non_ok=0 app_launch=True slt_alive=False swap=False stream_connected=False pixels=0 home_proof=none home_cmd=False home_guest=False open=False home=False
+SIX SUMMARY {"nav": {"attempt_errors": [{"attempt": 1, "errors": ["app died before bus ownership"], "pixels": 0}], "bridge_loaded": false, "capture_skip": false, "connected": false, "connected_frame": false, "errors": ["app died before bus ownership", "no stream connect marker"], "frame": null, "gl_swap": false, "home": false, "home_focus": null, "home_guest": false, "home_proof": "none", "home_queued": false, "home_seen": false, "launched": true, "open": false, "pixels": 0, "queued": true, "retries": 1, "threshold": 3000}}
+SIX_HOME_WITNESS_SUMMARY {"helper_stage_failed": null, "installable": false, "pass": false, "separate": ["nav"], "tiles": {"nav": {"home": false, "open": false, "verdict": "separate:nav"}}, "token": null, "vehicle_tested": false, "witness_dispatches_total": 0}
+SIX_NAV_ACCEPTANCE {"hook_started": false, "nav_launched": true, "nds_diagnostics": [], "profile_crash_text": [], "provider_ready": false, "provider_requests": 0, "reason": "provider never started in this boot", "result": "no_claim"}
+SIX_NAV_HOLDER_OBS {"bias": "0x0", "bound": true, "crash_0x38f8b2cc_count": 0, "crash_counts": {"0x3823a168": 0, "0x38f8b2cc": 0}, "fd04_rc": null, "gate_markers": [], "gate_rc_first": null, "holder": "0x3ab47344", "manager_real": false, "managers": ["0x0", "0x0", "0x0", "0x0", "0x0", "0x0"], "markers": ["NAC_NAV_HOLDER MAP start=0x37970000 end=0x3a401000 off=0x0 perms=r-xp", "NAC_NAV_HOLDER MAP start=0x3a401000 end=0x3a408000 off=0x2a91000 perms=---p", "NAC_NAV_HOLDER MAP start=0x3a408000 end=0x3ab48000 off=0x2a90000 perms=rw-p", "NAC_NAV_HOLDER BASE bias=0x0 image=0x37970000 holder=0x3ab47344 getter=0x37c74a48 setter=0x37c74a50 map_lines=116 map_bytes=0x203a", "NAC_NAV_HOLDER NULSTORE set=0xe3a00000 set4=0xe12fff1e get=0xe3e00000 get4=0xe12fff1e shipped=1", "NAC_NAV_HOLDER TRACE pers=off fd04=off reason=switch_off", "NAC_NAV_HOLDER CONSUMER va=0x38f8b22c caller=0x38f8b330 w14=0xe5843014 w38=0xe5843038 w3c=0xe595e000 w40=0xe5845040 v38_pinned=1", "NAC_NAV_HOLDER MANAGER before=0x0 state=null", "NAC_NAV_HOLDER SHAPE size=0x68 mutex_off=0x38 mutex_size=0x18 ctor_mutex_off=0x38 abi_mutex_off=0x38 in_object=1", "NAC_NAV_HOLDER SHAPE_GUESS ext_ctor=0x38f8b22c vptr_off=0x38 mutex=0x38 clone=0 vptr_word=0xe5843038 zeroes_mutex=1 dtor_thunk=0xe5843014 probe=0xe5843038 lexical=0x38", "NAC_NAV_HOLDER FIXTURE obj=0x76fa89c0 vptr=0x76f88930 mutex_off=0x38 mutex_rc=0 mutex_roundtrip=0 errno_name=0 slot08_store=1", "NAC_NAV_HOLDER BIND via=shipped_setter holder=0x3ab47344 fake=0x76fa89c0 after=0x76fa89c0 getter=0x76fa89c0 ok=1", "NAC_NAV_HOLDER SLOT8 self=0x76fa89f4 r1=0x76fa8a34 stored=0x0 n=1 refused=not_our_block w0=0x0 writable=1", "NAC_NAV_HOLDER TRACE pers=off fd04=off reason=switch_off", "NAC_NAV_HOLDER SKIP comm=GenKit reason=comm_not_listed list=NavKitApp", "NAC_NAV_HOLDER SKIP comm=GenKit reason=comm_not_listed list=NavKitApp"], "this_bad": false, "verdict": "no_claim: no gate markers and no 0x3823a168 count in this console"}
+SIX DONE pass=False
+Guest launcher exited (1); logs in /tmp/nac-visible-ytql0x4k
