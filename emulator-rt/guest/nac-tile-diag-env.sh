@@ -44,6 +44,10 @@ nac_tile_diag_write() {
         printf 'NAC_RT_NAV_SPY_REGISTRY=%s\n' "${NAC_RT_NAV_SPY_REGISTRY:-1}"
         printf 'NAC_RT_NAV_HOLDER_BIND=%s\n' "${NAC_RT_NAV_HOLDER_BIND:-0}"
         printf 'NAC_RT_NAV_HOLDER_TRACE=%s\n' "${NAC_RT_NAV_HOLDER_TRACE:-0}"
+        # nav run3: name NavKitApp's crash PC.  Read by start_nav_stack (the
+        # app is launched there, not by start_one), which adds libNacCrash.so
+        # first in NavKitApp's LD_PRELOAD.
+        printf 'NAC_RT_CRASH_PRELOAD=%s\n' "${NAC_RT_CRASH_PRELOAD:-0}"
         printf 'NAC_TILE_CLIMATE_PORT=%s\n' "${NAC_TILE_CLIMATE_PORT:-5562}"
         printf 'NAC_TILE_MMS_MODE=%s\n' "${NAC_TILE_MMS_MODE:-off}"
         printf 'NAC_TILE_PHONE_MODE=%s\n' "${NAC_TILE_PHONE_MODE:-off}"
@@ -69,7 +73,7 @@ nac_tile_diag_load() {
     export NAC_RT_FAKE_UNITS NAC_RT_STAT_SPY NAC_RT_STAT_SPY_ALL
     export NAC_RT_NAV_WAIT_SECS NAC_RT_NAV_STACK_ALL NAC_RT_EV_ENABLED
     export NAC_RT_VEHICLE_KIND NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY
-    export NAC_RT_NAV_HOLDER_BIND NAC_RT_NAV_HOLDER_TRACE
+    export NAC_RT_NAV_HOLDER_BIND NAC_RT_NAV_HOLDER_TRACE NAC_RT_CRASH_PRELOAD
     export NAC_TILE_CLIMATE_PORT NAC_TILE_MMS_MODE NAC_TILE_PORT_BASE
     # Phone lane (D6): the launcher's provider/sweep knobs.  Only the switch
     # names are persisted here; every NAC_PHONE_MOCK_* fixture value is also in

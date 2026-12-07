@@ -205,6 +205,26 @@ extern int pthread_mutex_unlock(void *);
 #define NAVKIT_GATE_LOCK_VA 0x3823a164UL  /* bl pthread_mutex_lock@plt  */
 #define NAVKIT_GATE_CMP_VA 0x3823a168UL   /* cmp r0,#0 (reported fault) */
 #define NAVKIT_GATE_CHECK_VA 0x3823a178UL /* cmp r0,#0 (note §6 #4)     */
+
+/* Object offsets, re-derived from the pinned image (§3 of the run note).
+ *
+ *   NAVKIT_GATE_MUTEX_OFF  0x3823a150 `add r6,r0,#56`: the object the gate
+ *                          body locks (0x3823a160) and unlocks (0x3823a214),
+ *                          and the one its second lock pair uses
+ *                          (0x3823a264..0x3823a29c).
+ *   NAVKIT_CTOR_MUTEX_OFF  0x3819d574 `str r1,[r6],#52` with r6 = this+0x38,
+ *                          immediately followed by the member constructor
+ *                          `add r9,r4,#60` at 0x3819d584: the ctor builds its
+ *                          mutex member at +0x38 too.
+ *
+ * Both are 0x38.  The board carried "measured 0x40 vs ABI +0x38" as a
+ * discrepancy; 0x40 was only ever this shim's own FX_MUTEX constant echoed in
+ * its SHAPE line, and the run that would have measured live never armed
+ * (TRACE pers=refused reason=tas_range). */
+#define NAVKIT_GATE_MUTEX_OFF 0x38
+#define NAVKIT_CTOR_MUTEX_OFF 0x38
+#define GATE_GUARD_OFF 0x18                /* FUN_3823a020's flag base+4 */
+
 #define NAVKIT_FD04_VA 0x3824fd04UL       /* body ..0x3824fe08          */
 #define NAVKIT_FD04_END_VA 0x3824fe08UL
 #define NAVKIT_FD04_GET_CALL_VA 0x3824fd98UL /* blx store get (+0x14)   */
@@ -231,7 +251,18 @@ extern int pthread_mutex_unlock(void *);
 #define ARM_NOP 0xe320f000u
 #define ARM_LDRPC_IP 0xe59fc000u         /* ldr ip,[pc,#0]         */
 #define ARM_BX_IP 0xe12fff1cu            /* bx  ip                 */
+/* FN_3823a020's own words (the gate check).  These are what make the tracer's
+ * own answer meaningful, so they are pinned and checked before the trace is
+ * placed: `rc != 0` means "acquired the flag and the object reported",
+ * `rc == 0` means either "flag already set" or "poll timed out". */
+#define ARM_LDRBNE_R0_SP 0x15dd0000u     /* ldrbne r0,[sp]         0x3823a044 */
+#define ARM_EORNE_R0_1 0x12200001u       /* eorne  r0,r0,#1        0x3823a048 */
+#define ARM_ADD_SP_SP_12 0xe28dd00cu     /* add  sp,sp,#12         0x3823a04c */
+#define ARM_LDR_PC_SP_POST 0xe49df004u   /* ldr  pc,[sp],#4        0x3823a050 */
+#define ARM_CMP_R0_0 0xe3500000u         /* cmp  r0,#0             0x3823a178 */
+#define ARM_ADD_R6_R0_38 0xe2806038u     /* add  r6,r0,#56         0x3823a150 */
 #define ARM_B_IMM(off) (0xea000000u | ((u32)((long)(off) >> 2) & 0x00ffffffu))
+
 #define ARM_BL_IMM(off) (0xeb000000u | ((u32)((long)(off) >> 2) & 0x00ffffffu))
 #define ELF_MAGIC 0x464c457fu
 
@@ -240,11 +271,23 @@ extern int pthread_mutex_unlock(void *);
 #define FX_VPTR2   0x04
 #define FX_REG     0x08            /* register-observer: store r1 here   */
 #define FX_REG_OBS 0x0c            /* second copy, so the log shows r1   */
-#define FX_V34W    0x34            /* third base vptr word, low half     */
-#define FX_V3CW    0x3e            /* fourth base vptr word, high half   */
-#define FX_V44W    0x44            /* fifth base vptr word, high half    */
-#define FX_MUTEX   0x40            /* real pthread_mutex_t (24 bytes)    */
-#define FX_MUTEX_END 0x58
+#define FX_V34W    0x34            /* secondary vptr word, ctor 0x3819d5bc */
+#define FX_V3CW    0x3e            /* secondary vptr word, ctor 0x3819d5c0 (hi half) */
+#define FX_V44W    0x44            /* secondary vptr word, ctor 0x3819d5c4 */
+#define FX_MUTEX   0x38            /* real pthread_mutex_t (24 bytes): the
+                                    * MEASURED offset -- the ctor builds its
+                                    * member at +0x38 (0x3819d574
+                                    * `str r1,[r6],#52` with r6 = this+0x38,
+                                    * then 0x3819d584 `add r9,r4,#60`) and the
+                                    * gate body locks/unlocks this+0x38
+                                    * (0x3823a150 `add r6,r0,#56`, unlock
+                                    * 0x3823a214, second pair 0x3823a264..
+                                    * 0x3823a29c).  nav-holder-run2 logged
+                                    * mutex_off=0x40 because THIS constant said
+                                    * 0x40; it was never an observed object
+                                    * offset.  See §3 of the run note. */
+#define FX_MUTEX_END 0x50          /* +0x38 + 24 bytes */
+
 #define FX_SIZE    0x68
 #define FX_REGION  0x70            /* read-only copy used for classing   */
 
@@ -272,6 +315,11 @@ static ulong g_map_bytes;
  * code image instead of the live process, so both are pinned offline. */
 static const char *g_maps_path = "/proc/self/maps";
 static const char *g_code_path;
+/* an alternative image source for the harnesses that map the image themselves:
+ * image_read() then indexes this copy, so every branch target it re-enters is
+ * read from the SAME bytes the harness prints (0 = use g_code_path / live). */
+static const u8 *g_code_map;
+static ulong g_code_len;
 #define MAPS_PATH g_maps_path
 #else
 #define MAPS_PATH "/proc/self/maps"
@@ -616,26 +664,25 @@ static int build_fixture(void)
 
     memzero(o, sizeof g_fixture);
     (void)fixture_vtable();
-    /* A REAL mutex (at FX_MUTEX) -- the 0x3823a168 fault is
-     * pthread_mutex_lock on a bad mutex address, so this is the fix
-     * candidate, not a return value.  All base-vptr words are written before
-     * the init, so even the one whose high half (+0x44) falls inside the
-     * mutex region cannot disturb an initialised mutex. */
+    /* A REAL mutex (at FX_MUTEX = the MEASURED +0x38) -- the 0x3823a168 fault
+     * is pthread_mutex_lock on a bad mutex address, so this is the fix
+     * candidate, not a return value.  Every vptr word is written BEFORE the
+     * init: the +0x3c and +0x44 words fall inside the mutex's 24 bytes, and
+     * that is exactly the order the shipped ctor uses (vptrs at
+     * 0x3819d5b8..0x3819d5c4, the member ctor at 0x3819d584), so a
+     * re-construction rewrites them over raw bytes, never over a live lock. */
     rc = pthread_mutex_init(o + FX_MUTEX, 0);
     *(volatile u32 *)(o + FX_VPTR) = (u32)(ulong)g_fixture_vt;
     *(volatile u32 *)(o + FX_VPTR2) = (u32)(ulong)g_fixture_vt;
     {
-        /* The four base-vptr words the ctor writes are u32 words whose low
-         * half is +0x34, +0x3e, +0x44 (0x3c and 0x44 are only word-aligned
-         * inside the 24-byte mutex whenever the mutex starts at +0x38, which
-         * is why the mutex sits at +0x40). */
         *(volatile u32 *)(o + FX_V34W) = (u32)(ulong)g_fixture_vt;
         *(volatile u32 *)(o + FX_V3CW) = (u32)(ulong)g_fixture_vt;
         *(volatile u32 *)(o + FX_V44W) = (u32)(ulong)g_fixture_vt;
     }
 
     emitf("NAC_NAV_HOLDER SHAPE size=0x%x mutex_off=0x%x mutex_size=0x%x "
-          "in_object=1\n", (unsigned)sizeof g_fixture, (unsigned)FX_MUTEX,
+          "ctor_mutex_off=0x38 abi_mutex_off=0x38 in_object=1\n",
+          (unsigned)sizeof g_fixture, (unsigned)FX_MUTEX,
           (unsigned)NAC_NAV_HOLDER_EXPECT_MUTEX);
     if (rc != 0) {
         emitf("NAC_NAV_HOLDER FIXTURE obj=0x%lx vptr=0x%lx mutex_off=0x%x "
@@ -727,6 +774,18 @@ static int image_read(ulong va, u32 *out, int n)
 {
     int i;
 #ifdef NAC_NAV_HOLDER_TEST
+    if (g_code_map) {
+        ulong off;
+        if (va < NAVKIT_IMAGE_VA) return -1;
+        off = va - NAVKIT_IMAGE_VA;
+        if (off + (ulong)n * 4 > g_code_len) return -1;
+        for (i = 0; i < n; i++) {
+            const u8 *b = g_code_map + off + (ulong)i * 4;
+            out[i] = (u32)b[0] | ((u32)b[1] << 8) | ((u32)b[2] << 16) |
+                     ((u32)b[3] << 24);
+        }
+        return 0;
+    }
     if (g_code_path) {
         int fd = open(g_code_path, O_RDONLY, 0);
         if (fd < 0) return -1;
@@ -755,8 +814,47 @@ static u32 branch_word(int link, ulong at, ulong target)
            ((u32)(rel >> 2) & 0x00ffffffu);
 }
 
+/* Pin the words that make FUN_3823a020's answer mean what the tracer reports:
+ * `ldrbne r0,[sp]` / `eorne r0,r0,#1` (the answer is `old_flag ^ 1` when the
+ * test-and-set acquired the flag), the body's single return, the compare the
+ * tracer reports on at 0x3823a178, and the gate's own lock object at this+0x38.
+ *
+ * WHY THE SPAN OF THE OLD COPY IS STILL CHECKED.  The copy is tried first
+ * because it runs the real check with the real lock held.  On the guest it
+ * cannot be placed: the copy lives in this preload, the loader maps preloads
+ * far outside the +/-32 MB an A32 `bl` reaches, so `build_check_copy` refuses
+ * with `tas_range` (nav-holder-run2, and the measured 0x76ee5000 base makes the
+ * span ~973 MiB).  This check runs BEFORE that attempt so a refused run still
+ * says whether the words were the ones the tracer assumes.  0 on success. */
+static const char *check_body(ulong bias)
+{
+    u32 w[3];
+
+    if (image_read(bias + NAVKIT_GATE_FUNC_VA + 0x24, w, 3) != 0)
+        return "check_unmapped";
+    if (w[0] != ARM_LDRBNE_R0_SP || w[1] != ARM_EORNE_R0_1)
+        return "check_answer_shape";
+    if (image_read(bias + NAVKIT_GATE_FUNC_VA + 0x2c, w, 2) != 0)
+        return "check_unmapped";
+    if (w[0] != ARM_ADD_SP_SP_12 || w[1] != ARM_LDR_PC_SP_POST)
+        return "check_return_shape";
+    if (image_read(bias + NAVKIT_GATE_CHECK_VA, w, 1) != 0 ||
+        w[0] != ARM_CMP_R0_0)
+        return "check_cmp_mismatch";
+    if (image_read(bias + NAVKIT_GATE_VA + 0x0c, w, 1) != 0 ||
+        w[0] != ARM_ADD_R6_R0_38)
+        return "gate_mutex_off_mismatch";
+    return 0;
+}
+
 /* Copy FUN_3823a020 into the checker slab, keeping its single `bl
- * FUN_38239638` pointed at the real test-and-set.  0 on success. */
+ * FUN_38239638` pointed at the real test-and-set.  0 on success.
+ *
+ * This is the path nav-holder-run2 refused (`tas_range`): the copy sits in this
+ * preload, tens of MB outside the +/-32 MB an A32 `bl` reaches, so the one
+ * retargeted branch cannot be encoded.  It is kept, not deleted: if the host
+ * ever maps a preload inside the library's reach the copy runs the check with
+ * the real lock held, which is strictly better than a re-entry. */
 static const char *build_check_copy(ulong bias)
 {
     ulong src = bias + NAVKIT_GATE_FUNC_VA;
@@ -816,6 +914,7 @@ static void trace_install(ulong bias)
             if (!g_gate_lock_va) why = "lock_unresolved";
         }
     }
+    if (!why) why = check_body(bias);
     if (!why) why = build_check_copy(bias);
     if (!why) {
         for (i = 0; i < TR_NS; i++) {

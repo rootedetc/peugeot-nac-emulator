@@ -325,8 +325,10 @@ class HostHarnessTest(unittest.TestCase):
         self.assertIn("HARNESS PASS", r.stdout)
         self.assertIn("gate lock bl word=0xebe5c396 target=0x37baafc4 ok",
                       r.stdout)
-        self.assertIn("target=0x38239638 -> copy=0x", r.stdout)
-        self.assertIn("ok\n", r.stdout)
+        # the check's own words are pinned against the image (the decoder the
+        # tracer depends on), and the retired copy's `bl` still decodes
+        self.assertIn("check_body=ok ok", r.stdout)
+        self.assertIn("tas bl word=0xebfffd7d target=0x38239638 ok", r.stdout)
 
 
 class SourceGuardsTest(unittest.TestCase):
@@ -374,10 +376,17 @@ class SourceGuardsTest(unittest.TestCase):
         vt = src[src.index("static void *fixture_vtable(void)"):]
         vt = vt[:vt.index("static int build_fixture(void)")]
         self.assertIn("memzero(g_fixture_vt, sizeof g_fixture_vt)", vt)
-        # the mutex must not start at 0x38 (its 24 bytes would contain the
-        # +0x3c and +0x44 base-vptr words the ctor writes)
-        self.assertIn("#define FX_MUTEX   0x40", src)
-        self.assertIn("#define FX_MUTEX_END 0x58", src)
+        # the mutex lives at the MEASURED offset: 0x38 is the ctor's member
+        # (0x3819d574 `str r1,[r6],#52` with r6 = this+0x38) and the same
+        # object the gate body locks (0x3823a150 `add r6,r0,#56`).  nav run2
+        # logged 0x40, which was this constant echoed back -- never measured.
+        # See notes/nav-holder-run-2026-12-07.md §3 for the re-derivation.
+        self.assertIn("#define FX_MUTEX   0x38", src)
+        self.assertIn("#define FX_MUTEX_END 0x50", src)
+        self.assertIn("#define NAVKIT_GATE_MUTEX_OFF 0x38", src)
+        self.assertIn("#define NAVKIT_CTOR_MUTEX_OFF 0x38", src)
+        self.assertIn('"ctor_mutex_off=0x38 abi_mutex_off=0x38 in_object=1', src)
+        self.assertNotIn("#define FX_MUTEX   0x40", src)
 
     def test_labelling_rule_is_in_the_source(self):
         src = C_SRC.read_text()

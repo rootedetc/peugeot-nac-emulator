@@ -635,7 +635,27 @@ start_nav_stack() {
     fi
     /bin/mkdir -p "$nav_etc_dir" "$nav_map_dir" 2>/dev/null
     /bin/cp -a "$navkit_etc_src"/. "$nav_etc_dir"/ 2>/dev/null
+    # Crash reporter for NavKitApp -- the app rc=139 that keeps nav no-claim.
+    # NavKitApp is launched HERE (not through start_one), so the on-demand
+    # lane's NAC_RT_CRASH_PRELOAD handling below never reached it: nav-holder-
+    # run2 died 139 with no NAC_RT_CRASH line at all, which is why "name the
+    # crash PC" was still open.  Opt-in, first in LD_PRELOAD so it installs
+    # before the shipped libraries; it chains, prints
+    # `NAC_RT_CRASH sig=.. comm=.. pid=.. pc=.. lr=..` (+ the mapped library)
+    # and _exit()s.  Ordering against shipped handlers is NOT guaranteed -- see
+    # notes/nav-holder-run-2026-12-07.md §5.2 for the fallbacks.
+    if [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e "$NAC_DIR/libNacCrash.so" ]; then
+        if [ -n "$nac_ld" ]; then
+            nac_ld="${nac_ld%%=*}=$NAC_DIR/libNacCrash.so:${nac_ld#*=}"
+        else
+            nac_ld="LD_PRELOAD=$NAC_DIR/libNacCrash.so"
+        fi
+        echo "NAC_TILE_NAV_CRASH bind=preload path=$NAC_DIR/libNacCrash.so"
+    elif [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ]; then
+        echo "NAC_TILE_NAV_CRASH_MISSING switch=1 path=$NAC_DIR/libNacCrash.so"
+    fi
     if [ -z "$(app_pid "$navkit_bin")" ]; then
+
         ( cd "$nav_engine_dir" && \
           if [ "${NAC_RT_FAKE_UNITS:-0}" = "1" ] && [ -x "$nav_fake_unit" ]; then
               # PCL resolves the RCT by sd_pid_get_unit: without the fake
