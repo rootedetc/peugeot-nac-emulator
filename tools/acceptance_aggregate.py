@@ -1322,7 +1322,8 @@ LANE_HINTS = {
 }
 
 
-def g_lane_verdict(cid, title, root_globs, gate_keys, markers=()):
+def g_lane_verdict(cid, title, root_globs, gate_keys, markers=(),
+                   globs_hint=None):
     """A lane's own verdict file, mapped to D9 classes by an explicit allowlist.
 
     `gate_keys` is (file_kind, keys): the file must be a JSON object carrying
@@ -1350,9 +1351,10 @@ def g_lane_verdict(cid, title, root_globs, gate_keys, markers=()):
                          if (p / name).is_file())
     if not found:
         return _row(cid, title, NOT_RUN,
-                    'no %s verdict file (%s)' % (kind, ', '.join(root_globs)),
+                    'no %s verdict file found; expected at %s'
+                    % (kind, globs_hint or ', '.join(root_globs) or 'n/a'),
                     _evidence(None, '%s verdict file (none found)' % kind),
-                    paths={'searched': list(root_globs)})
+                    paths={'searched': [globs_hint or ', '.join(root_globs)]})
     decisions = []
     for p in found:
         data = read_json(p)
@@ -1800,13 +1802,18 @@ def build_rows(roots, pair, require=None, budget=BOOT_STAGE1_BUDGET) -> list[Row
             'g6', G6_TITLE,
             _lane_globs(roots, pair, 'g6', G6_FILES, LANE_HINTS['g6']),
             ('internet', ('verdict', 'evidence', 'console')),
-            markers=('InternetHMIMain', 'NAC_TILE_APP_LAUNCH tile=apps')))
+            markers=('InternetHMIMain', 'NAC_TILE_APP_LAUNCH tile=apps',
+                     'InternetDataService'),
+            globs_hint='<root>/<dir matching internet|internet-u1|wifi-mock>/'
+                       'verdict.json (schema: verdict,evidence,console)'))
     if 'g7' in want:
         rows.append(g_lane_verdict(
             'g7', G7_TITLE,
             _lane_globs(roots, pair, 'g7', G7_FILES, LANE_HINTS['g7']),
             ('settings', ('verdict', 'evidence', 'console')),
-            markers=('NAC_TILE_APP_LAUNCH tile=settings',)))
+            markers=('NAC_TILE_APP_LAUNCH tile=settings',),
+            globs_hint='<root>/<dir matching settings|settings-b9|settings-profile>'
+                       '/verdict.json (schema: verdict,evidence,console)'))
     if 'g8' in want:
         rows.append(g8_audit(roots))
     if 'd10' in want:
@@ -1839,6 +1846,7 @@ def _lane_globs(roots, pair, key, filenames, name_hints) -> list[str]:
         for name in filenames:
             if (p / name).is_file():
                 out.append(str(p / name))
+    seen_dirs = set()
     for root in roots:
         root = Path(root)
         if not root.is_dir():
@@ -1847,13 +1855,10 @@ def _lane_globs(roots, pair, key, filenames, name_hints) -> list[str]:
             if not d.is_dir() or not any(h in d.name for h in name_hints):
                 continue
             for name in filenames:
-                if (d / name).is_file():
-                    out.append(str(d / name))
-        for d in sorted(root.glob('*-%s*' % name_hints[0])):
-            if d.is_dir():
-                for name in filenames:
-                    if (d / name).is_file():
-                        out.append(str(d / name))
+                found = d / name
+                if found.is_file() and str(found) not in seen_dirs:
+                    seen_dirs.add(str(found))
+                    out.append(str(found))
     # de-dupe, keep order
     seen, uniq = set(), []
     for item in out:

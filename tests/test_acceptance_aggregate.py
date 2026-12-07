@@ -514,7 +514,10 @@ class TestLaneVerdicts(unittest.TestCase):
 
     def test_pass_with_markers(self):
         lane_verdict(self.tmp / 'internet-run1', 'PASS',
-                     'InternetHMIMain created\nNAC_TILE_APP_LAUNCH tile=apps\n')
+                     'InternetHMIMain created\n'
+                     'Service was registered over systemBus\n'
+                     'com.ovip.hmi.internet.InternetDataService\n'
+                     'NAC_TILE_APP_LAUNCH tile=apps\n')
         row = A.g_lane_verdict('g6', 'x', [str(self.tmp / 'internet-run1'
                                               / 'verdict.json')],
                                ('internet', ('verdict', 'evidence', 'console')),
@@ -628,12 +631,18 @@ class TestReportAndExit(unittest.TestCase):
         witness_dir(self.ev / 'acc-1')
         boot_json(self.ev / 'boot-bench' / 'b1.json', stage1=40.0)
         lane_verdict(self.ev / 'internet-run1', 'PASS',
-                     'InternetHMIMain\nNAC_TILE_APP_LAUNCH tile=apps\n')
+                     'InternetHMIMain created\n'
+                     'Service was registered over systemBus\n'
+                     'com.ovip.hmi.internet.InternetDataService\n'
+                     'NAC_TILE_APP_LAUNCH tile=apps\n')
         lane_verdict(self.ev / 'settings-run1', 'PASS',
+                     'com.ovip.hmi.internet.InternetDataService\n'
                      'NAC_TILE_APP_LAUNCH tile=settings\n')
         proc = self.run_tool('--root', str(self.ev), '--out', str(self.out),
                              '--require', 'g1,g2,g6,g7', '--quiet')
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        table = self.out / 'acceptance-report.txt'
+        self.assertEqual(proc.returncode, 0,
+                         table.read_text() if table.is_file() else proc.stdout + proc.stderr)
         report = json.loads((self.out / 'acceptance-report.json').read_text())
         self.assertEqual(report['overall'], A.PASS)
         self.assertEqual(report['counts'][A.PASS], 4)
