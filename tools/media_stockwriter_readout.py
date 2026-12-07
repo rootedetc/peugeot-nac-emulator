@@ -26,10 +26,19 @@ Verdicts:
   rows-written      every line above present, rows >= 3, reader opened the DB
   no-rows           writer ran and finished but wrote 0 class-0x100 rows
   no-writer         the indexer never started / never opened the DB
+  no-dbdir          (r2) the writer's DB open failed and the mms_rw_dir is not
+                    there or not writable: a harness problem, not a writer one
+  no-visible-tree   (r2) the fixture was not staged at the tree path (or the
+                    writer's opendir(2) of it failed with ENOENT/EACCES/ENOTDIR)
   no-reader         rows exist but the app never opened the DB (web of the
                     CAS-seed verdict: the reader half is still missing)
   no-data           a required marker is absent (inconclusive; name it)
   no-claim          the fixture/observer was not armed at all
+
+r1 (2026-12-07) verdicts from THIS tool were "no-claim", correctly: the run
+never staged the tree.  The deeper causes were the chroot-invisible payload
+root (/nac vs /tmp/nac) and the missing /var/lib/mms; both are now named by
+their own marker lines so a repeat is diagnosed on the first console read.
 
 Usage:
   python3 tools/media_stockwriter_readout.py --console <log> [--db <copy.db>]
@@ -86,6 +95,12 @@ def classify(console: str, db_path: str | None = None) -> dict:
     tree = _find(lines, r"^NAC_MEDIA_JUKEBOX_TREE_READY ")
     out["checks"]["fixture_staged"] = bool(tree)
     out["fixture_line"] = tree[-1] if tree else None
+    # r2: a ready line with zero files seen is a staging failure, not evidence.
+    out["fixture_seen"] = _first_int(tree, r"\bseen=(\d+)") if tree else None
+    out["checks"]["fixture_visible"] = bool(
+        out["fixture_seen"] is None or (out["fixture_seen"] or 0) > 0)
+    miss = _find(lines, r"^NAC_MEDIA_JUKEBOX_TREE_(MISSING|UNREADABLE) ")
+    out["tree_missing_line"] = miss[-1] if miss else None
 
     armed = _find(lines, r"^NAC_TILE_MMS_INDEX .*preload=1")
     out["checks"]["observer_armed"] = bool(armed)
@@ -97,23 +112,59 @@ def classify(console: str, db_path: str | None = None) -> dict:
     out["indexer_pid"] = _first_int(start, r"pid=(\d+)") if start else None
 
     db_open = _find(lines, r"^NAC_MMS_INDEX_DB event=(open|create) ")
-    db_done = _find(lines, r"^NAC_MMS_INDEX_DB event=done .*rc=0")
+    # rc=0 means "the real open returned a file descriptor >= 0"; a failed
+    # open is rc=-1 with the writer's errno (r2 observer).
+    def _rc(ln: str):
+        m = re.search(r"\brc=(-?\d+)\b", ln)
+        return int(m.group(1)) if m else None
+    _done = _find(lines, r"^NAC_MMS_INDEX_DB event=done ")
+    db_done = [ln for ln in _done if _rc(ln) is not None and _rc(ln) >= 0]
+    db_fail = [ln for ln in _done if _rc(ln) is not None and _rc(ln) < 0]
     out["checks"]["writer_opened_db"] = bool(db_open)
     out["checks"]["writer_open_ok"] = bool(db_done)
     out["db_open_line"] = db_open[-1] if db_open else None
+    out["db_fail_line"] = db_fail[-1] if db_fail else None
+    out["db_errno"] = _first_int(db_fail, r"errno=(\d+)") if db_fail else None
     out["db_path"] = None
     if db_open:
         m = re.search(r"path=(\S+)", db_open[-1])
         out["db_path"] = m.group(1) if m else None
 
+    # r2: the DB directory the writer formats its path from.  An absent or
+    # unwritable directory explains a create failure without any guessing.
+    dbdir = _find(lines, r"^NAC_MMS_INDEX_DBDIR ")
+    out["dbdir_lines"] = dbdir
+    out["checks"]["dbdir_ready"] = None if not dbdir else any(
+        "writable=1" in ln and "state=FAILED" not in ln for ln in dbdir)
+    dbdir_fail = [ln for ln in dbdir
+                  if " state=FAILED" in ln or " writable=0" in ln
+                  or ln.startswith("NAC_MMS_INDEX_DBDIR_FAIL")]
+    out["dbdir_fail"] = bool(dbdir_fail)
+    out["dbdir_fail_line"] = dbdir_fail[-1] if dbdir_fail else None
+    dep = _find(lines, r"^NAC_MMS_INDEX_DEP ")
+    out["dep_lines"] = dep
+
     walks = _find(lines, r"^NAC_MMS_INDEX_WALK event=open .*path=/media/datastore_rw/jukebox")
     out["checks"]["tree_walked"] = bool(walks)
     out["walk_line"] = walks[-1] if walks else None
+    # r2: the writer's own opendir result for the tree root.  ok=0 with ENOENT
+    # is the exact "staged somewhere it cannot see" symptom of run r1.
+    walk_res = _find(lines, r"^NAC_MMS_INDEX_WALK event=result ")
+    out["walk_result_line"] = walk_res[-1] if walk_res else None
+    bad_walk = [ln for ln in walk_res if " ok=0 " in ln]
+    out["checks"]["tree_visible_to_writer"] = None if not walk_res else not bad_walk
+    out["walk_errno"] = _first_int(bad_walk, r"errno=(\d+)") if bad_walk else None
+    paths = _find(lines, r"^NAC_MMS_INDEX_PATH .* kind=root .*errno=")
+    out["root_probe_line"] = paths[-1] if paths else None
 
     done = _find(lines, r"^NAC_MMS_INDEX_DONE ")
     out["checks"]["indexer_finished"] = bool(done)
     out["done_line"] = done[-1] if done else None
     out["reported_rows"] = _first_int(done, r"rows=(\d+)") if done else None
+    timeout = _find(lines, r"^NAC_MMS_INDEX_TIMEOUT ")
+    out["timeout_line"] = timeout[-1] if timeout else None
+    logs = [ln for ln in lines if ln.startswith("NAC_MMS_INDEX_LOG ")]
+    out["indexer_log_tail"] = logs[-6:] if logs else []
 
     # DB snapshot: the ground truth the writer produced on disk.
     out["db_rows"] = None
@@ -138,13 +189,41 @@ def classify(console: str, db_path: str | None = None) -> dict:
         out["verdict"] = "no-claim"
         out["next"] = ("arm the run: stage the tree and preload the observer "
                        "(NAC_TILE_MMS_INDEX=1); nothing was measured")
+        if out["tree_missing_line"]:
+            out["next"] += (" — the tree was NOT staged: " + out["tree_missing_line"]
+                            + " (check the payload root svc sees inside the chroot)")
+    elif not c["fixture_visible"]:
+        out["verdict"] = "no-visible-tree"
+        out["next"] = ("the launcher reported a tree with zero visible files; the "
+                       "staging path is not the path the writer reads")
     elif not c["indexer_started"]:
         out["verdict"] = "no-data"
         out["next"] = "indexer never started: check NAC_TILE_MMS_INDEX_START / the launcher path"
-    elif not c["writer_opened_db"] or not c["writer_open_ok"]:
-        out["verdict"] = "no-writer"
-        out["next"] = ("the indexer ran but never opened its DB: check "
-                       "mms_rw_dir / the -u uuid / the media-player error lines")
+    elif not c["writer_opened_db"] and not c["writer_open_ok"]:
+        if c.get("dbdir_ready") is False or out["dbdir_fail"]:
+            out["verdict"] = "no-dbdir"
+            out["next"] = ("the indexer started and mms_rw_dir is missing/"
+                           "unwritable in its namespace; no DB open was ever "
+                           "observed — a harness gap, not a writer result")
+        else:
+            out["verdict"] = "no-writer"
+            out["next"] = ("the indexer ran but never opened its DB: check "
+                           "mms_rw_dir / the -u uuid / the media-player error lines")
+    elif not c["writer_open_ok"]:
+        if c.get("dbdir_ready") is False or out["dbdir_fail"]:
+            out["verdict"] = "no-dbdir"
+            out["next"] = ("the writer's DB open failed and mms_rw_dir is missing/"
+                           "unwritable in the indexer's namespace: create it "
+                           "(nac_ensure_dbdir) — a harness gap, not a writer result")
+        else:
+            out["verdict"] = "no-writer"
+            out["next"] = ("the writer's DB open failed (errno=%s): %s"
+                           % (out["db_errno"], out["db_fail_line"]))
+    elif c.get("tree_visible_to_writer") is False:
+        out["verdict"] = "no-visible-tree"
+        out["next"] = ("the writer opened its DB but opendir of the tree root "
+                       "failed (errno=%s): the fixture is not reachable at "
+                       "/media/datastore_rw/jukebox" % out["walk_errno"])
     elif not c["indexer_finished"]:
         out["verdict"] = "no-data"
         out["next"] = "the indexer opened the DB but never reported DONE (timed out?)"
@@ -172,23 +251,58 @@ def classify(console: str, db_path: str | None = None) -> dict:
 def _self_test() -> int:
     """A pass/fail table over synthetic consoles.  No QEMU, no fixture."""
     good = "\n".join([
-        "NAC_MEDIA_JUKEBOX_TREE_READY path=/media/datastore_rw/jukebox files=3 tree_sha256=abc",
+        "NAC_MEDIA_JUKEBOX_TREE_READY path=/media/datastore_rw/jukebox files=3 "
+        "seen=3 dirs=2 tree_sha256=abc",
         "NAC_TILE_MMS_INDEX tile=media preload=1 db=/var/lib/mms/jukebox.db",
         "NAC_MMS_INDEX_START pid=812 alias=jukebox-player uuid=jukebox",
         "NAC_MMS_INDEX_DB event=open n=1 path=/var/lib/mms/jukebox.db flags=2 rc=-1",
-        "NAC_MMS_INDEX_DB event=done n=1 rc=0",
+        "NAC_MMS_INDEX_DB event=done n=1 where=open path=/var/lib/mms/jukebox.db "
+        "flags=2 rc=3 errno=0",
         "NAC_MMS_INDEX_WALK event=open n=2 path=/media/datastore_rw/jukebox",
+        "NAC_MMS_INDEX_WALK event=result n=2 path=/media/datastore_rw/jukebox "
+        "ok=1 rc=0 errno=0",
         "NAC_MMS_INDEX_DONE rows=3 sha256=deadbeef",
         "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db",
     ])
+    # run r1's exact shape: tree never staged, two attempt lines, no result.
+    r1 = "\n".join([
+        "NAC_MEDIA_CAS_FIXTURE_SKIP reason=stock_writer_owns_db id=jukebox",
+        "NAC_MEDIA_JUKEBOX_TREE_MISSING src=/nac/assets/media-jukebox",
+        "NAC_TILE_MMS_INDEX tile=media preload=1 db=/var/lib/mms/jukebox.db",
+        "NAC_MMS_INDEX_START pid=2722 alias=jukebox-player uuid=jukebox",
+        "NAC_MMS_INDEX_DB event=open n=1 path=/var/lib/mms/jukebox.db",
+        "NAC_MMS_INDEX_DB event=create n=2 path=/var/lib/mms/jukebox.db "
+        "flags=131138 rc=-1",
+        "NAC_MMS_INDEX_DB event=create n=2 path=/var/lib/mms/jukebox.db "
+        "flags=131138 rc=-1",
+        "NAC_MMS_INDEX_TIMEOUT db=/var/lib/mms/jukebox.db pid=2722 secs=120",
+    ])
+    no_dbdir = ("\n".join([
+        "NAC_MEDIA_JUKEBOX_TREE_READY path=/media/datastore_rw/jukebox files=3 "
+        "seen=3 dirs=2 tree_sha256=abc",
+        "NAC_TILE_MMS_INDEX tile=media preload=1 db=/var/lib/mms/jukebox.db",
+        "NAC_MMS_INDEX_DBDIR path=/var/lib/mms state=FAILED writable=0",
+        "NAC_MMS_INDEX_START pid=812 alias=jukebox-player uuid=jukebox",
+        "NAC_MMS_INDEX_DB event=open n=1 path=/var/lib/mms/jukebox.db",
+        "NAC_MMS_INDEX_DB event=done n=1 rc=-1 errno=2",
+    ]))
+    hidden_tree = good.replace(
+        "NAC_MMS_INDEX_WALK event=result n=2 path=/media/datastore_rw/jukebox "
+        "ok=1 rc=0 errno=0",
+        "NAC_MMS_INDEX_WALK event=result n=2 path=/media/datastore_rw/jukebox "
+        "ok=0 rc=-1 errno=2")
     cases = [
         ("rows-written", good, 3),
         ("no-reader", good.replace("NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db", ""), 3),
         ("no-rows", good, 0),
-        ("no-writer", good.replace("NAC_MMS_INDEX_DB event=done n=1 rc=0", ""), 3),
-        ("no-data", good.replace("NAC_MMS_INDEX_START pid=812 alias=jukebox-player uuid=jukebox", ""), 3),
-        ("no-claim", "",
-         0),
+        ("no-writer", good.replace(
+            "NAC_MMS_INDEX_DB event=done n=1 where=open path=/var/lib/mms/jukebox.db "
+            "flags=2 rc=3 errno=0", ""), 3),
+        ("no-data", good.replace(
+            "NAC_MMS_INDEX_START pid=812 alias=jukebox-player uuid=jukebox", ""), 3),
+        ("no-claim", r1, None),
+        ("no-dbdir", no_dbdir, None),
+        ("no-visible-tree", hidden_tree, 3),
         ("no-data", good, None),
     ]
     fails = 0

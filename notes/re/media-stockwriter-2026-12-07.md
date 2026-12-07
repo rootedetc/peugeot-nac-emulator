@@ -440,6 +440,26 @@ grep -rl 'media-player\|jukebox' $R/etc/systemd $R/etc/udev $R/usr/lib/systemd
 grep -E 'product_.*filetypes|max_folder_depth' $R/etc/mms.conf
 ```
 
+### 9.0 Symbol facts the observer relies on (checked, these SHAs)
+
+The r2 observer interposes `stat`/`lstat` as well as `open`/`opendir`. On this
+arm32 glibc 2.18 those names are **not** what the binary imports:
+
+```sh
+nm -D $R/usr/bin/media-player | grep -E 'xstat|statfs|opendir|open'
+#   U __lxstat@GLIBC_2.4
+#   U __xstat@GLIBC_2.4
+#   U open@GLIBC_2.4
+#   U opendir@GLIBC_2.4
+#   U statfs@GLIBC_2.4
+nm -D --defined-only $R/lib/libc.so.6 | grep -E ' (stat|stat64|lstat)@@'   # (none)
+```
+
+So the probe interposers are `__xstat`, `__lxstat` (and their `64` forms); the
+plain `stat`/`lstat` spellings are kept for a libc that does export them.
+`__errno_location@GLIBC_2.4` is exported, which is how the observer reports
+the writer's own errno on a failed open.
+
 ### 9.1 Tooling note (`tools/plt_map.py`)
 
 The existing `tools/find_plt_callers.py` cannot analyse these binaries: it

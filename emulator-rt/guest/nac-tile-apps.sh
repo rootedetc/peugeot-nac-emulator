@@ -851,13 +851,16 @@ stage_media_cas() {
         idx_uuid=${NAC_TILE_MMS_INDEX_UUID:-jukebox}
         echo "NAC_MEDIA_CAS_FIXTURE_SKIP reason=stock_writer_owns_db id=$idx_uuid"
     fi
-    src_dir=${NAC_TILE_MEDIA_CAS_SRC:-/nac/assets/media-cas}
+    # In-chroot payload root (r1 read this from /nac, which does not exist
+    # inside the chroot; see the stock-writer notes above).
+    cas_payload=$(nac_payload_root)
+    src_dir=${NAC_TILE_MEDIA_CAS_SRC:-$cas_payload/assets/media-cas}
     src=$src_dir/jukebox.db
     [ -f "$src" ] || {
         echo "NAC_MEDIA_CAS_FIXTURE_MISSING src=$src"
         return 1
     }
-    target_dir=${NAC_TILE_MEDIA_CAS_DIR:-/var/lib/mms}
+    target_dir=${NAC_TILE_MEDIA_CAS_DIR:-$(nac_mms_rw_dir)}
     /bin/mkdir -p "$target_dir" 2>/dev/null || {
         echo "NAC_MEDIA_CAS_FIXTURE_MKDIR_FAIL dir=$target_dir"
         return 1
@@ -1226,34 +1229,148 @@ start_phone_provider() {
 # (notes/re/media-stockwriter-2026-12-07.md §1-§3): it walks
 # /etc/mms.conf jukebox_path and inserts basic_track_data rows (class 0x100).
 #
+# ---- run r1 (2026-12-07, slot 5) root causes, fixed here ------------------
+# r1 produced no rows for two harness reasons, not indexer reasons:
+#
+#  (1) WRONG ROOT FOR THE FIXTURE.  This launcher runs INSIDE the guest chroot
+#      (/mnt/root, enter-guest-rt.sh line 23: `chroot /mnt/root /bin/sh ...`),
+#      while the payload is packed at /nac and copied to /tmp/nac *in the
+#      initramfs*.  r1 read its fixture from /nac/assets/media-jukebox, i.e.
+#      /mnt/root/nac/... does not exist -> NAC_MEDIA_JUKEBOX_TREE_MISSING, no
+#      tree staged at /media/datastore_rw/jukebox, nothing to index.  Fix:
+#      resolve the payload root the way every other in-chroot hook does
+#      ($NAC_DIR/../assets -> /tmp/nac/assets), with /nac as a fallback and a
+#      host-injectable override, and log the candidates it tried.
+#
+#  (2) DB DIRECTORY NEVER CREATED.  /var/lib/mms is created at boot by
+#      /etc/tmpfiles.d/mms.conf, which only runs under stock systemd; the
+#      diagnostic lane mounts a fresh tmpfs on /var and never runs it, so the
+#      directory is absent.  The indexer's libc open(O_CREAT) then fails with
+#      ENOENT (its sqlite open reports SQLITE_CANTOPEN), which is r1's
+#      `create rc=-1`.  Fix: create mms_rw_dir owner-writable before the start
+#      (the exact path from /etc/mms.conf, projected into the chroot when the
+#      rootfs is visible at /mnt/root), and log the result so a failure is a
+#      measured fact.
+#
+# Both fixes are host-side/GUEST-FILESYSTEM STAGING ONLY: they create a
+# directory in a tmpfs overlay and copy fixture bytes into the tree path the
+# shipped writer already reads.  No firmware rootfs byte, QML file or binary is
+# touched; the writer, its config and its code are stock.  The S1 gap (no
+# shipped starter for jukebox-player in this image) is unchanged and must be
+# labelled in any pass evidence.
+#
 # This hook:
-#   1. checks the staged tree (NAC_MEDIA_JUKEBOX_TREE_READY is logged by
-#      stage_media_jukebox below),
+#   1. stages the tree (stage_media_jukebox below) and logs how many files
+#      landed, how many were seen by a direct opendir and how many directories
+#      were walked,
 #   2. makes an argv[0] alias in RAM (/tmp/nac/jukebox-player -> the SHIPPED
 #      /usr/bin/media-player) because the alias is absent from the image,
-#   3. scans the mms.conf product_audio_filetypes words for argv[1] (the
-#      player's own positional argument list; "-u jukebox" names the device),
-#   4. starts it with LD_PRELOAD=libNacMmsIndex.so so the DB create/write and
-#      the tree walk are observed,
+#   3. creates and verifies the DB directory,
+#   4. starts it with LD_PRELOAD=libNacMmsIndex.so so the DB create/write, the
+#      stat probes and the tree walk are observed,
 #   5. logs NAC_MMS_INDEX_START either way, so an armed-but-not-packed library
 #      is a measured fact.
-#
-# The binary is the shipped one, unmodified. Nothing here draws or replaces UI;
-# the DB is written by the real writer from the real tree.
+
+# Payload root visible from inside the guest chroot.  Ordered: explicit
+# override, the chroot copy of the payload ($NAC_DIR is /tmp/nac in the same
+# namespace), the initramfs path (only reachable if a hook runs unchrooted).
+nac_payload_root() {
+    if [ -n "${NAC_TILE_PAYLOAD_ROOT:-}" ]; then
+        echo "$NAC_TILE_PAYLOAD_ROOT"
+        return 0
+    fi
+    if [ -d "$NAC_DIR/../assets" ]; then
+        echo "$NAC_DIR/.."
+        return 0
+    fi
+    [ -d /nac/assets ] && { echo /nac; return 0; }
+    for c in /tmp/nac /mnt/root/tmp/nac /mnt/root/nac; do
+        [ -d "$c/assets" ] && { echo "$c"; return 0; }
+    done
+    echo "$NAC_DIR/.."
+}
+
+# The mms_rw_dir the shipped writer formats its DB path from (/etc/mms.conf
+# mms_rw_dir=/var/lib/mms).  Resolved from the stock config inside the same
+# namespace, so a config change moves both sides together.
+nac_mms_rw_dir() {
+    mms_cfg=${NAC_TILE_MMS_CONF:-/etc/mms.conf}
+    dir=
+    if [ -f "$mms_cfg" ]; then
+        # Pure shell, no pipeline: a missing tool must never quietly turn the
+        # config value into the default. IFS splits the line, so both
+        # "mms_rw_dir=/x" and "mms_rw_dir = /x" land on the same words; the
+        # first later word is the path.
+        while IFS='=' read -r mms_k mms_v; do
+            # shellcheck disable=SC2086  # word splitting is the point here
+            set -- $mms_k
+            [ "${1:-}" = "mms_rw_dir" ] || continue
+            shift
+            # shellcheck disable=SC2086  # word splitting is the point here
+            set -- $mms_v "$@"
+            dir=${1:-}
+            [ -n "$dir" ] && break
+        done <"$mms_cfg"
+    fi
+    [ -n "$dir" ] || dir=/var/lib/mms
+    echo "$dir"
+}
+
+# Create the DB directory in the namespace the INDEXER will run in.  When the
+# rootfs is mounted at /mnt/root but this shell is not chrooted into it, /var is
+# the initramfs tmpfs and the writer would still see a missing directory: the
+# path is therefore also projected onto the rootfs mount.  Mirrors the
+# /etc/tmpfiles.d/mms.conf entry (d /var/lib/mms 0770 media media -), without
+# assuming the media group exists (best effort, logged).
+nac_ensure_dbdir() {   # dir
+    out=0
+    targets=$1
+    # Only a chrooted shell need not repeat the path under the rootfs mount.
+    [ -d /mnt/root/bin ] && targets="$1 /mnt/root$1"
+    for d in $targets; do
+        case "$d" in *//*) d=$(echo "$d" | /bin/busybox sed 's#//*#/#g') ;; esac
+        if [ -d "$d" ]; then
+            st=exists
+        elif /bin/mkdir -p "$d" 2>/dev/null; then
+            /bin/chmod 0770 "$d" 2>/dev/null
+            st=created
+        else
+            st=FAILED
+        fi
+        w=0
+        [ -w "$d" ] && w=1
+        echo "NAC_MMS_INDEX_DBDIR path=$d state=$st writable=$w"
+        [ "$st" = FAILED ] && out=1
+    done
+    return $out
+}
+
 stage_media_jukebox() {
     [ "${NAC_TILE_MMS_INDEX:-0}" = 1 ] || {
         echo "NAC_MEDIA_JUKEBOX_TREE_OFF switch=${NAC_TILE_MMS_INDEX:-unset}"
         return 0
     }
-    src_dir=${NAC_TILE_MEDIA_JBX_SRC:-/nac/assets/media-jukebox}
+    payload=$(nac_payload_root)
+    echo "NAC_MEDIA_JUKEBOX_TREE_VIEW cwd=$(pwd) nacdir=$NAC_DIR payload=$payload chrooted=$([ -d /mnt/root/bin ] && echo cfgroot_visible || echo no_rootfs_mount)"
+    src_dir=${NAC_TILE_MEDIA_JBX_SRC:-$payload/assets/media-jukebox}
     man=$src_dir/jukebox-tree.manifest.json
     [ -f "$man" ] || {
-        echo "NAC_MEDIA_JUKEBOX_TREE_MISSING src=$src_dir"
+        echo "NAC_MEDIA_JUKEBOX_TREE_MISSING src=$src_dir payload=$payload"
+        for c in "$src_dir" "$NAC_DIR/../assets/media-jukebox" \
+                 /nac/assets/media-jukebox /tmp/nac/assets/media-jukebox \
+                 /mnt/root/tmp/nac/assets/media-jukebox; do
+            n=0
+            [ -d "$c" ] && n=$(/bin/busybox ls "$c" 2>/dev/null | /bin/busybox wc -l)
+            [ -f "$c" ] && n=1
+            echo "NAC_MEDIA_JUKEBOX_TREE_CANDIDATE path=$c present=$([ -d "$c" ] && echo 1 || echo 0) entries=${n:-0}"
+        done
         return 1
     }
     root=${NAC_TILE_MEDIA_JBX_ROOT:-/media/datastore_rw/jukebox}
-    files=0
+    # The tree root and everything the app's root regex derives from it must be
+    # writable; /media is a tmpfs, so this only ever touches the overlay.
     /bin/mkdir -p "$root" 2>/dev/null
+    files=0
     # Copy the tree byte for byte; the manifest's per-file sha256 is what the
     # witness re-verifies on the host side from the committed manifest.
     for d in "$src_dir"/*; do
@@ -1266,9 +1383,36 @@ stage_media_jukebox() {
             files=$((files + 1))
         done
     done
-    dig=$(/bin/busybox sed -n 's/.*"tree_sha256": *"\([0-9a-f]*\)".*/\1/p' \
-        "$man" 2>/dev/null | /bin/busybox head -1)
-    echo "NAC_MEDIA_JUKEBOX_TREE_READY path=$root files=$files tree_sha256=${dig:-unknown} src=$src_dir"
+    # The key and the value are built at run time so neither can be mistaken
+    # for shell syntax; no pipeline, no sed: the value is cross-checked by hand
+    # against the packed manifest and must never be silently empty.
+    dig=unknown
+    if [ -f "$man" ]; then
+        key=$(printf '%s%s%s' '"' 'tree_sha256' '"')
+        while IFS= read -r dl; do
+            case "$dl" in
+                *"$key"*)
+                    dig=${dl#*"$key"}
+                    dig=${dig#*\"}
+                    dig=${dig%%\"*}
+                    break
+                    ;;
+            esac
+        done <"$man"
+    fi
+    [ -n "$dig" ] || dig=unknown
+    # Proof the tree is reachable the way the indexer will reach it: a direct
+    # opendir of the root plus the directory count.  r1 could not tell "staged
+    # nowhere" from "staged where the writer cannot see"; this line does.
+    dirs_seen=0
+    for d in "$root"/*/; do [ -d "$d" ] && dirs_seen=$((dirs_seen + 1)); done
+    files_seen=0
+    for d in "$root"/*/*; do [ -f "$d" ] && files_seen=$((files_seen + 1)); done
+    echo "NAC_MEDIA_JUKEBOX_TREE_READY path=$root files=$files seen=$files_seen dirs=$dirs_seen tree_sha256=${dig:-unknown} src=$src_dir cwd=$(pwd) chroot_root=$([ -d /mnt/root/bin ] && echo /mnt/root || echo none)"
+    [ "$files_seen" -gt 0 ] || {
+        echo "NAC_MEDIA_JUKEBOX_TREE_UNREADABLE path=$root src=$src_dir"
+        return 1
+    }
     return 0
 }
 
@@ -1279,12 +1423,25 @@ start_media_indexer() {
     }
     uuid=${NAC_TILE_MMS_INDEX_UUID:-jukebox}
     alias=$NAC_DIR/jukebox-player
+    # The DB directory the writer formats <mms_rw_dir>/<uuid>.db from.  Created
+    # before the start because no tmpfiles/systemd runs in this lane (r1: the
+    # create failed with the directory absent).
+    rwdir=$(nac_mms_rw_dir)
+    dbdir_rc=0
+    nac_ensure_dbdir "$rwdir" || dbdir_rc=1
+    db=$rwdir/$uuid.db
+    # A file left by an earlier attempt in this boot would hide whether THIS
+    # writer created it (run r1 left no file, but the guard is what keeps a
+    # later run honest). Only in the DB directory, only the indexer's own uuid.
+    if [ -f "$db" ]; then
+        echo "NAC_MMS_INDEX_STALE_DB path=$db size=$(/bin/busybox wc -c <"$db" 2>/dev/null)"
+    fi
     preload=""
     if [ -e "$NAC_DIR/libNacMmsIndex.so" ]; then
         preload=$NAC_DIR/libNacMmsIndex.so
-        echo "NAC_TILE_MMS_INDEX tile=media preload=1 db=/var/lib/mms/$uuid.db"
+        echo "NAC_TILE_MMS_INDEX tile=media preload=1 db=$db"
     else
-        echo "NAC_TILE_MMS_INDEX tile=media preload=0 db=/var/lib/mms/$uuid.db missing=$NAC_DIR/libNacMmsIndex.so"
+        echo "NAC_TILE_MMS_INDEX tile=media preload=0 db=$db missing=$NAC_DIR/libNacMmsIndex.so"
     fi
     # The shipped binary refuses to run under any other name; the alias is
     # argv[0] only, the executable is /usr/bin/media-player itself.
@@ -1294,7 +1451,7 @@ start_media_indexer() {
     }
     # Positional arguments: the indexer accepts an optional list of mount
     # points; with none it falls back to mms.conf jukebox_path. "-u" names the
-    # device, which is what makes the DB /var/lib/mms/<uuid>.db.
+    # device, which is what makes the DB <mms_rw_dir>/<uuid>.db.
     args="-u $uuid"
     if [ -n "${NAC_TILE_MMS_INDEX_ARGS:-}" ]; then
         args="$args ${NAC_TILE_MMS_INDEX_ARGS}"
@@ -1305,17 +1462,21 @@ start_media_indexer() {
         DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
         PULSE_RUNTIME_PATH=/var/run/pulse \
         NAC_MMS_INDEX_ROOT="${NAC_TILE_MEDIA_JBX_ROOT:-/media/datastore_rw/jukebox}" \
+        NAC_MMS_INDEX_DBDIR="$rwdir" \
         LD_PRELOAD="$preload" \
         "$alias" $args >"$work/mms-index.log" 2>&1 &
     idx=$!
     echo $idx >"$work/mms-index.pid"
-    echo "NAC_MMS_INDEX_START pid=$idx alias=jukebox-player uuid=$uuid bin=/usr/bin/media-player args=$args"
+    echo "NAC_MMS_INDEX_START pid=$idx alias=jukebox-player uuid=$uuid bin=/usr/bin/media-player args=$args db=$db dbdir_ok=$([ "$dbdir_rc" = 0 ] && echo 1 || echo 0) s1_gap=no_shipped_starter_in_image"
+    if [ "$dbdir_rc" != 0 ]; then
+        echo "NAC_MMS_INDEX_DBDIR_FAIL dir=$rwdir"
+        return 1
+    fi
     # Bounded wait for the writer to report its own completion. The indexer
     # logs the sync state machine; DONE is written by the witness poll below
     # only when the DB file exists AND the process has stopped writing.
     wait_secs=${NAC_TILE_MMS_INDEX_WAIT:-90}
     i=0
-    db=/var/lib/mms/$uuid.db
     while [ "$i" -lt "$wait_secs" ]; do
         if [ -f "$db" ] && ! kill -0 "$idx" 2>/dev/null; then
             break
@@ -1324,12 +1485,21 @@ start_media_indexer() {
         sleep 1
     done
     if [ ! -f "$db" ]; then
-        echo "NAC_MMS_INDEX_TIMEOUT db=$db pid=$idx secs=$i"
+        alive=no
+        kill -0 "$idx" 2>/dev/null && alive=yes
+        echo "NAC_MMS_INDEX_TIMEOUT db=$db pid=$idx secs=$i alive=$alive"
+        # What the indexer itself said, so the next reader does not have to
+        # guess between "not started", "started and refused" and "still busy".
+        /bin/busybox tail -12 "$work/mms-index.log" 2>/dev/null |
+            /bin/busybox sed -e 's/^/NAC_MMS_INDEX_LOG /'
         return 1
     fi
     rows=$(/bin/busybox wc -c <"$db" 2>/dev/null)
     sha=$(/bin/busybox sha256sum "$db" 2>/dev/null | /bin/busybox awk '{print $1}')
     echo "NAC_MMS_INDEX_DONE db=$db pid=$idx bytes=${rows:-unknown} sha256=${sha:-unknown} secs=$i"
+    # The DB a claim would be built on has to be readable by the Media app,
+    # which runs as `media` from inside the same chroot.
+    echo "NAC_MMS_INDEX_DB_MODE path=$db writable=$([ -w "$db" ] && echo 1 || echo 0) dir_writable=$([ -w "$rwdir" ] && echo 1 || echo 0)"
     return 0
 }
 

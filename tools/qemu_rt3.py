@@ -1461,6 +1461,11 @@ def main():
                  'NAC_TILE_MMS_INDEX', 'NAC_TILE_MMS_INDEX_UUID',
                  'NAC_TILE_MMS_INDEX_ARGS', 'NAC_TILE_MMS_INDEX_WAIT',
                  'NAC_TILE_MEDIA_JBX_SRC', 'NAC_TILE_MEDIA_JBX_ROOT',
+                 # Stock-writer r2: the payload root and the mms config are
+                 # resolved INSIDE the guest chroot now (r1 read /nac, which
+                 # the chroot cannot see). Both are overridable so a test or a
+                 # moved payload never needs a hook edit.
+                 'NAC_TILE_PAYLOAD_ROOT', 'NAC_TILE_MMS_CONF',
                  'NAC_MMS_MOCK_WITH_INDEX',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',

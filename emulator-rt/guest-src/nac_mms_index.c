@@ -15,8 +15,12 @@
  *
  * Watched surface (all below the indexer, none of it a rendering path):
  *   MMS_DB_open_database  - which DB the indexer opens (accept-line partner)
- *   open / open64         - creates/writes of any DB under the mms_rw_dir
- *   opendir               - the jukebox tree walk (root + first level)
+ *   open / open64         - creates/writes of any DB under the mms_rw_dir,
+ *                           with the failing errno named (r2, after run r1)
+ *   opendir               - the jukebox tree walk (root + first level), with
+ *                           the real result and errno (r2, after run r1)
+ *   stat/stat64/lstat     - the path probes the writer makes before it opens
+ *                           (r2: was the tree root / the db file reachable?)
  *   unlink                - deleted content (diff_dbs removed rows)
  *
  * The jukebox DB the shipped writer produces is a normal SQLite file, so the
@@ -26,10 +30,26 @@
  * would fake the interface this lane exists to prove.
  *
  * Markers (stderr + /dev/console, same dual-logger as nac_stat_spy.c):
- *   NAC_MMS_INDEX_WALK event=open|readdir n=<n> path=<dir>
- *   NAC_MMS_INDEX_DB event=open|create|write n=<n> path=<db> flags=<o> rc=<r>
+ *   NAC_MMS_INDEX_WALK event=open n=<n> path=<dir>
+ *   NAC_MMS_INDEX_WALK event=result n=<n> path=<dir> ok=<0|1> rc=<r> errno=<e>
+ *   NAC_MMS_INDEX_DB event=open|create n=<n> path=<db> flags=<o> rc=<r>
+ *   NAC_MMS_INDEX_DB event=done n=<n> rc=<r> errno=<e>      (open result)
+ *   NAC_MMS_INDEX_PATH event=stat|stat64|lstat|xstat|xstat64|lxstat|lxstat64
+ *                       kind=root|db|dbdir|other path=<p> rc=<r> errno=<e>
+ *   NAC_MMS_INDEX_CHECK event=dbdir path=<dir> exists=<0|1> errno=<e>
  *   NAC_MMS_INDEX_UNLINK path=<p> rc=<r>
  *   NAC_MMS_INDEX_NO_REAL sym=<name>
+ *
+ * Two lines per DB/opendir call: the attempt (rc=-1, no errno) and the result
+ * (rc=<real>, errno=<real>).  Run r1's consoles showed the attempt line twice
+ * with no result line, which read like a failure; r2 always prints the result
+ * line, so "the writer's open failed" and "the writer's open was not observed"
+ * can never be confused again.
+ *
+ * errno is captured with __errno_location() immediately after the real call
+ * (the logger's own write() could clobber it); it is only trusted when the
+ * real function has been resolved, so a called-through dlsym failure is never
+ * reported as the writer's errno.
  *
  * Env:
  *   NAC_MMS_INDEX_LOG=0        disable console copy (log only), default on
@@ -47,6 +67,7 @@ extern unsigned long strlen(const char *);
 extern int snprintf(char *, unsigned long, const char *, ...);
 extern long write(int, const void *, unsigned long);
 extern int open(const char *, int, ...);
+extern int *__errno_location(void);
 
 #define RTLD_NEXT ((void *)-1L)
 #define BUF 640
@@ -55,16 +76,42 @@ typedef int (*cas_open_fn)(const char *, void **);
 typedef void *(*opendir_fn)(const char *);
 typedef int (*open_fn)(const char *, int, int);
 typedef int (*unlink_fn)(const char *);
+/* struct stat is opaque here: this observer only ever needs the RETURN value
+ * and errno of a probe, never a field.  A 512-byte scratch area is larger than
+ * the guest's `struct stat` (arm32 glibc 2.18: 88 bytes), and the scratch is
+ * word-aligned so the callee sees a legal object. */
+typedef int (*stat_fn)(const char *, void *);
+/* glibc 2.18 arm32 headers route stat()/lstat() through these versioned
+ * entry points (media-player imports __xstat@GLIBC_2.4 and __lxstat@GLIBC_2.4;
+ * a plain `stat` is NOT in libc's dynamic symbol table for this rootfs), so the
+ * observer interposes both spellings.  ver is always _STAT_VER (3) here. */
+typedef int (*xstat_fn)(int, const char *, void *);
 
 static cas_open_fn real_cas_open;
 static opendir_fn real_opendir;
 static open_fn real_open;
 static open_fn real_open64;
 static unlink_fn real_unlink;
+static stat_fn real_stat;
+static stat_fn real_stat64;
+static stat_fn real_lstat;
+static xstat_fn real_xstat;
+static xstat_fn real_xstat64;
+static xstat_fn real_lxstat;
+static xstat_fn real_lxstat64;
+
+#define STAT_VER 3
 static unsigned long index_n;
+static unsigned long path_n;
 
 static const char kRootDefault[] = "/media/datastore_rw/jukebox";
 static const char kDbDirDefault[] = "/var/lib/mms";
+
+static int err_num(void)
+{
+    int *e = __errno_location();
+    return e ? *e : 0;
+}
 
 /* The pure part: format one marker line.  No libc state, no globals, so a host
  * build can link it and assert the exact bytes the guest prints.
@@ -116,6 +163,27 @@ static const char *db_dir(void)
     return (r && r[0]) ? r : kDbDirDefault;
 }
 
+/* Where the writer expects its DB.  A DB open with ENOENT/EACCES is almost
+ * always "the directory is not there / not writable", not a database problem,
+ * so the observer answers that question directly instead of leaving the next
+ * run to guess (this is exactly run r1's `create rc=-1`). */
+static void report_dbdir(void)
+{
+    char line[BUF];
+    char fields[BUF];
+    char scratch[512];
+    int rc = -1;
+    int e = 0;
+    const char *d = db_dir();
+
+    if (real_stat)
+        rc = real_stat(d, scratch);
+    e = (rc != 0) ? err_num() : 0;
+    snprintf(fields, sizeof fields, "event=dbdir path=%s exists=%d errno=%d",
+             d, rc == 0 ? 1 : 0, e);
+    emit(line, nac_mms_index_format(line, sizeof line, "CHECK", fields));
+}
+
 /* The DB the indexer opens, e.g. /var/lib/mms/jukebox.db.  Interpose the CAS
  * entry point so the accept-line partner is recorded even if the writer opens
  * the file before any libc open is visible to this preload. */
@@ -124,6 +192,7 @@ int MMS_DB_open_database(const char *path, void **ppDb)
     char line[BUF];
     char fields[BUF];
     int rc;
+    int e;
 
     if (!real_cas_open)
         real_cas_open = (cas_open_fn)dlsym(RTLD_NEXT, "MMS_DB_open_database");
@@ -137,7 +206,11 @@ int MMS_DB_open_database(const char *path, void **ppDb)
              index_n, path ? path : "(null)");
     emit(line, nac_mms_index_format(line, sizeof line, "DB", fields));
     rc = real_cas_open(path, ppDb);
-    snprintf(fields, sizeof fields, "event=done n=%lu rc=%d", index_n, rc);
+    e = (rc != 0) ? err_num() : 0;
+    if (rc != 0)
+        report_dbdir();
+    snprintf(fields, sizeof fields, "event=done n=%lu rc=%d errno=%d",
+             index_n, rc, e);
     emit(line, nac_mms_index_format(line, sizeof line, "DB", fields));
     return rc;
 }
@@ -146,41 +219,64 @@ void *opendir(const char *path)
 {
     char line[BUF];
     char fields[BUF];
+    void *rc;
+    unsigned long n = 0;
+    int watching;
 
     if (!real_opendir)
         real_opendir = (opendir_fn)dlsym(RTLD_NEXT, "opendir");
-    if (!real_opendir)
+    if (!real_opendir) {
+        emit(line, nac_mms_index_format(line, sizeof line, "NO_REAL",
+                                        "sym=opendir"));
         return 0;
-    if (path && strstr(path, root_dir())) {
-        index_n++;
-        snprintf(fields, sizeof fields, "event=open n=%lu path=%s", index_n, path);
+    }
+    watching = (path && strstr(path, root_dir())) ? 1 : 0;
+    if (watching) {
+        n = ++index_n;
+        snprintf(fields, sizeof fields, "event=open n=%lu path=%s", n, path);
         emit(line, nac_mms_index_format(line, sizeof line, "WALK", fields));
     }
-    return real_opendir(path);
+    rc = real_opendir(path);
+    if (watching) {
+        /* The walk root is the first thing to check when no rows appear: a
+         * NULL here with errno=2 (ENOENT) means the fixture was not visible in
+         * THIS process's namespace, not that the writer skipped it. */
+        int e = rc ? 0 : err_num();
+        snprintf(fields, sizeof fields,
+                 "event=result n=%lu path=%s ok=%d rc=%d errno=%d",
+                 n, path, rc ? 1 : 0, rc ? 0 : -1, e);
+        emit(line, nac_mms_index_format(line, sizeof line, "WALK", fields));
+    }
+    return rc;
 }
 
 /* libc open: log creates/writes of the watched DB directory.  This is the
- * bytes-on-disk witness; the classifier requires at least one create|write. */
+ * bytes-on-disk witness.  The result line always carries errno, so run r1's
+ * "create rc=-1" (which turned out to have no result line at all) is
+ * unambiguously either a real failure or simply not an observation. */
 static int watch_open(const char *path, int flags, int mode, open_fn fn)
 {
     char buf[BUF];
     const char *kind;
     int rc;
-    int is_db;
+    int e;
 
     if (!path || !fn)
         return -1;
-    is_db = strstr(path, db_dir()) != 0 && strstr(path, ".db") != 0;
-    if (!is_db)
+    if (!strstr(path, db_dir()) || !strstr(path, ".db"))
         return fn(path, flags, mode);
     kind = (flags & 0100 /* O_CREAT */) ? "create" : "open";
     index_n++;
-    snprintf(buf, sizeof buf, "NAC_MMS_INDEX_DB event=%s n=%lu path=%s flags=%d rc=-1\n",
+    snprintf(buf, sizeof buf,
+             "NAC_MMS_INDEX_DB event=%s n=%lu path=%s flags=%d rc=-1\n",
              kind, index_n, path, flags);
     emit(buf, (int)strlen(buf));
     rc = fn(path, flags, mode);
-    snprintf(buf, sizeof buf, "NAC_MMS_INDEX_DB event=%s n=%lu path=%s flags=%d rc=%d\n",
-             kind, index_n, path, flags, rc);
+    e = (rc < 0) ? err_num() : 0;
+    snprintf(buf, sizeof buf,
+             "NAC_MMS_INDEX_DB event=done n=%lu where=%s path=%s "
+             "flags=%d rc=%d errno=%d\n",
+             index_n, kind, path, flags, rc, e);
     emit(buf, (int)strlen(buf));
     return rc;
 }
@@ -226,8 +322,175 @@ int unlink(const char *path)
         return -1;
     rc = real_unlink(path);
     if (path && strstr(path, db_dir())) {
-        snprintf(buf, sizeof buf, "NAC_MMS_INDEX_UNLINK path=%s rc=%d\n", path, rc);
+        snprintf(buf, sizeof buf, "NAC_MMS_INDEX_UNLINK path=%s rc=%d errno=%d\n",
+                 path, rc, rc ? err_num() : 0);
         emit(buf, (int)strlen(buf));
     }
     return rc;
+}
+
+/* Path probes.  The writer decides whether to index / whether to keep its DB
+ * from stat() results, so an ENOENT here explains a silent early exit that no
+ * open() marker can show.  kind= is the classifier's handle: root = the
+ * watched tree, dbdir = mms_rw_dir itself, db = the device DB, other =
+ * anything else only when it is inside one of the two watched paths. */
+static const char *probe_kind(const char *path)
+{
+    const char *r = root_dir();
+    const char *d = db_dir();
+    if (!path)
+        return "";
+    if (r && r[0] && strstr(path, r))
+        return "root";
+    if (d && d[0] && path[0] == d[0]) {
+        unsigned long n = strlen(d);
+        unsigned long i;
+        int same = 1;
+        for (i = 0; i < n; i++) {
+            if (path[i] != d[i]) {
+                same = 0;
+                break;
+            }
+        }
+        if (same) {
+            const char *rest = path + n;
+            if (rest[0] == '\0')
+                return "dbdir";
+            if (strstr(rest, ".db"))
+                return "db";
+            return "other";
+        }
+    }
+    return "";
+}
+
+static int xprobe(const char *fn_name, xstat_fn fn, int ver, const char *path)
+{
+    char line[BUF];
+    char fields[BUF];
+    char scratch[512];
+    const char *kind;
+    int rc;
+    int e;
+
+    if (!fn)
+        return -1;
+    kind = path ? probe_kind(path) : "";
+    if (!*kind)
+        return fn(ver, path, scratch);
+    path_n++;
+    rc = fn(ver, path, scratch);
+    e = (rc != 0) ? err_num() : 0;
+    snprintf(fields, sizeof fields,
+             "event=%s n=%lu kind=%s path=%s rc=%d errno=%d",
+             fn_name, path_n, kind, path, rc, e);
+    emit(line, nac_mms_index_format(line, sizeof line, "PATH", fields));
+    return rc;
+}
+
+static int probe(const char *fn_name, stat_fn fn, const char *path)
+{
+    char line[BUF];
+    char fields[BUF];
+    char scratch[512];
+    const char *kind;
+    int rc;
+    int e;
+
+    if (!fn)
+        return -1;
+    kind = path ? probe_kind(path) : "";
+    if (!*kind)
+        return fn(path, scratch);
+    path_n++;
+    rc = fn(path, scratch);
+    e = (rc != 0) ? err_num() : 0;
+    snprintf(fields, sizeof fields,
+             "event=%s n=%lu kind=%s path=%s rc=%d errno=%d",
+             fn_name, path_n, kind, path, rc, e);
+    emit(line, nac_mms_index_format(line, sizeof line, "PATH", fields));
+    return rc;
+}
+
+int stat(const char *path, void *buf)
+{
+    if (!real_stat)
+        real_stat = (stat_fn)dlsym(RTLD_NEXT, "stat");
+    if (!real_stat) {
+        char line[BUF];
+        emit(line, nac_mms_index_format(line, sizeof line, "NO_REAL",
+                                             "sym=stat"));
+        return -1;
+    }
+    return probe("stat", real_stat, path);
+}
+
+int stat64(const char *path, void *buf)
+{
+    if (!real_stat64)
+        real_stat64 = (stat_fn)dlsym(RTLD_NEXT, "stat64");
+    if (!real_stat64) {
+        char line[BUF];
+        emit(line, nac_mms_index_format(line, sizeof line, "NO_REAL",
+                                              "sym=stat64"));
+        return -1;
+    }
+    return probe("stat64", real_stat64, path);
+}
+
+int lstat(const char *path, void *buf)
+{
+    if (!real_lstat)
+        real_lstat = (stat_fn)dlsym(RTLD_NEXT, "lstat");
+    if (!real_lstat) {
+        char line[BUF];
+        emit(line, nac_mms_index_format(line, sizeof line, "NO_REAL",
+                                              "sym=lstat"));
+        return -1;
+    }
+    return probe("lstat", real_lstat, path);
+}
+
+int __xstat(int ver, const char *path, void *buf)
+{
+    if (!real_xstat)
+        real_xstat = (xstat_fn)dlsym(RTLD_NEXT, "__xstat");
+    if (!real_xstat) {
+        char line[BUF];
+        emit(line, nac_mms_index_format(line, sizeof line, "NO_REAL",
+                                        "sym=__xstat"));
+        return -1;
+    }
+    return xprobe("xstat", real_xstat, ver ? ver : STAT_VER, path);
+}
+
+int __xstat64(int ver, const char *path, void *buf)
+{
+    if (!real_xstat64)
+        real_xstat64 = (xstat_fn)dlsym(RTLD_NEXT, "__xstat64");
+    if (!real_xstat64)
+        return __xstat(ver, path, buf);
+    return xprobe("xstat64", real_xstat64, ver ? ver : STAT_VER, path);
+}
+
+int __lxstat(int ver, const char *path, void *buf)
+{
+    if (!real_lxstat)
+        real_lxstat = (xstat_fn)dlsym(RTLD_NEXT, "__lxstat");
+    if (!real_lxstat) {
+        char line[BUF];
+        emit(line, nac_mms_index_format(line, sizeof line, "NO_REAL",
+                                        "sym=__lxstat"));
+        return -1;
+    }
+    return xprobe("lxstat", real_lxstat, ver ? ver : STAT_VER, path);
+}
+
+int __lxstat64(int ver, const char *path, void *buf)
+{
+    if (!real_lxstat64)
+        real_lxstat64 = (xstat_fn)dlsym(RTLD_NEXT, "__lxstat64");
+    if (!real_lxstat64)
+        return __lxstat(ver, path, buf);
+    return xprobe("lxstat64", real_lxstat64, ver ? ver : STAT_VER, path);
 }
