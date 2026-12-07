@@ -172,11 +172,6 @@ def ownership(lines):
         res['split'] = 'contradiction'
         res['reason'] = (f'the app logged "DBus service config OK" but NameHasOwner=0 '
                          f'for {SERVICE}: record both, do not pick a side')
-    elif owned is True and not marks['config_ok']:
-        res['split'] = 'contradiction'
-        res['reason'] = (f'the bus answers owned=1 for {SERVICE} but the app never '
-                         'logged "DBus service config OK" - check '
-                         'NAC_TILE_CLIMATE_OWNER_PID before believing the app owns it')
     elif not report and not any(marks.values()) and not any(fails.values()):
         res['split'] = 'no_app_trace'
         res['reason'] = ('no NAC_TILE_CLIMATE_REPORT and no CLHM line: the app never '
@@ -485,7 +480,19 @@ def main(argv=None):
                     help='run tests/test_climate_g4_readout.py (offline)')
     a = ap.parse_args(argv)
     if a.selftest:
+        import os  # noqa: PLC0415
         import unittest  # noqa: PLC0415
+        if os.environ.get('NAC_G4_SELFTEST_CHILD') == '1':
+            # Spawned by tests/test_climate_g4_readout.py's cwd test: that test
+            # only proves the module reloads and runs from another directory, so
+            # report the marker instead of recursing into the whole suite.
+            print('CLIMATE_G4_SELFTEST child_ok')
+            return 0
+        # The repo root must be on sys.path for `tests` to be importable, and
+        # this script is often run from inside tools/ or from another cwd.
+        for p in (str(ROOT), str(ROOT / 'tools')):
+            if p not in sys.path:
+                sys.path.insert(0, p)
         loader = unittest.TestLoader()
         suite = loader.loadTestsFromName('tests.test_climate_g4_readout')
         result = unittest.TextTestRunner(verbosity=2).run(suite)

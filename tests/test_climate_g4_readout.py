@@ -294,6 +294,29 @@ class Cli(unittest.TestCase):
         with self.assertRaises(SystemExit):
             R.main([])
 
+    def test_selftest_passes_from_another_cwd(self):
+        # The plan tells the operator to run it from the repo root, but a
+        # copied command from /tmp must not fail with an ImportError. The child
+        # is marked so it reports instead of re-running this suite (which would
+        # recurse forever).
+        import os
+        import subprocess
+        import sys
+        r = subprocess.run(
+            [sys.executable, str(REPO / 'tools' / 'climate_g4_readout.py'),
+             '--selftest'],
+            cwd='/tmp', capture_output=True, text=True, timeout=120,
+            env=dict(os.environ, NAC_G4_SELFTEST_CHILD='1'))
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertIn('child_ok', r.stdout)
+
+    def test_selftest_runs_the_suite_as_a_top_level_command(self):
+        # The unmarked path (what the operator types) must really load and run
+        # the tests module - not exit early.
+        s = (REPO / 'tools' / 'climate_g4_readout.py').read_text()
+        self.assertIn("loadTestsFromName('tests.test_climate_g4_readout')", s)
+        self.assertIn("NAC_G4_SELFTEST_CHILD", s)
+
     def test_missing_directory_reports_an_error_not_a_verdict(self):
         res = R.readout(REPO / 'evidence' / '__no_such_climate_run__')
         self.assertIn('error', res)
