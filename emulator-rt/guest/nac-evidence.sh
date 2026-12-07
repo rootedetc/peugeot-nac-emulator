@@ -278,6 +278,22 @@ nav)
         | /bin/busybox grep -a '^NAC_NAV_PERS_\|^NAC_NAV_HOLDER TRACE'
     echo "SIX_NAV_CRASH_3823A168=$(/bin/busybox grep -ac '0x3823a168' "$WORK/navkit.log" 2>/dev/null)"
     echo SIX_NAV_PERS_END
+    # nav run5 (notes/re/nav-prebus-death-2026-12-07.md §7): the hang watchdog.
+    # A hang leaves NO crash line, so this block is the only positive answer
+    # for "the gate was entered and never left".  Fail-closed wording: absent
+    # markers print NO_WD_LINE; they are never inferred from a missing tail.
+    echo SIX_NAV_WD
+    /bin/busybox grep -a '^NAC_NAV_WD ' /tmp/nav-wd.log 2>/dev/null \
+        | /bin/busybox tail -40
+    /bin/busybox grep -a '^NAC_NAV_WD ' "$WORK/navkit.log" 2>/dev/null \
+        | /bin/busybox tail -40
+    /bin/busybox grep -aq '^NAC_NAV_WD ' /tmp/nav-wd.log "$WORK/navkit.log" 2>/dev/null \
+        || echo NO_WD_LINE
+    /bin/busybox ls -l /tmp/nav-wd.log 2>&1
+    echo SIX_NAV_WD_END
+    # The launched reflection value (stock unit form vs the lane's bare path).
+    /bin/busybox grep -a 'NAC_TILE_NAV_STACK launch=NavKitApp' \
+        "$WORK/../nac-tile-apps.log" 2>/dev/null | /bin/busybox tail -3
     echo SIX_NAV_CRASH_SITE
     echo "SIX_NAV_CRASH_38F8B2CC=$(/bin/busybox grep -ac '0x38f8b2cc' "$WORK/navkit.log" 2>/dev/null)"
     /bin/busybox grep -a 'CRASH DETECTED\|NAC_RT_CRASH sig=' "$WORK/navkit.log" 2>/dev/null \

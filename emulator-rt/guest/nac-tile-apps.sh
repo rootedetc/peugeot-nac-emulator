@@ -633,6 +633,15 @@ start_nav_stack() {
             echo "NAC_TILE_NAV_HOLDER_BIND_MISSING switch=1 path=$NAC_DIR/libNacNavHolderBind.so"
         fi
     fi
+    # nav run5 (notes/re/nav-prebus-death-2026-12-07.md §2.4/§8.1): the stock
+    # navkit.service sets NAVKIT_REFLECTION_PORT=uds:///run/navkit;3000 (the
+    # VFS path PLUS a 3000 suffix).  The lane used the bare path, which is a
+    # difference from the unit nobody has ever tested.  Opt-in switch restores
+    # the unit's exact value; off keeps run4's word list untouched.
+    nav_reflection=${NAC_RT_NAV_REFLECTION_PORT:-uds:///run/navkit}
+    if [ "${NAC_RT_NAV_REFLECTION_SUFFIX:-0}" = 1 ]; then
+        nav_reflection='uds:///run/navkit;3000'
+    fi
     /bin/mkdir -p "$nav_etc_dir" "$nav_map_dir" 2>/dev/null
     /bin/cp -a "$navkit_etc_src"/. "$nav_etc_dir"/ 2>/dev/null
     # Crash reporter for NavKitApp -- the app rc=139 that keeps nav no-claim.
@@ -664,16 +673,16 @@ start_nav_stack() {
               /bin/sh "$nav_fake_unit" navkit.service \
                 "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                   XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                  NAVKIT_REFLECTION_PORT=uds:///run/navkit \
+                  NAVKIT_REFLECTION_PORT=$nav_reflection \
                   DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS $nac_ld \
                   $nac_holder_env $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
           else
               "$nav_bb" env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
                 XDG_RUNTIME_DIR=/tmp LC_ALL=C OPENSSL_CONF=/usr/lib/ssl/openssl.cnf \
-                NAVKIT_REFLECTION_PORT=uds:///run/navkit \
+                NAVKIT_REFLECTION_PORT=$nav_reflection \
                 $nac_ld $nac_holder_env $nac_spy_env "$navkit_bin" >"$work/navkit.log" 2>&1 &
           fi )
-        echo "NAC_TILE_NAV_STACK launch=NavKitApp"
+        echo "NAC_TILE_NAV_STACK launch=NavKitApp reflect=$nav_reflection"
     fi
     sleep 2
     if [ -z "$(app_pid "$genkit_bin")" ]; then
