@@ -150,5 +150,10 @@ invariants in the written report.
    runs are all no-claim, so today's row is a no-claim with the split named.
 4. **Evidence commit ids** come from `git log -1 -- <path>`; a run whose
    evidence is not committed has none and is labelled, never invented.
-5. The aggregator never decides "the screen looks right" — visual review of the
+5. **G1 reflects the current owner directive** (`≤45 s` stage 1, `GOALS.md` §0
+   G1/D0). The owner accepted ~46–47 s "for now" (board §3, 2026-12-06) while
+   the stated goal stays unmet: the row is `FAIL` above 45 s until the goal or
+   the budget explicitly moves. The budget is a constant (`BOOT_STAGE1_BUDGET`)
+   so a re-scope is one line and one test.
+6. The aggregator never decides "the screen looks right" — visual review of the
    saved PNGs is still required, exactly as `notes/W6-ACCEPTANCE.md` §2 says.
