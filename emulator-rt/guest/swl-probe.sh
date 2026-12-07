@@ -7,7 +7,14 @@
 #   swl-manager is started by systemd and discovers media through udev, which a
 #   staged directory never satisfies (notes/re/swl-verifier-2026-12-07.md §6.1,
 #   U4 closed). The runtime question needs the VERIFIER, not the daemon, so this
-#   entry boots the plain RT initramfs lane (no HMI stack) and calls the helper.
+#   entry boots the plain RT lane (no tile, no app work) and calls the helper.
+#
+# HOW IT IS DELIVERED (retry4, 2026-12-07)
+#   Either typed into the initramfs window (retry1-3, tools/swl_validate_session.py)
+#   or, now preferred, posted through the extra.cmd mailbox after a witness-lane
+#   boot (tools/swl_validate_session2.py). Both run this SAME script; the
+#   mailbox path reaches it from inside `chroot /mnt/root`, i.e. against the
+#   real firmware rootfs where libswlprodext.so lives.
 #
 # WHAT IT DOES (all guest-local, nothing written outside tmpfs + /Data tmpfs)
 #   1. mounts the SWL transport image READ-ONLY (ext4, label NAC_SWL_PKG) at
@@ -21,19 +28,36 @@
 #
 # SAFETY
 #   * The package image is opened read-only by the guest mount and read-only by
-#     QEMU (snapshot=on for the SD slot, a plain read on the transport image).
-#   * Nothing under firmware/ is ever written; the helper writes nothing.
+#     QEMU (snapshot=on for the SD slot; a readonly=on drive for the mailbox
+#     lane). Nothing under firmware/ is ever written; the helper writes nothing.
 #   * Disabled unless NAC_SWL_VALIDATE_PROBE=1: a boot without it merely says so
 #     and exits, so a mis-scheduled lane cannot fake a probe.
+#   * A guard file (/tmp/nac-swl-probe.running, tmpfs) makes a RE-DELIVERED
+#     probe say so instead of calling the stock verifier a second time.
 #
 # Marker grammar (parsed by tools/swl_validate_readout.py):
+#   NAC_SWL_ENTRY_REDELIVER stage=probe already_running=1 guard=<p>  (retry4)
 #   NAC_SWL_ENTRY_BEGIN probe=<0|1> media=<path>
 #   NAC_SWL_ENTRY_IMAGE label=<l> dev=<d> mount=<p> ro=<0|1>
+#   NAC_SWL_ENTRY_IMAGE_DEV source=hint dev=<d>        (retry4: lane hint)
+#   NAC_SWL_ENTRY_MEDIA file=<path> bytes=<n> sha256=<hex>   (read-only)
 #   NAC_SWL_ENTRY_LAUNCH helper=<path>
 #   NAC_SWL_ENTRY_END helper_rc=<n> mount_ro=<0|1>
 set -u
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export HOME=/home/root
+
+MEDIA=${NAC_SWL_MEDIA_PATH:-/media/swl-pkg/001315031692686757}
+MOUNT=${NAC_SWL_GUEST_MOUNT:-/media/swl-pkg}
+LABEL=${NAC_SWL_IMAGE_LABEL:-NAC_SWL_PKG}
+PROBE=${NAC_SWL_VALIDATE_PROBE:-0}
+GUARD=${NAC_SWL_GUARD_FILE:-/tmp/nac-swl-probe.running}
+# Optional HOST-SUPPLIED device (retry4 mailbox delivery): inside the chroot
+# (chroot /mnt/root) udev is not running, so a LABEL lookup through blkid can
+# find nothing. When the lane attaches the transport image itself it knows the
+# device node and passes it; it is a HINT only -- the mount still has to come
+# back `ro` from /proc/mounts or the probe fails closed below.
+DEV_HINT=${NAC_SWL_MEDIA_DEVICE:-}
 
 # Located in whichever payload/rootfs shape the running lane has: the initramfs
 # payload is /nac (diagnostic lane) and a chrooted lane sees /tmp/nac. Nothing
@@ -43,10 +67,18 @@ for d in /nac /tmp/nac /mnt/root/nac /mnt/root/tmp/nac; do
     [ -x "$d/nac-swl-validate-probe" ] && { NAC_DIR=$d; break; }
 done
 
-MEDIA=${NAC_SWL_MEDIA_PATH:-/media/swl-pkg/001315031692686757}
-MOUNT=${NAC_SWL_GUEST_MOUNT:-/media/swl-pkg}
-LABEL=${NAC_SWL_IMAGE_LABEL:-NAC_SWL_PKG}
-PROBE=${NAC_SWL_VALIDATE_PROBE:-0}
+# Retry4 delivery is the extra.cmd mailbox, and the mailbox re-delivers a
+# command whose text changed: a second delivery while the verifier is still
+# running must NOT call SwlProdValidateMedia twice. The guard file makes the
+# second run say so and stop (the first run owns the console output).
+if [ "$PROBE" = "1" ]; then
+    if [ -f "$GUARD" ]; then
+        echo "NAC_SWL_ENTRY_REDELIVER stage=probe already_running=1 guard=$GUARD"
+        echo "NAC_SWL_ENTRY_END helper_rc=none mount_ro=na"
+        return 0 2>/dev/null || exit 0
+    fi
+    echo "start=$$" >"$GUARD" 2>/dev/null || true
+fi
 
 echo "NAC_SWL_ENTRY_BEGIN probe=$PROBE media=$MEDIA mount=$MOUNT label=$LABEL"
 if [ "$PROBE" != "1" ]; then
@@ -76,6 +108,11 @@ if awk -v p="$MOUNT" '$2 == p { found = 1 } END { exit !found }' /proc/mounts 2>
 else
     /bin/busybox modprobe ext4 2>/dev/null
     /bin/busybox modprobe mmc_block 2>/dev/null
+    # A lane-supplied device wins over the label scan (no udev in a chroot).
+    if [ -n "$DEV_HINT" ] && [ -b "$DEV_HINT" ]; then
+        dev=$DEV_HINT
+        echo "NAC_SWL_ENTRY_IMAGE_DEV source=hint dev=$dev"
+    fi
     i=0
     while [ -z "$dev" ] && [ "$i" -lt 30 ]; do
         for d in /dev/mmcblk*; do
@@ -110,6 +147,10 @@ if [ ! -f "$MEDIA/MediaHeader/MediaVersion.ini" ]; then
     echo "NAC_SWL_ENTRY_END helper_rc=none mount_ro=$mount_ro"
     return 0 2>/dev/null || exit 0
 fi
+# Evidence only: the SHA-256 of the MediaVersion.ini the guest is about to hand
+# to the verifier, computed through the READ-ONLY mount (nothing is written).
+mv_file=$MEDIA/MediaHeader/MediaVersion.ini
+echo "NAC_SWL_ENTRY_MEDIA file=$mv_file bytes=$(/bin/busybox wc -c <"$mv_file" 2>/dev/null | /bin/busybox tr -d ' ') sha256=$(/bin/busybox sha256sum "$mv_file" 2>/dev/null | /bin/busybox awk '{print $1}')"
 
 # --- one call ---------------------------------------------------------------
 echo "NAC_SWL_ENTRY_LAUNCH helper=$NAC_DIR/nac-swl-validate-probe"
