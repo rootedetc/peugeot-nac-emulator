@@ -118,7 +118,7 @@ artifact changed or vanished (it rewrites the same report with
 ## 4. Offline tests (no QEMU)
 
 ```sh
-python3 -m unittest tests.test_acceptance_aggregate -v     # 56 tests
+python3 -m unittest tests.test_acceptance_aggregate -v     # 59 tests
 ```
 
 Synthetic evidence trees in temp dirs, one per classification: all-PASS

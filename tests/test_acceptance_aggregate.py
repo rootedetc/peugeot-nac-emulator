@@ -478,6 +478,34 @@ class TestStatusline(unittest.TestCase):
         self.assertIn(row.verdict, (A.NO_CLAIM, A.FAIL), row.reason)
 
 
+class TestClimate(unittest.TestCase):
+    """G4: a run that never reached the climate service is NOT-RUN, not a verdict."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='agg-g4-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_no_trace_is_not_run(self):
+        d = self.tmp / 'climate-run1'
+        d.mkdir()
+        (d / 'console-final.log').write_text(
+            'NAC_TILE_APP_LAUNCH tile=climate pid=1234\n'
+            'nothing about the climate service here\n')
+        row = A.g4_climate([], [d])
+        self.assertEqual(row.verdict, A.NOT_RUN, row.reason)
+        self.assertIn('climate data service', row.reason)
+
+    def test_owned_without_open_tile_is_no_claim(self):
+        d = self.tmp / 'climate-run2'
+        d.mkdir()
+        (d / 'console-final.log').write_text(
+            'NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1\n'
+            'DBus service config OK\n')
+        row = A.g4_climate([], [d])
+        # owned, but no witness summary with climate.open -> no frame proof
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+
 class TestLaneVerdicts(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='agg-lane-'))

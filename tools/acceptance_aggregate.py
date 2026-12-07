@@ -38,8 +38,10 @@ Usage
 
   --root  an evidence ROOT (a directory whose children are evidence dirs).
           The fleet keeps one per worktree, so pass one --root per worktree
-          (`<worktree>/evidence`). Repeatable; a later root wins for a
-          criterion when both have evidence (roots are ordered by priority).
+          (`<worktree>/evidence`). Repeatable. Where a criterion must pick ONE
+          run among several, the rule is stated on that criterion (coherent
+          run for G2, newest for G3); roots are not ordered by priority - use
+          --gN to pin when it matters.
 
   --pair  G1=<boot-bench JSON or dir>   explicit evidence for one criterion
           (repeatable; same KEY=PATH form). Optional G6=..., G5=..., ...
@@ -80,11 +82,8 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import hashlib
-import inspect
 import json
 import os
-import re
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -150,13 +149,6 @@ def first_existing(base: Path, names) -> Path | None:
         if p.is_file():
             return p
     return None
-
-
-def newest(paths) -> Path | None:
-    paths = [p for p in paths if p is not None]
-    if not paths:
-        return None
-    return max(paths, key=lambda p: (p.stat().st_mtime, str(p)))
 
 
 def age_days(path: Path | None) -> float | None:
@@ -501,9 +493,6 @@ def g1_from_roots(roots: list[Path], extra: list[Path]) -> Row:
 # ---------------------------------------------------------------------------
 # criteria: G2 tiles (open + HOME)
 # ---------------------------------------------------------------------------
-HOME_ACK = re.compile(r'sent=1 command=(\d+).*reply=ok')
-
-
 def _witness_dirs(roots) -> list[Path]:
     """Every directory that holds a six_tile_witness summary.json."""
     out: list[Path] = []
@@ -1169,19 +1158,26 @@ def g4_climate(roots: list[Path], extra: list[Path]) -> Row:
                               else d, 'climate_g4_readout + frame rule'),
                     paths={'run': rel(d)},
                     detail=dict(detail, frame={'ok': False, 'why': why}))
-    decided = [(d, r) for d, r, _ in results if r]
-    if not decided:
-        err = results[0][2] if results else 'no run'
-        return _row('g4', title, NOT_RUN,
-                    'climate readout could not read the run: %s' % err,
+    # A run that never reached the climate data service says nothing about G4
+    # (it is not evidence of a failure - it is not evidence). -> NOT-RUN.
+    informative = [(d, r) for d, r, _ in results
+                   if r and (r.get('R1_ownership') or {}).get('split')
+                   not in (None, 'no_app_trace', 'unknown')]
+    if not informative:
+        err = next((e for _, _, e in results if e), None)
+        why = ('the climate readout could not read any run (%s)' % err
+               if err else
+               'no run reached the climate data service '
+               '(climate_g4_readout split=no_app_trace)')
+        return _row('g4', title, NOT_RUN, why,
                     _evidence(results[0][0] if results else None,
                               'tools/climate_g4_readout.readout'),
-                    paths={'run': rel(results[0][0]) if results else None},
+                    paths={'run': [rel(d) for d, _, _ in results]},
                     detail=detail)
-    d, r = decided[0]
+    d, r = informative[0]
     own = r.get('R1_ownership') or {}
     split = own.get('split')
-    if split in ('contradiction',):
+    if split == 'contradiction':
         return _row('g4', title, FAIL, 'ownership contradiction: '
                     + str(own.get('reason'))[:200],
                     _evidence(d, 'tools/climate_g4_readout.readout'),
