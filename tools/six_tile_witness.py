@@ -1271,11 +1271,12 @@ def media_open_moment_step(st, now, server, tile, send, save, console) -> bool:
         n = st.get('mm10_sent')
         blocks = re.findall(r'SIX_MEDIA_OPEN_CAS_SEED=(\d+)', con)
         if n is None:
+            st['mm10_base'] = len(blocks)
             send('sh /tmp/nac/nac-evidence.sh media media')
             st['mm10_sent'] = now
             print('SIX media moment1 launch sampling', flush=True)
             return True
-        if len(blocks) > st.get('mm10_base', -1):
+        if blocks and len(blocks) > st.get('mm10_base', 0):
             mom['launch']['text'] = con
             mom['launch']['cas'] = int(blocks[-1])
             print(MOT.moment_summary({'moment': 'launch',
