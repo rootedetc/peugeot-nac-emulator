@@ -36,6 +36,19 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import qemu_slots  # noqa: E402
 import run_visible_emu  # noqa: E402
+import climate_g4_readout  # noqa: E402
+
+
+def _print_readout(own, temps, idmap, tag):
+    """Print the R1/R2/R3 lines computed by tools/climate_g4_readout.py.
+
+    The same text is saved as climate-readout-<tag>.txt, so the verdict lines
+    can be read from the evidence directory without re-running the tool.
+    Nothing here decides a claim: it reports what the console contains.
+    """
+    for line in climate_g4_readout.format_lines(own, temps, idmap, tag):
+        print(line, flush=True)
+
 
 # Ports come from tools/qemu_slots.py (one source of truth): an explicit
 # CLIMATE_HMI_PORT / CLIMATE_PORT env wins, then the slot the gate assigned or
@@ -88,6 +101,25 @@ def _climate_service(lines):
             'NAC_TILE_APP_DIED tile=climate',
             'NAC_TILE_APP_TIMEOUT tile=climate')
     return [l for l in lines if any(k in l for k in keys)]
+
+
+# The app's own ownership-step lines (libClimateHMILib / libClimateHMIService
+# Adaptor). The guest report prints them under its "--- clhm" section, so they
+# reach the host even when the serial mailbox is starved. Kept separate from
+# the launcher markers so the G3/G6 split can be read from a file that carries
+# nothing the launcher wrote.
+CLHM_LINES = (
+    'Interface found', 'accessGranted',
+    'invoking method createAdaptor',
+    'm_pClimateAdaptorPlugin is NULL', 'm_ServiceDbusServer is null',
+    'm_pServiceImpl is NULL',
+    'Service was registered over systemBus',
+    'DBus service config OK',
+)
+
+
+def _climate_clhm(lines):
+    return [l for l in lines if any(k in l for k in CLHM_LINES)]
 
 
 def _service_verdict(lines):
@@ -276,12 +308,18 @@ def main():
         # report; never synthesised.
         (out / f'climate-service-{tag}.txt').write_text('\n'.join(
             _climate_service(lines)) + '\n')
+        # The app's OWN ownership-step lines, on their own: this file is what
+        # splits G3 (no adaptor plugin -> createAdaptor never invoked) from G6
+        # (createAdaptor ran, registerService failed).
+        (out / f'climate-clhm-{tag}.txt').write_text('\n'.join(
+            _climate_clhm(lines)) + '\n')
         expected, alias = _service_verdict(lines)
         print(f'CLIMATE SERVICE tag={tag} expected=com.ovip.hmi.ClimateService '
               f'owned_expected={expected} alias=com.ovip.hmi.ClimateHMIService '
               f'owned_alias={alias}', flush=True)
         (out / f'received-signal-{tag}.txt').write_text('\n'.join(
-            l for l in lines if 'Received signal' in l) + '\n')
+            l for l in lines if 'Received signal' in l or
+            'Received SIG_ID_' in l) + '\n')
         (out / f'dbus-calls-{tag}.txt').write_text('\n'.join(
             l for l in lines if 'NAC_DBUS_CALL' in l) + '\n')
         b = bands(frame)
@@ -289,6 +327,22 @@ def main():
               f'size={frame.width if frame else 0}x{frame.height if frame else 0} '
               + ' '.join(f'{k}={v}' for k, v in b.items()),
               flush=True)
+        # The frame rule, stated as a verdict on the two frames this run
+        # actually captured: a climate frame equal to the HMI frame is the
+        # bridge mirroring the carousel, not the AC screen.
+        clim = (getattr(server, 'stream_frames', {}) or {}).get('climate')
+        hmi_f = (getattr(server, 'stream_frames', {}) or {}).get('hmi')
+        ok, why = climate_g4_readout.frame_rule(
+            clim.pixels if clim is not None else None,
+            hmi_f.pixels if hmi_f is not None else None)
+        print(f'CLIMATE FRAME_RULE tag={tag} accepted={int(ok)} reason={why}',
+              flush=True)
+        own = climate_g4_readout.ownership(lines)
+        t = climate_g4_readout.temperature_surface(lines)
+        m = climate_g4_readout.id_map(lines)
+        (out / f'climate-readout-{tag}.txt').write_text('\n'.join(
+            climate_g4_readout.format_lines(own, t, m, tag)) + '\n')
+        _print_readout(own, t, m, tag)
 
     def witness(server, binary, *, scale, snapshot_path, poll_child):
         del binary
@@ -442,9 +496,10 @@ def main():
             time.sleep(0.05)
 
     # The guest entry line is typed into the serial console shell, whose input
-    # buffer is ~1024 bytes; run5 aborted at 1108 ("serial echo stalled"). Warn
-    # before booting instead of discovering it from a failed handshake.
-    forwarded = sum(len(k) + len(v) + 1 for k, v in os.environ.items()
+    # buffer is ~1024 bytes; run5 aborted at 1108 ("serial echo stalled") and
+    # the real cap enforced by qemu_rt3.ENTRY_LINE_LIMIT is 1015. NAC_TILE_*
+    # keys ride a separate export preamble, so only the inline keys count.
+    forwarded = sum(len(k) + len(v) + 3 for k, v in os.environ.items()
                     if k.startswith(('NAC_RT_', 'NAC_MOCK_'))
                     or k in ('NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                              'NAC_TILE_MASTER_LUC'))

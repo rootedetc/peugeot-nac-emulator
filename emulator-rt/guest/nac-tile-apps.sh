@@ -428,17 +428,32 @@ climate_report() {
     # The app's own lines name the failing ownership step. G3/G3a-c are the QSF
     # lookup; G6 is registerService. Absence of all of them means
     # CClimateHMIMain was never constructed (G0 class).
+    # The bound is 60 lines, not 20: the ownership steps print early in the app
+    # log but the "Received signal" lines that follow can be many, and a tail
+    # that drops "Interface found" would hide the G3/G6 split.
     /bin/busybox grep -aE 'Interface found|accessGranted|invoking method createAdaptor|m_pClimateAdaptorPlugin is NULL|m_ServiceDbusServer is null|m_pServiceImpl is NULL|Service was registered over systemBus|DBus service config OK' \
         "$work/climate.log" 2>/dev/null |
-        /bin/busybox tail -20 |
+        /bin/busybox tail -60 |
         while IFS= read -r l; do cprint "$l"; done
     cprint "--- stream"
     /bin/busybox grep -a STREAM_CONNECTED "$work/climate.log" 2>/dev/null |
         /bin/busybox tail -3 |
         while IFS= read -r l; do cprint "$l"; done
     cprint "--- dlt"
-    /bin/busybox grep -a "Received signal" /tmp/nac-dlt-receive.log 2>/dev/null |
-        /bin/busybox tail -12 |
+    # Both spellings the shipped app uses (ClimateFunctionLogic and
+    # TemperatureFunctionLogic): with NAC_MOCK_VEHICLE_TAGIDS=1 the value is the
+    # id's position in the registration call, which is what binds name -> id.
+    /bin/busybox grep -aE "Received signal|Received SIG_ID_" \
+        /tmp/nac-dlt-receive.log 2>/dev/null |
+        /bin/busybox tail -24 |
+        while IFS= read -r l; do cprint "$l"; done
+    cprint "--- applogrcv"
+    # Same lines from the app's own log, in case DLT did not carry them
+    # (NAC_RT_DLT_OK may fail: the live TCP client and the offline trace are
+    # both best-effort). Bounded, so a chatty app cannot flood the console.
+    /bin/busybox grep -aE "Received signal|Received SIG_ID_" \
+        "$work/climate.log" 2>/dev/null |
+        /bin/busybox tail -24 |
         while IFS= read -r l; do cprint "$l"; done
     cprint "--- dltpresence"
     /bin/busybox grep -ai presence /tmp/nac-dlt-receive.log 2>/dev/null |
