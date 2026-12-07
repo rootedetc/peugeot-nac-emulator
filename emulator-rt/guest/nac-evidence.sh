@@ -187,7 +187,26 @@ nav)
         | /bin/busybox tail -40
     /bin/busybox tail -40 /tmp/nav-holder.log 2>/dev/null
     /bin/busybox ls -l /tmp/nav-holder.log 2>&1
+    # the trace's own verdict (armed | refused + reason) and the measured
+    # offsets: this is where a run2-style `tas_range` refusal would show.
+    /bin/busybox grep -a '^NAC_NAV_HOLDER TRACE\|^NAC_NAV_HOLDER SHAPE\|FIXTURE_SELFTEST' \
+        /tmp/nav-holder.log "$WORK/navkit.log" 2>/dev/null | /bin/busybox tail -8
     echo SIX_NAV_HOLDER_END
+    # Crash reporter readout (NAC_RT_CRASH_PRELOAD=1): the preload line proves
+    # the reporter was in NavKitApp's LD_PRELOAD, and the NAC_RT_CRASH line is
+    # the fault that killed it.  `NO_CRASH_LINE` with bind=preload means the
+    # reporter lost the race to a shipped handler, NOT that the app survived
+    # (the rc=139 in NAC_TILE_APP_EXIT is still the fact).
+    echo SIX_NAV_CRASH_PRELOAD_LINES
+    /bin/busybox grep -a 'NAC_TILE_NAV_CRASH' "$WORK/../nac-tile-apps.log" 2>/dev/null \
+        | /bin/busybox head -4
+    /bin/busybox grep -a 'NAC_RT_CRASH sig=' "$WORK/navkit.log" 2>/dev/null \
+        | /bin/busybox head -4
+    /bin/busybox grep -aq 'NAC_RT_CRASH sig=' "$WORK/navkit.log" 2>/dev/null \
+        || echo NO_CRASH_LINE
+    /bin/busybox grep -a 'Segmentation fault\|core dumped' "$WORK/navkit.log" 2>/dev/null \
+        | /bin/busybox head -3
+    echo SIX_NAV_CRASH_PRELOAD_LINES_END
     # U1a gate readout (notes/re/confstore-abi-2026-12-07.md §6): the gate and
     # key-function trace markers plus the crash-PC counts that decide the
     # verdict ("MANAGER state=real" + crash PC moved off 0x3823a168 = pass).
