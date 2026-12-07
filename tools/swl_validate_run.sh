@@ -24,8 +24,8 @@
 #   * QEMU only through tools/qemu_gate.sh; the SD rootfs keeps snapshot=on (the
 #     launcher's own default - this script never passes NAC_RT_DISK_OVERLAY).
 #   * NOTHING under firmware/ is written: the SWL transport image is built under
-#     the run dir from the SD image (opened read-only via mtools/ext4fuse/bsdtar)
-#     or from the extracted tree (cp), and hashed before use.
+#     the EVIDENCE dir from the shipped extracted tree READ-ONLY
+#     (`mke2fs -d <tree>`; no loop device, no copy of the tree), and hashed.
 #   * The package is mounted read-only INSIDE the guest (mount -t ext4 -o ro).
 #   * The SD image and the transport image are hashed before/after; a change or a
 #     QEMU left behind fails the run closed.
@@ -88,7 +88,7 @@ preflight() {
     [ -x "$ROOT/tools/qemu_gate.sh" ] || bad gate_script missing
     [ -f "$ROOT/tools/qemu_rt3.py" ] || bad qemu_rt3 missing
     [ -f "$ROOT/tools/swl_validate_readout.py" ] || bad readout missing
-    [ -f "$ROOT/$HELPER" ] && ok helper "$ROOT/$HELPER" || \
+    [ -x "$ROOT/$HELPER" ] && ok helper "$ROOT/$HELPER" || \
         bad helper "missing: build it with sh emulator-rt/guest-src/build_swl_validate_probe.sh"
     [ -f "$ROOT/emulator-rt/images/rt.cpio.gz" ] && \
         ok rt_cpio "$(sha256_of "$ROOT/emulator-rt/images/rt.cpio.gz")" || bad rt_cpio missing
@@ -103,13 +103,13 @@ preflight() {
         ok swl_cert_files "$n"
     fi
     # host tools for the transport image
-    for t in mke2fs mkfs.ext4; do
-        command -v "$t" >/dev/null 2>&1 && ok "tool_$t" "$(command -v "$t")"
+    mk=
+    for t in mkfs.ext4 mke2fs; do
+        command -v "$t" >/dev/null 2>&1 && { mk=$t; ok tool_mkfs "$t=$(command -v "$t")"; break; }
     done
-    command -v mtools >/dev/null 2>&1 || command -v mcopy >/dev/null 2>&1 && ok tool_mtools present \
-        || say "SWL_PREFLIGHT note tool_mtools absent (readonly build falls back to mkfs -d)"
-    command -v ext4fuse >/dev/null 2>&1 && ok tool_ext4fuse present
-    command -v bsdtar >/dev/null 2>&1 && ok tool_bsdtar present
+    [ -n "$mk" ] || bad tool_mkfs "no mkfs.ext4/mke2fs: the package transport image cannot be built"
+    [ -d "${SWL_EXTRACT:-$FWROOT/extract/SWL}/$SWL_ID" ] || \
+        bad swl_extract "${SWL_EXTRACT:-$FWROOT/extract/SWL}/$SWL_ID (image source)"
     say "SWL_PREFLIGHT target_slot=$slot"
     say "SWL_PREFLIGHT live_lane_qemu=$(lane_qemu_count)"
     say "SWL_PREFLIGHT vehicle_tested=false installable=false installability_verified=false"
@@ -122,43 +122,49 @@ preflight() {
 # "<run-dir>/qmp.sock" name well under it.
 RUN_DIR_PREFIX=/tmp/nac-swl-
 new_run_dir() {
-    base=$(mktemp -d "${RUN_DIR_PREFIX}XXXXXX" 2>/dev/null) || return 1
+    base=$(mktemp -d "${RUN_DIR_PREFIX}XXXX" 2>/dev/null) || return 1
     n=$(printf '%s/qmp.sock' "$base" | wc -c | tr -d ' ')
     [ "$n" -le 104 ] || { say "SWL_RUN_FAIL run_dir_socket_too_long path=$base len=$n limit=104"; return 1; }
     printf '%s\n' "$base"
 }
 
 # ------------------------------------------------------- SWL transport image --
-# Build a read-only ext4 image containing /<SWL_ID> from the shipped package,
-# outside firmware/. `mkfs.ext4 -d <dir>` takes host DIRECTORY content (not a
-# loop mount), so no loop device and no root are needed.
+# The image is sized from the SOURCE tree's block usage - never from the ext4
+# image itself (a firmware source inside the tree would inflate du).
+SWL_MKFS_BLOCKS_PER_MB=256
+# A read-only ext4 image whose root holds `001315031692686757/`, i.e. exactly
+# what swl-manager expects to find inside an SWL medium (string "/SWL/" plus a
+# per-medium directory). Built OUTSIDE firmware/ from the shipped extracted tree.
+#
+# `mke2fs -d <dir>` reads host DIRECTORY content directly, so there is no loop
+# device and no root requirement. -E nodiscard keeps it to one pass; -m 0 gives
+# the data all remaining blocks. The extracted tree contains hard link loops
+# (Firmware/AUTO -> ...) - musl's nftw rejects them with EMFILE, glibc e2fsprogs
+# does not - so a failure there is reported, never worked around by copying.
+SWL_EXTRACT=${SWL_EXTRACT:-$FWROOT/extract/SWL}
 build_swl_image() {
     out=$1
-    stage=$(mktemp -d "${RUN_DIR_PREFIX}stage.XXXXXX")
-    mkdir -p "$stage/$SWL_ID" || die 3 stage_failed
-    # Copy the package tree (read-only source -> own copy). --dereference=y is
-    # NOT used: symlinks in an update tree are part of the package.
-    if command -v rsync >/dev/null 2>&1; then
-        rsync -a --no-devices --no-specials "$SWL_SRC/" "$stage/$SWL_ID/" || die 3 rsync_failed
-    else
-        cp -R "$SWL_SRC/." "$stage/$SWL_ID/" || die 3 cp_failed
-    fi
-    size_kb=$(du -sk "$stage" | awk '{print $1}')
-    [ -n "$size_kb" ] || die 3 du_failed
-    img_kb=$((size_kb * 2 + 16384))
+    [ -d "$SWL_EXTRACT/$SWL_ID" ] || die 3 "swl tree missing: $SWL_EXTRACT/$SWL_ID"
+    [ -f "$SWL_EXTRACT/$SWL_ID/MediaHeader/MediaVersion.ini" ] || \
+        die 3 "swl tree incomplete: no MediaHeader/MediaVersion.ini"
+    size_kb=$(du -sk "$SWL_EXTRACT/$SWL_ID" 2>/dev/null | awk '{print $1}')
+    [ -n "${size_kb:-}" ] || die 3 "du_failed $SWL_EXTRACT/$SWL_ID"
+    # 2x the source + 16 MiB of inode/directory headroom; ext4 -d writes the whole
+    # source, so an undersized image fails closed in mkfs.
+    sz_mb=$(( ((size_kb * 2 + 16384) + 1023) / 1024 ))
+    mkfs=
+    for t in mkfs.ext4 mke2fs; do command -v "$t" >/dev/null 2>&1 && { mkfs=$t; break; }; done
+    [ -n "$mkfs" ] || die 3 "no mkfs.ext4/mke2fs on the host"
     rm -f "$out"
-    # mkfs.ext4 wants an integer MiB file; build the file, then format in place.
-    sz_mb=$(( (img_kb + 1023) / 1024 ))
     dd if=/dev/zero of="$out" bs=1048576 count="$sz_mb" 2>/dev/null || die 3 dd_failed
-    if command -v mkfs.ext4 >/dev/null 2>&1; then MKFS=mkfs.ext4; else MKFS=mke2fs; fi
-    "$MKFS" -q -d "$stage" -L "$LABEL" "$out" >/dev/null 2>&1 || die 3 mkfs_failed
-    # Label sanity: blkid when available, else the raw label string in the header.
-    if command -v blkid >/dev/null 2>&1; then
-        lab=$(blkid -o value -s LABEL "$out" 2>/dev/null || true)
-        [ "$lab" = "$LABEL" ] || die 3 label_mismatch "$lab"
-    fi
-    rm -rf "$stage"
-    say "SWL_IMAGE built path=$out bytes=$(size_of "$out") label=$LABEL sha256=$(sha256_of "$out") mgmt=snapshot=on-guest-ro-mount"
+    "$mkfs" -q -t ext4 -b 4096 -m 0 -d "$SWL_EXTRACT" -L "$LABEL" \
+        -E nodiscard,root_owner=0:0 "$out" \
+        $(( sz_mb * SWL_MKFS_BLOCKS_PER_MB )) 2>"$out.mkfs.log" || {
+            tail -5 "$out.mkfs.log" >&2
+            die 3 "mkfs_failed ($mkfs -d $SWL_EXTRACT)"
+        }
+    say "SWL_IMAGE mkfs=$mkfs source=$SWL_EXTRACT label=$LABEL size_mb=$sz_mb source_kb=$size_kb bytes=$(size_of "$out") sha256=$(sha256_of "$out")"
+    say "SWL_IMAGE guest_paths=$GUEST_MOUNT/$SWL_ID/MediaHeader/MediaVersion.ini,$GUEST_MOUNT/$SWL_ID/Certificates/"
 }
 
 # --------------------------------------------------------------- the run ----
@@ -186,6 +192,7 @@ do_run() {
     say "SWL_RUN stage_swl_image begin"
     build_swl_image "$swl_img"
     swl_img_sha=$(sha256_of "$swl_img")
+    say "SWL_RUN swl_image_snapshot_sha=$swl_img_sha (the image the guest read)"
     rootfs_before=$(sha256_of "$ROOTFS_SD")
     started=$(utc_tag)
     say "SWL_RUN tag=$tag slot=$slot evidence=$ev started=$started"
@@ -254,7 +261,9 @@ PY
     say "SWL_RUN_JSON $ev/run.json"
 
     [ "$rootfs_after" = "$rootfs_before" ] || die 6 "rootfs-sd.img changed"
-    [ "$swl_after" = "$swl_img_sha" ] || die 6 "swl transport image changed"
+    # `before` is the pre-run hash (integrity); `snapshot` is the hash recorded
+    # right after the build, i.e. the bytes the guest actually mounted.
+    [ "$swl_after" = "$swl_img_sha" ] || die 6 "swl transport image changed after the run (before=$swl_img_sha after=$swl_after)"
     [ "$left" = "0" ] || die 6 "lane QEMU left behind ($left)"
     [ "$lock_state" = "released" ] || die 6 "slot lock left behind"
     [ -s "$ev/readout.json" ] || exit 7

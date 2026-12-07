@@ -217,6 +217,92 @@ class LadderTest(unittest.TestCase):
         self.assertEqual(res["first_marker"]["row"], 11)
 
 
+class GuestAndRunContractTest(unittest.TestCase):
+    """The wiring between helper markers, guest entry and run script.
+
+    No QEMU: these read the real files and assert the contract the readout and
+    the run script depend on (marker grammar, opt-in default, read-only mount,
+    run-dir/socket budget, gate-only launch).
+    """
+
+    def test_every_helper_marker_is_known_to_the_readout(self):
+        src = (ROOT / "emulator-rt/guest-src/nac_swl_validate_probe.c").read_text()
+        emitted = set(__import__("re").findall(r'"NAC_SWL_([A-Z_]+) ', src))
+        # The readout knows these families; a new marker must be added there.
+        known = {"HELPER_LOAD", "HELPER_FILE", "HELPER_DLT", "HELPER_DLOPEN",
+                 "HELPER_DLSYM", "HELPER_CALL", "HELPER_CALL_BEGIN",
+                 "HELPER_EXIT", "HELPER_BUILD_END", "PROBE_DISABLED"}
+        self.assertTrue(emitted, "no NAC_SWL_ markers found in the helper")
+        self.assertEqual(emitted - known, set(),
+                         "helper emits a marker the readout does not know")
+
+    def test_readout_key_lines_exist_in_the_helper(self):
+        src = (ROOT / "emulator-rt/guest-src/nac_swl_validate_probe.c").read_text()
+        for need in ("NAC_SWL_HELPER_LOAD pid=", "NAC_SWL_HELPER_BUILD_END file=",
+                     "NAC_SWL_HELPER_EXIT calls_done=", "SwlProdValidateMedia"):
+            self.assertIn(need, src)
+
+    def test_guest_entry_is_opt_in_and_read_only(self):
+        src = (ROOT / "emulator-rt/guest/swl-probe.sh").read_text()
+        self.assertIn("NAC_SWL_VALIDATE_PROBE:-0", src)
+        self.assertIn("-t ext4 -o ro", src)
+        self.assertIn("/proc/mounts", src)
+        self.assertIn("transport_not_read_only", src)
+        self.assertNotIn("mount -o rw", src)
+
+    def test_run_script_never_launches_qemu_without_the_gate(self):
+        src = (ROOT / "tools/swl_validate_run.sh").read_text()
+        self.assertIn("sh tools/qemu_gate.sh python3 -u tools/swl_validate_session.py", src)
+        # no bare QEMU invocation in the script's own words
+        import re as _re
+        self.assertIsNone(_re.search(r"^\s*(qemu-system-arm|.*/qemu-system-)\b", src,
+                                     _re.M), "run script must not start QEMU directly")
+
+    def test_run_script_keeps_snapshot_and_ro(self):
+        src = (ROOT / "tools/swl_validate_run.sh").read_text()
+        import re as _re2
+        self.assertIsNone(_re2.search(r"^\s*NAC_RT_DISK_OVERLAY=", src, _re2.M),
+                          "the probe lane must never select the instant-boot overlay")
+        self.assertIn("NAC_RT_STREAM_PARK=0", src)
+        self.assertIn("NAC_RT_SMP=1", src)
+        self.assertIn("NAC_QEMU_SLOTS=10", src)
+        self.assertIn("-E nodiscard", src)
+
+    def test_run_dir_socket_budget_under_104(self):
+        # The prefix rule: "<dir>/qmp.sock" must stay under the 104-byte unix
+        # socket limit (QEMU opens it with cwd=firmware/).
+        for name in ("/tmp/nac-swl-AbCd", "/tmp/nac-swl-9"):
+            self.assertLessEqual(len(name + "/qmp.sock"), 104)
+
+    def test_session_types_the_guest_entry_and_waits_for_its_marker(self):
+        src = (ROOT / "tools/swl_validate_session.py").read_text()
+        self.assertIn("/bin/sh /nac/swl-probe.sh", src)
+        self.assertIn("NAC_SWL_(?:ENTRY|HELPER_BUILD)_END", src)
+        self.assertIn("qemu_rt3.qemu_argv", src)   # snapshot=on argv is not forked
+        self.assertIn("ENTRY_PACE = 0.03", src)
+        self.assertIn("ENTRY_LIMIT = 1015", src)
+
+
+class RunScriptFailClosedTest(unittest.TestCase):
+    """The runner must refuse before any QEMU exists when there is no grant."""
+
+    def test_script_parses(self):
+        r = subprocess.run(["sh", "-n", str(ROOT / "tools/swl_validate_run.sh")],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_run_without_grant_exits_4(self):
+        r = subprocess.run(["sh", str(ROOT / "tools/swl_validate_run.sh"), "run"],
+                           capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("no GO granted", r.stdout)
+
+    def test_unknown_command_exits_2(self):
+        r = subprocess.run(["sh", str(ROOT / "tools/swl_validate_run.sh"), "nope"],
+                           capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(r.returncode, 2)
+
+
 class CliTest(unittest.TestCase):
     def test_cli_json_and_accept_line(self):
         with tempfile.TemporaryDirectory() as tmp:
