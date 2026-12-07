@@ -307,3 +307,163 @@ first (`run_dir_not_fresh` otherwise).
 * **Not a P2(a) pass under any outcome**: `installable=false` and
   `vehicle_tested=false` stand (§4.3, §5).
 
+---
+
+## 8. retry4 — the extra.cmd-delivery variant (offline analysis, 2026-12-07)
+
+Offline work only: **no QEMU ran for this section.** Everything below is read
+from the retry3 console (`/tmp/nac-swl-9d`), `tools/qemu_rt3.py`,
+`tools/six_tile_witness.py` and `emulator-rt/guest/*`.
+
+### 8.1 What retry3 actually produced (the motivating observation)
+
+* `SWL_SESSION_BOOT_MARK seen=1`, line typed in 16-byte echo-paced chunks,
+  then `entry_line_not_accepted` → rc=5.
+* `grep -c NAC_SWL_ /tmp/nac-swl-9d/console.log` = **0**: no marker of ours
+  (not even `NAC_SWL_ENTRY_BEGIN`, which the initramfs shell would have printed
+  had the line executed) reached the console.
+* Window in the same console: `Unpacking initramfs` at kernel ts **1.77 s**,
+  `[early Audio] Switching root` at **5.18 s**. The earlyaudio `switch_root`
+  ends the window; nothing typed after it can reach a shell.
+* Both boot attempts repeated it, so this is not a one-off UART hiccup.
+
+### 8.2 The discriminator: use the lane that is already proven
+
+`tools/qemu_rt3.py`'s diagnostic lane (`rdinit=/bin/sh`) is the boot every
+`six_tile_witness` run uses and proves: initramfs shell → `send_guest_entry`
+(short probe newline, export preamble with per-name verification, echo-paced
+line, guest marker) → `rt-start.sh`. Once the guest is up, the shell keeps
+polling `run_dir/extra.cmd` (`qemu_rt3._watch_extra`) and delivers every
+change as `chroot /mnt/root /bin/sh -c '<text>'` — i.e. against the REAL
+firmware rootfs, which is where `libswlprodext.so` lives.
+
+The FLEET-BRIEF trap ("the guest shell stops consuming extra.cmd after the
+tile start") is a **tile-start** trap. retry4 starts no tile; the mailbox
+command is a single ~450-byte line (the mailbox truncates long one-liners),
+and the session proves the mailbox is alive with its own marker BEFORE the
+probe is posted.
+
+### 8.3 The session (`tools/swl_validate_session2.py`)
+
+Stages, each with a console line of its own:
+
+| stage | marker | meaning |
+|---|---|---|
+| boot | `SWL_SESSION_BOOT_MARK` | `rdinit=/bin/sh` prompt (`qemu_rt3.SHELL_PROMPT`) |
+| entry | qemu_rt3's own `guest entry: … guest confirmed the entry` | `rt-start.sh` reported a guest marker |
+| mailbox | `NAC_SWL_SESSION_READY rc=0 slot=<n>` | the SHELL printed it: the mailbox is consumed |
+| delivered | `NAC_SWL_SESSION_BEGIN stage=probe delivered=<dir> media=<m>` | the guest FOUND `swl-probe.sh` and is running it |
+| result | `NAC_SWL_ENTRY_END helper_rc=<n> mount_ro=<0\|1>` | the probe finished; the readout classifies |
+
+Fail-closed reasons (all rc=5, all printed by the host): `no_initramfs_prompt`,
+`guest_entry_not_confirmed`, `mailbox_no_answer`, `probe_not_started`,
+`probe_delivery_timeout`, `mailbox_write_not_consumed`, `probe_failure`,
+`no_end_marker`, `serial_pipe_down:*`. **A probe FAIL line is decided BEFORE
+the END line** — `swl-probe.sh` prints its own `END helper_rc=none` after
+every FAIL, so "END present" alone would be a false pass.
+
+Two safety properties the guest side carries:
+
+* **re-delivery guard**: the mailbox re-delivers a command whose text
+  changed; `swl-probe.sh` writes `/tmp/nac-swl-probe.running` (tmpfs) and a
+  second run prints `NAC_SWL_ENTRY_REDELIVER` instead of calling
+  `SwlProdValidateMedia` twice;
+* **read-only mount, unchanged**: `mount -t ext4 -o ro,noload`, then
+  `/proc/mounts` must show `ro`, else `NAC_SWL_ENTRY_FAIL
+  reason=transport_not_read_only`. New: `NAC_SWL_ENTRY_MEDIA` records the
+  `MediaVersion.ini` byte size + sha256 read through that mount (evidence
+  only), and `NAC_SWL_MEDIA_DEVICE` is an optional device HINT (inside the
+  chroot udev is not running, so `blkid -L` can find nothing) that only skips
+  the label scan.
+
+Package transport in this lane: the image is attached to QEMU user-mode as
+`-drive file=<img>,if=none,id=swlpkg,format=raw,readonly=on` +
+`-device virtio-blk-device,drive=swlpkg` (guest `/dev/vda`). QEMU refuses
+writes and the guest mounts it `ro` — two independent locks. The SD image
+still comes from `qemu_rt3.qemu_argv` (`format=raw,snapshot=on`); the file
+never builds a drive of its own.
+
+### 8.4 Slot ports (a bug this variant would otherwise inherit)
+
+`qemu_slots.env_for_slot()` names only the HMI port. The combined lane also
+reads `NAC_RT_PORTS` and `NAC_RT_MODE`; without them a slot-9 assignment still
+binds slot 1's 5555/5556. `swl_validate_session2.lane_env()` now sets
+`NAC_RT_MODE=combined`, `NAC_RT_PORT`, `NAC_RT_PORTS=<hmi>,<hmi+1>` and
+`NAC_TILE_PORT_BASE` from the resolved slot (slot 9 → 6355/6356), and slot 0
+keeps the legacy ports.
+
+### 8.5 Offline tests
+
+```sh
+python3 -m unittest tests.test_swl_session_extra_cmd \
+                   tests.test_swl_session_entry \
+                   tests.test_swl_validate_readout -v
+```
+
+`tests/test_swl_session_extra_cmd.py` (36 tests) drives the REAL
+`ProbeDelivery` state machine, the REAL `probe_command` text and the REAL
+runner script against a **simulated extra.cmd consumption timeline**:
+
+* happy timeline: READY → BEGIN → END, rc=0, and the readout on that console
+  prints `ACCEPT row=12` (no-claim wording, `vehicle_tested=false`);
+* the FLEET-BRIEF trap (`consume=False`) → `mailbox_no_answer`, probe never
+  started;
+* truncated mailbox (liveness answers, probe command lost) →
+  `probe_delivery_timeout`;
+* `probe_not_found` → `probe_not_started`; silent probe → `no_end_marker`;
+  failing probe → `probe_failure` even though its END line is present;
+* a stale END printed before the probe post never counts;
+* re-delivery of the probe text does not start a second probe;
+* the command text is one line, has no single quotes (the mailbox re-quotes),
+  passes `sh -n` in its wrapped form, and stays under the 1015-byte budget;
+* the boot argv carries `rdinit=/bin/sh` and keeps `snapshot=on` on the SD
+  image; the package drive is `readonly=on`;
+* slot 9 never falls back to 5555/5556; slot 0 keeps the legacy ports;
+* the runner refuses without a GO (exit 4), rejects stream park, prints the
+  exact one-liner, and never starts QEMU outside the gate.
+
+### 8.6 retry4 — the one-line gated command (for the LEAD)
+
+Prerequisites, once, **in this worktree** (a `rt.cpio.gz` built elsewhere is
+the wrong overlay):
+
+```sh
+cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-swl-extra
+ln -s /Users/marko/Documents/peugeot/firmware firmware   # if not linked yet
+sh tools/swl_validate_run2.sh build                      # prepare_rt, 2 gate slots
+sh tools/swl_validate_run2.sh image                      # host only, ~4.3 GB under emulator-rt/images
+sh tools/swl_validate_run2.sh preflight                  # every `ok`, no QEMU
+```
+
+Then the slot (replace the slot in `NAC_QEMU_SLOT_PREF` and the run dir if
+the granted slot is not 9):
+
+```sh
+cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-swl-extra && rm -rf /tmp/nac-swl-9e && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=9 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_DLT=1 sh tools/qemu_gate.sh python3 -u tools/swl_validate_session2.py --run-dir /tmp/nac-swl-9e
+```
+
+`rm -rf /tmp/nac-swl-9e` is in the line because the session refuses a
+non-fresh run dir (`run_dir_not_fresh`); delete an old console only after the
+lead has read it. `/tmp/nac-swl-9e/qmp.sock` is 24 bytes, far under the
+104-byte unix-socket cap.
+
+### 8.7 What retry4 can and cannot claim
+
+* **Win condition:** console shows `NAC_SWL_SESSION_BEGIN` and
+  `NAC_SWL_ENTRY_END helper_rc=<n>` ⇒ session rc=0 ⇒ the readout prints
+  `ACCEPT row=<n>`. Only then may the ladder branch be quoted.
+* **No-claim on:** every `SWL_SESSION_FAIL` reason in §8.3, and rows 12/15/13
+  only (DLT detail invisible in the helper's process — §4.1). **P2 stays
+  no-claim until an `ACCEPT row=` line exists.**
+* **Unverified in this package:** that the guest shell keeps polling
+  `extra.cmd` AFTER `rt-start.sh` returns in THIS lane (observed only through
+  the witness lanes, which start tiles; the liveness marker is exactly the
+  runtime answer to that question — a missing `NAC_SWL_SESSION_READY` is the
+  observation, not a guess); that `virtio-blk-device` binds to an enabled
+  driver in the stock kernel (a missing `/dev/vda` shows up as
+  `NAC_SWL_ENTRY_FAIL reason=transport_image_not_found` or
+  `transport_not_read_only`, never as a verdict); and DLT detail visibility
+  (§4.1).
+* **Not a P2(a) pass under any outcome**: `installable=false` and
+  `vehicle_tested=false` stand.
+
