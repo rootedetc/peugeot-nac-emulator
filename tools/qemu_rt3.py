@@ -1383,7 +1383,7 @@ def main():
                  'NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_ECHO',
                  # 2026-12-07 lead: hmi-start.sh reads the BARE name, so the
                  # NAC_RT_-prefixed forward never reached it (inert >60s guard).
-                 'NAC_MASTER_OWN_WAIT_SECS',
+                 'NAC_MASTER_OWN_WAIT_SECS', 'NAC_MASTER_PRELOAD',
                  'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
                  # 2026-12-07 ext-temp run7 (zeron/fleet-exttemp-run7): the
                  # sensor-rename / peer-relisten knobs must reach the guest or
