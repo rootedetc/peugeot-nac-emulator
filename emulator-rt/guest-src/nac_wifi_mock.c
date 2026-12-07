@@ -230,10 +230,14 @@ static const wifi_member *find_member(const char *member) {
 /* ------------------------------------------------------------- log helpers */
 static unsigned long n_calls, n_replies, n_signals, n_unhandled;
 
+/* Both appenders take the remaining room (including the terminating NUL) and
+ * write at most room-1 bytes. A non-positive room writes nothing: the caller
+ * subtracts what it already used, and a mis-signed subtraction must never turn
+ * into an out-of-bounds store on a log line. */
 static int append_u32_str(char *buf, int room, u32 v) {
     char tmp[12];
     int n = 0, i;
-    if (room < 3) return 0;
+    if (room <= 1) return 0;
     do { tmp[n++] = (char)('0' + (v % 10u)); v /= 10u; } while (v && n < 11);
     for (i = 0; i < n && i < room - 1; i++) buf[i] = tmp[n - 1 - i];
     return i;
@@ -242,6 +246,7 @@ static int append_u32_str(char *buf, int room, u32 v) {
 static int append_str(char *buf, int room, const char *s) {
     int i = 0;
     if (!s) s = "-";
+    if (room <= 1) return 0;
     while (*s && i < room - 1) buf[i++] = *s++;
     return i;
 }
