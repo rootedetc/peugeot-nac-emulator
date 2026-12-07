@@ -1,0 +1,362 @@
+"""B9 / G7: Settings profile-name fixture contract + witness checker (offline).
+
+Pins the identity, the three PCL keys, the RCT declaration and the fail-closed
+verdict of tools/settings_b9_witness.py. The RE behind the pins is
+notes/settings-b9-run-2026-12-07.md; the contract module is
+tools/settings_b9_contract.py. No QEMU, no guest.
+"""
+import hashlib
+import json
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'tools'))
+
+import settings_b9_contract as contract  # noqa: E402
+import settings_b9_witness as witness  # noqa: E402
+from full_os_witness import read_ppm  # noqa: E402
+
+ASSETS = REPO / 'emulator-rt' / 'guest' / 'assets'
+BASE_RCT = ASSETS / 'rct-factory-settings.itz'
+
+
+def write_ppm(path, rgb, width=witness.WHD_W, height=witness.WHD_H):
+    path.write_bytes(b'P6\n%d %d\n255\n' % (width, height) + rgb)
+
+
+def blank_frame(value=0):
+    return bytes([value]) * (witness.WHD_W * witness.WHD_H * 3)
+
+
+def frame_with_text(shade=(150, 150, 150)):
+    """A dark frame with a text-ish blob inside the name row region."""
+    rgb = bytearray(blank_frame())
+    x0, y0, x1, y1 = witness.whd_region()
+    for y in range(y0 + 10, y1 - 10, 4):
+        for x in range(x0 + 10, x1 - 10, 3):
+            i = (y * witness.WHD_W + x) * 3
+            rgb[i:i + 3] = bytes(shade)
+    return bytes(rgb)
+
+
+class IdentityContract(unittest.TestCase):
+    def test_unit_is_the_shipped_namespace(self):
+        self.assertEqual('ovip-sys-hmi-settings', contract.SETTINGS_UNIT)
+        self.assertNotEqual(contract.SETTINGS_UNIT, contract.LEGACY_SETTINGS_UNIT)
+        # the literal is pinned to the library + enclosing function (note §2.1)
+        self.assertIn('cf3b110c00f07e956af88c9d95a1c7d4611f77f327bc7fc4eb6b3d7b9fad3a21',
+                      contract.SETTINGS_UNIT_SOURCE)
+        self.assertIn('0x3787e838', contract.SETTINGS_UNIT_SOURCE)
+
+    def test_starter_units_use_the_contract_id(self):
+        text = contract.START.read_text()
+        seed = [line for line in text.splitlines()
+                if 'NAC_RT_SEED_RCT_UNITS' in line]
+        self.assertTrue(seed, 'hmi-start.sh lost its RCT unit list')
+        self.assertIn(' ovip-sys-hmi-settings ', seed[0] + ' ')
+        self.assertNotIn('ovip-sys-hmi-settings-app', text)
+        self.assertIn('ovip-sys-hmi-settings)     nac_rct_tag=settings', text)
+
+    def test_hook_accepts_contract_id_and_flags_the_legacy_one(self):
+        text = contract.HOOK.read_text()
+        self.assertIn('ovip-sys-hmi-settings)', text)
+        self.assertIn('NAC_PCL_FIXTURE_UNIT_MISMATCH', text)
+        self.assertIn('NAC_PCL_FIXTURE_RCT_UNIT', text)
+        self.assertEqual([], contract.hook_carries_contract())
+
+
+class KeyContract(unittest.TestCase):
+    def test_three_name_keys_width_zero(self):
+        names = tuple(key for key, width in contract.PROFILE_KEY_TABLE if width == 0)
+        for key in contract.PROFILE_NAME_KEYS:
+            self.assertIn(key, names)
+        widths = dict(contract.PROFILE_KEY_TABLE)
+        for key in contract.PROFILE_NAME_KEYS:
+            self.assertEqual(0, widths[key], f'{key} must be a width-0 key')
+
+    def test_fixture_values_are_labelled_ascii_user_data(self):
+        for key, value in contract.PROFILE_NAME_FIXTURE.items():
+            self.assertIn(key, contract.PROFILE_NAME_KEYS)
+            self.assertTrue(value and value.isascii())
+            self.assertEqual(value.encode('ascii'), contract.fixture_bytes(key))
+        # a car's names are user data: nothing shipped carries these values
+        self.assertIn('not car data', contract.FIXTURE_NOTICE)
+
+    def test_profile_name_file_matches_the_contract(self):
+        text = (ASSETS / 'pcl-settings-userprofile.txt').read_text()
+        rows = {}
+        for line in text.splitlines():
+            if line.strip() and not line.startswith('#'):
+                key, hexv = line.split('\t')
+                rows[key] = hexv
+        self.assertEqual(list(contract.PROFILE_NAME_KEYS), list(rows))
+        for key, hexv in rows.items():
+            self.assertEqual(contract.fixture_bytes(key), bytes.fromhex(hexv))
+
+
+class RctDeclaration(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='nac-b9-'))
+        self.rct = self.tmp / 'resource-table-cfg.itz'
+        shutil.copyfile(BASE_RCT, self.rct)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_base_fixture_declares_no_name_row(self):
+        ok, problems, _ = contract.verify_staged_rct(self.rct)
+        self.assertFalse(ok)
+        self.assertTrue(all('not declared' in p for p in problems), problems)
+        con = sqlite3.connect(str(self.rct))
+        rows = con.execute("select ResourceID from LocalDB "
+                           "where ResourceID like '%PROFILE%'").fetchall()
+        con.close()
+        self.assertEqual([], rows)
+
+    def test_declare_then_verify(self):
+        added = contract.declare_in_rct(self.rct)
+        self.assertEqual(list(contract.PROFILE_NAME_KEYS), added)
+        ok, problems, marks = contract.verify_staged_rct(self.rct)
+        self.assertTrue(ok, problems)
+        for key in contract.PROFILE_NAME_KEYS:
+            mark = marks[key]
+            self.assertEqual(contract.SETTINGS_UNIT, mark['responsible'])
+            self.assertEqual(0, mark['type'])
+            self.assertEqual(0, mark['permission'])
+            self.assertEqual(len(contract.fixture_bytes(key)), mark['max_size'])
+
+    def test_wrong_responsible_is_rejected(self):
+        contract.declare_in_rct(self.rct, responsible=contract.LEGACY_SETTINGS_UNIT)
+        ok, problems, _ = contract.verify_staged_rct(self.rct)
+        self.assertFalse(ok)
+        self.assertTrue(any('responsible' in p for p in problems), problems)
+
+    def test_cfg_blob_layout(self):
+        blob = contract.cfg_blob('x' * 100, max_size=7)
+        self.assertEqual(contract.CFG_SIZE, len(blob))
+        cfg = contract.parse_cfg(blob)
+        self.assertEqual('x' * 63, cfg['responsible'])   # 64 bytes incl. NUL
+        self.assertEqual(7, cfg['max_size'])
+
+    def test_checked_in_b9_fixture_declares_the_rows(self):
+        # generated on the host (no python3 in the shipped guest) and packed
+        self.assertTrue(contract.B9_RCT.is_file(), contract.B9_RCT)
+        ok, problems, marks = contract.verify_staged_rct(contract.B9_RCT)
+        self.assertTrue(ok, problems)
+        self.assertEqual(3, len(marks))
+
+    def test_b9_fixture_is_the_base_fixture_plus_rows(self):
+        base = contract.read_rows(contract.BASE_RCT)
+        declared = contract.read_rows(contract.B9_RCT)
+        for key in contract.PROFILE_NAME_KEYS:
+            self.assertNotIn(key, base)
+            self.assertIn(key, declared)
+        # nothing else was dropped or re-purposed
+        self.assertEqual(set(base) - set(contract.PROFILE_NAME_KEYS),
+                         set(declared) - set(contract.PROFILE_NAME_KEYS))
+
+    def test_fixture_builder_is_reproducible(self):
+        import settings_b9_rct_fixture as fixture
+        out = self.tmp / 'regen.itz'
+        written, problems = fixture.build(out=out, base=contract.BASE_RCT)
+        self.assertEqual([], problems)
+        self.assertEqual(contract.B9_RCT.read_bytes(), Path(written).read_bytes())
+
+    def test_opt_in_helper(self):
+        self.assertTrue(contract.profile_names_enabled({'NAC_RT_PCL_PROFILE_NAMES': '1'}))
+        self.assertFalse(contract.profile_names_enabled({}))
+        self.assertFalse(contract.profile_names_enabled({'NAC_RT_PCL_PROFILE_NAMES': '0'}))
+
+
+class MarkerContract(unittest.TestCase):
+    def good_console(self):
+        lines = [
+            'NAC_RT_PERSIST_START persadm',
+            'NAC_PCL_FIXTURE_PERSADMIN wait=3s',
+            f'NAC_PCL_FIXTURE_PROFILE_NAMES file=/tmp/nac-pcl-settings.txt '
+            f'({contract.FIXTURE_NOTICE})',
+            f'NAC_B9_CONTRACT_RCT unit={contract.SETTINGS_UNIT} '
+            f'src=/tmp/nac/assets/{contract.B9_RCT.name}',
+            f'NAC_PCL_FIXTURE_RCT_UNIT unit={contract.SETTINGS_UNIT} rows=3 '
+            f'responsible={contract.SETTINGS_UNIT}',
+        ]
+        for key in contract.PROFILE_NAME_KEYS:
+            n = len(contract.fixture_bytes(key))
+            lines.append(f'NAC_PCL_SEED_WRITE app={contract.SETTINGS_UNIT} '
+                         f'key={key} len={n} rc={n} ok')
+        lines += [
+            f'NAC_PCL_SEED_INIT app={contract.SETTINGS_UNIT} rc=0',
+            f'NAC_PCL_SEED_READ key={contract.PROFILE_NAME_KEYS[0]} len=4 hex=44656d6f',
+            f'NAC_PCL_SEED_DONE app={contract.SETTINGS_UNIT} ok=3 fail=0',
+            f'pclInitLibrary => Application: {contract.SETTINGS_UNIT}',
+        ]
+        return '\n'.join(lines) + '\n'
+
+    def test_complete_markers_pass(self):
+        self.assertEqual([], witness.marker_problems(self.good_console()))
+
+    def test_each_missing_marker_fails_closed(self):
+        good = self.good_console()
+        for needle in ('NAC_PCL_FIXTURE_PERSADMIN', contract.FIXTURE_NOTICE,
+                       'NAC_B9_CONTRACT_RCT',
+                       f'NAC_PCL_SEED_INIT app={contract.SETTINGS_UNIT} rc=0',
+                       'hex=44656d6f',
+                       f'NAC_PCL_SEED_DONE app={contract.SETTINGS_UNIT} ok=3 fail=0'):
+            if needle not in good:
+                continue
+            with self.subTest(missing=needle[:40]):
+                self.assertTrue(witness.marker_problems(good.replace(needle, 'XX')))
+
+    def test_zero_or_negative_write_rc_is_not_success(self):
+        good = self.good_console().replace(
+            'key=ERG_OVIP_PROFILE_NAME_1 len=4 rc=4 ok',
+            'key=ERG_OVIP_PROFILE_NAME_1 len=4 rc=-6 fail')
+        problems = witness.marker_problems(good)
+        self.assertTrue(any('rc>0' in p for p in problems), problems)
+
+    def test_failure_markers_are_fatal(self):
+        for line in ('pclInitLibrary => Failed to establish IPC protocol for PCL.',
+                     'CPersistencePaths::CreatePath(...): Failed to create path, error: -32',
+                     'NAC_PCL_FIXTURE_NO_PERSADMIN wait=30s',
+                     'NAC_PCL_FIXTURE_RCT_DECLARE_FAIL missing=/tmp/nac/assets/x',
+                     'NAC_PCL_FIXTURE_RCT_MISSING path=/Data/mnt-wt/x/resource-table-cfg.itz',
+                     'NAC_PCL_FIXTURE_RCT_UNVERIFIED path=/x reason=no-sqlite3',
+                     'NAC_PCL_FIXTURE_UNIT_MISMATCH unit=ovip-sys-hmi-settings-app'):
+            with self.subTest(line=line[:30]):
+                self.assertTrue(witness.fail_marker_problems(line))
+
+
+class PixelContract(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='nac-b9-ev-'))
+        self.step = self.tmp / '01-SETTINGS_0003SkinLogic'
+        self.step.mkdir()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def publish(self, rgb, *, proof=None, dims=None):
+        width, height = dims or (witness.WHD_W, witness.WHD_H)
+        ppm = self.step / 'screen.ppm'
+        write_ppm(ppm, rgb, width, height)
+        (self.step / 'screen.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+        digest = hashlib.sha256(rgb).hexdigest()
+        (self.step / 'screen.json').write_text(json.dumps({
+            'screen': 'HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml',
+            'pixel_proof': {'source': 'glReadPixels', 'sha256': proof or digest,
+                            'w': width, 'h': height}}))
+        return digest
+
+    def test_text_region_is_measured_and_found(self):
+        self.publish(frame_with_text())
+        stats = witness.region_stats(frame_with_text(), witness.WHD_W, witness.WHD_H)
+        self.assertTrue(witness.text_ok(stats), stats)
+        self.assertEqual(list(witness.NAME_REGION_APP), stats['region_app'])
+        self.assertEqual(witness.NAME_REGION_APP[0] + witness.SIDEBAR,
+                         stats['region_whd'][0])
+
+    def test_blank_frame_has_no_name_text(self):
+        stats = witness.region_stats(blank_frame(), witness.WHD_W, witness.WHD_H)
+        self.assertEqual(0, stats['ink'])
+        self.assertFalse(witness.text_ok(stats))
+
+    def test_full_white_block_is_not_text(self):
+        # a solid white rectangle is not an anti-aliased label
+        stats = witness.region_stats(frame_with_text((255, 255, 255)),
+                                     witness.WHD_W, witness.WHD_H)
+        self.assertGreater(stats['ink'], 0)
+        self.assertFalse(witness.text_ok(stats), stats)
+
+    def test_wrong_dimensions_rejected(self):
+        with self.assertRaises(ValueError):
+            witness.region_stats(blank_frame(), 800, 480)
+
+
+class VerdictContract(PixelContract):
+    def run_verdict(self, console_lines='', rgb=None, require_text=True):
+        if console_lines:
+            (self.tmp / 'console-final.log').write_text(console_lines)
+        if rgb is not None:
+            self.publish(rgb)
+        return witness.verdict(self.tmp, require_text=require_text)
+
+    def test_missing_everything_is_no_claim(self):
+        result = self.run_verdict()
+        self.assertEqual('NO_CLAIM', result['status'])
+        self.assertTrue(any('console' in r for r in result['reasons']))
+        self.assertTrue(any('Settings frame' in r for r in result['reasons']))
+        self.assertFalse(result['vehicle_tested'])
+        self.assertFalse(result['installable'])
+
+    def test_green_evidence_passes(self):
+        result = self.run_verdict(MarkerContract.good_console(self),
+                                  frame_with_text())
+        self.assertEqual('PASS', result['status'], result['reasons'])
+        self.assertEqual(list(contract.PROFILE_NAME_KEYS), result['keys'])
+
+    def test_tampered_raw_frame_rejected(self):
+        self.publish(frame_with_text())
+        self.publish(frame_with_text(), proof='0' * 64)
+        (self.tmp / 'console-final.log').write_text(MarkerContract.good_console(self))
+        result = witness.verdict(self.tmp)
+        self.assertEqual('NO_CLAIM', result['status'])
+        self.assertTrue(any('sha256' in r for r in result['reasons']), result['reasons'])
+
+    def test_blank_name_row_rejected(self):
+        result = self.run_verdict(MarkerContract.good_console(self), blank_frame())
+        self.assertEqual('NO_CLAIM', result['status'])
+        self.assertTrue(any('name row' in r for r in result['reasons']), result['reasons'])
+
+    def test_missing_ppm_is_no_claim(self):
+        self.publish(frame_with_text())
+        (self.step / 'screen.ppm').unlink()
+        (self.tmp / 'console-final.log').write_text(MarkerContract.good_console(self))
+        result = witness.verdict(self.tmp)
+        self.assertEqual('NO_CLAIM', result['status'])
+        self.assertTrue(any('raw frame' in r for r in result['reasons']))
+
+    def test_read_ppm_roundtrip(self):
+        self.publish(frame_with_text())
+        parsed = read_ppm(self.step / 'screen.ppm')
+        self.assertIsNotNone(parsed)
+        self.assertEqual((witness.WHD_W, witness.WHD_H), parsed[:2])
+
+
+class CommandContract(unittest.TestCase):
+    def test_printed_lane_command_is_gated_and_opt_in(self):
+        run, check = witness.print_command('7')
+        self.assertIn('sh tools/qemu_gate.sh', run)
+        self.assertIn('NAC_QEMU_SLOT_PREF=7', run)
+        self.assertIn('NAC_QEMU_SLOTS=10', run)
+        self.assertIn('NAC_RT_STREAM_PARK=0', run)
+        self.assertIn('NAC_RT_PCL_PROFILE_NAMES=1', run)
+        self.assertIn('NAC_RT_PCL_FIXTURE=1', run)
+        self.assertIn('NAC_RT_APP_SERVICES=1', run)
+        self.assertIn('--screen SETTINGS_0014SkinLogic.qml', run)
+        self.assertIn('/tmp/nac-set-b9-7', run)          # short evidence path
+        self.assertIn('settings_b9_witness.py --evidence', check)
+
+    def test_tour_screen_is_a_committed_reviewed_route(self):
+        import screen_tour_witness as tour
+        manifest = json.loads((REPO / 'tools' / 'screen_tour_manifest.json').read_text())
+        path = tour.route(manifest, tour.match_screen(manifest['screens'],
+                                                      'SETTINGS_0014SkinLogic.qml'))
+        # The route's head IS the carousel tile click (its reviewed entry lives
+        # on the SETTINGS_0006 row: "the Settings tile opens the SettingsApp
+        # primary panel; SETTINGS_0006 is the Options screen this run reaches"),
+        # then SETTINGS_0006 -> SETTINGS_0014. Note: neither step asserts that
+        # the app's primary panel (SETTINGS_0003) is the frame the tour captured.
+        self.assertEqual(['SETTINGS_0006SkinLogic.qml', 'SETTINGS_0014SkinLogic.qml'],
+                         [Path(row['qml']).name for row, _ in path])
+        self.assertEqual([568, 600], path[0][1]['xy'])
+        self.assertEqual([960, 540], path[1][1]['xy'])
+        self.assertEqual('no_datetime', path[1][1]['xy_attempts'][0]['placement'])
+
+
+if __name__ == '__main__':
+    unittest.main()

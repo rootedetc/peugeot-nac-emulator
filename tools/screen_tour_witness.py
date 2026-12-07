@@ -377,6 +377,27 @@ class Tour:
     def tile_click(self, frame, queued):
         self.previous, self.queued = frame, queued
 
+    @staticmethod
+    def name_row_ink(frame):
+        """B9 profile-name row measurement for the Settings tile root frame.
+
+        Only meaningful for the Settings stream; every other app returns
+        ``None`` so its captures are untouched. The region + thresholds live in
+        ``tools/settings_b9_witness.py`` (one definition, re-derived by the
+        host checker from the raw PPM). A failure here never changes the tour's
+        structural verdict: it is a label on the frame, not a gate.
+        """
+        if frame is None or frame.width != 1920 or frame.height != 720:
+            return None
+        try:
+            import settings_b9_witness as b9
+        except ImportError:  # tools/ not on sys.path in an odd caller
+            return None
+        try:
+            return b9.region_stats(frame.pixels, frame.width, frame.height)
+        except (ValueError, TypeError):
+            return None
+
     def poll_log(self, now, console, command):
         if self.request is not None:
             token = f'TOUR_LOG_{self.request}'
@@ -515,9 +536,18 @@ class Tour:
                          'dir': dest.name, 'sha256': sha,
                          'sequence': frame.sequence, 'nonblack': nonblack,
                          'placement': placement['placement'],
-                         'attempts_used': list(self.attempts_used)})
+                         'attempts_used': list(self.attempts_used),
+                         'tile_root': self.index == 0})
         self.write_record()
         self.results.append(record)
+        # The app's primary panel is captured by the tile root (index 0). The
+        # G7/B9 profile-name check is a *content* assertion on that frame, so
+        # keep its region measurement next to the capture. It never changes
+        # this tour's (structural) verdict; tools/settings_b9_witness.py
+        # re-derives it from the raw PPM and decides the claim.
+        if self.index == 0:
+            record['name_row'] = self.name_row_ink(frame)
+            (dest / 'screen.json').write_text(json.dumps(record, indent=2) + '\n')
         self.index += 1
         self.deadline = None
         self.attempt = 0
@@ -525,7 +555,8 @@ class Tour:
         self.attempts_used = []
         self.phase = 'baseline'
         if self.index == len(self.path):
-            self.write_record(reason='awaiting host verdict')
+            # Terminal step (see route(): the last reviewed hop is not clicked).
+            self.write_record(reason='route complete (terminal step is not clicked)')
             return True
         self.write_record()
         return False
