@@ -151,6 +151,25 @@ home)
     echo "SIX_HMI_HOME_COUNT=$(/bin/busybox grep -ac "$SHOW_MARKER" "$HMI_LOG" 2>/dev/null)"
     echo SIX_HMI_HOME_END
     ;;
+media)
+    # The Media open-trigger discriminator
+    # (notes/media-open-trigger-run-2026-12-07.md §4): one bounded snapshot of
+    # the three facts a moment is judged on. Read-only; nothing is written.
+    echo SIX_MEDIA_OPEN
+    echo "SIX_MEDIA_OPEN_CAS_SEED=$(/bin/busybox grep -ac 'NAC_CAS_SEED open_req=' "$WORK/$TILE.log" 2>/dev/null)"
+    echo "SIX_MEDIA_OPEN_STAT_SPY=$(/bin/busybox grep -ac 'path=/var/lib/mms' "$WORK/$TILE.log" 2>/dev/null)"
+    /bin/busybox grep -a 'NAC_CAS_SEED open_req=' "$WORK/$TILE.log" 2>/dev/null \
+        | /bin/busybox tail -5 | /bin/busybox sed -e 's/^/SIX_MEDIA_CAS /'
+    /bin/busybox grep -a 'NAC_STAT_SPY .*path=/var/lib/mms' "$WORK/$TILE.log" 2>/dev/null \
+        | /bin/busybox tail -5 | /bin/busybox sed -e 's/^/SIX_MEDIA_STAT /'
+    echo SIX_MEDIA_OPEN_END
+    echo SIX_MEDIA_CALLS
+    /bin/busybox grep -ahoE 'member=[A-Za-z_]+' "$WORK/$TILE.log" \
+        /tmp/nac-dbus-watch.log 2>/dev/null \
+        | /bin/busybox sort | /bin/busybox uniq -c | /bin/busybox sort -rn \
+        | /bin/busybox head -25
+    echo SIX_MEDIA_CALLS_END
+    ;;
 nav)
     # T-NAV-4: the nav stack's own diagnostics, as short commands from a
     # guest script (the console mailbox truncates long one-liners).

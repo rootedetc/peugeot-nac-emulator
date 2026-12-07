@@ -1145,6 +1145,55 @@ def build_stat_spy():
     print((r.stdout.strip().splitlines() or ["libNacStatSpy built"])[-1])
 
 
+def build_cas_seed():
+    """Opt-in Media CAS open observer (the open-trigger discriminator).
+
+    Interposes MMS_DB_open_database and prints the accept line
+    NAC_CAS_SEED open_req=<path>. Observe-and-forward only; nothing preloads
+    it unless NAC_TILE_MEDIA_CAS=1. Plan:
+    notes/media-open-trigger-run-2026-12-07.md.
+    """
+    script = EMU / "guest-src/build_cas_seed.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("cas seed observer build failed")
+    print((r.stdout.strip().splitlines() or ["libNacCasSeed built"])[-1])
+
+
+def stage_media_cas_fixture():
+    """Pack the data-only CAS fixture the Media reader opens.
+
+    tools/media_cas_fixture.py writes emulator-rt/guest/assets/media-cas/
+    jukebox.db (+ a rows manifest), which pack_initrd() picks up as
+    /nac/assets/media-cas/. The guest launcher copies it to
+    /var/lib/mms/<device>.db before MediaApp starts. A failed build is fatal:
+    a run with the switch on and no fixture would measure a missing file, not
+    the open trigger.
+    """
+    import sys  # noqa: PLC0415 - local to the fixture staging step
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import media_cas_fixture  # noqa: PLC0415 - tools/media_cas_fixture.py
+
+    dest = GUEST / "assets" / "media-cas"
+    dest.mkdir(parents=True, exist_ok=True)
+    db = dest / "jukebox.db"
+    rows = int(os.environ.get("NAC_MEDIA_CAS_TRACKS", "7"))
+    n = media_cas_fixture.build_db(str(db), tracks=rows)
+    facts = media_cas_fixture.check_db(str(db), expect_tracks=n)
+    (dest / "jukebox.manifest.txt").write_text(
+        "NAC_MEDIA_CAS_MANIFEST 1\n"
+        f"rows={facts['rows']}\n"
+        f"version={facts['schema_version']}\n"
+        f"sha256={facts['sha256']}\n"
+        f"root={facts['root']}\n")
+    print(f"NAC_MEDIA_CAS_FIXTURE_PACKED path={db} rows={facts['rows']} "
+          f"sha256={facts['sha256'][:16]}")
+
+
 def build_nav_open_spy():
     """Opt-in nav open/openat spy (B5 / NDS dataset question, W10 §7).
 
@@ -1257,6 +1306,8 @@ def run_all():
     build_luc_seed()
     build_dbus_watch()
     build_stat_spy()
+    build_cas_seed()
+    stage_media_cas_fixture()
     build_nav_open_spy()
     build_nav_holder_bind()
     build_pcl_spy()
