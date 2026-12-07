@@ -211,6 +211,82 @@ class ProbeOutcomes(unittest.TestCase):
                              'the stale line really is on the console')
 
 
+class RunScript2FailClosedTest(unittest.TestCase):
+    """tools/swl_validate_run2.sh refuses before QEMU unless a GO exists."""
+
+    SCRIPT = ROOT / 'tools/swl_validate_run2.sh'
+
+    def test_script_parses(self):
+        r = subprocess.run(['sh', '-n', str(self.SCRIPT)], capture_output=True,
+                           text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_run_without_grant_exits_4(self):
+        r = subprocess.run(['sh', str(self.SCRIPT), 'run'], capture_output=True,
+                           text=True, cwd=ROOT)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn('no GO granted', r.stdout)
+
+    def test_rungate_without_slot_env_exits_4(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith('NAC_QEMU')}
+        r = subprocess.run(['sh', str(self.SCRIPT), 'rungate'], capture_output=True,
+                           text=True, cwd=ROOT, env=env)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+
+    def test_rungate_accepts_a_slot_with_stream_park_off(self):
+        env = dict(os.environ, NAC_QEMU_SLOTS='10', NAC_QEMU_SLOT_PREF='9',
+                   NAC_RT_STREAM_PARK='0')
+        r = subprocess.run(['sh', str(self.SCRIPT), 'rungate'], capture_output=True,
+                           text=True, cwd=ROOT, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('SWL_RUNGATE ok slot=9', r.stdout)
+
+    def test_rungate_rejects_stream_park(self):
+        env = dict(os.environ, NAC_QEMU_SLOTS='10', NAC_QEMU_SLOT_PREF='9',
+                   NAC_RT_STREAM_PARK='1')
+        r = subprocess.run(['sh', str(self.SCRIPT), 'rungate'], capture_output=True,
+                           text=True, cwd=ROOT, env=env)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn('NAC_RT_STREAM_PARK=0', r.stdout)
+
+    def test_unknown_command_exits_2(self):
+        r = subprocess.run(['sh', str(self.SCRIPT), 'nope'], capture_output=True,
+                           text=True, cwd=ROOT)
+        self.assertEqual(r.returncode, 2)
+
+    def test_dry_run_prints_the_retry4_one_liner(self):
+        r = subprocess.run(['sh', str(self.SCRIPT), 'dry-run'], capture_output=True,
+                           text=True, cwd=ROOT)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('rm -rf /tmp/nac-swl-9e', r.stdout)
+        self.assertIn('NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M '
+                      'NAC_RT_DLT=1 sh tools/qemu_gate.sh python3 -u '
+                      'tools/swl_validate_session2.py --run-dir /tmp/nac-swl-9e',
+                      r.stdout)
+
+    def test_script_never_launches_qemu_outside_the_gate(self):
+        import re as _re
+        src = self.SCRIPT.read_text()
+        self.assertIn('sh tools/qemu_gate.sh python3 -u', src)
+        self.assertIsNone(_re.search(r'^\s*(qemu-system-arm|.*/qemu-system-)\b', src,
+                                     _re.M))
+        self.assertIsNone(_re.search(r'^\s*NAC_RT_DISK_OVERLAY=', src, _re.M))
+
+    def test_session_never_starts_qemu_by_itself(self):
+        import re as _re
+        src = (ROOT / 'tools/swl_validate_session2.py').read_text()
+        self.assertIsNone(_re.search(r'subprocess\.Popen\(\s*\[\s*(qemu|.*qemu-system)',
+                                     src))
+
+    def test_preflight_is_host_only_and_names_what_is_missing(self):
+        # It must complete (with rc 3 in a bare worktree) and never start QEMU.
+        r = subprocess.run(['sh', str(self.SCRIPT), 'preflight'], capture_output=True,
+                           text=True, cwd=ROOT)
+        self.assertIn(r.returncode, (0, 3), r.stdout + r.stderr)
+        self.assertIn('SWL_PREFLIGHT', r.stdout)
+        self.assertIn('vehicle_tested=false installable=false', r.stdout)
+
+
 class CommandText(unittest.TestCase):
     def test_probe_command_is_one_line_no_single_quotes(self):
         code = S.probe_command()
