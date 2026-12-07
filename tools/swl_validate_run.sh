@@ -172,9 +172,11 @@ build_swl_image() {
 #   * everything that can be proven offline lives here (staging, hashing,
 #     readout, budget checks) and is unit-tested;
 #   * the one-shot QEMU session is driven by tools/swl_validate_session.py,
-#     because the guest entry has to be typed into the initramfs shell with the
-#     paced-entry handshake qemu_rt3 already implements - re-implementing that
-#     here would be a second, untested serial path.
+#     because the guest entry has to be typed into the earlyaudio initramfs
+#     BEFORE it switch_roots to systemd (kernel ts 2.08 s -> 5.13 s), using the
+#     chunked echo-paced handshake qemu_rt3 implements - re-implementing that
+#     here would be a second, untested serial path. There is NO "/ # " prompt
+#     in this lane: the RT initramfs runs its own /init, not `rdinit=/bin/sh`.
 do_run() {
     slot=$1
     tag=${NAC_SWL_TAG:-swl-probe-$(utc_tag)}

@@ -279,7 +279,12 @@ class GuestAndRunContractTest(unittest.TestCase):
         self.assertIn("/bin/sh /nac/swl-probe.sh", src)
         self.assertIn("NAC_SWL_(?:ENTRY|HELPER_BUILD)_END", src)
         self.assertIn("qemu_rt3.qemu_argv", src)   # snapshot=on argv is not forked
-        self.assertIn("ENTRY_PACE = 0.03", src)
+        # driver-A retry3: the emulated-UART pace, chunked echo gate, and the
+        # initramfs-window machinery (see the module docstring for retry1/2).
+        self.assertIn("SWL_ENTRY_PACE = 0.01", src)
+        self.assertIn("ENTRY_CHUNK = 16", src)
+        self.assertIn("Unpacking initramfs", src)
+        self.assertIn("Switching root", src)
         self.assertIn("ENTRY_LIMIT = 1015", src)
 
 
