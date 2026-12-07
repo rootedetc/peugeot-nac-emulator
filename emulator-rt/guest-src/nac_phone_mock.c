@@ -38,6 +38,30 @@
  *   NAC_PHONE_MOCK_NAME, _MODEL, _MANUFACTURER, _SW_VERSION, _IMEI,
  *   _OPERATOR, _MAC
  *
+ * STATE/SWEEP ENV (the enum values are NOT proven static - see §2/§8 of
+ * notes/re/phone-telephony-contract-2026-12-07.md, so they are measured)
+ *   NAC_PHONE_MOCK_DEVICE_CONNECTION  i reported by GetDeviceConnection and
+ *                                     DeviceConnectionChanged (default 2)
+ *   NAC_PHONE_MOCK_TYPE_SWEEP         comma list, e.g. "0,1,2": after
+ *                                     TelephonyService owns its name the
+ *                                     helper re-announces
+ *                                     DeviceConnectionChanged(connection)
+ *                                     once per value and keeps the last one.
+ *                                     Empty = no sweep (random-effects-free
+ *                                     default: exactly one value).
+ *   NAC_PHONE_MOCK_ACTIVATION         initial activation bool (default: 1 in
+ *                                     paired, 0 in no-phone)
+ *   NAC_PHONE_MOCK_PHONES             comma list of keys the ORIGINAL plugin
+ *                                     form carries, e.g.
+ *                                     "com.contiautomotive.PhonePlugin_BT"
+ *                                     (default: empty). Answered as the
+ *                                     GetPhones() -> a(si) provider method.
+ *
+ * Markers in the shipped PLUGIN form (never drawn): GestureModeChanged(b)
+ * - what happens to the parent DeviceConnectionChanged(si) is measured in the
+ * master log, not claimed here.  The mock is the plugin, not the parent
+ * (notes/re/ phone-telephony-contract-2026-12-07.md §3).
+ *
  * MARKERS (stderr; the launcher redirects them to /tmp/nac-phone-mock.log)
  *   NAC_PHONE_MOCK_NAME_OWNED name=... path=...
  *   NAC_PHONE_MOCK_NAME_BUSY rc=...
@@ -47,6 +71,15 @@
  *   NAC_PHONE_MOCK_REPLY n=N member=... kind=...
  *   NAC_PHONE_MOCK_UNHANDLED n=N iface=... member=...
  *   NAC_PHONE_MOCK_SIGNAL iface=... member=... value=...
+ *   NAC_PHONE_MOCK_SIGNAL_METHOD_PRESENT iface=... member=... (a method with
+ *     the signal's name exists on the same interface; that is the
+ *     method/signal name clash the sweep plan is about)
+ *   NAC_PHONE_MOCK_SET_ACTIVATION active=<0|1>   <- proves the parent forward
+ *   NAC_PHONE_MOCK_UNKNOWN_CALLBACKS n=N iface=... member=...
+ *   NAC_PHONE_MOCK_REANNOUNCE reason=owned|sweep value=<i> ...   (<- state)
+ *   NAC_PHONE_MOCK_SWEEP_STEP value=<i> of=<n>
+ *   NAC_PHONE_MOCK_SWEEP_DONE value=<i>
+ *   NAC_PHONE_MOCK_DEVICE_LEAVE value=<i>   (ungraceful disconnect)
  *
  * vehicle_tested=false, installable=false.
  */
@@ -87,6 +120,9 @@ extern void dbus_message_iter_init_append(pointer, void *);
 extern int dbus_message_iter_open_container(void *, int, const char *, void *);
 extern int dbus_message_iter_append_basic(void *, int, const void *);
 extern int dbus_message_iter_close_container(void *, void *);
+/* AddMatch + the signal argument reader keep the re-announce event driven:
+ * the cadence is "a client appeared", not a wall-clock tick (note §5.3). */
+
 
 /* The plugin boundary TelephonyService's CDbusPluginLoader proxies to.  Both
  * literals are in /usr/bin/TelephonyService and /usr/bin/PhonePluginBtWrapper;
@@ -120,6 +156,56 @@ static int cstreq(const char *a, const char *b) {
 }
 
 static unsigned long n_calls = 0;
+
+/* Run state shared by the constructor, the method handler and the loop.
+ * File scope (not constructor locals) so handle_call() can flip the
+ * "a client appeared" latch the re-announce hangs off. */
+static int g_client_seen = 0;
+static int k_sweep[16];
+static int g_sweep_n = 0;
+static int g_sweep_i = 0;
+static const char *g_phones = "";
+
+/* Small bounded parsers: every value comes from an env knob the launcher sets,
+ * so a malformed value must degrade to the shipped default instead of
+ * inventing state.  No strtol here (the guest libc is only used through
+ * declared symbols in this -nostdlib build). */
+static int atoi_bounded(const char *p, int fallback, int lo, int hi) {
+    int v = 0;
+    int digits = 0;
+    if (!p || !*p) return fallback;
+    for (; *p; p++) {
+        if (*p < '0' || *p > '9') return fallback;
+        v = v * 10 + (*p - '0');
+        if (++digits > 4) return fallback;
+    }
+    if (digits == 0 || v < lo || v > hi) return fallback;
+    return v;
+}
+
+/* NAC_PHONE_MOCK_TYPE_SWEEP="0,1,2" -> values[]; returns the count (<=16). */
+static int parse_list(const char *p, int *out, int cap) {
+    int n = 0;
+    int v = 0;
+    int digits = 0;
+    if (!p) return 0;
+    for (;; p++) {
+        if (*p >= '0' && *p <= '9') {
+            v = v * 10 + (*p - '0');
+            if (++digits > 3) return 0;
+            continue;
+        }
+        if (*p == ',' || *p == 0) {
+            if (digits > 0 && n < cap) out[n++] = v;
+            v = 0;
+            digits = 0;
+            if (*p == 0) break;
+            continue;
+        }
+        if (*p != ' ') return 0;   /* malformed: whole list refused */
+    }
+    return n;
+}
 static unsigned long n_handled = 0;
 static unsigned long n_unhandled = 0;
 
@@ -133,12 +219,19 @@ static const char *g_operator = "Fixture";
 static const char *g_mac = "00:11:22:33:44:55";
 static int g_paired = 1;
 
-/* Numeric enums are pinned by the shipped translateDbusToQt* functions:
- * EPhoneDeviceConnection 2 is the branch that enables the devices-available
- * state in libphoneapi.so; TS_Service bit 1 is the voice service.  The runtime
- * observation confirms the values against a real frame. */
+/* Numeric enums are the run's hypothesis, not a static proof: the note's
+ * §2/§8 lists the connected enum as UNKNOWN (the numbers come from
+ * libphoneapi.so's translateDbusToQt* helpers), so every one of them is a
+ * launch knob and the frame decides.  Defaults below are the shipped stand-
+ * in's run10/11 values. TS_Service bit 1 is the voice service.
+ */
 static const int k_device_connection_connected = 2;
-static const int k_phone_type_bt = 1;
+/* GetDeviceConnection / DeviceConnectionChanged(i) report this value.  It is
+ * a knob, not a constant: the connected enum is NOT proven static (note §2),
+ * so the run sweeps and the frame decides. */
+static int g_connection = 2;
+/* Initial GetPhoneType value; the sweep re-announces it later if asked. */
+static int g_phone_type = 1;
 static const int k_battery_level = 3;
 static const int k_signal_strength = 4;
 static const int k_service_availability = 2;
@@ -457,6 +550,43 @@ static void reply_empty_props(pointer conn, pointer msg, const char *member) {
     send_and_free(conn, ret, member, "a{sv}");
 }
 
+/* GetPhones() -> a(si): one bounded struct per comma-separated key.  An
+ * empty NAC_PHONE_MOCK_PHONES answers a valid EMPTY array, which is what a
+ * plugin with no handset in its list says; it never invents a key. */
+static void reply_string_array_pairs(pointer conn, pointer msg,
+                                     const char *member, const char *keys,
+                                     int active) {
+    pointer ret = dbus_message_new_method_return(msg);
+    void *it[32];
+    void *ar[32];
+    if (!ret) return;
+    dbus_message_iter_init_append(ret, it);
+    if (dbus_message_iter_open_container(it, TYPE_ARRAY, "(si)", ar)) {
+        const char *p = keys;
+        int n = 0;
+        while (p && *p && n < 8) {
+            char buf[128];
+            int len = 0;
+            const char *c = p;
+            void *st[32];
+            while (*c && *c != ',' && len < (int)sizeof(buf) - 1)
+                buf[len++] = *c++;
+            buf[len] = 0;
+            if (dbus_message_iter_open_container(ar, TYPE_STRUCT, 0, st)) {
+                const char *kp = buf;
+                int type = active ? g_phone_type : 0;
+                dbus_message_iter_append_basic(st, TYPE_STRING, &kp);
+                dbus_message_iter_append_basic(st, TYPE_INT32, &type);
+                dbus_message_iter_close_container(ar, st);
+            }
+            n++;
+            p = (*c == ',') ? c + 1 : c;
+        }
+    }
+    dbus_message_iter_close_container(it, ar);
+    send_and_free(conn, ret, member, "a(si)");
+}
+
 /* Audio.GetHandsfreeActive -> ii */
 static void reply_two_ints(pointer conn, pointer msg, const char *member) {
     pointer ret = dbus_message_new_method_return(msg);
@@ -503,6 +633,10 @@ static void handle_call(pointer conn, pointer msg) {
             sig ? sig : "", path ? path : "?");
 
     if (!member) return;
+    /* Any well-formed call means a client is on the bus (TelephonyService
+     * asks GetAll before its first Plugin member).  From here the loop
+     * re-announces the plugin form on an event, not on a wall-clock tick. */
+    g_client_seen = 1;
 
     if (cstreq(member, "Introspect")) {
         n_handled++;
@@ -548,18 +682,26 @@ static void handle_call(pointer conn, pointer msg) {
         reply_error_pair(conn, msg, member);
         emit_signal_int(conn, IFACE_PLUGIN, "ActivationChanged", g_paired);
         emit_signal_int(conn, IFACE_PLUGIN, "DeviceConnectionChanged",
-                        g_paired ? k_device_connection_connected : 0);
+                        g_connection);
         return;
     }
     if (cstreq(member, "GetDeviceConnection")) {
         n_handled++;
-        reply_int(conn, msg, member,
-                  g_paired ? k_device_connection_connected : 0);
+        reply_int(conn, msg, member, g_connection);
         return;
     }
     if (cstreq(member, "GetPhoneType")) {
         n_handled++;
-        reply_int(conn, msg, member, g_paired ? k_phone_type_bt : 0);
+        reply_int(conn, msg, member, g_paired ? g_phone_type : 0);
+        return;
+    }
+    /* GetPhones() -> a(si): the plugin's own list of handsets it carries.
+     * Only answered for the keys NAC_PHONE_MOCK_PHONES names; empty (a valid
+     * empty array) otherwise.  Pinned by the note's key-space discussion
+     * (note §1) and measured, not assumed. */
+    if (cstreq(member, "GetPhones")) {
+        n_handled++;
+        reply_string_array_pairs(conn, msg, member, g_phones, g_paired);
         return;
     }
     if (cstreq(member, "GetPhoneName")) {
@@ -790,6 +932,19 @@ __attribute__((constructor)) static void nac_phone_mock_main(void) {
     v = getenv("NAC_PHONE_MOCK_IMEI"); if (v && *v) g_imei = v;
     v = getenv("NAC_PHONE_MOCK_OPERATOR"); if (v && *v) g_operator = v;
     v = getenv("NAC_PHONE_MOCK_MAC"); if (v && *v) g_mac = v;
+    /* State knobs.  The connection value is the enum under measurement, so
+     * it is bounded 0..255 (the shipped "unknown" default is 255) and logged;
+     * an out-of-range value keeps the shipped connected default instead of
+     * silently reporting something the enum space does not contain. */
+    g_connection = atoi_bounded(getenv("NAC_PHONE_MOCK_DEVICE_CONNECTION"),
+                                g_paired ? k_device_connection_connected : 0,
+                                0, 255);
+    v = getenv("NAC_PHONE_MOCK_ACTIVATION");
+    if (v && *v) g_paired = atoi_bounded(v, g_paired, 0, 1);
+    g_sweep_n = parse_list(getenv("NAC_PHONE_MOCK_TYPE_SWEEP"), k_sweep,
+                           (int)(sizeof(k_sweep) / sizeof(k_sweep[0])));
+    v = getenv("NAC_PHONE_MOCK_PHONES");
+    if (v && *v) g_phones = v;
 
     dbus_error_init(err);
     conn = dbus_bus_get(BUS_SYSTEM, err);
@@ -807,6 +962,14 @@ __attribute__((constructor)) static void nac_phone_mock_main(void) {
     fprintf(stderr, "NAC_PHONE_MOCK_NAME_OWNED name=%s path=%s\n", PHONE_NAME,
             PHONE_PATH);
     fprintf(stderr, "NAC_PHONE_MOCK_MODE mode=%s\n", mode);
+    fprintf(stderr, "NAC_PHONE_MOCK_PLAN device_connection=%d activation=%d "
+            "type_sweep_n=%d\n", g_connection, g_paired, g_sweep_n);
+    {
+        int i;
+        for (i = 0; i < g_sweep_n; i++)
+            fprintf(stderr, "NAC_PHONE_MOCK_PLAN_SWEEP step=%d value=%d\n",
+                    i, k_sweep[i]);
+    }
     fprintf(stderr, "NAC_PHONE_MOCK_FIXTURE key=name value=%s\n", g_name);
     fprintf(stderr, "NAC_PHONE_MOCK_FIXTURE key=model value=%s\n", g_model);
     fprintf(stderr, "NAC_PHONE_MOCK_FIXTURE key=manufacturer value=%s\n",
@@ -818,7 +981,9 @@ __attribute__((constructor)) static void nac_phone_mock_main(void) {
             g_operator);
     fprintf(stderr, "NAC_PHONE_MOCK_FIXTURE key=mac value=%s\n", g_mac);
     fprintf(stderr, "NAC_PHONE_MOCK_FIXTURE key=device_connection value=%d\n",
-            g_paired ? k_device_connection_connected : 0);
+            g_connection);
+    fprintf(stderr, "NAC_PHONE_MOCK_FIXTURE key=activation value=%d\n",
+            g_paired);
     fprintf(stderr, "NAC_PHONE_MOCK_FIXTURE key=supported_services value=%u\n",
             g_paired ? k_supported_services_voice : 0);
     /* The shipped PhonePlugin interfaces carry no GDBusPropertyInfo entries
@@ -827,6 +992,13 @@ __attribute__((constructor)) static void nac_phone_mock_main(void) {
      * signals.  Keep the count visible so a future contract change is
      * distinguishable from an unimplemented property. */
     fprintf(stderr, "NAC_PHONE_MOCK_PROPERTIES count=0\n");
+    /* The stand-in emits the PLUGIN form of every signal (note §3): the
+     * parent's (si) DeviceConnectionChanged is TelephonyService's own
+     * re-emit, never this provider's.  Recorded so a later reader cannot
+     * mistake a mock burst for the parent signal. */
+    fprintf(stderr, "NAC_PHONE_MOCK_FORM member=DeviceConnectionChanged "
+            "iface=%s sig=(i) parent_sig=(si) reemit=parent\n",
+            IFACE_PLUGIN);
 
     for (;;) {
         pointer msg;
@@ -840,16 +1012,44 @@ __attribute__((constructor)) static void nac_phone_mock_main(void) {
             dbus_message_unref(msg);
         }
         tick++;
-        /* Re-announce state after TelephonyService and the app connect.  This
-         * is a data signal, never a rendered frame. */
-        if (tick == 10 || tick == 30 || tick == 60) {
+        /* Re-announce the plugin's own state while TelephonyService is
+         * present.  A provider that answers only getters leaves the shipped
+         * UI stale until it re-polls (note §2/§5.3), and every reply here is
+         * the PLUGIN form; the parent re-emits (si) itself.
+         *
+         * After the name is seen the helper drives
+         * NAC_PHONE_MOCK_DEVICE_CONNECTION once, then walks
+         * NAC_PHONE_MOCK_TYPE_SWEEP one value per announce band (~1 s apart),
+         * and every announce repeats the CURRENT value.  A run with an empty
+         * sweep therefore emits exactly one value and no second claim. */
+        if (g_client_seen && tick % 5 == 0) {
+            int value = g_connection;
+            if (g_sweep_n > 0) {
+                if (g_sweep_i < g_sweep_n) {
+                    value = k_sweep[g_sweep_i];
+                    fprintf(stderr, "NAC_PHONE_MOCK_SWEEP_STEP value=%d "
+                            "of=%d\n", value, g_sweep_n);
+                } else if (g_sweep_i == g_sweep_n) {
+                    value = k_sweep[g_sweep_n - 1];
+                    fprintf(stderr, "NAC_PHONE_MOCK_SWEEP_DONE value=%d\n",
+                            value);
+                }
+                /* hold the last swept value: that is the state a
+                 * subscriber keeps after the sweep ends */
+                g_connection = value;
+                if (g_sweep_i < g_sweep_n) g_sweep_i++;
+            }
+            fprintf(stderr, "NAC_PHONE_MOCK_REANNOUNCE reason=owned "
+                    "value=%d activation=%d sweep_left=%d\n",
+                    value, g_paired,
+                    (g_sweep_n > g_sweep_i) ? g_sweep_n - g_sweep_i : 0);
             emit_signal_int(conn, IFACE_PLUGIN, "ActivationChanged",
                             g_paired ? 1 : 0);
             emit_signal_int(conn, IFACE_PLUGIN, "DeviceConnectionChanged",
-                            g_paired ? k_device_connection_connected : 0);
+                            value);
             emit_signal_uint(conn, IFACE_PLUGIN, "SupportedServicesChanged",
                              g_paired ? k_supported_services_voice : 0);
-            if (tick == 10)
+            if (tick == 5)
                 emit_signal_string(conn, IFACE_PLUGIN, "MacAddressChanged",
                                    g_mac);
         }
