@@ -932,6 +932,22 @@ def build_pcl_seed():
     print((r.stdout.strip().splitlines() or ["libNacPclSeed built"])[-1])
 
 
+def build_b9_rct():
+    """Regenerate emulator-rt/guest/assets/rct-factory-settings-b9.itz.
+
+    Fail closed: a fixture that does not carry the three profile-name rows for
+    the Settings unit aborts the payload build instead of shipping a file that
+    would leave the seeded name unreadable. Data only (a copy of the packed
+    factory RCT plus three declared rows); no shipped byte is touched.
+    """
+    tool = REPO / "tools" / "settings_b9_rct_fixture.py"
+    r = subprocess.run([sys.executable, str(tool)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("b9 settings RCT fixture failed")
+    print((r.stdout.strip().splitlines() or ["b9 settings RCT built"])[-1])
+
+
 def record(name, data=b'', mode=stat.S_IFREG | 0o755, inode=1):
     name = name.encode() + b'\0'
     fields = [inode, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name), 0]
@@ -1416,6 +1432,12 @@ def run_all():
     build_pcl_spy()
     build_carplay_profile()
     build_pcl_seed()
+    # B9 (G7): the declared settings RCT is a *data* fixture generated on the
+    # host (tools/settings_b9_rct_fixture.py -> guest/assets/
+    # rct-factory-settings-b9.itz), because the shipped guest has no python3.
+    # It is packed with guest/assets like every other fixture and only staged
+    # for the Settings unit under NAC_RT_PCL_PROFILE_NAMES=1.
+    build_b9_rct()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')

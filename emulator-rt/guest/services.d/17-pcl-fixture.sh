@@ -25,6 +25,12 @@
 #                                  ERG_OVIP_PRIVACY_MODE_VALUE (mapping to the
 #                                  three Settings choices is UNVERIFIED; no
 #                                  default is written)
+#   NAC_RT_PCL_PROFILE_NAMES=1     B9: declare + write ERG_OVIP_PROFILE_NAME_1..3
+#                                  for the Settings unit (labelled fixture)
+#
+# B9 identity (2026-12-07): the Settings unit is `ovip-sys-hmi-settings`, the
+# persistence namespace the shipped SettingsApp initialises; see
+# notes/settings-b9-run-2026-12-07.md §2.
 
 [ "${NAC_RT_PCL_FIXTURE:-0}" = "1" ] || { echo NAC_PCL_FIXTURE_SKIPPED; return 0; }
 
@@ -32,12 +38,20 @@ NAC_PCL_SEED=/tmp/nac/libNacPclSeed.so
 NAC_PCL_DIR=/tmp/nac/assets
 [ -e "$NAC_PCL_SEED" ] || { echo "NAC_PCL_FIXTURE_NO_SEEDER path=$NAC_PCL_SEED"; return 0; }
 
+
+# The Settings unit is `ovip-sys-hmi-settings` (unit name minus .service),
+# the persistence namespace the shipped SettingsApp initialises
+# (libSettingsHMILib.so.1.0.0 cfg3b110c… literal at .rodata 0x3787e838) while
+# `ovip-sys-hmi-settings-app` occurs nowhere in the shipped rootfs. The legacy
+# id is accepted only so an operator's explicit NAC_RT_PCL_FIXTURE_APPS entry
+# is not silently ignored; it is logged as a mismatch.
 nac_pcl_tag() {
     case "$1" in
-        ovip-sys-conn-internet-app) echo internet ;;
-        ovip-sys-hmi-settings-app)  echo settings ;;
-        ovip-sys-media-app)         echo media ;;
-        ovip-sys-veh-climate)       echo climate ;;
+        ovip-sys-conn-internet-app)   echo internet ;;
+        ovip-sys-hmi-settings)        echo settings ;;
+        ovip-sys-hmi-settings-app)    echo settings ;;
+        ovip-sys-media-app)           echo media ;;
+        ovip-sys-veh-climate)         echo climate ;;
         *) echo "" ;;
     esac
 }
@@ -58,17 +72,49 @@ if ! pidof pers_admin_svc >/dev/null 2>&1; then
 fi
 echo "NAC_PCL_FIXTURE_PERSADMIN wait=${n}s"
 
-apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-media-app ovip-sys-veh-climate"}
+apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings ovip-sys-media-app ovip-sys-veh-climate"}
 for unit in $apps; do
     tag=$(nac_pcl_tag "$unit")
     if [ -z "$tag" ]; then
         echo "NAC_PCL_FIXTURE_UNKNOWN_UNIT unit=$unit"
         continue
     fi
+    if [ "$unit" = "ovip-sys-hmi-settings-app" ]; then
+        # B9 identity: the shipped Settings process uses the unit name; this id
+        # lands in a directory the reader never opens (note §2.3).
+        echo "NAC_PCL_FIXTURE_UNIT_MISMATCH unit=ovip-sys-hmi-settings-app shipped=ovip-sys-hmi-settings"
+    fi
     seed="$NAC_PCL_DIR/pcl-$tag.txt"
     if [ ! -f "$seed" ]; then
         echo "NAC_PCL_FIXTURE_NO_FILE unit=$unit path=$seed"
         continue
+    fi
+    # The staged copy this unit's RCT is written to (hmi-start stages the same
+    # file into mnt-wt/mnt-rd/mnt-c + node/defaultData/user/1/shared_public).
+    rct=/Data/mnt-wt/$unit/shared_public/resource-table-cfg.itz
+    # B9 rows: ERG_OVIP_PROFILE_NAME_1..3 are read by CProfileConfiguration with
+    # width 0, i.e. the RCT declaration is the read length, so the rows have to
+    # be in the staged RCT before the seeder writes them. hmi-start.sh stages
+    # rct-factory-settings-b9.itz (declared on the host by
+    # tools/settings_b9_rct_fixture.py) for the Settings unit under this knob;
+    # verify it here by reading the staged copy back (read-only), so a staging
+    # bug is a marker rather than a silent empty label.
+    if [ "$tag" = "settings" ] && [ "${NAC_RT_PCL_PROFILE_NAMES:-0}" = "1" ]; then
+        if [ ! -f "$rct" ]; then
+            echo "NAC_PCL_FIXTURE_RCT_MISSING path=$rct"
+        elif command -v sqlite3 >/dev/null 2>&1; then
+            b9_rows=$(sqlite3 "file:$rct?mode=ro" \
+                "select count(*) from LocalDB where ResourceID like 'ERG_OVIP_PROFILE_NAME_%';" \
+                2>/dev/null)
+            b9_resp=$(sqlite3 "file:$rct?mode=ro" \
+                "select distinct substr(Data,21,23) from LocalDB where ResourceID like 'ERG_OVIP_PROFILE_NAME_%';" \
+                2>/dev/null)
+            echo "NAC_PCL_FIXTURE_RCT_UNIT unit=$unit rows=${b9_rows:-0} responsible=${b9_resp:-none}"
+            [ "${b9_rows:-0}" = "3" ] || \
+                echo "NAC_PCL_FIXTURE_RCT_DECLARE_FAIL path=$rct rows=${b9_rows:-0}"
+        else
+            echo "NAC_PCL_FIXTURE_RCT_UNVERIFIED path=$rct reason=no-sqlite3"
+        fi
     fi
     # Optional settings privacy byte: appended to a RAM copy only when the
     # operator supplies it (the byte -> radio-button mapping is not proven).

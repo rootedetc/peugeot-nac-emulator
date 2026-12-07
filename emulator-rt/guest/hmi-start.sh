@@ -919,7 +919,7 @@ fi
     # empty SQLite database for the known emulator units - it is data that a
     # real car has on its factory partition, never shipped binary bytes.
     if [ "${NAC_RT_SEED_RCT:-0}" = "1" ]; then
-        nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings-app ovip-sys-radio-app"}
+        nac_rct_units=${NAC_RT_SEED_RCT_UNITS:-"ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings ovip-sys-radio-app"}
         # NAC_RT_SEED_RCT_NAV=1 adds the nav stack units (B3/T-NAV-1):
         # genkit.service owns the org.genivi.navigationcore.* D-Bus names the
         # shipped NavigationApp aborts without; its persistence init needs
@@ -961,7 +961,7 @@ fi
                 navkit)
                     nac_rct=/tmp/nac/assets/rct-nav-navkit.itz ;;
                 ovip-sys-conn-internet-app) nac_rct_tag=internet ;;
-                ovip-sys-hmi-settings-app)  nac_rct_tag=settings ;;
+                ovip-sys-hmi-settings)     nac_rct_tag=settings ;;
                 ovip-sys-media-app)         nac_rct_tag=media ;;
                 ovip-sys-veh-climate)       nac_rct_tag=climate ;;
                 *)
@@ -969,12 +969,31 @@ fi
             esac
             if [ -n "$nac_rct_tag" ]; then
                 nac_rct=/tmp/nac/assets/rct-factory-$nac_rct_tag.itz
+                # B9 (G7): the Settings profile name is read through width-0 PCL
+                # keys, i.e. the RCT declaration IS the read length, so the
+                # profile-name rows must be in the staged RCT. The guest has no
+                # python3, so the declared variant is produced on the host
+                # (tools/settings_b9_rct_fixture.py) and only used under the
+                # opt-in knob. Without it the file is byte-identical to today's.
+                if [ "$nac_rct_tag" = "settings" ] && \
+                        [ "${NAC_RT_PCL_PROFILE_NAMES:-0}" = "1" ]; then
+                    nac_rct=/tmp/nac/assets/rct-factory-settings-b9.itz
+                    if [ -f "$nac_rct" ]; then
+                        echo "NAC_B9_CONTRACT_RCT unit=$nac_u src=$nac_rct (declared: ERG_OVIP_PROFILE_NAME_1..3)"
+                    else
+                        echo "NAC_PCL_FIXTURE_RCT_DECLARE_FAIL missing=$nac_rct"
+                        nac_rct=/tmp/nac/assets/rct-factory-$nac_rct_tag.itz
+                    fi
+                fi
                 # No factory fixture for this build: fall back to the empty
                 # RCT (valid file, app writes its own resources).
                 [ -f "$nac_rct" ] || nac_rct=/tmp/nac/assets/rct-empty.itz
             fi
             for nac_d in /Data/mnt-wt /Data/mnt-rd /Data/mnt-c; do
-                for nac_sub in "" /node /defaultData /user/1 /shared_public; do
+                for nac_sub in /shared_public /node /defaultData /user/1 ""; do
+                    # shared_public is the path libpers_common links for a
+                    # shared resource; write it last so every other staging
+                    # path of this unit carries the same file.
                     mkdir -p "$nac_d/$nac_u$nac_sub" 2>/dev/null
                     cp "$nac_rct" \
                         "$nac_d/$nac_u$nac_sub/resource-table-cfg.itz" 2>/dev/null
