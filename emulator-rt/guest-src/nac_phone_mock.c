@@ -1017,11 +1017,15 @@ __attribute__((constructor)) static void nac_phone_mock_main(void) {
          * UI stale until it re-polls (note §2/§5.3), and every reply here is
          * the PLUGIN form; the parent re-emits (si) itself.
          *
-         * After the name is seen the helper drives
-         * NAC_PHONE_MOCK_DEVICE_CONNECTION once, then walks
-         * NAC_PHONE_MOCK_TYPE_SWEEP one value per announce band (~1 s apart),
-         * and every announce repeats the CURRENT value.  A run with an empty
-         * sweep therefore emits exactly one value and no second claim. */
+         * Once a client has called (g_client_seen: GetAll/GetActivation come
+         * before the app starts) every announce band (~1 s at 200 ms poll)
+         * carries the plugin's current state.  With a sweep configured the
+         * first bands walk NAC_PHONE_MOCK_TYPE_SWEEP one value at a time and
+         * then hold the last value; with an empty sweep the constant
+         * NAC_PHONE_MOCK_DEVICE_CONNECTION is announced - one value, no
+         * sweep claim.  reason=owned is kept as the band's label so existing
+         * readers keep matching; it means "a client owns a proxy", never
+         * "the bus name was just taken". */
         if (g_client_seen && tick % 5 == 0) {
             int value = g_connection;
             if (g_sweep_n > 0) {
