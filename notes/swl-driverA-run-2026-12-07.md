@@ -164,6 +164,6 @@ one-slot run is P2(b) (the broken official package). It *bounds* P2(a):
 | `tools/swl_validate_session.py` | the gated session (paced entry, end-marker wait, own QEMU only) |
 | `tools/swl_validate_run.sh` | staging, transport image, hashes, evidence, readout, READY/preflight |
 | `tools/swl_validate_readout.py` | §6.3 ladder classifier + ACCEPT line |
-| `tests/test_swl_validate_readout.py` | 26 offline tests (synthetic logs + wiring) |
+| `tests/test_swl_validate_readout.py` | 29 offline tests (synthetic logs + wiring) |
 | `tools/re_elf.py`, `tests/test_re_elf.py` | ELF32 header-index fix + regression (SWL note §9 caveat) |
 | `tools/prepare_rt.py` | `build_swl_validate_probe()` wired into the build |

@@ -283,6 +283,49 @@ class GuestAndRunContractTest(unittest.TestCase):
         self.assertIn("ENTRY_LIMIT = 1015", src)
 
 
+class SessionDeliveryTest(unittest.TestCase):
+    """The session must not mistake a harness failure for a verdict."""
+
+    def test_fail_line_stops_the_wait_and_is_not_an_end_marker(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import swl_validate_session as S
+        with tempfile.TemporaryDirectory() as tmp:
+            console = Path(tmp) / "console.log"
+            console.write_bytes(b"/ # \nNAC_SWL_ENTRY_FAIL reason=transport_not_read_only\n")
+
+            class P:
+                def poll(self):
+                    return None
+
+            # the wait stops early...
+            self.assertTrue(S.wait_console(S.END_RE, console, __import__("time")
+                                           .monotonic() + 30, P(),
+                                           stop_on=(S.FAIL_RE,)))
+            # ...and the failure line is NOT an end marker.
+            self.assertIsNone(S.END_RE.search(console.read_bytes()))
+            self.assertIsNotNone(S.FAIL_RE.search(console.read_bytes()))
+
+    def test_entry_line_fits_the_serial_budget(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import swl_validate_session as S
+        line = S.build_entry()
+        self.assertLessEqual(len(line), S.ENTRY_LIMIT)
+        self.assertIn("/nac/swl-probe.sh", line)
+        self.assertIn("NAC_SWL_VALIDATE_PROBE=1", line)
+
+    def test_socket_budget_is_enforced_before_booting(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import swl_validate_session as S
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, _ = S.check_run_dir(Path(tmp))
+            self.assertTrue(ok)
+            long = Path(tmp) / ("d" * 100)
+            long.mkdir()
+            ok, why = S.check_run_dir(long)
+            self.assertFalse(ok)
+            self.assertIn("unix_socket_path_too_long", why)
+
+
 class RunScriptFailClosedTest(unittest.TestCase):
     """The runner must refuse before any QEMU exists when there is no grant."""
 

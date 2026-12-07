@@ -46,6 +46,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 SHELL_PROMPT = re.compile(rb"(?:^|\n)/ # ")
 END_RE = re.compile(rb"^NAC_SWL_(?:ENTRY|HELPER_BUILD)_END .*$", re.M)
 ROOTFS_OK = re.compile(rb"NAC_ROOTFS_OK")
+# A helper/entry FAILURE line means the probe never reached the stock verifier.
+# Waiting on it is what keeps a harness failure from emptying the slot's time -
+# the readout then classifies it as harness/inconclusive, never as a verdict.
+FAIL_RE = re.compile(rb"^NAC_SWL_(?:ENTRY_FAIL|PROBE_DISABLED) .*$", re.M)
 ENTRY_PACE = 0.03
 ENTRY_LIMIT = 1015
 SOCKET_LIMIT = 104
@@ -74,15 +78,18 @@ def send_bytes(proc, data, pace=ENTRY_PACE):
         time.sleep(pace)
 
 
-def wait_console(pattern, console, deadline, proc):
+def wait_console(pattern, console, deadline, proc, stop_on=(FAIL_RE,)):
+    """True when `pattern` appears; also true (same return) when one of
+    `stop_on` appears - the caller re-checks WHICH matched in the log."""
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             return False
         try:
-            if pattern.search(console.read_bytes()):
-                return True
+            text = console.read_bytes()
         except OSError:
-            pass
+            text = b""
+        if pattern.search(text) or any(p.search(text) for p in stop_on):
+            return True
         time.sleep(1)
     return False
 
@@ -167,7 +174,11 @@ def main(argv=None):
             wait_console(ROOTFS_OK, console, min(time.monotonic() + 240, t0 + args.deadline),
                          proc)
             if wait_console(END_RE, console, t0 + args.deadline, proc):
-                rc, why = 0, "end_marker"
+                blk = console.read_bytes()
+                if END_RE.search(blk):
+                    rc, why = 0, "end_marker"
+                else:
+                    rc, why = 5, "helper_or_entry_failure"
             else:
                 why = "no_end_marker"
         if rc != 0 and wait_console(SHELL_PROMPT, console, time.monotonic() + 30, proc):
