@@ -1325,7 +1325,7 @@ def main():
                  'NAV_OPEN_SPY', 'NAV_SPY_REGISTRY',
                  # TH-NH-1: runtime libNavKit base/holder resolver + labelled
                  # holder fixture (merged REA verdict). Forwards the opt-in.
-                 'NAV_HOLDER_BIND',
+                 'NAV_HOLDER_BIND', 'NAV_HOLDER_TRACE',
                  'NAV_CANARY',
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',

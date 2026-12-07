@@ -188,6 +188,16 @@ nav)
     /bin/busybox tail -40 /tmp/nav-holder.log 2>/dev/null
     /bin/busybox ls -l /tmp/nav-holder.log 2>&1
     echo SIX_NAV_HOLDER_END
+    # U1a gate readout (notes/re/confstore-abi-2026-12-07.md §6): the gate and
+    # key-function trace markers plus the crash-PC counts that decide the
+    # verdict ("MANAGER state=real" + crash PC moved off 0x3823a168 = pass).
+    echo SIX_NAV_PERS
+    /bin/busybox grep -a '^NAC_NAV_PERS_' "$WORK/navkit.log" 2>/dev/null \
+        | /bin/busybox tail -40
+    /bin/busybox tail -40 /tmp/nav-holder.log 2>/dev/null \
+        | /bin/busybox grep -a '^NAC_NAV_PERS_\|^NAC_NAV_HOLDER TRACE'
+    echo "SIX_NAV_CRASH_3823A168=$(/bin/busybox grep -ac '0x3823a168' "$WORK/navkit.log" 2>/dev/null)"
+    echo SIX_NAV_PERS_END
     echo SIX_NAV_CRASH_SITE
     echo "SIX_NAV_CRASH_38F8B2CC=$(/bin/busybox grep -ac '0x38f8b2cc' "$WORK/navkit.log" 2>/dev/null)"
     /bin/busybox grep -a 'CRASH DETECTED\|NAC_RT_CRASH sig=' "$WORK/navkit.log" 2>/dev/null \
