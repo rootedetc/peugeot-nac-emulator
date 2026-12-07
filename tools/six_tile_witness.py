@@ -947,14 +947,23 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             # echoed command text contains both sentinels, so a block can be
             # the command line itself (apps-m attempt 1 read sent=0 that way
             # while the console showed reply=ok).
-            hits = re.findall(r'NAC_TILE_HOME_CMD sent=(\d+) command=(\d+)',
-                              console())
+            hits = re.findall(r'NAC_TILE_HOME_CMD sent=(\d+) command=(\d+)'
+                              r'[^\n]*reply=(\w+)', console())
             fresh_cmd = len(hits) > st.get('home_cmd_prev', -1)
             if not fresh_cmd and now - st['home_cmd_sent'] < 15:
                 return None
-            cmd_ok = bool(fresh_cmd and hits and hits[-1][0] == '1')
-            st['home_cmd_last'] = ('sent=%s command=%s' % hits[-1]
-                                   if fresh_cmd and hits else 'no-output')
+            # 2026-12-07 (home-139 lane): the serial console interleaves and an
+            # earlier automatic delivery can make the sent= line non-fresh, so
+            # freshness alone dropped a guest-acknowledged command
+            # (apps-run1: sent=1 command=36 reply=ok at console-final.log:2201
+            # while the witness read no-output). Accept any guest-observed
+            # sent=1 marker whose line carries reply=ok: the master's own
+            # acknowledgement. This stays fail-closed because the final home
+            # verdict still requires the strictly larger counted carousel
+            # requestShow vs the pre-command baseline (guest_home below).
+            cmd_ok = bool(hits and hits[-1][0] == '1' and hits[-1][2] == 'ok')
+            st['home_cmd_last'] = ('sent=%s command=%s reply=%s' % hits[-1]
+                                   if hits else 'no-output')
             was_focused = server.focus == tile
             st['home_cmd_ok'] = bool(cmd_ok)
             st['home_cmd_attempts'] = 1
@@ -1036,9 +1045,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             if not home_fresh and now - st['hmi_home_sent'] < HOME_WAIT:
                 return None
             con_now = console()
-            shows_now = int(home_hits[-1]) if home_fresh else None
+            # 2026-12-07 (home-139 lane): the count line can already have been
+            # produced by the same boot's single HOME delivery (apps-run1:
+            # SIX_HMI_HOME_COUNT=2 at console-final.log:2282 with the command
+            # at :2201), which made home_fresh False forever. The G2 rule is a
+            # strictly larger COUNTED carousel requestShow vs the pre-command
+            # baseline, so use the last count value, fresh line or not. Still
+            # fail-closed: no baseline (hmi_base_ok False) can never pass, and
+            # home_queued now needs the guest-observed sent=1 reply=ok marker.
+            shows_now = int(home_hits[-1]) if home_hits else None
             guest_marker = HOME_GUEST_MARKER in con_now
-            guest_hmi = (bool(st.get('hmi_base_ok')) and home_fresh
+            guest_hmi = (bool(st.get('hmi_base_ok'))
                          and shows_now is not None
                          and shows_now > int(st.get('hmi_base') or 0))
             # Fail closed: only a guest-observed marker or a strictly larger

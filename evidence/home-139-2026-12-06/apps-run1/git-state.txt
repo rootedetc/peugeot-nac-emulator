@@ -1,0 +1,12 @@
+date=2026-12-07T16:09:36Z
+branch=zeron/fleet-hmi139-pc
+head=0e7c2c6d4332521f0eab578a3b39917af75d3578
+app=apps
+slot=1
+run=apps-run1
+guest_smp=1
+guest_mem=1G
+evidence=/Users/marko/.local/share/opencode/worktree/b7cbce/fleet-hmi139-pc/evidence/home-139-2026-12-06/apps-run1
+status:
+?? emulator-rt/guest/libNacNavOpenSpy.so
+?? evidence/home-139-2026-12-06/apps-run1/
