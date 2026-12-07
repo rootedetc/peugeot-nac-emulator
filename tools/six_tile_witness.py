@@ -1170,15 +1170,22 @@ PROFILE_CRASH = (
 )
 
 def nav_holder_observation(con: str) -> dict:
-    """Read the TH-NH-1 resolver markers without turning them into a pass.
+    """Read the TH-NH-1/U1a holder + gate markers without turning them into
+    a pass.
 
-    The preload is a labelled diagnostic fixture: a bound holder proves the
-    causal chain (the 0x38f8b2cc fault should disappear), never that the real
-    profile/key contract works.  `crash_0x38f8b2cc_count` comes from the
-    evidence script's count over the whole navkit.log, not from a tail.
+    The preload is a labelled, contract-faithful stand-in (a manager object
+    SHAPE, never a service, never a store).  `manager_real` is the goal
+    marker `NAC_NAV_HOLDER MANAGER state=real`; the crash counts come from
+    the evidence script's whole-log counts, not from a truncated tail.
+    `verdict` is the explicit wording the nav-holder plan note (2026-12-07)
+    asks for, and it never says more than the markers do.
     """
     lines = [l.strip() for l in con.splitlines()
              if l.lstrip().startswith('NAC_NAV_HOLDER ')]
+    gate = [l.strip() for l in con.splitlines()
+            if l.lstrip().startswith('NAC_NAV_PERS_GATE ') or
+            l.lstrip().startswith('NAC_NAV_PERS_STORE ') or
+            l.lstrip().startswith('NAC_NAV_PERS_KEY ')]
     base = holder = bound = None
     managers = []
     for line in lines:
@@ -1191,21 +1198,67 @@ def nav_holder_observation(con: str) -> dict:
                 managers.append(tok.split('=', 1)[1])
         if ' BIND ' in line:
             bound = ' ok=1' in line
-    crash_count = None
+    counts = {}
     for line in con.splitlines():
         s = line.strip()
-        if s.startswith('SIX_NAV_CRASH_38F8B2CC='):
-            try:
-                crash_count = int(s.split('=', 1)[1])
-            except ValueError:
-                crash_count = None
+        for name in ('38F8B2CC', '3823A168'):
+            key = 'SIX_NAV_CRASH_' + name + '='
+            if s.startswith(key):
+                try:
+                    counts['0x' + name.lower()] = int(s.split('=', 1)[1])
+                except ValueError:
+                    counts['0x' + name.lower()] = None
+    manager_real = any('MANAGER state=real' in l for l in lines)
+    this_bad = any('this_bad=1' in l for l in gate)
+    gate_rc = None
+    for l in gate:
+        if 'site=0x3823a178' in l:
+            for tok in l.split():
+                if tok.startswith('rc='):
+                    try:
+                        gate_rc = int(tok.split('=', 1)[1])
+                    except ValueError:
+                        gate_rc = None
+    fd04_rc = None
+    for l in gate:
+        if l.startswith('NAC_NAV_PERS_KEY '):
+            for tok in l.split():
+                if tok.startswith('fd04_rc='):
+                    try:
+                        fd04_rc = int(tok.split('=', 1)[1])
+                    except ValueError:
+                        fd04_rc = None
+    crash_168 = counts.get('0x3823a168')
+    if manager_real and crash_168 == 0:
+        verdict = ('gate_passed: MANAGER state=real and the 0x3823a168 fault '
+                   'is gone')
+    elif manager_real:
+        verdict = ('gate_passed_manager_real_but_0x3823a168_still_counted: '
+                   'the crash PC did NOT move')
+    elif this_bad:
+        verdict = ('U1a_open: this_bad=1 (the object in the gate `this` role '
+                   'is not a shipped object) with 0x3823a168=%s' % crash_168)
+    elif crash_168:
+        verdict = ('U1a_open: still 0x3823a168 (mutex-object identity still '
+                   'wrong)')
+    else:
+        verdict = ('no_claim: no gate markers and no 0x3823a168 count in this '
+                   'console')
     return {
         'markers': lines[-16:],
+        'gate_markers': gate[-16:],
         'bias': base,
         'holder': holder,
         'bound': bound,
         'managers': managers[-6:],
-        'crash_0x38f8b2cc_count': crash_count,
+        'manager_real': manager_real,
+        'this_bad': this_bad,
+        'gate_rc_first': gate_rc,
+        'fd04_rc': fd04_rc,
+        'crash_counts': counts,
+        'verdict': verdict,
+        # kept for older readouts that keyed on the single 0x38f8b2cc count
+        'crash_0x38f8b2cc_count': counts.get('0x38f8b2cc'),
     }
 
 

@@ -605,7 +605,14 @@ start_nav_stack() {
                 nac_ld="LD_PRELOAD=$NAC_DIR/libNacNavHolderBind.so"
             fi
             nac_holder_env="NAC_NAV_HOLDER_BIND=1 NAC_NAV_HOLDER_LOG=/tmp/nav-holder.log"
-            echo "NAC_TILE_NAV_HOLDER_BIND preload=$NAC_DIR/libNacNavHolderBind.so mode=bind"
+            # opt-in trace of the gate (0x3823a144) / key function
+            # (0x3824fd04): a first-word redirection restored on unload, so
+            # the run's evidence must say so (see the nav-holder plan note).
+            case "${NAC_RT_NAV_HOLDER_TRACE:-0}" in
+                pers|fd04|both)
+                    nac_holder_env="$nac_holder_env NAC_RT_NAV_HOLDER_TRACE=${NAC_RT_NAV_HOLDER_TRACE}" ;;
+            esac
+            echo "NAC_TILE_NAV_HOLDER_BIND preload=$NAC_DIR/libNacNavHolderBind.so mode=bind trace=${NAC_RT_NAV_HOLDER_TRACE:-0}"
         else
             # On-but-not-packed must not look like a clean "switch off" run.
             echo "NAC_TILE_NAV_HOLDER_BIND_MISSING switch=1 path=$NAC_DIR/libNacNavHolderBind.so"
