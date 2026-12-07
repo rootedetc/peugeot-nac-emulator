@@ -166,7 +166,28 @@ def main(argv=None):
     rc, why = 5, "unknown"
     try:
         if not wait_console(SHELL_PROMPT, console, t0 + args.entry_timeout, proc):
-            why = "no_initramfs_prompt"
+            # 2026-12-07 lead fix (driver-A run1 was no_initramfs_prompt): the
+            # RT initramfs shell is busybox sh on a PIPE -- it does not print
+            # an interactive "/ # " prompt before receiving input, so waiting
+            # for the prompt never fires (qemu_rt3's own diagnostic lane types
+            # the entry blind instead). Fall back to typing the entry blind
+            # after the prompt wait expires; the entry is idempotent
+            # (swl-probe.sh re-checks the mount) and the END marker still
+            # decides the verdict.
+            print("SWL_SESSION_PROMPT absent; typing entry blind "
+                  "(busybox sh on a pipe shows no pre-input prompt)", flush=True)
+            send_bytes(proc, (line + "\n").encode("ascii"))
+            print("SWL_SESSION_ENTRY_TYPED_BLIND bytes=%d" % len(line), flush=True)
+            wait_console(ROOTFS_OK, console,
+                         min(time.monotonic() + 240, t0 + args.deadline), proc)
+            if wait_console(END_RE, console, t0 + args.deadline, proc):
+                blk = console.read_bytes()
+                if END_RE.search(blk):
+                    rc, why = 0, "end_marker_blind_entry"
+                else:
+                    rc, why = 5, "helper_or_entry_failure"
+            else:
+                why = "no_end_marker_blind_entry"
         else:
             print("SWL_SESSION_PROMPT seen", flush=True)
             send_bytes(proc, (line + "\n").encode("ascii"))
