@@ -1159,6 +1159,22 @@ def build_nav_open_spy():
     print((r.stdout.strip().splitlines() or ["libNacNavOpenSpy built"])[-1])
 
 
+def build_swl_validate_probe():
+    """Opt-in SWL verifier driver helper (P2 U2/U7 discriminator, one slot).
+
+    A guest binary that dlopen()s the SHIPPED /usr/lib/libswlprodext.so and calls
+    SwlProdValidateMedia() once; only ever executed when NAC_SWL_VALIDATE_PROBE=1
+    (emulator-rt/guest/swl-probe.sh). Packed as a normal guest/ file.
+    Report: tools/swl_validate_readout.py; plan: notes/swl-driverA-run-2026-12-07.md.
+    """
+    script = EMU / "guest-src/build_swl_validate_probe.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("swl validate probe build failed")
+    print((r.stdout.strip().splitlines() or ["nac-swl-validate-probe built"])[-1])
+
+
 def build_nav_holder_bind():
     """Opt-in runtime resolver for the libNavKit load base and the live
     IActiveUserProfileManager holder (merged REA verdict 2026-12-06).
@@ -1259,6 +1275,7 @@ def run_all():
     build_stat_spy()
     build_nav_open_spy()
     build_nav_holder_bind()
+    build_swl_validate_probe()
     build_pcl_spy()
     build_carplay_profile()
     build_pcl_seed()
