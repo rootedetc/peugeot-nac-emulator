@@ -115,7 +115,7 @@ at nac-exploit-lab.
   `re/swl-verifier-2026-12-07.md`, `re/nav-cpersistence-32-2026-12-07.md`,
   `re/confstore-abi-2026-12-07.md`, `re/internet-service-contract-2026-12-07.md`,
   `re/internet-features-u1-2026-12-07.md`, `re/wifi-mgrservice-contract-2026-12-07.md`,
-  `re/exttemp-master-sensorplane-2026-12-07.md`,
+  `re/exttemp-master-sensorplane-2026-12-07.md`, `exttemp-run7-2026-12-07.md`,
   `phone-run-2026-12-07.md`, `nav-holder-run-2026-12-07.md`,
   `swl-driverA-run-2026-12-07.md`, `media-open-trigger-run-2026-12-07.md`,
   `climate-r1-run-2026-12-07.md`, `ext-temperature-2026-12-06.md`,
