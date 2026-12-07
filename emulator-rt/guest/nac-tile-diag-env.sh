@@ -46,6 +46,12 @@ nac_tile_diag_write() {
         printf 'NAC_RT_NAV_HOLDER_TRACE=%s\n' "${NAC_RT_NAV_HOLDER_TRACE:-0}"
         printf 'NAC_TILE_CLIMATE_PORT=%s\n' "${NAC_TILE_CLIMATE_PORT:-5562}"
         printf 'NAC_TILE_MMS_MODE=%s\n' "${NAC_TILE_MMS_MODE:-off}"
+        printf 'NAC_TILE_PHONE_MODE=%s\n' "${NAC_TILE_PHONE_MODE:-off}"
+        printf 'NAC_TILE_PHONE_KEY_PROBE=%s\n' "${NAC_TILE_PHONE_KEY_PROBE:-0}"
+        printf 'NAC_TILE_PHONE_KEYS=%s\n' "${NAC_TILE_PHONE_KEYS:-}"
+        printf 'NAC_PHONE_MOCK_DEVICE_CONNECTION=%s\n' \
+            "${NAC_PHONE_MOCK_DEVICE_CONNECTION:-2}"
+        printf 'NAC_PHONE_MOCK_TYPE_SWEEP=%s\n' "${NAC_PHONE_MOCK_TYPE_SWEEP:-}"
     } >"$nac_tdiag_tmp" 2>/dev/null; then
         mv "$nac_tdiag_tmp" "$nac_tdiag_file" 2>/dev/null && return 0
     fi
@@ -65,5 +71,10 @@ nac_tile_diag_load() {
     export NAC_RT_VEHICLE_KIND NAC_RT_NAV_OPEN_SPY NAC_RT_NAV_SPY_REGISTRY
     export NAC_RT_NAV_HOLDER_BIND NAC_RT_NAV_HOLDER_TRACE
     export NAC_TILE_CLIMATE_PORT NAC_TILE_MMS_MODE NAC_TILE_PORT_BASE
+    # Phone lane (D6): the launcher's provider/sweep knobs.  Only the switch
+    # names are persisted here; every NAC_PHONE_MOCK_* fixture value is also in
+    # qemu_rt3's verbatim forward list, so both paths carry them.
+    export NAC_TILE_PHONE_MODE NAC_TILE_PHONE_KEY_PROBE NAC_TILE_PHONE_KEYS
+    export NAC_PHONE_MOCK_DEVICE_CONNECTION NAC_PHONE_MOCK_TYPE_SWEEP
     return 0
 }

@@ -37,24 +37,6 @@ client=${NAC_HOME_CLIENT_ID:-HMIInternalApplication}
 cmd=${1:-${NAC_HOME_CMD:-32}}
 wait_ms=${NAC_TILE_HOME_CMD_WAIT_MS:-3000}
 
-# Re-assert the stock internal-application identity immediately before the HK
-# call. The master's stored client id (+0x298) can be overwritten later in the
-# boot by the running HMI/app registration; app-phone run6 shows runup after=0
-# at HOME time even though the boot-time W1 sequence set it (run3/5 runup
-# after=1 earlier). setHMIInternalAppId is the shipped broker method that
-# writes it (same call the W1 sequence uses); no reply is faked.
-if [ "${NAC_HOME_SET_INTERNAL_APP:-1}" = 1 ]; then
-    ia_spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.setHMIInternalAppId|V:s:$client"
-    ia_out=$(DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" NAC_DBUS_CALL="$ia_spec" \
-          NAC_DBUS_CALL_WAIT_MS="$wait_ms" \
-          LD_PRELOAD="$NAC_DIR/libNacDbusCall.so" "$CALL_EXE" true 2>&1)
-    if echo "$ia_out" | grep -q 'REPLY ok'; then
-        echo "NAC_TILE_SET_INTERNAL_APP client=$client reply=ok"
-    else
-        echo "NAC_TILE_SET_INTERNAL_APP client=$client reply=unconfirmed"
-    fi
-fi
-
 # Stock HK enable: CommandManager::checkEventGuard() returns the master's
 # HKs-enabled flag (+0x90), which is 0 until HMIMaster::sltSetFirstTimeRunupIsDone
 # runs (it does setHksEnabled(true), RE: 0x37760804 -> 0x3776ff64). Until then
@@ -74,43 +56,6 @@ if [ "${NAC_HOME_HK_ENABLE:-1}" = 1 ]; then
     else
         echo "NAC_TILE_HK_ENABLE client=$client reply=no-output"
     fi
-fi
-
-ingress=${2:-${NAC_HOME_INGRESS:-force}}
-if [ "$ingress" = vuc ]; then
-    # Stock vehicle ingress on /dev/vuc_key (ntw.ko): CommandReader reads
-    # exactly 5 raw bytes and calls CommandManager::commandReceived. The HOME
-    # frame {b0,1,0,0x24,1} is the one the force-input path cannot express:
-    # byte[1]=1 is the steering-wheel type that SSWFilter requires (the 4-byte
-    # command {0,0,0,0x24,0} always rewrites it to 0 and every filter vetoes).
-    # Fail closed unless the master itself holds the node open: a write with
-    # no reader must not look like a delivered command.
-    mp=${NAC_HOME_MASTER_PID:-}
-    [ -n "$mp" ] || mp=$(/bin/busybox pidof UIFwkMasterProcess 2>/dev/null | /bin/busybox cut -d' ' -f1)
-    fds=0
-    if [ -n "$mp" ] && [ -d "/proc/$mp/fd" ]; then
-        fds=$(/bin/busybox ls -l "/proc/$mp/fd" 2>/dev/null | /bin/busybox grep -c vuc_key)
-    fi
-    node=absent
-    [ -e /dev/vuc_key ] && node=present
-    echo "NAC_TILE_HOME_VUC_CHECK pid=${mp:-none} vuc_key_fds=$fds node=$node"
-    if [ "$fds" -ge 1 ] && [ "$node" = present ]; then
-        printf '\000\001\000\044\001' >/dev/vuc_key 2>/tmp/nac-vuc-write.err
-        rc=$?
-        echo "NAC_TILE_HOME_VUC_WRITE frame=0001002401 rc=$rc"
-        if [ "$rc" = 0 ]; then
-            echo "NAC_TILE_HOME_CMD sent=1 command=32 client=$client reply=ok ingress=vuc press=$cmd frame=0001002401"
-            exit 0
-        fi
-    else
-        echo "NAC_TILE_HOME_VUC_WRITE skipped=1 reason=no_master_fd_or_node"
-    fi
-    echo "NAC_TILE_HOME_VUC_UNAVAILABLE fds=$fds node=$node fallback=${NAC_HOME_VUC_FALLBACK:-none}"
-    if [ "${NAC_HOME_VUC_FALLBACK:-none}" != force ]; then
-        echo "NAC_TILE_HOME_CMD sent=0 command=32 client=$client reply=no-output ingress=vuc"
-        exit 1
-    fi
-    # Explicitly requested fallback: continue with the 4-byte force input.
 fi
 
 spec="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:$client|i:$cmd"

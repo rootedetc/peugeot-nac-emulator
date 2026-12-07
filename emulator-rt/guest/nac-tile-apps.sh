@@ -701,21 +701,6 @@ start_cea_stack() {
     sleep 2
 }
 
-start_phone_stack() {
-    [ "${NAC_TILE_PHONE_STACK:-1}" = 1 ] || return 0
-    if [ -x /usr/bin/hfc ] && [ -z "$(app_pid /usr/bin/hfc)" ]; then
-        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
-            LD_LIBRARY_PATH=/usr/lib/ /usr/bin/hfc 1 >"$work/hfc.log" 2>&1 & )
-        echo "NAC_TILE_PHONE_STACK launch=hfc"
-    fi
-    if [ -x /usr/bin/TelephonyService ] && [ -z "$(app_pid /usr/bin/TelephonyService)" ]; then
-        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
-            XDG_RUNTIME_DIR=/tmp /usr/bin/TelephonyService >"$work/telephony.log" 2>&1 & )
-        echo "NAC_TILE_PHONE_STACK launch=TelephonyService"
-    fi
-    sleep 2
-}
-
 domain() {   # bus path iface.method
     dbus-send --system --print-reply --reply-timeout=5000 --dest="$1" "$2" "$3" 2>/dev/null \
         | head -3
@@ -853,6 +838,164 @@ stage_media_cas() {
     return 0
 }
 
+# Phone tile stack: hfc (audio routing) + the shipped TelephonyService +
+# (opt-in) the data-only plugin stand-in.  Replaces the earlier empty stub:
+# before it, `phone` started PhoneApplication with no telephony stack at all.
+start_phone_stack() {
+    [ "${NAC_TILE_PHONE_STACK:-1}" = 1 ] || return 0
+    # The plugin must own the name before TelephonyService scans the bus:
+    # otherwise the loader has no plugin and the parent SetActivation takes its
+    # "no plugin for that phoneID" branch (TelephonyService 0x63ee4).
+    start_phone_provider
+    if [ -x /usr/bin/hfc ] && [ -z "$(app_pid /usr/bin/hfc)" ]; then
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp \
+            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
+            LD_LIBRARY_PATH=/usr/lib/ /usr/bin/hfc 1 >"$work/hfc.log" 2>&1 & )
+        echo "NAC_TILE_PHONE_STACK launch=hfc"
+    fi
+    if [ -x /usr/bin/TelephonyService ] && [ -z "$(app_pid /usr/bin/TelephonyService)" ]; then
+        # TelephonyService imports the shipped persistence client and resolves
+        # its resources through sd_pid_get_unit; the real unit is
+        # oip-pi-telephonyservice.service (WatchdogSec=10, BusName=
+        # com.contiautomotive.TelephonyService). Started outside that unit it
+        # exited before owning the name and never called the plugin (app-phone
+        # run1/run2: empty telephony.log, bus name absent, zero
+        # NAC_PHONE_MOCK_CALL). nac-fake-unit.sh is the cgroup stand-in the nav
+        # stack already uses: no library is patched and the process really runs
+        # in that unit. The rc lands in telephony.log so "exited" and "blocked
+        # before RequestName" stay distinguishable.
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp NAC_RT_FAKE_UNITS="${NAC_RT_FAKE_UNITS:-1}" \
+            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
+            /bin/sh "$NAC_DIR/nac-fake-unit.sh" oip-pi-telephonyservice.service \
+            /usr/bin/TelephonyService >"$work/telephony.log" 2>&1
+          echo "NAC_TILE_PHONE_TELEPHONY_EXIT rc=$?" >>"$work/telephony.log" ) &
+        echo "NAC_TILE_PHONE_STACK launch=TelephonyService unit=oip-pi-telephonyservice.service"
+    fi
+    sleep 2
+    for _pb in /usr/bin/hfc /usr/bin/TelephonyService; do
+        _pp=$(app_pid "$_pb")
+        echo "NAC_TILE_PHONE_STACK_ALIVE bin=${_pb##*/} pid=${_pp:-0}"
+    done
+    # Readiness gate on the stock interface: PhoneApplication starts right
+    # after this function and under TCG the plugin scan can still be running.
+    # Wait (bounded) until TelephonyService's own GetPhoneDeviceList reports a
+    # device, so the shipped app's PhoneApi sees the list at startup instead
+    # of caching the disconnected state. Read-only stock call.
+    _pi=0
+    _devs=0
+    while [ "$_pi" -lt "${NAC_TILE_PHONE_READY_SECS:-20}" ]; do
+        _out=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+            --dest=com.contiautomotive.TelephonyService \
+            /com/contiautomotive/TelephonyService/TSObject \
+            com.contiautomotive.TelephonyService.PluginManager.GetPhoneDeviceList \
+            2>/dev/null)
+        _devs=$(echo "$_out" | /bin/busybox grep -a 'uint16' \
+            | /bin/busybox head -1 | /bin/busybox awk '{print $2}')
+        [ -n "$_devs" ] && [ "$_devs" -ge 1 ] 2>/dev/null && break
+        _pi=$((_pi+1)); sleep 1
+    done
+    echo "NAC_TILE_PHONE_STACK devices=${_devs:-0} wait=${_pi}s"
+    # Activation preflight (D6 discriminator). Only the paired fixture drives
+    # it; no-phone keeps the real disconnected state. See phone_activation_probe.
+    [ "${NAC_TILE_PHONE_MODE:-off}" = paired ] && phone_activation_probe
+    return 0
+}
+
+# One-line, parseable readout of the parent PluginManager for ONE phoneID key.
+# All replies are the shipped TelephonyService's own; nothing is synthesised.
+#   NAC_PHONE_PROBE key='<key>' activation=<i|?> connection=<i|?> type=<i|?>
+# A missing int leaves '?' so a timeout can never look like a value.
+phone_probe() {   # key
+    _ts=/com/contiautomotive/TelephonyService/TSObject
+    _pm=com.contiautomotive.TelephonyService.PluginManager
+    _pa=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=com.contiautomotive.TelephonyService "$_ts" \
+        $_pm.GetActivation string:"$1" 2>&1 \
+        | /bin/busybox grep -a 'int32' | /bin/busybox head -1 \
+        | /bin/busybox awk '{print $2}')
+    _pc=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=com.contiautomotive.TelephonyService "$_ts" \
+        $_pm.GetDeviceConnection string:"$1" 2>&1 \
+        | /bin/busybox grep -a 'int32' | /bin/busybox head -1 \
+        | /bin/busybox awk '{print $2}')
+    _pt=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
+        --dest=com.contiautomotive.TelephonyService "$_ts" \
+        $_pm.GetPhoneType string:"$1" 2>&1 \
+        | /bin/busybox grep -a 'int32' | /bin/busybox head -1 \
+        | /bin/busybox awk '{print $2}')
+    echo "NAC_PHONE_PROBE key='$1' activation=${_pa:-?} connection=${_pc:-?} type=${_pt:-?}"
+}
+
+# The §9 discriminator (notes/re/phone-telephony-contract-2026-12-07.md):
+# parent PluginManager.SetActivation(phoneID: s, activ: b) -> (reqError: i).
+#   reqError=0  -> the handler had a plugin for that key and forwarded the
+#                  request (TelephonyService 0x63f18 -> 0x63f20);
+#   reqError=4  -> the handler has no plugin for that key (0x63ee0/0x63ee4).
+# keys probed, in order: NAC_TILE_PHONE_KEYS (host override), then the first
+# aggregate list entry TelephonyService itself reports, then the three
+# literals the RE note pins (object path, plugin object, bus name).
+#   NAC_TILE_PHONE_ACTIVATE try=<n> key='<k>' reqError=<i|?>
+#   NAC_TILE_PHONE_AGGREGATE try=<n> key='<k>' activation=<i|?> connection=<i|?> type=<i|?> list=[<name>,<connection>,<type>]
+#   NAC_PHONE_MOCK_SET_ACTIVATION active=1 (from the stand-in, proves forward)
+phone_activation_probe() {
+    _ts=/com/contiautomotive/TelephonyService/TSObject
+    _pm=com.contiautomotive.TelephonyService.PluginManager
+    _agg=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=4000 \
+        --dest=com.contiautomotive.TelephonyService "$_ts" \
+        $_pm.GetPhoneDeviceList 2>&1)
+    _first=$(echo "$_agg" | /bin/busybox grep -a 'string "' \
+        | /bin/busybox head -1 | /bin/busybox sed \
+        's/.*string "\([^"]*\)".*/\1/' 2>/dev/null)
+    _keys=${NAC_TILE_PHONE_KEYS:-}
+    [ -n "$_first" ] && _keys="$_first ${_keys:+$_keys }"
+    if [ "${NAC_TILE_PHONE_KEY_PROBE:-0}" = 1 ]; then
+        _keys="$_keys /com/contiautomotive/Telephony/BtObject0 \
+/com/contiautomotive/PhonePlugin_BT/PPObject com.contiautomotive.PhonePlugin_BT"
+    fi
+    [ -n "$_keys" ] || _keys=com.contiautomotive.PhonePlugin_BT
+    _want=${NAC_PHONE_MOCK_DEVICE_CONNECTION:-2}
+    _n=0
+    for _k in $_keys; do
+        _set=$(/usr/bin/dbus-send --system --print-reply \
+            --reply-timeout=4000 \
+            --dest=com.contiautomotive.TelephonyService "$_ts" \
+            $_pm.SetActivation string:"$_k" boolean:true 2>&1)
+        _err=$(echo "$_set" | /bin/busybox grep -a 'int32' \
+            | /bin/busybox head -1 | /bin/busybox awk '{print $2}')
+        echo "NAC_TILE_PHONE_ACTIVATE try=$_n key='$_k' reqError=${_err:-?}"
+        _agg=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=4000 \
+            --dest=com.contiautomotive.TelephonyService "$_ts" \
+            $_pm.GetPhoneDeviceList 2>&1)
+        # list=[<name>,<connection>,<type>]: the aggregate entry's own fields
+        # (the shipped shape is (q count, a(sis) (phoneId, phoneType, name)),
+        # and connection is the parent's GetDeviceConnection for the entry's
+        # phoneId).  Fixed field order, no reply header, so a reader can parse
+        # it; the reply header is what used to make these unreadable.
+        _name=$(echo "$_agg" | /bin/busybox grep -a 'string "' \
+            | /bin/busybox head -1 | /bin/busybox sed \
+            's/.*string "\([^"]*\)".*/\1/' 2>/dev/null)
+        _ty=$(echo "$_agg" | /bin/busybox grep -a 'int32' \
+            | /bin/busybox head -1 | /bin/busybox awk '{print $2}')
+        _co=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
+            --dest=com.contiautomotive.TelephonyService "$_ts" \
+            $_pm.GetDeviceConnection string:"${_name:-$_k}" 2>&1 \
+            | /bin/busybox grep -a 'int32' | /bin/busybox head -1 \
+            | /bin/busybox awk '{print $2}')
+        echo "NAC_TILE_PHONE_AGGREGATE try=$_n key='$_k' activation=${_err:-?} connection=${_co:-?} type=${_ty:-?} list=[${_name:-?},${_co:-?},${_ty:-?}]"
+        phone_probe "$_k"
+        _pc=${_co:-?}
+        # Stop at the first key the parent accepted AND that reports the
+        # fixture's connected state: further SetActivation calls on other keys
+        # would only add noise (and a second activation request to a plugin
+        # that is already there).
+        [ "${_err:-?}" = 0 ] && [ "${_pc:-?}" = "$_want" ] && break
+        _n=$((_n+1))
+    done
+    return 0
+}
+
 # Opt-in Media content provider (NAC_TILE_MMS_MODE=mock).
 #
 # The knob is NAC_TILE_*-prefixed on purpose: only NAC_TILE_*/NAC_RT_TILE_*/
@@ -912,6 +1055,81 @@ start_media_provider() {
         i=$((i+1)); sleep 0.5
     done
     echo "NAC_MMS_PROVIDER_TIMEOUT secs=10"
+    return 1
+}
+
+# ---- Phone tile: data-only Bluetooth phone-plugin provider (opt-in) --------
+#
+# NAC_TILE_PHONE_MODE=paired|no-phone starts the data-only stand-in
+# libNacPhoneMock.so on the *plugin* boundary the shipped TelephonyService
+# aggregates.  Nothing is replaced: PhoneApplication, TelephonyService and hfc
+# stay the shipped binaries; the stand-in answers only the
+# com.contiautomotive.PhonePlugin.* contract pinned by tools/
+# phone_service_contract.py and notes/re/phone-telephony-contract-2026-12-07.md
+# §4.  Default `off` keeps the historic run unchanged (no stand-in started).
+#
+# The knob is NAC_TILE_*-prefixed on purpose: only NAC_TILE_*/NAC_RT_TILE_*/
+# NAC_HOME_* vars ride the gate's typed export preamble into the guest, and
+# qemu_rt3's verbatim list carries the NAC_PHONE_MOCK_* ones (same trap
+# NAC_TILE_MMS_MODE hit, data-fleet-2..7).
+#
+# Sweep knobs (all data-only, all echoed as fixture):
+#   NAC_PHONE_MOCK_DEVICE_CONNECTION   i reported by DeviceConnectionChanged
+#   NAC_PHONE_MOCK_TYPE_SWEEP          comma list re-announced in a sweep
+#   NAC_PHONE_MOCK_ACTIVATION          initial activation bool (default=mode)
+start_phone_provider() {
+    mode=${NAC_TILE_PHONE_MODE:-off}
+    echo "NAC_PHONE_PROVIDER_ENV mode=$mode diagenv=$([ -f /tmp/nac-tile-diag.env ] && echo present || echo absent)"
+    case "$mode" in
+        off|"")
+            echo "NAC_PHONE_PROVIDER_OFF mode=${mode:-unset}"
+            return 0
+            ;;
+        paired|no-phone) ;;
+        *)
+            echo "NAC_PHONE_PROVIDER_BAD_MODE mode=$mode"
+            return 1
+            ;;
+    esac
+    [ -e "$NAC_DIR/libNacPhoneMock.so" ] || {
+        echo "NAC_PHONE_PROVIDER_MISSING path=$NAC_DIR/libNacPhoneMock.so"
+        return 1
+    }
+    if owned com.contiautomotive.PhonePlugin_BT; then
+        echo "NAC_PHONE_PROVIDER_PREOWNED name=com.contiautomotive.PhonePlugin_BT"
+        return 0
+    fi
+    old=$(cat /tmp/nac-phone-mock.pid 2>/dev/null)
+    [ -n "$old" ] && kill "$old" 2>/dev/null
+    DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" \
+        NAC_PHONE_MOCK_MODE="$mode" \
+        NAC_PHONE_MOCK_NAME="${NAC_PHONE_MOCK_NAME:-Pixel 7}" \
+        NAC_PHONE_MOCK_MODEL="${NAC_PHONE_MOCK_MODEL:-Pixel 7}" \
+        NAC_PHONE_MOCK_MANUFACTURER="${NAC_PHONE_MOCK_MANUFACTURER:-Google}" \
+        NAC_PHONE_MOCK_SW_VERSION="${NAC_PHONE_MOCK_SW_VERSION:-14.0-fixture}" \
+        NAC_PHONE_MOCK_IMEI="${NAC_PHONE_MOCK_IMEI:-353918070000010}" \
+        NAC_PHONE_MOCK_OPERATOR="${NAC_PHONE_MOCK_OPERATOR:-Fixture Mobile}" \
+        NAC_PHONE_MOCK_MAC="${NAC_PHONE_MOCK_MAC:-3c:5a:b4:11:22:33}" \
+        NAC_PHONE_MOCK_DEVICE_CONNECTION="${NAC_PHONE_MOCK_DEVICE_CONNECTION:-2}" \
+        NAC_PHONE_MOCK_TYPE_SWEEP="${NAC_PHONE_MOCK_TYPE_SWEEP:-}" \
+        NAC_PHONE_MOCK_ACTIVATION="${NAC_PHONE_MOCK_ACTIVATION:-}" \
+        LD_PRELOAD="$NAC_DIR/libNacPhoneMock.so" \
+        /bin/busybox sleep 900 >/tmp/nac-phone-mock.log 2>&1 &
+    echo $! >/tmp/nac-phone-mock.pid
+    echo "NAC_PHONE_PROVIDER_START pid=$! mode=$mode"
+    i=0
+    while [ "$i" -lt 20 ]; do
+        if /bin/busybox grep -q 'NAC_PHONE_MOCK_NAME_OWNED' /tmp/nac-phone-mock.log 2>/dev/null; then
+            echo "NAC_PHONE_PROVIDER_READY name=com.contiautomotive.PhonePlugin_BT secs=$((i/2))"
+            return 0
+        fi
+        if /bin/busybox grep -q 'NAC_PHONE_MOCK_NAME_BUSY' /tmp/nac-phone-mock.log 2>/dev/null; then
+            echo "NAC_PHONE_PROVIDER_BUSY name=com.contiautomotive.PhonePlugin_BT"
+            return 1
+        fi
+        i=$((i+1)); sleep 0.5
+    done
+    echo "NAC_PHONE_PROVIDER_TIMEOUT secs=10"
     return 1
 }
 
