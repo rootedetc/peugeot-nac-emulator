@@ -642,13 +642,81 @@ def finalize_run_record(record, manifest, path, summary, returncode):
     return result
 
 
+def run_app(parser, args):
+    """One gated boot that opens every planned screen of one app.
+
+    The plan (``tools/screen_tour_plan.json``) is regenerated first so the run
+    always uses the committed geometry; then six_tile_witness boots the tile
+    with ``SIX_TOUR_APP`` and walks the steps. The child writes
+    ``screen-tour-<app>.json``; this process prints the fail-closed table and
+    exits non-zero unless every planned screen opened for real.
+    """
+    import screen_tour_plan as PLAN  # noqa: PLC0415 - tools/ is on sys.path
+    plan_path = ROOT / PLAN.PLAN_JSON
+    try:
+        manifest = json.loads((ROOT / MANIFEST).read_text())
+        validate_manifest(manifest)
+        plan = PLAN.build_plan(manifest, ROOT / PLAN.UI)
+        plan_path.write_text(json.dumps(plan, indent=2) + '\n')
+        app_plan = plan['apps'][args.run_app]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        parser.error(str(exc))
+    steps = __import__('screen_tour_run').steps_from_plan(app_plan, manifest)
+    if not steps['root']:
+        parser.error(f'{args.run_app}: no tile root in the plan')
+    if args.evidence is None:
+        parser.error('--run-app requires a fresh --evidence directory')
+    ev = args.evidence.resolve()
+    ev.mkdir(parents=True, exist_ok=False)
+    (ev / 'plan.json').write_text(json.dumps(app_plan, indent=2) + '\n')
+    print(f'screen tour {args.run_app}: root={Path(steps["root"]).name} '
+          f'primary={steps["primary"]} secondary={steps["secondary"]} '
+          f'skipped={len(steps["skipped"])}', flush=True)
+    slot = uicontrols_ports.slot_from_env()
+    env = dict(os.environ, SIX_TILES=app_plan['stream'], SIX_EVIDENCE=str(ev),
+               SIX_TOUR_APP=args.run_app, SIX_TOUR_PLAN=str(plan_path),
+               SIX_TILE_RETRIES=os.environ.get('SIX_TILE_RETRIES', '0'),
+               NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0',
+               SIX_PORTS=uicontrols_ports.port_range(slot),
+               SIX_STREAM_NAMES=uicontrols_ports.stream_names(slot),
+               NAC_TILE_PORT_BASE=str(uicontrols_ports.port_base(slot)),
+               NAC_RT_HMI_PORT=str(uicontrols_ports.port_base(slot)),
+               NAC_RT_APP_PORT_BASE=str(uicontrols_ports.port_base(slot) + 1))
+    child = subprocess.run(['sh', str(ROOT / 'tools/qemu_gate.sh'), sys.executable,
+                            str(ROOT / 'tools/six_tile_witness.py')], cwd=ROOT, env=env)
+    final_ev = final_evidence_dir(ev)
+    summary = None
+    try:
+        summary = json.loads((final_ev / f'screen-tour-{args.run_app}.json').read_text())
+    except (OSError, ValueError, TypeError):
+        pass
+    if summary is None:
+        print(f'screen tour {args.run_app}: NO-CLAIM (no screen-tour summary; '
+              f'witness exit {child.returncode})', file=sys.stderr)
+        return child.returncode or 1
+    print(f'screen tour {args.run_app}: open={summary["open"]}/'
+          f'{len(summary["screens"])} pass={summary["pass"]}')
+    for row in summary['screens']:
+        print(f'  {row["status"].upper():9s} {row["verdict"]:32s} '
+              f'{Path(row["screen"]).name}'
+              + ('' if row['status'] == 'open' else f'  -- {row.get("reason") or ""}'))
+    if child.returncode != 0:
+        return child.returncode
+    return 0 if summary.get('pass') else 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, default=ROOT / MANIFEST)
     parser.add_argument('--screen', help='exact QML path from the manifest, or a unique basename')
+    parser.add_argument('--run-app', choices=('media', 'phone', 'settings', 'drive',
+                                              'apps', 'nav'),
+                        help='one boot that walks every planned screen of this app')
     parser.add_argument('--evidence', type=Path)
     parser.add_argument('--run', action='store_true', help='explicitly opt in to a guest boot')
     args = parser.parse_args()
+    if args.run_app:
+        return run_app(parser, args)
     try:
         manifest = json.loads(args.manifest.read_text())
         validate_manifest(manifest)

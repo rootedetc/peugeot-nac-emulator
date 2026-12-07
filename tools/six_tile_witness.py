@@ -46,6 +46,7 @@ from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
 from nac_tile_router import PORTS, whd_center  # noqa: E402
 from owner_map_result import owner_map_result  # noqa: E402
 from screen_tour_witness import Tour  # noqa: E402
+import screen_tour_run as TOUR_RUN  # noqa: E402
 
 TILES = ('media', 'nav', 'settings', 'phone', 'apps', 'drive')
 SELECTED = tuple(t for t in os.environ.get('SIX_TILES', ','.join(TILES)).split(',') if t)
@@ -376,6 +377,110 @@ def click(server, x: int, y: int) -> bool:
     return ok
 
 
+# ---- per-app screen tour (notes/screen-tour-2026-12-08.md) ----------------
+# SIX_TOUR_APP=<app> turns one boot into "open every reachable screen of this
+# app" (tools/screen_tour_run.py). The plan comes from the committed
+# tools/screen_tour_plan.json; every click is real NACI input at coordinates
+# calibrated from the shipped QML. Every screen gets one verdict; the summary
+# is `screen-tour-<app>.json` in the evidence dir and is fail-closed.
+TOUR_SEND: dict = {'request': None, 'answer': None, 'sent_at': 0.0}
+
+
+def tour_app() -> str:
+    return (os.environ.get('SIX_TOUR_APP') or '').strip()
+
+
+def tour_plan_path() -> Path:
+    return Path(os.environ.get('SIX_TOUR_PLAN')
+                or (ROOT / 'tools' / 'screen_tour_plan.json'))
+
+
+def build_app_tour(app: str, tile: str):
+    """Steps for ``app`` from the committed plan; fail closed when empty."""
+    plan = json.loads(tour_plan_path().read_text())
+    manifest = json.loads((ROOT / 'tools' / 'screen_tour_manifest.json').read_text())
+    app_plan = (plan.get('apps') or {}).get(app)
+    if not app_plan:
+        raise ValueError(f'SIX_TOUR_APP={app}: app missing from the tour plan')
+    if app_plan.get('stream') != tile:
+        raise ValueError(f'SIX_TOUR_APP={app}: plan stream {app_plan.get("stream")!r} '
+                         f'does not match the booted tile {tile!r}')
+    steps = TOUR_RUN.steps_from_plan(app_plan, manifest)
+    if not steps['root']:
+        raise ValueError(f'SIX_TOUR_APP={app}: no tile root in the plan')
+    return steps, app_plan
+
+
+class AppTourAsk:
+    """Token-paired non-blocking guest reads for screen_tour_run.AppTour.
+
+    ``ask(kind, argument)`` returns an answer only when THIS witness's token
+    block came back complete on the guest console; otherwise ``None`` and the
+    caller keeps ticking. Each command is echoed as an unparsable line
+    (``echo TOURAPP...``), so a console echo can never be read as output.
+    """
+
+    def __init__(self, send_cmd, console):
+        self.send = send_cmd
+        self.console = console
+        self.outstanding = None
+        self.seq = 0
+
+    def __call__(self, kind, argument):
+        if self.outstanding is not None:
+            token, _kind = self.outstanding
+            block = re.search(rf'^{token}\n(.*?)^{token}_END$',
+                              self.console(), re.M | re.S)
+            if block:
+                self.outstanding = None
+                return block[1]
+            return None
+        self.seq += 1
+        token = f'TOURAPP_{kind}_{os.getpid()}_{self.seq}'
+        if kind == 'lines':
+            command = f'wc -l < {argument} 2>/dev/null'
+        else:
+            path, first = argument
+            command = (f'tail -n +{first} {path} 2>/dev/null '
+                       '| grep -aE "^NAC_HMI_TRACE requestShow|^NAC_TOUR_GL_FRAME" '
+                       '| tail -60')
+        self.send(f'echo {token}; {command}; echo {token}_END')
+        self.outstanding = (token, kind)
+        return None
+
+
+def app_tour_capture(evidence, step, frame, index):
+    """Write the step's PPM + PNG and return what was really saved.
+
+    ``png`` is set only when a non-empty PNG exists AND the saved PPM's RGB
+    bytes re-hash to the in-memory frame, so the verdict cannot pass on a
+    capture that was not written.
+    """
+    dest = Path(evidence) / f'{index:02d}-{Path(step.screen).stem}'
+    dest.mkdir(parents=True, exist_ok=True)
+    sha = hashlib.sha256(frame.pixels).hexdigest()
+    ppm = dest / 'screen.ppm'
+    ppm.write_bytes(frame.ppm())
+    saved = TOUR_RUN.ppm_sha256(ppm)
+    record = {'dir': dest.name, 'sha256': sha, 'sequence': frame.sequence,
+              'nonblack': TOUR_RUN.nonblack(frame.pixels),
+              'ppm_sha256': saved[2] if saved else None,
+              'png': None}
+    if saved and saved[2] == sha:
+        try:
+            from rt_viewer import save_png
+            save_png(frame, dest / 'screen.png')
+            if (dest / 'screen.png').is_file() and (dest / 'screen.png').stat().st_size:
+                record['png'] = 'screen.png'
+        except Exception as exc:  # noqa: BLE001 - a missing PNG is no-claim
+            record['detail'] = f'png write failed: {exc!r}'
+    else:
+        record['detail'] = 'saved PPM does not re-hash to the captured frame'
+    (dest / 'screen.json').write_text(json.dumps(record, indent=2) + '\n')
+    return record
+
+
+
 def witness(server, binary, *, scale, snapshot_path, poll_child):
     del binary, scale, snapshot_path
     st = {
@@ -404,6 +509,21 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         if len(SELECTED) != 1 or not path or any(row['stream'] != SELECTED[0] for row, _ in path):
             raise ValueError('screen tour requires one matching app stream')
         tour = Tour(path, EV, THRESHOLD[SELECTED[0]], click, send_cmd)
+    # Per-app screen tour: one boot, every reachable screen of SIX_TOUR_APP.
+    app_tour = None
+    app_tour_plan = None
+    if tour_app():
+        if len(SELECTED) != 1:
+            raise ValueError('SIX_TOUR_APP requires exactly one SIX_TILES entry')
+        if tour is not None:
+            raise ValueError('SIX_TOUR_APP and SIX_SCREEN_TOUR are exclusive')
+        app_tour_plan, app_tour_meta = build_app_tour(tour_app(), SELECTED[0])
+        st['app_tour_state'] = {'app': tour_app(), 'tile': SELECTED[0],
+                                'meta': {k: v for k, v in app_tour_meta.items()
+                                         if k in ('stream', 'binary', 'roots', 'counts')}}
+        st['app_tour_plan'] = app_tour_plan
+        st['app_tour_steps'] = list(app_tour_plan['steps'])
+        st['app_tour_skipped'] = list(app_tour_plan['skipped'])
 
     def current():
         return SELECTED[st['idx']] if st['idx'] < total else None
@@ -480,6 +600,34 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             summary['screen_tour'] = {'captured': tour.results,
                                       'requested': [row['qml'] for row, _ in tour.path],
                                       'error': tour.error or (None if ok else tag)}
+        if tour_app():
+            # Per-app tour verdict (notes/screen-tour-2026-12-08.md). Recorded
+            # whether or not it finished: an unfinished walk keeps its partial
+            # verdicts and the remaining steps are not_attempted, never skipped.
+            result = st.get('app_tour_result')
+            if result is None:
+                walker = st.get('walker')
+                done = walker.results if walker is not None else []
+                todo = (walker.steps[len(done):] if walker is not None else [])
+                skipped = [dict(entry, ticket='T-TOUR-SCREENID')
+                           for entry in st.get('app_tour_skipped', ())]
+                result = TOUR_RUN.summarise(tour_app(), done, skipped,
+                                            st.get('app_tour_plan') or {})
+                for step in todo:
+                    result['screens'].append({
+                        'screen': step.screen, 'title': step.title,
+                        'level': step.level, 'status': 'no_claim',
+                        'verdict': 'not_attempted',
+                        'reason': f'run ended before this step ({tag})'})
+                    result['counts']['not_attempted'] += 1
+                result['pass'] = False
+                result['incomplete'] = True
+                TOUR_RUN.write_summary(EV / f'screen-tour-{tour_app()}.json',
+                                       result)
+            summary['app_tour'] = result
+            # D9: an app tour that did not open every planned screen never
+            # passes, whatever the tile/HOME verdict says.
+            ok = bool(ok and result.get('pass'))
         # ---- home_witness run verdict (D9 wording, nav separate) -----------
         if not home_witness_off():
             per = {t: st['tiles'][t].get('home_verdict') for t in SELECTED}
@@ -1523,6 +1671,74 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['errors'].append('HOME not observed by guest (host focus only)')
             print(f'SIX {tile} home={rec["home"]} home_proof={rec["home_proof"]} '
                   f'open={rec["open"]} errors={rec["errors"]} {info}', flush=True)
+            if app_tour_plan is not None and st.get('app_tour_plan') is not None:
+                # Screens are opened from the app's own root panel, so the
+                # tour runs BEFORE the app is killed and BEFORE the stock HOME
+                # command. HOME has already been proven for this tile above.
+                st['stage'] = 20
+                st['t0'] = now
+                return None
+            send_cmd(f'sh /tmp/nac/nac-tile-apps.sh kill {tile} 2>/dev/null; echo SIX_KILLED_{tile}')
+            st['idx'] += 1
+            st['stage'] = 5
+            st['t0'] = now
+
+        elif st['stage'] == 20:
+            # ---- per-app screen tour (SIX_TOUR_APP) -----------------------
+            # The app root is still on screen and focused; every step is a
+            # real NACI click at a QML-calibrated coordinate. The walker is
+            # tools/screen_tour_run.AppTour; this stage only supplies I/O.
+            tile = current()
+            state = st.setdefault('app_tour_state', {})
+            if 'walker' not in st:
+                # The app's own root frame is the "previous" frame: the first
+                # step must produce a NEW frame, not re-capture the root.
+                # `app, tile_now` bind the values now (not the loop variable).
+                app, tile_now = tour_app(), tile
+                root_frame = server.stream_frames.get(tile_now)
+                st['ask'] = AppTourAsk(send_cmd, console)
+                st['walker'] = TOUR_RUN.AppTour(
+                    app=app, tile=tile_now, steps=st['app_tour_plan']['steps'],
+                    evidence=EV, ask=st['ask'],
+                    click=lambda x, y: click(server, x, y),
+                    frame=lambda: server.stream_frames.get(tile_now),
+                    capture=lambda step, frame: app_tour_capture(
+                        EV, step, frame, len(st['walker'].results) + 1),
+                    threshold=THRESHOLD[tile_now], previous=root_frame)
+                state['total'] = len(st['walker'].steps)
+                print(f'SIX TOUR_APP START app={app} steps={state["total"]}',
+                      flush=True)
+            walker = st['walker']
+            try:
+                more = walker.tick(now)
+            except Exception as exc:  # noqa: BLE001 - never pass on a crash
+                walker._verdict(walker.steps[min(walker.index, len(walker.steps) - 1)],
+                                'guest_capture_or_process_failure',
+                                {'detail': f'walker exception: {exc!r}'})
+                more = False
+            done = len(walker.results)
+            if done != state.get('reported'):
+                state['reported'] = done
+                last = walker.results[-1]
+                print(f'SIX TOUR_APP step={done}/{state["total"]} '
+                      f'screen={Path(last["screen"]).name} verdict={last["verdict"]}',
+                      flush=True)
+            if more and elapsed < DEADLINE:
+                return None
+            # Build the app's summary from the verdicts, the plan's skips and
+            # the plan's own exception classes, then publish it.
+            skipped = [dict(entry, ticket='T-TOUR-SCREENID')
+                       for entry in st.get('app_tour_skipped', ())]
+            summary = TOUR_RUN.summarise(tour_app(), walker.results, skipped,
+                                         st['app_tour_plan'])
+            summary['plan'] = state.get('meta')
+            summary['skipped'] = skipped
+            TOUR_RUN.write_summary(EV / f'screen-tour-{tour_app()}.json', summary)
+            st['app_tour_result'] = summary
+            print(f'SIX TOUR_APP DONE app={tour_app()} open={summary["open"]}/'
+                  f'{len(walker.results)} pass={summary["pass"]} '
+                  f'counts={json.dumps(summary["counts"], sort_keys=True)}',
+                  flush=True)
             send_cmd(f'sh /tmp/nac/nac-tile-apps.sh kill {tile} 2>/dev/null; echo SIX_KILLED_{tile}')
             st['idx'] += 1
             st['stage'] = 5
