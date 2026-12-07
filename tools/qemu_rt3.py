@@ -1377,6 +1377,11 @@ def main():
                  # the run measures nothing (must show ..._ARMED on console).
                  'NAC_MOCK_VEHICLE_SENSOR_RENAME',
                  'NAC_MOCK_VEHICLE_PEER_RELISTEN',
+                 # 2026-12-07 REGRESSION FIX (dropped by the 485db123 union
+                 # merge; test_ext_temperature_fixture fails without these):
+                 # ext-temp fixture knobs from 62da13ce must reach the guest.
+                 'NAC_RT_EXT_TEMP_AVAIL', 'NAC_RT_EXT_TEMP_WAIT',
+                 'NAC_MOCK_EXT_TEMP_RAW',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
                  'NAC_HOME_TRACE',
                  # Media content provider switch (nac-tile-apps.sh
