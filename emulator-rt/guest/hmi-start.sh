@@ -59,22 +59,18 @@ tar -xzf /tmp/nac/assets/ui-app-data-resource.tar.gz -C / ./media
 mkdir -p /run/dbus /tmp/dltoffline /run/systemd/system /dev/shm
 mount -t tmpfs tmpfs /dev/shm
 
-# On-demand tile-app diagnostics (nac-tile-apps.sh) are launched from the
-# extra.cmd/initramfs shell, which does not inherit this environment. Persist
-# the diagnostic switches in RAM so the launcher can pick them up; normal boots
-# keep them at their historical defaults and launcher behaviour is unchanged.
-# The key list and the file path live in ONE helper shared with the launcher,
-# so a switch cannot be written here and silently dropped on the read side.
-if [ -f /tmp/nac/nac-tile-diag-env.sh ]; then
-    . /tmp/nac/nac-tile-diag-env.sh
-    if nac_tile_diag_write; then
-        echo "NAC_RT_TILE_DIAG_WRITE file=$NAC_TILE_DIAG_ENV nav_open_spy=${NAC_RT_NAV_OPEN_SPY:-0} nav_spy_registry=${NAC_RT_NAV_SPY_REGISTRY:-1}"
-    else
-        echo "NAC_RT_TILE_DIAG_WRITE_FAILED file=$NAC_TILE_DIAG_ENV"
-    fi
-else
-    echo NAC_RT_TILE_DIAG_WRITE_MISSING helper=/tmp/nac/nac-tile-diag-env.sh
-fi
+# On-demand tile-app diagnostics (nac-tile-apps.sh diag) are launched from the
+# initramfs shell, which does not inherit this environment. Persist the two
+# trace switches in RAM so the launcher can pick them up; normal boots keep
+# both at 0 and the launcher behaviour is byte-identical.
+printf 'NAC_TILE_DBUS_TRACE=%s\nNAC_TILE_QML_TRACE=%s\nNAC_TILE_QT_DEBUG=%s\nNAC_RT_FAKE_UNITS=%s\nNAC_RT_STAT_SPY=%s\nNAC_RT_STAT_SPY_ALL=%s\nNAC_RT_NAV_WAIT_SECS=%s\nNAC_RT_EV_ENABLED=%s\nNAC_RT_VEHICLE_KIND=%s\nNAC_TILE_CLIMATE_PORT=%s\nNAC_TILE_MMS_MODE=%s\n' \
+    "${NAC_RT_DBUS_TRACE:-0}" "${NAC_RT_APP_QML_TRACE:-0}" "${NAC_RT_APP_QT_DEBUG:-0}" \
+    "${NAC_RT_FAKE_UNITS:-0}" "${NAC_RT_STAT_SPY:-0}" "${NAC_RT_STAT_SPY_ALL:-0}" \
+    "${NAC_RT_NAV_WAIT_SECS:-20}" \
+    "${NAC_RT_EV_ENABLED:-1}" "${NAC_RT_VEHICLE_KIND:-auto}" \
+    "${NAC_RT_TILE_CLIMATE_PORT:-5562}" \
+    "${NAC_TILE_MMS_MODE:-off}" \
+    > /tmp/nac-tile-diag.env 2>/dev/null
 
 # ---- AEC / persistence writable staging (PRIMARY fix for real-app exit) ----
 # RE, all literals from the shipped read-only rootfs:
@@ -568,8 +564,7 @@ app|combined)
     if [ "${NAC_RT_MASTER_EARLY:-0}" = "1" ]; then
         if [ "${NAC_RT_AEC_DEBUG:-1}" != "1" ]; then
             echo NAC_RT_MASTER_EARLY_SKIPPED reason=aec_debug
-        elif [ "${NAC_RT_SEED_RCT:-0}" = "1" ] || [ "${NAC_RT_SEED_HMI_LUC:-0}" = "1" ] ||
-             [ "${NAC_RT_DATETIME_DISP:-0}" = "1" ]; then
+        elif [ "${NAC_RT_SEED_RCT:-0}" = "1" ] || [ "${NAC_RT_SEED_HMI_LUC:-0}" = "1" ]; then
             echo NAC_RT_MASTER_EARLY_SKIPPED reason=persistence_seed
         else
             master_early=1
@@ -999,6 +994,40 @@ fi
     if [ "${NAC_RT_DATETIME_DISP:-0}" = "1" ]; then
         NAC_DATETIMEDISP_START_PAS=1 NAC_DATETIMEDISP_TEMP=1 \
             /bin/sh /tmp/nac/datetimedisp-seed.sh
+    fi
+    # ---- external-temperature availability fixture (opt-in) ----------------
+    # CExtTemperature::SM loads ERG_OVIP_AD4_BTEL_T_EXT_000 in
+    # do_STATE_DISPLAY_SETTING at master start. Without it the state machine
+    # settles in EXT_TEMP_ABS (SettingsSharedMemory availability 0), and
+    # slt_Ch_DAT_LI_EXT_TEMP only leaves states 2/3, so a later sensor 405
+    # value cannot make the status-line group visible (TemperatureGroup::
+    # getTemperatureAvailability returns availability == 2). This is the only
+    # pre-master point where the RCT is present and pers_admin_svc is up.
+    # 01 is an EMULATOR FIXTURE (the shipped registry default is 00); the
+    # value is written through the real PCL client and logged as fixture.
+    if [ "${NAC_RT_EXT_TEMP_AVAIL:-0}" = "1" ] && [ "$master_early" != "1" ]; then
+        nac_ext_seed=/tmp/nac/assets/pcl-master-exttemp.txt
+        nac_ext_rct=/Data/mnt-wt/ovip-sys-hmi-uifwkmasterprocess/resource-table-cfg.itz
+        n=0
+        while [ "$n" -lt "${NAC_RT_EXT_TEMP_WAIT:-10}" ] &&
+              ! { pidof pers_admin_svc >/dev/null 2>&1 &&
+                  dbus_name_present org.genivi.persistence.admin; }; do
+            n=$((n + 1))
+            sleep 1
+        done
+        if [ -f "$nac_ext_seed" ] && [ -e /tmp/nac/libNacPclSeed.so ] &&
+           [ -f "$nac_ext_rct" ] && pidof pers_admin_svc >/dev/null 2>&1 &&
+           dbus_name_present org.genivi.persistence.admin; then
+            LD_PRELOAD=/tmp/nac/libNacPclSeed.so \
+                NAC_PCL_SEED_APP=ovip-sys-hmi-uifwkmasterprocess \
+                NAC_PCL_SEED_FILE="$nac_ext_seed" \
+                /bin/busybox sleep 2
+            echo "NAC_EXT_TEMP_AVAIL_SEED key=ERG_OVIP_AD4_BTEL_T_EXT_000 value=01 source=emulator-fixture"
+        else
+            echo "NAC_EXT_TEMP_AVAIL_SEED_SKIP file=$nac_ext_seed rct=$( [ -f "$nac_ext_rct" ] && echo 1 || echo 0 ) persadmin=$( pidof pers_admin_svc >/dev/null 2>&1 && echo 1 || echo 0 ) persbus=$( dbus_name_present org.genivi.persistence.admin && echo 1 || echo 0 ) wait=${n}s"
+        fi
+    elif [ "${NAC_RT_EXT_TEMP_AVAIL:-0}" = "1" ]; then
+        echo "NAC_EXT_TEMP_AVAIL_SEED_SKIP reason=master_early_master (fixture must precede master start)"
     fi
     if [ "$master_early" = "1" ]; then
         echo NAC_RT_MASTER_EARLY_REUSED

@@ -1,0 +1,11 @@
+# app: ovip-sys-hmi-uifwkmasterprocess
+# EMULATOR FIXTURE, not car data.
+#
+# CExtTemperature::SM reads ERG_OVIP_AD4_BTEL_T_EXT_000 in
+# do_STATE_DISPLAY_SETTING when UIFwkMasterProcess starts. Without the key the
+# state machine settles in EXT_TEMP_ABS (availability 0) and never leaves it
+# when sensor 405 later arrives. The shipped registry declares this resource
+# with size 1 and default 00 (absent); a car with an outside-temperature sensor
+# codes it 01, but no shipped document carries the owner car's coding. 01 is
+# therefore an explicit fixture choice, not a claimed factory value.
+ERG_OVIP_AD4_BTEL_T_EXT_000	01
