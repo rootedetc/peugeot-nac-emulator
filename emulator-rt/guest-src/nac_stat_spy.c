@@ -33,6 +33,16 @@ static int wanted(const char *path)
 {
     if (!path) return 0;
     if (getenv("NAC_STAT_SPY_ALL")) return 1;
+    /* Media CAS directory (notes/re/media-mock-contract-2026-12-07.md §4.2):
+     * the shipped reader builds <mms_rw_dir>/<device>.db = /var/lib/mms/*.db.
+     * NAC_STAT_SPY_MEDIA narrows the spy to exactly that directory when a tile
+     * app is preloaded with it, so its resource-table polling cannot flood the
+     * app log and evict the bridge marker the open verdict needs. */
+    if (strstr(path, "/var/lib/mms")) return 1;
+    if (getenv("NAC_STAT_SPY_MEDIA")) {
+        if (strstr(path, "jukebox")) return 1;
+        return 0;
+    }
     if (strstr(path, "mnt-wt")) return 1;
     if (strstr(path, "mnt-rd")) return 1;
     if (strstr(path, "mnt-c")) return 1;

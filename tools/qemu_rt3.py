@@ -659,6 +659,10 @@ DIAG_ENV_PREFIXES = (
     # TH-NH-1: the holder resolver switch is a diagnostic key too; keep it
     # off the 1015-byte entry line.
     'NAC_RT_NAV_HOLDER_',
+    # The Media provider fixtures and the open-trigger switches are typed as
+    # exports too: the discriminator run sets five provider keys plus the CAS
+    # switches at once, and on the entry line they would eat the boot's budget.
+    'NAC_MMS_MOCK_',
 )
 
 
@@ -1370,6 +1374,22 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+                 # Media open-trigger discriminator switches
+                 # (notes/media-open-trigger-run-2026-12-07.md). These are the
+                 # knobs the launcher reads to stage the CAS fixture, preload
+                 # the MMS_DB_open_database observer, narrow the stat spy and
+                 # announce the provider device. A knob read in the guest but
+                 # not forwarded here is measured "off" (data-fleet-2..7).
+                 'NAC_TILE_MEDIA_CAS', 'NAC_TILE_MEDIA_CAS_SRC',
+                 'NAC_TILE_MEDIA_CAS_DIR', 'NAC_TILE_MEDIA_CAS_DEVICE',
+                 'NAC_TILE_STAT_SPY', 'NAC_TILE_STAT_SPY_MEDIA',
+                 'NAC_MMS_MOCK_DEVICE', 'NAC_MMS_MOCK_DEVICE_TYPE',
+                 'NAC_MMS_MOCK_ACTIVE_DEVICE',
+                 'NAC_MMS_MOCK_TRACKS', 'NAC_MMS_MOCK_ALBUM', 'NAC_MMS_MOCK_ARTIST',
+                 'NAC_TILE_MEDIA_SOURCES', 'NAC_TILE_MEDIA_SOURCES_X',
+                 'NAC_TILE_MEDIA_SOURCES_Y', 'NAC_TILE_MEDIA_SELECT',
+                 'NAC_TILE_MEDIA_SELECT_X', 'NAC_TILE_MEDIA_SELECT_Y',
+                 'NAC_TILE_MEDIA_MOMENT_WAIT',
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO'):

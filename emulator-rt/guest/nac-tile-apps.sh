@@ -801,6 +801,58 @@ app_diag() {   # tile|all
     echo "NAC_APP_DIAG_END tile=$t"
 }
 
+# Opt-in Media CAS data fixture (NAC_TILE_MEDIA_CAS=1).
+#
+# The library/track rows are read IN-PROCESS by the shipped libcas-mms from
+# /var/lib/mms/<device>.db, not over D-Bus
+# (notes/re/media-mock-contract-2026-12-07.md §4.2). This hook copies the
+# real-format SQLite fixture that tools/prepare_rt.py packed under
+# /nac/assets/media-cas/ to that exact path BEFORE MediaApp starts, and logs
+# the fact. It only writes a data file into the snapshot overlay; no shipped
+# byte, QML or host drawing is touched.
+#
+# The device id the reader is asked for is inferred, not proven (§4.2), so the
+# same bytes are staged under jukebox (the local store) and under the id the
+# provider advertises. Whichever name the accept line reports is the answer.
+stage_media_cas() {
+    [ "${NAC_TILE_MEDIA_CAS:-0}" = 1 ] || {
+        echo "NAC_MEDIA_CAS_FIXTURE_OFF switch=${NAC_TILE_MEDIA_CAS:-unset}"
+        return 0
+    }
+    src_dir=${NAC_TILE_MEDIA_CAS_SRC:-/nac/assets/media-cas}
+    src=$src_dir/jukebox.db
+    [ -f "$src" ] || {
+        echo "NAC_MEDIA_CAS_FIXTURE_MISSING src=$src"
+        return 1
+    }
+    target_dir=${NAC_TILE_MEDIA_CAS_DIR:-/var/lib/mms}
+    /bin/mkdir -p "$target_dir" 2>/dev/null || {
+        echo "NAC_MEDIA_CAS_FIXTURE_MKDIR_FAIL dir=$target_dir"
+        return 1
+    }
+    rows=unknown
+    man=$src_dir/jukebox.manifest.txt
+    [ -f "$man" ] && rows=$(/bin/busybox sed -n 's/^rows=//p' "$man" 2>/dev/null)
+    [ -n "$rows" ] || rows=unknown
+    ids="jukebox"
+    dev=${NAC_MMS_MOCK_DEVICE:-}
+    if [ -n "$dev" ] && [ "$dev" != jukebox ]; then ids="$ids $dev"; fi
+    for id in $ids; do
+        case "$id" in
+            ''|*[!A-Za-z0-9_.-]*) echo "NAC_MEDIA_CAS_FIXTURE_BAD_ID id=$id"; continue ;;
+        esac
+        dst=$target_dir/$id.db
+        if /bin/cp "$src" "$dst" 2>/dev/null; then
+            /bin/chmod 0644 "$dst" 2>/dev/null
+            sha=$(/bin/busybox sha256sum "$dst" 2>/dev/null | /bin/busybox awk '{print $1}')
+            echo "NAC_MEDIA_CAS_FIXTURE_READY path=$dst rows=$rows sha256=${sha:-unknown} src=$src"
+        else
+            echo "NAC_MEDIA_CAS_FIXTURE_COPY_FAIL path=$dst src=$src"
+        fi
+    done
+    return 0
+}
+
 # Opt-in Media content provider (NAC_TILE_MMS_MODE=mock).
 #
 # The knob is NAC_TILE_*-prefixed on purpose: only NAC_TILE_*/NAC_RT_TILE_*/
@@ -889,6 +941,11 @@ start_one() {   # tile
         echo "NAC_TILE_APP_ALREADY tile=$t pid=$(app_pid "$bin")"
         return 0
     fi
+    # The Media CAS fixture must be on disk BEFORE the app opens the DB, so it
+    # is staged ahead of the provider/launch sequence, not inside it.
+    case "$t" in
+        media) stage_media_cas ;;
+    esac
     case "$t" in
         nav) start_nav_stack ;;
         phone) start_phone_stack ;;
@@ -921,6 +978,40 @@ start_one() {   # tile
     [ -e "$NAC_DIR/libNacStrlenGuard.so" ] && preload="$NAC_DIR/libNacStrlenGuard.so:$preload"
     [ "${NAC_RT_CRASH_PRELOAD:-0}" = 1 ] && [ -e "$NAC_DIR/libNacCrash.so" ] &&
         preload="$NAC_DIR/libNacCrash.so:$preload"
+    # Opt-in read-only OPEN OBSERVERS for the media data path
+    # (notes/re/media-open-trigger-run-2026-12-07.md). Two independent
+    # witnesses of the same event, so a libc call form the interposer misses
+    # cannot turn a real open into a false "absent":
+    #   libNacCasSeed   - interposes MMS_DB_open_database (0x37c32e58) and
+    #                     prints NAC_CAS_SEED open_req=<path>  (accept line)
+    #   libNacStatSpy   - libc-level open/openat on /var/lib/mms/*.db
+    # Both observe and forward only. NAC_TILE_MEDIA_CAS=1 arms them for the
+    # media tile; NAC_TILE_STAT_SPY=1 adds the stat spy to any tile. The
+    # launcher always logs which preload actually happened, so an on-but-not-
+    # packed switch is a measured fact rather than a silent no-op.
+    cas_seed_db=
+    if [ "$t" = media ] && [ "${NAC_TILE_MEDIA_CAS:-0}" = 1 ]; then
+        cas_dir=${NAC_TILE_MEDIA_CAS_DIR:-/var/lib/mms}
+        cas_dev=${NAC_TILE_MEDIA_CAS_DEVICE:-jukebox}
+        cas_seed_db=$cas_dir/$cas_dev.db
+        if [ -e "$NAC_DIR/libNacCasSeed.so" ]; then
+            preload="$NAC_DIR/libNacCasSeed.so:$preload"
+            echo "NAC_TILE_CAS_SEED tile=media preload=1 db=$cas_seed_db"
+        else
+            echo "NAC_TILE_CAS_SEED tile=media preload=0 db=$cas_seed_db missing=$NAC_DIR/libNacCasSeed.so"
+        fi
+    fi
+    stat_spy_media=0
+    if [ "${NAC_TILE_STAT_SPY:-0}" = 1 ] || [ "$t" = media ] && \
+       [ "${NAC_TILE_MEDIA_CAS:-0}" = 1 ]; then
+        if [ -e "$NAC_DIR/libNacStatSpy.so" ]; then
+            preload="$NAC_DIR/libNacStatSpy.so:$preload"
+            stat_spy_media=1
+            echo "NAC_TILE_STAT_SPY_PRELOAD tile=$t path=$NAC_DIR/libNacStatSpy.so"
+        else
+            echo "NAC_TILE_STAT_SPY_MISSING tile=$t path=$NAC_DIR/libNacStatSpy.so"
+        fi
+    fi
     # The stock master shows an app only after HMIMaster::notifyAlive() matches
     # mRequestedAppId (the Last User Context app id). On a real car that string
     # comes from persistence, written when the HMI activates an app's main
@@ -991,6 +1082,7 @@ start_one() {   # tile
             OVIP_UIFWK_WELCOME_ANIMATION=0 OVIP_UIFWK_DUMP_QML_TREE=1 \
             DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
             NAC_RT_DBUS_TRACE="$dbustrace" NAC_RT_STREAM=10.0.2.2:"$port" \
+            NAC_STAT_SPY_MEDIA="$stat_spy_media" NAC_RT_CAS_SEED_DB="$cas_seed_db" \
             NAC_RT_W=${NAC_RT_W:-1920} NAC_RT_H=${NAC_RT_H:-720} \
             NAC_RT_SCREEN=all NAC_RT_SCREEN_DEBUG=0 NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
             NAC_RT_PEUGEOT_WELCOME=0 NAC_RT_CAROUSEL_TEST=0 NAC_RT_CAROUSEL_KEEP_OPEN=0 \
