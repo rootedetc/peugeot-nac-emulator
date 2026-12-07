@@ -273,8 +273,12 @@ Then the slot (replace `<slot>` with the granted slot; ports shift by
 `100*(slot-1)`):
 
 ```sh
-cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-swl-entry && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_DLT=1 sh tools/qemu_gate.sh python3 -u tools/swl_validate_session.py --run-dir /tmp/nac-swl-9d
+cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-swl-entry && rm -rf /tmp/nac-swl-9d && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_DLT=1 sh tools/qemu_gate.sh python3 -u tools/swl_validate_session.py --run-dir /tmp/nac-swl-9d
 ```
+
+`rm -rf /tmp/nac-swl-9d` is in the line because the session refuses a non-fresh
+run dir (`run_dir_not_fresh`) and this name will be reused by a retry4. Delete
+its console **only** after the lead has read it.
 
 `/tmp/nac-swl-9d` is a **short absolute** run dir: QEMU opens `qmp.sock` with
 `cwd=firmware/`, and unix-socket paths cap at 104 bytes
