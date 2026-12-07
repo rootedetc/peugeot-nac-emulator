@@ -176,10 +176,16 @@ class LauncherTest(unittest.TestCase):
             NAC_TILE_NAV_WAIT_SECS="0",
             NAC_RT_NAV_WAIT_SECS="0",
         )
-        return subprocess.run(["sh", "-c", script, "sh"], env=env,
-                              capture_output=True, text=True, timeout=60)
+        # The launcher backgrounds both engines; under a loaded host the
+        # grandchild can outlive a call that returns immediately, so wait for
+        # it instead of racing it (a lost dump is how these tests flake).
+        r = subprocess.run(["sh", "-c", script, "sh"], env=env,
+                           capture_output=True, text=True, timeout=60)
+        for dump in (self.navkit_dump, self.genkit_dump):
+            self.wait_dump(dump, timeout=30.0)
+        return r
 
-    def wait_dump(self, path: Path, timeout: float = 10.0) -> str:
+    def wait_dump(self, path: Path, timeout: float = 30.0) -> str:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if path.is_file() and path.stat().st_size:

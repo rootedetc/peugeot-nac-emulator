@@ -204,7 +204,7 @@ Null store's behaviour` — in the same evidence file. `NULSTORE ... shipped=1`
 ## 6. Offline verification actually run (this package)
 
 ```
-python3 -m unittest tests.test_nav_holder_run            # 18/18 OK
+python3 -m unittest tests.test_nav_holder_run            # 18/18 OK (x10, stable)
 python3 -m unittest tests.test_nav_* tests.test_qemu_slots  # 103/103 OK
 tests/nav_gate_trace_harness.c against the pinned image -> HARNESS PASS
 tests/nav_holder_maps_harness.c -> lines=122 bias=0x10000000 (page-crossing)
