@@ -287,6 +287,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             }
         if st.get('preflight'):
             summary['preflight'] = st['preflight'][-2000:]
+        if st.get('media_open_trigger'):
+            # The open-trigger discriminator verdict (notes/
+            # media-open-trigger-run-2026-12-07.md). Recorded alongside the
+            # tile verdicts; it never turns a tile OPEN into a row claim.
+            summary['media_open_trigger'] = st['media_open_trigger']
         if tour is not None:
             summary['screen_tour'] = {'captured': tour.results,
                                       'requested': [row['qml'] for row, _ in tour.path],
@@ -850,7 +855,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-open')
                 rec['frame'] = info
                 print(f'SIX {tile} open pixels={px} {info} focus={server.focus}', flush=True)
-                st['stage'] = 3
+                if tile == 'media' and media_moments_enabled():
+                    # The open-trigger discriminator
+                    # (notes/media-open-trigger-run-2026-12-07.md): record
+                    # moment 1 (launch) here, then drive SOURCES and the
+                    # per-device select before the tile is closed for HOME.
+                    st['stage'] = 10
+                else:
+                    st['stage'] = 3
                 st['t0'] = now
             elif now - st['t0'] > APP_WAIT:
                 # A tile can stall *after* its first render calls with no
@@ -863,6 +875,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 print(f'SIX {tile} APP TIMEOUT pixels={px} {info}', flush=True)
                 rec['errors'].append(f'app timeout pixels={px}')
                 st['stage'] = 6
+                st['t0'] = now
+
+        elif st['stage'] in (10, 11, 12, 13, 14):
+            if not media_open_moment_step(st, now, server, current(), send_cmd,
+                                          save, console):
+                return finish('media-open-error', False)
+            if st['stage'] == 3:
                 st['t0'] = now
 
         elif st['stage'] == 3:
@@ -1168,6 +1187,164 @@ PROFILE_CRASH = (
     'std::bad_function_call',
     'QIODevice4read',
 )
+
+def media_open_moment_kind(text: str) -> dict:
+    """Count the CAS open observations currently on the console.
+
+    Thin wrapper over `tools/media_open_trigger.py` so the witness and the
+    offline tests classify the same text with the same code.
+    """
+    import media_open_trigger as MOT  # noqa: PLC0415 - tools/ is on sys.path
+    ev = MOT.parse_open_events(text or '')
+    return {'cas_seed': sum(1 for e in ev if e.get('source') == 'cas_seed'),
+            'stat_spy': sum(1 for e in ev if e.get('source') == 'stat_spy'),
+            'events': ev}
+
+
+def media_moments_enabled() -> bool:
+    """The open-trigger moment driver is opt-in and Media-only."""
+    return os.environ.get('SIX_MEDIA_MOMENTS', '0').strip().lower() not in (
+        '', '0', 'no', 'false')
+
+
+# Where the shipped Media screen's SOURCES control sits in the app's own
+# 1920x720 frame space. Run1 (evidence/media-content-2026-12-06/run1) proved
+# the generic viewer route subtracts the 320 px content origin (1490 -> 1170)
+# for a 1920-wide surface, so the click is sent straight to the media stream.
+MEDIA_SOURCES_XY = (int(os.environ.get('SIX_MEDIA_SOURCES_X', '1490')),
+                    int(os.environ.get('SIX_MEDIA_SOURCES_Y', '672')))
+# The per-device row: the first source entry under SOURCES. Its exact pixel is
+# not pinned by any evidence yet, so the default is the left column, first row
+# of the source list; both coordinates are env-overridable for the run.
+MEDIA_SELECT_XY = (int(os.environ.get('SIX_MEDIA_SELECT_X', '640')),
+                   int(os.environ.get('SIX_MEDIA_SELECT_Y', '260')))
+MEDIA_MOMENT_WAIT = float(os.environ.get('SIX_MEDIA_MOMENT_WAIT', '25'))
+
+
+def media_open_moment_step(st, now, server, tile, send, save, console) -> bool:
+    """Drive one stage of the Media open-trigger discriminator.
+
+    Stages:
+      10  arm: send the `media` evidence snapshot (counts the CAS observations
+          the app has made since launch) and wait for the answered block.
+          That answered count IS moment 1 (launch).
+      11  send the SOURCES activation through the media stream, wait
+          MEDIA_MOMENT_WAIT, then request the same snapshot -> moment 2.
+      12  send the per-device select, wait, request the snapshot -> moment 3.
+      13  classify the three samples, write media-open-trigger.json and
+          continue to the normal HOME stage.
+
+    Returns False only on an internal error (the caller stops with a labelled
+    no-claim rather than claiming a verdict it did not measure).
+    """
+    import json  # noqa: PLC0415
+    import media_open_trigger as MOT  # noqa: PLC0415
+
+    if tile != 'media':
+        st['stage'] = 3
+        return True
+    mom = st.setdefault('media_moments', {s: {'text': None} for s in MOT.MOMENTS})
+    rec = st['tiles']['media']
+    con = console()
+    if st['stage'] == 10:
+        # Moment 1: what the app has already done at launch. The guest side
+        # needs one round-trip for the snapshot to appear on the console, so
+        # the READ is deferred one poll; the sample is the console text at
+        # that point, which is cumulative and therefore includes launch.
+        n = st.get('mm10_sent')
+        blocks = re.findall(r'SIX_MEDIA_OPEN_CAS_SEED=(\d+)', con)
+        if n is None:
+            send('sh /tmp/nac/nac-evidence.sh media media')
+            st['mm10_sent'] = now
+            print('SIX media moment1 launch sampling', flush=True)
+            return True
+        if len(blocks) > st.get('mm10_base', -1):
+            mom['launch']['text'] = con
+            mom['launch']['cas'] = int(blocks[-1])
+            print(MOT.moment_summary({'moment': 'launch',
+                                      'cas_seed': mom['launch']['cas'],
+                                      'stat_spy': 0}), flush=True)
+            st['stage'] = 11
+            st['mm11_at'] = now
+            return True
+        if now - n > MEDIA_MOMENT_WAIT:
+            # No answer: keep the sample anyway (absent text == zero opens),
+            # but say out loud that the guest snapshot was not confirmed.
+            mom['launch']['text'] = con
+            mom['launch']['unconfirmed'] = True
+            print('SIX media moment1 guest snapshot NOT confirmed; sample is '
+                  'the console text only', flush=True)
+            st['stage'] = 11
+            st['mm11_at'] = now
+        return True
+    if st['stage'] == 11:
+        if not st.get('mm11_clicked'):
+            st['mm11_clicked'] = send_media_click(server, *MEDIA_SOURCES_XY, 'sources')
+            save(server, '01-media-moment1-launch')
+            print('SIX media moment2 SOURCES click queued=' +
+                  str(st['mm11_clicked']), flush=True)
+            st['mm11_at'] = now
+            return True
+        if now - st['mm11_at'] < MEDIA_MOMENT_WAIT:
+            return True
+        mom['sources']['text'] = con
+        save(server, '01-media-moment2-sources')
+        print('SIX media moment2 sampled after SOURCES', flush=True)
+        st['stage'] = 12
+        st['mm12_at'] = now
+        return True
+    if st['stage'] == 12:
+        if not st.get('mm12_clicked'):
+            st['mm12_clicked'] = send_media_click(server, *MEDIA_SELECT_XY, 'select')
+            print('SIX media moment3 select click queued=' +
+                  str(st['mm12_clicked']), flush=True)
+            st['mm12_at'] = now
+            return True
+        if now - st['mm12_at'] < MEDIA_MOMENT_WAIT:
+            return True
+        mom['select']['text'] = con
+        save(server, '01-media-moment3-select')
+        print('SIX media moment3 sampled after select', flush=True)
+        st['stage'] = 13
+        return True
+    if st['stage'] == 13:
+        samples = {m: (mom[m].get('text') or '') for m in MOT.MOMENTS}
+        result = MOT.classify_moments(samples)
+        result['next'] = MOT.next_step(result['verdict'])
+        result['evidence'] = str(EV)
+        result['sources_click_queued'] = bool(st.get('mm11_clicked'))
+        result['select_click_queued'] = bool(st.get('mm12_clicked'))
+        result['launch_snapshot_unconfirmed'] = bool(
+            mom['launch'].get('unconfirmed'))
+        result['vehicle_tested'] = False
+        result['installable'] = False
+        (EV / 'media-open-trigger.json').write_text(
+            json.dumps(result, indent=2) + '\n')
+        st['media_open_trigger'] = result
+        rec['media_open_trigger'] = result['verdict']
+        print('SIX MEDIA_OPEN_TRIGGER ' + json.dumps(result, sort_keys=True),
+              flush=True)
+        st['stage'] = 3
+        return True
+    st['stage'] = 3
+    return True
+
+
+def send_media_click(server, x: int, y: int, label: str) -> bool:
+    """One stock NACI click straight to the media stream, in its own frame.
+
+    Raw `handleMouseEvent` is consumed by the shipped BaseScreen (run1), so
+    the honest vehicle-input analogue for a button is the focus/activate
+    channel. The bridge completes a delivered click on the carousel only; for
+    an app surface this sends the NACI burst and records it, and the verdict
+    never depends on the click having activated -- it depends on whether a CAS
+    open appears afterwards.
+    """
+    burst = getattr(server, 'queue_click_burst_stream', None)
+    ok = bool(burst and burst('media', x, y))
+    print(f'SIX media click {label} x={x} y={y} queued={ok}', flush=True)
+    return ok
+
 
 def nav_holder_observation(con: str) -> dict:
     """Read the TH-NH-1 resolver markers without turning them into a pass.

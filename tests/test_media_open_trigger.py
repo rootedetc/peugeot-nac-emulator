@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""Offline tests for the Media CAS open-trigger discriminator (no QEMU, no build).
+
+Companion to `notes/media-open-trigger-run-2026-12-07.md`. These pin the four
+things the gated run depends on, entirely on the host:
+
+  1. the guest observer's accept-line formatter, by compiling the REAL
+     `nac_cas_format_open_req()` from `emulator-rt/guest-src/nac_cas_seed.c`
+     natively and checking exact bytes;
+  2. the moment classifier in `tools/media_open_trigger.py` accepts and rejects
+     synthetic console logs (accept line, absent, launch-triggered, settings DB,
+     stat-spy-only, missing sample);
+  3. the guest wiring: the launcher stages the fixture before launch and
+     preloads both observers, the evidence script has a `media` snapshot mode,
+     and `prepare_rt.py` builds/packs the observer and the fixture;
+  4. the host wiring: every knob the launcher reads is forwarded by
+     `qemu_rt3.py`, and the witness drives the three moments only when opted in.
+
+Run: python3 -m unittest tests.test_media_open_trigger -v
+`vehicle_tested=false`, `installable=false`.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import media_open_trigger as MOT  # noqa: E402
+
+SRC = ROOT / "emulator-rt/guest-src/nac_cas_seed.c"
+BUILD = ROOT / "emulator-rt/guest-src/build_cas_seed.sh"
+LAUNCHER = ROOT / "emulator-rt/guest/nac-tile-apps.sh"
+EVIDENCE = ROOT / "emulator-rt/guest/nac-evidence.sh"
+STAT_SPY = ROOT / "emulator-rt/guest-src/nac_stat_spy.c"
+PREPARE = ROOT / "tools/prepare_rt.py"
+QEMU_RT3 = ROOT / "tools/qemu_rt3.py"
+WITNESS = ROOT / "tools/six_tile_witness.py"
+
+
+# --------------------------------------------------------------------------
+# 1. The accept-line formatter, built from the real guest source.
+# --------------------------------------------------------------------------
+_HARNESS = r"""
+#include <stdio.h>
+extern int nac_cas_format_open_req(char *buf, unsigned long cap, const char *path);
+int main(int argc, char **argv)
+{
+    char buf[640];
+    int n;
+    if (argc < 3) return 99;
+    n = nac_cas_format_open_req(buf, sizeof buf,
+                                argv[1][0] == 'N' ? 0 : argv[2]);
+    fwrite(buf, 1, (size_t)(n > 0 ? n : 0), stdout);
+    return 0;
+}
+"""
+
+
+class FormatterContract(unittest.TestCase):
+    """The exact bytes the guest prints, without a guest."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = Path(cls.tmp.name)
+        src = d / "fmt_unit.c"
+        # Compile the real source with a guard that stops at the interposer:
+        # the formatter is the first definition and needs only snprintf.
+        text = SRC.read_text()
+        head = text.split("int MMS_DB_open_database", 1)[0]
+        src.write_text(head + "\n")
+        harness = d / "harness.c"
+        harness.write_text(_HARNESS)
+        cls.exe = d / "fmt_test"
+        r = subprocess.run(["cc", "-O0", "-o", str(cls.exe), str(harness),
+                            str(src)], capture_output=True, text=True)
+        if r.returncode != 0:
+            raise unittest.SkipTest("native cc unavailable: " + r.stderr[-400:])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def fmt(self, path):
+        r = subprocess.run([str(self.exe), "real", path], capture_output=True,
+                           text=True, timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_accept_line_for_the_shipped_reader_path(self):
+        self.assertEqual(self.fmt("/var/lib/mms/jukebox.db"),
+                         "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db\n")
+
+    def test_accept_line_keeps_the_requested_device_id(self):
+        self.assertEqual(self.fmt("/var/lib/mms/USBMassStorage.db"),
+                         "NAC_CAS_SEED open_req=/var/lib/mms/USBMassStorage.db\n")
+
+    def test_null_and_empty_paths_are_labelled_not_dropped(self):
+        self.assertEqual(self.fmt(""), "NAC_CAS_SEED open_req=(empty)\n")
+        r = subprocess.run([str(self.exe), "NULL", "x"], capture_output=True,
+                           text=True, timeout=20)
+        self.assertEqual(r.stdout, "NAC_CAS_SEED open_req=(null)\n")
+
+    def test_the_formatter_matches_the_python_parser(self):
+        line = self.fmt("/var/lib/mms/jukebox.db")
+        ev = MOT.parse_open_events(line)
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["kind"], "open_req")
+        self.assertEqual(ev[0]["path"], "/var/lib/mms/jukebox.db")
+        self.assertTrue(MOT.accept_line_open(line))
+
+
+# --------------------------------------------------------------------------
+# 2. The moment classifier: accept and reject synthetic logs.
+# --------------------------------------------------------------------------
+ACCEPT = "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db\n"
+DONE = ("NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+        "rc=0 clean=0\n")
+LAUNCH_LOG = ("NAC_MEDIA_CAS_FIXTURE_READY path=/var/lib/mms/jukebox.db rows=7\n"
+              "NAC_TILE_CAS_SEED tile=media preload=1 db=/var/lib/mms/jukebox.db\n"
+              "NAC_MMS_MOCK_REPLY n=1 member=ListDevices devices=1\n")
+SETTINGS_OPEN = "NAC_CAS_SEED open_req=/var/lib/mms/mms_settings.db\n"
+STAT_ONLY = ("NAC_STAT_SPY open path=/var/lib/mms/jukebox.db flags=2 "
+             "rc=3 errno=0\n")
+
+
+class ClassifierContract(unittest.TestCase):
+    def test_absent_at_all_three_moments_is_never(self):
+        res = MOT.classify_moments({m: LAUNCH_LOG for m in MOT.MOMENTS})
+        self.assertEqual(res["verdict"], "never")
+        self.assertIsNone(res["first_path"])
+        self.assertEqual(res["counts"], {m: 0 for m in MOT.MOMENTS})
+
+    def test_launch_trigger_is_labelled_at_launch(self):
+        res = MOT.classify_moments({m: LAUNCH_LOG + ACCEPT for m in MOT.MOMENTS})
+        self.assertEqual(res["verdict"], "open-at-launch")
+        self.assertEqual(res["first_path"], "/var/lib/mms/jukebox.db")
+
+    def test_sources_trigger_is_labelled_at_sources(self):
+        res = MOT.classify_moments({
+            "launch": LAUNCH_LOG,
+            "sources": LAUNCH_LOG + ACCEPT + DONE,
+            "select": LAUNCH_LOG + ACCEPT + DONE,
+        })
+        self.assertEqual(res["verdict"], "open-at-sources")
+        self.assertEqual(res["first_source"], "cas_seed")
+        self.assertEqual(res["counts"]["launch"], 0)
+
+    def test_select_trigger_is_labelled_at_select(self):
+        res = MOT.classify_moments({
+            "launch": LAUNCH_LOG,
+            "sources": LAUNCH_LOG,
+            "select": LAUNCH_LOG + ACCEPT + DONE,
+        })
+        self.assertEqual(res["verdict"], "open-at-select")
+
+    def test_settings_db_open_never_satisfies_the_accept_line(self):
+        text = LAUNCH_LOG + SETTINGS_OPEN
+        self.assertFalse(MOT.accept_line_open(text))
+        res = MOT.classify_moments({m: text for m in MOT.MOMENTS})
+        self.assertEqual(res["verdict"], "never")
+
+    def test_stat_spy_open_alone_is_recorded_but_not_the_accept_line(self):
+        # The function interposer is the accept line. A libc open on the path
+        # is a second witness; on its own it must not be reported as the
+        # interposer's observation, and the verdict still needs the accept
+        # line's own event to be a cas_seed record.
+        self.assertFalse(MOT.accept_line_open(LAUNCH_LOG + STAT_ONLY))
+        ev = MOT.parse_open_events(LAUNCH_LOG + STAT_ONLY)
+        self.assertEqual([e["source"] for e in ev], ["stat_spy"])
+        self.assertFalse(any(e["kind"] == "open_req" for e in ev))
+
+    def test_both_witnesses_are_kept_separately(self):
+        ev = MOT.parse_open_events(LAUNCH_LOG + ACCEPT + DONE + STAT_ONLY)
+        kinds = sorted(e["kind"] for e in ev)
+        self.assertEqual(kinds, ["open_req", "stat_open"])
+        req = next(e for e in ev if e["kind"] == "open_req")
+        self.assertEqual(req["done"]["rc"], 0)
+        self.assertEqual(req["done"]["clean"], 0)
+
+    def test_missing_sample_is_no_data_not_a_verdict(self):
+        res = MOT.classify_moments({"launch": LAUNCH_LOG, "sources": None,
+                                    "select": LAUNCH_LOG + ACCEPT})
+        self.assertEqual(res["verdict"], "no-data")
+        self.assertEqual(res["missing"], ["sources"])
+
+    def test_cumulative_console_counts_do_not_double_count(self):
+        # The console is cumulative; the same line present in all three
+        # samples must not read as three separate opens.
+        same = LAUNCH_LOG + ACCEPT
+        res = MOT.classify_moments({m: same for m in MOT.MOMENTS})
+        self.assertEqual(res["verdict"], "open-at-launch")
+        self.assertEqual(res["counts"], {m: 1 for m in MOT.MOMENTS})
+
+    def test_next_step_records_the_fallback_branch(self):
+        self.assertIn("stock-writer", MOT.next_step("never"))
+        self.assertIn("datastore_rw/jukebox", MOT.next_step("never"))
+        self.assertIn("no claim", MOT.next_step("no-data").lower().replace(
+            "do not claim", "no claim"))
+
+    def test_cli_reads_three_samples(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            (base / "l.log").write_text(LAUNCH_LOG)
+            (base / "s.log").write_text(LAUNCH_LOG + ACCEPT + DONE)
+            (base / "c.log").write_text(LAUNCH_LOG + ACCEPT + DONE)
+            r = subprocess.run([sys.executable, str(ROOT / "tools/media_open_trigger.py"),
+                                "--launch", str(base / "l.log"),
+                                "--sources", str(base / "s.log"),
+                                "--select", str(base / "c.log")],
+                               capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("open-at-sources", r.stdout)
+        self.assertIn("MEDIA_OPEN_TRIGGER", r.stdout)
+
+
+# --------------------------------------------------------------------------
+# 3. Guest wiring.
+# --------------------------------------------------------------------------
+class GuestWiring(unittest.TestCase):
+    def test_launcher_stages_the_fixture_before_the_provider(self):
+        src = LAUNCHER.read_text()
+        self.assertIn("stage_media_cas()", src)
+        self.assertIn("NAC_MEDIA_CAS_FIXTURE_READY path=", src)
+        self.assertIn("media) stage_media_cas ;;", src)
+        # ordering: staging must be its own case block ahead of the provider
+        stage_at = src.index("media) stage_media_cas ;;")
+        provider_at = src.index("media) start_media_provider ;;")
+        self.assertLess(stage_at, provider_at)
+
+    def test_launcher_preloads_both_observers_for_media(self):
+        src = LAUNCHER.read_text()
+        self.assertIn("libNacCasSeed.so", src)
+        self.assertIn("NAC_TILE_CAS_SEED tile=media preload=", src)
+        self.assertIn("libNacStatSpy.so", src)
+        self.assertIn("NAC_TILE_STAT_SPY_MISSING", src)
+        # the narrowed stat spy and the (unset by default) redirect knob
+        self.assertIn('NAC_STAT_SPY_MEDIA="$stat_spy_media"', src)
+        self.assertIn('NAC_RT_CAS_SEED_DB="$cas_seed_db"', src)
+
+    def test_stat_spy_watches_the_cas_directory(self):
+        src = STAT_SPY.read_text()
+        self.assertIn('strstr(path, "/var/lib/mms")', src)
+        self.assertIn("NAC_STAT_SPY_MEDIA", src)
+
+    def test_observer_never_redirects_by_default(self):
+        src = SRC.read_text()
+        # the seed only redirects when the env var is set; the discriminator
+        # run leaves it unset so open_req names the real request
+        self.assertIn('getenv("NAC_RT_CAS_SEED_DB")', src)
+        self.assertIn("redirect = 1", src)
+        self.assertIn("NAC_CAS_SEED open_req=", src)
+        # and it never defines a row reader
+        for banned in ("MMS_DBs_get_track_info", "browse_", "MMS_DB_get_num_tracks"):
+            self.assertNotIn(banned, src)
+
+    def test_build_script_targets_the_guest_abi(self):
+        src = BUILD.read_text()
+        self.assertIn("arm-linux.3.10.0-gnueabihf.2.18", src)
+        self.assertIn("-nostdlib", src)
+        self.assertIn("libNacCasSeed.so", src)
+
+    def test_evidence_script_has_a_media_snapshot_mode(self):
+        src = EVIDENCE.read_text()
+        self.assertIn("media)", src)
+        self.assertIn("SIX_MEDIA_OPEN_CAS_SEED=", src)
+        self.assertIn("SIX_MEDIA_OPEN_STAT_SPY=", src)
+        self.assertIn("SIX_MEDIA_CALLS", src)
+
+    def test_prepare_rt_builds_the_observer_and_packs_the_fixture(self):
+        src = PREPARE.read_text()
+        self.assertIn("def build_cas_seed()", src)
+        self.assertIn("build_cas_seed()", src)
+        self.assertIn("def stage_media_cas_fixture()", src)
+        self.assertIn("stage_media_cas_fixture()", src)
+        self.assertIn("NAC_MEDIA_CAS_FIXTURE_PACKED", src)
+        self.assertIn("media-cas", src)
+
+
+class FixturePackaging(unittest.TestCase):
+    """The staged fixture is built by the real tool, not by hand-written SQL."""
+
+    def test_build_and_check_roundtrip_into_an_assets_dir(self):
+        # prepare_rt.stage_media_cas_fixture() calls exactly these two
+        # functions; importing prepare_rt itself needs firmware at module
+        # level, so the contract is pinned at the tool boundary it uses.
+        import media_cas_fixture as fx
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d) / "assets/media-cas"
+            dest.mkdir(parents=True)
+            db = dest / "jukebox.db"
+            n = fx.build_db(str(db), tracks=7)
+            facts = fx.check_db(str(db), expect_tracks=n)
+            (dest / "jukebox.manifest.txt").write_text(
+                f"rows={facts['rows']}\nversion={facts['schema_version']}\n"
+                f"sha256={facts['sha256']}\n")
+            self.assertEqual(facts["rows"], 7)
+            self.assertEqual(facts["schema_version"], 1)
+            self.assertEqual(facts["root"], "/media/datastore_rw/jukebox")
+            text = (dest / "jukebox.manifest.txt").read_text()
+            self.assertIn("rows=7", text)
+            self.assertIn("version=1", text)
+
+    def test_prepare_rt_stages_under_the_packed_assets_path(self):
+        src = PREPARE.read_text()
+        body = src.split("def stage_media_cas_fixture", 1)[1].split(
+            "def ", 1)[0]
+        # packed by pack_initrd() as /nac/assets/media-cas/ and read by the
+        # launcher's default NAC_TILE_MEDIA_CAS_SRC
+        self.assertIn('"assets" / "media-cas"', body)
+        self.assertIn("build_db", body)
+        self.assertIn("check_db", body)
+        self.assertIn("jukebox.manifest.txt", body)
+        self.assertIn("/nac/assets/media-cas", LAUNCHER.read_text())
+
+
+# --------------------------------------------------------------------------
+# 4. Host wiring.
+# --------------------------------------------------------------------------
+class HostWiring(unittest.TestCase):
+    KNOBS = ("NAC_TILE_MEDIA_CAS", "NAC_TILE_MEDIA_CAS_SRC",
+             "NAC_TILE_MEDIA_CAS_DIR", "NAC_TILE_MEDIA_CAS_DEVICE",
+             "NAC_TILE_STAT_SPY", "NAC_TILE_STAT_SPY_MEDIA",
+             "NAC_MMS_MOCK_DEVICE", "NAC_MMS_MOCK_DEVICE_TYPE",
+             "NAC_TILE_MEDIA_SOURCES_X", "NAC_TILE_MEDIA_SELECT_X",
+             "NAC_TILE_MEDIA_MOMENT_WAIT")
+
+    def test_qemu_rt3_forwards_the_media_knobs(self):
+        # A knob read in the guest but not forwarded here measures "off"
+        # (media-mock-contract §4.4 plumbing trap).
+        src = QEMU_RT3.read_text()
+        for name in self.KNOBS:
+            self.assertIn("'%s'" % name, src, name)
+
+    def test_media_fixture_knobs_ride_the_preamble_not_the_entry_line(self):
+        # The discriminator run sets five provider keys plus the CAS switches;
+        # on the ~1015-byte entry line they would eat the boot budget. The
+        # NAC_MMS_MOCK_* prefix must be typed as a preamble export.
+        self.assertIn("'NAC_MMS_MOCK_'", QEMU_RT3.read_text())
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('_qrt3', QEMU_RT3)
+        mod = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(mod)
+        except SystemExit:      # module-level validation only; no main() run
+            pass
+        assign = {'NAC_MMS_MOCK_DEVICE': 'jukebox',
+                  'NAC_MMS_MOCK_DEVICE_TYPE': '0x801',
+                  'NAC_MMS_MOCK_ACTIVE_DEVICE': '1',
+                  'NAC_TILE_MEDIA_CAS': '1', 'NAC_TILE_STAT_SPY': '1',
+                  'NAC_RT_AFW_NATIVE': '1'}
+        preamble, inline = mod.split_diag_env(assign)
+        for k in ('NAC_MMS_MOCK_DEVICE', 'NAC_MMS_MOCK_DEVICE_TYPE',
+                  'NAC_MMS_MOCK_ACTIVE_DEVICE', 'NAC_TILE_MEDIA_CAS'):
+            self.assertIn(k, preamble, k)
+        self.assertNotIn('NAC_MMS_MOCK_DEVICE', inline)
+        self.assertLess(len(mod.guest_entry_command(inline)),
+                        mod.ENTRY_LINE_LIMIT)
+
+    def test_witness_moments_are_opt_in_and_call_the_classifier(self):
+        src = WITNESS.read_text()
+        self.assertIn("SIX_MEDIA_MOMENTS", src)
+        self.assertIn("def media_open_moment_step", src)
+        self.assertIn("media-open-trigger.json", src)
+        # the default (switch off) path must reach HOME exactly as before
+        self.assertIn("if tile == 'media' and media_moments_enabled():", src)
+        # the row verdict must not consume the CAS observation
+        open_verdict = src.split("def open_verdict", 1)[1].split(
+            "def console_block", 1)[0]
+        self.assertNotIn("cas", open_verdict.lower().replace("casual", ""))
+
+    def test_witness_records_the_verdict_in_the_summary(self):
+        src = WITNESS.read_text()
+        self.assertIn("summary['media_open_trigger']", src)
+
+
+class WitnessMomentMachine(unittest.TestCase):
+    """Drive the real state machine with a fake server; no QEMU, no guest."""
+
+    def setUp(self):
+        os.environ.setdefault('SIX_TILES', 'media')
+        os.environ.setdefault('SIX_EVIDENCE', tempfile.mkdtemp(prefix='mot-ev-'))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            '_witness_probe', WITNESS)
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        self.con = {'t': ''}
+
+    def run_three(self, appended_at_sources):
+        m = self.mod
+        class Srv:
+            focus = 'media'
+            def queue_click_burst_stream(self, name, x, y):
+                return True
+        srv = Srv()
+        st = {'stage': 10, 'tiles': {'media': {}}}
+        sent = []
+        send = sent.append
+        save = lambda server, name: {}
+        con = lambda: self.con['t']
+        step = lambda t: m.media_open_moment_step(st, t, srv, 'media', send,
+                                                  save, con)
+        step(0.0)                       # arm (sends the guest snapshot)
+        self.con['t'] = 'SIX_MEDIA_OPEN_CAS_SEED=0\n'
+        step(2.0)                       # moment 1: launch
+        step(3.0)                       # moment 2: SOURCES click
+        step(4.0)                       # still waiting
+        if appended_at_sources:
+            self.con['t'] += ACCEPT + DONE
+        step(40.0)                      # moment 2 sample
+        step(41.0)                      # moment 3: select click
+        step(42.0)                      # still waiting
+        step(80.0)                      # moment 3 sample
+        step(81.0)                      # classify
+        return st, sent
+
+    def test_arm_is_sent_once_even_at_time_zero(self):
+        # A sentinel of `now == 0.0` used to re-arm on every poll, so the launch
+        # sample was never taken. The first stage must advance exactly once.
+        st, sent = self.run_three(True)
+        self.assertEqual(sum(1 for s in sent if 'nac-evidence.sh media' in s), 1)
+
+    def test_moments_run_in_order_and_reach_home(self):
+        st, _ = self.run_three(True)
+        self.assertEqual(st['stage'], 3)          # back to the HOME stage
+        self.assertTrue(st['mm11_clicked'])
+        self.assertTrue(st['mm12_clicked'])
+        verdict = st['media_open_trigger']
+        self.assertEqual(verdict['verdict'], 'open-at-sources')
+        self.assertEqual(verdict['first_moment'], 'sources')
+        self.assertEqual(verdict['counts']['launch'], 0)
+        self.assertFalse(verdict['vehicle_tested'])
+        self.assertFalse(verdict['installable'])
+
+    def test_no_open_anywhere_reports_never(self):
+        st, _ = self.run_three(False)
+        self.assertEqual(st['media_open_trigger']['verdict'], 'never')
+        self.assertIn('stock-writer', st['media_open_trigger']['next'])
+
+
+if __name__ == "__main__":
+    unittest.main()
