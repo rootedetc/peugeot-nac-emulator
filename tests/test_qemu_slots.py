@@ -1,7 +1,7 @@
 """One port source of truth: every lane resolves its 55xx ports the same way.
 
-Owner directive 2026-11-29: up to three QEMUs run concurrently, each in its own
-100-port window. ``tools/qemu_slots.py`` is the only definition of that
+Owner directive 2026-12-06: up to ten QEMUs run concurrently on the owner Mac,
+each in its own 100-port window. ``tools/qemu_slots.py`` is the only definition of that
 mapping. These tests pin the contract for the four lanes that used to carry
 their own copy of it:
 
@@ -49,12 +49,12 @@ class PrecedenceTests(unittest.TestCase):
 
     def test_explicit_that_is_not_a_slot_falls_through(self):
         env = {'NAC_QEMU_SLOT': '2'}
-        for junk in ('', '0', '4', 'x', None, ' 2', 5):
+        for junk in ('', '0', '11', 'x', None, ' 2', 11):
             with self.subTest(value=junk):
                 self.assertEqual(2, slots.resolve_slot(env, explicit=junk))
 
     def test_padded_or_non_numeric_env_is_ignored(self):
-        for bad in ('', ' 2', '2 ', 'two', '-1', '0', '4'):
+        for bad in ('', ' 2', '2 ', 'two', '-1', '0', '11'):
             with self.subTest(value=bad):
                 self.assertEqual(0, slots.slot_from_env({'NAC_QEMU_SLOT': bad}))
                 self.assertEqual(0, slots.pref_from_env({'NAC_QEMU_SLOT_PREF': bad}))
@@ -69,6 +69,13 @@ class PrecedenceTests(unittest.TestCase):
 
 class SlotWindowTests(unittest.TestCase):
     """Slots 1/2/3 and the no-slot default, as the lanes compute them."""
+
+    def test_ten_slot_host_class_keeps_each_window_separate(self):
+        for slot in range(1, slots.MAX_SLOT + 1):
+            with self.subTest(slot=slot):
+                self.assertEqual(5555 + 100 * (slot - 1),
+                                 slots.port_for('hmi', slot))
+        self.assertEqual(10, slots.MAX_SLOT)
 
     def test_six_tile_lane_ports(self):
         self.assertEqual('5555-5561', slots.ports_range(0))
