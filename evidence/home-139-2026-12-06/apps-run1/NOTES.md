@@ -63,3 +63,18 @@ its own counted `requestShow(HMI_2115)`.
 - One boot, one tile (apps); not yet repeated for media/settings/drive/phone.
 - No claim is made about the fault PC the reporter would have named — no fault
   occurred in this run.
+
+## apps-run2 (confirmation, same branch, same slot-1 runner, 2026-12-07)
+
+Second boot, identical env: `NAC_TILE_HOME_CMD sent=1 command=36
+client=HMIInternalApplication reply=ok` (console-final.log:2202),
+`SIX_HMI_BASE_COUNT=1` → `SIX_HMI_HOME_COUNT=2`, two
+`requestShow name=MenuPopup_GeneralMenuLogic.qml` lines, zero
+`NAC_RT_CRASH sig=` lines. 2/2 runs agree: single stock dispatch → counted
+carousel requestShow 1→2, no exit-139. The witness boolean still printed
+`home=False` (`reply=no-output`): the witness polls a truncated console buffer
+and missed the `sent=1 … reply=ok` line inside its 15 s window — a harness
+sampling artifact, recorded as no-claim at witness level; the guest-observed
+markers above are the evidence. Next harness fix: poll for the sent= line with
+a longer bounded wait (or grep the HMI log in the guest bracketing the
+command) instead of counting occurrences in a tail-truncated buffer.
