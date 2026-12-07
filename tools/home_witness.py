@@ -1,0 +1,591 @@
+#!/usr/bin/env python3
+"""Fail-closed, artifact-free HOME proof for one carousel tile.
+
+Why this module exists
+----------------------
+`tools/six_tile_witness.py` proved HOME by *sampling the serial console*: it
+regularly counted marker strings in a text stream that the UART interleaves
+with echoed command text, guest chatter and app logs. apps-run1 (2026-12-07,
+`evidence/home-139-2026-12-06/apps-run1/`) showed what that costs: the guest had
+provably acknowledged the stock HOME command
+(`NAC_TILE_HOME_CMD sent=1 command=36 … reply=ok`) and the shipped HMI had
+performed a counted `requestShow(HMI_2115)`, yet the witness printed
+`home=False reply=no-output` because the line was not "fresh" in the slice it
+sampled (apps-run2 missed it inside its 15 s window instead). apps-run1 also
+showed that a `NAC_HOME_PROBE=1` build adds a *second* dispatch and the HMI then
+dies with SIGSEGV — so the proof must also be able to reject a run that
+dispatched HOME more than once.
+
+How the proof is made artifact-free
+-----------------------------------
+Nothing is matched by substring in a tail. Each HOME step is one *recorded
+block*:
+
+  * the witness stages one tiny guest helper (`HELPER`, below) whose source
+    contains no token and no record text — it collects values into variables
+    and prints ``HOMEZ <token> <record> <tag> key=value`` records from
+    printf format strings it is given at call time;
+  * each block is ONE short console command carrying the per-run token:
+    define the marker function, emit BEGIN, execute the step, emit the
+    payload + END. The console echo of that command contains ``HOMEW`` only as
+    part of the quoted function body, never as a ``HOMEW <token>`` record;
+  * the dispatch itself goes through `INJECTOR`, a guest script that calls the
+    *unchanged* stock `nac-home-cmd.sh` exactly once and re-emits the
+    injector's own acknowledgement as a record;
+  * the parser accepts only strict ``^HOMEW <token> (BEGIN|SPEAK|PAYLOAD|END)
+    <tag> …$`` lines. A torn/interleaved console line fails the strict match; an
+    echoed command cannot produce one; a missing block is explicit.
+
+Verdict rules (`prove_home`, fail-closed on any doubt):
+
+  1. dispatch     EXACTLY ONE stock HOME dispatch per tile — one witness
+                  dispatch (`assert_single_dispatch`), one guest
+                  acknowledgement (`sent=1 command=<cmd> … reply=ok`, or the
+                  VUC variant `frame=0f01240501 write_rc=0`, labelled), one
+                  injector invocation (no probe/double dispatch);
+  2. requestShow  the shipped HMI's own counted
+                  `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml`
+                  total, grepped by the guest over the WHOLE HMI log, grew by
+                  >= 1 versus the count taken BEFORE the dispatch;
+  3. pixels       a FRESH HMI frame (newer than the dispatch) whose non-black
+                  pixel count clears the tile's HOME threshold — measured by
+                  the caller from the bridge's own frames;
+  4. no crash     zero `NAC_RT_CRASH sig=` lines in the console up to the
+                  verdict, zero crash lines since the dispatch, and zero in the
+                  HMI's own log (a fault report is not a HOME return).
+
+It starts no QEMU: the runtime driver is `tools/six_tile_witness.py`, the
+offline driver is `tests/test_home_witness.py`.
+
+vehicle_tested=false, installable=false.
+"""
+from __future__ import annotations
+
+import os
+import re
+
+# The stock HMI's own show trace for the carousel screen
+# (MenuPopup_GeneralMenuLogic.qml, window id 0xad74a8 in apps-run1).
+HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml'
+# Guest root for everything this module stages/reads. The runtime lane uses
+# the default; the offline wire tests point NAC_WIT_ROOT at a temp dir so they
+# can never touch a real run's files (the module starts no guest by itself).
+WIT_ROOT = os.environ.get('NAC_WIT_ROOT', '/tmp/nac')
+# Where the shipped HMI and master write their own trace (guest paths).
+HOME_HMI_LOG = os.environ.get('NAC_WIT_HMI_LOG', '/tmp/nac-combined-hmi.log')
+HOME_MASTER_LOG = os.environ.get('NAC_WIT_MASTER_LOG', '/tmp/nac-hmi-master.log')
+# The stock-lane injector staged by prepare_rt (emulator-rt/guest/nac-home-cmd.sh).
+HOME_CMD_SCRIPT = WIT_ROOT + '/nac-home-cmd.sh'
+# Guest paths staged by this module (RAM only, nothing on disk).
+HELPER = WIT_ROOT + '/nac-home-wit.sh'
+INJECTOR = WIT_ROOT + '/nac-home-inject.sh'
+# 36 (0x24) is the press code of the HMI's registered carousel line
+# SInputLine(0xf,0,0x24,5,0) -> SOutputLine(0x20,…); 32 (0x20) is the HMI
+# command CCarouselHandler maps to requestShow(HMI_2115). 36 first: it is the
+# code the vehicle sends and the one apps-run1/run2 proved (sent=1 reply=ok,
+# counted requestShow 1->2).
+HOME_COMMANDS = ('36', '32')
+HOME_BLOCK_WAIT = float(os.environ.get('HOME_WITNESS_BLOCK_WAIT', '120'))
+HOME_SETTLE = float(os.environ.get('HOME_WITNESS_SETTLE', '45'))
+
+BASELINE, DISPATCH, VERIFY = 'BASELINE', 'DISPATCH', 'VERIFY'
+TAGS = (BASELINE, DISPATCH, VERIFY)
+# Record prefix every guest-emitted line starts with (tests import it too).
+MARK = 'HOMEZ'
+
+# --------------------------------------------------------------------------
+# Guest helper: prints records, owns no token. `$1`=token `$2`=record `$3`=tag.
+# Staged once per run and used by the injector for its block bracket.
+# --------------------------------------------------------------------------
+HELPER_SRC = (r'''#!/bin/sh
+# nac-home-wit.sh - HOME witness block emitter (host tool, RAM only).
+# Prints `HOMEZ <token> <record> <tag> [key=value]` records. No token inside.
+b=${NAC_WIT_BB:-/bin/busybox}
+case "$2" in
+BEGIN|END|SPEAK)
+    $b printf 'MARK %s %s %s\n' "$1" "$2" "$3"
+    if [ "$2" = SPEAK ]; then
+        $b printf 'MARK %s PAYLOAD %s guest_t=%s\n' "$1" "$3" \
+            "$($b date +%s 2>/dev/null)"
+    fi
+    ;;
+PAY) $b printf 'MARK %s PAYLOAD %s %s\n' "$1" "$3" "$4" ;;
+*)   $b printf 'MARK %s PAYLOAD %s unknown=%s\n' "$1" "$3" "$2" ;;
+esac
+''').replace('MARK', MARK)
+
+# --------------------------------------------------------------------------
+# The injector: the ONLY path that dispatches HOME. One call of the unchanged
+# stock nac-home-cmd.sh, re-emitted as records. It also brackets its own
+# execution with BEGIN/SPEAK/END so the block is attributable even if the
+# console tears the surrounding block.
+# --------------------------------------------------------------------------
+INJECTOR_SRC = (r'''#!/bin/sh
+# nac-home-inject.sh - ONE bracketed dispatch of the stock HOME command.
+# The dispatch is emulator-rt/guest/nac-home-cmd.sh, unchanged; this wrapper
+# only re-emits the injector's own acknowledgement (`NAC_TILE_HOME_CMD sent=…`)
+# as HOMEZ records, so the witness reads a guest record instead of a console
+# tail. Nothing here is fabricated: a marker absent from the injector's output
+# is absent from the records too.
+# Usage: nac-home-inject.sh <token> <command> [helper]
+t=$1; c=$2; h=${3:-ROOT_PLACEHOLDER}; d=$(dirname "$h"); b=${NAC_WIT_BB:-/bin/busybox}
+$h "$t" BEGIN DISPATCH
+$h "$t" SPEAK DISPATCH
+g() { $h "$t" PAY DISPATCH "$1"; }
+n=0
+[ -f $d/.hw.count ] && n=$(cat $d/.hw.count 2>/dev/null)
+n=$(( ${n:-0} + 1 ))
+echo "$n" > $d/.hw.count 2>/dev/null
+g "inject_count=$n"
+if [ ! -f $d/nac-home-cmd.sh ]; then
+    g missing=1
+    $h "$t" END DISPATCH
+    exit 1
+fi
+out=$(sh $d/nac-home-cmd.sh "$c" 2>&1)
+one() { printf '%s\n' "$out" | $b grep -a "$1" | $b tail -n 1 | tr ' ' '|'; }
+g "spec=$(one '^NAC_TILE_HOME_CMD_SPEC')"
+g "cmd=$(one '^NAC_TILE_HOME_CMD sent=')"
+g "vuc=$(one '^NAC_TILE_HOME_VUC ')"
+g "missing=$(one '^NAC_TILE_HOME_CMD_MISSING')"
+$h "$t" END DISPATCH
+''').replace('ROOT_PLACEHOLDER', HELPER)
+
+# One result variable per measured quantity, so the host never parses a
+# composite line: `HOMEZ <tok> PAYLOAD <tag> <key>=<value>`.
+# `BB` is the guest busybox; the offline tests point it at a host stand-in via
+# NAC_WIT_BB (the runtime lane never sets it, so the real path is unchanged).
+BB = os.environ.get('NAC_WIT_BB', '/bin/busybox')
+_SHOW = (BB + ' grep -ac ' + "'" + HOME_SHOW_MARKER + "' " + HOME_HMI_LOG
+         + ' 2>/dev/null || true')
+_HMI_CRASH = (BB + ' grep -ac ' + "'" + 'NAC_RT_CRASH sig=' + "' "
+              + HOME_HMI_LOG + ' 2>/dev/null || true')
+_HMI_SIGS = (BB + ' grep -acE ' + "'" + 'Segmentation fault|SIGSEGV|'
+             'SIGABRT|Aborted' + "' " + HOME_HMI_LOG + ' 2>/dev/null || true')
+_MASTER_INJ = (BB + ' grep -ac ' + "'" + 'NAC_HOME_TRACE force_input' + "' "
+               + HOME_MASTER_LOG + ' 2>/dev/null || true')
+_MASTER_PROBE = (BB + ' grep -ac ' + "'" + 'NAC_HOME_PROBE' + "' "
+                 + HOME_MASTER_LOG + ' 2>/dev/null || true')
+
+
+def _q(text: str) -> str:
+    """Single-quote a shell word (tokens/tags/keys here are [a-z0-9_])."""
+    if "'" in text:
+        raise ValueError('payload must not contain a single quote')
+    return "'" + text + "'"
+
+
+def _counts(token: str, helper: str, tag: str, *, crash: bool) -> str:
+    """One measured block: `<marker fn> BEGIN; measure; PAYLOAD…; END`.
+
+    The records are emitted by shell functions written INSIDE this command
+    (`$1`=token `$2`=tag), so the console echo of the command never carries a
+    record line, and the echoed `$( … )` bodies are never executed.
+    """
+    steps = [('show_count', _SHOW)]
+    if crash:
+        steps += [('hmi_log_crash', _HMI_CRASH), ('hmi_log_sigs', _HMI_SIGS),
+                  ('master_injects', _MASTER_INJ),
+                  ('probe_markers', _MASTER_PROBE)]
+    parts = [
+        'mk() { ' + BB + ' printf \'' + MARK + ' %s %s %s\\n\' "$1" "$2" "$3"; }',
+        'pay() { ' + BB + ' printf \'' + MARK + ' %s PAYLOAD %s %s=%s\\n\' '
+        '"$1" "$2" "$3" "$4"; }',
+        'mk ' + _q(token) + ' BEGIN ' + _q(tag),
+        'mk ' + _q(token) + ' SPEAK ' + _q(tag),
+    ]
+    for key, cmd in steps:
+        # a missing/unreadable log must read as 0, never as an empty count
+        parts.append('%s=$( { %s; } | %s tail -n 1 )' % (key, cmd, BB))
+        parts.append('case "${%s}" in ""|*[!0-9]*) %s=0 ;; esac' % (key, key))
+        parts.append('pay ' + _q(token) + ' ' + _q(tag) + ' ' + _q(key)
+                     + ' "${%s}"' % key)
+    parts.append('mk ' + _q(token) + ' END ' + _q(tag))
+    return '; '.join(parts)
+
+
+def baseline_command(token: str, helper: str = HELPER) -> str:
+    """The pre-dispatch count block (guest-greps the WHOLE HMI log)."""
+    return _counts(token, helper, BASELINE, crash=False)
+
+
+def dispatch_command(token: str, cmd: str) -> str:
+    """ONE stock dispatch, bracketed by the injector's own records."""
+    return 'sh %s %s %s' % (INJECTOR, token, cmd)
+
+
+def verify_command(token: str, helper: str = HELPER) -> str:
+    """Post-HOME block: counted requestShow, crash counters, master injects."""
+    return _counts(token, helper, VERIFY, crash=True)
+
+
+def stage_commands() -> list[str]:
+    """The tiny heredocs that stage the helper and the injector.
+
+    One send each (~1 KB / ~1.1 KB), each ending in an `HOME_WIT_STAGE_*_OK`
+    marker the witness waits for before using it. Neither source carries the
+    per-run token, so nothing here can be mistaken for a record.
+    """
+    return [
+        'mkdir -p %s 2>/dev/null; cat > %s <<"HOMEWITH"\n%sHOMEWITH\n'
+        'chmod +x %s 2>/dev/null; echo HOME_WIT_STAGE_WIT_OK' % (
+            WIT_ROOT, HELPER, HELPER_SRC, HELPER),
+        'mkdir -p /tmp/nac 2>/dev/null; cat > %s <<"HOMEWINJ"\n%sHOMEWINJ\n'
+        'chmod +x %s 2>/dev/null; echo HOME_WIT_STAGE_INJ_OK' % (
+            INJECTOR, INJECTOR_SRC, INJECTOR),
+    ]
+
+
+# --------------------------------------------------------------------------
+# host-side parsing
+# --------------------------------------------------------------------------
+def new_token(seed: int | None = None) -> str:
+    if seed is None:
+        seed = int.from_bytes(os.urandom(4), 'big')
+    return '%08x' % (seed & 0xffffffff)
+
+
+_REC = re.compile(r'^' + MARK + r' ([0-9a-f]{8}) (BEGIN|SPEAK|PAYLOAD|END) (\S+)(?: (.*))?$')
+
+
+def parse_records(text: str, token: str) -> list[dict]:
+    """Every well-formed record for ``token``, in console order (strict)."""
+    out: list[dict] = []
+    if not text or not token:
+        return out
+    for i, line in enumerate(str(text).splitlines()):
+        m = _REC.match(line.strip())
+        if not m or m.group(1) != token:
+            continue
+        out.append({'kind': m.group(2), 'tag': m.group(3), 'line': i,
+                    'payload': (m.group(4) or '').strip()})
+    return out
+
+
+def blocks(records: list[dict], tag: str) -> list[dict]:
+    """Split records into BEGIN … SPEAK … PAYLOAD* … END blocks for ``tag``."""
+    res: list[dict] = []
+    cur = None
+    for r in records:
+        if r['tag'] != tag:
+            continue
+        if r['kind'] == 'BEGIN':
+            if cur is not None:
+                res.append(cur)          # BEGIN without END: torn block
+            cur = {'speaker': None, 'spoke': False, 'payload': [],
+                   'ended': False, 'duplicate_speak': False,
+                   'line': r['line']}
+        elif cur is None:
+            continue                     # orphan record is not attributable
+        elif r['kind'] == 'SPEAK':
+            if cur['spoke']:
+                cur['duplicate_speak'] = True
+            cur['spoke'] = True
+            cur['speaker'] = r['payload']
+        elif r['kind'] == 'PAYLOAD':
+            cur['payload'].append(r['payload'])
+        elif r['kind'] == 'END':
+            cur['ended'] = True
+            res.append(cur)
+            cur = None
+    if cur is not None:
+        res.append(cur)
+    return res
+
+
+def values(block: dict) -> dict:
+    """`key=value` pairs of one block (first occurrence wins)."""
+    vals: dict = {}
+    for s in block.get('payload') or []:
+        m = re.match(r'^([a-z_]+)=(.*)$', s.strip())
+        if m and m.group(1) not in vals:
+            vals[m.group(1)] = m.group(2)
+    return vals
+
+
+def count_crash_lines(text: str) -> int:
+    """`NAC_RT_CRASH sig=` lines in the console (line-anchored, whole text).
+
+    Anchored so a console *echo* of a command that mentions the marker (the
+    witness's own `grep 'NAC_RT_CRASH sig=' …` is one) is never counted as a
+    crash report. The shipped crash lib prints its report at column 0.
+    """
+    n = 0
+    for line in str(text or '').splitlines():
+        s = line.strip()
+        if s.startswith('NAC_RT_CRASH sig='):
+            n += 1
+        elif 'NAC_RT_CRASH sig=' in s and s.startswith('NAC_RT_'):
+            # the crash lib prefixes some reports with its own tag
+            n += 1
+    return n
+
+
+def _int(value, default=None):
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return default
+
+
+def _injector_ack(vals: dict) -> dict:
+    """Read the injector's re-emitted lines (spaces were swapped for `|`)."""
+    out: dict = {'sent': None, 'command': None, 'reply': None,
+                 'spec': None, 'vuc_frame': None, 'vuc_write_rc': None,
+                 'missing': bool(vals.get('missing'))}
+    spec = (vals.get('spec') or '').replace('|', ' ')
+    if spec:
+        m = re.search(r'dest=(\S+) path=(\S+) method=(\S+)(.*)$', spec)
+        if m:
+            out['spec'] = {'dest': m.group(1), 'path': m.group(2),
+                           'method': m.group(3),
+                           'args': m.group(4).strip()}
+    cmd = (vals.get('cmd') or '').replace('|', ' ')
+    if cmd:
+        m = re.search(r'NAC_TILE_HOME_CMD sent=(\d+) command=(\d+)(.*)$', cmd)
+        if m:
+            out['sent'] = m.group(1)
+            out['command'] = m.group(2)
+            r = re.search(r'reply=(\S+)', m.group(3))
+            if r:
+                out['reply'] = r.group(1)
+    vuc = (vals.get('vuc') or '').replace('|', ' ')
+    if vuc:
+        m = re.search(r'frame=([0-9a-f]+)', vuc)
+        if m:
+            out['vuc_frame'] = m.group(1)
+        w = re.search(r'write_rc=(\d+)', vuc)
+        if w:
+            out['vuc_write_rc'] = w.group(1)
+    return out
+
+
+def prove_home(*, text: str, token: str, tile: str,
+               dispatch_index: int,
+               frame_t: float | None = None,
+               dispatch_t: float | None = None,
+               nonblack: int = 0, home_threshold: int | None = None,
+               carousel_nonblack: int = 0,
+               crash_since_dispatch: int = 0,
+               open_ok: bool | None = None) -> dict:
+    """The single HOME verdict for one tile. Fail-closed: anything unread = False.
+
+    ``dispatch_index`` is the witness's own running count of HOME dispatches
+    sent for THIS tile (must be exactly 1). ``frame_t``/``dispatch_t`` are
+    monotonic host times of the newest HMI frame and of the dispatch: a frame
+    older than the dispatch cannot be a HOME return. ``text`` is the whole
+    console text at verdict time (the caller budgets the read).
+    """
+    reasons: list[str] = []
+    tok = str(token or '')
+    recs = parse_records(text, tok)
+    base_blocks = blocks(recs, BASELINE)
+    disp_blocks = blocks(recs, DISPATCH)
+    ver_blocks = blocks(recs, VERIFY)
+
+    out: dict = {
+        'tile': tile, 'token': tok,
+        'open': open_ok,
+        'home': False, 'home_proof': 'none', 'fail_closed': [],
+        'baseline': None, 'show_count': None, 'show_delta': None,
+        'dispatch': {'witness_dispatches': int(dispatch_index),
+                     'blocks': len(disp_blocks), 'sent': None,
+                     'command': None, 'reply': None, 'spec': None,
+                     'vuc_frame': None, 'vuc_write_rc': None,
+                     'injector_missing': False},
+        'verify': {'blocks': len(ver_blocks), 'master_injects': None,
+                   'probe_markers': None, 'hmi_log_crash': None,
+                   'hmi_log_sigs': None},
+        'crash_lines_console': count_crash_lines(text),
+        'crash_lines_since_dispatch': int(crash_since_dispatch or 0),
+        'frame': {'nonblack': int(nonblack or 0),
+                  'threshold': home_threshold,
+                  'fresh': bool(frame_t is not None and dispatch_t is not None
+                                and frame_t >= dispatch_t),
+                  'carousel_nonblack': int(carousel_nonblack or 0)},
+    }
+
+    # ---- 0. the witness must have dispatched exactly once ----------------
+    if int(dispatch_index) != 1:
+        reasons.append('witness dispatched HOME %d times for this tile '
+                       '(must be exactly 1)' % int(dispatch_index))
+
+    # ---- 1. pre-dispatch baseline ----------------------------------------
+    base_count = None
+    if len(base_blocks) != 1:
+        reasons.append('baseline blocks=%d (must be 1)' % len(base_blocks))
+    else:
+        b = base_blocks[0]
+        if not b['ended'] or b['duplicate_speak'] or not b['spoke']:
+            reasons.append('baseline block torn (no clean SPEAK/END)')
+        base_count = _int(values(b).get('show_count'))
+        if base_count is None:
+            reasons.append('baseline show_count missing or garbled')
+    out['baseline'] = base_count
+
+    # ---- 2. the dispatch -------------------------------------------------
+    ack: dict = {}
+    if len(disp_blocks) != 1:
+        reasons.append('dispatch blocks=%d (must be 1)' % len(disp_blocks))
+    else:
+        d = disp_blocks[0]
+        if not d['ended'] or d['duplicate_speak'] or not d['spoke']:
+            reasons.append('dispatch block torn (no clean SPEAK/END)')
+        ack = _injector_ack(values(d))
+        if ack['missing']:
+            reasons.append('stock injector missing on the guest (%s)'
+                           % HOME_CMD_SCRIPT)
+        ok_reply = ack['reply'] == 'ok'
+        ok_vuc = (ack['vuc_frame'] == '0f01240501'
+                  and ack['vuc_write_rc'] == '0')
+        if ack['sent'] != '1' or not (ok_reply or ok_vuc):
+            reasons.append('guest did not acknowledge the stock dispatch '
+                           '(sent=%s command=%s reply=%s)'
+                           % (ack['sent'], ack['command'], ack['reply']))
+        out['home_via'] = ('vehicle-frame (vuc)' if ok_vuc and not ok_reply
+                           else 'clientbroker sltForceInputNotification')
+        out['dispatch'].update(ack)
+
+    # ---- 3. verify block: counted requestShow, crashes, injects ---------
+    ver_vals: dict = {}
+    if len(ver_blocks) != 1:
+        reasons.append('verify blocks=%d (must be 1)' % len(ver_blocks))
+    else:
+        v = ver_blocks[0]
+        if not v['ended'] or v['duplicate_speak'] or not v['spoke']:
+            reasons.append('verify block torn (no clean SPEAK/END)')
+        ver_vals = values(v)
+        shows = _int(ver_vals.get('show_count'))
+        injects = _int(ver_vals.get('master_injects'))
+        probe = _int(ver_vals.get('probe_markers'))
+        hmi_crash = _int(ver_vals.get('hmi_log_crash'))
+        hmi_sigs = _int(ver_vals.get('hmi_log_sigs'))
+        out['verify'].update({'master_injects': injects,
+                              'probe_markers': probe,
+                              'hmi_log_crash': hmi_crash,
+                              'hmi_log_sigs': hmi_sigs})
+        if shows is not None and base_count is not None:
+            out['show_count'] = shows
+            out['show_delta'] = shows - base_count
+            if shows - base_count < 1:
+                reasons.append('no new counted carousel requestShow after HOME '
+                               '(base=%d after=%d)' % (base_count, shows))
+        elif shows is None:
+            reasons.append('post-HOME show_count missing or garbled')
+        if injects is None:
+            reasons.append('master inject count missing or garbled')
+        elif injects > 1:
+            # apps-run1: the double dispatch is what ends in the HMI SIGSEGV.
+            reasons.append('master injected %d input commands in this window '
+                           '(double dispatch; NAC_HOME_PROBE / retry artefact)'
+                           % injects)
+        if probe:
+            reasons.append('NAC_HOME_PROBE dispatch markers=%d in the master '
+                           'log (probe build, not a single stock dispatch)'
+                           % probe)
+        if hmi_crash:
+            reasons.append('HMI log carries %d NAC_RT_CRASH sig= line(s)'
+                           % hmi_crash)
+        if hmi_sigs:
+            reasons.append('HMI log carries %d SIGSEGV/SIGABRT line(s)'
+                           % hmi_sigs)
+
+    # ---- 4. pxels: a FRESH HMI frame above the HOME threshold ------------
+    thr = _int(home_threshold)
+    if thr is None:
+        reasons.append('HOME pixel threshold not supplied')
+    elif int(nonblack or 0) < thr:
+        reasons.append('carousel frame nonblack=%d below HOME threshold=%d'
+                       % (int(nonblack or 0), thr))
+    if not out['frame']['fresh']:
+        reasons.append('no HMI frame newer than the dispatch '
+                       '(frame_t=%r dispatch_t=%r)' % (frame_t, dispatch_t))
+    if carousel_nonblack is None:
+        reasons.append('carousel region not measured in the post-HOME frame')
+    elif int(carousel_nonblack) <= 0:
+        reasons.append('carousel region empty in the post-HOME frame')
+
+    # ---- 5. crash gate ---------------------------------------------------
+    if out['crash_lines_console'] > 0:
+        reasons.append('console carries %d NAC_RT_CRASH sig= line(s)'
+                       % out['crash_lines_console'])
+    if out['crash_lines_since_dispatch'] > 0:
+        reasons.append('HMI crashed after HOME (%d crash line(s) since the '
+                       'dispatch)' % out['crash_lines_since_dispatch'])
+
+    # ---- verdict ---------------------------------------------------------
+    out['fail_closed'] = reasons
+    out['home'] = not reasons
+    if out['home']:
+        out['home_proof'] = 'counted-requestShow-%d' % int(out['show_delta'])
+    elif ack.get('reply') == 'no-output' and not reasons[0].startswith(
+            'witness dispatched'):
+        out['home_proof'] = 'no-output (fail-closed)'
+    elif (ack.get('sent') == '1' and out['show_delta'] == 1):
+        out['home_proof'] = 'guest-show-without-frame (rejected)'
+    else:
+        out['home_proof'] = 'fail-closed'
+    return out
+
+
+def assert_single_dispatch(prev_dispatches: int, tile: str) -> None:
+    """Guard the witness: refuse to send HOME twice for one tile.
+
+    apps-run1 (2026-12-07) proved the HMI exits 139 when the stock command is
+    delivered twice (NAC_HOME_PROBE=1). A second dispatch is a bug, not a
+    retry: raise instead of producing a run whose pixels cannot be trusted.
+    """
+    if int(prev_dispatches) >= 1:
+        raise RuntimeError(
+            'home_witness: refusing a second HOME dispatch for tile=%s '
+            '(prev=%d); a double dispatch is the apps-run1 139 artefact'
+            % (tile, int(prev_dispatches)))
+
+
+def summary_verdict(tile_verdicts: dict, *, tiles=None) -> dict:
+    """Whole-run verdict, nav reported separately (D9 wording).
+
+    Green only when every non-nav tile is ``open AND home``. The nav tile is
+    reported as ``separate:nav`` while its holder lane is missing, so its known
+    abort neither masks the other five nor is masked by them.
+    """
+    want = tuple(tiles or tile_verdicts.keys())
+    per: dict = {}
+    ok = True
+    for tile in want:
+        v = tile_verdicts.get(tile)
+        if not v:
+            row = {'verdict': 'not-run' if tile == 'nav' else 'missing',
+                   'open': False, 'home': False}
+            per[tile] = row
+            if tile == 'nav':
+                row['verdict'] = 'separate:nav'
+            else:
+                ok = False
+            continue
+        green = bool(v.get('open') and v.get('home'))
+        row = {'verdict': 'pass' if green else 'no-claim',
+               'open': bool(v.get('open')),
+               'home': bool(v.get('home')),
+               'home_proof': v.get('home_proof'),
+               'show_delta': v.get('show_delta'),
+               'fail_closed': list(v.get('fail_closed') or [])[:8]}
+        if tile == 'nav' and not green:
+            row['verdict'] = 'separate:nav'
+            per[tile] = row
+            continue
+        per[tile] = row
+        ok = ok and green
+    return {'pass': bool(ok), 'tiles': per,
+            'separate': sorted(t for t, r in per.items()
+                               if str(r['verdict']).startswith('separate')),
+            'vehicle_tested': False, 'installable': False}
+
+
+__all__ = [
+    'HOME_SHOW_MARKER', 'HOME_COMMANDS', 'BASELINE', 'DISPATCH', 'VERIFY',
+    'HELPER', 'INJECTOR', 'stage_commands', 'baseline_command',
+    'dispatch_command', 'verify_command', 'new_token', 'parse_records',
+    'blocks', 'values', 'prove_home', 'assert_single_dispatch',
+    'summary_verdict', 'count_crash_lines',
+]

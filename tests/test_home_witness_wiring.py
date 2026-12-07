@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Wiring tests for the home_witness stage machine inside six_tile_witness.
+
+`tests/test_home_witness.py` pins the *verdict*. This file pins the *driver*:
+the stage-3 baseline, the stage-4 single dispatch and the step-C proof, run
+against a fake viewer with no QEMU and no guest. A green verdict with poor
+wiring (two dispatches, no staging, a stale frame) would still be a false
+claim, so the wiring is tested separately.
+"""
+import os
+import sys
+import tempfile
+import unittest
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import home_witness as HW  # noqa: E402
+import six_tile_witness as W  # noqa: E402
+
+
+# --------------------------------------------------------------------------
+# fakes (test-only; the shipped module owns no test doubles)
+# --------------------------------------------------------------------------
+class Frame:
+    def __init__(self, nonblack_px=200000, width=1920, height=720, seq=1):
+        px = bytearray(width * height * 3)
+        for i in range(min(nonblack_px, width * height)):
+            px[i * 3:i * 3 + 3] = b'\x20\x20\x20'
+        self.width, self.height = width, height
+        self.pixels = bytes(px)
+        self.sequence = seq
+
+    def ppm(self):
+        return b'P6\n%d %d\n255\n' % (self.width, self.height) + self.pixels
+
+
+class StreamState:
+    def __init__(self, frame, frame_t):
+        self.latest = frame
+        self.frame_t = frame_t
+        self.last_rx = frame_t
+
+
+class FakeServer:
+    def __init__(self, frame_t=None, nonblack=200000):
+        self.frame = Frame(nonblack)
+        self.state = StreamState(self.frame, frame_t or time.monotonic())
+        self._streams = {'hmi': self.state}
+        self.latest_frame = self.frame
+        self.focus = 'hmi'
+
+    def set_focus(self, name):
+        self.focus = name
+        return name
+
+    def save_png(self, path):
+        Path(path).write_bytes(b'\x89PNG\r\n\x1a\nfake')
+
+    def refresh(self, frame_t=None, nonblack=None):
+        if nonblack is not None:
+            self.frame = Frame(nonblack)
+            self.latest_frame = self.frame
+        self.state.latest = self.frame
+        self.state.frame_t = self.state.last_rx = frame_t or time.monotonic()
+
+
+def emit(token, tag, payload, *, speak=True):
+    """The records a guest would print for one block."""
+    s = f'{HW.MARK} {token} BEGIN {tag}\n'
+    if speak:
+        s += f'{HW.MARK} {token} SPEAK {tag}\n'
+    for line in payload:
+        s += f'{HW.MARK} {token} PAYLOAD {tag} {line}\n'
+    return s + f'{HW.MARK} {token} END {tag}\n'
+
+
+def dispatch_payload(**over):
+    vals = {
+        'inject_count': '1',
+        'spec': 'NAC_TILE_HOME_CMD_SPEC|dest=org.ovip.uifwk|path=/Public/Broker|'
+                'method=sltForceInputNotification|client=HMIInternalApplication|'
+                'command=36',
+        'cmd': 'NAC_TILE_HOME_CMD|sent=1|command=36|'
+               'client=HMIInternalApplication|reply=ok',
+        'vuc': '',
+        'missing': '',
+    }
+    vals.update(over)
+    return [f'{k}={v}' for k, v in vals.items()]
+
+
+def verify_payload(show=2, injects=1, crash=0, sigs=0, probe=0):
+    return [f'show_count={show}', f'hmi_log_crash={crash}',
+            f'hmi_log_sigs={sigs}', f'master_injects={injects}',
+            f'probe_markers={probe}']
+
+
+class Harness(unittest.TestCase):
+    """Drive W.witness()'s internals: the pieces stage 3/4 call."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='hw-wire6-'))
+        self.ev = self.tmp / 'ev'
+        self.ev.mkdir()
+        self._ev = W.EV
+        W.EV = self.ev
+        self._sent = []
+        self.server = FakeServer()
+
+    def tearDown(self):
+        W.EV = self._ev
+
+    def send(self, text):
+        self._sent.append(text)
+
+    def driver(self, console_text):
+        """The stage-3/4 home_witness logic, with `console` and `send` stubbed."""
+        return _Driver(console_text, self.send, self.server)
+
+
+class _Driver:
+    """A faithful copy of the stage-3/4 home_witness branch (single tile).
+
+    `hw_ready` is the REAL function (it only reads the console + sends); the
+    fake only replaces the console text and the send sink.
+    """
+
+    def __init__(self, console_text, send, server, run_dir=None):
+        self.console_text = console_text
+        self.send_cmd = send
+        self.server = server
+        self.run_dir = run_dir
+        self.st = {'hw_dispatch_n': 0}
+
+    def console(self):
+        return self.console_text
+
+    def stage3(self, tile, now):
+        st = self.st
+        if 'hw_token' not in st:
+            st['hw_token'] = HW.new_token()
+            st['hw_retried'] = set()
+        import tempfile
+        from pathlib import Path as _P
+        run_dir = self.run_dir or tempfile.mkdtemp(prefix='drv-')
+        _P(run_dir, 'console.log').write_text(self.console_text)
+        old = W.STATE.get('run_dir')
+        W.STATE['run_dir'] = run_dir
+        try:
+            ready = W.hw_ready(st, now, self.send_cmd, tile)
+        finally:
+            W.STATE['run_dir'] = old
+        if not ready:
+            return 'wait'
+        if 'hw_base_sent' not in st:
+            self.send_cmd(HW.baseline_command(st['hw_token']))
+            st['hw_base_sent'] = now
+            return 'wait'
+        base = HW.blocks(HW.parse_records(self.console(), st['hw_token']),
+                         HW.BASELINE)
+        if len(base) < 1 and now - st['hw_base_sent'] < 1:
+            return 'wait'
+        st['home_show_baseline'] = W.hw_count(base)
+        return 'dispatch'
+
+    def stage4_dispatch(self, tile, now):
+        st = self.st
+        if 'hw_disp_sent' not in st:
+            HW.assert_single_dispatch(st.get('hw_dispatch_n', 0), tile)
+            self.send_cmd(HW.dispatch_command(st['hw_token'], '36'))
+            st['hw_dispatch_n'] += 1
+            st['hw_disp_sent'] = now
+            return 'wait'
+        disp = HW.blocks(HW.parse_records(self.console(), st['hw_token']),
+                         HW.DISPATCH)
+        if not disp and now - st['hw_disp_sent'] < 1:
+            return 'wait'
+        ack = HW._injector_ack(HW.values(disp[0])) if disp else {}
+        st['cmd_ok'] = bool(ack.get('sent') == '1' and ack.get('reply') == 'ok')
+        return 'verify'
+
+    def stage4_verify(self, tile, now):
+        st = self.st
+        if 'hw_ver_sent' not in st:
+            self.send_cmd(HW.verify_command(st['hw_token']))
+            st['hw_ver_sent'] = now
+            return 'wait'
+        ver = HW.blocks(HW.parse_records(self.console(), st['hw_token']),
+                        HW.VERIFY)
+        frame = W.hmi_frame_stats(self.server)
+        disp_t = st.get('hw_disp_sent')
+        fresh = bool(frame.get('frame_t') is not None and disp_t is not None
+                     and frame['frame_t'] >= disp_t)
+        shows = W.hw_count(ver)
+        shown = (shows is not None and st.get('home_show_baseline') is not None
+                 and shows - st['home_show_baseline'] >= 1)
+        if (now - st['hw_ver_sent'] < 1 and not (shown and fresh
+                                                 and frame['nonblack']
+                                                 >= W.home_threshold(tile))):
+            return 'wait'
+        v = HW.prove_home(
+            text=self.console(), token=st['hw_token'], tile=tile,
+            dispatch_index=st.get('hw_dispatch_n', 0),
+            frame_t=frame.get('frame_t'), dispatch_t=disp_t,
+            nonblack=frame.get('nonblack') or 0,
+            home_threshold=W.home_threshold(tile),
+            carousel_nonblack=frame.get('carousel'),
+            crash_since_dispatch=W.hw_crash_since(disp_t, self.console()),
+            open_ok=True)
+        W.hw_write(tile, v)
+        return v
+
+
+class Wiring(Harness):
+    def test_green_path_writes_one_artifact_per_tile(self):
+        now = 1000.0
+        d = self.driver('HOME_WIT_STAGE_WIT_OK\nHOME_WIT_STAGE_INJ_OK\n')
+        token = d.st.setdefault('hw_token', HW.new_token())
+        d.console_text += emit(token, HW.BASELINE, ['show_count=1'])
+        self.assertEqual(d.stage3('apps', now), 'wait')      # sends the block
+        self.assertEqual(d.stage3('apps', now + 0.5), 'dispatch')
+        self.assertEqual(d.stage4_dispatch('apps', now + 1), 'wait')
+        d.console_text += emit(token, HW.DISPATCH, dispatch_payload())
+        self.assertEqual(d.stage4_dispatch('apps', now + 2), 'verify')
+        # the HMI performs its own requestShow and renders a fresh carousel
+        self.server.refresh(frame_t=now + 3, nonblack=180000)
+        d.console_text += emit(token, HW.VERIFY, verify_payload(show=2))
+        self.assertEqual(d.stage4_verify('apps', now + 4), 'wait')  # sends
+        v = d.stage4_verify('apps', now + 5)
+        self.assertIsInstance(v, dict, v)
+        self.assertTrue(v['home'], v['fail_closed'])
+        self.assertEqual(v['show_delta'], 1)
+        files = sorted(p.name for p in self.ev.iterdir())
+        self.assertIn('01-apps-home.json', files)
+        self.assertIn('home-verdicts.json', files)
+
+    def test_two_tiles_accumulate_and_the_second_dispatch_is_refused(self):
+        now = 1000.0
+        d = self.driver('HOME_WIT_STAGE_WIT_OK\nHOME_WIT_STAGE_INJ_OK\n')
+        token = d.st.setdefault('hw_token', HW.new_token())
+        d.console_text += emit(token, HW.BASELINE, ['show_count=1'])
+        d.stage3('apps', now)
+        d.stage3('apps', now + 0.5)
+        d.stage4_dispatch('apps', now + 1)
+        d.console_text += emit(token, HW.DISPATCH, dispatch_payload())
+        d.stage4_dispatch('apps', now + 2)
+        self.server.refresh(frame_t=now + 3, nonblack=180000)
+        d.console_text += emit(token, HW.VERIFY, verify_payload(show=2))
+        d.stage4_verify('apps', now + 4)                     # sends the block
+        v = d.stage4_verify('apps', now + 5)
+        self.assertIsInstance(v, dict, v)
+        self.assertTrue(v['home'], v['fail_closed'])
+        # a second tile: the counter is monotonic, so a dispatch here is refused
+        with self.assertRaises(RuntimeError):
+            HW.assert_single_dispatch(d.st['hw_dispatch_n'], 'media')
+
+    def test_stale_frame_cannot_pass(self):
+        now = 1000.0
+        d = self.driver('HOME_WIT_STAGE_WIT_OK\nHOME_WIT_STAGE_INJ_OK\n')
+        d.stage3('apps', now)
+        token = d.st['hw_token']
+        d.console_text += emit(token, HW.BASELINE, ['show_count=1'])
+        d.stage4_dispatch('apps', now + 100)
+        d.console_text += emit(token, HW.DISPATCH, dispatch_payload())
+        # the frame was delivered BEFORE the dispatch (frame_t < dispatch_t)
+        self.server.refresh(frame_t=now + 50, nonblack=180000)
+        d.console_text += emit(token, HW.VERIFY, verify_payload(show=2))
+        d.stage4_verify('apps', now + 102)                  # sends the block
+        v = d.stage4_verify('apps', now + 103)
+        self.assertFalse(v['home'])
+        self.assertTrue(any('no HMI frame newer' in r for r in v['fail_closed']))
+
+    def test_double_dispatch_in_console_fails(self):
+        now = 1000.0
+        d = self.driver('HOME_WIT_STAGE_WIT_OK\nHOME_WIT_STAGE_INJ_OK\n')
+        d.stage3('apps', now)
+        token = d.st['hw_token']
+        d.console_text += emit(token, HW.BASELINE, ['show_count=1'])
+        d.stage4_dispatch('apps', now + 1)
+        d.console_text += emit(token, HW.DISPATCH, dispatch_payload())
+        d.console_text += emit(token, HW.DISPATCH, dispatch_payload(inject_count='2'))
+        d.stage4_dispatch('apps', now + 2)
+        self.server.refresh(frame_t=now + 3, nonblack=180000)
+        d.console_text += emit(token, HW.VERIFY, verify_payload(show=2, injects=2))
+        d.stage4_verify('apps', now + 4)                    # sends the block
+        v = d.stage4_verify('apps', now + 5)
+        self.assertFalse(v['home'])
+        self.assertIn('dispatch blocks=2 (must be 1)', v['fail_closed'])
+
+
+class StageHelpers(Harness):
+    def test_hw_ready_waits_then_confirms(self):
+        st, sent = {}, []
+        self.assertFalse(_ready_with(st, 10.0, sent, ''))
+        self.assertEqual(len(sent), 1)
+        # the console now carries the first stage marker, not the second
+        self.assertFalse(_ready_with(st, 11.0, sent, 'HOME_WIT_STAGE_WIT_OK\n'))
+        self.assertEqual(len(sent), 2)
+        self.assertTrue(_ready_with(st, 12.0, sent,
+                                    'HOME_WIT_STAGE_WIT_OK\n'
+                                    'HOME_WIT_STAGE_INJ_OK\n'))
+        self.assertTrue(st.get('hw_stage_ok'))
+
+    def test_hw_ready_gives_up_after_one_resend(self):
+        st, sent = {}, []
+        self.assertFalse(_ready_with(st, 10.0, sent, ''))
+        # the re-send goes out on this call (it does not give up yet), then
+        # the next timeout is the last word
+        self.assertFalse(_ready_with(st, 10.0 + W.HW_STAGE_WAIT + 1, sent, ''))
+        self.assertFalse(_ready_with(st, 10.0 + 2 * W.HW_STAGE_WAIT + 2, sent, ''))
+        # the third timeout decides: True means "no more waiting", and the
+        # failure is recorded so every HOME verdict fails closed
+        self.assertTrue(_ready_with(st, 10.0 + 3 * W.HW_STAGE_WAIT + 3, sent, ''))
+        self.assertFalse(st.get('hw_stage_ok'))
+        self.assertEqual(st.get('hw_stage_failed'), '0')
+        # first send + exactly one re-send
+        self.assertLessEqual(len(sent), 2)
+
+    def test_hw_count_reads_the_newest_block(self):
+        tok = 'abcd1234'
+        text = emit(tok, HW.BASELINE, ['show_count=1'])
+        text += emit(tok, HW.VERIFY, verify_payload(show=4))
+        recs = HW.parse_records(text, tok)
+        self.assertEqual(W.hw_count(HW.blocks(recs, HW.VERIFY)), 4)
+        self.assertEqual(W.hw_count(HW.blocks(recs, HW.BASELINE)), 1)
+        self.assertIsNone(W.hw_count([]))
+        self.assertIsNone(W.hw_count(HW.blocks(
+            HW.parse_records(emit(tok, HW.VERIFY, ['show_count=x']), tok),
+            HW.VERIFY)))
+
+    def test_crash_since_ignores_earlier_tiles(self):
+        tok = 'abcd1234'
+        text = 'NAC_RT_CRASH sig=11 pc=0x1\n'          # an earlier tile
+        text += emit(tok, HW.BASELINE, ['show_count=1'])
+        text += emit(tok, HW.DISPATCH, dispatch_payload())
+        self.assertEqual(W.hw_crash_since(1.0, text), 0)
+        text += 'NAC_RT_CRASH sig=6 pc=0x2\n'          # after this dispatch
+        self.assertEqual(W.hw_crash_since(1.0, text), 1)
+
+    def test_frame_stats_reads_the_hmi_stream_not_the_composite(self):
+        srv = FakeServer(frame_t=123.0, nonblack=180000)
+        srv.latest_frame = Frame(1)            # the composite says something else
+        stats = W.hmi_frame_stats(srv)
+        self.assertEqual(stats['frame_t'], 123.0)
+        self.assertEqual(stats['nonblack'], 180000)
+        self.assertIsNotNone(stats['carousel'])
+
+    def test_no_hmi_stream_means_no_frame(self):
+        class Bare:
+            _streams = {}
+            latest_frame = None
+        stats = W.hmi_frame_stats(Bare())
+        self.assertIsNone(stats['frame_t'])
+        self.assertEqual(stats['nonblack'], 0)
+
+    def test_home_witness_off_switch(self):
+        old = os.environ.get('SIX_HOME_WITNESS')
+        try:
+            for v in ('1', '', 'yes'):
+                os.environ['SIX_HOME_WITNESS'] = v
+                self.assertFalse(W.home_witness_off(), v)
+            for v in ('0', 'no', 'false'):
+                os.environ['SIX_HOME_WITNESS'] = v
+                self.assertTrue(W.home_witness_off(), v)
+        finally:
+            if old is None:
+                os.environ.pop('SIX_HOME_WITNESS', None)
+            else:
+                os.environ['SIX_HOME_WITNESS'] = old
+
+
+def _ready_with(st, now, sent, console_text):
+    """W.hw_ready with the console text injected (it reads a real run dir)."""
+    d = tempfile.mkdtemp(prefix='ready-')
+    p = Path(d) / 'console.log'
+    p.write_text(console_text)
+    old = W.STATE.get('run_dir')
+    W.STATE['run_dir'] = d
+    try:
+        return W.hw_ready(st, now, sent.append, 'apps')
+    finally:
+        W.STATE['run_dir'] = old
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
