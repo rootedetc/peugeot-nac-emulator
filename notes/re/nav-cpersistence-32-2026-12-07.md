@@ -252,6 +252,14 @@ those runs also crash at `0x38f8b2cc`.
 
 ## 4. The `0x3823a168` crash (new, from the holder bind)
 
+> **Superseded 2026-12-07** by
+> [`confstore-abi-2026-12-07.md`](confstore-abi-2026-12-07.md) §2–§4. `0x3823a168`
+> is `cmp r0,#0` right after a normal `pthread_mutex_lock(this+0x38)`; the fault
+> is a **bad mutex address**, not an "invalid state" branch. The store ABI is now
+> fully recovered (get `+0x14`→16, set `+0x10`→0) and the shipped provider is
+> `CNullConfidentialValueStore` in all four binaries that mention it. Keep the
+> text below as the record of what was believed before.
+
 Only one committed run reached it: `zeron/orch-d7-nav-cpersist` @ `nav-holder-run4`,
 `NAC_NAV_HOLDER BIND … ok=1` (`console-final.log:1200`), `SIX_NAV_CRASH_38F8B2CC=0`,
 fault at `0x3823a168` (`console-final-end.log:1149`:
