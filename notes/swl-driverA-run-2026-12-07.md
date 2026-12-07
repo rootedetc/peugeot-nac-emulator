@@ -171,3 +171,135 @@ one-slot run is P2(b) (the broken official package). It *bounds* P2(a):
 | `tests/test_swl_validate_readout.py` | 29 offline tests (synthetic logs + wiring) |
 | `tools/re_elf.py`, `tests/test_re_elf.py` | ELF32 header-index fix + regression (SWL note §9 caveat) |
 | `tools/prepare_rt.py` | `build_swl_validate_probe()` wired into the build |
+
+---
+
+## 7. retry3 — the entry mechanism (offline analysis, 2026-12-07)
+
+Offline work only: **no QEMU ran for this section.** Everything below is read
+from the retry1/retry2 consoles (`/tmp/nac-swl-9`, `/tmp/nac-swl-9b`,
+`/tmp/nac-swl-9c`) and the source.
+
+### 7.1 Root cause of the retry2 miss (`no_end_marker rc=5`)
+
+The board recorded "the one-shot write must be qemu_rt3's chunked
+echo-paced `send_guest_entry`". The consoles say that is *half* the story.
+There were **two independent defects**, and the second is the one that moved
+the entry outside the window:
+
+1. **This lane never prints a `/ # ` prompt, and never could.**
+   `qemu_rt3.boot()` appends `rdinit=/bin/sh` for the diagnostic lane
+   (`tools/qemu_rt3.py:999`). `swl_validate_session.py` calls
+   `qemu_rt3.qemu_argv()` **raw** and never adds it, so the *stock firmware
+   initramfs* runs its own `/init` → earlyaudio → `switch_root` → systemd
+   (PID 1) → `early-init.sh`. There is no interactive shell in this lane at
+   all. Confirmation: `/ # ` occurs **0 times** in all three consoles, while
+   `Unpacking initramfs` and `Switching root` occur 3× each.
+
+2. **The "blind" fallback was not blind, and it ran after the window.**
+   The old flow was: wait up to `--entry-timeout 180` s for the prompt →
+   `time.sleep(15)` → *then* type. So the entry was committed **≈195 s of host
+   wall** after QEMU start. Retry2's console shows the echo landing at kernel
+   ts ≈97–102 s, long after `[early Audio] Switching root` at 5.13 s: the bytes
+   went into the systemd console. The emulated tty swallows most of a long line
+   when nothing is reading it, so only the first 8 bytes (`NAC_SWL_C`) survived
+   — exactly the single `NAC_SWL_` hit the board counted.
+
+The window the entry must land in, from the same console (kernel timestamps):
+
+| kernel ts | event |
+|---|---|
+| 2.08 s | `Unpacking initramfs...` (earliest reliable mark) |
+| 4.31 s | `[early Audio] Prepare+Init eMMC-Card` |
+| 4.57 s | `[early Audio] Mounting final rootfs` |
+| 4.85 s | `[early Audio] Moving filesystem` |
+| **5.13 s** | **`[early Audio] Switching root (init:/sbin/init)` — window closed** |
+
+So the window is **≈3.05 s of guest time**, of which earlyaudio spends the last
+0.82 s mounting and moving the rootfs.
+
+### 7.2 The fix (`tools/swl_validate_session.py`)
+
+The session now uses the diagnostic lane's mechanism exactly, with the pacing
+corrected for this lane's window:
+
+* **boot mark** = `Unpacking initramfs` (a `/ # ` prompt is still accepted, for
+  a shell that prints one). No mark within `--entry-timeout` ⇒ **rc=5,
+  `reason=no_boot_mark`** (or `boot_window_missed_switch_root_before_mark`) and
+  **nothing is typed**.
+* **type at once**: `ENTRY_START_DELAY = 0.5` s replaces the old `sleep(15)`,
+  and the entry no longer waits for a prompt that cannot appear.
+* **chunked + echo-paced**: `ENTRY_CHUNK = 16` bytes per write, the next chunk
+  only after the console echoed the previous one (`ENTRY_ECHO_TIMEOUT = 10` s);
+  a stalled echo cancels the partial line (`^C`, newline) and re-types once
+  (`ENTRY_ATTEMPTS = 2`; `swl-probe.sh` is idempotent).
+* **pace**: `SWL_ENTRY_PACE = 0.01` s/byte. The witness lane's 0.03 s/byte
+  needs **5.5 s** for the 184-byte line and cannot fit a 3.05 s window; the
+  emulated UART is 115200 baud (≈87 µs/byte), so 0.01 still has a >10× margin.
+  Retry2 proved the bytes that *did* land arrived intact (`NAC_SWL_C` echoed
+  cleanly) — the loss was the window, not corruption.
+* **hard fail, never a guess**: only `NAC_SWL_*_END` is a pass. A `switch_root`
+  or a silent console ⇒ **rc=5** with `reason=no_end_marker`,
+  `helper_or_entry_failure`, `entry_line_not_accepted` or `serial_pipe_down`.
+* the old bounded `SHELL_PROMPT` re-type after a failure is **gone** — it could
+  only ever fire after the window had closed.
+
+### 7.3 Offline tests
+
+`tests/test_swl_session_entry.py` — 13 tests, no QEMU, driving the real
+`Console` / `type_entry` code against a simulated guest timeline (fast and slow
+earlyaudio, a window that closes mid-line, a missing boot mark, a silent
+helper). `tests/test_swl_validate_readout.py` is updated for the new constants.
+Run them with:
+
+```sh
+python3 -m unittest tests.test_swl_session_entry tests.test_swl_validate_readout -v
+```
+
+### 7.4 retry3 — the one-line gated command (for the LEAD)
+
+The `SIX`/diagnostic lanes and this session are the same image, so **run the
+runtime build once in THIS worktree first** (a `rt.cpio.gz` built in another
+worktree is the wrong overlay):
+
+```sh
+cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-swl-entry && NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
+```
+
+(`prepare_rt` is a build, not a QEMU run; per `AGENTS.md` treat it as occupying
+**2 gate slots** while it runs.)
+
+Then the slot (replace `<slot>` with the granted slot; ports shift by
+`100*(slot-1)`):
+
+```sh
+cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-swl-entry && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_DLT=1 sh tools/qemu_gate.sh python3 -u tools/swl_validate_session.py --run-dir /tmp/nac-swl-9d
+```
+
+`/tmp/nac-swl-9d` is a **short absolute** run dir: QEMU opens `qmp.sock` with
+`cwd=firmware/`, and unix-socket paths cap at 104 bytes
+(`/tmp/nac-swl-9d/qmp.sock` = 24 bytes; the session refuses a longer one with
+`unix_socket_path_too_long`). It must also be **fresh** — delete a stale one
+first (`run_dir_not_fresh` otherwise).
+
+### 7.5 Preflight checklist (before the slot)
+
+| # | check | why |
+|---|---|---|
+| 1 | `NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py` **in this worktree** | `rt.cpio.gz` must carry **this** branch's `/nac/swl-probe.sh` + `nac-swl-validate-probe`; a build from another worktree silently runs the old probe |
+| 2 | `--run-dir` short AND fresh | 104-byte unix-socket cap; `run_dir_not_fresh` if `console.log`/`qmp.sock`/`qemu-stderr.log` already exist |
+| 3 | SWL transport image present under `SWL_EXTRACT` (`MediaHeader/MediaVersion.ini`) | `swl-probe.sh` refuses to call the verifier without a read-only mount |
+| 4 | `NAC_RT_DLT=1` | dlt-daemon up, so the helper's `dlsOpenDLT()` has a target |
+| 5 | host SHA-256 of `rootfs-sd.img` recorded before/after | the lane is `snapshot=on`; a change fails the run closed |
+| 6 | read the result with `tools/swl_validate_readout.py` | **only an `ACCEPT row=` line is a verdict** |
+
+### 7.6 What retry3 can and cannot claim
+
+* **Win condition:** a console with `NAC_SWL_ENTRY_END helper_rc=<n>` ⇒ the
+  session rc=0, and the readout can name the first ladder row.
+* **Still no-claim on:** `no_end_marker`, `no_boot_mark`,
+  `entry_line_not_accepted`, or rows 12/15 only (DLT detail not visible —
+  §4.1). **P2 stays no-claim until an `ACCEPT row=` line exists.**
+* **Not a P2(a) pass under any outcome**: `installable=false` and
+  `vehicle_tested=false` stand (§4.3, §5).
+
