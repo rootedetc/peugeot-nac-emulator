@@ -305,6 +305,13 @@ by r1: its console carries no result line, and its `rc=-1` lines are the
 observer's attempt lines (a pair per call), not failures. r2 prints the result
 line with errno for every attempt so this cannot recur.
 
+**Full-suite note (r2 branch):** `python3 -m unittest discover -s tests -p
+'test_*.py'` ran 1178 tests with **one error, in a lane this package does not
+touch**: `test_instant_boot.TestFleetSlots.test_manifest_records_and_checks_the_slot`
+opens `emulator-rt/images/rt.cpio.gz`, which a fresh worktree has not built
+yet (it builds its own fixture and then asserts the payload exists). All
+1177 other tests pass (10 skipped).
+
 **Inference (not proof):** that the launcher's `/nac` path is the reason the
 tree was missing (it is the only path the hook used, and `/nac` is the
 initramfs path the chroot hides — §2b), and that the absent `/var/lib/mms`
