@@ -279,6 +279,36 @@ def console() -> str:
         return ''
 
 
+def phone_knob_problems(block: str, want_mode: str) -> list[str]:
+    """Named reasons the phone fixture knobs did not reach the guest.
+
+    Reads the guest's own `PRE_PHONE_DIAG` dump (the diag switch file the
+    launcher will read). Empty list = the run may proceed. Reuses the marker
+    vocabulary of tools/phone_preflight.py so the offline classifier and the
+    live gate cannot drift.
+    """
+    import phone_preflight as PP
+    problems: list[str] = []
+    seen: dict[str, str] = {}
+    for line in block.splitlines():
+        line = line.strip()
+        if line.startswith('PRE_PHONE_DIAG=nofile'):
+            problems.append('diag switch file absent in the guest '
+                            '(/tmp/nac-tile-diag.env)')
+            continue
+        if '=' not in line or not line.startswith(('NAC_TILE_PHONE', 'NAC_PHONE_MOCK')):
+            continue
+        name, _, value = line.partition('=')
+        seen[name] = value
+    for name in PP.EXPECTED:
+        if name not in seen:
+            problems.append(f'{name} absent from the guest diag file')
+    if seen.get('NAC_TILE_PHONE_MODE') not in (None, want_mode):
+        problems.append('NAC_TILE_PHONE_MODE=%s in the guest, asked %s'
+                        % (seen['NAC_TILE_PHONE_MODE'], want_mode))
+    return problems
+
+
 def send_cmd(text: str) -> None:
     d = STATE.get('run_dir')
     if d:
@@ -413,7 +443,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         summary = {'tiles': SELECTED, 'pass': ok,
                    'drawn_page': drawn_page,
                    'no_claim': not ok and (tag in ('stalled', 'no-master',
-                                                   'owner-map-refused')
+                                                   'owner-map-refused',
+                                                   'phone-knob-missing')
                                            or rcu_stall),
                    'rcu_stall': rcu_stall,
                    'smp': os.environ.get('NAC_RT_SMP') or '1',
@@ -438,6 +469,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
             }
         if st.get('preflight'):
             summary['preflight'] = st['preflight'][-2000:]
+        if st.get('phone_knobs') is not None:
+            summary['phone_knobs'] = st['phone_knobs']
         if st.get('media_open_trigger'):
             # The open-trigger discriminator verdict (notes/
             # media-open-trigger-run-2026-12-07.md). Recorded alongside the
@@ -727,6 +760,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     return None
                 return None
             # Master owned: one evidence command (master log + DLT/CKey::save).
+            #
+            # The guest-side phone knob dump rides the same single-slot
+            # mailbox: a phone run that never armed is caused by a knob that
+            # never reached the guest (run13), and that question must be
+            # answerable BEFORE the carousel wait, not after a no-claim.
             if 'pre_evidence_sent' not in st:
                 send_cmd('echo SIX_PREFLIGHT_BEGIN; '
                          'echo PRE_MASTER_OWNED=boolean true; '
@@ -738,6 +776,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          '"not in PRCT|CKey::save|startLUCApp|notifyAlive|'
                          'mRequestedAppId|ERG_OVIP_HMI_LAST_APP" '
                          '/tmp/nac-dlt-receive.log 2>/dev/null | tail -25; '
+                         'echo PRE_PHONE_DIAG; '
+                         'if [ -f /tmp/nac-tile-diag.env ]; then '
+                         '/bin/busybox grep -aE "^NAC_(TILE_PHONE|PHONE_MOCK)" '
+                         '/tmp/nac-tile-diag.env 2>/dev/null; '
+                         'else echo PRE_PHONE_DIAG=nofile; fi; '
                          'echo SIX_PREFLIGHT_END')
                 st['pre_evidence_sent'] = now
                 return None
@@ -751,6 +794,24 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                          ('PRE_MASTER', 'not in PRCT', 'CKey::save',
                           'startLUCApp'))]
             print('SIX PREFLIGHT ' + ' | '.join(lines)[:1200], flush=True)
+            # FAIL CLOSED on a phone run whose knobs did not reach the guest
+            # (run13, 2026-12-07: 40 min to a NO_DATA that said nothing about
+            # D6). The diag file is written during boot, so its content at
+            # preflight is the same facts the launcher will read. A missing
+            # knob, an `off` mode when paired was asked, or a missing diag file
+            # stops the run here with a named cause.
+            want_mode = os.environ.get('NAC_TILE_PHONE_MODE', '')
+            if 'phone' in SELECTED and want_mode not in ('', 'off'):
+                problems = phone_knob_problems(block, want_mode)
+                st['phone_knobs'] = problems
+                if problems:
+                    for p in problems:
+                        print('SIX PHONE KNOB FAIL ' + p, flush=True)
+                    print('SIX phone knobs did not reach the guest (mode=%s); '
+                          'no click, no-claim' % want_mode, flush=True)
+                    return finish('phone-knob-missing', False)
+                print('SIX PREFLIGHT phone knobs present mode=%s' % want_mode,
+                      flush=True)
             st['stage'] = 1
             st['t0'] = 0.0
 
