@@ -1,0 +1,18 @@
+{
+  "verdict": "never",
+  "first_moment": null,
+  "first_path": null,
+  "first_source": null,
+  "counts": {
+    "launch": 0,
+    "sources": 0,
+    "select": 0
+  },
+  "next": "dead code for the local store: G5 moves to the stock-writer branch (mms indexing /media/datastore_rw/jukebox)",
+  "evidence": "/Users/marko/.local/share/opencode/worktree/b7cbce/fleet-media-run/evidence/media-open-trigger-2026-12-07/run3",
+  "sources_click_queued": true,
+  "select_click_queued": true,
+  "launch_snapshot_unconfirmed": false,
+  "vehicle_tested": false,
+  "installable": false
+}
