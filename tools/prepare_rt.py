@@ -1244,6 +1244,26 @@ def build_swl_validate_probe():
     print((r.stdout.strip().splitlines() or ["nac-swl-validate-probe built"])[-1])
 
 
+def build_wifi_mock():
+    """Typed com.contiautomotive.WIFI.MgrService owner (G6 / Internet panel).
+
+    InternetApplication's WiFi layer (libAfwWifiFrameworkService.so) is fed by
+    this bus name; the shipped owner usr/sbin/wifimgr needs the CSR/unifi1
+    hardware and never owns the name in QEMU. This .so owns the same triple and
+    answers with the typed replies the client decodes (see
+    notes/re/wifi-mgrservice-contract-2026-12-07.md). It is INERT unless
+    NAC_WIFI_MOCK=1 and only ever preloaded into a sacrificial `busybox sleep`
+    (emulator-rt/guest/services.d/41-wifi-mock.sh).
+    Offline test: tests/test_wifi_mock.sh. Plan: notes/wifi-mock-run-2026-12-07.md.
+    """
+    script = EMU / "guest-src/build_wifi_mock.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("nac-wifi-mock build failed")
+    print((r.stdout.strip().splitlines() or ["libNacWifiMock built"])[-1])
+
+
 def build_nav_holder_bind():
     """Opt-in runtime resolver for the libNavKit load base and the live
     IActiveUserProfileManager holder (merged REA verdict 2026-12-06).
@@ -1347,6 +1367,7 @@ def run_all():
     stage_media_cas_fixture()
     build_nav_open_spy()
     build_nav_holder_bind()
+    build_wifi_mock()
     build_swl_validate_probe()
     build_pcl_spy()
     build_carplay_profile()

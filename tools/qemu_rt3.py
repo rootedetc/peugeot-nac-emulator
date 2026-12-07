@@ -1381,6 +1381,7 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+
                  # Media CAS data half: the fixture path/rows and the read-only
                  # open observer are guest-side switches. Without these entries
                  # the host passed them but the guest's extra.cmd shell never
@@ -1395,6 +1396,17 @@ def main():
                  # NAC_MMS_MOCK_ prefix in DIAG_ENV_PREFIXES only classifies a
                  # name already in this list, it does not add new names.
                  'NAC_MMS_MOCK_ACTIVE_DEVICE',
+
+                 # G6 WIFI.MgrService mock (emulator-rt/guest/services.d/
+                 # 41-wifi-mock.sh + libNacWifiMock.so). Off unless
+                 # NAC_WIFI_MOCK=1; the *_CODE knobs let one run falsify the
+                 # WIFI_DBUS_T_* enum order instead of trusting it.
+                 'NAC_WIFI_MOCK', 'NAC_WIFI_MOCK_VERBOSE', 'NAC_WIFI_MOCK_PUSH',
+                 'NAC_WIFI_MOCK_WAIT',
+                 'NAC_WIFI_MOCK_ENABLE_CODE', 'NAC_WIFI_MOCK_READY_CODE',
+                 'NAC_WIFI_MOCK_DISABLE_CODE', 'NAC_WIFI_MOCK_AP_CODE',
+                 'NAC_WIFI_MOCK_AP_OFF_CODE',
+
                  'NAC_RT_RUNUP_HOLD', 'NAC_RT_RUNUP_HOLD_SECS',
                  'NAC_HOME_HKS', 'NAC_HOME_PROBE', 'NAC_HOME_SSW',
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO', 'NAC_HOME_VUC',

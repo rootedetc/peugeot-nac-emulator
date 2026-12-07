@@ -159,7 +159,14 @@ nac_mock_w4_net_stack() {
         echo "NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent"
     fi
     if [ "$NAC_MOCK_NET_WIFI_MOCK" = "1" ] && [ -e /tmp/nac/services.d/libNacWifiMock.so ]; then
-        if [ -f /tmp/nac-wifi-mock.pid ] &&
+        # The copy in services.d is the PRE-TYPED stub (it answered every call
+        # with an empty method_return, which no typed client can consume).
+        # 41-wifi-mock.sh launches the typed build when NAC_WIFI_MOCK=1; starting
+        # the stub first would either race it or keep the name, so this branch
+        # is skipped in that case and the typed mock owns the name.
+        if [ "${NAC_WIFI_MOCK:-0}" = "1" ]; then
+            echo "NAC_MOCK_NET_WIFI_MOCK=yield typed=41-wifi-mock.sh"
+        elif [ -f /tmp/nac-wifi-mock.pid ] &&
            kill -0 "$(cat /tmp/nac-wifi-mock.pid 2>/dev/null)" 2>/dev/null; then
             echo "NAC_MOCK_NET_WIFI_MOCK=already"
         else
