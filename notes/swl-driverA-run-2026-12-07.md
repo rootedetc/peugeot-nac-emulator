@@ -24,16 +24,20 @@ not cover its content, §6.3 the ordered 15-marker ladder, §10 U2/U3/U7).
 
 ## 2. The one-line gated command (for the lead)
 
+**Read this as two commands, not three.** The `&&` chain below is the prepare_rt
+build followed by the gated run; run it as ONE line only if the lead wants the
+build inside the same grant. If the runtime was already built for this branch,
+split it: run the `prepare_rt` part first (it may use the 2 build slots), then
+the gated session alone. The gated session itself is:
+
+```sh
+cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-swl-run && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=9 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_DLT=1 sh tools/qemu_gate.sh python3 -u tools/swl_validate_session.py --run-dir /tmp/nac-swl-9
+```
+
 Prerequisite, once, before the slot (a full or minimal runtime build):
 
 ```sh
 NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py     # packs emulator-rt/guest/nac-swl-validate-probe
-```
-
-Then, on ONE granted slot (example: slot 9; swap the number):
-
-```sh
-cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-swl-run && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=9 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_DLT=1 sh tools/qemu_gate.sh python3 -u tools/swl_validate_session.py --run-dir /tmp/nac-swl-9
 ```
 
 Or, with staging + integrity + readout + evidence in one command:
