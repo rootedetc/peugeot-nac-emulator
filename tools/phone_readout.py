@@ -55,7 +55,6 @@ import hashlib
 import json
 import re
 import struct
-import sys
 import zlib
 from pathlib import Path
 
