@@ -968,11 +968,13 @@ phone_activation_probe() {
         _agg=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=4000 \
             --dest=com.contiautomotive.TelephonyService "$_ts" \
             $_pm.GetPhoneDeviceList 2>&1)
-        # list=[<name>,<connection>,<type>]: the aggregate entry's own fields
-        # (the shipped shape is (q count, a(sis) (phoneId, phoneType, name)),
-        # and connection is the parent's GetDeviceConnection for the entry's
-        # phoneId).  Fixed field order, no reply header, so a reader can parse
-        # it; the reply header is what used to make these unreadable.
+        # list=[<name>,<connection>,<type>]: fixed order, no reply header, so
+        # tools/phone_readout.py can parse it (the raw reply header is what
+        # made the old list=... unreadable).  The two fields come from two
+        # shipped calls, not from one aggregate member: the list entry's own
+        # head string (a(sis) = phoneId, phoneType, name -> telephony.log for
+        # the full struct) and the parent's GetDeviceConnection for that
+        # phoneId.  Logged as-is so a reader never has to guess.
         _name=$(echo "$_agg" | /bin/busybox grep -a 'string "' \
             | /bin/busybox head -1 | /bin/busybox sed \
             's/.*string "\([^"]*\)".*/\1/' 2>/dev/null)
