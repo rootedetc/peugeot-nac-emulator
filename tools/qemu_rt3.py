@@ -1440,7 +1440,8 @@ def main():
                  # the host passed them but the guest's extra.cmd shell never
                  # saw them (run1 measured fixture_ready=false / stat-spy off).
                  'NAC_TILE_MEDIA_CAS', 'NAC_TILE_MEDIA_CAS_SRC',
-                 'NAC_TILE_MEDIA_CAS_DIR', 'NAC_TILE_STAT_SPY',
+                 'NAC_TILE_MEDIA_CAS_DIR', 'NAC_TILE_MEDIA_CAS_DEVICE',
+                 'NAC_TILE_STAT_SPY',
                  # Provider fixture identity: the CAS DB filename is the
                  # device id, so the mock's SDevice id must reach the guest too.
                  'NAC_MMS_MOCK_DEVICE', 'NAC_MMS_MOCK_TRACKS',

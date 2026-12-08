@@ -324,10 +324,16 @@ class FixturePackaging(unittest.TestCase):
 # 4. Host wiring.
 # --------------------------------------------------------------------------
 class HostWiring(unittest.TestCase):
+    # Host knobs the guest actually reads.  Only those belong here: a name
+    # with no reader would be forwarded into nothing.  NAC_TILE_STAT_SPY_MEDIA
+    # and NAC_MMS_MOCK_DEVICE_TYPE were listed once but have no reader in the
+    # current tree (nac-tile-apps.sh derives the guest's NAC_STAT_SPY_MEDIA
+    # itself; nac_mms_mock.c reads only NAC_MMS_MOCK_DEVICE/TRACKS/ALBUM/
+    # ARTIST), so they are not part of the forwarding contract.
     KNOBS = ("NAC_TILE_MEDIA_CAS", "NAC_TILE_MEDIA_CAS_SRC",
              "NAC_TILE_MEDIA_CAS_DIR", "NAC_TILE_MEDIA_CAS_DEVICE",
-             "NAC_TILE_STAT_SPY", "NAC_TILE_STAT_SPY_MEDIA",
-             "NAC_MMS_MOCK_DEVICE", "NAC_MMS_MOCK_DEVICE_TYPE",
+             "NAC_TILE_STAT_SPY",
+             "NAC_MMS_MOCK_DEVICE",
              "NAC_TILE_MEDIA_SOURCES_X", "NAC_TILE_MEDIA_SELECT_X",
              "NAC_TILE_MEDIA_MOMENT_WAIT")
 
@@ -337,6 +343,14 @@ class HostWiring(unittest.TestCase):
         src = QEMU_RT3.read_text()
         for name in self.KNOBS:
             self.assertIn("'%s'" % name, src, name)
+
+    def test_media_cas_device_knob_reaches_the_guest(self):
+        # start_one builds $cas_dir/$cas_dev.db from it and passes it as
+        # NAC_RT_CAS_SEED_DB, so a missing forward silently pins the guest to
+        # the jukebox default.  This is the knob the 2026-12-08 wave merges
+        # dropped from qemu_rt3 while keeping its guest reader.
+        self.assertIn("NAC_TILE_MEDIA_CAS_DEVICE", LAUNCHER.read_text())
+        self.assertIn("'NAC_TILE_MEDIA_CAS_DEVICE'", QEMU_RT3.read_text())
 
     def test_media_fixture_knobs_ride_the_preamble_not_the_entry_line(self):
         # The discriminator run sets five provider keys plus the CAS switches;
