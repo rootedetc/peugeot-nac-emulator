@@ -56,6 +56,14 @@ Exit code (D9 style): 0 only when the report for this run is green
 (``g2_pass``), 1 when the run produced a red verdict, 2 when the run could not
 produce a verdict at all (boot, preflight, exception, CLI misuse).
 
+2026-12-08 wave fix: every boot pins the current rt-start W1 lane env
+(``LANE_ENV``: ``NAC_W1_BROKER_HOOK=1``, ``NAC_W1_ONCE=1``,
+``NAC_W1_BROKER_SECS=150``) for EVERY tile, and a boot that ends before the
+witness sends anything is tagged ``guest-exit-hmi`` / ``gate-giveup`` instead
+of a bare ``guest-exit`` (``early_exit_tag``). ``NAC_MOCK_BROKER_GATE_GIVEUP``
+is a normal line on a healthy lane - it is a NO-CLAIM tag here, never a
+staging marker.
+
 vehicle_tested=false, installable=false.
 """
 from __future__ import annotations
@@ -79,6 +87,105 @@ REPORT_NAME = 'g2-verdicts.json'
 # QMP sockets are bound relative to QEMU's cwd, so a run directory under a long
 # temp path can exceed the 104-byte unix-socket limit. Say so before booting.
 MAX_RUN_DIR_BYTES = 70
+
+# --------------------------------------------------------------------------
+# 2026-12-08 wave: WHY the harness died before its own first command
+# --------------------------------------------------------------------------
+# The six-boot g2 batch ended every tile with ``tag=guest-exit`` and
+# ``sent_commands=0``, and the console's last relevant line was
+# ``NAC_MOCK_BROKER_GATE_GIVEUP``. Root cause (two independent facts, both
+# readable in `/tmp/g2-*-<slot>/console-guest-exit.log`):
+#
+#   1. **Guest-lane knobs were missing.** The batch's launcher passed
+#      ``NAC_RT_AFW_NATIVE=1`` instead of the current rt-start W1 set. The
+#      W1 broker hook (``emulator-rt/guest/services.d/15-app-services.sh``) is
+#      opt-in and ``NAC_W1_ONCE=1`` is what stops its background re-registering
+#      loop from resetting the broker descriptor. The W2 mock vehicle helper
+#      (``services.d/20-vehicle-status.sh``) prints
+#      ``NAC_MOCK_BROKER_GATE master/broker/hmi`` and
+#      ``NAC_MOCK_BROKER_GATE_GIVEUP`` after 40 rounds *whenever a gate leg is
+#      missing* - so the GIVEUP line appears on EVERY lane whose HMI internal
+#      application never owns ``com.ovip.uifwk.internalApplicationService``,
+#      including healthy ones (``evidence/w6-app-lucshow-5`` has
+#      ``BROKER_ROUND n=1`` AND ``GIVEUP`` in the same boot).
+#   2. **The combined lane can exit on its own.** ``rt-start.sh`` combined runs
+#      ``wait $combined_pids`` over the HMI pid only (apps are on demand). If
+#      the HMI process ends, rt-start prints ``NAC_RT_COMBINED_EXIT=`` and
+#      exits 0; the witness loop then sees the guest child exit and writes
+#      ``tag=guest-exit``. Nothing was ever *sent*, so the helpers were never
+#      staged.
+#
+# The fix is therefore (a) one lane env pinned for EVERY tile (the W1 set in
+# `_boot`, `NAC_W1_BROKER_SECS` bounded, the inner boot retry disabled), and
+# (b) two named, fail-closed exit tags so the next run reads its own failure
+# instead of a bare ``guest-exit``:
+#
+#   ``guest-exit-hmi``      ``NAC_RT_COMBINED_EXIT=`` before any command
+#   ``gate-giveup``         ``NAC_MOCK_BROKER_GATE_GIVEUP`` before any command
+#
+# Neither tag is a verdict about the tile: both are harness no-claims and both
+# still write ``g2-verdicts.json`` with ``open=false home=false``.
+LANE_ENV = {
+    # rt-start W1: register the HMI internal app on the stock ClientBroker.
+    # ONCE: the background re-registration resets the broker descriptor type
+    # and races the router's own sltMainScreenActive (15-app-services.sh §106).
+    # SECS bounds that background loop so a stalled boot cannot keep a helper
+    # alive after the witness has given up on the tile.
+    'NAC_W1_BROKER_HOOK': '1',
+    'NAC_W1_ONCE': '1',
+    'NAC_W1_BROKER_SECS': '150',
+}
+# A watchdog would blur "the app is slow" with "the app is gone"; the tile
+# waits are the bound instead (SIX_APP_WAIT / SIX_PREFLIGHT_WAIT).
+LANE_ENV_PINNED = {
+    'SIX_BOOT_RETRIES': '0',
+    'SIX_TILE_RETRIES': '0',
+}
+HMI_EXIT_MARKER = 'NAC_RT_COMBINED_EXIT='
+GATE_GIVEUP_MARKER = 'NAC_MOCK_BROKER_GATE_GIVEUP'
+
+
+def early_exit_tag(console: str, sent_commands: int) -> str | None:
+    """The named no-claim tag for a boot that ended BEFORE any command.
+
+    Only applies while ``sent_commands == 0``: once the witness has staged the
+    helpers (or sent anything at all) the run is a real run and a guest exit is
+    reported as-is. A failure of a *staged* helper set keeps its own tag
+    (``helpers-not-staged``); this function never relaxes that rule.
+    """
+    if sent_commands:
+        return None
+    text = console or ''
+    if HMI_EXIT_MARKER in text:
+        return 'guest-exit-hmi'
+    if GATE_GIVEUP_MARKER in text:
+        return 'gate-giveup'
+    return None
+
+
+def lane_env(base=None) -> dict:
+    """The guest-lane knobs pinned for every g2 boot (missing keys only).
+
+    ``base`` is the environment to render (defaults to ``os.environ`` in
+    ``apply_lane_env``); this pure function returns what the boot WOULD set, so
+    the offline tests can check the pinned set without touching the process.
+    """
+    src = dict(os.environ if base is None else base)
+    out: dict = {}
+    for key, value in LANE_ENV.items():
+        if src.get(key) in (None, ''):
+            out[key] = value
+    for key, value in LANE_ENV_PINNED.items():
+        if src.get(key) != value:
+            out[key] = value
+    return out
+
+
+def apply_lane_env(base=None) -> dict:
+    """Pin the lane env in ``os.environ`` and return what was set."""
+    out = lane_env(base)
+    os.environ.update(out)
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -873,6 +980,15 @@ def _boot(w: G2Witness, ev: Path, witness, run_t0: float) -> int:
         'NAC_RT_TILE_LUC_SET_APP': '1',
     }.items():
         os.environ.setdefault(key, value)
+    # 2026-12-08 wave: the W1 broker hook and the ONCE/SECS bounds belong to
+    # EVERY tile, not only `apps`. The six-boot batch ran with the wrong knob
+    # (NAC_RT_AFW_NATIVE) and every tile ended before its first command (see
+    # LANE_ENV at the top of this module). setdefault, so an explicit lane
+    # override still wins.
+    lane = apply_lane_env()
+    if lane:
+        print('G2 LANE_ENV ' + ' '.join('%s=%s' % kv for kv in
+                                        sorted(lane.items())), flush=True)
     if w.tile == 'apps':
         os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
         os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
@@ -900,8 +1016,12 @@ def _boot(w: G2Witness, ev: Path, witness, run_t0: float) -> int:
     if not w.finished:
         # The boot ended (guest exit, killed QEMU) with no verdict: the report
         # is written anyway, with open/home false and the exit path named.
-        print('G2 guest exited before a verdict (rc=%r)' % (rc,), flush=True)
-        return w.finish('guest-exit')
+        # A boot that ended before the witness sent ANYTHING gets the named
+        # harness tag (see `early_exit_tag`), never a bare 'guest-exit'.
+        tag = early_exit_tag(w.console(), len(w.sent)) or 'guest-exit'
+        print('G2 guest exited before a verdict (rc=%r tag=%s)'
+              % (rc, tag), flush=True)
+        return w.finish(tag)
     return w.rc if rc in (None, 0) else 1
 
 
