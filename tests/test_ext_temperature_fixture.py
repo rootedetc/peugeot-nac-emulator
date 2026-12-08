@@ -178,7 +178,66 @@ class ReadoutChain(unittest.TestCase):
         self.assertTrue(result['value_ok'])
         self.assertTrue(result['display_ok'])
         self.assertEqual(result['status'], 'data-path-ok')
+        self.assertEqual(result['attribution'], 'mock-sensor')
         self.assertTrue(result['accepted'])
+
+    def test_legacy_values_label_is_descriptive_only(self):
+        # 62da13ce^ printed a hard-coded ext_temp:18.5C(temp_id405); it never
+        # encoded the raw byte, so no value may be inferred from it.
+        text = ('NAC_MOCK_VEHICLE_VALUES powertrain:auto '
+                'published=ext_temp:18.5C(temp_id405),temp_unit:C(id576) '
+                'intended=speed:0\n')
+        result = readout.analyse(text)
+        self.assertIsNone(result['mock_raw'])
+        self.assertIsNone(result['expected_tenths'])
+        self.assertEqual('18.5', result['legacy_values_label'])
+        self.assertTrue(result['legacy_values_descriptive_only'])
+
+    def test_legacy_label_never_overrides_a_wire_record(self):
+        text = ('NAC_MOCK_VEHICLE_VALUES powertrain:auto '
+                'published=ext_temp:18.5C(temp_id405),temp_unit:C(id576) '
+                'intended=speed:0\n'
+                'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=117 tenths=185 '
+                'source=NAC_MOCK_EXT_TEMP_RAW\n')
+        result = readout.analyse(text)
+        self.assertEqual(117, result['mock_raw'])
+        self.assertEqual(185, result['expected_tenths'])
+        self.assertEqual(19, result['expected_display_c'])
+        self.assertFalse(result['mock_raw_conflict'])
+
+    def test_run6_console_has_no_id405_wire_record(self):
+        # run6 carries only the hard-coded legacy label: the RAW=117 entry-line
+        # override was not forwarded to the helper and left no wire record, so
+        # neither 117 nor 185 may be inferred from the console.
+        console = (REPO / 'evidence' / 'ext-temperature-2026-12-07' /
+                   'run6' / 'console-final-end.log')
+        result = readout.analyse(console.read_text(errors='replace'))
+        self.assertIsNone(result['mock_raw'])
+        self.assertEqual('18.5', result['legacy_values_label'])
+        self.assertEqual('fixture-but-not-available', result['status'])
+
+    def test_marker_tenths_contradiction_is_flagged(self):
+        text = GOOD_LOG.replace('raw=117 tenths=185', 'raw=117 tenths=525')
+        result = readout.analyse(text)
+        self.assertEqual(result['mock_marker_tenths'], 525)
+        self.assertFalse(result['mock_encoding_ok'])
+        self.assertEqual(result['status'], 'mock-encoding-conflict')
+        self.assertFalse(result['accepted'])
+
+    def test_conflicting_raw_sources_are_flagged(self):
+        text = GOOD_LOG.replace('id=405 value=117', 'id=405 value=185')
+        result = readout.analyse(text)
+        self.assertTrue(result['mock_raw_conflict'])
+        self.assertEqual(result['status'], 'mock-raw-conflict')
+        self.assertFalse(result['accepted'])
+
+    def test_g3_visible_stock_text_is_not_mock_attribution(self):
+        console = (REPO / 'evidence' / 'statusline-2026-12-06' /
+                   'window-b-run1' / 'console.log')
+        result = readout.analyse(console.read_text(errors='replace'))
+        self.assertEqual(result['status'], 'shm-standin')
+        self.assertEqual(result['attribution'], 'shared-memory-standin')
+        self.assertFalse(result['accepted'])
 
     def test_missing_fixture_is_fail_closed(self):
         text = GOOD_LOG.replace(
@@ -205,7 +264,11 @@ class ReadoutChain(unittest.TestCase):
         self.assertFalse(result['accepted'])
 
     def test_unavailable_raw_is_not_treated_as_a_value(self):
-        text = GOOD_LOG.replace('raw=117 tenths=185', 'raw=255 tenths=-1')
+        # Drop the agreeing EXTRA line so this exercises the sentinel itself,
+        # not the (separately tested) conflicting-source path.
+        text = GOOD_LOG.replace(
+            'NAC_MOCK_VEHICLE_EXTRA id=405 value=117 len=0\n', '').replace(
+            'raw=117 tenths=185', 'raw=255 tenths=-1')
         result = readout.analyse(text)
         self.assertIsNone(result['expected_tenths'])
         self.assertEqual(result['status'], 'sensor-unavailable')
@@ -216,6 +279,7 @@ class ReadoutChain(unittest.TestCase):
             'old_avail=0 old_temp=0\n')
         result = readout.analyse(text)
         self.assertEqual(result['status'], 'shm-standin')
+        self.assertEqual(result['attribution'], 'shared-memory-standin')
         self.assertFalse(result['accepted'])
 
 

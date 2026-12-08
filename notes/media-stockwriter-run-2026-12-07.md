@@ -137,7 +137,7 @@ first (§3). Ports shift 100 × (slot − 1); the witness derives them from
 `qemu_slots.py`.
 
 ```sh
-NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_AFW_NATIVE=1 NAC_RT_AEC_DEBUG=0 NAC_MASTER_OWN_WAIT_SECS=180 NAC_RT_STATUSLINE_FORCE=0 NAC_TILE_MMS_INDEX=1 NAC_TILE_MMS_INDEX_UUID=jukebox NAC_TILE_MMS_INDEX_WAIT=120 NAC_TILE_MEDIA_CAS=1 NAC_TILE_STAT_SPY=1 NAC_TILE_DBUS_TRACE=1 SIX_TILES=media SIX_BOOT_RETRIES=0 SIX_DEADLINE=1500 SIX_STALL=600 SIX_EVIDENCE=/tmp/nac-media-stockwriter-r2 sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_AFW_NATIVE=1 NAC_RT_AEC_DEBUG=0 NAC_MASTER_OWN_WAIT_SECS=180 NAC_RT_STATUSLINE_FORCE=0 NAC_TILE_MMS_INDEX=1 NAC_TILE_MMS_INDEX_UUID=jukebox NAC_TILE_MMS_INDEX_WAIT=120 NAC_TILE_MEDIA_CAS=1 NAC_TILE_STAT_SPY=1 NAC_RT_DBUS_TRACE=1 SIX_TILES=media SIX_BOOT_RETRIES=0 SIX_DEADLINE=1500 SIX_STALL=600 SIX_EVIDENCE=/tmp/nac-media-stockwriter-r2 sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
 ```
 
 **r1 (2026-12-07, slot 5) — superseded, kept for the record.** Same command
@@ -150,7 +150,7 @@ NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M \
 NAC_RT_AFW_NATIVE=1 NAC_RT_AEC_DEBUG=0 NAC_MASTER_OWN_WAIT_SECS=180 \
 NAC_RT_STATUSLINE_FORCE=0 \
 NAC_TILE_MMS_INDEX=1 NAC_TILE_MMS_INDEX_UUID=jukebox NAC_TILE_MMS_INDEX_WAIT=120 \
-NAC_TILE_MEDIA_CAS=1 NAC_TILE_STAT_SPY=1 NAC_TILE_DBUS_TRACE=1 \
+NAC_TILE_MEDIA_CAS=1 NAC_TILE_STAT_SPY=1 NAC_RT_DBUS_TRACE=1 \
 SIX_TILES=media SIX_BOOT_RETRIES=0 SIX_DEADLINE=1500 SIX_STALL=600 \
 SIX_EVIDENCE=/tmp/nac-media-stockwriter-r1 \
 sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
@@ -186,21 +186,79 @@ gate enforces both.
 
 ## 5. Readout (host, after the run)
 
+The readout needs the verified DB copy and the console artifact the witness
+actually dumped, so the one command set lives in §5a (the old
+`$SIX_EVIDENCE/console.log` path here was wrong: the witness keeps the raw
+capture in its temp run dir and copies it as `console-<tag>[-end].log`).
+
+### 5a. DB snapshot transport (guest -> host)
+
+`SIX_EVIDENCE` is a HOST path, so a guest `busybox cp` into it can never work
+(the earlier wording here said to do that; it was wrong). The only guest->host
+evidence channel in this lane is the serial console, so the DB rides it as
+framed base64 with a per-chunk digest and a whole-file size/sha256 trailer:
+
+* **Guest, opt-in:** add `NAC_TILE_MEDIA_DB_EXPORT=1` to the run command. The
+  switch and its bounds are forwarded by qemu_rt3 and ride the short export
+  preamble, exactly like `NAC_TILE_MMS_INDEX` (`/tmp/nac-tile-diag.env` is not
+  involved). After the launcher's bounded wait, `media_export_db` re-checks
+  /proc for the writer: a live writer refuses with
+  `NAC_MEDIA_DB_EXPORT_REFUSED reason=writer_alive` (a zombie counts as dead,
+  because `kill -0` keeps succeeding on it). Otherwise
+  `emulator-rt/guest/nac-media-db-export.sh` reads the ONE named DB
+  (`<mms_rw_dir>/<uuid>.db`, default `/var/lib/mms/jukebox.db`), never writes
+  anything, and refuses (fail closed) on a symlink, a non-SQLite file, a hot
+  `-wal`/`-journal`, or a size over the cap (`NAC_TILE_MEDIA_DB_EXPORT_MAX`,
+  default 1 MiB). It emits two copies per chunk
+  (`NAC_TILE_MEDIA_DB_EXPORT_COPIES`, default 2) so one corrupted console line
+  is survivable.
+
+  Limit, named not hidden: the launcher's bounded wait can expire while the
+  writer is still alive, so a frame is a verified snapshot at the hook moment
+  - it is NOT a claim that indexing finished. The hook refuses a live writer,
+  and the readout's own DONE/rows markers decide completion.
+
+* **Host, after the run:** `six_tile_witness.py` does not write
+  `$SIX_EVIDENCE/console.log`; the raw serial capture lives in its temp run
+  dir and is copied into `$SIX_EVIDENCE` as `console-<tag>.log` and
+  `console-<tag>-end.log` (tag = final, guest-exit, stalled, …). Those are
+  full copies of the serial log, not the bounded `SIX_*` text sections, so the
+  DB frame is in them whole. `--console-dir` picks the newest `-end` copy
+  (fallback: the newest `console-*.log`), so the recipe does not guess a tag.
+  Reassembly then takes the LAST export attempt, requires every chunk, checks
+  each chunk digest, the total size and sha256 (and the writer's own
+  `NAC_MMS_INDEX_DONE sha256=` when that line is present), validates SQLite
+  (`PRAGMA quick_check`) and only then writes the copy atomically. A
+  truncated/aborted/refused frame is a `no-claim` and writes nothing.
+
 ```sh
+EV=/tmp/nac-media-stockwriter-r2
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> \
+NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M \
+NAC_RT_AFW_NATIVE=1 NAC_RT_AEC_DEBUG=0 NAC_MASTER_OWN_WAIT_SECS=180 \
+NAC_RT_STATUSLINE_FORCE=0 NAC_RT_DBUS_TRACE=1 \
+NAC_TILE_MMS_INDEX=1 NAC_TILE_MMS_INDEX_UUID=jukebox NAC_TILE_MMS_INDEX_WAIT=120 \
+NAC_TILE_MEDIA_CAS=1 NAC_TILE_STAT_SPY=1 NAC_TILE_MEDIA_DB_EXPORT=1 \
+SIX_TILES=media SIX_BOOT_RETRIES=0 SIX_DEADLINE=1500 SIX_STALL=600 \
+SIX_EVIDENCE="$EV" \
+sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+
+# $EV holds console-<tag>[-end].log; select it and verify the DB copy.
+python3 tools/media_db_transport.py --console-dir "$EV" \
+  --out "$EV/media-jukebox.db" --json "$EV/media-db-transport.json"
+CON=$(ls -t "$EV"/console-*.log 2>/dev/null | head -1)   # newest copy
 python3 tools/media_stockwriter_readout.py \
-  --console /tmp/nac-media-stockwriter-r1/console.log \
-  --json /tmp/nac-media-stockwriter-r1/media-stockwriter.json
+  --console "$CON" --db "$EV/media-jukebox.db" \
+  --json "$EV/media-stockwriter.json"
 ```
 
-The DB snapshot has to be copied out of the guest during the run (the
-`screendump`/evidence step already collects `/tmp/nac-*` logs); add a
-`busybox cp /var/lib/mms/jukebox.db /tmp/nac-media-stockwriter-r1/` via the
-same mailbox if the witness does not do it. Without the copy the classifier
-returns `no-data` and says so.
+Without `--db` the classifier returns `no-data` and says so; a transport
+`no-claim` is never turned into a row count.
 
 Read on the console / in `summary.json`:
 
 ```text
+MEDIA_DB_TRANSPORT {"ok": true, "verdict": "db-exported", "bytes": N, "sha256": "…"}
 MEDIA_STOCKWRITER {"verdict": "…", "checks": {...}, "db_rows": N, "next": "…"}
 SIX_MEDIA_INDEX_DB_FILE path=/var/lib/mms/jukebox.db size=… sha256=…
 SIX_MEDIA_INDEX_TREE files=3

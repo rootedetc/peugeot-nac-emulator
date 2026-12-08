@@ -1474,6 +1474,11 @@ def main():
                  'NAC_TILE_MMS_INDEX', 'NAC_TILE_MMS_INDEX_UUID',
                  'NAC_TILE_MMS_INDEX_ARGS', 'NAC_TILE_MMS_INDEX_WAIT',
                  'NAC_TILE_MEDIA_JBX_SRC', 'NAC_TILE_MEDIA_JBX_ROOT',
+                 # Guest->host DB transport (export only the named SQLite DB
+                 # over the console, framed+checksummed): the switch and its
+                 # bounds must reach the launcher or the run measures "off".
+                 'NAC_TILE_MEDIA_DB_EXPORT', 'NAC_TILE_MEDIA_DB_EXPORT_MAX',
+                 'NAC_TILE_MEDIA_DB_EXPORT_COPIES', 'NAC_TILE_MEDIA_DB_CHUNK',
                  # Stock-writer r2: the payload root and the mms config are
                  # resolved INSIDE the guest chroot now (r1 read /nac, which
                  # the chroot cannot see). Both are overridable so a test or a

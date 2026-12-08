@@ -324,14 +324,13 @@ class EnvForwarding(unittest.TestCase):
     are asserted here; a missing forward is the exact failure the media CAS
     lane hit (host passed the key, guest never saw it).
 
-    These three live in the lead's files (tools/qemu_rt3.py, the two
+    These live in the lead's files (tools/qemu_rt3.py, the two
     20-vehicle-status.sh hooks, tools/stock_full_boot.py), which this package
-    is not allowed to edit. They are marked expectedFailure so the suite is
-    green on this branch while still naming the open work: when the lead lands
-    the forwarding, remove the decorator and they turn into real guards.
+    is not allowed to edit. qemu_rt3 forwarding has landed, so that guard is a
+    real test now; the two launcher guards stay expectedFailure until the
+    stock-overlay copy and stock_full_boot.mock_env_lines forward the knobs.
     """
 
-    @unittest.expectedFailure
     def test_qemu_rt3_forwards_the_rename_knob(self):
         text = (REPO / 'tools' / 'qemu_rt3.py').read_text()
         self.assertIn('NAC_MOCK_VEHICLE_SENSOR_RENAME', text)
