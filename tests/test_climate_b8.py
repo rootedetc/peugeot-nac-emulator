@@ -190,11 +190,21 @@ class TestVariants(unittest.TestCase):
     def test_slot_placeholder_used_when_not_given(self):
         self.assertIn('<slot>', climate_b8.variants()['a'])
 
-    def test_run_dir_is_absolute_and_short(self):
-        # QEMU binds its QMP socket relative to its own cwd; a long or relative
-        # path failed two ext-temp runs at guest entry (2026-12-07).
-        for cmd in climate_b8.variants('1').values():
-            m = re.search(r'--run-dir (\S+)', cmd)
+    def test_variants_only_pass_supported_witness_flags(self):
+        # --run-dir belongs to the witness's internal run_visible_emu call, not
+        # to the witness CLI: a variant carrying it dies in argparse before any
+        # guest boots. The witness derives its run dir from --out, which stays
+        # short for the QMP path limit.
+        supported = set(re.findall(r"add_argument\('(--[a-z0-9-]+)'", WITNESS))
+        self.assertNotIn('--run-dir', supported)
+        for key, cmd in climate_b8.variants('1').items():
+            witness_part = cmd.split('tools/climate_witness.py', 1)[1]
+            flags = {tok for tok in witness_part.split()
+                     if tok.startswith('--')}
+            self.assertTrue(flags)
+            self.assertEqual(sorted(flags - supported), [],
+                             f'variant {key} passes unsupported witness flags')
+            m = re.search(r'--out (\S+)', witness_part)
             self.assertIsNotNone(m)
             self.assertTrue(m.group(1).startswith('/tmp/'))
             self.assertLess(len(m.group(1)), 40)
@@ -243,18 +253,17 @@ class TestForwardingContract(unittest.TestCase):
                          'knob(s) never reach the guest, so the variant would '
                          'be INERT: ' + ', '.join(missing))
 
-    def test_master_own_wait_is_not_forwarded(self):
-        """The guard's 60 s knob cannot be set from the host (2026-12-07).
+    def test_master_own_wait_is_forwarded_verbatim(self):
+        """b835c273 put the bare name in qemu_rt3's verbatim forward list.
 
-        qemu_rt3.py lists 'MASTER_OWN_WAIT_SECS' in the NAC_RT_-prefixed loop,
-        so the guest receives NAC_RT_MASTER_OWN_WAIT_SECS, while hmi-start.sh
-        reads NAC_MASTER_OWN_WAIT_SECS. This test fails the day someone fixes
-        the forwarding -- which is the moment variant (a) may become a real
-        180 s control.
+        hmi-start.sh reads NAC_MASTER_OWN_WAIT_SECS, so the bare spelling is
+        the one that reaches the guard; the old NAC_RT_-prefixed forward was
+        inert. If this regresses, a >60 s ownership window silently disappears.
         """
-        self.assertFalse(self._forwarded(climate_b8.GUARD_WAIT_KEY))
-        self.assertTrue(self._forwarded(climate_b8.GUARD_WAIT_FORWARDED_AS))
+        self.assertTrue(self._forwarded(climate_b8.GUARD_WAIT_KEY))
         self.assertIn('${%s:-60}' % climate_b8.GUARD_WAIT_KEY, HMI_START)
+        self.assertNotIn('NAC_RT_MASTER_OWN_WAIT_SECS', HMI_START)
+        self.assertNotIn('not forwarded', climate_b8.GUARD_WAIT_NOTE)
 
     def test_afw_native_is_forwarded(self):
         self.assertTrue(self._forwarded('NAC_RT_AFW_NATIVE'))

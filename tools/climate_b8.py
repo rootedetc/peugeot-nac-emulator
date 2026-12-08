@@ -289,24 +289,19 @@ CONTROL_ENV = {
     'NAC_MOCK_VEHICLE_VERBOSE': '1',
 }
 
-# FORWARDING BUG (found offline 2026-12-07, tests/test_climate_b8.py pins it):
-# `NAC_MASTER_OWN_WAIT_SECS` -- the guard's own knob at hmi-start.sh:487
-# (`olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}`) -- CANNOT be set from the host.
-# qemu_rt3.py line 1346 lists 'MASTER_OWN_WAIT_SECS' inside the *NAC_RT_-
-# prefixed* loop, so what reaches the guest is `NAC_RT_MASTER_OWN_WAIT_SECS`,
-# which nothing reads. The bare `NAC_MASTER_OWN_WAIT_SECS=180` that hmi139's
-# run-home139.sh and the climate plan pass therefore never leaves the host
-# process env: neither evidence/home-139-2026-12-06/apps-run2/console-final-end.log
-# nor the climate consoles carry it. A 180 s ownership window is NOT reachable
-# in this lane today; the guard always uses its 60 s default. Variant (a) must
-# not be described as "the 180 s control" until that is fixed.
+# `NAC_MASTER_OWN_WAIT_SECS` -- the guard's own knob at hmi-start.sh
+# (`olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}`) -- IS forwarded to the guest as a
+# bare name by qemu_rt3.py's verbatim list (fixed 2026-12-07, b835c273;
+# tests/test_climate_b8.py pins it). The witness leaves it unset, so every
+# variant below still runs the guard's 60 s default: a 180 s ownership window
+# needs an explicit NAC_MASTER_OWN_WAIT_SECS=180 on the command, and variant (a)
+# is still not "the 180 s control" because it does not pass one.
 GUARD_WAIT_KEY = 'NAC_MASTER_OWN_WAIT_SECS'
-GUARD_WAIT_FORWARDED_AS = 'NAC_RT_MASTER_OWN_WAIT_SECS'
 GUARD_WAIT_NOTE = (
-    'NAC_MASTER_OWN_WAIT_SECS is not forwarded to the guest (qemu_rt3.py '
-    'prefixes it to NAC_RT_MASTER_OWN_WAIT_SECS, which hmi-start.sh does not '
-    'read); the guard runs its 60 s default in every variant until that is '
-    'fixed or the knob is renamed')
+    'NAC_MASTER_OWN_WAIT_SECS is forwarded verbatim to the guest '
+    '(qemu_rt3.py bare-name list; hmi-start.sh reads it). The witness leaves '
+    'it unset, so these variants run the guard default 60 s unless a command '
+    'passes it explicitly')
 
 # What the climate witness sets itself (tools/climate_witness.py main()
 # os.environ.update). Listed so the control diff is readable, and so a test can
@@ -333,8 +328,9 @@ def variants(slot='<slot>'):
 
     Every variant is the climate witness in the witness lane, one boot at a
     time. ``slot`` is the lead's to grant; ports shift by 100*(slot-1) from
-    tools/qemu_slots.py. ``--run-dir`` MUST be absolute and short (QMP path
-    limit); the evidence dir is kept short for the same reason.
+    tools/qemu_slots.py. The witness derives its QEMU run dir from ``--out``
+    (/tmp/nac-climate-<out name>), so ``--out`` stays short: the QMP path has a
+    length limit.
     """
     base = ('NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF={slot} NAC_RT_SMP=1 '
             'NAC_RT_STREAM_PARK=0').format(slot=slot)
@@ -343,16 +339,15 @@ def variants(slot='<slot>'):
         return (
             '{base} {extra} sh tools/qemu_gate.sh python3 -u '
             'tools/climate_witness.py --out {out} --secs {secs} '
-            '--run-dir /tmp/nac-clb3-{slot} --luc-unit ovip-sys-veh-climate '
-            '--probe-mode none'
-        ).format(base=base, extra=extra, out=out, secs=secs, slot=slot)
+            '--luc-unit ovip-sys-veh-climate --probe-mode none'
+        ).format(base=base, extra=extra, out=out, secs=secs)
 
     return {
         # (a) CONTROL: the owned-run shape that actually reaches the guest --
         # AFW-native (8-extension ctor registration) plus the mock's send log so
         # the pre-master setSignals traffic is attributable, not inferred.
-        # NOT a 180 s control: see GUARD_WAIT_NOTE -- that knob cannot be set
-        # from the host today, so this variant still runs the guard's 60 s.
+        # NOT a 180 s control: the witness leaves NAC_MASTER_OWN_WAIT_SECS unset
+        # (see GUARD_WAIT_NOTE), so this variant runs the guard's 60 s default.
         'a': cmd(
             'NAC_RT_AFW_NATIVE=1 '
             'NAC_MOCK_VEHICLE_LOG_SENDS=1 NAC_MOCK_VEHICLE_VERBOSE=1',
@@ -382,7 +377,7 @@ VARIANT_ORDER = ('a', 'b', 'c')
 
 VARIANT_QUESTIONS = {
     'a': 'control: does the owned-run AFW-native env own the master in this '
-         'lane at all? (the 180 s window is NOT part of it -- not forwardable)',
+         'lane at all? (the 180 s window is NOT part of it -- not passed)',
     'b': 'U1: is the seeded persistence store implicated? SEED_RCT off.',
     'c': 'sensor plane: does SENSOR_RENAME change the climate outcome? '
          '(inert unless ..._ARMED appears)',
