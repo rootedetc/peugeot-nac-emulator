@@ -7,6 +7,7 @@ tools/settings_b9_contract.py. No QEMU, no guest.
 """
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -42,6 +43,31 @@ def frame_with_text(shade=(150, 150, 150)):
             i = (y * witness.WHD_W + x) * 3
             rgb[i:i + 3] = bytes(shade)
     return bytes(rgb)
+
+
+def good_console():
+    """Console of a passing Settings seed, shared by the marker/verdict tests."""
+    lines = [
+        'NAC_RT_PERSIST_START persadm',
+        'NAC_PCL_FIXTURE_PERSADMIN wait=3s',
+        f'NAC_PCL_FIXTURE_PROFILE_NAMES file=/tmp/nac-pcl-settings.txt '
+        f'({contract.FIXTURE_NOTICE})',
+        f'NAC_B9_CONTRACT_RCT unit={contract.SETTINGS_UNIT} '
+        f'src=/tmp/nac/assets/{contract.B9_RCT.name}',
+        f'NAC_PCL_FIXTURE_RCT_UNIT unit={contract.SETTINGS_UNIT} rows=3 '
+        f'responsible={contract.SETTINGS_UNIT}',
+    ]
+    for key in contract.PROFILE_NAME_KEYS:
+        n = len(contract.fixture_bytes(key))
+        lines.append(f'NAC_PCL_SEED_WRITE app={contract.SETTINGS_UNIT} '
+                     f'key={key} len={n} rc={n} ok')
+    lines += [
+        f'NAC_PCL_SEED_INIT app={contract.SETTINGS_UNIT} rc=0',
+        f'NAC_PCL_SEED_READ key={contract.PROFILE_NAME_KEYS[0]} len=4 hex=44656d6f',
+        f'NAC_PCL_SEED_DONE app={contract.SETTINGS_UNIT} ok=3 fail=0',
+        f'pclInitLibrary => Application: {contract.SETTINGS_UNIT}',
+    ]
+    return '\n'.join(lines) + '\n'
 
 
 class IdentityContract(unittest.TestCase):
@@ -188,27 +214,7 @@ class RctDeclaration(unittest.TestCase):
 
 class MarkerContract(unittest.TestCase):
     def good_console(self):
-        lines = [
-            'NAC_RT_PERSIST_START persadm',
-            'NAC_PCL_FIXTURE_PERSADMIN wait=3s',
-            f'NAC_PCL_FIXTURE_PROFILE_NAMES file=/tmp/nac-pcl-settings.txt '
-            f'({contract.FIXTURE_NOTICE})',
-            f'NAC_B9_CONTRACT_RCT unit={contract.SETTINGS_UNIT} '
-            f'src=/tmp/nac/assets/{contract.B9_RCT.name}',
-            f'NAC_PCL_FIXTURE_RCT_UNIT unit={contract.SETTINGS_UNIT} rows=3 '
-            f'responsible={contract.SETTINGS_UNIT}',
-        ]
-        for key in contract.PROFILE_NAME_KEYS:
-            n = len(contract.fixture_bytes(key))
-            lines.append(f'NAC_PCL_SEED_WRITE app={contract.SETTINGS_UNIT} '
-                         f'key={key} len={n} rc={n} ok')
-        lines += [
-            f'NAC_PCL_SEED_INIT app={contract.SETTINGS_UNIT} rc=0',
-            f'NAC_PCL_SEED_READ key={contract.PROFILE_NAME_KEYS[0]} len=4 hex=44656d6f',
-            f'NAC_PCL_SEED_DONE app={contract.SETTINGS_UNIT} ok=3 fail=0',
-            f'pclInitLibrary => Application: {contract.SETTINGS_UNIT}',
-        ]
-        return '\n'.join(lines) + '\n'
+        return good_console()
 
     def test_complete_markers_pass(self):
         self.assertEqual([], witness.marker_problems(self.good_console()))
@@ -242,6 +248,80 @@ class MarkerContract(unittest.TestCase):
                      'NAC_PCL_FIXTURE_UNIT_MISMATCH unit=ovip-sys-hmi-settings-app'):
             with self.subTest(line=line[:30]):
                 self.assertTrue(witness.fail_marker_problems(line))
+
+    def no_sqlite_console(self):
+        """A console where the shipped guest could not read the RCT back.
+
+        There is no sqlite3 CLI in the shipped rootfs, so the hook prints
+        RCT_UNVERIFIED reason=no-sqlite3; the PCL seeder still writes and
+        reads every profile-name key back under the shipped identity.
+        """
+        lines = [
+            'NAC_RT_PERSIST_START persadm',
+            'NAC_PCL_FIXTURE_PERSADMIN wait=1s',
+            f'NAC_PCL_FIXTURE_PROFILE_NAMES file=/tmp/nac-pcl-settings.txt '
+            f'({contract.FIXTURE_NOTICE})',
+            f'NAC_B9_CONTRACT_RCT unit={contract.SETTINGS_UNIT} '
+            f'src=/tmp/nac/assets/{contract.B9_RCT.name}',
+            f'NAC_PCL_FIXTURE_RCT_UNVERIFIED path=/Data/mnt-wt/'
+            f'{contract.SETTINGS_UNIT}/shared_public/resource-table-cfg.itz '
+            f'reason=no-sqlite3',
+            f'NAC_PCL_SEED_INIT app={contract.SETTINGS_UNIT} rc=0',
+        ]
+        for key in contract.PROFILE_NAME_KEYS:
+            n = len(contract.fixture_bytes(key))
+            lines.append(f'NAC_PCL_SEED_WRITE app={contract.SETTINGS_UNIT} '
+                         f'key={key} len={n} rc={n} ok')
+            lines.append(f'NAC_PCL_SEED_READ key={key} len={n} '
+                         f'hex={contract.fixture_bytes(key).hex()}')
+        lines += [
+            f'NAC_PCL_SEED_DONE app={contract.SETTINGS_UNIT} ok=3 fail=0',
+            f'pclInitLibrary => Application: {contract.SETTINGS_UNIT}',
+        ]
+        return '\n'.join(lines) + '\n'
+
+    def test_no_sqlite3_probe_is_permitted_only_with_exact_readback(self):
+        good = self.no_sqlite_console()
+        self.assertEqual([], witness.marker_problems(good))
+        self.assertEqual([], witness.fail_marker_problems(good))
+
+    def test_no_sqlite3_probe_without_exact_readback_stays_fatal(self):
+        good = self.no_sqlite_console()
+        key = contract.PROFILE_NAME_KEYS[2]
+        n = len(contract.fixture_bytes(key))
+        cases = {
+            'one read missing': good.replace(
+                f'NAC_PCL_SEED_READ key={key} len={n} '
+                f'hex={contract.fixture_bytes(key).hex()}\n', ''),
+            'one read wrong': good.replace(
+                f'hex={contract.fixture_bytes(key).hex()}',
+                'hex=' + '00' * n),
+            'one write failed': good.replace(
+                f'key={key} len={n} rc={n} ok',
+                f'key={key} len={n} rc=-6 fail'),
+            'legacy identity': good.replace(
+                f'pclInitLibrary => Application: {contract.SETTINGS_UNIT}',
+                f'pclInitLibrary => Application: {contract.LEGACY_SETTINGS_UNIT}'),
+            'init failed': good.replace(
+                f'NAC_PCL_SEED_INIT app={contract.SETTINGS_UNIT} rc=0',
+                f'NAC_PCL_SEED_INIT app={contract.SETTINGS_UNIT} rc=-36'),
+            'done failed': good.replace('ok=3 fail=0', 'ok=2 fail=1'),
+        }
+        for name, text in cases.items():
+            with self.subTest(case=name):
+                self.assertTrue(witness.fail_marker_problems(text), name)
+                self.assertTrue(witness.marker_problems(text), name)
+
+    def test_no_sqlite3_probe_with_conflicting_read_is_fatal(self):
+        key = contract.PROFILE_NAME_KEYS[0]
+        text = (self.no_sqlite_console()
+                + f'NAC_PCL_SEED_READ key={key} len=4 hex=00000000\n')
+        self.assertTrue(witness.fail_marker_problems(text))
+
+    def test_other_unverified_reasons_stay_fatal(self):
+        text = self.no_sqlite_console().replace('reason=no-sqlite3',
+                                                'reason=rows-mismatch')
+        self.assertTrue(witness.fail_marker_problems(text))
 
 
 class PixelContract(unittest.TestCase):
@@ -338,6 +418,147 @@ class VerdictContract(PixelContract):
         parsed = read_ppm(self.step / 'screen.ppm')
         self.assertIsNotNone(parsed)
         self.assertEqual((witness.WHD_W, witness.WHD_H), parsed[:2])
+
+
+class SummaryFrameProof(unittest.TestCase):
+    """A plain six-tile run has no per-PNG sidecar: summary.json is the proof.
+
+    Only the Settings *open* capture named by `detail.settings.frame` may be
+    reused, and only while the summary agrees with the artifact (stream, open,
+    dimensions, path, hash) and is not stale. A summary that disagrees is a
+    NO-CLAIM; it is never silently ignored when it is the only proof. Ink on
+    the name row stays a separate heuristic - it is not glyph text and no test
+    here equates the two.
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='nac-b9-sum-'))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def publish(self, rgb, *, frame=True, stream='settings', open_=True,
+                sha=None, png=None, ppm=None, summary_evidence=True,
+                summary_after=True, sidecar_proof=None):
+        png_path = self.tmp / '01-settings-open.png'
+        ppm_path = self.tmp / '01-settings-open.ppm'
+        write_ppm(ppm_path, rgb)
+        png_path.write_bytes(b'\x89PNG\r\n\x1a\n')
+        if sidecar_proof is not None:
+            (self.tmp / '01-settings-open.json').write_text(json.dumps({
+                'pixel_proof': {'source': 'glReadPixels',
+                                'sha256': sidecar_proof}}))
+        digest = hashlib.sha256(rgb).hexdigest()
+        if frame:
+            info = {'nonblack': 0, 'w': witness.WHD_W, 'h': witness.WHD_H,
+                    'stream': stream, 'sequence': 7, 'sha256': sha or digest,
+                    'png': str(png if png is not None else png_path),
+                    'ppm': str(ppm if ppm is not None else ppm_path)}
+            summary = {'tiles': ['settings'], 'pass': True,
+                       'detail': {'settings': {'open': open_, 'frame': info}},
+                       'evidence': (str(self.tmp) if summary_evidence
+                                    else '/elsewhere')}
+            path = self.tmp / 'summary.json'
+            path.write_text(json.dumps(summary))
+            if not summary_after:
+                old = min(png_path.stat().st_mtime,
+                          ppm_path.stat().st_mtime) - 10
+                os.utime(path, (old, old))
+        return png_path, ppm_path, digest
+
+    def run_verdict(self, rgb=None, **kw):
+        if rgb is not None:
+            self.publish(rgb, **kw)
+        (self.tmp / 'console-final.log').write_text(good_console())
+        return witness.verdict(self.tmp)
+
+    def assert_no_claim(self, result, needle):
+        self.assertEqual('NO_CLAIM', result['status'], result['reasons'])
+        self.assertTrue(any(needle in r for r in result['reasons']),
+                        (needle, result['reasons']))
+
+    def test_summary_proof_replaces_the_missing_sidecar(self):
+        self.assertFalse((self.tmp / '01-settings-open.json').exists())
+        result = self.run_verdict(frame_with_text())
+        self.assertEqual('PASS', result['status'], result['reasons'])
+        self.assertEqual('summary.json detail.settings.frame',
+                         result['pixels']['proof_source'])
+
+    def test_open_capture_is_preferred_over_home(self):
+        for name in ('01-settings-home.png', '01-settings-open.png'):
+            (self.tmp / name).write_bytes(b'\x89PNG\r\n\x1a\n')
+        found = witness.find_settings_png(self.tmp)
+        self.assertEqual('01-settings-open.png', found[0].name)
+
+    def test_no_sqlite3_run_with_summary_proof_passes(self):
+        # both B9 checker fixes together: the guest could not read the RCT
+        # back, but the exact 3-key PCL read-back and the summary frame do.
+        self.publish(frame_with_text())
+        (self.tmp / 'console-final.log').write_text(
+            MarkerContract.no_sqlite_console(self))
+        result = witness.verdict(self.tmp)
+        self.assertEqual('PASS', result['status'], result['reasons'])
+
+    def test_relative_summary_paths_name_the_artifacts(self):
+        result = self.run_verdict(
+            frame_with_text(), png=Path('01-settings-open.png'),
+            ppm=Path('01-settings-open.ppm'))
+        self.assertEqual('PASS', result['status'], result['reasons'])
+
+    def test_summary_without_a_frame_is_no_proof(self):
+        self.assert_no_claim(self.run_verdict(frame_with_text(), frame=False),
+                             'no trusted pixel proof')
+
+    def test_wrong_stream_is_no_claim(self):
+        self.assert_no_claim(
+            self.run_verdict(frame_with_text(), stream='media'), 'stream')
+
+    def test_closed_tile_is_no_claim(self):
+        self.assert_no_claim(
+            self.run_verdict(frame_with_text(), open_=False), 'did not open')
+
+    def test_summary_for_another_png_is_no_proof(self):
+        self.assert_no_claim(
+            self.run_verdict(frame_with_text(), png=self.tmp / 'other.png'),
+            'no trusted pixel proof')
+
+    def test_summary_hash_mismatch_is_no_claim(self):
+        self.assert_no_claim(
+            self.run_verdict(frame_with_text(), sha='0' * 64), 'sha256')
+
+    def test_stale_summary_is_no_claim(self):
+        self.assert_no_claim(
+            self.run_verdict(frame_with_text(), summary_after=False), 'stale')
+
+    def test_summary_of_another_evidence_dir_is_no_claim(self):
+        self.assert_no_claim(
+            self.run_verdict(frame_with_text(), summary_evidence=False),
+            'belongs to')
+
+    def test_agreeing_sidecar_and_summary_pass(self):
+        rgb = frame_with_text()
+        self.publish(rgb, sidecar_proof=hashlib.sha256(rgb).hexdigest())
+        result = self.run_verdict()
+        self.assertEqual('PASS', result['status'], result['reasons'])
+
+    def test_conflicting_sidecar_is_no_claim(self):
+        self.assert_no_claim(
+            self.run_verdict(frame_with_text(), sidecar_proof='0' * 64),
+            'conflicting pixel proofs')
+
+    def test_unrelated_summary_is_ignored_with_a_valid_sidecar(self):
+        rgb = frame_with_text()
+        self.publish(rgb, png=self.tmp / 'other.png',
+                     sidecar_proof=hashlib.sha256(rgb).hexdigest())
+        result = self.run_verdict()
+        self.assertEqual('PASS', result['status'], result['reasons'])
+
+    def test_tampered_ppm_with_matching_summary_is_no_claim(self):
+        png, ppm, digest = self.publish(frame_with_text())
+        write_ppm(ppm, blank_frame())
+        (self.tmp / 'console-final.log').write_text(good_console())
+        result = witness.verdict(self.tmp)
+        self.assert_no_claim(result, 'sha256')
 
 
 class CommandContract(unittest.TestCase):

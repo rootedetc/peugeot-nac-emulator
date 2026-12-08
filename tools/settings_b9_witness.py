@@ -5,9 +5,12 @@ This tool never starts a guest. It reads the evidence of one gated run made by
 the stock path (`tools/screen_tour_witness.py` → `tools/six_tile_witness.py`,
 the only entry that may start QEMU) and decides the B9 claim from
 
-  * markers in the run console (PAS up, fixture declared, seed read back),
-  * the captured Settings PNG/PPM: provenance hash re-checked, and the
-    profile-name row region measured,
+  * markers in the run console (PAS up, fixture declared, seed read back);
+    the missing-sqlite3 RCT probe is accepted only with an exact 3-key PCL
+    write/read-back under the shipped Settings identity,
+  * the captured Settings PNG/PPM: provenance hash re-checked (per-PNG
+    sidecar, or the six-tile summary's Settings open frame when there is
+    none), and the profile-name row region measured,
 
 and it fails closed: a missing marker, a missing frame, a stale hash or a
 blank name row is a NO-CLAIM with the first failing rule named.
@@ -192,7 +195,9 @@ def summary_frame_proof(evidence, png, ppm):
         return None, [f'unreadable {summary_path.name}: no frame proof'], False
     if not isinstance(summary, dict):
         return None, [f'{summary_path.name} is not a JSON object'], False
-    detail = (summary.get('detail') or {}).get(contract.SETTINGS_TAG) or {}
+    details = summary.get('detail') or {}
+    detail = (details.get(contract.SETTINGS_TAG) or {}
+              if isinstance(details, dict) else {})
     frame = detail.get('frame') if isinstance(detail, dict) else None
     if not isinstance(frame, dict):
         return None, [], False
@@ -248,25 +253,27 @@ def frame_problems(png, meta_path, evidence=None):
     digest = hashlib.sha256(rgb).hexdigest()
     problems = []
     proofs = []
-    sidecar_empty = meta_path.is_file()
-    if sidecar_empty:
+    sidecar_without_proof = meta_path.is_file()
+    if sidecar_without_proof:
         try:
             meta = json.loads(meta_path.read_text())
         except ValueError:
             meta = {}
         proof = None
         if isinstance(meta, dict):
-            proof = ((meta.get('pixel_proof') or {}).get('sha256')
+            pixel_proof = meta.get('pixel_proof')
+            proof = ((pixel_proof.get('sha256')
+                      if isinstance(pixel_proof, dict) else None)
                      or meta.get('sha256'))
         if proof:
-            sidecar_empty = False
+            sidecar_without_proof = False
             proofs.append((f'sidecar {meta_path.name}', proof))
     summary_proof, summary_problems, summary_claimed = summary_frame_proof(
         Path(evidence) if evidence is not None else png.parent, png, ppm)
     problems += summary_problems
     if summary_claimed and summary_proof:
         proofs.append(('summary.json detail.settings.frame', summary_proof))
-    if sidecar_empty and not proofs:
+    if sidecar_without_proof and not proofs:
         problems.append(f'{meta_path.name} carries no pixel proof')
     for source, proof in proofs:
         if proof != digest:
@@ -319,10 +326,15 @@ def profile_readback_problems(text):
     identity = f'pclInitLibrary => Application: {unit}'
     if not re.search(re.escape(identity) + r'(?![\w.-])', text):
         problems.append(f'shipped PCL identity line missing ({identity!r})')
-    if f'NAC_PCL_SEED_INIT app={unit} rc=0' not in text:
-        problems.append(f'seed init missing (app={unit} rc=0)')
-    if f'NAC_PCL_SEED_DONE app={unit} ok=3 fail=0' not in text:
-        problems.append(f'seed done missing (app={unit} ok=3 fail=0)')
+    inits = [int(rc) for rc in re.findall(
+        r'NAC_PCL_SEED_INIT app=' + re.escape(unit) + r' rc=(-?\d+)', text)]
+    if not inits or any(rc != 0 for rc in inits):
+        problems.append(f'seed init is not clean for {unit} (saw rc={inits})')
+    dones = [(int(ok), int(bad)) for ok, bad in re.findall(
+        r'NAC_PCL_SEED_DONE app=' + re.escape(unit) + r' ok=(\d+) fail=(\d+)',
+        text)]
+    if not dones or any(ok != 3 or bad != 0 for ok, bad in dones):
+        problems.append(f'seed done is not ok=3 fail=0 for {unit} (saw {dones})')
     for key in contract.PROFILE_NAME_KEYS:
         payload = contract.fixture_bytes(key)
         rcs = _write_rcs(text, key)
@@ -434,6 +446,7 @@ def verdict(evidence, *, require_text=True):
         if info is not None:
             stats = region_stats(info['rgb'], info['w'], info['h'])
             result['pixels'] = {'sha256': info['sha256'], 'proof': info['proof'],
+                                'proof_source': info['proof_source'],
                                 'name_row': stats}
             if require_text and not text_ok(stats):
                 result['reasons'].append(
