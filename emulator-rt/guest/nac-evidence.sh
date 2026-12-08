@@ -106,6 +106,40 @@ profile_multi_block() {
     echo SIX_PROFILE_MULTI_END
 }
 
+# B8 ProfileManagement stub evidence (notes/b8-det-2026-12-08.md):
+# /tmp/nac-profile-mock.log was never preserved in evidence (root-cause note
+# P4), so the REGISTER/NOTIFY edges of the delivery could not be read back from
+# a run. This block puts them in the witness dump: an exact count of every edge
+# class over the whole log, then bounded windows (the DET=1 lines carry
+# op, n, client, and since_register in 100 ms ticks).
+profile_stub_count() {   # file anchored-pattern -> always a number
+    n=$(/bin/busybox grep -ac "$2" "$1" 2>/dev/null) || true
+    echo "${n:-0}"
+}
+
+profile_stub_block() {
+    STUB_LOG=/tmp/nac-profile-mock.log
+    echo SIX_PROFILE_STUB
+    if [ -f "$STUB_LOG" ]; then
+        echo "SIX_PROFILE_STUB_LOG present=1 path=$STUB_LOG lines=$(/bin/busybox wc -l <"$STUB_LOG" 2>/dev/null | /bin/busybox tr -d ' ')"
+    else
+        echo "SIX_PROFILE_STUB_LOG present=0 path=$STUB_LOG"
+    fi
+    echo "SIX_PROFILE_STUB_COUNT register=$(profile_stub_count "$STUB_LOG" 'NAC_MOCK_PROFILE_REGISTER client=') det_register=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_REGISTER det=1 ') skipped=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_SKIPPED ') promote=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_PROMOTE ')"
+    echo "SIX_PROFILE_STUB_COUNT notify_op1=$(profile_stub_count "$STUB_LOG" 'NAC_MOCK_PROFILE_NOTIFY op=1 ') notify_op2=$(profile_stub_count "$STUB_LOG" 'NAC_MOCK_PROFILE_NOTIFY op=2 ') det_notify_op1=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_NOTIFY op=1 ') det_notify_op2=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_NOTIFY op=2 ')"
+    echo SIX_PROFILE_STUB_OWNER
+    /bin/busybox head -n 40 "$STUB_LOG" 2>/dev/null | \
+        /bin/busybox grep -aE '^NAC_MOCK_PROFILE_(NAME_OWNED|NAME_BUSY|SERVICE_NAME|NO_BUS)|^NAC_PROFILE_MOCK_(READY|EDGES )' | \
+        /bin/busybox tail -10
+    echo SIX_PROFILE_STUB_OWNER_END
+    echo SIX_PROFILE_STUB_EDGES
+    /bin/busybox tail -n 200 "$STUB_LOG" 2>/dev/null | \
+        /bin/busybox grep -aE '^NAC_PROFILE_MOCK_(REGISTER|SKIPPED|PROMOTE|NOTIFY) ' | \
+        /bin/busybox tail -30
+    echo SIX_PROFILE_STUB_EDGES_END
+    echo SIX_PROFILE_STUB_END
+}
+
 case "$MODE" in
 finish)
     echo SIX_SCRIPT
@@ -159,6 +193,7 @@ finish)
     /bin/busybox tail -200 /tmp/nac-mms-mock.log 2>/dev/null
     echo SIX_MMS_PROVIDER_END
     profile_multi_block
+    profile_stub_block
     echo SIX_SHOWS
     bounded "$HMI_LOG" 4000 'NAC_HMI_TRACE requestShow' | /bin/busybox tail -40
     echo SIX_SHOWS_END

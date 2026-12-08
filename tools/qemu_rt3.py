@@ -1363,6 +1363,12 @@ def main():
                  'MASTER_FAULT', 'MASTER_OWN_WAIT_SECS', 'MASTER_DUMP_EARLY_SECS',
                  # 2026-12-07 lead: B8 root-cause shims (fleet-b8-rootcause).
                  'MASTER_GATE', 'PROFILE_PROVIDER_MULTI',
+                 # 2026-12-08 B8 deterministic single-client stub
+                 # (notes/b8-det-2026-12-08.md): the knob is read by the guest
+                 # mock AND by hmi-start.sh, so it must be forwarded or the
+                 # treatment arm silently measures the control (the run7/8
+                 # inert-knob class of bug).
+                 'PROFILE_DET',
                  'MASTER_DUMP_MAX', 'MASTER_DUMP_READY_WAIT_SECS', 'MASTER_MAPS_DUMP',
                  'MASTER_LIVENESS_SECS', 'MASTER_SVC_WAIT_SECS',
                  # Stock vehicle input node (opt-in): hmi-start loads oip/ntw.ko
