@@ -129,9 +129,11 @@ while [ "$i" -lt "$count" ]; do
     i=$((i + 1))
 done
 
-# The writer has exited before this hook runs, but mms (or anything else in
-# the image) may still touch the file. A changed file is not the DB that was
-# announced, so the host must get no trailer instead of a mixed snapshot.
+# Defense in depth: the launcher gates this hook on /proc (writer not alive,
+# zombie counts as dead), but mms or anything else in the image may still
+# touch the file. A changed file is not the DB that was announced, so the
+# host gets no trailer instead of a mixed snapshot. What this proves is a
+# stable snapshot at this moment - not that indexing finished.
 sha2=$($bb sha256sum "$db" 2>/dev/null | $bb awk '{print $1}')
 [ "$sha2" = "$sha" ] || { echo "SIX_MEDIA_DB_ABORT seq=$seq reason=changed_during_export"; exit 1; }
 

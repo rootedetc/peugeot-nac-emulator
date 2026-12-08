@@ -1509,7 +1509,16 @@ start_media_indexer() {
     # The DB a claim would be built on has to be readable by the Media app,
     # which runs as `media` from inside the same chroot.
     echo "NAC_MMS_INDEX_DB_MODE path=$db writable=$([ -w "$db" ] && echo 1 || echo 0) dir_writable=$([ -w "$rwdir" ] && echo 1 || echo 0)"
-    media_export_db "$db" "$uuid.db"
+    media_export_db "$db" "$uuid.db" "$idx"
+    return 0
+}
+
+# Is <pid> still able to write? /proc state is the answer, not kill -0: the
+# indexer is this shell's child, so after it exits it can stay a zombie until
+# reaped and kill -0 keeps succeeding. A zombie writes nothing.
+media_writer_alive() {   # pid
+    [ -n "${1:-}" ] && [ -d "/proc/$1" ] || return 1
+    /bin/busybox grep -q '^State:.*zombie' "/proc/$1/status" 2>/dev/null && return 1
     return 0
 }
 
@@ -1519,12 +1528,20 @@ start_media_indexer() {
 # digest and a size/sha256 trailer. The host reassembles it with
 # tools/media_db_transport.py. Off by default, and a refusal only names
 # itself - it never invents a snapshot.
-media_export_db() {   # db name
+media_export_db() {   # db name [writer-pid]
     [ "${NAC_TILE_MEDIA_DB_EXPORT:-0}" = 1 ] || {
         echo "NAC_MEDIA_DB_EXPORT_OFF switch=${NAC_TILE_MEDIA_DB_EXPORT:-unset}"
         return 0
     }
-    echo "NAC_MEDIA_DB_EXPORT_START name=$2 path=$1"
+    # The bounded wait above only guarantees the DB file exists; when it
+    # expires the writer may still be running. Exporting then would snapshot
+    # a half-written DB, so refuse and name it (no frame -> the host decoder
+    # reports no-claim). This is a limit of the hook, not a DONE claim.
+    if media_writer_alive "${3:-}"; then
+        echo "NAC_MEDIA_DB_EXPORT_REFUSED name=$2 reason=writer_alive pid=$3"
+        return 1
+    fi
+    echo "NAC_MEDIA_DB_EXPORT_START name=$2 path=$1 writer_alive=0"
     /bin/sh "$NAC_DIR/nac-media-db-export.sh" "$1" "$2"
     echo "NAC_MEDIA_DB_EXPORT_RC name=$2 rc=$?"
 }

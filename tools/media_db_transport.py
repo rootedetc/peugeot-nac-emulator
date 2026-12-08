@@ -25,9 +25,17 @@ fail-closed no-claim: the output file is not created or replaced.
 
 Usage:
   python3 tools/media_db_transport.py --console <console.log> --out <copy.db>
+  python3 tools/media_db_transport.py --console-dir <SIX_EVIDENCE> --out <copy.db>
   python3 tools/media_db_transport.py --console <console.log> --out <copy.db> \
       --json <verdict.json>
   python3 tools/media_db_transport.py --self-test
+
+`six_tile_witness.py` keeps the raw serial capture in its temp run dir and
+copies it into SIX_EVIDENCE as `console-<tag>.log` / `console-<tag>-end.log`
+(tag = final, guest-exit, stalled, ...).  `--console-dir` selects the newest
+`-end` copy (falling back to the newest `console-*.log`), so the recipe does
+not have to guess a tag; the copy is the full serial log, not the bounded
+SIX_* text sections.
 """
 from __future__ import annotations
 
@@ -284,6 +292,22 @@ def decode_text(text: str, *, name: str = "jukebox.db",
     return out
 
 
+def select_console(evidence_dir) -> str | None:
+    """Newest dumped console artifact: `console-*-end.log`, then any copy.
+
+    The witness writes these full copies into SIX_EVIDENCE; the raw
+    `console.log` stays in its temp run dir, so it is not a reliable evidence
+    file. A `-end` copy is taken after the finish evidence dump, so it contains
+    everything the earlier copy does plus the dump itself.
+    """
+    d = Path(evidence_dir)
+    for pattern in ("console-*-end.log", "console-*.log"):
+        cands = [p for p in d.glob(pattern) if p.is_file()]
+        if cands:
+            return str(max(cands, key=lambda p: (p.stat().st_mtime, p.name)))
+    return None
+
+
 def sqlite_quick_check(path: str) -> str:
     """'ok' for a healthy DB; the sqlite error/result text otherwise."""
     try:
@@ -449,6 +473,9 @@ def _self_test() -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--console", help="run console log (serial capture)")
+    ap.add_argument("--console-dir",
+                    help="SIX_EVIDENCE dir: pick the newest "
+                         "console-<tag>[-end].log the witness dumped")
     ap.add_argument("--out", help="where to write the verified DB copy")
     ap.add_argument("--name", default="jukebox.db",
                     help="expected DB basename (default: jukebox.db)")
@@ -461,10 +488,18 @@ def main(argv=None) -> int:
 
     if a.self_test:
         return _self_test()
-    if not a.console or not a.out:
-        ap.error("--console and --out are required (or use --self-test)")
-    result = extract_console(a.console, a.out, name=a.name,
-                             max_bytes=a.max_bytes)
+    if bool(a.console) == bool(a.console_dir) or not a.out:
+        ap.error("exactly one of --console / --console-dir and --out are "
+                 "required (or use --self-test)")
+    console = a.console
+    if console is None:
+        console = select_console(a.console_dir)
+    if console is None:
+        result = _verdict("no_console_artifact",
+                          console_dir=str(a.console_dir))
+    else:
+        result = extract_console(console, a.out, name=a.name,
+                                 max_bytes=a.max_bytes)
     print("MEDIA_DB_TRANSPORT " + json.dumps(result, sort_keys=True))
     if a.json:
         with open(a.json, "w") as fh:

@@ -200,6 +200,75 @@ class HostDecode(unittest.TestCase):
                            timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_select_console_prefers_the_newest_end_copy(self):
+        d = self.d / "sel1"
+        d.mkdir()
+        for name, mtime in (("console-final.log", 100),
+                            ("console-final-end.log", 200),
+                            ("console-guest-exit-end.log", 300)):
+            p = d / name
+            p.write_text(name)
+            os.utime(p, (mtime, mtime))
+        self.assertEqual(Path(T.select_console(d)).name,
+                         "console-guest-exit-end.log")
+
+    def test_select_console_falls_back_then_reports_none(self):
+        d = self.d / "sel2"
+        d.mkdir()
+        p = d / "console-timeout.log"
+        p.write_text("x")
+        os.utime(p, (100, 100))
+        self.assertEqual(Path(T.select_console(d)).name, "console-timeout.log")
+        empty = self.d / "sel3"
+        empty.mkdir()
+        self.assertIsNone(T.select_console(empty))
+
+    def test_cli_console_dir_round_trip(self):
+        ev = self.d / "cli-ev"
+        ev.mkdir()
+        (ev / "console-final-end.log").write_text(T._frame(self.data))
+        out = self.d / "cli-copy.db"
+        r = subprocess.run(
+            [sys.executable, str(TOOLS / "media_db_transport.py"),
+             "--console-dir", str(ev), "--out", str(out)],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(out.read_bytes(), self.data)
+
+    def test_cli_console_dir_without_artifact_fails_closed(self):
+        ev = self.d / "cli-empty"
+        ev.mkdir()
+        out = self.d / "cli-none.db"
+        r = subprocess.run(
+            [sys.executable, str(TOOLS / "media_db_transport.py"),
+             "--console-dir", str(ev), "--out", str(out)],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no_console_artifact", r.stdout)
+        self.assertFalse(out.exists())
+
+
+class ConsoleArtifact(unittest.TestCase):
+    """The recipe must name the file six_tile_witness really writes."""
+
+    def test_witness_dumps_full_console_copies_into_evidence(self):
+        src = (ROOT / "tools/six_tile_witness.py").read_text()
+        # dump_console is a full-file copy of the serial capture, not the
+        # bounded in-memory tail, and finish() dumps before and after the
+        # evidence mailbox command.
+        self.assertIn(
+            "shutil.copy(Path(d) / 'console.log', EV / f'console-{tag}.log')",
+            src)
+        self.assertIn("dump_console(tag + '-end')", src)
+
+    def test_recipe_uses_the_real_dbus_knob_and_console_artifact(self):
+        text = (ROOT / "notes/media-stockwriter-run-2026-12-07.md").read_text()
+        self.assertIn("NAC_RT_DBUS_TRACE=1", text)
+        self.assertNotIn("NAC_TILE_DBUS_TRACE=1", text)
+        self.assertIn("--console-dir", text)
+        self.assertIn("console-<tag>-end.log", text)
+        self.assertNotIn("--console /tmp/nac-media-stockwriter", text)
+
 
 class GuestExporter(unittest.TestCase):
     """The guest-side script, executed on the host against a real fixture."""
@@ -317,7 +386,7 @@ class LauncherHook(unittest.TestCase):
                      "NAC_TILE_MEDIA_DB_CHUNK"):
             self.assertIn(f"'{knob}'", src, knob)
 
-    def run_hook(self, db: Path, export: str | None):
+    def run_hook(self, db: Path, export: str | None, call: str | None = None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         d = Path(tmp.name)
@@ -334,9 +403,58 @@ class LauncherHook(unittest.TestCase):
             + (f"NAC_TILE_MEDIA_DB_EXPORT={export}\n"
                f"export NAC_TILE_MEDIA_DB_EXPORT\n" if export is not None else "")
             + f". '{LAUNCHER}'\n"
-            f"media_export_db '{db}' {NAME}\n")
+            + (call or f"media_export_db '{db}' {NAME}") + "\n")
         return subprocess.run(["sh", str(script)], capture_output=True,
                               text=True, timeout=180)
+
+    def test_live_writer_is_refused(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db = Path(tmp.name) / NAME
+        make_fixture(db)
+        r = self.run_hook(
+            db, "1",
+            call="media_writer_alive() { return 0; }\n"
+                 f"media_export_db '{db}' {NAME} 4242")
+        self.assertIn("NAC_MEDIA_DB_EXPORT_REFUSED name=jukebox.db "
+                      "reason=writer_alive pid=4242", r.stdout)
+        self.assertNotIn("SIX_MEDIA_DB_BEGIN", r.stdout)
+
+    def test_zombie_is_not_alive(self):
+        # /proc state is the answer; kill -0 succeeds on a zombie child.
+        src = LAUNCHER.read_text()
+        self.assertIn("^State:.*zombie", src)
+
+    KNOBS = ("NAC_TILE_MEDIA_DB_EXPORT", "NAC_TILE_MEDIA_DB_EXPORT_MAX",
+             "NAC_TILE_MEDIA_DB_EXPORT_COPIES", "NAC_TILE_MEDIA_DB_CHUNK")
+
+    def test_knobs_ride_the_preamble_not_the_diag_file(self):
+        import qemu_rt3
+        vals = {k: "1" for k in self.KNOBS}
+        pre, inline = qemu_rt3.split_diag_env(vals)
+        self.assertEqual(pre, vals)
+        self.assertEqual(inline, {})
+        # nac_tile_diag_load sources its file unconditionally; these names
+        # must stay out of it or a written default would overwrite the boot
+        # preamble value the launcher reads.
+        helper = (ROOT / "emulator-rt/guest/nac-tile-diag-env.sh").read_text()
+        for knob in self.KNOBS:
+            self.assertNotIn(knob, helper, knob)
+
+    def test_pack_initrd_names_it_under_nac(self):
+        src = (ROOT / "tools/prepare_rt.py").read_text()
+        self.assertIn("GUEST.rglob('*')", src)
+        self.assertIn("name = 'nac/' + relative", src)
+        self.assertTrue(
+            (ROOT / "emulator-rt/guest/nac-media-db-export.sh").is_file())
+
+    def test_chroot_entry_copies_nac_into_the_rootfs_and_launcher_uses_it(self):
+        entry = (ROOT / "emulator-rt/guest/enter-guest-rt.sh").read_text()
+        self.assertIn("cp -r /nac /mnt/root/tmp/nac", entry)
+        self.assertIn("chroot /mnt/root /bin/sh /tmp/nac/", entry)
+        launcher = LAUNCHER.read_text()
+        self.assertIn("NAC_DIR=${NAC_TILE_NAC_DIR:-/tmp/nac}", launcher)
+        self.assertIn('"$NAC_DIR/nac-media-db-export.sh"', launcher)
 
     def test_hook_off_by_default(self):
         tmp = tempfile.TemporaryDirectory()
