@@ -550,12 +550,16 @@ sh tools/settings_b9_witness.py --print-command --slot <slot>   # prints the two
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M \
 NAC_RT_APP_SERVICES=1 NAC_RT_SEED_RCT=1 NAC_RT_SEED_RCT_FACTORY=1 \
 NAC_RT_PCL_FIXTURE=1 NAC_RT_PCL_PROFILE_NAMES=1 \
-sh tools/qemu_gate.sh python3 -u tools/screen_tour_witness.py --run \
+python3 -u tools/screen_tour_witness.py --run \
   --screen SETTINGS_0014SkinLogic.qml --evidence /tmp/nac-set-b9-<slot>
 
 python3 tools/settings_b9_witness.py --evidence /tmp/nac-set-b9-<slot> \
     --out /tmp/nac-set-b9-<slot>/b9.json
 ```
+
+`screen_tour_witness.py` takes the gate itself for its `six_tile_witness`
+child; do not wrap it in `qemu_gate.sh` again (an inherited gate is refused,
+because the child gate would wait for the slot the outer one already holds).
 
 Evidence stays short under `/tmp` (`SIX_EVIDENCE` is where the guest copies its
 console); nothing in this package writes into the repo tree at runtime. The

@@ -4,11 +4,16 @@ No QEMU, no guest. These pin the glue that the walker tests cannot:
 the witness's plan loader, the token-paired ask helper (echo vs output), the
 capture verifier, and the runner's summary finalisation.
 """
+import contextlib
+import io
 import json
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import screen_tour_run as RUN
 
@@ -51,6 +56,32 @@ class PlanLoaderTests(unittest.TestCase):
 class _Parser:
     def error(self, message):
         raise SystemExit(message)
+
+
+class InheritedGateTests(unittest.TestCase):
+    def test_outer_gate_is_reported(self):
+        import screen_tour_witness as W
+        self.assertIsNone(W.inherited_gate({}))
+        self.assertIsNone(W.inherited_gate({'NAC_QEMU_GATE_HELD': '0'}))
+        self.assertEqual('1', W.inherited_gate({'NAC_QEMU_GATE_HELD': '1'}))
+
+    def test_boot_modes_refuse_an_inherited_gate(self):
+        import screen_tour_witness as W
+        for argv in (['--run', '--screen', 'SETTINGS_0014SkinLogic.qml'],
+                     ['--run-app', 'settings']):
+            with self.subTest(argv=argv), tempfile.TemporaryDirectory() as tmp:
+                evidence = Path(tmp) / 'ev'
+                err = io.StringIO()
+                with mock.patch.dict(os.environ, {'NAC_QEMU_GATE_HELD': '1'}), \
+                        mock.patch.object(sys, 'argv',
+                                          ['screen_tour_witness.py'] + argv
+                                          + ['--evidence', str(evidence)]), \
+                        contextlib.redirect_stderr(err), \
+                        self.assertRaises(SystemExit):
+                    W.main()
+                self.assertIn('qemu_gate', err.getvalue())
+                self.assertFalse(evidence.exists(),
+                                 'the guard must refuse before creating evidence')
 
 
 class AskTests(unittest.TestCase):

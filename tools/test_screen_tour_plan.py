@@ -245,7 +245,9 @@ class PlanTests(unittest.TestCase):
             self.assertIn('NAC_QEMU_SLOTS=10', cmd)
             self.assertIn('NAC_QEMU_SLOT_PREF=4', cmd)
             self.assertIn(f'SIX_TOUR_APP={app}', cmd)
-            self.assertIn('tools/qemu_gate.sh', cmd)
+            # screen_tour_witness gates its own child: one gate, not two.
+            self.assertNotIn('qemu_gate.sh', cmd)
+            self.assertIn('tools/screen_tour_witness.py', cmd)
             self.assertIn(f'--run-app {app}', cmd)
             self.assertNotIn('<SLOT>', cmd)
         self.assertIn('NAC_QEMU=', PLAN.app_command('nav', '4'))

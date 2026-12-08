@@ -258,7 +258,10 @@ def print_command(slot, *, evidence=None, screen='SETTINGS_0014SkinLogic.qml'):
         'NAC_RT_APP_SERVICES=1', 'NAC_RT_SEED_RCT=1', 'NAC_RT_SEED_RCT_FACTORY=1',
         'NAC_RT_PCL_FIXTURE=1', 'NAC_RT_PCL_PROFILE_NAMES=1',
     ))
-    run = (f'{env} sh tools/qemu_gate.sh python3 -u tools/screen_tour_witness.py '
+    # screen_tour_witness gates its own six_tile_witness child; wrapping it in
+    # qemu_gate again would make the child gate wait for the slot the outer
+    # gate already holds.
+    run = (f'{env} python3 -u tools/screen_tour_witness.py '
            f'--run --screen {screen} --evidence {ev}')
     check = (f'python3 tools/settings_b9_witness.py --evidence {ev} '
              f'--out {ev}/b9.json')

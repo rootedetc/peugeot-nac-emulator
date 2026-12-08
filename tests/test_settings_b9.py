@@ -341,9 +341,12 @@ class VerdictContract(PixelContract):
 
 
 class CommandContract(unittest.TestCase):
-    def test_printed_lane_command_is_gated_and_opt_in(self):
+    def test_printed_lane_command_is_gated_once_and_opt_in(self):
         run, check = witness.print_command('7')
-        self.assertIn('sh tools/qemu_gate.sh', run)
+        # screen_tour_witness gates its own six_tile_witness child; a second
+        # outer gate would wait for the same slot.
+        self.assertNotIn('qemu_gate.sh', run)
+        self.assertIn('python3 -u tools/screen_tour_witness.py', run)
         self.assertIn('NAC_QEMU_SLOT_PREF=7', run)
         self.assertIn('NAC_QEMU_SLOTS=10', run)
         self.assertIn('NAC_RT_STREAM_PARK=0', run)

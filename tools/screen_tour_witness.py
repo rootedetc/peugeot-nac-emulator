@@ -20,7 +20,6 @@ from pathlib import Path
 
 from build_screen_tour import MANIFEST, ROOTS
 from full_os_witness import ppm_sha256
-import uicontrols_ports
 from nac_tile_router import whd_center
 from nac_multistream import transform_click_x
 from rt_viewer import save_png
@@ -35,6 +34,20 @@ APP_W, APP_H = 1280, 720
 BAD_LOG = re.compile(r'NAC_RT_CAPTURE_SKIP|NAC_PAYLOAD_MENU_ENABLED|NAC_RT_WHDSHELL_REQUEST=1'
                      r'|PORTAL_MENU|NAC_TILE_APP_EXIT|Segmentation fault|Aborted')
 RUN_RECORD = 'tour-run.json'
+
+
+def inherited_gate(env=None):
+    """The outer gate this process inherited, or None.
+
+    This tool always runs its ``six_tile_witness`` child through
+    ``tools/qemu_gate.sh``, so being started from inside another gate is a
+    configuration error: the child gate would wait for the very slot its
+    parent already holds (or, unpinned, take a second slot while this process
+    computed ports for the first). Reject it instead of trusting the inherited
+    slot environment or skipping the child gate.
+    """
+    value = (os.environ if env is None else env).get('NAC_QEMU_GATE_HELD')
+    return value if value and value != '0' else None
 
 
 def manifest_fingerprint(manifest):
@@ -672,16 +685,15 @@ def run_app(parser, args):
     print(f'screen tour {args.run_app}: root={Path(steps["root"]).name} '
           f'primary={steps["primary"]} secondary={steps["secondary"]} '
           f'skipped={len(steps["skipped"])}', flush=True)
-    slot = uicontrols_ports.slot_from_env()
+    # six_tile_witness resolves every stream port (host and guest) from the
+    # slot the child gate assigns via tools/qemu_slots.py. Do not precompute
+    # them here from NAC_QEMU_SLOT: before the gate runs there is no validated
+    # slot, and a stale or inherited value would put this lane on another
+    # lane's port window.
     env = dict(os.environ, SIX_TILES=app_plan['stream'], SIX_EVIDENCE=str(ev),
                SIX_TOUR_APP=args.run_app, SIX_TOUR_PLAN=str(plan_path),
                SIX_TILE_RETRIES=os.environ.get('SIX_TILE_RETRIES', '0'),
-               NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0',
-               SIX_PORTS=uicontrols_ports.port_range(slot),
-               SIX_STREAM_NAMES=uicontrols_ports.stream_names(slot),
-               NAC_TILE_PORT_BASE=str(uicontrols_ports.port_base(slot)),
-               NAC_RT_HMI_PORT=str(uicontrols_ports.port_base(slot)),
-               NAC_RT_APP_PORT_BASE=str(uicontrols_ports.port_base(slot) + 1))
+               NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0')
     child = subprocess.run(['sh', str(ROOT / 'tools/qemu_gate.sh'), sys.executable,
                             str(ROOT / 'tools/six_tile_witness.py')], cwd=ROOT, env=env)
     final_ev = final_evidence_dir(ev)
@@ -715,6 +727,14 @@ def main():
     parser.add_argument('--evidence', type=Path)
     parser.add_argument('--run', action='store_true', help='explicitly opt in to a guest boot')
     args = parser.parse_args()
+    if args.run or args.run_app:
+        held = inherited_gate()
+        if held:
+            parser.error(
+                'already inside tools/qemu_gate.sh '
+                f'(NAC_QEMU_GATE_HELD={held}): screen_tour_witness.py gates its own '
+                'six_tile_witness child; run it directly with NAC_QEMU_SLOTS / '
+                'NAC_QEMU_SLOT_PREF instead of wrapping it')
     if args.run_app:
         return run_app(parser, args)
     try:
@@ -735,18 +755,14 @@ def main():
         parser.error(str(exc))
 
     (ev / 'route.json').write_text(json.dumps(path, indent=2) + '\n')
-    # Multi-slot gate (owner directive 2026-11-29): the slot's stream ports are
-    # shifted by 100*(slot-1); the gate exports NAC_QEMU_SLOT only to THIS
-    # process, so pass the choice down explicitly (slot 1 keeps 5555-5561).
-    slot = uicontrols_ports.slot_from_env()
+    # The child gate assigns the slot; six_tile_witness derives every stream
+    # port (host and guest) from it via tools/qemu_slots.py. This process must
+    # not precompute ports from NAC_QEMU_SLOT: before the gate runs there is no
+    # validated slot, and a stale or inherited value would put this lane on
+    # another lane's port window.
     env = dict(os.environ, SIX_TILES=path[0][0]['stream'], SIX_EVIDENCE=str(ev),
                SIX_SCREEN_TOUR=str(ev / 'route.json'), SIX_TILE_RETRIES='0',
-               NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0',
-               SIX_PORTS=uicontrols_ports.port_range(slot),
-               SIX_STREAM_NAMES=uicontrols_ports.stream_names(slot),
-               NAC_TILE_PORT_BASE=str(uicontrols_ports.port_base(slot)),
-               NAC_RT_HMI_PORT=str(uicontrols_ports.port_base(slot)),
-               NAC_RT_APP_PORT_BASE=str(uicontrols_ports.port_base(slot) + 1))
+               NAC_RT_TRACE_HMI='1', NAC_RT_DBUS_TRACE='0')
     child = subprocess.run(['sh', str(ROOT / 'tools/qemu_gate.sh'), sys.executable,
                             str(ROOT / 'tools/six_tile_witness.py')], cwd=ROOT, env=env)
     final_ev = final_evidence_dir(ev)

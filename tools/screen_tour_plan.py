@@ -972,8 +972,11 @@ def app_command(app: str, slot: str = '<SLOT>') -> str:
     env = ' '.join(item for item in app_env(app)
                    if not item.startswith('NAC_QEMU_SLOTS='))
     env = env.replace('NAC_QEMU_SLOT_PREF=<SLOT>', f'NAC_QEMU_SLOT_PREF={slot}')
+    # screen_tour_witness gates its own six_tile_witness child; do not wrap it
+    # in qemu_gate again (the child gate would wait for the slot the outer one
+    # already holds).
     return (f'{ground}{env} SIX_TOUR_APP={app} '
-            f'SIX_EVIDENCE=/tmp/tour-{app}-{slot} sh tools/qemu_gate.sh python3 -u '
+            f'SIX_EVIDENCE=/tmp/tour-{app}-{slot} python3 -u '
             f'tools/screen_tour_witness.py --run-app {app} '
             f'--evidence /tmp/tour-{app}-{slot}')
 
