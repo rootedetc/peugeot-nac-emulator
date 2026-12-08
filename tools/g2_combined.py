@@ -378,6 +378,29 @@ def png_problems(path: Path, sha256: str | None, *, min_bytes: int = 1024) -> li
     return problems
 
 
+def png_file_problems(path: Path, *, label: str = 'PNG',
+                      min_bytes: int = 1024) -> list[str]:
+    """Machine checks on the bytes of a saved PNG (never writes the path)."""
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return ['%s %s missing' % (label, path)]
+    problems: list[str] = []
+    if len(raw) < min_bytes:
+        problems.append('%s %s is %d bytes (< %d): not a 1920x720 frame'
+                        % (label, path, len(raw), min_bytes))
+    if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
+        problems.append('%s %s has no PNG signature' % (label, path))
+    return problems
+
+
+def png_problems(path: Path, sha256: str | None, *, min_bytes: int = 1024) -> list[str]:
+    """Machine checks a per-tile PNG must pass before it is called evidence."""
+    if sha256 is None:
+        return ['frame has no sha256']
+    return png_file_problems(path, min_bytes=min_bytes)
+
+
 def carousel_png_problems(path: Path, *, min_bytes: int = 1024) -> list[str]:
     """Machine checks the post-HOME carousel screenshot must pass.
 
@@ -385,34 +408,22 @@ def carousel_png_problems(path: Path, *, min_bytes: int = 1024) -> list[str]:
     silently and writes NOTHING. A positive HOME verdict therefore cannot trust
     that the call did anything; the file itself is checked.
     """
-    try:
-        raw = path.read_bytes()
-    except OSError:
-        return ['HOME carousel screenshot missing for this run: %s' % path]
-    problems: list[str] = []
-    if len(raw) < min_bytes:
-        problems.append('HOME carousel screenshot %s is %d bytes (< %d)'
-                        % (path, len(raw), min_bytes))
-    if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
-        problems.append('HOME carousel screenshot %s has no PNG signature'
-                        % path)
-    return problems
+    return png_file_problems(path, label='HOME carousel screenshot',
+                             min_bytes=min_bytes)
 
 
 def capture_home_png(server, path: Path) -> list[str]:
     """Save the post-HOME carousel frame; return why it is not evidence.
 
-    An empty list means THIS call really wrote a PNG. A leftover file from an
-    earlier boot is removed first, so "the file exists" cannot be satisfied by
-    a stale run when ``save_png`` silently writes nothing.
+    An empty list means THIS call really wrote a PNG. An existing file is
+    earlier evidence: it is REFUSED, never overwritten or re-used, because the
+    repo keeps no-claim artifacts. The reason tells the operator to rerun with
+    a fresh evidence dir.
     """
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        pass
-    except OSError as exc:
-        return ['HOME carousel screenshot %s cannot be cleared: %r'
-                % (path, exc)]
+    if os.path.lexists(path):
+        return ['HOME carousel screenshot %s already exists: refusing to '
+                'overwrite earlier evidence; rerun with a fresh evidence dir'
+                % path]
     try:
         server.save_png(path)
     except Exception as exc:  # noqa: BLE001 - a missing PNG is not evidence

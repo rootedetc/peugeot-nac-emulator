@@ -363,12 +363,18 @@ class HomePngEvidence(Base):
     def test_silent_save_is_not_a_home_pass(self):
         self.run_case(SilentPngServer(frame_t=105.0, nonblack=180000))
 
-    def test_stale_png_from_an_earlier_run_is_not_evidence(self):
+    def test_existing_png_is_refused_kept_and_not_evidence(self):
         stale = self.ev / '01-apps-home.png'
-        stale.write_bytes(png_bytes())
-        self.run_case(SilentPngServer(frame_t=105.0, nonblack=180000))
-        self.assertFalse(stale.exists(),
-                         'a stale PNG must not survive as this run\'s evidence')
+        original = png_bytes()
+        stale.write_bytes(original)
+        # a server that WOULD write: the refusal, not a silent save, must keep
+        # the earlier evidence intact
+        rep = self.run_case(FakeServer(frame_t=105.0, nonblack=180000))
+        self.assertEqual(stale.read_bytes(), original,
+                         'earlier evidence must stay byte-for-byte intact')
+        self.assertTrue(any('already exists' in r and 'fresh evidence dir' in r
+                            for r in rep['home_reasons']),
+                        rep['home_reasons'])
 
     def test_save_exception_is_not_a_home_pass(self):
         rep = self.run_case(ExplodingPngServer(frame_t=105.0, nonblack=180000))
@@ -633,6 +639,10 @@ class OpenGate(Base):
                          ['PNG %s missing' % (self.ev / 'nope.png')])
         png.write_bytes(png_bytes())
         self.assertEqual(G.png_problems(png, 'ab' * 32), [])
+        missing = self.ev / 'nope.png'
+        self.assertEqual(G.carousel_png_problems(missing),
+                         ['HOME carousel screenshot %s missing' % missing])
+        self.assertEqual(G.carousel_png_problems(png), [])
 
     def test_open_report_captures_the_stream_frame_not_the_composite(self):
         composite = Frame(1)
