@@ -63,6 +63,12 @@ FAIL_MARKERS = (
     ('unit mismatch', re.compile(r'NAC_PCL_FIXTURE_UNIT_MISMATCH')),
 )
 
+# The one probe that may be replaced by a positive PCL read-back: the shipped
+# guest has no sqlite3 CLI, so 17-pcl-fixture.sh cannot read the staged RCT
+# itself. Any other RCT_UNVERIFIED reason stays fatal.
+RCT_UNVERIFIED_NO_CLI = re.compile(
+    r'NAC_PCL_FIXTURE_RCT_UNVERIFIED[^\n]*reason=no-sqlite3\b')
+
 
 def whd_region(region=NAME_REGION_APP):
     """App-local (x0,y0,x1,y1) → WHD frame (x0,y0,x1,y1)."""
@@ -107,6 +113,8 @@ def find_settings_png(evidence):
     The tour writes `NN-<Stem>/screen.png` + `screen.json` per step; the tile
     root is step 1 (`SETTINGS_0003`). A plain six-tile witness run writes
     `01-settings-open.png` instead; both are accepted, provenance decides.
+    Among the plain captures the *open* frame is preferred: the name row is
+    only claimed for the Settings primary panel, not for a HOME/died capture.
     """
     evidence = Path(evidence)
     candidates = []
@@ -115,7 +123,10 @@ def find_settings_png(evidence):
         if png.is_file():
             candidates.append((png, meta))
     if not candidates:
-        for png in sorted(evidence.glob('*settings*.png')):
+        def rank(png):
+            name = png.name.lower()
+            return (0 if 'settings-open' in name else 1, name)
+        for png in sorted(evidence.glob('*settings*.png'), key=rank):
             candidates.append((png, png.with_suffix('.json')))
     return candidates[0] if candidates else None
 
@@ -124,8 +135,107 @@ def ppm_for(png):
     return png.with_suffix('.ppm')
 
 
-def frame_problems(png, meta_path):
-    """Provenance + dimension problems for one captured frame (fail closed)."""
+def _same_file(recorded, actual, evidence):
+    """True when a summary-recorded path names the same file as ``actual``.
+
+    ``six_tile_witness`` stores ``str(EV / name)``: absolute when the run was
+    started with an absolute evidence path, otherwise relative to the run's
+    working directory. Both forms are resolved; a path that does not name the
+    artifact is never treated as a proof for it.
+    """
+    if not recorded or not str(recorded).strip():
+        return False
+    path = Path(str(recorded))
+    candidates = [path] if path.is_absolute() else [Path(evidence) / path, path]
+    try:
+        target = Path(actual).resolve()
+        return any(candidate.resolve() == target for candidate in candidates)
+    except OSError:
+        return False
+
+
+def _same_evidence(recorded, evidence):
+    """True when a summary's ``evidence`` field names this evidence dir."""
+    if not recorded:
+        return True
+    path = Path(str(recorded))
+    evidence = Path(evidence)
+    candidates = ([path] if path.is_absolute()
+                  else [Path.cwd() / path, evidence / path, evidence.parent / path])
+    try:
+        target = evidence.resolve()
+        return any(candidate.resolve() == target for candidate in candidates)
+    except OSError:
+        return False
+
+
+def summary_frame_proof(evidence, png, ppm):
+    """Trusted frame proof from ``summary.json detail.settings.frame``.
+
+    A plain six-tile witness run writes no per-PNG sidecar; its provenance is
+    the Settings *open* capture recorded in the run summary. It is reused only
+    for the artifacts it actually names, and only while it is the same run:
+    stream ``settings``, tile open, 1920x720, recorded PNG/PPM equal to these
+    files, valid sha256, summary not stale and not naming another evidence
+    dir. Returns ``(proof, problems, claimed)``: ``claimed`` is False when the
+    summary says nothing about these artifacts (then it is no proof either
+    way), while a summary that does name them and contradicts them yields
+    problems, never a silent pass.
+    """
+    evidence = Path(evidence)
+    summary_path = evidence / 'summary.json'
+    if not summary_path.is_file():
+        return None, [], False
+    try:
+        summary = json.loads(summary_path.read_text())
+    except (OSError, ValueError):
+        return None, [f'unreadable {summary_path.name}: no frame proof'], False
+    if not isinstance(summary, dict):
+        return None, [f'{summary_path.name} is not a JSON object'], False
+    detail = (summary.get('detail') or {}).get(contract.SETTINGS_TAG) or {}
+    frame = detail.get('frame') if isinstance(detail, dict) else None
+    if not isinstance(frame, dict):
+        return None, [], False
+    if not (_same_file(frame.get('png'), png, evidence)
+            and _same_file(frame.get('ppm'), ppm, evidence)):
+        return None, [], False
+    problems = []
+    if frame.get('stream') != contract.SETTINGS_TAG:
+        problems.append(f"summary frame stream={frame.get('stream')!r}, expected "
+                        f"{contract.SETTINGS_TAG!r}")
+    if not detail.get('open'):
+        problems.append('summary says the Settings tile did not open')
+    if (frame.get('w'), frame.get('h')) != (WHD_W, WHD_H):
+        problems.append(f"summary frame is {frame.get('w')}x{frame.get('h')}, "
+                        f'expected {WHD_W}x{WHD_H}')
+    proof = str(frame.get('sha256') or '')
+    if not re.fullmatch(r'[0-9a-f]{64}', proof):
+        problems.append('summary frame has no valid sha256')
+        proof = None
+    if not _same_evidence(summary.get('evidence'), evidence):
+        problems.append(f"summary belongs to {summary.get('evidence')!r}, "
+                        f'not {str(evidence)!r}')
+    try:
+        stale = (summary_path.stat().st_mtime
+                 < max(Path(png).stat().st_mtime, Path(ppm).stat().st_mtime))
+    except OSError:
+        stale = True
+    if stale:
+        problems.append('summary.json is older than the frame artifacts '
+                        '(stale proof)')
+    return proof, problems, True
+
+
+def frame_problems(png, meta_path, evidence=None):
+    """Provenance + dimension problems for one captured frame (fail closed).
+
+    The raw PPM is the frame. Every available proof must agree with its
+    re-computed sha256: the per-PNG sidecar (``pixel_proof.sha256`` or the
+    app-tour's top-level ``sha256``) and, when present, the six-tile run
+    summary for the same artifacts. Agreement of two proofs is required, not
+    assumed; a contradiction is a NO-CLAIM.
+    """
+    png, meta_path = Path(png), Path(meta_path)
     ppm = ppm_for(png)
     if not ppm.is_file():
         return [f'missing raw frame {ppm.name} (provenance cannot be re-checked)'], None
@@ -137,19 +247,41 @@ def frame_problems(png, meta_path):
         return [f'frame is {width}x{height}, expected {WHD_W}x{WHD_H}'], None
     digest = hashlib.sha256(rgb).hexdigest()
     problems = []
-    proof = None
-    if meta_path.is_file():
+    proofs = []
+    sidecar_empty = meta_path.is_file()
+    if sidecar_empty:
         try:
             meta = json.loads(meta_path.read_text())
         except ValueError:
             meta = {}
-        proof = (meta.get('pixel_proof') or {}).get('sha256')
-        if proof and proof != digest:
-            problems.append('raw frame sha256 differs from the recorded pixel proof')
-    else:
-        problems.append(f'missing {meta_path.name}: no pixel proof to compare')
+        proof = None
+        if isinstance(meta, dict):
+            proof = ((meta.get('pixel_proof') or {}).get('sha256')
+                     or meta.get('sha256'))
+        if proof:
+            sidecar_empty = False
+            proofs.append((f'sidecar {meta_path.name}', proof))
+    summary_proof, summary_problems, summary_claimed = summary_frame_proof(
+        Path(evidence) if evidence is not None else png.parent, png, ppm)
+    problems += summary_problems
+    if summary_claimed and summary_proof:
+        proofs.append(('summary.json detail.settings.frame', summary_proof))
+    if sidecar_empty and not proofs:
+        problems.append(f'{meta_path.name} carries no pixel proof')
+    for source, proof in proofs:
+        if proof != digest:
+            problems.append(f'{source} sha256 {proof} differs from the raw '
+                            f'frame {digest}')
+    distinct = sorted({proof for _source, proof in proofs})
+    if len(distinct) > 1:
+        problems.append(f'conflicting pixel proofs: {distinct}')
+    if not proofs:
+        problems.append(f'no trusted pixel proof for {png.name} '
+                        f'({meta_path.name} has none, summary.json does not '
+                        'prove it)')
     return problems, {'sha256': digest, 'w': width, 'h': height, 'rgb': rgb,
-                      'proof': proof}
+                      'proof': proofs[0][1] if proofs else None,
+                      'proof_source': proofs[0][0] if proofs else None}
 
 
 def console_text(evidence):
@@ -164,10 +296,60 @@ def console_text(evidence):
     return logs[-1].read_text(errors='replace'), logs[-1]
 
 
+def _write_rcs(text, key):
+    prefix = (f'NAC_PCL_SEED_WRITE app={contract.SETTINGS_UNIT} '
+              f'key={key} len={len(contract.fixture_bytes(key))} rc=')
+    return [int(m.group(1)) for m in
+            re.finditer(re.escape(prefix) + r'(-?\d+)', text)]
+
+
+def profile_readback_problems(text):
+    """Exact 3-key write/read-back proof through the shipped PCL client.
+
+    This is the only substitute accepted for the missing sqlite3 probe: the
+    shipped Settings identity must initialise and finish cleanly, every
+    expected key must have a positive write, and every read-back observed for
+    it must carry the exact expected length and payload. It proves the
+    *effective* rows (a key the RCT does not declare reads back size 0), never
+    the staged file itself, and it says nothing about what the screen shows:
+    ink is not glyph text and is not part of this proof.
+    """
+    unit = contract.SETTINGS_UNIT
+    problems = []
+    identity = f'pclInitLibrary => Application: {unit}'
+    if not re.search(re.escape(identity) + r'(?![\w.-])', text):
+        problems.append(f'shipped PCL identity line missing ({identity!r})')
+    if f'NAC_PCL_SEED_INIT app={unit} rc=0' not in text:
+        problems.append(f'seed init missing (app={unit} rc=0)')
+    if f'NAC_PCL_SEED_DONE app={unit} ok=3 fail=0' not in text:
+        problems.append(f'seed done missing (app={unit} ok=3 fail=0)')
+    for key in contract.PROFILE_NAME_KEYS:
+        payload = contract.fixture_bytes(key)
+        rcs = _write_rcs(text, key)
+        if not any(rc > 0 for rc in rcs):
+            problems.append(f'{key}: no positive write (saw rc={rcs})')
+        reads = re.findall(
+            r'NAC_PCL_SEED_READ key=' + re.escape(key)
+            + r' len=(\d+) hex=([0-9a-fA-F]*)', text)
+        if not reads:
+            problems.append(f'{key}: no read-back line')
+        for length, hexv in reads:
+            if int(length) != len(payload) or hexv.lower() != payload.hex():
+                problems.append(
+                    f'{key}: read-back len={length} hex={hexv}, expected '
+                    f'len={len(payload)} hex={payload.hex()}')
+    return problems
+
+
 def marker_problems(text):
     """Contract markers that must be present, in the order they can fail."""
     markers = contract.marker_contract()
     problems = []
+    # The no-sqlite3 probe cannot be replaced by nothing: only a complete
+    # exact read-back stands in for the staged-RCT read the guest cannot do.
+    rct_declared = (markers['rct'] in text
+                    or (RCT_UNVERIFIED_NO_CLI.search(text) is not None
+                        and not profile_readback_problems(text)))
     wanted = (
         ('pas up', 'NAC_PCL_FIXTURE_PERSADMIN'),
         ('fixture labelled', contract.FIXTURE_NOTICE),
@@ -178,15 +360,17 @@ def marker_problems(text):
         ('seed done', markers['done']),
     )
     for name, needle in wanted:
+        if name == 'staged rct declares 3 rows':
+            if not rct_declared:
+                problems.append(f'{name}: missing {needle!r}')
+            continue
         if needle not in text:
             problems.append(f'{name}: missing {needle!r}')
     for key in contract.PROFILE_NAME_KEYS:
-        want = f'{key} len={len(contract.fixture_bytes(key))} rc='
-        if want not in text:
+        good = _write_rcs(text, key)
+        if not good:
             problems.append(f'seed write: missing {key} write line')
             continue
-        good = [int(m.group(1)) for m in
-                re.finditer(re.escape(want) + r'(-?\d+)', text)]
         if not any(rc > 0 for rc in good):
             problems.append(f'seed write: {key} never returned rc>0 (saw {good})')
     return problems
@@ -194,10 +378,21 @@ def marker_problems(text):
 
 def fail_marker_problems(text):
     problems = []
+    readback = profile_readback_problems(text)
+    tolerated = ([] if readback else
+                 [m.span() for m in RCT_UNVERIFIED_NO_CLI.finditer(text)])
     for name, rx in FAIL_MARKERS:
-        m = rx.search(text)
-        if m:
-            problems.append(f'{name}: {m.group(0)!r} present')
+        hit = None
+        for m in rx.finditer(text):
+            if any(a <= m.start() and m.end() <= b for a, b in tolerated):
+                continue
+            hit = m
+            break
+        if hit is None:
+            continue
+        problems.append(f'{name}: {hit.group(0)!r} present')
+        if name == 'staged rct unverified' and RCT_UNVERIFIED_NO_CLI.search(text):
+            problems.extend('no-sqlite3 fallback refused: ' + p for p in readback)
     return problems
 
 
@@ -234,7 +429,7 @@ def verdict(evidence, *, require_text=True):
     else:
         png, meta = found
         result['frame'] = str(png)
-        problems, info = frame_problems(png, meta)
+        problems, info = frame_problems(png, meta, evidence)
         result['reasons'] += problems
         if info is not None:
             stats = region_stats(info['rgb'], info['w'], info['h'])
