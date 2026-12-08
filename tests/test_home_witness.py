@@ -509,6 +509,22 @@ class WireFormat(unittest.TestCase):
         for text in H.stage_commands():
             self.assertLessEqual(len(text), 700 * 2)
 
+    def test_staged_payloads_are_ascii(self):
+        # The stock mailbox sender encodes every extra.cmd line with
+        # str.encode('ascii') (qemu_rt3.send). One non-ASCII byte anywhere in a
+        # staged helper raises UnicodeEncodeError in the sender thread and the
+        # command never reaches the guest (G2 evidence audit: the injector
+        # template comment carried a Unicode ellipsis). Keep every payload the
+        # witness stages ASCII-only.
+        payloads = [H.baseline_command(TOK), H.verify_command(TOK),
+                    H.dispatch_command(TOK, '36')]
+        payloads += list(H.stage_commands())
+        for text in payloads:
+            self.assertIsInstance(text, str)
+            text.encode('ascii')       # must not raise
+        for src in (H.HELPER_SRC, H.INJECTOR_SRC):
+            src.encode('ascii')
+
     def test_count_block_records_only_come_from_execution(self):
         res = self.run_cmd('H.baseline_command(%r)' % TOK)
         self.assertEqual(res['rc'], 0, res['err'])

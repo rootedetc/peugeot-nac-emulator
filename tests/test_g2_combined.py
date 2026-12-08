@@ -854,5 +854,24 @@ class ModulePurity(unittest.TestCase):
         self.assertIn('installable=false', text)
 
 
+class Preflight(unittest.TestCase):
+    def test_absent_master_can_be_rechecked_after_retry_interval(self):
+        state = {}
+        send = Mock()
+        console = Mock(return_value='')
+
+        G.preflight_step(state, 10.0, console, send)
+        console.return_value = 'PRE_MASTER_STATE=ABSENT\n'
+        G.preflight_step(state, 11.0, console, send)
+        G.preflight_step(state, 14.0, console, send)
+        send.assert_called_once()
+
+        G.preflight_step(state, 15.0, console, send)
+        self.assertEqual(send.call_count, 2)
+        console.return_value += 'PRE_MASTER_STATE=OWNED\n'
+        G.preflight_step(state, 16.0, console, send)
+        self.assertIs(state['pre_owned'], True)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

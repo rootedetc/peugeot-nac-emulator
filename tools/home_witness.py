@@ -123,7 +123,7 @@ esac
 INJECTOR_SRC = (r'''#!/bin/sh
 # nac-home-inject.sh - ONE bracketed dispatch of the stock HOME command.
 # The dispatch is emulator-rt/guest/nac-home-cmd.sh, unchanged; this wrapper
-# only re-emits the injector's own acknowledgement (`NAC_TILE_HOME_CMD sent=…`)
+# only re-emits the injector's own acknowledgement (`NAC_TILE_HOME_CMD sent=...`)
 # as HOMEZ records, so the witness reads a guest record instead of a console
 # tail. Nothing here is fabricated: a marker absent from the injector's output
 # is absent from the records too.

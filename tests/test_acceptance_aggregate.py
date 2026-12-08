@@ -195,6 +195,16 @@ def lane_verdict(path: Path, verdict='PASS', markers='', **extra):
     return data
 
 
+def statusline_run(path: Path, markers=True):
+    """A minimal status-line run dir: the console markers discovery looks for."""
+    path.mkdir(parents=True, exist_ok=True)
+    (path / 'console.log').write_text(
+        ('NAC_RT_STATUSBAR_ATTACH side=LW\n'
+         'NAC_RT_STATUSBAR_FRAME seq=5 window=0x92bab0 size=1920x720\n')
+        if markers else 'NAC_RT_COMBINED_CAROUSEL_READY\n')
+    return path
+
+
 # ---------------------------------------------------------------------------
 # the cases
 # ---------------------------------------------------------------------------
@@ -476,6 +486,61 @@ class TestStatusline(unittest.TestCase):
             'NAC_RT_TIMEGROUP_PROBE valid=0\n')
         row = A.g3_statusline([], [ev])
         self.assertIn(row.verdict, (A.NO_CLAIM, A.FAIL), row.reason)
+
+
+class TestStatuslineDiscovery(unittest.TestCase):
+    """G3 discovery: the fleet's nested run layout is found; pins still win."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='agg-g3-dirs-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = self.tmp / 'evidence'
+
+    def row(self, pair=None):
+        return A.build_rows([self.root], pair or {}, require=('g3',))[0]
+
+    def test_nested_run_is_discovered(self):
+        """evidence/<group>/<run> is a run (statusline-2026-12-06/window-b-run1)."""
+        statusline_run(self.root / 'statusline-2026-12-06' / 'window-b-run1')
+        row = self.row()
+        self.assertFalse(row.detail['pinned'])
+        self.assertEqual([r['dir'] for r in row.detail['runs']],
+                         ['statusline-2026-12-06/window-b-run1'])
+        # the synthetic run has no accepted data path: honest, never PASS
+        self.assertNotEqual(row.verdict, A.PASS, row.reason)
+
+    def test_group_dir_without_markers_is_not_a_run(self):
+        statusline_run(self.root / 'group' / 'run1')
+        (self.root / 'group' / 'notes.txt').write_text('not a run\n')
+        row = self.row()
+        self.assertEqual([r['dir'] for r in row.detail['runs']], ['group/run1'])
+
+    def test_pinned_run_is_the_only_candidate(self):
+        flat = statusline_run(self.root / 'flat-run')
+        newer = statusline_run(self.root / 'group' / 'newer-run')
+        os.utime(newer / 'console.log', (2_000_000_000, 2_000_000_000))
+        row = self.row({'g3': [flat]})
+        self.assertTrue(row.detail['pinned'])
+        self.assertEqual([r['dir'] for r in row.detail['runs']], ['flat-run'])
+
+    def test_newest_run_decides_across_flat_and_nested(self):
+        old = statusline_run(self.root / 'old-flat')
+        new = statusline_run(self.root / 'group' / 'new-nested')
+        for p in old.rglob('*'):
+            os.utime(p, (1_600_000_000, 1_600_000_000))
+        os.utime(new / 'console.log', (1_700_000_000, 1_700_000_000))
+        row = self.row()
+        self.assertEqual([r['dir'] for r in row.detail['runs']],
+                         ['old-flat', 'group/new-nested'])
+        self.assertIn('group/new-nested', row.reason)
+
+    def test_a_runs_own_subdirs_are_not_more_runs(self):
+        run = statusline_run(self.root / 'group' / 'run1')
+        frames = run / 'frames'
+        frames.mkdir()
+        (frames / 'console.log').write_text('NAC_RT_STATUSBAR_ATTACH side=LW\n')
+        row = self.row()
+        self.assertEqual([r['dir'] for r in row.detail['runs']], ['group/run1'])
 
 
 class TestClimate(unittest.TestCase):

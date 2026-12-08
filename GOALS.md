@@ -16,7 +16,7 @@ read-only-backing overlay exception in `AGENTS.md`.
 
 The numbered capabilities the emulator must reach. Each row names its
 acceptance test and where its evidence lives. Status column is mirrored from
-`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-07.md`); this table is the goal board, STATUS is the live
+`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-08.md`); this table is the goal board, STATUS is the live
 queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
 fixtures, fake units, fake phone) so the REAL UI renders real screens;
 host-drawn UI presented as progress is forbidden and gets reverted (G8).
@@ -24,7 +24,7 @@ host-drawn UI presented as progress is forbidden and gets reverted (G8).
 | # | Capability | Acceptance | Evidence / status |
 |---|---|---|---|
 | G1 | Full boot: real kernel + real rootfs + shipped HMI → carousel + both sidebars, mouse-as-touch | Single command, no manual guest commands; stock lane PASS with **0 failed units**. Boot budget (owner directive 2026-11-28: "much better"): **stage 1 ≤ 45 s**, stretch **≤ 30 s** by `tools/bench_boot.py`; old 90 s D0 remains a floor, not the target | 🟢 90 s floor met: `evidence/boot-bench/mac-d0-boot{1,2}.json` (65.5/78.1 s) + `evidence/p0-stock-mac7/`. Default-pace settled comparison 63.5/63.0 s; opt-in experimental pacing 45.8/47.4 s on `zeron/orch-boot45-entrypace` `b8c503a`. **Neither treatment meets ≤45 s**; no stock-lane reliability verdict follows from the A/B. See [current board](notes/STATUS-2026-12-07.md). |
-| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | `tools/six_tile_witness.py`: per tile `open=true` (real frame pixels) and `home=true` from the **stock vehicle input command 0x20** (`ClientBroker::sltForceInputNotification` → `CommandManager` → `requestShow(HMI_2115)`), proved by a counted new carousel requestShow | 🟡 **Several app frames proven; all-six journeys unmet.** Apps, Media and Settings have real open-frame evidence; Nav still aborts. HOME run2 proved the filter and stock `0x20` emit, but the HMI exited 139 before a counted carousel request and host-focus-only was rejected. Earlier Media/Phone/Settings/Drive HOME proofs are stale. See [current board](notes/STATUS-2026-12-07.md) for branch-pinned evidence. |
+| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | `tools/six_tile_witness.py` / `tools/g2_combined.py`: per tile `open=true` (real frame pixels) and `home=true` from the **stock vehicle input command 0x20** (`ClientBroker::sltForceInputNotification` → `CommandManager` → `requestShow(HMI_2115)`), proved by a counted new carousel requestShow | 🟡 **Several app frames proven; all-six journeys unmet.** A prior Apps run counted a carousel return at guest level after one dispatch, but the combined witness has yet to confirm both halves in a run. Nav remains open. See the [current board](notes/STATUS-2026-12-08.md). |
 | G3 | Status line: real HH:MM clock + temperature rendered by the shipped UI | Stock-lane PNG with real clock/temp text read from group data; no fake text | 🟢 **ACCEPTED 2026-12-06** (merged `53be85c8`): a real shared-window 1920×720 frame shows clock and temperature text with measured bright pixels; 0 failed units/crashes. Mock sensor-to-temperature value path remains a separate honesty limit. See [current board](notes/STATUS-2026-12-07.md). |
 | G4 | Climate/AC: real climate UI driven by mock CAN/sensor data through real service paths | Climate screen frame from shipped QML fed by mock sensor providers | 🔴 **No accepted AC frame.** An earlier watch used the wrong name: the adaptor registers `com.ovip.hmi.ClimateService`, not `com.ovip.hmi.ClimateHMIService`; ownership and real climate data in the UI remain unproven. See [current board](notes/STATUS-2026-12-07.md) and [ownership analysis](notes/re/climate-service-ownership-2026-12-06.md). |
 | G5 | Media: mock song/library data through real persistence (RCT/PCL); real Media app browses and plays | Media app browsing mock library + playback state via real audio service | 🔴 radio/audio mocks walled off (D5 partial) |
@@ -74,12 +74,12 @@ core emulator milestones (P1, P2) are green, because it depends on them
 
 A single command boots the real firmware in QEMU and, without manual guest
 commands, reaches a usable full HMI. Acceptance wording derives from the 2026-11-27
-snapshot; current evidence and limitations are on `notes/STATUS-2026-12-07.md`.
+snapshot; current evidence and limitations are on `notes/STATUS-2026-12-08.md`.
 
 | # | Criterion | Current scope and historical evidence |
 |---|---|---|
 | D0 | **Engineering budget (added 2026-11-27; tightened 2026-11-28):** cold boot → carousel **stage 1 ≤ 45 s, stretch ≤ 30 s** on the owner Mac, measured by `tools/bench_boot.py`; no manual guest commands. The original ≤ 90 s number is a floor | 🟢 Historical 90 s floor met, 65.5/78.1 s. **≤45 s unmet**: settled default-pace baseline 63.5/63.0 s; experimental faster entry pace 45.8/47.4 s, all 7 markers, zero gate wait (`zeron/orch-boot45-entrypace` `b8c503a`). The experiment is not a released default or a stock-lane reliability verdict. See [current board](notes/STATUS-2026-12-07.md). |
-| D1 | Real WHD carousel + both status bars, real clock/date and temperature text | 🟡 carousel real in the stock lane and both status-line groups are now delivered by the real broker (`SETTINGS_0001_Group_TimeLogic_WHD.qml` + `SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml`, `evidence/p0-stock-mac7/`); the text is still not visible in the captured frame (B3 push-to-pixel gap; board §6–§7) |
+| D1 | Real WHD carousel + both status bars, real clock/date and temperature text | 🟡 Real carousel and both status bars; G3 verified visible clock and temperature in a shared-window capture. A visible date and the mock-sensor temperature path remain unproven. |
 | D2 | All six tiles open their **shipped** binaries and show a real app screen: Media, Phone, Navigation, Applications/Internet, Settings, Drive | 🟡 Several tiles have real open-frame evidence, including recent Media/Settings and Apps runs; Nav still aborts. An all-six pass is unmet. |
 | D3 | Sidebar HOME returns to the carousel; app switching and relaunch work | 🔴 Unmet under the current counted stock-HOME rule; earlier tile HOME claims are stale and recent Media/Settings host-focus-only results were rejected. |
 | D4 | Vehicle-dependent screens show **mock data** through the same service interfaces as the car (speed, gear, fuel/range, odometer, temperatures, doors, climate, drive/eco) | 🔴 partial: sensor/vehicle mocks exist, not wired to screens |
@@ -229,7 +229,7 @@ that will become its future repo. If unsure, ask/record in
 ## 7. Where to start
 
 1. This file.
-2. `notes/STATUS-2026-12-07.md` — current verified state and priorities.
+2. `notes/STATUS-2026-12-08.md` — current verified state and priorities.
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — gate and evidence discipline.
 5. `notes/UPSTREAM-WATCH-2026-11-27.md` — external context (what exists publicly).

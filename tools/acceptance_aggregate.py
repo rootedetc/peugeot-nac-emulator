@@ -965,16 +965,50 @@ def _explicit_run_dirs(extra) -> list[Path]:
     return out
 
 
-def _root_children(roots) -> list[Path]:
-    """Every first-level evidence dir under the roots (evidence/ holds them)."""
-    out = []
+# How many levels under an evidence root a run dir may sit. The fleet writes
+# both flat runs (<root>/<run>) and grouped ones
+# (<root>/statusline-2026-12-06/<run>); the bound keeps the walk finite on a
+# historical tree without excluding a run one grouping level deeper.
+MAX_RUN_DEPTH = 3
+
+
+def _statusline_run_dirs(roots) -> list[Path]:
+    """Every dir under the roots that carries status-line console evidence.
+
+    A dir with the markers is a run and is not descended into (its subdirs are
+    frames, not runs). A dir without them is only a container, so the walk
+    continues: that is what finds the nested layout
+    evidence/statusline-2026-12-06/window-b-run1, which a first-level scan
+    misses. Depth is bounded (MAX_RUN_DEPTH) and unreadable dirs are skipped,
+    never guessed.
+    """
+    out: list[Path] = []
+
+    def walk(d: Path, depth: int) -> None:
+        if _has_statusline_evidence(d):
+            out.append(d)
+            return
+        if depth >= MAX_RUN_DEPTH:
+            return
+        try:
+            children = sorted(d.iterdir())
+        except OSError:
+            return
+        for child in children:
+            if child.is_dir():
+                walk(child, depth + 1)
+
     for root in roots:
         root = Path(root)
         if not root.is_dir():
             continue
-        for d in sorted(root.iterdir()):
+        try:
+            children = sorted(root.iterdir())
+        except OSError:
+            continue
+        for d in children:
             if d.is_dir():
-                out.append(d)
+                walk(d, 1)
     return out
 
 
@@ -987,11 +1021,13 @@ def g3_statusline(roots: list[Path], extra: list[Path]) -> Row:
 
     * `--g3 <dir|file>` pins the run - the lead's normal use after a wave. One
       or more pinned runs decide the row and nothing else is read;
-    * otherwise every first-level evidence dir under the roots that carries
-      status-line evidence is judged, and the NEWEST run decides (an old run's
-      FAIL is history, not a verdict on today's lane: that is what the 24
-      rejected layout experiments are). The older runs are still listed with
-      their verdicts and their blocking stage, so nothing is hidden.
+    * otherwise every evidence dir under the roots that carries status-line
+      evidence is judged - flat runs and nested ones
+      (`<root>/<group>/<run>`, e.g. statusline-2026-12-06/window-b-run1) - and
+      the NEWEST run decides (an old run's FAIL is history, not a verdict on
+      today's lane: that is what the 24 rejected layout experiments are). The
+      older runs are still listed with their verdicts and their blocking
+      stage, so nothing is hidden.
 
     A run the readout cannot decide (no status-line data path at all) is a
     NO-CLAIM for a pinned run; in discovery mode it simply cannot win against
@@ -1002,7 +1038,7 @@ def g3_statusline(roots: list[Path], extra: list[Path]) -> Row:
     if pinned:
         cands = pinned
     else:
-        cands = [d for d in _root_children(roots) if _has_statusline_evidence(d)]
+        cands = _statusline_run_dirs(roots)
         cands.sort(key=lambda d: max((f.stat().st_mtime for f in d.iterdir()
                                       if f.is_file()), default=0.0))
     if not cands:

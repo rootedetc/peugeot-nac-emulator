@@ -1,0 +1,10 @@
+D9 ACCEPTANCE REPORT  overall=PASS  (PASS=1 FAIL=0 NO-CLAIM=0 NOT-RUN=0)
+generated=2026-12-08T19:40:50Z  head=c3a4df42a7632025d2096daff8dbdd56391e7e6d(main)  vehicle_tested=False installable=False
+
+ID    SCOPE   VERDICT   CRITERION / REASON
+----------------------------------------------------------------------------------------------------
+G3    in      PASS      status line: real clock + temperature rendered
+      statusline_acceptance ACCEPT for clock, temperature in statusline-2026-12-06/window-b-run1
+      evidence: statusline-2026-12-06/window-b-run1/console.log sha256=7bad19c442d06b42 commit=21b31a91c3ee age=1.863d
+
+exit 0 -> D9 GREEN (every in-scope criterion PASS)
