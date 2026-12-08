@@ -117,6 +117,8 @@ class FormatterContract(unittest.TestCase):
             "NAC_MEDIA_JUKEBOX_TREE_READY path=/media/datastore_rw/jukebox files=3 tree_sha256=abc",
             "NAC_TILE_MMS_INDEX tile=media preload=1 db=/var/lib/mms/jukebox.db",
             "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0",
         ]
         out = RD._classify_rows("\n".join(lines), 3)
         self.assertEqual(out["verdict"], "rows-written", out)
@@ -451,7 +453,12 @@ class Classifier(unittest.TestCase):
         "NAC_MMS_INDEX_WALK event=open n=2 path=/media/datastore_rw/jukebox",
         "NAC_MMS_INDEX_DONE rows=3 sha256=deadbeef",
         "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db",
+        "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db rc=0 clean=0",
     ])
+
+    CAS_REQ = "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+    CAS_DONE = ("NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+                "rc=0 clean=0")
 
     def _db(self, path, rows):
         con = sqlite3.connect(path)
@@ -478,9 +485,68 @@ class Classifier(unittest.TestCase):
             db = os.path.join(d, "jukebox.db")
             self._db(db, 3)
             console = self.BASE.replace(
-                "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db", "")
+                self.CAS_REQ + "\n" + self.CAS_DONE, "")
             out = RD.classify(console, db)
             self.assertEqual(out["verdict"], "no-reader", out)
+            self.assertEqual(out["reader_status"], "none")
+            self.assertFalse(out["checks"]["reader_open_requested"])
+            self.assertFalse(out["checks"]["reader_open_ok"])
+
+    def test_reader_request_alone_is_not_an_open(self):
+        """open_req is printed before the real open; it is not a result."""
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            out = RD.classify(self.BASE.replace(self.CAS_DONE, ""), db)
+            self.assertEqual(out["verdict"], "no-reader", out)
+            self.assertEqual(out["reader_status"], "requested")
+            self.assertTrue(out["checks"]["reader_open_requested"])
+            self.assertFalse(out["checks"]["reader_open_ok"])
+            self.assertIsNone(out["reader_done_line"])
+            self.assertIn("no open_done", out["next"])
+
+    def test_reader_failed_open_is_not_an_open(self):
+        """A matched open_done with rc != 0 is a failure, not a request."""
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            failed = self.CAS_DONE.replace("rc=0", "rc=7").replace(
+                "clean=0", "clean=-1")
+            out = RD.classify(self.BASE.replace(self.CAS_DONE, failed), db)
+            self.assertEqual(out["verdict"], "no-reader", out)
+            self.assertEqual(out["reader_status"], "failed")
+            self.assertTrue(out["checks"]["reader_open_failed"])
+            self.assertFalse(out["checks"]["reader_open_ok"])
+            self.assertEqual(out["reader_rc"], 7)
+            self.assertEqual(out["reader_fail_line"], failed)
+            self.assertIn("FAILED", out["next"])
+
+    def test_reader_done_must_match_the_requested_path(self):
+        """A successful open of another DB does not open this one."""
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            other = self.CAS_DONE.replace(
+                "path=/var/lib/mms/jukebox.db",
+                "path=/var/lib/mms/USBMassStorage.db")
+            out = RD.classify(self.BASE.replace(self.CAS_DONE, other), db)
+            self.assertEqual(out["verdict"], "no-reader", out)
+            self.assertEqual(out["reader_status"], "requested")
+            self.assertFalse(out["checks"]["reader_open_ok"])
+
+    def test_reader_success_after_a_failed_retry_is_an_open(self):
+        """openDb retries; a later rc=0 is the successful matching result."""
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            retry = self.CAS_DONE.replace("n=1", "n=2").replace(
+                "rc=0", "rc=7")
+            console = self.BASE.replace(
+                self.CAS_DONE, retry + "\n" + self.CAS_DONE)
+            out = RD.classify(console, db)
+            self.assertEqual(out["verdict"], "rows-written", out)
+            self.assertEqual(out["reader_status"], "opened")
+            self.assertEqual(out["reader_rc"], 0)
 
     def test_no_rows_when_the_writer_wrote_nothing(self):
         with tempfile.TemporaryDirectory() as d:

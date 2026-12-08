@@ -20,18 +20,26 @@ Required evidence (any missing -> no-claim, and the tool says which):
   NAC_MMS_INDEX_WALK event=open ... path=/media/datastore_rw/jukebox (the tree was walked)
   NAC_MMS_INDEX_DONE rows=<n>                                  (writer finished)
   <db snapshot> class-0x100 row count >= 3                     (rows really exist)
-  NAC_CAS_SEED open_req=/var/lib/mms/<id>.db                   (the reader opened it)
+  NAC_CAS_SEED open_req=/var/lib/mms/<id>.db                   (the reader ASKED)
+  NAC_CAS_SEED open_done ... path=/var/lib/mms/<id>.db rc=0    (the open SUCCEEDED)
+
+  The observer prints open_req BEFORE the real open and open_done (with the
+  return code) AFTER it, so a request alone is not proof of an open.  A done
+  line is matched to a request for the same path; rc != 0 is a failed open
+  (the shipped openDb retries while the result is non-zero, and rc=7 is the
+  observer's own null-handle error).
 
 Verdicts:
-  rows-written      every line above present, rows >= 3, reader opened the DB
+  rows-written      every line above present, rows >= 3, reader open succeeded
   no-rows           writer ran and finished but wrote 0 class-0x100 rows
   no-writer         the indexer never started / never opened the DB
   no-dbdir          (r2) the writer's DB open failed and the mms_rw_dir is not
                     there or not writable: a harness problem, not a writer one
   no-visible-tree   (r2) the fixture was not staged at the tree path (or the
                     writer's opendir(2) of it failed with ENOENT/EACCES/ENOTDIR)
-  no-reader         rows exist but the app never opened the DB (web of the
-                    CAS-seed verdict: the reader half is still missing)
+  no-reader         rows exist but no successful app open of the DB: never
+                    requested, requested without a result, or rc != 0 (the
+                    `reader_status` field says which)
   no-data           a required marker is absent (inconclusive; name it)
   no-claim          the fixture/observer was not armed at all
 
@@ -54,6 +62,11 @@ import sys
 
 ROW_CLASS_AUDIO = 0x100
 MIN_ROWS = 3
+CAS_DB_PREFIX = "/var/lib/mms/"
+_CAS_OPEN_REQ_RE = re.compile(r"^NAC_CAS_SEED open_req=(?P<path>\S+)")
+_CAS_OPEN_DONE_RE = re.compile(
+    r"^NAC_CAS_SEED open_done n=(?P<n>\d+) path=(?P<path>\S+) "
+    r"rc=(?P<rc>-?\d+) clean=(?P<clean>-?\d+)")
 
 
 def _lines(text: str) -> list[str]:
@@ -86,6 +99,47 @@ def count_rows(db_path: str) -> int:
         return int(cur.fetchone()[0])
     finally:
         con.close()
+
+
+def cas_open_state(lines: list[str]) -> dict:
+    """Classify the CAS observer's request/result pairs for the device DB.
+
+    `open_req=` is emitted BEFORE the real open and `open_done ... rc=` AFTER
+    it, so a request alone proves only that the reader tried.  Each done line
+    is matched to a request for the same path; only `rc == 0` is a successful
+    open (the shipped openDb retries while the result is non-zero, and rc=7 is
+    the observer's own null-handle error).  Keeping request, failure and
+    success apart is the point: "never asked", "asked but failed" and "opened"
+    are three different findings.
+    """
+    reqs: list[dict] = []
+    dones: list[dict] = []
+    for ln in lines:
+        m = _CAS_OPEN_REQ_RE.search(ln)
+        if m and m.group("path").startswith(CAS_DB_PREFIX):
+            reqs.append({"path": m.group("path"), "line": ln})
+            continue
+        m = _CAS_OPEN_DONE_RE.search(ln)
+        if m and m.group("path").startswith(CAS_DB_PREFIX):
+            dones.append({"path": m.group("path"), "rc": int(m.group("rc")),
+                          "clean": int(m.group("clean")), "line": ln})
+    req_paths = {r["path"] for r in reqs}
+    matched = [d for d in dones if d["path"] in req_paths]
+    ok = [d for d in matched if d["rc"] == 0]
+    failed = [d for d in matched if d["rc"] != 0]
+    last = ok[-1] if ok else (failed[-1] if failed else None)
+    return {
+        "requested": bool(reqs),
+        "ok": bool(ok),
+        "failed": bool(failed),
+        "status": ("opened" if ok else "failed" if failed
+                   else "requested" if reqs else "none"),
+        "req_line": reqs[-1]["line"] if reqs else None,
+        "done_line": ok[-1]["line"] if ok else None,
+        "fail_line": failed[-1]["line"] if failed else None,
+        "rc": last["rc"] if last else None,
+        "clean": last["clean"] if last else None,
+    }
 
 
 def classify(console: str, db_path: str | None = None) -> dict:
@@ -177,9 +231,21 @@ def classify(console: str, db_path: str | None = None) -> dict:
             out["db_error"] = f"{type(exc).__name__}: {exc}"
             out["checks"]["db_snapshot_read"] = False
 
-    reader = _find(lines, r"^NAC_CAS_SEED open_req=/var/lib/mms/")
-    out["checks"]["reader_opened_db"] = bool(reader)
-    out["reader_line"] = reader[-1] if reader else None
+    # The reader half.  open_req is only the request; open_done carries the
+    # result.  Only a matched rc == 0 counts as the reader having opened it.
+    cas = cas_open_state(lines)
+    out["checks"]["reader_open_requested"] = cas["requested"]
+    out["checks"]["reader_open_ok"] = cas["ok"]
+    out["checks"]["reader_open_failed"] = cas["failed"]
+    # Kept for consumers of the old key, now with its real meaning: opened,
+    # not merely requested.
+    out["checks"]["reader_opened_db"] = cas["ok"]
+    out["reader_status"] = cas["status"]
+    out["reader_line"] = cas["req_line"]
+    out["reader_done_line"] = cas["done_line"]
+    out["reader_fail_line"] = cas["fail_line"]
+    out["reader_rc"] = cas["rc"]
+    out["reader_clean"] = cas["clean"]
 
     # --- fail-closed verdict ladder (first match wins) --------------------
     c = out["checks"]
@@ -237,12 +303,23 @@ def classify(console: str, db_path: str | None = None) -> dict:
                        "filter (product_audio_filetypes) and the walk marker")
     elif c["reader_opened_db"]:
         out["verdict"] = "rows-written"
-        out["next"] = ("rows exist and the reader opened the DB; next is the "
-                       "3-vs-0 row-band pixel differential on the Media screen")
+        out["next"] = ("rows exist and the reader's DB open succeeded (rc=0); "
+                       "next is the 3-vs-0 row-band pixel differential on the "
+                       "Media screen")
     else:
         out["verdict"] = "no-reader"
-        out["next"] = ("rows exist but the app never opened the DB: the reader "
-                       "half is still missing exactly as in open-trigger run3")
+        if cas["failed"]:
+            out["next"] = ("rows exist but the reader's DB open FAILED "
+                           "(rc=%s clean=%s): %s"
+                           % (cas["rc"], cas["clean"], cas["fail_line"]))
+        elif cas["requested"]:
+            out["next"] = ("rows exist and the reader requested the DB but no "
+                           "open_done result was observed (truncated log or "
+                           "the open never returned): " + str(cas["req_line"]))
+        else:
+            out["next"] = ("rows exist but the app never requested the DB: the "
+                           "reader half is still missing exactly as in "
+                           "open-trigger run3")
 
     out["rows_ok"] = bool(rows is not None and rows >= MIN_ROWS)
     return out
@@ -250,6 +327,9 @@ def classify(console: str, db_path: str | None = None) -> dict:
 
 def _self_test() -> int:
     """A pass/fail table over synthetic consoles.  No QEMU, no fixture."""
+    cas_req = "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+    cas_done = ("NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+                "rc=0 clean=0")
     good = "\n".join([
         "NAC_MEDIA_JUKEBOX_TREE_READY path=/media/datastore_rw/jukebox files=3 "
         "seen=3 dirs=2 tree_sha256=abc",
@@ -262,7 +342,8 @@ def _self_test() -> int:
         "NAC_MMS_INDEX_WALK event=result n=2 path=/media/datastore_rw/jukebox "
         "ok=1 rc=0 errno=0",
         "NAC_MMS_INDEX_DONE rows=3 sha256=deadbeef",
-        "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db",
+        cas_req,
+        cas_done,
     ])
     # run r1's exact shape: tree never staged, two attempt lines, no result.
     r1 = "\n".join([
@@ -293,7 +374,16 @@ def _self_test() -> int:
         "ok=0 rc=-1 errno=2")
     cases = [
         ("rows-written", good, 3),
-        ("no-reader", good.replace("NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db", ""), 3),
+        # request without a result: the app asked, the open never returned
+        ("no-reader", good.replace(cas_done, ""), 3),
+        # matched result with a failure code: the open really failed
+        ("no-reader", good.replace(cas_done, cas_done.replace("rc=0", "rc=7")), 3),
+        # a successful done for a different path is not this open
+        ("no-reader", good.replace(
+            cas_done, cas_done.replace("path=/var/lib/mms/jukebox.db",
+                                       "path=/var/lib/mms/USBMassStorage.db")), 3),
+        # neither request nor result
+        ("no-reader", good.replace(cas_req + "\n" + cas_done, ""), 3),
         ("no-rows", good, 0),
         ("no-writer", good.replace(
             "NAC_MMS_INDEX_DB event=done n=1 where=open path=/var/lib/mms/jukebox.db "
