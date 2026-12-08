@@ -153,13 +153,90 @@ static int dbus_message_iter_init_append(pointer m, void *it) {
     return 1;
 }
 
-static int dbus_message_iter_init(pointer m, void *it) {
-    (void)m; (void)it;
-    return 0; /* recorded requests carry no args */
+/* ---- request arguments (the mock parses ApWriteConfig's (uusuus)) ----
+ * Separate from the reply arena: host_rec_clear() resets only replies, so a
+ * request built once is still there when the mock reads it during the call. */
+#define HOST_REQ_NODES 64
+static host_node g_req_nodes[HOST_REQ_NODES];
+static int g_req_used;
+static host_node g_req_root;
+static int g_req_active;
+
+static void host_request_clear(void) {
+    memset(g_req_nodes, 0, sizeof(g_req_nodes));
+    memset(&g_req_root, 0, sizeof(g_req_root));
+    g_req_used = 0;
+    g_req_active = 0;
 }
-static int dbus_message_iter_get_arg_type(void *it) { (void)it; return 0; }
-static void dbus_message_iter_get_basic(void *it, void *v) { (void)it; (void)v; }
-static int dbus_message_iter_next(void *it) { (void)it; return 0; }
+
+static host_node *host_req_child(host_node *parent) {
+    host_node *n, *p;
+    if (g_req_used >= HOST_REQ_NODES) {
+        fprintf(stderr, "host request: arena exhausted\n");
+        exit(92);
+    }
+    n = &g_req_nodes[g_req_used++];
+    if (!parent->child) { parent->child = n; return n; }
+    for (p = parent->child; p->next; p = p->next) { }
+    p->next = n;
+    return n;
+}
+
+static host_node *host_req_basic(host_node *parent, char type) {
+    host_node *n = host_req_child(parent);
+    n->arg_type = type;
+    snprintf(n->sig, sizeof(n->sig), "%c", type);
+    return n;
+}
+
+/* Build the one request shape the typed mock parses: ApWriteConfig. */
+static void host_request_ap_config(unsigned long a, unsigned long b,
+                                   const char *s1, unsigned long c,
+                                   unsigned long d, const char *s2) {
+    host_node *st, *f;
+    host_request_clear();
+    g_req_active = 1;
+    st = host_req_child(&g_req_root);
+    st->arg_type = '(';
+    snprintf(st->sig, sizeof(st->sig), "(uusuus)");
+    f = host_req_basic(st, 'u'); f->uval = a;
+    f = host_req_basic(st, 'u'); f->uval = b;
+    f = host_req_basic(st, 's');
+    snprintf(f->key, sizeof(f->key), "%s", s1 ? s1 : "");
+    f = host_req_basic(st, 'u'); f->uval = c;
+    f = host_req_basic(st, 'u'); f->uval = d;
+    f = host_req_basic(st, 's');
+    snprintf(f->key, sizeof(f->key), "%s", s2 ? s2 : "");
+}
+
+static int dbus_message_iter_init(pointer m, void *it) {
+    (void)m;
+    if (!g_req_active || !g_req_root.child) return 0;
+    ((host_node **)it)[0] = g_req_root.child;
+    return 1;
+}
+static int dbus_message_iter_get_arg_type(void *it) {
+    host_node *n = ((host_node **)it)[0];
+    return n ? (int)(unsigned char)n->arg_type : 0;
+}
+static void dbus_message_iter_get_basic(void *it, void *v) {
+    host_node *n = ((host_node **)it)[0];
+    if (!n || !v) return;
+    if (n->arg_type == 'u') *(u32 *)v = (u32)n->uval;
+    else if (n->arg_type == 's') *(const char **)v = n->key;
+}
+static int dbus_message_iter_next(void *it) {
+    host_node *n = ((host_node **)it)[0];
+    if (!n || !n->next) return 0;
+    ((host_node **)it)[0] = n->next;
+    return 1;
+}
+static int dbus_message_iter_recurse(void *it, void *sub) {
+    host_node *n = ((host_node **)it)[0];
+    if (!n || !n->child) return 0;
+    ((host_node **)sub)[0] = n->child;
+    return 1;
+}
 
 static int dbus_message_iter_open_container(void *it, int type, const char *sig,
                                            void *sub) {
@@ -295,6 +372,30 @@ static int host_msg_uints(const host_msg *m, unsigned long *v, int max) {
 static int host_msg_keys(const host_msg *m, char (*out)[96], int max) {
     int k = 0;
     if (m && m->root) host_walk_k(m->root->child, out, &k, max);
+    return k;
+}
+
+/* Basic strings, depth first, skipping dict-entry keys (a key is the first
+ * child of 'e'; the value follows it). */
+static void host_walk_s(const host_node *n, char (*out)[96], int *k, int max) {
+    for (; n; n = n->next) {
+        if (n->arg_type == 'e') {
+            const host_node *v = n->child;
+            if (v) v = v->next;
+            host_walk_s(v, out, k, max);
+            continue;
+        }
+        if (n->arg_type == 's' && *k < max) {
+            snprintf(out[*k], 96, "%s", n->key);
+            (*k)++;
+        }
+        if (n->child) host_walk_s(n->child, out, k, max);
+    }
+}
+
+static int host_msg_strings(const host_msg *m, char (*out)[96], int max) {
+    int k = 0;
+    if (m && m->root) host_walk_s(m->root->child, out, &k, max);
     return k;
 }
 

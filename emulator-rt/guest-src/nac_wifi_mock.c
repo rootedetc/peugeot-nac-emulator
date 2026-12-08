@@ -35,6 +35,8 @@
  *   that asks for one argument cannot consume that, which is why the app
  *   stayed at its "unavailable" defaults. A bare `uint` would be a reply the
  *   shipped owner does not produce - that is not what this emits.
+ *   ApWriteConfig's (uusuus) is remembered; a later ApReadConfig echoes it
+ *   (contract §4) instead of inventing a config.
  *
  * SIGNALS
  *   Status(uint), ApStatus(uint), ApStaListChanged(uint), ApWpsStatus(uint),
@@ -113,6 +115,7 @@ extern const char *dbus_message_get_signature(pointer);
 extern void dbus_message_unref(pointer);
 extern int dbus_message_iter_init_append(pointer, void *);
 extern int dbus_message_iter_init(pointer, void *);
+extern int dbus_message_iter_recurse(void *, void *);
 extern int dbus_message_iter_get_arg_type(void *);
 extern void dbus_message_iter_get_basic(void *, void *);
 extern int dbus_message_iter_next(void *);
@@ -226,6 +229,55 @@ static const wifi_member *find_member(const char *member) {
 
 /* The marshalling half (shared with tests/test_wifi_mock.c). */
 #include "wifi_mock_marshal.inc"
+
+/* ------------------------------------------- ApWriteConfig -> ApReadConfig
+ * The contract says ApReadConfig answers with the config last written
+ * ("echo of the write, if any", notes/re/wifi-mgrservice-contract-2026-12-07.md
+ * §4). The request is (uusuus); its strings live in the request message, which
+ * is unref'd after this call, so they are copied into stable buffers. A
+ * malformed request changes nothing (the static defaults stay). */
+static char g_ap_s1[64];
+static char g_ap_s2[128];
+
+static void copy_bounded(char *dst, int cap, const char *src) {
+    int i = 0;
+    if (cap <= 0) return;
+    if (src) {
+        while (src[i] && i < cap - 1) { dst[i] = src[i]; i++; }
+    }
+    dst[i] = 0;
+}
+
+static int read_ap_config(pointer msg) {
+    void *it[40], *st[40];
+    u32 a = 0, b = 0, c = 0, d = 0;
+    const char *s1 = 0, *s2 = 0;
+    if (!dbus_message_iter_init(msg, it)) return 0;
+    if (dbus_message_iter_get_arg_type(it) != T_STRUCT) return 0;
+    dbus_message_iter_recurse(it, st);
+    if (dbus_message_iter_get_arg_type(st) != T_UINT32) return 0;
+    dbus_message_iter_get_basic(st, &a);
+    if (!dbus_message_iter_next(st) ||
+        dbus_message_iter_get_arg_type(st) != T_UINT32) return 0;
+    dbus_message_iter_get_basic(st, &b);
+    if (!dbus_message_iter_next(st) ||
+        dbus_message_iter_get_arg_type(st) != T_STRING) return 0;
+    dbus_message_iter_get_basic(st, &s1);
+    if (!dbus_message_iter_next(st) ||
+        dbus_message_iter_get_arg_type(st) != T_UINT32) return 0;
+    dbus_message_iter_get_basic(st, &c);
+    if (!dbus_message_iter_next(st) ||
+        dbus_message_iter_get_arg_type(st) != T_UINT32) return 0;
+    dbus_message_iter_get_basic(st, &d);
+    if (!dbus_message_iter_next(st) ||
+        dbus_message_iter_get_arg_type(st) != T_STRING) return 0;
+    dbus_message_iter_get_basic(st, &s2);
+    copy_bounded(g_ap_s1, (int)sizeof(g_ap_s1), s1);
+    copy_bounded(g_ap_s2, (int)sizeof(g_ap_s2), s2);
+    g_ap.a = a; g_ap.b = b; g_ap.c = c; g_ap.d = d;
+    g_ap.s1 = g_ap_s1; g_ap.s2 = g_ap_s2;
+    return 1;
+}
 
 /* ------------------------------------------------------------- log helpers */
 static unsigned long n_calls, n_replies, n_signals, n_unhandled;
@@ -358,6 +410,10 @@ static void handle_call(pointer conn, pointer msg) {
         return;
     }
     log_args(member, msg);
+    if (cstreq(member, "ApWriteConfig")) {
+        /* Remember the config so the next ApReadConfig echoes it (contract §4). */
+        read_ap_config(msg);
+    }
 
     ret = dbus_message_new_method_return(msg);
     if (!ret) return;

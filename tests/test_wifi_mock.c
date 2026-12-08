@@ -23,7 +23,9 @@
  *   6. a member outside the learned set gets
  *      org.freedesktop.DBus.Error.UnknownMethod - never a timeout, never an
  *      invented payload;
- *   7. the introspection document lists exactly the learned members.
+ *   7. the introspection document lists exactly the learned members;
+ *   8. ApWriteConfig's (uusuus) is remembered and echoed by ApReadConfig
+ *      (the contract's "echo of the write, if any").
  *
  * NOT asserted here, and not claimed anywhere: that the shipped app ACCEPTS
  * these replies at runtime. That is the gated Run A / Run B in
@@ -311,6 +313,31 @@ int main(void) {
         CHECK(env_u32("ABSENT", 7u) == 7u, "an absent knob must keep the default");
         env_clear();
         env_set("NAC_WIFI_MOCK", "1");
+    }
+
+    /* --------------------- 8. ApWriteConfig is echoed by ApReadConfig -----
+     * The contract (note §4) says ApReadConfig answers with the config last
+     * written. The request is (uusuus); a mock that always returns the static
+     * zeros would look right in shape but lose the client's data. */
+    {
+        unsigned long v[8];
+        char ss[8][96];
+        int n, ns;
+        host_request_ap_config(11u, 22u, "fixture-ssid", 33u, 44u, "fixture-key");
+        do_call("ApWriteConfig");
+        do_call("ApReadConfig");
+        n = host_msg_uints(call_msg(0), v, 8);
+        CHECK(n == 4 && v[0] == 11ul && v[1] == 22ul &&
+              v[2] == 33ul && v[3] == 44ul,
+              "ApReadConfig must echo the written (uusuus): n=%d %lu,%lu,%lu,%lu",
+              n, n > 0 ? v[0] : 0ul, n > 1 ? v[1] : 0ul,
+              n > 2 ? v[2] : 0ul, n > 3 ? v[3] : 0ul);
+        ns = host_msg_strings(call_msg(0), ss, 8);
+        CHECK(ns == 2 && !strcmp(ss[0], "fixture-ssid") &&
+              !strcmp(ss[1], "fixture-key"),
+              "ApReadConfig must echo the written strings: n=%d %s,%s",
+              ns, ns > 0 ? ss[0] : "", ns > 1 ? ss[1] : "");
+        host_request_clear();
     }
 
     /* The recorder never dropped a node: a silent overflow would make a
