@@ -35,6 +35,7 @@ at nac-exploit-lab.
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
 | `notes/STATUS-2026-12-08.md` | **Current board (authoritative):** rolled forward 2026-12-08. |
+| `notes/b8-det-2026-12-08.md` | Opt-in deterministic single-client startup stub: offline evidence and gated A/B recipe. |
 | `notes/STATUS-2026-12-07.md` | **Historical board:** full 2026-12-07 investigation (kept, evidence intact). |
 | `notes/STATUS-2026-12-06.md` | **Historical board:** full 2026-12-06 investigation, portfolio verdicts and evidence pointers. |
 | `notes/STATUS-2026-11-29.md` | **Historical board:** preserved investigation history and evidence, including later 2026-12-06 additions (§7); superseded by the current board. |
@@ -122,7 +123,8 @@ at nac-exploit-lab.
   `phone-run-2026-12-07.md`, `nav-holder-run-2026-12-07.md`,
   `swl-driverA-run-2026-12-07.md`, `media-open-trigger-run-2026-12-07.md`,
   `climate-r1-run-2026-12-07.md`, `ext-temperature-2026-12-06.md`,
-  `climate-ownership-plan-2026-12-07.md`
+  `climate-ownership-plan-2026-12-07.md`, `b8-det-2026-12-08.md`
+  (B8 v2 deterministic single-client profile stub, merged 5b9b9b24)
 - RE specs: `re/` (distilled static-RE specs with artifact SHA-256 pins;
   current: `re/swl-verifier-recon.md` update-verifier recon,
   `re-2026-11-28.md` HmiAfwk in-process correction + navcore provider contract
