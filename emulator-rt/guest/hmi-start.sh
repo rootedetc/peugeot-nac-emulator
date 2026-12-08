@@ -575,17 +575,21 @@ start_profile_mock() {
     # B8 multi-client stand-in (opt-in): it replaces the single-client stub and
     # must own com.ovip.afw.ProfileManagement BEFORE the master's
     # ProfileManagerConsumer registers, so it is launched here at this existing
-    # pre-master profile boundary. The hook is sourced (not exec'd) and starts
-    # the constructor-only .so through the LD_PRELOAD hold pattern. On failure
-    # it says why and falls through to the stock single-client default below.
+    # pre-master profile boundary. The hook is sourced (not exec'd), starts the
+    # constructor-only .so through the LD_PRELOAD hold pattern and waits
+    # synchronously for real name ownership; its exit status - not pid
+    # liveness - decides whether there is a fallback. The default lane never
+    # enters this block, so its timing is unchanged.
     if [ "${NAC_RT_PROFILE_PROVIDER_MULTI:-0}" = "1" ]; then
         if [ -f /tmp/nac/services.d/45-profile-provider-multi.sh ]; then
             . /tmp/nac/services.d/45-profile-provider-multi.sh
-            if [ -f /tmp/nac-profile-multi.pid ] &&
-               kill -0 "$(cat /tmp/nac-profile-multi.pid 2>/dev/null)" 2>/dev/null; then
-                return 0
+            nac_pm_rc=$?
+            [ "$nac_pm_rc" = 0 ] && return 0
+            if [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ]; then
+                echo "NAC_RT_PROFILE_PROVIDER_MULTI_FALLBACK reason=not_ready"
+            else
+                echo "NAC_RT_PROFILE_PROVIDER_MULTI_NO_FALLBACK reason=not_ready mock=0"
             fi
-            echo "NAC_RT_PROFILE_PROVIDER_MULTI_FALLBACK reason=not_started"
         else
             echo "NAC_RT_PROFILE_PROVIDER_MULTI_FALLBACK reason=hook_absent"
         fi
