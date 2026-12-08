@@ -48,11 +48,13 @@ hmi_crash_block() {
 
 # B8 ProfileManagement stand-in evidence (opt-in, notes/re/
 # b8-master-stall-2026-12-07.md §5.2/§7).  The multi-client provider writes its
-# NAC_PROFILE_MULTI_* owner/register/notify records only to guest /tmp, which
+# NAC_PROFILE_MULTI_* name/register/notify records only to guest /tmp, which
 # teardown discards, so this end-of-run dump is their only route into evidence.
 # Both the owned and the no-master witness exits call `finish`, so both leave
-# this section.  Every read is bounded and an absent log is printed as
-# present=0 with zero counts - never an inferred owner state.
+# this section.  The counts scan the whole provider log (exact, not a window);
+# the raw record sections are bounded head/tail windows, declared by
+# SIX_PROFILE_MULTI_WINDOW.  An absent log is printed as present=0 with zero
+# counts, and a NAME_BUSY line is never turned into an owner identity.
 profile_count() {   # file anchored-pattern -> always a number
     n=$(/bin/busybox grep -ac "$2" "$1" 2>/dev/null) || true
     echo "${n:-0}"
@@ -72,13 +74,19 @@ profile_multi_block() {
     else
         echo "SIX_PROFILE_MULTI_PID pid=${profile_pid:-none} alive=0"
     fi
-    # One count per record class.  owner_standin vs owner_afw is the owner
-    # split (stand-in owns the name vs the real AFW already does); the notify
+    # One count per record class, over the WHOLE log.  name_busy is exactly
+    # the provider's own NAME_BUSY line: it did not acquire the name.  Who
+    # holds it is NOT established here (no identity is inferred).  The notify
     # split by op is what the [0xf5] chain consumes.
-    echo "SIX_PROFILE_MULTI_COUNT owner_standin=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NAME_OWNED ') owner_afw=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NAME_BUSY ') ready=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_READY ')"
+    echo "SIX_PROFILE_MULTI_COUNT name_owned=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NAME_OWNED ') name_busy=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NAME_BUSY ') ready=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_READY ')"
     echo "SIX_PROFILE_MULTI_COUNT register=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_REGISTER ') dup=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_DUP ') unregister=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_UNREGISTER ')"
     echo "SIX_PROFILE_MULTI_COUNT notify_op1=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NOTIFY .* op=1 ') notify_op2=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NOTIFY .* op=2 ') notify_all=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NOTIFY ')"
-    # Owner/READY are startup records: read them from the head so a later
+    # Truncation semantics: counts are exact over the whole log; each raw
+    # section is only the named window (owner lines are startup lines, so
+    # head; register/notify are recent events, so tail).  A reader can compare
+    # the windows against SIX_PROFILE_MULTI_LOG lines=<n>.
+    echo "SIX_PROFILE_MULTI_WINDOW counts=full owner=head:200 register=tail:400 notify=tail:400"
+    # Name/READY are startup records: read them from the head so a later
     # NOTIFY volume can never push them out of the window.
     echo SIX_PROFILE_MULTI_OWNER
     /bin/busybox head -n 200 "$PROFILE_LOG" 2>/dev/null | \
