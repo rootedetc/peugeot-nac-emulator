@@ -92,6 +92,14 @@ BASELINE, DISPATCH, VERIFY = 'BASELINE', 'DISPATCH', 'VERIFY'
 TAGS = (BASELINE, DISPATCH, VERIFY)
 # Record prefix every guest-emitted line starts with (tests import it too).
 MARK = 'HOMEZ'
+# The guest initramfs shell (busybox ash) line editor caps ONE physical input
+# line at ~1022 chars (CONFIG_FEATURE_EDITING_MAX_LEN default 1024, minus the
+# terminator). Measured on the 2026-12-08 G2 media run: the 1859-char
+# single-line VERIFY command echoed as an exact 1022-char prefix and left the
+# shell on its PS2 `>` prompt (unterminated quote), so no VERIFY record was
+# ever executed. 1015 is the entry-line budget the runtime already enforces
+# for this tty; every mailbox line we send must stay under it.
+MAILBOX_LINE_MAX = 1015
 
 # --------------------------------------------------------------------------
 # Guest helper: prints records, owns no token. `$1`=token `$2`=record `$3`=tag.
@@ -181,6 +189,12 @@ def _counts(token: str, helper: str, tag: str, *, crash: bool) -> str:
     The records are emitted by shell functions written INSIDE this command
     (`$1`=token `$2`=tag), so the console echo of the command never carries a
     record line, and the echoed `$( … )` bodies are never executed.
+
+    The block is delivered as several PHYSICAL lines (one statement each):
+    the guest shell's line editor truncates a single line past ~1022 chars
+    (see ``MAILBOX_LINE_MAX``), and the VERIFY block is ~1859 chars when
+    wrapped for the tty. Newline is a command separator like ``;`` here, so
+    the executed script is unchanged.
     """
     steps = [('show_count', _SHOW)]
     if crash:
@@ -201,7 +215,7 @@ def _counts(token: str, helper: str, tag: str, *, crash: bool) -> str:
         parts.append('pay ' + _q(token) + ' ' + _q(tag) + ' ' + _q(key)
                      + ' "${%s}"' % key)
     parts.append('mk ' + _q(token) + ' END ' + _q(tag))
-    return '; '.join(parts)
+    return '\n'.join(parts)
 
 
 def baseline_command(token: str, helper: str = HELPER) -> str:

@@ -19,6 +19,7 @@ stand-in (NAC_WIT_BB), so the shipped guest-side snippet is covered too.
 """
 import os
 import json
+import shlex
 import shutil
 import subprocess
 import sys
@@ -508,6 +509,24 @@ class WireFormat(unittest.TestCase):
         # than "impossible", so keep each send well under half the budget.
         for text in H.stage_commands():
             self.assertLessEqual(len(text), 700 * 2)
+
+    def test_mailbox_lines_fit_the_guest_line_editor(self):
+        # Regression (G2 media, 2026-12-08): the single-line VERIFY command was
+        # 1859 chars once wrapped for the tty; the guest busybox line editor
+        # accepted exactly 1022 of them (the echo was an exact prefix) and then
+        # sat on its PS2 `>` prompt with an unterminated quote, so no VERIFY
+        # records ever ran. Every PHYSICAL line the mailbox delivers must stay
+        # under the guest line budget.
+        prefix = 'chroot /mnt/root /bin/sh -c '
+        payloads = [H.baseline_command(TOK), H.verify_command(TOK),
+                    H.dispatch_command(TOK, '36')]
+        payloads += list(H.stage_commands())
+        for text in payloads:
+            for line in (prefix + shlex.quote(text)).splitlines():
+                self.assertLessEqual(
+                    len(line), H.MAILBOX_LINE_MAX,
+                    'mailbox line over the guest line-editor budget: %r'
+                    % line[:100])
 
     def test_staged_payloads_are_ascii(self):
         # The stock mailbox sender encodes every extra.cmd line with
