@@ -445,7 +445,13 @@ start_master_guarded() {
             # The mock may not be up yet at this point of the boot (the late
             # call site below runs after app_services/framework): then there is
             # nothing to own a name and nothing to restart yet, so say so.
-            if [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ]; then
+            # The profile stand-in is whichever one start_profile_mock launched:
+            # the opt-in multi-client provider has its own hold process/pidfile.
+            if [ "${NAC_RT_PROFILE_PROVIDER_MULTI:-0}" = "1" ] &&
+               [ -f /tmp/nac-profile-multi.pid ]; then
+                nac_wait_mock com.ovip.afw.ProfileManagement \
+                    /tmp/nac-profile-multi.pid sleep profile
+            elif [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ]; then
                 if [ -f /tmp/nac-profile-mock.pid ]; then
                     nac_wait_mock com.ovip.afw.ProfileManagement \
                         /tmp/nac-profile-mock.pid sleep profile
@@ -566,6 +572,24 @@ fi
 # early-master block so T-BOOT-4 can start it before UIFwkMasterProcess; the
 # late call site reuses it (pid guard) when T-BOOT-4 is off.
 start_profile_mock() {
+    # B8 multi-client stand-in (opt-in): it replaces the single-client stub and
+    # must own com.ovip.afw.ProfileManagement BEFORE the master's
+    # ProfileManagerConsumer registers, so it is launched here at this existing
+    # pre-master profile boundary. The hook is sourced (not exec'd) and starts
+    # the constructor-only .so through the LD_PRELOAD hold pattern. On failure
+    # it says why and falls through to the stock single-client default below.
+    if [ "${NAC_RT_PROFILE_PROVIDER_MULTI:-0}" = "1" ]; then
+        if [ -f /tmp/nac/services.d/45-profile-provider-multi.sh ]; then
+            . /tmp/nac/services.d/45-profile-provider-multi.sh
+            if [ -f /tmp/nac-profile-multi.pid ] &&
+               kill -0 "$(cat /tmp/nac-profile-multi.pid 2>/dev/null)" 2>/dev/null; then
+                return 0
+            fi
+            echo "NAC_RT_PROFILE_PROVIDER_MULTI_FALLBACK reason=not_started"
+        else
+            echo "NAC_RT_PROFILE_PROVIDER_MULTI_FALLBACK reason=hook_absent"
+        fi
+    fi
     [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_SKIPPED; return 0; }
     [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_AFW_REAL; return 0; }
     [ -e /tmp/nac/libNacProfileMock.so ] || { echo NAC_RT_PROFILE_MOCK_MISSING; return 0; }
