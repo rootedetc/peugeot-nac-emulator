@@ -1,0 +1,25 @@
+qemu-gate: acquired slot 4 (pid 99053)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5855,5856,5857,5858,5859,5860,5861 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-yl8wvyfx
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:5905 -> guest 10.0.2.15:5905
+QEMU pid 99079; diagnostic lane
+Console: /tmp/nac-visible-yl8wvyfx/console.log
+QMP: /tmp/nac-visible-yl8wvyfx/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 711 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-yl8wvyfx/extra.cmd
+G2 carousel ready
+G2 PREFLIGHT window=300s
+G2 PREFLIGHT master_owned=yes
+NAC_TILE_ROUTER tile=media app=MediaApp port=5556 focus=media
+G2 media click=(568,120) queued=True
+G2 media open=True pixels=10712 frame_sha256=7dae2bf1791ca65e8e9e6adf53d9d6ed224127dd2539ef3667fca44219b7df9f reasons=[]
+G2 media HOME dispatch=36 (single) frames_before=None
+G2 media HOME command ok=True sent=1 command=36 reply=ok
+G2 media BLOCKS BASELINE=1 DISPATCH=1 VERIFY=1 token=77d982c6 sent=7
+G2 media home=False home_proof=fail-closed delta=0 frame_nonblack=466755 carousel=130864 fresh=True reasons=['no new counted carousel requestShow after HOME (base=1 after=1)']
+G2 {"evidence": {"console": "/private/tmp/w4/g2-media-4/console-final.log", "dir": "/private/tmp/w4/g2-media-4", "home_png": "/private/tmp/w4/g2-media-4/01-media-home.png", "home_png_checked": true, "notes": [], "open_png": "/private/tmp/w4/g2-media-4/01-media-open.png", "open_png_checked": true, "open_png_sha256": "7dae2bf1791ca65e8e9e6adf53d9d6ed224127dd2539ef3667fca44219b7df9f", "open_ppm": "/private/tmp/w4/g2-media-4/01-media-open.ppm", "sent_commands": 8, "tag": "final"}, "finished": "2026-12-08T22:24:56", "g2_pass": false, "home": false, "home_proof": "fail-closed", "home_reasons": ["no new counted carousel requestShow after HOME (base=1 after=1)"], "home_verdict": {"baseline": 1, "blocks": {"baseline": 1, "dispatch": 1, "verify": 1}, "crash_lines_console": 0, "crash_lines_since_dispatch": 0, "dispatch": {"blocks": 1, "command": "36", "injector_missing": false, "missing": false, "reply": "ok", "sent": "1", "spec": {"args": "client=HMIInternalApplication command=36", "dest": "org.ovip.uifwk", "method": "sltForceInputNotification", "path": "/Public/Broker"}, "vuc_frame": null, "vuc_write_rc": null, "witness_dispatches": 1}, "fail_closed": ["no new counted carousel requestShow after HOME (base=1 after=1)"], "frame": {"carousel_nonblack": 130864, "fresh": true, "nonblack": 466755, "png": "/private/tmp/w4/g2-media-4/01-media-home.png", "threshold": 100000}, "frames": {"hmi_after_dispatch": null, "hmi_before_dispatch": null}, "home": false, "home_proof": "fail-closed", "home_via": "clientbroker sltForceInputNotification", "open": true, "show_count": 1, "show_delta": 0, "threshold": 100000, "tile": "media", "token": "77d982c6", "verify": {"blocks": 1, "hmi_log_crash": 0, "hmi_log_sigs": 0, "master_injects": 1, "probe_markers": 0}}, "installable": false, "notes": [], "open": true, "open_frame": {"h": 720, "png": "/private/tmp/w4/g2-media-4/01-media-open.png", "ppm": "/private/tmp/w4/g2-media-4/01-media-open.ppm", "sequence": 1, "sha256": "7dae2bf1791ca65e8e9e6adf53d9d6ed224127dd2539ef3667fca44219b7df9f", "stream": "media", "w": 1920}, "open_reasons": [], "sent_commands": 8, "separate": false, "show_delta": 0, "tile": "media", "vehicle_tested": false, "verdict": "no-claim"}
+G2 DONE tile=media pass=False exit=1 tag=final
+Guest launcher exited (1); logs in /tmp/nac-visible-yl8wvyfx
+media lane rc=1

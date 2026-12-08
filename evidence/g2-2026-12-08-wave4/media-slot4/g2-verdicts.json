@@ -1,0 +1,98 @@
+{
+  "evidence": {
+    "console": "/private/tmp/w4/g2-media-4/console-final.log",
+    "dir": "/private/tmp/w4/g2-media-4",
+    "home_png": "/private/tmp/w4/g2-media-4/01-media-home.png",
+    "home_png_checked": true,
+    "notes": [],
+    "open_png": "/private/tmp/w4/g2-media-4/01-media-open.png",
+    "open_png_checked": true,
+    "open_png_sha256": "7dae2bf1791ca65e8e9e6adf53d9d6ed224127dd2539ef3667fca44219b7df9f",
+    "open_ppm": "/private/tmp/w4/g2-media-4/01-media-open.ppm",
+    "sent_commands": 8,
+    "tag": "final"
+  },
+  "finished": "2026-12-08T22:24:56",
+  "g2_pass": false,
+  "home": false,
+  "home_proof": "fail-closed",
+  "home_reasons": [
+    "no new counted carousel requestShow after HOME (base=1 after=1)"
+  ],
+  "home_verdict": {
+    "baseline": 1,
+    "blocks": {
+      "baseline": 1,
+      "dispatch": 1,
+      "verify": 1
+    },
+    "crash_lines_console": 0,
+    "crash_lines_since_dispatch": 0,
+    "dispatch": {
+      "blocks": 1,
+      "command": "36",
+      "injector_missing": false,
+      "missing": false,
+      "reply": "ok",
+      "sent": "1",
+      "spec": {
+        "args": "client=HMIInternalApplication command=36",
+        "dest": "org.ovip.uifwk",
+        "method": "sltForceInputNotification",
+        "path": "/Public/Broker"
+      },
+      "vuc_frame": null,
+      "vuc_write_rc": null,
+      "witness_dispatches": 1
+    },
+    "fail_closed": [
+      "no new counted carousel requestShow after HOME (base=1 after=1)"
+    ],
+    "frame": {
+      "carousel_nonblack": 130864,
+      "fresh": true,
+      "nonblack": 466755,
+      "png": "/private/tmp/w4/g2-media-4/01-media-home.png",
+      "threshold": 100000
+    },
+    "frames": {
+      "hmi_after_dispatch": null,
+      "hmi_before_dispatch": null
+    },
+    "home": false,
+    "home_proof": "fail-closed",
+    "home_via": "clientbroker sltForceInputNotification",
+    "open": true,
+    "show_count": 1,
+    "show_delta": 0,
+    "threshold": 100000,
+    "tile": "media",
+    "token": "77d982c6",
+    "verify": {
+      "blocks": 1,
+      "hmi_log_crash": 0,
+      "hmi_log_sigs": 0,
+      "master_injects": 1,
+      "probe_markers": 0
+    }
+  },
+  "installable": false,
+  "notes": [],
+  "open": true,
+  "open_frame": {
+    "h": 720,
+    "png": "/private/tmp/w4/g2-media-4/01-media-open.png",
+    "ppm": "/private/tmp/w4/g2-media-4/01-media-open.ppm",
+    "sequence": 1,
+    "sha256": "7dae2bf1791ca65e8e9e6adf53d9d6ed224127dd2539ef3667fca44219b7df9f",
+    "stream": "media",
+    "w": 1920
+  },
+  "open_reasons": [],
+  "sent_commands": 8,
+  "separate": false,
+  "show_delta": 0,
+  "tile": "media",
+  "vehicle_tested": false,
+  "verdict": "no-claim"
+}
