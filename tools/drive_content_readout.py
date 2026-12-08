@@ -69,14 +69,20 @@ CHAIN_MARKERS = (
     ('obc_notify', re.compile(r'CObcLogic::notify\(\) - Received Notification for ID_INFOS_')),
     ('obc_gate', re.compile(r'CObcLogic::notify\(\) - Obc not is in STATE_OBC_PRESENT state')),
     ('conso_odb', re.compile(r'CObcLogic::processDatLiConsoValid\(\) - Received signal SIG_ID_CONSO_ODB')),
+    ('conso_inst', re.compile(r'CObcLogic::processDatLiConsoInst\(\) - Received signal SIG_ID_CONSO_INSTANTANEE')),
+    ('conso_traj', re.compile(r'CObcLogic::processDatLiConsoTrajet\(\) - Received signal SIG_ID_CONSO_TRAJET')),
     ('auton_odb', re.compile(r'CObcLogic::processDatLiAutonomie - Received signal SIG_ID_AUTON_ODB')),
+    ('autonomie', re.compile(r'CObcLogic::processDatLiAutonomie - Received signal SIG_ID_AUTONOMIE')),
     ('vit_moy', re.compile(r'CObcLogic::processDatLiVitMoy - Received signal SIG_ID_VITESSE_MOYENNE_T')),
     ('dist_trajet', re.compile(r'CObcLogic::processDatLiDistTrajet - Received signal SIG_ID_DISTANCE_TRAJET')),
 )
 # A run whose OBC page rendered values must show at least one value-consuming
 # marker. `obc_gate` firing is the positive evidence that the state machine
 # refused the values — that is diagnostically valuable but NOT a pass.
-VALUE_MARKERS = ('conso_odb', 'auton_odb', 'vit_moy', 'dist_trajet')
+# Every shipped value decoder on the DRIVE_3515 tabs is listed: Instant binds
+# instantRange/instantConsumption, Trip 1/2 bind speed/consumption/distance.
+VALUE_MARKERS = ('conso_odb', 'conso_inst', 'conso_traj', 'auton_odb',
+                 'autonomie', 'vit_moy', 'dist_trajet')
 
 
 def _lines(text: str) -> list[str]:

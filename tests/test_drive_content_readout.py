@@ -51,6 +51,18 @@ REGISTER = ('NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=53 total=53 '
             'ids=346,368,374,382,383,384,404,473,487,489,755\n')
 CONSO = ('CObcLogic::processDatLiConsoValid() - Received signal SIG_ID_CONSO_ODB '
          'with value = 62\n')
+# The other shipped value decoders on DRIVE_3515 (strings verified verbatim in
+# DriveApplication afe6c07b…): the Instant tab's consumption, the Trip tabs'
+# consumption, and the multi-byte range value.
+CONSO_INST = ('CObcLogic::processDatLiConsoInst() - Received signal '
+              'SIG_ID_CONSO_INSTANTANEE with value = 12\n')
+CONSO_TRAJ = ('CObcLogic::processDatLiConsoTrajet() - Received signal '
+              'SIG_ID_CONSO_TRAJET1 or SIG_ID_CONSO_TRAJET2  with value =  4\n')
+AUTONOMIE = ('CObcLogic::processDatLiAutonomie - Received signal '
+             'SIG_ID_AUTONOMIE with value = 512\n')
+NOTIFY = ('CObcLogic::notify() - Received Notification for '
+          'ID_INFOS_GEN_ODB_SIG_IDS_LIST , ID_INFOS_TRAJET1_ODB_SIG_IDS_LIST '
+          '& ID_INFOS_TRAJET2_ODB_SIG_IDS_LIST \n')
 GATE = 'CObcLogic::notify() - Obc not is in STATE_OBC_PRESENT state = 0\n'
 FRAME = {'nonblack': 19599, 'w': 1920, 'h': 720, 'stream': 'drive',
          'sequence': 11, 'sha256': 'ab' * 32}
@@ -97,6 +109,27 @@ class DriveContentReadoutTest(unittest.TestCase):
         self.assertEqual(rec['verdict'], 'content')
         self.assertIn('conso_odb', rec['obc_values_seen'])
         self.assertTrue(rec['accept_line'].startswith('ACCEPT region_nonblack='))
+
+    def test_every_shipped_value_decoder_is_a_value_marker(self) -> None:
+        """Instant/Trip consumption and the multi-byte range are values too.
+
+        Regression: only conso_odb/auton_odb/vit_moy/dist_trajet were listed,
+        so a run that decoded the Instant tab's consumption (the first tab's
+        primary value) classified as region-only.
+        """
+        for line, name in ((CONSO_INST, 'conso_inst'),
+                           (CONSO_TRAJ, 'conso_traj'),
+                           (AUTONOMIE, 'autonomie')):
+            rec = D.classify(LAUNCH + REGISTER + line, SUMMARY, self.box)
+            self.assertEqual(rec['verdict'], 'content', name)
+            self.assertIn(name, rec['obc_values_seen'])
+
+    def test_notify_without_a_value_is_still_region_only(self) -> None:
+        """The notification alone (no decoder line) must not pass."""
+        rec = D.classify(LAUNCH + REGISTER + NOTIFY, SUMMARY, self.box)
+        self.assertEqual(rec['verdict'], 'region-only')
+        self.assertEqual(rec['console']['chain_counts']['obc_notify'], 1)
+        self.assertEqual(rec['obc_values_seen'], [])
 
     # ---- fail-closed on absent evidence -----------------------------------
     def test_missing_evidence_is_no_claim(self) -> None:
