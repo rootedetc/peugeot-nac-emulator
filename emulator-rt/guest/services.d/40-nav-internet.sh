@@ -108,6 +108,24 @@ nac_mock_w4_owned() {
         | grep -q 'boolean true'
 }
 
+# Which owner the WiFi bus name gets. NAC_WIFI_MOCK is the G6 switch that
+# qemu_rt3 actually forwards; NAC_MOCK_NET_WIFI_MOCK is the historic local knob
+# and is NOT forwarded, so a run plan must never rely on it:
+#   NAC_WIFI_MOCK=1 -> typed  (41-wifi-mock.sh owns the name)
+#   NAC_WIFI_MOCK=0 -> off    (explicit control: no owner, no legacy stub)
+#   unset           -> legacy (the historic empty-reply stub, unchanged)
+nac_mock_wifi_mode() {
+    case "${NAC_WIFI_MOCK:-}" in
+        1) echo typed ;;
+        0) echo off ;;
+        *) if [ "${NAC_MOCK_NET_WIFI_MOCK:-1}" = "1" ]; then
+               echo legacy
+           else
+               echo off
+           fi ;;
+    esac
+}
+
 # InternetApplication does not initialize its HMI objects (and therefore never
 # registers a screen in shm.screens.uifwk.ovip) until the connection service is
 # present. Start the shipped connman pieces before any app:
@@ -158,13 +176,19 @@ nac_mock_w4_net_stack() {
             /usr/bin/ovip/Conn/ConnmanAuthAgent >"$NAC_MOCK_W4_DIR/connman-auth.log" 2>&1 & )
         echo "NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent"
     fi
-    if [ "$NAC_MOCK_NET_WIFI_MOCK" = "1" ] && [ -e /tmp/nac/services.d/libNacWifiMock.so ]; then
+    wifi_mode=$(nac_mock_wifi_mode)
+    if [ "$wifi_mode" = "off" ]; then
+        # Explicit control (NAC_WIFI_MOCK=0): no WiFi owner at all, so Run A
+        # of the G6 A/B is a real no-owner baseline instead of silently
+        # keeping the legacy empty-reply stub.
+        echo "NAC_MOCK_NET_WIFI_MOCK=skipped reason=explicit_off"
+    elif [ -e /tmp/nac/services.d/libNacWifiMock.so ]; then
         # The copy in services.d is the PRE-TYPED stub (it answered every call
         # with an empty method_return, which no typed client can consume).
         # 41-wifi-mock.sh launches the typed build when NAC_WIFI_MOCK=1; starting
         # the stub first would either race it or keep the name, so this branch
         # is skipped in that case and the typed mock owns the name.
-        if [ "${NAC_WIFI_MOCK:-0}" = "1" ]; then
+        if [ "$wifi_mode" = "typed" ]; then
             echo "NAC_MOCK_NET_WIFI_MOCK=yield typed=41-wifi-mock.sh"
         elif [ -f /tmp/nac-wifi-mock.pid ] &&
            kill -0 "$(cat /tmp/nac-wifi-mock.pid 2>/dev/null)" 2>/dev/null; then

@@ -35,8 +35,13 @@ The 9 PCL keys of
 the HMI:
 
 ```
+NAC_RT_PCL_FIXTURE=1
 NAC_RT_PCL_FIXTURE_APPS=ovip-sys-conn-internet-app
 ```
+
+`NAC_RT_PCL_FIXTURE=1` is the opt-in the hook
+(`emulator-rt/guest/services.d/17-pcl-fixture.sh`) actually checks; `_APPS`
+alone is a silent no-op (`NAC_PCL_FIXTURE_SKIPPED`). Both must be present.
 
 Accept line: `NAC_PCL_SEED_DONE … ok=9 fail=0` (as in
 `evidence/app-internet2-2026-12-06/VERDICT.md`). If that line is missing, both
@@ -71,19 +76,21 @@ NAC_ROOT=/Users/marko/Documents/peugeot sh emulator-rt/guest-src/build_wifi_mock
 ### 3.2 Run A — the control (PCL only, no MgrService owner)
 
 ```sh
-cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-wifi-mock && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<SLOT> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_PCL_FIXTURE_APPS=ovip-sys-conn-internet-app NAC_WIFI_MOCK=0 NAC_MOCK_NET_WIFI_MOCK=0 SIX_TILES=apps SIX_EVIDENCE=/tmp/nac-wifi-a<SLOT> sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+cd /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-wifi-mock && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<SLOT> NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=512M NAC_RT_PCL_FIXTURE=1 NAC_RT_PCL_FIXTURE_APPS=ovip-sys-conn-internet-app NAC_WIFI_MOCK=0 SIX_TILES=apps SIX_EVIDENCE=/tmp/nac-wifi-a<SLOT> sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
 ```
 
-`NAC_WIFI_MOCK=0` **and** `NAC_MOCK_NET_WIFI_MOCK=0`: the second one also stops
-the *old* empty-reply stub from `40-nav-internet.sh` (it is on by default), so
-the control really has **no** owner. Without it, Run A is not a control.
+`NAC_WIFI_MOCK=0` is the explicit control: `40-nav-internet.sh` then starts
+**no** WiFi owner at all (neither the typed mock nor the old empty-reply stub),
+so Run A is a real no-owner baseline. `NAC_MOCK_NET_WIFI_MOCK` must not be
+used: `qemu_rt3` does not forward it to the guest, so it silently changes
+nothing.
 
 ### 3.3 Run B — the treatment (typed mock on the bus)
 
 Identical to Run A except:
 
 ```sh
-… NAC_WIFI_MOCK=1 NAC_MOCK_NET_WIFI_MOCK=0 NAC_WIFI_MOCK_VERBOSE=1 …
+… NAC_WIFI_MOCK=1 NAC_WIFI_MOCK_VERBOSE=1 …
 #   and a separate evidence dir: SIX_EVIDENCE=/tmp/nac-wifi-b<SLOT>
 ```
 
@@ -142,8 +149,10 @@ lines, not log-file lines:
 | `NAC_WIFI_MOCK_NAME_OWNED name=com.contiautomotive.WIFI.MgrService … members=33` | **the mock owns the shipped triple** |
 | `NAC_WIFI_MOCK_HOOK_NAME_OWNED=1 wait=<n>s` | the hook independently confirmed ownership through `NameHasOwner` |
 
-Run A must show `NAC_MOCK_NET_WIFI_MOCK=skipped` (or no WiFi line at all) and
-**no** `NAC_WIFI_MOCK_NAME_OWNED`.
+Run A must show `NAC_MOCK_NET_WIFI_MOCK=skipped reason=explicit_off` (or no
+WiFi line at all) and **no** `NAC_WIFI_MOCK_NAME_OWNED`. A
+`NAC_MOCK_NET_WIFI_MOCK launch=libNacWifiMock.so` in Run A means the explicit
+control did not reach the guest: discard the run.
 
 ### 4.2 Did the app talk to it, and did it accept the reply?
 
