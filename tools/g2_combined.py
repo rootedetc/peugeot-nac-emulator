@@ -44,7 +44,8 @@ Verdict (fail-closed)
 ``home``  ``home_witness.prove_home`` green: exactly one stock dispatch
           (sent=1 reply=ok, injector invoked once, no probe marker), a counted
           requestShow delta >= 1 over the whole HMI log, a carousel frame
-          delivered at or after the dispatch, and zero crash lines.
+          delivered at or after the dispatch, the carousel screenshot really
+          written for this run, and zero crash lines.
 ``PASS``  open AND home. Anything else is no-claim with the reasons named.
 
 Navigation is reported as ``separate:nav`` (its holder lane may still abort);
@@ -377,6 +378,48 @@ def png_problems(path: Path, sha256: str | None, *, min_bytes: int = 1024) -> li
     return problems
 
 
+def carousel_png_problems(path: Path, *, min_bytes: int = 1024) -> list[str]:
+    """Machine checks the post-HOME carousel screenshot must pass.
+
+    ``server.save_png`` is best-effort: with no composited frame it returns
+    silently and writes NOTHING. A positive HOME verdict therefore cannot trust
+    that the call did anything; the file itself is checked.
+    """
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return ['HOME carousel screenshot missing for this run: %s' % path]
+    problems: list[str] = []
+    if len(raw) < min_bytes:
+        problems.append('HOME carousel screenshot %s is %d bytes (< %d)'
+                        % (path, len(raw), min_bytes))
+    if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
+        problems.append('HOME carousel screenshot %s has no PNG signature'
+                        % path)
+    return problems
+
+
+def capture_home_png(server, path: Path) -> list[str]:
+    """Save the post-HOME carousel frame; return why it is not evidence.
+
+    An empty list means THIS call really wrote a PNG. A leftover file from an
+    earlier boot is removed first, so "the file exists" cannot be satisfied by
+    a stale run when ``save_png`` silently writes nothing.
+    """
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        return ['HOME carousel screenshot %s cannot be cleared: %r'
+                % (path, exc)]
+    try:
+        server.save_png(path)
+    except Exception as exc:  # noqa: BLE001 - a missing PNG is not evidence
+        return ['HOME carousel screenshot not saved: %r' % (exc,)]
+    return carousel_png_problems(path)
+
+
 # --------------------------------------------------------------------------
 # the witness stage machine (one tile per boot)
 # --------------------------------------------------------------------------
@@ -447,13 +490,16 @@ class G2Witness:
     def write_report(self, *, tag: str) -> dict:
         """Write ``g2-verdicts.json`` (this boot's tile) and return it."""
         frame = self.open_info or {}
+        home_png = ((self.home_verdict or {}).get('frame') or {}).get('png')
         evidence = {
             'dir': str(self.ev),
             'tag': tag,
             'open_png': frame.get('png'),
             'open_png_sha256': frame.get('sha256'),
             'open_ppm': frame.get('ppm'),
-            'home_png': ((self.home_verdict or {}).get('frame') or {}).get('png'),
+            'home_png': home_png,
+            'home_png_checked': bool(
+                home_png and not carousel_png_problems(Path(home_png))),
             'console': None,
             'sent_commands': len(self.sent),
             'notes': self.notes[:20],
@@ -693,13 +739,22 @@ class G2Witness:
             home_threshold=SIX.home_threshold(self.tile),
             carousel_nonblack=frame.get('carousel'),
             crash_since_dispatch=crash_since, open_ok=self.open_ready)
-        try:
-            server.save_png(self.ev / ('01-%s-home.png' % self.tile))
-            if not isinstance(v.get('frame'), dict):
-                v['frame'] = {}
-            v['frame']['png'] = str(self.ev / ('01-%s-home.png' % self.tile))
-        except Exception as exc:  # noqa: BLE001 - a missing PNG is not evidence
-            self.notes.append('home PNG not saved: %r' % exc)
+        home_png = self.ev / ('01-%s-home.png' % self.tile)
+        png_reasons = capture_home_png(server, home_png)
+        if not isinstance(v.get('frame'), dict):
+            v['frame'] = {}
+        if png_reasons:
+            # A green HOME without THIS run's carousel screenshot would be a
+            # claim whose evidence does not exist: fail closed, keep every
+            # reason the stock proof already produced, and name the gap.
+            v['frame'].pop('png', None)
+            v['home'] = False
+            v['fail_closed'] = list(v.get('fail_closed') or []) + png_reasons
+            if str(v.get('home_proof') or '').startswith('counted-requestShow'):
+                v['home_proof'] = 'missing-carousel-png (rejected)'
+            self.notes.extend(png_reasons)
+        else:
+            v['frame']['png'] = str(home_png)
         st_hmi = getattr(server, '_streams', {}).get('hmi')
         self.sent_frames['hmi_after_dispatch'] = getattr(
             st_hmi, 'connection_frames', None)

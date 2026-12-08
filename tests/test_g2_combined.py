@@ -243,6 +243,12 @@ class Base(unittest.TestCase):
     def report(self):
         return json.loads((self.ev / G.REPORT_NAME).read_text())
 
+    def written_open_png(self):
+        png = self.ev / '01-apps-open.png'
+        png.write_bytes(png_bytes())
+        return {'png': str(png), 'ppm': str(png.with_suffix('.ppm')),
+                'sha256': 'ab' * 32, 'w': 1920, 'h': 720, 'stream': TILE}
+
 
 # --------------------------------------------------------------------------
 def honest_console(sent, *, token=None, dispatch=None, verify=None,
@@ -292,16 +298,11 @@ class GreenPath(Base):
         self.assertEqual(rep['evidence']['open_png_sha256'],
                          self.w.open_info['sha256'])
         self.assertTrue(rep['evidence']['open_png_checked'])
+        self.assertTrue(rep['evidence']['home_png_checked'])
         # exactly one stock dispatch went out
         self.assertEqual(self.w.hw_dispatch_n, 1)
         dispatches = [c for c in self.w.sent if 'nac-home-inject.sh' in c]
         self.assertEqual(len(dispatches), 1)
-
-    def written_open_png(self):
-        png = self.ev / '01-apps-open.png'
-        png.write_bytes(png_bytes())
-        return {'png': str(png), 'ppm': str(png.with_suffix('.ppm')),
-                'sha256': 'ab' * 32, 'w': 1920, 'h': 720, 'stream': TILE}
 
     def red(self, console_for, *, frame_t=105.0, nonblack=180000):
         server = FakeServer(frame_t=frame_t, nonblack=nonblack)
@@ -321,6 +322,58 @@ class GreenPath(Base):
         self.assertFalse(rep['home'], rep)
         self.assertFalse(rep['g2_pass'])
         return rep
+
+
+class SilentPngServer(FakeServer):
+    """rt_viewer.save_png with no composited frame: writes nothing, no error."""
+
+    def save_png(self, path):
+        return None
+
+
+class ExplodingPngServer(FakeServer):
+    def save_png(self, path):
+        raise OSError('no space left on device')
+
+
+class HomePngEvidence(Base):
+    """A green HOME proof must come with the carousel PNG it claims."""
+
+    def green_console(self, sent):
+        return honest_console(sent, token=self.w.hw_token)
+
+    def run_case(self, server):
+        self.w.server = server
+        # the tile frame was captured (OPEN) before HOME
+        self.w.open_ready = True
+        self.w.open_report_row = {'open': True, 'reasons': []}
+        self.w.open_info = self.written_open_png()
+        rc = self.run_home(server=server, console_for=self.green_console)
+        self.assertIsNotNone(rc, 'the HOME stage must reach a verdict')
+        self.assertEqual(rc, 1)
+        rep = self.report()
+        self.assertFalse(rep['home'], rep)
+        self.assertFalse(rep['g2_pass'])
+        self.assertFalse(rep['evidence']['home_png_checked'])
+        self.assertIn('missing-carousel-png (rejected)', rep['home_proof'])
+        self.assertTrue(any('HOME carousel screenshot' in r
+                            for r in rep['home_reasons']), rep['home_reasons'])
+        return rep
+
+    def test_silent_save_is_not_a_home_pass(self):
+        self.run_case(SilentPngServer(frame_t=105.0, nonblack=180000))
+
+    def test_stale_png_from_an_earlier_run_is_not_evidence(self):
+        stale = self.ev / '01-apps-home.png'
+        stale.write_bytes(png_bytes())
+        self.run_case(SilentPngServer(frame_t=105.0, nonblack=180000))
+        self.assertFalse(stale.exists(),
+                         'a stale PNG must not survive as this run\'s evidence')
+
+    def test_save_exception_is_not_a_home_pass(self):
+        rep = self.run_case(ExplodingPngServer(frame_t=105.0, nonblack=180000))
+        self.assertTrue(any('not saved' in r for r in rep['home_reasons']),
+                        rep['home_reasons'])
 
 
 class ConsoleArtefacts(GreenPath):
