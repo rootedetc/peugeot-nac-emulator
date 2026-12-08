@@ -1,0 +1,33 @@
+D9 ACCEPTANCE REPORT  overall=FAIL  (PASS=0 FAIL=2 NO-CLAIM=1 NOT-RUN=4)
+generated=2026-12-08T19:39:17Z  head=a0b5c16ca89037f39cf7d9261859460b1d5b5ff6(main)  vehicle_tested=False installable=False
+
+ID    SCOPE   VERDICT   CRITERION / REASON
+----------------------------------------------------------------------------------------------------
+G1    in      FAIL      boot: all markers, stage 1 <= 45s
+      fastest complete boot: stage 1 54.9s exceeds the 45s budget (falcon-matrix-smp2)
+      evidence: boot-bench/falcon-matrix-smp2.json sha256=201c495780b8366d commit=abc27b0d2510 age=10.186d
+G2    in      FAIL      all six tiles open + return to HOME (counted stock 0x20)
+      contradicted tiles: media, phone, settings, drive (media: open=true on a summary that cannot define today's open (wrong field types / schema); phone: open=true on a summary that cannot define today's open (wrong field types / schema); settings: open=true on a summary that cannot define today's open (wrong field types / schema); drive: open=true on a summary that cannot define today's open (wrong field types / schema))
+      evidence: apps-2026-11-28/apps-i/summary.json sha256=0d0302284168c2eb commit=dbe30f51d783 age=2.367d
+        tile media    open=True  home=True  FAIL      open=true on a summary that cannot define today's open (wrong field types / sche
+        tile phone    open=True  home=True  FAIL      open=true on a summary that cannot define today's open (wrong field types / sche
+        tile settings open=True  home=True  FAIL      open=true on a summary that cannot define today's open (wrong field types / sche
+        tile drive    open=True  home=True  FAIL      open=true on a summary that cannot define today's open (wrong field types / sche
+        tile apps     open=False home=False NOT-RUN   tile did not open (pixels=0 threshold=2000 app timeout pixels=0; no stream conne
+        tile nav      open=False home=False NO-CLAIM  tile did not open (pixels=0 threshold=3000 app died before bus ownership; Aborte
+G3    in      NO-CLAIM  status line: real clock + temperature rendered
+      statusline_acceptance NO_CLAIM blocked_by={'clock': 'seeded', 'temperature': 'master_consumption'} (statusline-fleet-layout25)
+      evidence: statusline-fleet-layout25/console.log sha256=3d8f09ff2295d814 commit=4232b34c9802 age=2.367d
+G4    in      NOT-RUN   climate: shipped climate UI from mock sensor data
+      no run reached the climate data service (climate_g4_readout split=no_app_trace)
+      evidence: apps-rct-fix-1 sha256=- commit=ee4a664ba6a9 age=10.894d
+G5    in      NOT-RUN   media: mock library rows through the stock indexer
+      no stock-writer media run (NAC_MMS_INDEX / NAC_MEDIA_JUKEBOX markers) under the roots
+G6    in      NOT-RUN   apps/internet: real Internet panel with a mock connectivity provider
+      key(s) absent: verdict, evidence
+      evidence: m4-nav-internet/summary.json sha256=d3143f9a7a11434a commit=d6082f20d070 age=13.838d
+G7    in      NOT-RUN   settings: navigable shipped settings with mock vehicle data
+      key(s) absent: verdict, console
+      evidence: cloud-20261125-settings/summary.json sha256=84d2480d08045767 commit=864244c09911 age=12.891d
+
+exit 1 -> D9 RED (a criterion is FAIL / contradicted)
