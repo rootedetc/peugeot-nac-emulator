@@ -29,6 +29,7 @@ DIFF REPORT, not a pass/fail gate: `tests/test_profile_mock_det.py` is the gate.
 """
 from __future__ import annotations
 
+import os
 import struct
 import subprocess
 import sys
@@ -39,6 +40,17 @@ SRC = ROOT / "emulator-rt/guest-src/nac_profile_mock.c"
 ZIG = ROOT / "tools/zig/zig"
 FW = ROOT / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
 TMP = Path("/tmp/nac-profile-mock-diff")
+
+# The revision the treatment is compared AGAINST: the last source before B8
+# det landed. It must NOT be `HEAD:` - on this branch HEAD *is* the change, so
+# `git show HEAD:...` makes "old" and "new" the same file and the report says
+# nothing (that bug shipped once; tests/test_b8_det_forwarding.py pins this).
+# Override with B8_DET_DIFF_BASE when the file changes again.
+DEFAULT_BASE = "31a7f19d"
+
+
+def diff_base() -> str:
+    return os.environ.get("B8_DET_DIFF_BASE") or DEFAULT_BASE
 
 CMP = {
     # instruction bits 27..26 = 00, 25 = 1, 24..21 = 1010 (CMP imm -> ALU with S,
@@ -131,27 +143,44 @@ def report(tag: str, path: Path) -> dict:
 
 
 def main() -> int:
-    old_path = build(subprocess.run(["git", "show", "HEAD:emulator-rt/guest-src/nac_profile_mock.c"],
-                                    cwd=ROOT, capture_output=True, check=True).stdout, "old")
+    base = diff_base()
+    old_src = subprocess.run(["git", "show", base + ":emulator-rt/guest-src/nac_profile_mock.c"],
+                             cwd=ROOT, capture_output=True, text=True)
+    if old_src.returncode != 0:
+        print(f"cannot read {base}:emulator-rt/guest-src/nac_profile_mock.c: "
+              f"{old_src.stderr.strip()}", file=sys.stderr)
+        return 2
+    if "NAC_PROFILE_DET" in old_src.stdout:
+        print(f"base {base} already contains the treatment: the diff would compare "
+              "the change with itself. Set B8_DET_DIFF_BASE to the pre-change "
+              "revision.", file=sys.stderr)
+        return 2
+    old_path = build(old_src.stdout.encode(), "old")
     new_path = build(SRC.read_bytes(), "new")
     if not old_path or not new_path:
         return 2
-    old, new = report("old (HEAD)", old_path), report("new", new_path)
+    old, new = report(f"old ({base})", old_path), report("new", new_path)
     print()
     # The stock schedule is `ticks >= 15` / `ticks >= 45`; the compiler emits the
     # pre-decremented constants. Both builds must carry them (the old one proves
     # the mapping, the new one proves the branch survived).
+    verdict = 0
     for tag, r in (("old", old), ("new", new)):
-        print(f"{tag}: stock constants #0xd/#0x2c present: "
-              f"{'#0xd' in r['cmps']}/{ '#0x2c' in r['cmps']}")
-    print(f"old has det marker: {b'NAC_PROFILE_DET' in old['strings']}  "
-          f"(the control arm must NOT have it)")
-    print(f"new has det marker: {b'NAC_PROFILE_DET' in new['strings']}")
-    print("\nNOTE: byte equality with the committed guest binary is NOT claimed: "
+        ok = "#0xd" in r["cmps"] and "#0x2c" in r["cmps"]
+        verdict |= 0 if ok else 4
+        print(f"{tag}: stock constants #0xd/#0x2c present: {ok}")
+    old_det = b"NAC_PROFILE_DET" in old["strings"]
+    new_det = b"NAC_PROFILE_DET" in new["strings"]
+    # the control build must NOT carry the knob; the treatment must
+    verdict |= 0 if (not old_det and new_det) else 4
+    print(f"old has det marker: {old_det} (must be False)  new has det marker: {new_det}")
+    print(f"\nVERDICT: {'PASS' if verdict == 0 else 'FAIL'} "
+          "(stock branch intact in both, knob only in the new build)")
+    print("NOTE: byte equality with the committed guest binary is NOT claimed: "
           "today's tools/zig compiles the same-old source 8 instructions larger "
           "(toolchain drift), so the only sound statement is 'same source "
           "behaviour + the new opt-in branch, in the same single constructor'.")
-    return 0
+    return verdict
 
 
 if __name__ == "__main__":

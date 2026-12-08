@@ -22,8 +22,11 @@
  *   guest; see NAC_PROFILE_MOCK_TESTING). The state it would initialise is set
  *   by sim_init_det(), which performs the same env -> knob reads.
  *
- * Output: one JSON object per line on stdout ({"case", "ok", "why", ...});
- * the stub's own markers go to stderr and are trace-only here.
+ * Output: one JSON object per line on stdout ({"case", "ok", "why", ...}).
+ * The stub's own markers are NOT trace-only: they go to stderr through the
+ * real fprintf (the file has to #include the stub before any macro could
+ * shadow it), so `2>/dev/null` is what isolates the JSON. They are useful as
+ * a trace; the verdicts never parse them.
  *
  * Build and run: python3 -m unittest tests.test_profile_mock_det
  * (host cc only; no guest toolchain, no QEMU, no bus).
@@ -33,13 +36,6 @@
 #include "nac_profile_mock.c"
 
 #include <stdarg.h>
-
-/* The stub's markers are trace-only in the simulation. */
-static int sim_trace(FILE *f, const char *fmt, ...) {
-    (void)f; (void)fmt;
-    return 0;
-}
-#define fprintf sim_trace
 
 /* ------------------------------------------------------------- recorder */
 #define SIM_MAX_NOTIFY 64
