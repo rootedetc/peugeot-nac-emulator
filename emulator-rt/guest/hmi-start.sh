@@ -597,12 +597,23 @@ start_profile_mock() {
     [ "${NAC_RT_PROFILE_MOCK:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_SKIPPED; return 0; }
     [ "${NAC_RT_AEC_DEBUG:-1}" = "1" ] || { echo NAC_RT_PROFILE_MOCK_AFW_REAL; return 0; }
     [ -e /tmp/nac/libNacProfileMock.so ] || { echo NAC_RT_PROFILE_MOCK_MISSING; return 0; }
+    # B8 deterministic single-client delivery (notes/b8-det-2026-12-08.md):
+    # opt-in. Default off = the stock 2026-12 stub schedule. The marker is
+    # printed here so a run can prove which arm the guest actually executed.
+    if [ "${NAC_PROFILE_DET:-0}" = "1" ]; then
+        echo "NAC_RT_PROFILE_MOCK_DET det=1 single_client=1"
+    else
+        echo "NAC_RT_PROFILE_MOCK_DET det=0 stock=1"
+    fi
     if [ -f /tmp/nac-profile-mock.pid ] &&
        kill -0 "$(cat /tmp/nac-profile-mock.pid 2>/dev/null)" 2>/dev/null; then
         echo NAC_RT_PROFILE_MOCK_ALREADY
         return 0
     fi
     DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+        NAC_PROFILE_DET="${NAC_PROFILE_DET:-0}" \
+        NAC_PROFILE_MOCK_OP1_TICKS="${NAC_PROFILE_MOCK_OP1_TICKS:-15}" \
+        NAC_PROFILE_MOCK_OP2_TICKS="${NAC_PROFILE_MOCK_OP2_TICKS:-45}" \
         LD_PRELOAD=/tmp/nac/libNacProfileMock.so \
         /bin/busybox sleep 86400 >/tmp/nac-profile-mock.log 2>&1 &
     echo $! >/tmp/nac-profile-mock.pid
