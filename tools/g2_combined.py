@@ -875,8 +875,12 @@ def main(argv=None) -> int:
     os.environ.setdefault('G2_APP_WAIT', os.environ.get('SIX_APP_WAIT', '300'))
     # A second press of HOME is forbidden at the harness level: the witness's
     # own `assert_single_dispatch` is the real gate, and this keeps the legacy
-    # (SIX_HOME_WITNESS=0) path from issuing one as well.
-    os.environ['NAC_HOME_CMD_RETRIES'] = '1'
+    # (SIX_HOME_WITNESS=0) path from issuing one as well. 2026-12-08 wave-4:
+    # an explicit lane value now wins (NAC_HOME_CMD_RETRIES=0 = strictly a
+    # single dispatch) instead of being silently overwritten; the default
+    # stays 1, which already forbids the re-press (attempts=1 < 1 is false),
+    # so the lane label reaches the witness honestly.
+    os.environ.setdefault('NAC_HOME_CMD_RETRIES', '1')
 
     if skip_boot:
         print('G2 SKIP_BOOT=1: no QEMU was started, nothing is claimed',
