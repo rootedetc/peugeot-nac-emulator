@@ -24,10 +24,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import ext_temperature_readout as etr  # noqa: E402
 import ppm_to_png  # noqa: E402
 import statusline_acceptance as sa  # noqa: E402
 
 RUN = ROOT / 'evidence' / 'statusline-2026-12-06' / 'terra-dt-disp-run1'
+G3 = ROOT / 'evidence' / 'statusline-2026-12-06' / 'window-b-run1'
 TOOL = ROOT / 'tools' / 'statusline_acceptance.py'
 W, H = 1920, 720
 SHARED = '0xe2e7c0'
@@ -192,7 +194,12 @@ class RealTerraEvidenceTest(unittest.TestCase):
                          self.stage('clock', 'master_consumption')['status'])
         temp_seed = self.stage('temperature', 'seeded')
         self.assertEqual('PASS', temp_seed['status'])
-        self.assertEqual(18.5, temp_seed['evidence']['celsius'])
+        # Legacy VALUES 18.5 is the old mock's raw/10 label, not Celsius:
+        # raw 185 -> 52.5 C -> 525 tenths (the group formats 53).
+        self.assertEqual(185, temp_seed['evidence']['raw'])
+        self.assertEqual(525, temp_seed['evidence']['tenths'])
+        self.assertEqual(52.5, temp_seed['evidence']['celsius'])
+        self.assertEqual(53, temp_seed['evidence']['formatted'])
         self.assertEqual(405, temp_seed['evidence']['sensor_id'])
         self.assertEqual('NO_CLAIM',
                          self.stage('temperature',
@@ -463,6 +470,70 @@ class StageContradictionTest(unittest.TestCase):
         self.assertEqual('NO_CLAIM',
                          result['labels']['clock']['stages']
                          ['bright_text_pixels']['status'])
+
+
+class ExtTempEncodingTest(unittest.TestCase):
+    """The id-405 byte is raw half-degree+offset, never tenths."""
+
+    def test_current_marker_raw_117_is_18_5_c_not_11_7(self):
+        stage = sa.eval_temperature_seed(
+            'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=117 tenths=185 '
+            'source=NAC_MOCK_EXT_TEMP_RAW\n')
+        self.assertEqual(sa.PASS, stage['status'], stage['detail'])
+        self.assertEqual(117, stage['evidence']['raw'])
+        self.assertEqual(185, stage['evidence']['tenths'])
+        self.assertEqual(18.5, stage['evidence']['celsius'])
+        self.assertEqual(19, stage['evidence']['formatted'])
+        self.assertNotIn('11.7', stage['detail'])
+
+    def test_send_only_117_is_18_5_c_not_11_7(self):
+        stage = sa.eval_temperature_seed(
+            'NAC_MOCK_VEHICLE_SEND call=1 path=sensor peer=1 id=405 '
+            'sig=(iiay) len=1 bytes=117\n')
+        self.assertEqual(sa.PASS, stage['status'], stage['detail'])
+        self.assertEqual(18.5, stage['evidence']['celsius'])
+        self.assertNotIn('11.7', stage['detail'])
+
+    def test_legacy_values_18_5c_is_raw_185_not_celsius(self):
+        stage = sa.eval_temperature_seed(
+            'NAC_MOCK_VEHICLE_VALUES powertrain:auto '
+            'published=ext_temp:18.5C(temp_id405),temp_unit:C(id576) '
+            'intended=speed:0\n')
+        self.assertEqual(sa.PASS, stage['status'], stage['detail'])
+        self.assertEqual(185, stage['evidence']['raw'])
+        self.assertEqual(525, stage['evidence']['tenths'])
+        self.assertEqual(52.5, stage['evidence']['celsius'])
+        self.assertEqual(53, stage['evidence']['formatted'])
+
+    def test_current_marker_tenths_contradiction_fails(self):
+        stage = sa.eval_temperature_seed(
+            'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=117 tenths=525\n')
+        self.assertEqual(sa.FAIL, stage['status'])
+        self.assertIn('contradicts', stage['detail'])
+
+    def test_marker_and_send_disagreement_fails(self):
+        stage = sa.eval_temperature_seed(
+            'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=117 tenths=185\n'
+            'NAC_MOCK_VEHICLE_SEND call=1 path=sensor peer=1 id=405 '
+            'sig=(iiay) len=1 bytes=185\n')
+        self.assertEqual(sa.FAIL, stage['status'])
+        self.assertIn('does not match', stage['detail'])
+
+    def test_unavailable_sentinel_is_not_a_temperature(self):
+        stage = sa.eval_temperature_seed(
+            'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=251 tenths=-1\n')
+        self.assertEqual(sa.FAIL, stage['status'])
+        self.assertIn('unavailable sentinel', stage['detail'])
+
+    def test_g3_visible_stock_text_is_not_mock_sensor_attribution(self):
+        # G3 accepts the rendered stock TEXT; the ext readout must keep saying
+        # the direct shared-memory write is not mock-sensor attribution.
+        accepted = sa.evaluate_run(G3, require='temperature')
+        self.assertTrue(accepted['accepted'])
+        rec = etr.analyse((G3 / 'console.log').read_text(errors='replace'))
+        self.assertEqual('shm-standin', rec['status'])
+        self.assertEqual('shared-memory-standin', rec['attribution'])
+        self.assertFalse(rec['accepted'])
 
 
 class CalibratedStockInkTest(unittest.TestCase):

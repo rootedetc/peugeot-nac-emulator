@@ -61,7 +61,8 @@ def mock_src() -> str:
 
 
 class KnobReachedTheHelper(unittest.TestCase):
-    """Claim 1: ARMED is authoritative, and neither launcher forwards the knobs."""
+    """Claim 1: ARMED is authoritative; the RT launcher is wired, the stock
+    overlay launcher is still missing the rename/relisten knobs."""
 
     def test_armed_is_printed_before_every_guard(self):
         """ARMED must be emitted in the knob-parse block, not behind a state check.
@@ -96,21 +97,25 @@ class KnobReachedTheHelper(unittest.TestCase):
         self.assertGreater(guard, parse,
                            'ARMED must sit directly under `if (g_sensor_rename)`')
 
-    def test_neither_launcher_forwards_the_knobs(self):
-        """Both helper launchers pass a fixed list; the run7/8 knobs are not in it.
+    def test_rt_launcher_forwards_the_knobs_and_the_stock_overlay_does_not(self):
+        """The run9 plumbing fix landed in the RT lane only.
 
-        If this test starts failing because someone added them, that is the fix
-        landing -- update the note and drop the xfail rather than the assertion.
+        services.d is wired (the witness lane can now arm R-a); the
+        stock-overlay launcher still drops the knobs, so a stock-lane T-variant
+        would remain INERT until that copy (and stock_full_boot.mock_env_lines)
+        forwards them.
         """
+        knobs = ('NAC_MOCK_VEHICLE_SENSOR_RENAME',
+                 'NAC_MOCK_VEHICLE_PEER_RELISTEN')
+        rt, stock = LAUNCHERS
         for path in LAUNCHERS:
             self.assertTrue(path.is_file(), f'missing launcher {path}')
-            text = path.read_text()
-            for knob in ('NAC_MOCK_VEHICLE_SENSOR_RENAME',
-                         'NAC_MOCK_VEHICLE_PEER_RELISTEN'):
-                self.assertNotIn(
-                    knob, text,
-                    f'{path.name} now forwards {knob}: the run9 plumbing fix landed; '
-                    'update notes/exttemp-run9-2026-12-07.md §1.2 and this test')
+        for knob in knobs:
+            self.assertIn(knob + '=', rt.read_text(),
+                          f'{rt.name} must hand {knob} to the helper')
+            self.assertNotIn(knob, stock.read_text(),
+                             f'{stock.name} now forwards {knob}: update '
+                             'notes/exttemp-run9-2026-12-07.md §1.2 and this test')
 
     def test_forwarded_list_is_the_place_the_knobs_would_go(self):
         """Sanity: the launchers DO forward a list, so 'not forwarded' is meaningful."""

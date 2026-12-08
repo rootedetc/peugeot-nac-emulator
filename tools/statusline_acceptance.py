@@ -78,6 +78,12 @@ BANDS = {
 MASTER_APP = 'ovip-sys-hmi-uifwkmasterprocess'
 DATE_TIME_DISP_KEY = 'ERG_DSN_BTEL_DATE_TIME_DISP_000'
 FRAME_SIZE = (1920, 720)
+EXT_TEMP_SENSOR_ID = 405
+# The shipped CExtTemperature encoding: raw = C*2 + 80, tenths = (raw-80)*5.
+# A raw byte above 250 is the unavailable sentinel, never a temperature.
+EXT_TEMP_RAW_OFFSET = 80
+EXT_TEMP_TENTHS_PER_RAW = 5
+EXT_TEMP_RAW_VALID_MAX = 250
 # Calibrated against the shipped WHD status line in
 # evidence/statusline-2026-12-06/window-b-run1: both the clock and the outside
 # temperature are real QML text rendered at (121,137,163) (luma 135.2) over a
@@ -118,8 +124,22 @@ RE_CLOCK_SET = re.compile(
 RE_VEHICLE_VALUES = re.compile(
     r'NAC_MOCK_VEHICLE_VALUES .*?published=(?P<published>.*?)'
     r'(?: intended=|$)')
-RE_EXT_TEMP = re.compile(
-    r'ext_temp:(?P<celsius>-?\d+(?:\.\d+)?)C\(temp_id(?P<id>\d+)\)')
+# The id-405 mock byte has two marker generations, and both describe the SAME
+# raw byte -- never tenths:
+#   legacy  VALUES ext_temp:18.5C(temp_id405)  -> the old mock printed raw/10
+#           and labelled it Celsius: 18.5 means raw 185 = 52.5 C shipped, not
+#           18.5 C;
+#   current EXT_TEMP id=405 raw=117 tenths=185, EXTRA id=405 value=117 and
+#           SEND ... id=405 ... bytes=117 -> the raw byte itself (117 = 18.5 C,
+#           185 tenths, group formats 19; "11.7 C" is the raw byte read as
+#           tenths and is wrong).
+RE_EXT_TEMP_LEGACY = re.compile(
+    r'ext_temp:(?P<value>-?\d+(?:\.\d+)?)C\(temp_id(?P<id>\d+)\)')
+RE_EXT_TEMP_CURRENT = re.compile(
+    r'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=(?P<raw>\d+) '
+    r'tenths=(?P<tenths>-?\d+)')
+RE_EXT_TEMP_EXTRA = re.compile(
+    r'NAC_MOCK_VEHICLE_EXTRA id=405 value=(?P<raw>\d+)')
 RE_VEHICLE_SEND = re.compile(
     r'NAC_MOCK_VEHICLE_SEND .*?id=405 .*?len=(?P<len>\d+) '
     r'bytes=(?P<bytes>[0-9.]+)')
@@ -192,6 +212,29 @@ def non_null_ptr(value: str | None) -> bool:
         return int(value[2:], 16) != 0
     except ValueError:
         return False
+
+
+def ext_temp_tenths(raw: int | None) -> int | None:
+    """Shipped CExtTemperature conversion; None for the unavailable sentinel."""
+    if raw is None or raw > EXT_TEMP_RAW_VALID_MAX:
+        return None
+    return (raw - EXT_TEMP_RAW_OFFSET) * EXT_TEMP_TENTHS_PER_RAW
+
+
+def ext_temp_celsius(raw: int | None) -> float | None:
+    tenths = ext_temp_tenths(raw)
+    return None if tenths is None else tenths / 10
+
+
+def format_tenths(tenths: int | None) -> int | None:
+    """TemperatureGroup::getTemperature(): /10, round up when remainder > 4."""
+    if tenths is None:
+        return None
+    sign = -1 if tenths < 0 else 1
+    whole, rest = divmod(abs(tenths), 10)
+    if rest > 4:
+        whole += 1
+    return sign * whole
 
 
 def stage(status: str, detail: str, **evidence) -> dict:
@@ -656,44 +699,80 @@ def eval_clock_seed(text: str) -> dict:
 
 
 def eval_temperature_seed(text: str) -> dict:
+    """Attribute the mock's id-405 byte with the *shipped* encoding.
+
+    Every present source (legacy VALUES label, current EXT_TEMP/EXTRA marker,
+    SEND push marker) must agree on the raw byte.  The raw byte is then decoded
+    with the shipped formula -- raw 117 is 18.5 C / 185 tenths (group formats
+    19), never "11.7 C"; the legacy label 18.5 is raw/10, i.e. raw 185 = 52.5 C.
+    """
     values = _last(RE_VEHICLE_VALUES, text)
-    ext = RE_EXT_TEMP.search(values.group('published')) if values else None
+    published = values.group('published').strip() if values else None
+    legacy = RE_EXT_TEMP_LEGACY.search(published) if published else None
+    current = _last(RE_EXT_TEMP_CURRENT, text)
+    extra = _last(RE_EXT_TEMP_EXTRA, text)
     sends = _all(RE_VEHICLE_SEND, text)
+
+    sources = {}
+    if legacy:
+        if legacy.group('id') != str(EXT_TEMP_SENSOR_ID):
+            return stage(FAIL, f'ext_temp id is {legacy.group("id")}, '
+                               f'not {EXT_TEMP_SENSOR_ID}', published=published)
+        # The legacy mock printed raw/10 and labelled it Celsius.
+        sources['legacy_values'] = int(round(float(legacy.group('value')) * 10))
+    if current:
+        sources['ext_temp_marker'] = int(current.group('raw'))
+    if extra:
+        sources['signals_extra'] = int(extra.group('raw'))
+    send_raws = []
+    for match in sends:
+        first = match.group('bytes').split('.')[0]
+        if first.isdigit():
+            send_raws.append(int(first))
+    if send_raws:
+        if len(set(send_raws)) > 1:
+            return stage(FAIL, 'send markers disagree on the id-405 raw byte: '
+                               + ','.join(str(v) for v in sorted(set(send_raws))),
+                         published=published)
+        sources['send_markers'] = send_raws[-1]
+
     evidence = {
-        'published': values.group('published').strip() if values else None,
-        'sensor_id': int(ext.group('id')) if ext else None,
-        'celsius': float(ext.group('celsius')) if ext else None,
+        'published': published,
+        'sensor_id': EXT_TEMP_SENSOR_ID,
+        'sources': dict(sources),
         'send_markers': len(sends),
-        'send_bytes': [m.group('bytes') for m in sends],
+        'raw': None,
+        'tenths': None,
+        'celsius': None,
+        'formatted': None,
     }
-    if ext and ext.group('id') != '405':
-        return stage(FAIL, f'ext_temp id is {ext.group("id")}, not 405',
+    if not sources:
+        return stage(NO_CLAIM, 'no id-405 raw byte in any mock marker '
+                               '(EXT_TEMP, EXTRA, legacy VALUES or SEND)',
                      **evidence)
-    if ext:
-        expected = round(float(ext.group('celsius')) * 10)
-        for match in sends:
-            raw = match.group('bytes').split('.')
-            if len(raw) != 1 or not raw[0].isdigit() \
-                    or int(raw[0]) != expected:
-                return stage(
-                    FAIL,
-                    f'sensor send {match.group("bytes")} does not match '
-                    f'published {ext.group("celsius")} C',
-                    **evidence)
-        return stage(PASS, f'mock publishes ext_temp {ext.group("celsius")} C '
-                           f'(id 405); sensor sends '
-                           f'{"consistent" if sends else "not logged"}',
+    raws = set(sources.values())
+    if len(raws) > 1:
+        return stage(FAIL, 'id-405 raw source does not match across markers: '
+                           + ', '.join(f'{k}={v}'
+                                       for k, v in sorted(sources.items())),
                      **evidence)
-    if sends:
-        raw = sends[-1].group('bytes').split('.')
-        if len(raw) == 1 and raw[0].isdigit():
-            celsius = int(raw[0]) / 10
-            evidence['celsius'] = celsius
-            return stage(PASS, f'sensor id 405 send bytes={raw[0]} '
-                               f'({celsius:.1f} C); published line absent',
-                         **evidence)
-    return stage(NO_CLAIM, 'no published ext_temp and no id-405 send marker',
-                 **evidence)
+    raw = raws.pop()
+    tenths = ext_temp_tenths(raw)
+    evidence.update(raw=raw, tenths=tenths, celsius=ext_temp_celsius(raw),
+                    formatted=format_tenths(tenths))
+    if current and tenths is not None:
+        marker_tenths = int(current.group('tenths'))
+        if marker_tenths != tenths:
+            return stage(FAIL, f'EXT_TEMP marker tenths={marker_tenths} '
+                               f'contradicts raw={raw} -> {tenths}', **evidence)
+    if raw > EXT_TEMP_RAW_VALID_MAX:
+        return stage(FAIL, f'raw={raw} is the unavailable sentinel '
+                           f'(>{EXT_TEMP_RAW_VALID_MAX}), not a temperature',
+                     **evidence)
+    return stage(PASS, f'id 405 raw={raw} = {evidence["celsius"]:g} C by the '
+                       f'shipped encoding ({tenths} tenths; group formats '
+                       f'{evidence["formatted"]}); sources: '
+                       + ', '.join(sorted(sources)), **evidence)
 
 
 def eval_master_consumption(text: str, label: str) -> dict:
