@@ -1,0 +1,16 @@
+qemu-gate: acquired slot 5 (pid 2186)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:5955,5956,5957,5958,5959,5960,5961 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-6j23fulz
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:6005 -> guest 10.0.2.15:6005
+QEMU pid 2221; diagnostic lane
+Console: /tmp/nac-visible-6j23fulz/console.log
+QMP: /tmp/nac-visible-6j23fulz/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 733 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-6j23fulz/extra.cmd
+G2 master startup exhausted before carousel
+G2 {"evidence": {"console": "/private/tmp/w4/g2-nav-5/console-no-master.log", "dir": "/private/tmp/w4/g2-nav-5", "home_png": null, "home_png_checked": false, "notes": [], "open_png": null, "open_png_checked": false, "open_png_sha256": null, "open_ppm": null, "sent_commands": 0, "tag": "no-master"}, "finished": "2026-12-08T22:26:43", "g2_pass": false, "home": false, "home_proof": "none", "home_reasons": ["home_witness helpers not staged", "home proof never ran for this tile"], "home_verdict": null, "installable": false, "notes": [], "open": false, "open_frame": null, "open_reasons": [], "sent_commands": 0, "separate": true, "show_delta": null, "tile": "nav", "vehicle_tested": false, "verdict": "separate:nav"}
+G2 DONE tile=nav pass=False exit=1 tag=no-master
+Guest launcher exited (1); logs in /tmp/nac-visible-6j23fulz
+nav lane rc=1
