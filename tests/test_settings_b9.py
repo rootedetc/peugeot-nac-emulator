@@ -165,7 +165,20 @@ class RctDeclaration(unittest.TestCase):
         out = self.tmp / 'regen.itz'
         written, problems = fixture.build(out=out, base=contract.BASE_RCT)
         self.assertEqual([], problems)
-        self.assertEqual(contract.B9_RCT.read_bytes(), Path(written).read_bytes())
+        # Byte equality is not the contract: SQLite records the writing host
+        # library's version in the header, so a checked-in asset made with
+        # libsqlite3 3.54.1 and a regeneration with 3.55.0 differ in header
+        # bytes 98-99 only (same pages, same rows). What must reproduce is the
+        # logical database: every base RCT row unchanged plus exactly the
+        # three declared profile-name rows (verify_staged_rct above already
+        # pins their responsible/type/permission/max_size).
+        regenerated = contract.read_rows(Path(written))
+        self.assertEqual(contract.read_rows(contract.B9_RCT), regenerated)
+        base = contract.read_rows(contract.BASE_RCT)
+        self.assertEqual(set(base) | set(contract.PROFILE_NAME_KEYS),
+                         set(regenerated))
+        for key, row in base.items():
+            self.assertEqual(row, regenerated[key], key)
 
     def test_opt_in_helper(self):
         self.assertTrue(contract.profile_names_enabled({'NAC_RT_PCL_PROFILE_NAMES': '1'}))
