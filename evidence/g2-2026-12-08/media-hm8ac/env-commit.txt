@@ -1,0 +1,13 @@
+G2 media open+HOME validation - env/commit record
+date_utc: 2026-12-08
+worktree: /Users/marko/.local/share/opencode/worktree/b7cbce/fleet-home-mailbox-ascii
+commit: 8ac6854158981dfa3abc4b3d0017a9915ff59156 (main tip; clean)
+initrd: emulator-rt/images/rt.cpio.gz -> g2-w1/emulator-rt/images/rt.cpio.gz (read-only symlink)
+initrd_sha256: b36805ed533679c17c26fb9ac605c21bf2eee0427694f64f895cce0b38593e6f (49776039 bytes)
+firmware: firmware -> /Users/marko/Documents/peugeot/firmware (read-only symlink)
+zImage_sha256: 6b20aa706a3d155c95b538c8e9d58c6b178ff6819c8b7db995c706612648c852
+board-rt.dtb_sha256: 805fa06aaa16293f2c8f64ac1d5e6b5f7466d44fcf69e0902ac0f400b1217c52
+rootfs-sd.img_sha256: 6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d
+gate_env: NAC_QEMU_SLOTS=10 NAC_QEMU_MAX_HOST_SLOTS=2 NAC_QEMU_SLOT_PREF=1
+guest_env: NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=1G NAC_RT_CRASH_PRELOAD=1 NAC_HOME_TRACE=1 NAC_HOME_HKS=1 NAC_HOME_PROBE=0 NAC_HOME_CMD_RETRIES=1 SIX_HOME_TRACE=1 SIX_BOOT_RETRIES=0 SIX_TILE_RETRIES=0 SIX_DEADLINE=420 SIX_APP_WAIT=300 SIX_PREFLIGHT_WAIT=300 NAC_W1_BROKER_HOOK=1 NAC_TILE_MMS_MODE=mock NAC_MMS_MOCK_DEVICE=jukebox
+command: sh tools/qemu_gate.sh python3 -u tools/g2_combined.py --tile media --evidence /tmp/g2-media-hm8ac
