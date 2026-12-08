@@ -1,0 +1,16 @@
+# Bounded decisive excerpt from console-exit.log (sha256 8a0419af6bec6991c68d777f2254bb14687a0d744304de911f14dd1434935b96, 64531 B).
+# ABSENT in the full log (count=0): NAC_TILE_START_BEGIN | NAC_TILE_APP_LAUNCH tile=climate | NAC_TILE_CLIMATE_OWNER | NAC_TILE_CLIMATE_REPORT | NAC_TILE_APP_SHOW tile=climate | NAC_RT_COMBINED_CAROUSEL_READY
+# PRESENT (bounded to the master-stall lines):
+NAC_MASTER_MOCK_DEAD name=com.ovip.afw.ProfileManagement owned=1 pid=651 lived=0 wait=8s
+NAC_MASTER_MOCK_RESTART reason=not_live name=com.ovip.afw.ProfileManagement what=profile attempt=1
+NAC_MASTER_MOCK_RESTART_FAILED name=com.ovip.afw.ProfileManagement owned=1
+NAC_MASTER_MOCK_DEAD name=com.contiautomotive.sensor owned=1 pid=632 lived=0 wait=8s
+NAC_MASTER_MOCK_RESTART reason=not_live name=com.contiautomotive.sensor what=vehicle attempt=1
+NAC_MASTER_MOCK_RESTART_FAILED name=com.contiautomotive.sensor owned=1
+NAC_MASTER_START attempt=1 t=981164109 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MASTER_WAIT owned=0 wait=60s attempt=1 pid=1330 lived=0 comm=UIFwkMasterProc
+NAC_MASTER_WATCH_BEGIN secs=20
+NAC_MASTER_RETRY reason=not_owned attempt=2
+NAC_MASTER_START attempt=2 t=1292240700 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MASTER_WAIT owned=0 wait=60s attempt=2 pid=1815 lived=0 comm=UIFwkMasterProc
+NAC_MASTER_START_FAILED attempts=2
