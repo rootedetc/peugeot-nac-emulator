@@ -17,11 +17,12 @@ The expected tenths value is derived with the shipped master's own conversion:
 ``(raw - 0x50) * 5`` (decomp/hmimaster-full.c,
 CExtTemperature::SM::do_STATE_EXT_TEMP_CELSIUS). Raw 117 -> 185 tenths = 18.5 C.
 
-Two mock marker generations are understood: the current
-``NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=117 tenths=185`` / ``EXTRA id=405
-value=117`` markers, and the legacy ``ext_temp:18.5C(temp_id405)`` VALUES label,
-which printed raw/10 as Celsius (18.5 means raw 185 = 52.5 C shipped, not
-18.5 C).  The raw byte is never rendered as tenths: 117 is 18.5 C, not 11.7 C.
+Raw/value sources are the current wire markers
+``NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=117 tenths=185`` and ``EXTRA id=405
+value=117``.  The legacy ``ext_temp:18.5C(temp_id405)`` VALUES label is
+descriptive only: the old mock printed it as a hard-coded string (independent
+of the raw byte), so no raw byte is ever inferred from it.  The raw byte is
+never rendered as tenths: 117 is 18.5 C, not 11.7 C.
 A direct SettingsSharedMemory write (``NAC_SETTINGS_SHM state=write``) is a
 stand-in: it is reported as ``shm-standin`` and is never promoted to mock-sensor
 attribution, however plausible the visible stock text is.
@@ -151,26 +152,21 @@ def analyse(text):
     def value(label):
         return hits[label]['value']
 
-    # Every present id-405 source must agree on the RAW byte. The legacy
-    # VALUES label printed raw/10 as Celsius (18.5 = raw 185); the current
-    # markers print the raw byte itself. A disagreement is a real conflict,
-    # never a reason to pick the more convenient number.
+    # Only wire/raw markers can name the RAW byte and every present one must
+    # agree. The legacy VALUES label is a hard-coded string from the old mock
+    # (62da13ce^ substituted only g_powertrain), so it stays descriptive: it
+    # can neither seed nor contradict the raw byte.
     mock_sources = {}
     if hit('mock_temp_marker'):
         mock_sources['ext_temp_marker'] = int(value('mock_temp_marker')[0])
     if hit('mock_extra_405'):
         mock_sources['signals_extra'] = int(value('mock_extra_405'))
-    if hit('mock_values_legacy'):
-        mock_sources['legacy_values'] = int(
-            round(float(value('mock_values_legacy')) * 10))
     mock_raw_conflict = len(set(mock_sources.values())) > 1
     mock_raw = None
     if hit('mock_temp_marker'):
         mock_raw = int(value('mock_temp_marker')[0])
     elif hit('mock_extra_405'):
         mock_raw = int(value('mock_extra_405'))
-    elif hit('mock_values_legacy'):
-        mock_raw = int(round(float(value('mock_values_legacy')) * 10))
 
     marker_tenths = None
     if hit('mock_temp_marker'):
@@ -240,6 +236,9 @@ def analyse(text):
         'key': EXT_TEMP_KEY,
         'hits': hits,
         'mock_raw': mock_raw,
+        'legacy_values_label': (value('mock_values_legacy')
+                                if hit('mock_values_legacy') else None),
+        'legacy_values_descriptive_only': hit('mock_values_legacy'),
         'mock_raw_sources': mock_sources,
         'mock_raw_conflict': mock_raw_conflict,
         'mock_marker_tenths': marker_tenths,

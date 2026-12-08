@@ -194,12 +194,14 @@ class RealTerraEvidenceTest(unittest.TestCase):
                          self.stage('clock', 'master_consumption')['status'])
         temp_seed = self.stage('temperature', 'seeded')
         self.assertEqual('PASS', temp_seed['status'])
-        # Legacy VALUES 18.5 is the old mock's raw/10 label, not Celsius:
-        # raw 185 -> 52.5 C -> 525 tenths (the group formats 53).
-        self.assertEqual(185, temp_seed['evidence']['raw'])
-        self.assertEqual(525, temp_seed['evidence']['tenths'])
-        self.assertEqual(52.5, temp_seed['evidence']['celsius'])
-        self.assertEqual(53, temp_seed['evidence']['formatted'])
+        # The legacy VALUES 18.5C is a hard-coded old-mock label, not a value:
+        # keep it descriptive and claim no raw byte / temperature.
+        self.assertEqual('18.5', temp_seed['evidence']['legacy_values_label'])
+        self.assertTrue(
+            temp_seed['evidence']['legacy_values_descriptive_only'])
+        self.assertIsNone(temp_seed['evidence']['raw'])
+        self.assertIsNone(temp_seed['evidence']['celsius'])
+        self.assertFalse(temp_seed['evidence']['value_claimed'])
         self.assertEqual(405, temp_seed['evidence']['sensor_id'])
         self.assertEqual('NO_CLAIM',
                          self.stage('temperature',
@@ -415,7 +417,8 @@ class StageContradictionTest(unittest.TestCase):
         self.assertEqual('FAIL', result['status'])
         self.assertIn('CLOCK_SET', result['detail'])
 
-    def test_temperature_send_must_match_the_published_value(self):
+    def test_send_marker_200_is_60_c_not_20_c(self):
+        # The legacy label is descriptive; the SEND bytes are the raw byte.
         text = (
             'NAC_MOCK_VEHICLE_VALUES powertrain:auto '
             'published=ext_temp:18.5C(temp_id405),temp_unit:C(id576) '
@@ -423,8 +426,11 @@ class StageContradictionTest(unittest.TestCase):
             'NAC_MOCK_VEHICLE_SEND call=60 path=sensor peer=1 id=405 '
             'sig=(iiay) len=1 bytes=200\n')
         result = sa.eval_temperature_seed(text)
-        self.assertEqual('FAIL', result['status'])
-        self.assertIn('does not match', result['detail'])
+        self.assertEqual(sa.PASS, result['status'], result['detail'])
+        self.assertEqual(200, result['evidence']['raw'])
+        self.assertEqual(600, result['evidence']['tenths'])
+        self.assertEqual(60.0, result['evidence']['celsius'])
+        self.assertEqual('18.5', result['evidence']['legacy_values_label'])
 
     def test_master_false_is_a_fail_and_true_is_a_pass(self):
         false = sa.eval_master_consumption(
@@ -494,16 +500,19 @@ class ExtTempEncodingTest(unittest.TestCase):
         self.assertEqual(18.5, stage['evidence']['celsius'])
         self.assertNotIn('11.7', stage['detail'])
 
-    def test_legacy_values_18_5c_is_raw_185_not_celsius(self):
+    def test_legacy_values_label_is_descriptive_only(self):
         stage = sa.eval_temperature_seed(
             'NAC_MOCK_VEHICLE_VALUES powertrain:auto '
             'published=ext_temp:18.5C(temp_id405),temp_unit:C(id576) '
             'intended=speed:0\n')
         self.assertEqual(sa.PASS, stage['status'], stage['detail'])
-        self.assertEqual(185, stage['evidence']['raw'])
-        self.assertEqual(525, stage['evidence']['tenths'])
-        self.assertEqual(52.5, stage['evidence']['celsius'])
-        self.assertEqual(53, stage['evidence']['formatted'])
+        self.assertEqual('18.5', stage['evidence']['legacy_values_label'])
+        self.assertTrue(stage['evidence']['legacy_values_descriptive_only'])
+        self.assertIsNone(stage['evidence']['raw'])
+        self.assertIsNone(stage['evidence']['tenths'])
+        self.assertIsNone(stage['evidence']['celsius'])
+        self.assertFalse(stage['evidence']['value_claimed'])
+        self.assertIn('descriptive only', stage['detail'])
 
     def test_current_marker_tenths_contradiction_fails(self):
         stage = sa.eval_temperature_seed(

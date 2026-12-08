@@ -181,15 +181,40 @@ class ReadoutChain(unittest.TestCase):
         self.assertEqual(result['attribution'], 'mock-sensor')
         self.assertTrue(result['accepted'])
 
-    def test_legacy_values_label_is_raw_over_ten(self):
-        # The old mock printed raw/10 as Celsius; 18.5 is raw 185 = 52.5 C.
+    def test_legacy_values_label_is_descriptive_only(self):
+        # 62da13ce^ printed a hard-coded ext_temp:18.5C(temp_id405); it never
+        # encoded the raw byte, so no value may be inferred from it.
         text = ('NAC_MOCK_VEHICLE_VALUES powertrain:auto '
                 'published=ext_temp:18.5C(temp_id405),temp_unit:C(id576) '
                 'intended=speed:0\n')
         result = readout.analyse(text)
-        self.assertEqual(result['mock_raw'], 185)
-        self.assertEqual(result['expected_tenths'], 525)
-        self.assertEqual(result['expected_display_c'], 53)
+        self.assertIsNone(result['mock_raw'])
+        self.assertIsNone(result['expected_tenths'])
+        self.assertEqual('18.5', result['legacy_values_label'])
+        self.assertTrue(result['legacy_values_descriptive_only'])
+
+    def test_legacy_label_never_overrides_a_wire_record(self):
+        text = ('NAC_MOCK_VEHICLE_VALUES powertrain:auto '
+                'published=ext_temp:18.5C(temp_id405),temp_unit:C(id576) '
+                'intended=speed:0\n'
+                'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=117 tenths=185 '
+                'source=NAC_MOCK_EXT_TEMP_RAW\n')
+        result = readout.analyse(text)
+        self.assertEqual(117, result['mock_raw'])
+        self.assertEqual(185, result['expected_tenths'])
+        self.assertEqual(19, result['expected_display_c'])
+        self.assertFalse(result['mock_raw_conflict'])
+
+    def test_run6_console_has_no_id405_wire_record(self):
+        # run6 carries only the hard-coded legacy label: the RAW=117 entry-line
+        # override was not forwarded to the helper and left no wire record, so
+        # neither 117 nor 185 may be inferred from the console.
+        console = (REPO / 'evidence' / 'ext-temperature-2026-12-07' /
+                   'run6' / 'console-final-end.log')
+        result = readout.analyse(console.read_text(errors='replace'))
+        self.assertIsNone(result['mock_raw'])
+        self.assertEqual('18.5', result['legacy_values_label'])
+        self.assertEqual('fixture-but-not-available', result['status'])
 
     def test_marker_tenths_contradiction_is_flagged(self):
         text = GOOD_LOG.replace('raw=117 tenths=185', 'raw=117 tenths=525')

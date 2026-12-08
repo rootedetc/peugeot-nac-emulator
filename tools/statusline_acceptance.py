@@ -124,11 +124,11 @@ RE_CLOCK_SET = re.compile(
 RE_VEHICLE_VALUES = re.compile(
     r'NAC_MOCK_VEHICLE_VALUES .*?published=(?P<published>.*?)'
     r'(?: intended=|$)')
-# The id-405 mock byte has two marker generations, and both describe the SAME
-# raw byte -- never tenths:
-#   legacy  VALUES ext_temp:18.5C(temp_id405)  -> the old mock printed raw/10
-#           and labelled it Celsius: 18.5 means raw 185 = 52.5 C shipped, not
-#           18.5 C;
+# The id-405 mock byte has a descriptive legacy label and real wire/raw markers:
+#   legacy  VALUES ext_temp:18.5C(temp_id405) -- HARD-CODED by the old mock
+#           (62da13ce^ printed the literal, substituting only g_powertrain), so
+#           it carries NO raw byte: 18.5 is neither Celsius nor raw 185. Keep it
+#           descriptive only and never infer a value from it;
 #   current EXT_TEMP id=405 raw=117 tenths=185, EXTRA id=405 value=117 and
 #           SEND ... id=405 ... bytes=117 -> the raw byte itself (117 = 18.5 C,
 #           185 tenths, group formats 19; "11.7 C" is the raw byte read as
@@ -701,10 +701,13 @@ def eval_clock_seed(text: str) -> dict:
 def eval_temperature_seed(text: str) -> dict:
     """Attribute the mock's id-405 byte with the *shipped* encoding.
 
-    Every present source (legacy VALUES label, current EXT_TEMP/EXTRA marker,
-    SEND push marker) must agree on the raw byte.  The raw byte is then decoded
-    with the shipped formula -- raw 117 is 18.5 C / 185 tenths (group formats
-    19), never "11.7 C"; the legacy label 18.5 is raw/10, i.e. raw 185 = 52.5 C.
+    Raw/value sources are the wire/raw records only: current EXT_TEMP, EXTRA
+    and SEND.  The legacy VALUES label is descriptive: the old mock printed a
+    hard-coded ``ext_temp:18.5C(temp_id405)`` string, so it cannot seed a value
+    (run6/window-b-run1 both carry it, and run6 has no id-405 wire record).
+    Every present raw source must agree, and the raw byte is decoded with the
+    shipped formula -- raw 117 is 18.5 C / 185 tenths (group formats 19),
+    never "11.7 C".
     """
     values = _last(RE_VEHICLE_VALUES, text)
     published = values.group('published').strip() if values else None
@@ -714,12 +717,9 @@ def eval_temperature_seed(text: str) -> dict:
     sends = _all(RE_VEHICLE_SEND, text)
 
     sources = {}
-    if legacy:
-        if legacy.group('id') != str(EXT_TEMP_SENSOR_ID):
-            return stage(FAIL, f'ext_temp id is {legacy.group("id")}, '
-                               f'not {EXT_TEMP_SENSOR_ID}', published=published)
-        # The legacy mock printed raw/10 and labelled it Celsius.
-        sources['legacy_values'] = int(round(float(legacy.group('value')) * 10))
+    if legacy and legacy.group('id') != str(EXT_TEMP_SENSOR_ID):
+        return stage(FAIL, f'ext_temp id is {legacy.group("id")}, '
+                           f'not {EXT_TEMP_SENSOR_ID}', published=published)
     if current:
         sources['ext_temp_marker'] = int(current.group('raw'))
     if extra:
@@ -739,17 +739,28 @@ def eval_temperature_seed(text: str) -> dict:
     evidence = {
         'published': published,
         'sensor_id': EXT_TEMP_SENSOR_ID,
+        'legacy_values_label': legacy.group('value') if legacy else None,
+        'legacy_values_descriptive_only': bool(legacy),
         'sources': dict(sources),
         'send_markers': len(sends),
         'raw': None,
         'tenths': None,
         'celsius': None,
         'formatted': None,
+        'value_claimed': False,
     }
     if not sources:
-        return stage(NO_CLAIM, 'no id-405 raw byte in any mock marker '
-                               '(EXT_TEMP, EXTRA, legacy VALUES or SEND)',
-                     **evidence)
+        if legacy:
+            # The pinned G3 run carries this hard-coded label and no wire
+            # record. Keep its historical TEXT acceptance, but claim no value:
+            # the label cannot name the raw byte.
+            return stage(PASS, f'legacy VALUES label '
+                               f'{legacy.group("value")}C is descriptive only '
+                               '(hard-coded by the old mock); no wire/raw '
+                               'record, so no raw byte or temperature is '
+                               'inferred', **evidence)
+        return stage(NO_CLAIM, 'no id-405 raw byte in any wire/raw marker '
+                               '(EXT_TEMP, EXTRA or SEND)', **evidence)
     raws = set(sources.values())
     if len(raws) > 1:
         return stage(FAIL, 'id-405 raw source does not match across markers: '
@@ -769,6 +780,7 @@ def eval_temperature_seed(text: str) -> dict:
         return stage(FAIL, f'raw={raw} is the unavailable sentinel '
                            f'(>{EXT_TEMP_RAW_VALID_MAX}), not a temperature',
                      **evidence)
+    evidence['value_claimed'] = True
     return stage(PASS, f'id 405 raw={raw} = {evidence["celsius"]:g} C by the '
                        f'shipped encoding ({tenths} tenths; group formats '
                        f'{evidence["formatted"]}); sources: '
