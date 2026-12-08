@@ -4,7 +4,7 @@
 
 - [`../GOALS.md`](../GOALS.md) — canonical goals, Definition of Done, operating
   rules, repo strategy.
-- [`STATUS-2026-11-27.md`](STATUS-2026-11-27.md) — verified state, blockers,
+- [`STATUS-2026-12-08.md`](STATUS-2026-12-08.md) — verified state, blockers,
   task queue, known traps.
 - [`INDEX.md`](INDEX.md) — this archive's map: which notes are current lane
   references and which are historical handoffs.

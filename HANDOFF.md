@@ -1,8 +1,8 @@
 # HANDOFF — Peugeot NAC emulator project (READ THIS FIRST)
 
-> **START HERE (refreshed 2026-12-06).** Read in
+> **START HERE (refreshed 2026-12-08).** Read in
 > this order: (1) [`GOALS.md`](GOALS.md) — canonical goals/DoD/rules;
-> (2) [`notes/STATUS-2026-12-07.md`](notes/STATUS-2026-12-07.md) — **current
+> (2) [`notes/STATUS-2026-12-08.md`](notes/STATUS-2026-12-08.md) — **current
 > board**: proven capabilities with evidence, blockers B1–B9 + the next
 > observation for each, and the ordered next actions;
 > (3) [`notes/INDEX.md`](notes/INDEX.md) — current versus historical notes;

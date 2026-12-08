@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-08 — emulator validation and evidence
+
+- Fixed the macOS headless tile witness, HOME helper staging, and the serial
+  shell line limit. The all-six summary requires Navigation and HOME
+  acceptance requires a fresh screenshot. A gated wave reported five app
+  opens and no counted HOME passes; the isolated Media run confirmed one
+  acknowledged dispatch but had no verification record.
+- Verified the accepted clock and temperature capture and added discovery
+  for grouped status-line runs. The temperature readout decodes current
+  sensor records and treats the old hard-coded label as descriptive only.
+  Mock-temperature attribution and full D9 acceptance remain open.
+- Corrected opt-in profile-provider startup ordering and added bounded
+  evidence output for the startup experiment. The Climate rerun stalled
+  before app startup. The rebuilt image was checked for the corrected
+  provider and evidence collector; it has no runtime verdict yet.
+- Added offline-verified Media database export and tightened its reader
+  proof. Fixed Drive value-marker coverage, Wi-Fi mock control and
+  configuration echo, Settings fixture forwarding and evidence validation,
+  and Climate and screen-tour launch commands.
+- See the [current status board](notes/STATUS-2026-12-08.md) for run evidence
+  and remaining acceptance checks.
+
 ## 2026-12-07 — overnight roll-forward
 
 - New current board [`notes/STATUS-2026-12-07.md`](notes/STATUS-2026-12-07.md);

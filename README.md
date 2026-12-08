@@ -12,7 +12,7 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > reference
 > [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
-**Current board (2026-12-07):** [`notes/STATUS-2026-12-07.md`](notes/STATUS-2026-12-07.md)
+**Current board (2026-12-08):** [`notes/STATUS-2026-12-08.md`](notes/STATUS-2026-12-08.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
 
 ## At a glance
@@ -21,17 +21,17 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 |---|---|---|
 | Real firmware boot | **Partial** | Real carousel and sidebars render on healthy boots; intermittent master startup failures remain. A stock-lane zero-failed-unit run is documented, not guaranteed every boot. |
 | Boot budget | **≤45 s unmet** | A branch-only settled A/B measured 63.5/63.0 s baseline and 45.8/47.4 s with faster entry pacing; this is experimental, not a released default or accepted target (§7.18). |
-| Shipped apps and HOME | **Real frames; journeys incomplete** | Media, Settings and Apps have opened real app frames. Recent Media/Settings HOME attempts were rejected as host-focus-only; stock HOME return and switching need fresh fail-closed proof (§7.5, §7.12). |
-| Clock and temperature | **Not yet readable** | Real data reaches the time group, but availability, presentation and visible text remain unproven (§7.5). |
+| Shipped apps and HOME | **Five apps rendered; HOME unproven** | The latest six-tile wave reported open frames for Media, Phone, Settings, Drive and Apps. No tile passed the counted stock HOME proof. Navigation did not open. |
+| Clock and temperature | **Visible in shipped UI** | [An accepted shared-window capture](evidence/statusline-2026-12-06/window-b-run1/VERDICT.md) shows both. The mock outside-temperature sensor path remains unproven. |
 | Navigation | **No map screen** | Factory-data and navcore-provider legs are proven. Owner map data was staged read-only, but NavKit still exits 139; the exact missing dependency is unresolved (§7.11b). |
 | Climate, Media, Settings, Phone, Internet | **Incomplete data journeys** | Opening an app or owning a provider does not prove realistic content, playback, climate or connectivity. See the [goal table](GOALS.md#0-g-list--the-11-bar-canonical). |
 | Instant boot | **Experimental; usable resume unproven** | VM snapshots can be created, but the measured resume attempts stalled; no fresh post-restore interaction or five-second claim (§7.17). |
 | Screen inventory and input bar | **Tools available** | The offline screen inventory and input-bar tooling do not themselves prove complete runtime journeys. |
+| Full acceptance | **Not passing** | The [latest report](evidence/acceptance-report-2026-12-08-wave3/acceptance-report.txt) records G3 PASS, G1/G2 FAIL, and G4–G7 NOT-RUN. |
 
-Section numbers above refer to the preserved
-[historical investigation board](notes/STATUS-2026-11-29.md); current
-capability status and next observations are on the
-[2026-12-07 board](notes/STATUS-2026-12-07.md).
+Numbered historical references point to the
+[investigation archive](notes/STATUS-2026-11-29.md). The
+[current board](notes/STATUS-2026-12-08.md) owns capability status and next steps.
 
 ## Performance model (why TCG, not a hypervisor VM)
 
@@ -67,6 +67,7 @@ GPU/IPU, and still 2–4× slower than native.
 - Open the shipped Media, Phone, Settings, Drive and Apps binaries and see
   their real first frames. A first frame is not proof of a complete open,
   stock-HOME return and relaunch journey.
+- See readable clock and temperature text in the accepted shared-window run.
 - Open the stock FOM popup over the carousel.
 - Drive the emulated USB device model against the shipped kernel probe path.
 - Inspect every boot/run step through the guest console, HMI log, app logs,
@@ -80,9 +81,9 @@ the stream.
 ## What is being worked on
 
 The primary goal is a functional one-to-one VM: reliable startup, stock HOME
-and app switching, readable status text, a real navigation map and realistic
-app data through stock interfaces. Boot speed is a parallel goal. The
-[current board](notes/STATUS-2026-12-07.md) owns the live queue and evidence.
+and app switching, a real navigation map and realistic app data through stock
+interfaces. Boot speed is a parallel goal. The
+[current board](notes/STATUS-2026-12-08.md) owns the live queue and evidence.
 
 ## Blockers that need data or a decision
 
@@ -126,9 +127,10 @@ sh tools/qemu_gate.sh ./run-real.sh --app
 
 If the assets are missing, use the owner's private boot bundle
 (`tools/fetch_boot_bundle.sh`) or the public firmware source and layout in
-`FIRMWARE.md`. QEMU runs only through `tools/qemu_gate.sh`. The default is one
-guest; coordinated runs may use up to three numbered slots (two during runtime
-builds), with per-slot ports and the rules in the fleet brief.
+`FIRMWARE.md`. QEMU runs only through `tools/qemu_gate.sh`. Use one guest for
+isolated validation. The owner Mac supports ten numbered slots, but current
+validation waves should use at most three guests to avoid contention (two
+during builds), with a separate worktree and port range for each guest.
 
 Host-only checks (no QEMU):
 

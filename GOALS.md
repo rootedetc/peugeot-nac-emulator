@@ -24,7 +24,7 @@ host-drawn UI presented as progress is forbidden and gets reverted (G8).
 | # | Capability | Acceptance | Evidence / status |
 |---|---|---|---|
 | G1 | Full boot: real kernel + real rootfs + shipped HMI → carousel + both sidebars, mouse-as-touch | Single command, no manual guest commands; stock lane PASS with **0 failed units**. Boot budget (owner directive 2026-11-28: "much better"): **stage 1 ≤ 45 s**, stretch **≤ 30 s** by `tools/bench_boot.py`; old 90 s D0 remains a floor, not the target | 🟢 90 s floor met: `evidence/boot-bench/mac-d0-boot{1,2}.json` (65.5/78.1 s) + `evidence/p0-stock-mac7/`. Default-pace settled comparison 63.5/63.0 s; opt-in experimental pacing 45.8/47.4 s on `zeron/orch-boot45-entrypace` `b8c503a`. **Neither treatment meets ≤45 s**; no stock-lane reliability verdict follows from the A/B. See [current board](notes/STATUS-2026-12-07.md). |
-| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | `tools/six_tile_witness.py` / `tools/g2_combined.py`: per tile `open=true` (real frame pixels) and `home=true` from the **stock vehicle input command 0x20** (`ClientBroker::sltForceInputNotification` → `CommandManager` → `requestShow(HMI_2115)`), proved by a counted new carousel requestShow | 🟡 **Several app frames proven; all-six journeys unmet.** A prior Apps run counted a carousel return at guest level after one dispatch, but the combined witness has yet to confirm both halves in a run. Nav remains open. See the [current board](notes/STATUS-2026-12-08.md). |
+| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | `tools/six_tile_witness.py` / `tools/g2_combined.py`: per tile `open=true` (real frame pixels) and `home=true` from the **stock vehicle input command 0x20** (`ClientBroker::sltForceInputNotification` → `CommandManager` → `requestShow(HMI_2115)`), proved by a counted new carousel requestShow | 🟡 **Five app open frames reported; all-six journeys unmet.** The current wave did not open Nav and no tile passed counted stock HOME. A prior Apps run counted a return at guest level, and the isolated Media run acknowledged one dispatch without a crash. See the [current board](notes/STATUS-2026-12-08.md). |
 | G3 | Status line: real HH:MM clock + temperature rendered by the shipped UI | Stock-lane PNG with real clock/temp text read from group data; no fake text | 🟢 **ACCEPTED 2026-12-06** (merged `53be85c8`): a real shared-window 1920×720 frame shows clock and temperature text with measured bright pixels; 0 failed units/crashes. Mock sensor-to-temperature value path remains a separate honesty limit. See [current board](notes/STATUS-2026-12-07.md). |
 | G4 | Climate/AC: real climate UI driven by mock CAN/sensor data through real service paths | Climate screen frame from shipped QML fed by mock sensor providers | 🔴 **No accepted AC frame.** An earlier watch used the wrong name: the adaptor registers `com.ovip.hmi.ClimateService`, not `com.ovip.hmi.ClimateHMIService`; ownership and real climate data in the UI remain unproven. See [current board](notes/STATUS-2026-12-07.md) and [ownership analysis](notes/re/climate-service-ownership-2026-12-06.md). |
 | G5 | Media: mock song/library data through real persistence (RCT/PCL); real Media app browses and plays | Media app browsing mock library + playback state via real audio service | 🔴 radio/audio mocks walled off (D5 partial) |
@@ -188,9 +188,10 @@ that will become its future repo. If unsure, ask/record in
 1. **Safety/honesty:** no firmware/NAND/eMMC/SWL writes; QEMU `snapshot=on`
    except the documented instant-boot disposable-overlay exception in `AGENTS.md`;
    never claim on-car/flashable proof; label every limitation.
-2. **QEMU only through `sh tools/qemu_gate.sh`**; default one, up to three
-   coordinated numbered slots (two during runtime builds), per the fleet brief.
-   Leave no QEMU running at the end of a session.
+2. **QEMU only through `sh tools/qemu_gate.sh`**. The owner Mac supports ten
+   numbered slots; use at most three guests for the current validation waves
+   (two during runtime builds) to avoid contention. Use one worktree per guest
+   and leave no QEMU running at the end of a session.
 3. **Evidence per claim:** every capability claim links an `evidence/<dir>` with
    markers/logs/PNG or a committed note; stalled/flaky runs are labelled as
    such, never deleted and never counted as pass.
