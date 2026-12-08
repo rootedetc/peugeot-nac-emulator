@@ -168,9 +168,8 @@ def combined_summary(tile_rows: dict, *, tiles=TILES) -> dict:
     Input is ``{tile: row}`` where a row is the per-tile JSON (``open``,
     ``home``, ``verdict``). A missing tile, a row whose status is not ``pass``,
     or a row whose two fields disagree with its status is NOT green. The nav
-    tile is listed as ``separate:nav`` when it is not green but can neither
-    contribute a PASS nor block one: the summary says so explicitly instead of
-    a silent skip.
+    tile is listed as ``separate:nav`` when it is not green, and still blocks
+    the all-six pass.
     """
     per: dict = {}
     all_green = True
@@ -180,12 +179,10 @@ def combined_summary(tile_rows: dict, *, tiles=TILES) -> dict:
             per[tile] = {'status': ('separate:' + tile) if tile in HELD_OUT
                          else 'missing',
                          'open': False, 'home': False}
-            if tile not in HELD_OUT:
-                all_green = False
+            all_green = False
             continue
-        green = bool(row.get('open') and row.get('home') and
-                     row.get('verdict') == 'pass' and
-                     row.get('g2_pass', True))
+        green = (row.get('open') is True and row.get('home') is True and
+                 row.get('verdict') == 'pass' and row.get('g2_pass') is True)
         per[tile] = {
             'status': 'pass' if green else (
                 ('separate:' + tile) if tile in HELD_OUT else 'no-claim'),
@@ -195,8 +192,6 @@ def combined_summary(tile_rows: dict, *, tiles=TILES) -> dict:
             'show_delta': row.get('show_delta'),
             'evidence': row.get('evidence'),
         }
-        if tile in HELD_OUT:
-            continue
         all_green = all_green and green
     return {
         'pass': bool(all_green),
@@ -238,14 +233,12 @@ def open_report(*, pixels: int, threshold: int, bridge_loaded: bool,
     return {'open': ok, 'reasons': reasons, 'frame': frame}
 
 
-def capture_stream_png(server, stream: str, path: Path) -> dict | None:
+def capture_stream_png(frame, stream: str, path: Path) -> dict | None:
     """Write ONE stream's own raw frame (not the composite) as PNG + PPM.
 
     ``server.save_png`` dumps the composited frame; for a per-tile OPEN claim
-    the app's own stream frame is the evidence, so it is taken from
-    ``stream_frames[stream]`` and hashed from its raw pixels.
+    the caller supplies the same app-stream frame it measured.
     """
-    frame = (getattr(server, 'stream_frames', {}) or {}).get(stream)
     if frame is None:
         return None
     import rt_viewer  # noqa: PLC0415 - heavy import, only needed at run time
@@ -354,7 +347,7 @@ class G2Witness:
             'open_png_sha256': frame.get('sha256'),
             'open_ppm': frame.get('ppm'),
             'home_png': ((self.home_verdict or {}).get('frame') or {}).get('png'),
-            'console': str(self.ev / 'console.log'),
+            'console': None,
             'sent_commands': len(self.sent),
             'notes': self.notes[:20],
         }
@@ -370,19 +363,23 @@ class G2Witness:
         report = run_report(self.tile, row, evidence=evidence)
         report.update({
             'open_frame': frame or None,
+            'home_proof': row['home_proof'],
+            'show_delta': row['show_delta'],
+            'home_verdict': self.home_verdict,
             'sent_commands': len(self.sent),
             'notes': self.notes[:20],
             'vehicle_tested': False,
             'installable': False,
             'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
         })
-        (self.ev / REPORT_NAME).write_text(
-            json.dumps(report, indent=2, sort_keys=True) + '\n')
         try:  # keep the console next to the verdict it produced
-            shutil.copy(Path(self.run_dir) / 'console.log',
-                        self.ev / ('console-%s.log' % tag))
+            console_path = self.ev / ('console-%s.log' % tag)
+            shutil.copyfile(Path(self.run_dir) / 'console.log', console_path)
+            evidence['console'] = str(console_path)
         except (OSError, TypeError):
             pass
+        (self.ev / REPORT_NAME).write_text(
+            json.dumps(report, indent=2, sort_keys=True) + '\n')
         self.report = report
         return report
 
@@ -449,14 +446,14 @@ class G2Witness:
             rec['bridge_loaded'] = rec['bridge_loaded'] or (
                 'NAC_RT_BRIDGE_LOADED' in log)
             rec['gl_swap'] = rec['gl_swap'] or ('NAC_RT_GLDIAG swap#' in log)
+            rec['capture_skip'] = rec['capture_skip'] or 'NAC_RT_CAPTURE_SKIP' in log
+        frame = frames.get(self.tile)
+        pixels = self.SIX.nonblack(frame)
         frame_info = (capture_stream_png(
-            self.server, self.tile, self.ev / ('01-%s-open.png' % self.tile))
+            frame, self.tile, self.ev / ('01-%s-open.png' % self.tile))
             or {})
-        frame_info.setdefault('w', 1920)
-        frame_info.setdefault('h', 720)
-        frame_info.setdefault('stream', self.tile)
         self.open_info = frame_info
-        rep = open_report(pixels=rec['pixels'], threshold=rec['threshold'],
+        rep = open_report(pixels=pixels, threshold=rec['threshold'],
                           bridge_loaded=rec['bridge_loaded'],
                           gl_swap=rec['gl_swap'],
                           capture_skip=rec['capture_skip'],
@@ -470,7 +467,7 @@ class G2Witness:
         self.open_report_row = rep
         self.open_ready = bool(rep['open'])
         print('G2 %s open=%s pixels=%d frame_sha256=%s reasons=%s'
-              % (self.tile, rep['open'], rec['pixels'],
+               % (self.tile, rep['open'], pixels,
                  frame_info.get('sha256'), rep['reasons']), flush=True)
         st['stage'] = 3
         st['t0'] = now
@@ -499,56 +496,37 @@ class G2Witness:
             self.hw_token = HW.new_token()
         # 1. stage the guest helpers (never carries record text)
         if not self.hw_stage_done:
-            # Re-run the (idempotent) staging until BOTH markers are on the
-            # console; `hw_ready` decides when it has given up (then every HOME
-            # verdict fails closed with 'helpers not staged'). The staging
-            # does not wait for an answer, so the stage moves on immediately.
-            st.setdefault('hw_stage_at', {})
-            st.setdefault('hw_retried', set())
-            SIX.hw_ready(st, now, self.send_cmd, self.tile)
+            # The mailbox holds one command. Wait for the shared staging
+            # helper to finish both ACKs (or exhaust its bounded retries).
+            if not SIX.hw_ready(st, now, self.send_cmd, self.tile):
+                return None
             self.hw_stage_ok = bool(st.get('hw_stage_ok'))
             self.hw_stage_done = True
+            if not self.hw_stage_ok:
+                print('G2 %s FAIL_CLOSED home_witness helpers not staged; no '
+                      'dispatch sent' % self.tile, flush=True)
+                return self.finish('helpers-not-staged')
             return None
         disp_t = st.get('hw_disp_sent')
         # 2. pre-dispatch baseline block. The --reverse-home discriminator
         # dispatches FIRST (below) and only then reads the count, so the delta
         # cannot be attributed to the HOME command; such a run is no-claim by
         # construction and is labelled as a discriminator, never a G2 proof.
-        if self.reverse_home and 'hw_disp_sent' not in st:
-            if 'rev_base_sent' not in st:
-                self.send_cmd(HW.baseline_command(self.hw_token))
-                st['rev_base_sent'] = now
-                return None
-            if 'rev_base_read' not in st:
-                base = HW.blocks(HW.parse_records(con, self.hw_token),
-                                 HW.BASELINE)
-                if len(base) < 1:
-                    if now - st['rev_base_sent'] < SIX.HOME_HW_BASELINE_WAIT:
-                        return None
-                    st['home_show_baseline'] = None
-                else:
-                    st['home_show_baseline'] = SIX.hw_count(base)
-                st['rev_base_read'] = True
+        if self.reverse_home and disp_t is None:
             self._dispatch(st, now)
             return None
-        if 'hw_base_sent' not in st:
+        if not self.reverse_home and 'hw_base_sent' not in st:
             self.send_cmd(HW.baseline_command(self.hw_token))
             st['hw_base_sent'] = now
             return None
-        base = HW.blocks(HW.parse_records(con, self.hw_token), HW.BASELINE)
-        if len(base) < 1:
-            if now - st['hw_base_sent'] < SIX.HOME_HW_BASELINE_WAIT:
+        if 'hw_base_sent' in st:
+            base = HW.blocks(HW.parse_records(con, self.hw_token), HW.BASELINE)
+            if not base and now - st['hw_base_sent'] < SIX.HOME_HW_BASELINE_WAIT:
                 return None
-            st['home_show_baseline'] = None
-        else:
             st['home_show_baseline'] = SIX.hw_count(base)
-        # 3. exactly one stock dispatch (and never without the helpers: an
-        # unconfirmed helper means the records would be missing, so pressing
-        # HOME could only produce a command with no provable trace)
+        # 3. Exactly one stock dispatch, after the normal baseline.
         if 'hw_disp_sent' not in st:
             if not self.hw_stage_ok:
-                print('G2 %s FAIL_CLOSED home_witness helpers not staged; no '
-                      'dispatch sent' % self.tile, flush=True)
                 return self.finish('helpers-not-staged')
             self._dispatch(st, now)
             return None
@@ -576,6 +554,10 @@ class G2Witness:
                          or (ack.get('vuc_frame') == '0f01240501'
                              and ack.get('vuc_write_rc') == '0'))):
                 server.set_focus('hmi')
+        if self.reverse_home and 'hw_base_sent' not in st:
+            self.send_cmd(HW.baseline_command(self.hw_token))
+            st['hw_base_sent'] = now
+            return None
         # 4. verify block + fresh carousel frame
         if 'hw_ver_sent' not in st:
             self.send_cmd(HW.verify_command(self.hw_token))
@@ -764,6 +746,10 @@ def main(argv=None) -> int:
                         print('G2 carousel ready', flush=True)
                         st['stage'] = 9
                         st['t0'] = now
+                    elif 'NAC_MASTER_START_FAILED attempts=' in con:
+                        print('G2 master startup exhausted before carousel',
+                              flush=True)
+                        return w.finish('no-master')
                     elif elapsed > st['deadline']:
                         print('G2 TIMEOUT before carousel', flush=True)
                         return w.finish('timeout-carousel')
@@ -774,7 +760,7 @@ def main(argv=None) -> int:
                         st['pre_owned'] = None
                         print('G2 PREFLIGHT window=%ds'
                               % st['preflight_wait'], flush=True)
-                    if st['pre_owned'] is None and now >= st['pre_deadline']:
+                    if now >= st['pre_deadline']:
                         print('G2 PREFLIGHT DEADLINE: master did not take '
                               'org.ovip.uifwk; no click, no-claim', flush=True)
                         return w.finish('no-master')
@@ -808,7 +794,9 @@ def main(argv=None) -> int:
                 return w.finish('timeout')
             return poll_child()
 
-        return observe
+        from headless_witness import run_headless_viewer
+        return run_headless_viewer(server, None, scale=1, snapshot_path=None,
+                                   poll_child=observe)
 
     RUN_T0 = time.monotonic()
     return _boot(w, ev, witness, RUN_T0)
@@ -846,10 +834,6 @@ def preflight_step(st, now, console, send_cmd) -> None:
             st['pre_outstanding'] = False
             st['pre_poll_at'] = now
         return
-    if st.get('pre_owned') is False:
-        st['pre_poll_at'] = now + 4
-
-
 def click(server, x: int, y: int) -> bool:
     ok = True
     for kind in (0, 1, 2):
@@ -862,7 +846,6 @@ def _boot(w: G2Witness, ev: Path, witness, run_t0: float) -> int:
     """Boot through run_visible_emu with the witness loop in place of the viewer."""
     import run_visible_emu  # noqa: PLC0415
     import six_tile_witness as SIX  # noqa: PLC0415
-    from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: PLC0415
     import qemu_slots  # noqa: PLC0415
 
     def spy(cmd, *a, **k):
@@ -896,11 +879,7 @@ def _boot(w: G2Witness, ev: Path, witness, run_t0: float) -> int:
     if os.environ.get('SIX_HOME_TRACE', '0') not in ('', '0'):
         os.environ['NAC_HOME_TRACE'] = '1'
 
-    run_visible_emu.build_native_viewer = lambda *a, **k: 'g2-witness-headless'
-    if sys.platform == 'darwin':
-        run_visible_emu.run_native_viewer = witness
-    else:
-        run_visible_emu.run_headless_viewer = witness
+    run_visible_emu.run_headless_viewer = witness
     run_visible_emu.subprocess.Popen = spy
     slot = qemu_slots.resolve_slot()
     # Same argv shape as the six-tile lane: the witness function replaces the

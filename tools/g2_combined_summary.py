@@ -14,10 +14,8 @@ Usage
     python3 tools/g2_combined_summary.py --scan /tmp/g2-*-<slot>
     python3 tools/g2_combined_summary.py <run dirs...> --out /path/g2-all.json
 
-A dir without a readable report is reported as ``missing`` for its tile; a
-report whose ``tile`` disagrees with the directory name is ignored with a
-named reason. Exit 0 only when the combined summary is green (nav excluded
-from the pass rule, exactly as ``combined_summary`` documents).
+Missing, unreadable, or duplicate inputs are reported as problems. Exit 0
+requires every tile, including nav, to pass with no input problems.
 
 vehicle_tested=false, installable=false.
 """
@@ -77,13 +75,15 @@ def main(argv=None) -> int:
             problems.append('%s declares unknown tile %r' % (directory, tile))
             continue
         if tile in rows:
-            problems.append('tile %s reported twice (%s and %s); the first is kept'
+            problems.append('tile %s reported twice (%s and %s)'
                             % (tile, sources[tile], directory))
             continue
         rows[tile] = report
         sources[tile] = str(directory)
 
     summary = combined_summary(rows, tiles=TILES)
+    if problems:
+        summary['pass'] = False
     summary['sources'] = sources
     summary['problems'] = problems
     summary['missing'] = [t for t in TILES if t not in rows]

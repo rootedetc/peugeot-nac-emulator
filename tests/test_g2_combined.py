@@ -31,6 +31,7 @@ import unittest
 import zlib
 import struct
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -428,6 +429,24 @@ class ConsoleArtefacts(GreenPath):
         with self.assertRaises(RuntimeError):                # = a 2nd press
             self.w._dispatch(st, 12.0)
 
+    def test_waits_for_each_helper_ack_before_sending_baseline(self):
+        st = {'stage': 3, 't0': 0.0}
+        self.w.step_home(10.0, st, '', {})
+        self.assertEqual(self.w.sent, [H.stage_commands()[0]])
+        self.w.step_home(11.0, st, '', {})
+        self.assertEqual(len(self.w.sent), 1)
+
+        one_ack = self.set_console('HOME_WIT_STAGE_WIT_OK\n')
+        self.w.step_home(12.0, st, one_ack, {})
+        self.assertEqual(self.w.sent, list(H.stage_commands()))
+        self.w.step_home(13.0, st, one_ack, {})
+        self.assertEqual(len(self.w.sent), 2)
+
+        both_acks = self.set_console(one_ack + 'HOME_WIT_STAGE_INJ_OK\n')
+        self.w.step_home(14.0, st, both_acks, {})
+        self.w.step_home(15.0, st, both_acks, {})
+        self.assertEqual(self.w.sent[-1], H.baseline_command(self.w.hw_token))
+
     def test_helpers_that_never_stage_fail_the_tile_closed(self):
         server = FakeServer(frame_t=105.0)
         self.w.server = server
@@ -484,6 +503,8 @@ class ConsoleArtefacts(GreenPath):
         self.assertFalse(rep['g2_pass'])
         self.assertTrue(any('reverse-order' in r for r in rep['home_reasons']),
                         rep['home_reasons'])
+        self.assertEqual(w.sent[:2], [H.dispatch_command(w.hw_token, '36'),
+                                     H.baseline_command(w.hw_token)])
 
 
 # --------------------------------------------------------------------------
@@ -563,7 +584,8 @@ class OpenGate(Base):
     def test_open_report_captures_the_stream_frame_not_the_composite(self):
         composite = Frame(1)
         server = FakeServer(frame_t=10.0, composite=composite)
-        info = G.capture_stream_png(server, TILE, self.ev / '01-apps-open.png')
+        info = G.capture_stream_png(server.stream_frames[TILE], TILE,
+                                    self.ev / '01-apps-open.png')
         self.assertIsNotNone(info)
         self.assertEqual(info['stream'], TILE)
         self.assertEqual(info['sha256'],
@@ -571,7 +593,7 @@ class OpenGate(Base):
         self.assertNotEqual(info['sha256'],
                             G.hashlib.sha256(composite.pixels).hexdigest())
         self.assertTrue(Path(info['png']).exists())
-        self.assertIsNone(G.capture_stream_png(server, 'phone',
+        self.assertIsNone(G.capture_stream_png(server.stream_frames.get('phone'), 'phone',
                                                self.ev / 'x.png'))
 
 
@@ -631,13 +653,18 @@ class AllSix(unittest.TestCase):
 
     def full(self, **over):
         rows = {t: self.row() for t in G.TILES}
-        rows['nav'] = self.row(open_=False, home=False, verdict='separate:nav')
         rows.update(over)
         return rows
 
-    def test_all_six_green_with_nav_separate_passes(self):
+    def test_all_six_green_passes(self):
         s = G.combined_summary(self.full())
         self.assertTrue(s['pass'])
+        self.assertEqual(s['separate'], [])
+
+    def test_red_nav_is_reported_separately_and_blocks_pass(self):
+        s = G.combined_summary(self.full(nav=self.row(open_=False, home=False,
+                                                     verdict='separate:nav')))
+        self.assertFalse(s['pass'])
         self.assertEqual(s['separate'], ['nav'])
         self.assertEqual(s['tiles']['nav']['status'], 'separate:nav')
 
@@ -668,7 +695,7 @@ class AllSix(unittest.TestCase):
         rows = self.full()
         rows.pop('nav')
         s = G.combined_summary(rows)
-        self.assertTrue(s['pass'])
+        self.assertFalse(s['pass'])
         self.assertEqual(s['tiles']['nav']['status'], 'separate:nav')
 
     def test_self_inconsistent_row_is_not_green(self):
@@ -697,7 +724,7 @@ class SummaryCli(unittest.TestCase):
         rep = {'tile': tile,
                'verdict': 'separate:nav' if tile == 'nav' and not (open_ and home)
                else ('pass' if open_ and home else 'no-claim'),
-               'g2_pass': bool(open_ and home and tile != 'nav'),
+               'g2_pass': bool(open_ and home),
                'open': open_, 'home': home,
                'home_proof': 'counted-requestShow-1', 'show_delta': 1,
                'vehicle_tested': False, 'installable': False}
@@ -711,17 +738,15 @@ class SummaryCli(unittest.TestCase):
         return r
 
     def test_all_six_pass(self):
-        dirs = [self.write(t, open_=(t != 'nav'), home=(t != 'nav'))
-                for t in G.TILES]
+        dirs = [self.write(t) for t in G.TILES]
         r = self.run_tool(dirs)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         summary = json.loads(r.stdout.split('G2 ALL ', 1)[1])
         self.assertTrue(summary['pass'])
-        self.assertEqual(summary['separate'], ['nav'])
+        self.assertEqual(summary['separate'], [])
 
     def test_one_red_tile_fails(self):
-        dirs = [self.write(t, open_=(t != 'nav'), home=(t != 'nav'))
-                for t in G.TILES]
+        dirs = [self.write(t) for t in G.TILES]
         self.write.__func__  # keep flake quiet
         d = self.tmp / 'g2-media'
         (d / G.REPORT_NAME).write_text(json.dumps(
@@ -759,6 +784,30 @@ class SummaryCli(unittest.TestCase):
 # --------------------------------------------------------------------------
 class CliSafety(unittest.TestCase):
     TOOL = ROOT / 'tools' / 'g2_combined.py'
+
+    def test_headless_launch_runs_the_witness_observer(self):
+        import headless_witness
+        import run_visible_emu
+
+        def fake_launch():
+            self.assertIn('--headless', sys.argv)
+            return run_visible_emu.run_headless_viewer(
+                Mock(stream_frames={}), None, scale=1, snapshot_path=None,
+                poll_child=lambda: 17)
+
+        def fake_loop(server, binary, **options):
+            return options['poll_child']()
+
+        with (tempfile.TemporaryDirectory(prefix='g2-cli-', dir='/tmp') as tmp,
+              patch.dict(os.environ, {'G2_SKIP_BOOT': '0'}),
+              patch.object(sys, 'argv', sys.argv),
+              patch.object(run_visible_emu, 'main', side_effect=fake_launch),
+              patch.object(run_visible_emu, 'run_headless_viewer'),
+              patch.object(run_visible_emu.subprocess, 'Popen'),
+              patch.object(headless_witness, 'run_headless_viewer',
+                           side_effect=fake_loop) as loop):
+            G.main(['--tile', TILE, '--evidence', tmp])
+            loop.assert_called_once()
 
     def test_long_evidence_dir_is_refused_before_boot(self):
         long_dir = '/' + 'x' * 90 + '/g2'
