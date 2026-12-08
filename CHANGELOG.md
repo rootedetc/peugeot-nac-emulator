@@ -15,6 +15,10 @@
   evidence output for the startup experiment. The Climate rerun stalled
   before app startup. The rebuilt image was checked for the corrected
   provider and evidence collector; it has no runtime verdict yet.
+- Merged a separate opt-in deterministic single-client startup stub. Its
+  host simulation passed; a fresh guest build and controlled runtime
+  comparison are still required. Preserved the three interrupted G2 runs
+  from the overnight shutdown.
 - Added offline-verified Media database export and tightened its reader
   proof. Fixed Drive value-marker coverage, Wi-Fi mock control and
   configuration echo, Settings fixture forwarding and evidence validation,
