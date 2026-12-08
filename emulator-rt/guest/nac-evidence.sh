@@ -46,6 +46,58 @@ hmi_crash_block() {
         /bin/busybox tail -120
 }
 
+# B8 ProfileManagement stand-in evidence (opt-in, notes/re/
+# b8-master-stall-2026-12-07.md §5.2/§7).  The multi-client provider writes its
+# NAC_PROFILE_MULTI_* owner/register/notify records only to guest /tmp, which
+# teardown discards, so this end-of-run dump is their only route into evidence.
+# Both the owned and the no-master witness exits call `finish`, so both leave
+# this section.  Every read is bounded and an absent log is printed as
+# present=0 with zero counts - never an inferred owner state.
+profile_count() {   # file anchored-pattern -> always a number
+    n=$(/bin/busybox grep -ac "$2" "$1" 2>/dev/null) || true
+    echo "${n:-0}"
+}
+
+profile_multi_block() {
+    PROFILE_LOG=/tmp/nac-profile-multi.log
+    echo SIX_PROFILE_MULTI
+    if [ -f "$PROFILE_LOG" ]; then
+        echo "SIX_PROFILE_MULTI_LOG present=1 path=$PROFILE_LOG lines=$(/bin/busybox wc -l <"$PROFILE_LOG" 2>/dev/null | /bin/busybox tr -d ' ') bytes=$(/bin/busybox wc -c <"$PROFILE_LOG" 2>/dev/null | /bin/busybox tr -d ' ')"
+    else
+        echo "SIX_PROFILE_MULTI_LOG present=0 path=$PROFILE_LOG"
+    fi
+    profile_pid=$(/bin/busybox cat /tmp/nac-profile-multi.pid 2>/dev/null)
+    if [ -n "$profile_pid" ] && /bin/busybox kill -0 "$profile_pid" 2>/dev/null; then
+        echo "SIX_PROFILE_MULTI_PID pid=$profile_pid alive=1"
+    else
+        echo "SIX_PROFILE_MULTI_PID pid=${profile_pid:-none} alive=0"
+    fi
+    # One count per record class.  owner_standin vs owner_afw is the owner
+    # split (stand-in owns the name vs the real AFW already does); the notify
+    # split by op is what the [0xf5] chain consumes.
+    echo "SIX_PROFILE_MULTI_COUNT owner_standin=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NAME_OWNED ') owner_afw=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NAME_BUSY ') ready=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_READY ')"
+    echo "SIX_PROFILE_MULTI_COUNT register=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_REGISTER ') dup=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_DUP ') unregister=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_UNREGISTER ')"
+    echo "SIX_PROFILE_MULTI_COUNT notify_op1=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NOTIFY .* op=1 ') notify_op2=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NOTIFY .* op=2 ') notify_all=$(profile_count "$PROFILE_LOG" '^NAC_PROFILE_MULTI_NOTIFY ')"
+    # Owner/READY are startup records: read them from the head so a later
+    # NOTIFY volume can never push them out of the window.
+    echo SIX_PROFILE_MULTI_OWNER
+    /bin/busybox head -n 200 "$PROFILE_LOG" 2>/dev/null | \
+        /bin/busybox grep -aE '^NAC_PROFILE_MULTI_(READY|NAME_OWNED|NAME_BUSY|SERVICE_NAME|NO_BUS)' | \
+        /bin/busybox tail -20
+    echo SIX_PROFILE_MULTI_OWNER_END
+    echo SIX_PROFILE_MULTI_REGISTER
+    /bin/busybox tail -n 400 "$PROFILE_LOG" 2>/dev/null | \
+        /bin/busybox grep -aE '^NAC_PROFILE_MULTI_(REGISTER|DUP|UNREGISTER) ' | \
+        /bin/busybox tail -40
+    echo SIX_PROFILE_MULTI_REGISTER_END
+    echo SIX_PROFILE_MULTI_NOTIFY
+    /bin/busybox tail -n 400 "$PROFILE_LOG" 2>/dev/null | \
+        /bin/busybox grep -aE '^NAC_PROFILE_MULTI_NOTIFY ' | \
+        /bin/busybox tail -40
+    echo SIX_PROFILE_MULTI_NOTIFY_END
+    echo SIX_PROFILE_MULTI_END
+}
+
 case "$MODE" in
 finish)
     echo SIX_SCRIPT
@@ -98,6 +150,7 @@ finish)
     echo SIX_MMS_PROVIDER
     /bin/busybox tail -200 /tmp/nac-mms-mock.log 2>/dev/null
     echo SIX_MMS_PROVIDER_END
+    profile_multi_block
     echo SIX_SHOWS
     bounded "$HMI_LOG" 4000 'NAC_HMI_TRACE requestShow' | /bin/busybox tail -40
     echo SIX_SHOWS_END
