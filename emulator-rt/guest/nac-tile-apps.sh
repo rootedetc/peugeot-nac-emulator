@@ -1509,7 +1509,24 @@ start_media_indexer() {
     # The DB a claim would be built on has to be readable by the Media app,
     # which runs as `media` from inside the same chroot.
     echo "NAC_MMS_INDEX_DB_MODE path=$db writable=$([ -w "$db" ] && echo 1 || echo 0) dir_writable=$([ -w "$rwdir" ] && echo 1 || echo 0)"
+    media_export_db "$db" "$uuid.db"
     return 0
+}
+
+# Guest->host evidence transport for the DB snapshot (opt-in). The guest
+# cannot copy into SIX_EVIDENCE (that is a HOST path): the DB rides the only
+# guest->host channel, the serial console, as framed base64 with a per-chunk
+# digest and a size/sha256 trailer. The host reassembles it with
+# tools/media_db_transport.py. Off by default, and a refusal only names
+# itself - it never invents a snapshot.
+media_export_db() {   # db name
+    [ "${NAC_TILE_MEDIA_DB_EXPORT:-0}" = 1 ] || {
+        echo "NAC_MEDIA_DB_EXPORT_OFF switch=${NAC_TILE_MEDIA_DB_EXPORT:-unset}"
+        return 0
+    }
+    echo "NAC_MEDIA_DB_EXPORT_START name=$2 path=$1"
+    /bin/sh "$NAC_DIR/nac-media-db-export.sh" "$1" "$2"
+    echo "NAC_MEDIA_DB_EXPORT_RC name=$2 rc=$?"
 }
 
 

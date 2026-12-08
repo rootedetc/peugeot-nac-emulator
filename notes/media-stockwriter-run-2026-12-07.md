@@ -192,11 +192,53 @@ python3 tools/media_stockwriter_readout.py \
   --json /tmp/nac-media-stockwriter-r1/media-stockwriter.json
 ```
 
-The DB snapshot has to be copied out of the guest during the run (the
-`screendump`/evidence step already collects `/tmp/nac-*` logs); add a
-`busybox cp /var/lib/mms/jukebox.db /tmp/nac-media-stockwriter-r1/` via the
-same mailbox if the witness does not do it. Without the copy the classifier
-returns `no-data` and says so.
+### 5a. DB snapshot transport (guest -> host)
+
+`SIX_EVIDENCE` is a HOST path, so a guest `busybox cp` into it can never work
+(the earlier wording here said to do that; it was wrong). The only guest->host
+evidence channel in this lane is the serial console, so the DB rides it as
+framed base64 with a per-chunk digest and a whole-file size/sha256 trailer:
+
+* **Guest, opt-in:** add `NAC_TILE_MEDIA_DB_EXPORT=1` to the run command.
+  Right after `NAC_MMS_INDEX_DONE` the launcher calls
+  `emulator-rt/guest/nac-media-db-export.sh` (via `media_export_db`), which
+  reads the ONE named DB (`<mms_rw_dir>/<uuid>.db`, default
+  `/var/lib/mms/jukebox.db`), never writes anything, and refuses (fail closed)
+  on a symlink, a non-SQLite file, a hot `-wal`/`-journal`, or a size over the
+  cap (`NAC_TILE_MEDIA_DB_EXPORT_MAX`, default 1 MiB). It emits two copies per
+  chunk (`NAC_TILE_MEDIA_DB_EXPORT_COPIES`, default 2) so one corrupted console
+  line is survivable.
+* **Host, after the run:** reassemble and verify. The tool takes the LAST
+  export attempt, requires every chunk, checks each chunk digest, the total
+  size and sha256 (and the writer's own `NAC_MMS_INDEX_DONE sha256=` when that
+  line is present), validates SQLite (`PRAGMA quick_check`) and only then
+  writes the copy atomically. A truncated/aborted/refused frame is a
+  `no-claim` and writes nothing.
+
+```sh
+python3 tools/media_db_transport.py \
+  --console /tmp/nac-media-stockwriter-r2/console.log \
+  --out /tmp/nac-media-stockwriter-r2/jukebox.db \
+  --json /tmp/nac-media-stockwriter-r2/media-db-transport.json
+# then hand the verified copy to the classifier:
+python3 tools/media_stockwriter_readout.py \
+  --console /tmp/nac-media-stockwriter-r2/console.log \
+  --db /tmp/nac-media-stockwriter-r2/jukebox.db \
+  --json /tmp/nac-media-stockwriter-r2/media-stockwriter.json
+```
+
+Without `--db` the classifier returns `no-data` and says so; a transport
+`no-claim` is never turned into a row count.
+
+Read on the console / in `summary.json`:
+
+```text
+MEDIA_DB_TRANSPORT {"ok": true, "verdict": "db-exported", "bytes": N, "sha256": "…"}
+MEDIA_STOCKWRITER {"verdict": "…", "checks": {...}, "db_rows": N, "next": "…"}
+SIX_MEDIA_INDEX_DB_FILE path=/var/lib/mms/jukebox.db size=… sha256=…
+SIX_MEDIA_INDEX_TREE files=3
+SIX_MEDIA_INDEX_MARK NAC_MMS_INDEX_DONE …
+```
 
 Read on the console / in `summary.json`:
 
