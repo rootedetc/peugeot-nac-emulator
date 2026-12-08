@@ -50,6 +50,10 @@ Design rules it keeps
   g2 x6 is twelve lanes at the brief's ``count=3``, so ``--lane all`` is
   refused by the slot check and the two families run as two commands in the
   brief order (B8 first; g2 on the slots it frees).
+* **Probe lanes first** (``--lane probe``, 3 boots): staging only, always
+  no-claim. They prove the guest image carries what the B8 arms preload
+  (``NAC_MASTER_PRELOAD path=`` / the provider's own markers) before six boots
+  are spent measuring with knobs that might be inert.
 * **B8 A/B exactly as the pin** (``notes/re/b8-master-stall-2026-12-07.md`` §7):
   CONTROL ``NAC_RT_MASTER_GATE=1
   NAC_MASTER_PRELOAD=/tmp/nac/libNacMasterGateProbe.so`` (plus
@@ -146,6 +150,57 @@ B8_ARMS = {
 # (512M, no PCL/RCT fixture) and the home witness has run it before, so a
 # stall in this lane is the master gate and not app data.
 B8_TILE = 'media'
+
+# PROBE lanes (2026-12-08): before either real arm, prove the staging on the
+# guest. The B8 shims are only meaningful if the guest sees
+# /tmp/nac/libNacMasterGateProbe.so (and the provider .so) — the ext-temp run7
+# lesson: a knob that never reaches the guest measures "off". A probe boots the
+# combined HMI lane (app stream only, no tile click) and runs ONE stock HOME
+# dispatch (`NAC_HOME_PROBE=0`; the input path itself, through the unchanged
+# emulator-rt/guest/nac-home-cmd.sh), then prints whether the run is
+# DISPATCH-ONLY. The observer is the existing six_tile_witness with the warm-up
+# tile selected and never clicked, so **a probe is always no-claim** by
+# construction: it can never produce a G2/B8 tile verdict.
+PROBE_COMMON = {
+    'NAC_RT_STREAM_PARK': '0',
+    'NAC_RT_CRASH_PRELOAD': '1',
+    'NAC_HOME_TRACE': '1',
+    'NAC_HOME_HKS': '1',
+    'NAC_HOME_PROBE': '0',          # never the probe build (a 2nd dispatch)
+    'NAC_W1_BROKER_HOOK': '1',
+    'NAC_W1_ONCE': '1',
+    'NAC_W1_BROKER_SECS': '150',
+}
+# A probe proves the *staging*, so it uses the same delivered payload the real
+# arm will: the B8 arm's knobs (NAC_RT_MASTER_GATE + the preload) are what the
+# guest must act on. `nodisp` leaves them out and only checks what a shared
+# image contains.
+PROBE_VARIANTS = {
+    'arm': {},                        # control staging (probe observer only)
+    'shim': {'NAC_RT_PROFILE_PROVIDER_MULTI': '1', 'NAC_RT_PROFILE_MOCK': '0'},
+    'nodisp': {},                     # nothing armed: staging checks only
+}
+PROBE_ENV = {
+    'SIX_DEADLINE': '1200',
+    'SIX_APP_WAIT': '120',
+    'SIX_PREFLIGHT_WAIT': '120',
+}
+
+
+def probe_env(variant: str) -> dict:
+    """One probe lane's env: staging knobs per variant, witness timeouts."""
+    if variant not in PROBE_VARIANTS:
+        raise ValueError('unknown probe variant %r (known: %s)'
+                         % (variant, ', '.join(PROBE_VARIANTS)))
+    env = dict(PROBE_COMMON)
+    env.update(PROBE_ENV)
+    if variant in ('arm', 'shim'):
+        env.update({'NAC_RT_MASTER_GATE': '1',
+                    'NAC_MASTER_GUARD': '1',
+                    'NAC_MASTER_PRELOAD': '/tmp/nac/libNacMasterGateProbe.so'})
+    env.update(PROBE_VARIANTS[variant])
+    return env
+
 
 # g2 tiles: the §3 rows of notes/g2-combined-2026-12-08.md, verbatim, with the
 # W1 hook on every row (see the 2026-12-08 wave entry on the board).
@@ -356,6 +411,29 @@ def plan_g2(*, worktrees, slots, run_root=DEFAULT_RUN_ROOT,
     return lanes
 
 
+def plan_probe(*, worktrees, slots, run_root=DEFAULT_RUN_ROOT,
+               variants=('nodisp', 'arm', 'shim'),
+               tile: str = B8_TILE) -> list[dict]:
+    """Staging probes: one boot each, always no-claim (warm-up tile, no click)."""
+    variants = list(variants)
+    if len(slots) < len(variants):
+        raise ValueError('%d probe lanes need %d slots (got %d)'
+                         % (len(variants), len(variants), len(slots)))
+    lanes = []
+    for i, (variant, wt, slot) in enumerate(zip(variants, worktrees, slots),
+                                           start=1):
+        run_dir = Path(run_root) / ('pb-%s-%d' % (variant, i))
+        env = probe_env(variant)
+        env.update({'SIX_TILES': tile, 'SIX_EVIDENCE': str(run_dir)})
+        lanes.append(_lane(
+            name='probe-%s-%02d' % (variant, i), kind='probe',
+            worktree=wt, branch='zeron/probe-%s-%02d' % (variant, i),
+            slot=slot, run_dir=run_dir, mem=tile_mem(tile), env=env,
+            cmd='python3 -u tools/six_tile_witness.py', tile=tile,
+            arm=variant, report=str(run_dir / 'summary.json')))
+    return lanes
+
+
 def plan_wave(*, wave: str, count: int = 3, tiles=G2_ORDER,
               worktree_root=DEFAULT_WORKTREE_ROOT,
               run_root=DEFAULT_RUN_ROOT, slot_start: int = 1,
@@ -367,11 +445,18 @@ def plan_wave(*, wave: str, count: int = 3, tiles=G2_ORDER,
     ``--lane b8`` / ``--lane g2`` plans named instead (the g2 slots of the B8
     plan are free again once B8 finishes - see notes/wave2-launch-2026-12-08.md).
     """
-    if wave not in ('b8', 'g2', 'all'):
-        raise ValueError('unknown wave %r (b8|g2|all)' % (wave,))
+    if wave not in ('probe', 'b8', 'g2', 'all'):
+        raise ValueError('unknown wave %r (probe|b8|g2|all)' % (wave,))
     worktree_root = Path(worktree_root)
     lanes: list[dict] = []
     slot = slot_start
+    if wave == 'probe':
+        n = len(PROBE_VARIANTS)
+        wts = [worktree_root / ('%s-pb-%02d' % (prefix, i))
+               for i in range(1, n + 1)]
+        lanes += plan_probe(worktrees=wts, slots=list(range(slot, slot + n)),
+                            run_root=run_root)
+        slot += n
     # Slots are GLOBAL to the host: the two sub-plans of `--lane all` are
     # laid out back to back here (and the combination is still subject to the
     # MAX_SLOT check below).
@@ -425,6 +510,26 @@ def stop_command(lane: dict) -> str:
 def verdict_readout(lane: dict) -> dict:
     """The per-lane readout the lead greps (paths, never a claim)."""
     rd = lane['run_dir']
+    if lane['kind'] == 'probe':
+        # staging first: what the guest image actually contains, then the arm's
+        # own markers. A probe never presses HOME; its only input is the stock
+        # path's own boot, so nothing here is a tile verdict.
+        greps = [
+            "grep -a 'NAC_MASTER_GATESTAGE' %s/console*.log   # in-guest "
+            "staging (probe lane observer)" % rd,
+            "grep -a 'NAC_MASTER_PRELOAD path=' %s/console*.log"
+            "   # nodisp variant: must be ABSENT" % rd,
+            "grep -aE 'NAC_MASTER_(START|WAIT|START_FAILED)' "
+            "%s/console*.log   # the boot reached the master" % rd,
+            "grep -aE 'SIX PREFLIGHT|SIX DONE|NO-DISPATCH-PROBE' "
+            "%s/console*.log   # observer line; no tile was clicked" % rd,
+        ]
+        if lane.get('arm') == 'shim':
+            greps.append(
+                "grep -aE 'NAC_PROFILE_MULTI_(READY|NAME_OWNED)' "
+                "%s/console*.log /tmp/nac-profile-multi.log | head -5" % rd)
+        return {'console': '%s/console*.log' % rd, 'greps': greps,
+                'shim_only': [], 'report': lane['report'], 'claimed': False}
     if lane['kind'] == 'b8':
         return {
             'console': '%s/console*.log' % rd,
@@ -687,8 +792,10 @@ def main(argv=None) -> int:
         description='Wave-2 launcher: one gated command per lane, one '
                     'worktree per lane. Starts no QEMU; printing is not a claim.',
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--lane', choices=('b8', 'g2', 'all'), default='all',
-                    help='which lane family to plan (default all)')
+    ap.add_argument('--lane', choices=('probe', 'b8', 'g2', 'all'),
+                    default='all',
+                    help='which lane family to plan (probe = staging check, '
+                         'always no-claim; default all)')
     ap.add_argument('--count', type=int, default=3,
                     help='B8 boots per arm (control xN + shim xN; default 3)')
     ap.add_argument('--tiles', default=','.join(G2_ORDER),

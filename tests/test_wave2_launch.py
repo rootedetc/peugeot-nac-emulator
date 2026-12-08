@@ -113,6 +113,59 @@ class PlanShape(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
 
 
+class ProbeLanes(unittest.TestCase):
+    """Staging probes: three boots, always no-claim, warm-up tile only."""
+
+    def test_probe_plan_shape(self):
+        plan = W.plan_wave(wave='probe')
+        self.assertEqual(len(plan['lanes']), 3)
+        self.assertEqual([l['arm'] for l in plan['lanes']],
+                         ['nodisp', 'arm', 'shim'])
+        self.assertEqual(len({l['worktree'] for l in plan['lanes']}), 3)
+        self.assertEqual(plan['slots'], [1, 2, 3])
+        for lane in plan['lanes']:
+            self.assertEqual(lane['kind'], 'probe')
+            self.assertIn('tools/six_tile_witness.py', lane['cmd'])
+            self.assertEqual(lane['env']['SIX_TILES'], 'media')
+            # a probe never uses the probe BUILD (a second dispatch)
+            self.assertEqual(lane['env']['NAC_HOME_PROBE'], '0')
+            self.assertIn('sh tools/qemu_gate.sh', W.lane_command(lane))
+
+    def test_nodisp_stages_nothing(self):
+        env = W.probe_env('nodisp')
+        self.assertNotIn('NAC_RT_MASTER_GATE', env)
+        self.assertNotIn('NAC_MASTER_PRELOAD', env)
+        self.assertNotIn('NAC_RT_PROFILE_PROVIDER_MULTI', env)
+        # the W1 hook is the lane baseline, not the experiment
+        self.assertEqual(env['NAC_W1_BROKER_HOOK'], '1')
+
+    def test_arm_and_shim_carry_the_b8_knobs(self):
+        arm, shim = W.probe_env('arm'), W.probe_env('shim')
+        for env in (arm, shim):
+            self.assertEqual(env['NAC_RT_MASTER_GATE'], '1')
+            self.assertEqual(env['NAC_MASTER_PRELOAD'],
+                             '/tmp/nac/libNacMasterGateProbe.so')
+            self.assertEqual(env['NAC_MASTER_GUARD'], '1')
+        self.assertNotIn('NAC_RT_PROFILE_PROVIDER_MULTI', arm)
+        self.assertEqual(shim['NAC_RT_PROFILE_PROVIDER_MULTI'], '1')
+        self.assertEqual(shim['NAC_RT_PROFILE_MOCK'], '0')
+
+    def test_unknown_probe_variant_is_refused(self):
+        with self.assertRaises(ValueError):
+            W.probe_env('disp')
+
+    def test_probe_readout_is_no_claim(self):
+        for lane in W.plan_wave(wave='probe')['lanes']:
+            ro = W.verdict_readout(lane)
+            self.assertEqual(ro['claimed'], False)
+            self.assertIn('NAC_MASTER_PRELOAD path=', '\n'.join(ro['greps']))
+            self.assertIn(lane['run_dir'], ro['report'])
+
+    def test_probe_plus_b8_needs_more_slots(self):
+        with self.assertRaises(ValueError):
+            W.plan_wave(wave='all')
+
+
 class SlotAndPortBounds(unittest.TestCase):
     def test_slots_outside_the_gate_range_are_refused(self):
         with self.assertRaises(ValueError) as ctx:
