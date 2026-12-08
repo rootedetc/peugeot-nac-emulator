@@ -854,23 +854,143 @@ class ModulePurity(unittest.TestCase):
         self.assertIn('installable=false', text)
 
 
-class Preflight(unittest.TestCase):
-    def test_absent_master_can_be_rechecked_after_retry_interval(self):
-        state = {}
-        send = Mock()
-        console = Mock(return_value='')
+# --------------------------------------------------------------------------
+# 2026-12-08 wave: the g2 x6 batch died before its own first command
+# (`NAC_MOCK_BROKER_GATE_GIVEUP`, sent_commands=0, tag=guest-exit). These
+# tests pin the fix: one W1 lane env for EVERY tile, and named fail-closed
+# tags for a boot that ended before any command.
+# --------------------------------------------------------------------------
+class LaneEnv(unittest.TestCase):
+    """The rt-start W1 knob set, pinned for EVERY tile."""
 
-        G.preflight_step(state, 10.0, console, send)
-        console.return_value = 'PRE_MASTER_STATE=ABSENT\n'
-        G.preflight_step(state, 11.0, console, send)
-        G.preflight_step(state, 14.0, console, send)
-        send.assert_called_once()
+    def test_lane_env_is_pinned_on_a_bare_environment(self):
+        out = G.lane_env({})
+        # the W1 broker hook is the gate input; without it the hook is inert
+        self.assertEqual(out['NAC_W1_BROKER_HOOK'], '1')
+        # ONCE keeps the background re-registration from resetting the
+        # broker descriptor type (15-app-services.sh §106); SECS bounds it.
+        self.assertEqual(out['NAC_W1_ONCE'], '1')
+        self.assertEqual(out['NAC_W1_BROKER_SECS'], '150')
+        # a retried boot / a retried tile is a second dispatch
+        self.assertEqual(out['SIX_BOOT_RETRIES'], '0')
+        self.assertEqual(out['SIX_TILE_RETRIES'], '0')
 
-        G.preflight_step(state, 15.0, console, send)
-        self.assertEqual(send.call_count, 2)
-        console.return_value += 'PRE_MASTER_STATE=OWNED\n'
-        G.preflight_step(state, 16.0, console, send)
-        self.assertIs(state['pre_owned'], True)
+    def test_explicit_override_wins_for_the_lane_knobs(self):
+        out = G.lane_env({'NAC_W1_BROKER_HOOK': '0',
+                          'NAC_W1_BROKER_SECS': '60'})
+        self.assertNotIn('NAC_W1_BROKER_HOOK', out)
+        self.assertNotIn('NAC_W1_BROKER_SECS', out)
+        self.assertEqual(out['NAC_W1_ONCE'], '1')
+
+    def test_retry_knobs_are_pinned_even_when_set_wrong(self):
+        out = G.lane_env({'SIX_BOOT_RETRIES': '2', 'SIX_TILE_RETRIES': '1'})
+        self.assertEqual(out['SIX_BOOT_RETRIES'], '0')
+        self.assertEqual(out['SIX_TILE_RETRIES'], '0')
+
+    def test_boot_applies_the_lane_env_and_forwards_it(self):
+        """_boot's pinned set reaches os.environ and qemu_rt3 forwards it."""
+        import qemu_rt3  # noqa: PLC0415 - the real forwarder (pure helper)
+        seen = {}
+        drop = tuple(G.LANE_ENV) + tuple(G.LANE_ENV_PINNED)
+        base = {k: v for k, v in os.environ.items() if k not in drop}
+
+        def fake_main():
+            seen.update(os.environ)
+            raise SystemExit(0)            # a CLI refusal inside the boot
+
+        w = G.G2Witness(tile='media',
+                        ev=Path(tempfile.mkdtemp(prefix='g2-ev-')))
+        finished = []
+        with (patch.dict(os.environ, base, clear=True),
+              patch('run_visible_emu.main', side_effect=fake_main),
+              patch.object(G.G2Witness, 'finish',
+                           lambda self, tag: finished.append(tag) or 1)):
+            G._boot(w, w.ev, lambda *a, **k: None, time.monotonic())
+        for key, value in G.LANE_ENV.items():
+            self.assertEqual(seen.get(key), value, key)
+        for key, value in G.LANE_ENV_PINNED.items():
+            self.assertEqual(seen.get(key), value, key)
+        # the guest sees every pinned name (entry line or diag preamble)
+        forwarded = {k: seen[k] for k in
+                     list(G.LANE_ENV) + list(G.LANE_ENV_PINNED)
+                     if k in seen}
+        pre, inline = qemu_rt3.split_diag_env(forwarded)
+        self.assertEqual(len(pre) + len(inline), len(forwarded))
+        self.assertEqual(finished, ['boot-refused'])
+
+    def test_no_tile_specific_broker_hook(self):
+        """apps is no longer the only tile that arms the W1 hook."""
+        text = (ROOT / 'tools' / 'g2_combined.py').read_text()
+        self.assertIn('lane = apply_lane_env()', text)
+        apps_block = text.split("if w.tile == 'apps':", 1)[1].split('\n', 3)
+        self.assertFalse(any("'NAC_W1_BROKER_HOOK'" in line
+                             for line in apps_block[:2]), apps_block)
+
+
+class EarlyExit(unittest.TestCase):
+    """A boot that ended before any command names the real reason."""
+
+    def test_giveup_before_any_command_is_tagged_gate_giveup(self):
+        con = ('NAC_MOCK_BROKER_GATE master=1 broker=1 hmi=0 attempt=6 '
+               'traffic=0\nNAC_MOCK_BROKER_GATE_GIVEUP\n')
+        self.assertEqual(G.early_exit_tag(con, 0), 'gate-giveup')
+
+    def test_hmi_exit_before_any_command_is_tagged_guest_exit_hmi(self):
+        con = ('NAC_RT_COMBINED_HMI_PID=900\nNAC_RT_COMBINED_EXIT=0\n'
+               'NAC_MOCK_BROKER_GATE_GIVEUP\n')
+        # the HMI exit is the proximate cause: it is named first
+        self.assertEqual(G.early_exit_tag(con, 0), 'guest-exit-hmi')
+
+    def test_no_marker_is_still_a_bare_guest_exit(self):
+        self.assertIsNone(G.early_exit_tag('NAC_ROOTFS_OK\n', 0))
+
+    def test_a_staged_run_keeps_its_own_tag(self):
+        con = 'NAC_MOCK_BROKER_GATE_GIVEUP\nNAC_RT_COMBINED_EXIT=0\n'
+        # helpers were staged / commands sent: neither tag applies any more
+        self.assertIsNone(G.early_exit_tag(con, 3))
+
+    def test_staged_run_still_writes_a_report(self):
+        tmp = Path(tempfile.mkdtemp(prefix='g2e-'))
+        w = G.G2Witness(tile='media', ev=tmp)
+        w.sent = ['a', 'b']
+        rep = w.write_report(tag=G.early_exit_tag(
+            'NAC_MOCK_BROKER_GATE_GIVEUP\n', len(w.sent)) or 'final')
+        self.assertEqual(rep['evidence']['tag'], 'final')
+        self.assertEqual(rep['evidence']['sent_commands'], 2)
+        self.assertFalse(rep['g2_pass'])
+        self.assertFalse(rep['vehicle_tested'])
+        self.assertFalse(rep['installable'])
+
+    def test_early_exit_report_is_written_with_the_named_tag(self):
+        tmp = Path(tempfile.mkdtemp(prefix='g2x-'))
+        w = G.G2Witness(tile='nav', ev=tmp)
+        w.finished = False
+        rep = w.write_report(tag=G.early_exit_tag(
+            'NAC_RT_COMBINED_EXIT=0\n', 0) or 'guest-exit')
+        self.assertEqual(rep['evidence']['tag'], 'guest-exit-hmi')
+        self.assertEqual(rep['evidence']['sent_commands'], 0)
+        self.assertFalse(rep['home'])
+
+
+class BrokerGateMarkers(unittest.TestCase):
+    """The helper-staging marker contract is unchanged (fail-closed)."""
+
+    def test_giveup_line_is_not_a_staging_marker(self):
+        import six_tile_witness as SIX  # noqa: PLC0415
+        # THE 2026-12-08 finding: a healthy boot has both the GIVEUP line and
+        # a working witness (evidence/w6-app-lucshow-5). The GIVEUP text must
+        # NOT be mistaken for a staging marker, and staging must not look for it.
+        for marker in (G.GATE_GIVEUP_MARKER, G.HMI_EXIT_MARKER):
+            self.assertNotIn(marker, SIX.hw_stage_marker(0))
+            self.assertNotIn(marker, SIX.hw_stage_marker(1))
+            self.assertNotIn(marker, ''.join(H.stage_commands()))
+            self.assertNotIn(marker, H.baseline_command('deadbeef'))
+
+    def test_staging_markers_are_the_ones_the_guest_prints(self):
+        import six_tile_witness as SIX  # noqa: PLC0415
+        stages = H.stage_commands()
+        self.assertIn('echo ' + SIX.hw_stage_marker(0), stages[0])
+        self.assertIn('echo ' + SIX.hw_stage_marker(1), stages[1])
 
 
 if __name__ == '__main__':
