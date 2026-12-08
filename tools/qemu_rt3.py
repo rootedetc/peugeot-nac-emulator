@@ -1363,12 +1363,6 @@ def main():
                  'MASTER_FAULT', 'MASTER_OWN_WAIT_SECS', 'MASTER_DUMP_EARLY_SECS',
                  # 2026-12-07 lead: B8 root-cause shims (fleet-b8-rootcause).
                  'MASTER_GATE', 'PROFILE_PROVIDER_MULTI',
-                 # 2026-12-08 B8 deterministic single-client stub
-                 # (notes/b8-det-2026-12-08.md): the knob is read by the guest
-                 # mock AND by hmi-start.sh, so it must be forwarded or the
-                 # treatment arm silently measures the control (the run7/8
-                 # inert-knob class of bug).
-                 'PROFILE_DET',
                  'MASTER_DUMP_MAX', 'MASTER_DUMP_READY_WAIT_SECS', 'MASTER_MAPS_DUMP',
                  'MASTER_LIVENESS_SECS', 'MASTER_SVC_WAIT_SECS',
                  # Stock vehicle input node (opt-in): hmi-start loads oip/ntw.ko
@@ -1496,7 +1490,17 @@ def main():
                  'NAC_HOME_EMIT', 'NAC_HOME_SSW_AUTO', 'NAC_HOME_VUC',
                  'NAC_HOME_FILTER_LOG',
                  'NAC_HOME_CMD_MODE', 'NAC_HOME_VUC_NODE',
-                 'NAC_HOME_VUC_REQUIRE_FD', 'NAC_HOME_VUC_FALLBACK'):
+                 'NAC_HOME_VUC_REQUIRE_FD', 'NAC_HOME_VUC_FALLBACK',
+                 # 2026-12-08 B8 deterministic single-client ProfileManagement
+                 # stub (notes/b8-det-2026-12-08.md). hmi-start.sh compares the
+                 # BARE `${NAC_PROFILE_DET:-0}` and the stub getenv()s the same
+                 # bare name, so the NAC_RT_-prefixed list cannot carry them:
+                 # a 'PROFILE_DET' entry there emits NAC_RT_PROFILE_DET, which
+                 # nothing in the guest reads, and the treatment arm silently
+                 # measures the control (the run7/8 inert-knob class of bug).
+                 # Same rule as NAC_MASTER_OWN_WAIT_SECS above.
+                 'NAC_PROFILE_DET', 'NAC_PROFILE_MOCK_OP1_TICKS',
+                 'NAC_PROFILE_MOCK_OP2_TICKS'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by
