@@ -1749,12 +1749,23 @@ start_one() {   # tile
         # fixture writes. No reply is faked; the process really is in that
         # cgroup (see nac-fake-unit.sh).
         cli=
+        cli_preload=
         if [ "$t" = climate ] && [ "${NAC_RT_FAKE_UNITS:-0}" = 1 ] && \
            [ -x /tmp/nac/nac-fake-unit.sh ]; then
             cli="/tmp/nac/nac-fake-unit.sh ovip-sys-veh-climate.service"
-            echo "NAC_TILE_FAKE_UNIT tile=$t unit=ovip-sys-veh-climate.service"
+            # B17: nac-fake-unit.sh is a /bin/sh script and busybox sh has no
+            # libpthread. The bridge starts its input thread in its constructor,
+            # so putting it in the wrapper's LD_PRELOAD kills that shell with
+            # "undefined symbol: pthread_create" (rc=127) before it execs the
+            # app. Keep the wrapper shell clean; hand the same preload over for
+            # its final exec (NAC_FAKE_UNIT_PRELOAD).
+            cli_preload=$preload
+            preload=
+            echo "NAC_TILE_FAKE_UNIT tile=$t unit=ovip-sys-veh-climate.service preload_handoff=1"
         fi
         t_start=$(/bin/busybox date +%s)
+        unit_preload_env=
+        [ -n "$cli_preload" ] && unit_preload_env="NAC_FAKE_UNIT_PRELOAD=$cli_preload"
         /bin/busybox env -i \
             PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
             XDG_RUNTIME_DIR=/tmp XDG_CACHE_HOME=/tmp/nac-qtcache/apps/"$t" \
@@ -1780,6 +1791,7 @@ start_one() {   # tile
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH="$NAC_DIR/mesa/dri" \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \
             LD_PRELOAD="$preload" \
+            $unit_preload_env \
             $cli "$bin" -platform minimalegl >"$work/$t.log" 2>&1
         rc=$?
         # NAC_TILE_CONSOLE_TRACE=1 mirrors the launcher's markers (and the app
