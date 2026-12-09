@@ -1,0 +1,71 @@
+# G2 drive, slot 1, wave-5b, 2026-12-09
+# image: emulator-rt/images/rt.cpio.gz sha256 ee50d1befb6b19aba6bcb4427fceaaaa1f705dc24b2ee89cb2bb6632d691843c
+# command: wave2_launch g2 --tiles drive (slot 1) + NAC_RT_MEM=1G NAC_PROFILE_DET=1
+#          NAC_HOME_CMD_RETRIES=0 NAC_HOME_SSW=1,0x24,5 NAC_HOME_SSW_AUTO=0
+#          NAC_HOME_VUC=1 NAC_HOME_FILTER_LOG=1 NAC_HOME_EMIT=0
+# raw: /tmp/w5g2/g2-drive-1 (console-final.log, g2-verdicts.json, PNGs)
+
+## arm / staging
+NAC_RT_PROFILE_MOCK_DET det=1 single_client=1          (x2)
+NAC_PROFILE_MOCK_READY det=1 single_client=1           ABSENT from console: the stub's
+    stderr goes to the guest's /tmp/nac-profile-mock.log (hmi-start.sh), not exported
+    by the g2 witness. Arm-liveness read from the DET marker + owned=1 + the dispatch.
+G2 LANE_ENV                                           ABSENT: every LANE_ENV key was
+    already pinned by the launcher line, so apply_lane_env() had nothing to add.
+
+## master
+NAC_MASTER_WAIT owned=1 wait=15s attempt=1 pid=1316 lived=0 comm=UIFwkMasterProc
+
+## SSW line registration (NAC_HOME_SSW=1,0x24,5)
+NAC_HOME_SSW set=1,36,5 readback=00000001,00000024,00000005
+NAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,d8b9e401 out=20000000,00000000,b2000000,30cbde01,dc480a35,2d040040 real=1
+
+## HOME dispatch through the stock path
+NAC_HOME_TRACE trigger_command self=0x1e05aac bytes=0f012405 hks=1 real=1
+NAC_HOME_TRACE trigger_filters self=0x1e05aac cmd=5 flag=1 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+NAC_HOME_TRACE broker_entry self=0x1e73d58 cid=0x7eabe0d0 cmd=36 real=1
+NAC_HOME_TRACE force_input self=0x1e05808 cmd=36 real=1
+    (an earlier unrelated pair also logs broker_entry/force_input cmd=98079)
+    NOTE: the filter stage logs cmd=5 (second word of 0f 01 24 05), not cmd=36;
+    the dispatch reaches broker/force_input as cmd=36. flag=1 ret=1 = accept.
+
+## witness block records, from console-final.log (complete in the final text)
+HOMEZ ad59dc34 BEGIN BASELINE / SPEAK BASELINE / PAYLOAD BASELINE show_count=1 / END BASELINE
+HOMEZ ad59dc34 BEGIN DISPATCH / SPEAK DISPATCH / PAYLOAD DISPATCH inject_count=1
+HOMEZ ad59dc34 PAYLOAD DISPATCH cmd=NAC_TILE_HOME_CMD|sent=1|command=36|client=HMIInternalApplication|reply=ok
+HOMEZ ad59dc34 END DISPATCH
+HOMEZ ad59dc34 BEGIN VERIFY / SPEAK VERIFY
+HOMEZ ad59dc34 PAYLOAD VERIFY show_count=2
+HOMEZ ad59dc34 PAYLOAD VERIFY hmi_log_crash=0
+HOMEZ ad59dc34 PAYLOAD VERIFY hmi_log_sigs=0
+HOMEZ ad59dc34 PAYLOAD VERIFY master_injects=2
+HOMEZ ad59dc34 PAYLOAD VERIFY probe_markers=0
+HOMEZ ad59dc34 END VERIFY
+    -> base=1 after=2 delta=1 (counted requestShow)
+
+## witness verdicts (fail-closed at snapshot time)
+G2 drive open=True pixels=25818 frame_sha256=82fed759bc52269f6e77fb07bf73e57e92b6fc520b0a856934f2e6f3f957b884 reasons=[]
+G2 drive HOME dispatch=36 (single) frames_before=None
+G2 drive HOME command ok=True sent=1 command=36 reply=ok
+G2 drive BLOCKS BASELINE=1 DISPATCH=1 VERIFY=1 token=ad59dc34 sent=7
+G2 drive home=False home_proof=guest-show-without-frame (rejected) delta=1 frame_nonblack=466755 carousel=130864 fresh=True
+    reasons=['verify block torn (no clean SPEAK/END)', 'master inject count missing or garbled']
+G2 DONE tile=drive pass=False exit=1 tag=final
+verdict: no-claim (open=True, home=False)
+
+## why home=False, read exactly
+The verdict was taken as soon as show_count grew, the carousel frame was fresh
+and pixels cleared the threshold (g2_combined step_home wait condition), i.e.
+while the VERIFY block was still being written. The witness snapshot then had
+no END VERIFY and no master_injects PAYLOAD line. The final console text (above)
+DOES contain the complete, clean block (single SPEAK, END, master_injects=2),
+so this is a witness read race, not a failed HOME path. It is NOT a pass: the
+strict fail-closed verdict stands.
+
+## absence checks
+SIX witness exception:                               NONE
+NAC_RT_CRASH sig= / crash lines (verdict):            0 console, 0 since dispatch, 0 HMI log
+next discriminator: witness must wait for END VERIFY (or re-read the final
+console) before calling prove_home; a rerun of the same line is not a
+discriminator (retry-guessing).

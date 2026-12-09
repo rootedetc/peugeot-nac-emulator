@@ -1,0 +1,52 @@
+# G2 media, slot 1, wave-5b, 2026-12-09
+# image: emulator-rt/images/rt.cpio.gz sha256 ee50d1befb6b19aba6bcb4427fceaaaa1f705dc24b2ee89cb2bb6632d691843c
+# command: wave2_launch g2 --tiles media (slot 1) + NAC_RT_MEM=1G NAC_PROFILE_DET=1
+#          NAC_HOME_CMD_RETRIES=0 NAC_HOME_SSW=1,0x24,5 NAC_HOME_SSW_AUTO=0
+#          NAC_HOME_VUC=1 NAC_HOME_FILTER_LOG=1 NAC_HOME_EMIT=0
+# raw: /tmp/w5g2/g2-media-1 (console-final.log, g2-verdicts.json, PNGs)
+
+## arm / staging
+NAC_RT_PROFILE_MOCK_DET det=1 single_client=1          (x2)
+NAC_PROFILE_MOCK_READY det=1 single_client=1           ABSENT from console: the stub's
+    stderr goes to the guest's /tmp/nac-profile-mock.log (hmi-start.sh), which the
+    g2 witness does not export. Arm-liveness is instead read from the DET marker
+    above + owned=1 + the counted HOME delta below.
+G2 LANE_ENV                                           ABSENT: every LANE_ENV key was
+    already pinned by the launcher line, so apply_lane_env() had nothing to add;
+    the SSW/DET knobs are not part of LANE_ENV at all.
+
+## master
+NAC_MASTER_WAIT owned=1 wait=19s attempt=1 pid=1016 lived=0 comm=UIFwkMasterProc
+
+## SSW line registration (NAC_HOME_SSW=1,0x24,5)
+NAC_HOME_SSW set=1,36,5 readback=00000001,00000024,00000005
+NAC_HOME_SSW readback2=00000001,00000024,00000005 readback3=00000001,00000024,00000005 filter=0x19c34e0
+NAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,20dfa201 out=20000000,00000000,b2000000,b074e173,1000e073,2d040040 real=1
+
+## HOME dispatch through the stock path
+NAC_HOME_TRACE trigger_command self=0x19c34c4 bytes=0f012405 hks=1 real=1
+NAC_HOME_TRACE trigger_filters self=0x19c34c4 cmd=5 flag=1 real=1
+NAC_HOME_TRACE filter_ret cmd=5 flag=1 ret=1
+NAC_HOME_TRACE broker_entry self=0x1a2b0c0 cid=0x7ea4b120 cmd=36 real=1
+NAC_HOME_TRACE force_input self=0x19c3220 cmd=36 real=1
+    NOTE: the filter stage logs cmd=5 (the second word of 0f 01 24 05), not cmd=36;
+    the dispatch itself reaches the broker/force_input as cmd=36. flag=1 ret=1 is
+    the accept the wave-4 no-SSW lanes lacked (there: cmd=36 flag=0 ret=0).
+
+## counted requestShow (guest HMI log, via the witness blocks)
+HOMEZ 303e7de6 PAYLOAD BASELINE show_count=1
+HOMEZ 303e7de6 PAYLOAD VERIFY show_count=2
+    -> base=1 after=2 delta=1
+
+## witness verdicts
+G2 media open=True pixels=10712 frame_sha256=781175fa1d8575675f0431e368135ee1a61defb021cd5628a2b1dfd8df973375 reasons=[]
+G2 media HOME dispatch=36 (single) frames_before=None
+G2 media HOME command ok=True sent=1 command=36 reply=ok
+G2 media BLOCKS BASELINE=1 DISPATCH=1 VERIFY=1 token=303e7de6 sent=7
+G2 media home=True home_proof=counted-requestShow-1 delta=1 frame_nonblack=466755 carousel=130864 fresh=True reasons=[]
+G2 DONE tile=media pass=True exit=0 tag=final
+
+## absence checks
+SIX witness exception:                               NONE
+NAC_RT_CRASH sig= / crash lines (verdict):            0 console, 0 since dispatch, 0 HMI log
+verdict: pass (open=True AND home=True), g2_pass=true, exit 0
