@@ -1,0 +1,36 @@
+   int32 1
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_TILE_APP_LAUNCH tile=climate pid=3179 port=6462 bin=/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication
+NAC_TILE_START_RC tile=climate rc=0
+NAC_LUC_SESSION finish_registration
+method return sender=:1.183 -> dest=:1.206 reply_serial=2
+NAC_LUC_SESSION_DONE
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=f7c8e78a2c4730a31e8084ef00000582
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_SET call=150 n=1 total=14
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_REGISTER n=24 ids=407,482,634,641,642,643,644,645,646,647,648,649,650,651,652,653,654,655,656,659,718,719,720,741
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=24 total=24 ids=407,482,634,641,642,643,644,645,646,647,648,649,650,651,652,653,654,655,656,659,718,719,720,741
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.208 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=34
+REGREPLY_MATCH member=onRegisterApplication sender=:1.208 dest=com.ovip.afw.ApplicationExecutionControl serial=34 sig=t
+REGREPLY SENT to=:1.208 reply_serial=34 out=9 sig=t appid=1 answered=5
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.74 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=357
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1
+NAC_TILE_CLIMATE_OWNER_PID name=com.ovip.hmi.ClimateService    uint32 3187
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+--- introspect
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y

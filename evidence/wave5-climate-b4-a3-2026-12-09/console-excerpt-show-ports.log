@@ -1,0 +1,44 @@
+xport NAC_RT_DLT=1 NAC_RT_TILE_LUC_SET_APP=1 NAC_MOCK_VEHICLE_VERBOSE=0 NAC
+_MOCK_VEHICLE_DEFAULT=1 NAC_MOCK_VEHICLE_TAGIDS=1 NAC_MOCK_VEHICLE_LOG_SENDS=1 N
+AC_TILE_PORT_BASE=6455 NAC_TILE_CLIMATE_PORT=6462 NAC_TILE_FAIL_FAST_SECS=60 NAC
+_TILE_CLIMATE_WAIT_SECS=150
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_PORT_BASE="${NAC_TILE_PORT_BASE}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_PORT_BASE=6455
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_CLIMATE_PORT="${NAC_TILE_CLIMATE_PORT}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_CLIMATE_PORT=6462
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_FAIL_FAST_SECS="${NAC_TILE_FAIL_FAST_SECS}"
+2010/12/13 14:15:00.844000   16468220 032 ECU1 CLAP FWKT log  V 1 [void ClimateProgrammingBLAdaptor::updateFeaturePresence() featurePresence = CGlobal::EInfoSetClimCfgValues(INFO_SET_CLIM_CFG_ABSENT)]
+--- names
+      string "com.ovip.hmi.ClimateService"
+      string "com.vehicle.airq"
+NAC_TILE_CLIMATE_REPORT end
+NAC_TILE_APP_SHOW tile=climate via=domain dest=com.ovip.hmi.ClimateService path=/OClimateHMIService method=com.ovip.hmi.ClimateHMIService.sltShowClimateScreen
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+chroot /mnt/root /bin/sh -c 'grep -aE "Interface found|DBus service conNAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+fNAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+iNAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+gNAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1
+ O
+NAC_TILE_CLIMATE_OWNER_PID name=com.ovip.hmi.ClimateService    uint32 3187
+KNAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+--- introspect
+|ClimateService" /tmp/nac-tile-apps/climate.log'
+/ # NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_RT_GLDIAG glerror_after_read=0x0 capture_fb=0
+--- clhm
+--- stream
+NAC_RT_STREAM_CONNECTED=10.0.2.2:6462
+--- dlt
+2010/12/13 14:15:00.820000   16467980 134 ECU1 CLAP 0X0C log info V 1 [void CClimateFunctionLogic::processDatLiClimHeatWindscreenInfo(com::contiautomotive::sensor::TSignalList&) Received signal SIG_ID_ETAT_ASR_PLUS with value: 24]
+2010/12/13 14:15:00.826000   16468019 138 ECU1 CLAP 0X0C log info V 1 [void CClimateFunctionLogic::getSignalsForEnergySaverScreen(com::contiautomotive::sensor::TSignalList&) Received signal 650 with value: 13]
