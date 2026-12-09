@@ -147,7 +147,8 @@ LANE_ENV = {
 # The guest command (pure text: unit-tested, no QEMU)
 # --------------------------------------------------------------------------
 def probe_command(media=DEFAULT_MEDIA, calls="1", dlt_probe="1",
-                  dirs=PROBE_DIRS, media_dev=""):
+                  dirs=PROBE_DIRS, media_dev="", helper_preload="",
+                  helper_ld_debug=""):
     """The exact text published to extra.cmd (one line, no newline).
 
     The mailbox wraps it as `chroot /mnt/root /bin/sh -c <shlex.quote(text)>`,
@@ -166,7 +167,17 @@ def probe_command(media=DEFAULT_MEDIA, calls="1", dlt_probe="1",
     the chroot udev is not running, so its LABEL scan can find nothing. The
     hint only saves the scan -- the mount must still come back `ro` from
     /proc/mounts or the probe fails closed.
+
+    `helper_preload`/`helper_ld_debug` are retry4d-only, opt-in and empty by
+    default: swl-probe.sh applies them to the HELPER process only (LD_PRELOAD
+    for the crash reporter, LD_DEBUG for the loader/dependency trace). When
+    both are empty the generated text is byte-identical to retry4c's.
     """
+    extra = ""
+    if helper_preload:
+        extra += "NAC_SWL_HELPER_PRELOAD=%s " % helper_preload
+    if helper_ld_debug:
+        extra += "NAC_SWL_HELPER_LD_DEBUG=%s " % helper_ld_debug
     return (
         'M=NAC_SWL_SESSION; set -- {dirs}; d=""; for c in "$@"; do '
         '[ -f "$c/swl-probe.sh" ] && {{ d="$c"; break; }}; done; '
@@ -175,10 +186,10 @@ def probe_command(media=DEFAULT_MEDIA, calls="1", dlt_probe="1",
         'else echo "${{M}}_BEGIN stage=probe delivered=$d media={media}"; '
         'NAC_SWL_VALIDATE_PROBE=1 NAC_SWL_MEDIA_PATH={media} '
         'NAC_SWL_CALLS={calls} NAC_SWL_DLT_PROBE={dlt} '
-        'NAC_SWL_MEDIA_DEVICE={dev} '
+        'NAC_SWL_MEDIA_DEVICE={dev} {extra}'
         'exec /bin/sh "$d/swl-probe.sh"; fi'
     ).format(dirs=" ".join(dirs), media=media, calls=calls, dlt=dlt_probe,
-             dev=media_dev)
+             dev=media_dev, extra=extra)
 
 
 def delivery_text(text):
@@ -450,6 +461,14 @@ def main(argv=None):
                     default=os.environ.get("NAC_SWL_PKG_TRANSPORT", "virtio"),
                     help="virtio: drive appended by this session (retry4); "
                          "usb: qemu_rt3 attaches NAC_RT_EXTRA_SD")
+    ap.add_argument("--helper-preload",
+                    default=os.environ.get("NAC_SWL_HELPER_PRELOAD"),
+                    help="retry4d: LD_PRELOAD for the helper process only "
+                         "(e.g. /tmp/nac/libNacCrash.so); default off")
+    ap.add_argument("--helper-ld-debug",
+                    default=os.environ.get("NAC_SWL_HELPER_LD_DEBUG"),
+                    help="retry4d: LD_DEBUG for the helper process only "
+                         "(e.g. libs); default off")
     args = ap.parse_args(argv)
 
     media = args.media or DEFAULT_MEDIA
@@ -478,7 +497,9 @@ def main(argv=None):
 
     code = probe_command(media, args.calls or "1",
                          args.dlt_probe if args.dlt_probe is not None else "1",
-                         media_dev=args.media_dev or "")
+                         media_dev=args.media_dev or "",
+                         helper_preload=args.helper_preload or "",
+                         helper_ld_debug=args.helper_ld_debug or "")
     if "\n" in code:
         print("SWL_SESSION_FAIL reason=probe_command_multiline", flush=True)
         return 3

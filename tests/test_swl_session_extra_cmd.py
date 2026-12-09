@@ -320,11 +320,25 @@ class CommandText(unittest.TestCase):
 
     def test_probe_command_carries_every_switch(self):
         code = S.probe_command(media='/m', calls='2', dlt_probe='0',
-                               media_dev='/dev/vda')
+                               media_dev='/dev/vda',
+                               helper_preload='/tmp/nac/libNacCrash.so',
+                               helper_ld_debug='libs')
         for needle in ('NAC_SWL_VALIDATE_PROBE=1', 'NAC_SWL_MEDIA_PATH=/m',
                        'NAC_SWL_CALLS=2', 'NAC_SWL_DLT_PROBE=0',
-                       'NAC_SWL_MEDIA_DEVICE=/dev/vda', '/m'):
+                       'NAC_SWL_MEDIA_DEVICE=/dev/vda',
+                       'NAC_SWL_HELPER_PRELOAD=/tmp/nac/libNacCrash.so',
+                       'NAC_SWL_HELPER_LD_DEBUG=libs', '/m'):
             self.assertIn(needle, code)
+
+    def test_helper_preload_is_opt_in_and_absent_by_default(self):
+        # retry4d: the crash-preload/LD_DEBUG knobs reach the helper only when
+        # the lane sets them; the default text is retry4c's.
+        code = S.probe_command()
+        self.assertNotIn('NAC_SWL_HELPER_PRELOAD', code)
+        self.assertNotIn('NAC_SWL_HELPER_LD_DEBUG', code)
+        text = S.probe_command(helper_preload='/tmp/nac/libNacCrash.so')
+        self.assertIn('NAC_SWL_HELPER_PRELOAD=/tmp/nac/libNacCrash.so', text)
+        self.assertNotIn('NAC_SWL_HELPER_LD_DEBUG', text)
 
     def test_guest_bytes_fit_the_qemu_rt3_entry_budget(self):
         # The mailbox is a serial line too; the qemu_rt3 shell cap is 1015.
@@ -441,12 +455,35 @@ class HostWiring(unittest.TestCase):
         src = (ROOT / 'emulator-rt/guest/swl-probe.sh').read_text()
         self.assertIn('NAC_SWL_ENTRY_REDELIVER', src)
         self.assertIn('NAC_SWL_MEDIA_DEVICE', src)
+        # retry4d: opt-in helper-only preload / loader trace, fail-closed when
+        # a requested preload path does not exist.
+        self.assertIn('NAC_SWL_HELPER_PRELOAD', src)
+        self.assertIn('NAC_SWL_HELPER_LD_DEBUG', src)
+        self.assertIn('helper_preload_missing', src)
         self.assertIn('NAC_SWL_ENTRY_MEDIA file=', src)
         self.assertIn('sha256sum', src)
         # The read-only invariants of run1 are still there.
         self.assertIn('-t ext4 -o ro', src)
         self.assertIn('transport_not_read_only', src)
         self.assertNotIn('mount -o rw', src)
+
+    def test_helper_carries_a_dynamic_interpreter(self):
+        # retry4d: the helper was linked without --dynamic-linker, so the
+        # kernel started it at _start without ld.so, the GOT/PLT stayed
+        # unrelocated and the first call segfaulted (rc=139, zero helper
+        # markers, no preload ctor, no LD_DEBUG). A packed helper must name
+        # the guest ld.so or nothing else in it can ever run.
+        import struct
+        raw = (ROOT / 'emulator-rt/guest/nac-swl-validate-probe').read_bytes()
+        e = struct.unpack_from('<HHIIIIIHHHHHH', raw, 16)
+        phoff, phentsize, phnum = e[4], e[8], e[9]
+        interp = None
+        for i in range(phnum):
+            p_type, p_off, _va, _pa, p_filesz = struct.unpack_from(
+                '<IIIII', raw, phoff + i * phentsize)
+            if p_type == 3:  # PT_INTERP
+                interp = raw[p_off:p_off + p_filesz].rstrip(b'\0')
+        self.assertEqual(interp, b'/lib/ld-linux-armhf.so.3')
 
     def test_helper_marker_sets_are_still_readout_known(self):
         # swl-probe.sh markers are the ENTRY family; the readout must not

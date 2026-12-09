@@ -58,6 +58,19 @@
  */
 extern long write(int, const void *, unsigned long);
 extern int printf(const char *, ...);
+
+/* SwlCtx stand-in (retry4d). libswlprodext.so has an undefined data symbol
+ * `SwlCtx` that only the swl-manager EXECUTABLE defines: 20 bytes, the DLT
+ * context it registers with dlt_register_context(SwlCtx, ..., "SwLoading
+ * context") (decomp/swl-manager.c:66). Every reference to it in the shipped
+ * library is `dlt_user_log_write_start(&SwlCtx, ...)` (decomp/libswlprodext.c)
+ * -- it is the logging context, never verifier state. A standalone driver has
+ * no daemon to inherit it from, so without this definition dlopen(RTLD_NOW)
+ * fails with "undefined symbol: SwlCtx" before SwlProdValidateMedia runs.
+ * The object is zeroed (an unregistered context): DLT detail lines stay
+ * invisible exactly as they already are in this helper, and the verifier's
+ * own logic is untouched. Its size must stay 20 to match the stock object. */
+__attribute__((visibility("default"))) unsigned char SwlCtx[20];
 extern void *stdout;
 extern int snprintf(char *, unsigned long, const char *, ...);
 extern int fflush(void *);
