@@ -1,0 +1,51 @@
+{
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "bytes": 330989,
+      "chunks": 862,
+      "dropped_records": 0,
+      "file_bytes": 330989,
+      "path": "/tmp/w5/phone-r15-7c/guest-logs/nac-phone-mock.log",
+      "sha256": "1014195ad8b0c4aa6a5fb4a15c59a86d1f261fdc33fbf3789ddd4eef1a04b282",
+      "status": "exported",
+      "truncated": false
+    },
+    "nac-profile-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-profile-mock.log",
+      "status": "absent"
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "profile_stub": {
+    "completed": true,
+    "counts": {
+      "det_notify_op1": 0,
+      "det_notify_op2": 0,
+      "det_ready": 0,
+      "det_register": 0,
+      "edges": 0,
+      "notify_all": 0,
+      "notify_op1": 0,
+      "notify_op2": 0,
+      "promote": 0,
+      "ready": 0,
+      "register": 0,
+      "register_all": 0,
+      "skipped": 0
+    },
+    "log": {
+      "path": "/tmp/nac-profile-mock.log",
+      "present": "0"
+    },
+    "present": true
+  },
+  "vehicle_tested": false
+}
