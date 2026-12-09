@@ -1,0 +1,1273 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.048351] Calibrating delay loop... 1511.42 BogoMIPS (lpj=1511424)
+[    0.235377] pid_max: default: 32768 minimum: 301
+[    0.235377] Mount-cache hash table entries: 512
+[    0.361591] Initializing cgroup subsys devices
+[    0.362647] Initializing cgroup subsys freezer
+[    0.363250] Initializing cgroup subsys blkio
+[    0.363250] CPU: Testing write buffer coherency: ok
+[    0.424331] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    0.426025] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    0.481626] Brought up 1 CPUs
+[    0.482396] SMP: Total of 1 processors activated (1511.42 BogoMIPS).
+[    0.482814] CPU: All CPU(s) started in SVC mode.
+[    0.550624] devtmpfs: initialized
+[    0.671183] pinctrl core: initialized pinctrl subsystem
+[    0.690781] regulator-dummy: no parameters
+[    0.741904] NET: Registered protocol family 16
+[    0.834858] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    0.879034] Use WDOG1 as reset source
+[    1.056555] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    1.072003] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    1.072003] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    1.077240] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    1.087338] cpu: 725 <--> 1450 mV at 1100 mV 
+[    1.096182] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    1.103816] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    1.116026] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    1.134726] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    1.150458] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    1.201080] imx_mmdc_probe: failed to enable automatic power saving
+[    1.204622] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.204622] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.273700] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.292027] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    1.400593] bio: create slab <bio-0> at 0
+[    1.418275] polling=1 (default setting)
+[    1.418275] stmp_reset_block(c0870000): module reset timeout
+[    1.425381] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    1.442849] 3P3V: 3300 mV 
+[    1.447403] usb_otg_vbus: 5000 mV 
+[    1.451649] usb_vbus: 5000 mV 
+[    1.479435] usbcore: registered new interface driver usbfs
+[    1.483329] usbcore: registered new interface driver hub
+[    1.489841] usbcore: registered new device driver usb
+[    1.493441] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    1.493441] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    1.493441] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    1.493441] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    1.493441] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    1.493441] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    1.493441] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    1.493441] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    1.493441] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.495136] i2c i2c-0: bus clockfree enabled, mode 1
+[    1.495488] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    1.497336] i2c i2c-0: bus_clock_free start, mode 1
+[    1.498436] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.509062] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.509260] i2c i2c-0: bus_clock_free end
+[    1.510030] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.510228] i2c i2c-0: IMX I2C adapter registered
+[    1.517510] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    1.546396] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    1.547386] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    1.547562] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    1.547716] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.547870] i2c i2c-1: bus clockfree enabled, mode 1
+[    1.548002] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    1.548156] i2c i2c-1: bus_clock_free start, mode 1
+[    1.548332] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.552336] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.552490] i2c i2c-1: bus_clock_free end
+[    1.552688] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.552820] i2c i2c-1: IMX I2C adapter registered
+[    1.559024] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    1.564810] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    1.565976] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    1.566130] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    1.566262] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.566394] i2c i2c-2: bus clockfree enabled, mode 1
+[    1.566526] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    1.566724] i2c i2c-2: bus_clock_free start, mode 1
+[    1.566922] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.570695] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.570695] i2c i2c-2: bus_clock_free end
+[    1.570695] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    1.570695] i2c i2c-2: IMX I2C adapter registered
+[    1.570695] Linux video capture interface: v2.00
+[    1.570695] pps_core: LinuxPPS API ver. 1 registered
+[    1.570695] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.570695] PTP clock support registered
+[    1.570695] MMC: reserving 4 slots for of aliases
+[    1.580772] Advanced Linux Sound Architecture Driver Initialized.
+[    1.649906] pureg-dummy: no parameters
+[    1.649906] Switching to clocksource mxc_timer1
+[    1.726466] NET: Registered protocol family 2
+[    1.754148] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.754148] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.754148] TCP: Hash tables configured (established 8192 bind 8192)
+[    1.754148] TCP: reno registered
+[    1.754148] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    1.754148] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    1.756170] NET: Registered protocol family 1
+[    1.758148] Unpacking initramfs...
+[    3.612148] Freeing initrd memory: 48620K (88000000 - 8af7b000)
+[    3.614148] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    3.614148] Bus freq driver module loaded
+[    3.616170] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    3.630148] VFS: Disk quotas dquot_6.5.2
+[    3.630148] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    3.632148] msgmni has been set to 2019
+[    3.634148] io scheduler noop registered
+[    3.634148] io scheduler deadline registered
+[    3.634148] io scheduler cfq registered (default)
+[    3.634148] trc: Inited dev node
+[    3.636148] trc: device node allocated successfully!
+[    3.636148] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    3.636148] [SpyShm]:driver init
+[    3.636148] [SpyShm]:driver probe
+[    3.636148] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    3.637887] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    3.640170] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    3.648440] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    3.648726] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    3.649056] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    3.649364] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    3.649672] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    3.649958] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    3.650244] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    3.650596] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    3.650860] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    3.651146] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    3.651410] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    3.651696] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    3.651982] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    3.652422] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    3.652708] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    3.653038] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    3.653302] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    3.653588] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    3.653852] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    3.654116] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    3.654380] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    3.654666] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    3.654930] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    3.655260] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    3.655524] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    3.660148] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    3.664148] imx-sdma 20ec000.sdma: initialized
+[    3.664148] Serial: IMX driver
+[    3.666170] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    3.698170] console [ttymxc0] enabled
+[    3.698170] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    3.698170] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    3.700148] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    3.700148] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    3.700148] imx sema4 driver is registered.
+[    3.704148] libphy: Fixed MDIO Bus: probed
+[    3.704148] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    3.704148] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[    3.706148] NXPDBG hw_detect 0
+[    3.706148] Variant : HW2020 without USB HUB controller
+[    3.706148] NXPDBG en-usb4-gpios number 58 
+[    3.706148] NXPDBG: GPIO value 1 
+[    3.706148] ovipusbhubgpio registered
+[    3.708170] usb_diag: version 1.1.10
+[    3.708170] usbdiag:registered to usbmon successfully
+[    3.708170] usbcore: registered new interface driver usbdiag_conti
+[    3.712148] usbdiag:ready for ATB
+[    3.718148] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    3.722148] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    3.722148] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    3.722148] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    3.722148] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.722258] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[    3.724170] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.725337] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.737160] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    3.740148] usb usb1: default language 0x0409
+[    3.740148] usb usb1: udev 1, busnum 1, minor = 0
+[    3.740148] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.740148] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.740148] usb usb1: Product: EHCI Host Controller
+[    3.740148] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.740148] usb usb1: SerialNumber: ci_hdrc.0
+[    3.742170] usb usb1: usb_probe_device
+[    3.742170] usb usb1: configuration #1 chosen from 1 choice
+[    3.742170] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[    3.744148] hub 1-0:1.0: usb_probe_interface
+[    3.744148] hub 1-0:1.0: usb_probe_interface - got id
+[    3.744148] hub 1-0:1.0: USB hub found
+[    3.744148] hub 1-0:1.0: 1 port detected
+[    3.744148] hub 1-0:1.0: standalone hub
+[    3.744148] hub 1-0:1.0: no power switching (usb 1.0)
+[    3.744148] hub 1-0:1.0: individual port over-current protection
+[    3.744148] hub 1-0:1.0: Single TT
+[    3.746148] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.746148] hub 1-0:1.0: power on to power good time: 20ms
+[    3.746148] hub 1-0:1.0: local power source is good
+[    3.746148] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[    3.750148] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    3.753007] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    3.754148] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    3.754148] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    3.754148] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.754148] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[    3.754148] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.754302] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.763997] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    3.764170] usb usb2: default language 0x0409
+[    3.764170] usb usb2: udev 1, busnum 2, minor = 128
+[    3.764170] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.764170] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.764170] usb usb2: Product: EHCI Host Controller
+[    3.764170] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.764170] usb usb2: SerialNumber: ci_hdrc.1
+[    3.764170] usb usb2: usb_probe_device
+[    3.764170] usb usb2: configuration #1 chosen from 1 choice
+[    3.765645] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[    3.766148] hub 2-0:1.0: usb_probe_interface
+[    3.766148] hub 2-0:1.0: usb_probe_interface - got id
+[    3.766148] hub 2-0:1.0: USB hub found
+[    3.766148] hub 2-0:1.0: 1 port detected
+[    3.766148] hub 2-0:1.0: standalone hub
+[    3.766148] hub 2-0:1.0: no power switching (usb 1.0)
+[    3.766148] hub 2-0:1.0: individual port over-current protection
+[    3.766148] hub 2-0:1.0: Single TT
+[    3.766148] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.766148] hub 2-0:1.0: power on to power good time: 20ms
+[    3.766148] hub 2-0:1.0: local power source is good
+[    3.766148] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[    3.772170] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    3.772170] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    3.772170] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    3.772170] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.772170] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[    3.772170] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.772280] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.783117] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    3.784148] usb usb3: default language 0x0409
+[    3.784148] usb usb3: udev 1, busnum 3, minor = 256
+[    3.784148] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.784148] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.784148] usb usb3: Product: EHCI Host Controller
+[    3.784148] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.784148] usb usb3: SerialNumber: ci_hdrc.2
+[    3.784148] usb usb3: usb_probe_device
+[    3.784148] usb usb3: configuration #1 chosen from 1 choice
+[    3.786170] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[    3.786170] hub 3-0:1.0: usb_probe_interface
+[    3.786170] hub 3-0:1.0: usb_probe_interface - got id
+[    3.786170] hub 3-0:1.0: USB hub found
+[    3.786170] hub 3-0:1.0: 1 port detected
+[    3.786170] hub 3-0:1.0: standalone hub
+[    3.786170] hub 3-0:1.0: no power switching (usb 1.0)
+[    3.786170] hub 3-0:1.0: individual port over-current protection
+[    3.786170] hub 3-0:1.0: Single TT
+[    3.786170] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.786170] hub 3-0:1.0: power on to power good time: 20ms
+[    3.786170] hub 3-0:1.0: local power source is good
+[    3.786170] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[    3.788148] i2c /dev entries driver
+[    3.790148] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    3.794148] TCP: cubic registered
+[    3.794148] NET: Registered protocol family 17
+[    3.794148] Key type dns_resolver registered
+[    3.862148] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.864170] hub 1-0:1.0: hub_suspend
+[    3.864170] usb usb1: bus auto-suspend, wakeup 1
+[    3.866170] ci_hdrc ci_hdrc.0: suspend root hub
+[    3.868148] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.868148] hub 2-0:1.0: hub_suspend
+[    3.868148] usb usb2: bus auto-suspend, wakeup 1
+[    3.868148] ci_hdrc ci_hdrc.1: suspend root hub
+[    3.872170] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[    3.886170] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    3.886170] hub 3-0:1.0: port 1: status 0101 change 0001
+[    3.900170] registered taskstats version 1
+[    3.901007] regulator-dummy: disabling
+[    3.902170] imx mcc test is registered.
+[    3.904170] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    3.904170] clk: Not disabling unused clocks
+[    3.904170] ALSA device list:
+[    3.904170]   No soundcards found.
+[    3.912170] Kernel initialized
+[    3.912170] Rootfs mounted
+[    3.934170] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    4.014148] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[    4.014148] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+/bin/sh: can't access tty; job control turned off
+/ # 
+/ # [    4.078170] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.078170] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    4.134148] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    4.203909] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.204148] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+e[    4.344148] usb 3-1: not running at top speed; connect to a high speed hub
+[    4.360148] usb 3-1: skipped 1 descriptor after interface
+[    4.369599] usb 3-1: default language 0x0409
+[    4.394148] usb 3-1: udev 2, busnum 3, minor = 257
+[    4.394148] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    4.394148] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    4.394148] usb 3-1: Product: QEMU USB Tablet
+[    4.394148] usb 3-1: Manufacturer: QEMU
+[    4.394148] usb 3-1: SerialNumber: 28754-1
+[    4.396148] usb 3-1: usb_probe_device
+[    4.396148] usb 3-1: configuration #1 chosen from 1 choice
+[    4.404170] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+xport NAC_RT_DLT=0 NAC_RT_TILE_LUC_SET_APP=1 NAC_RT_DBUS_WATCH=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_DLT="${NAC_RT_DLT}"
+NAC_DIAG_EXPORT_OK_NAC_RT_DLT=0
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP="${NAC_RT_TILE_LUC_SET_APP}"
+NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_DBUS_WATCH="${NAC_RT_DBUS_WATCH}"
+NAC_DIAG_EXPORT_OK_NAC_RT_DBUS_WATCH=1
+/ # export PATH=/bin:/sbin:/usr/bin:/usr/sbin; [ -c /dev/null ] || /bin/mount -t
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+NAC_RT_PORT=5655 NAC_RT_MODE=combined NAC_RT_TRACE_HMI=1 NAC_RT_PEUGEOT_WELCOME=
+1 NAC_RT_CAROUSEL_TEST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC
+_RT_STATUSBAR_SHOW=1 NAC_RT_COMPOSE=1 NAC_RT_APPS=auto NAC_RT_DBUS_TRACE=1 NAC_R
+T_AEC_DEBUG=1 NAC_RT_SMP=1 NAC_RT_MEM=1G NAC_RT_HMI_PORT=5655 NAC_RT_APP_PORT_BA
+SE=5656 NAC_RT_SCREEN_DEBUG=1 NAC_RT_SIDEBAR_SETTINGS_APP=0 NAC_RT_GROUP_PLUGINS
+=internal NAC_RT_HMI_TAIL=0 NAC_RT_PROFILE_MOCK=1 NAC_RT_SEED_RCT=1 NAC_RT_PROFI
+LE_PROVIDER_MULTI=0 NAC_RT_STREAM_PARK=0 NAC_W1_ONCE=1 NAC_PROFILE_DET=1 NAC_RT_
+EPOCH=1796805255 /bin/sh /nac/enter-guest.sh &
+/ # [  696.458170] sdhci: Secure Digital Host Controller Interface driver
+[  696.458170] sdhci: Copyright(c) Pierre Ossman
+[  696.460170] sdhci-pltfm: SDHCI platform and OF driver helper
+[  696.462170] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[  696.466148] mmc0: no vqmmc regulator found
+[  696.466148] mmc0: no vmmc regulator found
+[  696.509271] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[  696.520170] mmc0: req failed (CMD5): -110, retrying...
+[  696.520170] mmc0: req failed (CMD5): -110, retrying...
+[  696.520170] mmc0: req failed (CMD5): -110, retrying...
+[  696.520170] mmc_wait_for_cmd returned err:-110 loop: 100
+[  696.558170] mmc0: host does not support reading read-only switch. assuming write-enable.
+[  696.564170] mmc0: new high speed SD card at address 591c
+[  696.566148] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[  696.568148] mmcblk3: mmc0:591c QEMU! 1.00 GiB 
+[  696.576170]  mmcblk3: unknown partition table
+[  697.804148] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+NAC_RT_VEHICLE_PROFILE kind=auto ev=1
+[  700.774170] libphy: fec_enet_mii_bus: probed
+[  700.778148] fec 2188000.ethernet eth0: registered PHC device 0
+[  700.996148] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_RT_NET_READY
+NAC_HMI_START_BEGIN
+[  703.156148] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_RT_TILE_DIAG_ENV_WRITTEN path=/tmp/nac-tile-diag.env
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+HMI_QT_PROBE_STATUS=1
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_LUCMGR_STARTED
+NAC_RT_LUCMGR_DIRECT_SKIPPED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_RT_APP_SERVICES_SKIPPED
+NAC_RT_REGREPLY_ARMED
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_PROFILE_MOCK_DET det=1 single_client=1
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_TILE_LUC_SET_APP_ENABLED
+NAC_RCT_SEED units=ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings ovip-sys-radio-app
+NAC_MASTER_PROBE t=726 socket=1 listnames=1 path=/run/dbus/system_bus_socket
+NAC_MASTER_BUS_WAIT wait=0s ready=1
+REGREPLY_NAME_OWNED name=com.ovip.afw.ApplicationExecutionControl rc=1
+REGREPLY_ADDRULE_OK rule=primary eavesdrop=true
+REGREPLY_ADDRULE_OK rule=broad eavesdrop=true
+REGREPLY_MONITOR_FAIL err=org.freedesktop.DBus.Error.UnknownInterface (1.8.20 has no BecomeMonitor; spec rev 0.26 / dbus >= 1.9)
+REGREPLY_ARMED secs=36000 appid=1 sig=t native_owner=1 send=1 monitor=FAIL
+REGREPLY_NATIVE_OWNER r16 proved eavesdrop does not deliver METHOD_CALL; we own com.ovip.afw.ApplicationExecutionControl so our reply is the addressed recipient's reply and the daemon accepts it
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.19 iface=org.freedesktop.DBus sig=s serial=2
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.19 iface=org.freedesktop.DBus sig=s serial=3
+REGREPLY_TICK ticks=10 seen=2 answered=0
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:41 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1 02:41 opkg
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-hmi-settings
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-radio-app
+drwxr-xr-x    3 root     root            60 Jan  1 02:41 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:41 shared
+NAC_RT_AEC_LS_END
+NAC_MASTER_MOCK_DEAD name=com.ovip.afw.ProfileManagement owned=1 pid=628 lived=0 wait=8s
+NAC_MASTER_MOCK_RESTART reason=not_live name=com.ovip.afw.ProfileManagement what=profile attempt=1
+NAC_RT_PROFILE_MOCK_DET det=1 single_client=1
+NAC_RT_PROFILE_MOCK_ALREADY
+NAC_MASTER_MOCK_RESTART_FAILED name=com.ovip.afw.ProfileManagement owned=1
+NAC_MASTER_MOCK_OWNER name=com.contiautomotive.sensor owned=0 pid=none lived=unknown wait=0s why=not_started_yet
+NAC_MASTER_MOCK_WAIT done=1 mode=combined
+NAC_MASTER_SVC_WAIT wait=0s missing=none
+NAC_MASTER_START attempt=1 t=748 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MASTER_CENSUS attempt=1 bus=556 mocks=628, carinfo=624 sensor= appfwk=
+NAC_MASTER_PID attempt=1 pid=1017
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.56 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.56 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.56 reply_serial=6 out=5 sig=t appid=1 answered=1
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.54 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=22
+REGREPLY_MATCH member=onRegisterApplication sender=:1.54 dest=com.ovip.afw.ApplicationExecutionControl serial=22 sig=t
+REGREPLY SENT to=:1.54 reply_serial=22 out=6 sig=t appid=1 answered=2
+NAC_MASTER_WAIT owned=1 wait=17s attempt=1 pid=1017 lived=0 comm=UIFwkMasterProc
+NAC_RT_NSM_DRIVE_SKIPPED
+NAC_HMI_START_END
+NAC_MASTER_WATCH_BEGIN secs=20
+NAC_MASTER_WATCH alive at=0s name=UIFwkMasterProcess pid=1017
+NAC_MASTER_WATCH alive at=0s name=ProfileMgmtMock pid=628
+NAC_MASTER_WATCH alive at=0s name=dbus-daemon pid=556
+NAC_MASTER_WATCH alive at=0s name=CarInfo pid=624
+NAC_RT_DISPCFG_FAIL
+NAC_MASTER_WATCH_END secs=20
+NAC_RT_DISPMGR_TIMEOUT
+NAC_RT_MASTER_READY_FOR_COMBINED
+NAC_RT_REGREPLY_ALREADY_ARMED
+NAC_RT_SERVICE_HOOK 05-hmi-register.sh
+NAC_RT_SERVICE_HOOK 15-app-services.sh
+NAC_W1_BROKER_SKIPPED
+NAC_RT_SERVICE_HOOK 16-sol-broker-probe.sh
+NAC_RT_SERVICE_HOOK 17-pcl-fixture.sh
+NAC_PCL_FIXTURE_SKIPPED
+NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+NAC_MOCK_VEHICLE_STARTED pid=1981
+NAC_MOCK_STATUSLINE_HOOK started pid=1981
+NAC_MOCK_PIDS_WATCH pid=1982
+NAC_RT_SERVICE_HOOK 30-radio-audio.sh
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=11c9c1364f486ac047592bee0000034d
+NAC_MOCK_CARINFO_SIGNAL_WATCH add_match_failed err=(none)
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=11c9c1364f486ac047592bee0000034d
+NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:18.5C(temp_id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+NAC_MOCK_NET_HOOK_SOURCED=1
+NAC_MOCK_NAV_HOOK_SOURCED=1
+NAC_MOCK_PIDS t=0s master=1017 hmi=none
+NAC_MOCK_NET_WORKER_PID=1997
+NAC_MOCK_NET_TAIL_PID=1998
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK_RETURN=1
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=0s
+NAC_MOCK_NET_STACK=begin
+NAC_RT_SERVICE_HOOK 41-navcore-mock.sh
+NAC_RT_SERVICE_HOOK 41-wifi-mock.sh
+NAC_WIFI_MOCK_HOOK_SOURCED=1
+NAC_WIFI_MOCK_HOOK=skipped reason=knob_off
+NAC_RT_SERVICE_HOOK 42-nav-profile-provider.sh
+NAC_RT_SERVICE_HOOK 43-nav-provider-canary.sh
+NAC_RT_SERVICE_HOOK 44-nav-fdt-fixture.sh
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=org.freedesktop.DBus.Properties member=GetAll
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=11c9c1364f486ac047592bee0000034d
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=1 prev=-1
+NAC_RT_SERVICE_HOOK 45-profile-provider-multi.sh
+NAC_RT_PROFILE_PROVIDER_MULTI_OFF
+NAC_MOCK_BROKER_GATE master=1 broker=1 hmi=0 attempt=1 traffic=0
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_RT_SERVICE_HOOK 93-dbus-watch.sh
+NAC_RT_SERVICE_HOOK 94-luc-session.sh
+NAC_RT_SERVICE_HOOK 95-x11-grab.sh
+NAC_RT_SERVICE_HOOK 96-luc-seed.sh
+NAC_RT_SERVICE_HOOK 97-luc-drive.sh
+NAC_RT_SERVICE_HOOK 98-luc-probe.sh
+NAC_RT_SERVICE_HOOK 99-app-diag.sh
+NAC_RT_COMBINED_PORTS hmi=5655 app_base=5656
+NAC_RT_TILE_PORT_BASE base=5655
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER n=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_NET_CONNMAN launch=connmand
+NAC_RT_OPT_EXTRACT_RC=0
+NAC_RT_FACTORY_WELCOME_ASSET_STAGED
+-rwxr-xr-x    1 root     root         35480 Jan  1 02:44 /opt/ui/WelcomeScreen/Welcome_Screen.png
+NAC_RT_FACTORY_PEUGEOT_WELCOME_BOUND
+NAC_RT_PIXEL_AMBIANCE_STAGED=18
+NAC_RT_WHD_ASSETS_STAGED=12
+NAC_FONT_PREWARM_OK
+NAC_RT_FONT_PREWARM_RC=0
+NAC_RT_COMBINED_HMI_PID=2180
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_SET call=1 n=1 total=1
+NAC_MOCK_NET_CONNMAN=ready wait=2s
+NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent
+NAC_MOCK_NET_WIFI_MOCK launch=libNacWifiMock.so
+NAC_MOCK_NET_WIFI_MOCK=ready wait=0s
+NAC_MOCK_NET_STACK=end
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.143 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=10
+REGREPLY_MATCH member=onRegisterApplication sender=:1.143 dest=com.ovip.afw.ApplicationExecutionControl serial=10 sig=t
+REGREPLY SENT to=:1.143 reply_serial=10 out=7 sig=t appid=1 answered=3
+NAC_MOCK_PIDS t=20s master=1017 hmi=2184
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=1 after_owner_s=30
+NAC_MOCK_PIDS t=40s master=1017 hmi=2184
+NAC_RT_AEC_DB_CHECK=ABSENT after=120s
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:44 connman
+drwxr-xr-x    3 root     root            60 Jan  1 02:41 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1 02:41 opkg
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-hmi-settings
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1 02:42 ovip-sys-radio-app
+drwxr-xr-x    3 root     root            60 Jan  1 02:41 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:41 shared
+NAC_RT_AEC_LS_END
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.145 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=85
+REGREPLY_MATCH member=onRegisterApplication sender=:1.145 dest=com.ovip.afw.ApplicationExecutionControl serial=85 sig=t
+REGREPLY SENT to=:1.145 reply_serial=85 out=8 sig=t appid=1 answered=4
+NAC_RT_COMBINED_HMI_READY=1 first_swap_wait=35s
+NAC_RT_COMBINED_APPS_ONDEMAND=1
+NAC_RT_COMBINED_APPS_COUNT=0
+NAC_MOCK_NET_HMI_READY wait=34s
+NAC_MOCK_NET_MASTER_OWNER=1 name=org.ovip.uifwk
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_MAP_STAGE=tar source=/tmp/nac/assets/nav-app-data-resource.tar.gz
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=present dir=/media/nav/map
+NAC_RT_COMBINED_CAROUSEL_READY
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=2 after_owner_s=60
+NAC_MOCK_BROKER_ROUND n=1 master_pid=1017
+NAC_MOCK_BROKER_ALLOC
+NAC_MOCK_BROKER_STARTSESSION name=HmiSessionState base=HmiSessionState
+NAC_MOCK_BROKER_INITDONE
+NAC_MOCK_BROKER_SETID
+NAC_MOCK_BROKER_GROUP group=0
+NAC_MOCK_BROKER_GROUP group=1
+NAC_MOCK_GROUP_INTERNAL group=0
+NAC_MOCK_GROUP_INTERNAL group=1
+NAC_MOCK_BROKER_DONE n=1 master_pid=1017
+cNAC_MOCK_PIDS t=60s master=1017 hmi=2184
+hroot /mnt/root /bin/sh -c 'echo PRE_PROBE_BEGIN; o=$(DBUS_SYSTEM_BUS_ADDRE
+SS=unix:path=/run/dbus/system_bus_socket /usr/bin/dbus-send --system --print-rep
+ly --reply-timeout=1500 --dest=NAC_MOCK_PIDS t=80s master=1017 hmi=2184
+org.freedesktop.DBus /org/freedesktop/DBus org.fr
+eedesktop.DBusNAC_MOCK_STATUSLINE_CLOCK_REKICK n=3 after_owner_s=90
+.NameHasOwner string:org.ovip.uifwk 2>/dev/null | /bin/busybox gre
+p -o "booleNAC_MOCK_PIDS t=100s master=1017 hmi=2184
+an true"); y=OWNED; n=ABSENT; if [ -n "$o" ]; then echo PRE_MASTER_ST
+ATE=$y; else echo PRE_MASTER_STATE=$n; fi; echo PRE_PROBE_END'
+PRE_PROBE_BEGIN
+PRE_MASTER_STATE=OWNED
+PRE_PROBE_END
+/ # NAC_MOCK_STATUSLINE_CLOCK_REKICK n=4 after_owner_s=120
+chroNAC_MOCK_PIDS t=120s master=1017 hmi=2184
+ot /mnt/root /bin/sh -c 'echo SIX_PREFLIGHT_BEGIN; echo PRE_MASTER_OWNED
+=boolean true; echo PRE_MASTER_PID=$(/bin/busybox pidof UIFwkMasterProceNAC_MOCK_PIDS t=140s master=1017 hmi=2184
+ss 2>/de
+v/null); echo PRE_MASTER_LOG; wc -l /tmp/nac-hmi-master.logNAC_MOCK_STATUSLINE_CLOCK_REKICK n=5 after_owner_s=150
+ 2>&1; tail -n 20 /tm
+p/nac-hmi-master.log 2>/dev/null; echo PRE_DLT; /bNAC_MOCK_PIDS t=160s master=1017 hmi=2184
+in/busybox grep -aE "not in PR
+CT|CKey::save|startLUCApp|notifyAlive|mRequestedAppId|ERG_OVIP_HMI_LAST_APP" /tm
+p/nac-dlt-receive.log 2>/dev/null | tail NAC_MOCK_STATUSLINE_CLOCK_REKICK n=6 after_owner_s=180
+-25NAC_MOCK_PIDS t=180s master=1017 hmi=2184
+; echo PRE_PHONE_DIAG; if [ -f /tmp/
+nac-tile-diag.env ]; then /bin/busybox grep -aE "^NAC_(TILE_PHONE|PHONE_MOCK)" /
+tmp/nac-tile-diag.env 2>/dev/null; else echo PRE_PHONE_DIAG=nofile; fi; echo SIX
+_PREFLIGHT_END'
+SIX_PREFLIGHT_BEGIN
+PRE_MASTER_OWNED=boolean true
+PRE_MASTER_PID=1017
+PRE_MASTER_LOG
+36 /tmp/nac-hmi-master.log
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterShutdownClient
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterSession
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterSession
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=SetSessionState
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm
+PRE_DLT
+PRE_PHONE_DIAG
+NAC_TILE_PHONE_MODE=off
+NAC_TILE_PHONE_KEY_PROBE=0
+NAC_TILE_PHONE_KEYS=
+NAC_PHONE_MOCK_DEVICE_CONNECTION=2
+NAC_PHONE_MOCK_TYPE_SWEEP=
+NAC_PHONE_MOCK_ACTIVATION=
+NAC_PHONE_MOCK_PHONES=
+NAC_TILE_PHONE_STACK=1
+NAC_TILE_PHONE_READY_SECS=20
+SIX_PREFLIGHT_END
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start media 2>&1; 
+echo NAC_TILE_ROUTER_QUEUED tile=media seq=1 # router'
+NAC_TILE_LUC_SET_APP_MARKER created=1 path=/tmp/nac/luc-show-enabled
+NAC_MEDIA_CAS_FIXTURE_OFF switch=unset
+NAC_MEDIA_JUKEBOX_TREE_OFF switch=unset
+NAC_MMS_INDEX_OFF switch=unset
+NAC_MMS_PROVIDER_ENV mode=off alias=unset diagenv=present
+NAC_MMS_PROVIDER_OFF mode=off
+NAC_TILE_LUC_SET_APP_SKIPPED tile=media reason=no_unit
+NAC_TILE_APP_LAUNCH tile=media pid=3302 port=5656 bin=/usr/bin/ovip/Media/MediaApp
+NAC_TILE_START_RC tile=media rc=0
+NAC_TILE_START_RC tile=media rc=0
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.155 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.155 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.155 reply_serial=6 out=9 sig=t appid=1 answered=5
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=11c9c1364f486ac047592bee0000034d
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getDrivingState
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.54 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=88
+NAC_TILE_APP_BROKER bus=com.ovip.interHMI.Communication.MediaHMI appid=MediaApp
+NAC_TILE_APP_SHOW tile=media via=domain dest=com.ovip.interHMI.Communication.MediaHMI path=/com/ovip/interHMI/Communication/MediaHMI method=com.ovip.interHMI.Communication.MediaHMI.sltOpenMediaScreen
+NAC_TILE_APP_SHOW_SENT tile=media
+NAC_TILE_ROUTER_QUEUED tile=media seq=1
+/ # chroot /mnt/root /bin/sh -c 'echo SIX_LOG_media; /bin/busybox grep -aE "NAC_
+RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#" /tmp/nac-tile-apps/media.log 2>/dev/null |
+ tail -6; tail -60 /tmp/nac-tile-apps/media.log; echo SIX_LOG_END_media; echo SI
+X_WATCH; /bin/busybox grep -aE "sgnShowMainScreen|NAC_DBUS_" /tmp/nac-dbus-watch
+.log 2>/dev/null | tail -60; echo SIX_WATCH_HEAD; /bin/busybox head -8 /tmp/nac-
+dbus-watch.log 2>/dev/null; echo SIX_WATCH_END'
+SIX_LOG_media
+NAC_RT_BRIDGE_LOADED
+NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltApplicationIdAvailable
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltAlive
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRcegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltMainScreenActive
+NAC_DIAG_MENU_UNAVAILABLE feature=payload-menu|whdshell note=build_with_NAC_BRIDGE_DIAG_MENU reason=not_compiled_in
+NAC_RT_HOOK_eglSwapBuffers
+NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_GLDIAG glerror_after_read=0x0 capture_fb=0
+NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_GLDIAG glerror_after_read=0x0 capture_fb=0
+SIX_LOG_END_media
+SIX_WATCH
+NAC_DBUS_WATCH begin secs=600
+NAC_DBUS_WATCH match_rules_added filter=on
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker arg0=v[<typer>] arg1=i0 arg2=s'qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml'
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker arg0=v[<typer>] arg1=i1 arg2=s'qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml'
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+SIX_WATCH_HEAD
+hNAC_DBUS_WATCH begin secs=600
+NAC_DBUS_WATCH match_rules_added filter=on
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker arg0=i0
+SIX_WATCH_END
+/ # chroot /mnt/root /bin/sh -c 'mkdir -p /tmp/nac 2>/dev/null; cat > /tmp/nac/n
+ac-home-wit.sh <<"HOMEWITH"
+> #!/bin/sh
+> # nac-home-wit.sh - HOME witness block emitter (host tool, RAM only).
+> # Prints `HOMEZ <token> <record> <tag> [key=value]` records. No token inside.
+> b=${NAC_WIT_BB:-/bin/busybox}
+> case "$2" in
+> BEGIN|END|SPEAK)
+>     $b printf '"'"'HOMEZ %s %s %s\n'"'"' "$1" "$2" "$3"
+>     if [ "$2" = SPEAK ]; then
+>         $b printf '"'"'HOMEZ %s PAYLOAD %s guest_t=%s\n'"'"' "$1" "$3" \
+>             "$($b date +%s 2>/dev/null)"
+>     fi
+>     ;;
+> PAY) $b printf '"'"'HOMEZ %s PAYLOAD %s %s\n'"'"' "$1" "$3" "$4" ;;
+> *)   $b printf '"'"'HOMEZ %s PAYLOAD %s unknown=%s\n'"'"' "$1" "$3" "$2" ;;
+> esac
+> HOMEWITH
+> chmod +x /tmp/nac/nac-home-wit.sh 2>/dev/null; echo HOME_WIT_STAGE_WIT_OK'
+HOME_WIT_STAGE_WIT_OK
+/ # chroot /mnt/root /bin/sh -c 'mkdir -p /tmp/nac 2>/dev/null; cat > /tmp/nac/n
+ac-home-inject.sh <<"HOMEWINJ"
+> #!/bin/sh
+> # nac-home-inject.sh - ONE bracketed dispatch of the stock HOME command.
+> # The dispatch is emulator-rt/guest/nac-home-cmd.sh, unchanged; this wrapper
+> # only re-emits the injector'"'"'s own acknowledgement (`NAC_TILE_HOME_CMD sen
+t=...`)
+> # as HOMEZ records, so the witness reads a guest record instead of a console
+> # tail. Nothing here is fabricated: a marker absent from the injector'"'"'s ou
+tput
+> # is absent from the records too.
+> # Usage: nac-home-inject.sh <token> <command> [helper]
+> t=$1; c=$2; h=${3:-/tmp/nac/nac-home-wit.sh}; d=$(dirname "$h"); b=${NAC_WIT_B
+B:-/bin/busybox}
+> $h "$t" BEGIN DISPATCH
+> $h "$t" SPEAK DISPATCH
+> g() { $h "$t" PAY DISPREGREPLY_TICK ticks=6000 seen=8 answered=5
+ATCH "$1"; }
+> n=0
+> [ -f $d/.hw.count ] && n=$(cat $d/.hw.count 2>/dev/null)
+> n=$(( ${n:-0} + 1 ))
+> echo "$n" > $d/.hw.count 2>/dev/null
+> g "inject_count=$n"
+> if [ ! -f $d/nac-home-cmd.sh ]; then
+>     g missing=1
+>     $h "$t" END DISPATCH
+>     exit 1
+> fi
+> out=$(sh $d/nac-home-cmd.sh "$c" 2>&1)
+> one() { printf '"'"'%s\n'"'"' "$out" | $b grep -a "$1" | $b tail -n 1 | tr '"'
+"' '"'"' '"'"'|'"'"'; }
+> g "spec=$(one '"'"'^NAC_TILE_HOME_CMD_SPEC'"'"')"
+> g "cmd=$(one '"'"'^NAC_TILE_HOME_CMD sent='"'"')"
+> g "vuc=$(one '"'"'^NAC_TILE_HOME_VUC '"'"')"
+> g "missing=$(one '"'"'^NAC_TILE_HOME_CMD_MISSING'"'"')"
+> $h "$t" END DISPA[ 1485.999800] hrtimer: interrupt took 1804000 ns
+TCH
+> HOMEWINJ
+> chmod +x /tmp/nac/nac-home-inject.sh 2>/dev/null; echo HOME_WIT_STAGE_INJ_OK'
+HOME_WIT_STAGE_INJ_OK
+/ # chroot /mnt/root /bin/sh -c 'mk() { /bin/busybox printf '"'"'HOMEZ %s %s %s\
+n'"'"' "$1" "$2" "$3"; }
+> pay() { /bin/busybox printf '"'"'HOMEZ %s PAYLOAD %s %s=%s\n'"'"' "$1" "$2" "$
+3" "$4"; }
+> mk '"'"'e68c9458'"'"' BEGIN '"'"'BASELINE'"'"'
+> mk '"'"'e68c9458'"'"' SPEAK '"'"'BASELINE'"'"'
+> show_count=$( { /bin/busybox grep -ac '"'"'NAC_HMI_TRACE requestShow name=Menu
+Popup_GeneralMenuLogic.qml'"'"' /tmp/nac-combined-hmi.log 2>/dev/null || true; }
+ | /bin/busybox tail -n 1 )
+> case "${show_count}" in ""|*[!0-9]*) show_count=0 ;; esac
+> pay '"'"'e68c9458'"'"' '"'"'BASELINE'"'"' '"'"'show_count'"'"' "${show_count}"
+> mk '"'"'e68c9458'"'"' END '"'"'BASELINE'"'"''
+HOMEZ e68c9458 BEGIN BASELINE
+HOMEZ e68c9458 SPEAK BASELINE
+HOMEZ e68c9458 PAYLOAD BASELINE show_count=1
+HOMEZ e68c9458 END BASELINE
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-evidence.sh finish media'
+SIX_SCRIPT
+SIX_MEDIA_INDEX_LOG
+SIX_MEDIA_INDEX_LOG_END
+SIX_HMI_GROUPS
+NAC_RT_STATUSBAR_ATTACH_MISMATCH side=LW class=Image_QMLTYPE_0 item=0xe28488 window=0xe24ca0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=6
+NAC_RT_SCREENAREA_UNAVAILABLE zone=-2
+NAC_RT_SCREENAREA_UNAVAILABLE zone=1
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7 item=0x178c230 window=0x17a7760
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17a7760 loader_window=0x17a7760 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x178c0e8 window=0x17a3078
+NAC_RT_STATUSLINE_FORCE api=0x184c9c0 time=1 temp=1
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a3078 loader_window=0x17a3078 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a3078 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_GROUP_DUMP swap=6 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17a7760 loader_window=0x17a7760 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a3078 loader_window=0x17a3078 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a3078 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7 item=0x178c230 window=0x17b24a8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x178c0e8 window=0x17a4520
+NAC_RT_STATUSLINE_FORCE api=0x184c9c0 time=1 temp=1
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_GROUP_DUMP swap=8 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_GROUP_DUMP swap=10 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_GROUP_DUMP swap=12 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_GROUP_DUMP swap=14 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_GROUP_DUMP swap=16 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_STATUSLINE_FORCE api=0x184c9c0 time=1 temp=1
+SIX_HMI_GROUPS_END
+SIX_HMILOG
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x178c230 parent=0x17afc00 window=0x17a7760 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x17a7760 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7 item=0x178c230 window=0x17a7760
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17a7760 loader_window=0x17a7760 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_HMI_TRACE zoneShow item=0x178c230 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xde8d00
+NAC_HMI_TRACE attach item=0x178c0e8 window=0x17a3078
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x178c0e8 parent=0x178bf48 window=0x17a3078 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x17a3078 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x178c0e8 window=0x17a3078
+NAC_RT_STATUSLINE_FORCE api=0x184c9c0 time=1 temp=1
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a3078 loader_window=0x17a3078 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a3078 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE zoneShow item=0x178c0e8 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=0xde44e8 call=1 side=RW id=0xde8d00 call=1 manager=0xced5d0
+NAC_HMI_TRACE render window=0x17a7760 surface=0xc17090 1920x720 nonblack=0 rgb_or_max=0
+NAC_RT_GROUP_DUMP swap=6 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17a7760 loader_window=0x17a7760 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a7760 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a3078 loader_window=0x17a3078 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a3078 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE render window=0xec3690 surface=0xc17090 1920x720 nonblack=130864 rgb_or_max=255
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_RT_NACI_RX type=0 x=568 y=120
+NAC_RT_TOPLIST data=0x6da070e0 begin=0 end=1 want=0xec3690 found=0
+NAC_RT_TOPLIST entry[0]=0xe8a340
+NAC_RT_TOPLIST_LAYOUT A(index) d8=0 d12=1 array=0x6da070f0 B(as pointers) d8=(nil) d12=0x1
+NAC_RT_INJECT_STALE carousel window not found for injection (address-only topLevelWindows check); using focusWindow()
+NAC_RT_INJECT_NO_WINDOW type=0
+NAC_RT_INJECT_NO_WINDOW type=1
+NAC_RT_INJECT_NO_WINDOW type=2
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0xde44e8
+NAC_HMI_TRACE attach item=0x178c230 window=0x17b24a8
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x178c230 parent=0x17a4158 window=0x17b24a8 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x17b24a8 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7 item=0x178c230 window=0x17b24a8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_HMI_TRACE zoneShow item=0x178c230 zone=5 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xde8d00
+NAC_HMI_TRACE attach item=0x178c0e8 window=0x17a4520
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x178c0e8 parent=0x178b5c0 window=0x17a4520 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x17a4520 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_26 item=0x178c0e8 window=0x17a4520
+NAC_RT_STATUSLINE_FORCE api=0x184c9c0 time=1 temp=1
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE zoneShow item=0x178c0e8 zone=5 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE render window=0x17a4520 surface=0xc17090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=8 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x17b24a8 surface=0xc17090 1920x720 nonblack=1043 rgb_or_max=255
+NAC_HMI_TRACE render window=0x17b24a8 surface=0xc17090 1920x720 nonblack=1043 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=10 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x17a4520 surface=0xc17090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x17a4520 surface=0xc17090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=12 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x17a4520 surface=0xc17090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x17a4520 surface=0xc17090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=14 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x17a4520 surface=0xc17090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x17a4520 surface=0xc17090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=16 lw=0x178c230 rw=0x178c0e8
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xec3f88 visibility=1 group=0x1852be0 item=0xec2c30 item_vis=1 opacity=1.00 size=150x85 parent=0xec3f88 item_window=0x17b24a8 loader_window=0x17b24a8 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xec5420 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x17f08c8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x17f09e0 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17b24a8 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x17a0870 visibility=1 group=0x1855488 item=0x18a2e50 item_vis=1 opacity=1.00 size=320x85 parent=0x17a0870 item_window=0x17a4520 loader_window=0x17a4520 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x18a1ac8 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17a4520 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_STATUSLINE_FORCE api=0x184c9c0 time=1 temp=1
+NAC_HMI_TRACE render window=0x17a4520 surface=0xc17090 1920x720 nonblack=950 rgb_or_max=255
+SIX_HMILOG_END
+SIX_HMI_CRASH
+NAC_HMI_TRACE requestShow name=ScreenUILogicZWelcome.qml id=0xe14068
+NAC_HMI_TRACE requestShow name=HMI_2121_BackgroundPanelLogic.qml id=0xe128d0
+NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml id=0xdeef40
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0xde44e8
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xde8d00
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0xde44e8
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xde8d00
+SIX_HMI_CRASH_END
+SIX_HMIAFWK
+SIX_HMIAFWK_END
+SIX_NAVCORE
+SIX_NAVCORE_CALLS
+SIX_NAVCORE_END
+SIX_MASTER
+SIX_MASTER_END
+SIX_MASTER_ATTEMPT1
+SIX_MASTER_ATTEMPT1_END
+SIX_MASTER_ATTEMPT2
+SIX_MASTER_ATTEMPT2_END
+SIX_MASTER_HOME
+SIX_MASTER_HOME_END
+SIX_MASTER_TAIL
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+NAC_FAKE_UNIT_START unit=ovip-sys-hmi-uifwkmasterprocess.service pid=1017 t=748 argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_RT_BRIDGE_LOADED
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ControlService iface=com.ovip.afw.ControlService.ControlServiceInterface method=onRegisterApplication
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetNodeState
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterShutdownClient
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterSession
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterSession
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=SetSessionState
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ManagementService iface=com.ovip.afw.ManagementService.ManagementServiceInterface method=onRequestApplicationDetails
+SIX_MASTER_TAIL_END
+SIX_MMS_PROVIDER
+SIX_MMS_PROVIDER_END
+SIX_PROFILE_MULTI
+SIX_PROFILE_MULTI_LOG present=0 path=/tmp/nac-profile-multi.log
+SIX_PROFILE_MULTI_PID pid=none alive=0
+SIX_PROFILE_MULTI_COUNT name_owned=0 name_busy=0 ready=0
+SIX_PROFILE_MULTI_COUNT register=0 dup=0 unregister=0
+SIX_PROFILE_MULTI_COUNT notify_op1=0 notify_op2=0 notify_all=0
+SIX_PROFILE_MULTI_WINDOW counts=full owner=head:200 register=tail:400 notify=tail:400
+SIX_PROFILE_MULTI_OWNER
+SIX_PROFILE_MULTI_OWNER_END
+SIX_PROFILE_MULTI_REGISTER
+SIX_PROFILE_MULTI_REGISTER_END
+SIX_PROFILE_MULTI_NOTIFY
+SIX_PROFILE_MULTI_NOTIFY_END
+SIX_PROFILE_MULTI_END
+SIX_PROFILE_STUB
+SIX_PROFILE_STUB_LOG present=1 path=/tmp/nac-profile-mock.log lines=18
+SIX_PROFILE_STUB_COUNT register=0 det_register=3 skipped=0 promote=0
+SIX_PROFILE_STUB_COUNT notify_op1=0 notify_op2=0 det_notify_op1=2 det_notify_op2=2
+SIX_PROFILE_STUB_OWNER
+NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
+NAC_PROFILE_MOCK_READY det=1 single_client=1 user=1 op1_ticks=15 op2_ticks=45
+NAC_PROFILE_MOCK_EDGES control=0 nop=0 register=0 notify1=0 notify2=0 target=-
+NAC_PROFILE_MOCK_EDGES control=0 nop=1 register=1 notify1=0 notify2=0 target=1
+NAC_PROFILE_MOCK_EDGES control=0 nop=1 register=1 notify1=0 notify2=0 target=1
+NAC_PROFILE_MOCK_EDGES control=0 nop=1 register=1 notify1=1 notify2=0 target=1
+NAC_PROFILE_MOCK_EDGES control=0 nop=1 register=1 notify1=1 notify2=1 target=1
+NAC_PROFILE_MOCK_EDGES control=0 nop=2 register=2 notify1=1 notify2=1 target=1
+NAC_PROFILE_MOCK_EDGES control=0 nop=2 register=2 notify1=2 notify2=1 target=1
+NAC_PROFILE_MOCK_EDGES control=0 nop=2 register=2 notify1=2 notify2=2 target=1
+SIX_PROFILE_STUB_OWNER_END
+SIX_PROFILE_STUB_EDGES
+NAC_PROFILE_MOCK_REGISTER det=1 n=1 client=1 seat=0 order=before_notify
+NAC_PROFILE_MOCK_REGISTER det=1 n=1 client=1 seat=0 order=before_notify dup=1
+NAC_PROFILE_MOCK_NOTIFY op=1 det=1 n=1 client=1 seat=0 user=1 since_register=15
+NAC_PROFILE_MOCK_NOTIFY op=2 det=1 n=1 client=1 seat=0 user=1 since_register=45
+NAC_PROFILE_MOCK_REGISTER det=1 n=2 client=1 seat=0 order=before_notify
+NAC_PROFILE_MOCK_NOTIFY op=1 det=1 n=2 client=1 seat=0 user=1 since_register=15
+NAC_PROFILE_MOCK_NOTIFY op=2 det=1 n=2 client=1 seat=0 user=1 since_register=45
+SIX_PROFILE_STUB_EDGES_END
+SIX_PROFILE_STUB_END
+SIX_SHOWS
+NAC_HMI_TRACE requestShow name=ScreenUILogicZWelcome.qml id=0xe14068
+NAC_HMI_TRACE requestShow name=HMI_2121_BackgroundPanelLogic.qml id=0xe128d0
+NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml id=0xdeef40
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0xde44e8
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xde8d00
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xe1a278
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0xde44e8
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xde8d00
+SIX_SHOWS_END
+SIX_WATCH_CB
+SIX_WATCH_CB_END
+SIX_WATCH_CB_TAIL
+SIX_WATCH_CB_TAIL_END
+SIX_DLT_HOME
+SIX_DLT_HOME_END
+SIX_DLT
+SIX_DLT_END
+SIX_HMI_PRELOAD
+LD_PRELOAD=/tmp/nac/libNacStreamBridge.so
+SIX_HMI_PRELOAD_END
+SIX_LIST
+NAC_TILE_LUC_SET_APP_MARKER created=1 path=/tmp/nac/luc-show-enabled
+NAC_TILE_APPS_REG
+media
+RUNNING tile=media pid=3307 port=5656
+SIX_PS
+ 1941 root     24736 S    /tmp/nac/mesa/bin/Xvfb :0 -screen 0 800x480x24 -noli
+ 2184 root      359m S    /usr/bin/ovip/HMIInternalApplication/HMIInternalAppl
+ 3307 root      390m S    /usr/bin/ovip/Media/MediaApp -platform minimalegl
+ 5126 root      2832 S    /bin/busybox grep -aE HMIInternal|MediaApp|Navigatio
+SIX_DONE
+/ # 
