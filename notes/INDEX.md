@@ -34,7 +34,8 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-08.md` | **Current board (authoritative):** rolled forward 2026-12-08. |
+| `notes/STATUS-2026-12-09.md` | **Current board (authoritative):** rolled forward 2026-12-09 (wave-5 orchestrator fleet). |
+| `notes/STATUS-2026-12-08.md` | **Historical board:** full 2026-12-08 wave-4 investigation (kept, evidence intact). |
 | `notes/b8-det-2026-12-08.md` | Opt-in deterministic single-client startup stub: offline evidence and gated A/B recipe. |
 | `notes/STATUS-2026-12-07.md` | **Historical board:** full 2026-12-07 investigation (kept, evidence intact). |
 | `notes/STATUS-2026-12-06.md` | **Historical board:** full 2026-12-06 investigation, portfolio verdicts and evidence pointers. |
