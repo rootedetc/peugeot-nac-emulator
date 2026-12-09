@@ -127,12 +127,11 @@ def build(ui, reviewed=None):
             if entry.get('status') == 'reviewed_coordinates':
                 kept[row.get('qml'), entry.get('parent')] = entry
                 kept_rows[row.get('qml')] = row
-    # App-entry reviews (carousel -> app primary panel) that the static pass
-    # cannot attribute: the QML calls requestShow(prScreenID_*) from a panel
-    # whose parent is set by the application's native code, so the row itself
-    # carries the reviewed edge.
-    entry_only = {key: row for key, row in kept_rows.items()
-                  if Path(row.get('parent') or '').name == 'MenuPopup_GeneralMenuLogic.qml'}
+    # Reviewed edges the static pass cannot attribute (the QML calls
+    # requestShow(prScreenID_*), a native enum with no QML string): the row
+    # itself carries the reviewed edge. `pending` drops every edge the static
+    # pass did reproduce below, so only genuinely unattributable ones survive.
+    pending = dict(kept)
     files = sorted((ui / 'HMIApplications').rglob('*.qml'))
     all_skins = {p for p in files if 'SkinLogic' in p.name}
     shell_names = {'MenuPopup_GeneralMenuLogic.qml', 'HMI_2114_NotificationPanelLogic.qml',
@@ -231,6 +230,7 @@ def build(ui, reviewed=None):
                 # Offline review wins over the static default: keep every
                 # reviewed field verbatim (xy, item_bounds, attempts, source).
                 entry.update(reviewed_entry)
+                pending.pop((child, key), None)
             rows[child]['entries'].append(entry)
     for parent, qml in content.items():
         for filename in sorted(set(re.findall(r'\bsource\s*:\s*"([^"/]+\.qml)"', qml))):
@@ -267,14 +267,19 @@ def build(ui, reviewed=None):
                 'source': key,
             })
 
-    # A reviewed row whose only useful edge is the reviewed entry (e.g. an
-    # app-entry click on the carousel that the static pass cannot see) keeps
-    # that row's parent; everything else stays derived from the QML tree.
-    for key, old in entry_only.items():
-        if key in rows and 'unresolved' in [e['kind'] for e in rows[key]['entries']]:
-            rows[key]['parent'] = old.get('parent')
-            rows[key]['entries'] = [entry for entry in old.get('entries', ())
-                                    if entry.get('status') == 'reviewed_coordinates']
+    # A reviewed edge the static pass could not attribute stays the row's
+    # committed route. The row may only carry non-navigable filler entries at
+    # this point (unresolved/startup/service); anything the static pass really
+    # resolved is left alone.
+    for (key, parent) in pending:
+        row = rows.get(key)
+        if row is None or any(e.get('kind') not in ('unresolved', 'startup', 'service')
+                              for e in row['entries']):
+            continue
+        row['parent'] = parent
+        row['entries'] = [e for e in kept_rows[key].get('entries', ())
+                          if e.get('status') == 'reviewed_coordinates'
+                          and e.get('parent') == parent]
     return {'schema_version': 1, 'ui_root': UI.as_posix(),
             'skin_logic_total': len(all_skins), 'screens': rows}
 

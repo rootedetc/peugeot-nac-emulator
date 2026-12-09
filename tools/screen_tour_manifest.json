@@ -8624,28 +8624,28 @@
       "skin_logic": true,
       "stream": "settings",
       "scope": "tour",
-      "parent": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/Carousel/MenuPopup_GeneralMenuLogic.qml",
+      "parent": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
       "entries": [
         {
           "kind": "click",
-          "parent": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/Carousel/MenuPopup_GeneralMenuLogic.qml",
+          "parent": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
           "status": "reviewed_coordinates",
-          "target": "settings_tile_cell",
-          "target_type": "tile",
+          "target": "settings_1001_Button_SecondaryAccess",
+          "target_type": "qml_text_key",
           "xy": [
-            568,
-            600
+            432,
+            670
           ],
           "item_bounds": [
             0,
-            360,
-            427,
-            360
+            621,
+            224,
+            99
           ],
-          "action": "tile(settings)",
-          "source": "notes/settings-0014-calibration-2026-11-29.md",
-          "reachability": "the Settings tile opens the SettingsApp primary panel; SETTINGS_0006 is the Options screen this run reaches",
-          "placement": "tile_centre"
+          "action": "requestShow(prScreenID_Z1_11)",
+          "source": "notes/settings-tour-route-fix-2026-12-09.md",
+          "reachability": "SETTINGS_0003 bottom-left Secondary access button raises the Options secondary panel SETTINGS_0006 (shipped QML: //Open secondary panel: SETTINGS_0006_SecondaryPanel)",
+          "placement": "access_button"
         }
       ],
       "data": [

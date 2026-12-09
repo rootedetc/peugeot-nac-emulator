@@ -32,6 +32,42 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '2 screens match'):
             tour.match_screen({'a/X_1.qml': {}, 'b/X_1.qml': {}}, 'X_1.qml')
 
+    def test_settings_route_enters_subpages_from_the_primary_panel(self):
+        target = tour.match_screen(self.rows, 'SETTINGS_0014SkinLogic.qml')
+        path = tour.route(self.manifest, target)
+        self.assertEqual(['SETTINGS_0003SkinLogic.qml', 'SETTINGS_0006SkinLogic.qml',
+                          'SETTINGS_0014SkinLogic.qml'],
+                         [Path(row['qml']).name for row, _entry in path])
+        # Every non-root hop is a real in-app requestShow, never a tile repeat.
+        for _row, entry in path[1:]:
+            self.assertEqual('click', entry['kind'])
+            self.assertRegex(entry['action'], r'^requestShow\(prScreenID_')
+            self.assertNotIn('tile(', entry['action'])
+
+    def test_duplicate_tile_click_is_rejected(self):
+        bad = copy.deepcopy(self.manifest)
+        rows = bad['screens']
+        root = rows[next(k for k in rows if k.endswith('SETTINGS_0003SkinLogic.qml'))]
+        carousel = root['entries'][0]['parent']
+        row = rows[next(k for k in rows if k.endswith('SETTINGS_0006SkinLogic.qml'))]
+        row['parent'] = carousel
+        row['entries'][0].update({
+            'parent': carousel, 'kind': 'click', 'status': tour.CALIBRATED,
+            'target': 'settings_tile_cell', 'target_type': 'tile',
+            'xy': [568, 600], 'item_bounds': [0, 360, 427, 360],
+            'action': 'tile(settings)'})
+        with self.assertRaisesRegex(ValueError, 'duplicate tile entry'):
+            tour.validate_manifest(bad)
+
+    @unittest.skipUnless(UI.is_dir(), 'UI extraction not present')
+    def test_reviewed_hops_exist_in_the_shipped_qml(self):
+        self.assertEqual([], tour.qml_edge_problems(self.manifest, UI))
+        broken = copy.deepcopy(self.manifest)
+        rows = broken['screens']
+        row = rows[next(k for k in rows if k.endswith('SETTINGS_0006SkinLogic.qml'))]
+        row['entries'][0]['action'] = 'requestShow(prScreenID_Z9_9)'
+        self.assertTrue(tour.qml_edge_problems(broken, UI))
+
     def test_unresolved_and_unproven_are_not_runnable(self):
         for kind in ('unresolved', 'click', 'service'):
             names = [key for key, row in self.rows.items()

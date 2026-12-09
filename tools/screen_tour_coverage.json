@@ -2,13 +2,13 @@
   "claim": {
     "skin_logic_denominator": 485,
     "skin_logic_verified": 0,
-    "statement": "0 of 505 rows (0 of 485 SkinLogic files) have accepted tour evidence; 505 rows are explicit no-claim/unattempted (5 frame_only_no_claim, 1 attempted_unverified, 499 unattempted).",
+    "statement": "0 of 505 rows (0 of 485 SkinLogic files) have accepted tour evidence; 505 rows are explicit no-claim/unattempted (5 frame_only_no_claim, 1 attempted_unverified, 2 evidence_rejected, 497 unattempted).",
     "status_counts": {
       "attempted_unverified": 1,
       "captured_unverified": 0,
-      "evidence_rejected": 0,
+      "evidence_rejected": 2,
       "frame_only_no_claim": 5,
-      "unattempted": 499,
+      "unattempted": 497,
       "verified": 0
     },
     "unverified": 505,
@@ -69,8 +69,19 @@
     }
   ],
   "manifest": "tools/screen_tour_manifest.json",
-  "manifest_sha256": "7d5ab0d4a3cd2c5249371111a1beceefa365131cd8f1542b46e2fd25cf330120",
-  "rejected_runs": [],
+  "manifest_sha256": "ff14601fe08cb5b4c8393bff7b037767c7c204c3f76af05a55edf2fbf7dee6e1",
+  "rejected_runs": [
+    {
+      "errors": [
+        "manifest fingerprint mismatch",
+        "recorded route is not the manifest route for the target",
+        "steps do not follow the manifest route exactly",
+        "step 1: malformed or wrong QML",
+        "step 2: malformed or wrong QML"
+      ],
+      "evidence": "wave5-settings-b9-2026-12-09/tour-run.json"
+    }
+  ],
   "runs": [],
   "safety": {
     "installability_verified": false,
@@ -416,9 +427,9 @@
   "HMIApplications/Settings/qml/SettingsHMILib/CUSTOM_0506SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml": {"legacy":{"accepted":false,"kind":"legacy_open_frame","path":"evidence/guard-settings/01-settings-open.png","qml":"HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml","status":"frame_only_no_claim"},"reason":"legacy first-frame screenshot; no machine-checked tour route, requestShow/GL sequence or HOME verdict","runnable":true,"runs":[],"scope":"tour","skin_logic":true,"status":"frame_only_no_claim"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogicDS.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
-  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml": {"runnable":true,"scope":"tour","skin_logic":true,"status":"unattempted"},
+  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml": {"reason":"evidence rejected: manifest fingerprint mismatch; recorded route is not the manifest route for the target","runnable":true,"runs":["wave5-settings-b9-2026-12-09/tour-run.json"],"scope":"tour","skin_logic":true,"status":"evidence_rejected"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0013SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
-  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml": {"runnable":true,"scope":"tour","skin_logic":true,"status":"unattempted"},
+  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml": {"reason":"evidence rejected: manifest fingerprint mismatch; recorded route is not the manifest route for the target","runnable":true,"runs":["wave5-settings-b9-2026-12-09/tour-run.json"],"scope":"tour","skin_logic":true,"status":"evidence_rejected"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogicDS.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0040SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0050SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},

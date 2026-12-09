@@ -1121,17 +1121,17 @@
           "ticket": null,
           "edge": {
             "kind": "click",
-            "parent": "HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/Carousel/MenuPopup_GeneralMenuLogic.qml",
-            "action": "tile(settings)",
+            "parent": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
+            "action": "requestShow(prScreenID_Z1_11)",
             "xy": [
-              568,
-              600
+              432,
+              670
             ],
             "item_bounds": [
               0,
-              360,
-              427,
-              360
+              621,
+              224,
+              99
             ],
             "body": "manifest"
           },

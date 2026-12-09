@@ -36,8 +36,17 @@ def blank_frame(value=0):
 
 def frame_with_text(shade=(150, 150, 150)):
     """A dark frame with a text-ish blob inside the name row region."""
+    return frame_with_region_text(witness.NAME_REGION_APP, shade)
+
+
+def frame_with_status_text(shade=(150, 150, 150)):
+    """A dark frame with text-ish ink only in the status row (positive control)."""
+    return frame_with_region_text(witness.STATUS_REGION_APP, shade)
+
+
+def frame_with_region_text(region, shade=(150, 150, 150)):
     rgb = bytearray(blank_frame())
-    x0, y0, x1, y1 = witness.whd_region()
+    x0, y0, x1, y1 = witness.whd_region(region)
     for y in range(y0 + 10, y1 - 10, 4):
         for x in range(x0 + 10, x1 - 10, 3):
             i = (y * witness.WHD_W + x) * 3
@@ -323,6 +332,32 @@ class MarkerContract(unittest.TestCase):
                                                 'reason=rows-mismatch')
         self.assertTrue(witness.fail_marker_problems(text))
 
+    def test_sha256_rct_proof_is_a_positive_declaration(self):
+        # The shipped rootfs has no sqlite3; the hook compares the staged RCT
+        # to the host-verified B9 fixture by sha256 instead.
+        line = (f'NAC_PCL_FIXTURE_RCT_UNIT unit={contract.SETTINGS_UNIT} rows=3 '
+                f'responsible={contract.SETTINGS_UNIT} proof=sha256-eq-source '
+                f'sha256={"a" * 64}')
+        text = self.good_console().replace(
+            f'NAC_PCL_FIXTURE_RCT_UNIT unit={contract.SETTINGS_UNIT} rows=3 '
+            f'responsible={contract.SETTINGS_UNIT}', line)
+        self.assertIn(line, text)
+        self.assertEqual([], witness.marker_problems(text))
+        self.assertEqual([], witness.fail_marker_problems(text))
+
+    def test_sha256_mismatch_stays_fatal(self):
+        text = ('NAC_PCL_FIXTURE_RCT_UNVERIFIED path=/x '
+                'reason=sha256-mismatch staged=aa source=bb')
+        self.assertTrue(witness.fail_marker_problems(text))
+
+    def test_shipped_identity_is_required_even_with_rct_unit(self):
+        # The seeder is our own preload; only the app's DLT line proves the
+        # shipped Settings process uses the unit.
+        text = self.good_console().replace(
+            f'pclInitLibrary => Application: {contract.SETTINGS_UNIT}', '')
+        self.assertTrue(any('identity' in p
+                            for p in witness.marker_problems(text)))
+
 
 class PixelContract(unittest.TestCase):
     def setUp(self):
@@ -365,6 +400,27 @@ class PixelContract(unittest.TestCase):
         self.assertGreater(stats['ink'], 0)
         self.assertFalse(witness.text_ok(stats), stats)
 
+    def test_name_row_label_distinguishes_empty_from_missing(self):
+        blank = blank_frame()
+        name_blank = witness.region_stats(blank, witness.WHD_W, witness.WHD_H)
+        status_blank = witness.region_stats(blank, witness.WHD_W, witness.WHD_H,
+                                            witness.STATUS_REGION_APP)
+        # nothing rendered at all: a missing label, not an empty one
+        self.assertEqual('missing',
+                         witness.name_row_label(name_blank, status_blank))
+        status_text = witness.region_stats(frame_with_status_text(),
+                                           witness.WHD_W, witness.WHD_H,
+                                           witness.STATUS_REGION_APP)
+        self.assertGreater(status_text['ink'], 0)
+        # the primary panel is up (status row renders) but the name is blank
+        self.assertEqual('empty', witness.name_row_label(name_blank, status_text))
+        name_text = witness.region_stats(frame_with_text(), witness.WHD_W, witness.WHD_H)
+        self.assertEqual('text', witness.name_row_label(name_text, status_text))
+        solid = witness.region_stats(frame_with_text((255, 255, 255)),
+                                     witness.WHD_W, witness.WHD_H)
+        self.assertEqual('unreadable',
+                         witness.name_row_label(solid, status_text))
+
     def test_wrong_dimensions_rejected(self):
         with self.assertRaises(ValueError):
             witness.region_stats(blank_frame(), 800, 480)
@@ -404,6 +460,14 @@ class VerdictContract(PixelContract):
         result = self.run_verdict(MarkerContract.good_console(self), blank_frame())
         self.assertEqual('NO_CLAIM', result['status'])
         self.assertTrue(any('name row' in r for r in result['reasons']), result['reasons'])
+
+    def test_blank_name_row_with_live_status_is_named_empty(self):
+        result = self.run_verdict(MarkerContract.good_console(self),
+                                  frame_with_status_text())
+        self.assertEqual('NO_CLAIM', result['status'])
+        self.assertEqual('empty', result['pixels']['name_row']['label'])
+        self.assertTrue(any('label empty' in r for r in result['reasons']),
+                        result['reasons'])
 
     def test_missing_ppm_is_no_claim(self):
         self.publish(frame_with_text())
@@ -573,6 +637,8 @@ class CommandContract(unittest.TestCase):
         self.assertIn('NAC_RT_STREAM_PARK=0', run)
         self.assertIn('NAC_RT_PCL_PROFILE_NAMES=1', run)
         self.assertIn('NAC_RT_PCL_FIXTURE=1', run)
+        # the shipped PCL identity line is a DLT log; DLT must be on to see it
+        self.assertIn('NAC_RT_DLT=1', run)
         self.assertIn('NAC_RT_APP_SERVICES=1', run)
         self.assertIn('--screen SETTINGS_0014SkinLogic.qml', run)
         self.assertIn('/tmp/nac-set-b9-7', run)          # short evidence path
@@ -583,16 +649,22 @@ class CommandContract(unittest.TestCase):
         manifest = json.loads((REPO / 'tools' / 'screen_tour_manifest.json').read_text())
         path = tour.route(manifest, tour.match_screen(manifest['screens'],
                                                       'SETTINGS_0014SkinLogic.qml'))
-        # The route's head IS the carousel tile click (its reviewed entry lives
-        # on the SETTINGS_0006 row: "the Settings tile opens the SettingsApp
-        # primary panel; SETTINGS_0006 is the Options screen this run reaches"),
-        # then SETTINGS_0006 -> SETTINGS_0014. Note: neither step asserts that
-        # the app's primary panel (SETTINGS_0003) is the frame the tour captured.
-        self.assertEqual(['SETTINGS_0006SkinLogic.qml', 'SETTINGS_0014SkinLogic.qml'],
+        # The route starts at the app's real primary panel (the Settings tile
+        # raises SETTINGS_0003), enters the Options secondary panel from its
+        # bottom-left "Secondary access" button (requestShow(prScreenID_Z1_11)),
+        # and only then clicks Combine Perso (requestShow(prScreenID_Z1_55)).
+        # The old SETTINGS_0006 row repeated the carousel tile click, so the
+        # first step waited for a screen that click could never raise.
+        self.assertEqual(['SETTINGS_0003SkinLogic.qml', 'SETTINGS_0006SkinLogic.qml',
+                          'SETTINGS_0014SkinLogic.qml'],
                          [Path(row['qml']).name for row, _ in path])
+        self.assertEqual('existing_tile_route', path[0][1]['status'])
         self.assertEqual([568, 600], path[0][1]['xy'])
-        self.assertEqual([960, 540], path[1][1]['xy'])
-        self.assertEqual('no_datetime', path[1][1]['xy_attempts'][0]['placement'])
+        self.assertEqual('requestShow(prScreenID_Z1_11)', path[1][1]['action'])
+        self.assertEqual([432, 670], path[1][1]['xy'])
+        self.assertEqual('requestShow(prScreenID_Z1_55)', path[2][1]['action'])
+        self.assertEqual([960, 540], path[2][1]['xy'])
+        self.assertEqual('no_datetime', path[2][1]['xy_attempts'][0]['placement'])
 
 
 if __name__ == '__main__':
