@@ -113,13 +113,18 @@ else
     # address (all four usdhc buses are named sd-bus).  Harmless when absent.
     /bin/busybox modprobe sd_mod 2>/dev/null
     /bin/busybox modprobe usb-storage 2>/dev/null
-    # A lane-supplied device wins over the label scan (no udev in a chroot).
-    if [ -n "$DEV_HINT" ] && [ -b "$DEV_HINT" ]; then
-        dev=$DEV_HINT
-        echo "NAC_SWL_ENTRY_IMAGE_DEV source=hint dev=$dev"
-    fi
+    # The SCSI scan finishes asynchronously AFTER modprobe returns, so a
+    # one-shot device check can miss the node it just created (2026-12-09 run
+    # C: [sda] attached 1.3 s later). The hint is therefore re-checked inside
+    # the retry loop below, and the block-device state is printed once so a
+    # failure is diagnosable from the console alone.
     i=0
     while [ -z "$dev" ] && [ "$i" -lt 30 ]; do
+        if [ -n "$DEV_HINT" ] && [ -b "$DEV_HINT" ]; then
+            dev=$DEV_HINT
+            echo "NAC_SWL_ENTRY_IMAGE_DEV source=hint dev=$dev"
+            break
+        fi
         for d in /dev/mmcblk* /dev/sd*; do
             [ -b "$d" ] || continue
             lab=$(/bin/busybox blkid /dev/null "$d" 2>/dev/null | sed -n 's/.*LABEL="\([^"]*\)".*/\1/p')
@@ -127,6 +132,11 @@ else
         done
         [ -n "$dev" ] || { i=$((i + 1)); sleep 1; }
     done
+    if [ -z "$dev" ]; then
+        echo "NAC_SWL_ENTRY_DEVS $(/bin/busybox ls -l /dev/sd* /dev/mmcblk* 2>&1 | tr '\n' '|')"
+        echo "NAC_SWL_ENTRY_PARTITIONS $(/bin/busybox cat /proc/partitions 2>/dev/null | tail -n +2 | tr '\n' '|')"
+        echo "NAC_SWL_ENTRY_BLKID hint=$DEV_HINT $(/bin/busybox blkid /dev/sda 2>&1)"
+    fi
     if [ -z "$dev" ]; then
         echo "NAC_SWL_ENTRY_IMAGE label=$LABEL dev=none mount=$MOUNT ro=0"
         echo "NAC_SWL_ENTRY_FAIL reason=transport_image_not_found label=$LABEL"

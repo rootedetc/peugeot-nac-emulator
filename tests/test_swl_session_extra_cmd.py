@@ -74,7 +74,10 @@ class SimGuest:
         self.posts.append(text)
         if not self.consume or len(self.posts) > self.deliveries:
             return                  # the shell never reads this one
-        if text.startswith('NAC_SWL_SESSION_READY'):
+        if 'NAC_SWL_SESSION_READY' in text:
+            # The real mailbox delivers the text to `/bin/sh -c`, so the
+            # marker must come from the command's own echo (2026-12-09: bare
+            # marker text was executed as a program name and never printed).
             self.console.feed(b'\r\nNAC_SWL_SESSION_READY rc=0 slot=9\r\n')
             return
         if 'swl-probe.sh' in text:
@@ -324,7 +327,9 @@ class CommandText(unittest.TestCase):
 
     def test_liveness_command_is_short_and_side_effect_free(self):
         line = S.liveness_command(9)
-        self.assertTrue(line.startswith('NAC_SWL_SESSION_READY'))
+        # A real command: the mailbox runs it through `/bin/sh -c`, so bare
+        # marker text can never print the marker (2026-12-09 run C).
+        self.assertTrue(line.startswith('echo NAC_SWL_SESSION_READY'))
         self.assertLess(len(line), 80)
         self.assertNotIn('/', line)
 

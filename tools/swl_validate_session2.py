@@ -113,6 +113,11 @@ PROBE_DIRS = ("/tmp/nac", "/nac")
 DEFAULT_MEDIA = "/media/swl-pkg/001315031692686757"
 DEFAULT_PKG_IMAGE = ROOT / "emulator-rt/images/swl-pkg.ext4"
 
+# qemu_rt3.SHELL_PROMPT is a bytes REGEX; Console.search treats plain bytes as
+# a literal substring, so passing it raw can never match (2026-12-09 run C:
+# the prompt was in console.log while the wait timed out). Compile it once.
+SHELL_PROMPT_RE = re.compile(SHELL_PROMPT)
+
 # The transport image is attached to QEMU user-mode as one read-only drive.
 QEMU_PKG_DRIVE = "file={img},if=none,id=swlpkg,format=raw,readonly=on"
 QEMU_PKG_DEVICE = ("-device", "virtio-blk-device,drive=swlpkg")
@@ -122,7 +127,9 @@ QEMU_PKG_DEVICE = ("-device", "virtio-blk-device,drive=swlpkg")
 DEADLINE_POST = 30.0
 # Guest-side answer budgets. Neither is evidence: both end in rc=5.
 LIVENESS_TIMEOUT = 60.0      # SESSION_READY after the mailbox is proved alive
-DELIVERED_TIMEOUT = 90.0     # SESSION_BEGIN after the probe command is posted
+DELIVERED_TIMEOUT = 180.0     # SESSION_BEGIN after the probe command is posted
+                             # (the paced writer's echo checks are starved by
+                             # HMI boot output; 90 s cut a delivery mid-line)
 
 # The diagnostic-lane switches this lane pins. Everything else stays at the
 # fleet default: the HMI stack still runs inside the guest, and nothing here
@@ -183,9 +190,12 @@ def liveness_command(slot=0):
     """The mailbox liveness probe: the shell's own echo, nothing else.
 
     Short on purpose and side-effect free: it proves the guest reads the
-    mailbox without touching the package or the probe script.
+    mailbox without touching the package or the probe script. It must be a
+    real command: the mailbox delivers it to `/bin/sh -c`, so bare marker text
+    was executed as a program name (`NAC_SWL_SESSION_READY: not found`) and the
+    awaited line-start marker never appeared (2026-12-09 run C).
     """
-    return "NAC_SWL_SESSION_READY rc=0 slot=%s" % slot
+    return "echo NAC_SWL_SESSION_READY rc=0 slot=%s" % slot
 
 
 # --------------------------------------------------------------------------
@@ -469,9 +479,14 @@ def main(argv=None):
     console = Console()
 
     def pump():
+        # os.read() returns as soon as ANY bytes are available; a buffered
+        # proc.stdout.read(n) blocks until n bytes or EOF, so the console file
+        # stayed empty for the whole run and every console wait timed out
+        # (2026-12-09 run C, both attempts: 0 bytes live, 25372 at termination).
+        fd = proc.stdout.fileno()
         with console_path.open("wb") as out:
             while True:
-                chunk = proc.stdout.read(65536)
+                chunk = os.read(fd, 65536)
                 if not chunk:
                     return
                 out.write(chunk)
@@ -488,20 +503,23 @@ def main(argv=None):
     mailbox = {"thread": None, "stamp": None}
 
     def mailbox_post(text):
-        """Post one command and wait until the poller has queued the change."""
+        """Post one command and return True once it is written.
+
+        The poller (qemu_rt3._watch_extra) watches the file's mtime by
+        itself; there is no host-side consumption signal to compare against.
+        The previous wait compared against a stamp that was never updated, so
+        it always timed out after 30 s even though the guest received and ran
+        the command (2026-12-09 run C: the probe markers were in the console
+        while the session said mailbox_write_not_consumed). The guest markers
+        (SESSION_READY / SESSION_BEGIN / END) are the consumption proof.
+        """
         if mailbox["thread"] is None:
-            mailbox["stamp"] = mailbox_stamp(run_dir)
             mailbox["thread"] = threading.Thread(
                 target=_watch_extra, args=(proc, run_dir, True, .015),
                 name="swl2-extra-sender", daemon=True)
             mailbox["thread"].start()
-        want = post_extra(run_dir, text)
-        deadline = time.monotonic() + DEADLINE_POST
-        while time.monotonic() < deadline:
-            if mailbox["stamp"] == want:
-                return True
-            time.sleep(0.05)
-        return False
+        mailbox["stamp"] = post_extra(run_dir, text)
+        return True
 
     def await_step(fn, timeout):
         """Poll a ProbeDelivery step until it decides or the timeout ends."""
@@ -516,15 +534,32 @@ def main(argv=None):
         return fn()
 
     rc, how = 5, "unknown"
+    stop_feed = None
     try:
         # 1. The initramfs shell prompt -- the witness lane's own boot mark.
-        if not _wait_pattern(console, console_path, SHELL_PROMPT, 0,
+        if not _wait_pattern(console, console_path, SHELL_PROMPT_RE, 0,
                              args.entry_timeout, proc):
             print("SWL_SESSION_FAIL reason=no_initramfs_prompt (nothing typed)",
                   flush=True)
             return 5
         print("SWL_SESSION_BOOT_MARK seen=1 after_s=%d"
               % int(time.monotonic() - t0), flush=True)
+
+        # send_guest_entry()/ProbeDelivery poll serial_log.since(mark), but the
+        # session file is only fed by whoever calls Console.read_new(). In
+        # qemu_rt3.boot() a reader thread does that; here nothing did, so the
+        # handshake could never see the shell's answer (2026-12-09 run C:
+        # three "serial input not responding" attempts while the prompts
+        # arrived). One feeder owns read_new() from the boot mark on.
+        stop_feed = threading.Event()
+
+        def feed_console():
+            while not stop_feed.is_set():
+                console.read_new(console_path)
+                time.sleep(0.02)
+
+        threading.Thread(target=feed_console, name="swl2-console-feed",
+                         daemon=True).start()
 
         # 2. The witness entry: the qemu_rt3 handshake itself, confirmed by a
         #    guest-side marker (NAC_ROOTFS_OK / NAC_RT_NET_READY / ...).
@@ -567,6 +602,8 @@ def main(argv=None):
     except (BrokenPipeError, OSError) as exc:
         rc, how = 5, "serial_pipe_down:%s" % exc
     finally:
+        if stop_feed is not None:
+            stop_feed.set()
         if proc.poll() is None:
             proc.terminate()
             try:
