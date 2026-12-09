@@ -58,10 +58,11 @@ def baseline_text(token=TOK, count=1, *, speak=True, end=True):
     return s
 
 
-def dispatch_text(token=TOK, *, sent='1', cmd='36', reply='ok', end=True):
+def dispatch_text(token=TOK, *, sent='1', cmd='36', reply='ok', end=True,
+                  inject_count=1):
     s = f'{H.MARK} {token} BEGIN DISPATCH\n'
     s += f'{H.MARK} {token} SPEAK DISPATCH\n'
-    s += f'{H.MARK} {token} PAYLOAD DISPATCH inject_count=1\n'
+    s += f'{H.MARK} {token} PAYLOAD DISPATCH inject_count={inject_count}\n'
     s += (f'{H.MARK} {token} PAYLOAD DISPATCH spec=NAC_TILE_HOME_CMD_SPEC|'
           f'dest=org.ovip.uifwk|path=/Public/Broker|'
           f'method=sltForceInputNotification|command={cmd}\n')
@@ -405,8 +406,11 @@ class ConsoleArtefacts(GreenPath):
                             for r in rep['home_reasons']), rep['home_reasons'])
 
     def test_master_double_inject_is_red(self):
+        # the injector's own block says it ran twice: still a double dispatch
         def tour(sent, token):
             return honest_console(sent, token=token,
+                                  dispatch=dispatch_text(token=token,
+                                                         inject_count=2),
                                   verify=verify_text(token=token, injects=2))
         rep = self.red(tour)
         self.assertTrue(any('double dispatch' in r
@@ -594,13 +598,15 @@ class VerifyReadRace(Base):
         self.server = FakeServer(frame_t=105.0, nonblack=180000)
         self.w.server = self.server
 
-    def console_steps(self, *, injects=1, torn_ticks=4):
+    def console_steps(self, *, injects=1, torn_ticks=4, inject_count=1):
         """console_for(): a torn VERIFY for ``torn_ticks`` calls, then complete."""
         state = {'n': 0}
 
         def tour(sent, _tok=None):
             tok = self.w.hw_token
-            text = honest_console(sent, token=tok, verify='')
+            text = honest_console(
+                sent, token=tok, verify='',
+                dispatch=dispatch_text(token=tok, inject_count=inject_count))
             if any('VERIFY' in c for c in sent):
                 state['n'] += 1
                 if state['n'] <= torn_ticks:
@@ -615,7 +621,7 @@ class VerifyReadRace(Base):
         self.assertEqual(rc, 0, self.report())
         rep = self.report()
         self.assertTrue(rep['home'], rep['home_reasons'])
-        self.assertEqual(rep['home_verdict']['verify']['master_injects'], 1)
+        self.assertEqual(rep['home_verdict']['verify']['master_injects_whole_log'], 1)
         self.assertEqual(rep['home_proof'], 'counted-requestShow-1')
 
     def test_genuinely_torn_final_console_is_no_claim(self):
@@ -635,11 +641,12 @@ class VerifyReadRace(Base):
                             for r in rep['home_reasons']), rep['home_reasons'])
 
     def test_complete_final_block_names_its_own_reason_not_the_race(self):
-        # Drive-shaped: the final block is complete, but master_injects=2 (an
-        # unrelated pre-dispatch force_input). The unchanged double-dispatch
-        # rule keeps it no-claim; what must disappear is the TORN reason.
+        # Drive-shaped: the final block is complete, but the injector ran twice
+        # (inject_count=2). The windowed double-dispatch rule keeps it
+        # no-claim; what must disappear is the TORN reason.
         rc = self.run_home(server=self.server,
-                           console_for=self.console_steps(injects=2))
+                           console_for=self.console_steps(injects=2,
+                                                          inject_count=2))
         self.assertEqual(rc, 1, self.report())
         rep = self.report()
         self.assertFalse(rep['home'])
