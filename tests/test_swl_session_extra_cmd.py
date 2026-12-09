@@ -386,7 +386,9 @@ class HostWiring(unittest.TestCase):
         self.assertEqual(env['NAC_RT_MODE'], 'combined')
         self.assertNotIn('5555', env['NAC_RT_PORTS'])
         self.assertEqual(env['NAC_RT_PORTS'], '6355,6356')
-        self.assertEqual(env['NAC_TILE_PORT_BASE'], '6356')
+        # The tile launcher's base is the HMI port (media = base+1 .. climate
+        # = base+7), matching rt-start.sh and tools/uicontrols_ports.py.
+        self.assertEqual(env['NAC_TILE_PORT_BASE'], '6355')
         self.assertEqual(env['NAC_RT_STREAM'], '10.0.2.2:6355')
 
     def test_slot_zero_keeps_the_legacy_ports(self):

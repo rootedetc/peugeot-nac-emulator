@@ -227,9 +227,12 @@ class GuestContractTests(unittest.TestCase):
     """The guest launcher agrees with the host for every slot."""
 
     def test_guest_table_matches_host_mapping(self):
+        # The launcher's own arithmetic (nac-tile-apps.sh): media = base+1 ..
+        # climate = base+7. NAC_TILE_PORT_BASE is the HMI port, as rt-start.sh
+        # defaults it ($nac_hmi_port).
         sh = (
-            'p0=${NAC_TILE_PORT_BASE:-5556}; '
-            'echo $p0 $((p0+1)) $((p0+2)) $((p0+3)) $((p0+4)) $((p0+5)) $((p0+6))')
+            'p0=${NAC_TILE_PORT_BASE:-5555}; p1=$((p0+1)); '
+            'echo $p1 $((p1+1)) $((p1+2)) $((p1+3)) $((p1+4)) $((p1+5)) $((p1+6))')
         for slot in (0, 1, 2, 3):
             with self.subTest(slot=slot):
                 env = dict(os.environ)

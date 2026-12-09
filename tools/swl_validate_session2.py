@@ -219,7 +219,9 @@ def lane_env(environ=None):
         # rt-start's combined lane: one listener per NAC_RT_PORTS entry. The
         # apps list default is one app, so two ports cover it.
         env["NAC_RT_PORTS"] = ",".join(str(p) for p in (hmi, hmi + 1))
-        env["NAC_TILE_PORT_BASE"] = str(hmi + 1)
+        # The launcher's base is the HMI port (media = base+1 .. climate =
+        # base+7, matching rt-start.sh's default); hmi+1 shifted every tile.
+        env["NAC_TILE_PORT_BASE"] = str(hmi)
     return env
 
 
