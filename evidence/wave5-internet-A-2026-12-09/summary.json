@@ -1,0 +1,128 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": true,
+      "home": false,
+      "pixels": 19956,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": "apps",
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "fail-closed",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 355847,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "apps",
+        "sequence": 10,
+        "sha256": "99fb057116320016bf3f5a2136b07dd17a66cad595e49a45e57a22fada0d4b1c",
+        "png": "/tmp/w5/iw-a4/01-apps-open.png",
+        "ppm": "/tmp/w5/iw-a4/01-apps-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME fail-closed: no new counted carousel requestShow after HOME (base=1 after=1)"
+      ]
+    }
+  },
+  "evidence": "/tmp/w5/iw-a4",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-09T11:31:50",
+  "preflight": "DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner\nNAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe\nNAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner\nNAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient\nNAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState\nNAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState\nNAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=SetSessionState\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nNAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm\nNAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName\nNAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm\nPRE_DLT\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=off\nNAC_TILE_PHONE_KEY_PROBE=0\nNAC_TILE_PHONE_KEYS=\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=\nNAC_PHONE_MOCK_ACTIVATION=\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "home_witness": {
+    "pass": false,
+    "tiles": {
+      "apps": {
+        "verdict": "no-claim",
+        "open": true,
+        "home": false,
+        "home_proof": "fail-closed",
+        "show_delta": 0,
+        "fail_closed": [
+          "no new counted carousel requestShow after HOME (base=1 after=1)"
+        ]
+      }
+    },
+    "separate": [],
+    "vehicle_tested": false,
+    "installable": false,
+    "token": "d84a84eb",
+    "witness_dispatches_total": 1
+  },
+  "home_verdicts": {
+    "apps": {
+      "tile": "apps",
+      "token": "d84a84eb",
+      "open": true,
+      "home": false,
+      "home_proof": "fail-closed",
+      "fail_closed": [
+        "no new counted carousel requestShow after HOME (base=1 after=1)"
+      ],
+      "baseline": 1,
+      "show_count": 1,
+      "show_delta": 0,
+      "dispatch": {
+        "witness_dispatches": 1,
+        "blocks": 1,
+        "sent": "1",
+        "command": "36",
+        "reply": "ok",
+        "spec": {
+          "dest": "org.ovip.uifwk",
+          "path": "/Public/Broker",
+          "method": "sltForceInputNotification",
+          "args": "client=HMIInternalApplication command=36"
+        },
+        "vuc_frame": null,
+        "vuc_write_rc": null,
+        "injector_missing": false,
+        "missing_raw": "",
+        "empty_fields": [
+          "vuc",
+          "missing"
+        ],
+        "missing": false
+      },
+      "verify": {
+        "blocks": 1,
+        "master_injects": 0,
+        "probe_markers": 0,
+        "hmi_log_crash": 0,
+        "hmi_log_sigs": 0
+      },
+      "crash_lines_console": 0,
+      "crash_lines_since_dispatch": 0,
+      "frame": {
+        "nonblack": 466755,
+        "threshold": 100000,
+        "fresh": true,
+        "carousel_nonblack": 130864,
+        "png": "/tmp/w5/iw-a4/01-apps-home.png"
+      },
+      "home_via": "clientbroker sltForceInputNotification"
+    }
+  }
+}
