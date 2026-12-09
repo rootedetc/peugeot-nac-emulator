@@ -2,6 +2,7 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 ZIG="$ROOT/tools/zig/zig"
+[ -x "$ZIG" ] || ZIG=/Users/marko/Documents/peugeot/tools/zig/zig
 SRC="$ROOT/emulator-rt/guest-src/nac_strlen_guard.c"
 OBJ="$ROOT/emulator-rt/build/strlen_guard.o"
 OUT="$ROOT/emulator-rt/guest/libNacStrlenGuard.so"

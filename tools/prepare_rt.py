@@ -18,6 +18,30 @@ GUEST = EMU / "guest"
 IMG = EMU / "images"
 ZIG = ROOT / "tools/zig/zig"
 
+# Guest libs packed from the committed prebuilt tree (emulator-rt/guest/) that
+# have a source build script in emulator-rt/guest-src/. prepare_rt used to pack
+# them as-is, so any source knob added after the last manual build was silently
+# inert in the image: climate-c 2026-12-09 proved NAC_MOCK_VEHICLE_SENSOR_RENAME
+# inert because the packed libNacMockVehicle.so (81a6a32a...) predated the
+# source implementation at nac_mock_vehicle.c:1794.
+# (packed path under emulator-rt/guest, build script, source, marker, always)
+GUEST_LIB_BUILDS = (
+    # always: the run knobs of this lib are the experiment; never ship a
+    # manual leftover (same treatment as libNacProfileMock.so).
+    ("libNacMockVehicle.so", "build_mock_vehicle.sh", "nac_mock_vehicle.c",
+     "NAC_MOCK_VEHICLE_SENSOR_RENAME", True),
+    # rebuild-if-stale: only touch these when the packed .so lost a marker.
+    ("libNacRadioMock.so", "build_nac_radio_mock.sh", "nac_radio_mock.c",
+     "NAC_MOCK_RADIO_TRACE", False),
+    ("libNacStatuslineForce.so", "build_statusline_force.sh",
+     "nac_statusline_force.c", "NAC_STATUSLINE_FORCE_SECS", False),
+    # no string literal in the source: the interposer symbol is the marker.
+    ("libNacStrlenGuard.so", "build_strlen_guard.sh", "nac_strlen_guard.c",
+     "strlen", False),
+    ("services.d/libNacShmShow.so", "build_nac_shm_show.sh", "nac_shm_show.c",
+     "NAC_SHMSHOW_NAME", False),
+)
+
 def data_archive(package: bytes):
     if not package.startswith(b'!<arch>\n'):
         raise ValueError('Invalid Debian ar archive')
@@ -410,6 +434,71 @@ def copy_payload():
     shutil.copy(EMU / "guest/enter-guest-rt.sh", GUEST / "enter-guest.sh")
     # rt-start.sh lives next to this payload's guest dir already
     print("payload copied")
+
+def guest_lib_problems(guest=GUEST, entries=GUEST_LIB_BUILDS):
+    """Packed guest libs whose source-implemented marker is absent.
+
+    Also reports a marker the source no longer implements: after a rename the
+    check would otherwise pass vacuously forever.
+    """
+    problems = []
+    for lib, _script, source, marker, _always in entries:
+        src = EMU / "guest-src" / source
+        if not src.is_file():
+            problems.append((lib, marker, f"source {source} missing"))
+            continue
+        if marker not in src.read_text(errors="replace"):
+            problems.append((lib, marker, f"marker not implemented by {source}"))
+            continue
+        path = guest / lib
+        if not path.is_file():
+            problems.append((lib, marker, "packed lib missing"))
+        elif marker.encode() not in path.read_bytes():
+            problems.append((lib, marker, "packed lib lacks marker"))
+    return problems
+
+def check_guest_libs(guest=GUEST, entries=GUEST_LIB_BUILDS):
+    """--check: report stale packed guest libs; 0 = fresh, 1 = stale.
+
+    Offline only: reads the packed .so and the source, builds nothing, and
+    needs no firmware (so it runs in any worktree).
+    """
+    problems = guest_lib_problems(guest, entries)
+    for lib, marker, reason in problems:
+        print(f"GUEST_LIB_STALE {lib}: {reason} (marker {marker})")
+    if problems:
+        print(f"guest libs: {len(entries)} checked, {len(problems)} stale "
+              f"- run prepare_rt (or the lib's build script) before booting")
+        return 1
+    print(f"guest libs: {len(entries)} checked, all fresh")
+    return 0
+
+def build_guest_libs(guest=GUEST, entries=GUEST_LIB_BUILDS, run=None):
+    """Rebuild packed guest libs from their build scripts before packing.
+
+    always=True entries are rebuilt on every run (libNacProfileMock.so
+    precedent); the rest only when their marker is absent, so a fresh tree
+    keeps its exact bytes and behaviour.
+    """
+    run = subprocess.run if run is None else run
+    for lib, script, source, marker, always in entries:
+        src = EMU / "guest-src" / source
+        if marker not in src.read_text(errors="replace"):
+            raise SystemExit(f"guest lib table: {source} does not implement {marker}")
+        path = guest / lib
+        stale = not path.is_file() or marker.encode() not in path.read_bytes()
+        if not (always or stale):
+            continue
+        r = run(["sh", str(EMU / "guest-src" / script)],
+                capture_output=True, text=True)
+        if r.returncode != 0:
+            print(getattr(r, "stdout", "") or "")
+            print(getattr(r, "stderr", "") or "")
+            raise SystemExit(f"guest lib build failed: {lib} ({script})")
+        if not path.is_file() or marker.encode() not in path.read_bytes():
+            raise SystemExit(
+                f"guest lib: {script} ran but {lib} still lacks {marker}")
+        print(f"guest lib rebuilt ({'always' if always else 'stale'}): {lib}")
 
 def build_bridge():
     # NAC_RT_MINIMAL compiles the in-guest crash reporter out. That variant must
@@ -1424,6 +1513,7 @@ def run_all():
     copy_payload()
     build_bridge()
     build_dbus_call()
+    build_guest_libs()
     build_home_trace()
     build_runup_hold()
     build_hmi_register()
@@ -1475,6 +1565,12 @@ def run_all():
 
 if __name__ == '__main__':
     import sys
+    # Offline staleness audit of the packed guest libs (no build, no pack, no
+    # firmware): exits 1 when a source-implemented marker is missing from the
+    # packed .so, which is how climate-c's inert SENSOR_RENAME would have been
+    # caught before a boot.
+    if '--check' in sys.argv:
+        raise SystemExit(check_guest_libs())
     # Parallel workstreams may all rebuild the guest; serialize the whole
     # build/pack so two Zig/cpio runs cannot race the same output tree.
     IMG.mkdir(parents=True, exist_ok=True)
