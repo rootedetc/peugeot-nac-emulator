@@ -36,7 +36,7 @@ The run shape is one tile, then the loop advances past it:
 SIX_EVIDENCE=/tmp/b20-repro-ev SIX_TILES=drive python3 - <<'EOF'
 import sys; sys.path.insert(0, 'tools')
 import six_tile_witness as SIX
-SELECTED = ('drive',); st = {'idx': 1, 'app_log_tiles': ['drive']}; total = 1
+SELECTED = ('drive',); st = {'idx': 1, 'app_log_tile': 'drive'}; total = 1
 def current(): return SELECTED[st['idx']] if st['idx'] < total else None
 print('OLD:', 'sh /tmp/nac/nac-evidence.sh finish ' + (current() or 'apps'))
 print('NEW:', SIX.app_log_dump_command('finish', SIX.app_log_tiles(st, env={})))
