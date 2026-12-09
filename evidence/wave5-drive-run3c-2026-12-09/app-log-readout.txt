@@ -1,0 +1,29 @@
+L4 drive run3c - app-log readout (all commands run in the lane worktree)
+run dir: /tmp/w5/drive-r3-8
+drive.log: 15718 bytes, truncated=false, sha256 9712b315d36e5d17beeb604ab09eccf4cafabb7aa53954e60fee4809f1f3e2c4
+guest-artifacts.json app_logs.files["drive.log"].sha256 is the same value (sha-verified).
+
+$ grep -ac 'CObcLogic::' app-logs/drive.log
+0
+
+$ grep -a 'CObcLogic::' app-logs/drive.log | head -40
+(no output)
+
+$ grep -ac 'newSignalNotification\|SensorFrameworkService\|SensorFwk' app-logs/drive.log
+0
+
+$ grep -ac 'method=registerFor' app-logs/drive.log      -> 23
+$ grep -ac 'method=getSignals' app-logs/drive.log       -> 1
+$ grep -ac 'method=setSignals' app-logs/drive.log       -> 23
+$ grep -ac 'method=getDrivingState' app-logs/drive.log  -> 1
+
+# the app's own non-plumbing output (positive control that app stderr/stdout
+# reaches drive.log):
+$ grep -av 'NAC_DBUS_CALL\|NAC_RT_\|NAC_BRIDGE\|NAC_DIAG\|NAC_QT_NATIVE' app-logs/drive.log
+SettingsSharedMemory::getExtTemperatureConfig : 0
+Segmentation fault
+
+# requestShow of the content panel in the exported HMI log:
+$ grep -a 'requestShow' app-logs/nac-combined-hmi.log | grep -c 'DRIVE_3515SkinLogic'
+0
+(7 requestShow lines exist, none for DRIVE_3515)

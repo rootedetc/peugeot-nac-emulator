@@ -1,0 +1,20 @@
+L4 drive run3c - drive_content_readout (tools/drive_content_readout.py)
+
+$ python3 tools/drive_content_readout.py --evidence /tmp/w5/drive-r3-8
+DRIVE CONTENT verdict=no-claim reason=missing evidence: console log
+(no-claim is correct: this run's console files are console-exception*.log,
+which the tool does not glob - it looks for console-final-end/final/console.log)
+
+$ python3 tools/drive_content_readout.py --console /tmp/w5/drive-r3-8/console-exception-end.log \
+    --summary /tmp/w5/drive-r3-8/summary.json --png /tmp/w5/drive-r3-8/zz-final.png
+DRIVE CONTENT verdict=no-frame reason=summary.json has no detail.drive.frame
+console: launch_line=1621 post_launch_registers=23 chain={'obc_notify': 0, 'obc_gate': 0, 'conso_odb': 0, 'conso_inst': 0, 'conso_traj': 0, 'auton_odb': 0, 'autonomie': 0, 'vit_moy': 0, 'dist_trajet': 0}
+(no-frame, not a pass and not a content verdict: the B20-regression TypeError
+aborted the witness before rec['frame'] was recorded, so summary.json carries
+frame=null even though the frame PNG was saved)
+
+# Region measurement is still possible on the saved frame with the tool's OWN
+# region function (x=360..1560, y=120..600 - the 2026-12-06 rectangle). This is
+# a derived measurement, clearly not the tool's verdict path:
+$ python3 -c "import sys; sys.path.insert(0,'tools'); from pathlib import Path; import drive_content_readout as D; print(D._measure_region(Path('/tmp/w5/drive-r3-8/zz-final.png'), D.CONTENT_X0, D.CONTENT_X1, D.CONTENT_Y0, D.CONTENT_Y1))"
+region (360, 1560, 120, 600) nonblack= 0
