@@ -379,7 +379,7 @@ def open_verdict(*, pixels: int, threshold: int, bridge_loaded: bool,
                 and frame.get('sha256'))
 
 
-def app_log_dump_command(tile: str) -> str:
+def app_log_marker_dump_command(tile: str) -> str:
     """ONE extra.cmd that dumps the bounded app-log facts for one tile.
 
     The marker counts are read from the WHOLE app log (``grep -c``), never
@@ -1563,7 +1563,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # two sends in a row lose the first (apps-smp1-d: zero
                 # SIX_LOG_apps markers). Grep the full app log for the bridge
                 # markers, then the bounded tail, then the D-Bus watch.
-                send_cmd(app_log_dump_command(tile) + '; '
+                send_cmd(app_log_marker_dump_command(tile) + '; '
                          'echo SIX_WATCH; /bin/busybox grep -aE '
                          '"sgnShowMainScreen|NAC_DBUS_" '
                          '/tmp/nac-dbus-watch.log 2>/dev/null | tail -60; '
@@ -1613,7 +1613,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 resent = st.setdefault('app_log_resent', set())
                 if now - st['t0'] >= 7 and tile not in resent:
                     resent.add(tile)
-                    send_cmd(app_log_dump_command(tile))
+                    send_cmd(app_log_marker_dump_command(tile))
                 return None
             # Give the console command from stage 2 time to echo the app log,
             # then click the left sidebar: HOME while an app is focused.

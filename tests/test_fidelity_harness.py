@@ -19,8 +19,8 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import full_os_witness as fow  # noqa: E402
 from six_tile_witness import (app_log_dump_command, app_log_marker_counts,
-                               console_block, home_proof, home_verdict,
-                               open_verdict)  # noqa: E402
+                               app_log_marker_dump_command, console_block,
+                               home_proof, home_verdict, open_verdict)  # noqa: E402
 
 
 GOOD_FRAME = {'w': 1920, 'h': 720, 'stream': 'media',
@@ -84,7 +84,7 @@ class AppLogMarkerTests(unittest.TestCase):
     """Open markers are counted over the whole app log, never a fixed tail."""
 
     def test_dump_counts_the_whole_log(self):
-        command = app_log_dump_command('settings')
+        command = app_log_marker_dump_command('settings')
         # Each marker family has its own whole-log count: a later GLDIAG line
         # can no longer evict the single BRIDGE_LOADED line from a shared tail.
         self.assertIn('grep -ac NAC_RT_BRIDGE_LOADED', command)
@@ -180,12 +180,12 @@ class MailboxBundlingTest(unittest.TestCase):
     def test_open_stage_bundles_log_and_watch(self):
         src = (ROOT / 'tools/six_tile_witness.py').read_text()
         # ONE extra.cmd carries both dumps (the mailbox is single-slot); the
-        # app-log half lives in app_log_dump_command() since the B22 fix.
+        # app-log half lives in app_log_marker_dump_command() since the B22 fix.
         hits = [c for c in self._calls(src)
-                if 'app_log_dump_command(tile)' in c and 'echo SIX_WATCH;' in c]
+                if 'app_log_marker_dump_command(tile)' in c and 'echo SIX_WATCH;' in c]
         self.assertEqual(len(hits), 1, 'open-stage send_cmd must bundle log+watch')
         self.assertIn('echo SIX_LOG_media;',
-                      app_log_dump_command('media'))
+                      app_log_marker_dump_command('media'))
 
     def test_home_stage_bundles_watch_and_hmi_trace(self):
         # The bundle moved into the short guest evidence script because a
