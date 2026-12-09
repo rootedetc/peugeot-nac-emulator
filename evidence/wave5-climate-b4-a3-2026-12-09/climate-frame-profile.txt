@@ -1,0 +1,22 @@
+Frame profile of climate-frame-02-climate-final.png (1920x720, RGB)
+Measured from the saved PPM (identical bytes to the PNG's pixel data), threshold: any channel > 8.
+
+nonblack=15737
+row runs with content (y0,y1,count): (291,322,3203) (621,635,9424) (655,686,2935)
+  band 291-322: x range 102..1177   (thin horizontal line + small label blob near x~570-620)
+  band 621-635: x range 0..1279     (solid bar, exactly 1280 px wide)
+  band 655-686: x range 29..1050    (text-like clusters)
+column range: 0..1279 (nothing right of x=1279)
+witness region counts: left=8995 centre=6742 right=0 bottom=12486 top=0
+
+top quantised colours (r,g,b -> px):
+  (0,32,48)    6877     dark blue background elements
+  (0,128,224)  3341     bright blue (bar/accents)
+  (0,48,80)    1947
+  (224,224,240) 1608    near-white text
+  (208,208,224) 107
+  (192,192,208) 106
+
+All three snapshots (00-before-show, 01-climate, 02-climate-final) are byte-identical:
+  ppm sha256 17d415fc33dca2646f8a9828b9c086547973c309c3dd19fc57776a2e89418244
+  png sha256 f5dff0dda1bb4055b56731255f3671ab3d52b8020217d67516f60621db428315

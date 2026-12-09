@@ -1,0 +1,1 @@
+chroot /mnt/root /bin/sh -c 'grep -aE "Interface found|DBus service conNAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y

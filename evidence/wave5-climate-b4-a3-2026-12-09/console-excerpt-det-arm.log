@@ -1,0 +1,7 @@
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_PROFILE_MOCK_DET det=1 single_client=1
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_HMI_LUC_SEED unit=luc@ovip-sys-veh-climate.service
+NAC_TILE_LUC_SET_APP_ENABLED

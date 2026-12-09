@@ -1,0 +1,97 @@
+# Provenance: the launching session retained only the tail of the climate witness
+# stdout. The text below is that retained tail, verbatim. The witness artifacts in
+# this directory (climate-*.txt, console-excerpt-*.log) are the primary record.
+qemu-gate: acquired slot 10 (pid 95180)
+note: NAC_RT_MODE=combined has 6 app(s) but 1 app listener(s); NAC_RT_APPS count should equal len(NAC_RT_PORTS)-1
+NAC combined: listening on 127.0.0.1:6455,6462 streams=['hmi', 'climate']; logs in /tmp/nac-climate-climate-a-10
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:6505 -> guest 10.0.2.15:6505
+CLIMATE VIEWER_START
+QEMU pid 95201; diagnostic lane
+Console: /tmp/nac-climate-climate-a-10/console.log
+QMP: /tmp/nac-climate-climate-a-10/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 920 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-climate-climate-a-10/extra.cmd
+CLIMATE CMD -> sh /tmp/nac/nac-tile-apps.sh start climate >/tmp/nac-tile-start.log 2>&1 & echo CLIMATE_START_BG
+CLIMATE FRAME nb=15737 same_as_hmi=False stock_show=True
+CLIMATE SERVICE tag=00-before-show expected=com.ovip.hmi.ClimateService owned_expected=True alias=com.ovip.hmi.ClimateHMIService owned_alias=False
+CLIMATE SNAPSHOT 00-before-show nonblack=15737 size=1920x720 left=8995 centre=6742 right=0 bottom=12486 top=0
+CLIMATE FRAME_RULE tag=00-before-show accepted=1 reason=climate frame differs from the HMI frame and has 15737 non-black pixels - still only pixels: the marker lines and the owner answer decide G4
+CLIMATE R1 tag=00-before-show split=contradiction owned=True alias_owned=False
+CLIMATE R1 tag=00-before-show_REASON the bus answers owned=1 for com.ovip.hmi.ClimateService but the app never logged "DBus service config OK" - check NAC_TILE_CLIMATE_OWNER_PID before believing the app owns it
+CLIMATE R1 tag=00-before-show_MARK iface_found seen=0
+CLIMATE R1 tag=00-before-show_MARK access_granted seen=0
+CLIMATE R1 tag=00-before-show_MARK create_adaptor seen=0
+CLIMATE R1 tag=00-before-show_MARK service_registered seen=0
+CLIMATE R1 tag=00-before-show_MARK config_ok seen=0
+CLIMATE R1 tag=00-before-show_MARK g2_service_impl_null seen=0
+CLIMATE R1 tag=00-before-show_MARK g3_adaptor_plugin_null seen=0
+CLIMATE R1 tag=00-before-show_MARK g1b_dbus_server_null seen=0
+CLIMATE R2 tag=00-before-show frontLeftTemperature unread
+CLIMATE R2 tag=00-before-show frontRightTemperature unread
+CLIMATE R2 tag=00-before-show temperatureLevel unread
+CLIMATE R2 tag=00-before-show_NOTE frontLeftTemperature not in this console: min/max/step/temperatureType unmeasured
+CLIMATE R3 tag=00-before-show registration_n=24 bound=SIG_ID_ETAT_ASR_PLUS=741 SIG_ID_MODE_ENERGY_SAVER=653 SIG_ID_ETAT_MONO=644 SIG_ID_TYPE_DIR=407
+CLIMATE R3 tag=00-before-show_UNBOUND name=- value=13
+CLIMATE R3 tag=00-before-show_UNBOUND name=- value=655
+CLIMATE R3 tag=00-before-show_UNBOUND name=- value=654
+CLIMATE R3 tag=00-before-show_UNBOUND name=- value=646
+CLIMATE R3 tag=00-before-show_UNBOUND name=- value=656
+CLIMATE R3 tag=00-before-show_NOTE 5 line(s) could not be inverted (bare "Received signal:" without a value, or a value outside 1..n) - recorded as unbound, never fitted
+CLIMATE SERVICE tag=01-climate expected=com.ovip.hmi.ClimateService owned_expected=True alias=com.ovip.hmi.ClimateHMIService owned_alias=False
+CLIMATE SNAPSHOT 01-climate nonblack=15737 size=1920x720 left=8995 centre=6742 right=0 bottom=12486 top=0
+CLIMATE FRAME_RULE tag=01-climate accepted=1 reason=climate frame differs from the HMI frame and has 15737 non-black pixels - still only pixels: the marker lines and the owner answer decide G4
+CLIMATE R1 tag=01-climate split=contradiction owned=True alias_owned=False
+CLIMATE R1 tag=01-climate_REASON the bus answers owned=1 for com.ovip.hmi.ClimateService but the app never logged "DBus service config OK" - check NAC_TILE_CLIMATE_OWNER_PID before believing the app owns it
+CLIMATE R1 tag=01-climate_MARK iface_found seen=0
+CLIMATE R1 tag=01-climate_MARK access_granted seen=0
+CLIMATE R1 tag=01-climate_MARK create_adaptor seen=0
+CLIMATE R1 tag=01-climate_MARK service_registered seen=0
+CLIMATE R1 tag=01-climate_MARK config_ok seen=0
+CLIMATE R1 tag=01-climate_MARK g2_service_impl_null seen=0
+CLIMATE R1 tag=01-climate_MARK g3_adaptor_plugin_null seen=0
+CLIMATE R1 tag=01-climate_MARK g1b_dbus_server_null seen=0
+CLIMATE R2 tag=01-climate frontLeftTemperature unread
+CLIMATE R2 tag=01-climate frontRightTemperature unread
+CLIMATE R2 tag=01-climate temperatureLevel unread
+CLIMATE R2 tag=01-climate_NOTE frontLeftTemperature not in this console: min/max/step/temperatureType unmeasured
+CLIMATE R3 tag=01-climate registration_n=24 bound=SIG_ID_ETAT_ASR_PLUS=741 SIG_ID_MODE_ENERGY_SAVER=653 SIG_ID_ETAT_MONO=644 SIG_ID_TYPE_DIR=407
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=13
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=655
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=654
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=646
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=656
+CLIMATE R3 tag=01-climate_NOTE 5 line(s) could not be inverted (bare "Received signal:" without a value, or a value outside 1..n) - recorded as unbound, never fitted
+CLIMATE CMD -> grep -aE "Interface found|DBus service config OK|ClimateService" /tmp/nac-tile-apps/climate.log
+CLIMATE SERVICE tag=02-climate-final expected=com.ovip.hmi.ClimateService owned_expected=True alias=com.ovip.hmi.ClimateHMIService owned_alias=False
+CLIMATE SNAPSHOT 02-climate-final nonblack=15737 size=1920x720 left=8995 centre=6742 right=0 bottom=12486 top=0
+CLIMATE FRAME_RULE tag=02-climate-final accepted=1 reason=climate frame differs from the HMI frame and has 15737 non-black pixels - still only pixels: the marker lines and the owner answer decide G4
+CLIMATE R1 tag=02-climate-final split=contradiction owned=True alias_owned=False
+CLIMATE R1 tag=02-climate-final_REASON the bus answers owned=1 for com.ovip.hmi.ClimateService but the app never logged "DBus service config OK" - check NAC_TILE_CLIMATE_OWNER_PID before believing the app owns it
+CLIMATE R1 tag=02-climate-final_MARK iface_found seen=1
+CLIMATE R1 tag=02-climate-final_MARK access_granted seen=0
+CLIMATE R1 tag=02-climate-final_MARK create_adaptor seen=0
+CLIMATE R1 tag=02-climate-final_MARK service_registered seen=0
+CLIMATE R1 tag=02-climate-final_MARK config_ok seen=0
+CLIMATE R1 tag=02-climate-final_MARK g2_service_impl_null seen=0
+CLIMATE R1 tag=02-climate-final_MARK g3_adaptor_plugin_null seen=0
+CLIMATE R1 tag=02-climate-final_MARK g1b_dbus_server_null seen=0
+CLIMATE R2 tag=02-climate-final frontLeftTemperature unread
+CLIMATE R2 tag=02-climate-final frontRightTemperature unread
+CLIMATE R2 tag=02-climate-final temperatureLevel unread
+CLIMATE R2 tag=02-climate-final_NOTE frontLeftTemperature not in this console: min/max/step/temperatureType unmeasured
+CLIMATE R3 tag=02-climate-final registration_n=24 bound=SIG_ID_ETAT_ASR_PLUS=741 SIG_ID_MODE_ENERGY_SAVER=653 SIG_ID_ETAT_MONO=644 SIG_ID_TYPE_DIR=407 SIG_ID_ETAT_ASR_PLUS=741 SIG_ID_MODE_ENERGY_SAVER=653 SIG_ID_ETAT_MONO=644 SIG_ID_TYPE_DIR=407
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=13
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=655
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=654
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=646
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=656
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=13
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=655
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=654
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=646
+CLIMATE R3 tag=02-climate-final_UNBOUND name=- value=656
+CLIMATE R3 tag=02-climate-final_NOTE 10 line(s) could not be inverted (bare "Received signal:" without a value, or a value outside 1..n) - recorded as unbound, never fitted
+Guest launcher exited (0); logs in /tmp/nac-climate-climate-a-10
+CLIMATE RUNNER_RC 0 run_dir /tmp/nac-climate-climate-a-10
