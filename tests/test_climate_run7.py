@@ -57,7 +57,10 @@ class SlotPorts(unittest.TestCase):
 
     def test_guest_env_uses_the_resolved_climate_port(self):
         s = (REPO / 'tools' / 'climate_witness.py').read_text()
-        self.assertIn("'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT)", s)
+        # The BARE name is what nac-tile-apps.sh reads (NAC_RT_TILE_* has no
+        # guest reader; B21, 2026-12-09) and qemu_rt3 forwards it verbatim.
+        self.assertIn("'NAC_TILE_CLIMATE_PORT': str(CLIMATE_PORT)", s)
+        self.assertIn("'NAC_TILE_PORT_BASE': str(TILE_PORT_BASE)", s)
         self.assertIn("f'{HMI_PORT}=hmi,{CLIMATE_PORT}=climate'", s)
 
 

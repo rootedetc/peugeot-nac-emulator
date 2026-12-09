@@ -61,9 +61,14 @@ HMI_PORT = (qemu_slots.explicit_port(os.environ.get('CLIMATE_HMI_PORT'))
             or qemu_slots.port_for('hmi', CLIMATE_SLOT))
 CLIMATE_PORT = (qemu_slots.explicit_port(os.environ.get('CLIMATE_PORT'))
                 or qemu_slots.port_for('climate', CLIMATE_SLOT))
-# The tile launcher derives its dial ports from NAC_TILE_PORT_BASE; state it so
-# the climate app and this witness agree in every slot.
-CLIMATE_APP_PORT_BASE = qemu_slots.port_for('media', CLIMATE_SLOT)
+# The tile launcher derives its dial ports from NAC_TILE_PORT_BASE, which is
+# the HMI port (nac-tile-apps.sh: media = base+1 ... climate = base+7; the same
+# default rt-start.sh uses), and it prefers the explicit
+# NAC_TILE_CLIMATE_PORT for the climate tile. State BOTH so the app bridge and
+# this witness agree in every slot: qemu_rt3 forwards these BARE names
+# verbatim, while NAC_RT_TILE_* is read by nothing in the guest (B21,
+# 2026-12-09: slot 6 dialled 5562 against the host's 6062).
+TILE_PORT_BASE = qemu_slots.port_for('hmi', CLIMATE_SLOT)
 
 
 def nonblack(frame):
@@ -130,7 +135,12 @@ def _service_verdict(lines):
     """
     expected = alias = None
     for line in lines:
-        if 'NAC_TILE_CLIMATE_OWNER' not in line:
+        # Only the ownership line ITSELF. NAC_TILE_CLIMATE_OWNER_PID contains
+        # 'NAC_TILE_CLIMATE_OWNER' as a substring and carries a name= token but
+        # no owned=, so the old substring match overwrote a real owned=1 with
+        # None == '1' -> False (B21 repro:
+        # evidence/wave5-climate-b4-a2-2026-12-09/service-verdict-repro.txt).
+        if not line.startswith('NAC_TILE_CLIMATE_OWNER '):
             continue
         name = value = None
         for token in line.split():
@@ -138,6 +148,10 @@ def _service_verdict(lines):
                 name = token.split('=', 1)[1]
             elif token.startswith('owned='):
                 value = token.split('=', 1)[1]
+        # A line without both fields is not an ownership answer: it must never
+        # overwrite one that was.
+        if name is None or value is None:
+            continue
         if name == 'com.ovip.hmi.ClimateService':
             expected = value == '1'
         elif name == 'com.ovip.hmi.ClimateHMIService':
@@ -603,8 +617,8 @@ def main():
         # the app's own qDebug/qWarning lines already land in the DLT capture.
         # Enable NAC_RT_APP_QML_TRACE/NAC_RT_APP_QT_DEBUG only when a run has
         # room to spare.
-        'NAC_RT_TILE_CLIMATE_PORT': str(CLIMATE_PORT),
-        'NAC_TILE_PORT_BASE': str(CLIMATE_APP_PORT_BASE),
+        'NAC_TILE_CLIMATE_PORT': str(CLIMATE_PORT),
+        'NAC_TILE_PORT_BASE': str(TILE_PORT_BASE),
         'NAC_RT_HMI_PORT': str(HMI_PORT),
         # Fleet rule (main 09f378e): this is a non-instant lane, so it must not
         # arm the parked-capture machinery. Its redundant hostfwd collided with
