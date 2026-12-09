@@ -88,3 +88,30 @@ master-log capture; read with
 only in a statusbar-capture run).
 
 `vehicle_tested=false`, `installable=false`, `installability_verified=false`.
+
+## 5. Replication (second dispatch, 2026-12-09) — owned 2/2
+
+A later dispatch found this lane already merged (`ad8d4b7f`) and re-ran the
+identical card once for a second sample (slot 8, same worktree, same image
+sha256 `ac6f1a11…3274fca`, `SIX_EVIDENCE=/tmp/w5/ext9b-8b`, `SIX_BOOT_RETRIES=0`).
+Bounded artifacts: `runB-replication/` in the evidence dir. Nothing above is
+changed; this is only a confirmation.
+
+- `NAC_MASTER_START attempt=1` l.656 → `NAC_MASTER_WAIT owned=1 wait=11s
+  attempt=1` l.703 ⇒ **owned 2/2** in this lane under `NAC_PROFILE_DET=1`
+  (run9A stock-stub control was 0/4); no B8 stall, no retry invocation.
+- fixture below the start: `NAC_PCL_SEED_READ … hex=01` l.485,
+  `NAC_EXT_TEMP_AVAIL_SEED … value=01` l.500.
+- post-start `registerFor` l.678 → `REGISTER peer=1 on=1 n=18 total=18
+  ids=571,…,405,…` l.680 (a later connection l.1578 carries only
+  `getDrivingState` — the rejected SensorPrivate handshake).
+- `NAC_MOCK_VEHICLE_SEND … id=405 … bytes=185` repeats; `SENSOR_RENAME_ARMED`
+  absent (count 0).
+- B13 `nac-profile-mock.log` exported, byte-identical (sha256 `bc5c2395…`),
+  `det_ready=1 det_register=3 det_notify_op1=3 det_notify_op2=3 skipped=0`.
+- media-open frame sha256 `01bfe8eb…` identical to the first run (deterministic).
+- `ext_temperature_readout.py` → `status fixture-but-not-available`;
+  `statusline_acceptance.py --require temperature` → `NO_CLAIM (blocked at
+  master_consumption)`.
+
+No new verdict: registration proven, value path no-claim, as in §2.
