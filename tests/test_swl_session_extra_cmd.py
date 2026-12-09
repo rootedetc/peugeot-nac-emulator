@@ -74,7 +74,10 @@ class SimGuest:
         self.posts.append(text)
         if not self.consume or len(self.posts) > self.deliveries:
             return                  # the shell never reads this one
-        if text.startswith('NAC_SWL_SESSION_READY'):
+        if 'NAC_SWL_SESSION_READY' in text:
+            # The real mailbox delivers the text to `/bin/sh -c`, so the
+            # marker must come from the command's own echo (2026-12-09: bare
+            # marker text was executed as a program name and never printed).
             self.console.feed(b'\r\nNAC_SWL_SESSION_READY rc=0 slot=9\r\n')
             return
         if 'swl-probe.sh' in text:
@@ -306,8 +309,13 @@ class CommandText(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         # It must echo SESSION_BEGIN before the exec, and exec exactly once.
+        # The marker prefix is built in a shell variable on purpose: the
+        # mailbox echoes the whole command text, and a literal marker there
+        # can land at a line start (kernel output interleaving) and be read as
+        # the guest's own line (2026-12-09 run C).
         self.assertEqual(text.count('exec /bin/sh'), 1)
-        self.assertLess(text.index('NAC_SWL_SESSION_BEGIN'),
+        self.assertIn('${M}_BEGIN', text)
+        self.assertLess(text.index('${M}_BEGIN'),
                         text.index('exec /bin/sh'))
 
     def test_probe_command_carries_every_switch(self):
@@ -324,7 +332,9 @@ class CommandText(unittest.TestCase):
 
     def test_liveness_command_is_short_and_side_effect_free(self):
         line = S.liveness_command(9)
-        self.assertTrue(line.startswith('NAC_SWL_SESSION_READY'))
+        # A real command: the mailbox runs it through `/bin/sh -c`, so bare
+        # marker text can never print the marker (2026-12-09 run C).
+        self.assertTrue(line.startswith('echo NAC_SWL_SESSION_READY'))
         self.assertLess(len(line), 80)
         self.assertNotIn('/', line)
 

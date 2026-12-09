@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "kind": "screen-tour-run",
+  "manifest_sha256": "7d5ab0d4a3cd2c5249371111a1beceefa365131cd8f1542b46e2fd25cf330120",
+  "target": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml",
+  "route": [
+    "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+    "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml"
+  ],
+  "steps": [
+    {
+      "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+      "status": "not_attempted",
+      "reason": "not attempted: timeout or app lost focus"
+    },
+    {
+      "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml",
+      "status": "not_attempted",
+      "reason": "not reached"
+    }
+  ],
+  "status": "no_claim",
+  "reason": "witness exit 1",
+  "summary_verdict": null,
+  "witness_exit": 1,
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-09T10:54:04",
+  "witness_reason": "not attempted: timeout or app lost focus"
+}

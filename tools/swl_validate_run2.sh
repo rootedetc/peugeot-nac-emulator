@@ -137,13 +137,19 @@ preflight() {
         now=$(date +%s)
         rt_age=$(( now - $(stat -f %m "$RT" 2>/dev/null || echo "$now") ))
         sh_age=$(( now - $(stat -f %m "$ROOT/$PROBE_SH" 2>/dev/null || echo "$now") ))
-        [ "$sh_age" -le "$rt_age" ] && ok rt_newer_than_probe yes || \
+        # rt_age <= sh_age means rt.cpio.gz is at least as new as the probe
+        # source; the previous [ sh_age -le rt_age ] was inverted and failed
+        # exactly when the runtime was fresh.
+        [ "$rt_age" -le "$sh_age" ] && ok rt_newer_than_probe yes || \
             bad rt_newer_than_probe "swl-probe.sh changed after rt.cpio.gz: run build"
     else
         bad rt_cpio "missing $RT: run '$0 build' in this worktree"
     fi
     [ -f "$ROOTFS_SD" ] && ok rootfs_sd "$(sha256_of "$ROOTFS_SD")" || bad rootfs_sd "$ROOTFS_SD"
-    [ -f "$FWROOT/emulator/board-rt.dtb" ] && ok dtb board-rt.dtb || bad dtb board-rt.dtb
+    # qemu_rt3 boots IMG/board-rt.dtb (firmware/<ver>/emulator/images); the
+    # check used to drop the images/ component and failed on a present file.
+    [ -f "$FWROOT/emulator/images/board-rt.dtb" ] && ok dtb board-rt.dtb || \
+        bad dtb "$FWROOT/emulator/images/board-rt.dtb"
     tree=$(swl_tree)
     [ -d "$tree" ] && ok swl_src "$tree" || bad swl_src "missing $tree"
     [ -f "$tree/MediaHeader/MediaVersion.ini" ] || bad swl_media_version missing
@@ -222,20 +228,29 @@ build_swl_image() {
     [ -d "$tree" ] || die 3 "swl tree missing: $tree"
     [ -f "$tree/MediaHeader/MediaVersion.ini" ] || \
         die 3 "swl tree incomplete: no MediaHeader/MediaVersion.ini"
-    size_kb=$(du -sk "$tree" 2>/dev/null | awk '{print $1}')
-    [ -n "${size_kb:-}" ] || die 3 "du_failed $tree"
+    # The guest media path is /media/swl-pkg/<SWL_ID>/…, so the image must
+    # carry the SWL id as its top directory: mke2fs -d reads the id's PARENT
+    # (the extract/SWL dir contains exactly this one id).
+    src=$(dirname "$tree")
+    size_kb=$(du -sk "$src" 2>/dev/null | awk '{print $1}')
+    [ -n "${size_kb:-}" ] || die 3 "du_failed $src"
     sz_mb=$(( ((size_kb * 2 + 16384) + 1023) / 1024 ))
     mkfs=
     for t in mkfs.ext4 mke2fs; do command -v "$t" >/dev/null 2>&1 && { mkfs=$t; break; }; done
     [ -n "$mkfs" ] || die 3 "no mkfs.ext4/mke2fs on the host"
     rm -f "$out"
     dd if=/dev/zero of="$out" bs=1048576 count="$sz_mb" 2>/dev/null || die 3 dd_failed
-    "$mkfs" -q -t ext4 -b 4096 -m 0 -d "$tree" -L "$LABEL" \
+    # Feature set the shipped 3.10 ext4 understands: mke2fs 1.47 turns on
+    # metadata_csum (and with it the incompat csum_seed 0x2000) and 64bit by
+    # default; the guest kernel mounts neither (2026-12-09 run C:
+    # "Couldn't mount because of unsupported optional features (2000)").
+    "$mkfs" -q -t ext4 -b 4096 -m 0 -d "$src" -L "$LABEL" \
+        -O ^metadata_csum,^64bit,^large_dir \
         -E nodiscard,root_owner=0:0 "$out" $(( sz_mb * 256 )) 2>"$out.mkfs.log" || {
             tail -5 "$out.mkfs.log" >&2
-            die 3 "mkfs_failed ($mkfs -d $tree)"
+            die 3 "mkfs_failed ($mkfs -d $src)"
         }
-    say "SWL_IMAGE mkfs=$mkfs source=$tree label=$LABEL size_mb=$sz_mb source_kb=$size_kb bytes=$(size_of "$out") sha256=$(sha256_of "$out")"
+    say "SWL_IMAGE mkfs=$mkfs source=$src label=$LABEL size_mb=$sz_mb source_kb=$size_kb bytes=$(size_of "$out") sha256=$(sha256_of "$out")"
     say "SWL_IMAGE guest_paths=$GUEST_MOUNT/$SWL_ID/MediaHeader/MediaVersion.ini,$GUEST_MOUNT/$SWL_ID/Certificates/"
     # The image must be readable read-only after the build; it never is written.
     command -v debugfs >/dev/null 2>&1 && {
