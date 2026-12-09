@@ -513,14 +513,16 @@ def collect_guest_artifacts(text: str, evidence_dir, **kw) -> dict:
     framed; this writes the verified ones into the evidence dir.  A missing or
     unverified frame is recorded as absent/no-data - no file and no row count
     is ever invented - and an export failure is printed, never allowed to mask
-    the run verdict.
+    the run verdict.  B19 adds the full per-tile app logs on the same channel
+    (``<evidence>/app-logs/``, 4 MiB cap per file, tail-preserving).
     """
     try:
         opts = finish_artifact_options()
         opts.update(kw)
         manifest = GA.collect_finish_artifacts(text, evidence_dir, **opts)
         print('SIX GUEST_ARTIFACTS ' + json.dumps(
-            {k: manifest.get(k) for k in ('guest_logs', 'media_db') if k in manifest},
+            {k: manifest.get(k) for k in ('guest_logs', 'app_logs',
+                                          'media_db') if k in manifest},
             sort_keys=True), flush=True)
         return manifest
     except Exception as exc:  # noqa: BLE001 - evidence must never mask a verdict

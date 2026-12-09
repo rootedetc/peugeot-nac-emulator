@@ -547,6 +547,7 @@ class G2Witness:
             # files only; absent/no-data stays visible here, never as a file.
             evidence['guest_artifacts'] = {
                 'guest_logs': artifacts.get('guest_logs'),
+                'app_logs': artifacts.get('app_logs'),
                 'media_db': artifacts.get('media_db'),
                 'profile_stub': artifacts.get('profile_stub'),
             }
