@@ -94,3 +94,28 @@ keys), where run14 was all-4. First export the mock log into evidence, then
 rerun with `NAC_RT_DBUS_TRACE=1` and `NAC_PHONE_MOCK_ACTIVATION=0` (card row 2:
 make the first forward a real transition) to see whether `SetActivation` is
 dispatched to the mock name at all.
+
+---
+
+## L7 internet B, treatment (slot 5, `/tmp/w5/iw-b5`) — NO-CLAIM (partial)
+
+Evidence: `evidence/wave5-internet-B-2026-12-09/` (VERDICT.md, console,
+summary, carousel/open/home PNGs). Variant B only; internet A is another lane's.
+
+Held:
+
+- `NAC_PCL_SEED_DONE app=ovip-sys-conn-internet-app ok=9 fail=0` (both-arm prerequisite).
+- `NAC_WIFI_MOCK_NAME_OWNED name=com.contiautomotive.WIFI.MgrService path=/com/contiautomotive/WIFI/WIFIObject iface=com.contiautomotive.WIFIManager members=33`
+- `NAC_WIFI_MOCK_HOOK_NAME_OWNED=1 wait=1s`
+- Apps tile `open=True` (19,956 content px; whole frame 355,847), `slt_msa_replies=21 slt_msa_non_ok=0 slt_alive=True`.
+
+Missing (the no-claim):
+
+- `NAC_WIFI_MOCK_CALL` / `NAC_WIFI_MOCK_REPLY` — 0 lines in the whole console; the mock log `/tmp/nac-wifi-mock.log` is not exported by the witness.
+- `CWifiManagerService::sltGetStatusReplyReceived:emitting sgnGetStatus: status` — absent; the app log dump is filtered to `NAC_R*` markers so app-side WiFi lines are not captured.
+- A-vs-B frame comparison — **pending A**: no internet-A evidence on origin yet (`origin/main` `405f51c5`; `origin/zeron/w5-cl-c` `d1a51410` searched).
+
+**Next discriminator:** export the wifi mock log and the unfiltered app log into
+evidence, then read `GetStatus` call/reply acceptance; compare the centre-panel
+crop against internet A once A lands (if B ≈ A with the reply accepted, U1 says
+`features.*.available` is never set and the mock is not the lever).
