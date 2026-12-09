@@ -153,3 +153,60 @@ explicitly) or gdb inside the guest, and check its `dlopen` dependencies for
 `libswlprodext.so` before calling `SwlProdValidateMedia` again. A mount or
 readout failure after that is a harness finding, not a package verdict; not a
 P2(a) pass under any outcome (no PSA anchor, broken official signature).
+
+---
+
+## L6 — Nav run5-wd (watchdog names the death): NO-CLAIM
+
+**Command:** the card's one-liner on slot 6 with `NAC_PROFILE_DET=1` and the
+SSW chain prepended, `NAC_QEMU=$HOME/nac-owner-map-w4/qemu-owner-map.sh`,
+`NAC_RT_OWNER_MAP=1`, `NAC_RT_NAV_HOLDER_BIND=1 NAC_RT_NAV_HOLDER_TRACE=pers
+NAC_RT_NAV_HOLDER_WD=4000 NAC_RT_NAV_REFLECTION_SUFFIX=1
+NAC_RT_CRASH_PRELOAD=1 SIX_TILES=nav SIX_BOOT_RETRIES=1 SIX_DIAG=1
+SIX_DEADLINE=2400 SIX_EVIDENCE=/tmp/w5/nav-r5wd-6`.
+
+**Markers that DID appear** (console `evidence/wave5-nav-run5wd-2026-12-09/console.log`):
+
+```
+SIX PREFLIGHT master_owned=yes after 9s
+SIX nav owner-map ready=True refused=False
+NAC_TILE_NAV_STACK launch=NavKitApp reflect=uds:///run/navkit;3000
+NAC_NAV_HOLDER BIND via=shipped_setter holder=0x3ab47344 fake=0x76f239c0 after=0x76f239c0 getter=0x76f239c0 ok=1
+NAC_TILE_NAV_STACK ready=MapMatchedPosition
+SIX_LOG_nav / SIX_NAV_HOLDER_END / SIX_NAV_FDT_END     (the run4 dump gap is closed)
+```
+
+**Markers that did NOT appear:** `NAC_NAV_WD ARMED` (count 0 in both
+consoles), `NAC_NAV_WD HUNG`, `NAC_NAV_WD ALARM/TGKILL`, `NAC_NAV_PCL`, any
+`CRASH DETECTED … bt#` or `NAC_RT_CRASH sig=… pc=…` for the nav app. The only
+named death is the exit code:
+
+```
+NAC_TILE_APP_EXIT tile=nav rc=139 secs=124
+NAC_TILE_APP_EXIT tile=nav rc=139 secs=65
+SIX nav APP DIED pixels=0
+SIX_NAV_ACCEPTANCE {"result": "no_claim", "reason": "provider never started in this boot", ...}
+SIX_NAV_HOLDER_OBS {"manager_real": false, "verdict": "no_claim: no gate markers and no 0x3823a168 count in this console", ...}
+SIX_HOME_WITNESS_SUMMARY {"pass": false, "separate": ["nav"], ...}
+SIX DONE pass=False
+```
+
+**Inert / refused knobs:**
+* `NAC_RT_NAV_HOLDER_WD` is forwarded to the guest and exported by
+  `nac-tile-diag-env.sh`, but **no code reads it**: `nac_nav_holder_bind.c` on
+  this branch has no SIGALRM/tgkill watchdog (the watchdog exists only as the
+  §7 plan in `notes/re/nav-prebus-death-2026-12-07.md`). It can never arm, so
+  the card's WD markers are unreachable as written.
+* `NAC_RT_NAV_HOLDER_TRACE=pers` *is* read but refused at runtime:
+  `NAC_NAV_HOLDER TRACE_WARN site=gate reason=tas_range action=refused` /
+  `NAC_NAV_HOLDER TRACE pers=refused fd04=off reason=tas_range`.
+* `NAC_RT_OWNER_MAP` and `NAC_QEMU` are host-only by design (owner map ready).
+
+**Harness exception:** `SIX witness exception: KeyError('hw_token')` in the
+HOME path after the tile died (home_witness helpers not staged for a
+`separate:nav` run) - witness-side, not an app fact.
+
+**Next discriminator:** the card's §7 fallback - `NAC_RT_NAV_HOLDER_TRACE=0`
+plus `NAC_RT_DBUS_WATCH=1 NAC_RT_DLT=1`, stock lane, no preload at all - to
+decide whether the rc=139 is ours or stock; and, separately, implement the
+watchdog in the preload (it is not in the tree) before re-running the WD card.
