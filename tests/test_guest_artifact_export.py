@@ -138,6 +138,12 @@ class HostLogDecode(unittest.TestCase):
         self.assertEqual(man[NAME]["status"], "truncated")
         self.assertFalse((self.ev / "guest-logs" / NAME).exists())
 
+    def test_non_ok_end_status_is_not_exported(self):
+        text = log_frame(b"q" * 600).replace("status=ok", "status=error")
+        man = self.export(text)
+        self.assertEqual(man[NAME]["status"], "error")
+        self.assertFalse((self.ev / "guest-logs" / NAME).exists())
+
     def test_later_truncated_attempt_wins(self):
         text = log_frame(b"a" * 600) + log_frame(b"b" * 600, end=False)
         man = self.export(text)

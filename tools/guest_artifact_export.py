@@ -201,6 +201,9 @@ def _eval_log_frame(frame, max_bytes: int) -> dict:
         return {"status": "error", "reason": frame["error"].get("reason")}
     if frame["end"] is None:
         return {"status": "truncated"}
+    if frame["end"].get("status") != "ok":
+        return {"status": "error",
+                "reason": frame["end"].get("status") or "end_without_status"}
     b = frame["begin"] or {}
     if frame["begin_error"]:
         return {"status": "bad-frame", "reason": frame["begin_error"]}
