@@ -119,11 +119,17 @@ class GuardWiringTest(unittest.TestCase):
 
     def test_wrappers_carry_the_preload_across_exec(self):
         text = FAKE_UNIT.read_text()
-        self.assertIn('"${NAC_MASTER_PRELOAD:-}"', text)
-        self.assertIn('LD_PRELOAD="${NAC_MASTER_PRELOAD}${LD_PRELOAD:+:$LD_PRELOAD}" '
-                      'exec "$@"', text)
+        self.assertIn('${NAC_MASTER_PRELOAD:-}', text)
+        # B17: the app preload is re-exported on the final exec (never left in
+        # the wrapper shell's own environment, which is busybox sh without
+        # libpthread), together with the inherited one.
+        self.assertIn('pre=${NAC_MASTER_PRELOAD:-}', text)
+        self.assertIn('pre="${pre:+$pre:}$NAC_FAKE_UNIT_PRELOAD"', text)
+        self.assertIn('pre="${pre:+$pre:}$LD_PRELOAD"', text)
+        self.assertIn('LD_PRELOAD=$pre exec "$@"', text)
         # default path unchanged: a bare exec with no LD_PRELOAD
-        self.assertTrue(text.rstrip().endswith('exec "$@"'))
+        self.assertIn('    fi\n    exec "$@"', text)
+        self.assertTrue(text.rstrip().endswith('nac_exec "$@"'))
 
 
 class ProbeTest(unittest.TestCase):
