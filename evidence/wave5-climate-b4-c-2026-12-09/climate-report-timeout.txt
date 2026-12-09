@@ -1,0 +1,198 @@
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+--- introspect
+skipped=no_owner name=com.ovip.hmi.ClimateService
+--- watch
+NAC_TILE_APP_WATCH tile=climate t=70s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=80s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=90s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=100s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=110s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=120s State:	Z (zombie)
+--- exit
+NAC_TILE_APP_LOG_TAIL tile=climate
+NAC_RT_BRIDGE_LOADED
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+--- applog
+NAC_RT_BRIDGE_LOADED
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+--- clhm
+--- stream
+--- dlt
+--- applogrcv
+--- dltpresence
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+--- names
+NAC_TILE_CLIMATE_REPORT end
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+--- introspect
+--- introspect
+skipped=no_owner name=com.ovip.hmi.ClimateService
+skipped=no_owner name=com.ovip.hmi.ClimateService
+--- watch
+--- watch
+NAC_TILE_APP_WATCH tile=climate t=150s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=150s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=160s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=160s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=170s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=170s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=180s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=180s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=190s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=190s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=200s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=200s State:	Z (zombie)
+--- exit
+--- exit
+NAC_TILE_APP_LOG_TAIL tile=climate
+NAC_TILE_APP_LOG_TAIL tile=climate
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+--- applog
+--- applog
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+--- clhm
+--- clhm
+--- stream
+--- stream
+--- dlt
+--- dlt
+--- applogrcv
+--- applogrcv
+--- dltpresence
+--- dltpresence
+--- names
+--- names
+NAC_TILE_CLIMATE_REPORT end
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+--- introspect
+--- introspect
+skipped=no_owner name=com.ovip.hmi.ClimateService
+skipped=no_owner name=com.ovip.hmi.ClimateService
+--- watch
+--- watch
+NAC_TILE_APP_WATCH tile=climate t=150s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=150s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=160s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=160s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=170s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=170s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=180s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=180s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=190s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=190s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=200s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=200s State:	Z (zombie)
+--- exit
+--- exit
+NAC_TILE_APP_LOG_TAIL tile=climate
+NAC_TILE_APP_LOG_TAIL tile=climate
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+--- applog
+--- applog
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+--- clhm
+--- clhm
+--- stream
+--- stream
+--- dlt
+--- dlt
+--- applogrcv
+--- applogrcv
+--- dltpresence
+--- dltpresence
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+--- names
+--- names
+NAC_TILE_CLIMATE_REPORT end
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+--- introspect
+--- introspect
+skipped=no_owner name=com.ovip.hmi.ClimateService
+skipped=no_owner name=com.ovip.hmi.ClimateService
+--- watch
+--- watch
+NAC_TILE_APP_WATCH tile=climate t=150s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=150s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=160s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=160s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=170s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=170s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=180s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=180s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=190s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=190s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=200s State:	Z (zombie)
+NAC_TILE_APP_WATCH tile=climate t=200s State:	Z (zombie)
+--- exit
+--- exit
+NAC_TILE_APP_LOG_TAIL tile=climate
+NAC_TILE_APP_LOG_TAIL tile=climate
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+--- applog
+--- applog
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+/bin/sh: symbol lookup error: /tmp/nac/libNacStreamBridge.so: undefined symbol: pthread_create
+--- clhm
+--- clhm
+--- stream
+--- stream
+--- dlt
+--- dlt
+--- applogrcv
+--- applogrcv
+--- dltpresence
+--- dltpresence
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+--- names
+--- names
+NAC_TILE_CLIMATE_REPORT end
