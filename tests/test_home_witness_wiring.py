@@ -214,10 +214,14 @@ class _Driver:
         shows = W.hw_count(ver)
         shown = (shows is not None and st.get('home_show_baseline') is not None
                  and shows - st['home_show_baseline'] >= 1)
-        if (now - st['hw_ver_sent'] < 1 and not (shown and fresh
+        # 2026-12-09 drive race: the block is delivered line by line; a verdict
+        # taken on show_count alone reads a torn block. Wait for its END.
+        verify_done = HW.verify_complete(self.console(), st['hw_token'])
+        if (now - st['hw_ver_sent'] < 1 and not (verify_done and shown and fresh
                                                  and frame['nonblack']
                                                  >= W.home_threshold(tile))):
             return 'wait'
+        # the verdict reads the console as it is NOW (never the wait snapshot)
         v = HW.prove_home(
             text=self.console(), token=st['hw_token'], tile=tile,
             dispatch_index=st.get('hw_dispatch_n', 0),
@@ -306,6 +310,32 @@ class Wiring(Harness):
         v = d.stage4_verify('apps', now + 5)
         self.assertFalse(v['home'])
         self.assertIn('dispatch blocks=2 (must be 1)', v['fail_closed'])
+
+
+    def test_torn_verify_at_snapshot_waits_for_end(self):
+        """2026-12-09 drive: show_count alone must not end the wait."""
+        now = 1000.0
+        d = self.driver('HOME_WIT_STAGE_WIT_OK\nHOME_WIT_STAGE_INJ_OK\n')
+        d.stage3('apps', now)                     # sends the baseline block
+        token = d.st['hw_token']
+        d.console_text += emit(token, HW.BASELINE, ['show_count=1'])
+        self.assertEqual(d.stage3('apps', now + 0.5), 'dispatch')
+        d.stage4_dispatch('apps', now + 1)
+        d.console_text += emit(token, HW.DISPATCH, dispatch_payload())
+        d.stage4_dispatch('apps', now + 2)
+        self.server.refresh(frame_t=now + 3, nonblack=180000)
+        block = emit(token, HW.VERIFY, verify_payload(show=2))
+        torn = block.rsplit(f'{HW.MARK} {token} END VERIFY', 1)[0]
+        self.assertNotEqual(torn, block)          # the fixture really is torn
+        d.console_text += torn
+        self.assertEqual(d.stage4_verify('apps', now + 4), 'wait')  # sends
+        # counted + rendered + fresh, but the block has no END yet: still wait
+        # (inside the model's 1 s bound, so only completeness can explain it)
+        self.assertEqual(d.stage4_verify('apps', now + 4.5), 'wait')
+        d.console_text += f'{HW.MARK} {token} END VERIFY\n'
+        v = d.stage4_verify('apps', now + 4.6)
+        self.assertIsInstance(v, dict, v)
+        self.assertTrue(v['home'], v['fail_closed'])
 
 
 class LegacyHmiBaseStep(unittest.TestCase):
