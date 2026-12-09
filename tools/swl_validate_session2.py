@@ -220,8 +220,12 @@ def build_lane_assignments(environ=None, slot=0):
     if slot:
         out.update(qemu_slots.env_for_slot(slot))
     keep = ("NAC_RT_", "NAC_TILE_", "NAC_MOCK_")
+    # Host-only knobs consumed by qemu_rt3.qemu_argv(): never type them into
+    # the guest entry line (they would be inert there and eat the serial budget).
+    host_only = {"NAC_RT_EXTRA_SD", "NAC_RT_EXTRA_SD_BUS"}
     return {k: v for k, v in out.items()
-            if k.startswith(keep) or k == "NAC_GUEST_ENTRY"}
+            if (k.startswith(keep) or k == "NAC_GUEST_ENTRY")
+            and k not in host_only}
 
 
 def entry_is_sane(assignments):
@@ -253,10 +257,24 @@ def append_rdinit(argv):
     return argv
 
 
-def boot_argv(qemu, run_dir, pkg_image):
-    """The witness lane's argv + the read-only package drive."""
+def boot_argv(qemu, run_dir, pkg_image, transport="virtio"):
+    """The witness lane's argv + the package transport.
+
+    virtio (default, retry4): one read-only virtio-blk drive appended here.
+    usb (retry4c): qemu_rt3.qemu_argv attaches NAC_RT_EXTRA_SD as a read-only
+    USB mass-storage drive, so nothing is appended here -- but the knob must
+    name the same image this session preflighted, or the probe and the guest
+    medium would disagree.
+    """
     argv = append_rdinit(qemu_argv(qemu, run_dir, RT / "rt.cpio.gz",
                                    IMG / "board-rt.dtb", serial="stdio"))
+    if transport == "usb":
+        extra = os.environ.get("NAC_RT_EXTRA_SD")
+        if not extra or Path(extra).resolve() != Path(pkg_image).resolve():
+            raise SystemExit(
+                "--pkg-transport usb needs NAC_RT_EXTRA_SD=<same file as "
+                "--pkg-image> (qemu_rt3 attaches that knob)")
+        return argv
     return argv + ["-drive", QEMU_PKG_DRIVE.format(img=Path(pkg_image))] + \
         list(QEMU_PKG_DEVICE)
 
@@ -392,6 +410,10 @@ def main(argv=None):
     ap.add_argument("--calls", default=os.environ.get("NAC_SWL_CALLS"))
     ap.add_argument("--dlt-probe", default=os.environ.get("NAC_SWL_DLT_PROBE"))
     ap.add_argument("--pkg-image", default=os.environ.get("NAC_SWL_PKG_IMAGE"))
+    ap.add_argument("--pkg-transport", choices=("virtio", "usb"),
+                    default=os.environ.get("NAC_SWL_PKG_TRANSPORT", "virtio"),
+                    help="virtio: drive appended by this session (retry4); "
+                         "usb: qemu_rt3 attaches NAC_RT_EXTRA_SD")
     args = ap.parse_args(argv)
 
     media = args.media or DEFAULT_MEDIA
@@ -427,12 +449,12 @@ def main(argv=None):
 
     qemu = (env.get("NAC_QEMU") or shutil.which("qemu-system-arm")
             or "/opt/homebrew/bin/qemu-system-arm")
-    qargv = boot_argv(qemu, run_dir, pkg_image)
+    qargv = boot_argv(qemu, run_dir, pkg_image, args.pkg_transport)
 
     print("SWL_SESSION_BEGIN run_dir=%s deadline=%d mode=extra_cmd slot=%s "
-          "%s probe_bytes=%d guest_bytes=%d"
-          % (run_dir, args.deadline, slot, sane_detail, len(code),
-             len(delivery_text(code))), flush=True)
+          "transport=%s %s probe_bytes=%d guest_bytes=%d"
+          % (run_dir, args.deadline, slot, args.pkg_transport, sane_detail,
+             len(code), len(delivery_text(code))), flush=True)
     print("SWL_SESSION_PKG %s" % pkg_detail, flush=True)
     print("SWL_SESSION_ARGV " + " ".join(qargv), flush=True)
     print("SWL_SESSION_PROBE_TEXT " + delivery_text(code), flush=True)

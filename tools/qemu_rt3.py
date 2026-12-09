@@ -166,6 +166,50 @@ def loadvm_tag():
     return tag
 
 
+# Host-side extra-medium knob (never forwarded into the guest env):
+#   NAC_RT_EXTRA_SD=<img>   attach one more READ-ONLY block medium for a lane
+#                           that has to transport a data image (the SWL update
+#                           package) into the guest.
+# Why USB mass storage and not a second sd-card: the i.MX6 sandbox does expose
+# four usdhc controllers, but every one of their child buses is literally named
+# "sd-bus" and QEMU's `-device ...,bus=sd-bus` resolves the FIRST match (the
+# controller that already carries the rootfs card, usdhc4).  A second sd-card
+# would therefore land on the same controller, not a second one, and the guest
+# would still see one mmc device.  usb-storage is the second-block-device
+# transport this tree already proves (nav owner-map lane: "USB Mass Storage
+# device detected", scsi0 : usb-storage) and it is the real NAC update medium
+# (USB stick).  The guest sees it as /dev/sdX and mounts it read-only.
+EXTRA_SD_BUS = re.compile(r'[A-Za-z0-9_.-]{1,64}')
+
+
+def extra_sd():
+    """Validated NAC_RT_EXTRA_SD path, or None (fail-closed when set)."""
+    raw = os.environ.get('NAC_RT_EXTRA_SD')
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = ROOT / path
+    path = path.resolve()
+    if FW in path.parents or path == FW:
+        raise SystemExit(f'NAC_RT_EXTRA_SD must not be a firmware image: {path}')
+    if not path.is_file():
+        raise SystemExit(f'NAC_RT_EXTRA_SD does not exist (or is not a file): {path}')
+    if path.stat().st_size <= 0:
+        raise SystemExit(f'NAC_RT_EXTRA_SD is empty: {path}')
+    if ROOTFS_SD.exists() and path.samefile(ROOTFS_SD):
+        raise SystemExit(f'NAC_RT_EXTRA_SD must not be the SD rootfs image: {path}')
+    return path
+
+
+def extra_sd_bus():
+    """The QEMU bus the extra medium attaches to (default usb-bus.0)."""
+    bus = os.environ.get('NAC_RT_EXTRA_SD_BUS') or 'usb-bus.0'
+    if not EXTRA_SD_BUS.fullmatch(bus):
+        raise SystemExit(f'NAC_RT_EXTRA_SD_BUS is not a plain bus name: {bus!r}')
+    return bus
+
+
 # Probe-port offset INSIDE the lane's own 100-port slot block.
 # The fleet slot policy (notes/FLEET-BRIEF-2026-11-29.md) puts slot N on
 # 55xx + 100*(N-1), so a "+100" probe offset would land exactly on the next
@@ -341,6 +385,12 @@ def qemu_argv(qemu, run_dir, initrd, dtb, nic=None, tablet=True, serial='stdio',
         tablet = False
     if tablet:
         argv += USBTABLET
+    extra = extra_sd()
+    if extra is not None:
+        # Read-only by construction: QEMU refuses writes and the guest mounts
+        # it ro.  Never `snapshot=on` here: the image is an input, not a disk.
+        argv += ['-drive', f'file={extra},if=none,id=nacextra,format=raw,readonly=on',
+                 '-device', f'usb-storage,drive=nacextra,bus={extra_sd_bus()}']
     loadvm = loadvm_tag()
     if loadvm is not None:
         # Resume from an internal snapshot taken by a previous run of this
