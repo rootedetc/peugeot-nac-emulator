@@ -615,6 +615,51 @@ class SummaryVerdict(unittest.TestCase):
         self.assertEqual(s['tiles']['drive']['verdict'], 'missing')
 
 
+class NoFrameVerdict(unittest.TestCase):
+    """B14: a tile that never delivered a frame is an explicit no-claim.
+
+    The L7-B rerun (2026-12-09) ended with `APP TIMEOUT pixels=0` and then a
+    `KeyError('hw_token')`: stage 3 never ran, so no token existed. The
+    verdict helper must name the missing frame and token, never invent one,
+    and never turn into a HOME pass.
+    """
+
+    def test_no_frame_is_fail_closed_with_named_gaps(self):
+        v = H.no_frame_verdict(tile='apps', pixels=0, threshold=100000,
+                               frame={'nonblack': 466755, 'carousel': 130864},
+                               open_ok=False)
+        self.assertFalse(v['home'])
+        self.assertEqual(v['home_proof'], 'fail-closed')
+        self.assertIsNone(v['token'])          # never invented
+        self.assertIsNone(v['baseline'])
+        self.assertIsNone(v['show_count'])
+        self.assertIsNone(v['show_delta'])
+        self.assertEqual(v['dispatch']['blocks'], 0)
+        self.assertEqual(v['dispatch']['witness_dispatches'], 0)
+        self.assertEqual(v['verify']['blocks'], 0)
+        self.assertFalse(v['frame']['fresh'])
+        self.assertEqual(v['frame']['nonblack'], 466755)
+        self.assertFalse(v['open'])
+        self.assertTrue(any('never delivered a frame' in r
+                            for r in v['fail_closed']), v['fail_closed'])
+        self.assertTrue(any('token never issued' in r
+                            for r in v['fail_closed']), v['fail_closed'])
+
+    def test_no_frame_verdict_reads_crash_lines_from_the_console(self):
+        v = H.no_frame_verdict(tile='apps', pixels=0, threshold=2000,
+                               text='NAC_RT_CRASH sig=11 pc=0x1\n')
+        self.assertEqual(v['crash_lines_console'], 1)
+        self.assertTrue(any('NAC_RT_CRASH' in r for r in v['fail_closed']))
+
+    def test_summary_of_a_no_frame_verdict_is_no_claim_not_pass(self):
+        v = H.no_frame_verdict(tile='apps', pixels=0, threshold=2000)
+        s = H.summary_verdict({'apps': v}, tiles=('apps',))
+        self.assertFalse(s['pass'])
+        self.assertEqual(s['tiles']['apps']['verdict'], 'no-claim')
+        self.assertFalse(s['tiles']['apps']['open'])
+        self.assertFalse(s['tiles']['apps']['home'])
+
+
 # --------------------------------------------------------------------------
 class WireFormat(unittest.TestCase):
     """Run the guest-side snippets under a real /bin/sh with a busybox stand-in.
