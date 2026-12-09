@@ -727,7 +727,8 @@ class G2Witness:
             self.send_cmd(HW.verify_command(self.hw_token))
             st['hw_ver_sent'] = now
             return None
-        ver = HW.blocks(HW.parse_records(con, self.hw_token), HW.VERIFY)
+        text_now = self.console()
+        ver = HW.blocks(HW.parse_records(text_now, self.hw_token), HW.VERIFY)
         shows = SIX.hw_count(ver)
         frame = SIX.hmi_frame_stats(server)
         fresh = bool(frame.get('frame_t') is not None and disp_t is not None
@@ -736,14 +737,20 @@ class G2Witness:
         shown = (shows is not None
                  and st.get('home_show_baseline') is not None
                  and shows - st['home_show_baseline'] >= 1)
+        # The VERIFY block is delivered line by line: a verdict taken as soon
+        # as show_count arrives is a read race (2026-12-09 drive boot). Wait
+        # for the COMPLETE block (or the bounded settle), then read the console
+        # once more and let the verdict use THAT text only.
+        verify_done = HW.verify_complete(text_now, self.hw_token)
         if (now - st['hw_ver_sent'] < HW.HOME_SETTLE + SIX.HOME_WAIT
-                and not (shown and fresh
+                and not (verify_done and shown and fresh
                          and frame['nonblack']
                          >= SIX.home_threshold(self.tile))):
             return None
-        crash_since = SIX.hw_crash_since(disp_t, con)
+        final = self.console()
+        crash_since = SIX.hw_crash_since(disp_t, final)
         v = HW.prove_home(
-            text=con, token=self.hw_token, tile=self.tile,
+            text=final, token=self.hw_token, tile=self.tile,
             dispatch_index=self.hw_dispatch_n,
             frame_t=frame.get('frame_t'), dispatch_t=disp_t,
             nonblack=frame.get('nonblack') or 0,
@@ -771,11 +778,11 @@ class G2Witness:
             st_hmi, 'connection_frames', None)
         v['frames'] = dict(self.sent_frames)
         v['blocks'] = {'baseline': len(HW.blocks(
-                           HW.parse_records(con, self.hw_token), HW.BASELINE)),
+                           HW.parse_records(final, self.hw_token), HW.BASELINE)),
                        'dispatch': len(HW.blocks(
-                           HW.parse_records(con, self.hw_token), HW.DISPATCH)),
+                           HW.parse_records(final, self.hw_token), HW.DISPATCH)),
                        'verify': len(HW.blocks(
-                           HW.parse_records(con, self.hw_token), HW.VERIFY))}
+                           HW.parse_records(final, self.hw_token), HW.VERIFY))}
         v['threshold'] = SIX.home_threshold(self.tile)
         before, after = (self.sent_frames.get('hmi_before_dispatch'),
                          self.sent_frames.get('hmi_after_dispatch'))
@@ -792,7 +799,7 @@ class G2Witness:
         try:
             print('G2 %s BLOCKS ' % self.tile + ' '.join(
                 '%s=%d' % (tag, len(HW.blocks(
-                    HW.parse_records(con, self.hw_token), tag)))
+                    HW.parse_records(final, self.hw_token), tag)))
                 for tag in (HW.BASELINE, HW.DISPATCH, HW.VERIFY))
                 + ' token=%s sent=%d' % (self.hw_token, len(self.sent)),
                 flush=True)
