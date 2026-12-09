@@ -1,0 +1,29 @@
+CLIMATE_B8 tag=/tmp/w5/climate-b-8 boot=owned entry_keys=37 entry_bytes=827
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MASTER attempts=1 owned=True start_failed=0
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_PROBE line=498
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_BUS_WAIT line=499
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_MOCK_WAIT line=597
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_MOCK_OWNER line=absent
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_MOCK_DEAD line=535
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_MOCK_RESTART line=536
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_MOCK_RESTART_FAILED line=550
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_SVC_WAIT line=598
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_START line=599
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_CENSUS line=600
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_PID line=601
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_WAIT line=642
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_RETRY line=absent
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_WATCH_BEGIN line=646
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_WATCH alive line=647
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_WATCH died line=absent
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_WATCH_SKIPPED line=absent
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_STALL_POINT line=absent
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_DUMP line=absent
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_MARK NAC_MASTER_START_FAILED line=absent
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_FIXTURE NAC_PCL_SEED_INIT line=absent master_start=599 before_master=-
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_FIXTURE NAC_PCL_SEED_WRITE line=absent master_start=599 before_master=-
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_FIXTURE NAC_PCL_SEED_READ line=absent master_start=599 before_master=-
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_FIXTURE NAC_PCL_SEED_DONE line=absent master_start=599 before_master=-
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_FIXTURE NAC_EXT_TEMP_AVAIL_SEED line=absent master_start=599 before_master=-
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_FIXTURE NAC_RCT_SEED line=absent master_start=599 before_master=-
+CLIMATE_B8 tag=/tmp/w5/climate-b-8_B8 trace=absent (SIX_MASTER_TAIL is emitted only by nac-evidence.sh; the climate witness does not call it -> cut unmeasured)

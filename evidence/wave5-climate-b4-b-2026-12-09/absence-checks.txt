@@ -1,0 +1,34 @@
+# absence / presence checks over the full console (console-exit.log, 7641 lines)
+# each line: count <TAB> marker (grep -ac, fixed string)
+
+     1	NAC_TILE_START_BEGIN tile=climate
+     0	NAC_TILE_APP_LAUNCH tile=climate
+     0	NAC_TILE_APP_SHOW tile=climate
+     0	NAC_TILE_CLIMATE_OWNER
+     0	NAC_TILE_CLIMATE_OWNER_PID
+     0	NAC_TILE_CLIMATE_REPORT
+     0	NAC_TILE_CLIMATE_BUS
+     1	NAC_TILE_APP_LAUNCH_SKIPPED tile=climate reason=preland_save_unconfirmed
+     1	NAC_TILE_LUC_ARM tile=climate unit=ovip-sys-veh-climate.service state=unconfirmed
+     1	NAC_MASTER_WAIT owned=1
+     0	NAC_MASTER_START_FAILED
+     0	NAC_RCT_SEED
+     0	NAC_PCL_SEED_INIT
+     1	NAC_PCL_FIXTURE_SKIPPED
+     1	NAC_RT_PERSIST_START persadm
+     1	NAC_RT_COMBINED_CAROUSEL_READY
+     0	Interface found
+     0	DBus service config OK
+     0	Service was registered over systemBus
+     0	Received signal
+     0	CLIMATE FRAME
+
+# crash scan (case-insensitive extended regex)
+0
+
+# frame files saved by the witness in the evidence dir
+       0
+
+# B13 export artifacts (guest-artifacts.json / guest-logs/)
+ls: /tmp/w5/climate-b-8/guest-artifacts.json: No such file or directory
+ls: /tmp/w5/climate-b-8/guest-logs: No such file or directory
