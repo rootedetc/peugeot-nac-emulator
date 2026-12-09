@@ -671,6 +671,55 @@ def prove_home(*, text: str, token: str, tile: str,
     return out
 
 
+def no_frame_verdict(*, tile: str, pixels: int = 0, threshold=None,
+                     frame: dict | None = None, open_ok: bool | None = None,
+                     text: str = '') -> dict:
+    """Fail-closed HOME verdict for a tile that never delivered a frame.
+
+    On an APP TIMEOUT the driver never reaches the baseline stage, so no
+    home_witness token was issued and no BASELINE/DISPATCH/VERIFY command was
+    ever sent to the guest. This verdict invents neither: ``token`` is None,
+    every block count is 0, HOME is False, and the reasons name the missing
+    frame and the missing token. It is not a pass rule - it can never return
+    ``home=True`` - and it keeps the same shape as `prove_home` so every
+    consumer (``hw_write``, `summary_verdict`, the aggregate) reads it the
+    same way.
+    """
+    frame = frame or {}
+    reasons = [
+        'app never delivered a frame (pixels=%d%s)'
+        % (int(pixels or 0),
+           '' if threshold is None else ', threshold=%s' % threshold),
+        'home_witness token never issued: no baseline, dispatch or verify '
+        'was sent for tile=%s' % tile,
+        'HOME not attempted after app timeout (fail-closed)',
+    ]
+    crashes = count_crash_lines(text)
+    if crashes:
+        reasons.append('console carries %d NAC_RT_CRASH sig= line(s)' % crashes)
+    return {
+        'tile': tile, 'token': None, 'open': open_ok,
+        'home': False, 'home_proof': 'fail-closed', 'fail_closed': reasons,
+        'baseline': None, 'show_count': None, 'show_delta': None,
+        'dispatch': {'witness_dispatches': 0, 'blocks': 0, 'sent': None,
+                     'command': None, 'reply': None, 'spec': None,
+                     'vuc_frame': None, 'vuc_write_rc': None,
+                     'injector_missing': False, 'missing_raw': None,
+                     'empty_fields': [], 'inject_count': None,
+                     'window_force_inputs': None, 'window_home_inputs': None,
+                     'window_other_inputs': None},
+        'verify': {'blocks': 0, 'master_injects_whole_log': None,
+                   'probe_markers': None, 'hmi_log_crash': None,
+                   'hmi_log_sigs': None},
+        'crash_lines_console': crashes,
+        'crash_lines_since_dispatch': 0,
+        'frame': {'nonblack': int(frame.get('nonblack') or 0),
+                  'threshold': threshold,
+                  'fresh': False,
+                  'carousel_nonblack': int(frame.get('carousel') or 0)},
+    }
+
+
 def assert_single_dispatch(prev_dispatches: int, tile: str) -> None:
     """Guard the witness: refuse to send HOME twice for one tile.
 
@@ -731,6 +780,6 @@ __all__ = [
     'baseline_command', 'dispatch_command', 'verify_command', 'new_token',
     'parse_records', 'blocks', 'values', 'window_force_inputs',
     'block_complete', 'newest_block',
-    'verify_complete', 'prove_home', 'assert_single_dispatch',
-    'summary_verdict', 'count_crash_lines',
+    'verify_complete', 'prove_home', 'no_frame_verdict',
+    'assert_single_dispatch', 'summary_verdict', 'count_crash_lines',
 ]
