@@ -127,6 +127,10 @@ profile_stub_block() {
     fi
     echo "SIX_PROFILE_STUB_COUNT register=$(profile_stub_count "$STUB_LOG" 'NAC_MOCK_PROFILE_REGISTER client=') det_register=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_REGISTER det=1 ') skipped=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_SKIPPED ') promote=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_PROMOTE ')"
     echo "SIX_PROFILE_STUB_COUNT notify_op1=$(profile_stub_count "$STUB_LOG" 'NAC_MOCK_PROFILE_NOTIFY op=1 ') notify_op2=$(profile_stub_count "$STUB_LOG" 'NAC_MOCK_PROFILE_NOTIFY op=2 ') det_notify_op1=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_NOTIFY op=1 ') det_notify_op2=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_NOTIFY op=2 ')"
+    # READY/EDGES are the stub's own arm summary (the g2 lanes had to grep the
+    # log for them by hand); register_all/notify_all are the totals the
+    # per-class counts above split.  An absent log counts 0, never a guess.
+    echo "SIX_PROFILE_STUB_COUNT ready=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_READY ') det_ready=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_READY det=1 ') edges=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_EDGES ') register_all=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_REGISTER ') notify_all=$(profile_stub_count "$STUB_LOG" '^NAC_PROFILE_MOCK_NOTIFY ')"
     echo SIX_PROFILE_STUB_OWNER
     /bin/busybox head -n 40 "$STUB_LOG" 2>/dev/null | \
         /bin/busybox grep -aE '^NAC_MOCK_PROFILE_(NAME_OWNED|NAME_BUSY|SERVICE_NAME|NO_BUS)|^NAC_PROFILE_MOCK_(READY|EDGES )' | \
@@ -138,6 +142,68 @@ profile_stub_block() {
         /bin/busybox tail -30
     echo SIX_PROFILE_STUB_EDGES_END
     echo SIX_PROFILE_STUB_END
+}
+
+# ---- guest log export (bounded, fail-closed) -------------------------------
+# The witness collects evidence on the HOST; these logs live only in guest
+# /tmp and are discarded at teardown. This block streams each file over the
+# one guest->host channel (the serial console) as framed base64, so the host
+# (tools/guest_artifact_export.py) can write a real file into
+# <evidence>/guest-logs/. Bounded: only the TAIL of at most
+# SIX_GUEST_LOG_MAX bytes (default 1 MiB) is sent; the frame declares the
+# original size, the exported size and the sha256 of the EXPORTED bytes, so
+# the host verifies exactly what it writes. A missing file is ABSENT, never
+# an empty file, and a read error is an ERROR line, never data.
+guest_log_export() {   # name path
+    _gname=$1
+    _gpath=$2
+    _gbb=${NAC_TILE_BUSYBOX:-/bin/busybox}
+    if [ ! -f "$_gpath" ]; then
+        echo "SIX_GUEST_LOG_ABSENT name=$_gname path=$_gpath"
+        return 0
+    fi
+    _gbytes=$($_gbb wc -c <"$_gpath" 2>/dev/null | $_gbb tr -d ' \n')
+    case "$_gbytes" in
+        ''|*[!0-9]*)
+            echo "SIX_GUEST_LOG_ERROR name=$_gname reason=unreadable"
+            return 0
+            ;;
+    esac
+    _gmax=${SIX_GUEST_LOG_MAX:-1048576}
+    _gn=$_gbytes
+    _gtrunc=0
+    if [ "$_gbytes" -gt "$_gmax" ]; then
+        _gn=$_gmax
+        _gtrunc=1
+    fi
+    _gsha=$($_gbb tail -c "$_gn" "$_gpath" 2>/dev/null | \
+        $_gbb sha256sum | $_gbb awk '{print $1}')
+    case "$_gsha" in
+        ''|*[!0-9a-f]*)
+            echo "SIX_GUEST_LOG_ERROR name=$_gname reason=hash_failed"
+            return 0
+            ;;
+    esac
+    echo "SIX_GUEST_LOG_BEGIN name=$_gname file_bytes=$_gbytes export_bytes=$_gn truncated=$_gtrunc sha256=$_gsha"
+    # 512 raw bytes per record: a short, regular line the host can reassemble
+    # by sequence number, never one huge console line.
+    $_gbb tail -c "$_gn" "$_gpath" 2>/dev/null | $_gbb base64 | \
+        $_gbb tr -d '\n\r' | \
+        $_gbb awk -v n="$_gname" 'BEGIN{s=0} {
+            for (i = 1; i <= length($0); i += 512) {
+                printf "SIX_GUEST_LOG_DATA name=%s seq=%04d %s\n", n, s, substr($0, i, 512)
+                s++
+            }
+        }'
+    echo "SIX_GUEST_LOG_END name=$_gname status=ok"
+}
+
+guest_logs_block() {
+    echo SIX_GUEST_LOGS
+    guest_log_export nac-phone-mock.log /tmp/nac-phone-mock.log
+    guest_log_export nac-wifi-mock.log /tmp/nac-wifi-mock.log
+    guest_log_export nac-profile-mock.log /tmp/nac-profile-mock.log
+    echo SIX_GUEST_LOGS_END
 }
 
 case "$MODE" in
@@ -222,6 +288,11 @@ finish)
     /bin/sh /tmp/nac/nac-tile-apps.sh list
     echo SIX_PS
     /bin/busybox ps 2>/dev/null | /bin/busybox grep -aE 'HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb' | /bin/busybox head -20
+    # LAST on purpose: the mock logs (phone/wifi/profile) are streamed here,
+    # bounded and framed, so every earlier section is on the console even if a
+    # large log makes this dump slow. The host reassembles them into
+    # <evidence>/guest-logs/.
+    guest_logs_block
     echo SIX_DONE
     ;;
 timeout)
@@ -326,6 +397,14 @@ media)
         /tmp/nac-tile-apps/mms-index.log 2>/dev/null \
         | /bin/busybox tail -20 | /bin/busybox sed -e 's/^/SIX_MEDIA_INDEX_MARK /'
     echo SIX_MEDIA_INDEX_END
+    ;;
+logs)
+    # Short finish-mode subset for the combined g2 witness (it writes its own
+    # report and never runs the full `finish` dump): the mock logs + the B8
+    # stub summary. Ends with SIX_LOGS_DONE so the host can ack the dump.
+    guest_logs_block
+    profile_stub_block
+    echo SIX_LOGS_DONE
     ;;
 nav)
     # T-NAV-4: the nav stack's own diagnostics, as short commands from a

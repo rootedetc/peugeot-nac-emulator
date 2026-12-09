@@ -498,7 +498,7 @@ class G2Witness:
         os.replace(staged, target)
 
     # -- evidence ----------------------------------------------------------
-    def write_report(self, *, tag: str) -> dict:
+    def write_report(self, *, tag: str, artifacts: dict | None = None) -> dict:
         """Write ``g2-verdicts.json`` (this boot's tile) and return it."""
         frame = self.open_info or {}
         home_png = ((self.home_verdict or {}).get('frame') or {}).get('png')
@@ -542,16 +542,54 @@ class G2Witness:
             evidence['console'] = str(console_path)
         except (OSError, TypeError):
             pass
+        if artifacts:
+            # What the guest log/Media DB export really produced: verified
+            # files only; absent/no-data stays visible here, never as a file.
+            evidence['guest_artifacts'] = {
+                'guest_logs': artifacts.get('guest_logs'),
+                'media_db': artifacts.get('media_db'),
+                'profile_stub': artifacts.get('profile_stub'),
+            }
         (self.ev / REPORT_NAME).write_text(
             json.dumps(report, indent=2, sort_keys=True) + '\n')
         self.report = report
         return report
 
+    def _drain_mailbox(self, wait: float = 8.0) -> bool:
+        """Wait (bounded) until the last staged command was echoed.
+
+        The mailbox is a single slot: sending the log dump while the final
+        kill command is still unconsumed would silently drop it.  The echo is
+        the only observable ack; a timeout is recorded, not fatal.
+        """
+        if not self.sent:
+            return True
+        key = self.SIX._cmd_echo_key(self.sent[-1])
+        if not key:
+            return True
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            if key in self.console():
+                return True
+            time.sleep(0.5)
+        self.notes.append('mailbox not drained before log dump: %r' % key)
+        return False
+
     def finish(self, tag: str) -> int:
         if self.finished:
             return self.rc
         self.finished = True
-        report = self.write_report(tag=tag)
+        artifacts = None
+        try:
+            poll = getattr(self, 'poll_child', None)
+            if poll is not None and poll() is None:
+                self._drain_mailbox()
+            artifacts = self.SIX.guest_logs_dump(
+                self.send_cmd, self.console, self.ev, poll_child=poll,
+                tile=self.tile)
+        except Exception as exc:  # noqa: BLE001 - never mask the verdict
+            print('G2 guest artifact export skipped: %r' % (exc,), flush=True)
+        report = self.write_report(tag=tag, artifacts=artifacts)
         self.rc = exit_code(report)
         print('G2 ' + json.dumps(report, sort_keys=True), flush=True)
         print('G2 DONE tile=%s pass=%s exit=%d tag=%s'
@@ -904,6 +942,8 @@ def main(argv=None) -> int:
     def witness(server, binary, *, scale, snapshot_path, poll_child):
         del binary, scale, snapshot_path
         w.server = server
+        # finish() needs it to skip the guest log dump on a dead guest
+        w.poll_child = poll_child
         st = {'stage': 0, 'start': None, 't0': 0.0,
               'app_wait': float(os.environ.get('G2_APP_WAIT', '300')),
               'preflight_wait': float(os.environ.get('SIX_PREFLIGHT_WAIT', '300')),

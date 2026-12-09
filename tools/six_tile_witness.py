@@ -42,6 +42,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import run_visible_emu  # noqa: E402
 import home_witness as HW  # noqa: E402
+import guest_artifact_export as GA  # noqa: E402
 from headless_witness import run_headless_viewer as HEADLESS_LOOP  # noqa: E402
 from nac_tile_router import PORTS, whd_center  # noqa: E402
 from owner_map_result import owner_map_result  # noqa: E402
@@ -427,6 +428,67 @@ def dump_console(tag: str) -> None:
             pass
 
 
+def finish_artifact_options() -> dict:
+    """The media-DB knobs of the current lane, for the finish collector."""
+    return {
+        'media_db_enabled': os.environ.get('NAC_TILE_MEDIA_DB_EXPORT') == '1',
+        'media_db_name': ((os.environ.get('NAC_TILE_MMS_INDEX_UUID')
+                           or 'jukebox') + '.db'),
+    }
+
+
+def collect_guest_artifacts(text: str, evidence_dir, **kw) -> dict:
+    """Reassemble guest logs/Media DB from the console; never raises.
+
+    Guest /tmp files (the phone/wifi/profile mock logs and the jukebox DB) are
+    only reachable over the serial console.  The finish dump streams them
+    framed; this writes the verified ones into the evidence dir.  A missing or
+    unverified frame is recorded as absent/no-data - no file and no row count
+    is ever invented - and an export failure is printed, never allowed to mask
+    the run verdict.
+    """
+    try:
+        opts = finish_artifact_options()
+        opts.update(kw)
+        manifest = GA.collect_finish_artifacts(text, evidence_dir, **opts)
+        print('SIX GUEST_ARTIFACTS ' + json.dumps(
+            {k: manifest.get(k) for k in ('guest_logs', 'media_db') if k in manifest},
+            sort_keys=True), flush=True)
+        return manifest
+    except Exception as exc:  # noqa: BLE001 - evidence must never mask a verdict
+        print('SIX guest artifact export failed: %r' % (exc,), flush=True)
+        return {}
+
+
+def guest_logs_dump(send, console_text, evidence_dir, *, poll_child=None,
+                    tile: str = 'apps', **kw) -> dict:
+    """One bounded guest round-trip that surfaces the /tmp mock logs.
+
+    Used by witnesses that do not run nac-evidence.sh's full `finish` dump
+    (the combined g2 witness).  Sends the short `logs` mode, waits for its
+    SIX_LOGS_DONE ack, re-sends once, then collects whatever the console really
+    carries.  No ack is not an error: the manifest then says no-data, never a
+    fabricated file.  The send is skipped when the guest is already gone.
+    """
+    def wait_done(timeout: float) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if 'SIX_LOGS_DONE' in (console_text() or ''):
+                return True
+            time.sleep(0.5)
+        return 'SIX_LOGS_DONE' in (console_text() or '')
+
+    text = console_text() or ''
+    alive = poll_child is not None and poll_child() is None
+    if 'SIX_LOGS_DONE' not in text and alive:
+        send('sh /tmp/nac/nac-evidence.sh logs ' + tile)
+        if (not wait_done(float(os.environ.get('SIX_LOGS_WAIT', '20')))
+                and poll_child() is None):
+            send('sh /tmp/nac/nac-evidence.sh logs ' + tile)
+            wait_done(float(os.environ.get('SIX_LOGS_RETRY_WAIT', '10')))
+    return collect_guest_artifacts(console_text() or '', evidence_dir, **kw)
+
+
 def nonblack(frame) -> int:
     if frame is None:
         return 0
@@ -647,6 +709,9 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         except OSError as exc:  # noqa: BLE001 - dead guest/run dir
             print(f'SIX evidence dump skipped: {exc!r}', flush=True)
         dump_console(tag + '-end')
+        # The finish dump above also streamed the guest /tmp mock logs and the
+        # Media DB frame; write the verified files next to the console copy.
+        collect_guest_artifacts(console(), EV)
         rcu_stall = 'rcu_preempt detected stalls on CPUs/tasks:' in console()
         # Fail closed on any emulator-drawn page: the payload page
         # (NAC_RT_PAYLOAD_MENU) and the WHD shell sidebars are bridge-rendered
