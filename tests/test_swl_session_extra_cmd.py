@@ -320,11 +320,25 @@ class CommandText(unittest.TestCase):
 
     def test_probe_command_carries_every_switch(self):
         code = S.probe_command(media='/m', calls='2', dlt_probe='0',
-                               media_dev='/dev/vda')
+                               media_dev='/dev/vda',
+                               helper_preload='/tmp/nac/libNacCrash.so',
+                               helper_ld_debug='libs')
         for needle in ('NAC_SWL_VALIDATE_PROBE=1', 'NAC_SWL_MEDIA_PATH=/m',
                        'NAC_SWL_CALLS=2', 'NAC_SWL_DLT_PROBE=0',
-                       'NAC_SWL_MEDIA_DEVICE=/dev/vda', '/m'):
+                       'NAC_SWL_MEDIA_DEVICE=/dev/vda',
+                       'NAC_SWL_HELPER_PRELOAD=/tmp/nac/libNacCrash.so',
+                       'NAC_SWL_HELPER_LD_DEBUG=libs', '/m'):
             self.assertIn(needle, code)
+
+    def test_helper_preload_is_opt_in_and_absent_by_default(self):
+        # retry4d: the crash-preload/LD_DEBUG knobs reach the helper only when
+        # the lane sets them; the default text is retry4c's.
+        code = S.probe_command()
+        self.assertNotIn('NAC_SWL_HELPER_PRELOAD', code)
+        self.assertNotIn('NAC_SWL_HELPER_LD_DEBUG', code)
+        text = S.probe_command(helper_preload='/tmp/nac/libNacCrash.so')
+        self.assertIn('NAC_SWL_HELPER_PRELOAD=/tmp/nac/libNacCrash.so', text)
+        self.assertNotIn('NAC_SWL_HELPER_LD_DEBUG', text)
 
     def test_guest_bytes_fit_the_qemu_rt3_entry_budget(self):
         # The mailbox is a serial line too; the qemu_rt3 shell cap is 1015.
@@ -439,6 +453,11 @@ class HostWiring(unittest.TestCase):
         src = (ROOT / 'emulator-rt/guest/swl-probe.sh').read_text()
         self.assertIn('NAC_SWL_ENTRY_REDELIVER', src)
         self.assertIn('NAC_SWL_MEDIA_DEVICE', src)
+        # retry4d: opt-in helper-only preload / loader trace, fail-closed when
+        # a requested preload path does not exist.
+        self.assertIn('NAC_SWL_HELPER_PRELOAD', src)
+        self.assertIn('NAC_SWL_HELPER_LD_DEBUG', src)
+        self.assertIn('helper_preload_missing', src)
         self.assertIn('NAC_SWL_ENTRY_MEDIA file=', src)
         self.assertIn('sha256sum', src)
         # The read-only invariants of run1 are still there.

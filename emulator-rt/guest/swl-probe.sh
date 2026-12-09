@@ -58,6 +58,17 @@ GUARD=${NAC_SWL_GUARD_FILE:-/tmp/nac-swl-probe.running}
 # device node and passes it; it is a HINT only -- the mount still has to come
 # back `ro` from /proc/mounts or the probe fails closed below.
 DEV_HINT=${NAC_SWL_MEDIA_DEVICE:-}
+# retry4d: what the HELPER process (only) gets in its own environment. Both are
+# empty by default, so a lane that does not set them runs exactly as before.
+#   NAC_SWL_HELPER_PRELOAD=<colon list>  -> LD_PRELOAD for the helper
+#        (e.g. /tmp/nac/libNacCrash.so, the SIGSEGV PC/LR reporter, which the
+#        lane-wide NAC_RT_CRASH_PRELOAD never applied to this helper)
+#   NAC_SWL_HELPER_LD_DEBUG=<list>        -> LD_DEBUG for the helper
+#        (e.g. libs: every DT_NEEDED/dlopen resolved, the dlopen dependency read)
+# A requested preload path that does not exist fails closed BEFORE the
+# verifier is called: a run must never read as preload-armed when it was not.
+HELPER_PRELOAD=${NAC_SWL_HELPER_PRELOAD:-}
+HELPER_LD_DEBUG=${NAC_SWL_HELPER_LD_DEBUG:-}
 
 # Located in whichever payload/rootfs shape the running lane has: the initramfs
 # payload is /nac (diagnostic lane) and a chrooted lane sees /tmp/nac. Nothing
@@ -168,12 +179,37 @@ mv_file=$MEDIA/MediaHeader/MediaVersion.ini
 echo "NAC_SWL_ENTRY_MEDIA file=$mv_file bytes=$(/bin/busybox wc -c <"$mv_file" 2>/dev/null | /bin/busybox tr -d ' ') sha256=$(/bin/busybox sha256sum "$mv_file" 2>/dev/null | /bin/busybox awk '{print $1}')"
 
 # --- one call ---------------------------------------------------------------
-echo "NAC_SWL_ENTRY_LAUNCH helper=$NAC_DIR/nac-swl-validate-probe"
-NAC_SWL_VALIDATE_PROBE=1 \
-NAC_SWL_MEDIA_PATH="$MEDIA" \
-NAC_SWL_CALLS="${NAC_SWL_CALLS:-1}" \
-NAC_SWL_DLT_PROBE="${NAC_SWL_DLT_PROBE:-1}" \
-    "$NAC_DIR/nac-swl-validate-probe"
+helper_preload=
+if [ -n "$HELPER_PRELOAD" ]; then
+    missing=
+    old_ifs=$IFS; IFS=:
+    for p in $HELPER_PRELOAD; do
+        [ -f "$p" ] || missing="$missing $p"
+    done
+    IFS=$old_ifs
+    if [ -n "$missing" ]; then
+        echo "NAC_SWL_ENTRY_FAIL reason=helper_preload_missing paths=$missing"
+        echo "NAC_SWL_ENTRY_END helper_rc=none mount_ro=$mount_ro"
+        return 0 2>/dev/null || exit 0
+    fi
+    helper_preload=$HELPER_PRELOAD
+fi
+echo "NAC_SWL_ENTRY_LAUNCH helper=$NAC_DIR/nac-swl-validate-probe preload=${helper_preload:-none} ld_debug=${HELPER_LD_DEBUG:-none}"
+if [ -n "$HELPER_LD_DEBUG" ]; then
+    LD_DEBUG="$HELPER_LD_DEBUG" LD_PRELOAD="$helper_preload" \
+    NAC_SWL_VALIDATE_PROBE=1 \
+    NAC_SWL_MEDIA_PATH="$MEDIA" \
+    NAC_SWL_CALLS="${NAC_SWL_CALLS:-1}" \
+    NAC_SWL_DLT_PROBE="${NAC_SWL_DLT_PROBE:-1}" \
+        "$NAC_DIR/nac-swl-validate-probe"
+else
+    LD_PRELOAD="$helper_preload" \
+    NAC_SWL_VALIDATE_PROBE=1 \
+    NAC_SWL_MEDIA_PATH="$MEDIA" \
+    NAC_SWL_CALLS="${NAC_SWL_CALLS:-1}" \
+    NAC_SWL_DLT_PROBE="${NAC_SWL_DLT_PROBE:-1}" \
+        "$NAC_DIR/nac-swl-validate-probe"
+fi
 helper_rc=$?
 echo "NAC_SWL_ENTRY_END helper_rc=$helper_rc mount_ro=$mount_ro"
 # Absence of a verifier verdict here is never a pass: the readout classifies the
