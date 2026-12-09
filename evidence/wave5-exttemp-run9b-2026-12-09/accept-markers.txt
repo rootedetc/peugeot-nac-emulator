@@ -1,0 +1,43 @@
+# L9 ext-temp run9B (NAC_PROFILE_DET=1) - accept markers
+# console: console-final-end.log (line numbers below refer to it)
+# image: emulator-rt/images/rt.cpio.gz sha256 ac6f1a11837e6d90f12d30700121d9d3dbb78364ce8aa909fac9ff4133274fca
+# gate: qemu-gate acquired slot 8; honesty: vehicle_tested=false installable=false
+
+## A. master
+663:NAC_MASTER_START attempt=1 t=1795513260 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+701:NAC_MASTER_WAIT owned=1 wait=9s attempt=1 pid=1294 lived=0 comm=UIFwkMasterProc
+
+## B. pre-master fixture (must be BELOW master start line 663)
+484:NAC_PCL_SEED_READ key=ERG_OVIP_AD4_BTEL_T_EXT_000 len=1 hex=01
+499:NAC_EXT_TEMP_AVAIL_SEED key=ERG_OVIP_AD4_BTEL_T_EXT_000 value=01 source=emulator-fixture
+
+## C. post-master registerFor-bearing peer connection (line > 663), cumulative ids= contains 405
+676:NAC_MOCK_VEHICLE_PEER_CONNECT
+677:NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+678:NAC_MOCK_VEHICLE_REGISTER n=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+679:NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+
+## D. mock id-405 wire value
+803:NAC_MOCK_VEHICLE_SEND call=60 path=sensor peer=1 id=405 sig=(iiay) len=1 bytes=185
+821:NAC_MOCK_VEHICLE_SEND call=60 path=sensorserver peer=1 id=405 sig=(iiay) len=1 bytes=185
+# 405 send lines: 38; distinct bytes: bytes=185
+# NAC_MOCK_VEHICLE_EXTRA id=405 lines: 0 (logged only for NAC_MOCK_VEHICLE_SIGNALS extras; none passed on this card)
+# NAC_MOCK_VEHICLE_EXT_TEMP id=405 lines: 0 (stale prebuilt mock lib lacks NAC_MOCK_EXT_TEMP_RAW; B18 not merged)
+
+## E. master-side CExtTemperature / TemperatureGroup (value chain)
+# -> none captured: preflight dumped only tail -20 of the 38-line master log (D-Bus interposer trace); the guest /tmp log died with the run
+# temperature-related HMI signal observed (group SHOW, not a value):
+1801:NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker arg0=v[<typer>] arg1=i1 arg2=s'qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml'
+
+## F. det stub edges (B13 export, guest-logs/nac-profile-mock.log)
+NAC_MOCK_PROFILE_NAME_OWNED name=com.ovip.afw.ProfileManagement
+NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
+NAC_PROFILE_MOCK_READY det=1 single_client=1 user=1 op1_ticks=15 op2_ticks=45
+NAC_PROFILE_MOCK_EDGES control=0 nop=0 register=0 notify1=0 notify2=0 target=-
+NAC_PROFILE_MOCK_REGISTER det=1 n=1 client=1 seat=0 order=before_notify
+NAC_PROFILE_MOCK_EDGES control=0 nop=1 register=1 notify1=0 notify2=0 target=1
+NAC_PROFILE_MOCK_NOTIFY op=1 det=1 n=1 client=1 seat=0 user=1 since_register=15
+NAC_PROFILE_MOCK_EDGES control=0 nop=1 register=1 notify1=1 notify2=0 target=1
+
+## G. SENSOR_RENAME_ARMED (must be absent)
+ABSENT
