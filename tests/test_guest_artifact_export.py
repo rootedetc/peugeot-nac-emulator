@@ -224,6 +224,17 @@ class AppLogExport(unittest.TestCase):
         self.assertEqual(man["groups"]["hmi"]["globs"], "/tmp/nac-hmi-*.log")
         self.assertFalse((self.ev / "app-logs").exists())
 
+    def test_absent_reason_is_kept(self):
+        # B20: an empty/unknown tile list is an explicit absence, not a 0 that
+        # could be read as "the glob just did not match".
+        man = G.export_app_logs(
+            "SIX_APP_LOG_GROUP group=app matches=0 globs=(none) "
+            "reason=no-tile\n", self.ev)
+        rec = man["groups"]["app"]
+        self.assertEqual(rec["status"], "absent")
+        self.assertEqual(rec["reason"], "no-tile")
+        self.assertEqual(man["files"], {})
+
     def test_over_cap_frame_is_refused(self):
         over = G.APP_LOG_MAX + 1
         text = (self.source() +
@@ -531,7 +542,113 @@ class GuestAppLogBlock(unittest.TestCase):
         self.assertEqual(rec["bytes"], 4096)
 
 
-class Wiring(unittest.TestCase):
+class GuestAppLogTiles(unittest.TestCase):
+    """B20: app_logs_block exports exactly the tile(s) it is told about."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        self.bb = busybox_shim(self.d)
+        self.work = self.d / "tile-apps"
+        self.work.mkdir()
+        src = EVIDENCE.read_text()
+        self.fn = "\n".join(guest_fn(src, n) for n in
+                           ("guest_log_export", "app_log_group",
+                            "app_log_paths", "app_logs_block"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_block(self, args: str = "", *, env: str = "", cap: int = 4096):
+        script = self.d / "run.sh"
+        script.write_text(
+            f"TMPDIR='{self.d}'\n"
+            f"WORK='{self.work}'\n"
+            f"NAC_TILE_BUSYBOX='{self.bb}'\n"
+            f"SIX_APP_LOG_MAX={cap}\n"
+            f"{env}\n"
+            f"{self.fn}\n"
+            f"app_logs_block {args}\n")
+        return subprocess.run(["sh", str(script)], capture_output=True,
+                              text=True, timeout=180)
+
+    def tile_log(self, tile: str, text: str) -> Path:
+        path = self.work / f"{tile}.log"
+        path.write_text(text)
+        return path
+
+    def test_single_tile_exports_that_tiles_log(self):
+        log = self.tile_log("drive", "CObcLogic:: update\n" * 10)
+        r = self.run_block("drive")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"SIX_APP_LOG_GROUP group=app matches=1 globs={log}",
+                      r.stdout)
+        man = G.export_app_logs(r.stdout, self.d)
+        self.assertEqual(man["files"]["drive.log"]["status"], "exported")
+        self.assertEqual(man["files"]["drive.log"]["source"], str(log))
+        self.assertEqual((self.d / "app-logs" / "drive.log").read_text(),
+                         log.read_text())
+        self.assertNotIn("apps.log", r.stdout)
+
+    def test_multi_tile_exports_each_tiles_log(self):
+        drive = self.tile_log("drive", "drive line\n")
+        apps = self.tile_log("apps", "apps line\n")
+        r = self.run_block("drive apps")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"SIX_APP_LOG_GROUP group=app matches=2 "
+                      f"globs={drive},{apps}", r.stdout)
+        man = G.export_app_logs(r.stdout, self.d)
+        self.assertEqual(man["files"]["drive.log"]["status"], "exported")
+        self.assertEqual(man["files"]["apps.log"]["status"], "exported")
+
+    def test_inline_tile_list_is_authoritative(self):
+        # this is the channel finish()/logs use: the exact list, possibly empty
+        self.tile_log("drive", "drive line\n")
+        self.tile_log("apps", "apps line\n")
+        r = self.run_block("", env="SIX_APP_LOG_TILES='drive,apps'")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        man = G.export_app_logs(r.stdout, self.d)
+        self.assertTrue({"apps.log", "drive.log"} <= set(man["files"]))
+
+    def test_override_replaces_the_argument_list(self):
+        self.tile_log("drive", "drive line\n")
+        self.tile_log("apps", "apps line\n")
+        r = self.run_block("drive", env="SIX_APP_LOG_TILE=apps")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        man = G.export_app_logs(r.stdout, self.d)
+        self.assertIn("apps.log", man["files"])
+        self.assertNotIn("drive.log", man["files"])
+
+    def test_an_empty_override_is_an_explicit_absence(self):
+        self.tile_log("drive", "drive line\n")
+        r = self.run_block("drive", env="SIX_APP_LOG_TILE=''")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("SIX_APP_LOG_GROUP group=app matches=0 globs=(none) "
+                      "reason=no-tile", r.stdout)
+        man = G.export_app_logs(r.stdout, self.d)
+        self.assertEqual(man["groups"]["app"]["status"], "absent")
+        self.assertEqual(man["groups"]["app"]["reason"], "no-tile")
+        self.assertNotIn("drive.log", man["files"])
+
+    def test_no_tile_argument_is_an_explicit_absence(self):
+        r = self.run_block("")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("SIX_APP_LOG_GROUP group=app matches=0 globs=(none) "
+                      "reason=no-tile", r.stdout)
+        self.assertNotIn("SIX_APP_LOG_SOURCE", r.stdout)
+
+    def test_invalid_tile_name_is_recorded_and_never_read(self):
+        # a knob value must not read outside /tmp/nac-tile-apps
+        outside = self.d / "secret.log"
+        outside.write_text("secret\n")
+        r = self.run_block(f"'{self.d}/secret'")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("SIX_APP_LOG_GROUP group=app-invalid matches=0 "
+                      "globs=(none) reason=invalid-tile", r.stdout)
+        self.assertNotIn("secret", r.stdout)
+
+
+
     """The export is reachable from both finish paths, and the knobs forward."""
 
     def test_finish_dump_and_logs_mode_export_the_logs(self):
@@ -553,7 +670,9 @@ class Wiring(unittest.TestCase):
 
     def test_app_log_block_is_wired_into_finish_and_logs(self):
         src = EVIDENCE.read_text()
-        self.assertIn('app_log_group app "$WORK/$1.log"', src)
+        # B20: the app group is driven by the resolved tile list, not by one
+        # hardcoded argument.
+        self.assertIn('app_log_group app $APP_LOG_PATHS', src)
         self.assertIn(
             "app_log_group hmi /tmp/nac-hmi-*.log /tmp/nac-combined-hmi.log",
             src)
@@ -593,6 +712,15 @@ class Wiring(unittest.TestCase):
                            "NAC_TILE_MMS_INDEX_WAIT"], QEMU_RT3)
         self.assertEqual(got["NAC_TILE_MEDIA_DB_EXPORT"], "forwarded:verbatim")
         self.assertEqual(got["NAC_TILE_MMS_INDEX_WAIT"], "forwarded:verbatim")
+
+    def test_app_log_tile_override_is_forwarded_verbatim(self):
+        # B20: the guest's app_log_paths reads SIX_APP_LOG_TILE as an explicit
+        # override, so qemu_rt3 must forward the bare name - not a NAC_RT_-
+        # prefixed spelling nothing reads.
+        got = AUDIT.audit(["SIX_APP_LOG_TILE"], QEMU_RT3)
+        self.assertEqual(got["SIX_APP_LOG_TILE"], "forwarded:verbatim")
+        prefixed, _verbatim = AUDIT.forward_lists()
+        self.assertNotIn("SIX_APP_LOG_TILE", prefixed)
 
     def test_launcher_reports_rows_fail_closed(self):
         src = LAUNCHER.read_text()

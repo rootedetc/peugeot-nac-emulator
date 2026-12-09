@@ -96,7 +96,8 @@ class ProfileMultiEvidence(unittest.TestCase):
                      .split("elif st['stage'] == 1:", 1)[0]
         self.assertEqual(preflight.count("return finish('no-master', False)"),
                          2)
-        self.assertIn("send_cmd('sh /tmp/nac/nac-evidence.sh finish '", w)
+        self.assertIn("send_cmd(dump_cmd)", w)
+        self.assertIn("app_log_dump_command('finish'", w)
 
     def test_provider_stays_opt_in(self):
         hook = HOOK.read_text()
