@@ -108,6 +108,11 @@ if awk -v p="$MOUNT" '$2 == p { found = 1 } END { exit !found }' /proc/mounts 2>
 else
     /bin/busybox modprobe ext4 2>/dev/null
     /bin/busybox modprobe mmc_block 2>/dev/null
+    # retry4c: the package may arrive on the opt-in USB mass-storage medium
+    # (NAC_RT_EXTRA_SD) instead of a second sd-card, which this machine cannot
+    # address (all four usdhc buses are named sd-bus).  Harmless when absent.
+    /bin/busybox modprobe sd_mod 2>/dev/null
+    /bin/busybox modprobe usb-storage 2>/dev/null
     # A lane-supplied device wins over the label scan (no udev in a chroot).
     if [ -n "$DEV_HINT" ] && [ -b "$DEV_HINT" ]; then
         dev=$DEV_HINT
@@ -115,7 +120,7 @@ else
     fi
     i=0
     while [ -z "$dev" ] && [ "$i" -lt 30 ]; do
-        for d in /dev/mmcblk*; do
+        for d in /dev/mmcblk* /dev/sd*; do
             [ -b "$d" ] || continue
             lab=$(/bin/busybox blkid /dev/null "$d" 2>/dev/null | sed -n 's/.*LABEL="\([^"]*\)".*/\1/p')
             [ "$lab" = "$LABEL" ] && { dev=$d; break; }

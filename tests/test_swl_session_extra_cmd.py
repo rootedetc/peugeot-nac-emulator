@@ -26,6 +26,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -347,6 +348,28 @@ class HostWiring(unittest.TestCase):
         self.assertIn('readonly=on', drive[0])
         self.assertNotIn('snapshot=on', drive[0])
         self.assertIn('virtio-blk-device,drive=swlpkg', argv)
+
+    def test_usb_transport_reuses_the_extra_sd_knob_and_adds_no_virtio(self):
+        img = Path(tempfile.mkdtemp(prefix='nac-swl-usb-')) / 'pkg.img'
+        img.write_bytes(b'\0' * 512)
+        with mock.patch.dict(os.environ, {'NAC_RT_EXTRA_SD': str(img)}):
+            argv = S.boot_argv('qemu-system-arm', Path('/tmp/x'),
+                               str(img), 'usb')
+        self.assertNotIn('id=swlpkg', ' '.join(argv))
+        self.assertNotIn('virtio-blk-device', argv)
+        # qemu_argv is the one that attaches NAC_RT_EXTRA_SD (tested in
+        # tests/test_qemu_rt3_extra_sd.py); here the session must not add a
+        # second copy of the medium.
+        self.assertEqual(' '.join(argv).count('id=nacextra'), 1)
+
+    def test_usb_transport_refuses_a_mismatched_or_missing_knob(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('NAC_RT_EXTRA_SD', None)
+            with self.assertRaises(SystemExit):
+                S.boot_argv('qemu-system-arm', Path('/tmp/x'), '/tmp/pkg.img', 'usb')
+        with mock.patch.dict(os.environ, {'NAC_RT_EXTRA_SD': '/tmp/other.img'}):
+            with self.assertRaises(SystemExit):
+                S.boot_argv('qemu-system-arm', Path('/tmp/x'), '/tmp/pkg.img', 'usb')
 
     def test_slot_ports_never_fall_back_to_slot_one(self):
         env = S.lane_env({'NAC_QEMU_SLOT': '9'})
