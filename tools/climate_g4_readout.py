@@ -94,6 +94,11 @@ def _owner_answer(lines):
             if '=' in tok:
                 k, v = tok.split('=', 1)
                 fields[k] = v
+        # The OWNER_PID line matches the substring above and carries name=,
+        # but no owned=: it is not an ownership answer and must never
+        # overwrite one (B21, same artifact as climate_witness's verdict).
+        if 'owned' not in fields:
+            continue
         if fields.get('name') == SERVICE:
             owned = fields.get('owned') == '1'
         elif fields.get('name') == ALIAS:

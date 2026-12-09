@@ -159,7 +159,10 @@ def env_for_slot(slot):
     hmi = port_for('hmi', slot)
     return {'NAC_RT_HMI_PORT': str(hmi), 'NAC_RT_APP_PORT_BASE': str(hmi + 1),
             # The tile launcher defaults to slot-1 ports; shift it explicitly.
-            'NAC_TILE_PORT_BASE': str(hmi + 1),
+            # It is the HMI port, not the media port: nac-tile-apps.sh assigns
+            # media = base+1 .. climate = base+7 (rt-start.sh defaults it to
+            # $nac_hmi_port). The old hmi+1 put every tile one stream high.
+            'NAC_TILE_PORT_BASE': str(hmi),
             'NAC_TILE_CLIMATE_PORT': str(port_for('climate', slot)),
             'NAC_RT_STREAM': f'10.0.2.2:{hmi}'}
 

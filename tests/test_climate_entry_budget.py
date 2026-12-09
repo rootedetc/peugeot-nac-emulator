@@ -46,8 +46,8 @@ WITNESS_ENV = {
     'NAC_MOCK_VEHICLE_TAGIDS': '1',
     'NAC_MOCK_VEHICLE_VERBOSE': '0',
     'NAC_MOCK_VEHICLE_DEFAULT': '1',
-    'NAC_RT_TILE_CLIMATE_PORT': '5562',
-    'NAC_TILE_PORT_BASE': '5556',
+    'NAC_TILE_CLIMATE_PORT': '5562',
+    'NAC_TILE_PORT_BASE': '5555',
     'NAC_RT_HMI_PORT': '5555',
     'NAC_RT_STREAM_PARK': '0',
 }
@@ -75,8 +75,8 @@ class EntryLineBudget(unittest.TestCase):
     def test_slot_ports_stay_inside_the_cap(self):
         # Slot 10 shifts every port by 900; the longest window must still fit.
         env = dict(WITNESS_ENV)
-        env.update({'NAC_RT_HMI_PORT': '6455', 'NAC_TILE_PORT_BASE': '6456',
-                    'NAC_RT_TILE_CLIMATE_PORT': '6462'})
+        env.update({'NAC_RT_HMI_PORT': '6455', 'NAC_TILE_PORT_BASE': '6455',
+                    'NAC_TILE_CLIMATE_PORT': '6462'})
         _, inline = qemu_rt3.split_diag_env(env)
         self.assertLessEqual(len(qemu_rt3.guest_entry_command(inline)),
                              qemu_rt3.ENTRY_LINE_LIMIT)
@@ -88,8 +88,8 @@ class EntryLineBudget(unittest.TestCase):
         # Keys whose value is computed at run time, not a literal in the block.
         computed = {
             'NAC_RT_SEED_HMI_LUC_UNIT': 'a.luc_unit',
-            'NAC_RT_TILE_CLIMATE_PORT': 'str(CLIMATE_PORT)',
-            'NAC_TILE_PORT_BASE': 'str(CLIMATE_APP_PORT_BASE)',
+            'NAC_TILE_CLIMATE_PORT': 'str(CLIMATE_PORT)',
+            'NAC_TILE_PORT_BASE': 'str(TILE_PORT_BASE)',
             'NAC_RT_HMI_PORT': 'str(HMI_PORT)',
         }
         for key, value in WITNESS_ENV.items():

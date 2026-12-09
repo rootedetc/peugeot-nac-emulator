@@ -1463,6 +1463,11 @@ def main():
                  # NAC_RT_-prefixed knobs live in the prefixed list below.
                  'NAC_MOCK_EXT_TEMP_RAW',
                  'NAC_TILE_MASTER_LUC', 'NAC_W1_BROKER_HOOK', 'NAC_W1_ONCE',
+                 # B21 (2026-12-09 climate-a2): NAC_W1_BROKER_SECS is pinned by
+                 # the g2 lane env (g2_combined.LANE_ENV) and read BARE by
+                 # 15-app-services.sh:37; only HOOK/ONCE were forwarded, so a
+                 # lane's bound was silently replaced by the guest default.
+                 'NAC_W1_BROKER_SECS',
                  'NAC_HOME_TRACE',
                  # Media content provider switch (nac-tile-apps.sh
                  # start_media_provider, persisted by hmi-start.sh into
@@ -1472,6 +1477,23 @@ def main():
                  # 2026-12-01). It is a NAC_TILE_* name, not NAC_RT_*, so it
                  # needs an explicit entry in this verbatim list.
                  'NAC_TILE_MMS_MODE',
+
+                 # Tile port window (B21, 2026-12-09 climate-a2). The host
+                 # witnesses set the BARE NAC_TILE_PORT_BASE /
+                 # NAC_TILE_CLIMATE_PORT, and nac-tile-apps.sh:91/99 reads
+                 # exactly those names. Only the NAC_RT_-prefixed
+                 # 'TILE_PORT_BASE' / 'TILE_CLIMATE_PORT' were listed, which
+                 # emit NAC_RT_TILE_* -- names nothing in the guest reads. The
+                 # climate bridge therefore dialled its slot-1 default 5562
+                 # while the host listened on slot 6's 6062 (ECONNREFUSED, no
+                 # climate stream frame).
+                 'NAC_TILE_PORT_BASE', 'NAC_TILE_CLIMATE_PORT',
+                 # The launcher's other bare bounds, same trap: the g2 lane
+                 # pins NAC_TILE_MAX_APPS; the climate witness pins the two
+                 # waits (the fast-fail default 3 s is shorter than this app's
+                 # TCG exec).
+                 'NAC_TILE_MAX_APPS', 'NAC_TILE_FAIL_FAST_SECS',
+                 'NAC_TILE_CLIMATE_WAIT_SECS',
 
                  # Phone tile (D6) provider knobs, same trap as NAC_TILE_MMS_MODE
                  # above and measured again in phone run13 (2026-12-07): the

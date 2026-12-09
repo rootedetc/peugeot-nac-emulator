@@ -75,6 +75,17 @@ class OwnershipSplit(unittest.TestCase):
         self.assertEqual(res['split'], 'owned')
         self.assertIs(res['owned'], True)
 
+    def test_owner_pid_line_does_not_erase_a_real_ownership_answer(self):
+        # B21: the guest prints an OWNER_PID line (name= but no owned=) right
+        # after a real OWNER owned=1. It matches the ownership substring, so
+        # the readout must not let it overwrite the authoritative answer.
+        lines = report(owned=1)
+        lines.insert(3, f'NAC_TILE_CLIMATE_OWNER_PID name={SERVICE}    uint32 3120')
+        self.assertEqual(R._owner_answer(lines), (True, False))
+        res = R.ownership(lines + [CREATE, REGISTERED, CONFIG_OK])
+        self.assertIs(res['owned'], True)
+        self.assertEqual(res['split'], 'owned')
+
     def test_config_ok_without_bus_owner_is_a_contradiction(self):
         res = R.ownership(report(owned=0) + [CREATE, CONFIG_OK])
         self.assertEqual(res['split'], 'contradiction')
