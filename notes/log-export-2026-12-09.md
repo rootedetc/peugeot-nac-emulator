@@ -1,7 +1,8 @@
 # Guest log / Media DB export at witness finish (B13)
 
 **Date:** 2026-12-09 · **Branch:** `zeron/w5-log-export` · **Base:** `origin/main`
-(`468ff065`) · **Implementation:** `049fd987` (+ this note).
+(`468ff065`) · **Commits:** `049fd987` (code + tests), `b61af994` (non-ok END
+check + this note), `eeef7a40` (logs last in the finish dump).
 
 **Safety:** `vehicle_tested=false`, `installable=false`. Offline plumbing only:
 no QEMU was started, no gate slot taken, no `prepare_rt`, no firmware/NAND/
