@@ -1,0 +1,4 @@
+DRIVE CONTENT verdict=no-content reason=content region 0 < threshold 200 (the 2026-12-06 shape; sensor ids alone are not rendering)
+ACCEPT region_nonblack=0 threshold=200 obc=none
+console: launch_line=1545 post_launch_registers=23 chain={'obc_notify': 0, 'obc_gate': 0, 'conso_odb': 0, 'conso_inst': 0, 'conso_traj': 0, 'auton_odb': 0, 'autonomie': 0, 'vit_moy': 0, 'dist_trajet': 0}
+readout_rc=1

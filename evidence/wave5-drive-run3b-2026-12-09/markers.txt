@@ -1,0 +1,16 @@
+# markers - L4 drive run3b, slot 7, zeron/w5-fu2-l4 @ 86134135 from origin/main
+image_rt_cpio_gz_sha256=da392d4bd1398dbdf902bec3aeff7e0374fac717fd7bf9f4832fabeed5189ab2
+run_evidence=/tmp/w5/drive-r3-7
+NAC_MASTER_WAIT owned=1 wait=13s attempt=1 pid=1116 lived=0 comm=UIFwkMasterProc
+NAC_TILE_APP_LAUNCH tile=drive pid=2942 port=6161 bin=/usr/bin/ovip/Vehicle/DriveApplication/DriveApplication
+sensor_register_lines=54 post_launch_registers=23 (drive_content_readout)
+mock_overrides=17
+open_pixels=23428 frame_sha256=c3e98f14acec9c48d6bf5954228ca64f8838e9cc55a122f81d910cb0ae7ad435 frame_nonblack=359319
+content_region_nonblack=0 threshold=200
+obc_chain=obc_notify:0 obc_gate:0 conso_odb:0 conso_inst:0 conso_traj:0 auton_odb:0 autonomie:0 vit_moy:0 dist_trajet:0
+requestShow_DRIVE_3515SkinLogic=/tmp/w5/drive-r3-7/app-logs/nac-combined-hmi.log:0 /tmp/w5/drive-r3-7/app-logs/nac-hmi-master.log:0 
+CObcLogic_captured=none (drive.log not exported; see app-log-export.txt)
+newSignalNotification_SensorFrameworkService_captured=0
+crashes=0 (one grep hit is a quoted shell fragment in the hmi_log_sigs command line + a carinfo signal line, not a crash)
+home=fail-closed (L4 does not judge HOME; no SSW chain by card design)
+det=NAC_PROFILE_DET=1 passed; arm-live markers not surfaced in console (stub stderr -> guest /tmp/nac-profile-mock.log, exported absent)
