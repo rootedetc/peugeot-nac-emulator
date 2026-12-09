@@ -135,6 +135,7 @@ def validate_manifest(manifest):
     if not isinstance(rows, dict) or not rows:
         raise ValueError('missing screens')
     skin_total = 0
+    tile_owner = {}
     for key, row in rows.items():
         path = Path(key)
         if (not isinstance(row, dict) or row.get('qml') != key or path.is_absolute()
@@ -205,8 +206,73 @@ def validate_manifest(manifest):
                     seen.add(placement)
             elif status != 'unproven':
                 raise ValueError(f'{key}: unknown entry status')
+            # One tile click per stream: the app's tile root is the only entry
+            # that may be driven from the carousel. A second row claiming the
+            # same tile click is a duplicate that can never raise its screen
+            # (the 2026-12-09 L5 no-claim: SETTINGS_0006 repeated the
+            # SETTINGS_0003 tile click and waited forever for the Options panel).
+            if (status == READY or
+                    (Path(parent or '').name == 'MenuPopup_GeneralMenuLogic.qml'
+                     and 'tile(' in (entry.get('action') or ''))):
+                stream = row.get('stream')
+                if stream in tile_owner:
+                    raise ValueError(
+                        f'{key}: duplicate tile entry for stream {stream!r} '
+                        f'(already {tile_owner[stream]})')
+                tile_owner[stream] = key
     if manifest.get('skin_logic_total') != skin_total:
         raise ValueError('SkinLogic denominator mismatch')
+
+
+def qml_edge_problems(manifest, ui_root):
+    """Check every reviewed in-app hop against the shipped QML it claims.
+
+    A reviewed click entry whose parent is an app screen must be a real
+    navigation that parent can perform: the exact ``requestShow(...)`` call is
+    in the parent file, and the destination is evidenced as this child either
+    by a nearby ``//`` comment naming the child's screen number or by the
+    child's own ``requestHide(<same id>)`` round trip. Returns a list of
+    problems (empty is good); the caller decides whether a missing UI tree is
+    a skip or a failure. Offline only: reads QML text, runs nothing.
+    """
+    problems = []
+    rows = (manifest or {}).get('screens') or {}
+    ui_root = Path(ui_root)
+    for key, row in rows.items():
+        for entry in row.get('entries', ()):
+            if entry.get('status') != CALIBRATED:
+                continue
+            parent = entry.get('parent')
+            if not parent or Path(parent).name == 'MenuPopup_GeneralMenuLogic.qml':
+                continue
+            action = entry.get('action') or ''
+            show = re.fullmatch(r'requestShow\((\w+)\)', action)
+            parent_path, child_path = ui_root / parent, ui_root / key
+            if not parent_path.is_file():
+                problems.append(f'{key}: parent QML {parent} is missing')
+                continue
+            if show is None:
+                problems.append(f'{key}: {action!r} is not a requestShow hop')
+                continue
+            text = parent_path.read_text(encoding='utf-8', errors='replace')
+            if action not in text:
+                problems.append(f'{key}: {action} is not in {Path(parent).name}')
+                continue
+            lines = text.splitlines()
+            at = next(i for i, line in enumerate(lines) if action in line)
+            child_id = re.search(r'[A-Z]+_\d+', Path(key).stem)
+            commented = child_id is not None and any(
+                child_id[0] in line for line in lines[max(0, at - 3):at + 1]
+                if line.strip().startswith('//'))
+            child_text = (child_path.read_text(encoding='utf-8', errors='replace')
+                          if child_path.is_file() else '')
+            hides = re.search(r'requestHide\(\s*' + re.escape(show[1]) + r'\s*\)',
+                              child_text) is not None
+            if not (commented or hides):
+                problems.append(
+                    f'{key}: no evidence that {action} in {Path(parent).name} '
+                    f'raises it (no nearby comment, no requestHide round trip)')
+    return problems
 
 
 def match_screen(rows, needle):

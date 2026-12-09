@@ -232,6 +232,19 @@ def route_of(row):
     return 'none'
 
 
+def reviewed_edge(row):
+    """True when the row's parent hop carries reviewed click geometry.
+
+    ``subpage_navigation`` is defined as "reviewed click coordinates for the
+    parent control (manifest status=reviewed_coordinates + item_bounds)", so a
+    row that has exactly that is no longer blocked on coordinates: what remains
+    is the runtime witness.
+    """
+    return any(e.get('status') == 'reviewed_coordinates'
+               and e.get('parent') == row.get('parent')
+               and e.get('item_bounds') for e in row['entries'])
+
+
 def gap_of(row, route):
     """First blocking dependency for this screen, by GAP_ORDER.
 
@@ -285,7 +298,14 @@ def audit_row(key, row):
     row = dict(row, app_stream=app_stream)
     gap = gap_of(row, route)
     opened = RUNTIME.get(key, ('not_attempted',))[0] == 'open'
-    blocker = None if opened else BLOCKERS[gap]
+    reviewed = route == 'tile_subpage' and reviewed_edge(row)
+    if opened:
+        blocker = None
+    elif reviewed:
+        blocker = ('runtime witness for the reviewed subpage click '
+                   '(coordinates committed)')
+    else:
+        blocker = BLOCKERS[gap]
     return {
         'qml': key,
         'title': row['title'],
@@ -297,7 +317,8 @@ def audit_row(key, row):
         'lane': row['lane'],
         'scope': row['scope'],
         'route': route,
-        'route_note': ROUTES[route],
+        'route_note': ('in-app click; reviewed coordinates committed (item_bounds)'
+                       if reviewed else ROUTES[route]),
         'parent': row['parent'],
         'gap': gap,
         'blocker': blocker,

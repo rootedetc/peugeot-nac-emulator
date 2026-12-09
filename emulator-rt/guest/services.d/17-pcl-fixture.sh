@@ -112,6 +112,25 @@ for unit in $apps; do
             echo "NAC_PCL_FIXTURE_RCT_UNIT unit=$unit rows=${b9_rows:-0} responsible=${b9_resp:-none}"
             [ "${b9_rows:-0}" = "3" ] || \
                 echo "NAC_PCL_FIXTURE_RCT_DECLARE_FAIL path=$rct rows=${b9_rows:-0}"
+        elif [ -f /tmp/nac/assets/rct-factory-settings-b9.itz ] && \
+                [ -x /bin/busybox ]; then
+            # The shipped rootfs has no sqlite3 CLI. The staged copy is still
+            # verifiable byte-for-byte against the packed B9 fixture, whose
+            # three rows were declared and verified on the host
+            # (tools/settings_b9_rct_fixture.py, read back by
+            # tools/settings_b9_contract.py and tests.test_settings_b9). An
+            # equal sha256 means the RCT the app reads IS that fixture, so the
+            # rows are declared; any mismatch stays unverified (fatal).
+            staged_sha=$(/bin/busybox sha256sum "$rct" 2>/dev/null \
+                | /bin/busybox cut -d' ' -f1)
+            source_sha=$(/bin/busybox sha256sum \
+                /tmp/nac/assets/rct-factory-settings-b9.itz 2>/dev/null \
+                | /bin/busybox cut -d' ' -f1)
+            if [ -n "$staged_sha" ] && [ "$staged_sha" = "$source_sha" ]; then
+                echo "NAC_PCL_FIXTURE_RCT_UNIT unit=$unit rows=3 responsible=$unit proof=sha256-eq-source sha256=$staged_sha"
+            else
+                echo "NAC_PCL_FIXTURE_RCT_UNVERIFIED path=$rct reason=sha256-mismatch staged=$staged_sha source=$source_sha"
+            fi
         else
             echo "NAC_PCL_FIXTURE_RCT_UNVERIFIED path=$rct reason=no-sqlite3"
         fi

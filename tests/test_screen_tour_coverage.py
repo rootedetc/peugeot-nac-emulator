@@ -226,7 +226,7 @@ class MultiStepTests(unittest.TestCase):
     def test_every_captured_step_in_a_route_is_verified(self):
         target = tour.match_screen(MANIFEST['screens'], 'SETTINGS_0014SkinLogic.qml')
         path = tour.route(MANIFEST, target)
-        self.assertEqual(2, len(path))
+        self.assertEqual(3, len(path))
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory) / 'settings-run'
             run.mkdir()
@@ -244,8 +244,8 @@ class MultiStepTests(unittest.TestCase):
             report = cov.build(MANIFEST, directory)
         for row in rows:
             self.assertEqual('verified', report['screens'][row['qml']]['status'])
-        self.assertEqual(2, report['claim']['verified'])
-        self.assertEqual(2, report['claim']['skin_logic_verified'])
+        self.assertEqual(3, report['claim']['verified'])
+        self.assertEqual(3, report['claim']['skin_logic_verified'])
 
 
 class NoClaimTests(unittest.TestCase):

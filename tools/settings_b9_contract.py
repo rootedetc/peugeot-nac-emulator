@@ -217,6 +217,9 @@ def hook_carries_contract():
         problems.append(f'hook does not read {PROFILE_NAMES_ENV}')
     if 'NAC_PCL_FIXTURE_RCT_UNIT' not in text:
         problems.append('hook does not report the staged RCT unit')
+    if 'sha256sum' not in text or 'reason=sha256-mismatch' not in text:
+        problems.append('hook cannot verify the staged RCT unit without '
+                        'sqlite3 (no sha256 fallback)')
     if FIXTURE_NOTICE not in text:
         problems.append('hook does not label the fixture values')
     if PROFILE_NAMES_ENV not in start:

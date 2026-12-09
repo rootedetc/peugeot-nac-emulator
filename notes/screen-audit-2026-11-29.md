@@ -1,6 +1,6 @@
 # Screen audit — every shipped screen, its route, service and blocker
 
-**Generated** by `python3 tools/screen_audit.py` on 2026-11-29; source `tools/screen_tour_manifest.json` (fingerprint `635bd891a7c5e5bc`). Data: `tools/screen_audit.json` (size it with `wc -l`: it must never be prettified without a size note, 505 rows is large).
+**Generated** by `python3 tools/screen_audit.py` on 2026-11-29; source `tools/screen_tour_manifest.json` (fingerprint `9914df9058bc4bb7`). Data: `tools/screen_audit.json` (size it with `wc -l`: it must never be prettified without a size note, 505 rows is large).
 
 **No QEMU was started in this lane and nothing here is screen evidence.** Every row is a static fact read from the shipped QML tree plus the notes cited inline. Runtime coverage is **0/485**: no `*SkinLogic*` screen has a committed per-screen frame, so the tour fails closed.
 
@@ -131,7 +131,7 @@ The tour runs one route per boot. `tile` rows are reachable **now** with the cur
 | Screen | Parent | Needed |
 |---|---|---|
 | `SETTINGS_0014SkinLogic.qml` | `HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml` | reviewed WHD xy + `item_bounds`, then `screen.json` + PPM |
-| `SETTINGS_0006SkinLogic.qml` | `HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/Carousel/MenuPopup_GeneralMenuLogic.qml` | reviewed WHD xy + `item_bounds`, then `screen.json` + PPM |
+| `SETTINGS_0006SkinLogic.qml` | `HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml` | reviewed WHD xy + `item_bounds`, then `screen.json` + PPM |
 
 **Caveat (honest limit of the static pass):** the manifest only records 2 same-app parent edge(s). The remaining 272 non-root rows have *no* static show edge at all -- their navigation is either native C++ (`requestShow` with a computed id), variant selection, or a dynamic model. Those are not "no parent"; they are "edge not resolvable from QML". A runtime `NAC_RT_HMI_TRACE` capture per app is what turns them into edges; nothing here invents one.
 
@@ -190,7 +190,7 @@ The full per-screen list is `tools/screen_audit.json` (field `blocker`). The com
 | `framebuffer` | 109 | no stream port for the owning process; add an app port to nac_tile_router.PORTS/nac-tile-apps.sh and a launcher | `INTERNET_0033SkinLogic.qml`, `INTERNET_0034SkinLogic.qml`, `INTERNET_0036SkinLogic.qml` +106 |
 | `service_owner` | 271 | no committed lane started this process; first prove it starts and owns its bus name | `CONNECT_0073SkinLogic.qml`, `CONNECT_0074SkinLogic.qml`, `CONNECT_0075SkinLogic.qml` +268 |
 | `map_dataset` | 117 | own com.ovip.NavigationApplicationService.INavigation and org.genivi.navigationcore.MapMatchedPosition before launch, then supply an owner NDS dataset (evidence/nav-rct-9) | `NAVIGATION_0001SkinLogic.qml`, `NAVIGATION_0002SkinLogic.qml`, `NAVIGATION_0003SkinLogic.qml` +114 |
-| `subpage_navigation` | 2 | reviewed click coordinates for the parent control (manifest status=reviewed_coordinates + item_bounds) | `SETTINGS_0006SkinLogic.qml`, `SETTINGS_0014SkinLogic.qml` |
+| `subpage_navigation` | 2 | runtime witness for the reviewed subpage click (coordinates committed) | `SETTINGS_0006SkinLogic.qml`, `SETTINGS_0014SkinLogic.qml` |
 | `screen_data` | 1 | data plugin is data-only and allowed; no pixels involved | `DRIVE_0001SkinLogic.qml` |
 
 Rows with **no** static blocker (first frame already committed, HOME and data still unproven): `INTERNET_0005SkinLogic.qml`, `PHONE_0004SkinLogic.qml`, `MEDIA_0001SkinLogic.qml`, `SETTINGS_0003SkinLogic.qml`, `MenuPopup_GeneralMenuLogic.qml`. They stay `no-claim` until `six_tile_witness.py` reports `home_proof=guest-hmi-carousel-show`.

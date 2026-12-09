@@ -44,13 +44,23 @@ from full_os_witness import read_ppm  # noqa: E402
 
 SCHEMA = 1
 
-# Name-row region (reviewed estimate, note §7.4). App-local coordinates of the
-# 1280x720 Settings surface; the captured frame is the 1920x720 WHD frame, so
-# x is shifted by the 320-px left sidebar.
+# Name-row region (reviewed from the shipped layout + the 2026-12-09 capture).
+# App-local coordinates of the 1280x720 Settings surface; the captured frame is
+# the 1920x720 WHD frame, so x is shifted by the 320-px left sidebar.
 APP_W, APP_H = 1280, 720
 WHD_W, WHD_H = 1920, 720
 SIDEBAR = 320
-NAME_REGION_APP = (940, 380, 1270, 460)      # x0, y0, x1, y1 (exclusive)
+# SETTINGS_0003 rightArea is dpiPx(480) wide at the right edge of the 1280-wide
+# surface; the lane renders dpiPx at factor 1.6 (480 -> 768 px), so the area
+# starts at app x=512. The 118-dpi profile picture is 189 px, the labels start
+# 20 dpi (32 px) right of it and end 15 dpi (24 px) before the right edge:
+#   name label x in [512+189+32, 1280-24] = [733, 1256]
+# The status label is vertically centred (observed text bbox y 293..327 in the
+# 2026-12-09 capture) and the name label hangs below it (top = status.bottom +
+# 5 dpi px). Both regions are reviewed estimates: the status row is the
+# positive control that this is the primary panel at all.
+NAME_REGION_APP = (730, 330, 1260, 440)      # x0, y0, x1, y1 (exclusive)
+STATUS_REGION_APP = (730, 280, 1260, 335)
 NAME_MIN_INK = 40          # non-black pixels in the region (a blank label is 0)
 NAME_MIN_TEXT_PX = 25      # anti-aliased text-mass pixels (mid grey)
 TEXT_LO, TEXT_HI = 48, 232  # "ink" band: neither black nor full white
@@ -108,6 +118,26 @@ def region_stats(rgb, width, height, region=NAME_REGION_APP):
 
 def text_ok(stats, *, min_ink=NAME_MIN_INK, min_text=NAME_MIN_TEXT_PX):
     return stats['ink'] >= min_ink and stats['text_px'] >= min_text
+
+
+def name_row_label(stats, status):
+    """Classify the name row: ``text`` / ``empty`` / ``missing`` / ``unreadable``.
+
+    ``status`` is the same measurement over ``STATUS_REGION_APP``, the positive
+    control that the frame really is the Settings primary panel with its text
+    renderer working. A blank name row next to a live status row is an *empty*
+    label (no name value: active profile Common, or the PCL name was not read);
+    a blank status row means this is not the primary panel (or nothing
+    rendered), which is a *missing* label, not an empty one. Ink that is not
+    anti-aliased text means the region estimate needs recalibration.
+    """
+    if text_ok(stats):
+        return 'text'
+    if status is None or status['ink'] == 0:
+        return 'missing'
+    if stats['ink'] == 0:
+        return 'empty'
+    return 'unreadable'
 
 
 def find_settings_png(evidence):
@@ -370,6 +400,11 @@ def marker_problems(text):
         ('seed init', markers['init']),
         ('seed read', markers['read1']),
         ('seed done', markers['done']),
+        # The seeder is our own LD_PRELOAD, so its lines alone do not prove the
+        # shipped Settings process uses this unit. The app's own DLT identity
+        # line is the only marker that does; the lane command enables DLT for
+        # exactly this reason (six_tile_witness defaults it off).
+        ('shipped Settings identity', markers['app_id']),
     )
     for name, needle in wanted:
         if name == 'staged rct declares 3 rows':
@@ -445,13 +480,29 @@ def verdict(evidence, *, require_text=True):
         result['reasons'] += problems
         if info is not None:
             stats = region_stats(info['rgb'], info['w'], info['h'])
+            status = region_stats(info['rgb'], info['w'], info['h'],
+                                  STATUS_REGION_APP)
+            label = name_row_label(stats, status)
             result['pixels'] = {'sha256': info['sha256'], 'proof': info['proof'],
                                 'proof_source': info['proof_source'],
-                                'name_row': stats}
-            if require_text and not text_ok(stats):
-                result['reasons'].append(
-                    'profile-name row has no text ink '
-                    f"(ink={stats['ink']}, text_px={stats['text_px']})")
+                                'name_row': dict(stats, label=label),
+                                'status_row': dict(
+                                    status,
+                                    label=('text' if text_ok(status) else 'no-text'))}
+            if require_text and label != 'text':
+                if label == 'empty':
+                    reason = ('profile-name row label empty (ink=0, text_px=0): '
+                              'the primary panel is up but no name is rendered '
+                              '(active profile Common, or the PCL name was not read)')
+                elif label == 'missing':
+                    reason = ('profile-name row label missing: the status row is '
+                              'blank too, so this is not the Settings primary panel '
+                              '(or nothing rendered)')
+                else:
+                    reason = ('profile-name row has ink but no text '
+                              f"(ink={stats['ink']}, text_px={stats['text_px']}): "
+                              'recalibrate the region from the PNG')
+                result['reasons'].append(reason)
     if not result['reasons']:
         result['status'] = 'PASS'
     return result
@@ -460,11 +511,16 @@ def verdict(evidence, *, require_text=True):
 def print_command(slot, *, evidence=None, screen='SETTINGS_0014SkinLogic.qml'):
     """The one-line gated command for the B9 lane (slot is the only variable)."""
     ev = evidence or f'/tmp/nac-set-b9-{slot}'
+    # NAC_RT_DLT=1: the shipped PCL identity line
+    # (pclInitLibrary => Application: ovip-sys-hmi-settings) is a DLT log, and
+    # six_tile_witness defaults DLT off for UART stability, so without the
+    # daemon the line can never be observed. The B9 card lists it as an accept
+    # marker; a run that keeps DLT off stays a no-claim on that marker.
     env = ' '.join((
         'NAC_QEMU_SLOTS=10', f'NAC_QEMU_SLOT_PREF={slot}',
         'NAC_RT_STREAM_PARK=0', 'NAC_RT_SMP=1', 'NAC_RT_MEM=512M',
         'NAC_RT_APP_SERVICES=1', 'NAC_RT_SEED_RCT=1', 'NAC_RT_SEED_RCT_FACTORY=1',
-        'NAC_RT_PCL_FIXTURE=1', 'NAC_RT_PCL_PROFILE_NAMES=1',
+        'NAC_RT_PCL_FIXTURE=1', 'NAC_RT_PCL_PROFILE_NAMES=1', 'NAC_RT_DLT=1',
     ))
     # screen_tour_witness gates its own six_tile_witness child; wrapping it in
     # qemu_gate again would make the child gate wait for the slot the outer
