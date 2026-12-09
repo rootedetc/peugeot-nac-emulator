@@ -1,0 +1,52 @@
+{
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-phone-mock.log",
+      "status": "absent"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 1,
+      "bytes": 2491,
+      "chunks": 7,
+      "dropped_records": 0,
+      "file_bytes": 2491,
+      "path": "/tmp/w5/nav-fb-6c/guest-logs/nac-profile-mock.log",
+      "sha256": "d9ec5c484dd201a9136aaf04251397111902d62c5e94b1e4cac36ba124858dcb",
+      "status": "exported",
+      "truncated": false
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "profile_stub": {
+    "completed": true,
+    "counts": {
+      "det_notify_op1": 5,
+      "det_notify_op2": 4,
+      "det_ready": 1,
+      "det_register": 5,
+      "edges": 15,
+      "notify_all": 9,
+      "notify_op1": 0,
+      "notify_op2": 0,
+      "promote": 0,
+      "ready": 1,
+      "register": 0,
+      "register_all": 5,
+      "skipped": 0
+    },
+    "log": {
+      "lines": "32",
+      "path": "/tmp/nac-profile-mock.log",
+      "present": "1"
+    },
+    "present": true
+  },
+  "vehicle_tested": false
+}

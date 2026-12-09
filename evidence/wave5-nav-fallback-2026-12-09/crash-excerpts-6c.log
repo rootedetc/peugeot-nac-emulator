@@ -1,0 +1,114 @@
+# crash excerpts from console-6c-discriminating-end.log (line numbers are the console's)
+## app lifecycle
+799:chroot /mnt/rooNAC_TILE_NAV_CRASH bind=preload path=/tmp/nac/libNacCrash.so
+800:t /bin/shNAC_TILE_NAV_STACK launch=NavKitApp reflect=uds:///run/navkit;3000
+801: -c 'sh /tmp/nac/nac-tileNAC_TILE_NAV_STACK launch=GenKit
+802:-NAC_TILE_NAV_STACK ready=MapMatchedPosition
+803:NAC_TILE_LUC_SET_APP_SKIPPED tile=nav reason=opt_in_off
+804:NAC_TILE_APP_LAUNCH tile=nav pid=3802 port=6057 bin=/usr/bin/ovip/Nav/NavigationApp
+805:aNAC_TILE_START_RC tile=nav rc=0
+806:NAC_TILE_START_RC tile=nav rc=0
+818:NAC_TILE_APP_EXIT tile=nav rc=139 secs=120
+819:NAC_TILE_APP_DIED tile=nav bus=com.ovip.NavigationApplicationService.INavigation
+823:NAC_TILE_NAV_CRASH bind=preload path=/tmp/nac/libNacCrash.so
+824:chrootNAC_TILE_NAV_STACK launch=NavKitApp reflect=uds:///run/navkit;3000
+825: /mnt/root /bin/sh -c 'sh /tmp/nNAC_TILE_NAV_STACK ready=MapMatchedPosition
+826:aNAC_TILE_LUC_SET_APP_SKIPPED tile=nav reason=opt_in_off
+827:NAC_TILE_APP_LAUNCH tile=nav pid=5207 port=6057 bin=/usr/bin/ovip/Nav/NavigationApp
+828:NAC_TILE_START_RC tile=nav rc=0
+829:NAC_TILE_START_RC tile=nav rc=0
+840:NAC_TILE_APP_EXIT tile=nav rc=139 secs=62
+841:NAC_TILE_APP_DIED tile=nav bus=com.ovip.NavigationApplicationService.INavigation
+1109:NAC_TILE_NAV_CRASH bind=preload path=/tmp/nac/libNacCrash.so
+1119:NAC_TILE_NAV_STACK launch=NavKitApp reflect=uds:///run/navkit;3000
+1410:NAC_TILE_NAV_CRASH bind=preload path=/tmp/nac/libNacCrash.so
+1420:NAC_TILE_NAV_STACK launch=NavKitApp reflect=uds:///run/navkit;3000
+1517:NAC_TILE_NAV_CRASH bind=preload path=/tmp/nac/libNacCrash.so
+1518:NAC_TILE_NAV_STACK launch=NavKitApp reflect=uds:///run/navkit;3000
+1519:NAC_TILE_NAV_STACK ready=MapMatchedPosition
+1520:NAC_TILE_LUC_SET_APP_SKIPPED tile=nav reason=opt_in_off
+1521:NAC_TILE_APP_LAUNCH tile=nav pid=5207 port=6057 bin=/usr/bin/ovip/Nav/NavigationApp
+1522:NAC_TILE_START_RC tile=nav rc=0
+1523:NAC_TILE_APP_DIED tile=nav bus=com.ovip.NavigationApplicationService.INavigation
+
+## named crash records (libNacCrash)
+894:NAC_RT_CRASH sig=11 comm=NavigationApp pid=? ppid=5207 tid=5210 pc=38c2986c lr=35db2ca0 sp=7ec86040 fp=350a48f8 fault=00000000 pc_sym=_ZN20CMapUpdateController26requestMapVisibilityStatusEv+0xc8 in /usr/lib/ovip/Nav/libNavigationAppLogicLib.so.1
+895:NAC_RT_CRASH_LR sym=_ZN6QDebugD1Ev+0x64 in /usr/lib/libQt5Core.so.5
+915:NAC_RT_CRASH_HANDLER_ARMED comm=NavigationApp
+1026:NAC_RT_CRASH sig=11 comm=NavigationApp pid=? ppid=5207 tid=5210 pc=38c2986c lr=35db2ca0 sp=7ec86040 fp=350a48f8 fault=00000000 pc_sym=_ZN20CMapUpdateController26requestMapVisibilityStatusEv+0xc8 in /usr/lib/ovip/Nav/libNavigationAppLogicLib.so.1
+1027:NAC_RT_CRASH_LR sym=_ZN6QDebugD1Ev+0x64 in /usr/lib/libQt5Core.so.5
+1102:NAC_RT_CRASH sig=11 comm=NavKitApp pid=? ppid=1 tid=5181 pc=38f8b2cc lr=3a474410 sp=75f11b20 fp=3a474454 fault=00000000 pc in /usr/lib/navkit/libNavKit.NDS.so (base 0x37970000)
+1103:NAC_RT_CRASH_LR in /usr/lib/navkit/libNavKit.NDS.so (base 0x37970000)
+1110:NAC_RT_CRASH sig=11 comm=NavKitApp pid=? ppid=1 tid=5181 pc=38f8b2cc lr=3a474410 sp=75f11b20 fp=3a474454 fault=00000000 pc in /usr/lib/navkit/libNavKit.NDS.so (base 0x37970000)
+1123:NAC_RT_CRASH sig=11 comm=NavKitApp pid=? ppid=1 tid=5181 pc=38f8b2cc lr=3a474410 sp=75f11b20 fp=3a474454 fault=00000000 pc in /usr/lib/navkit/libNavKit.NDS.so (base 0x37970000)
+1136:NAC_RT_CRASH_HANDLER_ARMED comm=GenKit
+1166:NAC_RT_CRASH_HANDLER_ARMED comm=GenKit
+1216:NAC_RT_CRASH_HANDLER_ARMED comm=NavigationApp
+1327:NAC_RT_CRASH sig=11 comm=NavigationApp pid=? ppid=5207 tid=5210 pc=38c2986c lr=35db2ca0 sp=7ec86040 fp=350a48f8 fault=00000000 pc_sym=_ZN20CMapUpdateController26requestMapVisibilityStatusEv+0xc8 in /usr/lib/ovip/Nav/libNavigationAppLogicLib.so.1
+1328:NAC_RT_CRASH_LR sym=_ZN6QDebugD1Ev+0x64 in /usr/lib/libQt5Core.so.5
+1403:NAC_RT_CRASH sig=11 comm=NavKitApp pid=? ppid=1 tid=5181 pc=38f8b2cc lr=3a474410 sp=75f11b20 fp=3a474454 fault=00000000 pc in /usr/lib/navkit/libNavKit.NDS.so (base 0x37970000)
+1404:NAC_RT_CRASH_LR in /usr/lib/navkit/libNavKit.NDS.so (base 0x37970000)
+1411:NAC_RT_CRASH sig=11 comm=NavKitApp pid=? ppid=1 tid=5181 pc=38f8b2cc lr=3a474410 sp=75f11b20 fp=3a474454 fault=00000000 pc in /usr/lib/navkit/libNavKit.NDS.so (base 0x37970000)
+1424:NAC_RT_CRASH sig=11 comm=NavKitApp pid=? ppid=1 tid=5181 pc=38f8b2cc lr=3a474410 sp=75f11b20 fp=3a474454 fault=00000000 pc in /usr/lib/navkit/libNavKit.NDS.so (base 0x37970000)
+1437:NAC_RT_CRASH_HANDLER_ARMED comm=GenKit
+1467:NAC_RT_CRASH_HANDLER_ARMED comm=GenKit
+1673:NAC_RT_CRASH_HANDLER_ARMED comm=HMIInternalAppl
+1674:NAC_RT_CRASH_HANDLER_ARMED comm=HMIInternalAppl
+
+## shipped-handler backtrace (NavKitApp; 40/40 frames identical, kept bounded)
+1056:CRASH DETECTED with signal 11
+1058:Backtrace corrupt (40 frames reported). Truncating to 40 frames
+1122:CRASH DETECTED with signal 11
+1357:CRASH DETECTED with signal 11
+1359:Backtrace corrupt (40 frames reported). Truncating to 40 frames
+1423:CRASH DETECTED with signal 11
+1060:  bt#0 NavKitApp() [0x6cfe0]
+1061:  bt#1 libc.so.6(__default_sa_restorer_v2+0) [0x34f9fdb0]
+1062:  bt#2 libNavKit.NDS.so() [0x38f8b2cc]
+1063:  bt#3 libNavKit.NDS.so() [0x38f8b2cc]
+1099:  bt#39 libNavKit.NDS.so() [0x38f8b2cc]
+1361:  bt#0 NavKitApp() [0x6cfe0]
+1362:  bt#1 libc.so.6(__default_sa_restorer_v2+0) [0x34f9fdb0]
+1363:  bt#2 libNavKit.NDS.so() [0x38f8b2cc]
+
+## nav holder / watchdog evidence blocks
+1105:SIX_NAV_HOLDER
+1106:ls: /tmp/nav-holder.log: No such file or directory
+1107:SIX_NAV_HOLDER_END
+1113:SIX_NAV_CRASH_3823A168=0
+1115:SIX_NAV_WD
+1116:NO_WD_LINE
+1117:ls: /tmp/nav-wd.log: No such file or directory
+1118:SIX_NAV_WD_END
+1121:SIX_NAV_CRASH_38F8B2CC=38
+1406:SIX_NAV_HOLDER
+1407:ls: /tmp/nav-holder.log: No such file or directory
+1408:SIX_NAV_HOLDER_END
+1414:SIX_NAV_CRASH_3823A168=0
+1416:SIX_NAV_WD
+1417:NO_WD_LINE
+1418:ls: /tmp/nav-wd.log: No such file or directory
+1419:SIX_NAV_WD_END
+1422:SIX_NAV_CRASH_38F8B2CC=38
+
+## MapMatchedPosition readiness
+892:NAC_DBUS_CALL svc=org.genivi.navigationcore.MapMatchedPosition path=/org/genivi/navigationcore iface=org.genivi.navigationcore.MapMatchedPosition method=GetPosition
+893:NAC_DBUS_CALL svc=org.genivi.navigationcore.MapMatchedPosition path=/org/genivi/navigationcore iface=org.genivi.navigationcore.MapMatchedPosition method=GetAddress
+1024:NAC_DBUS_CALL svc=org.genivi.navigationcore.MapMatchedPosition path=/org/genivi/navigationcore iface=org.genivi.navigationcore.MapMatchedPosition method=GetPosition
+1025:NAC_DBUS_CALL svc=org.genivi.navigationcore.MapMatchedPosition path=/org/genivi/navigationcore iface=org.genivi.navigationcore.MapMatchedPosition method=GetAddress
+1197:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.Session rc=1
+1198:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.MapMatchedPosition rc=1
+1199:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.Guidance rc=1
+1200:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.Configuration rc=1
+1201:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.Routing rc=1
+1202:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.LocationInput rc=1
+1206:NAC_NAVCORE_CALL iface=org.genivi.navigationcore.MapMatchedPosition member=GetPosition sender=:1.185
+1207:NAC_NAVCORE_CALL iface=org.genivi.navigationcore.MapMatchedPosition member=GetAddress sender=:1.185
+1210:NAC_NAVCORE_CALL iface=org.genivi.navigationcore.MapMatchedPosition member=GetPosition sender=:1.252
+1211:NAC_NAVCORE_CALL iface=org.genivi.navigationcore.MapMatchedPosition member=GetAddress sender=:1.252
+1325:NAC_DBUS_CALL svc=org.genivi.navigationcore.MapMatchedPosition path=/org/genivi/navigationcore iface=org.genivi.navigationcore.MapMatchedPosition method=GetPosition
+1326:NAC_DBUS_CALL svc=org.genivi.navigationcore.MapMatchedPosition path=/org/genivi/navigationcore iface=org.genivi.navigationcore.MapMatchedPosition method=GetAddress
+1498:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.Session rc=1
+1499:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.MapMatchedPosition rc=1
+1500:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.Guidance rc=1
+1501:NAC_NAVCORE_NAME_OWNED name=org.genivi.navigationcore.Configuration rc=1
