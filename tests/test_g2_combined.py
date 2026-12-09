@@ -1080,6 +1080,54 @@ class LaneEnv(unittest.TestCase):
                              for line in apps_block[:2]), apps_block)
 
 
+class AppLogTiles(Base):
+    """B20: the g2 log dump exports EVERY tile the boot ran, never one."""
+
+    def test_finish_passes_every_tile_it_ran(self):
+        self.w.server = FakeServer(frame_t=100.0)
+        self.w.tiles_run = ['media', 'apps']
+        seen = {}
+        with patch.object(self.w.SIX, 'guest_logs_dump',
+                          side_effect=lambda *a, **k: seen.update(k) or {}):
+            self.w.finish('final')
+        self.assertEqual(seen.get('tiles'), ['media', 'apps'])
+
+    def _dump(self, tiles, guest_text=''):
+        sent = []
+        done = {'v': False}
+
+        def send(cmd):
+            sent.append(cmd)
+            done['v'] = True
+
+        def console():
+            return guest_text + ('SIX_LOGS_DONE\n' if done['v'] else '')
+
+        man = self.w.SIX.guest_logs_dump(
+            send, console, self.ev, poll_child=lambda: None, tiles=tiles)
+        return sent, man
+
+    def test_logs_mode_sends_the_whole_tile_list(self):
+        sent, man = self._dump(['media', 'apps'])
+        self.assertEqual(len(sent), 1, sent)
+        self.assertIn('SIX_APP_LOG_TILES=media,apps', sent[0])
+        self.assertIn('nac-evidence.sh logs apps', sent[0])
+        self.assertIn('app_logs', man)
+
+    def test_no_tile_is_sent_as_an_explicit_empty_list(self):
+        sent, man = self._dump(
+            [], guest_text='SIX_APP_LOG_GROUP group=app matches=0 '
+                           'globs=(none) reason=no-tile\n')
+        self.assertEqual(len(sent), 1, sent)
+        self.assertIn("SIX_APP_LOG_TILES=''", sent[0])
+        self.assertIn('nac-evidence.sh logs unknown', sent[0])
+        # the guest's no-tile record is carried into the manifest: an explicit
+        # absence, never a fabricated file or another tile's log
+        self.assertEqual(man['app_logs']['groups']['app']['status'], 'absent')
+        self.assertEqual(man['app_logs']['groups']['app']['reason'], 'no-tile')
+        self.assertEqual(man['app_logs']['files'], {})
+
+
 class EarlyExit(unittest.TestCase):
     """A boot that ended before any command names the real reason."""
 
