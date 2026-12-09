@@ -265,6 +265,74 @@ def hmi_frame_stats(server) -> dict:
             'nonblack': nonblack(frame),
             'carousel': region_nonblack(frame, HOME_CAROUSEL_X0,
                                         HOME_CAROUSEL_X1)}
+
+
+def no_frame_home_guard(st, rec, tile: str, server, now: float) -> dict | None:
+    """Fail-closed stage-4 outcome for a tile that never staged a dispatch.
+
+    A tile that timed out (``APP TIMEOUT pixels=0``) with its retries spent
+    reaches stage 4 without ever running stage 3: no home_witness token was
+    issued and no BASELINE/DISPATCH/VERIFY command was sent. The old code read
+    ``st['hw_token']`` there and died with ``KeyError('hw_token')`` (B14,
+    L7-B rerun 2026-12-09), turning the real app-timeout no-claim into
+    ``tag=exception``.
+
+    This records the explicit no-claim verdict instead: it never invents a
+    token, never sends a HOME/VERIFY command and never relaxes a pass rule
+    (HOME stays False, with the missing frame/token named). The caller moves
+    on to the next tile; `final_tag` labels the run ``app-timeout``.
+    ``None`` means the normal HOME sequence applies (a dispatch was staged).
+    """
+    if 'hw_disp_sent' in st:
+        return None
+    frame = hmi_frame_stats(server)
+    open_ok = open_verdict(
+        pixels=rec['pixels'], threshold=rec['threshold'],
+        bridge_loaded=rec['bridge_loaded'], gl_swap=rec['gl_swap'],
+        capture_skip=rec['capture_skip'], frame=rec.get('frame') or {},
+        tile=tile)
+    v = HW.no_frame_verdict(tile=tile, pixels=rec['pixels'],
+                           threshold=home_threshold(tile), frame=frame,
+                           open_ok=open_ok, text=console())
+    rec['open'] = open_ok
+    v['open'] = open_ok
+    info = save(server, f'{st["idx"] + 1:02d}-{tile}-noframe')
+    v['frame']['png'] = info.get('png')
+    rec['home'] = False
+    rec['home_queued'] = False
+    rec['home_guest'] = False
+    rec['home_proof'] = v['home_proof']
+    rec['home_focus'] = getattr(server, 'focus', None)
+    rec['home_verdict'] = v
+    rec['home_blocks'] = {'baseline': 0, 'dispatch': 0, 'verify': 0,
+                          'frame': frame, 'threshold': home_threshold(tile)}
+    hw_write(tile, v)
+    rec['errors'].append('HOME fail-closed: '
+                         + '; '.join(v['fail_closed'])[:400])
+    print(f'SIX {tile} home=False home_proof={v["home_proof"]} '
+          f'open={open_ok} delta=None frame_nonblack={frame.get("nonblack")} '
+          f'carousel={frame.get("carousel")} reasons={v["fail_closed"]} {info}',
+          flush=True)
+    send_cmd(f'sh /tmp/nac/nac-tile-apps.sh kill {tile} 2>/dev/null; '
+             f'echo SIX_KILLED_{tile}')
+    st['app_timeout'] = True
+    st['idx'] += 1
+    st['stage'] = 5
+    st['t0'] = now
+    return v
+
+
+def final_tag(st, passed: bool) -> str:
+    """The run tag after a normal tile walk.
+
+    A run where a tile never delivered a frame is an ``app-timeout`` no-claim
+    (B14), not an anonymous ``final`` failure; a pass is always ``final``.
+    """
+    if passed:
+        return 'final'
+    return 'app-timeout' if st.get('app_timeout') else 'final'
+
+
 # HOME input candidates, in order: 0x24 is the press code of the HMI's own
 # registered carousel line (SInputLine(0xf,0,0x24,5,0) -> SOutputLine(0x20));
 # 0x20 is the HMI command CCarouselHandler maps to requestShow(HMI_2115).
@@ -728,7 +796,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                    'drawn_page': drawn_page,
                    'no_claim': not ok and (tag in ('stalled', 'no-master',
                                                    'owner-map-refused',
-                                                   'phone-knob-missing')
+                                                   'phone-knob-missing',
+                                                   'app-timeout')
                                            or rcu_stall),
                    'rcu_stall': rcu_stall,
                    'smp': os.environ.get('NAC_RT_SMP') or '1',
@@ -1130,10 +1199,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         elif st['stage'] == 1:
             tile = current()
             if tile is None:
-                return finish('final', all(
+                passed = all(
                     r['open'] and r['home'] and r['queued'] and r['launched']
                     and r['connected'] and not r['errors']
-                    for r in st['tiles'].values()))
+                    for r in st['tiles'].values())
+                return finish(final_tag(st, passed), passed)
             if st['t0'] == 0.0:
                 if st['idx'] == 0:
                     info = save(server, '00-carousel')
@@ -1659,6 +1729,11 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 return None
             check_tile(tile)
             if not home_witness_off():
+                # A tile that timed out with no frame never staged a dispatch:
+                # close it with the explicit no-claim verdict instead of
+                # reading a token that was never issued (B14).
+                if no_frame_home_guard(st, rec, tile, server, now) is not None:
+                    return None
                 # ---- home_witness lane: counted, token-paired, fail-closed ---
                 if 'hw_ver_sent' not in st:
                     send_cmd(HW.verify_command(st['hw_token']))

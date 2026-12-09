@@ -7,6 +7,9 @@ against a fake viewer with no QEMU and no guest. A green verdict with poor
 wiring (two dispatches, no staging, a stale frame) would still be a false
 claim, so the wiring is tested separately.
 """
+import contextlib
+import io
+import json
 import os
 import sys
 import tempfile
@@ -336,6 +339,178 @@ class Wiring(Harness):
         v = d.stage4_verify('apps', now + 4.6)
         self.assertIsInstance(v, dict, v)
         self.assertTrue(v['home'], v['fail_closed'])
+
+
+class NoFramePath(Harness):
+    """B14: the APP TIMEOUT path must never read a token that was never issued.
+
+    Recorded evidence: L7-B rerun 2026-12-09 (branch `zeron/w5-fu-l7`,
+    `8b723ba1`), both boots ended `APP TIMEOUT pixels=0` and then
+    `SIX witness exception: KeyError('hw_token')` - stage 3 never ran, so
+    `st['hw_token']` did not exist when stage 4 read it.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.run_dir = Path(tempfile.mkdtemp(prefix='noframe-'))
+        (self.run_dir / 'console.log').write_text('')
+        self._rd = W.STATE.get('run_dir')
+        W.STATE['run_dir'] = str(self.run_dir)
+
+    def tearDown(self):
+        W.STATE['run_dir'] = self._rd
+        super().tearDown()
+
+    def _st(self):
+        rec = {'attempted': True, 'clicked': True, 'open': False,
+               'home': False, 'pixels': 0, 'threshold': 2000, 'queued': True,
+               'launched': True, 'connected': True, 'connected_frame': False,
+               'retries': 1, 'home_queued': False, 'home_focus': None,
+               'home_seen': False, 'home_guest': False, 'home_proof': 'none',
+               'bridge_loaded': True, 'gl_swap': False, 'capture_skip': False,
+               'frame': None, 'attempt_errors': [], 'app_log': '',
+               'errors': []}
+        return {'idx': 0, 'stage': 4, 't0': 0.0, 'tiles': {'apps': rec},
+                'hw_dispatch_n': 0}, rec
+
+    def test_no_frame_path_records_no_claim_without_a_token(self):
+        st, rec = self._st()
+        v = W.no_frame_home_guard(st, rec, 'apps', self.server, 1000.0)
+        self.assertIsInstance(v, dict)
+        self.assertNotIn('hw_token', st)          # never invented
+        self.assertFalse(v['home'])
+        self.assertIsNone(v['token'])
+        self.assertFalse(rec['home'])
+        self.assertFalse(rec['open'])
+        self.assertEqual(rec['home_verdict'], v)
+        self.assertTrue(st['app_timeout'])
+        self.assertEqual(st['stage'], 5)          # next tile, not a crash
+        self.assertEqual(st['idx'], 1)
+        # the only guest command is the tile kill: no BASELINE/DISPATCH/VERIFY
+        cmd = (self.run_dir / 'extra.cmd').read_text()
+        self.assertIn('nac-tile-apps.sh kill apps', cmd)
+        self.assertNotIn('HOMEZ', cmd)
+        self.assertNotIn('home-inject', cmd)
+        acc = json.loads((self.ev / 'home-verdicts.json').read_text())
+        self.assertIn('apps', acc)
+        self.assertIsNone(acc['apps']['token'])
+        self.assertTrue((self.ev / '01-apps-noframe.png').exists())
+
+    def test_guard_leaves_a_staged_dispatch_alone(self):
+        st, rec = self._st()
+        st['hw_disp_sent'] = 999.0
+        st['hw_token'] = 'abcd1234'
+        self.assertIsNone(
+            W.no_frame_home_guard(st, rec, 'apps', self.server, 1000.0))
+        self.assertEqual(st['stage'], 4)
+        self.assertFalse((self.run_dir / 'extra.cmd').exists())
+
+    def test_final_tag_names_the_app_timeout(self):
+        self.assertEqual(W.final_tag({'app_timeout': True}, False),
+                         'app-timeout')
+        self.assertEqual(W.final_tag({'app_timeout': True}, True), 'final')
+        self.assertEqual(W.final_tag({}, False), 'final')
+
+
+class NoFrameRunTag(Harness):
+    """End-to-end stage machine on a no-frame boot: tag=app-timeout, no crash.
+
+    Drives the REAL ``W.witness()`` step with a fake ``HEADLESS_LOOP`` and a
+    fake clock; the scripted guest answers only the preflight probes. The apps
+    tile never delivers a frame, so before the B14 fix stage 4 read
+    ``st['hw_token']`` and the run ended ``tag=exception``.
+    """
+
+    ENV = {'SIX_TILE_RETRIES': '0', 'SIX_DUMP_WAIT': '0',
+           'SIX_DUMP_RETRY_WAIT': '0'}
+
+    def setUp(self):
+        super().setUp()
+        self.run_dir = Path(tempfile.mkdtemp(prefix='noframe-run-'))
+        self.console_path = self.run_dir / 'console.log'
+        self.console_path.write_text(
+            'NAC_RT_COMBINED_CAROUSEL_READY\n'
+            'NAC_TILE_ROUTER_QUEUED tile=apps\n'
+            'NAC_TILE_APP_LAUNCH tile=apps pid=42\n')
+        self._rd = W.STATE.get('run_dir')
+        W.STATE['run_dir'] = str(self.run_dir)
+        self._saved = {k: getattr(W, k) for k in
+                       ('SELECTED', 'SETTLE', 'APP_WAIT', 'DEADLINE',
+                        'STALL', 'HEADLESS_LOOP')}
+        W.SELECTED = ('apps',)
+        W.SETTLE = 0.0
+        W.APP_WAIT = 0.0
+        W.DEADLINE = 1e9
+        W.STALL = 1e9
+        self.clock = [1000.0]
+        self._mono = W.time.monotonic
+        W.time.monotonic = lambda: self.clock[0]
+        self._env = {k: os.environ.get(k) for k in self.ENV}
+        os.environ.update(self.ENV)
+        self.server.stream_frames = {'hmi': self.server.frame, 'apps': None}
+        self.server.queue_input = lambda kind, x, y: True
+        self.cmds = []
+
+    def tearDown(self):
+        W.time.monotonic = self._mono
+        for k, val in self._saved.items():
+            setattr(W, k, val)
+        for k, val in self._env.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
+        W.STATE['run_dir'] = self._rd
+        super().tearDown()
+
+    def _guest(self):
+        """Answer whatever the witness just put in the single-slot mailbox."""
+        p = self.run_dir / 'extra.cmd'
+        if not p.exists():
+            return
+        cmd = p.read_text()
+        p.unlink()
+        self.cmds.append(cmd)
+        con = self.console_path.read_text()
+        if 'PRE_PROBE_BEGIN' in cmd:
+            con += 'PRE_MASTER_STATE=OWNED\n'
+        elif 'SIX_PREFLIGHT_BEGIN' in cmd:
+            con += ('SIX_PREFLIGHT_BEGIN\nPRE_MASTER_OWNED=boolean true\n'
+                    'PRE_MASTER_PID=1253\nSIX_PREFLIGHT_END\n')
+        self.console_path.write_text(con)
+
+    def test_no_frame_boot_ends_app_timeout_without_exception(self):
+        def loop(server, binary, *, scale, snapshot_path, poll_child):
+            for _ in range(200):
+                self.clock[0] += 10.0
+                rc = poll_child()
+                self._guest()
+                if rc is not None:
+                    return rc
+            raise AssertionError('witness never finished')
+
+        W.HEADLESS_LOOP = loop
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = W.witness(self.server, None, scale=1, snapshot_path=None,
+                           poll_child=lambda: None)
+        out = buf.getvalue()
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn('SIX witness exception', out)
+        self.assertIn('home=False home_proof=fail-closed', out)
+        s = json.loads((self.ev / 'summary.json').read_text())
+        self.assertEqual(s['tag'], 'app-timeout')
+        self.assertTrue(s['no_claim'])
+        self.assertFalse(s['pass'])
+        hw = s['home_witness']
+        self.assertIsNone(hw['token'])
+        self.assertEqual(hw['witness_dispatches_total'], 0)
+        self.assertEqual(hw['tiles']['apps']['verdict'], 'no-claim')
+        self.assertFalse(hw['tiles']['apps']['home'])
+        joined = '\n'.join(self.cmds)
+        self.assertNotIn('HOMEZ', joined)
+        self.assertNotIn('nac-home-inject', joined)
+        self.assertTrue((self.ev / 'console-app-timeout-end.log').exists())
 
 
 class LegacyHmiBaseStep(unittest.TestCase):
