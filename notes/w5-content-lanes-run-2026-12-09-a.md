@@ -18,7 +18,7 @@ L9 keeps `NAC_PROFILE_DET=0` on purpose (card control).
 | Lane | Run dir | Verdict | Accept markers found | Missing / discriminator |
 |---|---|---|---|---|
 | L9 ext-temp run9A | `/tmp/w5/ext9a-4` (+ inv1 preserved) | **no-claim (B8 stall)** | fixture lines pre-master in 4/4 boots | owned=1, 405 peer, `NAC_MOCK_VEHICLE_EXTRA id=405`, `CExtTemperature`/`TemperatureGroup` |
-| L4 drive run3 | pending | pending | pending | pending |
+| L4 drive run3 | `/tmp/w5/drive-r3-4` | **no-claim (OBC chain unobserved, content region 0)** | master `owned=1` 8 s; open frame 23428 px; 23 post-launch registers; 17 `EXTRA` overrides; `det` arm-live by `NAC_PROFILE_DET=1` | `CObcLogic::` in the captured app log; next: capture the full app log / `newSignalNotification` connect |
 | L7 internet A | pending | pending | pending | pending |
 
 ---
@@ -83,3 +83,76 @@ a single `if retries > 0:` retry, not a loop; the value only gates on/off.
 The card's `SIX_BOOT_RETRIES=3` therefore yields at most two boots per
 process. Not inert (0 disables the retry) but misleading; a card that wants
 three retries must re-invoke the witness.
+
+---
+
+## L4 — drive run3 (card §1 L4, `NAC_PROFILE_DET=1` prepended)
+
+Command: the card line with `NAC_PROFILE_DET=1` prepended (`$SLOT=4`,
+`EV=/tmp/w5/drive-r3-4`). Two harness facts had to be handled before it could
+boot, both recorded here because they are shared-code findings:
+
+1. **Entry line 1244 bytes > `ENTRY_LINE_LIMIT` 1015** (`tools/qemu_rt3.py`):
+   the card line aborted pre-QEMU (`guest entry line is 1244 bytes…`). Fixed
+   in this worktree (commit `84e4fe75`) by adding `'NAC_MOCK_VEHICLE_'` to
+   `DIAG_ENV_PREFIXES`, the designed mechanism that exports diagnostic
+   families in a short preamble before the entry line instead of riding on
+   it. After the fix: `guest confirmed the entry (NAC_ROOTFS_OK) after 987
+   bytes`. Tests: `tools/test_qemu_rt3_stock.py` 23 checks OK (with
+   `NAC_RT_STREAM_PARK=0`), `tests.test_qemu_rt3_extra_sd` 10 OK,
+   `tests.test_b8_det_forwarding` + `tests.test_profile_mock_det` 28 OK.
+2. `NAC_MOCK_VEHICLE_SIGNALS=…` was passed through `env '…'` because zsh does
+   not treat a *quoted* assignment word as an env prefix (the card assumes
+   sh/bash). The value bytes are unchanged.
+
+Env forwarding audit (before the run): every card name is classified
+`forwarded:prefixed` (`NAC_RT_STREAM_PARK`, `_MEM`, `_SMP`, `_TCG_THREAD`,
+`_AEC_DEBUG`, `_AFW_NATIVE`, `_CRASH_PRELOAD` (diag-preamble), `_STATUSLINE_FORCE`,
+`_APP_SERVICES`, `_FAKE_UNITS`, `_SEED_RCT`, `_SEED_RCT_FACTORY`, `_PCL_FIXTURE`,
+`_PCL_FIXTURE_APPS`, `_DLT` (diag-preamble), `_VEHICLE_KIND`, `_EV_ENABLED`) or
+`forwarded:verbatim` (`NAC_MASTER_OWN_WAIT_SECS`, `NAC_MOCK_VEHICLE_*`,
+`NAC_PROFILE_DET`). Nothing inert.
+
+**Run result (one boot, `SIX_BOOT_RETRIES=0`):**
+
+- `NAC_MASTER_WAIT owned=1 wait=8s attempt=1` — det arm owned immediately.
+- `NAC_TILE_APP_LAUNCH tile=drive pid=3086 port=5861` and
+  `SIX drive open pixels=23428` (frame sha256 `1862735…b51fe9`, stream
+  `drive`, sequence 12) → the shipped Drive app opened with real pixels.
+- `NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=82 total=264 ids=485,517,…` (line
+  truncated in the console: the log cap was NOT raised, so U1's untruncated
+  `ids=` is still missing) and 17 `NAC_MOCK_VEHICLE_EXTRA id=…` overrides
+  applied (368, 404, 755, 812, 813, 752, 487, 473, 346, 744, 806–811, 818).
+- HOME: `home=False home_proof=fail-closed delta=0` (`base=1 after=1`) — not
+  L4's question, recorded only.
+
+**Readout** (`tools/drive_content_readout.py --evidence /tmp/w5/drive-r3-4`):
+
+```
+DRIVE CONTENT verdict=no-content reason=content region 0 < threshold 200 (the 2026-12-06 shape; sensor ids alone are not rendering)
+ACCEPT region_nonblack=0 threshold=200 obc=none
+console: launch_line=1683 post_launch_registers=23 chain={'obc_notify': 0, 'obc_gate': 0, 'conso_odb': 0, 'conso_inst': 0, 'conso_traj': 0, 'auton_odb': 0, 'autonomie': 0, 'vit_moy': 0, 'dist_trajet': 0}
+```
+
+U3: `grep -ac 'requestShow name=DRIVE_3515SkinLogic'` = **0**.
+
+**Verdict: no-claim.** The OBC notification was not observed reaching
+`CObcLogic` (zero chain markers) and the content region is 0 px. The
+never-called vs not-captured fork is **not decided**: the witness dumps only
+the last 60 lines of `/tmp/nac-tile-apps/drive.log` at open time
+(`SIX_LOG_drive` block present in the console), and by then the OBC startup
+lines, if any, have scrolled out. This is not a negative about `CObcLogic`.
+
+**Next discriminator (card §5-B path):** while the app is alive, grep the
+full `/tmp/nac-tile-apps/drive.log` for `CObcLogic::` (e.g. extend the
+witness marker grep from `NAC_RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#` to include
+`CObcLogic::`); zero lines in the full log ⇒ the OBC business app never
+subscribed → inspect its `newSignalNotification` connect
+(`Error: Cannot connect to newSignalNotification`) and
+`Fail to get instance of SensorFrameworkService`; lines present ⇒
+`STATE_OBC_PRESENT` is the gate and the §5-A presence/config experiment is
+next.
+
+**Evidence:** `evidence/wave5-drive-run3-2026-12-09/` (console logs,
+`summary.json`, `home-verdicts.json`, carousel/open/home/final PNGs,
+`drive-content-readout.txt`).
