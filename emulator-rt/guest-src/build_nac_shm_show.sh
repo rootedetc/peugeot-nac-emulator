@@ -4,7 +4,9 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 FW="$ROOT/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+[ -d "$FW" ] || FW=/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root
 ZIG="$ROOT/tools/zig/zig"
+[ -x "$ZIG" ] || ZIG=/Users/marko/Documents/peugeot/tools/zig/zig
 SRC="$ROOT/emulator-rt/guest-src/nac_shm_show.c"
 OBJ="$ROOT/emulator-rt/build/shm_show.o"
 OUT="$ROOT/emulator-rt/guest/services.d/libNacShmShow.so"

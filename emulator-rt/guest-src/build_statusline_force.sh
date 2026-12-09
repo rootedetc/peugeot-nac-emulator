@@ -19,6 +19,7 @@ mkdir -p "$ROOT/emulator-rt/build"
 # libc+libdl only (pthread_create stays undefined and resolves at runtime
 # from the HMI process's own libpthread; --allow-shlib-undefined permits it).
 ROOTFS_LIB="$ROOT/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib"
+[ -d "$ROOTFS_LIB" ] || ROOTFS_LIB=/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib
 if [ -e "$ROOTFS_LIB/libpthread.so.0" ]; then
     LINK_LIBS="$ROOTFS_LIB/libpthread.so.0 $ROOTFS_LIB/libdl.so.2 $ROOTFS_LIB/libc.so.6"
 else

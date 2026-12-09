@@ -5,26 +5,46 @@
 # tools/prepare_rt.py for libNacRegReply.so and libNacDbusCall.so.  Run from the
 # repo root (or anywhere; paths are resolved from this file):
 #
-#   sh emulator-rt/guest-src/build_mock_vehicle.sh
+#   sh emulator-rt/guest-src/build_mock_vehicle.sh          # build in place
+#   sh emulator-rt/guest-src/build_mock_vehicle.sh --check  # build to /tmp,
+#                                                          # verify markers,
+#                                                          # diff against tracked
 #
-# tools/prepare_rt.py does NOT invoke this yet (W2 file ownership forbids
-# editing the shared builder).  The one-line hook for the lead is:
-#   build_mock_vehicle()  right after build_dbus_call() in prepare_rt.py's main
-# or simply call this script once before `prepare_rt.py`.
+# tools/prepare_rt.py calls this from build_guest_libs() (always for this lib:
+# its knobs are exactly what a run turns on, so the image must never carry a
+# manual leftover). --check never writes the tracked guest binary: it prints
+# both SHA-256 values and exits 3 when they differ (i.e. "prepare_rt must
+# rebuild the guest image"), 0 when identical, 1 on a build/marker failure.
 set -eu
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
+CHECK=0
+[ "${1:-}" = "--check" ] && CHECK=1
 EMU="$ROOT/emulator-rt"
+# tools/zig and firmware/ are gitignored in worktrees: fall back to the repo
+# this worktree came from (same rule as build_profile_mock.sh).
 ZIG="$ROOT/tools/zig/zig"
+[ -x "$ZIG" ] || ZIG=/Users/marko/Documents/peugeot/tools/zig/zig
 ROOTFS="$ROOT/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+[ -d "$ROOTFS" ] || ROOTFS=/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root
 SRC="$EMU/guest-src/nac_mock_vehicle.c"
-OBJ="$EMU/build/mock_vehicle.o"
-OUT="$EMU/guest/libNacMockVehicle.so"
 
 [ -x "$ZIG" ] || { echo "build_mock_vehicle: missing $ZIG" >&2; exit 1; }
 [ -f "$SRC" ] || { echo "build_mock_vehicle: missing $SRC" >&2; exit 1; }
 [ -f "$ROOTFS/usr/lib/libdbus-1.so.3" ] || { echo "build_mock_vehicle: missing guest libdbus" >&2; exit 1; }
-mkdir -p "$EMU/build"
+[ -f "$ROOTFS/lib/libc.so.6" ] || { echo "build_mock_vehicle: missing guest libc" >&2; exit 1; }
+
+if [ "$CHECK" = 1 ]; then
+    BUILD=/tmp/nac-mock-vehicle-check
+    mkdir -p "$BUILD"
+    OBJ="$BUILD/mock_vehicle.o"
+    OUT="$BUILD/libNacMockVehicle.so"
+else
+    BUILD="$EMU/build"
+    mkdir -p "$BUILD" "$EMU/guest"
+    OBJ="$BUILD/mock_vehicle.o"
+    OUT="$EMU/guest/libNacMockVehicle.so"
+fi
 
 ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache TMPDIR=/tmp \
   "$ZIG" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
@@ -36,5 +56,26 @@ ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache TMPDIR=/
   -o "$OUT" "$OBJ" \
   "$ROOTFS/usr/lib/libdbus-1.so.3" "$ROOTFS/lib/libc.so.6"
 
+# Contract guard: the opt-in knob markers implemented by the source must be in
+# the built binary. This is the guard the climate-c run (2026-12-09) lacked:
+# the packed prebuilt had none of SENSOR_RENAME while the source implemented it.
+for m in NAC_MOCK_VEHICLE_SENSOR_RENAME NAC_MOCK_VEHICLE_SENSOR_RENAME_ARMED \
+         NAC_MOCK_VEHICLE_PEER_RELISTEN NAC_MOCK_VEHICLE_DONE; do
+    grep -q "$m" "$OUT" || { echo "build_mock_vehicle: missing $m in $OUT" >&2; exit 1; }
+done
 echo "libNacMockVehicle built: $OUT ($(wc -c < "$OUT") bytes)"
 nm -D "$OUT" 2>/dev/null | grep -E ' U (dbus|poll|time|localtime)' | head -5 || true
+
+if [ "$CHECK" = 1 ]; then
+    TRACKED="$EMU/guest/libNacMockVehicle.so"
+    new=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$OUT")
+    echo "build_mock_vehicle: rebuilt=$new"
+    if [ -f "$TRACKED" ]; then
+        old=$(python3 -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$TRACKED")
+        echo "build_mock_vehicle: tracked=$old path=$TRACKED"
+        [ "$new" = "$old" ] && { echo "build_mock_vehicle: IDENTICAL"; exit 0; }
+        echo "build_mock_vehicle: DIFFERS - prepare_rt must rebuild the guest image" >&2
+        exit 3
+    fi
+    echo "build_mock_vehicle: no tracked guest binary at $TRACKED"
+fi
