@@ -677,6 +677,69 @@ class WireFormat(unittest.TestCase):
         self.assertFalse(v['home'])           # two DISPATCH blocks: fail closed
 
 
+class InjectorEmptyFields(unittest.TestCase):
+    """B10: the injector's one() helper prints EMPTY values, never a crash.
+
+    ``spec=``/``cmd=``/``vuc=``/``missing=`` are optional on the wire: the
+    guest emits ``key=`` when its grep found nothing. The ack must name the
+    absent keys instead of guessing a value, and the verdict must stay
+    fail-closed without indexing any field list.
+    """
+
+    def _text(self, payload, *, end=True):
+        text = baseline_text()
+        text += (f'{H.MARK} {TOK} BEGIN DISPATCH\n'
+                 f'{H.MARK} {TOK} SPEAK DISPATCH\n')
+        for line in payload:
+            text += f'{H.MARK} {TOK} PAYLOAD DISPATCH {line}\n'
+        if end:
+            text += f'{H.MARK} {TOK} END DISPATCH\n'
+        return text + verify_text()
+
+    def test_all_injector_fields_empty_are_named_not_invented(self):
+        v = verdict(self._text(['inject_count=1', 'spec=', 'cmd=', 'vuc=',
+                                'missing=']))
+        self.assertFalse(v['home'])
+        ack = v['dispatch']
+        self.assertEqual(ack['empty_fields'],
+                         ['spec', 'cmd', 'vuc', 'missing'])
+        self.assertIsNone(ack['sent'])
+        self.assertIsNone(ack['command'])
+        self.assertIsNone(ack['reply'])
+        self.assertIsNone(ack['spec'])
+        self.assertIsNone(ack['vuc_frame'])
+        self.assertIsNone(ack['vuc_write_rc'])
+        self.assertFalse(ack['missing'])
+        self.assertTrue(any('guest did not acknowledge the stock dispatch'
+                            in r for r in v['fail_closed']))
+
+    def test_partial_fields_only_name_the_absent_keys(self):
+        v = verdict(self._text([
+            'inject_count=1', 'spec=',
+            'cmd=NAC_TILE_HOME_CMD|sent=1|command=36',
+            'vuc=', 'missing=']))
+        self.assertFalse(v['home'])
+        self.assertEqual(v['dispatch']['empty_fields'],
+                         ['spec', 'vuc', 'missing'])
+        self.assertEqual(v['dispatch']['sent'], '1')
+        self.assertIsNone(v['dispatch']['reply'])
+
+    def test_missing_zero_is_not_the_injector_missing(self):
+        self.assertFalse(H._injector_ack({'missing': '0'})['missing'])
+        self.assertTrue(H._injector_ack({'missing': '1'})['missing'])
+        self.assertFalse(H._injector_ack({'missing': ''})['missing'])
+
+    def test_torn_dispatch_block_fails_closed_without_crashing(self):
+        # BEGIN + SPEAK + one empty payload, then the console tears: no END.
+        v = verdict(self._text(['inject_count=1', 'spec='], end=False))
+        self.assertFalse(v['home'])
+        self.assertTrue(any('dispatch block torn' in r
+                            for r in v['fail_closed']))
+        # the torn block is still read field by field, never indexed
+        self.assertEqual(v['dispatch']['empty_fields'],
+                         ['spec', 'cmd', 'vuc', 'missing'])
+
+
 class ModulePurity(unittest.TestCase):
     def test_no_qemu_imports(self):
         text = (ROOT / 'tools' / 'home_witness.py').read_text()

@@ -98,6 +98,16 @@ def verify_payload(show=2, injects=1, crash=0, sigs=0, probe=0):
             f'probe_markers={probe}']
 
 
+# The console tail recorded at the B10 exception (`/tmp/w5/b8-d1`,
+# console-exception-end.log:906-909, trimmed to the last complete block): the
+# token-paired BASELINE block, with no SIX_HMI_BASE_COUNT marker anywhere.
+RECORDED_B10_CONSOLE = (
+    'HOMEZ 4e3f6f7d BEGIN BASELINE\n'
+    'HOMEZ 4e3f6f7d SPEAK BASELINE\n'
+    'HOMEZ 4e3f6f7d PAYLOAD BASELINE show_count=1\n'
+    'HOMEZ 4e3f6f7d END BASELINE\n')
+
+
 class Harness(unittest.TestCase):
     """Drive W.witness()'s internals: the pieces stage 3/4 call."""
 
@@ -164,6 +174,13 @@ class _Driver:
         if len(base) < 1 and now - st['hw_base_sent'] < 1:
             return 'wait'
         st['home_show_baseline'] = W.hw_count(base)
+        st['hmi_base'] = st['home_show_baseline']
+        st['hmi_base_ok'] = st['home_show_baseline'] is not None
+        st['hmi_base_sent'] = now
+        # the real loop then falls through to the legacy SIX_HMI_BASE_COUNT
+        # step (B10 lived there); mirror it instead of hiding it.
+        if not W.legacy_hmi_base(st, self.console(), now, self.send_cmd):
+            return 'wait'
         return 'dispatch'
 
     def stage4_dispatch(self, tile, now):
@@ -289,6 +306,73 @@ class Wiring(Harness):
         v = d.stage4_verify('apps', now + 5)
         self.assertFalse(v['home'])
         self.assertIn('dispatch blocks=2 (must be 1)', v['fail_closed'])
+
+
+class LegacyHmiBaseStep(unittest.TestCase):
+    """B10 regression: the legacy SIX_HMI_BASE_COUNT baseline parser.
+
+    The token-paired proof settles its baseline from a record and never
+    sends SIX_HMI_BASE_COUNT. The old inline legacy parser ran anyway, saw an
+    empty hit list as "fresh" (``hmi_base_prev`` unset -> -1) and indexed
+    ``base_hits[-1]``: ``IndexError: list index out of range``.
+    """
+
+    def setUp(self):
+        self._env = os.environ.get('SIX_HOME_WITNESS')
+        os.environ.pop('SIX_HOME_WITNESS', None)
+
+    def tearDown(self):
+        if self._env is None:
+            os.environ.pop('SIX_HOME_WITNESS', None)
+        else:
+            os.environ['SIX_HOME_WITNESS'] = self._env
+
+    def test_recorded_b10_console_is_not_parsed_in_witness_mode(self):
+        # exactly the state the home_witness baseline branch leaves behind:
+        # hmi_base_sent set from the RECORD, hmi_base_prev never set.
+        st = {'hw_base_sent': 10.0, 'hmi_base_sent': 11.0,
+              'home_show_baseline': 1, 'hmi_base': 1, 'hmi_base_ok': True}
+        sent = []
+        # before the fix this raised IndexError('list index out of range')
+        self.assertTrue(W.legacy_hmi_base(st, RECORDED_B10_CONSOLE, 12.0,
+                                          sent.append))
+        self.assertEqual(sent, [])
+        self.assertTrue(st['hmi_base_ok'])
+        self.assertEqual(st['hmi_base'], 1)
+
+    def test_recorded_b10_console_reaches_dispatch_without_indexerror(self):
+        d = _Driver(RECORDED_B10_CONSOLE, lambda text: None, FakeServer())
+        d.console_text = 'HOME_WIT_STAGE_WIT_OK\nHOME_WIT_STAGE_INJ_OK\n'
+        token = d.st.setdefault('hw_token', HW.new_token())
+        d.console_text += emit(token, HW.BASELINE, ['show_count=1'])
+        self.assertEqual(d.stage3('media', 1000.0), 'wait')      # sends block
+        # the second tick used to raise from the legacy parser
+        self.assertEqual(d.stage3('media', 1000.5), 'dispatch')
+        self.assertTrue(d.st['hmi_base_ok'])
+        self.assertEqual(d.st['hmi_base'], 1)
+
+    def test_legacy_mode_without_marker_waits_then_fails_closed(self):
+        os.environ['SIX_HOME_WITNESS'] = '0'
+        st, sent = {}, []
+        self.assertFalse(W.legacy_hmi_base(st, RECORDED_B10_CONSOLE, 10.0,
+                                          sent.append))
+        self.assertEqual(len(sent), 1)               # the count command went out
+        self.assertFalse(W.legacy_hmi_base(st, RECORDED_B10_CONSOLE, 11.0,
+                                          sent.append))
+        self.assertTrue(W.legacy_hmi_base(st, RECORDED_B10_CONSOLE, 31.0,
+                                         sent.append))
+        self.assertFalse(st['hmi_base_ok'])          # no baseline: fail closed
+        self.assertEqual(st['home_show_baseline'], 0)
+
+    def test_legacy_mode_reads_a_real_marker(self):
+        os.environ['SIX_HOME_WITNESS'] = '0'
+        st, sent = {}, []
+        self.assertFalse(W.legacy_hmi_base(st, '', 10.0, sent.append))
+        self.assertTrue(W.legacy_hmi_base(st, 'SIX_HMI_BASE_COUNT=3\n', 11.0,
+                                         sent.append))
+        self.assertTrue(st['hmi_base_ok'])
+        self.assertEqual(st['hmi_base'], 3)
+        self.assertEqual(st['home_show_baseline'], 3)
 
 
 class StageHelpers(Harness):

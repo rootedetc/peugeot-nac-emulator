@@ -158,6 +158,50 @@ def hw_count(blocks_) -> int | None:
         return None
 
 
+def legacy_hmi_base(st, text: str, now: float, send) -> bool:
+    """One tick of the legacy SIX_HMI_BASE_COUNT baseline.
+
+    Only the pre-home_witness path (``SIX_HOME_WITNESS=0``) sends and parses
+    this marker. The token-paired proof settles its baseline from its own
+    record and never sends the marker, so there is nothing to parse while it
+    is active: this function is a no-op then. Returns True when the baseline
+    is settled (``st['hmi_base_ok']`` carries the outcome), False while the
+    counted marker is still in flight.
+
+    B10 (2026-12-09): the old inline copy of this parsing ran in BOTH modes.
+    In home_witness mode ``hmi_base_sent`` was already set but
+    ``hmi_base_prev`` was not, so ``len(base_hits) > st.get('hmi_base_prev',
+    -1)`` was true for an EMPTY hit list and ``int(base_hits[-1])`` raised
+    ``IndexError``. An empty hit list is never fresh, and this marker is not
+    parsed at all in witness mode.
+    """
+    if not home_witness_off():
+        return True
+    if 'hmi_base_sent' not in st:
+        st['hmi_base_prev'] = len(
+            re.findall(r'SIX_HMI_BASE_COUNT=(\d+)', text))
+        send('echo SIX_HMI_BASE_BEGIN; '
+             'echo "SIX_HMI_BASE_COUNT=$('
+             '/bin/busybox grep -ac "' + HOME_SHOW_MARKER + '" '
+             '/tmp/nac-combined-hmi.log 2>/dev/null)"; '
+             'echo SIX_HMI_BASE_END')
+        st['hmi_base_sent'] = now
+        return False
+    base_hits = re.findall(r'SIX_HMI_BASE_COUNT=(\d+)', text)
+    # bool(base_hits): no hit is never "fresh", whatever hmi_base_prev holds.
+    fresh = bool(base_hits) and len(base_hits) > st.get('hmi_base_prev', -1)
+    if fresh:
+        st['hmi_base'] = int(base_hits[-1])
+        st['hmi_base_ok'] = True
+    elif now - st['hmi_base_sent'] < 20:
+        return False
+    else:
+        st['hmi_base'] = None   # no baseline: the proof fails closed
+        st['hmi_base_ok'] = False
+    st['home_show_baseline'] = st.get('hmi_base') or 0
+    return True
+
+
 def hw_crash_since(dispatch_t, text: str) -> int:
     """`NAC_RT_CRASH sig=` lines printed after the dispatch block.
 
@@ -1386,27 +1430,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['hmi_base'] = st['home_show_baseline']
                 st['hmi_base_ok'] = st['home_show_baseline'] is not None
                 st['hmi_base_sent'] = now
-            if 'hmi_base_sent' not in st:
-                st['hmi_base_prev'] = len(
-                    re.findall(r'SIX_HMI_BASE_COUNT=(\d+)', console()))
-                send_cmd('echo SIX_HMI_BASE_BEGIN; '
-                         'echo "SIX_HMI_BASE_COUNT=$('
-                         '/bin/busybox grep -ac "' + HOME_SHOW_MARKER + '" '
-                         '/tmp/nac-combined-hmi.log 2>/dev/null)"; '
-                         'echo SIX_HMI_BASE_END')
-                st['hmi_base_sent'] = now
+            elif not legacy_hmi_base(st, console(), now, send_cmd):
                 return None
-            base_hits = re.findall(r'SIX_HMI_BASE_COUNT=(\d+)', console())
-            fresh = len(base_hits) > st.get('hmi_base_prev', -1)
-            if fresh:
-                st['hmi_base'] = int(base_hits[-1])
-                st['hmi_base_ok'] = True
-            elif now - st['hmi_base_sent'] < 20:
-                return None
-            else:
-                st['hmi_base'] = None   # no baseline: the proof fails closed
-                st['hmi_base_ok'] = False
-            st['home_show_baseline'] = st.get('hmi_base') or 0
             # HOME is the vehicle's own input command, not a screen click: the
             # shipped ClientBroker sltForceInputNotification(0x20) reaches
             # CCarouselHandler::sltInputCommandReceived -> requestShow(HMI_2115).
