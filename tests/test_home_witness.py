@@ -133,6 +133,59 @@ class GreenPath(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------
+class VerifyReadRace(unittest.TestCase):
+    """2026-12-09 drive boot: a half-delivered VERIFY block is not a verdict.
+
+    The console delivers the guest's records one line at a time. The drive
+    witness took its verdict as soon as `show_count` had arrived (the carousel
+    was already counted and rendered), so it read a block with no END and no
+    `master_injects` and reported 'verify block torn' although the final
+    console contained the complete block. `verify_complete` is the
+    read-ordering gate the drivers poll; `prove_home` keeps every strict rule.
+    """
+
+    #: exactly what the witness snapshot had: BEGIN/SPEAK/show_count/crash/sigs
+    TORN = (f'{H.MARK} {TOK} BEGIN VERIFY\n'
+            f'{H.MARK} {TOK} SPEAK VERIFY\n'
+            f'{H.MARK} {TOK} PAYLOAD VERIFY show_count=2\n'
+            f'{H.MARK} {TOK} PAYLOAD VERIFY hmi_log_crash=0\n'
+            f'{H.MARK} {TOK} PAYLOAD VERIFY hmi_log_sigs=0\n')
+
+    def test_torn_verify_is_not_complete(self):
+        self.assertFalse(H.verify_complete(self.TORN, TOK))
+        self.assertTrue(H.verify_complete(verify_text(), TOK))
+
+    def test_complete_needs_every_counted_field_and_end(self):
+        for key in H.VERIFY_FIELDS:
+            text = ''.join(line + '\n' for line in verify_text().splitlines()
+                           if f' {key}=' not in line)
+            self.assertFalse(H.verify_complete(text, TOK), key)
+        self.assertFalse(H.verify_complete(verify_text(end=False), TOK))
+
+    def test_duplicate_speak_is_not_complete(self):
+        dup = verify_text().replace(
+            f'{H.MARK} {TOK} PAYLOAD VERIFY show_count=2',
+            f'{H.MARK} {TOK} SPEAK VERIFY\n'
+            f'{H.MARK} {TOK} PAYLOAD VERIFY show_count=2')
+        self.assertFalse(H.verify_complete(dup, TOK))
+
+    def test_other_runs_token_is_not_complete(self):
+        self.assertFalse(H.verify_complete(verify_text('deadbeef'), TOK))
+
+    def test_torn_snapshot_fails_closed_but_the_final_block_passes(self):
+        v = verdict(baseline_text() + dispatch_text() + self.TORN)
+        self.assertFalse(v['home'])
+        self.assertIn('verify block torn (no clean SPEAK/END)',
+                      v['fail_closed'])
+        self.assertIn('master inject count missing or garbled',
+                      v['fail_closed'])
+        # the same run's FINAL console: the complete block is a counted pass
+        v = verdict(baseline_text() + dispatch_text() + verify_text())
+        self.assertTrue(v['home'], v['fail_closed'])
+        self.assertEqual(v['home_proof'], 'counted-requestShow-1')
+
+
+# --------------------------------------------------------------------------
 class ConsoleArtifacts(unittest.TestCase):
     """The apps-run2 failure mode: text present, verdict must still be honest."""
 

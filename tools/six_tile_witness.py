@@ -1599,7 +1599,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     send_cmd(HW.verify_command(st['hw_token']))
                     st['hw_ver_sent'] = now
                     return None
-                ver = HW.blocks(HW.parse_records(console(), st['hw_token']),
+                text_now = console()
+                ver = HW.blocks(HW.parse_records(text_now, st['hw_token']),
                                 HW.VERIFY)
                 shows = hw_count(ver)
                 frame = hmi_frame_stats(server)
@@ -1611,15 +1612,23 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 shown = (shows is not None
                          and st.get('home_show_baseline') is not None
                          and shows - st['home_show_baseline'] >= 1)
-                # Wait for the carousel to be BOTH counted and rendered; or, if
-                # that never happens, for the bounded settle to run out.
+                # Wait for the VERIFY block to be COMPLETE (its own SPEAK, END
+                # and every counted field) and the carousel to be both counted
+                # and rendered; or, if that never happens, for the bounded
+                # settle to run out (the final text then fails closed on
+                # whatever is missing).
+                verify_done = HW.verify_complete(text_now, st['hw_token'])
                 if (now - st['hw_ver_sent'] < HW.HOME_SETTLE + HOME_WAIT
-                        and not (shown and fresh
+                        and not (verify_done and shown and fresh
                                  and frame['nonblack'] >= home_threshold(tile))):
                     return None
-                crash_since = hw_crash_since(disp_t, console())
+                # The verdict reads the console as it is NOW, after the wait:
+                # never the torn snapshot the wait condition saw (the
+                # 2026-12-09 drive boot read show_count before END VERIFY).
+                final = console()
+                crash_since = hw_crash_since(disp_t, final)
                 v = HW.prove_home(
-                    text=console(), token=st['hw_token'], tile=tile,
+                    text=final, token=st['hw_token'], tile=tile,
                     dispatch_index=st.get('hw_dispatch_n', 0),
                     frame_t=frame.get('frame_t'),
                     dispatch_t=st.get('hw_disp_sent'),

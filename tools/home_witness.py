@@ -317,6 +317,43 @@ def values(block: dict) -> dict:
     return vals
 
 
+# The counted fields a VERIFY block carries, in emission order. The console
+# delivers the guest's records one line at a time; a verdict taken between them
+# is a read race, not a HOME result (2026-12-09 drive boot: show_count had
+# arrived, master_injects/END had not, and the witness snapshotted). This is a
+# READ-ORDERING rule for the drivers below, never a pass rule: prove_home still
+# applies every strict check to whatever block it is given.
+VERIFY_FIELDS = ('show_count', 'hmi_log_crash', 'hmi_log_sigs',
+                 'master_injects', 'probe_markers')
+
+
+def block_complete(block: dict | None) -> bool:
+    """Strict-grammar completeness of ONE parsed block: own SPEAK and END."""
+    return bool(block and block.get('spoke') and not block.get('duplicate_speak')
+                and block.get('ended'))
+
+
+def newest_block(records: list[dict], tag: str) -> dict | None:
+    """The newest parsed block for ``tag`` (None when the console has none)."""
+    found = blocks(records, tag)
+    return found[-1] if found else None
+
+
+def verify_complete(text: str, token: str) -> bool:
+    """True when the newest VERIFY block in ``text`` is complete and counted.
+
+    A driver polls this while the block is still arriving (bounded); when the
+    bound runs out it hands the FINAL text to `prove_home`, which fails closed
+    on a torn block with the same reason as before. It never turns a doubt
+    into a pass and never changes the strict record grammar.
+    """
+    block = newest_block(parse_records(text, token), VERIFY)
+    if not block_complete(block):
+        return False
+    vals = values(block)
+    return all(str(vals.get(key) or '').strip() for key in VERIFY_FIELDS)
+
+
 def count_crash_lines(text: str) -> int:
     """`NAC_RT_CRASH sig=` lines in the console (line-anchored, whole text).
 
@@ -612,8 +649,9 @@ def summary_verdict(tile_verdicts: dict, *, tiles=None) -> dict:
 
 __all__ = [
     'HOME_SHOW_MARKER', 'HOME_COMMANDS', 'BASELINE', 'DISPATCH', 'VERIFY',
-    'HELPER', 'INJECTOR', 'stage_commands', 'baseline_command',
-    'dispatch_command', 'verify_command', 'new_token', 'parse_records',
-    'blocks', 'values', 'prove_home', 'assert_single_dispatch',
+    'VERIFY_FIELDS', 'HELPER', 'INJECTOR', 'stage_commands',
+    'baseline_command', 'dispatch_command', 'verify_command', 'new_token',
+    'parse_records', 'blocks', 'values', 'block_complete', 'newest_block',
+    'verify_complete', 'prove_home', 'assert_single_dispatch',
     'summary_verdict', 'count_crash_lines',
 ]

@@ -82,6 +82,16 @@ def verify_text(token=TOK, *, show=2, injects=1, crash=0, sigs=0, probe=0):
     return s + f'{H.MARK} {token} END VERIFY\n'
 
 
+def torn_verify_text(token=TOK, show=2):
+    """The VERIFY block as the 2026-12-09 drive witness snapshot read it:
+    BEGIN/SPEAK/show_count/hmi_log_crash/hmi_log_sigs, then nothing yet."""
+    return (f'{H.MARK} {token} BEGIN VERIFY\n'
+            f'{H.MARK} {token} SPEAK VERIFY\n'
+            f'{H.MARK} {token} PAYLOAD VERIFY show_count={show}\n'
+            f'{H.MARK} {token} PAYLOAD VERIFY hmi_log_crash=0\n'
+            f'{H.MARK} {token} PAYLOAD VERIFY hmi_log_sigs=0\n')
+
+
 GREEN_CONSOLE = (baseline_text() + dispatch_text() + verify_text())
 
 
@@ -564,6 +574,79 @@ class ConsoleArtefacts(GreenPath):
                         rep['home_reasons'])
         self.assertEqual(w.sent[:2], [H.dispatch_command(w.hw_token, '36'),
                                      H.baseline_command(w.hw_token)])
+
+
+class VerifyReadRace(Base):
+    """2026-12-09 drive: the VERIFY block arrives line by line.
+
+    The drive verdict was taken as soon as show_count had arrived (the
+    carousel was counted and rendered), so it read a torn block: home=False
+    with 'verify block torn' / 'master inject count missing or garbled'
+    although the FINAL console contained the complete block. The fix waits
+    (bounded) for the block's END and re-reads the console for the verdict.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.w.open_ready = True
+        self.w.open_report_row = {'open': True, 'reasons': []}
+        self.w.open_info = self.written_open_png()
+        self.server = FakeServer(frame_t=105.0, nonblack=180000)
+        self.w.server = self.server
+
+    def console_steps(self, *, injects=1, torn_ticks=4):
+        """console_for(): a torn VERIFY for ``torn_ticks`` calls, then complete."""
+        state = {'n': 0}
+
+        def tour(sent, _tok=None):
+            tok = self.w.hw_token
+            text = honest_console(sent, token=tok, verify='')
+            if any('VERIFY' in c for c in sent):
+                state['n'] += 1
+                if state['n'] <= torn_ticks:
+                    return text + torn_verify_text(tok)
+                return text + verify_text(token=tok, injects=injects)
+            return text
+        return tour
+
+    def test_waits_for_end_verify_and_passes_from_the_final_block(self):
+        rc = self.run_home(server=self.server,
+                           console_for=self.console_steps())
+        self.assertEqual(rc, 0, self.report())
+        rep = self.report()
+        self.assertTrue(rep['home'], rep['home_reasons'])
+        self.assertEqual(rep['home_verdict']['verify']['master_injects'], 1)
+        self.assertEqual(rep['home_proof'], 'counted-requestShow-1')
+
+    def test_genuinely_torn_final_console_is_no_claim(self):
+        def tour(sent, _tok=None):
+            tok = self.w.hw_token
+            text = honest_console(sent, token=tok, verify='')
+            if any('VERIFY' in c for c in sent):
+                return text + torn_verify_text(tok)
+            return text
+        import six_tile_witness as SIX  # noqa: PLC0415
+        with patch.object(H, 'HOME_SETTLE', 1), patch.object(SIX, 'HOME_WAIT', 1):
+            rc = self.run_home(server=self.server, console_for=tour)
+        self.assertEqual(rc, 1, self.report())
+        rep = self.report()
+        self.assertFalse(rep['home'])
+        self.assertTrue(any('verify block torn' in r
+                            for r in rep['home_reasons']), rep['home_reasons'])
+
+    def test_complete_final_block_names_its_own_reason_not_the_race(self):
+        # Drive-shaped: the final block is complete, but master_injects=2 (an
+        # unrelated pre-dispatch force_input). The unchanged double-dispatch
+        # rule keeps it no-claim; what must disappear is the TORN reason.
+        rc = self.run_home(server=self.server,
+                           console_for=self.console_steps(injects=2))
+        self.assertEqual(rc, 1, self.report())
+        rep = self.report()
+        self.assertFalse(rep['home'])
+        self.assertTrue(any('double dispatch' in r
+                            for r in rep['home_reasons']), rep['home_reasons'])
+        self.assertFalse(any('verify block torn' in r
+                             for r in rep['home_reasons']), rep['home_reasons'])
 
 
 # --------------------------------------------------------------------------
