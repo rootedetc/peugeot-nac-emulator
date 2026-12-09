@@ -1,0 +1,9 @@
+# packed scripts in rt.cpio.gz (built in this worktree)
+$ grep -n preload_handoff nac/nac-tile-apps.sh
+1764:            echo "NAC_TILE_FAKE_UNIT tile=$t unit=ovip-sys-veh-climate.service preload_handoff=1"
+$ grep -n NAC_FAKE_UNIT_PRELOAD nac/nac-fake-unit.sh
+22:# never help. Callers put such preloads in NAC_FAKE_UNIT_PRELOAD instead;
+34:    [ -n "${NAC_FAKE_UNIT_PRELOAD:-}" ] && pre="${pre:+$pre:}$NAC_FAKE_UNIT_PRELOAD"
+37:    unset NAC_FAKE_UNIT_PRELOAD
+45:if [ -n "${NAC_FAKE_UNIT_PRELOAD:-}" ]; then
+46:    echo "NAC_FAKE_UNIT_PRELOAD handoff=1 exec_only=1 path=$NAC_FAKE_UNIT_PRELOAD"

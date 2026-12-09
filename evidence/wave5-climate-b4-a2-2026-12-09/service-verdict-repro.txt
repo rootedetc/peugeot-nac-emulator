@@ -1,0 +1,9 @@
+# _service_verdict on the witness own saved console snapshot
+printed verdict: (False, False)
+input line: NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1
+input line: NAC_TILE_CLIMATE_OWNER_PID name=com.ovip.hmi.ClimateService    uint32 3120
+input line: NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+input line: NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1
+input line: NAC_TILE_CLIMATE_OWNER_PID name=com.ovip.hmi.ClimateService    uint32 3120
+input line: NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+cause: OWNER_PID lines contain the substring NAC_TILE_CLIMATE_OWNER; they have name= but no owned= token, so expected/alias are overwritten with None==1 -> False
