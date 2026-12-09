@@ -1,0 +1,51 @@
+{
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-phone-mock.log",
+      "status": "absent"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-profile-mock.log",
+      "status": "absent"
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "media_db": {
+    "name": "jukebox.db",
+    "ok": false,
+    "reason": "no_frame",
+    "verdict": "no-claim"
+  },
+  "profile_stub": {
+    "completed": true,
+    "counts": {
+      "det_notify_op1": 0,
+      "det_notify_op2": 0,
+      "det_ready": 0,
+      "det_register": 0,
+      "edges": 0,
+      "notify_all": 0,
+      "notify_op1": 0,
+      "notify_op2": 0,
+      "promote": 0,
+      "ready": 0,
+      "register": 0,
+      "register_all": 0,
+      "skipped": 0
+    },
+    "log": {
+      "path": "/tmp/nac-profile-mock.log",
+      "present": "0"
+    },
+    "present": true
+  },
+  "vehicle_tested": false
+}
