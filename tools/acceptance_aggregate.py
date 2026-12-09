@@ -700,10 +700,28 @@ def tile_verdict(tt: str, ev: Path, summary: dict) -> dict:
             rec['home_proof'] = hv.get('home_proof')
             rec['show_delta'] = hv.get('show_delta')
             vc = hv.get('verify') or {}
-            inj = vc.get('master_injects')
-            if inj is not None and int(inj) > 1:
-                rec['fail'].append('master injected %s input commands (double '
-                                   'dispatch artefact)' % inj)
+            dc = hv.get('dispatch') or {}
+            # Windowed dispatch count (B12): the injector's own count and the
+            # HOME force_inputs inside its BEGIN/END block decide. The
+            # whole-log master_injects also counts unrelated app input (the
+            # 2026-12-09 drive boot's pre-dispatch cmd=98079), so it is never a
+            # rule here; it is read only for verdicts recorded before the
+            # windowed fields existed.
+            ic = dc.get('inject_count')
+            win = dc.get('window_home_inputs')
+            if ic is not None and int(ic) != 1:
+                rec['fail'].append('injector dispatch count %s (double '
+                                   'dispatch artefact)' % ic)
+            if win is not None and int(win) > 1:
+                rec['fail'].append('master injected %s HOME input commands '
+                                   'inside the injector window (double '
+                                   'dispatch artefact)' % win)
+            if ic is None and win is None:
+                legacy = vc.get('master_injects')
+                if legacy is not None and int(legacy) > 1:
+                    rec['fail'].append('master injected %s input commands '
+                                       '(legacy whole-log verdict; double '
+                                       'dispatch artefact)' % legacy)
             if int(hv.get('crash_lines_console') or 0) > 0:
                 rec['fail'].append('console carries crash lines at verdict time')
             if int(hv.get('crash_lines_since_dispatch') or 0) > 0:

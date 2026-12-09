@@ -317,6 +317,26 @@ class TestTiles(unittest.TestCase):
         self.assertEqual(row.verdict, A.FAIL, row.reason)
         self.assertIn('drive', row.reason)
 
+    def test_whole_log_master_inject_count_is_not_a_double_dispatch(self):
+        # 2026-12-09 drive: the whole master log counts an unrelated
+        # pre-dispatch force_input (cmd=98079); the injector window carried one
+        # dispatch. The window decides; the whole-log count is reported only.
+        ev = self.tmp / 'run1'
+        witness_dir(ev)
+        home_mutation(ev, 'drive',
+                      verify={'master_injects_whole_log': 2},
+                      dispatch={'inject_count': 1, 'window_home_inputs': 1})
+        row = self.row(ev)
+        self.assertEqual(row.verdict, A.PASS, row.reason)
+
+    def test_windowed_double_dispatch_is_fail(self):
+        ev = self.tmp / 'run1'
+        witness_dir(ev)
+        home_mutation(ev, 'drive',
+                      dispatch={'inject_count': 2, 'window_home_inputs': 2})
+        row = self.row(ev)
+        self.assertEqual(row.verdict, A.FAIL, row.reason)
+
     def test_post_home_crash_is_fail(self):
         ev = self.tmp / 'run1'
         witness_dir(ev)
