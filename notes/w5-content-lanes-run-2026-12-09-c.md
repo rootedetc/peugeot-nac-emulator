@@ -83,3 +83,73 @@ shipped Settings process to print its own PCL identity and declare
 **Evidence:** `evidence/wave5-settings-b9-2026-12-09/` (`console-final-end.log`,
 `summary.json`, `route.json`, `tour-run.json`, `b9.json`, `00-carousel.png`,
 `01-settings-open.png`, `01-settings-home.png`).
+
+---
+
+## L1 — SWL retry4c (package on the USB second medium): NO-CLAIM
+
+**Accept markers reached:** the transport and the media read, **not** the
+verifier. Guest console (final run, `/tmp/w5/swl4c-6`, evidence
+`evidence/wave5-swl-retry4c-2026-12-09/console.log`):
+
+```
+NAC_SWL_SESSION_READY rc=0 slot=6
+NAC_SWL_SESSION_BEGIN stage=probe delivered=/tmp/nac media=/media/swl-pkg/001315031692686757
+NAC_SWL_ENTRY_IMAGE_DEV source=hint dev=/dev/sda
+[  497.426302] EXT4-fs (sda): mounted filesystem without journal. Opts: noload
+NAC_SWL_ENTRY_IMAGE label=NAC_SWL_PKG dev=/dev/sda mount=/media/swl-pkg ro=1
+NAC_SWL_ENTRY_MEDIA file=/media/swl-pkg/001315031692686757/MediaHeader/MediaVersion.ini bytes=4524 sha256=ad322b19b5ab5f479e6db3f41c41f29c2007f0cccfb5fae8d0013e808f0e1317
+NAC_SWL_ENTRY_LAUNCH helper=/tmp/nac/nac-swl-validate-probe
+Segmentation fault
+NAC_SWL_ENTRY_END helper_rc=139 mount_ro=1
+```
+
+QEMU-side proof of the medium (same console): `usb-storage 1-1:1.0: USB Mass
+Storage device detected`, `scsi0 : usb-storage`, `sd 0:0:0:0: [sda] 18241536
+512-byte logical blocks: (9.33 GB/8.69 GiB)`, `[sda] Write Protect is on`,
+`sda: unknown partition table`, `[sda] Attached SCSI disk`.
+
+Readout (`python3 tools/swl_validate_readout.py /tmp/w5/swl4c-6/console.log`):
+
+```
+SWL_READOUT ladder=none
+SWL_VERDICT class=no-run id=no-helper-markers
+ACCEPT none class=no-run first-marker=absent
+```
+
+**Verdict: no-claim.** The package medium works end to end (USB mass storage →
+`/dev/sda` → read-only ext4 mount → MediaVersion.ini read with the expected
+4524 bytes / `ad322b19…` sha256); the helper then **segfaults (rc=139) before
+printing any `NAC_SWL_HELPER_*` marker**, so no verifier call site
+(`CMS_verify` flags etc.) was observed and the §6.3 ladder is empty.
+
+**Harness fixes this lane needed** (committed `0d2d31d6` + the marker-echo fix;
+all in the lane's own tooling, no shipped byte):
+`tools/swl_validate_run2.sh` (inverted preflight mtime check, dtb path,
+transport-image top dir, 3.10-compatible ext4 features),
+`tools/swl_validate_session2.py` (compiled prompt regex, live `os.read`
+console pump, console feeder during the entry/mailbox handshake, real liveness
+echo command, mailbox stamp wait that could never succeed, 180 s delivery
+budget, marker prefix built in a shell variable so the echoed command text
+cannot be read as a guest marker), `emulator-rt/guest/swl-probe.sh` (device
+hint re-checked inside the retry loop - the SCSI scan is async; block-device
+dump on failure) and `tests/test_swl_session_extra_cmd.py` (models the real
+mailbox: the text is executed by `/bin/sh -c`).
+
+**Inert knob:** `NAC_PROFILE_DET` is forwarded by `qemu_rt3` but this lane's
+`build_lane_assignments()` keeps only `NAC_RT_*`/`NAC_TILE_*`/`NAC_MOCK_*`
+names, so the guest ran `NAC_RT_PROFILE_MOCK_DET det=0 stock=1` despite
+`NAC_PROFILE_DET=1` on the host. It is inert in the SWL lane.
+
+**Environment:** `rt.cpio.gz` sha256 `06da1165…76fd5` (rebuilt once after the
+probe change), `swl-pkg.ext4` sha256 `b1ab374d…db2496` (9,339,666,432 bytes;
+built from `extract/SWL` so the image root is `001315031692686757/`). The card's
+one-liner needed `--media-dev /dev/sda` (no udev inside the chroot; the hint is
+the documented path) and the transport-image feature fixes above.
+
+**Next discriminator:** the helper's fault PC. Run the helper under the crash
+preload (`NAC_RT_CRASH_PRELOAD=1` does not reach this helper; preload it
+explicitly) or gdb inside the guest, and check its `dlopen` dependencies for
+`libswlprodext.so` before calling `SwlProdValidateMedia` again. A mount or
+readout failure after that is a harness finding, not a package verdict; not a
+P2(a) pass under any outcome (no PSA anchor, broken official signature).

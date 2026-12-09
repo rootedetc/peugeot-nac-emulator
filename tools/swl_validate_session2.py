@@ -168,11 +168,11 @@ def probe_command(media=DEFAULT_MEDIA, calls="1", dlt_probe="1",
     /proc/mounts or the probe fails closed.
     """
     return (
-        'set -- {dirs}; d=""; for c in "$@"; do '
+        'M=NAC_SWL_SESSION; set -- {dirs}; d=""; for c in "$@"; do '
         '[ -f "$c/swl-probe.sh" ] && {{ d="$c"; break; }}; done; '
         'if [ -z "$d" ]; then echo '
-        '"NAC_SWL_SESSION_FAIL reason=probe_not_found dirs=$*"; '
-        'else echo "NAC_SWL_SESSION_BEGIN stage=probe delivered=$d media={media}"; '
+        '"${{M}}_FAIL reason=probe_not_found dirs=$*"; '
+        'else echo "${{M}}_BEGIN stage=probe delivered=$d media={media}"; '
         'NAC_SWL_VALIDATE_PROBE=1 NAC_SWL_MEDIA_PATH={media} '
         'NAC_SWL_CALLS={calls} NAC_SWL_DLT_PROBE={dlt} '
         'NAC_SWL_MEDIA_DEVICE={dev} '

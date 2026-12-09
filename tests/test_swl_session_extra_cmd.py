@@ -309,8 +309,13 @@ class CommandText(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         # It must echo SESSION_BEGIN before the exec, and exec exactly once.
+        # The marker prefix is built in a shell variable on purpose: the
+        # mailbox echoes the whole command text, and a literal marker there
+        # can land at a line start (kernel output interleaving) and be read as
+        # the guest's own line (2026-12-09 run C).
         self.assertEqual(text.count('exec /bin/sh'), 1)
-        self.assertLess(text.index('NAC_SWL_SESSION_BEGIN'),
+        self.assertIn('${M}_BEGIN', text)
+        self.assertLess(text.index('${M}_BEGIN'),
                         text.index('exec /bin/sh'))
 
     def test_probe_command_carries_every_switch(self):
