@@ -1,0 +1,14 @@
+guest-artifacts.json ABSENT
+guest-logs/ ABSENT
+
+Reason: the B13 guest-artifact export (tools/guest_artifact_export.py) is wired
+only into tools/six_tile_witness.py. tools/climate_witness.py does not call it,
+so this lane produces no guest-artifacts.json and no guest-logs/ directory.
+Nothing was fabricated or hand-copied in their place.
+
+Checked: ls /tmp/w5/climate-b-8/guest-artifacts.json /tmp/w5/climate-b-8/guest-logs
+  -> No such file or directory (see absence-checks.txt).
+
+Substitute channel: the guest's own NAC_TILE_CLIMATE_REPORT block in the
+console (nac-tile-apps.sh climate_report) plus the witness's saved console.
+In this run the report never ran because the app was never launched.

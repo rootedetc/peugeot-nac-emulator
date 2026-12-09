@@ -1,0 +1,6 @@
+READY wave5-climate-L8b slot=8 qemu_others=slots6,7,9 at=2026-12-09 12:56-13:01 local (dir mtimes)
+WT=/private/tmp/nac-w5/climate-b BRANCH=zeron/w5-climate-b BASE=origin/main@891a514b HEAD=5b6619b1
+OUT=/tmp/w5/climate-b-8 RUN_DIR=/tmp/nac-climate-climate-b-8
+PIN payload_sha256=6ba0308c01a6b5eb5e73894bc387d63cc2acf8570fa5a6090a13fa368ea19d3b rootfs_sha256=6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d
+COMMAND NAC_PROFILE_DET=1 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=8 NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 NAC_RT_MEM=1G NAC_RT_AFW_NATIVE=1 NAC_RT_SEED_RCT=0 NAC_RT_SEED_RCT_FACTORY=0 NAC_RT_PCL_FIXTURE=0 sh tools/qemu_gate.sh python3 -u tools/climate_witness.py --out /tmp/w5/climate-b-8 --secs 900 --luc-unit ovip-sys-veh-climate --probe-mode none
+CARD_DEVIATIONS --run-dir dropped (not a climate_witness CLI flag; pinned by tests/test_climate_b8.py), --out renamed per spawn instruction, NAC_PROFILE_DET=1 prepended per post-B8 switch

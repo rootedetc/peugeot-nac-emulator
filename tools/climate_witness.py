@@ -613,6 +613,17 @@ def main():
         # savevm/loadvm lanes.
         'NAC_RT_STREAM_PARK': '0',
     })
+    # The three persistence-seed entries above are lane DEFAULTS, not forces.
+    # The b4-run3 variant (b) measures the UNSEEDED store by passing
+    # NAC_RT_SEED_RCT=0 NAC_RT_SEED_RCT_FACTORY=0 NAC_RT_PCL_FIXTURE=0, and
+    # hmi-start.sh reads those values from the guest entry line: without this
+    # restore the update above would silently rewrite them to 1 and the
+    # variant would be INERT (measured on the seeded store, not the unseeded
+    # one). A caller-provided value wins; the defaults stay when unset.
+    for _seed in ('NAC_RT_SEED_RCT', 'NAC_RT_SEED_RCT_FACTORY',
+                  'NAC_RT_PCL_FIXTURE'):
+        if _seed in env_backup:
+            os.environ[_seed] = env_backup[_seed]
     if a.mode == 'app':
         os.environ['NAC_RT_APP'] = ('/usr/bin/ovip/Vehicle/ClimateApplication/'
                                     'ClimateApplication')
