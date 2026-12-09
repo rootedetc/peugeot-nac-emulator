@@ -1,0 +1,76 @@
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+CLIMATE_START_BG
+/ # NAC_TILE_START_BEGIN tile=climate mode=start
+NAC_TILE_PRE_MASTER_WAIT tile=climate wait=0s owned=1
+NAC_TILE_LUC_ARM tile=climate unit=ovip-sys-veh-climate.service state=armed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_TILE_APP_LAUNCH tile=climate pid=3109 port=5562 bin=/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication
+NAC_TILE_START_RC tile=climate rc=0
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_LUC_SESSION begin_registration
+method return sender=:1.182 -> dest=:1.192 reply_serial=2
+NAC_LUC_SESSION register name=LUCRegisterSession owner=HmiLc
+method return sender=:1.3 -> dest=:1.194 reply_serial=2
+   int32 1
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_LUC_SESSION activate name=LUCRegisterSession
+method return sender=:1.3 -> dest=:1.196 reply_serial=2
+   int32 1
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=06dafd5f4131b7c0a1b5d3cb000004a5
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_SET call=150 n=1 total=28
+NAC_MOCK_VEHICLE_REGISTER n=24 ids=407,482,634,641,642,643,644,645,646,647,648,649,650,651,652,653,654,655,656,659,718,719,720,741
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=24 total=24 ids=407,482,634,641,642,643,644,645,646,647,648,649,650,651,652,653,654,655,656,659,718,719,720,741
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.198 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=34
+REGREPLY_MATCH member=onRegisterApplication sender=:1.198 dest=com.ovip.afw.ApplicationExecutionControl serial=34 sig=t
+REGREPLY SENT to=:1.198 reply_serial=34 out=9 sig=t appid=1 answered=5
+REGREPLY_MSG shared type=1 member=onRequestApplicationDetails sender=:1.74 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ManagementService.ManagementServiceInterface sig=atai serial=342
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_LUC_SESSION register name=AudioLUCRegisterSession owner=AudioSystemAdapter
+method return sender=:1.3 -> dest=:1.202 reply_serial=2
+   int32 1
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1
+NAC_TILE_CLIMATE_OWNER_PID name=com.ovip.hmi.ClimateService    uint32 3120
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+--- introspect
+NAC_LUC_SESSION activate name=AudioLUCRegisterSession
+method return sender=:1.3 -> dest=:1.209 reply_serial=2
+   int32 1
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+method return sender=:1.198 -> dest=:1.208 reply_serial=2
+   string "<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="com.ovip.hmi.ClimateHMIService">
+    <signal name="sgnClimateDataNotification">
+      <arg direction="out" type="i"/>
+      <arg direction="out" type="s"/>
+--- watch
+--- exit
+--- applog
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
