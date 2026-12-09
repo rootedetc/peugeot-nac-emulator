@@ -1,0 +1,56 @@
+{
+  "accept_line": "ACCEPT region_nonblack=0 threshold=200 obc=none",
+  "console": {
+    "chain_counts": {
+      "auton_odb": 0,
+      "autonomie": 0,
+      "conso_inst": 0,
+      "conso_odb": 0,
+      "conso_traj": 0,
+      "dist_trajet": 0,
+      "obc_gate": 0,
+      "obc_notify": 0,
+      "vit_moy": 0
+    },
+    "chain_first_line": {
+      "auton_odb": null,
+      "autonomie": null,
+      "conso_inst": null,
+      "conso_odb": null,
+      "conso_traj": null,
+      "dist_trajet": null,
+      "obc_gate": null,
+      "obc_notify": null,
+      "vit_moy": null
+    },
+    "launch_line": 1545,
+    "lines": 4885,
+    "post_launch_max_total": 264,
+    "post_launch_registers": 23,
+    "register_lines": 27
+  },
+  "frame": {
+    "h": 720,
+    "nonblack": 359319,
+    "sequence": 12,
+    "sha256": "c3e98f14acec9c48d6bf5954228ca64f8838e9cc55a122f81d910cb0ae7ad435",
+    "stream": "drive",
+    "w": 1920
+  },
+  "installability_verified": false,
+  "installable": false,
+  "obc_values_seen": [],
+  "reason": "content region 0 < threshold 200 (the 2026-12-06 shape; sensor ids alone are not rendering)",
+  "region": {
+    "x0": 360,
+    "x1": 1560,
+    "y0": 120,
+    "y1": 600
+  },
+  "region_nonblack": 0,
+  "region_source": "png",
+  "threshold": 200,
+  "vehicle_tested": false,
+  "verdict": "no-content"
+}
+readout_rc=1

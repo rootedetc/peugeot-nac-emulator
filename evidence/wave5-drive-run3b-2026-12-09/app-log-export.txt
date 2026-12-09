@@ -1,0 +1,26 @@
+B19 app-log export status for this run (drive tile)
+====================================================
+Console declaration (console-final-end.log):
+  SIX_APP_LOG_GROUP group=app matches=0 globs=/tmp/nac-tile-apps/apps.log
+  SIX_APP_LOG_GROUP group=hmi matches=16 globs=/tmp/nac-hmi-*.log,/tmp/nac-combined-hmi.log
+  SIX_APP_LOG_GROUP group=nav matches=0 globs=/tmp/nac-nav-*.log,/tmp/nac-tile-apps/navkit.log
+  SIX_APP_LOG_GROUP group=watch matches=1 globs=/tmp/nac-dbus-watch.log
+
+The per-tile Drive app log is /tmp/nac-tile-apps/drive.log (nac-tile-apps.sh
+$work/$tile.log; the same path the timeout dump reads as SIX_LOG_drive tail -100).
+It was NOT exported because six_tile_witness.finish() calls
+  sh /tmp/nac/nac-evidence.sh finish <current() or 'apps'>
+and current() is None once the single-tile loop has advanced
+(tools/six_tile_witness.py:759-771). The export therefore globbed apps.log,
+which does not exist in this lane. This is a B19 tile-argument gap, not a
+silent app and not an absent drive.log in the guest.
+
+CObcLogic-relevant excerpt (grep of every exported app log):
+  $ grep -rac 'CObcLogic::' /tmp/w5/drive-r3-7/app-logs/
+  -> 0 in every exported file (nac-combined-hmi.log, nac-hmi-*.log, nac-dbus-watch.log)
+  drive.log: NOT EXPORTED (see above) -> sha256 unavailable, excerpt undecidable
+
+Also 0 in the console 60/100-line SIX_LOG_drive window and in
+console-final-end.log as a whole. U2 (never called vs not captured) is
+therefore still UNDECIDED; this run does not convert an uncaptured sink into
+a negative.
