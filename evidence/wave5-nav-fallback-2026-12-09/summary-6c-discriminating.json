@@ -1,0 +1,105 @@
+{
+  "tiles": [
+    "nav"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "nav": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 3000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": false,
+      "retries": 1,
+      "home_queued": false,
+      "home_focus": null,
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "none",
+      "bridge_loaded": true,
+      "gl_swap": false,
+      "capture_skip": false,
+      "frame": null,
+      "attempt_errors": [
+        {
+          "attempt": 1,
+          "errors": [
+            "app died before bus ownership"
+          ],
+          "pixels": 0
+        }
+      ],
+      "errors": [
+        "app died before bus ownership"
+      ]
+    }
+  },
+  "evidence": "/tmp/w5/nav-fb-6c",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "exception",
+  "finished": "2026-12-09T13:08:32",
+  "owner_map": {
+    "ready": true,
+    "refused": false,
+    "manifest_sha256": "e15a08496603ad93e70f3839fbb9978bb5a5f7a855710a790684024d137fca8c"
+  },
+  "preflight": "e=org.freedesktop.DBus method=GetNameOwner\nNAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nNAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm\nPRE_DLT\n1970/01/01 02:53:10.411999   13063719 004 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( ERG_OVIP_HMI_LAST_APP_ID_VALID , 0 )]\n1970/01/01 02:53:10.411999   13063719 005 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( ERG_OVIP_HMI_LAST_APP_ID , 0 )]\n1970/01/01 02:53:10.411999   13063719 006 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( ERG_OVIP_HMI_LAST_APP_ID_VALID_TMP , 255 )]\n1970/01/01 02:53:10.411999   13063719 007 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( ERG_OVIP_HMI_LAST_APP_ID_TMP , 0 )]\n1970/01/01 02:53:10.471999   13079919 235 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::CKey( ERG_OVIP_HMI_LAST_APP_ID_VALID , 0 )]\n1970/01/01 02:53:10.471999   13079919 236 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::CKey( ERG_OVIP_HMI_LAST_APP_ID , 0 )]\n1970/01/01 02:53:10.511999   13119460 046 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(qint8: 0 ): FALSE]\n1970/01/01 02:53:10.511999   13119460 047 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(quint8: 0 ): FALSE]\n1970/01/01 02:53:10.520021   13120379 059 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(QString: en-EN ): FALSE]\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=off\nNAC_TILE_PHONE_KEY_PROBE=0\nNAC_TILE_PHONE_KEYS=\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=\nNAC_PHONE_MOCK_ACTIVATION=\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "home_witness": {
+    "pass": false,
+    "tiles": {
+      "nav": {
+        "verdict": "separate:nav",
+        "open": false,
+        "home": false
+      }
+    },
+    "separate": [
+      "nav"
+    ],
+    "vehicle_tested": false,
+    "installable": false,
+    "helper_stage_failed": null,
+    "token": null,
+    "witness_dispatches_total": 0
+  },
+  "home_verdicts": {
+    "nav": null
+  },
+  "nav_acceptance": {
+    "provider_ready": false,
+    "hook_started": false,
+    "provider_requests": 0,
+    "nds_diagnostics": [],
+    "profile_crash_text": [],
+    "nav_launched": true,
+    "result": "no_claim",
+    "reason": "provider never started in this boot"
+  },
+  "nav_holder": {
+    "markers": [],
+    "gate_markers": [],
+    "bias": null,
+    "holder": null,
+    "bound": null,
+    "managers": [],
+    "manager_real": false,
+    "this_bad": false,
+    "gate_rc_first": null,
+    "fd04_rc": null,
+    "crash_counts": {
+      "0x3823a168": 0,
+      "0x38f8b2cc": 38
+    },
+    "verdict": "no_claim: no gate markers and no 0x3823a168 count in this console",
+    "crash_0x38f8b2cc_count": 38
+  }
+}

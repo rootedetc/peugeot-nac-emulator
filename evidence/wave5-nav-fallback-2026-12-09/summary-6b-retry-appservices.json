@@ -1,0 +1,94 @@
+{
+  "tiles": [
+    "nav"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "nav": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 3000,
+      "queued": true,
+      "launched": false,
+      "connected": false,
+      "connected_frame": false,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": null,
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "none",
+      "bridge_loaded": false,
+      "gl_swap": false,
+      "capture_skip": false,
+      "frame": null,
+      "attempt_errors": [],
+      "errors": [
+        "preland_save_unconfirmed"
+      ]
+    }
+  },
+  "evidence": "/tmp/w5/nav-fb-6b",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "preland-save-unconfirmed",
+  "finished": "2026-12-09T12:59:47",
+  "owner_map": {
+    "ready": true,
+    "refused": false,
+    "manifest_sha256": "e15a08496603ad93e70f3839fbb9978bb5a5f7a855710a790684024d137fca8c"
+  },
+  "preflight": "PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_THD]\n2026/11/24 12:13:01.446022   12692120 102 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_COMBINE_PERSO_FIELD_P1]\n2026/11/24 12:13:01.448022   12692120 106 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_COMBINE_PERSO_FIELD_P2]\n2026/11/24 12:13:01.450022   12722680 110 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_LANGUAGE]\n2026/11/24 12:13:01.452022   12722680 115 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_DNJ_BTEL_DAT_DNN_BTEL_DAT_DG_LANGUAGE_0000]\n2026/11/24 12:13:01.452022   12722840 119 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_AMBIANCE_CURRENT]\n2026/11/24 12:13:01.452022   12722880 124 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_LANGUAGE]\n2026/11/24 12:13:01.452022   12722880 129 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_ORDER]\n2026/11/24 12:13:01.452022   12722900 134 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_CAPS]\n2026/11/24 12:13:01.454022   12722920 139 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_TEMP_UNIT]\n2026/11/24 12:13:01.454022   12722940 144 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_CONSUMPTION_UNITS]\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=off\nNAC_TILE_PHONE_KEY_PROBE=0\nNAC_TILE_PHONE_KEYS=\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=\nNAC_PHONE_MOCK_ACTIVATION=\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "home_witness": {
+    "pass": false,
+    "tiles": {
+      "nav": {
+        "verdict": "separate:nav",
+        "open": false,
+        "home": false
+      }
+    },
+    "separate": [
+      "nav"
+    ],
+    "vehicle_tested": false,
+    "installable": false,
+    "helper_stage_failed": null,
+    "token": null,
+    "witness_dispatches_total": 0
+  },
+  "home_verdicts": {
+    "nav": null
+  },
+  "nav_acceptance": {
+    "provider_ready": false,
+    "hook_started": false,
+    "provider_requests": 0,
+    "nds_diagnostics": [],
+    "profile_crash_text": [],
+    "nav_launched": false,
+    "result": "no_claim",
+    "reason": "provider never started in this boot"
+  },
+  "nav_holder": {
+    "markers": [],
+    "gate_markers": [],
+    "bias": null,
+    "holder": null,
+    "bound": null,
+    "managers": [],
+    "manager_real": false,
+    "this_bad": false,
+    "gate_rc_first": null,
+    "fd04_rc": null,
+    "crash_counts": {},
+    "verdict": "no_claim: no gate markers and no 0x3823a168 count in this console",
+    "crash_0x38f8b2cc_count": null
+  }
+}
