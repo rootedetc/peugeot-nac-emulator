@@ -5,11 +5,13 @@ Why this module exists
 ----------------------
 The witness talks to the guest over the serial console only. Guest files such
 as ``/tmp/nac-phone-mock.log``, ``/tmp/nac-wifi-mock.log``,
-``/tmp/nac-profile-mock.log`` and the Media jukebox DB live in the guest /tmp,
-which teardown discards, and SIX_EVIDENCE is a HOST path the guest cannot
-write. ``emulator-rt/guest/nac-evidence.sh`` therefore streams each file over
-the console as framed base64 records, and this module reassembles them into
-``<evidence>/guest-logs/`` and ``<evidence>/media-db/`` at witness finish.
+``/tmp/nac-profile-mock.log``, the per-tile app logs (``/tmp/nac-tile-apps/
+<tile>.log``, ``/tmp/nac-hmi-*.log``, ``/tmp/nac-nav-*.log``) and the Media
+jukebox DB live in the guest /tmp, which teardown discards, and SIX_EVIDENCE
+is a HOST path the guest cannot write. ``emulator-rt/guest/nac-evidence.sh``
+therefore streams each file over the console as framed base64 records, and
+this module reassembles them into ``<evidence>/guest-logs/``,
+``<evidence>/app-logs/`` and ``<evidence>/media-db/`` at witness finish.
 
 Fail closed
 -----------
@@ -68,6 +70,11 @@ LOG_MAX = 1 << 20            # 1 MiB exported per log (tail)
 LOG_HARD_MAX = 1 << 20       # a console frame is never trusted beyond this
 CHUNK_B64_MAX = 1024         # one DATA record's base64 payload
 MEDIA_DB_MAX = 1 << 20       # same default as the Media transport
+# B19: the full per-tile app logs (tile, HMI, nav, D-Bus watch) ride the same
+# channel with their own cap. The guest caps at the same number and keeps the
+# tail; the host refuses a declared export above it.
+APP_LOG_MAX = 4 << 20
+APP_LOG_HARD_MAX = 4 << 20
 
 BEGIN = "SIX_GUEST_LOG_BEGIN"
 END = "SIX_GUEST_LOG_END"
@@ -78,6 +85,9 @@ DATA_RE = re.compile(
     r"^SIX_GUEST_LOG_DATA name=(\S+) seq=(\d{4}) ([A-Za-z0-9+/=]+)$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 LOG_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+APP_GROUP_RE = re.compile(
+    r"^SIX_APP_LOG_GROUP group=(\S+) matches=(\d+)(?: globs=(\S+))?$", re.M)
+APP_SOURCE_RE = re.compile(r"^SIX_APP_LOG_SOURCE name=(\S+) path=(\S+)$", re.M)
 MEDIA_BEGIN_RE = re.compile(r"^SIX_MEDIA_DB_BEGIN\b.*\bname=(\S+)", re.M)
 ROWS_RE = re.compile(
     r"^NAC_MMS_INDEX_ROWS rows=(\S+) class=0x100 source=(\S+)"
@@ -190,7 +200,8 @@ def _last_open(frames: dict, name=None):
     return None
 
 
-def _eval_log_frame(frame, max_bytes: int) -> dict:
+def _eval_log_frame(frame, max_bytes: int,
+                    hard_max: int = LOG_HARD_MAX) -> dict:
     """One frame -> a manifest record (with `data` only when verified)."""
     if frame is None:
         return {"status": "no-data"}
@@ -218,9 +229,9 @@ def _eval_log_frame(frame, max_bytes: int) -> dict:
         return {"status": "bad-frame", "reason": "bad_file_bytes"}
     if export_bytes is None or export_bytes < 0:
         return {"status": "bad-frame", "reason": "bad_export_bytes"}
-    if export_bytes > max_bytes or export_bytes > LOG_HARD_MAX:
+    if export_bytes > max_bytes or export_bytes > hard_max:
         return {"status": "too-large", "export_bytes": export_bytes,
-                "max": min(max_bytes, LOG_HARD_MAX)}
+                "max": min(max_bytes, hard_max)}
     if export_bytes > file_bytes:
         return {"status": "bad-frame", "reason": "export_gt_file",
                 "file_bytes": file_bytes, "export_bytes": export_bytes}
@@ -299,6 +310,64 @@ def export_guest_logs(text: str, evidence_dir, *, names=GUEST_LOGS,
             rec["path"] = str(dest / name)
         manifest[name] = rec
     return manifest
+
+
+def parse_app_log_index(text: str) -> dict:
+    """Newest GROUP/SOURCE declarations from the guest app-log block.
+
+    A re-sent dump repeats the lines; the newest declaration wins, exactly
+    like the newest frame wins in ``parse_log_frames``.
+    """
+    groups: dict = {}
+    sources: dict = {}
+    for m in APP_GROUP_RE.finditer(text or ""):
+        groups[m.group(1)] = {"matches": int(m.group(2)),
+                              "globs": m.group(3)}
+    for m in APP_SOURCE_RE.finditer(text or ""):
+        sources[m.group(1)] = m.group(2)
+    return {"groups": groups, "sources": sources}
+
+
+def export_app_logs(text: str, evidence_dir, *,
+                    max_bytes: int = APP_LOG_MAX) -> dict:
+    """Reassemble the full per-tile app logs; write only verified files.
+
+    The guest names every frame after the guest basename and declares its
+    source path in a ``SIX_APP_LOG_SOURCE`` line. A group with no matching
+    file is recorded as ``absent`` (matches=0), never as an empty log. The
+    same frame rules as the mock logs apply (complete, contiguous, within the
+    cap, sha256 verified); a truncated file keeps the guest's tail with
+    ``truncated=true`` plus the original size and the sha256 of what was
+    exported.
+    """
+    frames = parse_log_frames(text or "")
+    index = parse_app_log_index(text or "")
+    dest = Path(evidence_dir) / "app-logs"
+    files: dict = {}
+    for name, source in index["sources"].items():
+        if not LOG_NAME_RE.match(name):
+            files[name] = {"status": "bad-name", "source": source}
+            continue
+        attempts = frames.get(name) or []
+        rec = _eval_log_frame(attempts[-1] if attempts else None, max_bytes,
+                              hard_max=APP_LOG_HARD_MAX)
+        rec["source"] = source
+        rec["attempts"] = len(attempts)
+        data = rec.pop("data", None)
+        if rec.get("status") == "exported":
+            _atomic_write(dest / name, data)
+            rec["path"] = str(dest / name)
+        files[name] = rec
+    groups: dict = {}
+    for group, info in index["groups"].items():
+        rec = {"matches": info["matches"], "globs": info["globs"]}
+        if info["matches"] == 0:
+            rec["status"] = "absent"
+        groups[group] = rec
+    out: dict = {"cap_bytes": max_bytes, "files": files, "groups": groups}
+    if not index["groups"] and not index["sources"]:
+        out["status"] = "no-data"
+    return out
 
 
 def _last_media_name(text: str):
@@ -389,8 +458,10 @@ def collect_finish_artifacts(text: str, evidence_dir, *,
     ev.mkdir(parents=True, exist_ok=True)
     manifest = {
         "guest_logs": export_guest_logs(text, ev),
+        "app_logs": export_app_logs(text, ev),
         "profile_stub": parse_profile_stub_summary(text),
         "log_max_bytes": LOG_MAX,
+        "app_log_max_bytes": APP_LOG_MAX,
         "vehicle_tested": False,
         "installable": False,
     }

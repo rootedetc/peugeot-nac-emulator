@@ -10,6 +10,10 @@ Covers:
     PROMOTE) the g2 lanes read instead of grepping the guest log;
   * emulator-rt/guest/nac-evidence.sh - the bounded guest-side exporter, run
     here on the host through a busybox shim against real files;
+  * B19 full per-tile app logs: the guest group/export block, the host
+    reassembly into <evidence>/app-logs/ (4 MiB cap, tail-preserving,
+    sha256-verified, absent groups recorded) and the guest-artifacts.json
+    fields;
   * env forwarding of the two Media knobs the stock-writer rerun uses.
 
 Nothing here boots a guest or builds the runtime.
@@ -18,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -184,6 +189,101 @@ class HostLogDecode(unittest.TestCase):
         self.assertFalse((self.ev / "guest-logs" / NAME).exists())
 
 
+class AppLogExport(unittest.TestCase):
+    """B19: full per-tile app logs on the same channel, 4 MiB cap, tail."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.ev = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @staticmethod
+    def source(name="drive.log", path="/tmp/nac-tile-apps/drive.log"):
+        return f"SIX_APP_LOG_SOURCE name={name} path={path}\n"
+
+    def test_present_round_trips_with_source_and_sha256(self):
+        data = b"CObcLogic:: update\n" * 64
+        man = G.export_app_logs(
+            self.source() + log_frame(data, name="drive.log"), self.ev)
+        rec = man["files"]["drive.log"]
+        self.assertEqual(rec["status"], "exported")
+        self.assertEqual(rec["source"], "/tmp/nac-tile-apps/drive.log")
+        self.assertEqual(rec["sha256"], hashlib.sha256(data).hexdigest())
+        self.assertEqual(rec["bytes"], len(data))
+        self.assertFalse(rec["truncated"])
+        self.assertEqual((self.ev / "app-logs" / "drive.log").read_bytes(), data)
+
+    def test_absent_group_is_recorded_and_writes_nothing(self):
+        man = G.export_app_logs(
+            "SIX_APP_LOG_GROUP group=hmi matches=0 globs=/tmp/nac-hmi-*.log\n",
+            self.ev)
+        self.assertEqual(man["groups"]["hmi"]["status"], "absent")
+        self.assertEqual(man["groups"]["hmi"]["matches"], 0)
+        self.assertEqual(man["groups"]["hmi"]["globs"], "/tmp/nac-hmi-*.log")
+        self.assertFalse((self.ev / "app-logs").exists())
+
+    def test_over_cap_frame_is_refused(self):
+        over = G.APP_LOG_MAX + 1
+        text = (self.source() +
+                f"SIX_GUEST_LOG_BEGIN name=drive.log file_bytes={over} "
+                f"export_bytes={over} truncated=0 sha256={'0' * 64}\n"
+                "SIX_GUEST_LOG_END name=drive.log status=ok\n")
+        man = G.export_app_logs(text, self.ev)
+        self.assertEqual(man["files"]["drive.log"]["status"], "too-large")
+        self.assertFalse((self.ev / "app-logs" / "drive.log").exists())
+
+    def test_capped_tail_keeps_last_bytes_and_declares_it(self):
+        full = bytes(range(256)) * 40       # 10 KiB
+        tail = full[-1000:]
+        man = G.export_app_logs(
+            self.source() + log_frame(tail, name="drive.log",
+                                      file_bytes=len(full), truncated=True),
+            self.ev)
+        rec = man["files"]["drive.log"]
+        self.assertEqual(rec["status"], "exported")
+        self.assertTrue(rec["truncated"])
+        self.assertEqual(rec["file_bytes"], len(full))
+        self.assertEqual(rec["bytes"], len(tail))
+        self.assertEqual(rec["sha256"], hashlib.sha256(tail).hexdigest())
+        self.assertEqual((self.ev / "app-logs" / "drive.log").read_bytes(), tail)
+
+    def test_hash_mismatch_writes_nothing(self):
+        man = G.export_app_logs(
+            self.source() + log_frame(b"abc", name="drive.log", sha="0" * 64),
+            self.ev)
+        self.assertEqual(man["files"]["drive.log"]["status"], "hash-mismatch")
+        self.assertFalse((self.ev / "app-logs" / "drive.log").exists())
+
+    def test_no_app_log_lines_is_no_data(self):
+        man = G.export_app_logs("nothing here\n", self.ev)
+        self.assertEqual(man["status"], "no-data")
+        self.assertEqual(man["files"], {})
+
+    def test_collect_writes_app_logs_into_the_manifest(self):
+        data = b"nav bus line\n" * 20
+        text = (self.source(name="nac-navcore-mock.log",
+                            path="/tmp/nac-navcore-mock.log")
+                + log_frame(data, name="nac-navcore-mock.log")
+                + log_frame(b"phone\n", name="nac-phone-mock.log")
+                + "SIX_APP_LOG_GROUP group=watch matches=0 "
+                  "globs=/tmp/nac-dbus-watch.log\n")
+        G.collect_finish_artifacts(text, self.ev)
+        man = json.loads((self.ev / "guest-artifacts.json").read_text())
+        self.assertEqual(man["app_log_max_bytes"], G.APP_LOG_MAX)
+        self.assertEqual(man["app_logs"]["cap_bytes"], G.APP_LOG_MAX)
+        self.assertEqual(
+            man["app_logs"]["files"]["nac-navcore-mock.log"]["status"],
+            "exported")
+        self.assertEqual(man["app_logs"]["groups"]["watch"]["status"],
+                         "absent")
+        self.assertEqual(man["guest_logs"]["nac-phone-mock.log"]["status"],
+                         "exported")
+        self.assertFalse(man["vehicle_tested"])
+        self.assertFalse(man["installable"])
+
+
 class MediaDbCollect(unittest.TestCase):
     """The Media DB frame -> verified copy -> host row count."""
 
@@ -308,6 +408,13 @@ def busybox_shim(dirpath: Path) -> Path:
     return bb
 
 
+def guest_fn(src: str, name: str) -> str:
+    """One top-level shell function from nac-evidence.sh, verbatim."""
+    start = src.index(f"{name}() {{")
+    end = src.index("\n}\n", start) + 3
+    return src[start:end]
+
+
 class GuestShellExport(unittest.TestCase):
     """The guest-side function, executed on the host against real files."""
 
@@ -365,6 +472,65 @@ class GuestShellExport(unittest.TestCase):
         self.assertNotIn("SIX_GUEST_LOG_BEGIN", r.stdout)
 
 
+class GuestAppLogBlock(unittest.TestCase):
+    """The guest app-log group, executed on the host against real files."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        self.bb = busybox_shim(self.d)
+        src = EVIDENCE.read_text()
+        self.fn = "\n".join(guest_fn(src, n) for n in
+                           ("guest_log_export", "app_log_group"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_group(self, args: str, cap: int = 4096):
+        script = self.d / "run.sh"
+        script.write_text(
+            f"TMPDIR='{self.d}'\n"
+            f"NAC_TILE_BUSYBOX='{self.bb}'\n"
+            f"SIX_APP_LOG_MAX={cap}\n"
+            f"{self.fn}\n"
+            f"app_log_group {args}\n")
+        return subprocess.run(["sh", str(script)], capture_output=True,
+                              text=True, timeout=180)
+
+    def test_present_file_is_framed_and_round_trips(self):
+        work = self.d / "tile-apps"
+        work.mkdir()
+        log = work / "drive.log"
+        log.write_bytes(b"CObcLogic:: line\n" * 100)
+        r = self.run_group(f"app '{log}'")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("SIX_APP_LOG_GROUP group=app matches=1", r.stdout)
+        self.assertIn(f"SIX_APP_LOG_SOURCE name=drive.log path={log}",
+                      r.stdout)
+        man = G.export_app_logs(r.stdout, self.d)
+        self.assertEqual(man["files"]["drive.log"]["status"], "exported")
+        self.assertEqual(man["files"]["drive.log"]["source"], str(log))
+
+    def test_absent_group_records_zero_matches(self):
+        r = self.run_group(f"nav '{self.d}/nope-*.log'")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("SIX_APP_LOG_GROUP group=nav matches=0", r.stdout)
+        self.assertNotIn("SIX_APP_LOG_SOURCE", r.stdout)
+
+    def test_cap_keeps_the_tail(self):
+        log = self.d / "big.log"
+        log.write_bytes(bytes(range(256)) * 40)     # 10 KiB
+        r = self.run_group(f"app '{log}'", cap=4096)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("truncated=1", r.stdout)
+        man = G.export_app_logs(r.stdout, self.d)
+        rec = man["files"]["big.log"]
+        self.assertEqual(rec["status"], "exported")
+        self.assertTrue(rec["truncated"])
+        self.assertEqual(rec["file_bytes"], 10240)
+        self.assertEqual(rec["bytes"], 4096)
+
+
 class Wiring(unittest.TestCase):
     """The export is reachable from both finish paths, and the knobs forward."""
 
@@ -384,6 +550,24 @@ class Wiring(unittest.TestCase):
         self.assertIn("guest_logs_block", logs)
         self.assertIn("profile_stub_block", logs)
         self.assertIn("SIX_LOGS_DONE", logs)
+
+    def test_app_log_block_is_wired_into_finish_and_logs(self):
+        src = EVIDENCE.read_text()
+        self.assertIn('app_log_group app "$WORK/$1.log"', src)
+        self.assertIn(
+            "app_log_group hmi /tmp/nac-hmi-*.log /tmp/nac-combined-hmi.log",
+            src)
+        self.assertIn(
+            'app_log_group nav /tmp/nac-nav-*.log "$WORK/navkit.log"', src)
+        self.assertIn("app_log_group watch /tmp/nac-dbus-watch.log", src)
+        finish = src[src.index("finish)"):src.index("timeout)")]
+        self.assertIn('app_logs_block "$TILE"', finish)
+        logs = src[src.index("logs)"):src.index("nav)")]
+        self.assertIn('app_logs_block "$TILE"', logs)
+
+    def test_g2_report_records_the_app_logs(self):
+        self.assertIn("'app_logs': artifacts.get('app_logs')",
+                      G2.read_text())
 
     def test_stub_summary_counts_ready_and_edges(self):
         src = EVIDENCE.read_text()

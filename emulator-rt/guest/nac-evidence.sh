@@ -150,36 +150,52 @@ profile_stub_block() {
 # one guest->host channel (the serial console) as framed base64, so the host
 # (tools/guest_artifact_export.py) can write a real file into
 # <evidence>/guest-logs/. Bounded: only the TAIL of at most
-# SIX_GUEST_LOG_MAX bytes (default 1 MiB) is sent; the frame declares the
+# SIX_GUEST_LOG_MAX bytes (default 1 MiB; the app-log block passes
+# SIX_APP_LOG_MAX, default 4 MiB) is sent; the frame declares the
 # original size, the exported size and the sha256 of the EXPORTED bytes, so
 # the host verifies exactly what it writes. A missing file is ABSENT, never
 # an empty file, and a read error is an ERROR line, never data.
-guest_log_export() {   # name path
+guest_log_export() {   # name path [cap_bytes]
     _gname=$1
     _gpath=$2
+    _gmax=${3:-${SIX_GUEST_LOG_MAX:-1048576}}
     _gbb=${NAC_TILE_BUSYBOX:-/bin/busybox}
     if [ ! -f "$_gpath" ]; then
         echo "SIX_GUEST_LOG_ABSENT name=$_gname path=$_gpath"
         return 0
     fi
-    _gbytes=$($_gbb wc -c <"$_gpath" 2>/dev/null | $_gbb tr -d ' \n')
-    case "$_gbytes" in
+    # One consistent snapshot: the app log can grow while it is exported (the
+    # app is still alive), so the hash and the streamed data must come from the
+    # SAME copied tail - two separate tail reads could disagree and the host
+    # would refuse the file on its sha256 check.
+    _gtmp=${TMPDIR:-/tmp}/.nac-export.$$.tmp
+    if ! $_gbb tail -c "$_gmax" "$_gpath" >"$_gtmp" 2>/dev/null; then
+        $_gbb rm -f "$_gtmp"
+        echo "SIX_GUEST_LOG_ERROR name=$_gname reason=unreadable"
+        return 0
+    fi
+    _gn=$($_gbb wc -c <"$_gtmp" 2>/dev/null | $_gbb tr -d ' \n')
+    case "$_gn" in
         ''|*[!0-9]*)
+            $_gbb rm -f "$_gtmp"
             echo "SIX_GUEST_LOG_ERROR name=$_gname reason=unreadable"
             return 0
             ;;
     esac
-    _gmax=${SIX_GUEST_LOG_MAX:-1048576}
-    _gn=$_gbytes
+    # file_bytes is the file size observed at export time.  It can race a
+    # live writer; never declare less exported than we really have, and
+    # truncated only when the file is bigger than the exported tail.
+    _gbytes=$($_gbb wc -c <"$_gpath" 2>/dev/null | $_gbb tr -d ' \n')
+    case "$_gbytes" in
+        ''|*[!0-9]*) _gbytes=$_gn ;;
+    esac
+    [ "$_gbytes" -lt "$_gn" ] && _gbytes=$_gn
     _gtrunc=0
-    if [ "$_gbytes" -gt "$_gmax" ]; then
-        _gn=$_gmax
-        _gtrunc=1
-    fi
-    _gsha=$($_gbb tail -c "$_gn" "$_gpath" 2>/dev/null | \
-        $_gbb sha256sum | $_gbb awk '{print $1}')
+    [ "$_gbytes" -gt "$_gn" ] && _gtrunc=1
+    _gsha=$($_gbb sha256sum "$_gtmp" 2>/dev/null | $_gbb awk '{print $1}')
     case "$_gsha" in
         ''|*[!0-9a-f]*)
+            $_gbb rm -f "$_gtmp"
             echo "SIX_GUEST_LOG_ERROR name=$_gname reason=hash_failed"
             return 0
             ;;
@@ -187,14 +203,14 @@ guest_log_export() {   # name path
     echo "SIX_GUEST_LOG_BEGIN name=$_gname file_bytes=$_gbytes export_bytes=$_gn truncated=$_gtrunc sha256=$_gsha"
     # 512 raw bytes per record: a short, regular line the host can reassemble
     # by sequence number, never one huge console line.
-    $_gbb tail -c "$_gn" "$_gpath" 2>/dev/null | $_gbb base64 | \
-        $_gbb tr -d '\n\r' | \
+    $_gbb base64 <"$_gtmp" | $_gbb tr -d '\n\r' | \
         $_gbb awk -v n="$_gname" 'BEGIN{s=0} {
             for (i = 1; i <= length($0); i += 512) {
                 printf "SIX_GUEST_LOG_DATA name=%s seq=%04d %s\n", n, s, substr($0, i, 512)
                 s++
             }
         }'
+    $_gbb rm -f "$_gtmp"
     echo "SIX_GUEST_LOG_END name=$_gname status=ok"
 }
 
@@ -204,6 +220,51 @@ guest_logs_block() {
     guest_log_export nac-wifi-mock.log /tmp/nac-wifi-mock.log
     guest_log_export nac-profile-mock.log /tmp/nac-profile-mock.log
     echo SIX_GUEST_LOGS_END
+}
+
+# ---- per-tile app log export (B19) -----------------------------------------
+# The tile's own log, the HMI logs and the nav logs live only in guest /tmp
+# and are discarded at teardown.  They ride the same framed channel as the
+# mock logs (host: tools/guest_artifact_export.py -> <evidence>/app-logs/),
+# with their own cap: SIX_APP_LOG_MAX, default 4 MiB, tail-preserving.
+# A SOURCE line names the guest path a frame came from; a GROUP line with
+# matches=0 records an absent glob honestly (no invented file name).
+_app_used=""
+
+app_log_group() {   # group path...
+    _grp=$1
+    shift
+    _matches=0
+    _globs=""
+    for _f in "$@"; do
+        _globs="${_globs:+$_globs,}$_f"
+        [ -f "$_f" ] && _matches=$((_matches + 1))
+    done
+    echo "SIX_APP_LOG_GROUP group=$_grp matches=$_matches globs=$_globs"
+    for _f in "$@"; do
+        [ -f "$_f" ] || continue
+        _base=${_f##*/}
+        _name=$_base
+        _dup=2
+        while :; do
+            case " $_app_used " in
+                *" $_name "*) _name="$_base-$_dup"; _dup=$((_dup + 1)) ;;
+                *) break ;;
+            esac
+        done
+        _app_used="$_app_used $_name"
+        echo "SIX_APP_LOG_SOURCE name=$_name path=$_f"
+        guest_log_export "$_name" "$_f" "${SIX_APP_LOG_MAX:-4194304}"
+    done
+}
+
+app_logs_block() {   # tile
+    echo SIX_APP_LOGS
+    app_log_group app "$WORK/$1.log"
+    app_log_group hmi /tmp/nac-hmi-*.log /tmp/nac-combined-hmi.log
+    app_log_group nav /tmp/nac-nav-*.log "$WORK/navkit.log"
+    app_log_group watch /tmp/nac-dbus-watch.log
+    echo SIX_APP_LOGS_END
 }
 
 case "$MODE" in
@@ -288,10 +349,12 @@ finish)
     /bin/sh /tmp/nac/nac-tile-apps.sh list
     echo SIX_PS
     /bin/busybox ps 2>/dev/null | /bin/busybox grep -aE 'HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb' | /bin/busybox head -20
-    # LAST on purpose: the mock logs (phone/wifi/profile) are streamed here,
-    # bounded and framed, so every earlier section is on the console even if a
-    # large log makes this dump slow. The host reassembles them into
+    # LAST on purpose: the per-tile app logs and the mock logs
+    # (phone/wifi/profile) are streamed here, bounded and framed, so every
+    # earlier section is on the console even if a large log makes this dump
+    # slow. The host reassembles them into <evidence>/app-logs/ and
     # <evidence>/guest-logs/.
+    app_logs_block "$TILE"
     guest_logs_block
     echo SIX_DONE
     ;;
@@ -400,10 +463,12 @@ media)
     ;;
 logs)
     # Short finish-mode subset for the combined g2 witness (it writes its own
-    # report and never runs the full `finish` dump): the mock logs + the B8
-    # stub summary. Ends with SIX_LOGS_DONE so the host can ack the dump.
-    guest_logs_block
+    # report and never runs the full `finish` dump): the B8 stub summary, the
+    # per-tile app logs and the mock logs. Ends with SIX_LOGS_DONE so the host
+    # can ack the dump.
     profile_stub_block
+    app_logs_block "$TILE"
+    guest_logs_block
     echo SIX_LOGS_DONE
     ;;
 nav)
