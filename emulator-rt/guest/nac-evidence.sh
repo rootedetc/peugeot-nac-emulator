@@ -260,9 +260,6 @@ finish)
     echo SIX_MMS_PROVIDER_END
     profile_multi_block
     profile_stub_block
-    # The mock logs themselves (phone/wifi/profile), bounded and framed; the
-    # host reassembles them into <evidence>/guest-logs/.
-    guest_logs_block
     echo SIX_SHOWS
     bounded "$HMI_LOG" 4000 'NAC_HMI_TRACE requestShow' | /bin/busybox tail -40
     echo SIX_SHOWS_END
@@ -291,6 +288,11 @@ finish)
     /bin/sh /tmp/nac/nac-tile-apps.sh list
     echo SIX_PS
     /bin/busybox ps 2>/dev/null | /bin/busybox grep -aE 'HMIInternal|MediaApp|Navigation|Settings|Phone|Internet|Drive|Xvfb' | /bin/busybox head -20
+    # LAST on purpose: the mock logs (phone/wifi/profile) are streamed here,
+    # bounded and framed, so every earlier section is on the console even if a
+    # large log makes this dump slow. The host reassembles them into
+    # <evidence>/guest-logs/.
+    guest_logs_block
     echo SIX_DONE
     ;;
 timeout)
