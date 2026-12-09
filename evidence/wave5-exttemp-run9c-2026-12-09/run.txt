@@ -1,0 +1,18 @@
+# L9 ext-temp run9C (post-B18: rebuilt mock lib, EXT_TEMP_RAW live) - the run9B card with NAC_PROFILE_DET=1
+
+lane:     zeron/w5-fu2-l9c  (worktree /private/tmp/nac-w5/fu2-l9c, from origin/main d9269a2a)
+slot:     6 (qemu-gate: acquired slot 6, pid 36756; QEMU pid 36783)
+evidence: /tmp/w5/ext9c-6
+build:    NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py
+image:    emulator-rt/images/rt.cpio.gz sha256 75d754d06b47a5a78520f20776f8c203d48903ed00a85a82fb870f0651c8798a
+          emulator-rt/guest/libNacMockVehicle.so sha256 b6f781b528d0a23c5428629609bbeeec3d11ec40bc0bb87f3f02f033259986b4
+          (packed lib extracted from the cpio: same sha256; strings include NAC_MOCK_EXT_TEMP_RAW,
+           NAC_MOCK_VEHICLE_SENSOR_RENAME, NAC_MOCK_VEHICLE_PEER_RELISTEN - B18 rebuild verified)
+command:
+cd /private/tmp/nac-w5/fu2-l9c && NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=6 NAC_RT_SMP=1 NAC_RT_STREAM_PARK=0 NAC_RT_MEM=1G NAC_RT_SEED_RCT=1 NAC_RT_APP_SERVICES=1 NAC_RT_EXT_TEMP_AVAIL=1 NAC_MOCK_EXT_TEMP_RAW=117 NAC_MOCK_VEHICLE_LOG_SENDS=1 NAC_MOCK_VEHICLE_VERBOSE=1 NAC_PROFILE_DET=1 SIX_TILES=media SIX_EVIDENCE=/tmp/w5/ext9c-6 SIX_BOOT_RETRIES=0 sh tools/qemu_gate.sh python3 tools/six_tile_witness.py
+result:   boot_time_s=98.1 master_owned=True (owned=1 wait=11s attempt=1); media open=True pixels=10712;
+          HOME fail-closed (no SSW chain on this card - not this lane's subject)
+          ext-temp: mock sends id=405 bytes=117 (= 18.5 C, 185 tenths by the shipped encoding);
+          master registered 405 post-start; master-side CExtTemperature/TemperatureGroup value line NOT captured
+          -> value path after the send remains no-claim (see readout-ext-temp.json / readout-statusline.json)
+honesty:  vehicle_tested=false installable=false
