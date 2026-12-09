@@ -1,0 +1,253 @@
+NAC_RT_UTF8BIAS symbol=0x3790d860 bias=(nil) literal=0x37937230
+NAC_RT_BRIDGE_LOADED
+NAC_RT_STREAM_INPUT_START pid=2556 watch=0 own=0
+NAC_BRIDGE_CONNECT attempt=1 rc=0 target=10.0.2.2:6255
+NAC_RT_STREAM_CONNECTED=10.0.2.2:6255
+NAC_RT_HOOK_eglCreateWindowSurface
+NAC_RT_PBUFFER_CALL=1920x720 screen=0
+NAC_RT_PBUFFER_CREATED=1920x720 screen=0
+SettingsSharedMemory::getExtTemperatureConfig : 0
+NAC_HMI_TRACE register name=STATUSBAR_LEFT id=0xce9ed0
+NAC_RT_STATUSBAR_REGISTER side=LW name=STATUSBAR_LEFT id=0xce9ed0
+NAC_HMI_TRACE register name=STATUSBAR_RIGHT id=0xce1968
+NAC_RT_STATUSBAR_REGISTER side=RW name=STATUSBAR_RIGHT id=0xce1968
+NAC_HMI_TRACE register name=HMI_2115 id=0xce29f8
+SettingsSharedMemory::getDateTimeDisp : FALSE
+NAC_HMI_TRACE register name=ForgeOfMobScreen id=0xcef170
+NAC_HMI_TRACE register name=StandByScreen id=0xcfcc90
+NAC_HMI_TRACE register name=HMI_2121 id=0xd02038
+NAC_HMI_TRACE register name=WELCOME id=0xd04988
+NAC_HMI_TRACE register name=ONOFF_0017_TryLater id=0xd04958
+NAC_HMI_TRACE register name=ONOFF_0017_PleaseWait id=0xd07e80
+NAC_HMI_TRACE register name=SETTINGS_0206SkinLogic.qml id=0xd0e110
+NAC_HMI_TRACE register name=ONOFF_0017_ModuleIsCharging id=0xd07ff8
+NAC_HMI_TRACE register name=SETTINGS_0004 id=0xd0ee28
+NAC_HMI_TRACE register name=HMI_2114 id=0xd119f0
+NAC_HMI_TRACE requestShow name=ScreenUILogicZWelcome.qml id=0xd04988
+NAC_HMI_TRACE attach item=0xd174d8 window=0xd13990
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..799,479
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+NAC_HMI_TRACE welcome_capture_window=0xd13990
+NAC_HMI_TRACE attached item=0xd174d8 parent=0xd16df0 window=0xd13990 visible=1 opacity=1.000 size=800.0x480.0 exposed=1
+NAC_RT_WM_WINDOW window=0xd13990 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH_MISMATCH side=LW class=Image_QMLTYPE_0 item=0xd174d8 window=0xd13990
+NAC_HMI_TRACE zoneShow item=0xd174d8 zone=6 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=6
+NAC_HMI_TRACE requestShow name=HMI_2121_BackgroundPanelLogic.qml id=0xd02038
+NAC_HMI_TRACE attach item=0xd2e780 window=0xd3c490
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..1919,719
+NAC_HMI_TRACE attached item=0xd2e780 parent=0xd915c8 window=0xd3c490 visible=1 opacity=1.000 size=1920.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0xd3c490 rect=0,0 1920x720
+NAC_HMI_TRACE zoneShow item=0xd2e780 zone=-2 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=-2
+NAC_HMI_TRACE main_ctor self=0xbe8530
+NAC_HMI_TRACE applicationStarted self=0xbe8530
+NAC_RT_SCREENINFO stage=applicationStarted category=WHD(2) resolution=1920x720
+NAC_RT_SCREENINFO stage=firstRender category=WHD(2) resolution=1920x720
+NAC_HMI_TRACE schedule stock carousel
+NAC_DIAG_MENU_UNAVAILABLE feature=payload-menu|whdshell note=build_with_NAC_BRIDGE_DIAG_MENU reason=not_compiled_in
+NAC_RT_STATUSBAR_SHOW_REQUESTED=1
+NAC_RT_COMPOSE=1 note=software-compositor-real-windows
+NAC_RT_GUEST_EPOCH=1796825716
+NAC_RT_HOOK_eglSwapBuffers
+NAC_RT_SCREEN_INFO screens=0 swap=1920x720
+NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_COMPOSE_FRAME n=1 surfaces=1 content=0x0@0,0
+NAC_HMI_TRACE render window=0xd3c490 surface=0xb12090 1920x720 nonblack=0 rgb_or_max=0
+NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_HMI_TRACE render window=0xd13990 surface=0xb12090 1920x720 nonblack=13983 rgb_or_max=255
+NAC_RT_GLDIAG swap#2 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_HMI_TRACE render window=0xd3c490 surface=0xb12090 1920x720 nonblack=0 rgb_or_max=0
+NAC_HMI_TRACE render window=0xd3c490 surface=0xb12090 1920x720 nonblack=335891 rgb_or_max=239
+NAC_HMI_TRACE activate stock carousel self=0xbe868c
+NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml id=0xce29f8
+NAC_HMI_TRACE attach item=0x1696ca0 window=0xdc7380
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..1279,719
+NAC_HMI_TRACE carousel_capture_window=0xdc7380 item=0x1696ca0 size=1280x720
+NAC_HMI_TRACE attached item=0x1696ca0 parent=0x1694e48 window=0xdc7380 visible=1 opacity=1.000 size=1280.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0xdc7380 rect=0,0 1920x720
+NAC_HMI_TRACE zoneShow item=0x1696ca0 zone=1 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=1
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_RT_COMPOSE_DROP role=welcome window=0xd13990
+NAC_HMI_TRACE render window=0xdc7380 surface=0xb12090 1920x720 nonblack=130864 rgb_or_max=255
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0xce9ed0
+NAC_HMI_TRACE attach item=0x16911e0 window=0xcf1168
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x16911e0 parent=0x1740d78 window=0xcf1168 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0xcf1168 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7 item=0x16911e0 window=0xcf1168
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0xcf1168 loader_window=0xcf1168 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0xcf1168 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0xcf1168 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0xcf1168 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_HMI_TRACE zoneShow item=0x16911e0 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xce1968
+NAC_HMI_TRACE attach item=0x1691150 window=0x17681a0
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x1691150 parent=0x1690fc0 window=0x17681a0 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x17681a0 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_16 item=0x1691150 window=0x17681a0
+NAC_RT_STATUSLINE_FORCE api=0x16bfae0 time=1 temp=1
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x17681a0 loader_window=0x17681a0 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x17681a0 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE zoneShow item=0x1691150 zone=5 result=1
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_RT_STATUSBAR_SHOW_REQUEST side=LW id=0xce9ed0 call=1 side=RW id=0xce1968 call=1 manager=0xbe85d0
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE render window=0xdc7380 surface=0xb12090 1920x720 nonblack=130864 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=6 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=(nil) loader_window=(nil) item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=(nil) item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=(nil) item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=(nil) item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=(nil) loader_window=(nil) item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=(nil) item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_RT_NACI_RX type=0 x=568 y=600
+NAC_RT_TOPLIST data=0x6db06cf0 begin=0 end=1 want=0xdc7380 found=0
+NAC_RT_TOPLIST entry[0]=0xd3c490
+NAC_RT_TOPLIST_LAYOUT A(index) d8=0 d12=1 array=0x6db06d00 B(as pointers) d8=(nil) d12=0x1
+NAC_RT_INJECT_STALE carousel window not found for injection (address-only topLevelWindows check); using focusWindow()
+NAC_RT_INJECT_NO_WINDOW type=0
+NAC_RT_INJECT_NO_WINDOW type=1
+NAC_RT_INJECT_NO_WINDOW type=2
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0xce9ed0
+NAC_HMI_TRACE attach item=0x16911e0 window=0x172c490
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x16911e0 parent=0x1741d58 window=0x172c490 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x172c490 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=LW class=LWHDScreenUILogicZ5_QMLTYPE_7 item=0x16911e0 window=0x172c490
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_HMI_TRACE zoneShow item=0x16911e0 zone=5 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0xce1968
+NAC_HMI_TRACE attach item=0x1691150 window=0x173fe30
+NAC_RT_WM_ATTACH_RECTS count=1 r0=0,0..-1,-1
+NAC_HMI_TRACE attached item=0x1691150 parent=0x173ba30 window=0x173fe30 visible=1 opacity=1.000 size=320.0x720.0 exposed=1
+NAC_RT_WM_WINDOW window=0x173fe30 rect=0,0 1920x720
+NAC_RT_STATUSBAR_ATTACH side=RW class=RWHDScreenUILogicZ5_QMLTYPE_16 item=0x1691150 window=0x173fe30
+NAC_RT_STATUSLINE_FORCE api=0x16bfae0 time=1 temp=1
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE zoneShow item=0x1691150 zone=5 result=0
+NAC_RT_SCREENAREA_UNAVAILABLE zone=5
+NAC_HMI_TRACE render window=0x172c490 surface=0xb12090 1920x720 nonblack=1043 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=8 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=10 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=12 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=14 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=16 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_STATUSLINE_FORCE api=0x16bfae0 time=1 temp=1
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=18 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=20 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=22 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_HMI_TRACE render window=0x173fe30 surface=0xb12090 1920x720 nonblack=950 rgb_or_max=255
+NAC_RT_GROUP_DUMP swap=24 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_GROUP_DUMP tick=20 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_RT_GROUP_DUMP swap=26 lw=0x16911e0 rw=0x1691150
+NAC_RT_GROUP side=LW depth=2 index=0 loader=0xdc7be0 visibility=1 group=0x1723400 item=0xdc7258 item_vis=1 opacity=1.00 size=150x85 parent=0xdc7be0 item_window=0x172c490 loader_window=0x172c490 item_pos=35,0 item_z=0 loader_pos=0,0 in_frame=1
+NAC_RT_GROUP side=LW depth=2 index=1 loader=0xdc8f48 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=140,0 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=2 loader=0x16be900 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,200 in_frame=0
+NAC_RT_GROUP side=LW depth=1 index=3 loader=0x16bf088 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x172c490 item_pos=-1,-1 item_z=-1 loader_pos=0,456 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=0 loader=0x173c128 visibility=1 group=0x17214f0 item=0x17655c8 item_vis=1 opacity=1.00 size=320x85 parent=0x173c128 item_window=0x173fe30 loader_window=0x173fe30 item_pos=50,-5 item_z=0 loader_pos=0,0 in_frame=0
+NAC_RT_GROUP side=RW depth=1 index=2 loader=0x1764238 visibility=1 group=(nil) item=(nil) item_vis=-1 opacity=-1.00 size=-1x-1 parent=(nil) item_window=(nil) loader_window=0x173fe30 item_pos=-1,-1 item_z=-1 loader_pos=0,199 in_frame=0
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)
+NAC_HMI_TRACE requestShow name=ONOFF_0017_ModuleIsCharging.qml id=0xd07ff8
+NAC_HMI_TRACE requestShow suppressed (ONOFF_0017_ModuleIsCharging, diagnostic)

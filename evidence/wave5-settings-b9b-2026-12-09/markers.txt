@@ -1,0 +1,69 @@
+L5 settings B9 rerun (repaired tour route + B19 app logs) - exact marker excerpts
+Evidence dir /tmp/w5/set-b9-8, console-final-end.log unless noted.
+vehicle_tested=false, installable=false.
+
+== B8 det arm / master guard (owned) ==
+NAC_RT_PROFILE_MOCK_DET det=1 single_client=1
+NAC_MASTER_START attempt=1 t=1795513267 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MASTER_WAIT owned=1 wait=8s attempt=1 pid=1320 lived=0 comm=UIFwkMasterProc
+NAC_PROFILE_MOCK_REGISTER det=1 n=1 client=1 seat=0 order=before_notify
+NAC_PROFILE_MOCK_REGISTER det=1 n=2 client=1 seat=0 order=before_notify
+NAC_PROFILE_MOCK_REGISTER det=1 n=3 client=1 seat=0 order=before_notify
+NAC_PROFILE_MOCK_REGISTER det=1 n=4 client=1 seat=0 order=before_notify
+SIX_PROFILE_STUB_COUNT notify_op1=0 notify_op2=0 det_notify_op1=4 det_notify_op2=4
+
+== SSW chain forwarded (registration not observable: NAC_HOME_TRACE unset) ==
+NAC_DIAG_EXPORT_OK_NAC_HOME_SSW=1,0x24,5
+NAC_DIAG_EXPORT_OK_NAC_HOME_SSW_AUTO=0
+NAC_DIAG_EXPORT_OK_NAC_HOME_VUC=1
+
+== B9 fixture / PCL ==
+NAC_B9_CONTRACT_RCT unit=ovip-sys-hmi-settings src=/tmp/nac/assets/rct-factory-settings-b9.itz (declared: ERG_OVIP_PROFILE_NAME_1..3)
+NAC_PCL_FIXTURE_PERSADMIN wait=0s
+NAC_PCL_FIXTURE_PROFILE_NAMES file=/tmp/nac-pcl-settings.txt (EMULATOR FIXTURE, not car data)
+NAC_PCL_FIXTURE_RCT_UNIT unit=ovip-sys-hmi-settings rows=3 responsible=ovip-sys-hmi-settings proof=sha256-eq-source sha256=af121277574f4d3ed50c181c21a50946445ddc47fdb7098cd95b48c1a1610348
+NAC_PCL_SEED_INIT app=ovip-sys-hmi-settings rc=0
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-settings key=ERG_OVIP_PROFILE_NAME_1 len=4 rc=4 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_1 len=4 hex=44656d6f
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-settings key=ERG_OVIP_PROFILE_NAME_2 len=9 rc=9 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_2 len=9 hex=50726f66696c652032
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-settings key=ERG_OVIP_PROFILE_NAME_3 len=9 rc=9 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_3 len=9 hex=50726f66696c652033
+NAC_PCL_SEED_DONE app=ovip-sys-hmi-settings ok=3 fail=0
+
+== shipped Settings identity line: ABSENT ==
+grep -a 'pclInitLibrary => Application:' console-final-end.log app-logs/*.log -> no match
+(NAC_RT_DLT=1 was exported: NAC_DIAG_EXPORT_OK_NAC_RT_DLT=1; app-logs/nac-hmi-dlt.log is 0 bytes)
+
+== tour route (route.json repaired; run reached no hop) ==
+route = [SETTINGS_0003SkinLogic.qml, SETTINGS_0006SkinLogic.qml, SETTINGS_0014SkinLogic.qml]
+requestShow name=SETTINGS_0003SkinLogic : 13
+requestShow name=SETTINGS_0006SkinLogic : 0
+requestShow name=SETTINGS_0014SkinLogic : 0
+tour-run steps: SETTINGS_0003 not_attempted "not attempted: timeout or app lost focus"; 0006/0014 "not reached"
+No click was queued for the reviewed [432,670] hop (step 0 never captured).
+
+== HOME ==
+SIX settings HOME command ok=False reply=sent=None command=None reply=None focus=settings
+HOMEZ e08933c1 PAYLOAD DISPATCH cmd=NAC_TILE_HOME_CMD|sent=1|command=36|client=HMIInternalApplication|reply=ok
+HOMEZ e08933c1 PAYLOAD DISPATCH inject_count=1
+HOMEZ e08933c1 PAYLOAD DISPATCH vuc=
+HOMEZ e08933c1 PAYLOAD DISPATCH missing=
+HOMEZ e08933c1 PAYLOAD VERIFY show_count=1
+HOMEZ e08933c1 PAYLOAD VERIFY master_injects=0
+SIX_HOME_WITNESS_SUMMARY ... settings home=false home_proof=fail-closed show_delta=0 verdict=no-claim
+
+== B9 checker (b9.json) ==
+SIX_SETTINGS_B9 {"status": "NO_CLAIM", "reasons": ["shipped Settings identity: missing 'pclInitLibrary => Application: ovip-sys-hmi-settings'", "summary says the Settings tile did not open", "profile-name row label empty (ink=0, text_px=0): the primary panel is up but no name is rendered (active profile Common, or the PCL name was not read)"]}
+pixels: frame 1920x720 sha256 4f57bea874515cb9c52b3dd4f87a85ff7d569a1568064ae3ce9283f2deb93f6c
+name_row   [730,330,1260,440] ink=0    text_px=0    label=empty
+status_row [730,280,1260,335] ink=1734 text_px=1392 label=text   (positive control)
+
+== B19 app-log export ==
+SIX_APP_LOG_GROUP group=app matches=0 globs=/tmp/nac-tile-apps/apps.log
+SIX_APP_LOG_GROUP group=hmi matches=15
+SIX_APP_LOG_GROUP group=nav matches=0
+SIX_APP_LOG_GROUP group=watch matches=1
+The settings tile's own log (/tmp/nac-tile-apps/settings.log) was not exported: the
+finish dump ran under the default tile 'apps' (tour aborted), so the B19 app group
+globbed apps.log only. hmi/watch groups exported fine.
