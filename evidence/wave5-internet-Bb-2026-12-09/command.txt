@@ -1,0 +1,14 @@
+# L7 internet B (treatment: typed WIFI.MgrService mock) with B13 guest-log export.
+# Card: notes/wave5-content-lanes-2026-12-09.md §1 L7 (variant B), $SLOT=9,
+# NAC_PROFILE_DET=1 prepended (post-B8 switch), SIX_EVIDENCE made short.
+# Run from /private/tmp/nac-w5/fu-l7 (worktree built once).
+#
+# attempt 1 (no-claim): SIX_EVIDENCE=/tmp/w5/inet-b-9
+# attempt 2 (retry 1, no-claim): SIX_EVIDENCE=/tmp/w5/inet-b-9r
+
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=9 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=1G \
+NAC_PROFILE_DET=1 NAC_RT_PCL_FIXTURE=1 NAC_RT_PCL_FIXTURE_APPS=ovip-sys-conn-internet-app \
+NAC_WIFI_MOCK=1 NAC_WIFI_MOCK_VERBOSE=1 SIX_TILES=apps SIX_EVIDENCE=<evidence> \
+sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+
+# Gate assigned slot 9 both boots; no QEMU and no lock left afterwards.
