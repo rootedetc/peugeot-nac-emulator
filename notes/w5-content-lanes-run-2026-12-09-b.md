@@ -58,3 +58,39 @@ mock never starts, so no `NAC_RT_PROFILE_MOCK_DET` line). Master owned=1 anyway.
 `NAC_TILE_MMS_INDEX_WAIT` (e.g. 300) to obtain the DB and count `class=0x100`
 rows; if rows exist but the app still never opens the DB, go to the Media
 open-trigger lane (card `no-reader` row), not another indexer run.
+
+---
+
+## L2 phone run15 (slot 5, `/tmp/w5/phone-r15-5`) — NO-CLAIM
+
+Evidence: `evidence/wave5-phone-run15-2026-12-09/` (VERDICT.md, console,
+summary, home verdicts, readout JSON, carousel/open/home PNGs).
+
+Launch note: the card's `'NAC_TILE_PHONE_KEYS=…'` (whole assignment quoted) is
+not an assignment in zsh/sh; the first invocation died with
+`no such file or directory: NAC_TILE_PHONE_KEYS=…` and started **no QEMU**.
+Relaunched with only the value quoted (all names/values identical) — this is a
+quoting defect in the card, not a lane change.
+
+Positive facts:
+
+- `NAC_MASTER_WAIT owned=1 wait=27s attempt=1 pid=826 lived=0 comm=UIFwkMasterProc` (no B8 stall, no retry).
+- `NAC_PHONE_PROVIDER_READY name=com.contiautomotive.PhonePlugin_BT secs=0`; `NAC_TILE_PHONE_PROVIDER_ARMED arm=1 mode=paired reason=armed rc=0` (×2).
+- `NAC_TILE_APP_LAUNCH tile=phone pid=3305 port=5959 bin=/usr/bin/ovip/Conn/PhoneApplication`.
+
+Missing accept markers / measured failures:
+
+- `NAC_TILE_PHONE_ACTIVATE … reqError=0` — none: `reqError=4` for the BT bus name (try 0/8), `reqError=2` for the seven override/object keys (try 1–7), twice.
+- `NAC_PHONE_MOCK_SET_ACTIVATION active=1` — absent; the mock's stderr log (`/tmp/nac-phone-mock.log`) is not exported by this tree's witness, so `forward=FORWARD_UNKNOWN` (readout) and a forward can never be proven from the console as built.
+- `NAC_TILE_PHONE_AGGREGATE` connection/type still `255/0`; list always `[com.contiautomotive.PhonePlugin_BT,255,0]` (readout `AGGREGATE_EMPTY`).
+- `NAC_PHONE_PROBE` BT name `activation=1 connection=255 type=0`; all other keys `255/255/255`.
+- Frame = 11,904 content px / 347,795 whole-frame px = the shipped disconnected baseline exactly (`FRAME_UNCHANGED`).
+
+Readout: `python3 tools/phone_readout.py /tmp/w5/phone-r15-5` → rc=1,
+`NO-CLAIM`, `KEY_NONE (reqError!=0 for every probed key)`.
+
+**Next discriminator:** new split `4` (aggregate BT name) vs `2` (all other
+keys), where run14 was all-4. First export the mock log into evidence, then
+rerun with `NAC_RT_DBUS_TRACE=1` and `NAC_PHONE_MOCK_ACTIVATION=0` (card row 2:
+make the first forward a real transition) to see whether `SetActivation` is
+dispatched to the mock name at all.
