@@ -86,7 +86,8 @@ DATA_RE = re.compile(
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 LOG_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 APP_GROUP_RE = re.compile(
-    r"^SIX_APP_LOG_GROUP group=(\S+) matches=(\d+)(?: globs=(\S+))?$", re.M)
+    r"^SIX_APP_LOG_GROUP group=(\S+) matches=(\d+)(?: globs=(\S+))?"
+    r"(?: reason=(\S+))?$", re.M)
 APP_SOURCE_RE = re.compile(r"^SIX_APP_LOG_SOURCE name=(\S+) path=(\S+)$", re.M)
 MEDIA_BEGIN_RE = re.compile(r"^SIX_MEDIA_DB_BEGIN\b.*\bname=(\S+)", re.M)
 ROWS_RE = re.compile(
@@ -322,7 +323,8 @@ def parse_app_log_index(text: str) -> dict:
     sources: dict = {}
     for m in APP_GROUP_RE.finditer(text or ""):
         groups[m.group(1)] = {"matches": int(m.group(2)),
-                              "globs": m.group(3)}
+                              "globs": m.group(3),
+                              "reason": m.group(4)}
     for m in APP_SOURCE_RE.finditer(text or ""):
         sources[m.group(1)] = m.group(2)
     return {"groups": groups, "sources": sources}
@@ -361,6 +363,10 @@ def export_app_logs(text: str, evidence_dir, *,
     groups: dict = {}
     for group, info in index["groups"].items():
         rec = {"matches": info["matches"], "globs": info["globs"]}
+        if info.get("reason"):
+            # e.g. no-tile / invalid-tile: the absence is explicit, not a 0
+            # that could be mistaken for "the glob was not tried".
+            rec["reason"] = info["reason"]
         if info["matches"] == 0:
             rec["status"] = "absent"
         groups[group] = rec

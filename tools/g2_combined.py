@@ -461,6 +461,10 @@ class G2Witness:
         # set once the stage has DECIDED (staged, or gave up staging): the
         # staging loop must not re-run while the markers are still arriving
         self.hw_stage_done = False
+        # Every tile this boot ran: the finish `logs` dump exports ALL of their
+        # app logs, never one hardcoded tile (B20). One boot = one tile today;
+        # a multi-tile g2 appends here instead of replacing.
+        self.tiles_run: list[str] = [tile]
         self.home_verdict: dict | None = None
         self.open_info: dict | None = None
         self.open_report_row: dict | None = None
@@ -587,7 +591,7 @@ class G2Witness:
                 self._drain_mailbox()
             artifacts = self.SIX.guest_logs_dump(
                 self.send_cmd, self.console, self.ev, poll_child=poll,
-                tile=self.tile)
+                tiles=self.tiles_run)
         except Exception as exc:  # noqa: BLE001 - never mask the verdict
             print('G2 guest artifact export skipped: %r' % (exc,), flush=True)
         report = self.write_report(tag=tag, artifacts=artifacts)

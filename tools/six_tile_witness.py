@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import time
@@ -505,6 +506,41 @@ def finish_artifact_options() -> dict:
     }
 
 
+# ---- app-log export tile selection (B20) -----------------------------------
+# The finish dump used to send `nac-evidence.sh finish` with the current tile
+# or a hardcoded 'apps' fallback. Once the single-tile loop had advanced,
+# current() was None, so the B19 app-log export globbed
+# /tmp/nac-tile-apps/apps.log even though the boot had run, e.g., drive (L4
+# drive run3b): drive.log was never exported and a 0-line grep was not a
+# negative. The tile that really ran is tracked in st['app_log_tile'];
+# SIX_APP_LOG_TILE (forwarded verbatim by qemu_rt3.py) is an explicit override
+# that wins EVEN WHEN EMPTY - it then records an explicit no-tile absence,
+# never another tile's log.
+def app_log_tiles(st, env=None) -> list:
+    """The tile(s) whose app logs this finish must export; never a fallback."""
+    src = os.environ if env is None else env
+    if 'SIX_APP_LOG_TILE' in src:
+        raw = src.get('SIX_APP_LOG_TILE') or ''
+        return [t for t in (p.strip() for p in re.split(r'[,\s]+', raw)) if t]
+    tile = st.get('app_log_tile')
+    return [tile] if tile else []
+
+
+def app_log_dump_command(mode: str, tiles) -> str:
+    """The short guest command that exports ``tiles``' app logs.
+
+    SIX_APP_LOG_TILES is an inline argument, not a lane knob: it carries the
+    exact list (possibly empty), so the guest can tell "no tile" from "unset"
+    and records the former as an absent group. The primary tile (last one)
+    stays the argument for the other dump sections; with no tile it is
+    ``unknown`` - never a hardcoded ``apps``.
+    """
+    tiles = [str(t) for t in tiles if str(t)]
+    primary = tiles[-1] if tiles else 'unknown'
+    return ('SIX_APP_LOG_TILES=%s sh /tmp/nac/nac-evidence.sh %s %s'
+            % (shlex.quote(','.join(tiles)), mode, shlex.quote(primary)))
+
+
 def collect_guest_artifacts(text: str, evidence_dir, **kw) -> dict:
     """Reassemble guest logs/Media DB from the console; never raises.
 
@@ -531,7 +567,7 @@ def collect_guest_artifacts(text: str, evidence_dir, **kw) -> dict:
 
 
 def guest_logs_dump(send, console_text, evidence_dir, *, poll_child=None,
-                    tile: str = 'apps', **kw) -> dict:
+                    tiles=(), **kw) -> dict:
     """One bounded guest round-trip that surfaces the /tmp mock logs.
 
     Used by witnesses that do not run nac-evidence.sh's full `finish` dump
@@ -539,6 +575,10 @@ def guest_logs_dump(send, console_text, evidence_dir, *, poll_child=None,
     SIX_LOGS_DONE ack, re-sends once, then collects whatever the console really
     carries.  No ack is not an error: the manifest then says no-data, never a
     fabricated file.  The send is skipped when the guest is already gone.
+
+    ``tiles`` is EVERY tile this boot ran: all of their app logs are exported
+    in the one round trip.  An empty list is sent as an explicit empty list
+    (the guest records a no-tile absence), never as another tile's log.
     """
     def wait_done(timeout: float) -> bool:
         deadline = time.monotonic() + timeout
@@ -551,10 +591,11 @@ def guest_logs_dump(send, console_text, evidence_dir, *, poll_child=None,
     text = console_text() or ''
     alive = poll_child is not None and poll_child() is None
     if 'SIX_LOGS_DONE' not in text and alive:
-        send('sh /tmp/nac/nac-evidence.sh logs ' + tile)
+        command = app_log_dump_command('logs', tiles)
+        send(command)
         if (not wait_done(float(os.environ.get('SIX_LOGS_WAIT', '20')))
                 and poll_child() is None):
-            send('sh /tmp/nac/nac-evidence.sh logs ' + tile)
+            send(command)
             wait_done(float(os.environ.get('SIX_LOGS_RETRY_WAIT', '10')))
     return collect_guest_artifacts(console_text() or '', evidence_dir, **kw)
 
@@ -767,14 +808,17 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         dump_console(tag)
         save(server, 'zz-final')
         dump_before = console().count('SIX_DONE')
+        # The tile(s) that really ran - never the old hardcoded 'apps' fallback
+        # (B20: after the single-tile loop current() is None and the app-log
+        # export globbed apps.log although the boot ran drive).
+        dump_cmd = app_log_dump_command('finish', app_log_tiles(st))
         try:
-            send_cmd('sh /tmp/nac/nac-evidence.sh finish ' + (current() or 'apps'))
+            send_cmd(dump_cmd)
             # Ack-based: one re-send if the guest did not finish the dump within
             # the wait (a 288 s boot still had the shell busy in apps-m19).
             time.sleep(float(os.environ.get('SIX_DUMP_WAIT', '25')))
             if console().count('SIX_DONE') <= dump_before:
-                send_cmd('sh /tmp/nac/nac-evidence.sh finish '
-                         + (current() or 'apps'))
+                send_cmd(dump_cmd)
                 time.sleep(float(os.environ.get('SIX_DUMP_RETRY_WAIT', '15')))
         except OSError as exc:  # noqa: BLE001 - dead guest/run dir
             print(f'SIX evidence dump skipped: {exc!r}', flush=True)
@@ -1206,6 +1250,10 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     and r['connected'] and not r['errors']
                     for r in st['tiles'].values())
                 return finish(final_tag(st, passed), passed)
+            # Remember the tile this boot really started: the finish dump
+            # exports its app log (B20). The last tile wins; a run that ends
+            # here exports the one it was working on.
+            st['app_log_tile'] = tile
             if st['t0'] == 0.0:
                 if st['idx'] == 0:
                     info = save(server, '00-carousel')

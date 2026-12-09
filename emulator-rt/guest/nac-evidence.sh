@@ -258,9 +258,49 @@ app_log_group() {   # group path...
     done
 }
 
-app_logs_block() {   # tile
+# app_log_paths <tile...>: set APP_LOG_PATHS to the per-tile app logs to export.
+# The witness passes every tile this boot ran as SIX_APP_LOG_TILES (an inline
+# argument next to the dump command, not a lane knob) and an operator can
+# override the list with SIX_APP_LOG_TILE (forwarded verbatim by qemu_rt3.py).
+# An explicitly empty override means NO tile: it is recorded as an absent
+# group, never replaced by another tile's log - the B20 bug was `finish`
+# falling back to 'apps' after the single-tile loop. Names are restricted to
+# the tile alphabet, so a knob value can never read outside /tmp/nac-tile-apps.
+app_log_paths() {
+    _bb=${NAC_TILE_BUSYBOX:-/bin/busybox}
+    if [ "${SIX_APP_LOG_TILES+x}" = x ]; then
+        _tiles=$(echo "$SIX_APP_LOG_TILES" | $_bb tr ',' ' ')
+    else
+        _tiles="$*"
+    fi
+    if [ "${SIX_APP_LOG_TILE+x}" = x ]; then
+        _tiles=$(echo "$SIX_APP_LOG_TILE" | $_bb tr ',' ' ')
+    fi
+    APP_LOG_PATHS=""
+    _seen=""
+    for _t in $_tiles; do
+        case "$_t" in
+            ''|.|..|*[!A-Za-z0-9_.-]*)
+                echo "SIX_APP_LOG_GROUP group=app-invalid matches=0 globs=(none) reason=invalid-tile"
+                continue
+                ;;
+        esac
+        case " $_seen " in
+            *" $_t "*) continue ;;
+        esac
+        _seen="$_seen $_t"
+        APP_LOG_PATHS="$APP_LOG_PATHS $WORK/$_t.log"
+    done
+}
+
+app_logs_block() {   # tile...
     echo SIX_APP_LOGS
-    app_log_group app "$WORK/$1.log"
+    app_log_paths "$@"
+    if [ -n "$APP_LOG_PATHS" ]; then
+        app_log_group app $APP_LOG_PATHS
+    else
+        echo "SIX_APP_LOG_GROUP group=app matches=0 globs=(none) reason=no-tile"
+    fi
     app_log_group hmi /tmp/nac-hmi-*.log /tmp/nac-combined-hmi.log
     app_log_group nav /tmp/nac-nav-*.log "$WORK/navkit.log"
     app_log_group watch /tmp/nac-dbus-watch.log

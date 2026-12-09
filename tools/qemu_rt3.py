@@ -1556,7 +1556,11 @@ def main():
                  # measures the control (the run7/8 inert-knob class of bug).
                  # Same rule as NAC_MASTER_OWN_WAIT_SECS above.
                  'NAC_PROFILE_DET', 'NAC_PROFILE_MOCK_OP1_TICKS',
-                 'NAC_PROFILE_MOCK_OP2_TICKS'):
+                 'NAC_PROFILE_MOCK_OP2_TICKS',
+                 # B20: the app-log export override is read inside the guest by
+                 # nac-evidence.sh app_log_paths (an empty value means "no
+                 # tile", recorded as absent - never another tile's log).
+                 'SIX_APP_LOG_TILE'):
         if os.environ.get(name) is not None:
             assignments[name] = os.environ[name]
     # T-CARPLAY-7: the CarPlay display-profile env, read inside the guest by
