@@ -1,0 +1,3 @@
+image: emulator-rt/images/rt.cpio.gz
+sha256: 7037d8cd1bdefc709726de20d94c9c8005dcfe888b830a8e73e94dd21b440c7b
+built in: /private/tmp/nac-w5/fu2-l7 (NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py)

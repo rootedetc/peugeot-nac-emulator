@@ -1,0 +1,11 @@
+frame compare (decoded PNG, 1920x720 RGB, tools/frame_provenance.decode_png)
+
+A    = evidence/wave5-internet-A-2026-12-09/01-apps-open.png          (frame sha 99fb0571…)
+pB   = zeron/w5-cl-b af2f0e4a evidence/wave5-internet-B-2026-12-09/01-apps-open.png (45bcb3a9…)
+Bc   = /tmp/w5/inet-b-6b/01-apps-open.png                             (75d0d465…)
+
+A vs pB : differing=7   bbox=x 414-1153, y 664-685
+A vs Bc : differing=4   bbox=x 357-498,  y 663-676
+pB vs Bc: differing=11  bbox=x 357-1153, y 663-685
+
+region counts (all three): nonblack 355847 = left 168267 + right 167624 + centre 19956
