@@ -1,0 +1,32 @@
+L1 SWL retry4d - helper fault named (2026-12-09, slot 7)
+vehicle_tested=false installable=false installability_verified=false
+
+Artifacts (sha256)
+  swl-pkg.ext4 (transport image): 436fec08148c5a831dc31b320bc1f00d10071962a796db371cc0ad2c06053ccb
+    bytes=9339666432, mke2fs -t ext4 -b 4096 -O ^metadata_csum,^64bit,^large_dir
+    source firmware/w4-44.07.33.32/extract/SWL (4,552,060 KiB)
+  MediaVersion.ini: ad322b19b5ab5f479e6db3f41c41f29c2007f0cccfb5fae8d0013e808f0e1317
+  rt.cpio.gz run1: f3f3c837a50a826c0a86d9663f47b8b87b0495d81fca219a2351461da0c1ed51
+  rt.cpio.gz run2: c2e335fc22b6cb332f7ebdef3ebe5bd5fe7e6ca0fe7e80f0272cf7c5d0a7d8b8
+  rt.cpio.gz run3: b4d0f1c5372e171552526182dfdfe94e0c18a656648514fcdbd29d804df747b7
+  helper run1: b83a09d60bfb87ff7a74146cb5663847ccfe1f9ebfae4fd00395549fb8d3feeb (NO PT_INTERP)
+  helper run2: df54fde7784a1e2c6a84d1465575281474b361b77b4220e165e78349ed843f31 (PT_INTERP)
+  helper run3: a1ab93d864a00ccc5be91bc985e1d31ce3737ac66d53a4ef09bf88f37e87f5da (PT_INTERP + SwlCtx stand-in)
+
+The one command shape (run3; runs 1/2 identical except the run dir and the image build):
+  cd /private/tmp/nac-w5/fu2-l1 && rm -rf /tmp/w5/swl-4d-7c && \
+  NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=7 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 \
+  NAC_RT_MEM=1G NAC_RT_DLT=1 NAC_RT_EXTRA_SD=$PWD/emulator-rt/images/swl-pkg.ext4 \
+  NAC_PROFILE_DET=1 sh tools/qemu_gate.sh python3 -u tools/swl_validate_session2.py \
+    --run-dir /tmp/w5/swl-4d-7c --pkg-transport usb \
+    --pkg-image $PWD/emulator-rt/images/swl-pkg.ext4 \
+    --media /media/swl-pkg/001315031692686757 --media-dev /dev/sda \
+    --helper-preload /tmp/nac/libNacCrash.so --helper-ld-debug libs
+
+QEMU argv (from SWL_SESSION_ARGV): witness diagnostic lane, SD rootfs snapshot=on,
+plus -drive file=<swl-pkg.ext4>,if=none,id=nacextra,format=raw,readonly=on
+-device usb-storage,drive=nacextra,bus=usb-bus.0.
+
+Run1 console = retry4c fault reproduced (helper rc=139, no crash-lib output).
+Run2 console = after PT_INTERP: helper runs, dlopen fails `undefined symbol: SwlCtx`.
+Run3 console = after SwlCtx stand-in: verifier CALL made, rc=0, stock pExt lines.

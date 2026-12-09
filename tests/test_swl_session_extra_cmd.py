@@ -465,6 +465,24 @@ class HostWiring(unittest.TestCase):
         self.assertIn('transport_not_read_only', src)
         self.assertNotIn('mount -o rw', src)
 
+    def test_helper_carries_a_dynamic_interpreter(self):
+        # retry4d: the helper was linked without --dynamic-linker, so the
+        # kernel started it at _start without ld.so, the GOT/PLT stayed
+        # unrelocated and the first call segfaulted (rc=139, zero helper
+        # markers, no preload ctor, no LD_DEBUG). A packed helper must name
+        # the guest ld.so or nothing else in it can ever run.
+        import struct
+        raw = (ROOT / 'emulator-rt/guest/nac-swl-validate-probe').read_bytes()
+        e = struct.unpack_from('<HHIIIIIHHHHHH', raw, 16)
+        phoff, phentsize, phnum = e[4], e[8], e[9]
+        interp = None
+        for i in range(phnum):
+            p_type, p_off, _va, _pa, p_filesz = struct.unpack_from(
+                '<IIIII', raw, phoff + i * phentsize)
+            if p_type == 3:  # PT_INTERP
+                interp = raw[p_off:p_off + p_filesz].rstrip(b'\0')
+        self.assertEqual(interp, b'/lib/ld-linux-armhf.so.3')
+
     def test_helper_marker_sets_are_still_readout_known(self):
         # swl-probe.sh markers are the ENTRY family; the readout must not
         # mistake the retry4 session lines for ladder rows.

@@ -1,0 +1,12 @@
+SWL_READOUT console=/tmp/w5/swl-4d-7c/console.log
+SWL_READOUT media_path=/media/swl-pkg/001315031692686757
+SWL_READOUT media_version_readable=readable
+SWL_READOUT helper_rc=[0] dlt=not-open/unproven
+SWL_READOUT stock_block_delimited=True
+SWL_READOUT ladder=none
+SWL_COMPLEMENT 'rootCA found' present=False
+SWL_COMPLEMENT 'Media Header successfully validated!' present=False
+SWL_COMPLEMENT 'MediaHeader verification status = 1' present=False
+SWL_VERDICT class=inconclusive id=call-made-no-marker
+SWL_VERDICT_TEXT The call was made (rc=0) but no ladder marker appeared. The DLT detail lines are invisible in this process, so absence of rows 1-11 is NOT evidence of absence. Decide on the stock block (rows 12/15) and on the complements before making any claim.
+ACCEPT none class=inconclusive first-marker=absent

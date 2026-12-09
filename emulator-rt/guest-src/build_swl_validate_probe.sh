@@ -45,6 +45,16 @@ mkdir -p "$ROOT/emulator-rt/build" "$ROOT/emulator-rt/guest"
     -fno-stack-protector -fno-builtin -nostdlib \
     -fno-unwind-tables -fno-asynchronous-unwind-tables \
     -fPIC -c -o "$OBJ" "$SRC"
-"$ZIG" ld.lld -m armelf_linux_eabi --hash-style=both --allow-shlib-undefined \
+# --dynamic-linker is required: without PT_INTERP the kernel starts the binary
+# at _start without ever running ld.so, so the GOT/PLT is unrelocated and the
+# first call (__libc_start_main) segfaults before main - and before any
+# LD_PRELOAD crash reporter or LD_DEBUG line can run (retry4c/4d: helper rc=139
+# with zero helper markers; identical binary sha). hello and the tile helpers
+# carry the same interpreter.
+# --export-dynamic: SwlCtx (the DLT context stand-in, see the source comment)
+# must be in the executable's .dynsym or the dlopen'd libswlprodext.so cannot
+# resolve it and RTLD_NOW refuses to load the library at all.
+"$ZIG" ld.lld -m armelf_linux_eabi --dynamic-linker /lib/ld-linux-armhf.so.3 \
+    --hash-style=both --allow-shlib-undefined --export-dynamic \
     -o "$OUT" "$OBJ" "$ROOTFS/lib/libdl-2.18.so" "$ROOTFS/lib/libc.so.6"
 echo "nac-swl-validate-probe built: $OUT ($(wc -c <"$OUT") bytes)"
