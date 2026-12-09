@@ -1,0 +1,15 @@
+CLIMATE R1 tag=timeout split=unknown owned=False alias_owned=False
+CLIMATE R1 tag=timeout_MARK iface_found seen=0
+CLIMATE R1 tag=timeout_MARK access_granted seen=0
+CLIMATE R1 tag=timeout_MARK create_adaptor seen=0
+CLIMATE R1 tag=timeout_MARK service_registered seen=0
+CLIMATE R1 tag=timeout_MARK config_ok seen=0
+CLIMATE R1 tag=timeout_MARK g2_service_impl_null seen=0
+CLIMATE R1 tag=timeout_MARK g3_adaptor_plugin_null seen=0
+CLIMATE R1 tag=timeout_MARK g1b_dbus_server_null seen=0
+CLIMATE R2 tag=timeout frontLeftTemperature unread
+CLIMATE R2 tag=timeout frontRightTemperature unread
+CLIMATE R2 tag=timeout temperatureLevel unread
+CLIMATE R2 tag=timeout_NOTE frontLeftTemperature not in this console: min/max/step/temperatureType unmeasured
+CLIMATE R3 tag=timeout registration_n=18 bound=none
+CLIMATE R3 tag=timeout_NOTE no "Received signal" line: NAC_RT_DLT may not have reached this console, so the map is unmeasured
