@@ -1,0 +1,11 @@
+# climate L8 variant (c) rerun, post-B17+B18 (2026-12-09, slot 9)
+# worktree /private/tmp/nac-w5/cl-c2, branch zeron/w5-climate-c2, base origin/main 834b7fa1
+# build: NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py (once, this worktree)
+c211c7a09b52408256be2e3c239e4e617effa890f25a66df63f6043e3ac950cf  emulator-rt/images/rt.cpio.gz
+b6f781b528d0a23c5428629609bbeeec3d11ec40bc0bb87f3f02f033259986b4  emulator-rt/guest/libNacMockVehicle.so
+b6f781b528d0a23c5428629609bbeeec3d11ec40bc0bb87f3f02f033259986b4  nac/libNacMockVehicle.so (extracted from rt.cpio.gz)
+# marker check on the packed lib (extracted from the image):
+#   strings nac/libNacMockVehicle.so | grep -c SENSOR_RENAME  ->  3
+#   NAC_MOCK_VEHICLE_SENSOR_RENAME_ARMED name=com.contiautomotive.sensor after_master=%s once=1
+#   NAC_MOCK_VEHICLE_SENSOR_RENAME_INVALID value=%s default=0
+#   NAC_MOCK_VEHICLE_SENSOR_RENAME
