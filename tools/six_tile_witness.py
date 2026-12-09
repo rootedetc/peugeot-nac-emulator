@@ -379,6 +379,42 @@ def open_verdict(*, pixels: int, threshold: int, bridge_loaded: bool,
                 and frame.get('sha256'))
 
 
+def app_log_dump_command(tile: str) -> str:
+    """ONE extra.cmd that dumps the bounded app-log facts for one tile.
+
+    The marker counts are read from the WHOLE app log (``grep -c``), never
+    from a fixed tail window: the 2026-12-09 L5 run scanned the last 60 lines
+    and lost ``NAC_RT_BRIDGE_LOADED`` behind later ``NAC_RT_GLDIAG swap#``
+    lines. The tail below is bounded context for the evidence only.
+    """
+    log = f'/tmp/nac-tile-apps/{tile}.log'
+    return (f'echo SIX_LOG_{tile}; /bin/busybox grep -aE '
+            f'"NAC_RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#" {log} 2>/dev/null | tail -6; '
+            f'tail -400 {log}; '
+            f'echo SIX_LOG_END_{tile}; '
+            f'echo SIX_MARK_{tile} '
+            f'bridge=$(/bin/busybox grep -ac NAC_RT_BRIDGE_LOADED {log} 2>/dev/null) '
+            f'gl=$(/bin/busybox grep -ac "NAC_RT_GLDIAG swap#" {log} 2>/dev/null) '
+            f'skip=$(/bin/busybox grep -ac NAC_RT_CAPTURE_SKIP {log} 2>/dev/null)')
+
+
+def app_log_marker_counts(console_text: str, tile: str) -> dict | None:
+    """The whole-log marker counts dumped for one tile, or None.
+
+    Fail-closed: a missing or garbled SIX_MARK line yields None and the
+    caller keeps its default (False) instead of inferring a marker from
+    pixels alone. Counts, not a tail, so a marker can never be evicted.
+    """
+    matches = re.findall(
+        rf'^SIX_MARK_{re.escape(tile)} bridge=(\d+) gl=(\d+) skip=(\d+)$',
+        console_text, re.M)
+    if not matches:
+        return None
+    bridge, gl, skip = matches[-1]
+    return {'bridge_loaded': int(bridge) > 0, 'gl_swap': int(gl) > 0,
+            'capture_skip': int(skip) > 0}
+
+
 def console_block(text: str, start: str, end: str) -> str:
     """The newest `<start> ... <end>` block in the serial console, or ''."""
     if start not in text:
@@ -1047,6 +1083,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         rec['bridge_loaded'] = rec.get('bridge_loaded') or ('NAC_RT_BRIDGE_LOADED' in log)
         rec['gl_swap'] = rec.get('gl_swap') or ('NAC_RT_GLDIAG swap#' in log)
         rec['capture_skip'] = rec.get('capture_skip') or ('NAC_RT_CAPTURE_SKIP' in log)
+        # Whole-log counts from the stage-2 dump: independent of the bounded
+        # tail above, so a marker behind later lines still counts.
+        counts = app_log_marker_counts(con, tile)
+        rec['app_log_markers'] = 'counted' if counts is not None else 'unread'
+        if counts is not None:
+            rec['bridge_loaded'] = rec['bridge_loaded'] or counts['bridge_loaded']
+            rec['gl_swap'] = rec['gl_swap'] or counts['gl_swap']
+            rec['capture_skip'] = rec['capture_skip'] or counts['capture_skip']
         for bad in ('Aborted', 'Segmentation fault', 'NAC_TILE_APP_START_FAIL',
                     'NAC_TILE_APP_TIMEOUT', 'NAC_TILE_APP_NO_BUS'):
             if bad in log:
@@ -1519,11 +1563,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # two sends in a row lose the first (apps-smp1-d: zero
                 # SIX_LOG_apps markers). Grep the full app log for the bridge
                 # markers, then the bounded tail, then the D-Bus watch.
-                send_cmd(f'echo SIX_LOG_{tile}; /bin/busybox grep -aE '
-                         f'"NAC_RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#" '
-                         f'/tmp/nac-tile-apps/{tile}.log 2>/dev/null | tail -6; '
-                         f'tail -60 /tmp/nac-tile-apps/{tile}.log; '
-                         f'echo SIX_LOG_END_{tile}; '
+                send_cmd(app_log_dump_command(tile) + '; '
                          'echo SIX_WATCH; /bin/busybox grep -aE '
                          '"sgnShowMainScreen|NAC_DBUS_" '
                          '/tmp/nac-dbus-watch.log 2>/dev/null | tail -60; '
@@ -1563,9 +1603,20 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['t0'] = now
 
         elif st['stage'] == 3:
+            # Wait for the stage-2 app-log dump BEFORE the tour starts polling:
+            # extra.cmd is single-slot, and the tour's first TOUR_LOG used to
+            # overwrite the dump (2026-12-09 L5: no SIX_LOG block in the console
+            # at all, so bridge_loaded/gl_swap could never be read). Bounded;
+            # one re-send if the guest never echoed it.
+            tile = current()
+            if f'SIX_MARK_{tile}' not in con and now - st['t0'] < 14:
+                resent = st.setdefault('app_log_resent', set())
+                if now - st['t0'] >= 7 and tile not in resent:
+                    resent.add(tile)
+                    send_cmd(app_log_dump_command(tile))
+                return None
             # Give the console command from stage 2 time to echo the app log,
             # then click the left sidebar: HOME while an app is focused.
-            tile = current()
             if tour is not None and not tour.step(server, now, con):
                 if elapsed > DEADLINE:
                     return finish('timeout-tour', False)

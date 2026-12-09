@@ -29,6 +29,47 @@ READY = 'existing_tile_route'
 CALIBRATED = 'reviewed_coordinates'
 SHOW = re.compile(r'^NAC_HMI_TRACE requestShow name=(\S+) id=(\S+)$', re.M)
 GL = re.compile(r'^NAC_TOUR_GL_FRAME seq=(\d+)$', re.M)
+COMBINED_HMI_LOG = '/tmp/nac-combined-hmi.log'
+TOUR_LOG_GREP = ("grep -aE '^(NAC_HMI_TRACE requestShow|NAC_TOUR_GL_FRAME|"
+                 "NAC_RT_CAPTURE_SKIP|NAC_TILE_APP_EXIT)|Segmentation fault|Aborted'")
+
+
+def tour_log_sources(stream):
+    """Ordered log files one TOUR_LOG poll reads (never empty).
+
+    ``NAC_HMI_TRACE requestShow`` is printed by the bridge preloaded into the
+    HMI process (stderr = the combined HMI log) and into the app process
+    (stderr = that tile's log); ``NAC_TOUR_GL_FRAME`` only exists in the tile
+    log. Reading both makes the poll independent of which process raised the
+    screen. The 2026-12-09 L5 run polled the tile log only, so HMI-side shows
+    were invisible by construction, and the source was never recorded.
+    """
+    sources = [COMBINED_HMI_LOG]
+    if stream in ROOTS:
+        tile = f'/tmp/nac-tile-apps/{stream}.log'
+        if tile not in sources:
+            sources.append(tile)
+    return sources
+
+
+def log_line_counts(paths):
+    """Guest command: one line count per source, in source order."""
+    return '; '.join(f'wc -l < {path} 2>/dev/null' for path in paths)
+
+
+def log_window(paths, starts):
+    """Guest command: the bounded marker window of every source.
+
+    Each source is read from its own baseline: a single shared line offset
+    would skip or replay lines once the files grow at different rates. One
+    grep then keeps only the markers the tour verdict reads.
+    """
+    tails = '; '.join(f'tail -n +{start} {path} 2>/dev/null'
+                      for path, start in zip(paths, starts))
+    # The subshell is required: `a; b | grep` would filter only b and spill a.
+    return f'( {tails} ) | {TOUR_LOG_GREP} | tail -180'
+
+
 # The app's own surface: the WHD frame (1920x720) minus the 320-px sidebars.
 APP_W, APP_H = 1280, 720
 BAD_LOG = re.compile(r'NAC_RT_CAPTURE_SKIP|NAC_PAYLOAD_MENU_ENABLED|NAC_RT_WHDSHELL_REQUEST=1'
@@ -385,13 +426,22 @@ class Tour:
         self.previous = None
         self.queued = False
         self.request = None
-        self.next_request = 0
+        self.request_at = None
+        # One outstanding TOUR_LOG round trip at a time: the token is only
+        # retired by its own complete block or by an explicit, recorded
+        # timeout. It is never silently replaced (2026-12-09 L5: a fresh
+        # token every 2 s meant no emitted block ever matched).
+        self.request_timeout = float(os.environ.get('TOUR_LOG_TIMEOUT', '8'))
+        self.log_timeouts = []
+        self.log_error = None
         self.deadline = None
         self.candidate = None
-        self.log_start = 1
         target = path[-1][0]
-        self.log_path = (f'/tmp/nac-tile-apps/{target["stream"]}.log'
-                         if target["stream"] in ROOTS else '/tmp/nac-combined-hmi.log')
+        self.log_sources = tour_log_sources(target['stream'])
+        # The terminal step is captured from the already-open screen, before
+        # any baseline: read every source from its first line then (index 0
+        # is the only step that can run in the initial capture phase).
+        self.log_starts = [1] * len(self.log_sources)
         # Reviewed click fallbacks (e.g. SETTINGS_0014 was calibrated for a
         # grid with and without the Time/Date button). Tried in order, each
         # only while the current screen's exact QML was not shown yet.
@@ -428,6 +478,7 @@ class Tour:
             'kind': 'screen-tour-run',
             'route': [row['qml'] for row, _entry in self.path],
             'target': self.path[-1][0]['qml'],
+            'log_sources': list(self.log_sources),
             'steps': self.steps,
             'status': self.record_status,
             'reason': self.record_reason,
@@ -449,6 +500,8 @@ class Tour:
         if step is not None:
             step['status'] = status
             step['reason'] = reason
+            if self.log_timeouts:
+                step['log_timeouts'] = list(self.log_timeouts)
         # Keep the run-level reason in step with the latest failing step, so a
         # killed process still leaves an honest no-claim reason.
         self.write_record(reason=reason)
@@ -478,16 +531,36 @@ class Tour:
             return None
 
     def poll_log(self, now, console, command):
+        """One outstanding TOUR_LOG round trip; never re-token silently.
+
+        The console is cumulative and the guest round trip takes seconds, so
+        the only block that can be trusted is the one for the token still in
+        flight. A request is retired on its own complete block, or after
+        ``request_timeout`` seconds with the timeout recorded as the step's
+        reason before a new token is issued.
+        """
         if self.request is not None:
             token = f'TOUR_LOG_{self.request}'
             block = re.search(rf'^{token}\n(.*?)^{token}_END$', console, re.M | re.S)
             if block:
                 self.request = None
+                self.request_at = None
+                self.log_error = None
                 return block[1]
-            if now < self.next_request:
+            if now - self.request_at < self.request_timeout:
                 return None
-        self.next_request = now + 2
+            self.log_timeouts.append({'token': self.request,
+                                      'after_s': round(now - self.request_at, 1)})
+            self.log_error = (
+                f'tour log timeout: no TOUR_LOG block for token {self.request} '
+                f'within {self.request_timeout:g}s '
+                f'({len(self.log_timeouts)} timeout(s))')
+            print(f'TOUR LOG TIMEOUT token={self.request} '
+                  f'after={now - self.request_at:.1f}s', flush=True)
+            self.request = None
+            self.request_at = None
         self.request = time.monotonic_ns()
+        self.request_at = now
         token = f'TOUR_LOG_{self.request}'
         self.send_cmd(f'echo {token}; {command}; echo {token}_END')
         return None
@@ -502,7 +575,8 @@ class Tour:
         stream = row['stream']
         frame = server.stream_frames.get(stream)
         if now >= self.deadline or server.focus != stream:
-            self.error = getattr(self, 'last_error', None) or 'timeout or app lost focus'
+            self.error = (self.log_error or getattr(self, 'last_error', None)
+                          or 'timeout or app lost focus')
             step = self.current_step()
             if step is not None and step['status'] == 'not_attempted':
                 self.mark_step(status='not_attempted',
@@ -517,14 +591,20 @@ class Tour:
                 self.error = 'unproven click, incompatible WHD transform or click outside item'
                 self.mark_step(status='attempted', reason=self.error)
                 return True
-            baseline = self.poll_log(now, console, f'wc -l < {self.log_path}')
+            baseline = self.poll_log(now, console, log_line_counts(self.log_sources))
             if baseline is None:
                 return False
-            if not baseline.strip().isdigit() or frame is None:
+            counts = baseline.split()
+            if (len(counts) != len(self.log_sources)
+                    or not all(count.isdigit() for count in counts)
+                    or frame is None):
+                # A source that did not answer its line count is an explicit
+                # failure: a silently missing log is how the L5 poller could
+                # round-trip empty forever.
                 self.error = 'missing guest log baseline or parent frame'
                 self.mark_step(status='attempted', reason=self.error)
                 return True
-            self.log_start = int(baseline.strip()) + 1
+            self.log_starts = [int(count) + 1 for count in counts]
             self.previous = frame
             self.attempts = reviewed_attempts(entry)
             self.attempt = 0
@@ -550,11 +630,13 @@ class Tour:
             self.mark_step(status='attempted', reason=self.error)
             return True
 
-        if self.request is None or now >= self.next_request:
+        if (self.request is None or self.request_at is None
+                or now - self.request_at >= self.request_timeout):
+            # Snapshot the frame when a new poll request is (about to be)
+            # issued; poll_log re-issues only on a recorded timeout.
             self.candidate = frame
-        log = self.poll_log(now, console, f'tail -n +{self.log_start} {self.log_path} | '
-                            "grep -aE '^(NAC_HMI_TRACE requestShow|NAC_TOUR_GL_FRAME|"
-                            "NAC_RT_CAPTURE_SKIP|NAC_TILE_APP_EXIT)|Segmentation fault|Aborted' | tail -180")
+        log = self.poll_log(now, console,
+                            log_window(self.log_sources, self.log_starts))
         if log is None:
             return False
         frame = self.candidate
@@ -616,6 +698,8 @@ class Tour:
                          'sequence': frame.sequence, 'nonblack': nonblack,
                          'placement': placement['placement'],
                          'attempts_used': list(self.attempts_used),
+                         'log_sources': list(self.log_sources),
+                         'log_starts': list(self.log_starts),
                          'tile_root': self.index == 0})
         self.write_record()
         self.results.append(record)
@@ -632,6 +716,8 @@ class Tour:
         self.attempt = 0
         self.attempts = []
         self.attempts_used = []
+        self.log_timeouts = []
+        self.log_error = None
         self.phase = 'baseline'
         if self.index == len(self.path):
             # Terminal step (see route(): the last reviewed hop is not clicked).
@@ -699,6 +785,10 @@ def finalize_run_record(record, manifest, path, summary, returncode):
     }
     if isinstance(record, dict) and record.get('reason'):
         result['witness_reason'] = record['reason']
+    if isinstance(record, dict) and record.get('log_sources'):
+        # Which log files the poller read is part of the evidence: a run that
+        # polled the wrong source must be visible in the final record.
+        result['log_sources'] = list(record['log_sources'])
     if returncode != 0:
         result['reason'] = f'witness exit {returncode}'
         return result

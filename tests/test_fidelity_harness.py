@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import full_os_witness as fow  # noqa: E402
-from six_tile_witness import (console_block, home_proof, home_verdict,
+from six_tile_witness import (app_log_dump_command, app_log_marker_counts,
+                               console_block, home_proof, home_verdict,
                                open_verdict)  # noqa: E402
 
 
@@ -79,6 +80,53 @@ class OpenVerdictTest(unittest.TestCase):
                                       tile='media'))
 
 
+class AppLogMarkerTests(unittest.TestCase):
+    """Open markers are counted over the whole app log, never a fixed tail."""
+
+    def test_dump_counts_the_whole_log(self):
+        command = app_log_dump_command('settings')
+        # Each marker family has its own whole-log count: a later GLDIAG line
+        # can no longer evict the single BRIDGE_LOADED line from a shared tail.
+        self.assertIn('grep -ac NAC_RT_BRIDGE_LOADED', command)
+        self.assertIn('grep -ac "NAC_RT_GLDIAG swap#"', command)
+        self.assertIn('grep -ac NAC_RT_CAPTURE_SKIP', command)
+        self.assertIn('SIX_MARK_settings bridge=$(', command)
+        # The context tail is bounded, and no longer the old 60-line window.
+        self.assertIn('tail -400 ', command)
+        self.assertNotIn('tail -60 ', command)
+
+    def test_counts_parse_and_fail_closed(self):
+        text = ('noise\n'
+                'SIX_MARK_settings bridge=1 gl=3 skip=0\n')
+        self.assertEqual({'bridge_loaded': True, 'gl_swap': True,
+                          'capture_skip': False},
+                         app_log_marker_counts(text, 'settings'))
+        # Incomplete line, wrong tile, or no dump at all: no marker inferred.
+        self.assertIsNone(app_log_marker_counts(
+            'SIX_MARK_settings bridge=1 gl=3\n', 'settings'))
+        self.assertIsNone(app_log_marker_counts(text, 'media'))
+        self.assertIsNone(app_log_marker_counts('', 'settings'))
+
+    def test_open_is_true_when_the_marker_is_outside_the_tail(self):
+        # 220 GLDIAG swaps after the one BRIDGE_LOADED line: the old shared
+        # `grep | tail -6` window kept only GLDIAG lines. Whole-log counts
+        # keep both markers, so a real frame is OPEN.
+        console = 'SIX_MARK_media bridge=1 gl=220 skip=0\n'
+        counts = app_log_marker_counts(console, 'media')
+        self.assertTrue(open_verdict(
+            pixels=5000, threshold=1000,
+            bridge_loaded=counts['bridge_loaded'],
+            gl_swap=counts['gl_swap'], capture_skip=counts['capture_skip'],
+            frame=GOOD_FRAME, tile='media'))
+
+    def test_newest_count_line_wins(self):
+        text = ('SIX_MARK_settings bridge=0 gl=0 skip=0\n'
+                'SIX_MARK_settings bridge=1 gl=2 skip=0\n')
+        self.assertEqual({'bridge_loaded': True, 'gl_swap': True,
+                          'capture_skip': False},
+                         app_log_marker_counts(text, 'settings'))
+
+
 class MatrixSelfTest(unittest.TestCase):
     def test_full_os_self_test(self):
         self.assertEqual(fow.run_self_test(verbose=False), 0)
@@ -131,9 +179,13 @@ class MailboxBundlingTest(unittest.TestCase):
 
     def test_open_stage_bundles_log_and_watch(self):
         src = (ROOT / 'tools/six_tile_witness.py').read_text()
+        # ONE extra.cmd carries both dumps (the mailbox is single-slot); the
+        # app-log half lives in app_log_dump_command() since the B22 fix.
         hits = [c for c in self._calls(src)
-                if 'SIX_LOG_{tile}' in c and 'echo SIX_WATCH;' in c]
+                if 'app_log_dump_command(tile)' in c and 'echo SIX_WATCH;' in c]
         self.assertEqual(len(hits), 1, 'open-stage send_cmd must bundle log+watch')
+        self.assertIn('echo SIX_LOG_media;',
+                      app_log_dump_command('media'))
 
     def test_home_stage_bundles_watch_and_hmi_trace(self):
         # The bundle moved into the short guest evidence script because a

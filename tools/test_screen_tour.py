@@ -138,7 +138,8 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual('not_attempted', record['steps'][1]['status'])
             self.assertIn('sha256', record['steps'][0])
             self.assertFalse(witness.step(server, 2, ''))
-            self.assertFalse(witness.step(server, 3, self.reply(witness, '100\n')))
+            # One line count per source (combined HMI, then the tile log).
+            self.assertFalse(witness.step(server, 3, self.reply(witness, '5\n100\n')))
             self.assertEqual([(600, 380)], clicks)
 
             server.stream_frames['media'] = Frame(13, 1920, 720, b'\x01\x02\x03' * (1920 * 720))
@@ -221,6 +222,125 @@ class CaptureTests(unittest.TestCase):
         self.assertFalse(tour.summary_verdict(broken, path)[0])
 
 
+class TourPollerTests(unittest.TestCase):
+    """The TOUR_LOG round trip: sources, token lifetime, labelled timeouts.
+
+    Locks the 2026-12-09 L5 (B22) defects: the poller read one log source and
+    re-issued a fresh token every 2 s, so no emitted block ever matched, and
+    the deadline reported a generic reason with no timeout fact.
+    """
+
+    def setUp(self):
+        self.row = {'qml': 'Media/MEDIA_0001SkinLogic.qml', 'stream': 'media'}
+        self.frame = Frame(12, 1920, 720, b'\x10\x20\x30' * (1920 * 720))
+        self.server = SimpleNamespace(focus='media', click_transform='subtract320',
+                                     stream_frames={'media': self.frame})
+        self.commands = []
+
+    def tour(self, entry=None, directory=None):
+        path = [(self.row, entry or {'xy': [750, 270]})]
+        return tour.Tour(path, Path(directory), 8000,
+                         lambda *args: True, self.commands.append)
+
+    def test_log_sources_read_combined_hmi_then_tile(self):
+        self.assertEqual(['/tmp/nac-combined-hmi.log',
+                          '/tmp/nac-tile-apps/settings.log'],
+                         tour.tour_log_sources('settings'))
+        # No tile stream: the combined HMI log is the one source, never empty.
+        self.assertEqual(['/tmp/nac-combined-hmi.log'],
+                         tour.tour_log_sources('hmi'))
+
+    def test_log_window_keeps_one_baseline_per_source(self):
+        command = tour.log_window(['/tmp/a.log', '/tmp/b.log'], [5, 101])
+        self.assertIn('tail -n +5 /tmp/a.log', command)
+        self.assertIn('tail -n +101 /tmp/b.log', command)
+        self.assertIn('grep -aE', command)
+
+    def test_token_is_not_reissued_while_outstanding(self):
+        with tempfile.TemporaryDirectory() as directory:
+            witness = self.tour(directory=directory)
+            self.assertIsNone(witness.poll_log(0, '', 'wc -l < /tmp/a.log'))
+            token = witness.request
+            self.assertEqual(1, len(self.commands))
+            for now in (1, 2, 7):  # inside the default 8 s timeout
+                self.assertIsNone(witness.poll_log(now, '', 'wc -l < /tmp/a.log'))
+                self.assertEqual(token, witness.request)
+            self.assertEqual(1, len(self.commands))
+
+    def test_timeout_is_recorded_then_reissued(self):
+        with tempfile.TemporaryDirectory() as directory:
+            witness = self.tour(directory=directory)
+            witness.request_timeout = 2
+            witness.poll_log(0, '', 'cmd')
+            old = witness.request
+            witness.poll_log(1, '', 'cmd')
+            self.assertEqual(old, witness.request)
+            self.assertEqual(1, len(self.commands))
+            witness.poll_log(3, '', 'cmd')
+            self.assertNotEqual(old, witness.request)
+            self.assertEqual(2, len(self.commands))
+            self.assertEqual(old, witness.log_timeouts[0]['token'])
+            self.assertIn('tour log timeout', witness.log_error)
+
+    def test_late_block_for_superseded_token_is_not_used(self):
+        with tempfile.TemporaryDirectory() as directory:
+            witness = self.tour(directory=directory)
+            witness.request_timeout = 2
+            witness.poll_log(0, '', 'cmd')
+            first = witness.request
+            witness.poll_log(3, '', 'cmd')   # recorded timeout, new token
+            current = witness.request
+            late = f'TOUR_LOG_{first}\nstale body\nTOUR_LOG_{first}_END\n'
+            self.assertIsNone(witness.poll_log(4, late, 'cmd'))
+            self.assertEqual(current, witness.request)
+
+    def test_empty_block_is_a_named_no_claim_never_a_pass(self):
+        # The recorded L5 shape: the polled window carries no markers, so the
+        # block comes back empty. That must stay an attempted no-claim with the
+        # exact reason, not advance the step.
+        with tempfile.TemporaryDirectory() as directory:
+            witness = self.tour(directory=directory)
+            witness.tile_click(None, True)
+            self.assertFalse(witness.step(self.server, 0, ''))
+            self.assertFalse(witness.step(self.server, 1, self.reply(witness, '')))
+            self.assertEqual('no current guest requestShow for exact QML filename',
+                             witness.last_error)
+            record = json.loads((Path(directory) / tour.RUN_RECORD).read_text())
+            self.assertEqual('attempted', record['steps'][0]['status'])
+            self.assertEqual([], witness.results)
+
+    def test_deadline_reports_the_recorded_timeout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            witness = self.tour(directory=directory)
+            self.assertFalse(witness.step(self.server, 0, ''))
+            self.assertFalse(witness.step(self.server, 9, ''))  # 8 s timeout
+            self.assertTrue(witness.step(self.server, 26, ''))  # 25 s deadline
+            self.assertIn('tour log timeout', witness.error)
+            record = json.loads((Path(directory) / tour.RUN_RECORD).read_text())
+            self.assertEqual('not_attempted', record['steps'][0]['status'])
+            self.assertIn('not attempted: tour log timeout',
+                          record['steps'][0]['reason'])
+            self.assertEqual(1, len(record['steps'][0]['log_timeouts']))
+
+    def test_baseline_requires_a_count_from_every_source(self):
+        entry = {'status': tour.CALIBRATED, 'xy': [600, 380],
+                 'item_bounds': [270, 370, 30, 30]}
+        with tempfile.TemporaryDirectory() as directory:
+            witness = self.tour(entry=entry, directory=directory)
+            witness.phase = 'baseline'
+            self.assertFalse(witness.step(self.server, 0, ''))
+            # Two sources, one count: fail closed instead of sharing an offset.
+            self.assertTrue(witness.step(
+                self.server, 1, self.reply(witness, '100\n')))
+            self.assertEqual('missing guest log baseline or parent frame',
+                             witness.error)
+
+    @staticmethod
+    def reply(witness, log):
+        token = f'TOUR_LOG_{witness.request}'
+        return f'{token}\n{log}{token}_END\n'
+
+
 class RunRecordTests(unittest.TestCase):
     """The machine-readable attempt record is explicit about every step."""
 
@@ -288,6 +408,14 @@ class RunRecordTests(unittest.TestCase):
         self.assertEqual(['not_attempted'],
                          [step['status'] for step in result['steps']])
         self.assertIn('no step evidence', result['steps'][0]['reason'])
+
+    def test_log_sources_are_carried_to_the_final_record(self):
+        record = dict(self.record(), log_sources=['/tmp/nac-combined-hmi.log'])
+        result = tour.finalize_run_record(record, self.manifest, self.path,
+                                          self.summary(), 0)
+        self.assertEqual(['/tmp/nac-combined-hmi.log'], result['log_sources'])
+        # A record that named no sources never invents one.
+        self.assertNotIn('log_sources', self.final())
 
     def test_final_evidence_follows_labelled_boot_retry(self):
         with tempfile.TemporaryDirectory() as directory:
