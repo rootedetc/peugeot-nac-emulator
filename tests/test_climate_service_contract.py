@@ -151,6 +151,25 @@ class WitnessContract(unittest.TestCase):
                 ['NAC_TILE_CLIMATE_OWNER name=%s owned=0' % SERVICE]),
             (False, None))
 
+    def test_service_verdict_is_not_overwritten_by_the_owner_pid_line(self):
+        # B21 repro, verbatim from
+        # evidence/wave5-climate-b4-a2-2026-12-09/service-verdict-repro.txt:
+        # OWNER_PID contains 'NAC_TILE_CLIMATE_OWNER' as a substring and has a
+        # name= token but no owned=, so the old substring match overwrote the
+        # real owned=1 with None == '1' -> False (the driver printed
+        # owned_expected=False while its own evidence said owned=1).
+        sys.path.insert(0, str(REPO / 'tools'))
+        import climate_witness  # noqa: PLC0415
+        lines = [
+            'NAC_TILE_CLIMATE_OWNER name=%s owned=1' % SERVICE,
+            'NAC_TILE_CLIMATE_OWNER_PID name=%s    uint32 3120' % SERVICE,
+            'NAC_TILE_CLIMATE_OWNER name=%s owned=0' % ALIAS,
+            'NAC_TILE_CLIMATE_OWNER name=%s owned=1' % SERVICE,
+            'NAC_TILE_CLIMATE_OWNER_PID name=%s    uint32 3120' % SERVICE,
+            'NAC_TILE_CLIMATE_OWNER name=%s owned=0' % ALIAS,
+        ]
+        self.assertEqual(climate_witness._service_verdict(lines), (True, False))
+
     def test_service_lines_are_saved_verbatim(self):
         sys.path.insert(0, str(REPO / 'tools'))
         import climate_witness  # noqa: PLC0415
