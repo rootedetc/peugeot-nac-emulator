@@ -1506,6 +1506,7 @@ start_media_indexer() {
     rows=$(/bin/busybox wc -c <"$db" 2>/dev/null)
     sha=$(/bin/busybox sha256sum "$db" 2>/dev/null | /bin/busybox awk '{print $1}')
     echo "NAC_MMS_INDEX_DONE db=$db pid=$idx bytes=${rows:-unknown} sha256=${sha:-unknown} secs=$i"
+    media_report_rows "$db"
     # The DB a claim would be built on has to be readable by the Media app,
     # which runs as `media` from inside the same chroot.
     echo "NAC_MMS_INDEX_DB_MODE path=$db writable=$([ -w "$db" ] && echo 1 || echo 0) dir_writable=$([ -w "$rwdir" ] && echo 1 || echo 0)"
@@ -1520,6 +1521,33 @@ media_writer_alive() {   # pid
     [ -n "${1:-}" ] && [ -d "/proc/$1" ] || return 1
     /bin/busybox grep -q '^State:.*zombie' "/proc/$1/status" 2>/dev/null && return 1
     return 0
+}
+
+# Row summary for the stock-writer DB (notes/re/media-stockwriter-2026-12-07.md
+# §7): the shipped reader dispatches audio rows as `class & 0x100`. sqlite3 is
+# a shipped-rootfs tool; when it is absent (or the read-only query fails) the
+# line says so and carries the byte count - it never reports rows=0 for "not
+# measured". Read-only (`mode=ro`): no DB file is written or changed.
+media_report_rows() {   # db
+    if [ ! -f "$1" ]; then
+        echo "NAC_MMS_INDEX_ROWS rows=no-data class=0x100 source=no-db path=$1"
+        return 0
+    fi
+    if command -v sqlite3 >/dev/null 2>&1; then
+        n=$(sqlite3 "file:$1?mode=ro" \
+            'SELECT COUNT(*) FROM basic_track_data WHERE (class & 256) != 0' \
+            2>/dev/null)
+        case "$n" in
+            ''|*[!0-9]*)
+                echo "NAC_MMS_INDEX_ROWS rows=no-data class=0x100 source=sqlite3-failed path=$1"
+                ;;
+            *)
+                echo "NAC_MMS_INDEX_ROWS rows=$n class=0x100 source=db path=$1"
+                ;;
+        esac
+    else
+        echo "NAC_MMS_INDEX_ROWS rows=no-data class=0x100 source=no-sqlite3 bytes=$(/bin/busybox wc -c <"$1" 2>/dev/null) path=$1"
+    fi
 }
 
 # Guest->host evidence transport for the DB snapshot (opt-in). The guest

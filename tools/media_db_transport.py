@@ -323,17 +323,11 @@ def sqlite_quick_check(path: str) -> str:
         con.close()
 
 
-def extract_console(console_path, out_path, *, name: str = "jukebox.db",
-                    max_bytes: int = DEFAULT_MAX) -> dict:
-    """Decode + verify `console_path`, then atomically write `out_path`."""
-    try:
-        text = Path(console_path).read_text(errors="replace")
-    except OSError as exc:
-        return _verdict("console_unreadable", console=str(console_path),
-                        detail=f"{type(exc).__name__}: {exc}")
+def extract_text(text: str, out_path, *, name: str = "jukebox.db",
+                 max_bytes: int = DEFAULT_MAX) -> dict:
+    """Decode + verify console `text`, then atomically write `out_path`."""
     result = decode_text(text, name=name, max_bytes=max_bytes)
     data = result.pop("data", None)
-    result["console"] = str(console_path)
     if not result["ok"]:
         return result
     out = Path(out_path)
@@ -363,6 +357,19 @@ def extract_console(console_path, out_path, *, name: str = "jukebox.db",
             pass
         raise
     result["out"] = str(out)
+    return result
+
+
+def extract_console(console_path, out_path, *, name: str = "jukebox.db",
+                    max_bytes: int = DEFAULT_MAX) -> dict:
+    """Read `console_path` and hand it to extract_text (same verdicts)."""
+    try:
+        text = Path(console_path).read_text(errors="replace")
+    except OSError as exc:
+        return _verdict("console_unreadable", console=str(console_path),
+                        detail=f"{type(exc).__name__}: {exc}")
+    result = extract_text(text, out_path, name=name, max_bytes=max_bytes)
+    result["console"] = str(console_path)
     return result
 
 
