@@ -343,10 +343,20 @@ def _int(value, default=None):
 
 
 def _injector_ack(vals: dict) -> dict:
-    """Read the injector's re-emitted lines (spaces were swapped for `|`)."""
+    """Read the injector's re-emitted lines (spaces were swapped for `|`).
+
+    The injector emits ``spec=``, ``cmd=``, ``vuc=`` and ``missing=`` through
+    its ``one()`` helper, which prints an EMPTY value when its grep finds
+    nothing. Every one of those fields is optional on the wire: an absent
+    value stays ``None`` (or ``False`` for ``missing``) and its key is named
+    in ``empty_fields``. Nothing is invented and no field list is indexed.
+    """
     out: dict = {'sent': None, 'command': None, 'reply': None,
                  'spec': None, 'vuc_frame': None, 'vuc_write_rc': None,
-                 'missing': bool(vals.get('missing'))}
+                 'missing': False, 'missing_raw': None, 'empty_fields': []}
+    for key in ('spec', 'cmd', 'vuc', 'missing'):
+        if not str(vals.get(key) or '').strip():
+            out['empty_fields'].append(key)
     spec = (vals.get('spec') or '').replace('|', ' ')
     if spec:
         m = re.search(r'dest=(\S+) path=(\S+) method=(\S+)(.*)$', spec)
@@ -371,6 +381,9 @@ def _injector_ack(vals: dict) -> dict:
         w = re.search(r'write_rc=(\d+)', vuc)
         if w:
             out['vuc_write_rc'] = w.group(1)
+    missing_raw = vals.get('missing')
+    out['missing_raw'] = None if missing_raw is None else str(missing_raw)
+    out['missing'] = _int(missing_raw) == 1
     return out
 
 
@@ -406,7 +419,8 @@ def prove_home(*, text: str, token: str, tile: str,
                      'blocks': len(disp_blocks), 'sent': None,
                      'command': None, 'reply': None, 'spec': None,
                      'vuc_frame': None, 'vuc_write_rc': None,
-                     'injector_missing': False},
+                     'injector_missing': False, 'missing_raw': None,
+                     'empty_fields': []},
         'verify': {'blocks': len(ver_blocks), 'master_injects': None,
                    'probe_markers': None, 'hmi_log_crash': None,
                    'hmi_log_sigs': None},
