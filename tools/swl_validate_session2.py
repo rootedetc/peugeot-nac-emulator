@@ -223,6 +223,29 @@ def lane_env(environ=None):
     return env
 
 
+# Bare (non-NAC_RT_) names the guest reads directly. The keep= prefixes below
+# only forward NAC_RT_/NAC_TILE_/NAC_MOCK_, so an accepted bare knob used to be
+# silently dropped (B15, 2026-12-09: the L1 SWL run booted the guest with
+# `NAC_RT_PROFILE_MOCK_DET det=0 stock=1` although the host set
+# NAC_PROFILE_DET=1). All are opt-in and default-off: a lane that does not set
+# them gets exactly the same entry line as before.
+BARE_GUEST_ENV = (
+    # B8 deterministic profile stub: hmi-start.sh compares the bare name and
+    # the stub getenv()s it (the same names qemu_rt3 forwards verbatim).
+    "NAC_PROFILE_DET", "NAC_PROFILE_MOCK_OP1_TICKS",
+    "NAC_PROFILE_MOCK_OP2_TICKS",
+    # HOME input-line registration and the faithful vehicle frame.
+    "NAC_HOME_SSW", "NAC_HOME_SSW_AUTO", "NAC_HOME_VUC",
+    "NAC_HOME_FILTER_LOG", "NAC_HOME_EMIT",
+)
+# Accepted by the HOME witness on the HOST only (six_tile_witness.py reads it;
+# notes/home-witness-2026-12-08.md §6: "a host/witness setting"). No guest
+# reader exists, but a lane filter must never silently drop an accepted knob
+# (the B15 bug class), so it is kept too -- it rides the NAC_HOME_ export
+# preamble, not the 1015-byte entry line.
+BARE_HOST_ENV = ("NAC_HOME_CMD_RETRIES",)
+
+
 def build_lane_assignments(environ=None, slot=0):
     """The env the diagnostic guest entry passes to rt-start.sh."""
     out = dict(os.environ if environ is None else environ)
@@ -230,11 +253,12 @@ def build_lane_assignments(environ=None, slot=0):
     if slot:
         out.update(qemu_slots.env_for_slot(slot))
     keep = ("NAC_RT_", "NAC_TILE_", "NAC_MOCK_")
+    keep_bare = BARE_GUEST_ENV + BARE_HOST_ENV
     # Host-only knobs consumed by qemu_rt3.qemu_argv(): never type them into
     # the guest entry line (they would be inert there and eat the serial budget).
     host_only = {"NAC_RT_EXTRA_SD", "NAC_RT_EXTRA_SD_BUS"}
     return {k: v for k, v in out.items()
-            if (k.startswith(keep) or k == "NAC_GUEST_ENTRY")
+            if (k.startswith(keep) or k == "NAC_GUEST_ENTRY" or k in keep_bare)
             and k not in host_only}
 
 
