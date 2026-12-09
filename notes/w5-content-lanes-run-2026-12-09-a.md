@@ -19,7 +19,7 @@ L9 keeps `NAC_PROFILE_DET=0` on purpose (card control).
 |---|---|---|---|---|
 | L9 ext-temp run9A | `/tmp/w5/ext9a-4` (+ inv1 preserved) | **no-claim (B8 stall)** | fixture lines pre-master in 4/4 boots | owned=1, 405 peer, `NAC_MOCK_VEHICLE_EXTRA id=405`, `CExtTemperature`/`TemperatureGroup` |
 | L4 drive run3 | `/tmp/w5/drive-r3-4` | **no-claim (OBC chain unobserved, content region 0)** | master `owned=1` 8 s; open frame 23428 px; 23 post-launch registers; 17 `EXTRA` overrides; `det` arm-live by `NAC_PROFILE_DET=1` | `CObcLogic::` in the captured app log; next: capture the full app log / `newSignalNotification` connect |
-| L7 internet A | pending | pending | pending | pending |
+| L7 internet A | `/tmp/w5/iw-a4` | **control markers PASS** (B comparison pending on another slot) | `NAC_PCL_SEED_DONE … ok=9 fail=0`; `NAC_MOCK_NET_WIFI_MOCK=skipped reason=explicit_off`; no `NAC_WIFI_MOCK_NAME_OWNED`; apps open 19956 px | B (typed WiFi mock) runs elsewhere; compare frames |
 
 ---
 
@@ -156,3 +156,47 @@ next.
 **Evidence:** `evidence/wave5-drive-run3-2026-12-09/` (console logs,
 `summary.json`, `home-verdicts.json`, carousel/open/home/final PNGs,
 `drive-content-readout.txt`).
+
+---
+
+## L7 internet A (control) (card §1 L7, variant A only, `NAC_PROFILE_DET=1` prepended)
+
+Command (card line A, `$SLOT=4`, `NAC_PROFILE_DET=1` prepended):
+
+```sh
+cd /private/tmp/nac-w5/cl-a && NAC_PROFILE_DET=1 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=4 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=1G NAC_RT_PCL_FIXTURE=1 NAC_RT_PCL_FIXTURE_APPS=ovip-sys-conn-internet-app NAC_WIFI_MOCK=0 SIX_TILES=apps SIX_EVIDENCE=/tmp/w5/iw-a4 sh tools/qemu_gate.sh python3 -u tools/six_tile_witness.py
+```
+
+Env audit: `NAC_RT_STREAM_PARK`, `NAC_RT_SMP`, `NAC_RT_MEM`,
+`NAC_RT_PCL_FIXTURE`, `NAC_RT_PCL_FIXTURE_APPS` = `forwarded:prefixed`;
+`NAC_WIFI_MOCK`, `NAC_PROFILE_DET` = `forwarded:verbatim`. Nothing inert.
+Entry line 839 bytes (under the cap).
+
+**Run result (one boot):** `NAC_MASTER_WAIT owned=1 wait=9s`; the apps tile
+(InternetApplication, port 5560) opened with a real frame, `SIX apps open
+pixels=19956` (frame sha256 `99fb0571…0d4b1c`, stream `apps`, sequence 10,
+nonblack 355847). HOME not required here and was fail-closed (`base=1
+after=1`), recorded only.
+
+**A's accept markers (control):**
+
+```
+NAC_PCL_SEED_DONE app=ovip-sys-conn-internet-app ok=9 fail=0
+NAC_MOCK_NET_WIFI_MOCK=skipped reason=explicit_off
+NAC_WIFI_MOCK_HOOK_SOURCED=1
+NAC_WIFI_MOCK_HOOK=skipped reason=knob_off
+```
+
+`NAC_WIFI_MOCK_NAME_OWNED` count = **0** (required absent). A does not judge
+Internet content by itself: B (typed `WIFI.MgrService` mock) runs on another
+agent's slot and is compared against this frame.
+
+**Verdict: A PASS as the control**; content verdict waits on B. If B ≈ A with
+the reply accepted, the card's U1 reading applies (`InternetApi.features.*
+.available` never set; the mock is not the lever). The console has no
+`Cannot Spy persistence parameters as SEM service is not available` (PCL
+half happened: 9/9 seeded).
+
+**Evidence:** `evidence/wave5-internet-A-2026-12-09/` (console logs,
+`summary.json`, `home-verdicts.json`, carousel/open/home/final PNGs,
+`wifi-markers.txt`).
