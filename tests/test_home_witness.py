@@ -93,6 +93,11 @@ def verdict(text, **kw):
     return H.prove_home(**args)
 
 
+def force_input(cmd):
+    """One master input trace line (`nac_home_trace.c` force_input hook)."""
+    return f'NAC_HOME_TRACE force_input self=0x1e05808 cmd={cmd} real=1\n'
+
+
 GREEN = baseline_text() + dispatch_text() + verify_text()
 
 
@@ -110,7 +115,7 @@ class GreenPath(unittest.TestCase):
         self.assertEqual(v['dispatch']['spec']['dest'], 'org.ovip.uifwk')
         self.assertEqual(v['dispatch']['spec']['method'],
                          'sltForceInputNotification')
-        self.assertEqual(v['verify']['master_injects'], 1)
+        self.assertEqual(v['verify']['master_injects_whole_log'], 1)
         self.assertFalse(v['home_via'].startswith('vehicle'))
 
     def test_vuc_variant_is_labelled_not_clientbroker(self):
@@ -176,8 +181,6 @@ class VerifyReadRace(unittest.TestCase):
         v = verdict(baseline_text() + dispatch_text() + self.TORN)
         self.assertFalse(v['home'])
         self.assertIn('verify block torn (no clean SPEAK/END)',
-                      v['fail_closed'])
-        self.assertIn('master inject count missing or garbled',
                       v['fail_closed'])
         # the same run's FINAL console: the complete block is a counted pass
         v = verdict(baseline_text() + dispatch_text() + verify_text())
@@ -282,11 +285,14 @@ class DispatchGate(unittest.TestCase):
         self.assertFalse(v['home'])
         self.assertIn('dispatch blocks=2 (must be 1)', v['fail_closed'])
 
-    def test_double_inject_in_master_fails(self):
+    def test_whole_log_master_inject_count_is_reported_not_a_rule(self):
+        # 2026-12-09 drive: the whole master log counts an unrelated
+        # pre-dispatch force_input (cmd=98079) plus the single HOME. That is
+        # reported as master_injects_whole_log and never fails the tile.
         v = verdict(baseline_text() + dispatch_text() + verify_text(injects=2))
-        self.assertFalse(v['home'])
-        self.assertTrue(any('double dispatch' in r
-                            for r in v['fail_closed']), v['fail_closed'])
+        self.assertTrue(v['home'], v['fail_closed'])
+        self.assertEqual(v['verify']['master_injects_whole_log'], 2)
+        self.assertEqual(v['dispatch']['inject_count'], 1)
 
     def test_probe_markers_fail(self):
         v = verdict(baseline_text() + dispatch_text() + verify_text(probe=3))
@@ -298,6 +304,142 @@ class DispatchGate(unittest.TestCase):
                                                     missing=True) + verify_text())
         self.assertFalse(v['home'])
         self.assertTrue(any('injector missing' in r for r in v['fail_closed']))
+
+
+# --------------------------------------------------------------------------
+# The 2026-12-09 wave-5b consoles, TRIMMED to the HOME records and the master
+# force_input trace lines (verbatim lines from
+# /tmp/w5g2/g2-drive-1/console-final.log and /tmp/w5g2/g2-media-1/console-final.log;
+# evidence: evidence/g2-2026-12-09-wave5b/{drive,media}-slot1/). Unrelated
+# interleaved app logs were removed; nothing else was changed.
+DRIVE_CONSOLE = (
+    'NAC_HOME_TRACE force_input self=0x1e05808 cmd=98079 real=1\n'
+    'HOMEZ ad59dc34 BEGIN BASELINE\n'
+    'HOMEZ ad59dc34 SPEAK BASELINE\n'
+    'HOMEZ ad59dc34 PAYLOAD BASELINE show_count=1\n'
+    'HOMEZ ad59dc34 END BASELINE\n'
+    'HOMEZ ad59dc34 BEGIN DISPATCH\n'
+    'HOMEZ ad59dc34 SPEAK DISPATCH\n'
+    'HOMEZ ad59dc34 PAYLOAD DISPATCH guest_t=1795513620\n'
+    'HOMEZ ad59dc34 PAYLOAD DISPATCH inject_count=1\n'
+    'NAC_HOME_TRACE force_input self=0x1e05808 cmd=36 real=1\n'
+    'HOMEZ ad59dc34 PAYLOAD DISPATCH spec=NAC_TILE_HOME_CMD_SPEC|dest=org.ovip.uifwk|path=/Public/Broker|method=sltForceInputNotification|client=HMIInternalApplication|command=36\n'
+    'HOMEZ ad59dc34 PAYLOAD DISPATCH cmd=NAC_TILE_HOME_CMD|sent=1|command=36|client=HMIInternalApplication|reply=ok\n'
+    'HOMEZ ad59dc34 PAYLOAD DISPATCH vuc=\n'
+    'HOMEZ ad59dc34 PAYLOAD DISPATCH missing=\n'
+    'HOMEZ ad59dc34 END DISPATCH\n'
+    'HOMEZ ad59dc34 BEGIN VERIFY\n'
+    'HOMEZ ad59dc34 SPEAK VERIFY\n'
+    'HOMEZ ad59dc34 PAYLOAD VERIFY show_count=2\n'
+    'HOMEZ ad59dc34 PAYLOAD VERIFY hmi_log_crash=0\n'
+    'HOMEZ ad59dc34 PAYLOAD VERIFY hmi_log_sigs=0\n'
+    'HOMEZ ad59dc34 PAYLOAD VERIFY master_injects=2\n'
+    'HOMEZ ad59dc34 PAYLOAD VERIFY probe_markers=0\n'
+    'HOMEZ ad59dc34 END VERIFY\n'
+)
+MEDIA_CONSOLE = (
+    'HOMEZ 303e7de6 BEGIN BASELINE\n'
+    'HOMEZ 303e7de6 SPEAK BASELINE\n'
+    'HOMEZ 303e7de6 PAYLOAD BASELINE show_count=1\n'
+    'HOMEZ 303e7de6 END BASELINE\n'
+    'HOMEZ 303e7de6 BEGIN DISPATCH\n'
+    'HOMEZ 303e7de6 SPEAK DISPATCH\n'
+    'HOMEZ 303e7de6 PAYLOAD DISPATCH guest_t=1796808043\n'
+    'HOMEZ 303e7de6 PAYLOAD DISPATCH inject_count=1\n'
+    'NAC_HOME_TRACE force_input self=0x19c3220 cmd=36 real=1\n'
+    'HOMEZ 303e7de6 PAYLOAD DISPATCH spec=NAC_TILE_HOME_CMD_SPEC|dest=org.ovip.uifwk|path=/Public/Broker|method=sltForceInputNotification|client=HMIInternalApplication|command=36\n'
+    'HOMEZ 303e7de6 PAYLOAD DISPATCH cmd=NAC_TILE_HOME_CMD|sent=1|command=36|client=HMIInternalApplication|reply=ok\n'
+    'HOMEZ 303e7de6 PAYLOAD DISPATCH vuc=\n'
+    'HOMEZ 303e7de6 PAYLOAD DISPATCH missing=\n'
+    'HOMEZ 303e7de6 END DISPATCH\n'
+    'HOMEZ 303e7de6 BEGIN VERIFY\n'
+    'HOMEZ 303e7de6 SPEAK VERIFY\n'
+    'HOMEZ 303e7de6 PAYLOAD VERIFY show_count=2\n'
+    'HOMEZ 303e7de6 PAYLOAD VERIFY hmi_log_crash=0\n'
+    'HOMEZ 303e7de6 PAYLOAD VERIFY hmi_log_sigs=0\n'
+    'HOMEZ 303e7de6 PAYLOAD VERIFY master_injects=1\n'
+    'HOMEZ 303e7de6 PAYLOAD VERIFY probe_markers=0\n'
+    'HOMEZ 303e7de6 END VERIFY\n'
+)
+
+
+class InjectWindow(unittest.TestCase):
+    """B12: the double-dispatch rule counts the injector's own window.
+
+    The whole master log is not a dispatch count. The recorded drive console
+    has two `force_input` lines: an unrelated pre-dispatch `cmd=98079` from the
+    Drive app's startup, then the single HOME `cmd=36`. The injector's
+    BEGIN/END DISPATCH block carries `inject_count=1` and exactly one in-window
+    HOME force_input, so it IS a single dispatch; the whole-log number stays
+    reported as `master_injects_whole_log` and never decides.
+    """
+
+    def test_recorded_drive_console_is_one_windowed_dispatch(self):
+        v = verdict(DRIVE_CONSOLE, tile='drive', token='ad59dc34')
+        self.assertTrue(v['home'], v['fail_closed'])
+        self.assertEqual(v['dispatch']['inject_count'], 1)
+        self.assertEqual(v['dispatch']['window_force_inputs'], [36])
+        self.assertEqual(v['dispatch']['window_home_inputs'], 1)
+        self.assertEqual(v['dispatch']['window_other_inputs'], [])
+        # the unrelated pre-dispatch input is still visible, as a report only
+        self.assertEqual(v['verify']['master_injects_whole_log'], 2)
+
+    def test_recorded_media_console_is_one_windowed_dispatch(self):
+        v = verdict(MEDIA_CONSOLE, tile='media', token='303e7de6')
+        self.assertTrue(v['home'], v['fail_closed'])
+        self.assertEqual(v['dispatch']['inject_count'], 1)
+        self.assertEqual(v['dispatch']['window_home_inputs'], 1)
+        self.assertEqual(v['verify']['master_injects_whole_log'], 1)
+
+    def test_genuine_double_dispatch_still_fails(self):
+        v = verdict(baseline_text() + dispatch_text(inject_count=2)
+                    + verify_text())
+        self.assertFalse(v['home'])
+        self.assertTrue(any('double dispatch' in r for r in v['fail_closed']),
+                        v['fail_closed'])
+
+    def test_two_home_force_inputs_in_the_window_fail(self):
+        # inject_count says 1 but the master saw the HOME command twice
+        # (a probe/retry inside the stock script): still a double dispatch.
+        end = f'{H.MARK} {TOK} END DISPATCH'
+        d = dispatch_text().replace(end, force_input(36) + force_input(36) + end)
+        v = verdict(baseline_text() + d + verify_text())
+        self.assertFalse(v['home'])
+        self.assertEqual(v['dispatch']['window_home_inputs'], 2)
+        self.assertTrue(any('inside the injector window' in r
+                            for r in v['fail_closed']), v['fail_closed'])
+
+    def test_unrelated_force_input_inside_the_window_is_not_a_home_dispatch(self):
+        end = f'{H.MARK} {TOK} END DISPATCH'
+        d = dispatch_text().replace(end, force_input(36) + force_input(98079) + end)
+        v = verdict(baseline_text() + d + verify_text())
+        self.assertTrue(v['home'], v['fail_closed'])
+        self.assertEqual(v['dispatch']['window_home_inputs'], 1)
+        self.assertEqual(v['dispatch']['window_other_inputs'], [98079])
+
+    def test_missing_inject_count_fails_closed(self):
+        d = dispatch_text().replace(
+            f'{H.MARK} {TOK} PAYLOAD DISPATCH inject_count=1\n', '')
+        v = verdict(baseline_text() + d + verify_text())
+        self.assertFalse(v['home'])
+        self.assertIn('injector dispatch count missing or garbled',
+                      v['fail_closed'])
+
+    def test_garbled_in_window_force_input_fails_closed(self):
+        end = f'{H.MARK} {TOK} END DISPATCH'
+        d = dispatch_text().replace(
+            end, 'NAC_HOME_TRACE force_input self=0x1 cmd=\n' + end)
+        v = verdict(baseline_text() + d + verify_text())
+        self.assertFalse(v['home'])
+        self.assertIn('in-window force_input count missing or garbled',
+                      v['fail_closed'])
+
+    def test_torn_dispatch_block_is_no_claim(self):
+        v = verdict(baseline_text() + dispatch_text(end=False) + verify_text())
+        self.assertFalse(v['home'])
+        self.assertIn('dispatch block torn (no clean SPEAK/END)',
+                      v['fail_closed'])
+        self.assertIsNone(v['dispatch']['window_home_inputs'])
 
 
 # --------------------------------------------------------------------------

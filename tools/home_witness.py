@@ -41,8 +41,12 @@ Verdict rules (`prove_home`, fail-closed on any doubt):
   1. dispatch     EXACTLY ONE stock HOME dispatch per tile — one witness
                   dispatch (`assert_single_dispatch`), one guest
                   acknowledgement (`sent=1 command=<cmd> … reply=ok`, or the
-                  VUC variant `frame=0f01240501 write_rc=0`, labelled), one
-                  injector invocation (no probe/double dispatch);
+                  VUC variant `frame=0f01240501 write_rc=0`, labelled), and
+                  one injector invocation: `inject_count=1` inside the
+                  injector's own BEGIN/END DISPATCH block, with at most one
+                  HOME `NAC_HOME_TRACE force_input` in that same window. The
+                  whole-log master count is reported but never a rule (it
+                  also counts unrelated app input);
   2. requestShow  the shipped HMI's own counted
                   `NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml`
                   total, grepped by the guest over the WHOLE HMI log, grew by
@@ -277,7 +281,12 @@ def parse_records(text: str, token: str) -> list[dict]:
 
 
 def blocks(records: list[dict], tag: str) -> list[dict]:
-    """Split records into BEGIN … SPEAK … PAYLOAD* … END blocks for ``tag``."""
+    """Split records into BEGIN … SPEAK … PAYLOAD* … END blocks for ``tag``.
+
+    ``line``/``end_line`` are the console line indexes of the block's BEGIN and
+    END records (``end_line`` stays None on a torn block): host-side metadata
+    for windowing reads, never part of the strict record grammar.
+    """
     res: list[dict] = []
     cur = None
     for r in records:
@@ -288,7 +297,7 @@ def blocks(records: list[dict], tag: str) -> list[dict]:
                 res.append(cur)          # BEGIN without END: torn block
             cur = {'speaker': None, 'spoke': False, 'payload': [],
                    'ended': False, 'duplicate_speak': False,
-                   'line': r['line']}
+                   'line': r['line'], 'end_line': None}
         elif cur is None:
             continue                     # orphan record is not attributable
         elif r['kind'] == 'SPEAK':
@@ -300,6 +309,7 @@ def blocks(records: list[dict], tag: str) -> list[dict]:
             cur['payload'].append(r['payload'])
         elif r['kind'] == 'END':
             cur['ended'] = True
+            cur['end_line'] = r['line']
             res.append(cur)
             cur = None
     if cur is not None:
@@ -315,6 +325,39 @@ def values(block: dict) -> dict:
         if m and m.group(1) not in vals:
             vals[m.group(1)] = m.group(2)
     return vals
+
+
+# The master's own input trace (emulator-rt/guest-src/nac_home_trace.c):
+#   NAC_HOME_TRACE force_input self=0x.. cmd=<n> real=1
+# It is emitted for EVERY input the master receives, not only HOME: the
+# 2026-12-09 drive boot carries an unrelated `cmd=98079` from the Drive app's
+# startup, outside the HOME dispatch. Only lines printed inside the injector's
+# own BEGIN/END DISPATCH window are attributable to this dispatch.
+FORCE_INPUT_RE = re.compile(r'^NAC_HOME_TRACE force_input self=\S+ cmd=(-?\d+)')
+
+
+def window_force_inputs(text: str, block: dict) -> list[dict]:
+    """`NAC_HOME_TRACE force_input` lines inside ONE block's console window.
+
+    The injector brackets its dispatch with BEGIN/END DISPATCH records, so the
+    console lines between them were emitted while the stock HOME command ran.
+    Each entry is ``{'line': <index>, 'cmd': <int|None>}``; ``cmd`` is None
+    when a line that starts the trace prefix has no readable count (garbled).
+    Lines that merely *mention* the marker (an echoed grep command) do not
+    start with the trace prefix and are ignored.
+    """
+    lines = str(text or '').splitlines()
+    lo = int(block.get('line') or 0)
+    hi = block.get('end_line')
+    hi = len(lines) - 1 if hi is None else int(hi)
+    out: list[dict] = []
+    for i in range(max(lo, 0), min(hi, len(lines) - 1) + 1):
+        s = lines[i].strip()
+        if not s.startswith('NAC_HOME_TRACE force_input'):
+            continue
+        m = FORCE_INPUT_RE.match(s)
+        out.append({'line': i, 'cmd': _int(m.group(1)) if m else None})
+    return out
 
 
 # The counted fields a VERIFY block carries, in emission order. The console
@@ -457,8 +500,10 @@ def prove_home(*, text: str, token: str, tile: str,
                      'command': None, 'reply': None, 'spec': None,
                      'vuc_frame': None, 'vuc_write_rc': None,
                      'injector_missing': False, 'missing_raw': None,
-                     'empty_fields': []},
-        'verify': {'blocks': len(ver_blocks), 'master_injects': None,
+                     'empty_fields': [],
+                     'inject_count': None, 'window_force_inputs': None,
+                     'window_home_inputs': None, 'window_other_inputs': None},
+        'verify': {'blocks': len(ver_blocks), 'master_injects_whole_log': None,
                    'probe_markers': None, 'hmi_log_crash': None,
                    'hmi_log_sigs': None},
         'crash_lines_console': count_crash_lines(text),
@@ -494,9 +539,11 @@ def prove_home(*, text: str, token: str, tile: str,
         reasons.append('dispatch blocks=%d (must be 1)' % len(disp_blocks))
     else:
         d = disp_blocks[0]
-        if not d['ended'] or d['duplicate_speak'] or not d['spoke']:
+        clean = bool(d['ended'] and not d['duplicate_speak'] and d['spoke'])
+        if not clean:
             reasons.append('dispatch block torn (no clean SPEAK/END)')
-        ack = _injector_ack(values(d))
+        d_vals = values(d)
+        ack = _injector_ack(d_vals)
         if ack['missing']:
             reasons.append('stock injector missing on the guest (%s)'
                            % HOME_CMD_SCRIPT)
@@ -510,6 +557,41 @@ def prove_home(*, text: str, token: str, tile: str,
         out['home_via'] = ('vehicle-frame (vuc)' if ok_vuc and not ok_reply
                            else 'clientbroker sltForceInputNotification')
         out['dispatch'].update(ack)
+        # The injector's own invocation count IS the windowed dispatch count:
+        # exactly one. It is emitted by the injector inside this block, so it
+        # cannot be inflated by unrelated master input outside the dispatch
+        # (2026-12-09 drive: a pre-dispatch force_input cmd=98079) and it
+        # cannot hide a second injector call (the counter is monotonic).
+        inj_n = _int(d_vals.get('inject_count'))
+        out['dispatch']['inject_count'] = inj_n
+        if inj_n is None:
+            reasons.append('injector dispatch count missing or garbled')
+        elif inj_n != 1:
+            # apps-run1: a double dispatch is what ends in the HMI SIGSEGV.
+            reasons.append('injector dispatch count=%d (must be exactly 1; '
+                           'double dispatch)' % inj_n)
+        if clean:
+            # Cross-check the window on the master's own trace: every
+            # force_input printed between BEGIN and END DISPATCH belongs to
+            # this dispatch. More than one HOME command there is a double
+            # dispatch even if inject_count was (wrongly) 1, e.g. a probe or
+            # retry inside the stock script.
+            win = window_force_inputs(text, d)
+            cmds = [w['cmd'] for w in win]
+            home_n = sum(1 for c in cmds
+                         if c is not None and str(c) in HOME_COMMANDS)
+            out['dispatch']['window_force_inputs'] = cmds
+            out['dispatch']['window_home_inputs'] = home_n
+            out['dispatch']['window_other_inputs'] = [
+                c for c in cmds
+                if c is not None and str(c) not in HOME_COMMANDS]
+            if any(c is None for c in cmds):
+                reasons.append('in-window force_input count missing or '
+                               'garbled')
+            if home_n > 1:
+                reasons.append('master injected %d HOME input commands inside '
+                               'the injector window (double dispatch; '
+                               'NAC_HOME_PROBE / retry artefact)' % home_n)
 
     # ---- 3. verify block: counted requestShow, crashes, injects ---------
     ver_vals: dict = {}
@@ -525,7 +607,10 @@ def prove_home(*, text: str, token: str, tile: str,
         probe = _int(ver_vals.get('probe_markers'))
         hmi_crash = _int(ver_vals.get('hmi_log_crash'))
         hmi_sigs = _int(ver_vals.get('hmi_log_sigs'))
-        out['verify'].update({'master_injects': injects,
+        # master_injects_whole_log is REPORTED ONLY: it counts every
+        # force_input in the master log (unrelated app input included), so it
+        # can never be a pass input. The injector window above decides.
+        out['verify'].update({'master_injects_whole_log': injects,
                               'probe_markers': probe,
                               'hmi_log_crash': hmi_crash,
                               'hmi_log_sigs': hmi_sigs})
@@ -537,13 +622,6 @@ def prove_home(*, text: str, token: str, tile: str,
                                '(base=%d after=%d)' % (base_count, shows))
         elif shows is None:
             reasons.append('post-HOME show_count missing or garbled')
-        if injects is None:
-            reasons.append('master inject count missing or garbled')
-        elif injects > 1:
-            # apps-run1: the double dispatch is what ends in the HMI SIGSEGV.
-            reasons.append('master injected %d input commands in this window '
-                           '(double dispatch; NAC_HOME_PROBE / retry artefact)'
-                           % injects)
         if probe:
             reasons.append('NAC_HOME_PROBE dispatch markers=%d in the master '
                            'log (probe build, not a single stock dispatch)'
@@ -651,7 +729,8 @@ __all__ = [
     'HOME_SHOW_MARKER', 'HOME_COMMANDS', 'BASELINE', 'DISPATCH', 'VERIFY',
     'VERIFY_FIELDS', 'HELPER', 'INJECTOR', 'stage_commands',
     'baseline_command', 'dispatch_command', 'verify_command', 'new_token',
-    'parse_records', 'blocks', 'values', 'block_complete', 'newest_block',
+    'parse_records', 'blocks', 'values', 'window_force_inputs',
+    'block_complete', 'newest_block',
     'verify_complete', 'prove_home', 'assert_single_dispatch',
     'summary_verdict', 'count_crash_lines',
 ]
