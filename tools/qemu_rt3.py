@@ -721,6 +721,12 @@ DIAG_ENV_PREFIXES = (
     # whole NAC_PHONE_MOCK_ family keeps them off the serial line; the two
     # NAC_TILE_PHONE_* ones are already covered by 'NAC_TILE_'.
     'NAC_PHONE_MOCK_',
+    # Drive run3 (2026-12-09): the mock-vehicle signal fixture is diagnostics
+    # data and its NAC_MOCK_VEHICLE_SIGNALS value alone is ~140 bytes; the
+    # drive card entry line was 1244 bytes against the 1015-byte serial cap.
+    # The preamble is exported before the entry line, so the mocks still see
+    # the same values.
+    'NAC_MOCK_VEHICLE_',
 )
 
 
