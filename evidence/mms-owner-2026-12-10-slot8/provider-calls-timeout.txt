@@ -1,0 +1,7 @@
+ms; echo NAC_MMS_REAL_PREP >/dev/console; sh /tmp/nac/nac-tile-apps.sh start med
+ia 2>&1; echo NAC_MMS_QUEUED tile=media # router'
+NAC_MMS_REAL_PREP
+NAC_MMS_INDEX_OFF switch=unset
+NAC_MMS_PROVIDER_ENV mode=real alias=unset diagenv=present
+NAC_MMS_PROVIDER_OFF mode=real
+NAC_MMS_QUEUED tile=media
