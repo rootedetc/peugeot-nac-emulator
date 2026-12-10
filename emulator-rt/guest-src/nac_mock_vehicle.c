@@ -156,6 +156,7 @@ extern const char *dbus_message_get_interface(pointer);
 extern const char *dbus_message_get_path(pointer);
 extern const char *dbus_message_get_signature(pointer);
 extern int dbus_connection_get_unix_fd(pointer, int *);
+extern int dbus_connection_get_unix_process_id(pointer, unsigned int *);
 extern pointer dbus_server_listen(const char *, void *);
 extern void dbus_server_disconnect(pointer);
 extern void dbus_server_unref(pointer);
@@ -205,6 +206,14 @@ struct peer_conn {
     pointer conn;
     int used;
     int is_peer;
+    /* Read-only observation identity (NAC_MOCK_VEHICLE_OBSERVE=1): slot is a
+     * per-run serial (a reused g_conns[] entry never changes identity mid-run)
+     * and pid is the peer's own process id, resolved lazily. */
+    int slot;
+    int pid;
+    int obs_round;    /* notify rounds seen on this connection */
+    int obs_version;  /* bumped on every registration-set change */
+    int obs_logged;   /* obs_version last dumped to the console */
     unsigned char registered[MAX_IDS];
     int nreg;
 };
@@ -231,13 +240,35 @@ static int g_nextra;
  *                                 newSignalNotification the mock always sends;
  *                                 nothing here invents a consumer.
  *  NAC_MOCK_VEHICLE_GETS=1        rate-limited log of getSignals calls (the
- *                                 pull path) with the requested/answered ids. */
+ *                                 pull path) with the requested/answered ids.
+ *  NAC_MOCK_VEHICLE_OBSERVE=1     read-only peer-channel observation: per
+ *                                 connection the peer pid, every registerFor/
+ *                                 unRegisterFor id list in full (8 ids per
+ *                                 line so the console cannot truncate it),
+ *                                 and each logged notify round as TWO lines:
+ *                                 NAC_SENSOR_NOTIFY (the id set selected for
+ *                                 this round, emitted BEFORE the send) and
+ *                                 NAC_SENSOR_NOTIFY_SENT (one per path, with
+ *                                 the libdbus send result). A round without
+ *                                 an rc=1 SENT line must be read as
+ *                                 "selected, not queued". Log-only: no
+ *                                 registration, payload, value or ordering
+ *                                 changes; every existing marker keeps its
+ *                                 bytes and its content. Markers:
+ *                                 NAC_SENSOR_PEER_CONNECT / _REGISTER /
+ *                                 _NOTIFY / _NOTIFY_SENT. */
 struct echo_spec { int id; int value; int used; int sent; };
 #define MAX_ECHO 8
 static struct echo_spec g_echo[MAX_ECHO];
 static int g_necho;
 static int g_log_sends;
 static int g_log_gets;
+/* Read-only peer observation: the mock IS the sensor server, so this is the
+ * only place a client's registerFor ids and the push rounds it received can be
+ * recorded honestly (a D-Bus peer socket cannot be watched by a third client).
+ * Log-only: no registration, payload, value or ordering changes. */
+static int g_observe;
+static int g_conn_seq;
 static long long g_echo_every_ms;
 static long long g_last_echo_ms;
 static int echo_armed(int id);
@@ -1095,6 +1126,69 @@ static struct peer_conn *conn_for(pointer conn)
     return 0;
 }
 
+/* ---- read-only peer observation (NAC_MOCK_VEHICLE_OBSERVE=1) -------------
+ * Ids are printed in SHORT chunks (8 per line). The guest console truncates
+ * long lines: wave5-drive-run3c asked for 53 ids and the console kept only 24
+ * (`NAC_MOCK_VEHICLE_REGISTER n=53 ... ids=346,...,758`), which is exactly the
+ * evidence that was missing. Chunking keeps every id capturable. */
+#define OBS_CHUNK 8
+
+static int observe_pid(pointer conn)
+{
+    unsigned int pid = 0;
+    if (!conn) return 0;
+    if (!dbus_connection_get_unix_process_id(conn, &pid)) return 0;
+    return (int)pid;
+}
+
+/* The new-connection callback can run before the peer finished authenticating,
+ * when get_unix_process_id fails. Resolve lazily on first traffic and cache;
+ * pid=0 means "unknown", never a guess. */
+static void observe_ensure_pid(struct peer_conn *pc)
+{
+    if (!g_observe || !pc || pc->pid > 0) return;
+    pc->pid = observe_pid(pc->conn);
+}
+
+/* One observation event, chunked. `suffix` carries the kind-specific fields
+ * (on=, nreg_before=, nreg_after=, round=) so the reader can parse key=value
+ * pairs position-free. */
+static char *obs_put(char *o, const char *s)
+{
+    while (*s) *o++ = *s++;
+    return o;
+}
+
+static char *obs_put_int(char *o, int v)
+{
+    char t[12];
+    int m = 0;
+    if (v <= 0) { *o++ = '0'; return o; }
+    while (v > 0) { t[m++] = (char)('0' + v % 10); v /= 10; }
+    while (m) *o++ = t[--m];
+    return o;
+}
+
+static void observe_dump(const char *kind, struct peer_conn *pc, int n,
+                         const int *ids, const char *suffix)
+{
+    int i, j, part = 1;
+    int nparts = n > 0 ? (n + OBS_CHUNK - 1) / OBS_CHUNK : 1;
+    if (n <= 0) {
+        fprintf(stderr, "%s conn=%d pid=%d n=0%s part=1/1 ids=\n",
+                kind, pc->slot, pc->pid, suffix);
+        return;
+    }
+    for (i = 0; i < n; i += OBS_CHUNK) {
+        fprintf(stderr, "%s conn=%d pid=%d n=%d%s part=%d/%d ids=",
+                kind, pc->slot, pc->pid, n, suffix, part, nparts);
+        for (j = i; j < i + OBS_CHUNK && j < n; j++)
+            fprintf(stderr, "%s%d", j > i ? "," : "", ids[j]);
+        fprintf(stderr, "\n");
+        part++;
+    }
+}
+
 static struct peer_conn *conn_add(pointer conn, int is_peer)
 {
     int i;
@@ -1104,6 +1198,8 @@ static struct peer_conn *conn_add(pointer conn, int is_peer)
             g_conns[i].used = 1;
             g_conns[i].conn = conn;
             g_conns[i].is_peer = is_peer;
+            g_conns[i].slot = ++g_conn_seq;
+            g_conns[i].pid = is_peer ? observe_pid(conn) : 0;
             dbus_connection_ref(conn);
             return &g_conns[i];
         }
@@ -1126,6 +1222,7 @@ static void conn_remove(pointer conn)
 static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
 {
     int i;
+    int nreg_before = pc ? pc->nreg : 0;
     if (on && n > 0) {
         /* Which sensor ids a client asks for is the only way to see what the
          * shipped app expects (CarInfo's date/time set, the HMI clock). Print
@@ -1162,6 +1259,23 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
             pc->is_peer, on, n, pc->nreg);
     for (i = 0; i < n && i < 24; i++) fprintf(stderr, "%s%d", i ? "," : "", ids[i]);
     fprintf(stderr, "\n");
+    if (pc && pc->nreg != nreg_before) pc->obs_version++;
+    if (g_observe && pc && n > 0) {
+        /* nreg_* is the registered-set size around this call, so a reader can
+         * tell a repeated registration (n=53, before==after) from real
+         * subscription growth without inferring it from `total=`. */
+        char suffix[96];
+        char *o = suffix;
+        observe_ensure_pid(pc);
+        o = obs_put(o, " on=");
+        o = obs_put_int(o, on ? 1 : 0);
+        o = obs_put(o, " nreg_before=");
+        o = obs_put_int(o, nreg_before);
+        o = obs_put(o, " nreg_after=");
+        o = obs_put_int(o, pc->nreg);
+        *o = 0;
+        observe_dump("NAC_SENSOR_REGISTER", pc, n, ids, suffix);
+    }
     /* B3: the clients are now registered; push the changed value. Only on a
      * registration (not an unregistration) and only once per echoed id. */
     if (on)
@@ -1419,8 +1533,38 @@ static void notify_conn(pointer conn, struct peer_conn *pc)
     static const char *paths[2] = { SENSOR_OBJECT, SENSOR_SERVER_OBJECT };
     static int send_calls;
     int p, i;
+    /* Read-only observation state for this round: `dump` selects the rounds
+     * that are logged at all, and the id list is fixed BEFORE the first send
+     * so the pre-send (selected) and post-send (queued) lines describe the
+     * exact same set. */
+    int obs_dump = 0;
+    int obs_ids[MAX_IDS];
+    int obs_n = 0;
     if (!pc || pc->nreg == 0) return;
     send_calls++;
+    /* Observation: one line per notify round (not per id, not per path - both
+     * paths carry the same set), the first round, every registration change,
+     * and a 30-round (~60 s) heartbeat so a connection that never changes is
+     * still visible as alive. Log-only; the pushed message is untouched. */
+    if (g_observe) {
+        char suffix[64];
+        char *o = suffix;
+        pc->obs_round++;
+        obs_dump = (pc->obs_round == 1) || (pc->obs_version != pc->obs_logged) ||
+                   (pc->obs_round % 30 == 0);
+        if (obs_dump) {
+            observe_ensure_pid(pc);
+            for (i = 0; i < MAX_IDS; i++)
+                if (pc->registered[i]) obs_ids[obs_n++] = i;
+            o = obs_put(o, " round=");
+            o = obs_put_int(o, pc->obs_round);
+            o = obs_put(o, " nreg_after=");
+            o = obs_put_int(o, pc->nreg);
+            *o = 0;
+            observe_dump("NAC_SENSOR_NOTIFY", pc, obs_n, obs_ids, suffix);
+            pc->obs_logged = pc->obs_version;
+        }
+    }
     for (p = 0; p < 2; p++) {
         nac_slot it, arr;
         pointer sig = dbus_message_new_signal(paths[p], SENSOR_IFACE,
@@ -1450,9 +1594,23 @@ static void notify_conn(pointer conn, struct peer_conn *pc)
             }
         }
         dbus_message_iter_close_container(&it, &arr);
-        dbus_connection_send(conn, sig, 0);
-        dbus_connection_flush(conn);
-        dbus_message_unref(sig);
+        {
+            /* Capture the send result: the NAC_SENSOR_NOTIFY line above is
+             * emitted BEFORE the message leaves the mock (selection only), so
+             * the queued/delivered distinction needs this post-send marker.
+             * rc=1 means libdbus accepted the message for this connection;
+             * rc=0 is logged as a failure so a reader can never count the ids
+             * as queued off the selection line alone. Emitted only for the
+             * rounds that got a NAC_SENSOR_NOTIFY line, so the two sets stay
+             * pairable. Log-only. */
+            int sret = dbus_connection_send(conn, sig, 0);
+            dbus_connection_flush(conn);
+            if (g_observe && obs_dump)
+                fprintf(stderr, "NAC_SENSOR_NOTIFY_SENT conn=%d pid=%d round=%d path=%s rc=%d\n",
+                        pc->slot, pc->pid, pc->obs_round,
+                        p ? "sensorserver" : "sensor", sret ? 1 : 0);
+            dbus_message_unref(sig);
+        }
     }
 }
 
@@ -1682,7 +1840,11 @@ static void new_peer_connection(pointer server, pointer conn, void *data)
     (void)server; (void)data;
     dbus_connection_set_route_peer_messages(conn, 1);
     if (conn_add(conn, 1)) {
+        struct peer_conn *pc = conn_for(conn);
         fprintf(stderr, "NAC_MOCK_VEHICLE_PEER_CONNECT\n");
+        if (g_observe && pc)
+            fprintf(stderr, "NAC_SENSOR_PEER_CONNECT conn=%d pid=%d\n",
+                    pc->slot, pc->pid);
     }
 }
 
@@ -1716,6 +1878,10 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     {
         const char *tag_env = getenv("NAC_MOCK_VEHICLE_TAGIDS");
         g_tagids = tag_env && tag_env[0] == '1';
+    }
+    {
+        const char *obs_env = getenv("NAC_MOCK_VEHICLE_OBSERVE");
+        g_observe = obs_env && obs_env[0] == '1';
     }
     if (clock_env && clock_env[0] == '0') g_clock_enabled = 0;
     {

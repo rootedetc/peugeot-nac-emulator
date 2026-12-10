@@ -302,6 +302,7 @@ def mock_env_lines(env) -> list[str]:
     # build instead of silently running the plain mock.
     flags = (('NAC_MOCK_VEHICLE_LOG_SENDS', 'NAC_MOCK_VEHICLE_LOG_SENDS'),
              ('NAC_MOCK_VEHICLE_GETS', 'NAC_MOCK_VEHICLE_GETS'),
+             ('NAC_MOCK_VEHICLE_OBSERVE', 'NAC_MOCK_VEHICLE_OBSERVE'),
              ('NAC_RT_MOCK_VERBOSE', 'NAC_MOCK_VEHICLE_VERBOSE'))
     for key, name in flags:
         flag = env.get(key)

@@ -1458,6 +1458,10 @@ def main():
                  # the run measures nothing (must show ..._ARMED on console).
                  'NAC_MOCK_VEHICLE_SENSOR_RENAME',
                  'NAC_MOCK_VEHICLE_PEER_RELISTEN',
+                 # 2026-12-10 drive observer: read-only peer-channel id
+                 # observation in the mock; log-only, must reach the guest or
+                 # the observer readout reports unobserved.
+                 'NAC_MOCK_VEHICLE_OBSERVE',
                  # 2026-12-07 REGRESSION FIX (dropped by the 485db123 union
                  # merge): NAC_MOCK_EXT_TEMP_RAW is verbatim; the two
                  # NAC_RT_-prefixed knobs live in the prefixed list below.
