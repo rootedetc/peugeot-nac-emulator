@@ -1,0 +1,133 @@
+{
+  "tiles": [
+    "phone"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "phone": {
+      "open": true,
+      "home": false,
+      "pixels": 11904,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": "phone",
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "fail-closed",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 347795,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "phone",
+        "sequence": 14,
+        "sha256": "3bfa1e05484a41d0b3c3df4e2653db601d64947e1f86c98a68419c667e8cfd1b",
+        "png": "/tmp/nac-dec10-wave3.v21KsQ/phone-slot5/01-phone-open.png",
+        "ppm": "/tmp/nac-dec10-wave3.v21KsQ/phone-slot5/01-phone-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME fail-closed: no new counted carousel requestShow after HOME (base=1 after=1)"
+      ]
+    }
+  },
+  "evidence": "/tmp/nac-dec10-wave3.v21KsQ/phone-slot5",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-10T23:43:41",
+  "preflight": "omotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nPRE_DLT\n1970/01/01 02:55:17.134021   14044780 004 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( ERG_OVIP_HMI_LAST_APP_ID_VALID , 0 )]\n1970/01/01 02:55:17.134021   14044780 005 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( ERG_OVIP_HMI_LAST_APP_ID , 0 )]\n1970/01/01 02:55:17.134021   14044780 006 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( ERG_OVIP_HMI_LAST_APP_ID_VALID_TMP , 255 )]\n1970/01/01 02:55:17.134021   14044780 007 ECU1 UIMP UPer log info V 1 [ CPersistence::registerKey( ERG_OVIP_HMI_LAST_APP_ID_TMP , 0 )]\n1970/01/01 02:55:17.315999   14060880 235 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::CKey( ERG_OVIP_HMI_LAST_APP_ID_VALID , 0 )]\n1970/01/01 02:55:17.322021   14060880 236 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::CKey( ERG_OVIP_HMI_LAST_APP_ID , 0 )]\n1970/01/01 02:55:17.406021   14116460 046 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(qint8: 0 ): FALSE]\n1970/01/01 02:55:17.406021   14116460 047 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(quint8: 0 ): FALSE]\n1970/01/01 02:55:17.432021   14132740 059 ECU1 UIMP UPer log info V 1 [ CPersistence::CKey::save(QString: en-EN ): FALSE]\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=paired\nNAC_TILE_PHONE_KEY_PROBE=1\nNAC_TILE_PHONE_KEYS=/com/contiautomotive/PhonePlugin_BT2/PPObject /com/contiautomotive/PhonePlugin_BT2 com.contiautomotive.PhonePlugin_BT2 /com/contiautomotive/Telephony/BtObject0/ com.contiautomotive.TelephonyService\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=0,1,2\nNAC_PHONE_MOCK_ACTIVATION=0\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "phone_knobs": [],
+  "home_witness": {
+    "pass": false,
+    "tiles": {
+      "phone": {
+        "verdict": "no-claim",
+        "open": true,
+        "home": false,
+        "home_proof": "fail-closed",
+        "show_delta": 0,
+        "fail_closed": [
+          "no new counted carousel requestShow after HOME (base=1 after=1)"
+        ]
+      }
+    },
+    "separate": [],
+    "vehicle_tested": false,
+    "installable": false,
+    "token": "157dee4e",
+    "witness_dispatches_total": 1
+  },
+  "home_verdicts": {
+    "phone": {
+      "tile": "phone",
+      "token": "157dee4e",
+      "open": true,
+      "home": false,
+      "home_proof": "fail-closed",
+      "fail_closed": [
+        "no new counted carousel requestShow after HOME (base=1 after=1)"
+      ],
+      "baseline": 1,
+      "show_count": 1,
+      "show_delta": 0,
+      "dispatch": {
+        "witness_dispatches": 1,
+        "blocks": 1,
+        "sent": "1",
+        "command": "36",
+        "reply": "ok",
+        "spec": {
+          "dest": "org.ovip.uifwk",
+          "path": "/Public/Broker",
+          "method": "sltForceInputNotification",
+          "args": "client=HMIInternalApplication command=36"
+        },
+        "vuc_frame": null,
+        "vuc_write_rc": null,
+        "injector_missing": false,
+        "missing_raw": "",
+        "empty_fields": [
+          "vuc",
+          "missing"
+        ],
+        "inject_count": 1,
+        "window_force_inputs": [],
+        "window_home_inputs": 0,
+        "window_other_inputs": [],
+        "missing": false
+      },
+      "verify": {
+        "blocks": 1,
+        "master_injects_whole_log": 0,
+        "probe_markers": 0,
+        "hmi_log_crash": 0,
+        "hmi_log_sigs": 0
+      },
+      "crash_lines_console": 0,
+      "crash_lines_since_dispatch": 0,
+      "frame": {
+        "nonblack": 466755,
+        "threshold": 100000,
+        "fresh": true,
+        "carousel_nonblack": 130864,
+        "png": "/tmp/nac-dec10-wave3.v21KsQ/phone-slot5/01-phone-home.png"
+      },
+      "home_via": "clientbroker sltForceInputNotification"
+    }
+  }
+}

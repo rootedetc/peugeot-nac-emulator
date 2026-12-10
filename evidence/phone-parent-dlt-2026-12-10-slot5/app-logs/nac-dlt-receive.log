@@ -1,0 +1,6 @@
+2026/12/11 01:11:09.562000   17651000 023 ECU1 TEL- 404- log info V 7 [CPluginManagerHandler:: 14 CPluginManagerHandler   82 tel_mem_aloc block_start 30856496]
+2026/12/11 01:11:09.794000   17653279 024 ECU1 TEL- 404- log info V 5 [CPluginDBusAdapter:: GetActivation [ 370 ]]
+2026/12/11 01:11:09.838022   17653560 025 ECU1 TEL- 404- log info V 5 [CPluginDBusAdapter:: GetDeviceConnection [ 465 ]]
+2026/12/11 01:11:09.919978   17654579 040 ECU1 TEL- 404- log info V 5 [OnReturn_GetActivation [ 1065 ]: activation = 0]
+2026/12/11 01:11:09.980000   17655180 046 ECU1 TEL- 404- log info V 5 [OnReturn_GetDeviceConnection [ 1352 ]: deviceConnection = 1]
+2026/12/11 01:11:23.764000   17792920 011 ECU1 PHAP SWIT log info V 1 [CPhoneManager:: sltGetPhoneDeviceListAsync "count = 1"]
