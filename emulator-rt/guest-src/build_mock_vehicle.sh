@@ -60,7 +60,9 @@ ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache TMPDIR=/
 # the built binary. This is the guard the climate-c run (2026-12-09) lacked:
 # the packed prebuilt had none of SENSOR_RENAME while the source implemented it.
 for m in NAC_MOCK_VEHICLE_SENSOR_RENAME NAC_MOCK_VEHICLE_SENSOR_RENAME_ARMED \
-         NAC_MOCK_VEHICLE_PEER_RELISTEN NAC_MOCK_VEHICLE_DONE; do
+         NAC_MOCK_VEHICLE_PEER_RELISTEN NAC_MOCK_VEHICLE_OBSERVE \
+         NAC_SENSOR_REGISTER NAC_SENSOR_NOTIFY NAC_SENSOR_NOTIFY_SENT \
+         NAC_MOCK_VEHICLE_DONE; do
     grep -q "$m" "$OUT" || { echo "build_mock_vehicle: missing $m in $OUT" >&2; exit 1; }
 done
 echo "libNacMockVehicle built: $OUT ($(wc -c < "$OUT") bytes)"
