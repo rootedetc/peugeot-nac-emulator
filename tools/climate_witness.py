@@ -23,9 +23,15 @@ What it does in the guest (console commands, data/control only):
         com.ovip.hmi.ClimateHMIService.sltShowClimateScreen(0) entry point
   3. snapshot the 5562 stream, the console, the app log, and every
      NAC_MOCK_VEHICLE_REGISTER / NAC_MOCK_VEHICLE_CALL / NAC_DBUS_CALL line
+  4. before teardown, one more read-only guest round trip: the G4 owner-pid
+     evidence (launch pid vs D-Bus owner pid, /proc cmdline/comm/status) and
+     the B13/B19 framed export of the climate app log + mock logs (collected by
+     tools/guest_artifact_export.py into <out>/app-logs/ and <out>/guest-logs/).
 """
 import argparse
+import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -37,6 +43,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import qemu_slots  # noqa: E402
 import run_visible_emu  # noqa: E402
 import climate_g4_readout  # noqa: E402
+import guest_artifact_export as GA  # noqa: E402
 
 
 def _print_readout(own, temps, idmap, tag):
@@ -157,6 +164,137 @@ def _service_verdict(lines):
         elif name == 'com.ovip.hmi.ClimateHMIService':
             alias = value == '1'
     return expected, alias
+
+
+# ---- end-of-run guest evidence (B13 export + G4 owner pid) -----------------
+# The guest's own logs (the receiver's DLT capture, the climate app log, the
+# mock logs) live in guest /tmp and are discarded at teardown, and the evidence
+# directory is a HOST path the guest cannot write (B13,
+# tools/guest_artifact_export.py). The established channel streams each file
+# over the serial console as framed base64 records; nac-evidence.sh's
+# `climate` mode adds the read-only owner-PID evidence in the same round trip:
+#
+#   SIX_CLIMATE_OWNER_BLOCK .. _END   launch pid + D-Bus owner pid, and for each
+#                                     the /proc cmdline, comm and status lines
+#   SIX_APP_LOG_* / SIX_GUEST_LOG_*   framed app log (B19) + mock logs
+#   SIX_CLIMATE_LOGS_DONE                     the ack this witness waits for
+#
+# A missing or truncated frame stays a named no-data in the collector's
+# manifest; an owner cmdline is never inferred from the pid numbers.
+OWNER_BLOCK_RE = re.compile(
+    r'^SIX_CLIMATE_OWNER_BLOCK\s*$.*?^SIX_CLIMATE_OWNER_BLOCK_END\s*$',
+    re.M | re.S)
+OWNER_PID_RE = re.compile(
+    r'^NAC_TILE_CLIMATE_OWNER_PID\b.*?\buint32\s+(\d+)\s*$', re.M)
+DONE_MARKER = 'SIX_CLIMATE_LOGS_DONE'
+
+
+def owner_pid(text):
+    """The D-Bus owner pid from the newest OWNER_PID line, or None.
+
+    The line is `NAC_TILE_CLIMATE_OWNER_PID name=<bus>    uint32 <pid>` (the
+    tail of dbus-send's reply on the guest report). An unowned boot or a
+    truncated console is None - never 0 and never the launcher pid.
+    """
+    hits = OWNER_PID_RE.findall(text or '')
+    return int(hits[-1]) if hits else None
+
+
+def owner_block(text):
+    """The newest COMPLETE SIX_CLIMATE_OWNER_BLOCK, or None.
+
+    A BEGIN without its END is a truncated console read; returning None makes
+    the caller record no-data instead of writing half a block as evidence.
+    """
+    hits = OWNER_BLOCK_RE.findall(text or '')
+    return hits[-1].splitlines() if hits else None
+
+
+def climate_evidence_command(pid=None):
+    """The one short guest command that answers with both evidence kinds.
+
+    $2 is the D-Bus owner pid (read-only /proc probe); the tile for the app-log
+    export rides SIX_APP_LOG_TILES because the mode's $2 is not a tile name.
+    """
+    cmd = 'SIX_APP_LOG_TILES=climate sh /tmp/nac/nac-evidence.sh climate'
+    return cmd + (' %d' % pid if pid else '')
+
+
+def _guest_alive(poll_child):
+    if poll_child is None:
+        return True
+    try:
+        return poll_child() is None
+    except Exception:  # noqa: BLE001 - a dead child must not raise here
+        return False
+
+
+def _wait_marker(console, marker, timeout, poll_child):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if marker in (console() or '').splitlines():
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        if not _guest_alive(poll_child):
+            break
+        time.sleep(0.5)
+    try:
+        return marker in (console() or '').splitlines()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def collect_guest_evidence(console, send_cmd, out_dir, poll_child, tag,
+                           wait=None, retry_wait=None):
+    """B13 guest-log export + owner PID/cmdline, before the guest is gone.
+
+    One mailbox round trip, sent only while the guest is alive; a lost ack is
+    retried once with the same command. Whatever the console really carries is
+    then collected fail-closed (verified framed files only, absent = no file).
+    Collector errors are reported without changing the witness verdict.
+    """
+    out_dir = Path(out_dir)
+    if wait is None:
+        wait = float(os.environ.get('SIX_LOGS_WAIT', '45'))
+    if retry_wait is None:
+        retry_wait = float(os.environ.get('SIX_LOGS_RETRY_WAIT', '20'))
+    baseline = console() or ''
+    pid = owner_pid(baseline)
+    ack = False
+
+    def new_console():
+        return (console() or '')[len(baseline):]
+
+    if _guest_alive(poll_child):
+        command = climate_evidence_command(pid)
+        print('CLIMATE CMD ->', command, flush=True)
+        send_cmd(command)
+        ack = _wait_marker(new_console, DONE_MARKER, wait, poll_child)
+        if not ack and _guest_alive(poll_child):
+            send_cmd(command)
+            ack = _wait_marker(new_console, DONE_MARKER, retry_wait, poll_child)
+    print(f'CLIMATE GUEST_DUMP tag={tag} ack={int(ack)} pid={pid}', flush=True)
+    text = console() or ''
+    block = owner_block(text)
+    if block:
+        (out_dir / ('climate-owner-%s.txt' % tag)).write_text(
+            '\n'.join(block) + '\n')
+        print(f'CLIMATE OWNER_EVIDENCE tag={tag} status=exported pid={pid}',
+              flush=True)
+    else:
+        print(f'CLIMATE OWNER_EVIDENCE tag={tag} status=no-data pid={pid}',
+              flush=True)
+    try:
+        manifest = GA.collect_finish_artifacts(text, out_dir)
+    except Exception as exc:  # noqa: BLE001 - never mask the verdict
+        print('CLIMATE guest artifact export failed: %r' % (exc,), flush=True)
+        return {}
+    print('CLIMATE GUEST_ARTIFACTS ' + json.dumps(
+        {k: manifest.get(k) for k in ('guest_logs', 'app_logs')
+         if k in manifest}, sort_keys=True), flush=True)
+    return manifest
 
 
 def bands(frame):
@@ -391,14 +529,20 @@ def main():
                                  '/tmp/nac-combined-app-1.log | tail -20')
                         time.sleep(a.settle)
                         snapshot(server, frame, '02-climate-app-final')
+                        collect_guest_evidence(console, send_cmd, out,
+                                               poll_child, '02-climate-app-final')
                         return 0
                 if elapsed > a.secs:
                     snapshot(server, frame, 'timeout')
                     print('CLIMATE APP TIMEOUT', flush=True)
+                    collect_guest_evidence(console, send_cmd, out,
+                                           poll_child, 'timeout')
                     return 1
                 if poll_child() is not None:
                     snapshot(server, frame, 'child-exit')
                     print('CLIMATE APP CHILD_EXIT', flush=True)
+                    collect_guest_evidence(console, send_cmd, out,
+                                           poll_child, 'child-exit')
                     return 1
                 time.sleep(0.05)
         while True:
@@ -438,6 +582,8 @@ def main():
                 print('SIX_MASTER_TAIL_END')
                 print('CLIMATE MASTER_STALL outcome=no-claim '
                       'reason=master_never_owned_org.ovip.uifwk', flush=True)
+                collect_guest_evidence(console, send_cmd, out, poll_child,
+                                       'master-stall')
                 return 1
 
             if state['stage'] == 0 and carousel:
@@ -513,15 +659,21 @@ def main():
                              '|ClimateService" /tmp/nac-tile-apps/climate.log')
                     time.sleep(a.settle)
                     snapshot(server, frame, '02-climate-final')
+                    collect_guest_evidence(console, send_cmd, out, poll_child,
+                                           '02-climate-final')
                     return 0
 
             if elapsed > a.secs:
                 snapshot(server, frame, 'timeout')
                 print('CLIMATE TIMEOUT', flush=True)
+                collect_guest_evidence(console, send_cmd, out, poll_child,
+                                       'timeout')
                 return 1
             if poll_child() is not None:
                 snapshot(server, frame, 'child-exit')
                 print('CLIMATE CHILD_EXIT before capture', flush=True)
+                collect_guest_evidence(console, send_cmd, out, poll_child,
+                                       'child-exit')
                 return 1
             time.sleep(0.05)
 
