@@ -420,6 +420,27 @@ class LauncherHook(unittest.TestCase):
                       "reason=writer_alive pid=4242", r.stdout)
         self.assertNotIn("SIX_MEDIA_DB_BEGIN", r.stdout)
 
+    def test_quiescent_writer_allowed_but_new_walk_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / NAME
+            make_fixture(db)
+            setup = (
+                'mkdir -p "$work"\n'
+                'media_writer_alive() { return 0; }\n'
+                'echo "NAC_MMS_INDEX_WALK event=result n=9 path=/mock '
+                'ok=1 rc=0 errno=0" > "$work/mms-index.log"\n'
+            )
+            call = f"media_export_db '{db}' {NAME} 4242"
+            result = self.run_hook(db, "1", call=setup + call)
+            self.assertIn("NAC_MEDIA_DB_EXPORT_QUIESCENT", result.stdout)
+            self.assertIn("SIX_MEDIA_DB_END", result.stdout)
+            result = self.run_hook(
+                db, "1",
+                call=setup + 'echo "NAC_MMS_INDEX_WALK event=open n=10" '
+                     '>> "$work/mms-index.log"\n' + call)
+            self.assertIn("reason=writer_alive", result.stdout)
+            self.assertNotIn("SIX_MEDIA_DB_BEGIN", result.stdout)
+
     def test_zombie_is_not_alive(self):
         # /proc state is the answer; kill -0 succeeds on a zombie child.
         src = LAUNCHER.read_text()

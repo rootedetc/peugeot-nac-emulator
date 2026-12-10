@@ -90,22 +90,27 @@ case "$size" in ''|*[!0-9]*) refuse unreadable ;; esac
 count=$(( (size + chunk - 1) / chunk ))
 [ "$count" -le 9999 ] || refuse too_many_chunks count=$count
 
-# Only a real SQLite DB is exported. The 16-byte magic is compared in hex so
-# the NUL byte survives the shell pipeline.
-magic=$($bb dd if="$db" bs=16 count=1 2>/dev/null | $bb od -An -tx1 | $bb tr -d ' \n')
-[ "$magic" = 53514c69746520666f726d6174203300 ] || \
+# Compare the 16-byte SQLite header in base64, including its terminating NUL.
+# The guest's BusyBox od lacks -A and -t, while this transport already uses base64.
+magic=$($bb dd if="$db" bs=16 count=1 2>/dev/null | $bb base64 | $bb tr -d '\n\r')
+[ "$magic" = U1FMaXRlIGZvcm1hdCAzAA== ] || \
     refuse not_sqlite magic=${magic:-none}
 
 # A hot WAL/journal means the named file alone is not the whole DB. Refuse
 # instead of exporting a snapshot that would silently miss rows.
-for side in "$db-wal" "$db-journal"; do
-    [ -e "$side" ] || [ -L "$side" ] || continue
-    ssize=$($bb wc -c <"$side" 2>/dev/null | $bb tr -d ' \n')
-    case "$ssize" in
-        ''|*[!0-9]*) refuse hot_sidecar file=${side##*/} size=unknown ;;
-    esac
-    [ "$ssize" -gt 0 ] && refuse hot_sidecar file=${side##*/} size=$ssize
-done
+check_sidecars() {
+    for side in "$db-wal" "$db-journal"; do
+        [ -e "$side" ] || [ -L "$side" ] || continue
+        ssize=$($bb wc -c <"$side" 2>/dev/null | $bb tr -d ' \n')
+        case "$ssize" in
+            ''|*[!0-9]*) refuse hot_sidecar file=${side##*/} size=unknown ;;
+        esac
+        [ "$ssize" -gt 0 ] && refuse hot_sidecar file=${side##*/} size=$ssize
+    done
+    return 0
+}
+
+check_sidecars
 
 sha=$($bb sha256sum "$db" 2>/dev/null | $bb awk '{print $1}')
 case "$sha" in ''|*[!0-9a-f]*) refuse hash_failed ;; esac
@@ -129,11 +134,10 @@ while [ "$i" -lt "$count" ]; do
     i=$((i + 1))
 done
 
-# Defense in depth: the launcher gates this hook on /proc (writer not alive,
-# zombie counts as dead), but mms or anything else in the image may still
-# touch the file. A changed file is not the DB that was announced, so the
-# host gets no trailer instead of a mixed snapshot. What this proves is a
-# stable snapshot at this moment - not that indexing finished.
+# The launcher checks writer state before export. Recheck for a hot sidecar
+# before the second digest so a transaction that began during export cannot
+# produce a successful trailer. A changed digest also aborts the export.
+check_sidecars
 sha2=$($bb sha256sum "$db" 2>/dev/null | $bb awk '{print $1}')
 [ "$sha2" = "$sha" ] || { echo "SIX_MEDIA_DB_ABORT seq=$seq reason=changed_during_export"; exit 1; }
 
