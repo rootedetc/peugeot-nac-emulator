@@ -7,6 +7,8 @@ or from a kept run's console. Nothing here asserts a runtime result: the tests
 pin the READOUT's decision table, including its refusal to turn an absent line
 into a negative claim.
 """
+import hashlib
+import json
 import sys
 import unittest
 import zlib
@@ -291,6 +293,199 @@ class FrameRule(unittest.TestCase):
         ok, _ = R.frame_rule(b'\x10\x20\x30' * 4001,
                              b'\x10\x20\x31' * 4001)
         self.assertTrue(ok)
+
+
+class DltAdjunct(unittest.TestCase):
+    """R1 adjunct: the hash-verified filtered DLT export, climate-service
+    records only, and only for the owned=1-without-console-config-OK case.
+
+    Lines quoted from the kept 2026-12-10 slot-3 run's
+    app-logs/nac-dlt-receive.log (SHA-256 pinned in that run's
+    guest-artifacts.json).
+    """
+
+    DLT_CREATE = ('2010/12/13 14:15:01.978000   16435640 063 ECU1 CLAP CLHM '
+                  'log info V 1 [ void ClimateDataServiceRegister::'
+                  'registerService() invoking method createAdaptor of '
+                  'm_pClimateAdaptorPlugin]')
+    DLT_REGISTERED = ('2010/12/13 14:15:01.986000   16435720 020 ECU1 CLAP '
+                      'FWKT log warn V 1 [QObject* ClimateHMIServiceStub::'
+                      'createAdaptor(QObject*) Service was registered over '
+                      f'systemBus {SERVICE}]')
+    DLT_CONFIG_OK = ('2010/12/13 14:15:01.988000   16435740 021 ECU1 CLAP '
+                     'FWKT log warn V 1 [QObject* ClimateHMIServiceStub::'
+                     'createAdaptor(QObject*) DBus service config OK, '
+                     'create adaptor]')
+    # The generic framework adaptor prints the SAME config-OK phrase, but it
+    # registers com.ovip.uifwk.internalApplicationService - never R1 evidence.
+    DLT_UIAP_CONFIG_OK = ('2010/12/13 14:15:01.931978   15795360 186 ECU1 UIAP '
+                          'FWKT log info V 1 [ virtual QObject* '
+                          'InternalApplicationAdaptor::createAdaptor(QObject*) '
+                          'DBus service config OK, create adaptor]')
+    # A CLAP model/config record: climate, but not a service-registration
+    # record, and never a statement about complete controls.
+    DLT_MODEL = ('2010/12/13 14:15:00.874000   16424580 037 ECU1 CLAP 0X0C '
+                 'log info V 1 [void CClimateRearFunctionModel::'
+                 'setHmiParameter(CGlobal::EClimRearHmiVar, qint32) hmiVar: '
+                 'CGlobal::EClimRearHmiVar(ST_CLIM_REAR_ONOFF_CFG) val: 1]')
+
+    def _dir(self, tmp, console_lines, dlt_text, manifest=None):
+        import tempfile
+        td = tempfile.mkdtemp(dir=str(tmp))
+        p = Path(td)
+        (p / 'console-exit.log').write_text(
+            '\n'.join(console_lines) + '\n')
+        log = p / 'app-logs' / 'nac-dlt-receive.log'
+        log.parent.mkdir(exist_ok=True)
+        log.write_text(dlt_text)
+        if manifest is None:
+            manifest = {'app_logs': {'files': {'nac-dlt-receive.log': {
+                'sha256': hashlib.sha256(log.read_bytes()).hexdigest(),
+                'source': '/tmp/nac-dlt-receive.log',
+                'status': 'exported', 'truncated': True}}}}
+        (p / 'guest-artifacts.json').write_text(json.dumps(manifest) + '\n')
+        return p
+
+    def _dlt(self, *lines):
+        return '\n'.join(lines) + '\n'
+
+    def test_verified_adjunct_resolves_the_owned_contradiction(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = self._dir(td, report(owned=1),
+                          self._dlt(self.DLT_CREATE, self.DLT_REGISTERED,
+                                    self.DLT_CONFIG_OK))
+            res = R.readout(p)
+            own = res['R1_ownership']
+            self.assertEqual(own['split'], 'owned')
+            self.assertEqual(own['decided_by'], 'dlt-adjunct')
+            self.assertTrue(own['dlt_used'])
+            self.assertEqual(own['dlt_state'], 'verified')
+            self.assertEqual(own['dlt_records_n'], 3)
+            # The console alone still says contradiction: the adjunct, not the
+            # console, carries the app lines.
+            self.assertEqual(R.ownership(report(owned=1))['split'],
+                             'contradiction')
+
+    def test_uiap_config_ok_never_satisfies_r1(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = self._dir(td, report(owned=1),
+                          self._dlt(self.DLT_UIAP_CONFIG_OK))
+            own = R.readout(p)['R1_ownership']
+            self.assertEqual(own['dlt_state'], 'verified')
+            self.assertEqual(own['dlt_records_n'], 0)
+            self.assertEqual(own['split'], 'contradiction')
+            self.assertFalse(own['dlt_used'])
+
+    def test_model_records_are_not_climate_service_records(self):
+        recs = R.climate_service_records([self.DLT_MODEL, self.DLT_REGISTERED,
+                                          self.DLT_UIAP_CONFIG_OK])
+        self.assertEqual(recs, [self.DLT_REGISTERED.strip()])
+
+    def test_sha_mismatch_is_fail_closed(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = self._dir(td, report(owned=1),
+                          self._dlt(self.DLT_REGISTERED, self.DLT_CONFIG_OK),
+                          manifest={'app_logs': {'files': {
+                              'nac-dlt-receive.log': {
+                                  'sha256': '0' * 64,
+                                  'source': '/tmp/nac-dlt-receive.log',
+                                  'status': 'exported'}}}})
+            res = R.readout(p)
+            own = res['R1_ownership']
+            self.assertEqual(own['dlt_state'], 'sha-mismatch')
+            self.assertEqual(own['split'], 'contradiction')
+            self.assertFalse(own['dlt_used'])
+            self.assertIn('mismatch', res['dlt_adjunct']['reason'])
+
+    def test_missing_manifest_keeps_the_console_only_decision(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / 'console-exit.log').write_text(
+                '\n'.join(report(owned=1)) + '\n')
+            own = R.readout(p)['R1_ownership']
+            self.assertEqual(own['dlt_state'], 'absent')
+            self.assertEqual(own['split'], 'contradiction')
+
+    def test_manifest_without_a_dlt_file_is_absent(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = self._dir(td, report(owned=1), '')
+            (p / 'app-logs' / 'nac-dlt-receive.log').unlink()
+            own = R.readout(p)['R1_ownership']
+            self.assertEqual(own['dlt_state'], 'absent')
+            self.assertEqual(own['split'], 'contradiction')
+
+    def test_unexported_status_is_unverified(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = self._dir(td, report(owned=1),
+                          self._dlt(self.DLT_REGISTERED, self.DLT_CONFIG_OK),
+                          manifest={'app_logs': {'files': {
+                              'nac-dlt-receive.log': {
+                                  'sha256': '0' * 64,
+                                  'source': '/tmp/nac-dlt-receive.log',
+                                  'status': 'failed'}}}})
+            own = R.readout(p)['R1_ownership']
+            self.assertEqual(own['dlt_state'], 'unverified')
+            self.assertEqual(own['split'], 'contradiction')
+
+    def test_adjunct_without_the_record_pair_keeps_contradiction(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = self._dir(td, report(owned=1), self._dlt(self.DLT_CREATE))
+            own = R.readout(p)['R1_ownership']
+            self.assertEqual(own['dlt_state'], 'verified')
+            self.assertEqual(own['split'], 'contradiction')
+            self.assertIn('record pair', own['dlt_note'])
+
+    def test_owned_false_stays_contradiction_even_with_a_verified_adjunct(self):
+        # owned=0 with app-side config OK is the bus-vs-app disagreement: the
+        # adjunct must not flip it in either direction.
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = self._dir(td, report(owned=0) + [CREATE, CONFIG_OK],
+                          self._dlt(self.DLT_REGISTERED, self.DLT_CONFIG_OK))
+            own = R.readout(p)['R1_ownership']
+            self.assertEqual(own['split'], 'contradiction')
+            self.assertFalse(own['dlt_used'])
+            # And the bus answer rules even when the console itself is silent:
+            # no adjunct can turn an unknown into an owned.
+            p2_lines = report(owned=0)
+            self.assertEqual(R.ownership(p2_lines)['split'], 'unknown')
+
+    def test_r2_and_r3_are_never_read_from_the_adjunct(self):
+        # The DLT adjunct carries temperature-surface-looking lines and
+        # received-signal lines: they must not leak into R2/R3, which read the
+        # console only.
+        import tempfile
+        dlt_text = self._dlt(
+            self.DLT_REGISTERED, self.DLT_CONFIG_OK,
+            '2010/12/13 14:15:00.1 ECU1 CLAP 0X0C log info V 1 ['
+            'frontLeftTemperature.min: 15]',
+            '2010/12/13 14:15:00.2 ECU1 CLAP 0X0C log info V 1 ['
+            'void CClimateFunctionLogic::processDatLiClimHeatWindscreenInfo('
+            'com::contiautomotive::sensor::TSignalList&) Received signal '
+            'SIG_ID_ETAT_ASR_PLUS with value: 24]')
+        with tempfile.TemporaryDirectory() as td:
+            p = self._dir(td, report(owned=1), dlt_text)
+            res = R.readout(p)
+            self.assertEqual(res['R1_ownership']['split'], 'owned')
+            self.assertFalse(res['R2_temperature']['seen']
+                             ['frontLeftTemperature'])
+            self.assertIsNone(
+                res['R2_temperature']['frontLeftTemperature']['min'])
+            self.assertIsNone(res['R3_id_map']['registration'])
+            self.assertIn('unmeasured', res['R3_id_map']['note'])
+
+    def test_witness_call_signature_is_unchanged(self):
+        # The witness calls ownership(lines): the adjunct must stay optional.
+        own = R.ownership(report(owned=1) + [CREATE, REGISTERED, CONFIG_OK])
+        self.assertEqual(own['split'], 'owned')
+        self.assertEqual(own['decided_by'], 'console')
 
 
 class Cli(unittest.TestCase):

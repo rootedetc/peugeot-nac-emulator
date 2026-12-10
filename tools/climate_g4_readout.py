@@ -16,6 +16,25 @@ directory the operator names. It reads the console text that
             ``com.ovip.hmi.ClimateService`` AND the app logged its success lines
       Addresses/pins: notes/re/climate-ownership-2026-12-07.md §1.3/§1.5.
 
+  R1 adjunct (2026-12-10): the filtered DLT export. Since the witness bounds
+  the DLT tail into ``app-logs/nac-dlt-receive.log`` with the run's own export
+  manifest (``guest-artifacts.json``, declaring the exported bytes' SHA-256),
+  the app's registration lines can exist only in that adjunct while the
+  console carries only the bus answer - the readout then said
+  ``contradiction`` solely because it sees only the console. For that exact
+  case (owned=1, no console ``config OK``) the readout now also reads the
+  adjunct, but only when the manifest is in the same evidence directory, the
+  declared SHA-256 matches the exported bytes, and the lines used are
+  climate-service records: DLT lines of the climate application (APID CLAP)
+  whose payload names ``ClimateDataServiceRegister`` or
+  ``ClimateHMIServiceStub::createAdaptor`` AND that name
+  ``com.ovip.hmi.ClimateService`` for the registration itself. The generic
+  framework adaptor (APID UIAP, ``InternalApplicationAdaptor``) prints the same
+  ``DBus service config OK`` phrase and never satisfies R1. The adjunct
+  resolves ownership only: the temperature surface (R2) and the id map /
+  complete controls (R3) are never read from filtered records, and the
+  ``ST_CLIM_*`` model records say nothing about control completeness.
+
   R2  U5 — the shipped ``frontLeftTemperature`` surface (min/max/step/
       temperatureType and the integer/decimal split). Static RE could not pin
       the numbers (§2.5 no-claim), so they are READ from the run and the
@@ -44,6 +63,7 @@ Usage:
   python3 tools/climate_g4_readout.py --selftest
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -83,6 +103,137 @@ def _report_lines(lines):
     return [l for l in lines if 'NAC_TILE_CLIMATE_REPORT' in l]
 
 
+# ------------------------------------------------- DLT adjunct (R1) ------
+# The witness's bounded filtered-DLT export, as laid down inside one evidence
+# directory. "Same-run" means: the manifest and the DLT file are the artifacts
+# of that directory itself - the manifest that this run's exporter wrote next
+# to the console the readout already reads.
+DLT_LOG_REL = Path('app-logs') / 'nac-dlt-receive.log'
+MANIFEST_REL = 'guest-artifacts.json'
+
+# A climate-service record is a DLT line of the climate application (APID
+# CLAP) whose payload names the climate service registration itself. The
+# generic framework adaptor (APID UIAP, InternalApplicationAdaptor::createAdaptor)
+# prints the same "DBus service config OK" phrase - it registers
+# com.ovip.uifwk.internalApplicationService, never com.ovip.hmi.ClimateService,
+# so it must never satisfy R1. CLAP records that only carry model/config
+# traffic (ST_CLIM_* via CTID 0X0C) are climate records but not
+# climate-service registration records; the payload subject below keeps them
+# out of the R1 decision too.
+_DLT_CLAP = re.compile(r'\bECU1\s+CLAP\s+\S+\s+log\s')
+_PAYLOAD = re.compile(r'\[(.*)\]')
+_CLIMATE_SERVICE_SUBJECTS = ('ClimateDataServiceRegister',
+                             'ClimateHMIServiceStub::createAdaptor')
+
+
+def climate_service_records(lines):
+    """The climate-service registration records in a DLT text, and only those."""
+    recs = []
+    for line in lines:
+        if not _DLT_CLAP.search(line):
+            continue
+        m = _PAYLOAD.search(line)
+        payload = m.group(1) if m else line
+        if any(s in payload for s in _CLIMATE_SERVICE_SUBJECTS):
+            recs.append(line.strip())
+    return recs
+
+
+def load_dlt_adjunct(path):
+    """The hash-verified filtered DLT adjunct of one evidence directory.
+
+    OFFLINE. Returns a dict with ``state`` in {'absent','sha-mismatch',
+    'unverified','verified'}, the declared vs actual SHA-256, and
+    ``records``: the climate-service records of the verified file (empty
+    unless verified). Any doubt is fail-closed: the adjunct is then unused
+    and the R1 decision stays exactly the console-only decision.
+    """
+    path = Path(path)
+    out = {'state': 'absent', 'reason': '', 'file': '',
+           'sha256_declared': None, 'sha256_actual': None,
+           'truncated': None, 'status': None, 'records': []}
+    manifest_path = path / MANIFEST_REL
+    log_path = path / DLT_LOG_REL
+    if not manifest_path.exists():
+        out['reason'] = ('no guest-artifacts.json in this evidence directory: '
+                         'no same-run export manifest, adjunct not read')
+        return out
+    if not log_path.exists():
+        out['reason'] = ('no app-logs/nac-dlt-receive.log in this evidence '
+                         'directory: the run exported no DLT adjunct')
+        return out
+    try:
+        manifest = json.loads(manifest_path.read_text())
+        entry = manifest['app_logs']['files']['nac-dlt-receive.log']
+        declared = entry['sha256']
+        if entry.get('source') != '/tmp/nac-dlt-receive.log':
+            raise ValueError('unexpected guest DLT source')
+        raw = log_path.read_bytes()
+        status = entry.get('status')
+        truncated = entry.get('truncated')
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        out['state'] = 'unverified'
+        out['file'] = str(log_path)
+        out['reason'] = (f'guest-artifacts.json does not carry a readable '
+                         f'nac-dlt-receive.log entry: {exc}')
+        return out
+    out.update({'file': str(log_path), 'sha256_declared': declared,
+                'truncated': truncated, 'status': status})
+    actual = hashlib.sha256(raw).hexdigest()
+    out['sha256_actual'] = actual
+    if not declared:
+        out['state'] = 'unverified'
+        out['reason'] = 'the manifest entry declares no sha256'
+        return out
+    if status != 'exported':
+        out['state'] = 'unverified'
+        out['reason'] = f'the manifest entry status is {status!r}, not exported'
+        return out
+    if actual != declared:
+        out['state'] = 'sha-mismatch'
+        out['reason'] = (f'sha256 mismatch: manifest declares {declared}, '
+                         f'the exported bytes hash to {actual}')
+        return out
+    out['state'] = 'verified'
+    out['reason'] = ('sha256 matches the same-run export manifest '
+                     f'({MANIFEST_REL})')
+    out['records'] = climate_service_records(raw.decode(errors='replace').splitlines())
+    return out
+
+
+def _dlt_decision(dlt):
+    """(used, note) - can a verified adjunct resolve this R1 outcome?
+
+    The adjunct is allowed to resolve exactly one case: the bus says the
+    climate service name is owned while the console never printed the app's
+    ``DBus service config OK``. It then needs BOTH the
+    ``Service was registered over systemBus com.ovip.hmi.ClimateService``
+    record and the ``DBus service config OK`` record, from climate-service
+    records only. Everything else (owned=0 cases, any fail-mark case) keeps
+    the console-only decision.
+    """
+    if not dlt or dlt.get('state') != 'verified':
+        return False, ''
+    records = dlt.get('records', [])
+    marks = _dlt_marks(records)
+    service_named = any(SERVICE in l for l in records)
+    if (marks['service_registered'] and marks['config_ok'] and service_named):
+        note = ('the verified DLT adjunct carries the climate app\'s own '
+                '"Service was registered over systemBus '
+                'com.ovip.hmi.ClimateService" and "DBus service config OK" '
+                'records; ownership only - the temperature surface (R2) and '
+                'complete controls (R3) are never read from filtered records')
+        return True, note
+    return False, ('the verified DLT adjunct carries no climate-service '
+                   '"Service was registered over systemBus '
+                   f'{SERVICE}" + "DBus service config OK" record pair; the '
+                   'contradiction stands')
+
+
+def _dlt_marks(records):
+    return {k: any(s in l for l in records) for k, s in MARKS.items()}
+
+
 def _owner_answer(lines):
     """(owned, alias_owned) from the guest's own NameHasOwner report."""
     owned = alias_owned = None
@@ -120,7 +271,7 @@ def _suspicious(lines):
     return out
 
 
-def ownership(lines):
+def ownership(lines, dlt=None):
     """R1. Returns a dict; ``split`` in
     {'owned','G2','G3','G6','G1b','contradiction','unknown','no_app_trace'}.
 
@@ -128,11 +279,19 @@ def ownership(lines):
     plugin), so ``invoking method createAdaptor`` never prints; G6 reaches
     createAdaptor and fails in ``registerService``, so the "config OK" line
     never prints.
+
+    ``dlt`` is the verified DLT adjunct from :func:`load_dlt_adjunct` (or
+    None). It can resolve only the owned=1-without-console-config-OK case;
+    every other outcome and every unverified adjunct keeps the console-only
+    decision, and ``dlt_used`` records whether the adjunct was actually
+    consulted.
     """
     marks = {k: any(s in l for l in lines) for k, s in MARKS.items()}
     fails = {k: any(s in l for l in lines) for k, s in FAIL_MARKS.items()}
     owned, alias_owned = _owner_answer(lines)
     report = _report_lines(lines)
+    dlt_state = (dlt or {}).get('state', 'absent')
+    dlt_records = (dlt or {}).get('records', [])
     res = {
         'marks': marks,
         'fail_marks': fails,
@@ -140,8 +299,14 @@ def ownership(lines):
         'alias_owned': alias_owned,
         'has_report': bool(report),
         'suspicious_lines': _suspicious(lines),
+        'dlt_state': dlt_state,
+        'dlt_records_n': len(dlt_records),
+        'dlt_marks': _dlt_marks(dlt_records) if dlt_state == 'verified' else {},
+        'dlt_used': False,
+        'dlt_note': '',
         'split': 'unknown',
         'reason': '',
+        'decided_by': 'console',
     }
     if owned is True and marks['config_ok']:
         res['split'] = 'owned'
@@ -151,10 +316,26 @@ def ownership(lines):
         # Decided BEFORE the G6 rule: a name that the bus says is owned while
         # the app never finished createAdaptor means something else holds it -
         # that is a stolen name (fatal for G4), not a registerService failure.
-        res['split'] = 'contradiction'
-        res['reason'] = (f'the bus answers owned=1 for {SERVICE} but the app never '
-                         'logged "DBus service config OK" - check '
-                         'NAC_TILE_CLIMATE_OWNER_PID before believing the app owns it')
+        # The one exception is the verified DLT adjunct: the app's success
+        # lines can live only in the filtered DLT export while the console
+        # carries just the bus answer.
+        used, note = _dlt_decision(dlt)
+        if used:
+            res['split'] = 'owned'
+            res['decided_by'] = 'dlt-adjunct'
+            res['dlt_used'] = True
+            res['dlt_note'] = note
+            res['reason'] = (f'the bus answers NameHasOwner=1 for {SERVICE}, the '
+                             'console has no "DBus service config OK", and the '
+                             'hash-verified DLT adjunct carries the climate '
+                             'app\'s own registration + config OK records')
+        else:
+            res['split'] = 'contradiction'
+            res['reason'] = (f'the bus answers owned=1 for {SERVICE} but the app never '
+                             'logged "DBus service config OK" - check '
+                             'NAC_TILE_CLIMATE_OWNER_PID before believing the app owns it')
+            if dlt_state == 'verified':
+                res['dlt_note'] = note
     elif fails['g2_service_impl_null']:
         res['split'] = 'G2'
         res['reason'] = ('registerService returned at 0x378d3b68: the in-process '
@@ -415,13 +596,16 @@ def readout(path):
     if not lines:
         return {'evidence': str(path), 'error': 'no console-*.log found',
                 'files': files}
+    dlt = load_dlt_adjunct(path)
     return {
         'evidence': str(path),
         'files': files,
         'lines': len(lines),
-        'R1_ownership': ownership(lines),
+        'R1_ownership': ownership(lines, dlt),
         'R2_temperature': temperature_surface(lines),
         'R3_id_map': id_map(lines),
+        'dlt_adjunct': {k: v for k, v in dlt.items() if k != 'records'}
+                       | {'records_n': len(dlt.get('records', []))},
     }
 
 
@@ -436,6 +620,11 @@ def format_lines(own, temps, idmap, tag=''):
         out.append(f'{pre}_SUSPICIOUS {line}')
     for key, seen in list(own['marks'].items()) + list(own['fail_marks'].items()):
         out.append(f'{pre}_MARK {key} seen={int(bool(seen))}')
+    out.append(f"{pre}_DLT adjunct={own.get('dlt_state', 'absent')} "
+               f"records={own.get('dlt_records_n', 0)} "
+               f"used={int(bool(own.get('dlt_used')))}")
+    if own.get('dlt_note'):
+        out.append(f"{pre}_DLT_NOTE {own['dlt_note']}")
     tpre = f'CLIMATE R2 tag={tag}' if tag else 'CLIMATE_G4_R2'
     for obj in OBJECTS:
         shown = _fmt_props(temps[obj])
