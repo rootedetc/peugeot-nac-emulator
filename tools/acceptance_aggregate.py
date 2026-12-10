@@ -1366,7 +1366,12 @@ G7_TITLE = 'settings: navigable shipped settings with mock vehicle data'
 G6_FILES = ('internet-verdict.json', 'verdict.json', 'run-verdict.json',
             'summary.json')
 G7_FILES = ('settings-verdict.json', 'verdict.json', 'run-verdict.json',
-            'summary.json')
+            'summary.json', 'b9.json')
+# The Settings B9 lane's native verdict kind (b9.json): kind=settings-b9-verdict
+# with a `status` field and a `reasons` list. NO_CLAIM and FAIL map directly;
+# a PASS in this schema is never accepted by the aggregator (it carries no
+# console-marker proof) - the lane must re-issue its verdict-schema file.
+B9_KIND = 'settings-b9-verdict'
 # Directory-name fragments that mark a lane's evidence dir. Deliberately narrow:
 # a generic `apps`/`settings` substring matches a hundred historical runs, and a
 # discovery that guesses wrong is how a verdict file becomes a false NOT-RUN.
@@ -1377,7 +1382,7 @@ LANE_HINTS = {
 
 
 def g_lane_verdict(cid, title, root_globs, gate_keys, markers=(),
-                   globs_hint=None):
+                   globs_hint=None, native=None):
     """A lane's own verdict file, mapped to D9 classes by an explicit allowlist.
 
     `gate_keys` is (file_kind, keys): the file must be a JSON object carrying
@@ -1385,6 +1390,10 @@ def g_lane_verdict(cid, title, root_globs, gate_keys, markers=(),
     lane's own schema). Anything else is NOT-RUN - a file this tool does not
     understand is never a pass. `markers` are console markers that must also be
     present in the cited console file for a PASS.
+    `native` (when set) is a lane's native verdict `kind`; a file carrying it
+    is read on its own schema (status/reasons) and owns its run directory, so
+    a generic same-dir file cannot outvote it. A schema-mismatched file is
+    never allowed to mask a verdict the tool did understand.
     """
     kind, keys = gate_keys
     found = []
@@ -1410,10 +1419,31 @@ def g_lane_verdict(cid, title, root_globs, gate_keys, markers=(),
                     _evidence(None, '%s verdict file (none found)' % kind),
                     paths={'searched': [globs_hint or ', '.join(root_globs)]})
     decisions = []
+    native_hits = set()
     for p in found:
         data = read_json(p)
         if not isinstance(data, dict):
             decisions.append((p, NOT_RUN, 'unreadable/invalid JSON'))
+            continue
+        if native and data.get('kind') == native:
+            native_hits.add(p)
+            raw = str(data.get('status') or '').strip().upper().replace('_', '-')
+            if raw not in ('PASS', 'FAIL', 'NO-CLAIM', 'NOT-RUN'):
+                decisions.append((p, NOT_RUN, 'status %r is not PASS/FAIL/'
+                                  'NO-CLAIM/NOT-RUN' % data.get('status')))
+            elif raw == 'PASS':
+                decisions.append((p, NO_CLAIM,
+                                  '%s says PASS: never accepted by this '
+                                  'aggregator (no console-marker proof); '
+                                  're-issue the %s verdict schema'
+                                  % (native, kind)))
+            else:
+                reasons = data.get('reasons', [])
+                if not isinstance(reasons, list) or not all(isinstance(r, str)
+                                                            for r in reasons):
+                    decisions.append((p, NOT_RUN, 'malformed native reasons'))
+                    continue
+                decisions.append((p, raw, '; '.join(reasons) or raw))
             continue
         missing = [k for k in keys if k not in data]
         if missing:
@@ -1440,9 +1470,20 @@ def g_lane_verdict(cid, title, root_globs, gate_keys, markers=(),
                                   % ', '.join(absent)))
                 continue
         decisions.append((p, raw, str(data.get('reason') or raw)))
+    # A run directory's native verdict file owns that directory: generic
+    # same-dir candidates (e.g. a witness summary.json) do not outvote it.
+    if native_hits:
+        dirs = {p.parent for p in native_hits}
+        decisions = [d for d in decisions
+                     if d[0] in native_hits or d[0].parent not in dirs]
     order = {PASS: 0, FAIL: 3, NO_CLAIM: 1, NOT_RUN: 2}
-    decisions.sort(key=lambda x: order[x[1]], reverse=True)
-    p, verdict, reason = decisions[0]
+    # A file the schema gate rejected is not evidence of record: when at least
+    # one candidate was understood, it decides (worst verdict still wins among
+    # understood files). Only when nothing is understood does NOT-RUN stand.
+    real = [d for d in decisions if native and d[1] != NOT_RUN]
+    pool = real or decisions
+    pool.sort(key=lambda x: order[x[1]], reverse=True)
+    p, verdict, reason = pool[0]
     return _row(cid, title, verdict, reason,
                 _evidence(p, '%s verdict file' % kind),
                 paths={'verdict': [rel(d) for d, _, _ in decisions]},
@@ -1866,7 +1907,9 @@ def build_rows(roots, pair, require=None, budget=BOOT_STAGE1_BUDGET) -> list[Row
             _lane_globs(roots, pair, 'g7', G7_FILES, LANE_HINTS['g7']),
             ('settings', ('verdict', 'evidence', 'console')),
             markers=('NAC_TILE_APP_LAUNCH tile=settings',),
+            native=B9_KIND,
             globs_hint='<root>/<dir matching settings|settings-b9|settings-profile>'
+                       '/b9.json (schema: settings-b9-verdict) or '
                        '/verdict.json (schema: verdict,evidence,console)'))
     if 'g8' in want:
         rows.append(g8_audit(roots))

@@ -16,6 +16,9 @@ laundered summary):
     itself -> PASS-fit / NO-CLAIM-fit, missing run -> NOT-RUN;
   * G4/G5/G6/G7: the lanes' own verdict files -> PASS/FAIL/NO-CLAIM, a PASS
     whose console lost its accept marker -> NOT-RUN (never PASS);
+  * G7 native B9 files (b9.json, kind settings-b9-verdict): NO-CLAIM/FAIL map
+    to their own classes and own their run dir; a PASS in this schema is
+    never accepted -> NO-CLAIM;
   * corrupt (truncated / wrong-type / unknown-schema) files are NOT-RUN;
   * missing files are NOT-RUN; an empty tree is NOT-RUN, exit 3;
   * stale: not-committed evidence is listed, age policy flips PASS -> FAIL,
@@ -192,6 +195,22 @@ def lane_verdict(path: Path, verdict='PASS', markers='', **extra):
             'vehicle_tested': False, 'installable': False}
     data.update(extra)
     (path / 'verdict.json').write_text(json.dumps(data, indent=2))
+    return data
+
+
+def b9_verdict(path: Path, status='NO_CLAIM', reasons=(), **extra):
+    """The B9 lane's native b9.json (kind settings-b9-verdict), its own shape."""
+    path.mkdir(parents=True, exist_ok=True)
+    data = {'schema_version': 1, 'kind': 'settings-b9-verdict',
+            'evidence': str(path), 'unit': 'ovip-sys-hmi-settings',
+            'keys': ['ERG_OVIP_PROFILE_NAME_1'], 'fixture': {},
+            'status': status, 'reasons': list(reasons),
+            'vehicle_tested': False, 'installable': False,
+            'installability_verified': False,
+            'finished': '2026-12-10T22:31:18',
+            'console': str(path / 'console-final-end.log')}
+    data.update(extra)
+    (path / 'b9.json').write_text(json.dumps(data, indent=2))
     return data
 
 
@@ -661,6 +680,94 @@ class TestLaneVerdicts(unittest.TestCase):
                                ('settings', ('verdict', 'evidence',
                                              'console')))
         self.assertEqual(row.verdict, A.FAIL, row.reason)
+
+    # --- native B9 files (kind settings-b9-verdict, b9.json) ----------------
+
+    def test_b9_native_no_claim_is_no_claim(self):
+        d = self.tmp / 'settings-b9-rerun-slot1'
+        b9_verdict(d, 'NO_CLAIM',
+                   ("shipped Settings identity: missing 'pclInitLibrary'",
+                    'profile-name row label empty (ink=0, text_px=0)'))
+        row = A.g_lane_verdict('g7', 'x', [str(d / 'b9.json')],
+                               ('settings', ('verdict', 'evidence',
+                                             'console')), native=A.B9_KIND)
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        self.assertIn('profile-name row label empty', row.reason)
+
+    def test_b9_native_fail_is_fail(self):
+        d = self.tmp / 'settings-b9-fail'
+        b9_verdict(d, 'FAIL', ('shipped Settings identity: missing',))
+        row = A.g_lane_verdict('g7', 'x', [str(d / 'b9.json')],
+                               ('settings', ('verdict', 'evidence',
+                                             'console')), native=A.B9_KIND)
+        self.assertEqual(row.verdict, A.FAIL, row.reason)
+
+    def test_b9_pass_is_never_accepted(self):
+        """PASS in a settings-b9-verdict file is never a D9 pass, marker or not."""
+        d = self.tmp / 'settings-b9-pass'
+        b9_verdict(d, 'PASS', ('all rows rendered',))
+        row = A.g_lane_verdict('g7', 'x', [str(d / 'b9.json')],
+                               ('settings', ('verdict', 'evidence',
+                                             'console')),
+                               markers=('NAC_TILE_APP_LAUNCH tile=settings',),
+                               native=A.B9_KIND)
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        self.assertIn('never accepted', row.reason)
+
+    def test_b9_native_owns_its_dir_over_generic_summary(self):
+        """The run dir's b9.json decides; a generic summary.json cannot."""
+        d = self.tmp / 'settings-b9-rerun-slot1'
+        b9_verdict(d, 'NO_CLAIM', ('profile-name row label empty (ink=0)',))
+        (d / 'summary.json').write_text(json.dumps(
+            {'tiles': ['settings'], 'pass': False, 'drawn_page': False}))
+        row = A.g_lane_verdict('g7', 'x', [str(d)],
+                               ('settings', ('verdict', 'evidence',
+                                             'console')), native=A.B9_KIND)
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        self.assertIn('b9.json', row.detail['files'][0]['path'])
+
+    def test_b9_discovery_beats_generic_historical_dirs(self):
+        """Autodiscovery: a native B9 file decides over foreign schema files."""
+        foreign = self.tmp / 'evidence' / 'cloud-20261125-settings'
+        foreign.mkdir(parents=True)
+        (foreign / 'summary.json').write_text(json.dumps(
+            {'tiles': ['settings'], 'pass': False}))
+        d = self.tmp / 'evidence' / 'settings-b9-rerun-2026-12-10-slot1'
+        b9_verdict(d, 'NO_CLAIM', ('profile-name row label empty (ink=0)',))
+        globs = A._lane_globs([self.tmp / 'evidence'], {}, 'g7',
+                              A.G7_FILES, A.LANE_HINTS['g7'])
+        row = A.g_lane_verdict('g7', 'x', globs,
+                               ('settings', ('verdict', 'evidence',
+                                             'console')), native=A.B9_KIND)
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        native = [f for f in row.detail['files']
+                  if f['path'].endswith(
+                      'settings-b9-rerun-2026-12-10-slot1/b9.json')]
+        self.assertEqual(native, [{'path': native[0]['path'],
+                                   'verdict': 'NO-CLAIM',
+                                   'why': 'profile-name row label empty '
+                                          '(ink=0)'}], row.detail['files'])
+        self.assertTrue(str(row.evidence['path']).endswith(
+            'settings-b9-rerun-2026-12-10-slot1/b9.json'), row.evidence)
+
+    def test_b9_foreign_file_alone_is_still_not_run(self):
+        d = self.tmp / 'settings-foreign'
+        d.mkdir()
+        (d / 'summary.json').write_text(json.dumps(
+            {'tiles': ['settings'], 'pass': False}))
+        row = A.g_lane_verdict('g7', 'x', [str(d)],
+                               ('settings', ('verdict', 'evidence',
+                                             'console')), native=A.B9_KIND)
+        self.assertEqual(row.verdict, A.NOT_RUN, row.reason)
+
+    def test_b9_unknown_status_is_not_run(self):
+        d = self.tmp / 'settings-b9-odd'
+        b9_verdict(d, 'MAYBE', ())
+        row = A.g_lane_verdict('g7', 'x', [str(d / 'b9.json')],
+                               ('settings', ('verdict', 'evidence',
+                                             'console')), native=A.B9_KIND)
+        self.assertEqual(row.verdict, A.NOT_RUN, row.reason)
+        self.assertIn('MAYBE', row.reason)
 
 
 class TestDirectories(unittest.TestCase):
