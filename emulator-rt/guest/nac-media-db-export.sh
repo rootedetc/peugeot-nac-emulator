@@ -90,10 +90,10 @@ case "$size" in ''|*[!0-9]*) refuse unreadable ;; esac
 count=$(( (size + chunk - 1) / chunk ))
 [ "$count" -le 9999 ] || refuse too_many_chunks count=$count
 
-# Only a real SQLite DB is exported. The 16-byte magic is compared in hex so
-# the NUL byte survives the shell pipeline.
-magic=$($bb dd if="$db" bs=16 count=1 2>/dev/null | $bb od -An -tx1 | $bb tr -d ' \n')
-[ "$magic" = 53514c69746520666f726d6174203300 ] || \
+# Compare the 16-byte SQLite header in base64, including its terminating NUL.
+# The guest's BusyBox od lacks -A and -t, while this transport already uses base64.
+magic=$($bb dd if="$db" bs=16 count=1 2>/dev/null | $bb base64 | $bb tr -d '\n\r')
+[ "$magic" = U1FMaXRlIGZvcm1hdCAzAA== ] || \
     refuse not_sqlite magic=${magic:-none}
 
 # A hot WAL/journal means the named file alone is not the whole DB. Refuse
