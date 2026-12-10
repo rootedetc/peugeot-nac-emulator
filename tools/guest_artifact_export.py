@@ -89,6 +89,13 @@ APP_GROUP_RE = re.compile(
     r"^SIX_APP_LOG_GROUP group=(\S+) matches=(\d+)(?: globs=(\S+))?"
     r"(?: reason=(\S+))?$", re.M)
 APP_SOURCE_RE = re.compile(r"^SIX_APP_LOG_SOURCE name=(\S+) path=(\S+)$", re.M)
+# The climate mode's reduced DLT transfer (the 2026-12-10 slot-3 run overflowed
+# the console with a whole-file export): the guest prints this line before the
+# frame, naming the filter and the cap. `pattern` is last and runs to the end
+# of the line because the default pattern itself contains spaces.
+DLT_FILTER_RE = re.compile(
+    r"^SIX_CLIMATE_DLT_FILTER mode=(\S+) keep_bytes=(\d+) source=(\S+) "
+    r"pattern=(.+)$", re.M)
 MEDIA_BEGIN_RE = re.compile(r"^SIX_MEDIA_DB_BEGIN\b.*\bname=(\S+)", re.M)
 ROWS_RE = re.compile(
     r"^NAC_MMS_INDEX_ROWS rows=(\S+) class=0x100 source=(\S+)"
@@ -429,6 +436,20 @@ def export_media_db(text: str, evidence_dir, *, name: str | None = None,
     return rec
 
 
+def parse_dlt_filter(text: str) -> dict | None:
+    """The newest SIX_CLIMATE_DLT_FILTER line, or None.
+
+    The climate mode emits it before the reduced DLT frame; the newest line
+    wins, like every other repeated declaration here.
+    """
+    hits = DLT_FILTER_RE.findall(text or "")
+    if not hits:
+        return None
+    mode, keep, source, pattern = hits[-1]
+    return {"mode": mode, "keep_bytes": int(keep),
+            "source": source, "pattern": pattern.strip()}
+
+
 def parse_profile_stub_summary(text: str) -> dict:
     """Counts from the newest SIX_PROFILE_STUB block (READY/REGISTER/...)."""
     starts = [m for m in STUB_START_RE.finditer(text or "")]
@@ -471,6 +492,11 @@ def collect_finish_artifacts(text: str, evidence_dir, *,
         "vehicle_tested": False,
         "installable": False,
     }
+    # The reduced climate DLT transfer is self-describing: when the guest said
+    # what it filtered, record it next to the frame it belongs to.
+    dlt_filter = parse_dlt_filter(text)
+    if dlt_filter:
+        manifest["climate_dlt_filter"] = dlt_filter
     media_frames = bool(MEDIA_BEGIN_RE.search(text or "")) or \
         "SIX_MEDIA_DB_REFUSED" in (text or "") or \
         "SIX_MEDIA_DB_ABORT" in (text or "")

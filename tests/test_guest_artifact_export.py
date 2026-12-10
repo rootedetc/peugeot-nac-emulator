@@ -441,13 +441,13 @@ class GuestShellExport(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_export(self, path: Path, cap: int = 4096):
+    def run_export(self, path: Path, cap: int = 4096, extra_args: str = ""):
         script = self.d / "run.sh"
         script.write_text(
             f"NAC_TILE_BUSYBOX='{self.bb}'\n"
             f"SIX_GUEST_LOG_MAX={cap}\n"
             f"{self.fn}\n"
-            f"guest_log_export test.log '{path}'\n")
+            f"guest_log_export test.log '{path}'{extra_args}\n")
         return subprocess.run(["sh", str(script)], capture_output=True,
                               text=True, timeout=180)
 
@@ -481,6 +481,83 @@ class GuestShellExport(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("SIX_GUEST_LOG_ABSENT name=test.log", r.stdout)
         self.assertNotIn("SIX_GUEST_LOG_BEGIN", r.stdout)
+
+    def test_filter_keeps_only_matching_lines_and_still_verifies(self):
+        # The climate DLT reduction: a filtered export keeps the matching
+        # lines, the frame declares the TRUE source size with truncated=1,
+        # and the sha256 still pins the exported bytes.
+        log = self.d / "dlt.log"
+        log.write_text(
+            "2010/12/13 noise line one\n"
+            "[x] Received signal SIG_ID_ETAT_REAR with value 20\n"
+            "2010/12/13 noise line two\n"
+            "[x] Received signal ST_CLIM_AUTO_CFG with value: 3\n"
+            "2010/12/13 noise line three\n")
+        r = self.run_export(log, cap=4096, extra_args=" 4096 'Received signal'")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("file_bytes=", r.stdout)
+        man = G.export_guest_logs(r.stdout, self.d, names=("test.log",))
+        rec = man["test.log"]
+        self.assertEqual(rec["status"], "exported")
+        self.assertTrue(rec["truncated"])
+        self.assertEqual(rec["file_bytes"], len(log.read_bytes()))
+        kept = (self.d / "guest-logs" / "test.log").read_text()
+        self.assertEqual(kept,
+                         "[x] Received signal SIG_ID_ETAT_REAR with value 20\n"
+                         "[x] Received signal ST_CLIM_AUTO_CFG with value: 3\n")
+
+    def test_filter_matching_nothing_exports_an_empty_verified_frame(self):
+        log = self.d / "dlt.log"
+        log.write_text("only noise\n")
+        r = self.run_export(log, extra_args=" 4096 'Received signal'")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        man = G.export_guest_logs(r.stdout, self.d, names=("test.log",))
+        self.assertEqual(man["test.log"]["status"], "exported")
+        self.assertEqual(man["test.log"]["bytes"], 0)
+        self.assertEqual((self.d / "guest-logs" / "test.log").read_bytes(), b"")
+
+
+class DltFilterProvenance(unittest.TestCase):
+    """The reduced climate DLT transfer names its filter in the manifest."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.ev = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    LINE = ("SIX_CLIMATE_DLT_FILTER mode=filtered-tail keep_bytes=262144 "
+            "source=/tmp/nac-dlt-receive.log pattern=Received signal|ST_CLIM\n")
+
+    def test_newest_line_wins(self):
+        got = G.parse_dlt_filter("noise\n" + self.LINE + "more\n")
+        self.assertEqual(got["mode"], "filtered-tail")
+        self.assertEqual(got["keep_bytes"], 262144)
+        self.assertEqual(got["source"], "/tmp/nac-dlt-receive.log")
+        self.assertEqual(got["pattern"], "Received signal|ST_CLIM")
+
+    def test_no_line_is_none(self):
+        self.assertIsNone(G.parse_dlt_filter("plain console\n"))
+        self.assertIsNone(G.parse_dlt_filter(""))
+
+    def test_collect_manifest_carries_the_filter(self):
+        data = b"[x] Received signal ST_CLIM_AUTO_CFG with value: 3\n"
+        text = ("SIX_APP_LOG_SOURCE name=nac-dlt-receive.log "
+                "path=/tmp/nac-dlt-receive.log\n"
+                + log_frame(data, name="nac-dlt-receive.log",
+                            file_bytes=2875392, truncated=True)
+                + self.LINE)
+        man = G.collect_finish_artifacts(text, self.ev)
+        self.assertEqual(man["climate_dlt_filter"]["mode"], "filtered-tail")
+        self.assertEqual(man["app_logs"]["files"]["nac-dlt-receive.log"]
+                         ["status"], "exported")
+        self.assertTrue(man["app_logs"]["files"]["nac-dlt-receive.log"]
+                        ["truncated"])
+
+    def test_manifest_has_no_filter_field_without_the_line(self):
+        man = G.collect_finish_artifacts("", self.ev)
+        self.assertNotIn("climate_dlt_filter", man)
 
 
 class GuestAppLogBlock(unittest.TestCase):
