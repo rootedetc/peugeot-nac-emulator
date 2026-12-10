@@ -16,7 +16,7 @@ read-only-backing overlay exception in `AGENTS.md`.
 
 The numbered capabilities the emulator must reach. Each row names its
 acceptance test and where its evidence lives. Status column is mirrored from
-`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-08.md`); this table is the goal board, STATUS is the live
+`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-10.md`); this table is the goal board, STATUS is the live
 queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
 fixtures, fake units, fake phone) so the REAL UI renders real screens;
 host-drawn UI presented as progress is forbidden and gets reverted (G8).
@@ -74,7 +74,7 @@ core emulator milestones (P1, P2) are green, because it depends on them
 
 A single command boots the real firmware in QEMU and, without manual guest
 commands, reaches a usable full HMI. Acceptance wording derives from the 2026-11-27
-snapshot; current evidence and limitations are on `notes/STATUS-2026-12-08.md`.
+snapshot; current evidence and limitations are on `notes/STATUS-2026-12-10.md`.
 
 | # | Criterion | Current scope and historical evidence |
 |---|---|---|
