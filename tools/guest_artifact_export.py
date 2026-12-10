@@ -96,6 +96,11 @@ APP_SOURCE_RE = re.compile(r"^SIX_APP_LOG_SOURCE name=(\S+) path=(\S+)$", re.M)
 DLT_FILTER_RE = re.compile(
     r"^SIX_CLIMATE_DLT_FILTER mode=(\S+) keep_bytes=(\d+) source=(\S+) "
     r"pattern=(.+)$", re.M)
+# Same shape for the phone lane's parent activation DLT export
+# (SIX_PHONE_DLT_FILTER, nac-evidence.sh phone_lane_export).
+PHONE_DLT_FILTER_RE = re.compile(
+    r"^SIX_PHONE_DLT_FILTER mode=(\S+) keep_bytes=(\d+) source=(\S+) "
+    r"pattern=(.+)$", re.M)
 MEDIA_BEGIN_RE = re.compile(r"^SIX_MEDIA_DB_BEGIN\b.*\bname=(\S+)", re.M)
 ROWS_RE = re.compile(
     r"^NAC_MMS_INDEX_ROWS rows=(\S+) class=0x100 source=(\S+)"
@@ -442,7 +447,16 @@ def parse_dlt_filter(text: str) -> dict | None:
     The climate mode emits it before the reduced DLT frame; the newest line
     wins, like every other repeated declaration here.
     """
-    hits = DLT_FILTER_RE.findall(text or "")
+    return _parse_dlt_filter_line(DLT_FILTER_RE, text)
+
+
+def parse_phone_dlt_filter(text: str) -> dict | None:
+    """The newest SIX_PHONE_DLT_FILTER line, or None (same shape as climate)."""
+    return _parse_dlt_filter_line(PHONE_DLT_FILTER_RE, text)
+
+
+def _parse_dlt_filter_line(regex: re.Pattern, text: str) -> dict | None:
+    hits = regex.findall(text or "")
     if not hits:
         return None
     mode, keep, source, pattern = hits[-1]
@@ -497,6 +511,9 @@ def collect_finish_artifacts(text: str, evidence_dir, *,
     dlt_filter = parse_dlt_filter(text)
     if dlt_filter:
         manifest["climate_dlt_filter"] = dlt_filter
+    phone_filter = parse_phone_dlt_filter(text)
+    if phone_filter:
+        manifest["phone_dlt_filter"] = phone_filter
     media_frames = bool(MEDIA_BEGIN_RE.search(text or "")) or \
         "SIX_MEDIA_DB_REFUSED" in (text or "") or \
         "SIX_MEDIA_DB_ABORT" in (text or "")
