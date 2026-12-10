@@ -1,0 +1,117 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": true,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": false,
+      "home": false,
+      "pixels": 0,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": false,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": "apps",
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "fail-closed",
+      "bridge_loaded": true,
+      "gl_swap": false,
+      "capture_skip": false,
+      "frame": null,
+      "attempt_errors": [],
+      "errors": [
+        "app timeout pixels=0",
+        "HOME fail-closed: app never delivered a frame (pixels=0, threshold=100000); home_witness token never issued: no baseline, dispatch or verify was sent for tile=apps; HOME not attempted after app timeout (fail-closed)"
+      ]
+    }
+  },
+  "evidence": "/tmp/nac-dec10-wave3.v21KsQ/internet-slot4",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "app-timeout",
+  "finished": "2026-12-10T23:34:29",
+  "preflight": "DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner\nNAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe\nNAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner\nNAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient\nNAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState\nNAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState\nNAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=SetSessionState\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nNAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm\nNAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nNAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm\nPRE_DLT\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=off\nNAC_TILE_PHONE_KEY_PROBE=0\nNAC_TILE_PHONE_KEYS=\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=\nNAC_PHONE_MOCK_ACTIVATION=\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "home_witness": {
+    "pass": false,
+    "tiles": {
+      "apps": {
+        "verdict": "no-claim",
+        "open": false,
+        "home": false,
+        "home_proof": "fail-closed",
+        "show_delta": null,
+        "fail_closed": [
+          "app never delivered a frame (pixels=0, threshold=100000)",
+          "home_witness token never issued: no baseline, dispatch or verify was sent for tile=apps",
+          "HOME not attempted after app timeout (fail-closed)"
+        ]
+      }
+    },
+    "separate": [],
+    "vehicle_tested": false,
+    "installable": false,
+    "helper_stage_failed": null,
+    "token": null,
+    "witness_dispatches_total": 0
+  },
+  "home_verdicts": {
+    "apps": {
+      "tile": "apps",
+      "token": null,
+      "open": false,
+      "home": false,
+      "home_proof": "fail-closed",
+      "fail_closed": [
+        "app never delivered a frame (pixels=0, threshold=100000)",
+        "home_witness token never issued: no baseline, dispatch or verify was sent for tile=apps",
+        "HOME not attempted after app timeout (fail-closed)"
+      ],
+      "baseline": null,
+      "show_count": null,
+      "show_delta": null,
+      "dispatch": {
+        "witness_dispatches": 0,
+        "blocks": 0,
+        "sent": null,
+        "command": null,
+        "reply": null,
+        "spec": null,
+        "vuc_frame": null,
+        "vuc_write_rc": null,
+        "injector_missing": false,
+        "missing_raw": null,
+        "empty_fields": [],
+        "inject_count": null,
+        "window_force_inputs": null,
+        "window_home_inputs": null,
+        "window_other_inputs": null
+      },
+      "verify": {
+        "blocks": 0,
+        "master_injects_whole_log": null,
+        "probe_markers": null,
+        "hmi_log_crash": null,
+        "hmi_log_sigs": null
+      },
+      "crash_lines_console": 0,
+      "crash_lines_since_dispatch": 0,
+      "frame": {
+        "nonblack": 466755,
+        "threshold": 100000,
+        "fresh": false,
+        "carousel_nonblack": 130864,
+        "png": "/tmp/nac-dec10-wave3.v21KsQ/internet-slot4/01-apps-noframe.png"
+      }
+    }
+  }
+}
