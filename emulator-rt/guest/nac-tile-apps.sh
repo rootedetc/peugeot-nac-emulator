@@ -1550,6 +1550,33 @@ media_report_rows() {   # db
     fi
 }
 
+# Normal quiescence for a LIVE stock writer: the shipped indexer never
+# exits (it stays as the media-player daemon after indexing), so "writer
+# alive" alone is the steady state, not proof of a half-written DB (r2b:
+# walk done, every -journal transaction closed with UNLINK rc=0, bytes
+# stable to the 300 s wait cap - yet the export was refused). Quiescent
+# here means the walk observer recorded a clean result (event=result
+# ok=1 rc=0) in this boot's mms-index log AND no hot journal/WAL sidecar
+# exists at this moment. Nothing is killed or signalled; the exporter
+# still re-checks sidecars, verifies the SQLite magic and re-hashes
+# before its trailer, so a transaction racing the export aborts
+# fail-closed, never exports a mixed snapshot.
+media_indexer_quiescent() {   # db log
+    [ -f "${2:-}" ] || return 1
+    _media_walk=$(${NAC_TILE_BUSYBOX:-/bin/busybox} grep 'NAC_MMS_INDEX_WALK event=' "$2" 2>/dev/null |
+        ${NAC_TILE_BUSYBOX:-/bin/busybox} tail -n 1)
+    case "$_media_walk" in
+        *"event=result "*" ok=1 rc=0 "*) ;;
+        *) return 1 ;;
+    esac
+    for _media_side in "$1-wal" "$1-journal"; do
+        if [ -e "$_media_side" ] || [ -L "$_media_side" ]; then
+            return 1
+        fi
+    done
+    return 0
+}
+
 # Guest->host evidence transport for the DB snapshot (opt-in). The guest
 # cannot copy into SIX_EVIDENCE (that is a HOST path): the DB rides the only
 # guest->host channel, the serial console, as framed base64 with a per-chunk
@@ -1562,14 +1589,20 @@ media_export_db() {   # db name [writer-pid]
         return 0
     }
     # The bounded wait above only guarantees the DB file exists; when it
-    # expires the writer may still be running. Exporting then would snapshot
-    # a half-written DB, so refuse and name it (no frame -> the host decoder
-    # reports no-claim). This is a limit of the hook, not a DONE claim.
+    # expires the writer is usually still running, and it stays running for
+    # good (it IS the media-player daemon). A live writer is exportable when
+    # it is demonstrably quiescent (media_indexer_quiescent above); that
+    # proves a stable snapshot, never that indexing finished or that rows
+    # exist. Without quiescence the export is refused and names itself (no
+    # frame -> the host decoder reports no-claim).
     if media_writer_alive "${3:-}"; then
-        echo "NAC_MEDIA_DB_EXPORT_REFUSED name=$2 reason=writer_alive pid=$3"
-        return 1
+        if ! media_indexer_quiescent "$1" "$work/mms-index.log"; then
+            echo "NAC_MEDIA_DB_EXPORT_REFUSED name=$2 reason=writer_alive pid=$3"
+            return 1
+        fi
+        echo "NAC_MEDIA_DB_EXPORT_QUIESCENT name=$2 pid=$3 walk_ok=1 sidecar=none"
     fi
-    echo "NAC_MEDIA_DB_EXPORT_START name=$2 path=$1 writer_alive=0"
+    echo "NAC_MEDIA_DB_EXPORT_START name=$2 path=$1 writer_alive=$([ -n "${3:-}" ] && media_writer_alive "$3" && echo 1 || echo 0)"
     /bin/sh "$NAC_DIR/nac-media-db-export.sh" "$1" "$2"
     echo "NAC_MEDIA_DB_EXPORT_RC name=$2 rc=$?"
 }
