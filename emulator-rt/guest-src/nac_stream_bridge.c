@@ -120,6 +120,7 @@ __attribute__((constructor)) static void init_crash_handler(void) {
 #include "nac_hmi_trace.h"
 #include "nac_rt_resolution.h"
 #include "nac_menu_font.h"
+#include "nac_hit_probe.h"
 #define NONE 0x3038
 #define AF_INET 2
 #define SOCK_STREAM 1
@@ -2250,6 +2251,87 @@ static void *live_input_window(const char **via) {
 
 static unsigned int injected_moves;
 
+/* ---- opt-in GUI-thread hit probe (NAC_RT_HIT_PROBE=1) ---------------------
+ * Settings press/release reached the exposed Qt focus window at app-local
+ * (112, 670) without opening SETTINGS_0006SkinLogic.qml (evidence/
+ * settings-tour-timeout15-2026-12-10-slot1). This passive observer answers
+ * WHAT the shipped scene graph has under that point: a contentItem ->
+ * childAt walk on the GUI thread, read-only, one log line per delivered
+ * release, zero behavioural change when the variable is unset.
+ *
+ * All Qt access is dlsym(RTLD_DEFAULT) with fail-closed fallbacks (-1 / "-"):
+ * a missing symbol skips that datum, never crashes. Coordinates are carried
+ * into the child frame with QQuickItem::x()/y(), so an item under a
+ * scale/rotation transform can report a neighbouring item; the class, name
+ * and depth of the deepest plain-geometry child are still the diagnosis.
+ * className is read through the object's OWN vtable (slot 0 = the virtual
+ * metaObject) so real class names come out; the dlsym'd QObject::metaObject
+ * symbol is only the fallback (called directly it would report "QObject" for
+ * every item - the same symbol the item-tree dump above resolves).
+ * GUI thread only: the call site is inside deliver_input_events(1), never the
+ * NACI socket thread. */
+static int hit_probe_cached = -1;
+static int hit_probe_enabled(void) {
+    if (hit_probe_cached < 0)
+        hit_probe_cached = nac_hit_probe_enabled(getenv("NAC_RT_HIT_PROBE"));
+    return hit_probe_cached;
+}
+
+static void hit_probe_log(void *win, double wx, double wy) {
+    void *(*content_item)(const void *) = dlsym((void *)0, "_ZNK12QQuickWindow11contentItemEv");
+    void *(*child_at)(const void *, double, double) = dlsym((void *)0, "_ZNK10QQuickItem8childAtEdd");
+    int (*is_visible)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
+    int (*is_enabled)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem9isEnabledEv");
+    double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+    double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+    const char *(*class_name)(const void *) = dlsym((void *)0, "_ZNK11QMetaObject9classNameEv");
+    hmi_qstring (*object_name)(const void *) = dlsym((void *)0, "_ZNK7QObject10objectNameEv");
+    void *(*meta_object)(const void *) = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
+    const char *cls = 0;
+    const char *name = 0;
+    int vis = -1, en = -1, depth = -1;
+    void *item = win && content_item ? content_item(win) : 0;
+    double cx = wx, cy = wy;
+    char objname[64];
+    char line[256];
+    int n;
+
+    objname[0] = 0;
+    if (item && child_at) {
+        depth = 0;
+        while (depth < NAC_HIT_PROBE_MAX_DEPTH) {
+            void *child = child_at(item, cx, cy);
+            double dx, dy;
+            if (!child) break;
+            item = child;
+            depth++;
+            if (!pos_x || !pos_y) break;   /* cannot convert into the child frame */
+            dx = pos_x(item); dy = pos_y(item);
+            cx -= dx; cy -= dy;
+            /* NaN or an absurd offset means the coordinate model broke; stop
+             * with the deepest child found so far instead of guessing on. */
+            if (!(cx > -1048576.0 && cx < 1048576.0 &&
+                  cy > -1048576.0 && cy < 1048576.0)) break;
+        }
+    }
+    if (item) {
+        void **vptr = *(void ***)item;
+        void *(*meta_virtual)(const void *) = vptr ? (void *(*)(const void *))vptr[0] : 0;
+        void *meta = meta_virtual ? meta_virtual(item) : 0;
+        if (!meta && meta_object) meta = meta_object(item);
+        if (meta && class_name) cls = class_name(meta);
+        if (object_name) {
+            hmi_qstring qn = object_name(item);
+            if (qn.d) hmi_qstring_copy(&qn, objname, sizeof(objname));
+        }
+        if (is_visible) vis = is_visible(item);
+        if (is_enabled) en = is_enabled(item);
+    }
+    n = nac_hit_probe_format(line, sizeof(line), (long)wx, (long)wy, depth,
+                             cls, objname, vis, en);
+    if (n > 0) fprintf(stderr, "%s\n", line);
+}
+
 /* gui_thread=1 when called from eglSwapBuffers (Qt GUI thread); 0 when called
  * from the NACI socket thread in interactive mode. The stock activation API
  * starts a QTimer and must only be driven from the GUI thread. */
@@ -2298,6 +2380,10 @@ static void deliver_input_events(int gui_thread) {
         }
         double local[2] = {(double)e.x, (double)e.y};
         handle_mouse(win, local, local, buttons_state, 0 /*NoModifier*/, 0 /*MouseEventNotSynthesized*/);
+        /* Opt-in passive hit observer (NAC_RT_HIT_PROBE=1, see hit_probe_log):
+         * one read-only line per delivered release, GUI thread only. */
+        if (gui_thread && e.type == 2 && hit_probe_enabled())
+            hit_probe_log(win, (double)e.x, (double)e.y);
         /* Stock activation completion (carousel witness only): the BaseScreen
          * base class consumes raw window mouse input by design, so the vehicle
          * drives tiles through the focus/activate channel (the rotary-knob
