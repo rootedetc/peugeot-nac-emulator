@@ -162,6 +162,11 @@ class AvailabilityFixture(unittest.TestCase):
         self.assertIn("'EXT_TEMP_AVAIL'", src)
         self.assertIn("'EXT_TEMP_WAIT'", src)
         self.assertIn("'NAC_MOCK_EXT_TEMP_RAW'", src)
+        # The temperature availability probe (nac_hmi_trace.h emits
+        # NAC_RT_TEMPGROUP_PROBE lines) must reach the guest like its clock
+        # counterpart TIMEGROUP_PROBE, or the statusline acceptance's
+        # timegroup_validity stage can never see the probe exits.
+        self.assertIn("'TEMPGROUP_PROBE'", src)
 
 
 class ReadoutChain(unittest.TestCase):
