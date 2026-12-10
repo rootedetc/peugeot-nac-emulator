@@ -1,0 +1,176 @@
+{
+  "tiles": [
+    "settings"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "settings": {
+      "open": true,
+      "home": false,
+      "pixels": 33786,
+      "threshold": 3000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": "settings",
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "fail-closed",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 369677,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "settings",
+        "sequence": 13,
+        "sha256": "28773e08f486d02806119e44bb86a386a765d84adbd83237da0836dfa95946d8",
+        "png": "/private/tmp/nac-dec10-wave2.xVAQkS/settings-slot1/01-settings-open.png",
+        "ppm": "/private/tmp/nac-dec10-wave2.xVAQkS/settings-slot1/01-settings-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME fail-closed: no new counted carousel requestShow after HOME (base=1 after=1)"
+      ]
+    }
+  },
+  "evidence": "/private/tmp/nac-dec10-wave2.xVAQkS/settings-slot1",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-10T22:55:10",
+  "preflight": "PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_THD]\n2026/11/24 12:13:01.656000   11607860 102 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_COMBINE_PERSO_FIELD_P1]\n2026/11/24 12:13:01.660000   11607880 106 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_COMBINE_PERSO_FIELD_P2]\n2026/11/24 12:13:01.688000   11638480 110 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_LANGUAGE]\n2026/11/24 12:13:01.689978   11638579 115 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_DNJ_BTEL_DAT_DNN_BTEL_DAT_DG_LANGUAGE_0000]\n2026/11/24 12:13:01.689978   11638660 119 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_AMBIANCE_CURRENT]\n2026/11/24 12:13:01.714000   11638740 124 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_LANGUAGE]\n2026/11/24 12:13:01.720000   11638840 129 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_ORDER]\n2026/11/24 12:13:01.720000   11639000 134 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_KEYBOARD_CAPS]\n2026/11/24 12:13:01.720000   11639100 139 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_TEMP_UNIT]\n2026/11/24 12:13:01.730000   11639140 144 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_CONSUMPTION_UNITS]\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=off\nNAC_TILE_PHONE_KEY_PROBE=0\nNAC_TILE_PHONE_KEYS=\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=\nNAC_PHONE_MOCK_ACTIVATION=\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "screen_tour": {
+    "captured": [
+      {
+        "screen": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
+        "naci_queued": true,
+        "xy": [
+          568,
+          600
+        ],
+        "placement": "direct-capture",
+        "attempts_used": [],
+        "pixel_proof": {
+          "source": "glReadPixels",
+          "stream": "settings",
+          "sequence": 1,
+          "sha256": "270927790ac6448cb03dc11d9c7f6045d7ce87e76afb3e2cf5196cb43a1ee51a",
+          "w": 1920,
+          "h": 720
+        },
+        "name_row": {
+          "region_app": [
+            730,
+            330,
+            1260,
+            440
+          ],
+          "region_whd": [
+            1050,
+            330,
+            1580,
+            440
+          ],
+          "ink": 0,
+          "text_px": 0
+        }
+      }
+    ],
+    "requested": [
+      "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
+      "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+      "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml"
+    ],
+    "error": "stale or unchanged frame"
+  },
+  "home_witness": {
+    "pass": false,
+    "tiles": {
+      "settings": {
+        "verdict": "no-claim",
+        "open": true,
+        "home": false,
+        "home_proof": "fail-closed",
+        "show_delta": 0,
+        "fail_closed": [
+          "no new counted carousel requestShow after HOME (base=1 after=1)"
+        ]
+      }
+    },
+    "separate": [],
+    "vehicle_tested": false,
+    "installable": false,
+    "token": "738676f7",
+    "witness_dispatches_total": 1
+  },
+  "home_verdicts": {
+    "settings": {
+      "tile": "settings",
+      "token": "738676f7",
+      "open": true,
+      "home": false,
+      "home_proof": "fail-closed",
+      "fail_closed": [
+        "no new counted carousel requestShow after HOME (base=1 after=1)"
+      ],
+      "baseline": 1,
+      "show_count": 1,
+      "show_delta": 0,
+      "dispatch": {
+        "witness_dispatches": 1,
+        "blocks": 1,
+        "sent": "1",
+        "command": "36",
+        "reply": "ok",
+        "spec": {
+          "dest": "org.ovip.uifwk",
+          "path": "/Public/Broker",
+          "method": "sltForceInputNotification",
+          "args": "client=HMIInternalApplication command=36"
+        },
+        "vuc_frame": null,
+        "vuc_write_rc": null,
+        "injector_missing": false,
+        "missing_raw": "",
+        "empty_fields": [
+          "vuc",
+          "missing"
+        ],
+        "inject_count": 1,
+        "window_force_inputs": [],
+        "window_home_inputs": 0,
+        "window_other_inputs": [],
+        "missing": false
+      },
+      "verify": {
+        "blocks": 1,
+        "master_injects_whole_log": 0,
+        "probe_markers": 0,
+        "hmi_log_crash": 0,
+        "hmi_log_sigs": 0
+      },
+      "crash_lines_console": 0,
+      "crash_lines_since_dispatch": 0,
+      "frame": {
+        "nonblack": 466755,
+        "threshold": 100000,
+        "fresh": true,
+        "carousel_nonblack": 130864,
+        "png": "/private/tmp/nac-dec10-wave2.xVAQkS/settings-slot1/01-settings-home.png"
+      },
+      "home_via": "clientbroker sltForceInputNotification"
+    }
+  }
+}

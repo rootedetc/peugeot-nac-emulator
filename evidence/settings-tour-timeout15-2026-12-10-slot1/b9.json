@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "kind": "settings-b9-verdict",
+  "evidence": "/tmp/nac-dec10-wave2.xVAQkS/settings-slot1",
+  "unit": "ovip-sys-hmi-settings",
+  "keys": [
+    "ERG_OVIP_PROFILE_NAME_1",
+    "ERG_OVIP_PROFILE_NAME_2",
+    "ERG_OVIP_PROFILE_NAME_3"
+  ],
+  "fixture": {
+    "ERG_OVIP_PROFILE_NAME_1": "Demo",
+    "ERG_OVIP_PROFILE_NAME_2": "Profile 2",
+    "ERG_OVIP_PROFILE_NAME_3": "Profile 3"
+  },
+  "status": "NO_CLAIM",
+  "reasons": [
+    "shipped Settings identity: missing 'pclInitLibrary => Application: ovip-sys-hmi-settings'",
+    "profile-name row label missing: the status row is blank too, so this is not the Settings primary panel (or nothing rendered)"
+  ],
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "finished": "2026-12-10T22:55:11",
+  "console": "/tmp/nac-dec10-wave2.xVAQkS/settings-slot1/console-final-end.log",
+  "frame": "/tmp/nac-dec10-wave2.xVAQkS/settings-slot1/01-SETTINGS_0003SkinLogic/screen.png",
+  "pixels": {
+    "sha256": "270927790ac6448cb03dc11d9c7f6045d7ce87e76afb3e2cf5196cb43a1ee51a",
+    "proof": "270927790ac6448cb03dc11d9c7f6045d7ce87e76afb3e2cf5196cb43a1ee51a",
+    "proof_source": "sidecar screen.json",
+    "name_row": {
+      "region_app": [
+        730,
+        330,
+        1260,
+        440
+      ],
+      "region_whd": [
+        1050,
+        330,
+        1580,
+        440
+      ],
+      "ink": 0,
+      "text_px": 0,
+      "label": "missing"
+    },
+    "status_row": {
+      "region_app": [
+        730,
+        280,
+        1260,
+        335
+      ],
+      "region_whd": [
+        1050,
+        280,
+        1580,
+        335
+      ],
+      "ink": 0,
+      "text_px": 0,
+      "label": "no-text"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+NAC_HMI_TRACE requestShow name=ScreenUILogicZWelcome.qml id=0x1318f88
+NAC_HMI_TRACE requestShow name=HMI_2121_BackgroundPanelLogic.qml id=0x1322388
+NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qml id=0x12f70b0
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0x1306f88
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0x12fc3d0
+NAC_HMI_TRACE requestShow name=LWHDScreenUILogicZ5.qml id=0x1306f88
+NAC_HMI_TRACE requestShow name=RWHDScreenUILogicZ5.qml id=0x12fc3d0
+NAC_HMI_TRACE requestShow name=SETTINGS_0003SkinLogic.qml id=0x754aa0
+NAC_TOUR_GL_FRAME seq=0
+NAC_TOUR_GL_FRAME seq=1
