@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "kind": "screen-tour-run",
+  "manifest_sha256": "ff14601fe08cb5b4c8393bff7b037767c7c204c3f76af05a55edf2fbf7dee6e1",
+  "target": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml",
+  "route": [
+    "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
+    "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+    "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml"
+  ],
+  "steps": [
+    {
+      "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
+      "status": "not_attempted",
+      "reason": "not attempted: tour log timeout: no TOUR_LOG block for token 18155119161166 within 8s (3 timeout(s))",
+      "log_timeouts": [
+        {
+          "token": 18139090617041,
+          "after_s": 8.0
+        },
+        {
+          "token": 18147103952166,
+          "after_s": 8.0
+        },
+        {
+          "token": 18155119161166,
+          "after_s": 8.0
+        }
+      ]
+    },
+    {
+      "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+      "status": "not_attempted",
+      "reason": "not reached"
+    },
+    {
+      "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml",
+      "status": "not_attempted",
+      "reason": "not reached"
+    }
+  ],
+  "status": "no_claim",
+  "reason": "witness exit 1",
+  "summary_verdict": null,
+  "witness_exit": 1,
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-10T22:31:06",
+  "witness_reason": "not attempted: tour log timeout: no TOUR_LOG block for token 18155119161166 within 8s (3 timeout(s))",
+  "log_sources": [
+    "/tmp/nac-combined-hmi.log",
+    "/tmp/nac-tile-apps/settings.log"
+  ]
+}
