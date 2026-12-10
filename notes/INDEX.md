@@ -56,6 +56,7 @@ at nac-exploit-lab.
 | `notes/carplay-wireless-enablement-2026-11-28.md` | DIPO/Wi-Fi startup chain + telecoding key matrix |
 | `notes/carplay-wireless-runbook.md` | Read-only real-unit recon, Bonjour test, gated reversible enablement |
 | `notes/re/nds-map-2026-11-28.md` | NDS map contract, PSA.NKS role, owner-map staging helper |
+| `notes/re/ice-mode-config-2026-12-10.md` | ICE-mode (non-EV) configuration: proven energy/hybrid telecoding keys, why the Drive tile shows the hybrid skin, opt-in PCL fixture + witness recipe |
 | `notes/UX-LOGS-VEHICLE-2026-11-28.md` | ICE vehicle profile, EV-skip inventory, live log window and verbose mode |
 | `notes/debug-2026-11-28.md` | Apps-witness code audit (stream-connect, RCU stalls, HOME verdict) |
 | `notes/plan-2026-11-28.md` | Runtime verification plan: official package, B2/B4 session, capture recipe |

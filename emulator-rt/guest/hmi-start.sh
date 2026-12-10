@@ -1016,6 +1016,16 @@ fi
                 esac
             done
         fi
+        # ICE-mode (opt-in NAC_RT_PCL_ICE=1): the Drive unit needs the two
+        # declared energy telecoding rows (tools/ice_pcl_fixture.py) before
+        # libNacPclSeed may write operator-supplied values.
+        if [ "${NAC_RT_PCL_ICE:-0}" = "1" ]; then
+            for nac_u in ovip-sys-veh-drive-app; do
+                case " $nac_rct_units " in
+                    *" $nac_u "*) ;; *) nac_rct_units="$nac_rct_units $nac_u" ;;
+                esac
+            done
+        fi
         for nac_u in $nac_rct_units; do
             # The master also needs the resources it owns (Last-App-Id key and
             # the HMI LUC file); genkit/navkit get their own declared
@@ -1033,6 +1043,20 @@ fi
                 ovip-sys-hmi-settings)     nac_rct_tag=settings ;;
                 ovip-sys-media-app)         nac_rct_tag=media ;;
                 ovip-sys-veh-climate)       nac_rct_tag=climate ;;
+                ovip-sys-veh-drive-app)
+                    # ICE-mode telecoding fixture (opt-in NAC_RT_PCL_ICE=1):
+                    # declare the hybrid-presence / energy keys the shipped
+                    # Drive selector reads (tools/ice_pcl_fixture.py). A
+                    # declaration alone changes no value; payloads, if the
+                    # operator supplies bytes, are written later through the
+                    # real PCL seeder (services.d/17-pcl-fixture.sh).
+                    if [ "${NAC_RT_PCL_ICE:-0}" = "1" ] && \
+                            [ -f /tmp/nac/assets/rct-factory-drive-ice.itz ]; then
+                        nac_rct=/tmp/nac/assets/rct-factory-drive-ice.itz
+                        echo "NAC_PCL_ICE_RCT unit=$nac_u src=$nac_rct (declared: HY_PRESENT + TYPE_ENERGIE, no payload)"
+                    else
+                        nac_rct=/tmp/nac/assets/rct-empty.itz
+                    fi ;;
                 *)
                     nac_rct=/tmp/nac/assets/rct-empty.itz ;;
             esac

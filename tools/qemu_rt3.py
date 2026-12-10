@@ -1378,7 +1378,11 @@ def main():
                  'SERVICES_D', 'APP_SERVICES', 'NSM_DRIVE', 'SENSORFW', 'PERSIST', 'PROFILE', 'PROFILE_MOCK', 'CEA',
                  'X11_GRAB', 'X11_STREAM', 'X11_GRAB_DELAY', 'LUC_DRIVE', 'LUC_PROBE', 'LUC_PROBE_SILENT', 'LUC_ONLY', 'LUC_SKIP_NSC', 'QPA_PLATFORM', 'NSC_DELAY', 'SYSTEMD_SHIM',
                  'SEED_LUC', 'SEED_LUC_UNIT', 'LUC_SESSION', 'LUC_SESSION_DELAY', 'APP_DIAG', 'APP_DIAG_DELAY', 'STAT_SPY', 'STAT_SPY_ALL',
-                 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'PCL_PROFILE_NAMES', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
+                 'SEED_RCT', 'SEED_RCT_UNITS', 'SEED_RCT_NAV', 'SEED_RCT_FACTORY', 'PCL_FIXTURE', 'PCL_FIXTURE_APPS', 'PCL_PRIVACY_BYTE', 'PCL_PROFILE_NAMES',
+                 # 2026-12-10 ICE-mode (opt-in): the Drive telecoding fixture
+                 # switch and its operator-supplied payload bytes. Without the
+                 # forward the seeder never runs and the knob is inert.
+                 'PCL_ICE', 'PCL_ICE_HY_PRESENT_BYTE', 'PCL_ICE_TYPE_ENERGIE_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  # 2026-12-07 REGRESSION FIX: restored (dropped by 485db123);
                  # these become NAC_RT_EXT_TEMP_AVAIL / NAC_RT_EXT_TEMP_WAIT.
                  'EXT_TEMP_AVAIL', 'EXT_TEMP_WAIT',

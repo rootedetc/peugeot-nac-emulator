@@ -52,6 +52,7 @@ nac_pcl_tag() {
         ovip-sys-hmi-settings-app)    echo settings ;;
         ovip-sys-media-app)           echo media ;;
         ovip-sys-veh-climate)         echo climate ;;
+        ovip-sys-veh-drive-app)       echo drive ;;
         *) echo "" ;;
     esac
 }
@@ -83,6 +84,40 @@ for unit in $apps; do
         # B9 identity: the shipped Settings process uses the unit name; this id
         # lands in a directory the reader never opens (note §2.3).
         echo "NAC_PCL_FIXTURE_UNIT_MISMATCH unit=ovip-sys-hmi-settings-app shipped=ovip-sys-hmi-settings"
+    fi
+    # ICE-mode (opt-in NAC_RT_PCL_ICE=1): the shipped Drive/Car selector's
+    # hybrid-presence and energy telecoding bytes. The key identities are
+    # proven from committed material (tools/ice_pcl_fixture.py header;
+    # notes/re/ice-mode-config-2026-12-10.md); the byte encoding is NOT in any
+    # shipped document, so nothing is written by default: every payload is an
+    # explicit operator byte, written through the real PCL client and logged
+    # as a fixture read by the seeder (NAC_PCL_SEED_READ).
+    if [ "$tag" = "drive" ]; then
+        if [ "${NAC_RT_PCL_ICE:-0}" = "1" ]; then
+            if [ -n "${NAC_RT_PCL_ICE_HY_PRESENT_BYTE:-}" ] || \
+                    [ -n "${NAC_RT_PCL_ICE_TYPE_ENERGIE_BYTE:-}" ]; then
+                seed=/tmp/nac-pcl-drive-ice.txt
+                {
+                    echo "# app: $unit"
+                    echo "# EMULATOR FIXTURE, not car data (tools/ice_pcl_fixture.py;"
+                    echo "# notes/re/ice-mode-config-2026-12-10.md). Encoding unverified."
+                } > "$seed"
+                if [ -n "${NAC_RT_PCL_ICE_HY_PRESENT_BYTE:-}" ]; then
+                    printf 'ERG_OVIP_DLZ_BTEL_ATT_DG_HY_PRESENT_000\t%02x\n' \
+                        "$NAC_RT_PCL_ICE_HY_PRESENT_BYTE" >> "$seed"
+                fi
+                if [ -n "${NAC_RT_PCL_ICE_TYPE_ENERGIE_BYTE:-}" ]; then
+                    printf 'ERG_OVIP_D32_BTEL_TYPE_ENERGIE_000\t%02x\n' \
+                        "$NAC_RT_PCL_ICE_TYPE_ENERGIE_BYTE" >> "$seed"
+                fi
+                echo "NAC_PCL_ICE_SEED unit=$unit file=$seed hy_present=${NAC_RT_PCL_ICE_HY_PRESENT_BYTE:-unset} type_energie=${NAC_RT_PCL_ICE_TYPE_ENERGIE_BYTE:-unset} (EMULATOR FIXTURE, encoding unverified)"
+            else
+                # Declaration-only run: hmi-start staged the ICE RCT; the
+                # seeder has nothing to write and must not run for this unit.
+                echo "NAC_PCL_ICE_SEED_SKIP unit=$unit reason=no_operator_bytes"
+                continue
+            fi
+        fi
     fi
     seed="$NAC_PCL_DIR/pcl-$tag.txt"
     if [ ! -f "$seed" ]; then
