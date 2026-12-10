@@ -1,0 +1,275 @@
+{
+  "app_log_max_bytes": 4194304,
+  "app_logs": {
+    "cap_bytes": 4194304,
+    "files": {
+      "climate.log": {
+        "attempts": 1,
+        "bytes": 8788,
+        "chunks": 23,
+        "dropped_records": 0,
+        "file_bytes": 8788,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/climate.log",
+        "sha256": "b9206266af84bf1accefff503ef2135694c93eb7339bb6a2a4d6620d453c4a3b",
+        "source": "/tmp/nac-tile-apps/climate.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-combined-hmi.log": {
+        "attempts": 1,
+        "bytes": 24861,
+        "chunks": 65,
+        "dropped_records": 0,
+        "file_bytes": 24861,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-combined-hmi.log",
+        "sha256": "bba0a9a08bbfbbd1c8efdc7a1cae3e7ae5a74e5a3689e88999d2dd09c1e9cc22",
+        "source": "/tmp/nac-combined-hmi.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-dlt-receive.log": {
+        "attempts": 1,
+        "source": "/tmp/nac-dlt-receive.log",
+        "status": "truncated"
+      },
+      "nac-hmi-carinfo.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-carinfo.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-carinfo.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-datetime.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-datetime.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-datetime.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispcfg.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-dispcfg.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-dispcfg.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispmgr.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-dispmgr.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-dispmgr.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dlt.log": {
+        "attempts": 1,
+        "bytes": 42,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 42,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-dlt.log",
+        "sha256": "77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8",
+        "source": "/tmp/nac-hmi-dlt.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-master.log": {
+        "attempts": 1,
+        "bytes": 27228,
+        "chunks": 71,
+        "dropped_records": 0,
+        "file_bytes": 27228,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-master.log",
+        "sha256": "9b3dae6cc1b3d204ac876603765af88894774304ead6cac8b80c0147b86920f9",
+        "source": "/tmp/nac-hmi-master.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsc-restart.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-nsc-restart.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-nsc-restart.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsc.log": {
+        "attempts": 1,
+        "bytes": 327,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 327,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-nsc.log",
+        "sha256": "8285a2288e7d27bc53feafa008ccff7c2baf2c795bd98b5aaa5ee6f71d2fbb33",
+        "source": "/tmp/nac-hmi-nsc.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsm.log": {
+        "attempts": 1,
+        "bytes": 258,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 258,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-nsm.log",
+        "sha256": "c8d1bf6ad97197d912387884b94112fc6e9df06dd1f1dee696e7c90a7265cd33",
+        "source": "/tmp/nac-hmi-nsm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-persadm.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-persadm.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-persadm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-perscache.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-perscache.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-perscache.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-profile.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-profile.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-profile.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-surface.log": {
+        "attempts": 1,
+        "bytes": 334,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 334,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-surface.log",
+        "sha256": "387eaec3a82d7e3364d0b8c6e923a9cb15bf8afa82935e5da7053cba71910721",
+        "source": "/tmp/nac-hmi-surface.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemapp.log": {
+        "attempts": 1,
+        "bytes": 3453,
+        "chunks": 9,
+        "dropped_records": 0,
+        "file_bytes": 3453,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-systemapp.log",
+        "sha256": "30ce3fdb094c94c60ac3f386ee0ec81f880bb4be49f5d4e94d50d6792a393ce9",
+        "source": "/tmp/nac-hmi-systemapp.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemdshim.log": {
+        "attempts": 1,
+        "bytes": 18173,
+        "chunks": 48,
+        "dropped_records": 0,
+        "file_bytes": 18173,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-systemdshim.log",
+        "sha256": "1213f984bf910f3c27eaa4a94759f213e7aa4c84d7d468bf69225ca8c7f1c304",
+        "source": "/tmp/nac-hmi-systemdshim.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemduser.log": {
+        "attempts": 1,
+        "bytes": 42,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 42,
+        "path": "/tmp/nac-dec10-wave2.xVAQkS/climate-slot3/app-logs/nac-hmi-systemduser.log",
+        "sha256": "77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8",
+        "source": "/tmp/nac-hmi-systemduser.log",
+        "status": "exported",
+        "truncated": false
+      }
+    },
+    "groups": {
+      "app": {
+        "globs": "/tmp/nac-tile-apps/climate.log",
+        "matches": 1
+      },
+      "climate": {
+        "globs": "/tmp/nac-combined-app-1.log,/tmp/nac-dlt-receive.log",
+        "matches": 1
+      },
+      "hmi": {
+        "globs": "/tmp/nac-hmi-carinfo.log,/tmp/nac-hmi-datetime.log,/tmp/nac-hmi-dispcfg.log,/tmp/nac-hmi-dispmgr.log,/tmp/nac-hmi-dlt.log,/tmp/nac-hmi-master.log,/tmp/nac-hmi-nsc-restart.log,/tmp/nac-hmi-nsc.log,/tmp/nac-hmi-nsm.log,/tmp/nac-hmi-persadm.log,/tmp/nac-hmi-perscache.log,/tmp/nac-hmi-profile.log,/tmp/nac-hmi-surface.log,/tmp/nac-hmi-systemapp.log,/tmp/nac-hmi-systemdshim.log,/tmp/nac-hmi-systemduser.log,/tmp/nac-combined-hmi.log",
+        "matches": 17
+      },
+      "nav": {
+        "globs": "/tmp/nac-nav-*.log,/tmp/nac-tile-apps/navkit.log",
+        "matches": 0,
+        "status": "absent"
+      },
+      "watch": {
+        "globs": "/tmp/nac-dbus-watch.log",
+        "matches": 0,
+        "status": "absent"
+      }
+    }
+  },
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-phone-mock.log",
+      "status": "absent"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 0,
+      "status": "no-data"
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "profile_stub": {
+    "present": false
+  },
+  "vehicle_tested": false
+}
