@@ -17,6 +17,9 @@
 #   climate <pid>   climate (G4) end-of-run: the D-Bus owner pid vs the
 #                   launcher pid from /proc (read-only), then the B13/B19
 #                   framed export of the climate app log and the mock logs
+#   finish  phone   adds the phone-lane DLT filtered export (parent
+#                   TelephonyService activation records) + telephony.log;
+#                   every other tile's finish is unchanged
 #
 # Read-only: every grep is bounded with `tail -n N <file> | grep ...`, so a
 # large log cannot make the dump outlast the witness. Nothing is written
@@ -346,6 +349,39 @@ climate_dlt_export() {
     guest_log_export nac-dlt-receive.log "$DLT" "$_max" "$_pat"
 }
 
+# ---- phone parent activation DLT (bounded, filtered tail) ------------------
+# The phone lane's parent observation (notes/w5-fu2-phone-run15c-2026-12-09.md):
+# TelephonyService's activation records are the half the launcher cannot see -
+# whether the parent actually forwarded SetActivation to the plugin stand-in
+# and what its GetActivation/GetDeviceConnection handling returned. Those
+# records live in the DLT catcher's log, so they ride the same filtered-frame
+# shape as the climate mode above: bounded, tail-preserving, provenance in the
+# SIX_PHONE_DLT_FILTER line. Read-only; nothing here starts or reconfigures a
+# process. Gated to the phone lane: a finish dump of a non-phone run keeps its
+# old dump byte for byte.
+PHONE_DLT_FILTER_DEFAULT='CPluginManagerHandler|SetActivation|GetActivation|GetDeviceConnection|GetPhoneType|GetPhoneDeviceList|reqError'
+
+phone_dlt_export() {
+    _pat=${SIX_PHONE_DLT_PATTERN:-$PHONE_DLT_FILTER_DEFAULT}
+    _max=${SIX_PHONE_DLT_MAX:-262144}
+    echo "SIX_PHONE_DLT_FILTER mode=filtered-tail keep_bytes=$_max source=$DLT pattern=$_pat"
+    echo "SIX_APP_LOG_SOURCE name=nac-dlt-receive.log path=$DLT"
+    guest_log_export nac-dlt-receive.log "$DLT" "$_max" "$_pat"
+}
+
+# $1 = the finish dump's primary tile; SIX_APP_LOG_TILES (inline) is the full
+# list. The export runs only when a phone tile is in that list.
+phone_lane_export() {
+    case " $1 $(echo "$SIX_APP_LOG_TILES" | tr ',' ' ') " in
+        *" phone "*)
+            phone_dlt_export
+            echo "SIX_APP_LOG_SOURCE name=telephony.log path=$WORK/telephony.log"
+            guest_log_export telephony.log "$WORK/telephony.log" \
+                "${SIX_PHONE_TELEPHONY_LOG_MAX:-262144}"
+            ;;
+    esac
+}
+
 case "$MODE" in
 finish)
     echo SIX_SCRIPT
@@ -435,6 +471,7 @@ finish)
     # <evidence>/guest-logs/.
     app_logs_block "$TILE"
     guest_logs_block
+    phone_lane_export "$TILE"
     echo SIX_DONE
     ;;
 timeout)

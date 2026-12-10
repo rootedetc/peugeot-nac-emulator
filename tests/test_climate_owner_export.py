@@ -156,9 +156,11 @@ class GuestClimateMode(unittest.TestCase):
         self.assertIn('SIX_CLIMATE_DLT_MAX:-262144', src)
 
     def test_no_other_mode_exports_the_dlt_filtered(self):
-        # The reduction is climate-only: finish/timeout/home keep their plain
-        # bounded $DLT reads and every non-climate guest_log_export call stays
-        # unfiltered (three arguments at most).
+        # The reduction is climate-only for the climate mode: finish/timeout/
+        # home keep their plain bounded $DLT reads and every non-climate
+        # guest_log_export call stays unfiltered (three arguments at most).
+        # The one other filtered caller is the phone lane's parent-DLT export
+        # (phone_lane_export, gated to the phone tile).
         src = EVIDENCE_SH
         for call in ('guest_log_export nac-phone-mock.log',
                      'guest_log_export nac-wifi-mock.log',
@@ -168,12 +170,14 @@ class GuestClimateMode(unittest.TestCase):
         # And the app_log_group path stays unfiltered (three arguments).
         self.assertIn('guest_log_export "$_name" "$_f" '
                       '"${SIX_APP_LOG_MAX:-4194304}"\n', src)
-        # The only filtered call is the climate DLT one.
+        # The only filtered calls are the climate DLT one and the phone
+        # parent-DLT one.
         self.assertEqual(
             [l for l in src.splitlines() if 'guest_log_export' in l
              and '$_pat' in l],
             ['    guest_log_export nac-dlt-receive.log "$DLT" '
-             '"$_max" "$_pat"'])
+             '"$_max" "$_pat"',
+             '    guest_log_export nac-dlt-receive.log "$DLT" "$_max" "$_pat"'])
 
 
 class OwnerParsing(unittest.TestCase):
