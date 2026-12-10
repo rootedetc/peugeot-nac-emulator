@@ -14,6 +14,9 @@
 #   timeout <tile>  app-timeout evidence (app log, process state, watch,
 #                   master log, DLT, master pid/log path)
 #   home    <tile>  post-HOME evidence (watch + master + DLT + carousel count)
+#   climate <pid>   climate (G4) end-of-run: the D-Bus owner pid vs the
+#                   launcher pid from /proc (read-only), then the B13/B19
+#                   framed export of the climate app log and the mock logs
 #
 # Read-only: every grep is bounded with `tail -n N <file> | grep ...`, so a
 # large log cannot make the dump outlast the witness. Nothing is written
@@ -501,6 +504,44 @@ media)
         | /bin/busybox tail -20 | /bin/busybox sed -e 's/^/SIX_MEDIA_INDEX_MARK /'
     echo SIX_MEDIA_INDEX_END
     ;;
+climate)
+    # G4 owner-vs-launch PID evidence + B13/B19 export in ONE mailbox round
+    # trip (tools/climate_witness.py). The ownership line names the D-Bus name
+    # owner (GetConnectionUnixProcessID); the launcher line names the pid it
+    # backgrounded. Record what the kernel says about the two processes.
+    # Read-only: /proc is only
+    # read, no process is touched. Then the climate app log and the mock logs
+    # ride the same framed channel as `logs`; SIX_APP_LOG_TILES (inline, set by
+    # the witness) names the tile because $2 here is the owner pid, not a tile.
+    echo SIX_CLIMATE_OWNER_BLOCK
+    _cpid=${2:-}
+    _launch=$(/bin/busybox cat "$WORK/climate.pid" 2>/dev/null)
+    echo "SIX_CLIMATE_OWNER_PID pid=${_cpid:-none}"
+    echo "SIX_CLIMATE_LAUNCH_PID pid=${_launch:-none}"
+    for _cp in "$_cpid" "$_launch"; do
+        case "$_cp" in
+            ''|*[!0-9]*) continue ;;
+        esac
+        if [ ! -d "/proc/$_cp" ]; then
+            echo "SIX_CLIMATE_PROC pid=$_cp state=gone"
+            continue
+        fi
+        echo "SIX_CLIMATE_PROC pid=$_cp"
+        echo -n "cmdline="
+        /bin/busybox tr '\000' ' ' <"/proc/$_cp/cmdline" 2>/dev/null
+        echo
+        echo -n "comm="
+        /bin/busybox cat "/proc/$_cp/comm" 2>/dev/null
+        /bin/busybox grep -aE '^(Name|State|Pid|PPid|Uid|Threads):' \
+            "/proc/$_cp/status" 2>/dev/null | /bin/busybox sed -e 's/^/status /'
+        echo "SIX_CLIMATE_PROC_END pid=$_cp"
+    done
+    echo SIX_CLIMATE_OWNER_BLOCK_END
+    app_logs_block "$TILE"
+    app_log_group climate /tmp/nac-combined-app-1.log /tmp/nac-dlt-receive.log
+    guest_logs_block
+    echo SIX_CLIMATE_LOGS_DONE
+    ;;
 logs)
     # Short finish-mode subset for the combined g2 witness (it writes its own
     # report and never runs the full `finish` dump): the B8 stub summary, the
@@ -634,7 +675,7 @@ nav)
     echo SIX_NAVCORE_END
     ;;
 *)
-    echo "NAC_EVIDENCE_USAGE $0 finish|timeout|home|nav <tile>"
+    echo "NAC_EVIDENCE_USAGE $0 finish|timeout|home|climate|nav <tile>"
     exit 2
     ;;
 esac
