@@ -107,6 +107,74 @@ class GuestClimateMode(unittest.TestCase):
         self.assertLess(block.index('guest_logs_block'),
                         block.index('echo SIX_CLIMATE_LOGS_DONE'))
 
+    def test_dlt_export_is_the_filtered_path_not_the_whole_file(self):
+        # Slot 3 (2026-12-10): the whole-file DLT export was 2,875,392 bytes =
+        # 7,488 console chunks and serial noise corrupted 13 of them, so the
+        # frame never verified. The climate block must export the DLT only
+        # through climate_dlt_export (filtered, bounded) and never as a
+        # full-file app_log_group member.
+        block = self.block()
+        self.assertIn('climate_dlt_export', block)
+        self.assertNotIn('app_log_group climate /tmp/nac-combined-app-1.log '
+                         '/tmp/nac-dlt-receive.log', block)
+        # The combined app log keeps its full-file export.
+        self.assertIn('app_log_group climate /tmp/nac-combined-app-1.log',
+                      block)
+
+    def test_dlt_export_is_explicit_and_before_the_ack(self):
+        # The script's climate_dlt_export: provenance line, SOURCE line, then
+        # the filtered frame, all before SIX_CLIMATE_LOGS_DONE.
+        src = EVIDENCE_SH
+        start = src.index('climate_dlt_export() {')
+        end = src.index('\n}\n', start) + 3
+        fn = src[start:end]
+        self.assertIn('SIX_CLIMATE_DLT_FILTER mode=filtered-tail', fn)
+        self.assertIn('keep_bytes=$_max', fn)
+        self.assertIn('pattern=$_pat', fn)
+        self.assertIn('SIX_APP_LOG_SOURCE name=nac-dlt-receive.log path=$DLT',
+                      fn)
+        self.assertIn('guest_log_export nac-dlt-receive.log "$DLT" '
+                      '"$_max" "$_pat"', fn)
+        block = self.block()
+        self.assertLess(block.index('climate_dlt_export'),
+                        block.index('echo SIX_CLIMATE_LOGS_DONE'))
+
+    def test_dlt_filter_default_keeps_the_readout_markers(self):
+        # The default pattern must keep the lines R1/R2/R3 and the ST_CLIM
+        # markers read: the CFG signal names, the app's Received-signal lines,
+        # the dumpQmlTree property lines and the adaptor's ownership lines.
+        src = EVIDENCE_SH
+        self.assertIn("CLIMATE_DLT_FILTER_DEFAULT=", src)
+        line = next(l for l in src.splitlines()
+                    if l.startswith("CLIMATE_DLT_FILTER_DEFAULT="))
+        for marker in ('ST_CLIM', 'Received signal', 'dumpQmlTree',
+                       'frontLeftTemperature', 'frontRightTemperature',
+                       'temperatureLevel', 'DBus service config OK',
+                       'createAdaptor'):
+            self.assertIn(marker, line)
+        # And the bounded default: 256 KiB, not the 4 MiB app-log cap.
+        self.assertIn('SIX_CLIMATE_DLT_MAX:-262144', src)
+
+    def test_no_other_mode_exports_the_dlt_filtered(self):
+        # The reduction is climate-only: finish/timeout/home keep their plain
+        # bounded $DLT reads and every non-climate guest_log_export call stays
+        # unfiltered (three arguments at most).
+        src = EVIDENCE_SH
+        for call in ('guest_log_export nac-phone-mock.log',
+                     'guest_log_export nac-wifi-mock.log',
+                     'guest_log_export nac-profile-mock.log'):
+            line = next(l for l in src.splitlines() if call in l)
+            self.assertNotIn('"$_pat"', line)
+        # And the app_log_group path stays unfiltered (three arguments).
+        self.assertIn('guest_log_export "$_name" "$_f" '
+                      '"${SIX_APP_LOG_MAX:-4194304}"\n', src)
+        # The only filtered call is the climate DLT one.
+        self.assertEqual(
+            [l for l in src.splitlines() if 'guest_log_export' in l
+             and '$_pat' in l],
+            ['    guest_log_export nac-dlt-receive.log "$DLT" '
+             '"$_max" "$_pat"'])
+
 
 class OwnerParsing(unittest.TestCase):
     def test_reads_the_pid_from_the_owner_pid_line(self):

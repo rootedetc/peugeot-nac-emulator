@@ -158,10 +158,11 @@ profile_stub_block() {
 # original size, the exported size and the sha256 of the EXPORTED bytes, so
 # the host verifies exactly what it writes. A missing file is ABSENT, never
 # an empty file, and a read error is an ERROR line, never data.
-guest_log_export() {   # name path [cap_bytes]
+guest_log_export() {   # name path [cap_bytes] [grep_filter]
     _gname=$1
     _gpath=$2
     _gmax=${3:-${SIX_GUEST_LOG_MAX:-1048576}}
+    _gfilter=$4
     _gbb=${NAC_TILE_BUSYBOX:-/bin/busybox}
     if [ ! -f "$_gpath" ]; then
         echo "SIX_GUEST_LOG_ABSENT name=$_gname path=$_gpath"
@@ -170,9 +171,21 @@ guest_log_export() {   # name path [cap_bytes]
     # One consistent snapshot: the app log can grow while it is exported (the
     # app is still alive), so the hash and the streamed data must come from the
     # SAME copied tail - two separate tail reads could disagree and the host
-    # would refuse the file on its sha256 check.
+    # would refuse the file on its sha256 check. An optional 4th argument
+    # filters the lines FIRST (grep -aE), then keeps the tail of THAT: the
+    # frame still declares the true source size in file_bytes, so
+    # truncated=1 reads as "not the whole file" and the sha256 still pins the
+    # exact exported bytes.
     _gtmp=${TMPDIR:-/tmp}/.nac-export.$$.tmp
-    if ! $_gbb tail -c "$_gmax" "$_gpath" >"$_gtmp" 2>/dev/null; then
+    if [ -n "$_gfilter" ]; then
+        if ! $_gbb tail -c 1 "$_gpath" >/dev/null 2>&1; then
+            $_gbb rm -f "$_gtmp"
+            echo "SIX_GUEST_LOG_ERROR name=$_gname reason=unreadable"
+            return 0
+        fi
+        $_gbb grep -aE "$_gfilter" "$_gpath" 2>/dev/null | \
+            $_gbb tail -c "$_gmax" >"$_gtmp"
+    elif ! $_gbb tail -c "$_gmax" "$_gpath" >"$_gtmp" 2>/dev/null; then
         $_gbb rm -f "$_gtmp"
         echo "SIX_GUEST_LOG_ERROR name=$_gname reason=unreadable"
         return 0
@@ -308,6 +321,29 @@ app_logs_block() {   # tile...
     app_log_group nav /tmp/nac-nav-*.log "$WORK/navkit.log"
     app_log_group watch /tmp/nac-dbus-watch.log
     echo SIX_APP_LOGS_END
+}
+
+# ---- climate DLT export (filtered tail) ------------------------------------
+# The climate mode used to stream /tmp/nac-dlt-receive.log whole. In the
+# 2026-12-10 slot-3 run that file was 2,875,392 bytes = 7,488 console chunks;
+# serial noise corrupted 13 of them (and prefixed the END line), so the frame
+# could never verify and the whole DLT export was refused. Export ONLY the
+# lines that carry the climate readout markers - the ST_CLIM_* CFG signals,
+# the app's "Received signal" lines (R3) and the dumpQmlTree property lines
+# (R2), plus the adaptor's own ownership lines (R1) - still bounded and
+# tail-preserving. Provenance stays explicit: the frame keeps the true source
+# size in file_bytes with truncated=1, and the SIX_CLIMATE_DLT_FILTER line
+# names the mode, the cap, the source and the pattern. Everything else (the
+# per-tile app logs, the HMI groups, the mock logs) keeps its full-file
+# behaviour; only this transfer is reduced.
+CLIMATE_DLT_FILTER_DEFAULT='Received signal|Received SIG|ST_CLIM|dumpQmlTree|frontLeftTemperature|frontRightTemperature|temperatureLevel|DBus service config OK|Service was registered over systemBus|createAdaptor'
+
+climate_dlt_export() {
+    _pat=${SIX_CLIMATE_DLT_PATTERN:-$CLIMATE_DLT_FILTER_DEFAULT}
+    _max=${SIX_CLIMATE_DLT_MAX:-262144}
+    echo "SIX_CLIMATE_DLT_FILTER mode=filtered-tail keep_bytes=$_max source=$DLT pattern=$_pat"
+    echo "SIX_APP_LOG_SOURCE name=nac-dlt-receive.log path=$DLT"
+    guest_log_export nac-dlt-receive.log "$DLT" "$_max" "$_pat"
 }
 
 case "$MODE" in
@@ -538,7 +574,8 @@ climate)
     done
     echo SIX_CLIMATE_OWNER_BLOCK_END
     app_logs_block "$TILE"
-    app_log_group climate /tmp/nac-combined-app-1.log /tmp/nac-dlt-receive.log
+    app_log_group climate /tmp/nac-combined-app-1.log
+    climate_dlt_export
     guest_logs_block
     echo SIX_CLIMATE_LOGS_DONE
     ;;
