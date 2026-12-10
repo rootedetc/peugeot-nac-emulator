@@ -12,10 +12,26 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > reference
 > [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
-**Current board (2026-12-08):** [`notes/STATUS-2026-12-08.md`](notes/STATUS-2026-12-08.md)
+**Current board (2026-12-10):** [`notes/STATUS-2026-12-10.md`](notes/STATUS-2026-12-10.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
 
-## At a glance
+## How far along are we? (~55% overall)
+
+In plain English: **the real car OS boots on a Mac, shows the real home screen, and opens 5 of the 6 main car apps**, with zero fake/redrawn screens. What is still missing is wiring up the car's background data services (so apps show rich content instead of empty states), fixing Navigation's crash, making the physical HOME button reliably return to the home screen, and getting cold boot under 45 seconds.
+
+| Area | Progress | Plain-English status |
+|---|---:|---|
+| **Boot & Home Screen (G1)** | **75%** | Real Linux kernel, rootfs, carousel and sidebars boot and respond to mouse-as-touch (~63 s default, ~46 s experimental). Occasional startup stalls and the ≤45 s target are still open. |
+| **Opening Apps & HOME (G2)** | **55%** | 5 of 6 shipped apps (Media, Phone, Settings, Drive, Apps) open and render real frames. Navigation still crashes (`rc=139`) and counted stock HOME return is not yet passing. |
+| **Clock & Temperature Bar (G3)** | **90%** | Real clock and temperature text render in the shipped UI ([accepted capture](evidence/statusline-2026-12-06/window-b-run1/VERDICT.md)). A compositor fix for the misplaced right-sidebar gear icon is merged (pending 1 gated visual check). |
+| **Climate / AC (G4)** | **45%** | Real Climate screen renders and owns its D-Bus service; mock sensor signals reach it, but vehicle feature-presence config flags still default to unset (`255`). |
+| **Media / Radio (G5)** | **40%** | Media app opens and the stock writer creates a valid track database, but `mms.service` does not auto-start in the emulator yet, so browsing/playback isn't wired up. |
+| **Apps / Internet (G6)** | **30%** | App opens and D-Bus tracing works, but mock internet connectivity/content isn't driving rendered pages yet. |
+| **Settings & ICE Mode (G7)** | **50%** | Settings opens and receives clicks; an opt-in hit probe and an ICE-mode (non-EV) PCL fixture are merged, but sub-screen navigation and profile names are still open. |
+| **Zero Fake UI & Safety (G8)** | **100%** | Every pixel comes from the shipped binaries/QML (`snapshot=on`, never writes firmware). |
+| **Apple CarPlay (P5)** | **15%** | Feasibility & Mac USB probe complete: real iPhone USB passthrough is not feasible (USB role inversion + MFi chip), while a staged virtualized harness is feasible after core apps finish. |
+
+## At a glance (technical summary)
 
 | Area | State | Notes |
 |---|---|---|
