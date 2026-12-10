@@ -121,6 +121,7 @@ __attribute__((constructor)) static void init_crash_handler(void) {
 #include "nac_rt_resolution.h"
 #include "nac_menu_font.h"
 #include "nac_hit_probe.h"
+#include "nac_statusbar_crop.h"
 #define NONE 0x3038
 #define AF_INET 2
 #define SOCK_STREAM 1
@@ -834,8 +835,10 @@ static void shell_sidebars(unsigned char *rgb, int w, int h, int x0, int y0, int
  *   - the factory content window (1280x720 item) is placed at the stock WHD
  *     content origin x=320 from ScreenAreas.ini [WHD] (FULLSCREEN=320 0 1280
  *     720),
- *   - the real status-bar windows already draw at x=0 (left QML) and x=1600
- *     (right QML), so they are composited in place.
+ *   - the real status-bar windows arrive as full-width shared-pbuffer
+ *     snapshots whose QML draws at viewport origin; comp_store crops each to
+ *     its real 320 px strip (nac_statusbar_crop.h), so the LW bar composites
+ *     at x=0 and the RW bar at x=1600 (fw - srf->w with the cropped strip).
  * Every pixel therefore comes from the real HMI; nothing is drawn here.
  * ------------------------------------------------------------------------- */
 #define COMP_MAX 8
@@ -875,19 +878,51 @@ static struct comp_surface *comp_surface_for(void *window) {
 
 /* Store one rendered window surface (pixels are RGBA bottom-up from
  * glReadPixels; convert once to top-down RGBA). Black pixels are the
- * compositor-transparent ones (see header comment). */
+ * compositor-transparent ones (see header comment). Full-width role-3/4
+ * surfaces (shared-pbuffer snapshots) are cropped to their real 320 px strip
+ * before storage (nac_statusbar_crop.h): the role-4 strip then lands on the
+ * right sidebar via the existing `fw - srf->w` placement below instead of at
+ * x = 0 over the LW bar (the "double gear" of
+ * notes/re/sidebar-double-gear-2026-12-10.md). */
 static int comp_store(void *window, const unsigned char *rgba, int w, int h) {
     struct comp_surface *srf = comp_surface_for(window);
+    struct nac_statusbar_crop crop;
+    int store_w = w, store_x = 0;
+    static int crop_logged;
     if (!srf || w <= 0 || h <= 0 || w > 4096 || h > 2160) return 0;
-    if (!srf->rgba || srf->w != w || srf->h != h) {
+    if ((srf->role == NAC_ROLE_BAR_LW || srf->role == NAC_ROLE_BAR_RW) &&
+        w > NAC_RT_WHD_SIDEBAR) {
+        long left = nac_statusbar_count_visible(rgba, w, h, 0,
+                                                NAC_RT_WHD_SIDEBAR, 8, 2);
+        long right = nac_statusbar_count_visible(rgba, w, h,
+                                                 w - NAC_RT_WHD_SIDEBAR,
+                                                 NAC_RT_WHD_SIDEBAR, 8, 2);
+        if (left >= 0 && right >= 0 &&
+            nac_statusbar_crop_role(srf->role, w, rt_width(),
+                                    nac_statusbar_side_is_right(left, right),
+                                    &crop)) {
+            store_w = crop.src_w; store_x = crop.src_x;
+            if (crop_logged < 4) {
+                crop_logged++;
+                fprintf(stderr,
+                        "NAC_RT_STATUSBAR_CROP role=%s window=%p snapshot=%dx%d "
+                        "strip=%dx%d@%d place_x=%d side=%s\n",
+                        srf->role == NAC_ROLE_BAR_RW ? "RW" : "LW", window, w, h,
+                        crop.src_w, h, crop.src_x, crop.place_x,
+                        crop.src_x ? "right" : "left");
+            }
+        }
+    }
+    if (!srf->rgba || srf->w != store_w || srf->h != h) {
         free(srf->rgba);
-        srf->rgba = malloc((__SIZE_TYPE__)w * h * 4);
+        srf->rgba = malloc((__SIZE_TYPE__)store_w * h * 4);
         if (!srf->rgba) { srf->w = srf->h = 0; srf->has = 0; return 0; }
-        srf->w = w; srf->h = h;
+        srf->w = store_w; srf->h = h;
     }
     for (int y = 0; y < h; ++y)
-        memcpy(srf->rgba + (__SIZE_TYPE__)y * w * 4,
-               rgba + (__SIZE_TYPE__)(h - 1 - y) * w * 4, (__SIZE_TYPE__)w * 4);
+        memcpy(srf->rgba + (__SIZE_TYPE__)y * store_w * 4,
+               rgba + (__SIZE_TYPE__)(h - 1 - y) * w * 4 + (__SIZE_TYPE__)store_x * 4,
+               (__SIZE_TYPE__)store_w * 4);
     srf->has = 1;
     if (srf->role == 2) {
         /* The carousel is now the visible screen: drop stale surfaces of the
