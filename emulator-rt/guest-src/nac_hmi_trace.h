@@ -745,12 +745,15 @@ static int hmi_statusbar_grab_allowed(void)
  * the shared 1920x720 surface was active, yet both bars painted at (0,0) —
  * the RW gear landed on the left sidebar (double gear). Place the RW root at
  * the right 320 px strip of the 1920x720 WHD frame via QQuickItem::setX.
- * Fail-closed: when the symbol is missing nothing is called and the miss is
- * logged; LW is never touched here. */
+ * Wave 23: the shared-statusbar-mode guard removed — it is FALSE in
+ * six_tile_witness, so setX never fired there and the double gear survived.
+ * The hook is placement-only and fires on every side=RW attach. Fail-closed:
+ * when the symbol is missing nothing is called and the miss is logged; LW is
+ * never touched here. */
 static void hmi_statusbar_rw_pos(void *item)
 {
     void (*set_x)(void *, double);
-    if (!item || !hmi_shared_statusbar_mode()) return;
+    if (!item) return;
     set_x = dlsym((void *)0, "_ZN10QQuickItem4setXEd");
     if (!set_x) {
         fprintf(stderr, "NAC_RT_STATUSBAR_RW_POS_MISSING item=%p\n", item);

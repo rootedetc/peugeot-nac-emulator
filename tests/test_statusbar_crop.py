@@ -275,9 +275,13 @@ class StatusbarRwPosTest(unittest.TestCase):
         calls = self.code.count("set_x(item, 1600.0);")
         self.assertEqual(calls, 1)
 
-    def test_rw_pos_guards_on_item_and_shared_mode(self):
-        self.assertIn("if (!item || !hmi_shared_statusbar_mode()) return;",
-                      self.code)
+    def test_rw_pos_guards_only_on_item(self):
+        # Wave 23: the shared-statusbar-mode guard is gone — it was FALSE in
+        # six_tile_witness, so setX never fired there and the double gear
+        # survived. The hook is placement-only on every side=RW attach.
+        self.assertIn("if (!item) return;", self.code)
+        self.assertNotIn("!hmi_shared_statusbar_mode()) return;",
+                         self.code)
 
     def test_attach_path_wires_the_hook(self):
         # The class-detected RW branch and the fallback branch both place
