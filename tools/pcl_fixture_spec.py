@@ -139,11 +139,14 @@ CLIMATE_FIXTURE_PRESENT = (
     'ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000',    # airflow direction
     'ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001',      # zone type (left+right)
     'ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000',       # climate activated
+    'ERG_OVIP_D9Y_BTEL_ATT_DG_PRES_TYPAGE_000',    # ST_CLIM_TYPING_CFG gate
+    'ERG_OVIP_DBI_BTEL_ATT_DG_PRES_AC_MAX_000',    # ST_CLIM_AC_MAX_CFG gate
 )
 # Left at the shipped 00 because the photos show none of them: rear seat,
 # mono mode, energy saver, ioniser/clean cabin, fragrance, precondition timers
-# and recall info. A/C has no telecoding key in this registry at all - that
-# flag can only come from the signal plane (documented gap).
+# and recall info. The last two keys are the static-RE proven gates:
+# ClimateAcFunctionBLAdaptor enables typingMode / maxAirConditioning only on
+# exactly 1 (notes/re/climate-cfg-values-2026-12-11.md §2, §4).
 
 
 def load_factory(path=FACTORY_DOC):

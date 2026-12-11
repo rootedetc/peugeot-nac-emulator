@@ -234,6 +234,8 @@ class UserProfileNameFixture(unittest.TestCase):
             self.assertNotIn(key, registry)
 
     def test_profile_names_stay_out_of_the_factory_fixture_spec(self):
+        if not spec.FACTORY_DOC.exists():
+            self.skipTest('firmware rootfs not staged')
         _, declared, seeds = spec.app_specs(spec.load_factory())[
             'ovip-sys-hmi-settings-app']
         for key in self.NAMES:
@@ -246,6 +248,45 @@ class UserProfileNameFixture(unittest.TestCase):
         self.assertIn('NAC_RT_PCL_PROFILE_NAMES:-0', hook)
         self.assertIn('pcl-settings-userprofile.txt', hook)
         self.assertIn('EMULATOR FIXTURE, not car data', hook)
+
+
+class ClimateCfgGates(unittest.TestCase):
+    """ST_CLIM_TYPING_CFG / ST_CLIM_AC_MAX_CFG enable on exactly value 1.
+
+    Static RE (notes/re/climate-cfg-values-2026-12-11.md §2, §4): the shipped
+    getters return `value == 1`, fed from the two PCL keys below. The fixture
+    must seed both at 01; TEMP_MIX / TEMP_ADJUST stay unseeded (no gate).
+    """
+
+    CFG_GATE_KEYS = (
+        'ERG_OVIP_D9Y_BTEL_ATT_DG_PRES_TYPAGE_000',
+        'ERG_OVIP_DBI_BTEL_ATT_DG_PRES_AC_MAX_000',
+    )
+
+    def test_cfg_gate_keys_are_in_the_climate_fixture(self):
+        for key in self.CFG_GATE_KEYS:
+            self.assertIn(key, spec.CLIMATE_FIXTURE_PRESENT, key)
+
+    def test_cfg_gate_keys_are_seeded_01_in_pcl_climate_txt(self):
+        path = ASSETS / 'pcl-climate.txt'
+        self.assertTrue(path.exists(), path)
+        seeds = {}
+        for line in path.read_text().splitlines():
+            if not line or line.startswith('#'):
+                continue
+            key, hexdata = line.split('\t')
+            seeds[key] = bytes.fromhex(hexdata)
+        for key in self.CFG_GATE_KEYS:
+            self.assertEqual(seeds.get(key), b'\x01', key)
+
+    def test_temp_mix_and_temp_adjust_stay_unseeded(self):
+        # Proven to have no enabling comparison in the shipped code; seeding a
+        # value would claim semantics the shipped binaries do not have.
+        for key in ('ERG_OVIP_BTEL_ATT_DG_TYPE_MIX_000',
+                    'ERG_OVIP_DFV_BTEL_TEMP_ADJUST_000'):
+            self.assertNotIn(key, spec.CLIMATE_FIXTURE_PRESENT, key)
+            seeded = (ASSETS / 'pcl-climate.txt').read_text()
+            self.assertNotIn(key, seeded)
 
 
 if __name__ == '__main__':

@@ -156,7 +156,9 @@ class EmulatorEntryPoints(unittest.TestCase):
         seeded = [l.split('\t') for l in seed.read_text().splitlines()
                   if l and not l.startswith('#')]
         # The only climate values are the documented emulator fixture choice:
-        # 01 on ten single-byte registry keys the owner's photos show.
+        # 01 on twelve single-byte registry keys (ten the owner's photos show,
+        # two the static-RE gates from
+        # notes/re/climate-cfg-values-2026-12-11.md §4).
         import importlib.util
         sp = importlib.util.spec_from_file_location(
             'pclfixture', REPO / 'tools' / 'pcl_fixture_spec.py')
