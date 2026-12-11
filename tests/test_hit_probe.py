@@ -11,8 +11,12 @@ without opening SETTINGS_0006SkinLogic.qml.
 Pinned contract:
 - opt-in: NAC_RT_HIT_PROBE must be exactly "1"; default is off and the
   delivery path is untouched when it is unset (zero behavioural change);
-- GUI-thread only: the probe runs in deliver_input_events(1), never on the
-  NACI socket thread;
+- GUI-thread probe: hit_probe_log() only ever runs on the Qt GUI thread —
+  directly from deliver_input_events(1), or drained from eglSwapBuffers
+  (Wave 14 Slot 1: in interactive mode the socket thread calls
+  deliver_input_events(0), so a release there latches (win, x, y) into a
+  volatile-flagged pending struct — zero Qt calls on the socket thread —
+  and the next swap, on the GUI thread, clears the flag and logs);
 - read-only: everything resolves through dlsym(RTLD_DEFAULT) —
   (void *)0, the same RTLD_DEFAULT spelling the bridge already uses for
   QScreen/QWindow/QQuickItem symbols — and nothing is written;
@@ -126,15 +130,64 @@ class BridgeProbeTest(unittest.TestCase):
         self.assertIn('getenv("NAC_RT_HIT_PROBE")', self.code)
         self.assertIn("nac_hit_probe_enabled(getenv(\"NAC_RT_HIT_PROBE\"))", self.code)
 
-    def test_probe_call_site_is_gui_thread_release_only(self):
-        # The socket thread (interactive payload menu) calls
-        # deliver_input_events(0); the GUI thread calls it with 1. The probe
-        # must sit behind both the gui_thread and the release gates.
+    def test_release_gate_is_release_plus_opt_in_only(self):
+        # The probe rides release events gated only by the opt-in; the
+        # gui_thread value chooses direct logging vs the deferred latch.
         self.assertIn(
-            "if (gui_thread && e.type == 2 && hit_probe_enabled())\n"
-            "            hit_probe_log(win, (double)e.x, (double)e.y);",
+            "if (e.type == 2 && hit_probe_enabled()) {\n"
+            "            if (gui_thread)",
             self.code,
         )
+
+    def test_direct_log_on_the_gui_thread(self):
+        self.assertIn(
+            "if (gui_thread)\n"
+            "                hit_probe_log(win, (double)e.x, (double)e.y);",
+            self.code,
+        )
+
+    def test_socket_thread_latches_without_qt_calls(self):
+        # Wave 14 Slot 1: with gui_thread == 0 the release must NOT log
+        # (hit_probe_log is Qt-only); it latches (win, x, y) into the pending
+        # struct, data stores first, volatile flag last.
+        self.assertIn(
+            "else {\n"
+            "                hit_probe_deferred.win = win;\n"
+            "                hit_probe_deferred.x = (double)e.x;\n"
+            "                hit_probe_deferred.y = (double)e.y;\n"
+            "                hit_probe_deferred.pending = 1;\n"
+            "            }",
+            self.code,
+        )
+
+    def test_pending_struct_uses_a_volatile_flag(self):
+        # Simple volatile handoff (same idiom as the input queue), no atomics
+        # machinery, no Qt types in the struct.
+        m = re.search(
+            r"static struct \{[^}]*\}\s*hit_probe_deferred;", self.code)
+        self.assertIsNotNone(m, "hit_probe_deferred struct not found")
+        self.assertIn("volatile int pending;", m.group(0))
+
+    def test_egl_swap_buffers_drains_the_pending_probe(self):
+        # The drain sits in eglSwapBuffers, at the point where
+        # deliver_input_events(1) runs (interactive mode never reaches that
+        # call, so this is the only GUI-thread moment the deferred release
+        # gets): clear the flag FIRST, then log the latched values.
+        self.assertIn(
+            "if (hit_probe_deferred.pending) {\n"
+            "        hit_probe_deferred.pending = 0;\n"
+            "        hit_probe_log(hit_probe_deferred.win, hit_probe_deferred.x,\n"
+            "                      hit_probe_deferred.y);\n"
+            "    }",
+            self.code,
+        )
+        # the drain is inside eglSwapBuffers, after the deliver point
+        fn = self.code[self.code.index("unsigned eglSwapBuffers"):]
+        self.assertIn("if (hit_probe_deferred.pending) {", fn)
+        self.assertGreater(fn.index("if (!interactive_mode) deliver_input_events(1);"),
+                           -1)
+        self.assertLess(fn.index("if (!interactive_mode) deliver_input_events(1);"),
+                        fn.index("if (hit_probe_deferred.pending) {"))
 
     def test_probe_resolves_qt_symbols_via_rtld_default(self):
         for name, symbol in HIT_SYMBOLS:
@@ -158,6 +211,30 @@ class BridgeProbeTest(unittest.TestCase):
                           "free(", "malloc("):
             self.assertNotIn(forbidden, block,
                              f"hit_probe_log must not {forbidden}")
+
+
+BRIDGE_VARIANTS = (
+    ("default", ()),
+    ("minimal", ("-DNAC_RT_MINIMAL",)),
+    ("diag", ("-DNAC_BRIDGE_DIAG_MENU",)),
+    ("minimal+diag", ("-DNAC_RT_MINIMAL", "-DNAC_BRIDGE_DIAG_MENU")),
+)
+
+
+class BridgeSyntaxTest(unittest.TestCase):
+    """cc -fsyntax-only on every bridge build variant (host toolchain)."""
+
+    def test_all_variants_syntax_check(self):
+        cc = shutil.which("cc") or shutil.which("clang")
+        if not cc:
+            self.skipTest("no host cc")
+        for label, defines in BRIDGE_VARIANTS:
+            with self.subTest(variant=label):
+                proc = subprocess.run(
+                    [cc, "-fsyntax-only", *defines, str(BRIDGE)],
+                    capture_output=True, text=True, timeout=120)
+                self.assertEqual(proc.returncode, 0,
+                                 f"{label}: {proc.stdout}{proc.stderr}")
 
 
 class HostHarnessTest(unittest.TestCase):

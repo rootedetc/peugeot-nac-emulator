@@ -2367,6 +2367,20 @@ static void hit_probe_log(void *win, double wx, double wy) {
     if (n > 0) fprintf(stderr, "%s\n", line);
 }
 
+/* Deferred hit probe (Wave 14 Slot 1 gap): in interactive mode the NACI
+ * socket thread calls deliver_input_events(0), where hit_probe_log() must
+ * never run (all of its Qt access is GUI-thread only). A release delivered
+ * there latches its coordinates into this struct instead — data stores
+ * first, volatile flag last, zero Qt calls on the socket thread — and the
+ * next eglSwapBuffers (GUI thread, the point where deliver_input_events(1)
+ * runs) drains it: clear the flag, then log. Single producer / single
+ * consumer with a volatile handoff, the same idiom as the input queue. */
+static struct {
+    volatile int pending;
+    void *win;
+    double x, y;
+} hit_probe_deferred;
+
 /* gui_thread=1 when called from eglSwapBuffers (Qt GUI thread); 0 when called
  * from the NACI socket thread in interactive mode. The stock activation API
  * starts a QTimer and must only be driven from the GUI thread. */
@@ -2416,9 +2430,18 @@ static void deliver_input_events(int gui_thread) {
         double local[2] = {(double)e.x, (double)e.y};
         handle_mouse(win, local, local, buttons_state, 0 /*NoModifier*/, 0 /*MouseEventNotSynthesized*/);
         /* Opt-in passive hit observer (NAC_RT_HIT_PROBE=1, see hit_probe_log):
-         * one read-only line per delivered release, GUI thread only. */
-        if (gui_thread && e.type == 2 && hit_probe_enabled())
-            hit_probe_log(win, (double)e.x, (double)e.y);
+         * one read-only line per delivered release. On the GUI thread log
+         * directly; on the socket thread latch only (see hit_probe_deferred). */
+        if (e.type == 2 && hit_probe_enabled()) {
+            if (gui_thread)
+                hit_probe_log(win, (double)e.x, (double)e.y);
+            else {
+                hit_probe_deferred.win = win;
+                hit_probe_deferred.x = (double)e.x;
+                hit_probe_deferred.y = (double)e.y;
+                hit_probe_deferred.pending = 1;
+            }
+        }
         /* Stock activation completion (carousel witness only): the BaseScreen
          * base class consumes raw window mouse input by design, so the vehicle
          * drives tiles through the focus/activate channel (the rotary-knob
@@ -3232,6 +3255,15 @@ unsigned eglSwapBuffers(void *display, void *surface) {
      * In interactive mode the socket thread delivers immediately instead,
      * because the HMI stops swapping once the menu is idle. */
     if (!interactive_mode) deliver_input_events(1);
+    /* Deferred hit probe drain (GUI thread): a release latched by the socket
+     * thread above is logged here, at the first swap after it. Interactive
+     * mode never reaches the deliver_input_events(1) call above, so this is
+     * the drain point for that path. */
+    if (hit_probe_deferred.pending) {
+        hit_probe_deferred.pending = 0;
+        hit_probe_log(hit_probe_deferred.win, hit_probe_deferred.x,
+                      hit_probe_deferred.y);
+    }
     /* Native tile navigation runs on this GUI thread (it starts timers and
      * emits signals); before the frame so its 5 s stream window counts from
      * after the activation. */
