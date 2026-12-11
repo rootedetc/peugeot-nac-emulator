@@ -1,0 +1,40 @@
+{
+  "app_pid": 1490,
+  "app_running": true,
+  "boot_console": "evidence/carplay-s2-unit-2026-12-11-slot5/boot/console.log",
+  "boot_rc": 0,
+  "boot_seconds": 109.8,
+  "carplay_app_running": true,
+  "carplay_qt_service_owned": false,
+  "coprocessor": {
+    "i2c_nodes": 3,
+    "known": true,
+    "present": true
+  },
+  "coprocessor_present": true,
+  "dipo_gate": "open-unproven",
+  "dipo_gate_line": null,
+  "dipo_key": "ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000",
+  "dipo_pcl_gate": {
+    "key": "ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000",
+    "log_line": null,
+    "value": "open-unproven"
+  },
+  "finished": "2026-12-11T19:19:37",
+  "gate": "tools/qemu_gate.sh",
+  "installability_verified": false,
+  "installable": false,
+  "lane": "W-CARPLAY-S1",
+  "mapped_pids": [],
+  "owned": false,
+  "owner": null,
+  "pass": false,
+  "reason": "dipo_gate_no_data",
+  "snapshot": "on",
+  "sweep_complete": true,
+  "sweep_delivery": "stock-lane-image (nac-full/scripts/cps1-sweep.sh via report.sh)",
+  "unfoc_state": "unknown",
+  "unit_known": true,
+  "unit_state": "active",
+  "vehicle_tested": false
+}
