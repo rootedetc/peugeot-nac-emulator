@@ -34,7 +34,8 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-10.md` | **Current board (authoritative):** December 10–11 waves, honest % progress snapshot, and carry-forward queue. |
+| `notes/STATUS-2026-12-11.md` | **Current board (authoritative):** December 11 Waves 12–14, `mms.service` ownership breakthrough, and carry-forward queue. |
+| `notes/STATUS-2026-12-10.md` | **Prior board:** December 10 waves and midnight wrap-up. |
 | `notes/re/media-mms-launch-2026-12-10.md` | **Media:** `mms.service` multi-user closure gap and Slot 8 `ListDevices`/ownership analysis. |
 | `notes/re/sidebar-double-gear-2026-12-10.md` | **Sidebar visual bug:** root cause of double-gear Settings icon on left bar (role-4 compositor placement). |
 | `notes/re/carplay-emulator-plan-2026-12-10.md` | **CarPlay:** macOS QEMU USB probe, staged S1–S3 shim boundary, and real-iPhone passthrough verdict. |
