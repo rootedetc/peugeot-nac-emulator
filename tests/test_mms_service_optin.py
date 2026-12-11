@@ -14,6 +14,11 @@ Covers:
 * Default (unset or 0) never starts the binary.
 * ``NAC_RT_MMS_SERVICE=1`` starts it with both D-Bus env variables pointing at
   the lane bus and logs NAC_RT_MMS_SERVICE_START / PID / NAME / EXIT markers.
+* ``NAC_RT_MMS_JUKEBOX_REG=1`` (default 0) makes one read-only
+  ``Manager.ListDevices`` call against the owned name after ``owned=1`` and
+  logs NAC_RT_MMS_DEVICES* markers (Wave 22 mms-jukebox lane); it is skipped
+  with ``reason=no_owner`` when the name is unowned, and ``CreateCustomDevice``
+  is deliberately never called (no documented D-Bus signature; read-write).
 * Shell syntax (`sh -n`) on the touched guest scripts.
 """
 import ast
@@ -47,21 +52,75 @@ FAKE_MMS = r"""#!/bin/sh
 exit 0
 """
 
+# Every stub logs its argv to $FAKE_DBUS_LOG so the tests can prove *which*
+# methods were called (ListDevices must never fire unless the opt-in is set).
 FAKE_DBUS_OWNED = r"""#!/bin/sh
+echo "FAKE_DBUS_CALL $*" >> "$FAKE_DBUS_LOG"
 case "$*" in
     *NameHasOwner*)
         echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
         echo "   boolean true"
+        ;;
+    *ListDevices*)
+        echo "method return sender=:1.0 -> dest=:1.2 reply_serial=2"
+        echo "   array ["
+        echo "      struct {"
+        echo '         string "jukebox"'
+        echo '         string "Jukebox"'
+        echo '         string ""'
+        echo '         string ""'
+        echo "         int32 0"
+        echo "         uint32 0"
+        echo "      }"
+        echo "      struct {"
+        echo '         string "usb-0"'
+        echo '         string "USB stick"'
+        echo '         string ""'
+        echo '         string ""'
+        echo "         int32 1"
+        echo "         uint32 2"
+        echo "      }"
+        echo "   ]"
+        ;;
+esac
+exit 0
+"""
+
+FAKE_DBUS_OWNED_EMPTY = r"""#!/bin/sh
+echo "FAKE_DBUS_CALL $*" >> "$FAKE_DBUS_LOG"
+case "$*" in
+    *NameHasOwner*)
+        echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
+        echo "   boolean true"
+        ;;
+    *ListDevices*)
+        echo "method return sender=:1.0 -> dest=:1.2 reply_serial=2"
+        echo "   array []"
         ;;
 esac
 exit 0
 """
 
 FAKE_DBUS_UNOWNED = r"""#!/bin/sh
+echo "FAKE_DBUS_CALL $*" >> "$FAKE_DBUS_LOG"
 case "$*" in
     *NameHasOwner*)
         echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
         echo "   boolean false"
+        ;;
+esac
+exit 0
+"""
+
+FAKE_DBUS_FAIL = r"""#!/bin/sh
+echo "FAKE_DBUS_CALL $*" >> "$FAKE_DBUS_LOG"
+case "$*" in
+    *NameHasOwner*)
+        echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
+        echo "   boolean true"
+        ;;
+    *ListDevices*)
+        exit 1
         ;;
 esac
 exit 0
@@ -114,6 +173,24 @@ class HookScript(unittest.TestCase):
         self.assertIn('"${NAC_RT_MMS_SERVICE:-0}" = "1" ] ||', text)
         self.assertIn("NAC_RT_MMS_SERVICE_SKIPPED", text)
 
+    def test_jukebox_reg_is_opt_in_by_default(self):
+        text = HOOK.read_text()
+        self.assertIn('"${NAC_RT_MMS_JUKEBOX_REG:-0}" = "1"', text)
+
+    def test_device_probe_is_listdevices_read_only(self):
+        # Read-only by construction: the probe may only call ListDevices on
+        # the same path/iface the shipped Media app uses. CreateCustomDevice
+        # has no documented D-Bus signature (only the in-binary class
+        # dispatch, stockwriter note 2.3) and is a read-write call that
+        # forks a plugin child, so it must never be invoked - the hook
+        # documents the skip instead.
+        text = HOOK.read_text()
+        self.assertIn("com.contiautomotive.Multimedia.Manager.ListDevices", text)
+        self.assertIn("--print-reply", text)
+        self.assertIn(
+            "NAC_RT_MMS_DEVICES_CREATE_SKIPPED "
+            "reason=no_documented_dbus_signature", text)
+
 
 class Forwarding(unittest.TestCase):
     @classmethod
@@ -137,6 +214,16 @@ class Forwarding(unittest.TestCase):
         efa = _load_audit()
         got = efa.audit(["NAC_RT_MMS_SERVICE"])
         self.assertEqual(got["NAC_RT_MMS_SERVICE"], efa.FORWARDED_PREFIXED)
+
+    def test_jukebox_reg_is_forwarded_prefixed(self):
+        # Wave 22 mms-jukebox: the hook reads ${NAC_RT_MMS_JUKEBOX_REG:-0}
+        self.assertIn("MMS_JUKEBOX_REG", self.prefixed,
+                      "NAC_RT_MMS_JUKEBOX_REG is not forwarded: the device "
+                      "probe would never run (the inert-knob class again)")
+        self.assertNotIn("NAC_RT_MMS_JUKEBOX_REG", self.verbatim)
+        efa = _load_audit()
+        got = efa.audit(["NAC_RT_MMS_JUKEBOX_REG"])
+        self.assertEqual(got["NAC_RT_MMS_JUKEBOX_REG"], efa.FORWARDED_PREFIXED)
 
     def test_knob_is_validated_as_a_01_toggle(self):
         # the hook compares exactly '1'; the 0/1 validation loop is the
@@ -171,6 +258,10 @@ class Forwarding(unittest.TestCase):
             any("MMS_SERVICE" in names for names in toggle_tuples),
             "NAC_RT_MMS_SERVICE is not validated as a 0/1 toggle: a typo "
             "would fail in the guest, not here")
+        self.assertTrue(
+            any("MMS_JUKEBOX_REG" in names for names in toggle_tuples),
+            "NAC_RT_MMS_JUKEBOX_REG is not validated as a 0/1 toggle: a "
+            "typo would fail in the guest, not here")
 
 
 class HookBehaviour(unittest.TestCase):
@@ -181,6 +272,7 @@ class HookBehaviour(unittest.TestCase):
         self.bin = self.td / "bin"
         self.bin.mkdir()
         self.fake_mms_log = self.td / "fake-mms.log"
+        self.fake_dbus_log = self.td / "fake-dbus.log"
         self.fake_mms = self.bin / "fake-mms"
         self.fake_mms.write_text(FAKE_MMS)
         self.fake_mms.chmod(0o755)
@@ -197,6 +289,7 @@ class HookBehaviour(unittest.TestCase):
         env.update({
             "PATH": str(self.bin) + os.pathsep + env.get("PATH", ""),
             "FAKE_MMS_LOG": str(self.fake_mms_log),
+            "FAKE_DBUS_LOG": str(self.fake_dbus_log),
             "NAC_RT_MMS_SERVICE_BIN": str(self.fake_mms),
             "NAC_RT_MMS_SERVICE_OWN_WAIT_SECS": "2",
         })
@@ -266,6 +359,75 @@ class HookBehaviour(unittest.TestCase):
         self.assertIn("NAC_RT_MMS_SERVICE_NO_BIN bin=", r.stdout)
         self.assertIn("HOOK_RC=0", r.stdout)
         self.assertFalse(self.fake_mms_log.exists())
+
+    # --- NAC_RT_MMS_JUKEBOX_REG: the read-only device probe ---------------
+
+    def _dbus_calls(self):
+        if not self.fake_dbus_log.exists():
+            return []
+        return self.fake_dbus_log.read_text().splitlines()
+
+    def test_reg_default_off_makes_no_listdevices_call(self):
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NAC_RT_MMS_SERVICE_NAME owned=1 wait=", r.stdout)
+        self.assertNotIn("NAC_RT_MMS_DEVICES", r.stdout)
+        self.assertFalse(any("ListDevices" in c for c in self._dbus_calls()),
+                         "ListDevices fired with the knob off")
+
+    def test_reg_on_owned_lists_devices(self):
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1",
+                            "NAC_RT_MMS_JUKEBOX_REG": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn("NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=0", out)
+        self.assertIn("NAC_RT_MMS_DEVICES count=2", out)
+        self.assertIn("NAC_RT_MMS_DEVICES_ENTRY dev=1 jukebox", out)
+        self.assertIn("NAC_RT_MMS_DEVICES_ENTRY dev=2 usb-0", out)
+        self.assertIn(
+            "NAC_RT_MMS_DEVICES_CREATE_SKIPPED "
+            "reason=no_documented_dbus_signature", out)
+        self.assertTrue(any("ListDevices" in c for c in self._dbus_calls()))
+        # read-only probe: nothing but NameHasOwner + ListDevices was sent
+        self.assertTrue(all("CreateCustomDevice" not in c
+                            for c in self._dbus_calls()))
+
+    def test_reg_on_owned_empty_list_logs_count_zero(self):
+        dbus = self.bin / "dbus-send"
+        dbus.write_text(FAKE_DBUS_OWNED_EMPTY)
+        dbus.chmod(0o755)
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1",
+                            "NAC_RT_MMS_JUKEBOX_REG": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn("NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=0", out)
+        self.assertIn("NAC_RT_MMS_DEVICES count=0", out)
+        self.assertNotIn("NAC_RT_MMS_DEVICES_ENTRY", out)
+
+    def test_reg_on_unowned_skips_without_calling(self):
+        dbus = self.bin / "dbus-send"
+        dbus.write_text(FAKE_DBUS_UNOWNED)
+        dbus.chmod(0o755)
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1",
+                            "NAC_RT_MMS_JUKEBOX_REG": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn("NAC_RT_MMS_DEVICES_SKIPPED reason=no_owner", out)
+        self.assertNotIn("NAC_RT_MMS_DEVICES_CALL", out)
+        self.assertNotIn("NAC_RT_MMS_DEVICES count=", out)
+        self.assertFalse(any("ListDevices" in c for c in self._dbus_calls()))
+
+    def test_reg_on_dbus_failure_logs_rc_and_no_count(self):
+        dbus = self.bin / "dbus-send"
+        dbus.write_text(FAKE_DBUS_FAIL)
+        dbus.chmod(0o755)
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1",
+                            "NAC_RT_MMS_JUKEBOX_REG": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn("NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=1", out)
+        self.assertNotIn("NAC_RT_MMS_DEVICES count=", out)
+        self.assertNotIn("NAC_RT_MMS_DEVICES_ENTRY", out)
 
 
 if __name__ == "__main__":

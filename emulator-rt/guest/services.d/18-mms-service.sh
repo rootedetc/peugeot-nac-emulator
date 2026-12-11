@@ -23,6 +23,17 @@
 #                                (default /usr/bin/mms = the shipped ExecStart)
 #   NAC_RT_MMS_SERVICE_OWN_WAIT_SECS   bounded wait for the bus name (20)
 #   NAC_RT_MMS_SERVICE_EXIT_WATCH=0    disable the exit watcher
+#   NAC_RT_MMS_JUKEBOX_REG=1     after owned=1, make one read-only
+#                                Manager.ListDevices call against the running
+#                                mms and log what devices it reports (default
+#                                0: no call at all). Read-only by construction:
+#                                ListDevices only. CreateCustomDevice is
+#                                deliberately NOT called - the notes document
+#                                only its in-binary handler class dispatch
+#                                (class 0x800, device type 0x802;
+#                                notes/re/media-stockwriter-2026-12-07.md 2.3),
+#                                not its D-Bus signature, and it is a
+#                                read-write call that forks a plugin child.
 #
 # Markers:
 #   NAC_RT_MMS_SERVICE_SKIPPED        knob off (the default boot)
@@ -30,6 +41,12 @@
 #   NAC_RT_MMS_SERVICE_ALREADY        already running (pid file liveness)
 #   NAC_RT_MMS_SERVICE_START bin=.. pid=..
 #   NAC_RT_MMS_SERVICE_NAME owned=0|1 wait=Ns name=com.contiautomotive.Multimedia
+#   NAC_RT_MMS_DEVICES_SKIPPED reason=no_owner        reg probe + unowned name
+#   NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=0   the read-only probe
+#   NAC_RT_MMS_DEVICES count=N                        structs in the reply
+#   NAC_RT_MMS_DEVICES_ENTRY dev=N <string values>    one line per device
+#   NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=...      why CreateCustomDevice
+#                                                     is not called
 #   NAC_RT_MMS_SERVICE_EXIT pid=.. rc=N   process died (with the last log lines)
 #   NAC_RT_MMS_SERVICE_WATCH pid=..       exit-watcher subshell pid
 
@@ -88,6 +105,47 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
         --reply-timeout=1000 --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.NameHasOwner string:com.contiautomotive.Multimedia \
         2>/dev/null | grep -q 'boolean true' && echo 1 || echo 0) wait=${n}s"
+    # Opt-in read-only device probe (NAC_RT_MMS_JUKEBOX_REG=1, default 0):
+    # one Manager.ListDevices call, same path/iface the shipped Media app
+    # uses. Wave 16 Slot 8 proved the call pattern reaches the running mms
+    # but returned empty - this marker set turns "what does mms report" into
+    # logged evidence without any write against the stock binary.
+    if [ "${NAC_RT_MMS_JUKEBOX_REG:-0}" = "1" ]; then
+        nac_mms_owned=$(dbus-send --system --print-reply --reply-timeout=1000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.NameHasOwner \
+            string:com.contiautomotive.Multimedia 2>/dev/null \
+            | grep -q 'boolean true' && echo 1 || echo 0)
+        if [ "$nac_mms_owned" != "1" ]; then
+            echo "NAC_RT_MMS_DEVICES_SKIPPED reason=no_owner"
+        else
+            nac_mms_devices=$(dbus-send --system --print-reply \
+                --reply-timeout=2000 \
+                --dest=com.contiautomotive.Multimedia \
+                /com/contiautomotive/Multimedia \
+                com.contiautomotive.Multimedia.Manager.ListDevices 2>&1)
+            rc=$?
+            echo "NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=$rc"
+            if [ "$rc" = "0" ]; then
+                # Reply signature a(ssssiu); one "struct {" per device.
+                nac_mms_count=$(printf '%s\n' "$nac_mms_devices" \
+                    | grep -c 'struct {')
+                echo "NAC_RT_MMS_DEVICES count=$nac_mms_count"
+                printf '%s\n' "$nac_mms_devices" | awk '
+                    /struct \{/ { n++; buf=""; ind=1; next }
+                    ind && /string / {
+                        line=$0; sub(/.*string /, "", line)
+                        gsub(/"/, "", line)
+                        buf = buf (buf == "" ? "" : " ") line
+                    }
+                    ind && /\}/ {
+                        print "NAC_RT_MMS_DEVICES_ENTRY dev=" n " " buf
+                        ind=0
+                    }'
+            fi
+            echo "NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=no_documented_dbus_signature"
+        fi
+    fi
     if [ "${NAC_RT_MMS_SERVICE_EXIT_WATCH:-1}" != "1" ]; then
         exit 0
     fi

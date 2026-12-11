@@ -1391,6 +1391,12 @@ def main():
                  # the knob never reaches the guest and the boot stays in the
                  # proven provider_never_started state.
                  'MMS_SERVICE',
+                 # 2026-12-11 mms-jukebox (Wave 22): opt-in read-only
+                 # Manager.ListDevices probe after the ownership verdict
+                 # (services.d/18-mms-service.sh). Without this forward the
+                 # device probe never runs and ListDevices stays
+                 # unobserved (Wave 16 Slot 8 returned empty).
+                 'MMS_JUKEBOX_REG',
                  # 2026-12-11 hit-probe (Wave 12 Settings lane): the bridge's
                  # opt-in passive hit observer (NAC_RT_HIT_PROBE=1) logs what
                  # the shipped QQuick scene graph has under a delivered
@@ -1675,6 +1681,9 @@ def main():
                  # 2026-12-11 mms-closure: the hook compares exactly '1', so a
                  # typo (e.g. 'true') fails here, not silently in the guest.
                  'MMS_SERVICE',
+                 # 2026-12-11 mms-jukebox: the hook compares exactly '1' for
+                 # the opt-in ListDevices probe too.
+                 'MMS_JUKEBOX_REG',
                  # 2026-12-11 hit-probe: nac_hit_probe_enabled() likewise
                  # accepts only exactly "1".
                  'HIT_PROBE'):
