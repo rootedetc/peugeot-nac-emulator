@@ -23,6 +23,10 @@ Pinned contract:
   placed on the right sidebar;
 - all bridge build variants still compile (cc -fsyntax-only): default,
   NAC_RT_MINIMAL, NAC_BRIDGE_DIAG_MENU and both flags together;
+- the Wave 12 diagnostic (first 8 calls per function, no env knob) pins
+  NAC_RT_COMP_TRACE lines in comp_store, comp_store_qimage and
+  comp_recompose_and_send, each reporting fn/role/w/h/dst_x, so a single
+  gated run shows which path draws the RW status bar (double gear);
 - no shipped firmware/QML/binary bytes are touched by this change.
 """
 import re
@@ -126,6 +130,57 @@ class BridgeCropTest(unittest.TestCase):
         # The change is emulator-shim-only: no decomp/ path may appear in the
         # bridge diff surface this test pins.
         self.assertNotIn("decomp/", self.code)
+
+
+class BridgeTraceTest(unittest.TestCase):
+    """Wave 12 diagnostic: bounded NAC_RT_COMP_TRACE lines.
+
+    In Wave 12 slot 6 NAC_RT_STATUSBAR_ATTACH attached both
+    LWHDScreenUILogicZ5 and RWHDScreenUILogicZ5 yet NAC_RT_STATUSBAR_CROP
+    never fired and the double gear survived. The trace must therefore fire
+    on EVERY comp_store / comp_store_qimage / comp_recompose_and_send call
+    (first 8 per function, no env knob) and report the post-crop dst_x, so
+    one gated run shows which fn/role/w/h/dst_x draws the RW bar.
+    """
+
+    def setUp(self):
+        self.code = C_COMMENT.sub("", BRIDGE.read_text())
+
+    def trace_line(self, fn):
+        needle = f'"NAC_RT_COMP_TRACE fn={fn} role=%d w=%d h=%d dst_x=%d\\n"'
+        self.assertIn(needle, self.code, f"trace line for fn={fn} missing")
+        return self.code.index(needle)
+
+    def test_store_trace_is_bounded_and_post_crop(self):
+        guard = self.code.index("if (!srf || w <= 0 || h <= 0 || w > 4096")
+        crop = self.code.index("store_w = crop.src_w; store_x = crop.src_x;")
+        trace = self.trace_line("store")
+        self.assertIn("static unsigned comp_trace_store;", self.code)
+        self.assertIn("if (comp_trace_store < 8) {", self.code)
+        # only real stores are counted, and dst_x is the post-crop strip x
+        self.assertLess(guard, trace)
+        self.assertLess(crop, trace)
+
+    def test_qimage_trace_is_bounded_and_post_crop(self):
+        guard = self.code.index(
+            "if (!srf || !topdown || w <= 0 || h <= 0 || w > 4096")
+        side = self.code.index("if (right_px > left_px) x0 = w - cw;")
+        trace = self.trace_line("qimage")
+        self.assertIn("static unsigned comp_trace_qimage;", self.code)
+        self.assertIn("if (comp_trace_qimage < 8) {", self.code)
+        self.assertLess(guard, trace)
+        self.assertLess(side, trace)
+
+    def test_recompose_trace_reports_the_rw_placement(self):
+        trace = self.trace_line("recompose")
+        self.assertIn("static unsigned comp_trace_recompose;", self.code)
+        self.assertIn("if (comp_trace_recompose < 8) {", self.code)
+        # the logged dst_x is the placement the blit loop actually uses
+        self.assertIn("rw ? fw - rw->w : -1", self.code)
+        self.assertIn("comp_surfaces[i].role == 4 && comp_surfaces[i].has",
+                      self.code)
+        # inside comp_recompose_and_send, before the frame is cached
+        self.assertLess(trace, self.code.index("cache_frame(comp_canvas, fw, fh);"))
 
 
 class HostHarnessTest(unittest.TestCase):

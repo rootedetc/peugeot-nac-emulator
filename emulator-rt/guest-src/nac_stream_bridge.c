@@ -913,6 +913,16 @@ static int comp_store(void *window, const unsigned char *rgba, int w, int h) {
             }
         }
     }
+    /* Wave 12 diagnostic (first 8 calls only, no env knob): which fn/role/w/h
+     * and post-crop dst_x actually store each window, so one gated run shows
+     * where the RW bar (double-gear) pixels come from. */
+    static unsigned comp_trace_store;
+    if (comp_trace_store < 8) {
+        comp_trace_store++;
+        fprintf(stderr,
+                "NAC_RT_COMP_TRACE fn=store role=%d w=%d h=%d dst_x=%d\n",
+                srf->role, w, h, store_x);
+    }
     if (!srf->rgba || srf->w != store_w || srf->h != h) {
         free(srf->rgba);
         srf->rgba = malloc((__SIZE_TYPE__)store_w * h * 4);
@@ -1029,6 +1039,22 @@ static void comp_recompose_and_send(int fw, int fh) {
                 comp_blit(srf, comp_canvas, fw, fh, 0, 0);
         }
     }
+    /* Same Wave 12 diagnostic (first 8 calls): the RW strip placement the
+     * recompositor actually uses this call, even when no crop fired. */
+    static unsigned comp_trace_recompose;
+    if (comp_trace_recompose < 8) {
+        struct comp_surface *rw = 0;
+        for (int i = 0; i < comp_surface_count; ++i)
+            if (comp_surfaces[i].role == 4 && comp_surfaces[i].has) {
+                rw = &comp_surfaces[i];
+                break;
+            }
+        comp_trace_recompose++;
+        fprintf(stderr,
+                "NAC_RT_COMP_TRACE fn=recompose role=%d w=%d h=%d dst_x=%d\n",
+                rw ? 4 : 0, rw ? rw->w : 0, rw ? rw->h : 0,
+                rw ? fw - rw->w : -1);
+    }
     cache_frame(comp_canvas, fw, fh);
 #ifdef NAC_BRIDGE_DIAG_MENU
     if (screen_mode == 0) {
@@ -1091,6 +1117,15 @@ static int comp_store_qimage(void *window, const unsigned char *topdown,
             }
         }
         if (right_px > left_px) x0 = w - cw;
+    }
+    /* Same Wave 12 diagnostic (first 8 calls): the role and post-crop dst_x
+     * the QImage path stores. */
+    static unsigned comp_trace_qimage;
+    if (comp_trace_qimage < 8) {
+        comp_trace_qimage++;
+        fprintf(stderr,
+                "NAC_RT_COMP_TRACE fn=qimage role=%d w=%d h=%d dst_x=%d\n",
+                role, w, h, x0);
     }
     if (!srf->rgba || srf->w != cw || srf->h != h) {
         free(srf->rgba);
