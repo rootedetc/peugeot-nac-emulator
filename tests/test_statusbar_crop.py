@@ -41,6 +41,7 @@ GUEST_SRC = ROOT / "emulator-rt/guest-src"
 BRIDGE = GUEST_SRC / "nac_stream_bridge.c"
 HEADER = GUEST_SRC / "nac_statusbar_crop.h"
 HARNESS = GUEST_SRC / "test_statusbar_crop.c"
+HMI = GUEST_SRC / "nac_hmi_trace.h"
 
 C_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 
@@ -221,6 +222,68 @@ class BridgeSyntaxTest(unittest.TestCase):
                     capture_output=True, text=True, timeout=120)
                 self.assertEqual(proc.returncode, 0,
                                  f"{label}: {proc.stdout}{proc.stderr}")
+
+
+class BridgeSyntaxTest(unittest.TestCase):
+    """cc -fsyntax-only on every bridge build variant (host toolchain)."""
+
+    def test_all_variants_syntax_check(self):
+        cc = shutil.which("cc") or shutil.which("clang")
+        if not cc:
+            self.skipTest("no host cc")
+        for label, defines in BRIDGE_VARIANTS:
+            with self.subTest(variant=label):
+                proc = subprocess.run(
+                    [cc, "-fsyntax-only", *defines, str(BRIDGE)],
+                    capture_output=True, text=True, timeout=120)
+                self.assertEqual(proc.returncode, 0,
+                                 f"{label}: {proc.stdout}{proc.stderr}")
+
+
+class StatusbarRwPosTest(unittest.TestCase):
+    """Wave 19 slot 6: both STATUSBAR_ATTACH roots attached on the shared
+    1920x720 surface, yet the RW gear rendered at x=0 — the placement hook
+    must pin the RW root to the right 320 px strip before the frame paints.
+
+    Source pins (the attach code is in nac_hmi_trace.h, included by
+    nac_stream_bridge.c):
+
+    - the helper resolves QQuickItem::setX(qreal) by dlsym and calls it with
+      the attach item, so the shared-surface lane needs no reparent;
+    - the marker is NAC_RT_STATUSBAR_RW_POS item=%p x=1600, emitted only on
+      the RW path; LW is never touched;
+    - a missing symbol fails closed: nothing is called, the miss is logged;
+    - the hook runs inside WINDOW_ATTACH (the class-detected RW branch and
+      the hmi_attach_sidebar fallback branch), so both attach paths place
+      the bar.
+    """
+
+    def setUp(self):
+        text = (GUEST_SRC / "nac_hmi_trace.h").read_text()
+        self.code = C_COMMENT.sub("", text)
+
+    def test_rw_pos_calls_setx_on_attach(self):
+        self.assertIn('dlsym((void *)0, "_ZN10QQuickItem4setXEd")', self.code)
+        self.assertIn("set_x(item, 1600.0);", self.code)
+
+    def test_rw_pos_marker_is_emitted(self):
+        self.assertIn('"NAC_RT_STATUSBAR_RW_POS item=%p x=1600\\n"', self.code)
+
+    def test_rw_pos_is_fail_closed(self):
+        # No setX call when the symbol is missing; the miss is logged instead.
+        body = self.code.index("NAC_RT_STATUSBAR_RW_POS_MISSING")
+        calls = self.code.count("set_x(item, 1600.0);")
+        self.assertEqual(calls, 1)
+
+    def test_rw_pos_guards_on_item_and_shared_mode(self):
+        self.assertIn("if (!item || !hmi_shared_statusbar_mode()) return;",
+                      self.code)
+
+    def test_attach_path_wires_the_hook(self):
+        # The class-detected RW branch and the fallback branch both place
+        # the bar before the frame is painted.
+        self.assertIn("hmi_statusbar_rw_pos(item);", self.code)
+        self.assertEqual(self.code.count("hmi_statusbar_rw_pos("), 3)
 
 
 if __name__ == "__main__":

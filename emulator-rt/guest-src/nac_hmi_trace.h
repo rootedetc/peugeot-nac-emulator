@@ -741,6 +741,25 @@ static int hmi_statusbar_grab_allowed(void)
     return 0;
 }
 
+/* Wave 19 slot 6 evidence: both NAC_RT_STATUSBAR_ATTACH roots attached while
+ * the shared 1920x720 surface was active, yet both bars painted at (0,0) —
+ * the RW gear landed on the left sidebar (double gear). Place the RW root at
+ * the right 320 px strip of the 1920x720 WHD frame via QQuickItem::setX.
+ * Fail-closed: when the symbol is missing nothing is called and the miss is
+ * logged; LW is never touched here. */
+static void hmi_statusbar_rw_pos(void *item)
+{
+    void (*set_x)(void *, double);
+    if (!item || !hmi_shared_statusbar_mode()) return;
+    set_x = dlsym((void *)0, "_ZN10QQuickItem4setXEd");
+    if (!set_x) {
+        fprintf(stderr, "NAC_RT_STATUSBAR_RW_POS_MISSING item=%p\n", item);
+        return;
+    }
+    set_x(item, 1600.0);
+    fprintf(stderr, "NAC_RT_STATUSBAR_RW_POS item=%p x=1600\n", item);
+}
+
 /* Secondary QQuickWindow eglSwapBuffers readback is black under minimalegl
  * (the status-bar windows share the main surface pointer in the trace). Qt's
  * own grabWindow() reads the real window scene; store those pixels in the
@@ -1411,6 +1430,7 @@ unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectang
                 hmi_sidebar_rw_window = window;
                 hmi_sidebar_rw_item = item;
                 hmi_force_statusline_visibility();
+                hmi_statusbar_rw_pos(item);
                 hmi_reparent_statusbar(item, 1);
                 if (getenv("NAC_RT_GROUP_DUMP")) hmi_dump_group_loaders(item);
             }
@@ -1428,7 +1448,10 @@ unsigned WINDOW_ATTACH(void *self, void *item, void *window, const void *rectang
             fprintf(stderr, "NAC_RT_STATUSBAR_ATTACH side=%s class=%s item=%p window=%p\n",
                     hmi_attach_sidebar == 1 ? "LW" : "RW", cls, item, window);
             if (hmi_attach_sidebar == 1) hmi_screen_kinds[0].seen_attach = 1;
-            else hmi_screen_kinds[1].seen_attach = 1;
+            else {
+                hmi_screen_kinds[1].seen_attach = 1;
+                hmi_statusbar_rw_pos(item);
+            }
         } else {
             fprintf(stderr, "NAC_RT_STATUSBAR_ATTACH_MISMATCH side=%s class=%s item=%p window=%p\n",
                     hmi_attach_sidebar == 1 ? "LW" : "RW", cls ? cls : "?", item, window);
