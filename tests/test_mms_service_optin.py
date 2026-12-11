@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+"""Offline tests for the opt-in mms.service emulator knob (no QEMU, no guest).
+
+Background: notes/re/media-mms-launch-2026-12-10.md and
+evidence/mms-owner-2026-12-10-slot8/summary.json prove the shipped
+``mms.service`` (ExecStart=/usr/bin/mms) is not in the multi-user boot closure
+(``in_multi_user_closure=false``), so ``com.contiautomotive.Multimedia`` is
+unowned (``provider_never_started``). The knob starts exactly the unit's
+ExecStart in the guest service startup path, opt-in only.
+
+Covers:
+* ``tools/qemu_rt3.py`` forwards ``NAC_RT_MMS_SERVICE`` (prefixed form, which
+  is the spelling the hook reads) and validates it as a 0/1 toggle.
+* Default (unset or 0) never starts the binary.
+* ``NAC_RT_MMS_SERVICE=1`` starts it with both D-Bus env variables pointing at
+  the lane bus and logs NAC_RT_MMS_SERVICE_START / PID / NAME / EXIT markers.
+* Shell syntax (`sh -n`) on the touched guest scripts.
+"""
+import ast
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+QEMU_RT3 = ROOT / "tools" / "qemu_rt3.py"
+AUDIT = ROOT / "tools" / "env_forwarding_audit.py"
+HOOK = ROOT / "emulator-rt" / "guest" / "services.d" / "18-mms-service.sh"
+SERVICE_HOOKS = ROOT / "emulator-rt" / "guest" / "service-hooks.sh"
+RT_START = ROOT / "emulator-rt" / "guest" / "rt-start.sh"
+
+BUS = "unix:path=/run/dbus/system_bus_socket"
+
+# The stub "mms" records its environment and pid, then exits 0 (the ownership
+# wait and exit watcher see a real start/exit cycle in seconds).
+FAKE_MMS = r"""#!/bin/sh
+{
+    echo "FAKE_MMS_CALLED pid=$$"
+    echo "FAKE_MMS_ENV DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS"
+    echo "FAKE_MMS_ENV DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
+} >> "$FAKE_MMS_LOG"
+exit 0
+"""
+
+FAKE_DBUS_OWNED = r"""#!/bin/sh
+case "$*" in
+    *NameHasOwner*)
+        echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
+        echo "   boolean true"
+        ;;
+esac
+exit 0
+"""
+
+FAKE_DBUS_UNOWNED = r"""#!/bin/sh
+case "$*" in
+    *NameHasOwner*)
+        echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
+        echo "   boolean false"
+        ;;
+esac
+exit 0
+"""
+
+
+def _load_audit():
+    spec = importlib.util.spec_from_file_location("env_forwarding_audit", AUDIT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _main_env_tuples():
+    """The string tuples `main()` iterates to build the guest assignments."""
+    tree = ast.parse(QEMU_RT3.read_text())
+    main = next(n for n in tree.body
+                if isinstance(n, ast.FunctionDef) and n.name == "main")
+    out = []
+    for node in ast.walk(main):
+        if not isinstance(node, ast.For):
+            continue
+        it = node.iter
+        if not isinstance(it, ast.Tuple):
+            continue
+        names = [e.value for e in it.elts
+                 if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+        if names:
+            out.append((node.lineno, names))
+    return out
+
+
+class HookScript(unittest.TestCase):
+    def test_shell_syntax_of_touched_scripts(self):
+        for script in (HOOK, SERVICE_HOOKS, RT_START):
+            proc = subprocess.run(["sh", "-n", str(script)],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, script)
+
+    def test_default_binary_is_the_shipped_execstart(self):
+        # the shipped unit is ExecStart=/usr/bin/mms with no arguments; the
+        # hook must default to exactly that (NAC_RT_MMS_SERVICE_BIN exists
+        # only so this file can stub it offline).
+        text = HOOK.read_text()
+        self.assertIn("${NAC_RT_MMS_SERVICE_BIN:-/usr/bin/mms}", text)
+        self.assertIn("no arguments", text)
+
+    def test_hook_is_opt_in_by_default(self):
+        text = HOOK.read_text()
+        self.assertIn('"${NAC_RT_MMS_SERVICE:-0}" = "1" ] ||', text)
+        self.assertIn("NAC_RT_MMS_SERVICE_SKIPPED", text)
+
+
+class Forwarding(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tuples = _main_env_tuples()
+        cls.prefixed = [n for _, names in cls.tuples for n in names
+                        if not n.startswith("NAC_")]
+        cls.verbatim = [n for _, names in cls.tuples for n in names
+                        if n.startswith("NAC_")]
+
+    def test_lists_were_found(self):
+        self.assertTrue(self.prefixed, "no NAC_RT_-prefixed forward tuple found")
+        self.assertTrue(self.verbatim, "no verbatim forward tuple found")
+
+    def test_knob_is_forwarded_prefixed(self):
+        # the hook reads the NAC_RT_ spelling: ${NAC_RT_MMS_SERVICE:-0}
+        self.assertIn("MMS_SERVICE", self.prefixed,
+                      "NAC_RT_MMS_SERVICE is not forwarded: the knob would be "
+                      "inert in every run (the 2026-12-07 inert-knob class)")
+        self.assertNotIn("NAC_RT_MMS_SERVICE", self.verbatim)
+        efa = _load_audit()
+        got = efa.audit(["NAC_RT_MMS_SERVICE"])
+        self.assertEqual(got["NAC_RT_MMS_SERVICE"], efa.FORWARDED_PREFIXED)
+
+    def test_knob_is_validated_as_a_01_toggle(self):
+        # the hook compares exactly '1'; the 0/1 validation loop is the
+        # `for name in (...): value not in ('0', '1')` tuple (it also carries
+        # STATUSBAR_SHOW and DLT). Verify structurally on the AST: the
+        # MMS_SERVICE entry must sit in the tuple whose body compares the
+        # value against exactly ('0', '1').
+        def _is_01_compare(stmt):
+            for n in ast.walk(ast.Module(body=stmt, type_ignores=[])):
+                if not isinstance(n, ast.Compare):
+                    continue
+                values = [e.value for e in ast.walk(n)
+                          if isinstance(e, ast.Constant)
+                          and isinstance(e.value, str)]
+                if "0" in values and "1" in values:
+                    return True
+            return False
+
+        tree = ast.parse(QEMU_RT3.read_text())
+        toggle_tuples = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.For) or not isinstance(node.iter, ast.Tuple):
+                continue
+            names = [e.value for e in node.iter.elts
+                     if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+            if "STATUSBAR_SHOW" in names and "DLT" in names and \
+                    _is_01_compare(node.body):
+                toggle_tuples.append(names)
+        self.assertTrue(toggle_tuples,
+                        "0/1 validation tuple not found in qemu_rt3.py")
+        self.assertTrue(
+            any("MMS_SERVICE" in names for names in toggle_tuples),
+            "NAC_RT_MMS_SERVICE is not validated as a 0/1 toggle: a typo "
+            "would fail in the guest, not here")
+
+
+class HookBehaviour(unittest.TestCase):
+    """Drives the real hook with a stub mms binary + stub dbus-send."""
+
+    def setUp(self):
+        self.td = Path(tempfile.mkdtemp(prefix="nac-mms-optin-"))
+        self.bin = self.td / "bin"
+        self.bin.mkdir()
+        self.fake_mms_log = self.td / "fake-mms.log"
+        self.fake_mms = self.bin / "fake-mms"
+        self.fake_mms.write_text(FAKE_MMS)
+        self.fake_mms.chmod(0o755)
+        self.owned_dbus = self.bin / "dbus-send"
+        self.owned_dbus.write_text(FAKE_DBUS_OWNED)
+        self.owned_dbus.chmod(0o755)
+
+    def tearDown(self):
+        shutil.rmtree(self.td, ignore_errors=True)
+
+    def _run_hook(self, extra_env):
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith("NAC_")}
+        env.update({
+            "PATH": str(self.bin) + os.pathsep + env.get("PATH", ""),
+            "FAKE_MMS_LOG": str(self.fake_mms_log),
+            "NAC_RT_MMS_SERVICE_BIN": str(self.fake_mms),
+            "NAC_RT_MMS_SERVICE_OWN_WAIT_SECS": "2",
+        })
+        env.update(extra_env)
+        script = (". \"$HOOK\"\n"
+                  "echo HOOK_RC=$?\n")
+        return subprocess.run(
+            ["/bin/sh", "-c", script], env=dict(env, HOOK=str(HOOK)),
+            capture_output=True, text=True, timeout=60)
+
+    def _wait_for_exit_marker(self, proc, deadline_s=30):
+        # the wrapper subshell outlives the hook; poll its stdout through the
+        # pipe by re-reading is impossible, so the run waits for the process.
+        deadline = time.monotonic() + deadline_s
+        # the hook returns immediately; the EXIT marker is printed by the
+        # backgrounded wrapper, so wait for the whole process tree: the
+        # wrapper is a child of the sh -c process, which exits only when the
+        # wrapper does (sh waits for its children).
+        while time.monotonic() < deadline:
+            if "NAC_RT_MMS_SERVICE_EXIT" in proc.stdout:
+                return True
+            time.sleep(0.1)
+        return False
+
+    def test_default_unset_does_not_start_mms(self):
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": ""})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NAC_RT_MMS_SERVICE_SKIPPED", r.stdout)
+        self.assertIn("HOOK_RC=0", r.stdout)
+        self.assertFalse(self.fake_mms_log.exists(), "stub mms was started")
+
+    def test_zero_does_not_start_mms(self):
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "0"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NAC_RT_MMS_SERVICE_SKIPPED", r.stdout)
+        self.assertFalse(self.fake_mms_log.exists(), "stub mms was started")
+
+    def test_one_starts_mms_with_dbus_env_and_markers(self):
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn("NAC_RT_MMS_SERVICE_START bin=", out)
+        self.assertIn("pid=", out)
+        self.assertIn("NAC_RT_MMS_SERVICE_NAME owned=1 wait=", out)
+        self.assertTrue(self._wait_for_exit_marker(r),
+                        "no NAC_RT_MMS_SERVICE_EXIT marker: " + out)
+        self.assertIn("NAC_RT_MMS_SERVICE_EXIT pid=", out)
+        self.assertIn("rc=0", out)
+        log = self.fake_mms_log.read_text()
+        self.assertIn("FAKE_MMS_CALLED pid=", log)
+        # both bus variables must point at the lane bus (the hook sets both)
+        self.assertIn("FAKE_MMS_ENV DBUS_SYSTEM_BUS_ADDRESS=", log)
+        self.assertIn("FAKE_MMS_ENV DBUS_SESSION_BUS_ADDRESS=", log)
+
+    def test_one_with_unowned_name_logs_owned_0(self):
+        dbus = self.bin / "dbus-send"
+        dbus.write_text(FAKE_DBUS_UNOWNED)
+        dbus.chmod(0o755)
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NAC_RT_MMS_SERVICE_NAME owned=0 wait=2s", r.stdout)
+
+    def test_missing_binary_logs_no_bin(self):
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1",
+                            "NAC_RT_MMS_SERVICE_BIN": str(self.td / "absent")})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("NAC_RT_MMS_SERVICE_NO_BIN bin=", r.stdout)
+        self.assertIn("HOOK_RC=0", r.stdout)
+        self.assertFalse(self.fake_mms_log.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

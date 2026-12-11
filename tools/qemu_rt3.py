@@ -1382,7 +1382,16 @@ def main():
                  # 2026-12-10 ICE-mode (opt-in): the Drive telecoding fixture
                  # switch and its operator-supplied payload bytes. Without the
                  # forward the seeder never runs and the knob is inert.
-                 'PCL_ICE', 'PCL_ICE_HY_PRESENT_BYTE', 'PCL_ICE_TYPE_ENERGIE_BYTE', 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
+                 'PCL_ICE', 'PCL_ICE_HY_PRESENT_BYTE', 'PCL_ICE_TYPE_ENERGIE_BYTE',
+                 # 2026-12-11 mms-closure (Wave 12): opt-in launch of the
+                 # SHIPPED mms.service ExecStart (/usr/bin/mms) from
+                 # services.d/18-mms-service.sh. The shipped unit is not in
+                 # the multi-user closure (notes/re/
+                 # media-mms-launch-2026-12-10.md), so without this forward
+                 # the knob never reaches the guest and the boot stays in the
+                 # proven provider_never_started state.
+                 'MMS_SERVICE',
+                 'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  # 2026-12-07 REGRESSION FIX: restored (dropped by 485db123);
                  # these become NAC_RT_EXT_TEMP_AVAIL / NAC_RT_EXT_TEMP_WAIT.
                  'EXT_TEMP_AVAIL', 'EXT_TEMP_WAIT',
@@ -1654,7 +1663,10 @@ def main():
                  'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP',
                  'HMI_TAIL', 'DLT', 'STATUSLINE_FORCE', 'DISPMGR_EARLY', 'MASTER_EARLY',
                  'DATETIME_DAEMON', 'STREAM_PARK',
-                 'VERBOSE', 'EV_ENABLED'):
+                 'VERBOSE', 'EV_ENABLED',
+                 # 2026-12-11 mms-closure: the hook compares exactly '1', so a
+                 # typo (e.g. 'true') fails here, not silently in the guest.
+                 'MMS_SERVICE'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')
