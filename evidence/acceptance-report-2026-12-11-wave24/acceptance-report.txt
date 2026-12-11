@@ -1,0 +1,34 @@
+D9 ACCEPTANCE REPORT  overall=FAIL  (PASS=1 FAIL=2 NO-CLAIM=3 NOT-RUN=1)
+generated=2026-12-11T18:40:23Z  head=5a5d1a473a736526f6f0d4cac964e64a0ff94d88(zeron/dec11-wave24-d9-refresh)  vehicle_tested=False installable=False
+
+ID    SCOPE   VERDICT   CRITERION / REASON
+----------------------------------------------------------------------------------------------------
+G1    in      FAIL      boot: all markers, stage 1 <= 45s
+      fastest complete boot: stage 1 54.9s exceeds the 45s budget (falcon-matrix-smp2)
+      evidence: boot-bench/falcon-matrix-smp2.json sha256=201c495780b8366d commit=abc27b0d2510 age=0.001d
+G2    in      FAIL      all six tiles open + return to HOME (counted stock 0x20)
+      contradicted tiles: media, phone, settings, drive (media: open=true on a summary that cannot define today's open (wrong field types / schema); phone: open=true on a summary that cannot define today's open (wrong field types / schema); settings: open=true on a summary that cannot define today's open (wrong field types / schema); drive: open=true on a summary that cannot define today's open (wrong field types / schema))
+      evidence: apps-2026-11-28/apps-i/summary.json sha256=0d0302284168c2eb commit=dbe30f51d783 age=0.001d
+        tile media    open=True  home=True  FAIL      open=true on a summary that cannot define today's open (wrong field types / sche
+        tile phone    open=True  home=True  FAIL      open=true on a summary that cannot define today's open (wrong field types / sche
+        tile settings open=True  home=True  FAIL      open=true on a summary that cannot define today's open (wrong field types / sche
+        tile drive    open=True  home=True  FAIL      open=true on a summary that cannot define today's open (wrong field types / sche
+        tile apps     open=False home=False NOT-RUN   tile did not open (pixels=0 threshold=2000 app timeout pixels=0; no stream conne
+        tile nav      open=False home=False NO-CLAIM  tile did not open (pixels=0 threshold=3000 app died before bus ownership; Aborte
+G3    in      PASS      status line: real clock + temperature rendered
+      statusline_acceptance ACCEPT for clock, temperature in statusline-2026-12-06/window-b-run1
+      evidence: statusline-2026-12-06/window-b-run1/console.log sha256=7bad19c442d06b42 commit=21b31a91c3ee age=0.001d
+G4    in      NO-CLAIM  climate: shipped climate UI from mock sensor data
+      service ownership observed but no witness summary.json with a captured climate frame
+      evidence: climate-g4-filtered-dlt-2026-12-10-slot3 sha256=- commit=836df5c0135d age=0.001d
+G5    in      NO-CLAIM  media: mock library rows through the stock indexer
+      no-reader: None
+      evidence: media-quiescent-stock-db-2026-12-10-slot7/console.log sha256=264c975f40fef9d6 commit=55216a14c6f9 age=0.001d
+G6    in      NOT-RUN   apps/internet: real Internet panel with a mock connectivity provider
+      key(s) absent: verdict, console
+      evidence: internet-app-dbus-2026-12-10-slot4/summary.json sha256=b440022be937e7c5 commit=ed6505fc3fdf age=0.001d
+G7    in      NO-CLAIM  settings: navigable shipped settings with mock vehicle data
+      shipped Settings identity: missing 'pclInitLibrary => Application: ovip-sys-hmi-settings'; profile-name row label empty (ink=0, text_px=0): the primary panel is up but no name is rendered (active profile Common, or the PCL name was not read)
+      evidence: settings-b9-rerun-2026-12-10-slot1/b9.json sha256=58761665f126a574 commit=7b50f6042701 age=0.001d
+
+exit 1 -> D9 RED (a criterion is FAIL / contradicted)
