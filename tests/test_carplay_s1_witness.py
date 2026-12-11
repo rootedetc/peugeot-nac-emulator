@@ -13,16 +13,19 @@ Run: python3 -m unittest tests.test_carplay_s1_witness -v
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import carplay_s1_witness as W  # noqa: E402
+import stock_full_boot as SFB  # noqa: E402
 
 GOOD_CONSOLE = (
     'NAC_FULLOS_CARPLAY_GUARD env=[none] shim=[none]\n'
@@ -260,6 +263,88 @@ class TestGate(unittest.TestCase):
                                    'NAC_QEMU_SNAPSHOT': 'off'})
         self.assertFalse(ok)
         self.assertEqual(reason, 'snapshot_off')
+
+
+class TestSweepDelivery(unittest.TestCase):
+    """The sweep must actually reach the guest.
+
+    Wave 15 (c091d036) failed closed with sweep_not_run because nothing
+    delivered the CPS1 block into the stock_full_boot run: the stock lane has
+    no guest command channel (systemd owns the console, QEMU stdin DEVNULL),
+    so the delivery is build-time: live mode arms NAC_FULLOS_CPS1_SWEEP=1,
+    build_image() packs SWEEP_SCRIPT + the with-cps1 marker into the RAM-only
+    overlay, and report.sh runs the sweep before NAC_FULLOS_REPORT_DONE.
+    """
+
+    def test_live_env_arms_sweep_by_default(self):
+        self.assertEqual(W.live_child_env({})['NAC_FULLOS_CPS1_SWEEP'], '1')
+
+    def test_live_env_arms_sweep_from_the_host_environment(self):
+        with mock.patch.dict(os.environ, {'NAC_FULLOS_CPS1_SWEEP': '1'},
+                             clear=True):
+            self.assertEqual(W.live_child_env()['NAC_FULLOS_CPS1_SWEEP'], '1')
+
+    def test_live_env_respects_explicit_zero(self):
+        env = W.live_child_env({'NAC_FULLOS_CPS1_SWEEP': '0'})
+        self.assertEqual(env['NAC_FULLOS_CPS1_SWEEP'], '0')
+
+    def test_live_env_forwards_invalid_value_to_fail_the_build(self):
+        # stock_full_boot.main() rejects anything but 0/1; forwarding the raw
+        # value (not sanitising it) keeps a typo a loud build failure.
+        env = W.live_child_env({'NAC_FULLOS_CPS1_SWEEP': '2'})
+        self.assertEqual(env['NAC_FULLOS_CPS1_SWEEP'], '2')
+
+    def test_build_image_wiring_calls_the_packer(self):
+        source = Path(SFB.__file__).read_text()
+        self.assertIn('add_cps1_sweep(builder)', source)
+        self.assertIn('NAC_FULLOS_CPS1_SWEEP',
+                      Path(SFB.__file__).read_text())
+
+    def test_packer_packs_sweep_and_marker(self):
+        builder = SFB.Builder()
+        SFB.add_cps1_sweep(builder, {'NAC_FULLOS_CPS1_SWEEP': '1'})
+        records = {r['name']: r['body']
+                   for r in SFB.cpio_parse(builder.finish())
+                   if r['name'] != 'TRAILER!!!'}
+        self.assertEqual(records.get('nac-full/scripts/with-cps1'), b'1\n')
+        self.assertEqual(records.get('nac-full/scripts/cps1-sweep.sh'),
+                         W.SWEEP_SCRIPT.encode())
+
+    def test_packer_packs_nothing_without_the_knob(self):
+        for env in ({}, {'NAC_FULLOS_CPS1_SWEEP': ''},
+                    {'NAC_FULLOS_CPS1_SWEEP': '0'}):
+            builder = SFB.Builder()
+            SFB.add_cps1_sweep(builder, env)
+            names = [r['name'] for r in SFB.cpio_parse(builder.finish())]
+            self.assertFalse(any('cps1' in n for n in names), env)
+
+    def test_packed_sweep_is_read_only(self):
+        builder = SFB.Builder()
+        SFB.add_cps1_sweep(builder, {'NAC_FULLOS_CPS1_SWEEP': '1'})
+        records = {r['name']: r['body']
+                   for r in SFB.cpio_parse(builder.finish())
+                   if r['name'] != 'TRAILER!!!'}
+        body = records['nac-full/scripts/cps1-sweep.sh'].decode()
+        body = body.replace('2>/dev/null', '')
+        for bad in ('>', 'rm ', 'mv ', 'dd ', 'mkfs', 'tee '):
+            self.assertNotIn(bad, body)
+
+    def test_report_sh_runs_packed_sweep_before_report_done(self):
+        report = (ROOT / 'emulator-rt' / 'guest' / 'stock-overlay' /
+                  'report.sh').read_text()
+        self.assertIn('/run/nac-full/with-cps1', report)
+        self.assertIn('/run/nac-full/cps1-sweep.sh', report)
+        # The actual echo of the stop marker, not the header comment.
+        done = report.index('echo "NAC_FULLOS_REPORT_DONE"')
+        self.assertLess(report.index('/run/nac-full/with-cps1'), done,
+                        'the sweep must precede the marker that stops the host')
+
+    def test_report_sh_still_parses(self):
+        proc = subprocess.run(
+            ['/bin/sh', '-n', str(ROOT / 'emulator-rt' / 'guest' /
+                                  'stock-overlay' / 'report.sh')],
+            capture_output=True, text=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
 class TestCli(unittest.TestCase):

@@ -189,6 +189,16 @@ NAC_CARPLAY_PHYS_H=${NAC_CARPLAY_PHYS_H:-}"
     fi
 fi
 
+# W-CARPLAY-S1 (opt-in): the read-only CPS1 CarPlay ownership sweep, packed
+# into this image by stock_full_boot.py from tools/carplay_s1_witness.py when
+# NAC_FULLOS_CPS1_SWEEP=1. The marker file keeps the default image
+# byte-identical; the sweep itself only reads /proc, the system bus and
+# systemctl state, and runs here while the direct-run CarPlayApplication above
+# is still alive and before NAC_FULLOS_REPORT_DONE stops the host watch.
+if [ -e /run/nac-full/with-cps1 ] && [ -x /run/nac-full/cps1-sweep.sh ]; then
+    sh /run/nac-full/cps1-sweep.sh
+fi
+
 
 # CarInfo DateTime interface, for the exact SetTime signature (bounded, one call).
 if [ -n "$(command -v dbus-send 2>/dev/null || true)" ]; then

@@ -11,9 +11,14 @@ Evidence channels, both read-only:
   * the stock-lane boot console (stock_full_boot.py), whose NAC_FULLOS_*
     block from the shipped overlay's report.sh carries the app's liveness
     and its availability-gate log lines;
-  * the CPS1_* sweep markers (--print-sweep prints the block; run it through
-    the diagnostics channel of the same boot; the parser below reads them
-    back from the console).
+  * the CPS1_* sweep markers. The stock lane has no guest command channel
+    (systemd owns the console; QEMU stdin is DEVNULL), so live mode delivers
+    the sweep at image-build time: stock_full_boot.py packs SWEEP_SCRIPT plus
+    a /run/nac-full/with-cps1 marker into the RAM-only overlay when
+    NAC_FULLOS_CPS1_SWEEP=1 (set automatically below), and report.sh runs the
+    sweep after its CarPlay direct-run block and before NAC_FULLOS_REPORT_DONE.
+    The parser below reads the markers back from the same console;
+    --print-sweep still prints the block for inspection.
 
 Fail-closed verdict ladder: a claim ("service_owned") is made only when the
 sweep completed (CPS1_DONE), the application was seen running, the ownership
@@ -357,6 +362,21 @@ def gate_check(env: dict = None) -> tuple:
 # Live mode: one stock-lane boot through the gate, then parse its console
 # --------------------------------------------------------------------------
 
+def live_child_env(environ: dict = None) -> dict:
+    """The environment the live stock_full_boot child receives.
+
+    Live mode arms the sweep automatically: NAC_FULLOS_CPS1_SWEEP=1 makes
+    stock_full_boot.build_image() pack SWEEP_SCRIPT + the /run/nac-full/
+    with-cps1 marker into the RAM-only overlay, and report.sh runs the sweep
+    before NAC_FULLOS_REPORT_DONE. An explicit caller value wins, so
+    NAC_FULLOS_CPS1_SWEEP=0 reproduces the old sweep-less boot (which then
+    fails closed with sweep_not_run).
+    """
+    env = dict(os.environ if environ is None else environ)
+    env.setdefault('NAC_FULLOS_CPS1_SWEEP', '1')
+    return env
+
+
 def run_live(out_dir, secs: float, live: bool) -> int:
     ok, reason = gate_check()
     if not ok:
@@ -365,6 +385,10 @@ def run_live(out_dir, secs: float, live: bool) -> int:
               'sh tools/qemu_gate.sh python3 tools/carplay_s1_witness.py '
               '--out <dir> --secs <N>')
         return 2
+    child_env = live_child_env()
+    print(f"CPS1_DELIVERY sweep=NAC_FULLOS_CPS1_SWEEP="
+          f"{child_env['NAC_FULLOS_CPS1_SWEEP']} "
+          f"mechanism=build-time-overlay/report.sh", flush=True)
     boot_dir = Path(out_dir) / 'boot'
     cmd = [sys.executable, str(ROOT / 'tools' / 'stock_full_boot.py'),
            '--with-display', '--evidence', str(boot_dir),
@@ -375,7 +399,7 @@ def run_live(out_dir, secs: float, live: bool) -> int:
         cmd.append('--live')
     print('CPS1_BOOT ' + ' '.join(cmd), flush=True)
     started = time.monotonic()
-    proc = subprocess.run(cmd, cwd=str(ROOT))
+    proc = subprocess.run(cmd, cwd=str(ROOT), env=child_env)
     console = boot_dir / 'console.log'
     if not console.is_file():
         print('CPS1_BOOT no console.log produced', flush=True)
@@ -387,6 +411,9 @@ def run_live(out_dir, secs: float, live: bool) -> int:
         'boot_rc': proc.returncode,
         'boot_seconds': round(time.monotonic() - started, 1),
         'boot_console': str(console),
+        'sweep_delivery': child_env['NAC_FULLOS_CPS1_SWEEP'] == '1'
+        and 'stock-lane-image (nac-full/scripts/cps1-sweep.sh via report.sh)'
+        or 'disabled (NAC_FULLOS_CPS1_SWEEP=0)',
     })
     print('CPS1_SUMMARY ' + json.dumps(summary, sort_keys=True), flush=True)
     return 0 if summary['pass'] else 1
@@ -529,6 +556,25 @@ def run_self_test(verbose: bool = True) -> int:
         check(bad not in body, f'sweep body is read-only (no {bad!r})')
     check(lines[-1] == 'sh /tmp/nac/cps1-sweep.sh',
           'sweep stages into /tmp only and runs once')
+
+    env = live_child_env({})
+    check(env['NAC_FULLOS_CPS1_SWEEP'] == '1',
+          'live mode arms the CPS1 sweep by default')
+    env = live_child_env({'NAC_FULLOS_CPS1_SWEEP': '0'})
+    check(env['NAC_FULLOS_CPS1_SWEEP'] == '0',
+          'an explicit NAC_FULLOS_CPS1_SWEEP=0 is preserved')
+    env = live_child_env({'NAC_FULLOS_CPS1_SWEEP': 'x'})
+    check(env['NAC_FULLOS_CPS1_SWEEP'] == 'x',
+          'an invalid NAC_FULLOS_CPS1_SWEEP is forwarded to fail the build')
+
+    report = (ROOT / 'emulator-rt' / 'guest' / 'stock-overlay' /
+              'report.sh').read_text()
+    check('/run/nac-full/with-cps1' in report
+          and '/run/nac-full/cps1-sweep.sh' in report,
+          'report.sh runs the packed CPS1 sweep (with-cps1 gate)')
+    check(report.index('/run/nac-full/with-cps1')
+          < report.index('echo "NAC_FULLOS_REPORT_DONE"'),
+          'the CPS1 sweep precedes NAC_FULLOS_REPORT_DONE (host stops there)')
 
     print(f'CPS1_SELF_TEST PASS ({len(checks)} checks, 0 QEMU)')
     return 0

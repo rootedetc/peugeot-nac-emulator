@@ -71,6 +71,7 @@ GATE = ROOT / 'tools/qemu_gate.sh'
 
 sys.path.insert(0, str(ROOT / 'tools'))
 import carplay_profiles  # noqa: E402  (T-CARPLAY-7: shared profile table)
+import carplay_s1_witness  # noqa: E402  (W-CARPLAY-S1: CPS1 sweep source)
 
 TRAILER = b'TRAILER!!!'
 MAGIC = b'070701'
@@ -384,6 +385,31 @@ def datetimedisp_marker(env):
     return b'1\n' if flag == '1' else None
 
 
+def cps1_sweep_armed(env: dict = None) -> bool:
+    """The opt-in W-CARPLAY-S1 sweep switch (NAC_FULLOS_CPS1_SWEEP=1)."""
+    env = os.environ if env is None else env
+    return env.get('NAC_FULLOS_CPS1_SWEEP') == '1'
+
+
+def add_cps1_sweep(builder: Builder, env: dict = None):
+    """Pack the read-only CPS1 sweep into the RAM-only overlay (opt-in).
+
+    The stock lane has no guest command channel (systemd owns the console;
+    QEMU stdin is DEVNULL), so the sweep is delivered at build time like every
+    other opt-in guest block in this lane: the sweep script from
+    tools/carplay_s1_witness.py (SWEEP_SCRIPT, /proc + dbus-send + systemctl
+    reads only) plus the /run/nac-full/with-cps1 marker that report.sh's gate
+    checks. Nothing outside /tmp and /run tmpfs is written in the guest and
+    the default image (knob unset) stays byte-identical.
+    """
+    if not cps1_sweep_armed(env):
+        return
+    builder.add_file('nac-full/scripts/cps1-sweep.sh',
+                     carplay_s1_witness.SWEEP_SCRIPT.encode(), 0o755)
+    builder.add_file('nac-full/scripts/with-cps1', b'1\n', 0o644)
+    print('  + CPS1 CarPlay ownership sweep (opt-in, read-only)')
+
+
 def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     """firmware initramfs + /nac (optional) + /nac-full/* + /init last."""
     if not FW_INITRD.is_file():
@@ -406,6 +432,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         builder.add_file('nac-full/scripts/with-datetimedisp',
                          datetimedisp, 0o644)
         print('  + B3 DateTimeDisp PCL fixture marker')
+    add_cps1_sweep(builder)
 
     # Guest scripts and unit tree. The opt-in app-watch diagnostic
     # (NAC_FULLOS_APP_WATCH=1) adds its unit + script; it is excluded from the
@@ -2010,7 +2037,7 @@ def main() -> int:
                  'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT',
                  'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_TEMPGROUP_PROBE',
                  'NAC_RT_DATETIME_DISP', 'NAC_RT_AFW_NATIVE',
-                 'NAC_RT_GRAB_STATUSLINE'):
+                 'NAC_RT_GRAB_STATUSLINE', 'NAC_FULLOS_CPS1_SWEEP'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 
