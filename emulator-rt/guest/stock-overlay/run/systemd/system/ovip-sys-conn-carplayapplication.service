@@ -1,0 +1,31 @@
+# ovip-sys-conn-carplayapplication.service --- W5 opt-in CarPlay service unit.
+#
+# The stock lane's staged unit tree has no such file (the W-CARPLAY-S1 sweep
+# reads CPS1_UNIT=unknown; report.sh could not `systemctl start` it), so this
+# overlay copy restores the unit shape documented in
+# notes/re/carplay-emulator-plan-2026-12-10.md section 2: ExecStart runs the
+# shipped CarPlayApplication, Type=notify, WantedBy=unfocussed.target. This is
+# our own overlay file; no shipped unit text is copied or edited. The QPA
+# substitution (wayland -> offscreen), the D-Bus addresses and the TCG
+# watchdog allowances come from the zz-nac-qemu.conf drop-in next to this
+# file, which the lane already packs.
+#
+# Opt-in: NAC_FULLOS_CARPLAY_UNIT=1 packs this file plus the
+# nac-full-os.target.d/zz-carplay-unit.conf drop-in (Wants=) into the RAM-only
+# overlay; the default image stays byte-identical without the knob.
+
+[Unit]
+Description=CarPlay Application (W5 overlay copy, stock service unit shape)
+# The shipped drop-in clears Requires= and orders this after the W5 prepare
+# step and the system bus, same as the other stock units in this lane.
+After=nac-prepare.service dbus.service
+
+[Service]
+Type=notify
+# Stock ExecStart (-platform wayland). The zz-nac-qemu.conf drop-in replaces
+# it with -platform offscreen, exactly as it does for the HMI units; wayland
+# itself is masked in this lane (no Vivante compositor under QEMU).
+ExecStart=/usr/share/ovip/CarPlayApplication/CarPlayApplication -platform wayland
+
+[Install]
+WantedBy=unfocussed.target

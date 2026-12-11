@@ -410,6 +410,75 @@ def add_cps1_sweep(builder: Builder, env: dict = None):
     print('  + CPS1 CarPlay ownership sweep (opt-in, read-only)')
 
 
+# The shipped CarPlay service unit (notes/re/carplay-emulator-plan-2026-12-10
+# section 2). Absent from the stock lane's staged unit tree (the S1 sweep read
+# CPS1_UNIT=unknown); the opt-in below restores it from our own overlay copy.
+CARPLAY_UNIT = 'ovip-sys-conn-carplayapplication.service'
+CARPLAY_UNIT_TARGET_DROPIN = \
+    'nac-full/run/systemd/system/nac-full-os.target.d/zz-carplay-unit.conf'
+
+
+def carplay_unit_armed(env: dict = None) -> bool:
+    """The opt-in stock CarPlay service-unit switch (NAC_FULLOS_CARPLAY_UNIT).
+
+    Strictly 0/1: unset, empty and '0' mean off (byte-identical default
+    image); '1' arms the unit; anything else is a build failure, not a
+    silently ignored typo.
+    """
+    env = os.environ if env is None else env
+    value = env.get('NAC_FULLOS_CARPLAY_UNIT')
+    if value in (None, '', '0'):
+        return False
+    if value != '1':
+        raise SystemExit(f'NAC_FULLOS_CARPLAY_UNIT must be 0 or 1 '
+                         f'(got {value!r})')
+    return True
+
+
+def overlay_unit_excludes(env: dict = None) -> set:
+    """Overlay-tree units left out of the packed image unless opted in.
+
+    The opt-in units live in the overlay tree but must not change the default
+    image: nac-app-watch.service (NAC_FULLOS_APP_WATCH) and the CarPlay
+    service unit (NAC_FULLOS_CARPLAY_UNIT) are excluded from the tree walk
+    unless their knob is set.
+    """
+    env = os.environ if env is None else env
+    excludes = {'nac-app-watch.service'}
+    if env.get('NAC_FULLOS_APP_WATCH') == '1':
+        excludes.discard('nac-app-watch.service')
+    if not carplay_unit_armed(env):
+        excludes.add(CARPLAY_UNIT)
+    return excludes
+
+
+def add_carplay_unit(builder: Builder, env: dict = None):
+    """Pack the CarPlay service unit into the RAM-only overlay (opt-in).
+
+    W-CARPLAY-S1 (plan section 3.1 step S1): make systemd itself start the
+    shipped CarPlayApplication service unit in the stock lane. The unit file
+    lives in the overlay tree (carplay_unit_armed decides whether build_image
+    excludes it); this function adds the nac-full-os.target drop-in that
+    Wants= it, and guarantees the unmask: stage.sh applies mask.list AFTER
+    the overlay copy, so a mask entry would silently win over the unit file
+    — refuse the build instead of shipping a masked "included" unit. No
+    shipped byte is touched; the knob off keeps the image byte-identical.
+    """
+    if not carplay_unit_armed(env):
+        return
+    if CARPLAY_UNIT in mask_list():
+        raise SystemExit(f'{CARPLAY_UNIT} is in the mask list; a mask would '
+                         'win over the packed unit file. Remove the mask '
+                         'entry or do not set NAC_FULLOS_CARPLAY_UNIT=1.')
+    unit = OVERLAY / 'run/systemd/system' / CARPLAY_UNIT
+    if not unit.is_file():
+        raise SystemExit(f'{unit} is missing (the opt-in CarPlay unit copy)')
+    builder.add_file(CARPLAY_UNIT_TARGET_DROPIN,
+                     b'[Unit]\nWants=' + CARPLAY_UNIT.encode() + b'\n', 0o644)
+    print(f'  + {CARPLAY_UNIT} (opt-in, RAM-only overlay, '
+          'nac-full-os.target Wants=)')
+
+
 def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     """firmware initramfs + /nac (optional) + /nac-full/* + /init last."""
     if not FW_INITRD.is_file():
@@ -436,12 +505,13 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
 
     # Guest scripts and unit tree. The opt-in app-watch diagnostic
     # (NAC_FULLOS_APP_WATCH=1) adds its unit + script; it is excluded from the
-    # default image so the stock lane's observable unit set is unchanged.
+    # default image so the stock lane's observable unit set is unchanged. The
+    # opt-in CarPlay service unit (NAC_FULLOS_CARPLAY_UNIT=1) is excluded the
+    # same way: its file lives in the overlay tree but is packed only when the
+    # knob is on.
     app_watch = os.environ.get('NAC_FULLOS_APP_WATCH') == '1'
-    if not app_watch:
-        exclude = {'nac-app-watch.service'}
-    else:
-        exclude = set()
+    exclude = overlay_unit_excludes(os.environ)
+    add_carplay_unit(builder)
     # The mock service carries its own fixed Environment= list, so host shell
     # values never reach it. Skip it in the tree walk and re-add it with the
     # opt-in clock-frame knobs (mock_env_lines) when they are requested.
@@ -2037,7 +2107,8 @@ def main() -> int:
                  'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT',
                  'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_TEMPGROUP_PROBE',
                  'NAC_RT_DATETIME_DISP', 'NAC_RT_AFW_NATIVE',
-                 'NAC_RT_GRAB_STATUSLINE', 'NAC_FULLOS_CPS1_SWEEP'):
+                 'NAC_RT_GRAB_STATUSLINE', 'NAC_FULLOS_CPS1_SWEEP',
+                 'NAC_FULLOS_CARPLAY_UNIT'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 

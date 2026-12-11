@@ -347,6 +347,138 @@ class TestSweepDelivery(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
+class TestCarPlayServiceUnit(unittest.TestCase):
+    """NAC_FULLOS_CARPLAY_UNIT: opt-in stock CarPlay service unit (S1).
+
+    The S1 sweep proved the unit file is absent from the stock lane's staged
+    unit tree (CPS1_UNIT=unknown, owner=none). The plan's S1 step is service
+    activation: with the knob on, build_image() packs the overlay's own unit
+    file plus a nac-full-os.target Wants= drop-in into the RAM-only overlay,
+    so stock systemd starts the real CarPlayApplication service unit on boot.
+    The knob off must leave the image byte-identical, and only 0/1 are valid.
+    """
+
+    UNIT = SFB.CARPLAY_UNIT
+    DROPIN = SFB.CARPLAY_UNIT_TARGET_DROPIN
+    UNIT_RECORD = 'nac-full/run/systemd/system/' + SFB.CARPLAY_UNIT
+
+    def packed(self, builder):
+        return {r['name']: r['body'] for r in SFB.cpio_parse(builder.finish())
+                if r['name'] != 'TRAILER!!!'}
+
+    # ---- validation: 0/1 only ------------------------------------------------
+
+    def test_flag_off_by_default_and_for_zero(self):
+        for env in ({}, {'NAC_FULLOS_CARPLAY_UNIT': ''},
+                    {'NAC_FULLOS_CARPLAY_UNIT': '0'}):
+            self.assertFalse(SFB.carplay_unit_armed(env), env)
+
+    def test_flag_accepts_only_one_as_on(self):
+        self.assertTrue(SFB.carplay_unit_armed({'NAC_FULLOS_CARPLAY_UNIT': '1'}))
+
+    def test_flag_rejects_everything_but_0_and_1(self):
+        for bad in ('2', 'true', 'yes', 'on', '01', ' 1'):
+            with self.assertRaises(SystemExit, msg=bad):
+                SFB.carplay_unit_armed({'NAC_FULLOS_CARPLAY_UNIT': bad})
+
+    def test_main_rejects_invalid_value_before_any_boot(self):
+        # The CLI knob loop fires before ensure_gate(), so an invalid value
+        # fails the build loudly and touches no QEMU.
+        env = dict(os.environ, NAC_FULLOS_CARPLAY_UNIT='2')
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / 'tools' / 'stock_full_boot.py')],
+            capture_output=True, text=True, timeout=60, env=env)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn('NAC_FULLOS_CARPLAY_UNIT must be 0 or 1', proc.stderr)
+
+    def test_knob_is_in_the_cli_validation_list(self):
+        source = Path(SFB.__file__).read_text()
+        self.assertIn("'NAC_FULLOS_CARPLAY_UNIT'", source)
+
+    # ---- default-off inertness ----------------------------------------------
+
+    def test_packer_packs_nothing_without_the_knob(self):
+        for env in ({}, {'NAC_FULLOS_CARPLAY_UNIT': ''},
+                    {'NAC_FULLOS_CARPLAY_UNIT': '0'}):
+            builder = SFB.Builder()
+            SFB.add_carplay_unit(builder, env)
+            names = [r['name'] for r in SFB.cpio_parse(builder.finish())]
+            self.assertFalse(any('carplay' in n for n in names), env)
+
+    def test_default_image_excludes_the_unit_from_the_tree(self):
+        for env in ({}, {'NAC_FULLOS_CARPLAY_UNIT': '0'},
+                    {'NAC_FULLOS_CARPLAY_UNIT': '0',
+                     'NAC_FULLOS_APP_WATCH': '1'}):
+            excludes = SFB.overlay_unit_excludes(env)
+            self.assertIn(self.UNIT, excludes, env)
+
+    def test_build_image_wiring_calls_the_packer_and_the_excluder(self):
+        source = Path(SFB.__file__).read_text()
+        self.assertIn('add_carplay_unit(builder)', source)
+        self.assertIn('overlay_unit_excludes(os.environ)', source)
+
+    # ---- overlay packing when =1 ----------------------------------------------
+
+    def test_armed_packer_packs_the_target_dropin(self):
+        builder = SFB.Builder()
+        SFB.add_carplay_unit(builder, {'NAC_FULLOS_CARPLAY_UNIT': '1'})
+        records = self.packed(builder)
+        self.assertEqual(
+            records.get(self.DROPIN),
+            b'[Unit]\nWants=' + self.UNIT.encode() + b'\n')
+
+    def test_armed_dropin_sits_at_the_stage_sh_glob_depth(self):
+        # stage.sh copies /nac-full/run/systemd/system/* and */* only: the
+        # drop-in must sit exactly one level under the systemd/system tree or
+        # it never reaches /run/nac-etc-systemd.
+        prefix = 'nac-full/run/systemd/system/'
+        self.assertTrue(self.DROPIN.startswith(prefix + 'nac-full-os.target.d/'))
+        self.assertNotIn('/', self.DROPIN[len(prefix):].split('/', 1)[1])
+
+    def test_armed_tree_walk_packs_the_unit_file(self):
+        excludes = SFB.overlay_unit_excludes({'NAC_FULLOS_CARPLAY_UNIT': '1'})
+        self.assertNotIn(self.UNIT, excludes)
+        builder = SFB.Builder()
+        builder.add_tree(SFB.OVERLAY / 'run', 'nac-full/run', skip=excludes)
+        records = self.packed(builder)
+        self.assertIn(self.UNIT_RECORD, records)
+
+    def test_unit_file_is_our_own_copy_with_the_stock_shape(self):
+        # Shape from notes/re/carplay-emulator-plan-2026-12-10.md section 2:
+        # shipped binary, Type=notify, WantedBy=unfocussed.target. The QPA
+        # substitution comes from the zz-nac-qemu.conf drop-in, so the unit
+        # itself keeps the stock wayland ExecStart line.
+        unit = SFB.OVERLAY / 'run/systemd/system' / self.UNIT
+        self.assertTrue(unit.is_file())
+        data = SFB.parse_unit_text(unit.read_text())
+        self.assertEqual(data['Service.ExecStart'],
+                         ['/usr/share/ovip/CarPlayApplication/'
+                          'CarPlayApplication -platform wayland'])
+        self.assertEqual(data['Service.Type'], ['notify'])
+        self.assertEqual(data['Install.WantedBy'], ['unfocussed.target'])
+
+    def test_lane_dropin_overrides_the_platform(self):
+        data = SFB.parse_unit(
+            SFB.OVERLAY / 'run/systemd/system' /
+            'ovip-sys-conn-carplayapplication.service.d/zz-nac-qemu.conf')
+        self.assertEqual(data['Service.ExecStart'],
+                         ['', '/usr/share/ovip/CarPlayApplication/'
+                          'CarPlayApplication -platform offscreen'])
+
+    def test_unit_is_not_masked_today(self):
+        self.assertNotIn(self.UNIT, SFB.mask_list())
+
+    def test_unmask_guarantee_refuses_a_masked_unit(self):
+        # stage.sh applies mask.list AFTER the overlay copy, so a mask entry
+        # would silently win over the packed unit file. The packer must refuse
+        # the build instead of shipping a masked "included" unit.
+        with mock.patch.object(SFB, 'mask_list',
+                               return_value=[self.UNIT]):
+            with self.assertRaises(SystemExit):
+                SFB.add_carplay_unit(SFB.Builder(),
+                                     {'NAC_FULLOS_CARPLAY_UNIT': '1'})
+
+
 class TestCli(unittest.TestCase):
     def test_self_test_cli(self):
         proc = subprocess.run(
