@@ -88,13 +88,21 @@ class GeneratedAssets(unittest.TestCase):
                     self.assertEqual(raw, self.factory[key], f'{unit}:{key}')
                     continue
                 # Climate fixture choice: every seeded registry key is a
-                # single-byte resource the registry defines, set to 01 as the
-                # documented emulator assumption (never claimed as the car's
-                # coding).
+                # single-byte resource set to 01 as the documented emulator
+                # assumption (never claimed as the car's coding).
                 self.assertEqual(tag, 'climate', f'{unit}:{key}')
                 self.assertIn(key, spec.CLIMATE_FIXTURE_PRESENT)
-                self.assertEqual(registry[key][0], 1)
-                self.assertEqual(raw, b'\x01')
+                if key in spec.CLIMATE_WAVE4_KEYS:
+                    # Wave 4-only key: absent from the Wave 2 CSV this lane
+                    # parses and from the factory document, but proven in the
+                    # shipped code (notes/re/climate-cfg-values-2026-12-11.md);
+                    # declared by tools/climate_cfg_rct_fixture.py, seeded 01.
+                    self.assertEqual(raw, b'\x01', f'{unit}:{key}')
+                    continue
+                # Everything else must come from the Wave 2 registry CSV.
+                self.assertIn(key, registry, f'{unit}:{key}')
+                self.assertEqual(registry[key][0], 1, f'{unit}:{key}')
+                self.assertEqual(raw, b'\x01', f'{unit}:{key}')
 
     def test_rct_rows_declare_every_key_with_room_for_the_payload(self):
         for unit, (tag, declared, seeds) in self.specs.items():
@@ -147,10 +155,11 @@ class GeneratedAssets(unittest.TestCase):
         self.assertEqual(self._seed_lines('climate'),
                          {k: b'\x01' for k in spec.CLIMATE_FIXTURE_PRESENT})
         # Declared = the three keys captured from InternetApplication plus
-        # every climate resource the shipped registry CSV defines. Nothing
+        # every climate resource the shipped registry CSV defines plus the two
+        # Wave 4 CFG-gate keys (tools/climate_cfg_rct_fixture.py). Nothing
         # else, and no value: the registry's own default is 00 (absent).
         self.assertTrue(set(spec.CLIMATE_PCL_KEYS) <= set(declared))
-        registry = spec.registry_defaults()
+        registry = spec.climate_registry()
         self.assertTrue(registry, 'shipped registry CSV missing')
         self.assertEqual(set(declared) - set(spec.CLIMATE_PCL_KEYS),
                          set(registry) - set(spec.CLIMATE_PCL_KEYS))
@@ -287,6 +296,71 @@ class ClimateCfgGates(unittest.TestCase):
             self.assertNotIn(key, spec.CLIMATE_FIXTURE_PRESENT, key)
             seeded = (ASSETS / 'pcl-climate.txt').read_text()
             self.assertNotIn(key, seeded)
+
+
+class ClimateCfgRctDeclaration(unittest.TestCase):
+    """The two Wave 4 CFG-gate keys must be declared in the staged Climate RCT.
+
+    Wave 17 (d61d2b10) seeded both keys at 01 but pclKeyWriteData rejected
+    them: they are not in the Wave 2 CSV the factory climate RCT was generated
+    from. tools/climate_cfg_rct_fixture.py adds the rows on the host (the
+    guest has no python3); this class pins the committed result. No firmware
+    tree is needed: both RCTs are committed assets.
+    """
+
+    CFG_GATE_KEYS = ClimateCfgGates.CFG_GATE_KEYS
+    TYPE_CLIM_KEY = 'ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001'  # ST_CLIM_TYPE_CFG
+    BASE = ASSETS / 'rct-factory-climate.itz'
+    CFG = ASSETS / 'rct-factory-climate-cfg.itz'
+
+    @classmethod
+    def setUpClass(cls):
+        if not cls.BASE.exists() or not cls.CFG.exists():
+            raise unittest.SkipTest('climate RCT assets not committed')
+
+    def test_cfg_file_declares_both_keys_with_the_type_clim_shape(self):
+        rows = read_rct_rows(self.CFG)
+        reference = read_rct_rows(self.BASE)[self.TYPE_CLIM_KEY]
+        for key in self.CFG_GATE_KEYS:
+            self.assertIn(key, rows, key)
+            # Exact byte equality with the ST_CLIM_TYPE_CFG feeder row:
+            # same 212-byte PersistenceConfigurationKey_s (policy=1 wt,
+            # storage=0 local, type=0 key, permission=0 rw, max_size=1,
+            # responsible=ovip-sys-veh-climate).
+            self.assertEqual(rows[key], reference, key)
+
+    def test_base_climate_rct_does_not_declare_the_wave4_keys(self):
+        # The -cfg file exists precisely because the base cannot carry the
+        # rows; if the base ever gains them (regeneration with a Wave 4
+        # registry), this test flags the now-redundant override for cleanup.
+        rows = read_rct_rows(self.BASE)
+        for key in self.CFG_GATE_KEYS:
+            self.assertNotIn(key, rows, key)
+
+    def test_cfg_file_is_a_superset_of_the_base_rows(self):
+        base = read_rct_rows(self.BASE)
+        cfg = read_rct_rows(self.CFG)
+        self.assertEqual(set(cfg) - set(base), set(self.CFG_GATE_KEYS))
+        for rid, row in base.items():
+            self.assertEqual(cfg.get(rid), row, rid)
+
+    def test_builder_reproduces_the_committed_file(self):
+        import tempfile
+        import climate_cfg_rct_fixture as cfg_fixture
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'rct-factory-climate-cfg.itz'
+            out_path, problems = cfg_fixture.build(out, base=self.BASE)
+            self.assertEqual(problems, [])
+            self.assertEqual(read_rct_rows(out_path),
+                             read_rct_rows(self.CFG))
+
+    def test_guest_starter_and_payload_build_wire_the_cfg_rct(self):
+        start = (REPO / 'emulator-rt' / 'guest' / 'hmi-start.sh').read_text()
+        self.assertIn('rct-factory-climate-cfg.itz', start)
+        self.assertIn('NAC_CLIMATE_CFG_RCT', start)
+        prepare = (REPO / 'tools' / 'prepare_rt.py').read_text()
+        self.assertIn('build_climate_cfg_rct', prepare)
+        self.assertIn('climate_cfg_rct_fixture.py', prepare)
 
 
 if __name__ == '__main__':

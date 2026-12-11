@@ -1056,6 +1056,25 @@ def build_ice_rct():
     print((r.stdout.strip().splitlines() or ["ice drive RCT built"])[-1])
 
 
+def build_climate_cfg_rct():
+    """Regenerate emulator-rt/guest/assets/rct-factory-climate-cfg.itz.
+
+    G4 climate CFG gates: declaration-only RCT for the Climate unit carrying
+    the two Wave 4 keys the shipped ST_CLIM_TYPING_CFG / ST_CLIM_AC_MAX_CFG
+    getters read (tools/climate_cfg_rct_fixture.py; notes/re/
+    climate-cfg-values-2026-12-11.md). The values keep coming from
+    pcl-climate.txt through the real PCL seeder; this only makes
+    pclKeyWriteData accept them. Needs no firmware tree (the base rows are the
+    committed rct-factory-climate.itz).
+    """
+    tool = ROOT / "tools" / "climate_cfg_rct_fixture.py"
+    r = subprocess.run([sys.executable, str(tool)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("climate cfg RCT fixture failed")
+    print((r.stdout.strip().splitlines() or ["climate cfg RCT built"])[-1])
+
+
 def record(name, data=b'', mode=stat.S_IFREG | 0o755, inode=1):
     name = name.encode() + b'\0'
     fields = [inode, mode, 0, 0, 1, 0, len(data), 0, 0, 0, 0, len(name), 0]
@@ -1572,6 +1591,10 @@ def run_all():
     # ICE-mode (opt-in NAC_RT_PCL_ICE=1): regenerate the Drive-unit
     # declaration RCT alongside the B9 one (see build_ice_rct).
     build_ice_rct()
+    # G4 climate CFG gates: regenerate the Climate-unit declaration RCT
+    # (two Wave 4 rows on top of the committed factory climate RCT; see
+    # build_climate_cfg_rct).
+    build_climate_cfg_rct()
     build_logger()
     build_hello()
     build_qt_helper('qt_render_probe.c', 'qt-render-probe')

@@ -148,6 +148,34 @@ CLIMATE_FIXTURE_PRESENT = (
 # ClimateAcFunctionBLAdaptor enables typingMode / maxAirConditioning only on
 # exactly 1 (notes/re/climate-cfg-values-2026-12-11.md §2, §4).
 
+# Wave 4-only keys: the two CFG-gate feeders exist in the shipped Wave 4
+# registry (usr/share/ovip/Si/... Wave4 EmbRegistryIDs, not committed) but NOT
+# in the Wave 2 CSV this lane parses (OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv)
+# and not in the factory document, so registry_defaults() never returns them.
+# Slot 3 (wave 17, d61d2b10) proved pclKeyWriteData rejects an undeclared key
+# (ST_CLIM_TYPING_CFG / ST_CLIM_AC_MAX_CFG stayed 255), so both must be
+# declared. Declared 1-byte with the exact shape of
+# ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001 (the ST_CLIM_TYPE_CFG feeder:
+# policy=1 wt, storage=0 local, type=0 key, permission=0 rw, max_size=1) —
+# see tools/climate_cfg_rct_fixture.py, which adds the rows to the staged
+# Climate RCT. The 01 seed stays the documented emulator fixture choice.
+CLIMATE_WAVE4_KEYS = (
+    'ERG_OVIP_D9Y_BTEL_ATT_DG_PRES_TYPAGE_000',    # ST_CLIM_TYPING_CFG gate
+    'ERG_OVIP_DBI_BTEL_ATT_DG_PRES_AC_MAX_000',    # ST_CLIM_AC_MAX_CFG gate
+)
+
+
+def climate_registry():
+    """The full climate declaration table: Wave 2 CSV rows + Wave 4 keys.
+
+    Wave 4 entries carry (size=1, shipped default b'\\x00' = absent), the same
+    placeholder registry_defaults() uses for CSV keys whose default hex is
+    empty; only CLIMATE_FIXTURE_PRESENT keys are seeded, at 01.
+    """
+    registry = dict(registry_defaults())
+    registry.update({key: (1, b'\x00') for key in CLIMATE_WAVE4_KEYS})
+    return registry
+
 
 def load_factory(path=FACTORY_DOC):
     return rct.load_resource_document(str(path))
@@ -197,7 +225,7 @@ def app_specs(factory):
         'ovip-sys-veh-climate': (
             'climate',
             tuple(dict.fromkeys(CLIMATE_PCL_KEYS +
-                                tuple(registry_defaults().keys()))),
+                                tuple(climate_registry().keys()))),
             CLIMATE_FIXTURE_PRESENT),
     }
 
@@ -209,14 +237,14 @@ def build(outdir, factory_path=FACTORY_DOC):
 
     written = []
     for unit, (tag, declared, seeds) in app_specs(factory).items():
-        allowed = set(factory) | set(registry_defaults())
+        registry = climate_registry() if tag == 'climate' else {}
+        allowed = set(factory) | set(registry)
         missing = [k for k in seeds if k not in allowed]
         if missing:
             raise SystemExit(f'{unit}: keys absent from the shipped factory '
                              'document: ' + ', '.join(missing))
         # RCT: declare with room for the factory payload, or 4096 bytes for a
         # declared-but-unseeded key (the app writes its own state later).
-        registry = registry_defaults() if tag == 'climate' else {}
         resource_data = {}
         for k in declared:
             if k in factory:
@@ -232,7 +260,6 @@ def build(outdir, factory_path=FACTORY_DOC):
                 resource_data[k] = b'\x00' * 4096
         rct.build(str(outdir / f'rct-factory-{tag}.itz'), unit,
                   resource_data=resource_data)
-        registry = registry_defaults() if tag == 'climate' else {}
         lines = []
         for k in seeds:
             if k in factory:

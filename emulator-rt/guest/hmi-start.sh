@@ -1078,6 +1078,22 @@ fi
                         nac_rct=/tmp/nac/assets/rct-factory-$nac_rct_tag.itz
                     fi
                 fi
+                # Climate CFG gates (G4): ST_CLIM_TYPING_CFG / ST_CLIM_AC_MAX_CFG
+                # feed from two Wave 4 keys (tools/pcl_fixture_spec.py
+                # CLIMATE_WAVE4_KEYS) that are NOT in the Wave 2 registry CSV
+                # the factory climate RCT was generated from, so pclKeyWriteData
+                # rejects them unless the rows are declared. The declared
+                # variant is produced on the host
+                # (tools/climate_cfg_rct_fixture.py) and carries the two extra
+                # rows on top of the factory climate RCT, same TYPE_CLIM row
+                # shape (1-byte, local, no payload). The 01 values keep coming
+                # from pcl-climate.txt via the PCL seeder. Without the file the
+                # staged RCT is byte-identical to today's.
+                if [ "$nac_rct_tag" = "climate" ] && \
+                        [ -f /tmp/nac/assets/rct-factory-climate-cfg.itz ]; then
+                    nac_rct=/tmp/nac/assets/rct-factory-climate-cfg.itz
+                    echo "NAC_CLIMATE_CFG_RCT unit=$nac_u src=$nac_rct (declared: TYPAGE + AC_MAX, no payload)"
+                fi
                 # No factory fixture for this build: fall back to the empty
                 # RCT (valid file, app writes its own resources).
                 [ -f "$nac_rct" ] || nac_rct=/tmp/nac/assets/rct-empty.itz
