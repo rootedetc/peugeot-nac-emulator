@@ -1391,6 +1391,14 @@ def main():
                  # the knob never reaches the guest and the boot stays in the
                  # proven provider_never_started state.
                  'MMS_SERVICE',
+                 # 2026-12-11 hit-probe (Wave 12 Settings lane): the bridge's
+                 # opt-in passive hit observer (NAC_RT_HIT_PROBE=1) logs what
+                 # the shipped QQuick scene graph has under a delivered
+                 # release event. SettingsApp is an on-demand tile app, so
+                 # without this forward the knob never reaches its
+                 # environment: NAC_RT_NACI_RX/NAC_RT_INJECT land for
+                 # (112, 670) but no NAC_RT_HIT line is ever logged.
+                 'HIT_PROBE',
                  'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  # 2026-12-07 REGRESSION FIX: restored (dropped by 485db123);
                  # these become NAC_RT_EXT_TEMP_AVAIL / NAC_RT_EXT_TEMP_WAIT.
@@ -1666,7 +1674,10 @@ def main():
                  'VERBOSE', 'EV_ENABLED',
                  # 2026-12-11 mms-closure: the hook compares exactly '1', so a
                  # typo (e.g. 'true') fails here, not silently in the guest.
-                 'MMS_SERVICE'):
+                 'MMS_SERVICE',
+                 # 2026-12-11 hit-probe: nac_hit_probe_enabled() likewise
+                 # accepts only exactly "1".
+                 'HIT_PROBE'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')

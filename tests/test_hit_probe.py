@@ -20,8 +20,17 @@ Pinned contract:
   dereferencing or guessing, the walk is bounded (16), and the one-line
   format comes from the shared nac_hit_probe.h so the host harness
   (test_hit_probe.c) exercises the exact bytes the guest logs;
+- forwarded: qemu_rt3.py forwards NAC_RT_HIT_PROBE (NAC_RT_-prefixed list,
+  0/1 toggle validated like MMS_SERVICE) and the tile-app diagnostic env
+  chain (hmi-start.sh -> nac-tile-diag-env.sh -> nac-tile-apps.sh) carries
+  it into SettingsApp's environment — the Wave 12 Slot 1 failure was
+  exactly this gap: the probe was compiled in, the inject landed
+  (NAC_RT_NACI_RX / NAC_RT_INJECT for (112, 670)), and no NAC_RT_HIT line
+  ever appeared in settings.log;
 - no shipped firmware/QML/binary bytes are touched by this change.
 """
+import ast
+import importlib.util
 import re
 import shutil
 import subprocess
@@ -34,6 +43,19 @@ GUEST_SRC = ROOT / "emulator-rt/guest-src"
 BRIDGE = GUEST_SRC / "nac_stream_bridge.c"
 HEADER = GUEST_SRC / "nac_hit_probe.h"
 HARNESS = GUEST_SRC / "test_hit_probe.c"
+QEMU_RT3 = ROOT / "tools" / "qemu_rt3.py"
+AUDIT_TOOL = ROOT / "tools" / "env_forwarding_audit.py"
+DIAG_HELPER = ROOT / "emulator-rt" / "guest" / "nac-tile-diag-env.sh"
+LAUNCHER = ROOT / "emulator-rt" / "guest" / "nac-tile-apps.sh"
+HMI_START = ROOT / "emulator-rt" / "guest" / "hmi-start.sh"
+
+
+def _load_audit():
+    spec = importlib.util.spec_from_file_location("env_forwarding_audit",
+                                                  AUDIT_TOOL)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 C_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 
@@ -156,6 +178,100 @@ class HostHarnessTest(unittest.TestCase):
                                  timeout=60)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("RESULT PASS", run.stdout)
+
+
+class GuestForwardingTest(unittest.TestCase):
+    """The knob must survive the host->guest chain (the Wave 12 gap).
+
+    NAC_RT_HIT_PROBE=1 was set on the host, SettingsApp received
+    NAC_RT_NACI_RX / NAC_RT_INJECT for (112, 670), but no NAC_RT_HIT line
+    appeared in settings.log: the knob was read by the bridge inside the
+    tile app yet never reached the tile app's environment.
+    """
+
+    def test_audit_classifies_hit_probe_as_forwarded_prefixed(self):
+        efa = _load_audit()
+        prefixed, verbatim = efa.forward_lists()
+        # the prefixed tuple carries the suffix; the NAC_RT_ spelling is the
+        # emitted name, never a list entry
+        self.assertIn("HIT_PROBE", prefixed,
+                      "NAC_RT_HIT_PROBE is not forwarded: the knob would be "
+                      "inert in every run (the Wave 12 Settings-lane failure)")
+        self.assertNotIn("NAC_RT_HIT_PROBE", verbatim)
+        got = efa.audit(["NAC_RT_HIT_PROBE"])
+        self.assertEqual(got["NAC_RT_HIT_PROBE"], efa.FORWARDED_PREFIXED)
+
+    def test_knob_is_validated_as_a_01_toggle(self):
+        # Same 0/1 validation loop that carries MMS_SERVICE: the probe accepts
+        # only exactly "1", so a typo (e.g. 'true') must fail here, before
+        # QEMU starts, not silently in the guest.
+        tree = ast.parse(QEMU_RT3.read_text())
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.For) or not isinstance(node.iter, ast.Tuple):
+                continue
+            names = [e.value for e in node.iter.elts
+                     if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+            if "MMS_SERVICE" in names and "STATUSBAR_SHOW" in names:
+                self.assertIn("HIT_PROBE", names)
+                return
+        self.fail("0/1 toggle validation tuple not found in qemu_rt3.py")
+
+
+class TileAppPropagationTest(unittest.TestCase):
+    """hmi-start.sh persists the switch; nac-tile-apps.sh loads it back.
+
+    On-demand tile apps are launched from the extra.cmd shell, which does not
+    inherit the boot environment; the shared helper
+    (emulator-rt/guest/nac-tile-diag-env.sh) is the ONE switch list both
+    sides source.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.diag = self.base / "nac-tile-diag.env"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _env(self):
+        return {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+                "HOME": self.base, "LC_ALL": "C",
+                "NAC_TILE_DIAG_ENV": str(self.diag)}
+
+    def _run(self, script):
+        return subprocess.run(["sh", "-c", script], env=self._env(),
+                              capture_output=True, text=True, timeout=30)
+
+    def test_propagates_into_the_tile_app_environment(self):
+        # The real chain: write with the opt-in set, then load the way
+        # nac-tile-apps.sh does. The final `sh -c` child only prints 1 when
+        # nac_tile_diag_load EXPORTED the switch (the bridge inside
+        # SettingsApp is a separate process).
+        script = ('. "%s"\nnac_tile_diag_write || exit 1\n'
+                  '. "%s"\nnac_tile_diag_load || exit 1\n'
+                  'sh -c \'printf "%%s" "$NAC_RT_HIT_PROBE"\'\n'
+                  % (DIAG_HELPER, DIAG_HELPER))
+        # run with the knob in the launcher's own environment
+        r = subprocess.run(["sh", "-c", script], env={**self._env(),
+                                                      "NAC_RT_HIT_PROBE": "1"},
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("NAC_RT_HIT_PROBE=1", self.diag.read_text())
+        self.assertEqual(r.stdout, "1")
+
+    def test_default_is_off(self):
+        script = '. "%s"\nnac_tile_diag_write || exit 1\n' % DIAG_HELPER
+        r = self._run(script)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("NAC_RT_HIT_PROBE=0", self.diag.read_text())
+
+    def test_both_sides_share_the_one_helper(self):
+        launcher = LAUNCHER.read_text()
+        self.assertIn("nac-tile-diag-env.sh", launcher)
+        self.assertIn("nac_tile_diag_load", launcher)
+        hmi = HMI_START.read_text()
+        self.assertIn("nac_tile_diag_write", hmi)
 
 
 if __name__ == "__main__":
