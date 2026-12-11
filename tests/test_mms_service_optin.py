@@ -24,7 +24,12 @@ Covers:
   issues one read-only ``Introspectable.Introspect`` whose
   ``ListDevices|CreateCustomDevice|method name=`` lines are logged as
   ``NAC_RT_MMS_INTROSPECT`` (capped at 20) so a lane run records the exact
-  D-Bus method signatures.
+  D-Bus method signatures. Wave 25 Slot 8 proved via
+  ``NAC_RT_MMS_DEVICES_ERR`` that ``ListDevices`` takes a single ``int32``
+  argument, so the probe sends ``int32:0``; the Introspect extraction now
+  also captures the ``CreateCustomDevice`` block (method line plus up to 10
+  following lines, stopping at ``</method>``) as ``NAC_RT_MMS_CREATE_SIG``
+  so a filler-method flood cannot eat the signature.
 * Shell syntax (`sh -n`) on the touched guest scripts.
 """
 import ast
@@ -155,7 +160,9 @@ case "$*" in
         <arg direction="out" type="a(ssssiu)"/>
       </method>
       <method name="CreateCustomDevice">
+        <arg direction="in" type="s"/>
         <arg direction="in" type="(ssssiu)"/>
+        <arg direction="out" type="i"/>
       </method>"'
         i=0
         while [ "$i" -lt 25 ]; do
@@ -429,6 +436,12 @@ class HookBehaviour(unittest.TestCase):
             "NAC_RT_MMS_DEVICES_CREATE_SKIPPED "
             "reason=no_documented_dbus_signature", out)
         self.assertTrue(any("ListDevices" in c for c in self._dbus_calls()))
+        # Wave 25 Slot 8: ListDevices takes a single int32 - the probe must
+        # send int32:0 or mms answers InvalidArgs ('()' vs '(i)').
+        list_devices_calls = [c for c in self._dbus_calls()
+                              if "ListDevices" in c]
+        self.assertTrue(list_devices_calls)
+        self.assertTrue(all("int32:0" in c for c in list_devices_calls))
         # read-only probe: nothing but NameHasOwner + ListDevices +
         # Introspectable.Introspect was sent
         self.assertTrue(all("CreateCustomDevice" not in c
@@ -501,6 +514,24 @@ class HookBehaviour(unittest.TestCase):
         # 2 interesting lines + Filler0..17 fit; Filler18 is the 21st match
         self.assertIn("Filler17", out)
         self.assertNotIn("Filler18", out)
+        # the CreateCustomDevice block gets its own capture: the method line
+        # plus its <arg ...> lines up to </method>, so a filler-method flood
+        # cannot eat the signature
+        self.assertIn(
+            'NAC_RT_MMS_CREATE_SIG       <method name="CreateCustomDevice">',
+            out)
+        sig_lines = [l for l in out.splitlines()
+                     if l.startswith("NAC_RT_MMS_CREATE_SIG ")]
+        self.assertEqual(len(sig_lines), 5)
+        self.assertTrue(any('<arg direction="in" type="s"/>' in l
+                            for l in sig_lines))
+        self.assertTrue(any('<arg direction="in" type="(ssssiu)"/>' in l
+                            for l in sig_lines))
+        self.assertTrue(any('<arg direction="out" type="i"/>' in l
+                            for l in sig_lines))
+        self.assertTrue(any("</method>" in l for l in sig_lines))
+        # the capture stops at </method>: no Filler line leaks in
+        self.assertFalse(any("Filler" in l for l in sig_lines))
         # read-only: only ListDevices/Introspect were called, never
         # CreateCustomDevice
         self.assertTrue(all("CreateCustomDevice" not in c

@@ -31,13 +31,17 @@
 #                                logged so a lane run records the exact D-Bus
 #                                method signatures mms exposes (default
 #                                0: no call at all). Read-only by construction:
-#                                ListDevices only. CreateCustomDevice is
-#                                deliberately NOT called - the notes document
-#                                only its in-binary handler class dispatch
-#                                (class 0x800, device type 0x802;
-#                                notes/re/media-stockwriter-2026-12-07.md 2.3),
-#                                not its D-Bus signature, and it is a
-#                                read-write call that forks a plugin child.
+#                                ListDevices only. Wave 25 Slot 8
+#                                (NAC_RT_MMS_DEVICES_ERR) proved ListDevices
+#                                takes a single int32: the probe now sends
+#                                int32:0. CreateCustomDevice is deliberately
+#                                NOT called - it is a read-write call that
+#                                forks a plugin child (in-binary handler class
+#                                0x800, device type 0x802;
+#                                notes/re/media-stockwriter-2026-12-07.md 2.3);
+#                                its D-Bus signature is instead captured
+#                                read-only from the Introspect reply as
+#                                NAC_RT_MMS_CREATE_SIG.
 #
 # Markers:
 #   NAC_RT_MMS_SERVICE_SKIPPED        knob off (the default boot)
@@ -57,6 +61,12 @@
 #                                                     ListDevices /
 #                                                     CreateCustomDevice /
 #                                                     method name= (max 20)
+#   NAC_RT_MMS_CREATE_SIG <line>                     the CreateCustomDevice
+#                                                     method block from the
+#                                                     same Introspect reply:
+#                                                     its method line plus up
+#                                                     to 10 following lines,
+#                                                     stopping at </method>
 #   NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=...      why CreateCustomDevice
 #                                                     is not called
 #   NAC_RT_MMS_SERVICE_EXIT pid=.. rc=N   process died (with the last log lines)
@@ -139,6 +149,7 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
                 --dest=com.contiautomotive.Multimedia \
                 /com/contiautomotive/Multimedia \
                 com.contiautomotive.Multimedia.Manager.ListDevices \
+                int32:0 \
                 2>"$nac_mms_err")
             rc=$?
             echo "NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=$rc"
@@ -165,16 +176,30 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
             fi
             # Bounded read-only introspection of the same path/iface the
             # shipped Media app uses: logs the method signatures mms actually
-            # exposes, so the next run replaces
-            # reason=no_documented_dbus_signature with facts. Matching lines
-            # are capped at 20 to keep the lane log bounded.
+            # exposes. The Introspect lines keep the existing 20-line cap;
+            # CreateCustomDevice additionally gets its method block (the
+            # method line plus up to 10 following lines, stopping at
+            # </method>) as NAC_RT_MMS_CREATE_SIG so a lane run captures its
+            # full signature even when filler methods eat the generic cap.
             nac_mms_intro=$(dbus-send --system --print-reply \
                 --reply-timeout=2000 \
                 --dest=com.contiautomotive.Multimedia \
                 /com/contiautomotive/Multimedia \
                 org.freedesktop.DBus.Introspectable.Introspect 2>&1)
             printf '%s\n' "$nac_mms_intro" | awk '
-                /ListDevices|CreateCustomDevice|method name=/ {
+                /CreateCustomDevice/ {
+                    m++; if (m <= 11) print "NAC_RT_MMS_CREATE_SIG " $0
+                    n++; if (n <= 20) print "NAC_RT_MMS_INTROSPECT " $0
+                    grab=10
+                    next
+                }
+                grab > 0 {
+                    m++; if (m <= 11) print "NAC_RT_MMS_CREATE_SIG " $0
+                    grab--
+                    if ($0 ~ /<\/method>/) grab=0
+                    next
+                }
+                /ListDevices|method name=/ {
                     n++; if (n <= 20) print "NAC_RT_MMS_INTROSPECT " $0
                 }'
             rm -f "$nac_mms_err" 2>/dev/null
