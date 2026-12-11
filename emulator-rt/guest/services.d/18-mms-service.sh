@@ -25,7 +25,11 @@
 #   NAC_RT_MMS_SERVICE_EXIT_WATCH=0    disable the exit watcher
 #   NAC_RT_MMS_JUKEBOX_REG=1     after owned=1, make one read-only
 #                                Manager.ListDevices call against the running
-#                                mms and log what devices it reports (default
+#                                mms and log what devices it reports, then one
+#                                read-only Introspectable.Introspect on the
+#                                same path/iface whose matching lines are
+#                                logged so a lane run records the exact D-Bus
+#                                method signatures mms exposes (default
 #                                0: no call at all). Read-only by construction:
 #                                ListDevices only. CreateCustomDevice is
 #                                deliberately NOT called - the notes document
@@ -43,8 +47,16 @@
 #   NAC_RT_MMS_SERVICE_NAME owned=0|1 wait=Ns name=com.contiautomotive.Multimedia
 #   NAC_RT_MMS_DEVICES_SKIPPED reason=no_owner        reg probe + unowned name
 #   NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=0   the read-only probe
+#   NAC_RT_MMS_DEVICES_ERR err=..                     first stderr line when
+#                                                     the probe fails (rc != 0)
 #   NAC_RT_MMS_DEVICES count=N                        structs in the reply
 #   NAC_RT_MMS_DEVICES_ENTRY dev=N <string values>    one line per device
+#   NAC_RT_MMS_INTROSPECT <line>                      lines from the read-only
+#                                                     Introspectable.Introspect
+#                                                     reply matching
+#                                                     ListDevices /
+#                                                     CreateCustomDevice /
+#                                                     method name= (max 20)
 #   NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=...      why CreateCustomDevice
 #                                                     is not called
 #   NAC_RT_MMS_SERVICE_EXIT pid=.. rc=N   process died (with the last log lines)
@@ -119,11 +131,15 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
         if [ "$nac_mms_owned" != "1" ]; then
             echo "NAC_RT_MMS_DEVICES_SKIPPED reason=no_owner"
         else
+            # stderr goes to its own file: Wave 23 Slot 8 saw rc=1 with the
+            # reason swallowed by 2>&1 into a reply that was then discarded.
+            nac_mms_err=/tmp/nac-mms-devices.err
             nac_mms_devices=$(dbus-send --system --print-reply \
                 --reply-timeout=2000 \
                 --dest=com.contiautomotive.Multimedia \
                 /com/contiautomotive/Multimedia \
-                com.contiautomotive.Multimedia.Manager.ListDevices 2>&1)
+                com.contiautomotive.Multimedia.Manager.ListDevices \
+                2>"$nac_mms_err")
             rc=$?
             echo "NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=$rc"
             if [ "$rc" = "0" ]; then
@@ -142,7 +158,26 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
                         print "NAC_RT_MMS_DEVICES_ENTRY dev=" n " " buf
                         ind=0
                     }'
+            else
+                # First stderr line only: dbus-send errors ("Failed to open
+                # connection", unknown-method, ...) can span several lines.
+                echo "NAC_RT_MMS_DEVICES_ERR err=$(head -n 1 "$nac_mms_err" 2>/dev/null)"
             fi
+            # Bounded read-only introspection of the same path/iface the
+            # shipped Media app uses: logs the method signatures mms actually
+            # exposes, so the next run replaces
+            # reason=no_documented_dbus_signature with facts. Matching lines
+            # are capped at 20 to keep the lane log bounded.
+            nac_mms_intro=$(dbus-send --system --print-reply \
+                --reply-timeout=2000 \
+                --dest=com.contiautomotive.Multimedia \
+                /com/contiautomotive/Multimedia \
+                org.freedesktop.DBus.Introspectable.Introspect 2>&1)
+            printf '%s\n' "$nac_mms_intro" | awk '
+                /ListDevices|CreateCustomDevice|method name=/ {
+                    n++; if (n <= 20) print "NAC_RT_MMS_INTROSPECT " $0
+                }'
+            rm -f "$nac_mms_err" 2>/dev/null
             echo "NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=no_documented_dbus_signature"
         fi
     fi

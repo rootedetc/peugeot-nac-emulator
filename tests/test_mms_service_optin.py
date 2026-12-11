@@ -19,6 +19,12 @@ Covers:
   logs NAC_RT_MMS_DEVICES* markers (Wave 22 mms-jukebox lane); it is skipped
   with ``reason=no_owner`` when the name is unowned, and ``CreateCustomDevice``
   is deliberately never called (no documented D-Bus signature; read-write).
+  A failed call logs the first stderr line (``NAC_RT_MMS_DEVICES_ERR``;
+  Wave 23 Slot 8 saw ``rc=1`` with the reason swallowed), and the same block
+  issues one read-only ``Introspectable.Introspect`` whose
+  ``ListDevices|CreateCustomDevice|method name=`` lines are logged as
+  ``NAC_RT_MMS_INTROSPECT`` (capped at 20) so a lane run records the exact
+  D-Bus method signatures.
 * Shell syntax (`sh -n`) on the touched guest scripts.
 """
 import ast
@@ -120,7 +126,42 @@ case "$*" in
         echo "   boolean true"
         ;;
     *ListDevices*)
+        echo "dbus-send: first error line (unknown method)" >&2
+        echo "dbus-send: second error line (usage)" >&2
         exit 1
+        ;;
+esac
+exit 0
+"""
+
+# Owned + ListDevices [] + a real-looking Introspectable.Introspect reply:
+# the two documented methods first, then 25 filler methods to prove the
+# NAC_RT_MMS_INTROSPECT cap at 20 lines.
+FAKE_DBUS_INTROSPECT = r"""#!/bin/sh
+echo "FAKE_DBUS_CALL $*" >> "$FAKE_DBUS_LOG"
+case "$*" in
+    *NameHasOwner*)
+        echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
+        echo "   boolean true"
+        ;;
+    *ListDevices*)
+        echo "method return sender=:1.0 -> dest=:1.2 reply_serial=2"
+        echo "   array []"
+        ;;
+    *Introspect*)
+        echo "method return sender=:1.0 -> dest=:1.2 reply_serial=2"
+        echo '   string "<node>
+      <method name="ListDevices">
+        <arg direction="out" type="a(ssssiu)"/>
+      </method>
+      <method name="CreateCustomDevice">
+        <arg direction="in" type="(ssssiu)"/>
+      </method>"'
+        i=0
+        while [ "$i" -lt 25 ]; do
+            echo "      <method name=\"Filler$i\">"
+            i=$((i + 1))
+        done
         ;;
 esac
 exit 0
@@ -388,8 +429,12 @@ class HookBehaviour(unittest.TestCase):
             "NAC_RT_MMS_DEVICES_CREATE_SKIPPED "
             "reason=no_documented_dbus_signature", out)
         self.assertTrue(any("ListDevices" in c for c in self._dbus_calls()))
-        # read-only probe: nothing but NameHasOwner + ListDevices was sent
+        # read-only probe: nothing but NameHasOwner + ListDevices +
+        # Introspectable.Introspect was sent
         self.assertTrue(all("CreateCustomDevice" not in c
+                            for c in self._dbus_calls()))
+        # the introspection companion call fires on the same owned probe
+        self.assertTrue(any("Introspectable.Introspect" in c
                             for c in self._dbus_calls()))
 
     def test_reg_on_owned_empty_list_logs_count_zero(self):
@@ -426,8 +471,40 @@ class HookBehaviour(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         out = r.stdout
         self.assertIn("NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=1", out)
+        # the first stderr line is surfaced (the Wave 23 Slot 8 blind spot)
+        self.assertIn("NAC_RT_MMS_DEVICES_ERR err=dbus-send: first error line",
+                      out)
+        self.assertNotIn("second error line", out)
         self.assertNotIn("NAC_RT_MMS_DEVICES count=", out)
         self.assertNotIn("NAC_RT_MMS_DEVICES_ENTRY", out)
+
+    def test_reg_on_owned_introspects_and_logs_capped_20(self):
+        # The introspection companion runs read-only on the same path/iface
+        # and its matching lines are logged, at most 20 of them, so a lane
+        # run reveals the real method signatures without unbounded output.
+        dbus = self.bin / "dbus-send"
+        dbus.write_text(FAKE_DBUS_INTROSPECT)
+        dbus.chmod(0o755)
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1",
+                            "NAC_RT_MMS_JUKEBOX_REG": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = r.stdout
+        self.assertIn("NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=0", out)
+        self.assertIn(
+            'NAC_RT_MMS_INTROSPECT       <method name="ListDevices">', out)
+        self.assertIn(
+            'NAC_RT_MMS_INTROSPECT       <method name="CreateCustomDevice">',
+            out)
+        lines = [l for l in out.splitlines()
+                 if l.startswith("NAC_RT_MMS_INTROSPECT ")]
+        self.assertEqual(len(lines), 20)
+        # 2 interesting lines + Filler0..17 fit; Filler18 is the 21st match
+        self.assertIn("Filler17", out)
+        self.assertNotIn("Filler18", out)
+        # read-only: only ListDevices/Introspect were called, never
+        # CreateCustomDevice
+        self.assertTrue(all("CreateCustomDevice" not in c
+                            for c in self._dbus_calls()))
 
 
 if __name__ == "__main__":
