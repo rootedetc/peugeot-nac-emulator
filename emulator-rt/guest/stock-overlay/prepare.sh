@@ -179,7 +179,9 @@ fi
 # for winston: the stock wayland zone/display units cannot run without
 # /dev/galcore and the Vivante compositor. Mark the selection so their
 # drop-ins can condition-skip cleanly.
-if [ -e /nac-full/with-display ] || [ -e /run/nac-software-compose ]; then
+if [ -e /run/nac-full/with-gal-shim ]; then
+    echo "NAC_FULLOS_SOFTWARE_COMPOSITOR=0 gal=1"
+elif [ -e /nac-full/with-display ] || [ -e /run/nac-software-compose ]; then
     : > /run/nac-software-compose
     echo "NAC_FULLOS_SOFTWARE_COMPOSITOR=1 marker=/run/nac-software-compose"
 fi

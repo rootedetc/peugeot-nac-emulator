@@ -222,6 +222,10 @@ class MaskFilterAndCpioAssembly(unittest.TestCase):
                 'nac-full/run/systemd/system/nac-galcore-stub.service',
                 'nac-full/run/systemd/system/nac-full-os.target.d/'
                 'zz-galcore-stub.conf',
+                'nac-full/run/systemd/system/nac-xvfb.service.d/zz-gal.conf',
+                'nac-full/stage.sh',
+                'nac-full/scripts/prepare.sh',
+                'nac-full/scripts/report.sh',
                 'nac-full/scripts/with-gal-shim',
                 'nac-full/scripts/gal-bind.sh',
                 'nac-full/run/systemd/system/nac-gal-bind.service',
@@ -231,6 +235,22 @@ class MaskFilterAndCpioAssembly(unittest.TestCase):
                 'nac-full/mask.list',
             }
             self.assertEqual(set(members), expected)
+            stage = members['nac-full/stage.sh']['body'].decode()
+            # Exercise the actual initramfs shell selection without mounting.
+            selection = stage[stage.index('        if $BB test "$stock_gal"'):
+                              stage.index('        overlay_dst=')]
+            units = ['ovip-core-ssw-display-manager', 'ovip-core-ssw-display-config',
+                     'ovip-sys-hmi-uifwksurfacemanager', 'ovip-sys-hmi-uifwkmasterprocess',
+                     'ovip-sys-hmi-uifwkappprocess', 'ovip-sys-hmi-systemapp',
+                     'ovip-sys-hmi-start-luc']
+            for flag in ('0', '1'):
+                script = ('BB=command; stock_gal=' + flag +
+                          '; for unit do rel=$unit.service.d/zz-nac-qemu.conf\n' +
+                          selection + 'echo "$unit"\ndone')
+                lines = subprocess.check_output(['sh', '-c', script, 'test', *units],
+                                                text=True).splitlines()
+                self.assertEqual([u for u in units if u in lines],
+                                 units if flag == '0' else units[-1:])
             packed_mask = members['nac-full/mask.list']['body'].decode()
             self.assertNotIn('wayland.service', packed_mask)
             self.assertIn('ovip-core-ssw-window-manager.service', packed_mask)

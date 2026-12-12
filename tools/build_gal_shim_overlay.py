@@ -121,6 +121,12 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             raise SystemExit('shim mode requires --libgal pointing at the '
                              'built libGAL.so '
                              '(emulator-rt/guest-src/build_gal_soft2d.sh)')
+        # Override cached W5 staging even on a previously built display base.
+        for script in ('stage.sh', 'prepare.sh', 'report.sh'):
+            prefix = 'nac-full/' if script == 'stage.sh' else 'nac-full/scripts/'
+            members.append((prefix + script, (OVERLAY / script).read_bytes(), 0o755))
+        members.append(('nac-full/run/systemd/system/nac-xvfb.service.d/zz-gal.conf',
+                        b'[Unit]\nConditionPathExists=!/run/nac-full/with-gal-shim\n', 0o644))
         lib_bytes = libgal.read_bytes()
         members.append(('nac-full/scripts/with-gal-shim', marker, 0o644))
         members.append(('nac-full/scripts/gal-bind.sh',

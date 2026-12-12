@@ -42,6 +42,13 @@ fi
 
 echo "NAC_FULLOS_STAGE_BEGIN pid=$$"
 
+# The GAL overlay is appended to either base. Keep --with-display data
+# archives, but let the shipped systemd units select their Wayland platform.
+stock_gal=0
+if $BB test -e /nac-full/scripts/with-gal-shim; then
+    stock_gal=1
+fi
+
 if ! $BB test -d /mnt/root/etc/systemd/system; then
     echo "NAC_FULLOS_STAGE_FAIL reason=no-/mnt/root/etc/systemd/system"
     exit 1
@@ -78,6 +85,18 @@ else
         $BB test -e "$overlay_src" || continue
         $BB test -d "$overlay_src" && continue
         rel=${overlay_src#/nac-full/run/systemd/system/}
+        if $BB test "$stock_gal" = 1; then
+            # Skip only our W5 substitutions. Stock files and dependencies
+            # are already in the RAM tree. Both W5 display owners otherwise
+            # require X0 and reject the software-compose marker.
+            case "$rel" in
+                ovip-core-ssw-display-*.service.d/zz-nac-qemu.conf|\
+                ovip-sys-hmi-uifwk*.service.d/zz-nac-qemu.conf|\
+                ovip-sys-hmi-systemapp.service.d/zz-nac-qemu.conf)
+                    echo "NAC_FULLOS_STAGE_GAL_SKIP file=$rel"
+                    continue ;;
+            esac
+        fi
         overlay_dst=/run/nac-etc-systemd/$rel
         case "$rel" in
             */*) $BB mkdir -p "${overlay_dst%/*}" 2>/dev/null ;;
@@ -158,7 +177,11 @@ fi
 
 # Software-compose selection marker for the display unit conditions. The
 # initramfs /run is moved into the new root, so this survives switch_root.
-if $BB test -e /nac-full/with-display; then
+if $BB test "$stock_gal" = 1; then
+    # Either packed tree can supply a bridge even without the fb0 append.
+    $BB rm -f /tmp/nac/libNacStreamBridge.so || exit 1
+    echo "NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1"
+elif $BB test -e /nac-full/with-display; then
     : > /run/nac-software-compose
     echo "NAC_FULLOS_STAGE_COMPOSE=software marker=/run/nac-software-compose"
 else
