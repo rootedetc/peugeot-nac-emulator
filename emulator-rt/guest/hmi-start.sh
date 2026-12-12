@@ -647,7 +647,7 @@ start_profile_mock() {
 # them. The four sidebar apps are already background processes, so they run
 # concurrently; the explicit bounded waits at the end of this script cover
 # master name + sidebar providers. Deliberately limited to lanes without
-# persistence seeding (SEED_RCT/SEED_HMI_LUC=0) and to the debug AEC reply
+# persistence seeding (SEED_RCT/SEED_HMI_LUC/DATETIME_DISP=0) and to the debug AEC reply
 # service (AEC_DEBUG=1), because those prerequisites are staged later in the
 # historical order; any other combination keeps the old order and says so.
 case "${NAC_RT_MODE:-hmi}" in
@@ -655,7 +655,8 @@ app|combined)
     if [ "${NAC_RT_MASTER_EARLY:-0}" = "1" ]; then
         if [ "${NAC_RT_AEC_DEBUG:-1}" != "1" ]; then
             echo NAC_RT_MASTER_EARLY_SKIPPED reason=aec_debug
-        elif [ "${NAC_RT_SEED_RCT:-0}" = "1" ] || [ "${NAC_RT_SEED_HMI_LUC:-0}" = "1" ]; then
+        elif [ "${NAC_RT_SEED_RCT:-0}" = "1" ] || [ "${NAC_RT_SEED_HMI_LUC:-0}" = "1" ] ||
+             [ "${NAC_RT_DATETIME_DISP:-0}" = "1" ]; then
             echo NAC_RT_MASTER_EARLY_SKIPPED reason=persistence_seed
         else
             master_early=1

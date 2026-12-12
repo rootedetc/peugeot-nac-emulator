@@ -201,7 +201,10 @@ class TileRouter:
             return False
         stream = self.stream_for(tile)
         self.server.set_focus(stream)
-        self.log(f'NAC_TILE_ROUTER tile={tile} app={APPS[tile]} port={PORTS[tile]} '
+        # PORTS defines the legacy stream order. The viewer owns the actual
+        # listeners, including shifted fleet slots and custom port mappings.
+        port = getattr(self.server, 'stream_ports', {}).get(stream, 'unbound')
+        self.log(f'NAC_TILE_ROUTER tile={tile} app={APPS[tile]} port={port} '
                  f'focus={stream}')
         return True
 

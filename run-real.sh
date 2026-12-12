@@ -56,7 +56,7 @@ cd -- "$(dirname "$0")"
 export PYTHONDONTWRITEBYTECODE=1
 
 # ---- fleet slot policy (brief 2026-11-29) -----------------------------------
-# Up to three concurrent QEMUs. tools/qemu_gate.sh exports NAC_QEMU_SLOT (or a
+# Up to ten concurrent QEMUs. tools/qemu_gate.sh exports NAC_QEMU_SLOT (or a
 # pinned NAC_QEMU_SLOT_PREF); slot N shifts every 55xx port by 100*(N-1).
 # The park probe sits at +50 INSIDE the slot block, so it can never land on the
 # next slot's stream base (slot 1 probe 5605, slot 2 5705, slot 3 5805).
@@ -65,13 +65,13 @@ export PYTHONDONTWRITEBYTECODE=1
 # map cannot be read: a wrong window would silently collide with another lane.
 SLOT_PORTS=$(/usr/bin/python3 -c 'import sys; sys.path.insert(0,"tools"); import qemu_slots as q; s=q.resolve_slot() or 1; h=q.port_for("hmi",s); print(str(s)+"|"+str(h)+"|"+str(q.probe_port(s))+"|"+q.stream_names(s))' 2>/dev/null) || SLOT_PORTS=
 case "$SLOT_PORTS" in
-    [123]'|'[0-9]*'|'[0-9]*'|'*=*) ;;
+    [0-9]*'|'[0-9]*'|'[0-9]*'|'*=*) ;;
     *) echo "run-real.sh: cannot resolve the slot port map (tools/qemu_slots.py)" >&2; exit 2 ;;
 esac
 IFS='|' read -r SLOT PORT_BASE PARK_PROBE_PORT_DEFAULT STREAM_NAME_MAP <<EOF
 $SLOT_PORTS
 EOF
-case "$SLOT" in 1|2|3) : ;; *) echo "run-real.sh: NAC_QEMU_SLOT must be 1..3 (got $SLOT)" >&2; exit 2 ;; esac
+case "$SLOT" in [1-9]|10) : ;; *) echo "run-real.sh: NAC_QEMU_SLOT must be 1..10 (got $SLOT)" >&2; exit 2 ;; esac
 
 MODE=combined
 BUILD=0
@@ -293,8 +293,15 @@ fi
 
 # ---- combined lane: real HMI + on-demand real apps --------------------------
 export NAC_RT_MODE=combined
-# COMPOSE / STATUSBAR_SHOW (Sidebar RW x=1600, gear on the right bar) are wired
-# in the verified-defaults block above and stay overridable there.
+# The bridge records sidebar roots only while tracing. Both layout flags
+# select the G3 WHD host window and avoid grabbing the black secondary window.
+export NAC_RT_TRACE_HMI="${NAC_RT_TRACE_HMI:-$NAC_RT_STATUSBAR_SHOW}"
+export NAC_RT_STATUSBAR_REPARENT="${NAC_RT_STATUSBAR_REPARENT:-$NAC_RT_STATUSBAR_SHOW}"
+export NAC_RT_STATUSBAR_SHARED_LAYOUT="${NAC_RT_STATUSBAR_SHARED_LAYOUT:-$NAC_RT_STATUSBAR_REPARENT}"
+# The bridge's reparent helper checks presence, even for the string "0".
+if [ "$NAC_RT_STATUSBAR_REPARENT" = 0 ]; then unset NAC_RT_STATUSBAR_REPARENT; fi
+# Keep serial tile commands on the viewer's slot even with a stale parent env.
+export NAC_TILE_PORT_BASE="$PORT_BASE"
 export NAC_RT_CAROUSEL_TEST=1
 export NAC_RT_CAROUSEL_KEEP_OPEN=1
 export NAC_RT_PEUGEOT_WELCOME=1

@@ -698,6 +698,8 @@ ENTRY_LINE_LIMIT = 1015
 # buffer is ~1024 bytes per line; keeping these out leaves room for the entry
 # itself (apps-m15/m21 lost boots at 1016-1019 bytes).
 DIAG_ENV_PREFIXES = (
+    # Combined WHD layout flags must fit alongside the slot ports and epoch.
+    'NAC_RT_STATUSBAR_', 'NAC_RT_TRACE_HMI',
     'NAC_TILE_', 'NAC_RT_TILE_', 'NAC_HOME_', 'NAC_RT_RUNUP_',
     # Media provider fixture identity (device id / rows) is diagnostics data;
     # route it through the short export preamble so the entry line stays under
@@ -1370,7 +1372,7 @@ def main():
     for name in ('W', 'H', 'PORT', 'PROBE', 'SWAPS', 'LOGGER', 'MODE', 'TRACE_HMI', 'WELCOME_TEST', 'PEUGEOT_WELCOME', 'CAROUSEL_TEST', 'CAROUSEL_KEEP_OPEN', 'SUPPRESS_ONOFF', 'PAYLOAD_MENU', 'BRIDGE',
                  'NAVIGATE', 'NAV_TICK_MS', 'NAV_TTL_MS', 'PAYLOAD_RESTART', 'WHDSHELL',
                  'STATUSBAR_SHOW', 'STATUSBAR_REPARENT', 'STATUSBAR_SHARED_LAYOUT', 'SIDEBAR_FRAMES', 'ITEM_TREE', 'ITEM_TEXT', 'TIMEGROUP_PROBE', 'TEMPGROUP_PROBE', 'COMPOSE', 'WM_PLACE', 'APP', 'APPS', 'DBUS_TRACE',
-                 'STATUSLINE_FORCE', 'CRASH_PRELOAD', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
+                 'DATETIME_DISP', 'STATUSLINE_FORCE', 'CRASH_PRELOAD', 'MASTER_WAIT_ATTEMPTS', 'MASTER_WAIT_TIMEOUT_MS',
                  'AEC_DEBUG', 'AFW_NATIVE',
                  'SMP', 'TCG_THREAD', 'MEM',
                  'HMI_PORT', 'APP_PORT_BASE', 'REGREPLY', 'REGREPLY_EARLY',

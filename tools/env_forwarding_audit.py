@@ -35,7 +35,8 @@ HOST_ONLY = 'host-only'
 def forward_lists(path=QEMU_RT3):
     """(prefixed, verbatim) name lists, separated structurally.
 
-    A `for name in (...)` loop belongs to the prefixed list when its body
+    Only loops writing assignments[...] forward values. Validation loops
+    can read the same keys without forwarding them. A loop belongs to the prefixed list when its body
     concatenates the literal 'NAC_RT_' with `name`; every other string tuple
     loop in main() is the verbatim list.
     """
@@ -49,6 +50,10 @@ def forward_lists(path=QEMU_RT3):
         names = [e.value for e in node.iter.elts
                  if isinstance(e, ast.Constant) and isinstance(e.value, str)]
         if not names:
+            continue
+        if not any(isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store)
+                   and isinstance(n.value, ast.Name) and n.value.id == 'assignments'
+                   for n in ast.walk(node)):
             continue
         body = ast.dump(ast.Module(body=node.body, type_ignores=[]))
         (prefixed if "'NAC_RT_'" in body else verbatim).extend(names)

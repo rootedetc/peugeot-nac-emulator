@@ -161,6 +161,10 @@ class GuestEntryLineBudget(unittest.TestCase):
             env[m.group(1)] = m.group(2)
         # The verified defaults (same values the block resolves to).
         env.update(VERIFIED_DEFAULTS)
+        env.update(NAC_RT_PORT='5755', NAC_RT_HMI_PORT='5755',
+                   NAC_RT_APP_PORT_BASE='5756', NAC_TILE_PORT_BASE='5755',
+                   NAC_RT_TRACE_HMI='1', NAC_RT_STATUSBAR_REPARENT='1',
+                   NAC_RT_STATUSBAR_SHARED_LAYOUT='1')
         # Keep only what qemu_rt3 actually forwards into the guest.
         assignments = {}
         for name, value in env.items():
@@ -206,6 +210,54 @@ class GuestEntryLineBudget(unittest.TestCase):
         defaults = parsed_defaults()
         for name in HOME_DIAG_NAMES:
             self.assertNotIn(name, defaults)
+
+
+class CombinedVisuals(unittest.TestCase):
+    def combined(self, slot, **overrides):
+        src = RUN_REAL.read_text()
+        ports = src[src.index('SLOT_PORTS=$('):src.index('MODE=combined')]
+        combined = src[src.index('export NAC_RT_MODE=combined'):src.index('echo "run-real.sh: REAL NAC')]
+        return subprocess.check_output(
+            ['sh', '-ec', ports + defaults_block() + '\n' + combined + '\nenv'],
+            cwd=ROOT, env=dict(PATH=os.environ['PATH'], NAC_QEMU_SLOT=str(slot),
+                               NAC_TILE_PORT_BASE='5555', **overrides), text=True)
+
+    def test_shared_whd_and_seed_reach_guest(self):
+        env = dict(line.split('=', 1) for line in self.combined(3).splitlines())
+        prefixed, bare = env_forwarding_audit.forward_lists()
+        for key in ('TRACE_HMI', 'STATUSBAR_SHOW', 'STATUSBAR_REPARENT',
+                    'STATUSBAR_SHARED_LAYOUT', 'COMPOSE', 'DATETIME_DISP'):
+            self.assertIn(key, prefixed)
+            self.assertEqual(env['NAC_RT_' + key], '1')
+        self.assertIn('NAC_TILE_PORT_BASE', bare)
+        self.assertIn('NAC_MOCK_VEHICLE_CLOCK', bare)
+        self.assertEqual(env['NAC_MOCK_VEHICLE_CLOCK'], '1')
+        disabled = self.combined(3, NAC_RT_STATUSBAR_SHOW='0')
+        self.assertNotIn('NAC_RT_STATUSBAR_REPARENT=', disabled)
+        self.assertIn('NAC_RT_STATUSBAR_SHARED_LAYOUT=0', disabled)
+
+    def test_guest_tile_ports_focus_and_logs(self):
+        import tempfile
+        from types import SimpleNamespace
+        import nac_tile_router
+        import qemu_slots
+        script = (ROOT / 'emulator-rt/guest/nac-tile-apps.sh').read_text()
+        lookup = script[script.index('_tile_base='):script.index('app_pid()')]
+        for slot in (1, 3, 6, 10):
+            env = dict(line.split('=', 1) for line in self.combined(slot).splitlines())
+            ports = {t: qemu_slots.port_for(t, slot) for t in qemu_slots.LANE_STREAMS}
+            focus, logs = [], []
+            server = SimpleNamespace(streams=list(ports), stream_ports=ports,
+                                     set_focus=focus.append)
+            with tempfile.TemporaryDirectory() as tmp:
+                router = nac_tile_router.TileRouter(server, tmp, log=logs.append)
+                for tile in nac_tile_router.APPS:
+                    dial = subprocess.check_output(
+                        ['sh', '-ec', lookup + f'\nfield {tile} port'], env=env, text=True)
+                    self.assertEqual(int(dial), ports[tile])
+                    self.assertTrue(router.launch(tile))
+                    self.assertEqual(focus[-1], tile)
+                    self.assertIn(f'port={ports[tile]} focus={tile}', logs[-1])
 
 
 class InvariantsPreserved(unittest.TestCase):
