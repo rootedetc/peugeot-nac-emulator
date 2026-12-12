@@ -218,6 +218,46 @@ class MaskFilterAndCpioAssembly(unittest.TestCase):
                                 b'StandardError=tty', b'TTYPath=/dev/console'):
                         self.assertIn(key, files[name])
 
+    def test_dispmgr_observer(self):
+        import gzip
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            out = Path(tmp) / 'gal.cpio.gz'
+            for mode, flag in [('shim', '0'), ('stub', '1'), ('shim', '1')]:
+                with patch.dict(os.environ, NAC_STOCK_DISPMGR_TRACE=flag):
+                    build_gal_shim_overlay.build_overlay_cpio(
+                        mode, base, self._libgal(tmp), out)
+                files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                    gzip.decompress(out.read_bytes()))}
+                self.assertFalse(any('display-manager.service' in k for k in files))
+                self.assertEqual(sum('dispmgr-watch' in k for k in files),
+                                 3 if mode == 'shim' and flag == '1' else 0)
+            script = files['nac-full/scripts/dispmgr-watch.sh'].decode()
+            task = Path(tmp, 'proc/123/task/123')
+            task.mkdir(parents=True)
+            Path(tmp, 'proc/uptime').write_text('20.0 0\n')
+            (task / 'wchan').write_text('test_wait')
+            (task / 'syscall').write_text('54 0x3 0x1234 secret_pointer')
+            fd = Path(tmp, 'proc/123/fd')
+            fd.mkdir()
+            (fd / '3').symlink_to('/dev/lvds_ts')
+            commands = '''sleep() { :; }
+pidof() { echo 123; }
+systemctl() { echo SubState=start; }
+mock_bus() { echo '"org.freedesktop.DBus" "com.contiautomotive.DisplayManager"'; }
+journalctl() { echo "ioctl failed"; }
+'''
+            result = subprocess.check_output(
+                ['sh', '-c', commands + script.replace('/proc/', './proc/').replace('dbus-send', 'mock_bus')],
+                cwd=tmp, text=True)
+            self.assertEqual(result.count('NAC_DISPMGR_SAMPLE'), 5)
+            for record in ('fd=3 path=/dev/lvds_ts', 'syscall=54 fd=0x3 request=0x1234',
+                           'SubState=start', 'DisplayManager owner=1', 'sensor owner=0',
+                           'NAC_DISPMGR_LOG ioctl failed', 'NAC_DISPMGR_DONE'):
+                self.assertIn(record, result)
+            self.assertNotIn('secret_pointer', result)
+
     def test_shim_cpio_members_and_mask(self):
         import gzip
         mask_body = (b'# comment\nwayland.service\n'

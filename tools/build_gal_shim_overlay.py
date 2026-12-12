@@ -136,6 +136,18 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 b'[Service]\nEnvironment=LD_DEBUG=files\n'
                 b'Environment=NAC_GAL_SOFT2D_TRACE=1\n'
                 b'StandardError=tty\nTTYPath=/dev/console\n', 0o644))
+        if os.environ.get('NAC_STOCK_DISPMGR_TRACE') == '1':
+            units = 'nac-full/run/systemd/system/'
+            members.extend([
+                ('nac-full/scripts/dispmgr-watch.sh',
+                 (SHIM_DIR / 'dispmgr-watch.sh').read_bytes(), 0o755),
+                (units + 'nac-full-os.target.d/zz-dispmgr-watch.conf',
+                 b'[Unit]\nWants=nac-dispmgr-watch.service\n', 0o644),
+                (units + 'nac-dispmgr-watch.service',
+                 b'[Unit]\nDefaultDependencies=no\nAfter=nac-prepare.service\n'
+                 b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
+                 b'ExecStart=/bin/sh /run/nac-full/dispmgr-watch.sh\n', 0o644),
+            ])
         lib_bytes = libgal.read_bytes()
         members.append(('nac-full/scripts/with-gal-shim', marker, 0o644))
         members.append(('nac-full/scripts/gal-bind.sh',
