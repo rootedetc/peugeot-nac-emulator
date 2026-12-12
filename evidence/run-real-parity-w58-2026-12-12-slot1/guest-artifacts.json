@@ -1,0 +1,257 @@
+{
+  "app_log_max_bytes": 4194304,
+  "app_logs": {
+    "cap_bytes": 4194304,
+    "files": {
+      "nac-combined-hmi.log": {
+        "attempts": 1,
+        "bytes": 26691,
+        "chunks": 70,
+        "dropped_records": 0,
+        "file_bytes": 26691,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-combined-hmi.log",
+        "sha256": "be7968a963d2de713861272b66080857d8851de3b16944bf7cab2ace6f793202",
+        "source": "/tmp/nac-combined-hmi.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-dbus-watch.log": {
+        "attempts": 1,
+        "bytes": 3728,
+        "chunks": 10,
+        "dropped_records": 0,
+        "file_bytes": 3728,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-dbus-watch.log",
+        "sha256": "f1499fff7203074b2711c44f3f91ca1e8928a537814fd3e161ff03931d1d0261",
+        "source": "/tmp/nac-dbus-watch.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-dlt-receive.log": {
+        "attempts": 1,
+        "path": "/tmp/nac-dlt-receive.log",
+        "source": "/tmp/nac-dlt-receive.log",
+        "status": "absent"
+      },
+      "nac-hmi-carinfo.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-carinfo.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-carinfo.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-datetime.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-datetime.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-datetime.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispcfg.log": {
+        "attempts": 1,
+        "bytes": 191,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 191,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-dispcfg.log",
+        "sha256": "50a1c2bc8f8abb27d726cd1dda69ca9a048c6b783acd93c5bead75b9c1785fb5",
+        "source": "/tmp/nac-hmi-dispcfg.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispmgr.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-dispmgr.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-dispmgr.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-master.log": {
+        "attempts": 1,
+        "bytes": 4678,
+        "chunks": 13,
+        "dropped_records": 0,
+        "file_bytes": 4678,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-master.log",
+        "sha256": "54f68b8e47246ddbb8a873bc4ca5f59292cec6995f310a4b6c890f2627a7dc42",
+        "source": "/tmp/nac-hmi-master.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsc.log": {
+        "attempts": 1,
+        "bytes": 387,
+        "chunks": 2,
+        "dropped_records": 0,
+        "file_bytes": 387,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-nsc.log",
+        "sha256": "88c916b8df2f11c84b344ecee2ca42e266610b4b00f47051094835c1433e8b4a",
+        "source": "/tmp/nac-hmi-nsc.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsm.log": {
+        "attempts": 1,
+        "bytes": 159,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 159,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-nsm.log",
+        "sha256": "03846700dec0eda80265421095cc161e4f61b1ac977ae7633be08e3e6a221451",
+        "source": "/tmp/nac-hmi-nsm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-surface.log": {
+        "attempts": 1,
+        "bytes": 334,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 334,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-surface.log",
+        "sha256": "83cf5f4520df26d3ea44d6fceda897bd7ddfb5e6cf53540043dbc1dfec9b3069",
+        "source": "/tmp/nac-hmi-surface.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemapp.log": {
+        "attempts": 1,
+        "bytes": 3584,
+        "chunks": 10,
+        "dropped_records": 0,
+        "file_bytes": 3584,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-systemapp.log",
+        "sha256": "c6c5757c213dc032cbbed2cbccd1137b217e92de0fcfc066678810bea144843e",
+        "source": "/tmp/nac-hmi-systemapp.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemduser.log": {
+        "attempts": 1,
+        "bytes": 42,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 42,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/nac-hmi-systemduser.log",
+        "sha256": "77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8",
+        "source": "/tmp/nac-hmi-systemduser.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "phone.log": {
+        "attempts": 1,
+        "bytes": 21417,
+        "chunks": 56,
+        "dropped_records": 0,
+        "file_bytes": 21417,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/phone.log",
+        "sha256": "53c1cdebe3b4a904fa606bfe56b75ac11ea4fbac82abbac141814c98824da962",
+        "source": "/tmp/nac-tile-apps/phone.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "telephony.log": {
+        "attempts": 1,
+        "bytes": 110,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 110,
+        "path": "evidence/run-real-parity-w58-2026-12-12-slot1/app-logs/telephony.log",
+        "sha256": "93a6f9b660e154065c785c47a73d9f2d2ae201eb5114244acd7198641887fbd1",
+        "source": "/tmp/nac-tile-apps/telephony.log",
+        "status": "exported",
+        "truncated": false
+      }
+    },
+    "groups": {
+      "app": {
+        "globs": "/tmp/nac-tile-apps/phone.log",
+        "matches": 1
+      },
+      "hmi": {
+        "globs": "/tmp/nac-hmi-carinfo.log,/tmp/nac-hmi-datetime.log,/tmp/nac-hmi-dispcfg.log,/tmp/nac-hmi-dispmgr.log,/tmp/nac-hmi-master.log,/tmp/nac-hmi-nsc.log,/tmp/nac-hmi-nsm.log,/tmp/nac-hmi-surface.log,/tmp/nac-hmi-systemapp.log,/tmp/nac-hmi-systemduser.log,/tmp/nac-combined-hmi.log",
+        "matches": 11
+      },
+      "nav": {
+        "globs": "/tmp/nac-nav-*.log,/tmp/nac-tile-apps/navkit.log",
+        "matches": 0,
+        "status": "absent"
+      },
+      "watch": {
+        "globs": "/tmp/nac-dbus-watch.log",
+        "matches": 1
+      }
+    }
+  },
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-phone-mock.log",
+      "status": "absent"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 1,
+      "bytes": 2175,
+      "chunks": 6,
+      "dropped_records": 0,
+      "file_bytes": 2175,
+      "path": "evidence/run-real-parity-w58-2026-12-12-slot1/guest-logs/nac-profile-mock.log",
+      "sha256": "cce173fbbde16a17aac0489afbb8c53677818e90823308fb7c165ef39b332c76",
+      "status": "exported",
+      "truncated": false
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "phone_dlt_filter": {
+    "keep_bytes": 262144,
+    "mode": "filtered-tail",
+    "pattern": "CPluginManagerHandler|SetActivation|GetActivation|GetDeviceConnection|GetPhoneType|GetPhoneDeviceList|reqError",
+    "source": "/tmp/nac-dlt-receive.log"
+  },
+  "profile_stub": {
+    "completed": true,
+    "counts": {
+      "det_notify_op1": 4,
+      "det_notify_op2": 4,
+      "det_ready": 1,
+      "det_register": 4,
+      "edges": 13,
+      "notify_all": 8,
+      "notify_op1": 0,
+      "notify_op2": 0,
+      "promote": 0,
+      "ready": 1,
+      "register": 0,
+      "register_all": 4,
+      "skipped": 0
+    },
+    "log": {
+      "lines": "28",
+      "path": "/tmp/nac-profile-mock.log",
+      "present": "1"
+    },
+    "present": true
+  },
+  "vehicle_tested": false
+}
