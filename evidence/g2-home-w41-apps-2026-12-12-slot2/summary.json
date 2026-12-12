@@ -1,0 +1,128 @@
+{
+  "tiles": [
+    "apps"
+  ],
+  "pass": true,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "apps": {
+      "open": true,
+      "home": true,
+      "pixels": 2560,
+      "threshold": 2000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": "apps",
+      "home_seen": false,
+      "home_guest": true,
+      "home_proof": "counted-requestShow-1",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "frame": {
+        "nonblack": 338451,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "apps",
+        "sequence": 13,
+        "sha256": "77c2eced07280db05e2a1b1ec82863806257399db120bb7a808de3513c348361",
+        "png": "evidence/g2-home-w41-apps-2026-12-12-slot2/01-apps-open.png",
+        "ppm": "evidence/g2-home-w41-apps-2026-12-12-slot2/01-apps-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": []
+    }
+  },
+  "evidence": "evidence/g2-home-w41-apps-2026-12-12-slot2",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-12T18:03:23",
+  "preflight": "\nPRE_MASTER_OWNED=boolean true\nPRE_MASTER_PID=1257\nPRE_MASTER_LOG\n82 /tmp/nac-hmi-master.log\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,8865a801 out=02000000,00000000,2d260000,1864a601,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,78b2a801,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,98bda701,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,b062a801,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,6069a801,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,f899a801,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,f09da801,dc480a35,2d040040 real=1\n\nNAC_HOME_TRACE reg_input in=0f000000,00000000,a8000000,05000000,00000000,50c8a601 out=69000000,00000000,00000000,d09ea801,dc480a35,2d040040 real=1\n\nNAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm\nNAC_HOME_TRACE runup_done self=0x19f9908 real=1 after=0\n\nPRE_DLT\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=off\nNAC_TILE_PHONE_KEY_PROBE=0\nNAC_TILE_PHONE_KEYS=\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=\nNAC_PHONE_MOCK_ACTIVATION=\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "home_witness": {
+    "pass": true,
+    "tiles": {
+      "apps": {
+        "verdict": "pass",
+        "open": true,
+        "home": true,
+        "home_proof": "counted-requestShow-1",
+        "show_delta": 1,
+        "fail_closed": []
+      }
+    },
+    "separate": [],
+    "vehicle_tested": false,
+    "installable": false,
+    "token": "4788edc6",
+    "witness_dispatches_total": 1
+  },
+  "home_verdicts": {
+    "apps": {
+      "tile": "apps",
+      "token": "4788edc6",
+      "open": true,
+      "home": true,
+      "home_proof": "counted-requestShow-1",
+      "fail_closed": [],
+      "baseline": 1,
+      "show_count": 2,
+      "show_delta": 1,
+      "dispatch": {
+        "witness_dispatches": 1,
+        "blocks": 1,
+        "sent": "1",
+        "command": "36",
+        "reply": "ok",
+        "spec": {
+          "dest": "org.ovip.uifwk",
+          "path": "/Public/Broker",
+          "method": "sltForceInputNotification",
+          "args": "client=HMIInternalApplication command=36"
+        },
+        "vuc_frame": null,
+        "vuc_write_rc": null,
+        "injector_missing": false,
+        "missing_raw": "",
+        "empty_fields": [
+          "vuc",
+          "missing"
+        ],
+        "inject_count": 1,
+        "window_force_inputs": [
+          36
+        ],
+        "window_home_inputs": 1,
+        "window_other_inputs": [],
+        "missing": false
+      },
+      "verify": {
+        "blocks": 1,
+        "master_injects_whole_log": 1,
+        "probe_markers": 0,
+        "hmi_log_crash": 0,
+        "hmi_log_sigs": 0
+      },
+      "crash_lines_console": 0,
+      "crash_lines_since_dispatch": 0,
+      "frame": {
+        "nonblack": 583627,
+        "threshold": 100000,
+        "fresh": true,
+        "carousel_nonblack": 247736,
+        "png": "evidence/g2-home-w41-apps-2026-12-12-slot2/01-apps-home.png"
+      },
+      "home_via": "clientbroker sltForceInputNotification"
+    }
+  }
+}
