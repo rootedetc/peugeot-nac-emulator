@@ -49,13 +49,17 @@ dbus_name_present() {
 wait_for_name() {
     service=$1
     seconds=$2
+    # G1 boot budget (2026-12-12): the GPT 3 MHz guest clock runs at 1.0x wall
+    # time, so every sleep here costs exactly what it says. Poll every 0.2 s
+    # (nac-tile-apps.sh already relies on fractional busybox sleep) and keep
+    # the knob's "seconds" meaning: five steps per second.
     attempt=0
-    while [ "$attempt" -lt "$seconds" ]; do
+    while [ "$attempt" -lt $((seconds * 5)) ]; do
         if dbus_name_present "$service"; then
             return 0
         fi
         attempt=$((attempt+1))
-        sleep 1
+        sleep 0.2
     done
     return 1
 }
@@ -459,7 +463,9 @@ case "${NAC_RT_MODE:-hmi}" in
         # master's ClientBroker, so launching before org.ovip.uifwk is owned
         # just makes them retry/exit.
         wait_attempt=0
-        wait_max=${NAC_RT_MASTER_WAIT_ATTEMPTS:-600}
+        # 0.2 s poll steps (G1 boot budget 2026-12-12): the knob keeps its
+        # "attempts ≈ seconds" meaning, so the bound is scaled by 5.
+        wait_max=$(( ${NAC_RT_MASTER_WAIT_ATTEMPTS:-600} * 5 ))
         wait_ms=${NAC_RT_MASTER_WAIT_TIMEOUT_MS:-5000}
         while [ "$wait_attempt" -lt "$wait_max" ]; do
             if dbus-send --system --print-reply --reply-timeout="$wait_ms" \
@@ -470,7 +476,7 @@ case "${NAC_RT_MODE:-hmi}" in
                 break
             fi
             wait_attempt=$((wait_attempt+1))
-            sleep 1
+            sleep 0.2
         done
         # Forge the AFW onRegisterApplication delayed reply as a FALLBACK only:
         # the authentic fix is the writable AEC DB staging in hmi-start.sh which
@@ -544,7 +550,9 @@ case "${NAC_RT_MODE:-hmi}" in
         # NameHasOwner round-trip (or never answer when wedged); the defaults
         # below are upper bounds and are harmless on fast hosts.
         wait_attempt=0
-        wait_max=${NAC_RT_MASTER_WAIT_ATTEMPTS:-600}
+        # 0.2 s poll steps (G1 boot budget 2026-12-12): the knob keeps its
+        # "attempts ≈ seconds" meaning, so the bound is scaled by 5.
+        wait_max=$(( ${NAC_RT_MASTER_WAIT_ATTEMPTS:-600} * 5 ))
         wait_ms=${NAC_RT_MASTER_WAIT_TIMEOUT_MS:-5000}
         while [ "$wait_attempt" -lt "$wait_max" ]; do
             if dbus-send --system --print-reply --reply-timeout="$wait_ms" \
@@ -555,7 +563,7 @@ case "${NAC_RT_MODE:-hmi}" in
                 break
             fi
             wait_attempt=$((wait_attempt+1))
-            sleep 1
+            sleep 0.2
         done
         # One forged-reply helper per boot (guard file). Honors NAC_RT_REGREPLY
         # and the optional NAC_RT_REGREPLY_EARLY=1 arm in hmi-start.sh. Skipped

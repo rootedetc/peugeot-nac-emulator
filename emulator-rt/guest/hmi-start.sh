@@ -371,11 +371,15 @@ start_master_guarded() {
     answers=0; master_bus_ok "$sock" && answers=1
     echo "NAC_MASTER_PROBE t=$(date +%s 2>/dev/null) socket=$exists listnames=$answers path=$sock"
     i=0
-    wlimit=${NAC_MASTER_BUS_WAIT_SECS:-30}
+    # 0.2 s poll steps (G1 boot budget 2026-12-12, guest clock 1.0x wall):
+    # the knob keeps its seconds meaning, so the bound is scaled by 5 and the
+    # printed marker stays in whole seconds.
+    wlimit=$(( ${NAC_MASTER_BUS_WAIT_SECS:-30} * 5 ))
     while [ "$i" -lt "$wlimit" ] && [ "$answers" != 1 ]; do
-        i=$((i+1)); sleep 1
+        i=$((i+1)); sleep 0.2
         answers=0; master_bus_ok "$sock" && answers=1
     done
+    i=$((i / 5))
     echo "NAC_MASTER_BUS_WAIT wait=${i}s ready=$answers"
     # ---- bounded wait for the support mocks the master's init talks to -----
     # B8 (2026-12-01): ~2/3 of boots the master never issues RequestName. Two
@@ -407,12 +411,16 @@ start_master_guarded() {
         return 1
     }
     nac_wait_mock() {    # <owner> <pidfile> <comm> <what>
-        nac_mw=0; nac_mlimit=${NAC_MASTER_MOCK_WAIT_SECS:-8}
+        # 0.2 s poll steps (G1 boot budget 2026-12-12): nac_mw counts 0.2 s
+        # steps while the limit stays in seconds; the marker keeps printing
+        # whole seconds.
+        nac_mw=0; nac_mlimit=$(( ${NAC_MASTER_MOCK_WAIT_SECS:-8} * 5 ))
         while :; do
             nac_mock_owner "$1" && nac_mock_pid_ok "$2" "$3" && break
             [ "$nac_mw" -ge "$nac_mlimit" ] && break
-            nac_mw=$((nac_mw+1)); sleep 1
+            nac_mw=$((nac_mw+1)); sleep 0.2
         done
+        nac_mw=$((nac_mw / 5))
         nac_owner=0; nac_mock_owner "$1" && nac_owner=1
         if nac_mock_pid_ok "$2" "$3"; then
             nac_pid=$(cat "$2" 2>/dev/null)
@@ -428,8 +436,9 @@ start_master_guarded() {
             nac_mw=0
             while [ "$nac_mw" -lt "$nac_mlimit" ]; do
                 nac_mock_owner "$1" && nac_mock_pid_ok "$2" "$3" && break
-                nac_mw=$((nac_mw+1)); sleep 1
+                nac_mw=$((nac_mw+1)); sleep 0.2
             done
+            nac_mw=$((nac_mw / 5))
             nac_owner=0; nac_mock_owner "$1" && nac_owner=1
             knob=NAC_RT_PROFILE_RESTARTED
             [ "$4" = vehicle ] && knob=NAC_MOCK_VEHICLE_RESTARTED
@@ -481,7 +490,7 @@ start_master_guarded() {
     # so this wait never finds a complete set - it only delays the master by 20 s
     # (a healthy boot cost 20 s of boot time for nothing). Default 0; opt in
     # with NAC_MASTER_SVC_WAIT_SECS when a host is known to need it.
-    svc_limit=${NAC_MASTER_SVC_WAIT_SECS:-0}
+    svc_limit=$(( ${NAC_MASTER_SVC_WAIT_SECS:-0} * 5 ))
     svc_wait=0
     svc_missing=""
     while [ "$svc_wait" -lt "$svc_limit" ]; do
@@ -495,8 +504,9 @@ start_master_guarded() {
                 | grep -q 'boolean true' || svc_missing="$svc_missing $n"
         done
         [ -z "$svc_missing" ] && break
-        svc_wait=$((svc_wait+1)); sleep 1
+        svc_wait=$((svc_wait+1)); sleep 0.2
     done
+    svc_wait=$((svc_wait / 5))
     echo "NAC_MASTER_SVC_WAIT wait=${svc_wait}s missing=${svc_missing:-none}"
     attempt=1
     while :; do
@@ -520,11 +530,23 @@ start_master_guarded() {
         mp=$(cat /tmp/nac-hmi-master.pid 2>/dev/null)
         echo "NAC_MASTER_PID attempt=$attempt pid=$mp"
         w=0; owned_now=0
-        olimit=${NAC_MASTER_OWN_WAIT_SECS:-60}
+        # 0.2 s poll steps (G1 boot budget 2026-12-12): the knob keeps its
+        # seconds meaning, so the bound is scaled by 5 and the NAC_MASTER_WAIT
+        # marker keeps printing whole seconds.
+        olimit=$(( ${NAC_MASTER_OWN_WAIT_SECS:-60} * 5 ))
         while [ "$w" -lt "$olimit" ]; do
             master_owned && { owned_now=1; break; }
-            w=$((w+1)); sleep 1
+            # A master process that already exited can never own the name;
+            # fail the attempt now instead of spending the full bounded wait
+            # before the single retry. Both wrappers (nac-spy-exec.sh /
+            # nac-fake-unit.sh) exec, so $mp stays valid for kill -0.
+            if [ -z "$mp" ] || ! kill -0 "$mp" 2>/dev/null; then
+                master_gone=1
+                break
+            fi
+            w=$((w+1)); sleep 0.2
         done
+        w=$((w / 5))
         # B8 (2026-12-01): is the process we started still the one we started?
         # A recycled pid (the loader clone trick) would make the verdict and any
         # later crash report refer to a different process - say so explicitly.
