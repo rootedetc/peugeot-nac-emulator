@@ -1,0 +1,39 @@
+NAC_NAV_HOLDER LOAD comm=NavKitApp pid=3980 mode=bind module=libNavKit.NDS.so trace_pers=0 trace_fd04=0
+NAC_NAV_HOLDER MAP start=0x37970000 end=0x3a401000 off=0x0 perms=r-xp
+NAC_NAV_HOLDER MAP start=0x3a401000 end=0x3a408000 off=0x2a91000 perms=---p
+NAC_NAV_HOLDER MAP start=0x3a408000 end=0x3ab48000 off=0x2a90000 perms=rw-p
+NAC_NAV_HOLDER BASE bias=0x0 image=0x37970000 holder=0x3ab47344 getter=0x37c74a48 setter=0x37c74a50 map_lines=116 map_bytes=0x203a
+NAC_NAV_HOLDER NULSTORE set=0xe3a00000 set4=0xe12fff1e get=0xe3e00000 get4=0xe12fff1e shipped=1
+NAC_NAV_HOLDER TRACE pers=off fd04=off reason=switch_off
+NAC_NAV_HOLDER CONSUMER va=0x38f8b22c caller=0x38f8b330 w14=0xe5843014 w38=0xe5843038 w3c=0xe595e000 w40=0xe5845040 v38_pinned=1
+NAC_NAV_HOLDER MANAGER before=0x0 state=null
+NAC_NAV_HOLDER SHAPE size=0x68 mutex_off=0x38 mutex_size=0x18 ctor_mutex_off=0x38 abi_mutex_off=0x38 in_object=1
+NAC_NAV_HOLDER SHAPE_GUESS ext_ctor=0x38f8b22c vptr_off=0x38 mutex=0x38 clone=0 vptr_word=0xe5843038 zeroes_mutex=0 probe=0xe5843038 lexical=0x38
+NAC_NAV_HOLDER FIXTURE obj=0x76fb7840 vptr=0x76f977b0 mutex_off=0x38 mutex_rc=0 mutex_roundtrip=0 errno_name=0 slot08_store=1
+NAC_NAV_HOLDER BIND via=shipped_setter holder=0x3ab47344 fake=0x76fb7840 after=0x76fb7840 getter=0x76fb7840 ok=1
+NAC_RT_CRASH_HANDLER_ARMED comm=NavKitApp
+NAC_NAV_HOLDER WATCH manager=0x76fb7840 state=fake src=watch
+===================================================================
+=       The logging framework is used in the default state        =
+=  Restricted to console output only until properly initialized   =
+===================================================================
+configuration is not loaded from:
+- home/home/logCfg.xml
+- home/logCfg.xml
+FINGERPRINT_MAGIC 0x37c7571c
+NAC_NAV_HOLDER SLOT8 self=0x76fb7840 r1=0x75514ee4 stored=0x75514ee4 n=1
+NAC_NAV_HOLDER FDWATCH init slot=0x3ab6997c
+NAC_NAV_HOLDER FDWATCH after=0x75514f18
+NAC_NAV_HOLDER OBSERVER_PROBE obs=0x75514ee4 unread=1
+NAC_NAV_HOLDER DTOR self=0x76fb7840 kept=1
+==============================| NavKitApp version 0.0.290 Starting...
+[N] RDSTMCService CRDSTMCService::CRDSTMCService
+[N] RDSTMCServiceLinux CRDSTMCServiceLinux
+[N] OVIP_DEVICE_INFORMATION COvipDeviceInformation::COvipDeviceInformation()
+[ 1670.544021]~DLT~ 3980~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+==============================| NavKitApp Press Ctrl-C or 'Q' to quit
+==============================| Press 'R' to restart
+==============================| Press 'F' to flush stdout and stderr
+Instrumentation DEBUG: Deinitializing instance: 0
+Instrumentation DEBUG: Deinitialization of instance: 0 done.
+NAC_NAV_HOLDER WATCH manager=0x0 state=null src=watch

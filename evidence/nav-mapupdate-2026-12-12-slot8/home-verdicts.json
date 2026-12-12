@@ -1,0 +1,50 @@
+{
+  "nav": {
+    "baseline": null,
+    "crash_lines_console": 0,
+    "crash_lines_since_dispatch": 0,
+    "dispatch": {
+      "blocks": 0,
+      "command": null,
+      "empty_fields": [],
+      "inject_count": null,
+      "injector_missing": false,
+      "missing_raw": null,
+      "reply": null,
+      "sent": null,
+      "spec": null,
+      "vuc_frame": null,
+      "vuc_write_rc": null,
+      "window_force_inputs": null,
+      "window_home_inputs": null,
+      "window_other_inputs": null,
+      "witness_dispatches": 0
+    },
+    "fail_closed": [
+      "app never delivered a frame (pixels=0, threshold=100000)",
+      "home_witness token never issued: no baseline, dispatch or verify was sent for tile=nav",
+      "HOME not attempted after app timeout (fail-closed)"
+    ],
+    "frame": {
+      "carousel_nonblack": 130864,
+      "fresh": false,
+      "nonblack": 466755,
+      "png": "/tmp/nac-dec12-wave46-nav-slot8/evidence/nav-mapupdate-2026-12-12-slot8/01-nav-noframe.png",
+      "threshold": 100000
+    },
+    "home": false,
+    "home_proof": "fail-closed",
+    "open": false,
+    "show_count": null,
+    "show_delta": null,
+    "tile": "nav",
+    "token": null,
+    "verify": {
+      "blocks": 0,
+      "hmi_log_crash": null,
+      "hmi_log_sigs": null,
+      "master_injects_whole_log": null,
+      "probe_markers": null
+    }
+  }
+}
