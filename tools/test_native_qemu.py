@@ -79,6 +79,51 @@ class NativeQemu(unittest.TestCase):
         self.assertIn('waits 15 20 45', stock)
         self.assertNotIn('NAC_RT_FAST_BOOT_ACTIVE', stock)
 
+    def native_init_exports(self, extra_env=None):
+        """Evaluate native-init.sh's export preamble and return its env.
+
+        native-init.sh is guest PID 1 (it calls /nac/enter-guest.sh and then
+        sleeps forever), so the test runs only the preamble: everything up to
+        the enter-guest call, with the call replaced by `env`.
+        """
+        init = (ROOT / 'emulator-rt/guest/native-init.sh').read_text()
+        preamble = init.split('/bin/sh /nac/enter-guest.sh')[0]
+        env = {'PATH': '/usr/bin:/bin'}
+        if extra_env:
+            env.update(extra_env)
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / 'preamble.sh'
+            script.write_text(preamble + 'env\n')
+            out = subprocess.check_output(['sh', str(script)], text=True, env=env)
+        return dict(line.split('=', 1) for line in out.splitlines() if '=' in line)
+
+    def test_native_init_enables_trace_and_shared_layout(self):
+        """Wave 59 root cause: native-init.sh never exported NAC_RT_TRACE_HMI.
+
+        Every capture hook in nac_hmi_trace.h is gated on NAC_RT_TRACE_HMI=1;
+        without it hmi_last_rendered stays NULL, comp_surface_count stays
+        0 and /dev/fb0 stays black even when NAC_NATIVE_FB_FRAME fires. The
+        native lane must derive the same combined-lane trio as run-real.sh
+        (trace + reparent + shared layout from the status-bar flag), and unset
+        NAC_RT_STATUSBAR_REPARENT when it is 0 (the reparent helper checks
+        presence, even for the string "0").
+        """
+        env = self.native_init_exports()
+        self.assertEqual(env['NAC_RT_TRACE_HMI'], '1')
+        self.assertEqual(env['NAC_RT_STATUSBAR_REPARENT'], '1')
+        self.assertEqual(env['NAC_RT_STATUSBAR_SHARED_LAYOUT'], '1')
+        # The framebuffer/compose lane flags stay on.
+        self.assertEqual(env['NAC_RT_COMPOSE'], '1')
+        self.assertEqual(env['NAC_RT_STATUSBAR_SHOW'], '1')
+        self.assertEqual(env['NAC_RT_FAST_BOOT'], '1')
+        # An explicit 0 must unset REPARENT (presence check) while SHARED
+        # keeps the caller's explicit 0 and TRACE still derives from the
+        # always-on status bar.
+        off = self.native_init_exports({'NAC_RT_STATUSBAR_REPARENT': '0'})
+        self.assertNotIn('NAC_RT_STATUSBAR_REPARENT', off)
+        self.assertEqual(off['NAC_RT_STATUSBAR_SHARED_LAYOUT'], '0')
+        self.assertEqual(off['NAC_RT_TRACE_HMI'], '1')
+
     def test_smoke_ppm_stats(self):
         import sys
         sys.path.insert(0, str(ROOT / 'tools'))
