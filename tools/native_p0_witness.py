@@ -294,14 +294,15 @@ def parse_report_waits(text):
     waits = []
     for line in text.splitlines():
         s = line.strip()
-        if 'wait=' in s and (s.startswith('NAC_FULLOS_BROKER') or
-                             s.startswith('NAC_FULLOS_MOCK') or
-                             s.startswith('NAC_FULLOS_REPORT_WAIT') or
-                             s.startswith('NAC_MOCK_')):
+        if ('wait=' in s or 'waited=' in s) and (
+                s.startswith('NAC_FULLOS_BROKER') or
+                s.startswith('NAC_FULLOS_MOCK') or
+                s.startswith('NAC_FULLOS_REPORT_WAIT') or
+                s.startswith('NAC_MOCK_')):
             waits.append(s[:200])
     max_wait = None
     for line in waits:
-        m = re.search(r'wait=(\d+)s', line)
+        m = re.search(r'wait(?:ed)?=(\d+)s', line)
         if m:
             v = int(m.group(1))
             max_wait = v if max_wait is None else max(max_wait, v)
