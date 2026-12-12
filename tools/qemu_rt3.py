@@ -1412,7 +1412,7 @@ def main():
                  # without this forward the knob never reaches its
                  # environment: NAC_RT_NACI_RX/NAC_RT_INJECT land for
                  # (112, 670) but no NAC_RT_HIT line is ever logged.
-                 'HIT_PROBE',
+                 'SETTINGS_TOUR', 'HIT_PROBE',
                  'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  # 2026-12-07 REGRESSION FIX: restored (dropped by 485db123);
                  # these become NAC_RT_EXT_TEMP_AVAIL / NAC_RT_EXT_TEMP_WAIT.
@@ -1697,7 +1697,7 @@ def main():
                  'MMS_CREATE_JUKEBOX',
                  # 2026-12-11 hit-probe: nac_hit_probe_enabled() likewise
                  # accepts only exactly "1".
-                 'HIT_PROBE'):
+                 'SETTINGS_TOUR', 'HIT_PROBE'):
         value = assignments.get('NAC_RT_' + name)
         if value is not None and value not in ('0', '1'):
             ap.error(f'NAC_RT_{name} must be 0 or 1')

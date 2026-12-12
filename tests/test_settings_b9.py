@@ -289,6 +289,17 @@ class MarkerContract(unittest.TestCase):
         ]
         return '\n'.join(lines) + '\n'
 
+    def test_settings_tour_needs_the_extra_perso_byte(self):
+        console = self.no_sqlite_console().replace('ok=3', 'ok=4')
+        self.assertTrue(witness.marker_problems(console))
+        console += witness.TOUR_FIXTURE + '\n'
+        self.assertTrue(witness.marker_problems(console))
+        console += (f'NAC_PCL_SEED_WRITE app={contract.SETTINGS_UNIT} '
+                    f'key={witness.PERSO_KEY} len=1 rc=1 ok\n'
+                    f'NAC_PCL_SEED_READ key={witness.PERSO_KEY} len=1 hex=01\n')
+        self.assertEqual([], witness.marker_problems(console))
+        self.assertTrue(witness.marker_problems(console.replace('hex=01', 'hex=00')))
+
     def test_no_sqlite3_probe_is_permitted_only_with_exact_readback(self):
         good = self.no_sqlite_console()
         self.assertEqual([], witness.marker_problems(good))
@@ -379,6 +390,16 @@ class PixelContract(unittest.TestCase):
             'pixel_proof': {'source': 'glReadPixels', 'sha256': proof or digest,
                             'w': width, 'h': height}}))
         return digest
+
+    def test_raw_tour_primary_uses_no_sidebar(self):
+        frame = bytearray(blank_frame())
+        for y in range(300, 310):
+            offset = (y * 1920 + 740) * 3
+            frame[offset:offset+90] = bytes([150]) * 90
+        region = witness.STATUS_REGION_APP
+        self.assertEqual(0, witness.region_stats(frame, 1920, 720, region)['ink'])
+        self.assertEqual(300, witness.region_stats(frame, 1920, 720, region, raw_app=True)['ink'])
+        self.assertEqual(0, witness.region_stats(frame, 1920, 720, raw_app=True)['ink'])
 
     def test_text_region_is_measured_and_found(self):
         self.publish(frame_with_text())

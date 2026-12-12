@@ -1854,6 +1854,17 @@ start_one() {   # tile
             preload=
             echo "NAC_TILE_FAKE_UNIT tile=$t unit=ovip-sys-veh-climate.service preload_handoff=1"
         fi
+        settings_tour=0
+        if [ "$t" = settings ] && [ "$tour_trace" = 1 ] && [ "${NAC_RT_SETTINGS_TOUR:-0}" = 1 ]; then
+            settings_tour=1
+            # Match the B9 RCT unit and keep the preload out of busybox (B17).
+            if [ "${NAC_RT_FAKE_UNITS:-0}" = 1 ] && [ -x /tmp/nac/nac-fake-unit.sh ]; then
+                cli="/tmp/nac/nac-fake-unit.sh ovip-sys-hmi-settings.service"
+                cli_preload=$preload
+                preload=
+                echo "NAC_TILE_FAKE_UNIT tile=$t unit=ovip-sys-hmi-settings.service preload_handoff=1"
+            fi
+        fi
         t_start=$(/bin/busybox date +%s)
         unit_preload_env=
         [ -n "$cli_preload" ] && unit_preload_env="NAC_FAKE_UNIT_PRELOAD=$cli_preload"
@@ -1878,6 +1889,7 @@ start_one() {   # tile
             NAC_RT_NAVIGATE=0 NAC_RT_WHDSHELL=0 NAC_RT_COMPOSE=0 \
             NAC_RT_STATUSBAR_SHOW=0 NAC_RT_WM_PLACE=0 \
             NAC_RT_PAYLOAD_RESTART=0 NAC_RT_EPOCH=0 \
+            NAC_RT_HIT_PROBE="${NAC_RT_HIT_PROBE:-0}" NAC_RT_SETTINGS_TOUR="$settings_tour" \
             NAC_RT_APP_UNIT="$t" \
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH="$NAC_DIR/mesa/dri" \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \

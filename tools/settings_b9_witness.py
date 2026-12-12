@@ -89,7 +89,7 @@ def whd_region(region=NAME_REGION_APP):
     return (x0 + SIDEBAR, y0, x1 + SIDEBAR, y1)
 
 
-def region_stats(rgb, width, height, region=NAME_REGION_APP):
+def region_stats(rgb, width, height, region=NAME_REGION_APP, *, raw_app=False):
     """Ink measurements for one region of a raw RGB frame.
 
     ``ink`` counts non-black pixels (the shipped UI draws the label on a dark
@@ -97,7 +97,9 @@ def region_stats(rgb, width, height, region=NAME_REGION_APP):
     label cannot produce. Coordinates outside the frame are a programming
     error, not a verdict: the caller validates dimensions first.
     """
-    x0, y0, x1, y1 = whd_region(region)
+    # The uncomposited Settings GL buffer has content at x=0. Only use
+    # this layout for explicitly labelled captures, never by maximizing ink.
+    x0, y0, x1, y1 = region if raw_app else whd_region(region)
     if (width, height) != (WHD_W, WHD_H):
         raise ValueError(f'frame is {width}x{height}, expected {WHD_W}x{WHD_H}')
     if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height):
@@ -283,6 +285,7 @@ def frame_problems(png, meta_path, evidence=None):
     digest = hashlib.sha256(rgb).hexdigest()
     problems = []
     proofs = []
+    raw_app = False
     sidecar_without_proof = meta_path.is_file()
     if sidecar_without_proof:
         try:
@@ -292,6 +295,9 @@ def frame_problems(png, meta_path, evidence=None):
         proof = None
         if isinstance(meta, dict):
             pixel_proof = meta.get('pixel_proof')
+            raw_app = (isinstance(pixel_proof, dict)
+                       and pixel_proof.get('stream') == 'settings'
+                       and pixel_proof.get('layout') == 'settings-raw-left')
             proof = ((pixel_proof.get('sha256')
                       if isinstance(pixel_proof, dict) else None)
                      or meta.get('sha256'))
@@ -316,7 +322,7 @@ def frame_problems(png, meta_path, evidence=None):
         problems.append(f'no trusted pixel proof for {png.name} '
                         f'({meta_path.name} has none, summary.json does not '
                         'prove it)')
-    return problems, {'sha256': digest, 'w': width, 'h': height, 'rgb': rgb,
+    return problems, {'sha256': digest, 'w': width, 'h': height, 'rgb': rgb, 'raw_app': raw_app,
                       'proof': proofs[0][1] if proofs else None,
                       'proof_source': proofs[0][0] if proofs else None}
 
@@ -333,15 +339,19 @@ def console_text(evidence):
     return logs[-1].read_text(errors='replace'), logs[-1]
 
 
+PERSO_KEY = 'ERG_OVIP_EIO_BTEL_PERSO_CFG_000'
+TOUR_FIXTURE = 'NAC_PCL_FIXTURE_SETTINGS_TOUR perso=01'
+
+
 def _write_rcs(text, key):
     prefix = (f'NAC_PCL_SEED_WRITE app={contract.SETTINGS_UNIT} '
-              f'key={key} len={len(contract.fixture_bytes(key))} rc=')
+              f'key={key} len={1 if key == PERSO_KEY else len(contract.fixture_bytes(key))} rc=')
     return [int(m.group(1)) for m in
             re.finditer(re.escape(prefix) + r'(-?\d+)', text)]
 
 
 def profile_readback_problems(text):
-    """Exact 3-key write/read-back proof through the shipped PCL client.
+    """Exact profile and optional Combine Perso write/read-back proof through the shipped PCL client.
 
     This is the only substitute accepted for the missing sqlite3 probe: the
     shipped Settings identity must initialise and finish cleanly, every
@@ -363,10 +373,12 @@ def profile_readback_problems(text):
     dones = [(int(ok), int(bad)) for ok, bad in re.findall(
         r'NAC_PCL_SEED_DONE app=' + re.escape(unit) + r' ok=(\d+) fail=(\d+)',
         text)]
-    if not dones or any(ok != 3 or bad != 0 for ok, bad in dones):
-        problems.append(f'seed done is not ok=3 fail=0 for {unit} (saw {dones})')
-    for key in contract.PROFILE_NAME_KEYS:
-        payload = contract.fixture_bytes(key)
+    expected = {key: contract.fixture_bytes(key) for key in contract.PROFILE_NAME_KEYS}
+    if TOUR_FIXTURE in text:
+        expected[PERSO_KEY] = bytes([1])
+    if not dones or any(ok != len(expected) or bad != 0 for ok, bad in dones):
+        problems.append(f'seed done is not ok={len(expected)} fail=0 for {unit} (saw {dones})')
+    for key, payload in expected.items():
         rcs = _write_rcs(text, key)
         if not any(rc > 0 for rc in rcs):
             problems.append(f'{key}: no positive write (saw rc={rcs})')
@@ -387,6 +399,9 @@ def marker_problems(text):
     """Contract markers that must be present, in the order they can fail."""
     markers = contract.marker_contract()
     problems = []
+    if TOUR_FIXTURE in text:
+        markers['done'] = f'NAC_PCL_SEED_DONE app={contract.SETTINGS_UNIT} ok=4 fail=0'
+        problems.extend(profile_readback_problems(text))
     # The no-sqlite3 probe cannot be replaced by nothing: only a complete
     # exact read-back stands in for the staged-RCT read the guest cannot do.
     rct_declared = (markers['rct'] in text
@@ -479,9 +494,9 @@ def verdict(evidence, *, require_text=True):
         problems, info = frame_problems(png, meta, evidence)
         result['reasons'] += problems
         if info is not None:
-            stats = region_stats(info['rgb'], info['w'], info['h'])
+            stats = region_stats(info['rgb'], info['w'], info['h'], raw_app=info['raw_app'])
             status = region_stats(info['rgb'], info['w'], info['h'],
-                                  STATUS_REGION_APP)
+                                  STATUS_REGION_APP, raw_app=info['raw_app'])
             label = name_row_label(stats, status)
             result['pixels'] = {'sha256': info['sha256'], 'proof': info['proof'],
                                 'proof_source': info['proof_source'],

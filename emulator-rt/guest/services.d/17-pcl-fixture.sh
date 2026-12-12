@@ -194,6 +194,12 @@ for unit in $apps; do
             printf 'ERG_OVIP_PRIVACY_MODE_VALUE\t%s\n' \
                 "$NAC_RT_PCL_PRIVACY_BYTE" >> "$seed"
         fi
+        # CSettingsDiagnosis::readPersoModeAvailabilityKey reads a nonzero
+        # byte for the Combine Perso entry on SETTINGS_0006. RAM copy only.
+        if [ "${NAC_RT_SETTINGS_TOUR:-0}" = 1 ]; then
+            printf 'ERG_OVIP_EIO_BTEL_PERSO_CFG_000\t01\n' >> "$seed"
+            echo "NAC_PCL_FIXTURE_SETTINGS_TOUR perso=01 (EMULATOR FIXTURE)"
+        fi
         echo "NAC_PCL_FIXTURE_PROFILE_NAMES file=$seed (EMULATOR FIXTURE, not car data)"
     fi
     echo "NAC_PCL_FIXTURE_START unit=$unit tag=$tag file=$seed"

@@ -420,6 +420,10 @@ class Tour:
         self.click = click
         self.send_cmd = send_cmd
         self.index = 0
+        self.settings_tour = (os.environ.get('NAC_RT_SETTINGS_TOUR') == '1'
+                              and path[0][0]['stream'] == 'settings'
+                              and Path(path[0][0]['qml']).name == 'SETTINGS_0003SkinLogic.qml')
+        self.profile_at = None
         self.results = []
         self.error = None
         self.phase = 'capture'
@@ -510,7 +514,7 @@ class Tour:
         self.previous, self.queued = frame, queued
 
     @staticmethod
-    def name_row_ink(frame):
+    def name_row_ink(frame, *, raw_app=False):
         """B9 profile-name row measurement for the Settings tile root frame.
 
         Only meaningful for the Settings stream; every other app returns
@@ -526,7 +530,7 @@ class Tour:
         except ImportError:  # tools/ not on sys.path in an odd caller
             return None
         try:
-            return b9.region_stats(frame.pixels, frame.width, frame.height)
+            return b9.region_stats(frame.pixels, frame.width, frame.height, raw_app=raw_app)
         except (ValueError, TypeError):
             return None
 
@@ -584,6 +588,8 @@ class Tour:
             else:
                 self.mark_step(status='attempted', reason=self.error)
             return True
+        if self.index == 0 and self.profile_at is not None and now - self.profile_at < 2:
+            return False
         if self.phase == 'baseline':
             # A reviewed app click must land inside its own item_bounds cell
             # (a tile root has no rectangle: six_tile_witness clicks it).
@@ -668,6 +674,19 @@ class Tour:
                     status='attempted',
                     reason='click queued (fallback %s)' % self.attempts[self.attempt]['placement'])
             return False
+        # Common has no name. After proving 0003, select Profile 1 once
+        # (raw x=400 plus the viewer sidebar). Re-poll the same show window
+        # after the 1 s profile timer. An unchanged frame remains useful
+        # structural evidence, never proof that the profile changed.
+        if self.settings_tour and self.index == 0:
+            if self.profile_at is None:
+                self.profile_at = now
+                queued = self.click(server, 720, 670)
+                self.steps[0]['profile_1'] = {'xy': [720, 670], 'queued': queued,
+                                              'before_sequence': frame.sequence}
+                self.write_record()
+                self.deadline = now + 25
+                return False
         dest = self.evidence / f'{self.index + 1:02d}-{Path(row["qml"]).stem}'
         dest.mkdir()
         ppm = dest / 'screen.ppm'
@@ -709,7 +728,10 @@ class Tour:
         # this tour's (structural) verdict; tools/settings_b9_witness.py
         # re-derives it from the raw PPM and decides the claim.
         if self.index == 0:
-            record['name_row'] = self.name_row_ink(frame)
+            if self.settings_tour:
+                record['pixel_proof']['layout'] = 'settings-raw-left'
+                record['profile_1'] = self.steps[0]['profile_1']
+            record['name_row'] = self.name_row_ink(frame, raw_app=self.settings_tour)
             (dest / 'screen.json').write_text(json.dumps(record, indent=2) + '\n')
         self.index += 1
         self.deadline = None

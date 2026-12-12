@@ -74,6 +74,7 @@ nac_tile_diag_write() {
         # reach the on-demand tile apps too. SettingsApp is launched from the
         # extra.cmd shell, which does not inherit the boot environment; this
         # persisted copy is the only path that carries the knob there.
+        printf 'NAC_RT_SETTINGS_TOUR=%s\n' "${NAC_RT_SETTINGS_TOUR:-0}"
         printf 'NAC_RT_HIT_PROBE=%s\n' "${NAC_RT_HIT_PROBE:-0}"
     } >"$nac_tdiag_tmp" 2>/dev/null; then
         mv "$nac_tdiag_tmp" "$nac_tdiag_file" 2>/dev/null && return 0
@@ -104,6 +105,6 @@ nac_tile_diag_load() {
     export NAC_TILE_PHONE_STACK NAC_TILE_PHONE_READY_SECS
     # Wave 12 Settings lane: exported so the tile-app children (the bridge
     # preload inside SettingsApp) can read the opt-in.
-    export NAC_RT_HIT_PROBE
+    export NAC_RT_HIT_PROBE NAC_RT_SETTINGS_TOUR
     return 0
 }

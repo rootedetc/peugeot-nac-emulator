@@ -73,6 +73,12 @@
   "rejected_runs": [
     {
       "errors": [
+        "01-SETTINGS_0003SkinLogic: missing or invalid P6 screen.ppm"
+      ],
+      "evidence": "settings-tour-timeout15-2026-12-10-slot1/tour-run.json"
+    },
+    {
+      "errors": [
         "manifest fingerprint mismatch",
         "recorded route is not the manifest route for the target",
         "steps do not follow the manifest route exactly",
@@ -82,7 +88,54 @@
       "evidence": "wave5-settings-b9-2026-12-09/tour-run.json"
     }
   ],
-  "runs": [],
+  "runs": [
+    {
+      "accepted": false,
+      "evidence": "settings-b9-rerun-2026-12-10-slot1/tour-run.json",
+      "reason": "witness exit 1",
+      "steps": [
+        {
+          "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
+          "reason": "not attempted: tour log timeout: no TOUR_LOG block for token 18155119161166 within 8s (3 timeout(s))",
+          "status": "not_attempted"
+        },
+        {
+          "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+          "reason": "not reached",
+          "status": "not_attempted"
+        },
+        {
+          "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml",
+          "reason": "not reached",
+          "status": "not_attempted"
+        }
+      ],
+      "target": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml"
+    },
+    {
+      "accepted": false,
+      "evidence": "wave5-settings-b9b-2026-12-09/tour-run.json",
+      "reason": "witness exit 1",
+      "steps": [
+        {
+          "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml",
+          "reason": "not attempted: timeout or app lost focus",
+          "status": "not_attempted"
+        },
+        {
+          "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml",
+          "reason": "not reached",
+          "status": "not_attempted"
+        },
+        {
+          "qml": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml",
+          "reason": "not reached",
+          "status": "not_attempted"
+        }
+      ],
+      "target": "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml"
+    }
+  ],
   "safety": {
     "installability_verified": false,
     "installable": false,
@@ -425,11 +478,11 @@
   "HMIApplications/Settings/qml/SettingsHMILib/CUSTOM_0201SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
   "HMIApplications/Settings/qml/SettingsHMILib/CUSTOM_0203SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
   "HMIApplications/Settings/qml/SettingsHMILib/CUSTOM_0506SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
-  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml": {"legacy":{"accepted":false,"kind":"legacy_open_frame","path":"evidence/guard-settings/01-settings-open.png","qml":"HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml","status":"frame_only_no_claim"},"reason":"legacy first-frame screenshot; no machine-checked tour route, requestShow/GL sequence or HOME verdict","runnable":true,"runs":[],"scope":"tour","skin_logic":true,"status":"frame_only_no_claim"},
+  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml": {"legacy":{"accepted":false,"kind":"legacy_open_frame","path":"evidence/guard-settings/01-settings-open.png","qml":"HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogic.qml","status":"frame_only_no_claim"},"reason":"legacy first-frame screenshot; no machine-checked tour route, requestShow/GL sequence or HOME verdict","runnable":true,"runs":["settings-b9-rerun-2026-12-10-slot1/tour-run.json","settings-tour-timeout15-2026-12-10-slot1/tour-run.json","wave5-settings-b9b-2026-12-09/tour-run.json"],"scope":"tour","skin_logic":true,"status":"frame_only_no_claim"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0003SkinLogicDS.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
-  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml": {"reason":"evidence rejected: manifest fingerprint mismatch; recorded route is not the manifest route for the target","runnable":true,"runs":["wave5-settings-b9-2026-12-09/tour-run.json"],"scope":"tour","skin_logic":true,"status":"evidence_rejected"},
+  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0006SkinLogic.qml": {"reason":"evidence rejected: 01-SETTINGS_0003SkinLogic: missing or invalid P6 screen.ppm","runnable":true,"runs":["settings-b9-rerun-2026-12-10-slot1/tour-run.json","settings-tour-timeout15-2026-12-10-slot1/tour-run.json","wave5-settings-b9-2026-12-09/tour-run.json","wave5-settings-b9b-2026-12-09/tour-run.json"],"scope":"tour","skin_logic":true,"status":"evidence_rejected"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0013SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
-  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml": {"reason":"evidence rejected: manifest fingerprint mismatch; recorded route is not the manifest route for the target","runnable":true,"runs":["wave5-settings-b9-2026-12-09/tour-run.json"],"scope":"tour","skin_logic":true,"status":"evidence_rejected"},
+  "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogic.qml": {"reason":"evidence rejected: 01-SETTINGS_0003SkinLogic: missing or invalid P6 screen.ppm","runnable":true,"runs":["settings-b9-rerun-2026-12-10-slot1/tour-run.json","settings-tour-timeout15-2026-12-10-slot1/tour-run.json","wave5-settings-b9-2026-12-09/tour-run.json","wave5-settings-b9b-2026-12-09/tour-run.json"],"scope":"tour","skin_logic":true,"status":"evidence_rejected"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0014SkinLogicDS.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0040SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},
   "HMIApplications/Settings/qml/SettingsHMILib/SETTINGS_0050SkinLogic.qml": {"runnable":false,"scope":"tour","skin_logic":true,"status":"unattempted"},

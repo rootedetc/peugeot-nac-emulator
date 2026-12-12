@@ -71,7 +71,7 @@ HIT_SYMBOLS = (
     # QQuickWindow::contentItem() const
     ("contentItem", "_ZNK12QQuickWindow11contentItemEv"),
     # QQuickItem::childAt(qreal, qreal) const
-    ("childAt", "_ZNK10QQuickItem8childAtEdd"),
+    ("childAt", "_ZNK10QQuickItem7childAtEdd"),
     # QQuickItem::isVisible() const
     ("isVisible", "_ZNK10QQuickItem9isVisibleEv"),
     # QQuickItem::isEnabled() const
@@ -319,6 +319,24 @@ class TileAppPropagationTest(unittest.TestCase):
     def _run(self, script):
         return subprocess.run(["sh", "-c", script], env=self._env(),
                               capture_output=True, text=True, timeout=30)
+
+    def test_settings_tour_survives_clean_tile_launch(self):
+        launcher = (DIAG_HELPER.parent / 'nac-tile-apps.sh').read_text()
+        start = launcher.index('        settings_tour=0')
+        end = launcher.index('        t_start=', start)
+        setup = launcher[start:end]
+        for tile, trace, expected in [('settings', '1', '1'), ('settings', '', '0'),
+                                       ('phone', '1', '0')]:
+            script = (f'. "{DIAG_HELPER}"\nNAC_RT_SETTINGS_TOUR=1\nnac_tile_diag_write\n'
+                      'unset NAC_RT_SETTINGS_TOUR\nnac_tile_diag_load\n'
+                      f't={tile}\ntour_trace={trace}\n' + setup +
+                      'printf "%s" "$settings_tour"')
+            result = self._run(script)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(expected, result.stdout.strip())
+        clean = launcher[launcher.index('/bin/busybox env -i', end):]
+        self.assertIn('NAC_RT_SETTINGS_TOUR="$settings_tour"', clean)
+        self.assertIn('NAC_RT_HIT_PROBE="${NAC_RT_HIT_PROBE:-0}"', clean)
 
     def test_propagates_into_the_tile_app_environment(self):
         # The real chain: write with the opt-in set, then load the way

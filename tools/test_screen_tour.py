@@ -1,3 +1,5 @@
+import os
+from unittest.mock import patch
 import copy
 import json
 import tempfile
@@ -183,6 +185,29 @@ class CaptureTests(unittest.TestCase):
     def reply(witness, log):
         token = f'TOUR_LOG_{witness.request}'
         return f'{token}\n{log}{token}_END\n'
+
+    @patch.dict(os.environ, {'NAC_RT_SETTINGS_TOUR': '1'})
+    def test_settings_selects_profile_once_before_repolling_primary(self):
+        row = {'qml': 'Settings/SETTINGS_0003SkinLogic.qml', 'stream': 'settings'}
+        server = SimpleNamespace(focus='settings', stream_frames={'settings': self.frame})
+        clicks = []
+        log = self.log.replace('MEDIA_0001', 'SETTINGS_0003')
+        with tempfile.TemporaryDirectory() as directory:
+            witness = tour.Tour([(row, {})], Path(directory), 8000,
+                                lambda _, x, y: clicks.append((x, y)) or True, lambda _: None)
+            witness.tile_click(None, True)
+            self.assertFalse(witness.step(server, 0, ''))
+            self.assertFalse(witness.step(server, 1, self.reply(witness, log)))
+            self.assertFalse(witness.step(server, 2, ''))
+            self.assertIsNone(witness.request)
+            self.assertEqual([], witness.results)
+            server.stream_frames['settings'] = Frame(13, 1920, 720, self.frame.pixels)
+            self.assertFalse(witness.step(server, 3, ''))
+            self.assertTrue(witness.step(server, 4, self.reply(witness, log.replace('12', '13'))))
+            self.assertEqual([(720, 670)], clicks)
+            proof = witness.results[0]['pixel_proof']
+            self.assertEqual('settings-raw-left', proof['layout'])
+            self.assertEqual(13, proof['sequence'])
 
     def test_ppm_tamper(self):
         with tempfile.TemporaryDirectory() as directory:

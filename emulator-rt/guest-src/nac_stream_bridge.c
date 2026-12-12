@@ -2377,13 +2377,16 @@ static int hit_probe_enabled(void) {
 
 static void hit_probe_log(void *win, double wx, double wy) {
     void *(*content_item)(const void *) = dlsym((void *)0, "_ZNK12QQuickWindow11contentItemEv");
-    void *(*child_at)(const void *, double, double) = dlsym((void *)0, "_ZNK10QQuickItem8childAtEdd");
+    void *(*child_at)(const void *, double, double) = dlsym((void *)0, "_ZNK10QQuickItem7childAtEdd");
     int (*is_visible)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
     int (*is_enabled)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem9isEnabledEv");
     double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
     double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
     const char *(*class_name)(const void *) = dlsym((void *)0, "_ZNK11QMetaObject9classNameEv");
-    hmi_qstring (*object_name)(const void *) = dlsym((void *)0, "_ZNK7QObject10objectNameEv");
+    /* QString is non-trivial, so ARM uses a hidden return pointer even
+     * though the value is only one word. Match ScreenID::getName. */
+    void (*dispose)(void *) = dlsym((void *)0, "_ZN7QStringD1Ev");
+    void (*object_name)(void *, const void *) = dlsym((void *)0, "_ZNK7QObject10objectNameEv");
     void *(*meta_object)(const void *) = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
     const char *cls = 0;
     const char *name = 0;
@@ -2418,9 +2421,13 @@ static void hit_probe_log(void *win, double wx, double wy) {
         void *meta = meta_virtual ? meta_virtual(item) : 0;
         if (!meta && meta_object) meta = meta_object(item);
         if (meta && class_name) cls = class_name(meta);
-        if (object_name) {
-            hmi_qstring qn = object_name(item);
-            if (qn.d) hmi_qstring_copy(&qn, objname, sizeof(objname));
+        if (object_name && dispose) {
+            hmi_qstring qn = {0};
+            object_name(&qn, item);
+            if (qn.d) {
+                hmi_qstring_copy(&qn, objname, sizeof(objname));
+                dispose(&qn);
+            }
         }
         if (is_visible) vis = is_visible(item);
         if (is_enabled) en = is_enabled(item);
@@ -2444,13 +2451,59 @@ static struct {
     double x, y;
 } hit_probe_deferred;
 
+/* Settings-only knob input. Keep the passive probe independent. Never
+ * dispatch a second mouse click or request a screen by name. */
+static int settings_tour_enabled(void) {
+    const char *unit = getenv("NAC_RT_APP_UNIT");
+    return unit && !strcmp(unit, "settings") &&
+        nac_hit_probe_enabled(getenv("NAC_RT_SETTINGS_TOUR")) &&
+        nac_hit_probe_enabled(getenv("NAC_RT_SCREEN_TOUR"));
+}
+
+static int settings_gui_thread(void) {
+    void **app = dlsym((void *)0, "_ZN16QCoreApplication4selfE");
+    void *(*current)(void) = dlsym((void *)0, "_ZN7QThread13currentThreadEv");
+    void *(*owner)(void *) = dlsym((void *)0, "_ZNK7QObject6threadEv");
+    return app && *app && current && owner && current() == owner(*app);
+}
+
+static int settings_activate(void *win, double x, double y) {
+    static void *kit;
+    if (!kit) kit = dlopen("/usr/lib/qt5/qml/UiKit/libdeclarative_uikitplugin.so.1.0.0", 1 | 4);
+    void *meta = kit ? dlsym(kit, "_ZN10BaseButton16staticMetaObjectE") : 0;
+    void (*activate)(void *) = kit ? dlsym(kit, "_ZN10BaseButton8activateEv") : 0;
+    void *(*cast)(void *, void *) = dlsym((void *)0, "_ZNK11QMetaObject4castEP7QObject");
+    void *(*content)(void *) = dlsym((void *)0, "_ZNK12QQuickWindow11contentItemEv");
+    void *(*child)(void *, double, double) = dlsym((void *)0, "_ZNK10QQuickItem7childAtEdd");
+    double (*px)(void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+    double (*py)(void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+    _Bool (*visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
+    _Bool (*enabled)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isEnabledEv");
+    if (!meta || !activate || !cast || !content || !child || !px || !py || !visible || !enabled)
+        return -1;
+    void *item = content(win);
+    for (int i = 0; item && i < NAC_HIT_PROBE_MAX_DEPTH; ++i) {
+        item = child(item, x, y);
+        if (!item || !visible(item) || !enabled(item)) return 0;
+        if (cast(meta, item)) {
+            activate(item);
+            return 1;
+        }
+        x -= px(item);
+        y -= py(item);
+    }
+    return 0;
+}
+
 /* gui_thread=1 when called from eglSwapBuffers (Qt GUI thread); 0 when called
  * from the NACI socket thread in interactive mode. The stock activation API
  * starts a QTimer and must only be driven from the GUI thread. */
 static void deliver_input_events(int gui_thread) {
     void (*handle_mouse)(void *, const void *, const void *, int, int, int) =
         dlsym((void *)0 /* RTLD_DEFAULT */, HANDLE_MOUSE);
-    if (!handle_mouse) return;
+    int settings = settings_tour_enabled();
+    if (settings && (input_head == input_tail || !gui_thread || !settings_gui_thread())) return;
+    if (!handle_mouse && !settings) return;
     if (hmi_timer_probe_pending && hmi_witness_button) {
         hmi_timer_probe_pending = 0;
         int (*remaining_time)(void *) = dlsym((void *)0, "_ZNK6QTimer13remainingTimeEv");
@@ -2479,6 +2532,14 @@ static void deliver_input_events(int gui_thread) {
         void *win = live_input_window(&via);
         if (!win) {
             fprintf(stderr, "NAC_RT_INJECT_NO_WINDOW type=%u\n", e.type);
+            continue;
+        }
+        if (settings) {
+            if (e.type == 2) {
+                if (hit_probe_enabled()) hit_probe_log(win, e.x, e.y);
+                int rc = settings_activate(win, e.x, e.y);
+                fprintf(stderr, "NAC_SETTINGS_ACTIVATE x=%u y=%u result=%d\n", e.x, e.y, rc);
+            }
             continue;
         }
         /* update the delivered mask only when the event actually goes out */
