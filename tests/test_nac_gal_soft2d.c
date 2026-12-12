@@ -56,17 +56,17 @@ static void test_version_query(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 2. InitLocalDisplayInfo — plugin @0x160c4 preloads the 0x31415926   */
-/*    cookie; the shim must keep it and fill geometry.                 */
+/* 2. InitLocalDisplayInfo — one pointer cell followed by the cookie.  */
 /* ------------------------------------------------------------------ */
 static void test_init_local_display_info(void) {
-    gctUINT32 display[4], info[8];
-    nac_gal_soft2d_test_reset();
-    display[0] = 0x31415926u;
-    memset(info, 0, sizeof(info));
-    CHECK(gcoOS_InitLocalDisplayInfo(display, info) == 0);
-    CHECK(display[0] == 0x31415926u);
-    CHECK(info[0] == 1920 && info[1] == 720);
+    struct {
+        void *info;
+        gctUINT32 display[2];
+    } frame = { 0, { 0x31415926u, 42 } };
+    CHECK(gcoOS_InitLocalDisplayInfo(frame.display, &frame.info) == 0);
+    CHECK(frame.info == 0);
+    CHECK(frame.display[0] == 0x31415926u);
+    CHECK(frame.display[1] == 42);
 }
 
 /* ------------------------------------------------------------------ */
@@ -138,7 +138,11 @@ static void test_surface_metadata(void) {
     CHECK(w == 100 && h == 50 && dep == 1);
     CHECK(gcoSURF_GetAlignedSize(s, &w, &h, &stride) == 0);
     CHECK(w == 100 && h == 50 && stride == 400);         /* 100px * 4B */
-    CHECK(gcoSURF_GetFormat(s, &fmt, 0) == 0);
+    gctUINT32 type = 0;
+    CHECK(gcoSURF_GetFormat(s, &type, &fmt) == 0);
+    CHECK(type == 6);
+    fmt = 0;
+    CHECK(gcoSURF_GetFormat(s, 0, &fmt) == 0);
     CHECK(fmt == 212);
     CHECK(gcoSURF_GetTiling(s, &tiling) == 0);
     CHECK(tiling == 0);
@@ -369,16 +373,15 @@ static void test_filter_blit_scaled(void) {
               px[0] = 0; px[1] = 0; px[2] = (unsigned char)(x * 25); px[3] = 0xff; } }
     CHECK(gcoSURF_SetBuffer(client, 6, 212, 40, srcmem, srcaddr) == 0);
 
-    /* the 22-argument call shape of the plugin @0x6a60; the address cells
-     * are the plugin's object fields (arg2 = &src->addr, arg12 = &dst->addr) */
+    /* Require both address arrays to work independently of bound state. */
+    g_2d.source = 0;
+    g_2d.target = 0;
+    const gctUINT32 src_stride = 40, dst_stride = 256;
     CHECK(gco2D_FilterBlitEx2(eng,
-                              0, (gal_uintptr)(void *)&srcaddr, 1, 0, 0, 0,  /* a1..a6 */
-                              212, 0, 10, 10,                                /* a7 fmt, a8, a9 w, a10 h */
-                              &src_rect,                                     /* a11 src rect* */
-                              (gal_uintptr)(void *)&dstaddr,                 /* a12 dst addr cell */
-                              1, 0, 0, 1,                                    /* a13..a16 */
-                              211, 0, 64, 64,                                /* a17 dst fmt, a18, a19 w, a20 h */
-                              &dst_rect, 0) == 0);                           /* a21 dst rect*, a22 */
+                            &srcaddr, 1, &src_stride, 1, 0, 212, 0, 10, 10,
+                            &src_rect,
+                            &dstaddr, 1, &dst_stride, 1, 0, 211, 0, 64, 64,
+                            &dst_rect, 0) == 0);
 
     /* dst(15,15) ← src(7,7); dst(0,0) ← src(0,0) */
     { unsigned char *d = fbmem + (size_t)15 * 64 * 4 + 15 * 4;
@@ -429,10 +432,10 @@ static void test_set_target_binding(void) {
     CHECK(srcmem != 0);
     memset(srcmem, 0x77, (size_t)4 * 4 * 4);
     CHECK(gcoSURF_SetBuffer(client, 6, 212, 16, srcmem, 0x70001000u) == 0);
-    { gctUINT32 srcaddr = 0x70001000u;
-      CHECK(gco2D_SetGenericSource(eng, 0, (gal_uintptr)(void *)&srcaddr, 0, 0,
-                                   0, 0, 212, 0, 4, 4, 0, 0, 0, 0, 0, 0, 0,
-                                   0) == 0); }
+    { const gctUINT32 srcaddr = 0x70001000u, src_stride = 16;
+      g_2d.source = 0;
+      CHECK(gco2D_SetGenericSource(eng, &srcaddr, 1, &src_stride, 1,
+                                   0, 212, 0, 4, 4) == 0); }
 
     /* blit lands in the FB (bound by the deferred SetTarget), not the client */
     CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);

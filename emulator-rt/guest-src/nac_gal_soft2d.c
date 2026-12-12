@@ -288,14 +288,6 @@ static struct shim_surf *resolve_surface(gctUINT32 addr) {
     }
     return 0;
 }
-static gctUINT32 deref32(gal_uintptr p) {
-    /* Only called on pointers the plugin itself passed (object fields).
-     * gal_uintptr is 32-bit on the ARM target (identical ABI) and pointer-
-     * wide on 64-bit host test builds, so no truncation happens anywhere. */
-    gctUINT32 v;
-    memcpy(&v, (const void *)p, 4);
-    return v;
-}
 static int rect_ok(const struct gcsRECT *r) {
     /* Same validation libGAL's FilterBlitEx2 prologue applies. */
     if (!r) return 0;
@@ -896,15 +888,14 @@ gceSTATUS gcoHAL_Commit(gcoHAL Hal, gctUINT32 Async, ...) {
     return GCVSTATUS_OK;
 }
 
-/* gcoOS_InitLocalDisplayInfo(&display, &info) @0x160c4: the plugin preloads
- * *(u32*)display = 0x31415926 (libGAL checks that cookie @0x362fc74c) and
- * passes an info cell.  Keep the cookie, fill display geometry.  The info
- * struct's exact field semantics are a runtime-verify item. */
-gceSTATUS gcoOS_InitLocalDisplayInfo(gctPOINTER Display, gctPOINTER Info, ...) {
-    volatile gctUINT32 *d = (volatile gctUINT32 *)(void *)Display;
-    volatile gctUINT32 *i = (volatile gctUINT32 *)(void *)Info;
-    if (d) d[0] = 0x31415926u;
-    if (i) { i[0] = 1920u; i[1] = 720u; }
+/* Plugin @0x160c4 passes a display cookie/handle and one pointer cell.
+ * Stock libGAL @0x362fc818 stores the wl_global returned by its Vivante
+ * protocol registration. Winston's output plugin discards that local
+ * cell. The software wl_shm path supplies no Vivante protocol global.
+ */
+gceSTATUS gcoOS_InitLocalDisplayInfo(const void *Display, void **Info) {
+    (void)Display;
+    if (Info) *Info = 0;
     return GCVSTATUS_OK;
 }
 
@@ -1086,10 +1077,10 @@ gceSTATUS gcoSURF_GetAlignedSize(gcoSURF Surf, gctUINT32 *Width,
     return GCVSTATUS_OK;
 }
 
-gceSTATUS gcoSURF_GetFormat(gcoSURF Surf, gctUINT32 *Format, gctUINT32 *a2, ...) {
+gceSTATUS gcoSURF_GetFormat(gcoSURF Surf, gctUINT32 *Type, gctUINT32 *Format) {
     struct shim_surf *s = (struct shim_surf *)Surf;
-    (void)a2;
     if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (Type) *Type = 6u;  /* surface type supplied by the stock caller */
     if (Format) *Format = (gctUINT32)s->format;
     return GCVSTATUS_OK;
 }
@@ -1217,35 +1208,29 @@ gceSTATUS gco2D_SetClipping(gco2D Engine, const struct gcsRECT *Clip, ...) {
     return GCVSTATUS_OK;
 }
 
-/* SetGenericSource @0x121bc: (engine, &src->addr, r2, &rect, r2, r4,
- * fmt@7, 0, w@9, h@10, ...) — arg7 is the format (verified: libGAL's body
- * feeds it into its format-bpp helper @0x36252e3c); arg2 points at the
- * source's address cell (the same field SetTarget reads as a value).
- * Bind the source by address; fall back to the most recent SetBuffer'd
- * non-target surface (the plugin's observed order). */
-gceSTATUS gco2D_SetGenericSource(gco2D Engine, gctUINT32 a1, gal_uintptr a2,
-                                 gctUINT32 a3, gctUINT32 a4, gctUINT32 a5,
-                                 gctUINT32 a6, gctUINT32 a7, gctUINT32 a8,
-                                 gctUINT32 a9, gctUINT32 a10, gctUINT32 a11,
-                                 gctUINT32 a12, gctUINT32 a13, gctUINT32 a14,
-                                 gctUINT32 a15, gctUINT32 a16, gctUINT32 a17,
-                                 gctUINT32 a18, ...) {
+/* Plugin @0x121bc and stock libGAL @0x36256fb0 use ten arguments.
+ * The plane addresses and count arrive in r1 and r2 respectively.
+ */
+gceSTATUS gco2D_SetGenericSource(gco2D Engine,
+                                const gctUINT32 *Addresses, gctUINT32 Count,
+                                const gctUINT32 *Strides, gctUINT32 StrideCount,
+                                gctUINT32 Tiling, gctUINT32 Format,
+                                gctUINT32 Rotation, gctUINT32 Width,
+                                gctUINT32 Height) {
     struct shim_surf *s;
-    (void)Engine; (void)a3; (void)a4; (void)a5; (void)a6; (void)a8;
-    (void)a11; (void)a12; (void)a13; (void)a14; (void)a15; (void)a16;
-    (void)a17; (void)a18;
+    (void)Engine; (void)Strides; (void)StrideCount; (void)Tiling; (void)Rotation;
     eng_lock();
     g_2d.generic_source = 1;
-    g_2d.gen_src_format = (int)a7;
-    g_2d.gen_src_w = (int)a9;
-    g_2d.gen_src_h = (int)a10;
-    s = a2 ? resolve_surface(deref32(a2)) : 0;
+    g_2d.gen_src_format = (int)Format;
+    g_2d.gen_src_w = (int)Width;
+    g_2d.gen_src_h = (int)Height;
+    s = Addresses && Count ? resolve_surface(Addresses[0]) : 0;
     if (s) g_2d.source = s;
     eng_unlock();
     if (g_trace == -1)
         g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
     trace_once("gal: setgenericsource\n");
-    trace_hex("gal:   fmt=", a7);
+    trace_hex("gal:   fmt=", Format);
     return GCVSTATUS_OK;
 }
 
@@ -1332,42 +1317,43 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
     return GCVSTATUS_OK;
 }
 
-/* FilterBlitEx2 @0x6a60: the plugin passes 22 arguments (verified stack-word
- * count at the call site + libGAL's frame math).  Anchored positions
- * (verified from libGAL's own implementation): arg7 = source format,
- * arg11 = source rect*, arg17 = dest format, arg21 = dest rect*, arg9/10 =
- * source width/height, arg19/20 = dest width/height, arg2 = pointer to the
- * source's address cell, arg12 = pointer to the dest's address cell.  Both
- * address cells are dereferenced only because the plugin itself passes
- * those object addresses (single call site @0x6a60); resolution failures
- * fall back to the bound engine state. */
+/* Plugin @0x6a60 and stock libGAL @0x36255c90 use 22 arguments.
+ * The source address array arrives in r1, the destination array at
+ * [sp+0x1c], and the source/destination rectangles at [sp+0x18/0x40].
+ * This software path handles packed single-plane buffers and the
+ * source/destination rectangles. It currently ignores the subrectangle.
+ */
 gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
-                              gctUINT32 a1,  gal_uintptr a2, gctUINT32 a3,
-                              gctUINT32 a4,  gctUINT32 a5,  gctUINT32 a6,
-                              gctUINT32 a7,  gctUINT32 a8,  gctUINT32 a9,
-                              gctUINT32 a10, const struct gcsRECT *a11,
-                              gal_uintptr a12, gctUINT32 a13, gctUINT32 a14,
-                              gctUINT32 a15, gctUINT32 a16, gctUINT32 a17,
-                              gctUINT32 a18, gctUINT32 a19, gctUINT32 a20,
-                              const struct gcsRECT *a21, gctUINT32 a22, ...) {
+                             const gctUINT32 *SrcAddresses, gctUINT32 SrcCount,
+                             const gctUINT32 *SrcStrides, gctUINT32 SrcStrideCount,
+                             gctUINT32 SrcTiling, gctUINT32 SrcFormat,
+                             gctUINT32 SrcRotation, gctUINT32 SrcWidth,
+                             gctUINT32 SrcHeight, const struct gcsRECT *SrcRect,
+                             const gctUINT32 *DstAddresses, gctUINT32 DstCount,
+                             const gctUINT32 *DstStrides, gctUINT32 DstStrideCount,
+                             gctUINT32 DstTiling, gctUINT32 DstFormat,
+                             gctUINT32 DstRotation, gctUINT32 DstWidth,
+                             gctUINT32 DstHeight, const struct gcsRECT *DstRect,
+                             const struct gcsRECT *DstSubRect) {
     struct shim_surf *src, *dst;
     struct gcsRECT sr, dr;
-    (void)Engine; (void)a1; (void)a3; (void)a4; (void)a5; (void)a6; (void)a8;
-    (void)a10; (void)a13; (void)a14; (void)a15; (void)a16; (void)a18;
-    (void)a20; (void)a22;
+    (void)Engine; (void)SrcStrides; (void)SrcStrideCount; (void)SrcTiling;
+    (void)SrcFormat; (void)SrcRotation; (void)SrcWidth; (void)SrcHeight;
+    (void)DstStrides; (void)DstStrideCount; (void)DstTiling; (void)DstFormat;
+    (void)DstRotation; (void)DstWidth; (void)DstHeight; (void)DstSubRect;
     if (g_noblit == -1) {
         g_noblit = getenv("NAC_GAL_SOFT2D_NOBLIT") ? 1 : 0;
         if (g_trace == -1) g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
     }
     if (g_noblit) return GCVSTATUS_OK;
     eng_lock();
-    src = a2 ? resolve_surface(deref32(a2)) : 0;
+    src = SrcAddresses && SrcCount ? resolve_surface(SrcAddresses[0]) : 0;
     if (!src) src = g_2d.source;
-    dst = a12 ? resolve_surface(deref32(a12)) : 0;
+    dst = DstAddresses && DstCount ? resolve_surface(DstAddresses[0]) : 0;
     if (!dst) dst = g_2d.target;
     if (src && dst) {
-        if (a11 && rect_ok(a11)) sr = *a11; else sr = g_2d.src_rect;
-        if (a21 && rect_ok(a21)) dr = *a21;
+        if (rect_ok(SrcRect)) sr = *SrcRect; else sr = g_2d.src_rect;
+        if (rect_ok(DstRect)) dr = *DstRect;
         else {
             int sw = rect_ok(&sr) ? sr.right - sr.left : src->w;
             int sh = rect_ok(&sr) ? sr.bottom - sr.top : src->h;
