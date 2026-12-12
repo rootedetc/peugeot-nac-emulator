@@ -15,11 +15,6 @@ done
 # Opt-in gal-shim lane (winston-fbdev-design-2026-12-12 option B). Strict 0/1:
 # unset/0 = byte-identical default assembly, 1 = arm the lane, anything else
 # fails here instead of silently booting something else.
-lvds=${NAC_STOCK_LVDS:-0}
-case $lvds in 0|1) ;; *) echo "NAC_STOCK_LVDS must be 0 or 1" >&2; exit 2 ;; esac
-if [ "$lvds" = 1 ] && [ "$mode" != stock ]; then
-    echo "NAC_STOCK_LVDS=1 requires --stock-os" >&2; exit 2
-fi
 gal_stub=${NAC_STOCK_GALCORE_STUB:-0}
 gal_shim=${NAC_STOCK_GAL_SHIM:-0}
 case $gal_stub in 0|1) ;; *) echo "NAC_STOCK_GALCORE_STUB must be 0 or 1 (got $gal_stub)" >&2; exit 2 ;; esac
@@ -29,6 +24,12 @@ if [ "$gal_shim" = 1 ] && [ "$mode" != stock ]; then
 fi
 if [ "$gal_stub" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_GALCORE_STUB=1 requires --stock-os" >&2; exit 2
+fi
+# Restore the stock LVDS driver match only by default on stock GAL boots.
+lvds=${NAC_STOCK_LVDS:-$gal_shim}
+case $lvds in 0|1) ;; *) echo "NAC_STOCK_LVDS must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$lvds" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_LVDS=1 requires --stock-os" >&2; exit 2
 fi
 # The shim lane includes the stub (the bind unit orders After= the stub unit).
 if [ "$gal_shim" = 1 ]; then gal_stub=1; fi

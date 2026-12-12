@@ -396,6 +396,7 @@ class LauncherAssembly(unittest.TestCase):
         r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
                env={'NAC_ASSETS': str(self.assets)})
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('NAC_STOCK_LVDS platform=', r.stdout)
         self.assertNotIn('NAC_GAL_SHIM_CPIO', r.stdout)
         self.assertNotIn('NAC_GALCORE_STUB', r.stdout)
         # Default (non-shim) lane keeps the fb0 bridge staging.
@@ -410,6 +411,7 @@ class LauncherAssembly(unittest.TestCase):
                         'NAC_STOCK_GAL_SHIM': '1',
                         'NAC_GAL_SOFT2D_SRC': str(fixture)})
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay', r.stdout)
             self.assertIn('NAC_STOCK_GAL_SHIM native_fb_bridge=excluded', r.stdout)
             self.assertIn('NAC_GAL_SOFT2D_BUILD', r.stdout)
             self.assertIn('NAC_GAL_SHIM_CPIO mode=shim', r.stdout)
@@ -421,11 +423,25 @@ class LauncherAssembly(unittest.TestCase):
                            'nac-full/mask.list'):
                 self.assertIn(f'NAC_GAL_SHIM_MEMBER {member}', r.stdout)
 
+    def test_lvds_opt_out_preserves_gal(self):
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_ASSETS': str(self.assets), 'NAC_STOCK_GAL_SHIM': '1',
+                    'NAC_STOCK_LVDS': '0'})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('NAC_GAL_SHIM_CPIO mode=shim', r.stdout)
+        self.assertNotIn('NAC_STOCK_LVDS platform=', r.stdout)
+
+    def test_diag_keeps_lvds_disabled(self):
+        r = sh(str(LAUNCHER), '--prepare-only', env={'NAC_ASSETS': str(self.assets)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('NAC_STOCK_LVDS platform=', r.stdout)
+
     def test_stub_assembly(self):
         r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
                env={'NAC_ASSETS': str(self.assets),
                     'NAC_STOCK_GALCORE_STUB': '1'})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn('NAC_STOCK_LVDS platform=', r.stdout)
         self.assertIn('NAC_GAL_SHIM_CPIO mode=stub', r.stdout)
         self.assertIn('NAC_GAL_SHIM_MEMBER nac-full/scripts/with-galcore-stub',
                       r.stdout)
