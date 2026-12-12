@@ -1,0 +1,201 @@
+# Native P0 acceptance witness — `tools/native_p0_witness.py` (2026-12-12)
+
+- Lane: `zeron/fleet-w61-witness` (w61), baseline `45ec615e`
+- Method: **offline only** — witness tool + offline logic tests implemented and
+  tested; no QEMU was run by this lane (the lead alone runs QEMU, integrates
+  and pushes). `vehicle_tested=false`, `installable=false`,
+  `installability_verified=false`.
+- Read-only inspection of the preserved w60 tree `/tmp/nac-w59/w60-libgal-shim`
+  (clean at `1739b164`; contains only the RE dumps `decomp/viv-shim/*` and the
+  design note — no shim implementation, no uncommitted work).
+
+## 1. Why a new witness (existing harness does not suffice)
+
+`tools/native_qemu_smoke.py --stock-os` proves lit scanout pixels only. The
+baseline `45ec615e` fb0 run (`evidence/native-stock-os-fb0-2026-12-12-slot2/`,
+466,755 non-black px) is **bridge output**: the HMI presents through the fb0
+`libNacStreamBridge.so` build (`NAC_NATIVE_FB_FRAME 1920x720` in its console)
+while `wayland.service` is still masked in `stock-overlay/mask.list`,
+`DispMgrDaemon pid=0`, `SurfaceManager pid=0`,
+`com.contiautomotive.DisplayManager owner=0`. That run must never be counted
+as the P0 acceptance. The three classes the P0 verdict must distinguish:
+
+| Class | Distinguishing facts |
+|---|---|
+| splash / boot logo | lit pixels, static across a settle window, compositor not active |
+| merely lit pixels | lit 1920x720 scanout but no compositor stack / no causal input response |
+| bridge output | `NAC_NATIVE_FB_FRAME` line (fb0 libNacStreamBridge.so), wayland masked → always fail |
+| genuine compositing | unmasked active `wayland.service` + live `wayland-viv-compositor` + `DispMgrDaemon` + `SurfaceManager` + owned DisplayManager names + causal USB-tablet response |
+
+## 2. Witness contract (`tools/native_p0_witness.py`)
+
+Gate-only (refuses without `NAC_QEMU_GATE_HELD=1`); boots
+`run-native-qemu.sh --stock-os` headless (`NAC_NATIVE_DISPLAY=none`, QMP unix
+socket via the existing `NAC_NATIVE_QMP` passthrough), waits for the
+**unmodified** `report.sh` `NAC_FULLOS_REPORT_DONE` table, then — without any
+guest-side helper — performs a QMP phase:
+
+1. three baseline screendumps (2 s apart) = the animation floor (status-bar
+   clock etc.); recorded per-frame size + non-black count;
+2. one click injected with `input-send-event` on the emulated `usb-tablet`
+   (abs-move to `--click-x/--click-y`, default carousel centre 960,360; left
+   press; release — three ordered QMP batches);
+3. three post-click screendumps; causality rule:
+   `min post-click diff vs all pre frames > max(20000 px, 3 × baseline max diff)`.
+   A half-injected click (any QMP error) sets `causal=null` → never a pass.
+
+**Input rationale:** `input-send-event` enters at the emulated usb-tablet
+device — the same device `systemd-udevd` binds as `/dev/input/event0`
+(`hid-generic 0003:0627:0001`, verified in the baseline console at 21.2 s) — so
+the event traverses the real shipped kernel hid/evdev stack. No host-side
+input shortcut into any UI process exists on this lane; offline NACI/stream
+clicks are a different transport and are not used here. **Delivery evidence is
+required, not assumed:** the console must show the kernel binding
+(`input: QEMU QEMU USB Tablet as …input/input0` + `hid-generic …[QEMU QEMU USB
+Tablet]`); without it the input verdict is `no-claim` even if pixels changed.
+Per-event delivery tracing inside the guest (a lead-side trace hook) remains
+an open item.
+
+**Causal response — controlled comparison (Luna review):** the tool takes a
+pre-click triple AND a no-click control triple before the click, so the
+animation floor is measured at the same dump cadence as the click arm.
+Causality rule: `min post-click diff vs all pre+control frames >
+max(20000 px, 3 × no-click animation floor)`. If the change cannot be
+attributed (QMP error → half-injected click, or the bound is not exceeded),
+the input verdict is `no-claim` **separately from rendering** — the run still
+records the full rendering evidence and completes, so the first gated smoke
+stays runnable.
+
+**Verdict ladders** (pure, offline-tested):
+- rendering: `snapshot-not-observed` → `no-report` → `bridge-output` →
+  `no-multiuser` → `no-compositor` → `compositor-partial` →
+  `display-names-unowned` → `unexpected-failed-units` → `frame-dimensions` →
+  `p0-genuine-compositing`;
+- input (independent): `not-measured` / `no-claim` / `causal`.
+
+**Enforced postconditions and policy (Luna review):**
+- **Snapshot:** the tool reads back the OBSERVED argv of its spawned
+  `qemu-system-arm` descendant (`ps` ancestry walk, pid-scoped to this run)
+  and requires `snapshot=on` in it — assumed/recorded values are not accepted.
+- **Exact dimensions:** every captured screendump must be exactly 1920x720
+  and lit; a dark or wrong-size capture fails the rendering ladder.
+- **Ownership + multi-user:** `multi-user.target` must report `active` and
+  both DisplayManager names must be owned; either failure blocks the pass.
+- **Failed-unit policy:** bluetooth-class hardware-absence failures
+  (`bluetooth.service`, `conn_recovery@bluetooth.service`, per
+  `notes/re/native-stock-os-gaps-2026-12-12.md` P4) are recorded but do not
+  gate P0; ANY other failed unit blocks the pass.
+- **Cleanup:** after the stop, the tool verifies no `qemu-system-arm`
+  descendant of its own run survives (SIGKILL escalation, three checks); an
+  unverified cleanup fails the run. The gate keeper is the backstop.
+
+**Overall pass** (`exit 0`) = rendering verdict `p0-genuine-compositing` AND
+input verdict `causal` AND verified cleanup.
+
+**Snapshot/cleanup checks recorded in `result.json`:** `qemu_observed`
+(pid + full argv + `snapshot_on` read back from the live process),
+`cleanup` (`verified_no_descendants`, escalation log), sha256 of the witness +
+`run-native-qemu.sh`. The `snapshot=on` constant in run-native-qemu.sh is
+additionally asserted by `tools/test_native_qemu.py`.
+
+Exact gate command for the lead (pick a free slot, ports shift by 100/slot):
+
+```sh
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
+    python3 tools/native_p0_witness.py \
+    --out evidence/p0-native-<date>-slot2 --deadline 300
+```
+
+## 3. Integration contract for the lead (winston lane, Option B)
+
+The witness reads only unmodified `report.sh` markers. For it to be able to
+pass at all, the winston lane must:
+
+1. **Unmask** `wayland.service` (+ `ovip-core-ssw-window-manager.service`) for
+   this lane variant (`stock-overlay/mask.list` currently masks both).
+2. Keep `/run/nac-software-compose` **absent** so
+   `ovip-core-ssw-display-config`, `ovip-core-ssw-display-manager` and
+   `ovip-sys-hmi-uifwksurfacemanager` are not skipped.
+3. Provide an openable `/dev/galcore` before the `wayland-patch.conf`
+   ExecStartPre poll (`mknod /dev/galcore c 1 3` null-clone; QEMU-lane-only)
+   and stage the 32-symbol software `libGAL.so` shim (design:
+   `notes/re/winston-fbdev-design-2026-12-12.md` §4; enum pins:
+   `/tmp/nac-w59/w60-libgal-shim/decomp/viv-shim/galabi_*.txt`,
+   `galcore_cmd_consts.txt`, `libGAL_ioctls.txt`) so the stock
+   `libwlxs-viv-output.so` blits onto `/dev/fb0`.
+4. **Not** install the fb0 `libNacStreamBridge.so` overlay in this variant
+   (`run-native-qemu.sh --stock-os` currently always does; the HMI must go
+   through the real wayland/QPA path or the witness records `bridge-output`).
+5. Extend `report.sh` (additive, W5-lane-safe — a masked wayland just reports
+   `active=unknown`/masked on the offscreen lane): add `wayland.service` to
+   the watched-unit list and `wayland-viv-compositor` to the proc-pattern
+   list, so `NAC_FULLOS_UNIT unit=wayland.service` and
+   `NAC_FULLOS_PROC pattern=wayland-viv-compositor` lines exist.
+
+Until items 1–5 land, a witness run honestly records `missing_evidence` /
+`bridge-output` / `no-compositor` and exits 1 — that is the intended
+fail-closed behaviour, and the current baseline would fail exactly that way.
+
+## 4. Offline tests
+
+`tools/test_native_p0_witness.py` — 30 tests, all green offline (`python3
+tools/test_native_p0_witness.py`): parser (incl. tablet delivery evidence),
+abs-coordinate scaling (0..0x7FFF), click-batch shape, the full rendering
+ladder (snapshot-not-observed / bridge / masked / no-multiuser / partial /
+names-unowned / known-vs-unexpected failed units / dark / wrong dimensions /
+no-report / missing-rows), the independent input ladder (causal / no-claim
+without delivery / no-claim without causality / not-measured), frame diff,
+gate refusal, `snapshot=on` + `NAC_NATIVE_QMP` passthrough in
+run-native-qemu.sh, `input-send-event` presence in the lead's
+`~/nac-qemu-native/qemu-system-arm` (string scan, no QEMU started), and a
+regression over the REAL committed baseline console
+(`evidence/native-stock-os-fb0-2026-12-12-slot2/console.log`) proving the
+witness classifies the bridge lane as **not** a pass.
+Synthetic fixtures are asserted to be logic coverage only; nothing offline can
+set `pass=true` — the tool computes pass solely from its own gated run.
+
+## 5. Board wording draft (DO NOT apply until runtime evidence exists)
+
+Conditional G-list/STATUS wording, to be used by the lead only if a gated
+witness run records `verdict=p0-genuine-compositing`:
+
+> **P0 native stock-OS compositor — ACCEPTED in QEMU, `<commit>`
+> (`evidence/p0-native-<date>-slot< n>/`):** `run-native-qemu.sh --stock-os`
+> boots the unmodified stock `/sbin/init` and the **unmodified shipped
+> graphics stack composites onto `/dev/fb0`**: `wayland.service` active with a
+> live `wayland-viv-compositor` process, `DispMgrDaemon` and `SurfaceManager`
+> running, `com.contiautomotive.DisplayManager` +
+> `DisplayConfigurationService` owned, 1920×720 lit scanout, and a QMP-injected
+> `usb-tablet` click changed the scanout by `<N>` px against a `<M>` px
+> no-click animation floor (`rendering=p0-genuine-compositing`,
+> `input=causal`, no `NAC_NATIVE_FB_FRAME` bridge marker). Snapshots only
+> (`snapshot=on` verified from the observed QEMU argv),
+> `vehicle_tested=false`, `installable=false`. If the shim/galcore stub was
+> used, record it as the documented emulator-side stand-in replacing the
+> Vivante kernel driver (replaces the fb0-bridge stand-in on this lane).
+
+If instead rendering reaches `ok` while input stays `no-claim`, the wording
+is: "stock wayland.service + winston + DispMgrDaemon + SurfaceManager
+compositing onto /dev/fb0 verified (lit `<N>` px); USB-tablet visible response
+**no-claim** — click causality not attributable this run
+(`anim_floor_px=<M>`, `post_click_min_px=<N>`), next discriminator `<...>`."
+If only `lit-not-causal`-class rendering states are reached, the wording is:
+"stock wayland.service + winston up on /dev/fb0 (lit `<N>` px) but input
+causality / full display-stack not yet proven — bridge stand-in retired /
+still in place (`bridge_frame=<0|1>`), next discriminator `<...>`."
+
+## 6. Blockers / open questions for the runtime run
+
+1. QMP `input-send-event` routing with `-display none`: the usb-tablet binds
+   to the default console; if QMP events do not reach it, the fallback is
+   `-display none -vga none` variance or a QEMU `-device usb-tablet` +
+   `-object filter` trace — must be verified at runtime (the string scan only
+   proves the command exists in the binary).
+2. Click position: default (960, 360) assumes the carousel occupies the
+   centre; if the P0 lane renders a different layout, rerun with
+   `--click-x/--click-y` on a visibly interactive control — never on a dead zone.
+3. Watchdog: `wayland.service` is `Type=notify` + `WatchdogSec=10`; if the
+   software-blit shim is too slow, the unit restart-loops and the witness
+   records `no-compositor` — that is a real result, not a harness failure.
+4. The 32-symbol shim enum values (galabi_*.txt) are w60 RE output — unverified
+   at runtime; a mismatch shows up as winston crashDump/restart in the console.
