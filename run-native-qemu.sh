@@ -39,6 +39,45 @@ dtc -qqq -I dts -O dtb -o "$tmp/board.dtb" "$tmp/board.dts"
 if [ "$mode" = stock ]; then
     boot_initrd=$base
     append="console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=${NAC_NATIVE_STOCK_UNIT:-nac-full-os.target} systemd.log_level=info systemd.log_target=console systemd.show_status=1"
+    # The stock HMI unit tree preloads /tmp/nac/libNacStreamBridge.so; the same
+    # fb0 build as the diag lane replaces the packed overlay's copy (stage.sh
+    # copies /nac-full/helpers into /tmp/nac), so the real HMI presents frames
+    # straight to /dev/fb0 instead of a TCP viewer this lane never had.
+    mkdir -p "$tmp/fb0/nac-full/helpers"
+    [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }
+    mkdir "$tmp/nac"
+    "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
+        -fno-stack-protector -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables \
+        -fPIC -DNAC_NATIVE_FB -c emulator-rt/guest-src/nac_stream_bridge.c -o "$tmp/fb.o"
+    "$zig" ld.lld -m armelf_linux_eabi -shared --hash-style=both --allow-shlib-undefined \
+        -o "$tmp/nac/libNacStreamBridge.so" "$tmp/fb.o"
+    cp "$tmp/nac/libNacStreamBridge.so" "$tmp/fb0/nac-full/helpers/libNacStreamBridge.so"
+    # HMI unit drop-in: env for the fb0 lane. The unit tree already carries the
+    # composition/status-line env; this adds the tablet + trace keys the boot
+    # needs so the lane is explicit about what it launches.
+    mkdir -p "$tmp/fb0/nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d"
+    cat > "$tmp/fb0/nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf" <<'EOF'
+# run-native-qemu.sh --stock-os fb0 lane: the HMI presents through the same
+# libNacStreamBridge.so build the diag lane uses; no shipped byte changes.
+[Service]
+Environment=NAC_NATIVE_TABLET=/dev/input/event0
+Environment=NAC_RT_TRACE_HMI=1
+Environment=NAC_RT_STATUSBAR_REPARENT=1
+Environment=NAC_RT_STATUSBAR_SHARED_LAYOUT=1
+EOF
+    (cd "$tmp/fb0" && printf '%s\n' \
+         nac-full \
+         nac-full/helpers \
+         nac-full/helpers/libNacStreamBridge.so \
+         nac-full/run \
+         nac-full/run/systemd \
+         nac-full/run/systemd/system \
+         nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d \
+         nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf \
+         | cpio -o -H newc > "$tmp/native.cpio")
+    gzip -c "$tmp/native.cpio" > "$tmp/native.cpio.gz"
+    cat "$base" "$tmp/native.cpio.gz" > "$tmp/boot.img"
+    boot_initrd=$tmp/boot.img
 else
     [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }
     mkdir "$tmp/nac"

@@ -29,6 +29,12 @@ echo "NAC_FULLOS_HOSTNAME name=$(hostname 2>/dev/null)"
 # Bounded wait for systemd to finish its initial transaction. systemd 204
 # answers "running" or "degraded"; both are a finished transaction. TCG boots
 # this rootfs in minutes, so the budget is generous but finite.
+# This image's systemctl answers "unknown" for the whole boot even while
+# multi-user is active (and this unit only starts after multi-user or at the
+# 240 s fallback timer), so an active multi-user target is the same
+# transaction-finished fact: break on it instead of burning the full 60 s
+# floor (fb0 lane, 2026-12-12: the report must finish inside the 180 s
+# smoke deadline).
 state=unknown
 i=0
 while [ "$i" -lt 90 ]; do
@@ -36,8 +42,12 @@ while [ "$i" -lt 90 ]; do
     case "$state" in
         running | degraded | starting) break ;;
     esac
+    if [ "$(systemctl is-active multi-user.target 2>/dev/null | head -n 1)" = active ]; then
+        state=unknown
+        break
+    fi
     i=$((i + 1))
-    # This image's systemctl can answer unknown while multi-user is active;
+    # systemd can still answer unknown while multi-user is active;
     # do not burn the whole 450 s budget on that. Proceed to the table.
     [ "$i" -ge 12 ] && break
     sleep 5
@@ -438,13 +448,16 @@ proc_state CarInfo
 proc_state date-and-time
 
 # HMI stream bridge (--with-display). The bridge prints
-    # NAC_RT_STREAM_CONNECTED and frame diagnostics to stderr, which systemd
-    # captures in the journal. Wait briefly so the marker is present before the
-    # host stops the boot.
+    # NAC_RT_STREAM_CONNECTED (TCP lane) and frame diagnostics to stderr, which
+    # systemd captures in the journal. Wait briefly so the marker is present
+    # before the host stops the boot. The fb0 lane (run-native-qemu.sh
+    # --stock-os) never opens a TCP stream: its frames go straight to /dev/fb0,
+    # so its marker NAC_NATIVE_FB_FRAME is the equivalent "bridge is live" fact.
     i=0
     while [ "$i" -lt 12 ]; do
         if /usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
-                --no-pager -n 500 2>/dev/null | grep -q 'NAC_RT_STREAM_CONNECTED'; then
+                --no-pager -n 500 2>/dev/null |
+                grep -qE 'NAC_RT_STREAM_CONNECTED|NAC_NATIVE_FB_FRAME'; then
             break
         fi
         i=$((i + 1))

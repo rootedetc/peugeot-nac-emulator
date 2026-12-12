@@ -15,6 +15,20 @@
         clock-frequency = <96590000>;
     };
 };
+/*
+ * QEMU has no camera/peripheral I2C slaves behind i2c1 (021a4000): the
+ * unmodified firmware kernel still probes the ADV7182 decoder on it every
+ * boot and each probe stalls the i2c_imx_check_bus() path until its
+ * "i2c i2c-1: Timeout!" fires, so systemd boots crawl. The bus is also only
+ * ever wired on the real board through the fsl,ovipusbhub/adv7182 nodes, so
+ * disabling it is a pure emulator-lane change: --prepare-only, mxsfb and the
+ * statusbar/HMI lanes are untouched. (No shipped file changes: board-rt.dtb
+ * itself stays byte-identical; this override lives in our own boot wrapper.)
+ */
+&{/soc/aips-bus@02100000/i2c@021a4000} {
+    status = "disabled";
+};
+
 &{/soc} {
     lcdif@02400000 {
         compatible = "fsl,imx28-lcdif";

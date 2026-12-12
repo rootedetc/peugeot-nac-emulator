@@ -188,6 +188,36 @@ class NativeQemu(unittest.TestCase):
         self.assertIn('--stock-os', smoke)
         self.assertIn('STOCK_MARKERS', smoke)
 
+    def test_stock_os_fb0_overlay_wiring(self):
+        """Wave 60: the stock lane must present the HMI on /dev/fb0, not only
+        stream it (nothing listens under -nic none). The bridge overlay is
+        packed from the run-native-qemu.sh build and the HMI drop-in sets the
+        fb0-lane env before systemd starts the real HMI."""
+        script = (ROOT / 'run-native-qemu.sh').read_text()
+        dropin = 'ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf'
+        self.assertIn(dropin, script)
+        for token in ('Environment=NAC_NATIVE_TABLET=/dev/input/event0',
+                      'Environment=NAC_RT_TRACE_HMI=1',
+                      'Environment=NAC_RT_STATUSBAR_REPARENT=1',
+                      'Environment=NAC_RT_STATUSBAR_SHARED_LAYOUT=1',
+                      'nac-full/helpers/libNacStreamBridge.so'):
+            self.assertIn(token, script)
+        # The existing mxsfb/fb tests stay; this is a wiring-only regression.
+        tree = (ROOT / 'tools/native-lcdif.dtsi').read_text()
+        self.assertIn('i2c@021a4000', tree)
+
+    def test_dtsi_i2c1_disable_keeps_mxsfb(self):
+        """Wave 60: the unpopulated i2c1 controller is disabled so the boot
+        stops waiting on its timeout storm, while the LCDIF lane and every
+        shipped file stay byte-identical."""
+        import re
+        tree = (ROOT / 'tools/native-lcdif.dtsi').read_text()
+        self.assertIn('&{/soc/aips-bus@02100000/i2c@021a4000}', tree)
+        self.assertIn('status = "disabled"', tree)
+        # The i2c override must not remove the LCDIF panel lane.
+        self.assertIn('lcdif@02400000', tree)
+        self.assertIn('clock-frequency = <96590000>', tree)
+
 
 if __name__ == '__main__':
     unittest.main()

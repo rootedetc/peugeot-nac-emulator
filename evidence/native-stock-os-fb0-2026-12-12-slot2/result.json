@@ -1,0 +1,126 @@
+{
+  "mode": "stock-os",
+  "deadline_s": 180.0,
+  "snapshot_on": true,
+  "display": "none",
+  "vehicle_tested": false,
+  "installable": false,
+  "screen_w": 1920,
+  "screen_h": 720,
+  "nonblack_pixels": 466755,
+  "screendump_s": 180.4,
+  "markers_s": {
+    "kernel": 4.9,
+    "mxsfb": 4.9,
+    "initrd": 5.3,
+    "rootfs": 5.6,
+    "switch_root": 9.1,
+    "dbus": 18.6,
+    "prepare": 18.6
+  },
+  "wall_s": 180.4,
+  "failures": [],
+  "fb_lines": [
+    "[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023",
+    "[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1",
+    "[    4.288418] mxsfb 2400000.lcdif: failed to find mxc display driver",
+    "[    4.290804] mxsfb 2400000.lcdif: initialized",
+    "[    4.463663] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd",
+    "[    4.523317] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd",
+    "[    4.574095] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd",
+    "NAC_FULLOS_STAGE_ETC src_root=31 src_unitd=zz-nac-native-fb.conf,zz-nac-qemu.conf,",
+    "Starting NAC Xvfb software display :0 (QEMU display substitution)...",
+    "NAC_FULLOS_XVFB_BEGIN pid=1216",
+    "NAC_FULLOS_XVFB_LIBS dir=/tmp/nac-mesa-client",
+    "NAC_FULLOS_XVFB_EXEC /tmp/nac/Xvfb :0 -screen 0 1920x720x24 -nolisten tcp -ac -xkbdir /tmp/nac/mesa/share/X11/xkb",
+    "NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=3s",
+    "NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=3s",
+    "NAC_FULLOS_XVFB_READY display=:0 pid=1894 waited=1s",
+    "NAC_HMI_TRACE attached item=0x17727a0 parent=0x177fb50 window=0x1781dd0 visible=1 opacity=1.000 size=0.0x0.0 exposed=1",
+    "NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe",
+    "NAC_NATIVE_FB_FRAME 1920x720",
+    "NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe",
+    "-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_sharedmemory_shmitemszonesuifwkovip8d8a1075b18a8fb08d289f79cb037bd172fa3c65",
+    "-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_shmitemszonesuifwkovip8d8a1075b18a8fb08d289f79cb037bd172fa3c65",
+    "NAC_RT_GLDIAG swap#2 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe",
+    "NAC_FULLOS_UNIT unit=nac-xvfb.service active=active sub=exited",
+    "NAC_FULLOS_ORDER earlier=nac-xvfb.service later=ovip-sys-hmi-uifwkappprocess.service present=1 lane=display",
+    "NAC_FULLOS_ORDER earlier=nac-xvfb.service later=ovip-core-ssw-display-manager.service present=1 lane=display",
+    "NAC_FULLOS_ORDER earlier=nac-xvfb.service later=ovip-sys-hmi-uifwksurfacemanager.service present=1 lane=display",
+    "NAC_FULLOS_HMI_UNIT dropin_dir=00-ovip-sys-hmi-uifwkappprocess-cgroup.conf,restrict.conf,zz-nac-native-fb.conf,zz-nac-qemu.conf,",
+    "NAC_FULLOS_HMI_UNIT dropin_paths=/etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/00-ovip-sys-hmi-uifwkappprocess-cgroup.conf /etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/restrict.conf /etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf /etc/systemd/system/ovip-sys-hmi-uifwkapppr",
+    "NAC_FULLOS_PROCSTATE pattern=UIFwkMasterProcess pid=1953 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x4b4400 0x5 0xc0a98 0x44fb70 0x5 0x450580 0x7e8c1778 0x350314d4 stack=?"
+  ],
+  "systemd_state": "unknown",
+  "multi_user_active": "active",
+  "watched_units": 20,
+  "failed_units": 0,
+  "failed_unit_names": [],
+  "dbus_names": {
+    "org.freedesktop.DBus": true,
+    "org.ovip.uifwk": true,
+    "org.ovip.uifwk.hmilc": true,
+    "com.ovip.uifwk.internalApplicationService": true,
+    "org.genivi.NodeStateManager": true,
+    "org.freedesktop.systemd1": true,
+    "com.contiautomotive.InfrastructureServices.DateAndTime": true,
+    "com.contiautomotive.carinfo": true,
+    "com.ovip.carplay.CarPlayQtService": false,
+    "com.contiautomotive.DisplayConfigurationService": false,
+    "com.contiautomotive.DisplayManager": false,
+    "com.ovip.afw.ApplicationExecutionControl": true,
+    "com.contiautomotive.sensor": true,
+    "com.contiautomotive.sensorserver": true
+  },
+  "procs": {
+    "NodeStateManager": {
+      "pid": "1310",
+      "comm": "NodeStateManage"
+    },
+    "node-startup-controller": {
+      "pid": "1311",
+      "comm": "node-startup-co"
+    },
+    "ApplicationFwkCore": {
+      "pid": "1713",
+      "comm": "ApplicationFwkC"
+    },
+    "UIFwkMasterProcess": {
+      "pid": "1953",
+      "comm": "UIFwkMasterProc"
+    },
+    "HMIInternalApplication": {
+      "pid": "1999",
+      "comm": "HMIInternalAppl"
+    },
+    "HMISystemApplication": {
+      "pid": "1980",
+      "comm": "HMISystemApplic"
+    },
+    "CarInfo": {
+      "pid": "1706",
+      "comm": "CarInfoThread"
+    },
+    "date-and-time": {
+      "pid": "1708",
+      "comm": "date-and-time"
+    },
+    "DispMgrDaemon": {
+      "pid": "0",
+      "comm": "-"
+    },
+    "DisplayConfigurationService": {
+      "pid": "0",
+      "comm": "-"
+    },
+    "dbus-daemon": {
+      "pid": "1208",
+      "comm": "dbus-daemon"
+    }
+  },
+  "fb0_lit": true,
+  "pass": false,
+  "qemu_left_running": [
+    "89892"
+  ]
+}
