@@ -972,7 +972,8 @@ def build_hmi_register():
 
 
 def build_navcore_mock():
-    """Data-only provider for org.genivi.navigationcore.* (lane-re 2026-11-28).
+    """Data-only provider for org.genivi.navigationcore.* (lane-re 2026-11-28)
+    and com.tomtom.mapupdate.MapUpdate (notes/re/nav-mapstatus-crash-2026-12-12.md).
 
     Same -nostdlib/glibc-2.18 ABI as libNacDbusCall.so.  Opt-in at runtime via
     NAC_RT_NAVCORE_MOCK=1 (services.d/41-navcore-mock.sh); the helper itself

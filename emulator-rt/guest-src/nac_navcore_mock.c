@@ -15,6 +15,16 @@
  * signatures observed (the shipped binaries are stripped; only name ownership
  * and the GENIVI v3 Session/MapMatchedPosition members below are known).
  *
+ * It also owns the map-update service name com.tomtom.mapupdate.MapUpdate at
+ * /com/tomtom/mapupdate (notes/re/nav-mapstatus-crash-2026-12-12.md): on the
+ * car GenKit owns it; in the emulator lane GenKit never requests its names, so
+ * the shipped QtSF client's IMapUpdateMapUpdate interface stays null and
+ * CMapUpdateController::requestMapVisibilityStatus dereferences it (+0xc8) and
+ * SIGSEGVs.  RequestMapVisibilityStatus replies with a bool (the value fed to
+ * sltMapVisibilityStatus(bool)); every other member is answered empty and
+ * logged as NAC_MAPUPDATE_CALL so the table can be extended from what
+ * NavigationApp actually sends.
+ *
  * Opt-in: NAC_NAVCORE_MOCK=1.  Run as a background guest process:
  *   NAC_NAVCORE_MOCK=1 LD_PRELOAD=/tmp/nac/libNacNavcoreMock.so /bin/busybox true &
  * or source emulator-rt/guest/services.d/41-navcore-mock.sh.
@@ -69,13 +79,25 @@ extern int dbus_message_iter_close_container(void *, void *);
 #define DBUS_TYPE_DOUBLE 'd'
 #define DBUS_TYPE_VARIANT 'v'
 #define DBUS_TYPE_ARRAY 'a'
+#define DBUS_TYPE_BOOLEAN 'b'
 #define MESSAGE_TYPE_METHOD_CALL 1
+
+/* Map-update service (notes/re/nav-mapstatus-crash-2026-12-12.md §4):
+ * bus name / object path / QtSF interface shipped in
+ * MapUpdateService.xml + QtServiceFramework_5.5_system.db. */
+#define MAPUPDATE_NAME "com.tomtom.mapupdate.MapUpdate"
+#define MAPUPDATE_PATH "/com/tomtom/mapupdate"
+#define MAPUPDATE_IFACE "com.tomtom.mapupdate.MapUpdate"
+/* The QtSF-registered interface (com.genivi.afw.MapUpdate.MapUpdate); some
+ * call sites address the proxy by that name instead of the bus name. */
+#define MAPUPDATE_GENIVI_IFACE "com.genivi.afw.MapUpdate.MapUpdate"
 
 typedef union { void *align; unsigned long long a64; char bytes[160]; } Iter;
 
-/* Interface table: name == object path suffix, one object per interface.
- * Names/paths verified in notes/re/navigationcore-interfaces.md (GenKit
- * strings) and pinned by tools/navcore_mock_spec.py. */
+/* Interface table: name == object path suffix for the GENIVI v3 services
+ * (QSF convention); the map-update service breaks the convention deliberately
+ * (shipped path is /com/tomtom/mapupdate, see
+ * notes/re/nav-mapstatus-crash-2026-12-12.md). */
 struct nav_iface {
     const char *name;   /* well-known bus name == interface name          */
     const char *path;   /* /org/genivi/navigationcore/<leaf>              */
@@ -107,12 +129,42 @@ static const char XML_GENERIC[] =
     " \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">"
     "<node><interface name=\"%s\"/></node>";
 
+/* Map-update object introspection (notes/re/nav-mapstatus-crash-2026-12-12.md
+ * section 4): the shipped QtSF registration exposes the interface
+ * com.genivi.afw.MapUpdate.MapUpdate v1.1 over the D-Bus name
+ * com.tomtom.mapupdate.MapUpdate.  Both names are advertised so either client
+ * spelling introspects cleanly; RequestMapVisibilityStatus is the member the
+ * crashing CMapUpdateController calls (reply feeds
+ * CMapUpdateController::sltMapVisibilityStatus(bool)).  The sibling members
+ * the controller calls elsewhere are advertised and answered empty. */
+static const char XML_MAPUPDATE[] =
+    "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\""
+    " \"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">"
+    "<node>"
+    "<interface name=\"com.genivi.afw.MapUpdate.MapUpdate\">"
+    "<method name=\"RequestMapVisibilityStatus\"><arg type=\"b\" direction=\"out\"/></method>"
+    "<method name=\"RequestUpdatesList\"/>"
+    "<method name=\"GetAvailableUpdates\"/>"
+    "<method name=\"RequestRegionSelectionStatus\"/>"
+    "<method name=\"RequestRegionSelectionDetails\"/>"
+    "<method name=\"Install\"/>"
+    "</interface>"
+    "<interface name=\"com.tomtom.mapupdate.MapUpdate\">"
+    "<method name=\"RequestMapVisibilityStatus\"><arg type=\"b\" direction=\"out\"/></method>"
+    "<method name=\"RequestUpdatesList\"/>"
+    "<method name=\"GetAvailableUpdates\"/>"
+    "<method name=\"RequestRegionSelectionStatus\"/>"
+    "<method name=\"RequestRegionSelectionDetails\"/>"
+    "<method name=\"Install\"/>"
+    "</interface>"
+    "</node>";
+
 static char xml_guidance[512];
 static char xml_config[512];
 static char xml_routing[512];
 static char xml_input[512];
 
-static struct nav_iface g_ifaces[6];
+static struct nav_iface g_ifaces[7];
 
 static pointer g_conn;
 static u32 g_next_session = 1;
@@ -129,6 +181,26 @@ static void send_msg(pointer msg)
 static void reply_empty(pointer call)
 {
     send_msg(dbus_message_new_method_return(call));
+}
+
+/* Map visibility fixture: RequestMapVisibilityStatus feeds the shipped
+ * CMapUpdateController::sltMapVisibilityStatus(bool) slot, so the reply is a
+ * single bool.  Default 1 (visible); override with NAC_MAPUPDATE_VISIBLE=0. */
+static int mapupdate_visible(void)
+{
+    const char *v = getenv("NAC_MAPUPDATE_VISIBLE");
+    return (v && v[0] == '0') ? 0 : 1;
+}
+
+static void reply_bool(pointer call, int value)
+{
+    pointer msg = dbus_message_new_method_return(call);
+    Iter it;
+    u32 b = value ? 1 : 0;
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, &it);
+    dbus_message_iter_append_basic(&it, DBUS_TYPE_BOOLEAN, &b);
+    send_msg(msg);
 }
 
 /* Empty a{qv}: the shipped CNavigationCoreSessionWrapper::GetAllSessions()
@@ -213,7 +285,7 @@ static void handle_call(pointer call)
     if (dbus_message_is_method_call(call, "org.freedesktop.DBus.Introspectable",
                                     "Introspect")) {
         int i;
-        for (i = 0; i < 6; ++i) {
+        for (i = 0; i < 7; ++i) {
             if (g_ifaces[i].path &&
                 strcmp(g_ifaces[i].path, dbus_message_get_path(call)) == 0) {
                 pointer msg = dbus_message_new_method_return(call);
@@ -230,6 +302,31 @@ static void handle_call(pointer call)
         return;
     }
     if (!iface || !member) { reply_empty(call); return; }
+
+    /* Map-update service (notes/re/nav-mapstatus-crash-2026-12-12.md): the
+     * crashing CMapUpdateController::requestMapVisibilityStatus calls
+     * RequestMapVisibilityStatus through the null IMapUpdateMapUpdate proxy;
+     * with the name owned the call lands here and feeds
+     * sltMapVisibilityStatus(bool).  Both interface spellings are matched
+     * (bus name and QtSF-registered GENIVI name). */
+    if (strcmp(iface, MAPUPDATE_IFACE) == 0 ||
+        strcmp(iface, MAPUPDATE_GENIVI_IFACE) == 0) {
+        if (g_trace)
+            fprintf(stderr, "NAC_MAPUPDATE_CALL iface=%s member=%s sender=%s\n",
+                    iface, member, sender ? sender : "-");
+        if (strcmp(member, "RequestMapVisibilityStatus") == 0) {
+            int vis = mapupdate_visible();
+            reply_bool(call, vis);
+            fprintf(stderr, "NAC_MAPUPDATE_VISIBILITY visible=%d\n", vis);
+            return;
+        }
+        /* Siblings the controller calls elsewhere (RequestUpdatesList /
+         * GetAvailableUpdates / RequestRegionSelectionStatus /
+         * RequestRegionSelectionDetails / Install) and anything else: empty
+         * reply (never an error), logged above for the runtime lane. */
+        reply_empty(call);
+        return;
+    }
 
     if (strcmp(iface, "org.genivi.navigationcore.Session") == 0 &&
         (strcmp(member, "createSession") == 0 ||
@@ -293,13 +390,14 @@ __attribute__((constructor)) static void run(void)
 {
     const char *on = getenv("NAC_NAVCORE_MOCK");
     int i;
-    static const char *names[6] = {
+    static const char *names[7] = {
         "org.genivi.navigationcore.Session",
         "org.genivi.navigationcore.MapMatchedPosition",
         "org.genivi.navigationcore.Guidance",
         "org.genivi.navigationcore.Configuration",
         "org.genivi.navigationcore.Routing",
-        "org.genivi.navigationcore.LocationInput"
+        "org.genivi.navigationcore.LocationInput",
+        MAPUPDATE_NAME
     };
     if (!on || (on[0] != '1' && on[0] != 'y' && on[0] != 'Y'))
         return;
@@ -338,12 +436,19 @@ __attribute__((constructor)) static void run(void)
         g_ifaces[i].xml = buf;
     }
 
+    /* Map-update service: shipped path /com/tomtom/mapupdate (NOT the QSF
+     * convention), interface per MapUpdateService.xml.  RequestMapVisibility-
+     * Status is the member whose null proxy causes the +0xc8 SIGSEGV. */
+    g_ifaces[6].name = MAPUPDATE_NAME;
+    g_ifaces[6].path = MAPUPDATE_PATH;
+    g_ifaces[6].xml = XML_MAPUPDATE;
+
     g_conn = dbus_bus_get(BUS_SYSTEM, 0);
     if (!g_conn) {
         fprintf(stderr, "NAC_NAVCORE_MOCK_NO_BUS\n");
         return;
     }
-    for (i = 0; i < 6; ++i) {
+    for (i = 0; i < 7; ++i) {
         int rc;
         char errbuf[128];
         dbus_error_init(errbuf);
@@ -352,12 +457,17 @@ __attribute__((constructor)) static void run(void)
             fprintf(stderr, "NAC_NAVCORE_NAME_FAIL name=%s rc=%d\n",
                     g_ifaces[i].name, rc);
             dbus_error_free(errbuf);
+        } else if (i == 6) {
+            fprintf(stderr, "NAC_MAPUPDATE_NAME_OWNED name=%s rc=%d\n",
+                    g_ifaces[i].name, rc);
         } else {
             fprintf(stderr, "NAC_NAVCORE_NAME_OWNED name=%s rc=%d\n",
                     g_ifaces[i].name, rc);
         }
     }
-    fprintf(stderr, "NAC_NAVCORE_MOCK_READY paths=6 trace=%d\n", g_trace);
+    fprintf(stderr, "NAC_NAVCORE_MOCK_READY paths=7 trace=%d\n", g_trace);
+    fprintf(stderr, "NAC_MAPUPDATE_MOCK_READY name=" MAPUPDATE_NAME
+                    " path=" MAPUPDATE_PATH "\n");
 
     for (;;) {
         pointer msg;

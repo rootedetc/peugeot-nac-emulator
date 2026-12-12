@@ -408,9 +408,9 @@ finish)
         'Allocation finished|Service not available|IInternalApp interface|ISettings interface|IDateTimeService not available' | /bin/busybox tail -40
     echo SIX_HMIAFWK_END
     echo SIX_NAVCORE
-    /bin/busybox grep -a NAC_NAVCORE_NAME_OWNED /tmp/nac-navcore-mock.log 2>/dev/null
+    /bin/busybox grep -aE 'NAC_NAVCORE_NAME_OWNED|NAC_MAPUPDATE_NAME_OWNED' /tmp/nac-navcore-mock.log 2>/dev/null
     echo SIX_NAVCORE_CALLS
-    /bin/busybox tail -n 2000 /tmp/nac-navcore-mock.log 2>/dev/null | /bin/busybox grep -a NAC_NAVCORE_CALL | /bin/busybox tail -120
+    /bin/busybox tail -n 2000 /tmp/nac-navcore-mock.log 2>/dev/null | /bin/busybox grep -aE 'NAC_NAVCORE_CALL|NAC_MAPUPDATE_CALL' | /bin/busybox tail -120
     echo SIX_NAVCORE_END
     echo SIX_MASTER
     bounded "$MASTER_LOG" 2000 'forceInputNotification|triggerKeyboardCommand|triggerFilters|sltEmitInputCmdReceived|sltInputCmdReceived|inputCmd|ClientBroker|NAC_HOME_TRACE' | /bin/busybox tail -60

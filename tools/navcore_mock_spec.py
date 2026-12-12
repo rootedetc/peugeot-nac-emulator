@@ -55,6 +55,32 @@ INTERFACES = [
      "/org/genivi/navigationcore/LocationInput", []),
 ]
 
+# Map-update service (notes/re/nav-mapstatus-crash-2026-12-12.md): owned by
+# the same guest provider so NAC_RT_NAVCORE_MOCK=1 also makes the shipped QtSF
+# client's IMapUpdateMapUpdate interface load instead of staying null (the
+# null is what detonates at CMapUpdateController::requestMapVisibilityStatus
+# +0xc8).  RequestMapVisibilityStatus replies with a single bool fed to
+# CMapUpdateController::sltMapVisibilityStatus(bool); its value is the
+# map-visibility fixture, overridable with NAC_MAPUPDATE_VISIBLE (default 1).
+# The sibling members below are answered empty and logged (NAC_MAPUPDATE_CALL)
+# so the table can be extended from what NavigationApp actually sends.
+MAPUPDATE = {
+    "name": "com.tomtom.mapupdate.MapUpdate",
+    "path": "/com/tomtom/mapupdate",
+    "qsf_interface": "com.genivi.afw.MapUpdate.MapUpdate",
+    "members": [
+        ("RequestMapVisibilityStatus", "", "b"),
+        ("RequestUpdatesList", "", ""),
+        ("GetAvailableUpdates", "", ""),
+        ("RequestRegionSelectionStatus", "", ""),
+        ("RequestRegionSelectionDetails", "", ""),
+        ("Install", "", ""),
+    ],
+    "visibility_env": "NAC_MAPUPDATE_VISIBLE",
+    "markers": ("NAC_MAPUPDATE_NAME_OWNED", "NAC_MAPUPDATE_MOCK_READY",
+                "NAC_MAPUPDATE_CALL", "NAC_MAPUPDATE_VISIBILITY"),
+}
+
 # Errors the shipped client/service pair defines (strings in GenKit).
 ERRORS = [
     "org.genivi.navigationcore.Session.Error.NoMoreSessionHandles",
@@ -123,6 +149,15 @@ def check_source() -> list[str]:
         for member, _sig_in, _sig_out in members:
             if member not in text:
                 problems.append(f"missing member literal: {name}.{member}")
+    if MAPUPDATE["name"] not in text:
+        problems.append("missing map-update bus name literal")
+    if MAPUPDATE["path"] not in text:
+        problems.append("missing map-update object path literal")
+    if MAPUPDATE["qsf_interface"] not in text:
+        problems.append("missing map-update QtSF interface literal")
+    for member, _sig_in, _sig_out in MAPUPDATE["members"]:
+        if member not in text:
+            problems.append(f"missing map-update member literal: {member}")
     for token in FORBIDDEN_SOURCE_TOKENS:
         if token in code:
             problems.append(f"drawing token in data-only provider: {token}")
@@ -161,6 +196,11 @@ def main() -> int:
         print(f"  {name}\n    path {path}")
         for member, sig_in, sig_out in members:
             print(f"    {member}({sig_in}) -> ({sig_out})")
+    print("  map-update service (same provider, NAC_NAVCORE_MOCK=1):")
+    print(f"    {MAPUPDATE['name']}\n    path {MAPUPDATE['path']}"
+          f"\n    qsf interface {MAPUPDATE['qsf_interface']}")
+    for member, sig_in, sig_out in MAPUPDATE["members"]:
+        print(f"    {member}({sig_in}) -> ({sig_out})")
     print("  errors:")
     for err in ERRORS:
         print(f"    {err}")

@@ -1,17 +1,26 @@
 #!/bin/sh
 # 41-navcore-mock.sh - opt-in data-only provider for org.genivi.navigationcore.*
+#                       and com.tomtom.mapupdate.MapUpdate
 #
 # B3: NavigationApp aborts when org.genivi.navigationcore.MapMatchedPosition is
 # not owned.  On the car GenKit owns all six names; in this lane GenKit starts
 # but never gets there.  This hook starts the guest-side data-only provider
 # (nac_navcore_mock.c) so the shipped client's startup check passes.
 #
+# Map-update (notes/re/nav-mapstatus-crash-2026-12-12.md): the same provider
+# also owns com.tomtom.mapupdate.MapUpdate at /com/tomtom/mapupdate, so the
+# shipped QtSF client's IMapUpdateMapUpdate interface loads instead of staying
+# null and detonating in requestMapVisibilityStatus (+0xc8).  One env var owns
+# everything, which keeps the guest entry line at a single LD_PRELOAD token.
+#
 # No pixels, no map data, no QML, no shipped-byte edits.  Default off.
 #   NAC_RT_NAVCORE_MOCK=1        start the provider
 #   NAC_RT_NAVCORE_MOCK_TRACE=1  log every inbound member call
 #   NAC_RT_NAVCORE_LAT/LON       GPS fixture doubles (default 47.5126/6.7986)
+#   NAC_MAPUPDATE_VISIBLE        RequestMapVisibilityStatus reply (default 1)
 #
 # Markers: NAC_NAVCORE_NAME_OWNED / NAC_NAVCORE_MOCK_READY (from the helper),
+# NAC_MAPUPDATE_NAME_OWNED / NAC_MAPUPDATE_MOCK_READY (from the helper),
 # NAC_MOCK_NAVCORE_HOOK (from this file).
 [ "${NAC_RT_NAVCORE_MOCK:-0}" = "1" ] || return 0
 
