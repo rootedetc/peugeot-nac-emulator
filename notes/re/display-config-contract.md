@@ -35,10 +35,10 @@ and `UIFWKCacheStrategy.txt`.
 `/usr/bin/DisplayConfigurationService` (SHA-256
 `d1fdb8e9722177449328453d07a8682d10c3d347a1b61061fa02a344d93f2443`):
 
-- Well-known bus/interface: `com.contiautomotive.DisplayConfigurationService`
-  (a Gio D-Bus skeleton, "Display Configuration service successfully
-  connected to D-Bus. V:"), plus an NSM `org.genivi.NodeStateManager.Consumer`
-  proxy (lifecycle/session wiring, `RegisterSSCSShutdownClient`).
+- Stock startup obtains the connection's unique name and exports the NSM
+  lifecycle consumer at `/com/contiautomotive/DisplayConfigurationService`
+  (calls at 0xcffc and 0xd088). No matching well-known name request was
+  identified. Check the notify unit state for readiness.
 - Writes panel video timing through persistency key
   **`ERG_OIP_PROD_DISPLAY_TIMINGS_LDBID`** (read/write/logged via PCL —
   connects to the T-RE-1 schema) and logs per-screen ids as `scrID=screen%d`.

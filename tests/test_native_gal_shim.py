@@ -53,6 +53,7 @@ int gcoHAL_Get2DEngine(void) { return 0; }
 
 def sh(script, *args, env=None, cwd=ROOT):
     e = dict(os.environ)
+    e.pop('NAC_STOCK_LVDS', None)
     e.pop('NAC_STOCK_GAL_SHIM', None)
     e.pop('NAC_STOCK_GALCORE_STUB', None)
     e.pop('NAC_GAL_SOFT2D_SRC', None)
@@ -83,6 +84,33 @@ def default_assets():
 
 class LauncherFlagValidation(unittest.TestCase):
     """Strict 0/1 flag grammar; wrong lane combination rejected."""
+
+    def test_lvds_stock_only(self):
+        for value in ('1', 'yes'):
+            result = sh(str(LAUNCHER), '--prepare-only', env={'NAC_STOCK_LVDS': value})
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('NAC_STOCK_LVDS', result.stderr)
+
+    def test_lvds_restores_only_stock_match(self):
+        assets = default_assets()
+        if not assets or not shutil.which('dtc'):
+            self.skipTest('requires local board assets and dtc')
+        images = assets / 'firmware/w4-44.07.33.32/emulator/images'
+        def decode(blob):
+            return subprocess.check_output(
+                ['dtc', '-qqq', '-I', 'dtb', '-O', 'dts'], input=blob)
+        base = decode((images / 'board-rt.dtb').read_bytes())
+        dts = base + (ROOT / 'tools/native-lcdif.dtsi').read_bytes()
+        def compile_tree(source):
+            return decode(subprocess.check_output(
+                ['dtc', '-qqq', '-I', 'dts', '-O', 'dtb'], input=source))
+        before = compile_tree(dts)
+        after = compile_tree(dts + (ROOT / 'tools/native-lvds.dtsi').read_bytes())
+        start = before.index(b'lvds_display_driver {')
+        expected = before[:start] + before[start:].replace(
+            b'nac-emulator,unimplemented', b'conti,lvds_display_driver', 1
+        ).replace(b'status = "disabled"', b'status = "okay"', 1)
+        self.assertEqual(after, expected)
 
     def test_bad_shim_value(self):
         r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
@@ -253,7 +281,7 @@ journalctl() { echo "ioctl failed"; }
                 cwd=tmp, text=True)
             self.assertEqual(result.count('NAC_DISPMGR_SAMPLE'), 5)
             for record in ('fd=3 path=/dev/lvds_ts', 'syscall=54 fd=0x3 request=0x1234',
-                           'SubState=start', 'DisplayManager owner=1', 'sensor owner=0',
+                           'NAC_DISPMGR_CONFIG SubState=start', 'DisplayManager owner=1', 'sensor owner=0',
                            'NAC_DISPMGR_LOG ioctl failed', 'NAC_DISPMGR_DONE'):
                 self.assertIn(record, result)
             self.assertNotIn('secret_pointer', result)

@@ -12,6 +12,10 @@ for delay in 0 2 5 9 10; do
         [ -c "$dev" ] && kind=char
         echo "NAC_DISPMGR_DEVICE path=$dev type=$kind"
     done
+    module=absent
+    [ -d /sys/module/lvds_ts ] && module=present
+    echo "NAC_DISPMGR_LVDS module=$module"
+    ls -ln /dev/lvds_ts 2>/dev/null | sed 's/^/NAC_DISPMGR_LVDS /'
     for pid in $(pidof DispMgrDaemon 2>/dev/null); do
         for fd in /proc/"$pid"/fd/*; do
             path=$(readlink "$fd" 2>/dev/null)
@@ -32,6 +36,10 @@ for delay in 0 2 5 9 10; do
     systemctl show -p MainPID -p ActiveState -p SubState -p Result -p Type \
         -p NotifyAccess -p WatchdogTimestampMonotonic "$unit" 2>/dev/null |
         sed 's/^/NAC_DISPMGR_UNIT /'
+    # Config exports its lifecycle object on a unique connection.
+    systemctl show -p MainPID -p ActiveState -p SubState -p Result \
+        ovip-core-ssw-display-config.service 2>/dev/null |
+        sed 's/^/NAC_DISPMGR_CONFIG /'
     names=$(dbus-send --system --print-reply --reply-timeout=1000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.ListNames 2>/dev/null)
