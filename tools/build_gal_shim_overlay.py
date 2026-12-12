@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import os
 import sys
 from pathlib import Path
 
@@ -127,6 +128,14 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             members.append((prefix + script, (OVERLAY / script).read_bytes(), 0o755))
         members.append(('nac-full/run/systemd/system/nac-xvfb.service.d/zz-gal.conf',
                         b'[Unit]\nConditionPathExists=!/run/nac-full/with-gal-shim\n', 0o644))
+        # glibc's "files" trace prints load bases even if Winston dies
+        # before report.sh can sample maps. Keep serial traffic opt-in.
+        if os.environ.get('NAC_STOCK_GAL_TRACE') == '1':
+            members.append((
+                'nac-full/run/systemd/system/wayland.service.d/zz-gal-trace.conf',
+                b'[Service]\nEnvironment=LD_DEBUG=files\n'
+                b'Environment=NAC_GAL_SOFT2D_TRACE=1\n'
+                b'StandardError=tty\nTTYPath=/dev/console\n', 0o644))
         lib_bytes = libgal.read_bytes()
         members.append(('nac-full/scripts/with-gal-shim', marker, 0o644))
         members.append(('nac-full/scripts/gal-bind.sh',

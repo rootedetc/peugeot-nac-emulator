@@ -199,6 +199,25 @@ class MaskFilterAndCpioAssembly(unittest.TestCase):
                       '# comment'):
             self.assertIn(token, filtered)
 
+    def test_trace_only_in_opted_in_shim(self):
+        import gzip
+        from unittest.mock import patch
+        name = 'nac-full/run/systemd/system/wayland.service.d/zz-gal-trace.conf'
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            out = Path(tmp) / 'gal.cpio.gz'
+            for mode, flag in [('shim', '0'), ('stub', '1'), ('shim', '1')]:
+                with patch.dict(os.environ, NAC_STOCK_GAL_TRACE=flag):
+                    build_gal_shim_overlay.build_overlay_cpio(
+                        mode, base, self._libgal(tmp), out)
+                files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                    gzip.decompress(out.read_bytes()))}
+                self.assertEqual(name in files, mode == 'shim' and flag == '1')
+                if name in files:
+                    for key in (b'LD_DEBUG=files', b'NAC_GAL_SOFT2D_TRACE=1',
+                                b'StandardError=tty', b'TTYPath=/dev/console'):
+                        self.assertIn(key, files[name])
+
     def test_shim_cpio_members_and_mask(self):
         import gzip
         mask_body = (b'# comment\nwayland.service\n'
