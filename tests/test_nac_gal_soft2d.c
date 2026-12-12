@@ -149,11 +149,13 @@ static void test_surface_metadata(void) {
     CHECK(gcoSURF_SetColorType(s, 5) == 0);
     CHECK(gcoSURF_GetColorType(s, &ct) == 0);
     CHECK(ct == 5);
-    /* Lock returns the CPU pointer (plugin's memcpy fallback relies on it) */
+    /* Lock returns the CPU pointer (plugin's memcpy fallback relies on it)
+     * and a resolvable stock-style bus address (white-producer fix: the
+     * plugin caches it into obj+0x1c via helper @0x44c8) */
     { gctUINT32 phys = 1;
       CHECK(gcoSURF_Lock(s, &phys, &logical) == 0);
       CHECK(logical != 0);
-      CHECK(phys == 0); }
+      CHECK(phys != 0 && phys != 0xFFFFFFFFu); }
     CHECK(gcoSURF_Unlock(s, 0) == 0);
     CHECK(gcoSURF_Destroy(s) == 0);
     /* double destroy of the same handle: refcount already freed — the shim
@@ -449,7 +451,12 @@ static void test_set_target_binding(int deferred) {
 }
 
 /* ------------------------------------------------------------------ */
-/* 11. Fill — Blit with no source but SetSourceGlobalColorAdvanced.    */
+/* 11. No-source Blit — SetSourceGlobalColorAdvanced is recorded-only: */
+/*     a Blit with no bound source must NOT fabricate pixels (D8).     */
+/*     Stock evidence: both plugin callsites (@0x11ff4/@0x12a1c, white */
+/*     = mvn r1,#0) sit inside composite passes that always bind a     */
+/*     real source via SetGenericSource (white multiply = identity);   */
+/*     the plugin imports no gco2D_Clear.                              */
 /* ------------------------------------------------------------------ */
 static void test_global_color_fill(void) {
     gcoSURF fb = 0;
@@ -461,48 +468,64 @@ static void test_global_color_fill(void) {
     CHECK(gcoSURF_Construct(0, 16, 16, 1, 6, 211, 8, &fb) == 0);
     fbmem = calloc((size_t)16 * 4, 16);
     CHECK(fbmem != 0);
-    memset(fbmem, 0, (size_t)16 * 4 * 16);
+    memset(fbmem, 0x42, (size_t)16 * 4 * 16);
     CHECK(gcoSURF_SetBuffer(fb, 6, 211, 64, fbmem, 0) == 0);
-    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng, 0x0000FF00u) == 0);  /* green */
+    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng, 0x0000FF00u) == 0);
+    /* no source bound: the blit must leave every pixel untouched */
     CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 0) == 0);
-    /* green pixels in the rect (X8R8G8B8: byte1 = G) */
-    CHECK(fbmem[(size_t)1 * 64 + 1 * 4 + 1] == 0xff);
-    CHECK(fbmem[(size_t)2 * 64 + 4 * 4 + 1] == 0xff);
-    /* outside stays black */
-    CHECK(fbmem[1] == 0x00);
-    CHECK(fbmem[(size_t)3 * 64] == 0x00);
+    { size_t i; int changed = 0;
+      for (i = 0; i < (size_t)16 * 4 * 16; i++)
+          if (fbmem[i] != 0x42) changed = 1;
+      CHECK(changed == 0); }
     free(fbmem);
 }
 
-/* Replay the stock opaque source setup with a Construct'd buffer whose
- * address cell is zero. The unresolved source takes the untraced fill
- * path in the baseline, so a missing "blit" marker cannot rule it out. */
+/* REGRESSION (white producer, slot 3 /tmp/w61-lvds-default-slot3): replay
+ * the plugin's stock buffer-resolve flow — helper @0x44c8 Locks the
+ * Construct'd source surface and caches Lock's PHYSICAL output into its
+ * address cell obj+0x1c (@0x460c), then SetGenericSource addresses the
+ * source through that cell.  The shim must give every Construct'd surface a
+ * resolvable address (stock: galcore allocation), so the composite binds the
+ * real surface and copies its actual bytes — no fabricated white fill. */
 static void test_unresolved_source_white_fill(void) {
     const gctUINT32 fb_phys = 0x45700000u, stride = 16;
-    gctUINT32 source_phys = 1, frame[16] = {0};
+    gctUINT32 source_phys = 1, frame[16];
     gcoSURF fb = 0, source = 0;
     gco2D engine = 0;
     gctPOINTER cpu = 0;
     struct gcsRECT rect = {0, 0, 4, 4};
     nac_gal_soft2d_test_reset();
+    memset(frame, 0xEE, sizeof(frame));
     CHECK(gcoHAL_Get2DEngine(0, &engine) == 0);
     CHECK(gcoSURF_Construct(0, 4, 4, 1, 6, 212, 8, &fb) == 0);
     CHECK(gcoSURF_SetBuffer(fb, 6, 212, stride, frame, fb_phys) == 0);
+    /* the Construct'd source: stock gives it a bus address at allocation */
     CHECK(gcoSURF_Construct(0, 4, 4, 1, 6, 211, 1, &source) == 0);
     CHECK(gcoSURF_Lock(source, &source_phys, &cpu) == 0);
-    CHECK(source_phys == 0);
+    CHECK(source_phys != 0);                        /* resolvable (was 0) */
+    CHECK(source_phys != 0xFFFFFFFFu);
+    CHECK(source_phys != fb_phys);                  /* synthetic space */
+    CHECK(cpu != 0);                                /* real backing bytes */
+    /* the plugin's composite pass, exactly as traced at runtime */
     CHECK(gco2D_SetTarget(engine, fb_phys, stride, 0, 0) == 0);
     CHECK(gco2D_SetSourceGlobalColorAdvanced(engine, 0xffffffffu) == 0);
     CHECK(gco2D_EnableAlphaBlendAdvanced(engine, 0, 0, 1, 0, 1, 0) == 0);
     CHECK(gco2D_SetGenericSource(engine, &source_phys, 1, &stride, 1,
                                  0, 211, 0, 4, 4) == 0);
+    CHECK(g_2d.source != 0);                        /* source matched now */
     CHECK(gco2D_SetClipping(engine, &rect) == 0);
     CHECK(gco2D_SetSource(engine, &rect) == 0);
     CHECK(gcoSURF_Lock(fb, 0, &cpu) == 0);
     CHECK(gco2D_Blit(engine, 1, &rect, 204, 204, 212) == 0);
     CHECK(gcoSURF_Unlock(fb, 0) == 0);
-    for (unsigned i = 0; i < sizeof(frame) / sizeof(frame[0]); i++)
-        CHECK(frame[i] == 0xffffffffu);
+    /* the source is a freshly allocated X8R8G8B8 surface: its real bytes
+     * (opaque black — X treated as opaque) are composited; the framebuffer
+     * must NOT turn white and must not stay 0xEE untouched either */
+    for (unsigned i = 0; i < sizeof(frame) / sizeof(frame[0]); i++) {
+        CHECK(frame[i] != 0xffffffffu);                 /* no white producer */
+        CHECK((frame[i] & 0x00ffffffu) == 0u);          /* black pixels */
+        CHECK((frame[i] >> 24) == 0xffu);               /* opaque (X8 source) */
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -535,10 +558,13 @@ static void test_copy_pixels_and_map_user(void) {
     CHECK(memcmp(amem + 128 + 8, bmem + 192, 20) == 0);
     CHECK(memcmp(amem + 64 + 8, bmem + 256, 20) == 0);
 
-    /* MapUserSurface wraps caller memory */
+    /* MapUserSurface wraps caller memory; Physical==-1 ("map it") must
+     * leave the surface with a resolvable stock-style bus address */
     CHECK(gcoSURF_MapUserSurface(b, 0, amem, 0xFFFFFFFFu) == 0);
-    CHECK(gcoSURF_Lock(b, 0, &locked) == 0);
-    CHECK(locked == (gctPOINTER)amem);
+    { gctUINT32 phys = 0;
+      CHECK(gcoSURF_Lock(b, &phys, &locked) == 0);
+      CHECK(locked == (gctPOINTER)amem);
+      CHECK(phys != 0 && phys != 0xFFFFFFFFu); }
     CHECK(gcoSURF_GetAlignedSize(b, 0, 0, &stride) == 0);
     CHECK(stride == 64);
     free(amem);

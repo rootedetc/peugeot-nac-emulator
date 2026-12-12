@@ -156,20 +156,21 @@ class TestHostBehaviour(unittest.TestCase):
                 if not trace:
                     self.assertEqual(run.stderr, "")
                     continue
-                self.assertIn("gal:   source unmatched", run.stderr)
-                self.assertIn(
-                    "gal: fill no-bound-source\n"
-                    "gal:   color=0xffffffff\n"
-                    "gal:   dst-phys=0x45700000\n"
-                    "gal:   left=0x00000000\n"
-                    "gal:   top=0x00000000\n"
-                    "gal:   right=0x00000004\n"
-                    "gal:   bottom=0x00000004\n"
-                    "gal:   before=0x00000000\n"
-                    "gal:   after=0xffffffff\n",
-                    run.stderr,
-                )
-                for event, pixel in (("cpu-lock", "00000000"), ("cpu-unlock", "ffffffff")):
+                # White-producer regression (slot 3): the replayed stock
+                # composite must bind its Construct'd source (resolvable
+                # Lock address in the synthetic 0x60000000 space) and
+                # composite real bytes — no fabricated fill, no unmatched
+                # source, no white producer.  The synthetic address is
+                # counter-based, so assert the range, not a fixed value.
+                self.assertNotIn("gal: fill no-bound-source", run.stderr)
+                self.assertNotIn("gal:   source unmatched", run.stderr)
+                self.assertRegex(run.stderr,
+                    r"gal: setgenericsource\n"
+                    r"gal:   fmt=0x000000d3\n"
+                    r"gal:   src-addr=0x60[0-9a-f]{6}\n"
+                    r"gal:   source matched\n")
+                self.assertIn("gal: blit skipped no-source\n", run.stderr)
+                for event, pixel in (("cpu-lock", "eeeeeeee"), ("cpu-unlock", "ff000000")):
                     self.assertIn(f"gal: {event}\ngal:   dst-phys=0x45700000\n"
                                   f"gal:   pixel0=0x{pixel}\n", run.stderr)
 
