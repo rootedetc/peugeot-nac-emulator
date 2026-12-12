@@ -714,6 +714,20 @@ static int hmi_log_screen_info(const char *stage) {
 
 static void *hmi_last_rendered;
 
+/* Injection mirror for live_input_window(): the same last-rendered window,
+ * but never consumed by the capture path. hmi_last_rendered is cleared at
+ * every swap (stream_frame / trace_swap) and only re-set by the next
+ * afterRendering, so once the shell goes idle (static QML, no swaps) it reads
+ * NULL and a queued tap has no window - the Wave 50 Slot 8 drop. The mirror
+ * is overwritten by each afterRendering and never cleared, with a freshness
+ * bound (NAC_RT_INJECT_RENDERED_TTL_MS) applied by the reader. Written and
+ * read on the GUI thread only, like hmi_last_rendered. */
+static void *hmi_inject_window;
+static __SIZE_TYPE__ hmi_inject_render_ms;
+/* Forward declaration: defined in nac_stream_bridge.c after this include
+ * (single translation unit). */
+static __SIZE_TYPE__ nac_now_ms(void);
+
 /* Shared-window status-line mode: the real stock status-bar QML items are
  * reparented into the carousel window (NAC_RT_STATUSBAR_REPARENT=1 plus
  * NAC_RT_STATUSBAR_SHARED_LAYOUT=1). In that mode the carousel window's own
@@ -1248,6 +1262,10 @@ void _ZN12QQuickWindow14afterRenderingEv(void *window) {
     void (*real)(void *) = dlsym(NEXT, "_ZN12QQuickWindow14afterRenderingEv");
     if (!real) return;
     if (hmi_trace_enabled() || hmi_welcome_capture_enabled() || hmi_carousel_test_enabled()) hmi_last_rendered = window;
+    if (window) {
+        hmi_inject_window = window;
+        hmi_inject_render_ms = nac_now_ms();
+    }
     real(window);
     if (getenv("NAC_RT_GRAB_STATUSLINE") && hmi_statusbar_grab_allowed())
         hmi_grab_sidebar_window(window);

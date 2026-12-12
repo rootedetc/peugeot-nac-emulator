@@ -2329,7 +2329,13 @@ static int window_in_top_level_list(void *win) {
  * NULL, so the nav tile tap was dropped (NAC_RT_INJECT_NO_WINDOW x3), the
  * master never opened NavigationApp, the correctly-hidden app never swapped,
  * and the witness timed out and killed it. On the socket thread (gui_thread=0)
- * no such liveness argument exists, so that mode keeps the old behaviour. */
+ * no such liveness argument exists, so that mode keeps the old behaviour.
+ *
+ * Wave 50 Slot 8 rerun: the fallback still missed because hmi_last_rendered is
+ * consumed (cleared) by the capture path at every swap, so on an idle shell it
+ * reads NULL. The GUI-thread fallback therefore also consults the
+ * never-cleared injection mirror set by afterRendering
+ * (hmi_inject_window), bounded by NAC_RT_INJECT_RENDERED_TTL_MS. */
 static void *live_input_window(int gui_thread, const char **via) {
     void *win = 0;
     const char *how = "focus";
@@ -2357,6 +2363,16 @@ static void *live_input_window(int gui_thread, const char **via) {
     }
     if (!win && gui_thread) {
         win = hmi_last_rendered;
+        if (!win) {
+            /* stream_frame already consumed hmi_last_rendered (idle shell:
+             * no swap since the last frame). Use the never-cleared mirror;
+             * the freshness window bounds how stale the pointer can be. */
+            const char *ttl_env = getenv("NAC_RT_INJECT_RENDERED_TTL_MS");
+            int ttl = ttl_env ? atoi(ttl_env) : 30000;
+            if (hmi_inject_window && ttl > 0 &&
+                (int)(nac_now_ms() - hmi_inject_render_ms) <= ttl)
+                win = hmi_inject_window;
+        }
         if (win) {
             how = "rendered";
             static int fallback_logged;
