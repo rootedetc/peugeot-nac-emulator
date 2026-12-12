@@ -1,0 +1,1414 @@
+/*
+ * nac_gal_soft2d.c — software (CPU) drop-in replacement for the shipped
+ * Vivante `libGAL.so`, implementing exactly the 32 `gco*` symbols that the
+ * stock output plugin `usr/lib/libwlxs-viv-output.so` imports.
+ *
+ * Lane:    Wave 61 `zeron/fleet-w61-libgal` (2026-12-12).
+ * Design:  Option B of notes/re/winston-fbdev-design-2026-12-12.md — keep
+ *          winston, the stock plugin, DispMgrDaemon, SurfaceManager, both
+ *          service files and compositor.conf byte-identical and replace the
+ *          ground truth under the plugin: a software libGAL plus an openable
+ *          `/dev/galcore` node staged by the guest RAM-only overlay.
+ * RE base: notes/RE-VIV-SHIM.md + the decomp/viv-shim evidence files (W60), with the
+ *          ABI anchors re-derived for THIS file on 2026-12-12 (see
+ *          notes/STATUS-2026-12-12.md):
+ *
+ *   - The plugin imports exactly 32 `gco*` symbols (R_ARM_JUMP_SLOT, .rel.plt,
+ *     56 `bl` call sites).  Every `gceSTATUS` return below is 0
+ *     (gcvSTATUS_OK); the plugin treats 0 as success and logs otherwise.
+ *   - `gco2D_Flush` in the shipped libGAL is literally `mov r0,#0; bx lr`
+ *     (@0x36256720) — the no-op below matches stock exactly.
+ *   - Version query: plugin `check_version` @0x3e90 memsets 320 bytes, sets
+ *     buf[0]=38 and calls gcoOS_DeviceControl(0,0x7530,buf,320,buf,320)
+ *     @0x3ed0, then compares the word at buf+0x20 against 5 (logs
+ *     "viv-output was build against %i.%i.%i.%u").  This shim answers
+ *     5.0.11.41671 (galcore.ko's version) in software and NEVER issues an
+ *     ioctl on anything.
+ *   - `gcoSURF_QueryFormat(format, &ptr)` stores a POINTER to a static
+ *     100-byte format descriptor into *ptr (libGAL helper @0x362aa898 does
+ *     `str r2,[r1]`); unsupported formats return 0xFFFFFFF3 (-13).  The 72
+ *     descriptors are reconstructed at load time from a clean, documented
+ *     scalar table (see the table section below — GOALS.md §4 bars
+ *     firmware-derived binaries in git, so no firmware byte blob is
+ *     embedded or committed; pointer words are rewritten to local copies).
+ *     Confirmed descriptors: 102=INDEX8 (8bpp), 203..205/224/225 and
+ *     300..302/313/314 = 16bpp, 210/303 = 24bpp, 211=X8R8G8B8,
+ *     212=A8R8G8B8, 213=R8G8B8A8, 223=R8G8B8X8, 305/306 = 32bpp,
+ *     304 = 48bpp.
+ *   - The plugin's shm `create_buffer` (@0xff20) maps nearly all 32bpp
+ *     wl_shm clients to format 212 (A8R8G8B8) via its jump table (@0x10f44
+ *     literal, table @0x19610) — 212 is the 32bpp workhorse below.
+ *   - Pixel path (Option B: no libc interposition, no shadow framebuffer):
+ *     the plugin opens/mmaps the REAL /dev/fb0 itself and wraps it with
+ *     gcoSURF_SetBuffer(surf, 6, fmt, stride, logical=fb_mmap,
+ *     physical=smem_start); client wl_shm buffers arrive the same way with a
+ *     CPU `logical` pointer.  The 2D calls below copy/blend CPU pixels
+ *     straight into the fb mapping, so the plugin's own FBIOPAN_DISPLAY
+ *     presents them and QEMU scanout shows the result.  No NACF bridge.
+ *   - Target/source binding: gco2D_SetTarget receives the target's GPU
+ *     address value ([buf+0x1c] @0x50fc); gco2D_SetGenericSource and
+ *     gco2D_FilterBlitEx2 receive a pointer to the same address cell
+ *     (arg2 = &buf[0x1c] @0x121bc/@0x6a60, dereferenced defensively).
+ *     Addresses resolve against the surfaces' recorded physical addresses
+ *     (SetBuffer arg6, double-buffer range) or CPU logical ranges.  Falls
+ *     back to the plugin's observed call order: the first SetBuffer'd
+ *     surface is the fb (plugin init), later SetBuffer'd surfaces are blit
+ *     sources.  Marked runtime-verify: the address-vs-recorded match is
+ *     inferred, not yet proven by a live frame.
+ *
+ * Build:   emulator-rt/guest-src/build_gal_soft2d.sh (zig cc, ARM
+ *          arm-linux-gnueabihf, eglibc 2.18 guest, soname libGAL.so, linked
+ *          against the guest's own libc.so.6; NEVER -z now — lld BIND_NOW
+ *          segfaults eglibc 2.18's ld.so).
+ * Install: built product only — `sh emulator-rt/guest-src/build_gal_soft2d.sh`
+ *          produces `emulator-rt/guest/libGAL.so` (gitignored,
+ *          NOT committed — GOALS.md §4 bars firmware-derived binaries in git,
+ *          and the build must stay reproducible from the committed source).
+ *          The runtime lane stages that product RAM-only so the compositor
+ *          process resolves DT_NEEDED "libGAL.so" to it instead of the
+ *          shipped one.  The shipped libGAL.so stays on disk untouched.
+ *          `/dev/galcore` must exist as an openable node (null-clone) for
+ *          the plugin's ExecStartPre poll-for-path and its own access() —
+ *          this library never opens or ioctls it.
+ *
+ * Honesty: vehicle_tested=false · installable=false ·
+ *          installability_verified=false.  Host-offline ABI/behaviour tests:
+ *          tests/test_nac_gal_soft2d.{c,py}.  No firmware bytes are touched.
+ */
+
+/* ------------------------------------------------------------------------ */
+/* Types (Vivante gceSTATUS/handles; ARM AAPCS — first 4 args in r0..r3).     */
+/* Where the exact arity of a shipped symbol could not be pinned from the    */
+/* stripped binaries, the prototype declares a superset and reads only the   */
+/* positions it needs; a callee that reads fewer/more stack slots than the   */
+/* caller supplied cannot corrupt the caller's frame (read-only).            */
+/* ------------------------------------------------------------------------ */
+
+typedef int       gceSTATUS;          /* gcvSTATUS_OK == 0 */
+typedef void     *gcoSURF;
+typedef void     *gco2D;
+typedef void     *gcoHAL;
+typedef void     *gcoOS;
+typedef unsigned  gctUINT32;
+typedef unsigned short gctUINT16;
+typedef int       gctINT32;
+/* 32-bit on the ARM target, pointer-wide on the 64-bit host test builds —
+ * both match the extern libc prototypes below. */
+typedef unsigned long gctSIZE_T;
+typedef void     *gctPOINTER;
+typedef unsigned long gal_uintptr;    /* pointer-width integer, both targets */
+
+struct gcsRECT { gctINT32 left, top, right, bottom; };
+
+#define GCVSTATUS_OK           0
+#define GCVSTATUS_NOTSUPPORTED (-13)  /* mvn r0,#12 — libGAL's query-miss code */
+
+/* gceSURF_FORMAT ids verified from libGAL's static descriptor table. */
+#define GAL_FMT_INDEX8   102
+#define GAL_FMT_X8R8G8B8 211
+#define GAL_FMT_A8R8G8B8 212
+#define GAL_FMT_R8G8B8A8 213
+#define GAL_FMT_R8G8B8   210
+#define GAL_FMT_B8G8R8   303
+#define GAL_FMT_R5G6B5   209
+#define GAL_FMT_B5G6R5   302
+
+/* Host test builds include libc headers first (macOS makes memcpy/memset
+ * macros); the guest build is -nostdlib.  Undefine macro versions so the
+ * extern declarations below are the ones used everywhere. */
+#ifdef memcpy
+#undef memcpy
+#endif
+#ifdef memset
+#undef memset
+#endif
+
+/* libc surface used by the shim (resolved from the guest's own eglibc at
+ * load time; the built .so carries DT_NEEDED libc.so.6 from the link). */
+extern void  *calloc(gctSIZE_T n, gctSIZE_T sz);
+extern void   free(void *p);
+extern void  *memcpy(void *d, const void *s, gctSIZE_T n);
+extern void  *memset(void *s, int c, gctSIZE_T n);
+extern int    strcmp(const char *a, const char *b);
+extern char  *getenv(const char *name);
+extern int    write(int fd, const void *buf, unsigned long n);
+
+/* forward: format-descriptor lookup (defined in the table section below) */
+static const unsigned char *fmt_desc_lookup(gctUINT32 Format);
+
+/* ------------------------------------------------------------------------ */
+/* Optional diagnostics: NAC_GAL_SOFT2D_TRACE=1 writes one short line per    */
+/* construct/blit to stderr; NAC_GAL_SOFT2D_NOBLIT=1 makes blits no-ops      */
+/* (crash isolation at runtime).  Both default off.                          */
+/* ------------------------------------------------------------------------ */
+
+static int g_trace = -1;
+static int g_noblit = -1;
+
+static void trace_once(const char *s) {
+    unsigned n = 0;
+    if (g_trace != 1) return;
+    while (s[n]) n++;
+    write(2, s, n);
+}
+static void trace_hex(const char *label, gctUINT32 v) {
+    char buf[48];
+    int i, p = 0;
+    if (g_trace != 1) return;
+    while (label[p] && p < 24) { buf[p] = label[p]; p++; }
+    buf[p++] = '0'; buf[p++] = 'x';
+    for (i = 7; i >= 0; i--) {
+        int nib = (int)((v >> (i * 4)) & 0xfu);
+        buf[p++] = (char)(nib < 10 ? '0' + nib : 'a' + nib - 10);
+    }
+    buf[p++] = '\n';
+    write(2, buf, (unsigned)p);
+}
+
+/* Division by a runtime value without pulling in __aeabi_uidiv (the build is
+ * -nostdlib and must not need compiler-rt).  Inputs here stay < 2^30. */
+static gctUINT32 softdiv(gctUINT32 num, gctUINT32 den) {
+    gctUINT32 rem = 0, q = 0;
+    int i;
+    if (!den) return 0;
+    for (i = 31; i >= 0; i--) {
+        rem = (rem << 1) | ((num >> i) & 1u);
+        if (rem >= den) { rem -= den; q |= (1u << i); }
+    }
+    return q;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Surface registry — a gcoSURF handle is a pointer to a shim struct; the    */
+/* plugin treats handles opaquely (it only passes them back).                */
+/* ------------------------------------------------------------------------ */
+
+#define SURF_MAGIC 0x53555246u   /* "SURF" */
+#define MAX_SURFS  256
+#define MAX_ALLOC  (32u * 1024u * 1024u)  /* cap a Construct()'s CPU buffer */
+
+struct shim_surf {
+    gctUINT32 magic;
+    unsigned char *logical;    /* CPU pointer (wl_shm data / fb map / ours) */
+    gctUINT32 physical;        /* GPU/bus address as handed in; NEVER deref */
+    int w, h, stride;          /* stride in BYTES */
+    int format;                /* gceSURF_FORMAT id */
+    int bpp;                   /* bits per pixel (from the format table) */
+    int aligned_w, aligned_h, aligned_stride;
+    int tiling, colortype;
+    int owned;                 /* logical was calloc'd by Construct() */
+    int refcount;
+    struct gcsRECT window;     /* from gcoSURF_SetWindow */
+};
+
+static struct shim_surf *s_tab[MAX_SURFS];
+static int s_count;
+
+static struct shim_surf *surf_alloc(void) {
+    struct shim_surf *s;
+    if (s_count >= MAX_SURFS) return 0;
+    s = (struct shim_surf *)calloc(1, sizeof(*s));
+    if (!s) return 0;
+    s->magic = SURF_MAGIC;
+    s->refcount = 1;
+    s->format = GAL_FMT_A8R8G8B8;
+    s->bpp = 32;
+    s_tab[s_count++] = s;
+    return s;
+}
+static int surf_valid(gcoSURF h) {
+    struct shim_surf *s = (struct shim_surf *)h;
+    return (s && s->magic == SURF_MAGIC) ? 1 : 0;
+}
+static int fmt_bpp_of(int format) {
+    const unsigned char *d = fmt_desc_lookup((gctUINT32)format);
+    if (d) {
+        gctUINT32 bits;                     /* +0x10 = bits per pixel */
+        memcpy(&bits, d + 0x10, 4);
+        return (int)bits;
+    }
+    return 32;
+}
+
+/* ------------------------------------------------------------------------ */
+/* 2D engine state — winston acquires exactly one engine via                 */
+/* gcoHAL_Get2DEngine; the plugin drives it from the wayland event loop      */
+/* (the vsync worker only ioctls).  A tiny spinlock still guards the         */
+/* mutating paths so a racing thread cannot tear a blit.                     */
+/* ------------------------------------------------------------------------ */
+
+struct shim_2d {
+    struct shim_surf *target;      /* blit destination (fb) — sticky        */
+    struct shim_surf *source;      /* most recent source candidate          */
+    gctUINT32 pending_target_addr; /* SetTarget address not yet resolved    */
+    struct gcsRECT src_rect;       /* gco2D_SetSource                       */
+    struct gcsRECT clip;           /* gco2D_SetClipping (dest space)        */
+    int has_clip;
+    int alpha_enable;
+    int src_alpha_mode;            /* arg2 of EnableAlphaBlendAdvanced      */
+    int dst_alpha_mode;            /* arg3 */
+    int src_global_alpha;          /* arg6; recorded only (omitted list)    */
+    int pixel_multiply_mode;       /* recorded only (omitted list)          */
+    int generic_source;            /* SetGenericSource was called           */
+    int gen_src_format, gen_src_w, gen_src_h;
+    gctUINT32 src_global_color;    /* SetSourceGlobalColorAdvanced          */
+    int src_global_color_set;
+};
+
+static struct shim_2d g_2d;        /* the singleton engine */
+static volatile int g_lock;
+
+static void eng_lock(void)   { while (__sync_lock_test_and_set(&g_lock, 1)) { } }
+static void eng_unlock(void) { __sync_lock_release(&g_lock); }
+
+/* ---- address → surface resolution (see header comment, runtime-verify) --- */
+static struct shim_surf *resolve_surface(gctUINT32 addr) {
+    int i;
+    if (!addr) return 0;
+    for (i = 0; i < s_count; i++) {
+        struct shim_surf *s = s_tab[i];
+        gctUINT32 lo, hi, rows;
+        if (!s || s->magic != SURF_MAGIC) continue;
+        if (s->physical) {
+            /* GPU/bus address: cover the fb's double-buffer range (the
+             * plugin pans between page 0 and page 1).  h can legitimately
+             * still be 0 right after SetBuffer — assume 720 then. */
+            rows = (gctUINT32)(s->h > 0 ? s->h + s->h : 3 * 720);
+            lo = s->physical;
+            hi = lo + (gctUINT32)s->stride * rows + 64u;
+            if (addr >= lo && addr < hi) return s;
+        }
+        if (s->logical) {
+            /* CPU pointer: in-bounds only, no slack (wl_shm pool buffers are
+             * contiguous — slack would false-match the neighbour). */
+            lo = (gctUINT32)(gal_uintptr)s->logical;
+            hi = lo + (gctUINT32)s->stride * (gctUINT32)(s->h > 0 ? s->h : 1);
+            if (addr >= lo && addr < hi) return s;
+        }
+    }
+    return 0;
+}
+static gctUINT32 deref32(gal_uintptr p) {
+    /* Only called on pointers the plugin itself passed (object fields).
+     * gal_uintptr is 32-bit on the ARM target (identical ABI) and pointer-
+     * wide on 64-bit host test builds, so no truncation happens anywhere. */
+    gctUINT32 v;
+    memcpy(&v, (const void *)p, 4);
+    return v;
+}
+static int rect_ok(const struct gcsRECT *r) {
+    /* Same validation libGAL's FilterBlitEx2 prologue applies. */
+    if (!r) return 0;
+    if ((gctUINT32)r->left  >= (gctUINT32)r->right)  return 0;
+    if ((gctUINT32)r->top   >= (gctUINT32)r->bottom) return 0;
+    if ((gctUINT32)r->right > 32768u || (gctUINT32)r->bottom > 32768u) return 0;
+    return 1;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Pixel conversion.  Sources/destinations are the formats the plugin can    */
+/* pass (verified set above); anything else leaves the pixels untouched and  */
+/* is reported once per blit via trace.  Vivante names components MSB→LSB,   */
+/* so e.g. A8R8G8B8 (212) is byte3=A, byte2=R, byte1=G, byte0=B in memory.   */
+/* ------------------------------------------------------------------------ */
+
+struct rgba { int r, g, b, a; };
+
+static int fetch_px(const struct shim_surf *s, int x, int y, struct rgba *o) {
+    const unsigned char *p;
+    gctUINT32 v;
+    int c4 = 17, c5 = 255 / 31, c6 = 255 / 63;
+    if (!s || !s->logical || x < 0 || y < 0) return 0;
+    switch (s->format) {
+    case GAL_FMT_X8R8G8B8:                         /* 211: X,R,G,B          */
+        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        o->r = (int)((v >> 16) & 0xff); o->g = (int)((v >> 8) & 0xff);
+        o->b = (int)(v & 0xff);         o->a = 255;
+        return 1;
+    case GAL_FMT_A8R8G8B8:                         /* 212: A,R,G,B          */
+        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        o->r = (int)((v >> 16) & 0xff); o->g = (int)((v >> 8) & 0xff);
+        o->b = (int)(v & 0xff);         o->a = (int)((v >> 24) & 0xff);
+        return 1;
+    case GAL_FMT_R8G8B8A8:                         /* 213: b3=R b2=G b1=B b0=A */
+        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        o->a = (int)(v & 0xff);         o->b = (int)((v >> 8) & 0xff);
+        o->g = (int)((v >> 16) & 0xff); o->r = (int)((v >> 24) & 0xff);
+        return 1;
+    case 223:                                      /* R8G8B8X8: b3=R b2=G b1=B b0=X */
+        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        o->r = (int)((v >> 24) & 0xff); o->g = (int)((v >> 16) & 0xff);
+        o->b = (int)((v >> 8) & 0xff);  o->a = 255;
+        return 1;
+    case 305:                                      /* X8B8G8R8: b0=R        */
+    case 306:                                      /* A8B8G8R8: b0=R b3=A   */
+        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        o->r = (int)(v & 0xff);         o->g = (int)((v >> 8) & 0xff);
+        o->b = (int)((v >> 16) & 0xff);
+        o->a = (s->format == 306) ? (int)((v >> 24) & 0xff) : 255;
+        return 1;
+    case 315:                                      /* B8G8R8X8: b3=B        */
+    case 316:                                      /* B8G8R8A8: b0=A b3=B   */
+        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        o->b = (int)((v >> 24) & 0xff); o->g = (int)((v >> 16) & 0xff);
+        o->r = (int)((v >> 8) & 0xff);
+        o->a = (s->format == 316) ? (int)(v & 0xff) : 255;
+        return 1;
+    case GAL_FMT_R8G8B8:                           /* 210: 24bpp            */
+    case GAL_FMT_B8G8R8:                           /* 303: 24bpp            */
+        p = s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 3;
+        if (s->format == GAL_FMT_R8G8B8) {         /* MSB R,G,B → b0=B b1=G b2=R */
+            o->b = p[0]; o->g = p[1]; o->r = p[2];
+        } else {                                   /* MSB B,G,R → b0=R b1=G b2=B */
+            o->r = p[0]; o->g = p[1]; o->b = p[2];
+        }
+        o->a = 255;
+        return 1;
+    case 203: case 204: case 205:                  /* 444-class, RGB order  */
+    case 206: case 207: case 208:                  /* 555/565-class, RGB    */
+    case GAL_FMT_R5G6B5:                           /* 209                   */
+    case 300: case 301:                            /* 444/555, BGR order    */
+    case GAL_FMT_B5G6R5:                           /* 302                   */
+    case 313: case 314: {                          /* 444/555, BGR order    */
+        gctUINT16 t;
+        memcpy(&t, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2, 2);
+        switch (s->format) {
+        case 209: o->r = (int)((t >> 11) & 31) * c5; o->g = (int)((t >> 5) & 63) * c6; o->b = (int)(t & 31) * c5; o->a = 255; break;
+        case 302: o->b = (int)((t >> 11) & 31) * c5; o->g = (int)((t >> 5) & 63) * c6; o->r = (int)(t & 31) * c5; o->a = 255; break;
+        case 203: o->r = (int)((t >> 8) & 15) * c4; o->g = (int)((t >> 4) & 15) * c4; o->b = (int)(t & 15) * c4; o->a = 255; break;
+        case 204: o->a = (int)(t >> 12) * c4; o->r = (int)((t >> 8) & 15) * c4; o->g = (int)((t >> 4) & 15) * c4; o->b = (int)(t & 15) * c4; break;
+        case 205: o->r = (int)(t >> 12) * c4; o->g = (int)((t >> 8) & 15) * c4; o->b = (int)((t >> 4) & 15) * c4; o->a = (int)(t & 15) * c4; break;
+        case 206: o->r = (int)((t >> 10) & 31) * c5; o->g = (int)((t >> 5) & 31) * c5; o->b = (int)(t & 31) * c5; o->a = 255; break;
+        case 207: o->a = ((t >> 15) & 1) ? 255 : 0; o->r = (int)((t >> 10) & 31) * c5; o->g = (int)((t >> 5) & 31) * c5; o->b = (int)(t & 31) * c5; break;
+        case 208: o->r = (int)((t >> 11) & 31) * c5; o->g = (int)((t >> 6) & 31) * c5; o->b = (int)((t >> 1) & 31) * c5; o->a = (int)(t & 1) * 255; break;
+        case 300: o->a = (int)(t >> 12) * c4; o->b = (int)((t >> 8) & 15) * c4; o->g = (int)((t >> 4) & 15) * c4; o->r = (int)(t & 15) * c4; break;
+        case 301: o->a = ((t >> 15) & 1) ? 255 : 0; o->b = (int)((t >> 10) & 31) * c5; o->g = (int)((t >> 5) & 31) * c5; o->r = (int)(t & 31) * c5; break;
+        case 313: o->b = (int)(t >> 12) * c4; o->g = (int)((t >> 8) & 15) * c4; o->r = (int)((t >> 4) & 15) * c4; o->a = (int)(t & 15) * c4; break;
+        case 314: o->b = (int)((t >> 11) & 31) * c5; o->g = (int)((t >> 6) & 31) * c5; o->r = (int)((t >> 1) & 31) * c5; o->a = (int)(t & 1) * 255; break;
+        default: return 0;
+        }
+        return 1;
+    }
+    case GAL_FMT_INDEX8:                           /* 102: palette unknown — grey */
+        p = s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x;
+        o->r = o->g = o->b = p[0]; o->a = 255;
+        return 1;
+    default:
+        return 0;                                  /* 304 (48bpp) & friends */
+    }
+}
+
+static void store_px(struct shim_surf *s, int x, int y, const struct rgba *i) {
+    unsigned char *p;
+    gctUINT32 v;
+    if (!s || !s->logical || x < 0 || y < 0) return;
+    switch (s->format) {
+    case GAL_FMT_X8R8G8B8:
+        v = 0xff000000u | ((gctUINT32)i->r << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->b;
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        return;
+    case GAL_FMT_A8R8G8B8:
+        v = ((gctUINT32)i->a << 24) | ((gctUINT32)i->r << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->b;
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        return;
+    case GAL_FMT_R8G8B8A8:
+        v = ((gctUINT32)i->r << 24) | ((gctUINT32)i->g << 16) | ((gctUINT32)i->b << 8) | (gctUINT32)i->a;
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        return;
+    case 223:
+        v = ((gctUINT32)i->r << 24) | ((gctUINT32)i->g << 16) | ((gctUINT32)i->b << 8) | 0xffu;
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        return;
+    case 305:
+        v = 0xff000000u | ((gctUINT32)i->b << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->r;
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        return;
+    case 306:
+        v = ((gctUINT32)i->a << 24) | ((gctUINT32)i->b << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->r;
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        return;
+    case 315:
+        v = ((gctUINT32)i->b << 24) | ((gctUINT32)i->g << 16) | ((gctUINT32)i->r << 8) | 0xffu;
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        return;
+    case 316:
+        v = ((gctUINT32)i->b << 24) | ((gctUINT32)i->g << 16) | ((gctUINT32)i->r << 8) | (gctUINT32)i->a;
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        return;
+    case GAL_FMT_R8G8B8:
+    case GAL_FMT_B8G8R8:
+        p = s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 3;
+        if (s->format == GAL_FMT_R8G8B8) {
+            p[0] = (unsigned char)i->b; p[1] = (unsigned char)i->g; p[2] = (unsigned char)i->r;
+        } else {
+            p[0] = (unsigned char)i->r; p[1] = (unsigned char)i->g; p[2] = (unsigned char)i->b;
+        }
+        return;
+    case 209: case 302: {
+        gctUINT16 t;
+        if (s->format == 209)
+            t = (gctUINT16)((((gctUINT32)i->r / 8u) << 11) | (((gctUINT32)i->g / 4u) << 5) | ((gctUINT32)i->b / 8u));
+        else
+            t = (gctUINT16)((((gctUINT32)i->b / 8u) << 11) | (((gctUINT32)i->g / 4u) << 5) | ((gctUINT32)i->r / 8u));
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2, &t, 2);
+        return;
+    }
+    case 203: case 204: case 205: case 300: case 313: {
+        gctUINT16 t;
+        int r4 = i->r / 17, g4 = i->g / 17, b4 = i->b / 17, a4 = i->a / 17;
+        if (s->format == 203)      t = (gctUINT16)((r4 << 8) | (g4 << 4) | b4);
+        else if (s->format == 204) t = (gctUINT16)((a4 << 12) | (r4 << 8) | (g4 << 4) | b4);
+        else if (s->format == 205) t = (gctUINT16)((r4 << 12) | (g4 << 8) | (b4 << 4) | a4);
+        else if (s->format == 300) t = (gctUINT16)((a4 << 12) | (b4 << 8) | (g4 << 4) | r4);
+        else                       t = (gctUINT16)((b4 << 12) | (g4 << 8) | (r4 << 4) | a4);
+        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2, &t, 2);
+        return;
+    }
+    default:
+        return;   /* unsupported target format: leave bytes untouched */
+    }
+}
+
+/* src-over with the plugin's declared pixel-alpha mode: mode 2 is treated as
+ * premultiplied source, everything else as STRAIGHT (engine multiplies the
+ * source alpha, matching what the shipped engine would do with the mode the
+ * plugin declares).  Mode VALUES are a runtime-verify item. */
+static void blend_px(struct shim_surf *dst, int x, int y, const struct rgba *s) {
+    struct rgba d;
+    if (!g_2d.alpha_enable || s->a >= 255) {
+        store_px(dst, x, y, s);
+        return;
+    }
+    if (s->a <= 0) return;
+    if (!fetch_px(dst, x, y, &d)) return;
+    if (g_2d.src_alpha_mode == 2) {
+        /* premultiplied source: out = s + d*(1-a) */
+        d.r = s->r + (d.r * (255 - s->a)) / 255;
+        d.g = s->g + (d.g * (255 - s->a)) / 255;
+        d.b = s->b + (d.b * (255 - s->a)) / 255;
+    } else {
+        /* straight: out = s*a + d*(1-a) */
+        d.r = (s->r * s->a + d.r * (255 - s->a)) / 255;
+        d.g = (s->g * s->a + d.g * (255 - s->a)) / 255;
+        d.b = (s->b * s->a + d.b * (255 - s->a)) / 255;
+    }
+    d.a = 255;
+    store_px(dst, x, y, &d);
+}
+
+/* Blit one source rect into one destination rect (scaled, clipped, blended).
+ * This is the whole 2D pipeline: the plugin records state with the setters
+ * and executes with Blit/FilterBlitEx2, then presents with its own
+ * FBIOPAN_DISPLAY on the real /dev/fb0. */
+static void blit_region(struct shim_surf *src, struct shim_surf *dst,
+                        const struct gcsRECT *sr_in, const struct gcsRECT *dr_in) {
+    struct gcsRECT sr = *sr_in, dr = *dr_in;
+    int sw, sh, dw, dh, x, y;
+    if (!src || !dst || !src->logical || !dst->logical) return;
+    if (!rect_ok(&sr) || !rect_ok(&dr)) return;
+    if (g_2d.has_clip) {
+        if (dr.left   < g_2d.clip.left)   dr.left   = g_2d.clip.left;
+        if (dr.top    < g_2d.clip.top)    dr.top    = g_2d.clip.top;
+        if (dr.right  > g_2d.clip.right)  dr.right  = g_2d.clip.right;
+        if (dr.bottom > g_2d.clip.bottom) dr.bottom = g_2d.clip.bottom;
+        if (!rect_ok(&dr)) return;
+    }
+    sw = sr.right - sr.left; sh = sr.bottom - sr.top;
+    dw = dr.right - dr.left; dh = dr.bottom - dr.top;
+    /* fast path: 1:1, same format, no alpha, no scaling → row memcpy */
+    if (sw == dw && sh == dh && !g_2d.alpha_enable &&
+        src->format == dst->format && src->bpp == dst->bpp && src->bpp % 8 == 0) {
+        int rowb = dw * (src->bpp / 8);
+        for (y = 0; y < dh; y++) {
+            memcpy(dst->logical + (gctSIZE_T)(dr.top + y) * dst->stride + (gctSIZE_T)dr.left * (src->bpp / 8),
+                   src->logical + (gctSIZE_T)(sr.top + y) * src->stride + (gctSIZE_T)sr.left * (src->bpp / 8),
+                   (gctSIZE_T)rowb);
+        }
+        return;
+    }
+    for (y = 0; y < dh; y++) {
+        int sy = sr.top + (int)softdiv((gctUINT32)(y * sh), (gctUINT32)dh);
+        for (x = 0; x < dw; x++) {
+            int sx = sr.left + (int)softdiv((gctUINT32)(x * sw), (gctUINT32)dw);
+            struct rgba px;
+            if (!fetch_px(src, sx, sy, &px)) return;   /* unsupported format */
+            blend_px(dst, dr.left + x, dr.top + y, &px);
+        }
+    }
+}
+
+static void fill_region(struct shim_surf *dst, const struct gcsRECT *dr_in,
+                        gctUINT32 color) {
+    struct gcsRECT dr = *dr_in;
+    struct rgba c;
+    int x, y;
+    if (!dst || !dst->logical) return;
+    if (g_2d.has_clip) {
+        if (dr.left   < g_2d.clip.left)   dr.left   = g_2d.clip.left;
+        if (dr.top    < g_2d.clip.top)    dr.top    = g_2d.clip.top;
+        if (dr.right  > g_2d.clip.right)  dr.right  = g_2d.clip.right;
+        if (dr.bottom > g_2d.clip.bottom) dr.bottom = g_2d.clip.bottom;
+        if (!rect_ok(&dr)) return;
+    }
+    c.r = (int)((color >> 16) & 0xff);
+    c.g = (int)((color >> 8) & 0xff);
+    c.b = (int)(color & 0xff);
+    c.a = 255;
+    for (y = dr.top; y < dr.bottom; y++)
+        for (x = dr.left; x < dr.right; x++)
+            store_px(dst, x, y, &c);
+}
+
+/* ------------------------------------------------------------------------
+ * gceSURF_FORMAT descriptor table — CLEAN DOCUMENTED REPRESENTATION.
+ *
+ * The shipped libGAL keeps a static table of 72 format descriptors
+ * (lookup helper @0x362aa898, table base @0x3631635c; groups 100..102,
+ * 200..225, 300..325, 400..416 with 3/26/26/17 entries, 100 bytes each).
+ * GOALS.md §4 bars firmware-derived binaries in git, so NO firmware byte
+ * blob is embedded here: every field is carried as a NAMED, documented
+ * scalar (the same category of RE fact as the symbol/format-id lists in
+ * notes/RE-VIV-SHIM.md) and the 100-byte descriptors are RECONSTRUCTED
+ * into a writable table at load time, with the pointer words rewritten
+ * to local copies.  tools/extract_gal_fmt_table.py --verify re-checks
+ * every scalar against the read-only firmware table offline;
+ * NAC_GAL_FMT_EXACT_HEADER=<path> compiles a build-time-generated
+ * (gitignored) byte-exact table instead when the runtime lane wants
+ * byte parity with the shipped descriptors.
+ *
+ * Documented descriptor layout (all offsets verified):
+ *   +0x00 const char *name   — pointer, rewritten to a local copy
+ *   +0x04 gctUINT32 format id
+ *   +0x08 flags (4500 colour, 4502 index, 4507 compressed-class)
+ *   +0x0c index/palette bits (8 or 9 where palettised, else 0/1)
+ *   +0x10 bits per pixel                      <- used by fmt_bpp_of
+ *   +0x14 1, or 4 on some compressed/planar-class entries
+ *   +0x18 1 (4 on the 40x class)   +0x1c bits (repeat)   +0x20 1 (2 on 40x)
+ *   +0x24..+0x2f zero
+ *   +0x30 component A as u16le (bit offset, bit size), then R
+ *   +0x34 components G, B
+ *   +0x38 zero
+ *   +0x3c duplicate of the +0x30 block (differs only for the
+ *         duplicate-letter names G8R8G8B8/R8G8B8G8)
+ *   +0x44 zero
+ *   +0x48 equivalent base-format id (alias; 0xffffffff = none)
+ *   +0x4c class scalar (verified; no derived rule; unused by the shim)
+ *   +0x50 pointer to shared sub-table A — rewritten to a local copy
+ *   +0x54 alias-id-class scalar (verified)   +0x58 scalar (verified)
+ *   +0x5c pointer to sub-table (A, or B for 305/306) — rewritten locally
+ *   +0x60 scalar (verified, 0 or 1); +0x64.. belongs to the next entry
+ *
+ * Component values: where the name is a plain [ARGBX]<n> chain, the
+ * canonical A,R,G,B slots (X stored in the A slot, duplicate-letter
+ * names in name order) are derivable and match the shipped values; the
+ * remaining entries carry the verified scalars verbatim.
+ *------------------------------------------------------------------------*/
+
+#ifndef NAC_GAL_FMT_EXACT_HEADER
+
+static const char g_fmtname_100[] = "INDEX1";
+static const char g_fmtname_101[] = "INDEX4";
+static const char g_fmtname_102[] = "INDEX8";
+static const char g_fmtname_200[] = "A2R2G2B2";
+static const char g_fmtname_201[] = "R3G3B2";
+static const char g_fmtname_202[] = "A8R3G3B2";
+static const char g_fmtname_203[] = "X4R4G4B4";
+static const char g_fmtname_204[] = "A4R4G4B4";
+static const char g_fmtname_205[] = "R4G4B4A4";
+static const char g_fmtname_206[] = "X1R5G5B5";
+static const char g_fmtname_207[] = "A1R5G5B5";
+static const char g_fmtname_208[] = "R5G5B5A1";
+static const char g_fmtname_209[] = "R5G6B5";
+static const char g_fmtname_210[] = "R8G8B8";
+static const char g_fmtname_211[] = "X8R8G8B8";
+static const char g_fmtname_212[] = "A8R8G8B8";
+static const char g_fmtname_213[] = "R8G8B8A8";
+static const char g_fmtname_214[] = "G8R8G8B8";
+static const char g_fmtname_215[] = "R8G8B8G8";
+static const char g_fmtname_216[] = "X2R10G10B10";
+static const char g_fmtname_217[] = "A2R10G10B10";
+static const char g_fmtname_218[] = "X12R12G12B12";
+static const char g_fmtname_219[] = "A12R12G12B12";
+static const char g_fmtname_220[] = "X16R16G16B16";
+static const char g_fmtname_221[] = "A16R16G16B16";
+static const char g_fmtname_222[] = "A32R32G32B32";
+static const char g_fmtname_223[] = "R8G8B8X8";
+static const char g_fmtname_224[] = "R5G5B5X1";
+static const char g_fmtname_225[] = "R4G4B4X4";
+static const char g_fmtname_300[] = "A4B4G4R4";
+static const char g_fmtname_301[] = "A1B5G5R5";
+static const char g_fmtname_302[] = "B5G6R5";
+static const char g_fmtname_303[] = "B8G8R8";
+static const char g_fmtname_304[] = "B16G16R16";
+static const char g_fmtname_305[] = "X8B8G8R8";
+static const char g_fmtname_306[] = "A8B8G8R8";
+static const char g_fmtname_307[] = "A2B10G10R10";
+static const char g_fmtname_308[] = "X16B16G16R16";
+static const char g_fmtname_309[] = "A16B16G16R16";
+static const char g_fmtname_310[] = "B32G32R32";
+static const char g_fmtname_311[] = "X32B32G32R32";
+static const char g_fmtname_312[] = "A32B32G32R32";
+static const char g_fmtname_313[] = "B4G4R4A4";
+static const char g_fmtname_314[] = "B5G5R5A1";
+static const char g_fmtname_315[] = "B8G8R8X8";
+static const char g_fmtname_316[] = "B8G8R8A8";
+static const char g_fmtname_317[] = "X4B4G4R4";
+static const char g_fmtname_318[] = "X1B5G5R5";
+static const char g_fmtname_319[] = "B4G4R4X4";
+static const char g_fmtname_320[] = "B5G5R5X1";
+static const char g_fmtname_321[] = "X2B10G10R10";
+static const char g_fmtname_322[] = "B8G8R8_SNORM";
+static const char g_fmtname_323[] = "X8B8G8R8_SNORM";
+static const char g_fmtname_324[] = "A8B8G8R8_SNORM";
+static const char g_fmtname_325[] = "A8B12G12R12_2_A8R8G8B8";
+static const char g_fmtname_400[] = "DXT1";
+static const char g_fmtname_401[] = "DXT2";
+static const char g_fmtname_402[] = "DXT3";
+static const char g_fmtname_403[] = "DXT4";
+static const char g_fmtname_404[] = "DXT5";
+static const char g_fmtname_405[] = "CXV8U8";
+static const char g_fmtname_406[] = "ETC1";
+static const char g_fmtname_407[] = "R11_EAC";
+static const char g_fmtname_408[] = "SIGNED_R11_EAC";
+static const char g_fmtname_409[] = "RG11_EAC";
+static const char g_fmtname_410[] = "SIGNED_RG11_EAC";
+static const char g_fmtname_411[] = "RGB8_ETC2";
+static const char g_fmtname_412[] = "SRGB8_ETC2";
+static const char g_fmtname_413[] = "RGB8_PUNCHTHROUGH_ALPHA1_ETC2";
+static const char g_fmtname_414[] = "SRGB8_PUNCHTHROUGH_ALPHA1_ETC2";
+static const char g_fmtname_415[] = "RGBA8_ETC2_EAC";
+static const char g_fmtname_416[] = "SRGB8_ALPHA8_ETC2_EAC";
+
+/* shared +0x50/+0x5c sub-table targets (16 bytes = 4 u32 scalars): */
+static const unsigned char g_fmtsub_A[16] = { 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00 };
+static const unsigned char g_fmtsub_B[16] = { 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00 };
+
+/* one row per format; field order matches the layout comment above */
+static const struct gal_fmt_scalar {
+    gctUINT32 format;    /* +0x04 */
+    gctUINT32 sub_b;     /* +0x5c selector: 1 = sub-table B (305/306) */
+    gctUINT32 bits;      /* +0x10 */
+    gctUINT32 flags;     /* +0x08 */
+    gctUINT32 idx_bits;  /* +0x0c */
+    gctUINT32 x14;       /* +0x14 */
+    gctUINT32 x18;       /* +0x18 */
+    gctUINT32 x1c;       /* +0x1c (bits repeat) */
+    gctUINT32 x20;       /* +0x20 */
+    gctUINT32 x24;       /* +0x24 (verified; 1 only on 325) */
+    gctUINT32 comp_ar;   /* +0x30: A,R as u16le (offset,size) pairs */
+    gctUINT32 comp_gb;   /* +0x34: G,B */
+    gctUINT32 dup_ar;    /* +0x3c */
+    gctUINT32 dup_gb;    /* +0x40 */
+    gctUINT32 tail_id;   /* +0x48 alias or 0xffffffff */
+    gctUINT32 tail_cls;  /* +0x4c */
+    gctUINT32 x54;       /* +0x54 (alias-id-class scalar, verified) */
+    gctUINT32 x58;       /* +0x58 (verified; 0xffffffff = none) */
+    gctUINT32 x60;       /* +0x60 */
+    const char *name;
+} g_fmtscalar[] = {
+    { 100u, 0u, 1u, 4502u, 8u, 1u, 1u, 1u, 1u, 0u, 256u, 0u, 256u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 102u, 0xFFFFFFFFu, 0u, g_fmtname_100 },
+    { 101u, 0u, 4u, 4502u, 8u, 1u, 1u, 4u, 1u, 0u, 1024u, 0u, 1024u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 102u, 0xFFFFFFFFu, 0u, g_fmtname_101 },
+    { 102u, 0u, 8u, 4502u, 8u, 1u, 1u, 8u, 1u, 0u, 2048u, 0u, 2048u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0u, g_fmtname_102 },
+    { 200u, 0u, 8u, 4500u, 0u, 1u, 1u, 8u, 1u, 0u, 33817094u, 33554946u, 33817094u, 33554946u, 0xFFFFFFFFu, 0xFFFFFFFFu, 204u, 0xFFFFFFFFu, 0u, g_fmtname_200 },
+    { 201u, 0u, 8u, 4500u, 0u, 1u, 1u, 8u, 1u, 0u, 50659328u, 33555202u, 50659328u, 33555202u, 0xFFFFFFFFu, 0xFFFFFFFFu, 209u, 0xFFFFFFFFu, 0u, g_fmtname_201 },
+    { 202u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 50661384u, 33555202u, 50661384u, 33555202u, 0xFFFFFFFFu, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_202 },
+    { 203u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 67666956u, 67109892u, 67666956u, 67109892u, 203u, 0u, 203u, 6u, 1u, g_fmtname_203 },
+    { 204u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 67634188u, 67109892u, 67634188u, 67109892u, 204u, 1u, 204u, 5u, 1u, g_fmtname_204 },
+    { 205u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 67896320u, 67372040u, 67896320u, 67372040u, 204u, 0xFFFFFFFFu, 204u, 0xFFFFFFFFu, 0u, g_fmtname_205 },
+    { 206u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 84574479u, 83887365u, 84574479u, 83887365u, 206u, 2u, 206u, 13u, 1u, g_fmtname_206 },
+    { 207u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 84541711u, 83887365u, 84541711u, 83887365u, 207u, 3u, 207u, 12u, 1u, g_fmtname_207 },
+    { 208u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 84607232u, 83952902u, 84607232u, 83952902u, 207u, 0xFFFFFFFFu, 207u, 0xFFFFFFFFu, 0u, g_fmtname_208 },
+    { 209u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 84606976u, 83887621u, 84606976u, 83887621u, 209u, 4u, 209u, 11u, 1u, g_fmtname_209 },
+    { 210u, 0u, 24u, 4500u, 0u, 1u, 1u, 24u, 1u, 0u, 135266304u, 134219784u, 135266304u, 134219784u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_210 },
+    { 211u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 135301144u, 134219784u, 135301144u, 134219784u, 211u, 5u, 211u, 8u, 1u, g_fmtname_211 },
+    { 212u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 135268376u, 134219784u, 135268376u, 134219784u, 212u, 6u, 212u, 7u, 1u, g_fmtname_212 },
+    { 213u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 135792640u, 134744080u, 135792640u, 134744080u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_213 },
+    { 214u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 135266304u, 134219784u, 135266304u, 134219800u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_214 },
+    { 215u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 135266304u, 134219784u, 135266304u, 134219800u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_215 },
+    { 216u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 169116190u, 167774730u, 169116190u, 167774730u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_216 },
+    { 217u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 169083422u, 167774730u, 169083422u, 167774730u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_217 },
+    { 218u, 0u, 48u, 4500u, 0u, 1u, 1u, 48u, 1u, 0u, 202935332u, 201329676u, 202935332u, 201329676u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_218 },
+    { 219u, 0u, 48u, 4500u, 0u, 1u, 1u, 48u, 1u, 0u, 202902564u, 201329676u, 202902564u, 201329676u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_219 },
+    { 220u, 0u, 64u, 4500u, 0u, 1u, 1u, 64u, 1u, 0u, 270569520u, 268439568u, 270569520u, 268439568u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_220 },
+    { 221u, 0u, 64u, 4500u, 0u, 1u, 1u, 64u, 1u, 0u, 270536752u, 268439568u, 270536752u, 268439568u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_221 },
+    { 222u, 0u, 128u, 4500u, 0u, 1u, 1u, 128u, 1u, 0u, 541073504u, 536879136u, 541073504u, 536879136u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_222 },
+    { 223u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 135825408u, 134744080u, 135825408u, 134744080u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_223 },
+    { 224u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 84640000u, 83952902u, 84640000u, 83952902u, 207u, 0xFFFFFFFFu, 207u, 0xFFFFFFFFu, 0u, g_fmtname_224 },
+    { 225u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 67929088u, 67372040u, 67929088u, 67372040u, 204u, 0xFFFFFFFFu, 204u, 0xFFFFFFFFu, 0u, g_fmtname_225 },
+    { 300u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 67109900u, 67634180u, 67109900u, 67634180u, 204u, 0xFFFFFFFFu, 204u, 0xFFFFFFFFu, 0u, g_fmtname_300 },
+    { 301u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 83886351u, 84542725u, 83886351u, 84542725u, 207u, 0xFFFFFFFFu, 207u, 0xFFFFFFFFu, 0u, g_fmtname_301 },
+    { 302u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 83886080u, 84608517u, 83886080u, 84608517u, 209u, 0xFFFFFFFFu, 209u, 0xFFFFFFFFu, 0u, g_fmtname_302 },
+    { 303u, 0u, 24u, 4500u, 0u, 1u, 1u, 24u, 1u, 0u, 134217728u, 135268360u, 134217728u, 135268360u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_303 },
+    { 304u, 0u, 48u, 4500u, 0u, 1u, 1u, 48u, 1u, 0u, 268435456u, 270536720u, 268435456u, 270536720u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_304 },
+    { 305u, 1u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 134252568u, 135268360u, 134252568u, 135268360u, 211u, 0xFFFFFFFFu, 211u, 8u, 1u, g_fmtname_305 },
+    { 306u, 1u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 134219800u, 135268360u, 134219800u, 135268360u, 212u, 0xFFFFFFFFu, 212u, 7u, 1u, g_fmtname_306 },
+    { 307u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 167772702u, 169085450u, 167772702u, 169085450u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_307 },
+    { 308u, 0u, 64u, 4500u, 0u, 1u, 1u, 64u, 1u, 0u, 268472368u, 270536720u, 268472368u, 270536720u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_308 },
+    { 309u, 0u, 64u, 4500u, 0u, 1u, 1u, 64u, 1u, 0u, 268439600u, 270536720u, 268439600u, 270536720u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_309 },
+    { 310u, 0u, 96u, 4500u, 0u, 1u, 1u, 96u, 1u, 0u, 536870912u, 541073440u, 536870912u, 541073440u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_310 },
+    { 311u, 0u, 128u, 4500u, 0u, 1u, 1u, 128u, 1u, 0u, 536911968u, 541073440u, 536911968u, 541073440u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_311 },
+    { 312u, 0u, 128u, 4500u, 0u, 1u, 1u, 128u, 1u, 0u, 536879200u, 541073440u, 536879200u, 541073440u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_312 },
+    { 313u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 67372032u, 67896328u, 67372032u, 67896328u, 204u, 0xFFFFFFFFu, 204u, 0xFFFFFFFFu, 0u, g_fmtname_313 },
+    { 314u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 83951872u, 84608262u, 83951872u, 84608262u, 207u, 0xFFFFFFFFu, 207u, 0xFFFFFFFFu, 0u, g_fmtname_314 },
+    { 315u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 134776832u, 135792656u, 134776832u, 135792656u, 211u, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_315 },
+    { 316u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 134744064u, 135792656u, 134744064u, 135792656u, 212u, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_316 },
+    { 317u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 67142668u, 67634180u, 67142668u, 67634180u, 203u, 0xFFFFFFFFu, 203u, 0xFFFFFFFFu, 0u, g_fmtname_317 },
+    { 318u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 83919119u, 84542725u, 83919119u, 84542725u, 206u, 0xFFFFFFFFu, 206u, 0xFFFFFFFFu, 0u, g_fmtname_318 },
+    { 319u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 67404800u, 67896328u, 67404800u, 67896328u, 203u, 0xFFFFFFFFu, 203u, 0xFFFFFFFFu, 0u, g_fmtname_319 },
+    { 320u, 0u, 16u, 4500u, 0u, 1u, 1u, 16u, 1u, 0u, 83984640u, 84608262u, 83984640u, 84608262u, 206u, 0xFFFFFFFFu, 206u, 0xFFFFFFFFu, 0u, g_fmtname_320 },
+    { 321u, 0u, 32u, 4500u, 0u, 1u, 1u, 32u, 1u, 0u, 167805470u, 169085450u, 167805470u, 169085450u, 321u, 0xFFFFFFFFu, 321u, 0xFFFFFFFFu, 0u, g_fmtname_321 },
+    { 322u, 0u, 24u, 4500u, 1u, 1u, 1u, 24u, 1u, 0u, 134217728u, 135268360u, 134217728u, 135268360u, 0xFFFFFFFFu, 0xFFFFFFFFu, 305u, 0xFFFFFFFFu, 0u, g_fmtname_322 },
+    { 323u, 0u, 32u, 4500u, 1u, 1u, 1u, 32u, 1u, 0u, 134252568u, 135268360u, 134252568u, 135268360u, 0xFFFFFFFFu, 0xFFFFFFFFu, 305u, 0xFFFFFFFFu, 0u, g_fmtname_323 },
+    { 324u, 0u, 32u, 4500u, 1u, 1u, 1u, 32u, 1u, 0u, 134219800u, 135268360u, 134219800u, 135268360u, 0xFFFFFFFFu, 0xFFFFFFFFu, 306u, 0xFFFFFFFFu, 0u, g_fmtname_324 },
+    { 325u, 0u, 64u, 4500u, 0u, 1u, 1u, 64u, 2u, 1u, 201328688u, 203426828u, 201328688u, 203426828u, 325u, 6u, 325u, 7u, 1u, g_fmtname_325 },
+    { 400u, 0u, 4u, 4507u, 0u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 207u, 0xFFFFFFFFu, 0u, g_fmtname_400 },
+    { 401u, 0u, 8u, 4507u, 0u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_401 },
+    { 402u, 0u, 8u, 4507u, 0u, 4u, 4u, 128u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_402 },
+    { 403u, 0u, 8u, 4507u, 0u, 4u, 4u, 128u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_403 },
+    { 404u, 0u, 8u, 4507u, 0u, 4u, 4u, 128u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 212u, 0xFFFFFFFFu, 0u, g_fmtname_404 },
+    { 405u, 0u, 16u, 4507u, 0u, 1u, 1u, 16u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0u, g_fmtname_405 },
+    { 406u, 0u, 4u, 4507u, 0u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 211u, 0xFFFFFFFFu, 0u, g_fmtname_406 },
+    { 407u, 0u, 4u, 4507u, 0u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 407u, 12288u, 0u, g_fmtname_407 },
+    { 408u, 0u, 4u, 4507u, 1u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 408u, 53248u, 0u, g_fmtname_408 },
+    { 409u, 0u, 8u, 4507u, 0u, 4u, 4u, 128u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 409u, 16384u, 0u, g_fmtname_409 },
+    { 410u, 0u, 8u, 4507u, 1u, 4u, 4u, 128u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 410u, 20480u, 0u, g_fmtname_410 },
+    { 411u, 0u, 4u, 4507u, 0u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 411u, 0u, 1u, g_fmtname_411 },
+    { 412u, 0u, 4u, 4507u, 9u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 412u, 262144u, 0u, g_fmtname_412 },
+    { 413u, 0u, 4u, 4507u, 0u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 413u, 4096u, 1u, g_fmtname_413 },
+    { 414u, 0u, 4u, 4507u, 9u, 4u, 4u, 64u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 414u, 266240u, 0u, g_fmtname_414 },
+    { 415u, 0u, 8u, 4507u, 0u, 4u, 4u, 128u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 415u, 8192u, 1u, g_fmtname_415 },
+    { 416u, 0u, 8u, 4507u, 9u, 4u, 4u, 128u, 1u, 0u, 0u, 0u, 0u, 0u, 0xFFFFFFFFu, 0xFFFFFFFFu, 416u, 270336u, 0u, g_fmtname_416 },
+};
+
+#define GAL_FMT_DESC_COUNT (sizeof(g_fmtscalar) / sizeof(g_fmtscalar[0]))
+
+#else /* NAC_GAL_FMT_EXACT_HEADER */
+/* The build-time-generated (gitignored) exact header defines:
+ *   g_fmtdesc_exact[][100] — verbatim descriptor bytes, pointer words
+ *   zeroed; g_fmtmeta_exact[] — {format, name, sub_b}; and
+ *   GAL_FMT_DESC_COUNT.  See tools/extract_gal_fmt_table.py. */
+#include NAC_GAL_FMT_EXACT_HEADER
+#endif
+
+static unsigned char g_fmtdesc[GAL_FMT_DESC_COUNT][100] __attribute__((aligned(4)));
+static struct gal_fmt_meta {
+    gctUINT32            format;
+    const char          *name;
+    const unsigned char *sub_b;
+} g_fmtmeta[GAL_FMT_DESC_COUNT];
+
+static void __attribute__((constructor)) fmt_desc_init(void) {
+    gctUINT32 i;
+    for (i = 0; i < GAL_FMT_DESC_COUNT; i++) {
+#ifdef NAC_GAL_FMT_EXACT_HEADER
+        memcpy(g_fmtdesc[i], g_fmtdesc_exact[i], 100);
+        g_fmtmeta[i].format = g_fmtmeta_exact[i].format;
+        g_fmtmeta[i].name   = g_fmtmeta_exact[i].name;
+        g_fmtmeta[i].sub_b  = g_fmtmeta_exact[i].sub_b;
+#else
+        const struct gal_fmt_scalar *m = &g_fmtscalar[i];
+        g_fmtmeta[i].format = m->format;
+        g_fmtmeta[i].name   = m->name;
+        g_fmtmeta[i].sub_b  = m->sub_b ? g_fmtsub_B : g_fmtsub_A;
+        memcpy(g_fmtdesc[i] + 0x04, &m->format, 4);
+        memcpy(g_fmtdesc[i] + 0x08, &m->flags, 4);
+        memcpy(g_fmtdesc[i] + 0x0c, &m->idx_bits, 4);
+        memcpy(g_fmtdesc[i] + 0x10, &m->bits, 4);
+        memcpy(g_fmtdesc[i] + 0x14, &m->x14, 4);
+        memcpy(g_fmtdesc[i] + 0x18, &m->x18, 4);
+        memcpy(g_fmtdesc[i] + 0x1c, &m->x1c, 4);
+        memcpy(g_fmtdesc[i] + 0x20, &m->x20, 4);
+        memcpy(g_fmtdesc[i] + 0x24, &m->x24, 4);
+        memcpy(g_fmtdesc[i] + 0x30, &m->comp_ar, 4);
+        memcpy(g_fmtdesc[i] + 0x34, &m->comp_gb, 4);
+        memcpy(g_fmtdesc[i] + 0x3c, &m->dup_ar, 4);
+        memcpy(g_fmtdesc[i] + 0x40, &m->dup_gb, 4);
+        memcpy(g_fmtdesc[i] + 0x48, &m->tail_id, 4);
+        memcpy(g_fmtdesc[i] + 0x4c, &m->tail_cls, 4);
+            memcpy(g_fmtdesc[i] + 0x54, &m->x54, 4);
+            memcpy(g_fmtdesc[i] + 0x58, &m->x58, 4);
+            memcpy(g_fmtdesc[i] + 0x60, &m->x60, 4);
+#endif
+        /* Store the local addresses as ARM ABI words. Taking the address
+         * of an array and copying its first four bytes copies the contents,
+         * so explicitly convert each pointer before writing the field. */
+        const unsigned char *sub_a =
+#ifdef NAC_GAL_FMT_EXACT_HEADER
+            gal_fmtsub_exact_A;
+#else
+            g_fmtsub_A;
+#endif
+        gctUINT32 name_addr = (gctUINT32)(gal_uintptr)g_fmtmeta[i].name;
+        gctUINT32 sub_a_addr = (gctUINT32)(gal_uintptr)sub_a;
+        gctUINT32 sub_b_addr = (gctUINT32)(gal_uintptr)g_fmtmeta[i].sub_b;
+        memcpy(g_fmtdesc[i] + 0x00, &name_addr, 4);
+        memcpy(g_fmtdesc[i] + 0x50, &sub_a_addr, 4);
+        memcpy(g_fmtdesc[i] + 0x5c, &sub_b_addr, 4);
+    }
+}
+
+/* Same lookup as the shipped libGAL helper @0x362aa898: group by
+ * format/100 (counts 3/26/26/17), then the entry whose +0x04 word is
+ * the format.  Returns 0 for unsupported formats (callers then return
+ * GCVSTATUS_NOTSUPPORTED = -13, matching libGAL's mvn r0,#12). */
+static const unsigned char *fmt_desc_lookup(gctUINT32 Format) {
+    gctUINT32 grp, idx;
+    int base = 0, count = 0, i;
+    if (Format >= 100u && Format < 200u)      { grp = 1; }
+    else if (Format >= 200u && Format < 300u) { grp = 2; }
+    else if (Format >= 300u && Format < 400u) { grp = 3; }
+    else if (Format >= 400u && Format < 500u) { grp = 4; }
+    else return 0;
+    idx = Format - grp * 100u;
+    {
+        static const int gcount[5] = { 0, 3, 26, 26, 17 };
+        static const int gbase[5]  = { 0, 0, 3, 29, 55 };
+        base = gbase[grp]; count = gcount[grp];
+    }
+    if (idx >= (gctUINT32)count) return 0;
+    for (i = 0; i < count; i++) {
+        gctUINT32 id;
+        memcpy(&id, g_fmtdesc[base + i] + 4, 4);
+        if (id == Format) return g_fmtdesc[base + i];
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------------ */
+/* The 32 exported gco* symbols (the plugin's complete import surface).      */
+/* ------------------------------------------------------------------------ */
+
+/* --- gcoHAL / gcoOS (4) --------------------------------------------------- */
+
+/* gcoHAL_Get2DEngine @0x16160: libGAL writes the engine handle to arg2
+ * (`str r4,[r5]` @0x36251628+). */
+gceSTATUS gcoHAL_Get2DEngine(gcoHAL Hal, gco2D *Engine) {
+    (void)Hal;
+    if (Engine) *Engine = (gco2D)&g_2d;
+    return GCVSTATUS_OK;
+}
+
+/* gcoHAL_Commit(Hal=0, async=1) @0x4b20: the CPU blit already happened
+ * synchronously inside Blit/FilterBlitEx2; presentation is the plugin's own
+ * FBIOPAN_DISPLAY on the real /dev/fb0.  Nothing to submit. */
+gceSTATUS gcoHAL_Commit(gcoHAL Hal, gctUINT32 Async, ...) {
+    (void)Hal; (void)Async;
+    return GCVSTATUS_OK;
+}
+
+/* gcoOS_InitLocalDisplayInfo(&display, &info) @0x160c4: the plugin preloads
+ * *(u32*)display = 0x31415926 (libGAL checks that cookie @0x362fc74c) and
+ * passes an info cell.  Keep the cookie, fill display geometry.  The info
+ * struct's exact field semantics are a runtime-verify item. */
+gceSTATUS gcoOS_InitLocalDisplayInfo(gctPOINTER Display, gctPOINTER Info, ...) {
+    volatile gctUINT32 *d = (volatile gctUINT32 *)(void *)Display;
+    volatile gctUINT32 *i = (volatile gctUINT32 *)(void *)Info;
+    if (d) d[0] = 0x31415926u;
+    if (i) { i[0] = 1920u; i[1] = 720u; }
+    return GCVSTATUS_OK;
+}
+
+/* gcoOS_DeviceControl(Os=0, cmd=0x7530, in,320, out,320) @0x3ed0: the plugin
+ * sends HAL sub-command 38 (version info) and compares out+0x20 with 5.
+ * Answered entirely in software — this library NEVER opens /dev/galcore and
+ * NEVER issues an ioctl on anything (structural guarantee, checked by
+ * tests/test_nac_gal_soft2d.py from the built ELF's undefined imports). */
+gceSTATUS gcoOS_DeviceControl(gcoOS Os, gctUINT32 IoControlCode,
+                              gctPOINTER InputBuffer, gctSIZE_T InputBufferSize,
+                              gctPOINTER OutputBuffer, gctSIZE_T OutputBufferSize,
+                              ...) {
+    volatile gctUINT32 *b;
+    gctUINT32 cmd;
+    (void)Os; (void)InputBufferSize;
+    if (IoControlCode != 0x7530u && IoControlCode != 0x7531u) return GCVSTATUS_OK;
+    if (!OutputBuffer || OutputBufferSize < 0x30) return GCVSTATUS_OK;
+    b = (volatile gctUINT32 *)(void *)OutputBuffer;
+    cmd = InputBuffer ? ((volatile gctUINT32 *)(const void *)InputBuffer)[0] : 0u;
+    if (cmd == 38u) {                 /* HAL version-info query */
+        b[0x20 / 4] = 5u;             /* ChipMajor — the plugin compares == 5 */
+        b[0x24 / 4] = 0u;             /* ChipMinor */
+        b[0x28 / 4] = 11u;            /* ChipPatch */
+        b[0x2c / 4] = 41671u;         /* ChipBuild (5.0.11.p8.41671) */
+    } else {
+        b[0x20 / 4] = 0u;             /* other sub-commands: zeroed status */
+    }
+    return GCVSTATUS_OK;
+}
+
+/* --- gcoSURF (17) ---------------------------------------------------------- */
+
+/* Construct @0xd24c: (0,w,h,1,6,211,8,&surf); @0xe8e8: (0,w,h,1,6,211|212,1,&surf) */
+gceSTATUS gcoSURF_Construct(gcoHAL Hal, gctUINT32 Width, gctUINT32 Height,
+                            gctUINT32 Depth, gctUINT32 Type, gctUINT32 Format,
+                            gctUINT32 Pool, gcoSURF *Surf) {
+    struct shim_surf *s;
+    (void)Hal; (void)Depth; (void)Type; (void)Pool;
+    if (!Surf) return GCVSTATUS_OK;
+    s = surf_alloc();
+    if (!s) return GCVSTATUS_OK;
+    s->w = (int)Width; s->h = (int)Height;
+    s->format = (int)Format;
+    s->bpp = fmt_bpp_of((int)Format);
+    s->stride = (int)((gctUINT32)Width * ((gctUINT32)s->bpp / 8u));
+    s->aligned_w = s->w; s->aligned_h = s->h; s->aligned_stride = s->stride;
+    /* Allocate a CPU backing so the plugin's own Lock+memcpy path and any
+     * blit touching this surface has real bytes.  The fb surface overrides
+     * logical via SetBuffer. */
+    if ((gctUINT32)s->stride * (gctUINT32)s->h <= MAX_ALLOC && s->w && s->h) {
+        s->logical = (unsigned char *)calloc((gctSIZE_T)s->stride, (gctSIZE_T)s->h);
+        s->owned = s->logical ? 1 : 0;
+    }
+    *Surf = (gcoSURF)s;
+    if (g_trace == -1)
+        g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
+    trace_once("gal: construct\n");
+    trace_hex("gal:   w=", (gctUINT32)s->w);
+    trace_hex("gal:   h=", (gctUINT32)s->h);
+    return GCVSTATUS_OK;
+}
+
+/* ConstructWrapper @0xff80: (0, &wrapper->surf) — creates the surface the
+ * plugin then binds with SetBuffer. */
+gceSTATUS gcoSURF_ConstructWrapper(gcoHAL Hal, gcoSURF *Surf) {
+    struct shim_surf *s;
+    (void)Hal;
+    if (!Surf) return GCVSTATUS_OK;
+    s = surf_alloc();
+    if (!s) return GCVSTATUS_OK;
+    *Surf = (gcoSURF)s;
+    return GCVSTATUS_OK;
+}
+
+/* SetBuffer @0x10068: (surf, 6, fmt, stride, logical=[buf+0xe8], physical=[buf+0x10]).
+ * THE pixel hand-off: `logical` is the CPU pointer of the wl_shm buffer or
+ * the mmap'd /dev/fb0; `physical` is recorded for address resolution only
+ * and is NEVER dereferenced. */
+gceSTATUS gcoSURF_SetBuffer(gcoSURF Surf, gctUINT32 Type, gctUINT32 Format,
+                            gctUINT32 Stride, gctPOINTER Logical,
+                            gctUINT32 Physical, ...) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    (void)Type;
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    s->format = (int)Format;
+    s->bpp = fmt_bpp_of((int)Format);
+    s->stride = (int)Stride;
+    s->physical = Physical;
+    if (s->owned && s->logical) { free(s->logical); s->owned = 0; }
+    s->logical = (unsigned char *)Logical;
+    if (!s->w && Stride) {
+        s->w = (int)softdiv((gctUINT32)Stride * 8u, (gctUINT32)(s->bpp ? s->bpp : 32u));
+    }
+    eng_lock();
+    if (g_2d.pending_target_addr && Physical &&
+        resolve_surface(g_2d.pending_target_addr) == s) {
+        g_2d.target = s;                       /* deferred target bind */
+        g_2d.pending_target_addr = 0;
+    } else if (!g_2d.target && Logical) {
+        g_2d.target = s;                       /* first SetBuffer = fb (init order) */
+    } else if (Logical) {
+        g_2d.source = s;                       /* later buffers = blit sources */
+    }
+    eng_unlock();
+    if (g_trace == -1)
+        g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
+    trace_once("gal: setbuffer\n");
+    trace_hex("gal:   fmt=", Format);
+    trace_hex("gal:   stride=", Stride);
+    return GCVSTATUS_OK;
+}
+
+/* MapUserSurface @0xd2f8: (surf, ?, userPtr, -1, ...) — wrap caller memory. */
+gceSTATUS gcoSURF_MapUserSurface(gcoSURF Surf, gctUINT32 Assembler,
+                                 gctPOINTER Memory, gctUINT32 Physical,
+                                 gctUINT32 a4, gctUINT32 a5, ...) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    (void)Assembler; (void)a4; (void)a5;
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (s->owned && s->logical) { free(s->logical); s->owned = 0; }
+    s->logical = (unsigned char *)Memory;
+    s->physical = Physical;
+    eng_lock();
+    if (Physical != 0xFFFFFFFFu && resolve_surface(Physical) == s) {
+        g_2d.target = s;
+    } else if (Memory) {
+        g_2d.source = s;
+    }
+    eng_unlock();
+    return GCVSTATUS_OK;
+}
+
+/* SetWindow @0x10284: (surf, x, y, w, h, ...) */
+gceSTATUS gcoSURF_SetWindow(gcoSURF Surf, gctUINT32 X, gctUINT32 Y,
+                            gctUINT32 W, gctUINT32 H,
+                            gctUINT32 a5, gctUINT32 a6, gctUINT32 a7, ...) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    (void)a5; (void)a6; (void)a7;
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    s->window.left = (int)X; s->window.top = (int)Y;
+    s->window.right = (int)(X + W); s->window.bottom = (int)(Y + H);
+    if (W && H && !s->w) { s->w = (int)W; s->h = (int)H; }
+    return GCVSTATUS_OK;
+}
+
+/* Lock @0x4508/0x9164/0xa324: real gcoSURF_Lock tail-calls LockEx with a
+ * 5th arg 0 (@0x3625eb24); the out CPU pointer is arg3 (verified in
+ * RE-VIV-SHIM §1.1).  Returning the real CPU pointer is what makes the
+ * plugin's own row-by-row memcpy fallback (@0xa480..0xa4ac) work. */
+gceSTATUS gcoSURF_Lock(gcoSURF Surf, gctUINT32 *Physical, gctPOINTER *Logical,
+                       gctUINT32 *Stride, gctUINT32 *a4, gctUINT32 *a5,
+                       gctUINT32 *a6, ...) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    (void)a4; (void)a5; (void)a6;
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (Logical) *Logical = (gctPOINTER)s->logical;
+    if (Physical) *Physical = s->physical;
+    if (Stride) *Stride = (gctUINT32)s->stride;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_Unlock(gcoSURF Surf, gctUINT32 a1, ...) {
+    (void)Surf; (void)a1;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_GetSize(gcoSURF Surf, gctUINT32 *Width, gctUINT32 *Height,
+                          gctUINT32 *Depth, ...) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (Width)  *Width  = (gctUINT32)s->w;
+    if (Height) *Height = (gctUINT32)s->h;
+    if (Depth)  *Depth  = 1u;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_GetAlignedSize(gcoSURF Surf, gctUINT32 *Width,
+                                 gctUINT32 *Height, gctUINT32 *Stride, ...) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (Width)  *Width  = (gctUINT32)s->aligned_w;
+    if (Height) *Height = (gctUINT32)s->aligned_h;
+    if (Stride) *Stride = (gctUINT32)s->aligned_stride;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_GetFormat(gcoSURF Surf, gctUINT32 *Format, gctUINT32 *a2, ...) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    (void)a2;
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (Format) *Format = (gctUINT32)s->format;
+    return GCVSTATUS_OK;
+}
+
+/* QueryFormat: stores a POINTER to the static 100-byte descriptor
+ * (reconstructed from the clean scalar table — layout-identical to the
+ * shipped libGAL's entries; pointer words rewritten to local copies).
+ * Unsupported formats return -13 like libGAL. */
+gceSTATUS gcoSURF_QueryFormat(gctUINT32 Format, gctPOINTER Info,
+                              gctUINT32 a2, gctUINT32 a3, ...) {
+    const unsigned char *d;
+    (void)a2; (void)a3;
+    d = fmt_desc_lookup(Format);
+    if (!d) return GCVSTATUS_NOTSUPPORTED;
+    if (Info) memcpy(Info, &d, sizeof(d));
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_GetColorType(gcoSURF Surf, gctUINT32 *ColorType, ...) {
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (ColorType) *ColorType = (gctUINT32)((struct shim_surf *)Surf)->colortype;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_SetColorType(gcoSURF Surf, gctUINT32 ColorType, ...) {
+    if (surf_valid(Surf)) ((struct shim_surf *)Surf)->colortype = (int)ColorType;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_GetTiling(gcoSURF Surf, gctUINT32 *Tiling, ...) {
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (Tiling) *Tiling = (gctUINT32)((struct shim_surf *)Surf)->tiling;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_ReferenceSurface(gcoSURF Surf, gctUINT32 a1, ...) {
+    (void)a1;
+    if (surf_valid(Surf)) ((struct shim_surf *)Surf)->refcount++;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gcoSURF_Destroy(gcoSURF Surf, ...) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    int i;
+    if (!surf_valid(Surf)) return GCVSTATUS_OK;
+    if (--s->refcount > 0) return GCVSTATUS_OK;
+    eng_lock();
+    if (g_2d.target == s) g_2d.target = 0;
+    if (g_2d.source == s) g_2d.source = 0;
+    eng_unlock();
+    for (i = 0; i < s_count; i++)
+        if (s_tab[i] == s) { s_tab[i] = 0; break; }
+    if (s->owned && s->logical) free(s->logical);
+    s->magic = 0;
+    free(s);
+    return GCVSTATUS_OK;
+}
+
+/* CopyPixels @0xd4d0: CPU fallback surface→surface copy (argument order
+ * Dst,Src per RE-VIV-SHIM §4.4; single callsite).  Rect arguments beyond
+ * r0..r3 could not be pinned offline — the copy covers the overlapping
+ * 1:1 extent of both surfaces, intersected with the destination window. */
+gceSTATUS gcoSURF_CopyPixels(gcoSURF Dst, gcoSURF Src, gctUINT32 a2,
+                             gctUINT32 a3, gctUINT32 a4, gctUINT32 a5,
+                             gctUINT32 a6, gctUINT32 a7, ...) {
+    struct shim_surf *d = (struct shim_surf *)Dst;
+    struct shim_surf *s = (struct shim_surf *)Src;
+    int w, h;
+    struct gcsRECT full;
+    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; (void)a7;
+    if (!surf_valid(Dst) || !surf_valid(Src)) return GCVSTATUS_OK;
+    if (!d->logical || !s->logical) return GCVSTATUS_OK;
+    w = s->w < d->w ? s->w : d->w;
+    h = s->h < d->h ? s->h : d->h;
+    if (d->window.right && d->window.bottom) {
+        if (w > d->window.right - d->window.left) w = d->window.right - d->window.left;
+        if (h > d->window.bottom - d->window.top) h = d->window.bottom - d->window.top;
+    }
+    if (w <= 0 || h <= 0) return GCVSTATUS_OK;
+    full.left = 0; full.top = 0; full.right = w; full.bottom = h;
+    eng_lock();
+    blit_region(s, d, &full, &full);
+    eng_unlock();
+    return GCVSTATUS_OK;
+}
+
+/* --- gco2D (11) ------------------------------------------------------------ */
+
+/* SetTarget @0x50fc: (engine, [buf+0x1c], [buf+0x2c], 0, 0) — the target is
+ * identified by its GPU/bus address.  We resolve the address against the
+ * surfaces' recorded physical/logical ranges; if nothing matches yet (the
+ * fb surface may be SetBuffer'd after this call), the address is remembered
+ * and re-checked at the next SetBuffer.  Rotations 1..3 are recorded-but-
+ * not-applied is NOT done here (rotation arg observed as 0; omitted list). */
+gceSTATUS gco2D_SetTarget(gco2D Engine, gctUINT32 Address, gctUINT32 AddressHigh,
+                          gctUINT32 Rotation, gctUINT32 X, gctUINT32 Y, ...) {
+    struct shim_surf *t;
+    (void)Engine; (void)X; (void)Y;
+    eng_lock();
+    if (AddressHigh == 0) {
+        t = resolve_surface(Address);
+        if (t) { g_2d.target = t; g_2d.pending_target_addr = 0; }
+        else    g_2d.pending_target_addr = Address;
+    }
+    eng_unlock();
+    if (g_trace == -1)
+        g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
+    trace_once("gal: settarget\n");
+    trace_hex("gal:   addr=", Address);
+    return GCVSTATUS_OK;
+}
+
+/* SetSource @0x5804/0x77fc: (engine, &gcsRECT) — the source rectangle; the
+ * SOURCE SURFACE is bound via SetGenericSource/SetBuffer (state machine). */
+gceSTATUS gco2D_SetSource(gco2D Engine, const struct gcsRECT *SrcRect, ...) {
+    (void)Engine;
+    if (SrcRect && rect_ok(SrcRect)) g_2d.src_rect = *SrcRect;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gco2D_SetClipping(gco2D Engine, const struct gcsRECT *Clip, ...) {
+    (void)Engine;
+    if (Clip && rect_ok(Clip)) { g_2d.clip = *Clip; g_2d.has_clip = 1; }
+    else                       g_2d.has_clip = 0;
+    return GCVSTATUS_OK;
+}
+
+/* SetGenericSource @0x121bc: (engine, &src->addr, r2, &rect, r2, r4,
+ * fmt@7, 0, w@9, h@10, ...) — arg7 is the format (verified: libGAL's body
+ * feeds it into its format-bpp helper @0x36252e3c); arg2 points at the
+ * source's address cell (the same field SetTarget reads as a value).
+ * Bind the source by address; fall back to the most recent SetBuffer'd
+ * non-target surface (the plugin's observed order). */
+gceSTATUS gco2D_SetGenericSource(gco2D Engine, gctUINT32 a1, gal_uintptr a2,
+                                 gctUINT32 a3, gctUINT32 a4, gctUINT32 a5,
+                                 gctUINT32 a6, gctUINT32 a7, gctUINT32 a8,
+                                 gctUINT32 a9, gctUINT32 a10, gctUINT32 a11,
+                                 gctUINT32 a12, gctUINT32 a13, gctUINT32 a14,
+                                 gctUINT32 a15, gctUINT32 a16, gctUINT32 a17,
+                                 gctUINT32 a18, ...) {
+    struct shim_surf *s;
+    (void)Engine; (void)a3; (void)a4; (void)a5; (void)a6; (void)a8;
+    (void)a11; (void)a12; (void)a13; (void)a14; (void)a15; (void)a16;
+    (void)a17; (void)a18;
+    eng_lock();
+    g_2d.generic_source = 1;
+    g_2d.gen_src_format = (int)a7;
+    g_2d.gen_src_w = (int)a9;
+    g_2d.gen_src_h = (int)a10;
+    s = a2 ? resolve_surface(deref32(a2)) : 0;
+    if (s) g_2d.source = s;
+    eng_unlock();
+    if (g_trace == -1)
+        g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
+    trace_once("gal: setgenericsource\n");
+    trace_hex("gal:   fmt=", a7);
+    return GCVSTATUS_OK;
+}
+
+/* EnableAlphaBlendAdvanced @0x120b8/0x12964: 7 args (verified count from
+ * libGAL's frame reads at [sp+0x20/0x24/0x28] = args 5/6/7).  Mode VALUES
+ * are runtime-verify; mode 2 is treated as premultiplied, everything else
+ * as straight src-over. */
+gceSTATUS gco2D_EnableAlphaBlendAdvanced(gco2D Engine, gctUINT32 SrcPixelAlpha,
+                                         gctUINT32 DstPixelAlpha,
+                                         gctUINT32 SrcGlobalAlphaMode,
+                                         gctUINT32 DstGlobalAlphaMode,
+                                         gctUINT32 SrcGlobalAlpha,
+                                         gctUINT32 DstGlobalAlpha, ...) {
+    (void)Engine; (void)DstPixelAlpha; (void)SrcGlobalAlphaMode;
+    (void)DstGlobalAlphaMode; (void)DstGlobalAlpha;
+    g_2d.alpha_enable = 1;
+    g_2d.src_alpha_mode = (int)SrcPixelAlpha;
+    g_2d.dst_alpha_mode = (int)DstPixelAlpha;
+    g_2d.src_global_alpha = (int)SrcGlobalAlpha;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gco2D_DisableAlphaBlend(gco2D Engine, gctUINT32 a1, ...) {
+    (void)Engine; (void)a1;
+    g_2d.alpha_enable = 0;
+    return GCVSTATUS_OK;
+}
+
+/* SetPixelMultiplyModeAdvanced @0x755c/0x11f44/0x12344/0x12ad8: recorded
+ * only — pixel-multiply math is on the omitted list (see the lane note). */
+gceSTATUS gco2D_SetPixelMultiplyModeAdvanced(gco2D Engine, gctUINT32 Mode,
+                                             gctUINT32 a2, gctUINT32 a3,
+                                             gctUINT32 a4, gctUINT32 a5,
+                                             gctUINT32 a6, gctUINT32 a7,
+                                             gctUINT32 a8, gctUINT32 a9, ...) {
+    (void)Engine; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
+    (void)a7; (void)a8; (void)a9;
+    g_2d.pixel_multiply_mode = (int)Mode;
+    return GCVSTATUS_OK;
+}
+
+gceSTATUS gco2D_SetSourceGlobalColorAdvanced(gco2D Engine, gctUINT32 Color,
+                                             gctUINT32 a2, gctUINT32 a3,
+                                             gctUINT32 a4, gctUINT32 a5, ...) {
+    (void)Engine; (void)a2; (void)a3; (void)a4; (void)a5;
+    g_2d.src_global_color = Color;
+    g_2d.src_global_color_set = 1;
+    return GCVSTATUS_OK;
+}
+
+/* Blit @0x58fc/0x78f0: (engine, 1, &destRects, 204=SRCCOPY, 204, srcFmt).
+ * Dest rects in dest space; the source rect comes from gco2D_SetSource.
+ * With no source surface but a global color set, this becomes a fill
+ * (Vivante's clear pattern).  Only ROP 0xCC is honoured (the only value the
+ * plugin passes — anything else is on the omitted list). */
+gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rects,
+                     gctUINT32 Rop, gctUINT32 a4, gctUINT32 a5,
+                     gctUINT32 a6, gctUINT32 a7, ...) {
+    struct shim_surf *src, *dst;
+    gctUINT32 i;
+    (void)Engine; (void)Rop; (void)a4; (void)a5; (void)a6; (void)a7;
+    if (g_noblit == -1) {
+        g_noblit = getenv("NAC_GAL_SOFT2D_NOBLIT") ? 1 : 0;
+        if (g_trace == -1) g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
+    }
+    if (g_noblit) return GCVSTATUS_OK;
+    eng_lock();
+    dst = g_2d.target;
+    src = g_2d.source;
+    if (dst && !src && g_2d.src_global_color_set) {
+        for (i = 0; i < NumRects && Rects; i++) fill_region(dst, &Rects[i], g_2d.src_global_color);
+        eng_unlock();
+        return GCVSTATUS_OK;
+    }
+    if (dst && src) {
+        for (i = 0; i < NumRects && Rects; i++) {
+            if (!rect_ok(&Rects[i])) continue;
+            if (!rect_ok(&g_2d.src_rect)) blit_region(src, dst, &Rects[i], &Rects[i]);
+            else                           blit_region(src, dst, &g_2d.src_rect, &Rects[i]);
+        }
+    }
+    eng_unlock();
+    trace_once("gal: blit\n");
+    return GCVSTATUS_OK;
+}
+
+/* FilterBlitEx2 @0x6a60: the plugin passes 22 arguments (verified stack-word
+ * count at the call site + libGAL's frame math).  Anchored positions
+ * (verified from libGAL's own implementation): arg7 = source format,
+ * arg11 = source rect*, arg17 = dest format, arg21 = dest rect*, arg9/10 =
+ * source width/height, arg19/20 = dest width/height, arg2 = pointer to the
+ * source's address cell, arg12 = pointer to the dest's address cell.  Both
+ * address cells are dereferenced only because the plugin itself passes
+ * those object addresses (single call site @0x6a60); resolution failures
+ * fall back to the bound engine state. */
+gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
+                              gctUINT32 a1,  gal_uintptr a2, gctUINT32 a3,
+                              gctUINT32 a4,  gctUINT32 a5,  gctUINT32 a6,
+                              gctUINT32 a7,  gctUINT32 a8,  gctUINT32 a9,
+                              gctUINT32 a10, const struct gcsRECT *a11,
+                              gal_uintptr a12, gctUINT32 a13, gctUINT32 a14,
+                              gctUINT32 a15, gctUINT32 a16, gctUINT32 a17,
+                              gctUINT32 a18, gctUINT32 a19, gctUINT32 a20,
+                              const struct gcsRECT *a21, gctUINT32 a22, ...) {
+    struct shim_surf *src, *dst;
+    struct gcsRECT sr, dr;
+    (void)Engine; (void)a1; (void)a3; (void)a4; (void)a5; (void)a6; (void)a8;
+    (void)a10; (void)a13; (void)a14; (void)a15; (void)a16; (void)a18;
+    (void)a20; (void)a22;
+    if (g_noblit == -1) {
+        g_noblit = getenv("NAC_GAL_SOFT2D_NOBLIT") ? 1 : 0;
+        if (g_trace == -1) g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
+    }
+    if (g_noblit) return GCVSTATUS_OK;
+    eng_lock();
+    src = a2 ? resolve_surface(deref32(a2)) : 0;
+    if (!src) src = g_2d.source;
+    dst = a12 ? resolve_surface(deref32(a12)) : 0;
+    if (!dst) dst = g_2d.target;
+    if (src && dst) {
+        if (a11 && rect_ok(a11)) sr = *a11; else sr = g_2d.src_rect;
+        if (a21 && rect_ok(a21)) dr = *a21;
+        else {
+            int sw = rect_ok(&sr) ? sr.right - sr.left : src->w;
+            int sh = rect_ok(&sr) ? sr.bottom - sr.top : src->h;
+            dr.left = 0; dr.top = 0; dr.right = sw; dr.bottom = sh;
+        }
+        if (rect_ok(&sr) && rect_ok(&dr))
+            blit_region(src, dst, &sr, &dr);
+    }
+    eng_unlock();
+    trace_once("gal: filterblit\n");
+    return GCVSTATUS_OK;
+}
+
+/* Flush @0x2760: the shipped libGAL's gco2D_Flush @0x36256720 is literally
+ * `mov r0,#0; bx lr` — an exact no-op.  Matching stock behaviour. */
+gceSTATUS gco2D_Flush(gco2D Engine, ...) {
+    (void)Engine;
+    return GCVSTATUS_OK;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Test-only helper (the single non-gco export; used by                      */
+/* tests/test_nac_gal_soft2d.c to isolate engine state between cases).       */
+/* ------------------------------------------------------------------------ */
+void nac_gal_soft2d_test_reset(void) {
+    int i;
+    eng_lock();
+    for (i = 0; i < s_count; i++) {
+        struct shim_surf *s = s_tab[i];
+        if (!s) continue;
+        if (s->owned && s->logical) free(s->logical);
+        s->magic = 0;
+        free(s);
+        s_tab[i] = 0;
+    }
+    s_count = 0;
+    memset(&g_2d, 0, sizeof(g_2d));
+    eng_unlock();
+}
