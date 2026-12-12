@@ -1,0 +1,29 @@
+listen 127.0.0.1:5955
+connected peer=127.0.0.1:61907
+disconnected
+connected peer=127.0.0.1:61927
+disconnected
+connected peer=127.0.0.1:61947
+disconnected
+connected peer=127.0.0.1:61948
+disconnected
+connected peer=127.0.0.1:61949
+disconnected
+connected peer=127.0.0.1:61951
+disconnected
+connected peer=127.0.0.1:61957
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=851921
+selected seq=2 dims=1920x720 nonzero_bytes=851921 frame=/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.ppm png=/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=3 dims=1920x720 nonzero_bytes=1126472 frame=/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq3-seq3.ppm png=/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq3-seq3.png
+frame seq=4 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=4 dims=1920x720 nonzero_bytes=1126472 frame=/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.ppm png=/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.png
+disconnected
+connected peer=127.0.0.1:61962
+disconnected
+connected peer=127.0.0.1:61967
+disconnected
+connected peer=127.0.0.1:61978
+disconnected

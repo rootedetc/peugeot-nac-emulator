@@ -1,0 +1,20 @@
+{
+  "port": 5955,
+  "connected": true,
+  "frames": 5,
+  "bytes": 20738688,
+  "first_seq": 0,
+  "last_seq": 4,
+  "first_ppm": "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-last-1920x720-seq4.ppm",
+  "nonblack_1920x720_ppm": "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.ppm",
+  "nonblack_1920x720_png": "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.png",
+  "nonblack_frames": [
+    "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.ppm",
+    "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq3-seq3.ppm",
+    "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.ppm",
+  "last_nonblack_1920x720_png": "/Users/marko/.zeron/worktrees/peugeot/swift-maple/evidence/carplay-s3-variants-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.png",
+  "error": null
+}
