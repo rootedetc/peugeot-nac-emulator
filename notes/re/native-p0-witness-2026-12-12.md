@@ -241,6 +241,14 @@ report-stall evidence `fe6fde96`+`1b3ef704`):
   REQUIRED, and process evidence does not substitute for it. The
   `NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0` sample rows are
   still parsed and recorded as observations, never as a requirement.
+- **Tablet index follows the LVDS A/B (d1873840):** with LVDS on, the
+  Continental gesture devices take `input0/1/2` and the tablet binds as
+  **`input3`**; with LVDS off it is `input0`. The witness records the actual
+  index (`tablet_device_index`) instead of requiring a fixed one, and keeps
+  the bind (kernel `input: QEMU QEMU USB Tablet as …input/inputN` +
+  `hid-generic` probe) as CAPABILITY evidence, distinct from event delivery —
+  a measured zero-delta click stays `no-claim` even when the bind is green
+  (tested against both actual /tmp consoles, skip-guarded).
 - **Sustained readiness vs name ownership.** The ladder requires the
   `dispmgr-watch.sh` samples to show the `ovip-core-ssw-display-manager`
   unit **active with no subsequent loss**: an initial `activating` prefix is
@@ -280,24 +288,43 @@ is withdrawn).** What the committed evidence actually shows
   durable partials, so the next run shows exactly when the boot stopped
   advancing and whether the report ever began.
 
-**Exact gated command for the next runtime run — the observer and GAL lane
-must be explicitly enabled (they are opt-in by design):**
+**Exact gated command for the next runtime run — observer + GAL + LVDS all
+explicitly enabled (each is opt-in by design; `build_gal_shim_overlay.py:139`
+gates the dispmgr observer on `NAC_STOCK_DISPMGR_TRACE=1` — without it the
+`NAC_DISPMGR_*` markers never print and the witness honestly records
+`missing_evidence`):**
 
 ```sh
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=3 \
 NAC_STOCK_GAL_SHIM=1 NAC_STOCK_GALCORE_STUB=1 NAC_STOCK_LVDS=1 \
+NAC_STOCK_DISPMGR_TRACE=1 NAC_STOCK_REPORT_TRACE=1 \
     sh tools/qemu_gate.sh \
     python3 tools/native_p0_witness.py \
     --out evidence/p0-native-2026-12-13-slot3 --deadline 360
 ```
 
-`NAC_STOCK_GAL_SHIM=1` (implies the galcore stub path) assembles the
-software libGAL + unmask + `nac-dispmgr-watch.service` observer via
-`tools/build_gal_shim_overlay.py`; `NAC_STOCK_LVDS=1` appends the stock
-LVDS platform DTB node before display-manager registration (required for
-DispMgr readiness, `fe7105cb`). Without these flags the lane boots
-byte-identically WITHOUT the observer and the witness honestly records
-`missing_evidence: NAC_DISPMGR sample rows` / `no-compositor`.
+- `NAC_STOCK_GAL_SHIM=1` (implies the galcore stub path) assembles the
+  software libGAL + wayland unmask via `tools/build_gal_shim_overlay.py`;
+  `NAC_STOCK_LVDS=1` appends the stock LVDS platform DTB node before
+  display-manager registration (required for DispMgr readiness,
+  `fe7105cb`).
+- `NAC_STOCK_DISPMGR_TRACE=1` packs the passive `dispmgr-watch.sh`
+  observer (NAC_DISPMGR_* samples — sustained DispMgr readiness input).
+- `NAC_STOCK_REPORT_TRACE=1` (new, minimal + reversible: RAM-only overlay
+  members, gone when the flag is unset) packs `report-watch.sh` —
+  observation only, no unit started/edited — recording the report
+  unit/timer status that explains a missing report:
+  `NAC_REPORTWATCH_REPORT/TIMER/BROKER/HMIUNIT` (ActiveState/SubState/
+  Result of `nac-report.service`/`nac-report.timer`/`nac-broker.service`/
+  the HMI app unit), `NAC_REPORTWATCH_MULTIUSER`, and the HMI journal's
+  `status=127` lines. This is the early observer for the report-ordering
+  diagnosis: `nac-report.service` is `After=nac-broker.service`, the
+  broker sits in its HMI wait loop while the HMI app unit is failed
+  (`status=127` after the wayland client disconnects — loader diagnosis
+  owned by the runtime worker), and the 240 s `nac-report.timer` fallback
+  exceeds the witness budget. The witness records the `status=127` lines
+  and the broker HMI-wait line as `hmi_unit_failure` observation on every
+  finalized run.
 
 ## 8. Blockers / open questions for the runtime run
 
