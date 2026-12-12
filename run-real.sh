@@ -241,6 +241,7 @@ export NAC_RT_W=1920 NAC_RT_H=720
 # ride the short export preamble anyway (never the 1015-byte entry line).
 : "${NAC_RT_SMP:=4}"
 : "${NAC_RT_MEM:=1G}"
+: "${NAC_RT_FAST_BOOT:=1}"
 : "${NAC_PROFILE_DET:=1}"
 : "${NAC_RT_COMPOSE:=1}"
 : "${NAC_RT_STATUSBAR_SHOW:=1}"
@@ -250,7 +251,7 @@ export NAC_RT_W=1920 NAC_RT_H=720
 : "${NAC_RT_DRIVE_OBC:=1}"
 : "${NAC_RT_MMS_SERVICE:=1}"
 : "${NAC_TILE_MMS_MODE:=jukebox}"
-export NAC_RT_SMP NAC_RT_MEM NAC_PROFILE_DET NAC_RT_COMPOSE NAC_RT_STATUSBAR_SHOW \
+export NAC_RT_SMP NAC_RT_MEM NAC_RT_FAST_BOOT NAC_PROFILE_DET NAC_RT_COMPOSE NAC_RT_STATUSBAR_SHOW \
        NAC_MOCK_VEHICLE_CLOCK NAC_RT_DATETIME_DISP NAC_RT_VEHICLE_KIND NAC_RT_DRIVE_OBC \
        NAC_RT_MMS_SERVICE NAC_TILE_MMS_MODE
 # ---- end verified defaults ---------------------------------------------------

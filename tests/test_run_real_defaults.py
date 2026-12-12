@@ -33,6 +33,7 @@ RUN_REAL = ROOT / 'run-real.sh'
 VERIFIED_DEFAULTS = {
     'NAC_RT_SMP': '4',                      # boot benchmark, wave55 slot 1
     'NAC_RT_MEM': '1G',
+    'NAC_RT_FAST_BOOT': '1',                # gpt3mhz-astra-fast-1 (64.9s at 1.0x)
     'NAC_PROFILE_DET': '1',                 # b8 det stub, no master-ownership stall
     'NAC_RT_COMPOSE': '1',                  # astra-sidebar-rw-2026-12-12-slot6
     'NAC_RT_STATUSBAR_SHOW': '1',           # astra-sidebar-rw-2026-12-12-slot6
