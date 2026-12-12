@@ -227,7 +227,46 @@ Changes, all fail-closed for acceptance:
   Recovery of a dead gate's stale lock is the lead's separate manual
   operation (see `notes/re/native-p0-witness-interrupt-2026-12-12.md`).
 
-## 7. Blockers / open questions for the runtime run
+## 7. Follow-up on lead `fe7105cb` — name correction, sustained readiness, uniform-frame rejection (2026-12-13)
+
+Three corrections requested by the lead after the Slot 3 Slot 2 audits, kept
+offline, focused, and fail-closed (`d4fdd864`, on top of the isolated
+report-stall evidence `fe6fde96`+`1b3ef704`):
+
+- **Bus-name correction.** `DisplayConfigurationService` is removed from the
+  required well-known names: static RE
+  (`notes/re/display-config-contract.md` §2) identified **no well-known name
+  request** for it — it exports its lifecycle object on a unique connection
+  and readiness is judged from its notify unit state. `DisplayManager` stays
+  REQUIRED, and process evidence does not substitute for it. The
+  `NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0` sample rows are
+  still parsed and recorded as observations, never as a requirement.
+- **Sustained readiness vs name ownership.** The ladder now requires the
+  `dispmgr-watch.sh` samples to show the `ovip-core-ssw-display-manager`
+  unit `ActiveState=active` at the first AND last of >=2 samples
+  (`dispmgr_sustained`); a name owned at one instant with no/short/unstable
+  samples classifies `dispmgr-not-sustained`, and a lane with no
+  `NAC_DISPMGR_*` markers fails closed with a missing-evidence row.
+- **Uniform white frames.** A blank 0xff fill is "lit", full-size and
+  indistinguishable from a stuck scanout by the lit/dims checks alone; a new
+  ladder step `uniform-frame` rejects any captured frame whose sampled
+  top-colour fraction is >=99% white. Per-frame `uniform_white` is computed
+  at capture time by a pure sampled helper.
+
+**Missing-report trigger (investigation, offline, from committed evidence
+`evidence/p0-native-w61-slot2/`, 300 s deadline run):** the report never
+printed `NAC_FULLOS_REPORT_DONE` because `report.sh`'s bounded waits are
+SERIALLY stacked — `NAC_FULLOS_BROKER_MASTER owner=0 wait=240s`, mock-net
+`wait=240s`, plus the master/NSM name wait (up to 300 s) — so whenever the
+master does not own its name the report's internal budget alone is >=780 s,
+past any witness deadline (capped 360 s). The witness records this trigger
+as `report_stall` (wait lines, max_wait_s, n_waits) on timeouts, and the
+report gate stays first in the ladder, so this remains fail-closed. Fixing
+the wait stacking (or fixing master name ownership) is a runtime-lane task
+for the lead; the witness keeps naming the trigger instead of waiting
+silently.
+
+## 8. Blockers / open questions for the runtime run
 
 1. QMP `input-send-event` routing with `-display none`: the usb-tablet binds
    to the default console; if QMP events do not reach it, the fallback is
