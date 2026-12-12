@@ -106,6 +106,11 @@ class AbsScaling(unittest.TestCase):
         self.assertEqual(up[0]['data'], {'down': False, 'button': 'left'})
 
 
+# dispmgr-watch fixture: >=2 ActiveState samples, all active = sustained
+DISPMGR_SUSTAINED = {'samples': 2, 'active_states': ['active', 'active'],
+                     'bus_names': {}, 'device_opens': set(), 'done': True}
+
+
 class RenderLadder(unittest.TestCase):
     """Rendering verdict ladder over fixture consoles (logic coverage only)."""
 
@@ -114,7 +119,8 @@ class RenderLadder(unittest.TestCase):
         facts = w.parse_p0_console(console(**kw))
         return facts, w.classify_rendering(
             facts, kw.get('frames', frames_ok()),
-            kw.get('snapshot', True))
+            kw.get('snapshot', True),
+            kw.get('dispmgr', DISPMGR_SUSTAINED))
 
     def test_genuine(self):
         _, v = self.render(**GOOD)
@@ -151,10 +157,75 @@ class RenderLadder(unittest.TestCase):
         self.assertEqual(v['verdict'], w.R_PARTIAL)
 
     def test_unowned_display_names_block(self):
+        # the one confirmed well-known name (DisplayManager); unowned while
+        # the procs are alive must block
         _, v = self.render(
-            names={'com.contiautomotive.DisplayManager': False,
-                   'com.contiautomotive.DisplayConfigurationService': True})
+            names={'com.contiautomotive.DisplayManager': False})
         self.assertEqual(v['verdict'], w.R_NAMES)
+
+    def test_display_config_service_name_no_longer_required(self):
+        """Regression: DisplayConfigurationService requests no well-known
+        name (RE: display-config-contract.md section 2); its absence must
+        not block the verdict when the confirmed name + procs are green."""
+        facts = w.parse_p0_console(console(
+            names={'com.contiautomotive.DisplayManager': True}, **{
+                k: v for k, v in GOOD.items() if k != 'names'}))
+        v = w.classify_rendering(facts, frames_ok(), True, DISPMGR_SUSTAINED)
+        self.assertNotIn('DisplayConfigurationService', str(v['names_owned']))
+        self.assertNotIn('DisplayManager name row', v['missing_evidence'])
+
+    def test_name_only_is_not_sustained_readiness(self):
+        """Regression: name ownership at one instant is not sustained
+        readiness — NAC_DISPMGR samples must show the unit active."""
+        _, v = self.render(dispmgr={})  # no samples at all
+        self.assertEqual(v['verdict'], w.R_NOT_SUSTAINED)
+        _, v = self.render(  # single sample: not sustained
+            dispmgr={'samples': 1, 'active_states': ['active'],
+                     'device_opens': set(), 'done': True})
+        self.assertEqual(v['verdict'], w.R_NOT_SUSTAINED)
+        _, v = self.render(  # active then not-active: not sustained
+            dispmgr={'samples': 2, 'active_states': ['active', 'deactivating'],
+                     'device_opens': set(), 'done': True})
+        self.assertEqual(v['verdict'], w.R_NOT_SUSTAINED)
+
+    def test_dispmgr_sustained_samples_with_open_fds_pass_gate(self):
+        dispmgr = {'samples': 3, 'active_states': ['active', 'active',
+                                                   'active'],
+                   'device_opens': {'/dev/fb0'}, 'done': True}
+        _, v = self.render(dispmgr=dispmgr)
+        self.assertEqual(v['verdict'], w.R_OK)
+        self.assertEqual(v['dispmgr_device_opens'], ['/dev/fb0'])
+
+    def test_uniform_white_frame_rejected(self):
+        """Regression: a blank 0xff fill is lit and full-size but is NOT
+        UI compositing."""
+        frames = frames_ok()
+        frames[0]['uniform_white'] = True
+        _, v = self.render(frames=frames)
+        self.assertEqual(v['verdict'], w.R_UNIFORM)
+        self.assertEqual(v['frames_uniform_white'], ['f0'])
+
+    def test_parse_dispmgr_samples(self):
+        text = ('NAC_DISPMGR_SAMPLE uptime=12.34\n'
+                'NAC_DISPMGR_UNIT MainPID=1500\n'
+                'NAC_DISPMGR_UNIT ActiveState=active\n'
+                'NAC_DISPMGR_BUS name=DisplayManager owner=1\n'
+                'NAC_DISPMGR_OPEN pid=1500 fd=3 path=/dev/fb0\n'
+                'NAC_DISPMGR_SAMPLE uptime=19.34\n'
+                'NAC_DISPMGR_UNIT ActiveState=active\n'
+                'NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0\n'
+                'NAC_DISPMGR_DONE\n')
+        p = w.parse_dispmgr(text)
+        self.assertEqual(p['samples'], 2)
+        self.assertEqual(p['active_states'], ['active', 'active'])
+        self.assertEqual(p['bus_names'].get('DisplayManager'), '1')
+        self.assertEqual(p['bus_names'].get('DisplayConfigurationService'),
+                         '0')  # observed, NOT required by the verdict
+        self.assertEqual(p['device_opens'], {'/dev/fb0'})
+        self.assertTrue(p['done'])
+        self.assertTrue(w.dispmgr_sustained(p))
+        self.assertFalse(w.frame_uniform_white(
+            b'P6\n2 1\n255\n' + b'\x00\x00\x00\xff\xff\xff'))
 
     def test_known_failed_units_do_not_gate(self):
         _, v = self.render(

@@ -118,8 +118,12 @@ KNOWN_FAILED_UNITS = {'bluetooth.service', 'conn_recovery@bluetooth.service'}
 # report.sh markers the P0 verdict keys on (the report.sh extension is the
 # lead's integration step; a missing marker is recorded as missing-evidence)
 WANT_PROCS = ('wayland-viv-compositor', 'DispMgrDaemon', 'SurfaceManager')
-WANT_NAMES = ('com.contiautomotive.DisplayManager',
-              'com.contiautomotive.DisplayConfigurationService')
+# DisplayConfigurationService is deliberately ABSENT here: static RE
+# (notes/re/display-config-contract.md section 2) identified NO well-known
+# name request for it - it exports its lifecycle object on a unique
+# connection and readiness is judged from its notify unit state
+# (NAC_DISPMGR_* samples), never from a name it does not register.
+WANT_NAMES = ('com.contiautomotive.DisplayManager',)
 
 # rendering verdict ladder (checked in order)
 R_NOT_MEASURED = 'not-measured'   # partial/durable state only, never a pass
@@ -129,9 +133,12 @@ R_BRIDGE = 'bridge-output'
 R_NO_MULTIUSER = 'no-multiuser'
 R_NO_COMPOSITOR = 'no-compositor'
 R_PARTIAL = 'compositor-partial'
-R_NAMES = 'display-names-unowned'
+R_NAMES = 'display-manager-name-unowned'
+R_NOT_SUSTAINED = 'dispmgr-not-sustained'   # name owned but no sustained
+                                            # NAC_DISPMGR unit samples
 R_FAILED_UNITS = 'unexpected-failed-units'
 R_DIMENSIONS = 'frame-dimensions'
+R_UNIFORM = 'uniform-frame'       # single-colour (e.g. blank white) fill
 R_OK = 'p0-genuine-compositing'
 
 # input verdicts (independent of rendering)
@@ -187,6 +194,70 @@ def parse_p0_console(text):
             kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
             facts['failed_units'].append(kv.get('unit', '?'))
     return facts
+
+
+def parse_dispmgr(text):
+    """Pure parser for the dispmgr-watch.sh NAC_DISPMGR_* console markers.
+
+    Sustained DispMgr readiness is judged from these samples, never from a
+    single name-ownership instant. Absent markers = unknown (fail closed).
+    """
+    parsed = {'samples': 0, 'active_states': [], 'bus_names': {},
+              'device_opens': set(), 'done': False}
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith('NAC_DISPMGR_SAMPLE '):
+            parsed['samples'] += 1
+        elif s.startswith('NAC_DISPMGR_UNIT '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            if 'ActiveState' in kv:
+                parsed['active_states'].append(kv['ActiveState'])
+        elif s.startswith('NAC_DISPMGR_BUS '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            if kv.get('name'):
+                parsed['bus_names'][kv['name']] = kv.get('owner')
+        elif s.startswith('NAC_DISPMGR_OPEN '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            if kv.get('path'):
+                parsed['device_opens'].add(kv['path'])
+        elif s.startswith('NAC_DISPMGR_DONE'):
+            parsed['done'] = True
+    return parsed
+
+
+def dispmgr_sustained(parsed, min_samples=2):
+    """Pure: sustained DispMgr unit readiness vs one-instant name ownership.
+
+    'active' at the FIRST and LAST ActiveState sample (>= min_samples
+    samples) = sustained. Fewer/absent samples -> None (unknown: fail
+    closed upstream). Name ownership is NOT folded in here.
+    """
+    states = parsed.get('active_states', [])
+    if len(states) < min_samples:
+        return None
+    return all(s == 'active' for s in states)
+
+
+def frame_uniform_white(data):
+    """Pure: is this PPM a (near-)uniform blank white fill?
+
+    A blank 0xff framebuffer fill is 'lit' and full-size but is NOT UI
+    compositing. Samples every 7th pixel; white = every channel >= 0xf8.
+    True only when >=99% of sampled pixels are white.
+    """
+    m = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', data)
+    if not m:
+        return False
+    w, h = int(m.group(1)), int(m.group(2))
+    body = data[m.end():m.end() + w * h * 3]
+    if len(body) != w * h * 3:
+        return False
+    n = total = 0
+    for i in range(0, len(body), 7 * 3):
+        total += 1
+        if body[i] >= 0xf8 and body[i + 1] >= 0xf8 and body[i + 2] >= 0xf8:
+            n += 1
+    return total > 0 and n / total >= 0.99
 
 
 def to_abs(pixel, extent):
@@ -314,8 +385,10 @@ def shoot(qmp, out, tag, pre_report=None):
     reply = qmp.screendump(p)
     if 'error' in reply:
         return None
-    w, h, lit = ppm_stats(p.read_bytes())
+    data = p.read_bytes()
+    w, h, lit = ppm_stats(data)
     return {'tag': tag, 'path': str(p), 'w': w, 'h': h, 'nonblack': lit,
+            'uniform_white': frame_uniform_white(data),
             'pre_report': pre_report}
 
 
@@ -350,18 +423,28 @@ def qemu_descendants(root_pid):
     return found
 
 
-def classify_rendering(facts, frames, snapshot_observed):
+def classify_rendering(facts, frames, snapshot_observed, dispmgr=None):
     """Pure rendering verdict ladder; no side effects, no pass fabrication.
 
     The report gate is FIRST after snapshot: pre-report diagnostic frames are
     recorded evidence but can never produce a pass (fail closed).
+
+    dispmgr: parse_dispmgr() output (may be {} when the lane ran no watch).
+    Sustained NAC_DISPMGR readiness is required for a pass — name ownership
+    at one instant is NOT sustained readiness.
     """
+    dispmgr = dispmgr or {}
     c = {
         'wayland_active': facts['units'].get('wayland.service') == 'active',
         'winston_pid': facts['procs'].get('wayland-viv-compositor', 0),
         'dispmgr_pid': facts['procs'].get('DispMgrDaemon', 0),
         'surfacemgr_pid': facts['procs'].get('SurfaceManager', 0),
         'names_owned': {n: facts['names'].get(n, False) for n in WANT_NAMES},
+        'dispmgr_samples': dispmgr.get('samples', 0),
+        'dispmgr_active_states': list(dispmgr.get('active_states', [])),
+        'dispmgr_sustained': dispmgr_sustained(dispmgr),
+        'dispmgr_device_opens': sorted(dispmgr.get('device_opens', set())),
+        'dispmgr_done': bool(dispmgr.get('done')),
         'bridge_frame': facts['bridge_frame'],
         'multi_user_active': facts['multi_user_active'],
         'snapshot_observed': bool(snapshot_observed),
@@ -374,11 +457,21 @@ def classify_rendering(facts, frames, snapshot_observed):
          c['wayland_active']),
         ('DispMgrDaemon proc row', 'DispMgrDaemon' in facts['procs']),
         ('SurfaceManager proc row', 'SurfaceManager' in facts['procs']),
+        ('DisplayManager name row', 'com.contiautomotive.DisplayManager' in
+         facts['names']),
+        ('NAC_DISPMGR sample rows', c['dispmgr_samples'] > 0),
     ) if not v]
     lit_dims = bool(frames) and all(f['w'] == 1920 and f['h'] == 720
                                     for f in frames)
     c['frames_exact_dims'] = lit_dims
     c['frames_lit'] = bool(frames) and all(f['nonblack'] > 0 for f in frames)
+    c['frames_uniform_white'] = [f['tag'] for f in frames
+                                 if f.get('uniform_white')]
+    # the ONE confirmed well-known name (DisplayManager) is required;
+    # process evidence is recorded but does not substitute for it, and
+    # DisplayConfigurationService is not a well-known name at all (RE:
+    # unique connection) and is never required here
+    name_ok = all(c['names_owned'].values())
 
     if not c['snapshot_observed']:
         verdict = R_NO_SNAPSHOT
@@ -393,12 +486,19 @@ def classify_rendering(facts, frames, snapshot_observed):
         verdict = R_NO_COMPOSITOR
     elif not (c['winston_pid'] and c['dispmgr_pid'] and c['surfacemgr_pid']):
         verdict = R_PARTIAL
-    elif not all(c['names_owned'].values()):
+    elif not name_ok:
         verdict = R_NAMES
+    elif c['dispmgr_sustained'] is not True:
+        # one-instant name ownership is not sustained readiness: the
+        # NAC_DISPMGR samples must show the unit active across the window
+        verdict = R_NOT_SUSTAINED
     elif c['unexpected_failed_units']:
         verdict = R_FAILED_UNITS
     elif not (lit_dims and c['frames_lit']):
         verdict = R_DIMENSIONS
+    elif c['frames_uniform_white']:
+        # a blank white fill is lit and full-size but is NOT UI compositing
+        verdict = R_UNIFORM
     else:
         verdict = R_OK
     c['verdict'] = verdict
@@ -727,7 +827,8 @@ def main():
     facts = parse_p0_console(text)
     if observed is None:
         observed = {'pid': None, 'argv': None, 'snapshot_on': False}
-    rendering = classify_rendering(facts, frames, observed.get('snapshot_on'))
+    rendering = classify_rendering(facts, frames, observed.get('snapshot_on'),
+                                   parse_dispmgr(text))
     inp = classify_input(facts, input_measured, causal, qmp_errors)
     for f in frames:
         ppm_path = out / f['path']
