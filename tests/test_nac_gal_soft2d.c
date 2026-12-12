@@ -621,9 +621,12 @@ static void test_noblit_switch(void) {
     memset(fbmem, 0x42, (size_t)32 * 8);
     CHECK(gcoSURF_SetBuffer(fb, 6, 211, 32, fbmem, 0) == 0);
     if (putenv("NAC_GAL_SOFT2D_NOBLIT=1") != 0) { CHECK(0); }
+    g_noblit = -1;                                /* re-arm detection */
     CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 0) == 0);
     CHECK((unsigned char)fbmem[0] == 0x42);      /* untouched */
-    if (putenv("NAC_GAL_SOFT2D_NOBLIT=") != 0) { CHECK(0); }
+    /* full cleanup: an EMPTY value would still be a non-NULL getenv hit
+     * and silently disable every later blit in the process */
+    if (unsetenv("NAC_GAL_SOFT2D_NOBLIT") != 0) { CHECK(0); }
     g_noblit = -1;                                /* re-arm detection */
     free(fbmem);
 }
@@ -633,6 +636,115 @@ static void test_noblit_switch(void) {
 /* ------------------------------------------------------------------ */
 static void test_flush_noop(void) {
     CHECK(gco2D_Flush((gco2D)&g_2d) == 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* 16. Synthetic address space — non-overlap, page offsets, reuse,     */
+/*     exhaustion.  The white-producer fix's 1 MiB step UNDER-lapped   */
+/*     fb-sized surfaces (1920x720x4 = ~5.3 MiB/page, ~11 MiB          */
+/*     double-buffered): the sixth-and-later surfaces' addresses      */
+/*     resolved to the wrong (earliest range-covering) surface.       */
+/* ------------------------------------------------------------------ */
+static void test_phys_nonoverlap_regression(void) {
+    gcoSURF a = 0, b = 0, c = 0;
+    gco2D eng = 0;
+    gctUINT32 pa = 1, pb = 1, pc = 1;
+    gctPOINTER cpu = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    /* three fb-sized (1920x720, X8R8G8B8) Construct'd surfaces */
+    CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &a) == 0);
+    CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &b) == 0);
+    CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &c) == 0);
+    CHECK(gcoSURF_Lock(a, &pa, &cpu) == 0);
+    CHECK(gcoSURF_Lock(b, &pb, &cpu) == 0);
+    CHECK(gcoSURF_Lock(c, &pc, &cpu) == 0);
+    CHECK(pa && pb && pc);
+    /* the regression: with the old 1 MiB step, b's and c's addresses sat
+     * inside a's double-buffer range and resolved to a */
+    { gctUINT32 span = 1920u * 4u * 720u;      /* one page */
+      CHECK(pb >= pa + span);                  /* beyond page 0 */
+      CHECK(pc >= pb + span);
+      CHECK(resolve_surface(pb) == (struct shim_surf *)b);
+      CHECK(resolve_surface(pc) == (struct shim_surf *)c); }
+    /* page-1 offset addressing still stays within the owning surface */
+    { gctUINT32 page1_a = pa + 1920u * 4u * 720u;
+      CHECK(resolve_surface(page1_a) == (struct shim_surf *)a);
+      CHECK(resolve_surface(page1_a) != (struct shim_surf *)b); }
+    /* exact cell values always beat any covering range */
+    CHECK(resolve_surface(pb) == (struct shim_surf *)b);
+}
+
+static void test_phys_reuse_after_destroy(void) {
+    gcoSURF a = 0, b = 0;
+    gctUINT32 pa = 1, pb = 1;
+    gctPOINTER cpu = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &a) == 0);
+    CHECK(gcoSURF_Lock(a, &pa, &cpu) == 0);
+    CHECK(pa != 0);
+    CHECK(gcoSURF_Destroy(a) == 0);            /* frees the block */
+    CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &b) == 0);
+    CHECK(gcoSURF_Lock(b, &pb, &cpu) == 0);
+    CHECK(pb == pa);                           /* first-fit reuse */
+}
+
+static void test_phys_exhaustion_no_wrap(void) {
+    gcoSURF a = 0, b = 0;
+    gctUINT32 pa = 1, pb = 1;
+    gctPOINTER cpu = 0;
+    struct shim_surf *sa;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoSURF_Construct(0, 16, 16, 1, 6, 211, 8, &a) == 0);
+    CHECK(gcoSURF_Lock(a, &pa, &cpu) == 0);
+    CHECK(pa != 0);
+    /* drive the bump pointer to the ceiling: the next allocation must
+     * fail cleanly (address 0), never wrap and alias live ranges */
+    g_phys_bump = GAL_PHYS_CEIL;
+    CHECK(gcoSURF_Construct(0, 16, 16, 1, 6, 211, 8, &b) == 0);
+    CHECK(gcoSURF_Lock(b, &pb, &cpu) == 0);
+    CHECK(pb == 0);                            /* no wraparound alias */
+    sa = (struct shim_surf *)b;
+    CHECK(sa->phys_size == 0);
+    /* the address-less surface still works through the real backing:
+     * it can be bound as a source by recency and blitted */
+    { gcoSURF fb = 0; unsigned char *fbmem; struct gcsRECT rect = {0,0,2,2};
+      gctUINT32 fbphys = 0x45700000u;
+      CHECK(gcoSURF_Construct(0, 4, 4, 1, 6, 212, 8, &fb) == 0);
+      fbmem = calloc((size_t)16, 4);
+      CHECK(fbmem != 0);
+      memset(fbmem, 0, 16);
+      CHECK(gcoSURF_SetBuffer(fb, 6, 212, 16, fbmem, fbphys) == 0);
+      g_2d.source = (struct shim_surf *)b;     /* recency binding path */
+      CHECK(gco2D_SetTarget(0, fbphys, 16, 0, 0) == 0);
+      CHECK(gco2D_Blit(0, 1, &rect, 204, 204, 212) == 0);
+      { /* real composited bytes: opaque black (B,G,R=0, A=0xff) */
+        CHECK(fbmem[0] == 0 && fbmem[1] == 0 && fbmem[2] == 0);
+        CHECK(fbmem[3] == 0xff); }
+      free(fbmem); }
+    (void)sa;
+}
+
+static void test_resolve_exact_beats_range(void) {
+    gcoSURF big = 0, real = 0;
+    gctUINT32 pbig = 1, preal;
+    gctPOINTER cpu = 0;
+    nac_gal_soft2d_test_reset();
+    /* a large synthetic-ranged surface ... */
+    CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &big) == 0);
+    CHECK(gcoSURF_Lock(big, &pbig, &cpu) == 0);
+    CHECK(pbig != 0);
+    /* ... and a surface whose REAL address lands inside big's range
+     * (possible when the guest hands out bus addresses in the same
+     * region): exact match must win over the covering range */
+    preal = pbig + 0x1000u;
+    { unsigned char *mem = calloc((size_t)16, 4);
+      CHECK(mem != 0);
+      CHECK(gcoSURF_ConstructWrapper(0, &real) == 0);
+      CHECK(gcoSURF_SetBuffer(real, 6, 212, 16, mem, preal) == 0);
+      CHECK(resolve_surface(preal) == (struct shim_surf *)real);
+      CHECK(resolve_surface(pbig) == (struct shim_surf *)big);
+      free(mem); }
 }
 
 int main(void) {
@@ -655,6 +767,10 @@ int main(void) {
     test_16bpp_source();
     test_noblit_switch();
     test_flush_noop();
+    test_phys_nonoverlap_regression();
+    test_phys_reuse_after_destroy();
+    test_phys_exhaustion_no_wrap();
+    test_resolve_exact_beats_range();
 
     printf("nac_gal_soft2d: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
