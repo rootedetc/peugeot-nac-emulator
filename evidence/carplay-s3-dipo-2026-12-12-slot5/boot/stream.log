@@ -1,0 +1,33 @@
+listen 127.0.0.1:5955
+connected peer=127.0.0.1:57645
+disconnected
+connected peer=127.0.0.1:57649
+disconnected
+connected peer=127.0.0.1:57653
+disconnected
+connected peer=127.0.0.1:57655
+disconnected
+connected peer=127.0.0.1:57656
+disconnected
+connected peer=127.0.0.1:57657
+disconnected
+connected peer=127.0.0.1:57658
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=851921
+selected seq=2 dims=1920x720 nonzero_bytes=851921 frame=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.ppm png=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=3 dims=1920x720 nonzero_bytes=1126472 frame=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq3-seq3.ppm png=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq3-seq3.png
+frame seq=4 dims=1920x720 bytes=4147200 nonzero_bytes=1129549
+selected seq=4 dims=1920x720 nonzero_bytes=1129549 frame=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.ppm png=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.png
+frame seq=5 dims=1920x720 bytes=4147200 nonzero_bytes=1129549
+selected seq=5 dims=1920x720 nonzero_bytes=1129549 frame=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq5-seq5.ppm png=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq5-seq5.png
+frame seq=6 dims=1920x720 bytes=4147200 nonzero_bytes=1129549
+selected seq=6 dims=1920x720 nonzero_bytes=1129549 frame=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq6-seq6.ppm png=/private/tmp/nac-dec12-wave46-carplay-slot5/evidence/carplay-s3-dipo-2026-12-12-slot5/boot/frame-1920x720-seq6-seq6.png
+disconnected
+connected peer=127.0.0.1:57665
+disconnected
+connected peer=127.0.0.1:57674
+disconnected
+connected peer=127.0.0.1:57698
+disconnected
