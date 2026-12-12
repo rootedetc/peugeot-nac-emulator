@@ -1050,19 +1050,14 @@ gceSTATUS gcoSURF_SetWindow(gcoSURF Surf, gctUINT32 X, gctUINT32 Y,
     return GCVSTATUS_OK;
 }
 
-/* Lock @0x4508/0x9164/0xa324: real gcoSURF_Lock tail-calls LockEx with a
- * 5th arg 0 (@0x3625eb24); the out CPU pointer is arg3 (verified in
- * RE-VIV-SHIM §1.1).  Returning the real CPU pointer is what makes the
- * plugin's own row-by-row memcpy fallback (@0xa480..0xa4ac) work. */
-gceSTATUS gcoSURF_Lock(gcoSURF Surf, gctUINT32 *Physical, gctPOINTER *Logical,
-                       gctUINT32 *Stride, gctUINT32 *a4, gctUINT32 *a5,
-                       gctUINT32 *a6, ...) {
+/* The shipped Lock clears r3 before tail-calling LockEx. Only r0-r2
+ * are arguments. At viv-output +0x104f8, r3 is scratch, never an output
+ * pointer. The CPU memcpy fallback obtains its logical address via r2. */
+gceSTATUS gcoSURF_Lock(gcoSURF Surf, gctUINT32 *Physical, gctPOINTER *Logical) {
     struct shim_surf *s = (struct shim_surf *)Surf;
-    (void)a4; (void)a5; (void)a6;
     if (!surf_valid(Surf)) return GCVSTATUS_OK;
     if (Logical) *Logical = (gctPOINTER)s->logical;
     if (Physical) *Physical = s->physical;
-    if (Stride) *Stride = (gctUINT32)s->stride;
     return GCVSTATUS_OK;
 }
 

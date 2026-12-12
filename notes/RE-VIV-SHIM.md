@@ -112,7 +112,7 @@ uncertain, since reading extra stack args is harmless):
 | `gcoSURF_SetBuffer(surf, type, format, stride, logical, physical)` | **6 args** | `0x10068`: `(surf, 6, r6=fmt, [r5+0x2c]=stride, [sp]=lr=[r5+0xe8]=**logical CPU ptr**, [sp+4]=r12=[r5+0x10]=**GPU physical**)`. libGAL `@0x36261f60` reads r0..r3 + 2 stack args. |
 | `gcoSURF_MapUserSurface(surf, ?, userPtr, ...)` | ≥4 | `0xd2f8`: `r0=[sp+0x1c]`, `r3=-1`, `r2=[sp+0x40]`. libGAL `@0x3625c2a0` reads r0..r3 + 2 stack args. |
 | `gcoSURF_SetWindow(surf,x,y,w,h,...)` | ≥5 | `0x10284`: `(surf, [r5+0x50], [r5+0x4c], ..., [sp]=lr=[r5+0x50])`. libGAL `@0x3626233c` reads r0..r3 + `[sp,#0x30]`. |
-| `gcoSURF_Lock(surf, phys?, &logical, &stride, ...)` | ≥4 + 3 stack zeros | `0x4508`: `(surf, &sp+28, &sp+36, 0, 0,0,0)`. Real `gcoSURF_Lock @0x3625eb24` is `mov r3,#0; b gcoSURF_LockEx` → **tail-call with a 5th arg = 0**. The out CPU pointer is r2. |
+| `gcoSURF_Lock(surf, phys?, logical?)` | 3 | Stock Lock @0x3625eb24 clears r3 before branching to LockEx. At plugin +0x104f8 r3 is scratch. |
 | `gcoSURF_Unlock(surf, ?)` | 2 | `0x32e0`: `(surf, 0)`. |
 | `gcoSURF_GetSize(surf, *w, *h, *depth)` | 4 | `0xb14c`: `(surf, r4+36, r4+40, ...)`. libGAL `@0x3625c7e8` reads r0..r3. |
 | `gcoSURF_GetAlignedSize/GetFormat/GetTiling/GetColorType` | 2–4 out-pointers | libGAL `@0x3625c86c / c9e4 / cdc4 / 6198c`. |
@@ -402,7 +402,7 @@ symbols must remain dynamically exported (`nm -D` check in build.sh).
     `physical` (never dereferenced); `gcoSURF_MapUserSurface`, `SetWindow`
     record user pointer / rect.
   - `gcoSURF_Lock` writes `s->logical` into the caller's out-param (arg3) and
-    stride into arg4 — **this makes the plugin's own CPU `memcpy` fallback work**.
+    physical address into arg2 when supplied. GetAlignedSize supplies stride.
   - `Unlock/GetSize/GetAlignedSize/GetFormat/QueryFormat/GetColorType/
     SetColorType/GetTiling/Destroy/ReferenceSurface/CopyPixels` → plausible
     values / no-ops / `memcpy`.

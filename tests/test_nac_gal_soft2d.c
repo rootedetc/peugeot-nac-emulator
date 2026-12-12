@@ -146,11 +146,10 @@ static void test_surface_metadata(void) {
     CHECK(gcoSURF_GetColorType(s, &ct) == 0);
     CHECK(ct == 5);
     /* Lock returns the CPU pointer (plugin's memcpy fallback relies on it) */
-    { gctUINT32 phys = 1; gctUINT32 st = 0;
-      CHECK(gcoSURF_Lock(s, &phys, &logical, &st, 0, 0, 0) == 0);
+    { gctUINT32 phys = 1;
+      CHECK(gcoSURF_Lock(s, &phys, &logical) == 0);
       CHECK(logical != 0);
-      CHECK(phys == 0);
-      CHECK(st == 400); }
+      CHECK(phys == 0); }
     CHECK(gcoSURF_Unlock(s, 0) == 0);
     CHECK(gcoSURF_Destroy(s) == 0);
     /* double destroy of the same handle: refcount already freed — the shim
@@ -205,6 +204,12 @@ static void test_opaque_blit_to_fb(void) {
     fbmem = calloc((size_t)FBS, 1440);
     CHECK(fbmem != 0);
     memset(fbmem, 0x11, (size_t)FBS * 1440);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, FBS, fbmem, 0x40000000u) == 0);
+
+    /* W61 slot 3: viv-output +0x104f8 supplies no fourth argument. */
+    CHECK(gcoSURF_SetBuffer(fb, 6, 0xd4, 0x1e00, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_Lock(fb, 0, 0) == 0);
+    CHECK(gcoSURF_Unlock(fb, 0) == 0);
     CHECK(gcoSURF_SetBuffer(fb, 6, 211, FBS, fbmem, 0x40000000u) == 0);
 
     /* client: ConstructWrapper + SetBuffer with the wl_shm CPU pointer */
@@ -490,8 +495,9 @@ static void test_copy_pixels_and_map_user(void) {
 
     /* MapUserSurface wraps caller memory */
     CHECK(gcoSURF_MapUserSurface(b, 0, amem, 0xFFFFFFFFu, 0, 0) == 0);
-    CHECK(gcoSURF_Lock(b, 0, &locked, &stride, 0, 0, 0) == 0);
+    CHECK(gcoSURF_Lock(b, 0, &locked) == 0);
     CHECK(locked == (gctPOINTER)amem);
+    CHECK(gcoSURF_GetAlignedSize(b, 0, 0, &stride) == 0);
     CHECK(stride == 64);
     free(amem);
     free(bmem);
