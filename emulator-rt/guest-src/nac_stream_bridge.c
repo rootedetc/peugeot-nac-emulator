@@ -2317,8 +2317,20 @@ static int window_in_top_level_list(void *win) {
  * topLevelWindows() list, else fall back to a freshly queried focusWindow().
  * A cached carousel window that is no longer in the list is reported as
  * "not found for injection" (the old NAC_RT_INJECT_STALE marker text is kept
- * for compatibility with existing witnesses). */
-static void *live_input_window(const char **via) {
+ * for compatibility with existing witnesses).
+ *
+ * gui_thread=1 (inside eglSwapBuffers / the sendPostedEvents tick): if both
+ * checks above fail, deliver to hmi_last_rendered - the window the render
+ * loop set at QQuickWindow::afterRendering and is presenting right now, so
+ * the pointer is alive by construction (the stale-pointer risk the
+ * topLevelWindows guard exists for does not apply to it). Slot 8 wave 47
+ * (evidence/nav-mapupdate-2026-12-12-slot8): the shipped WHD shell's
+ * topLevelWindows() held only the background window and focusWindow() was
+ * NULL, so the nav tile tap was dropped (NAC_RT_INJECT_NO_WINDOW x3), the
+ * master never opened NavigationApp, the correctly-hidden app never swapped,
+ * and the witness timed out and killed it. On the socket thread (gui_thread=0)
+ * no such liveness argument exists, so that mode keeps the old behaviour. */
+static void *live_input_window(int gui_thread, const char **via) {
     void *win = 0;
     const char *how = "focus";
     if (hmi_carousel_test_enabled() && hmi_carousel_window) {
@@ -2341,6 +2353,20 @@ static void *live_input_window(const char **via) {
         if (win) {
             /* Report where it came from without claiming it is the carousel. */
             how = "focus";
+        }
+    }
+    if (!win && gui_thread) {
+        win = hmi_last_rendered;
+        if (win) {
+            how = "rendered";
+            static int fallback_logged;
+            if (!fallback_logged) {
+                fallback_logged = 1;
+                fprintf(stderr,
+                        "NAC_RT_INJECT_LASTRENDERED win=%p carousel=%p "
+                        "(topLevelWindows miss + null focus; delivering to the "
+                        "window being presented)\n", win, hmi_carousel_window);
+            }
         }
     }
     if (via) *via = how;
@@ -2529,7 +2555,7 @@ static void deliver_input_events(int gui_thread) {
          * a stale pointer can only produce a false negative. This is the guard
          * that fixed the original getAndRef SIGSEGV. */
         const char *via = "focus";
-        void *win = live_input_window(&via);
+        void *win = live_input_window(gui_thread, &via);
         if (!win) {
             fprintf(stderr, "NAC_RT_INJECT_NO_WINDOW type=%u\n", e.type);
             continue;

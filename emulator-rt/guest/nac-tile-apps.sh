@@ -519,8 +519,15 @@ show_master_or_reclick() {   # tile
     # master answers: sltLUCEnable -> sltMainScreenActive(V:s:HMIInternalApplication
     # s:<unit>) -> (apps) the stock NSC LUC registration sequence. Every call's
     # D-Bus return is logged via NAC_TILE_SLT_MSA / MASTER_LUC_ENABLE. The app
-    # must still show itself (its own NAC_RT_GLDIAG swap# /
-    # NAC_RT_STREAM_CONNECTED); no show is faked and no verdict rule changes.
+    # must still show itself (its own NAC_RT_GLDIAG swap#, a real swap); no
+    # show is faked and no verdict rule changes.
+    # 2026-12-12 slot 8 (evidence/nav-mapupdate-2026-12-12-slot8): matching
+    # NAC_RT_STREAM_CONNECTED here fired at after=0s for EVERY app, because
+    # the bridge prints it at egl init - before any swap. NavigationApp (the
+    # one tile that never swapped) was therefore declared NAC_TILE_APP_SHOWN
+    # immediately and this rearm loop stopped after attempt 1. Shown now means
+    # the app's own first swap marker only; six_tile_witness.py keeps the same
+    # distinction (rec['connected'] vs rec['gl_swap']).
     n=0
     nmax=${NAC_TILE_LUC_REARM_MAX:-3}
     while [ "$n" -lt "$nmax" ]; do
@@ -546,8 +553,9 @@ show_master_or_reclick() {   # tile
         sw=0
         swait=${NAC_TILE_SHOW_WAIT_SECS:-20}
         while [ "$sw" -lt "$swait" ]; do
-            if grep -aqE 'NAC_RT_GLDIAG swap#|NAC_RT_STREAM_CONNECTED' \
-                    "$work/$1.log" 2>/dev/null; then
+            # A real first swap only: NAC_RT_STREAM_CONNECTED is an egl-init
+            # marker every app emits before any swap (see the comment above).
+            if grep -aq 'NAC_RT_GLDIAG swap#' "$work/$1.log" 2>/dev/null; then
                 echo "NAC_TILE_APP_SHOWN tile=$1 attempt=$n after=${sw}s"
                 return 0
             fi

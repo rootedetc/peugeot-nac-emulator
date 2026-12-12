@@ -337,6 +337,34 @@ class LucGateTest(unittest.TestCase):
         self.assertIn("NAC_TILE_LUC_REARM_EXHAUSTED tile=apps attempts=2", r.stdout)
         self.assertNotIn("NAC_TILE_APP_SHOWN", r.stdout)
 
+    def test_stream_connect_without_a_swap_is_not_shown(self):
+        """slot8 nav (2026-12-12): the bridge prints NAC_RT_STREAM_CONNECTED
+        at egl init, BEFORE any swap. NavigationApp's log had the connect
+        marker but no swap; the old `swap#|STREAM_CONNECTED` OR-pattern
+        declared it NAC_TILE_APP_SHOWN at after=0s and stopped the rearm
+        loop after attempt 1 (evidence/nav-mapupdate-2026-12-12-slot8).
+        Shown must mean a real first swap, so this shape keeps re-arming
+        (bounded) instead of declaring victory."""
+        self.work.mkdir(parents=True)
+        (self.work / "nav.log").write_text(
+            "NAC_RT_BRIDGE_LOADED\n"
+            "NAC_RT_STREAM_CONNECTED=10.0.2.2:6257\n"
+            "NAC_RT_PBUFFER_CREATED=1920x720 screen=0\n"
+            "method=sltAlive\n")
+        self.install_seed()
+        (self.nac / "luc-show-enabled").write_text("")
+        r = self.run_sh(
+            'show_master_or_reclick nav; echo RC=$?',
+            NAC_RT_TILE_LUC_SET_APP="1",
+            NAC_TILE_MASTER_WAIT_SECS="0",
+            NAC_TILE_REG_WAIT_SECS="1",
+            NAC_TILE_SHOW_WAIT_SECS="1",
+            NAC_TILE_LUC_REARM_MAX="2",
+            CALL_MODE="ok")
+        self.assertNotIn("NAC_TILE_APP_SHOWN", r.stdout)
+        self.assertEqual(r.stdout.count("NAC_TILE_LUC_REARM tile=nav attempt="), 2)
+        self.assertIn("NAC_TILE_LUC_REARM_EXHAUSTED tile=nav attempts=2", r.stdout)
+
     def test_no_luc_call_when_the_opt_in_is_off(self):
         self.work.mkdir(parents=True)
         (self.work / "apps.log").write_text("method=sltAlive\n")
