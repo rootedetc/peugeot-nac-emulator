@@ -30,6 +30,14 @@ Covers:
   also captures the ``CreateCustomDevice`` block (method line plus up to 10
   following lines, stopping at ``</method>``) as ``NAC_RT_MMS_CREATE_SIG``
   so a filler-method flood cannot eat the signature.
+* ``NAC_RT_MMS_CREATE_JUKEBOX=1`` (default 0) makes one read-write
+  ``Manager.CreateCustomDevice`` call (``int32:2050 string:jukebox``; the
+  ``(is)`` signature was confirmed read-only by the Wave 27 Slot 8 Introspect
+  capture) against the owned name, logs NAC_RT_MMS_CREATE_CALL / OUT / ERR
+  (first stdout/stderr lines), then runs one read-only ``Manager.ListDevices``
+  and logs NAC_RT_MMS_DEVICES_AFTER_CREATE (Wave 28 mms-create lane). It is
+  skipped with ``reason=no_owner`` when the name is unowned.
+  ``NAC_RT_MMS_JUKEBOX_REG`` stays strictly read-only unless THIS knob is set.
 * Shell syntax (`sh -n`) on the touched guest scripts.
 """
 import ast
@@ -139,6 +147,67 @@ esac
 exit 0
 """
 
+# Wave 28 mms-create: owned + CreateCustomDevice that fails like the live
+# mms did (error on stderr, rc=1); the follow-up read-only ListDevices still
+# succeeds so the AFTER_CREATE marker can be checked independently.
+FAKE_DBUS_CREATE_FAIL = r"""#!/bin/sh
+echo "FAKE_DBUS_CALL $*" >> "$FAKE_DBUS_LOG"
+case "$*" in
+    *NameHasOwner*)
+        echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
+        echo "   boolean true"
+        ;;
+    *CreateCustomDevice*)
+        echo "dbus-send: Cannot acquire method: NoDevicesConnected" >&2
+        exit 1
+        ;;
+    *ListDevices*)
+        echo "method return sender=:1.0 -> dest=:1.2 reply_serial=2"
+        echo "   array ["
+        echo "      struct {"
+        echo '         string "usb-0"'
+        echo '         string "USB stick"'
+        echo '         string ""'
+        echo '         string ""'
+        echo "         int32 1"
+        echo "         uint32 2"
+        echo "      }"
+        echo "   ]"
+        ;;
+esac
+exit 0
+"""
+
+# Wave 28 mms-create: owned + CreateCustomDevice that returns a normal method
+# reply, then a read-only ListDevices reporting one device.
+FAKE_DBUS_CREATE_OK = r"""#!/bin/sh
+echo "FAKE_DBUS_CALL $*" >> "$FAKE_DBUS_LOG"
+case "$*" in
+    *NameHasOwner*)
+        echo "method return sender=:1.1 -> dest=:1.2 reply_serial=2"
+        echo "   boolean true"
+        ;;
+    *CreateCustomDevice*)
+        echo "method return sender=:1.0 -> dest=:1.2 reply_serial=2"
+        echo "   int32 0"
+        ;;
+    *ListDevices*)
+        echo "method return sender=:1.0 -> dest=:1.2 reply_serial=2"
+        echo "   array ["
+        echo "      struct {"
+        echo '         string "jukebox"'
+        echo '         string "Jukebox"'
+        echo '         string ""'
+        echo '         string ""'
+        echo "         int32 0"
+        echo "         uint32 0"
+        echo "      }"
+        echo "   ]"
+        ;;
+esac
+exit 0
+"""
+
 # Owned + ListDevices [] + a real-looking Introspectable.Introspect reply:
 # the two documented methods first, then 25 filler methods to prove the
 # NAC_RT_MMS_INTROSPECT cap at 20 lines.
@@ -225,19 +294,23 @@ class HookScript(unittest.TestCase):
         text = HOOK.read_text()
         self.assertIn('"${NAC_RT_MMS_JUKEBOX_REG:-0}" = "1"', text)
 
+    def test_create_jukebox_is_opt_in_by_default(self):
+        text = HOOK.read_text()
+        self.assertIn('"${NAC_RT_MMS_CREATE_JUKEBOX:-0}" = "1"', text)
+
     def test_device_probe_is_listdevices_read_only(self):
-        # Read-only by construction: the probe may only call ListDevices on
-        # the same path/iface the shipped Media app uses. CreateCustomDevice
-        # has no documented D-Bus signature (only the in-binary class
-        # dispatch, stockwriter note 2.3) and is a read-write call that
-        # forks a plugin child, so it must never be invoked - the hook
-        # documents the skip instead.
+        # Read-only by construction: the JUKEBOX_REG probe may only call
+        # ListDevices on the same path/iface the shipped Media app uses.
+        # CreateCustomDevice is a read-write call that forks a plugin child
+        # (in-binary class 0x800, device type 0x802; stockwriter note 2.3),
+        # so the read-only probe documents the skip instead and the
+        # read-write call lives behind its own opt-in knob.
         text = HOOK.read_text()
         self.assertIn("com.contiautomotive.Multimedia.Manager.ListDevices", text)
         self.assertIn("--print-reply", text)
         self.assertIn(
             "NAC_RT_MMS_DEVICES_CREATE_SKIPPED "
-            "reason=no_documented_dbus_signature", text)
+            "reason=read_only_probe", text)
 
 
 class Forwarding(unittest.TestCase):
@@ -272,6 +345,17 @@ class Forwarding(unittest.TestCase):
         efa = _load_audit()
         got = efa.audit(["NAC_RT_MMS_JUKEBOX_REG"])
         self.assertEqual(got["NAC_RT_MMS_JUKEBOX_REG"], efa.FORWARDED_PREFIXED)
+
+    def test_create_jukebox_is_forwarded_prefixed(self):
+        # Wave 28 mms-create: the hook reads ${NAC_RT_MMS_CREATE_JUKEBOX:-0}
+        self.assertIn("MMS_CREATE_JUKEBOX", self.prefixed,
+                      "NAC_RT_MMS_CREATE_JUKEBOX is not forwarded: the "
+                      "create probe would never run (the inert-knob class)")
+        self.assertNotIn("NAC_RT_MMS_CREATE_JUKEBOX", self.verbatim)
+        efa = _load_audit()
+        got = efa.audit(["NAC_RT_MMS_CREATE_JUKEBOX"])
+        self.assertEqual(got["NAC_RT_MMS_CREATE_JUKEBOX"],
+                         efa.FORWARDED_PREFIXED)
 
     def test_knob_is_validated_as_a_01_toggle(self):
         # the hook compares exactly '1'; the 0/1 validation loop is the
@@ -434,7 +518,7 @@ class HookBehaviour(unittest.TestCase):
         self.assertIn("NAC_RT_MMS_DEVICES_ENTRY dev=2 usb-0", out)
         self.assertIn(
             "NAC_RT_MMS_DEVICES_CREATE_SKIPPED "
-            "reason=no_documented_dbus_signature", out)
+            "reason=read_only_probe", out)
         self.assertTrue(any("ListDevices" in c for c in self._dbus_calls()))
         # Wave 25 Slot 8: ListDevices takes a single int32 - the probe must
         # send int32:0 or mms answers InvalidArgs ('()' vs '(i)').

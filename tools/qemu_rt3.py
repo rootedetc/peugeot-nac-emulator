@@ -1397,6 +1397,14 @@ def main():
                  # device probe never runs and ListDevices stays
                  # unobserved (Wave 16 Slot 8 returned empty).
                  'MMS_JUKEBOX_REG',
+                 # 2026-12-11 mms-create (Wave 28): opt-in read-write
+                 # Manager.CreateCustomDevice call (int32:2050 string:jukebox;
+                 # signature (is) confirmed by the Wave 27 Slot 8 Introspect
+                 # capture) followed by a read-only ListDevices, after the
+                 # ownership verdict (services.d/18-mms-service.sh). Without
+                 # this forward the create probe never runs and the knob is
+                 # inert; the read-only MMS_JUKEBOX_REG probe is unaffected.
+                 'MMS_CREATE_JUKEBOX',
                  # 2026-12-11 hit-probe (Wave 12 Settings lane): the bridge's
                  # opt-in passive hit observer (NAC_RT_HIT_PROBE=1) logs what
                  # the shipped QQuick scene graph has under a delivered
@@ -1684,6 +1692,9 @@ def main():
                  # 2026-12-11 mms-jukebox: the hook compares exactly '1' for
                  # the opt-in ListDevices probe too.
                  'MMS_JUKEBOX_REG',
+                 # 2026-12-11 mms-create: the hook compares exactly '1' for
+                 # the opt-in CreateCustomDevice probe too.
+                 'MMS_CREATE_JUKEBOX',
                  # 2026-12-11 hit-probe: nac_hit_probe_enabled() likewise
                  # accepts only exactly "1".
                  'HIT_PROBE'):

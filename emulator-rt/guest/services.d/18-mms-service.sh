@@ -34,14 +34,26 @@
 #                                ListDevices only. Wave 25 Slot 8
 #                                (NAC_RT_MMS_DEVICES_ERR) proved ListDevices
 #                                takes a single int32: the probe now sends
-#                                int32:0. CreateCustomDevice is deliberately
-#                                NOT called - it is a read-write call that
+#                                int32:0. CreateCustomDevice is NOT called by
+#                                this probe - it is a read-write call that
 #                                forks a plugin child (in-binary handler class
 #                                0x800, device type 0x802;
 #                                notes/re/media-stockwriter-2026-12-07.md 2.3);
 #                                its D-Bus signature is instead captured
 #                                read-only from the Introspect reply as
 #                                NAC_RT_MMS_CREATE_SIG.
+#   NAC_RT_MMS_CREATE_JUKEBOX=1  after owned=1, make one read-write
+#                                Manager.CreateCustomDevice call against the
+#                                running mms - the shipped unit's own jukebox
+#                                fork path (int32:2050 = device type 0x802,
+#                                notes/re/media-stockwriter-2026-12-07.md 2.3;
+#                                D-Bus signature (is) confirmed read-only by
+#                                the Wave 27 Slot 8 Introspect capture). The
+#                                call is followed by one read-only
+#                                Manager.ListDevices so the run logs what the
+#                                fork changed (default 0: no call at all).
+#                                NAC_RT_MMS_JUKEBOX_REG stays strictly
+#                                read-only unless THIS knob is set.
 #
 # Markers:
 #   NAC_RT_MMS_SERVICE_SKIPPED        knob off (the default boot)
@@ -67,8 +79,19 @@
 #                                                     its method line plus up
 #                                                     to 10 following lines,
 #                                                     stopping at </method>
-#   NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=...      why CreateCustomDevice
-#                                                     is not called
+#   NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=...      why the read-only probe
+#                                                     does not call
+#                                                     CreateCustomDevice
+#   NAC_RT_MMS_CREATE_SKIPPED reason=..               the read-write create
+#                                                     probe skipped (no owner)
+#   NAC_RT_MMS_CREATE_CALL rc=N                       the CreateCustomDevice
+#                                                     call's exit status
+#   NAC_RT_MMS_CREATE_OUT out=..                      first stdout line of the
+#                                                     create call
+#   NAC_RT_MMS_CREATE_ERR err=..                      first stderr line of the
+#                                                     create call
+#   NAC_RT_MMS_DEVICES_AFTER_CREATE count=N|err=..    read-only ListDevices
+#                                                     after the create call
 #   NAC_RT_MMS_SERVICE_EXIT pid=.. rc=N   process died (with the last log lines)
 #   NAC_RT_MMS_SERVICE_WATCH pid=..       exit-watcher subshell pid
 
@@ -203,7 +226,60 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
                     n++; if (n <= 20) print "NAC_RT_MMS_INTROSPECT " $0
                 }'
             rm -f "$nac_mms_err" 2>/dev/null
-            echo "NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=no_documented_dbus_signature"
+            # This probe stays read-only by construction; the read-write
+            # create call is gated behind NAC_RT_MMS_CREATE_JUKEBOX below.
+            echo "NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=read_only_probe"
+        fi
+    fi
+    # Opt-in read-write probe (NAC_RT_MMS_CREATE_JUKEBOX=1, default 0): one
+    # Manager.CreateCustomDevice call - the shipped unit's own jukebox fork
+    # path (int32:2050 = device type 0x802 per the stockwriter note 2.3;
+    # string:jukebox = the device name). Its D-Bus signature (is) was
+    # confirmed read-only by the Wave 27 Slot 8 Introspect capture, so the
+    # call is no longer signature-blind. Followed by one read-only
+    # Manager.ListDevices so the run logs what the fork changed.
+    if [ "${NAC_RT_MMS_CREATE_JUKEBOX:-0}" = "1" ]; then
+        nac_mms_owned=$(dbus-send --system --print-reply --reply-timeout=1000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.NameHasOwner \
+            string:com.contiautomotive.Multimedia 2>/dev/null \
+            | grep -q 'boolean true' && echo 1 || echo 0)
+        if [ "$nac_mms_owned" != "1" ]; then
+            echo "NAC_RT_MMS_CREATE_SKIPPED reason=no_owner"
+        else
+            nac_mms_c_out=/tmp/nac-mms-create.out
+            nac_mms_c_err=/tmp/nac-mms-create.err
+            dbus-send --system --print-reply --reply-timeout=10000 \
+                --dest=com.contiautomotive.Multimedia \
+                /com/contiautomotive/Multimedia \
+                com.contiautomotive.Multimedia.Manager.CreateCustomDevice \
+                int32:2050 string:jukebox \
+                >"$nac_mms_c_out" 2>"$nac_mms_c_err"
+            rc=$?
+            echo "NAC_RT_MMS_CREATE_CALL rc=$rc"
+            # First line only: dbus-send replies/errors can span several
+            # lines (same first-line discipline as the ListDevices probe).
+            echo "NAC_RT_MMS_CREATE_OUT out=$(head -n 1 "$nac_mms_c_out" 2>/dev/null)"
+            echo "NAC_RT_MMS_CREATE_ERR err=$(head -n 1 "$nac_mms_c_err" 2>/dev/null)"
+            rm -f "$nac_mms_c_out" "$nac_mms_c_err" 2>/dev/null
+            # Read-only follow-up: did the fork register a device?
+            nac_mms_err=/tmp/nac-mms-create-devices.err
+            nac_mms_devices=$(dbus-send --system --print-reply \
+                --reply-timeout=2000 \
+                --dest=com.contiautomotive.Multimedia \
+                /com/contiautomotive/Multimedia \
+                com.contiautomotive.Multimedia.Manager.ListDevices \
+                int32:0 \
+                2>"$nac_mms_err")
+            rc=$?
+            if [ "$rc" = "0" ]; then
+                nac_mms_count=$(printf '%s\n' "$nac_mms_devices" \
+                    | grep -c 'struct {')
+                echo "NAC_RT_MMS_DEVICES_AFTER_CREATE count=$nac_mms_count"
+            else
+                echo "NAC_RT_MMS_DEVICES_AFTER_CREATE err=$(head -n 1 "$nac_mms_err" 2>/dev/null)"
+            fi
+            rm -f "$nac_mms_err" 2>/dev/null
         fi
     fi
     if [ "${NAC_RT_MMS_SERVICE_EXIT_WATCH:-1}" != "1" ]; then
