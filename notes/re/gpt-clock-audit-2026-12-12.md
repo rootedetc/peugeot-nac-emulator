@@ -164,6 +164,20 @@ So the clean fix lives in the emulator, not in the guest.
   `evidence/`).
 - `tools/test_guest_clock_skew.py` — host-only unit tests (14 checks,
   `PASS 14/14`), including a CLI end-to-end run on temp fixtures.
+- `tools/build_qemu_gpt3mhz.sh` + `tools/patches/qemu-imx6-gpt-3mhz.patch`
+  (2026-12-12 wave50 lane) — opt-in, reproducible host build of the §4.1 fix:
+  clones QEMU at the tag matching host `qemu-system-arm --version` (or
+  `QEMU_TAG`), applies the one-line `hw/timer/imx_gpt.c` GPT fix
+  (`imx6_gpt_clocks[2]` `CLK_IPG_HIGH` → `CLK_HIGH_DIV`, 3 MHz — patch
+  verified to apply to QEMU v11.1.0), configures `--target-list=arm-softmmu`,
+  builds into `$HOME/nac-qemu-gpt3mhz/` by default and prints the exact
+  gated `NAC_QEMU=...` invocations for `bench_boot.py` /
+  `six_tile_witness.py`. `--dry-run` prints the plan without cloning or
+  compiling. Host-only: never runs QEMU, never touches firmware/;
+  `tests/test_qemu_gpt3mhz_builder.py` (13 checks, all passing) pins the
+  syntax, dry-run behaviour, patch content and the no-firmware-edit rule.
+  The gated verification boot of §4.1 (skew ≈ 1, `sched_clock` line intact)
+  is still pending — run it through `tools/qemu_gate.sh` once built.
 
 ## 6. Related upstream findings parked for later lanes (from the same watch)
 
