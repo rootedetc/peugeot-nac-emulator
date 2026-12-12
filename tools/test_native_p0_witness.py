@@ -179,14 +179,61 @@ class RenderLadder(unittest.TestCase):
         readiness — NAC_DISPMGR samples must show the unit active."""
         _, v = self.render(dispmgr={})  # no samples at all
         self.assertEqual(v['verdict'], w.R_NOT_SUSTAINED)
-        _, v = self.render(  # single sample: not sustained
+        _, v = self.render(  # single active sample: needs >= 2 actives
             dispmgr={'samples': 1, 'active_states': ['active'],
                      'device_opens': set(), 'done': True})
         self.assertEqual(v['verdict'], w.R_NOT_SUSTAINED)
-        _, v = self.render(  # active then not-active: not sustained
-            dispmgr={'samples': 2, 'active_states': ['active', 'deactivating'],
+        _, v = self.render(  # never became active
+            dispmgr={'samples': 2, 'active_states': ['activating',
+                                                     'activating'],
                      'device_opens': set(), 'done': True})
         self.assertEqual(v['verdict'], w.R_NOT_SUSTAINED)
+        _, v = self.render(  # active then lost: not sustained
+            dispmgr={'samples': 4, 'active_states': ['activating', 'active',
+                                                     'active', 'deactivating'],
+                     'device_opens': set(), 'done': True})
+        self.assertEqual(v['verdict'], w.R_NOT_SUSTAINED)
+
+    def test_initial_activating_then_active_is_sustained(self):
+        """Regression against the actual good runs (lead, LVDS lane): the
+        unit starts 'activating' then reports 4 active samples — that IS
+        sustained readiness; the previous all-active rule wrongly failed it."""
+        self.assertTrue(w.dispmgr_sustained(
+            {'active_states': ['activating', 'active', 'active']}))
+        self.assertTrue(w.dispmgr_sustained(
+            {'active_states': ['activating', 'active', 'active',
+                               'active', 'active']}))
+        self.assertTrue(w.dispmgr_sustained(
+            {'active_states': ['active', 'active']}))
+        self.assertIsNone(w.dispmgr_sustained({}))
+        self.assertFalse(w.dispmgr_sustained({'active_states': ['active']}))
+        self.assertFalse(w.dispmgr_sustained(
+            {'active_states': ['activating']}))
+
+    def test_actual_good_run_console_is_sustained(self):
+        """The lead's actual LVDS-lane good run (context-only /tmp trace):
+        activating at 17.8 s then active at 22.9/31.5/41.3/51.7 s."""
+        ev = Path('/tmp/w61-native-lvds-slot3/console.log')
+        if not ev.exists():
+            self.skipTest('actual run console not present on this host')
+        p = w.parse_dispmgr(ev.read_text(errors='replace'))
+        self.assertEqual(p['active_states'],
+                         ['activating', 'active', 'active', 'active',
+                          'active'])
+        self.assertEqual(p['samples'], 5)
+        self.assertTrue(w.dispmgr_sustained(p))
+
+    def test_stage_timeline_records_transitions_with_wall_time(self):
+        tl = []
+        w.stage_transition(tl, {'marker': 'NAC_FULLOS_PREPARE_DONE',
+                                'line': 'x'}, 18.6)
+        w.stage_transition(tl, {'marker': 'NAC_FULLOS_PREPARE_DONE',
+                                'line': 'x'}, 20.0)  # same stage: no entry
+        w.stage_transition(tl, {'marker': 'NAC_FULLOS_NET_READY',
+                                'line': 'y'}, 21.2)
+        self.assertEqual([t['marker'] for t in tl],
+                         ['NAC_FULLOS_PREPARE_DONE', 'NAC_FULLOS_NET_READY'])
+        self.assertEqual(tl[1]['at_s'], 21.2)
 
     def test_dispmgr_sustained_samples_with_open_fds_pass_gate(self):
         dispmgr = {'samples': 3, 'active_states': ['active', 'active',

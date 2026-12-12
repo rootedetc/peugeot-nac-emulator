@@ -241,9 +241,11 @@ report-stall evidence `fe6fde96`+`1b3ef704`):
   REQUIRED, and process evidence does not substitute for it. The
   `NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0` sample rows are
   still parsed and recorded as observations, never as a requirement.
-- **Sustained readiness vs name ownership.** The ladder now requires the
+- **Sustained readiness vs name ownership.** The ladder requires the
   `dispmgr-watch.sh` samples to show the `ovip-core-ssw-display-manager`
-  unit `ActiveState=active` at the first AND last of >=2 samples
+  unit **active with no subsequent loss**: an initial `activating` prefix is
+  allowed (the actual good runs start `activating`, then go `active` for the
+  rest of the window), with at least TWO `active` samples required
   (`dispmgr_sustained`); a name owned at one instant with no/short/unstable
   samples classifies `dispmgr-not-sustained`, and a lane with no
   `NAC_DISPMGR_*` markers fails closed with a missing-evidence row.
@@ -253,18 +255,49 @@ report-stall evidence `fe6fde96`+`1b3ef704`):
   top-colour fraction is >=99% white. Per-frame `uniform_white` is computed
   at capture time by a pure sampled helper.
 
-**Missing-report trigger (investigation, offline, from committed evidence
-`evidence/p0-native-w61-slot2/`, 300 s deadline run):** the report never
-printed `NAC_FULLOS_REPORT_DONE` because `report.sh`'s bounded waits are
-SERIALLY stacked — `NAC_FULLOS_BROKER_MASTER owner=0 wait=240s`, mock-net
-`wait=240s`, plus the master/NSM name wait (up to 300 s) — so whenever the
-master does not own its name the report's internal budget alone is >=780 s,
-past any witness deadline (capped 360 s). The witness records this trigger
-as `report_stall` (wait lines, max_wait_s, n_waits) on timeouts, and the
-report gate stays first in the ladder, so this remains fail-closed. Fixing
-the wait stacking (or fixing master name ownership) is a runtime-lane task
-for the lead; the witness keeps naming the trigger instead of waiting
-silently.
+**Missing-report trigger (corrected diagnosis — an earlier draft here
+claimed a serial >=780 s wait sum; that arithmetic is UNSUPPORTED because
+the broker/mock waits can run concurrently as parallel systemd jobs, and it
+is withdrawn).** What the committed evidence actually shows
+(`evidence/p0-native-w61-slot2/`, 300 s deadline run):
+
+- `NAC_FULLOS_REPORT_BEGIN` never appeared in either audit console — the
+  report unit had not even STARTED by the witness deadline in the slot 2
+  run and in the good LVDS Slot 3 run (`/tmp/w61-native-lvds-slot3/`). The
+  last confirmed stages are broker/mock stages, not report stages.
+- The report unit's start trigger is multi-user.target completion or the
+  240 s `nac-report.timer` fallback; which of the two applies in these runs
+  is NOT yet determined — the witness deadline (capped 360 s) can expire
+  before either, so no report-based gate can pass there (fail closed).
+- The `wait=240s` lines (`NAC_MOCK_NET_ENV_READY`, `NAC_FULLOS_BROKER_MASTER
+  owner=0 wait=240s` in slot 2) belong to PRE-report stage scripts and must
+  not be assumed serial. In the good LVDS run the same broker wait resolved
+  in 1 s (`owner=1 wait=1s`) and the report STILL never began — so master
+  name ownership alone does not explain the missing report trigger either.
+- Verification is now timestamp-based, not inferred: the witness records a
+  host-wall-clock `stage_timeline` ({marker, at_s, line} at every confirmed
+  stage transition) plus `report_stall` (wait lines, max_wait_s) in its
+  durable partials, so the next run shows exactly when the boot stopped
+  advancing and whether the report ever began.
+
+**Exact gated command for the next runtime run — the observer and GAL lane
+must be explicitly enabled (they are opt-in by design):**
+
+```sh
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=3 \
+NAC_STOCK_GAL_SHIM=1 NAC_STOCK_GALCORE_STUB=1 NAC_STOCK_LVDS=1 \
+    sh tools/qemu_gate.sh \
+    python3 tools/native_p0_witness.py \
+    --out evidence/p0-native-2026-12-13-slot3 --deadline 360
+```
+
+`NAC_STOCK_GAL_SHIM=1` (implies the galcore stub path) assembles the
+software libGAL + unmask + `nac-dispmgr-watch.service` observer via
+`tools/build_gal_shim_overlay.py`; `NAC_STOCK_LVDS=1` appends the stock
+LVDS platform DTB node before display-manager registration (required for
+DispMgr readiness, `fe7105cb`). Without these flags the lane boots
+byte-identically WITHOUT the observer and the witness honestly records
+`missing_evidence: NAC_DISPMGR sample rows` / `no-compositor`.
 
 ## 8. Blockers / open questions for the runtime run
 

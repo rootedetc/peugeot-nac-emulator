@@ -225,17 +225,27 @@ def parse_dispmgr(text):
     return parsed
 
 
-def dispmgr_sustained(parsed, min_samples=2):
+def dispmgr_sustained(parsed, min_active=2):
     """Pure: sustained DispMgr unit readiness vs one-instant name ownership.
 
-    'active' at the FIRST and LAST ActiveState sample (>= min_samples
-    samples) = sustained. Fewer/absent samples -> None (unknown: fail
+    The actual good runs start 'activating' then go 'active' for the rest of
+    the sample window. Rule: allow ANY initial non-active prefix, require at
+    least min_active 'active' samples, and NO non-active state after the
+    first 'active' (no subsequent loss). Fewer than min_active active
+    samples or any loss -> False. No samples at all -> None (unknown: fail
     closed upstream). Name ownership is NOT folded in here.
     """
     states = parsed.get('active_states', [])
-    if len(states) < min_samples:
+    if not states:
         return None
-    return all(s == 'active' for s in states)
+    first_active = None
+    for i, s in enumerate(states):
+        if s == 'active':
+            first_active = i
+            break
+    if first_active is None or len(states) - first_active < min_active:
+        return False
+    return all(s == 'active' for s in states[first_active:])
 
 
 def frame_uniform_white(data):
@@ -351,6 +361,17 @@ def next_diag_time(count, since_t):
     if count >= DIAG_MAX_FRAMES:
         return None
     return since_t + (0 if count == 0 else count * DIAG_POLL_S)
+
+
+def stage_transition(timeline, stage, now_s):
+    """Pure: append a stage transition when the confirmed stage changes.
+
+    timeline: mutable list of {'marker','at_s','line'}; returns it.
+    """
+    if stage and (not timeline or stage['marker'] != timeline[-1]['marker']):
+        timeline.append({'marker': stage['marker'],
+                         'at_s': round(now_s, 1), 'line': stage['line']})
+    return timeline
 
 
 def parse_report_waits(text):
@@ -633,6 +654,7 @@ def main():
     causal = None
     input_measured = False
     diag_count = 0
+    stage_timeline = []   # [{marker, at_s}] first sighting per stage marker
 
     def _term_to_interrupt(signum, _frame):
         # SIGTERM/SIGINT become catchable so the durable partial state and the
@@ -653,6 +675,12 @@ def main():
                     result['qemu_observed'] = observed
                     flush_partial()
             text = follow_text(console_path)
+            # timestamped stage transitions: the timeout diagnosis is then
+            # verifiable against host wall-clock times, not inferred
+            stage = last_confirmed_stage(text)
+            stage_transition(stage_timeline, stage,
+                             time.monotonic() - t0)
+            result['stage_timeline'] = stage_timeline
             if 'NAC_FULLOS_REPORT_DONE' in text:
                 report_ok = True
                 break
