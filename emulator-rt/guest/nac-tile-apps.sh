@@ -1971,8 +1971,15 @@ show_one() {   # tile
     drive)
         owner_or_fail drive com.ovip.hmi.DriveService || return 1
         broker com.ovip.hmi.DriveService DriveApp
+        # Wave 4 HMITransitionHandler::sltShowDriveScreen jump table
+        # (0x37caf584): 0 requests Hybrid0110, 1 requests Drive3515 (OBC).
+        drive_purpose=0
+        if [ "${NAC_RT_DRIVE_OBC:-0}" = 1 ] && [ "${NAC_RT_VEHICLE_KIND:-}" = ice ]; then
+            drive_purpose=1
+        fi
+        echo "NAC_TILE_DRIVE_REQUEST purpose=$drive_purpose"
         show_domain drive com.ovip.hmi.DriveService /ODriveHMIService \
-            com.ovip.hmi.DriveHMIService.sltShowDriveScreen int32:0
+            com.ovip.hmi.DriveHMIService.sltShowDriveScreen "int32:$drive_purpose"
         ;;
     phone)
         if owner_or_fail phone com.ovip.hmi.PhoneService; then

@@ -1,37 +1,12 @@
 #!/usr/bin/env python3
 """ICE-mode PCL data fixture (opt-in, data only, no UI).
 
-The shipped Drive/Car tile renders its hybrid skin in the emulator because the
-telecoding plane the shipped selector reads is absent:
-
-  * `ERG_OVIP_DLZ_BTEL_ATT_DG_HY_PRESENT_000` - read by the shipped
-    `usr/lib/ovip/Vehicle/libPpsApplicationLogic.so.1.0.0` next to the
-    `Hybrid present: ` log, and by
-    `libVehicleDataProvider.so.1.0.0` (static strings of the pinned shipped
-    tree, notes/UX-LOGS-VEHICLE-2026-11-28.md section A.3). At runtime the
-    shipped code's PCL read fails with
-    "resource not in PRCT - not allowed to create shared resource"
-    (evidence/apps-2026-11-28/apps-m5/console-final.log:1020). The committed
-    Drive frames show the hybrid tab set (Flow / Statistics / Advice /
-    Charge) with the key absent, even under NAC_RT_VEHICLE_PROFILE kind=ice
-    (evidence/drive-obc-observer-2026-12-10-slot2/01-drive-open.png).
-  * `ERG_OVIP_D32_BTEL_TYPE_ENERGIE_000` - single-byte telecoding key read by
-    connsvc::androidauto::al::CAAPVehicleInfo::readAAPVehicleInfo via
-    CAAPDiagnosis::readSingleByteKeyFromPCL
-    (decomp/libAndroidAutoAppLogic.c, function @ 0x37ee2ee4, read logged at
-    ../src/Features/VehicleManager/src/CAAPVehicleInfo.cpp); the shipped code
-    only logs the byte. NavKit's CPersistenceSetting also registers/reads it
-    at start (Error -32, evidence/wave5-nav-run5wd-2026-12-09/console.log:1395)
-    and the committed genkit RCT fixture declares it (max 16 B, no payload).
-
-What this tool deliberately does NOT do: invent the byte values. No committed
-document carries the encoding of either key (the shipped registry CSV and
-configurableDefaultData documents live uncommitted on the owner Mac and carry
-no non-default energy coding for this build either, per
-tools/pcl_fixture_spec.py). The payload bytes are therefore operator-supplied
-`NAC_RT_PCL_ICE_*` inputs, written through the real PCL client
-(libNacPclSeed.so) exactly like the ext-temp and privacy-byte fixtures, and
-logged as fixtures by the seeder.
+Drive diagnosis parameter 55 reads ERG_OVIP_DLZ_BTEL_ATT_DG_HY_PRESENT_000
+as one unsigned byte (0 absent, 1 present) on database/user/seat 0/0/0.
+The explicit screen request is independent. See notes/STATUS-2026-12-12.md
+for NAC_RT_DRIVE_OBC. TYPE_ENERGIE is retained for compatibility with prior
+experiments. Its encoding and relevance to other consumers remain unverified.
+Both bytes are optional operator inputs. No automatic seeding.
 
 Offline only. Run:
     python3 tools/ice_pcl_fixture.py --rct-out <path>

@@ -181,10 +181,42 @@ class GuestWiring(unittest.TestCase):
         self.assertIn('LD_PRELOAD="$NAC_PCL_SEED"', text)
 
 
+class DrivePurpose(unittest.TestCase):
+    def test_stock_dbus_request(self):
+        launcher = HMI_START_SH.with_name('nac-tile-apps.sh')
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        script = """
+            . "$NAC_TILE_NAC_DIR/nac-tile-diag-env.sh"
+            nac_tile_diag_write || exit 1
+            unset NAC_RT_DRIVE_OBC NAC_RT_VEHICLE_KIND
+            NAC_TILE_LIB_ONLY=1
+            . "$1"
+            owner_or_fail() { return 0; }
+            broker() { :; }
+            call_app() { echo "$*"; }
+            show_one drive
+        """
+        for kind, enabled, purpose in [('ice', '1', 1), ('ice', '', 0),
+                                       ('ice', '0', 0), ('bev', '1', 0),
+                                       ('phev', '1', 0), ('auto', '1', 0)]:
+            with self.subTest(kind=kind, enabled=enabled):
+                env = dict(PATH=os.environ['PATH'], NAC_RT_VEHICLE_KIND=kind,
+                           NAC_TILE_WORK=temp.name, NAC_TILE_NAC_DIR=str(launcher.parent),
+                           NAC_TILE_DIAG_ENV=temp.name + '/tile.env')
+                if enabled:
+                    env['NAC_RT_DRIVE_OBC'] = enabled
+                out = subprocess.check_output(
+                    ['sh', '-c', script, 'test', str(launcher)], env=env, text=True)
+                self.assertIn('com.ovip.hmi.DriveService /ODriveHMIService '
+                              'com.ovip.hmi.DriveHMIService.sltShowDriveScreen '
+                              f'int32:{purpose}', out)
+
+
 class EnvForwarding(unittest.TestCase):
     def test_new_knobs_are_forwarded_prefixed(self):
         import env_forwarding_audit as efa
-        names = ['NAC_RT_PCL_ICE', 'NAC_RT_PCL_ICE_HY_PRESENT_BYTE',
+        names = ['NAC_RT_DRIVE_OBC', 'NAC_RT_PCL_ICE', 'NAC_RT_PCL_ICE_HY_PRESENT_BYTE',
                  'NAC_RT_PCL_ICE_TYPE_ENERGIE_BYTE']
         got = efa.audit(names)
         for name in names:
