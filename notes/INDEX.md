@@ -34,7 +34,8 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-11.md` | **Current board (authoritative):** December 11 Waves 12–14, `mms.service` ownership breakthrough, and carry-forward queue. |
+| `notes/STATUS-2026-12-12.md` | **Current board (authoritative):** 2026-12-12 milestones — G2/D3 5-of-6 counted stock HOME passes, NavKit crash counters cleared to 0, CarPlay S3 service active, Climate G4 keys live, Media G5 ownership, ~65% overall. |
+| `notes/STATUS-2026-12-11.md` | **Prior board:** December 11 Waves 12–14, `mms.service` ownership breakthrough, and carry-forward queue. |
 | `notes/STATUS-2026-12-10.md` | **Prior board:** December 10 waves and midnight wrap-up. |
 | `notes/re/home-0x20-rootcause-2026-12-12.md` | **HOME/G2:** root cause of `hw_delta=0` for counted stock HOME on all five open tiles — master-side SSW filter veto of the force-input ingress; armed vehicle-frame discriminator and G8-compliant fix. |
 | `notes/re/media-mms-launch-2026-12-10.md` | **Media:** `mms.service` multi-user closure gap and Slot 8 `ListDevices`/ownership analysis. |

@@ -12,24 +12,24 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > reference
 > [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
-**Current board (2026-12-11):** [`notes/STATUS-2026-12-11.md`](notes/STATUS-2026-12-11.md)
+**Current board (2026-12-12):** [`notes/STATUS-2026-12-12.md`](notes/STATUS-2026-12-12.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
 
-## How far along are we? (~58% overall)
+## How far along are we? (~65% overall)
 
-In plain English: **the real car OS boots on a Mac, shows the real home screen, and opens 5 of the 6 main car apps**, with zero fake/redrawn screens. What is still missing is wiring up the car's background data services (so apps show rich content instead of empty states), fixing Navigation's crash, making the physical HOME button reliably return to the home screen, and getting cold boot under 45 seconds.
+In plain English: **the real car OS boots on a Mac, shows the real home screen, and 5 of the 6 main car apps now complete their full journey — open the real app, use it, and return to the home screen — with the car's own HOME button path**. Navigation's crash counters now read zero, but it still exits before it can be counted, so 6/6 is not yet claimed. What is still missing is wiring up the car's background data services (so apps show rich content instead of empty states), Navigation's map screen, and getting cold boot under 45 seconds.
 
 | Area | Progress | Plain-English status |
 |---|---:|---|
 | **Boot & Home Screen (G1)** | **75%** | Real Linux kernel, rootfs, carousel and sidebars boot and respond to mouse-as-touch (~63 s default, ~46 s experimental). Occasional startup stalls and the ≤45 s target are still open. |
-| **Opening Apps & HOME (G2)** | **55%** | 5 of 6 shipped apps (Media, Phone, Settings, Drive, Apps) open and render real frames. Navigation still crashes (`rc=139`) and counted stock HOME return is not yet passing. |
+| **Opening Apps & HOME (G2/D3)** | **85%** | **5 of 6 tiles PASS counted stock HOME**: Media, Drive, Apps, Settings and Phone each open with real frames, receive the stock vehicle input command 0x20, and return to the carousel with a counted `requestShow` (`open=true`, `home=true`, `show_delta=1`, `verdict=pass`). Navigation remains: its crash counters are cleared to 0, but it still exits before bus ownership. |
 | **Clock & Temperature Bar (G3)** | **90%** | Real clock and temperature text render in the shipped UI ([accepted capture](evidence/statusline-2026-12-06/window-b-run1/VERDICT.md)). A compositor fix for the misplaced right-sidebar gear icon is merged (pending 1 gated visual check). |
-| **Climate / AC (G4)** | **60%** | Real Climate screen renders, owns its D-Bus service, consumes mock sensor signals, and now reads `ST_CLIM_TYPE_CFG=1`, `ST_CLIM_TYPING_CFG=1`, and `ST_CLIM_AC_MAX_CFG=1` through the real PCL + diagnosis path. |
-| **Media / Radio (G5)** | **50%** | Media app opens, stock writer creates a valid track DB, and shipped `/usr/bin/mms` now starts and owns `com.contiautomotive.Multimedia` in 4 s (`NAC_RT_MMS_SERVICE=1`); browsing/playback next. |
+| **Climate / AC (G4)** | **60%** | Real Climate screen renders, owns its D-Bus service, consumes mock sensor signals, and reads `ST_CLIM_TYPE_CFG=1`, `ST_CLIM_TYPING_CFG=1`, and `ST_CLIM_AC_MAX_CFG=1` live through the real PCL + diagnosis path. Interactive controls next. |
+| **Media / Radio (G5)** | **50%** | Media app opens, stock writer creates a valid track DB, and shipped `/usr/bin/mms` owns `com.contiautomotive.Multimedia` in 1–4 s; `ListDevices(0)` returns `NoDevicesConnected` and the `CreateCustomDevice(iss)` signature is captured. Browsing/playback next. |
 | **Apps / Internet (G6)** | **30%** | App opens and D-Bus tracing works, but mock internet connectivity/content isn't driving rendered pages yet. |
-| **Settings & ICE Mode (G7)** | **50%** | Settings opens and receives clicks; an opt-in hit probe and an ICE-mode (non-EV) PCL fixture are merged, but sub-screen navigation and profile names are still open. |
+| **Settings & ICE Mode (G7)** | **50%** | Settings opens, receives clicks, and now passes the full counted stock-HOME journey; sub-screen navigation and profile names are still open. |
 | **Zero Fake UI & Safety (G8)** | **100%** | Every pixel comes from the shipped binaries/QML (`snapshot=on`, never writes firmware). |
-| **Apple CarPlay (P5)** | **25%** | Feasibility, Mac USB probe, and complete live W-CARPLAY-S1 ownership sweep (`CPS1_DONE`) done; real iPhone USB passthrough is ruled out, staged virtualized harness S1–S3 is next. |
+| **Apple CarPlay (P5)** | **45%** | Feasibility, Mac USB probe, full S1 ownership sweep, and S3: the shipped `ovip-sys-conn-carplayapplication.service` is now **active** (`pid=1490`) with a counted boot witness (`boot_rc=0`). Interface export (`owned_interface=false`) is being diagnosed; no phone session attempted. |
 
 ## At a glance (technical summary)
 
@@ -37,9 +37,9 @@ In plain English: **the real car OS boots on a Mac, shows the real home screen, 
 |---|---|---|
 | Real firmware boot | **Partial** | Real carousel and sidebars render on healthy boots; intermittent master startup failures remain. A stock-lane zero-failed-unit run is documented, not guaranteed every boot. |
 | Boot budget | **≤45 s unmet** | A branch-only settled A/B measured 63.5/63.0 s baseline and 45.8/47.4 s with faster entry pacing; this is experimental, not a released default or accepted target (§7.18). |
-| Shipped apps and HOME | **Five apps rendered; HOME unproven** | The latest six-tile wave reported open frames for Media, Phone, Settings, Drive and Apps. No tile passed the counted stock HOME proof. Navigation did not open. |
+| Shipped apps and HOME | **5 of 6 tiles pass counted stock HOME** | Media, Drive, Apps, Settings and Phone each pass the counted stock-HOME proof (`open=true`, `home=true`, `show_delta=1`, `verdict=pass`, `ROOTFS_SHA_MATCH=YES`). Navigation is the only uncounted tile. |
 | Clock and temperature | **Visible in shipped UI** | [An accepted shared-window capture](evidence/statusline-2026-12-06/window-b-run1/VERDICT.md) shows both. The mock outside-temperature sensor path remains unproven. |
-| Navigation | **No map screen** | Factory-data and navcore-provider legs are proven. Owner map data was staged read-only, but NavKit still exits 139; the exact missing dependency is unresolved (§7.11b). |
+| Navigation | **No map screen; crashes cleared** | NavKit's two crash counters (`0x38f8b2cc`, `0x3823a168`) now read 0 with early shipped FDWatcher init, but NavKit still exits before D-Bus ownership; no map frame yet (§7.11b). |
 | Climate, Media, Settings, Phone, Internet | **Incomplete data journeys** | Opening an app or owning a provider does not prove realistic content, playback, climate or connectivity. See the [goal table](GOALS.md#0-g-list--the-11-bar-canonical). |
 | Instant boot | **Experimental; usable resume unproven** | VM snapshots can be created, but the measured resume attempts stalled; no fresh post-restore interaction or five-second claim (§7.17). |
 | Screen inventory and input bar | **Tools available** | The offline screen inventory and input-bar tooling do not themselves prove complete runtime journeys. |
@@ -47,7 +47,7 @@ In plain English: **the real car OS boots on a Mac, shows the real home screen, 
 
 Numbered historical references point to the
 [investigation archive](notes/STATUS-2026-11-29.md). The
-[current board](notes/STATUS-2026-12-08.md) owns capability status and next steps.
+[current board](notes/STATUS-2026-12-12.md) owns capability status and next steps.
 
 ## Performance model (why TCG, not a hypervisor VM)
 
@@ -81,8 +81,9 @@ GPU/IPU, and still 2–4× slower than native.
 - Boot the real OS and interact with the carousel on a healthy run; both
   sidebar surfaces can render.
 - Open the shipped Media, Phone, Settings, Drive and Apps binaries and see
-  their real first frames. A first frame is not proof of a complete open,
-  stock-HOME return and relaunch journey.
+  their real first frames, and complete the full open-use-return journey: the
+  stock HOME path counts a new carousel `requestShow` on all five (5/6 tiles;
+  Navigation still pending).
 - See readable clock and temperature text in the accepted shared-window run.
 - Open the stock FOM popup over the carousel.
 - Drive the emulated USB device model against the shipped kernel probe path.
@@ -96,10 +97,10 @@ the stream.
 
 ## What is being worked on
 
-The primary goal is a functional one-to-one VM: reliable startup, stock HOME
-and app switching, a real navigation map and realistic app data through stock
-interfaces. Boot speed is a parallel goal. The
-[current board](notes/STATUS-2026-12-08.md) owns the live queue and evidence.
+The primary goal is a functional one-to-one VM: 6/6 tiles through counted
+stock HOME (5/6 done), realistic app data through stock interfaces, a real
+navigation map, and reliable startup. Boot speed is a parallel goal. The
+[current board](notes/STATUS-2026-12-12.md) owns the live queue and evidence.
 
 ## Blockers that need data or a decision
 
@@ -189,7 +190,7 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 ## Docs
 
 1. [`GOALS.md`](GOALS.md) — canonical goals, the 1:1 G-list, Definition of Done, operating rules.
-2. [`notes/STATUS-2026-12-07.md`](notes/STATUS-2026-12-07.md) — **current verified state** and open discriminators; earlier boards are historical.
+2. [`notes/STATUS-2026-12-12.md`](notes/STATUS-2026-12-12.md) — **current verified state** and open discriminators; earlier boards are historical.
 2b. [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) — parallel-agent rules: gate slots, ports, capacity.
 3. [`notes/INDEX.md`](notes/INDEX.md) — which note is current vs historical.
 4. [`FIRMWARE.md`](FIRMWARE.md) / [`ASSETS.md`](ASSETS.md) — firmware source, layout, out-of-band assets.

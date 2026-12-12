@@ -1,6 +1,6 @@
 # GOALS — canonical project goals, Definition of Done, and operating plan
 
-**Status:** plan of record · **last consolidated:** 2026-11-27 ·
+**Status:** plan of record · **last consolidated:** 2026-12-12 ·
 **Owner:** vehicle owner (`rootedetc`) · **repo:** private monorepo
 `https://github.com/rootedetc/peugeot-nac-emulator`
 
@@ -16,15 +16,15 @@ read-only-backing overlay exception in `AGENTS.md`.
 
 The numbered capabilities the emulator must reach. Each row names its
 acceptance test and where its evidence lives. Status column is mirrored from
-`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-10.md`); this table is the goal board, STATUS is the live
+`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-12.md`); this table is the goal board, STATUS is the live
 queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
 fixtures, fake units, fake phone) so the REAL UI renders real screens;
 host-drawn UI presented as progress is forbidden and gets reverted (G8).
 
 | # | Capability | Est. % | Acceptance | Evidence / status |
 |---|---|---:|---|---|
-| G1 | Full boot: real kernel + real rootfs + shipped HMI → carousel + both sidebars, mouse-as-touch | **75%** | Single command, no manual guest commands; stock lane PASS with **0 failed units**. Boot budget (owner directive 2026-11-28: "much better"): **stage 1 ≤ 45 s**, stretch **≤ 30 s** by `tools/bench_boot.py`; old 90 s D0 remains a floor, not the target | 🟢 90 s floor met (`evidence/boot-bench/mac-d0-boot{1,2}.json`, 65.5/78.1 s) + `evidence/p0-stock-mac7/`. Settled A/B: 63.5/63.0 s default vs 45.8/47.4 s experimental pacing. **≤45 s unmet**; intermittent master-init stall remains. See [current board](notes/STATUS-2026-12-10.md). |
-| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | **55%** | `tools/six_tile_witness.py` / `tools/g2_combined.py`: per tile `open=true` (real frame pixels) and `home=true` from the **stock vehicle input command 0x20** (`ClientBroker::sltForceInputNotification` → `CommandManager` → `requestShow(HMI_2115)`), proved by a counted new carousel requestShow | 🟡 **Five apps open with real frames; all-six journeys unmet.** Nav still exits 139 and counted stock HOME return is not yet passing. See [current board](notes/STATUS-2026-12-10.md). |
+| G1 | Full boot: real kernel + real rootfs + shipped HMI → carousel + both sidebars, mouse-as-touch | **75%** | Single command, no manual guest commands; stock lane PASS with **0 failed units**. Boot budget (owner directive 2026-11-28: "much better"): **stage 1 ≤ 45 s**, stretch **≤ 30 s** by `tools/bench_boot.py`; old 90 s D0 remains a floor, not the target | 🟢 90 s floor met (`evidence/boot-bench/mac-d0-boot{1,2}.json`, 65.5/78.1 s) + `evidence/p0-stock-mac7/`. Settled A/B: 63.5/63.0 s default vs 45.8/47.4 s experimental pacing. **≤45 s unmet**; intermittent master-init stall remains. See [current board](notes/STATUS-2026-12-12.md). |
+| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | **85%** | `tools/six_tile_witness.py` / `tools/g2_combined.py`: per tile `open=true` (real frame pixels) and `home=true` from the **stock vehicle input command 0x20** (`ClientBroker::sltForceInputNotification` → `CommandManager` → `requestShow(HMI_2115)`), proved by a counted new carousel requestShow | 🟢 **5 of 6 tiles PASS counted stock HOME** (`open=true`, `home=true`, `show_delta=1`, `home_proof=counted-requestShow-1`, `verdict=pass`, `ROOTFS_SHA_MATCH=YES`): Media (`d91c9436`, `evidence/g2-home-w39-media-2026-12-12-slot3/`), Drive (`a31cc4d0`, `evidence/g2-home-w41-drive-2026-12-12-slot1/`), Apps (`1bf57510`, `evidence/g2-home-w41-apps-2026-12-12-slot2/`), Settings (`b3523fe1`, `evidence/g2-home-w42-settings-2026-12-12-slot1/`), Phone (`06696d21`, `evidence/g2-home-w42-phone-2026-12-12-slot2/`). Only Navigation remains open for 6/6. **NavKit milestone:** with early shipped FDWatcher init, both crash counters are cleared to 0 (`0x38f8b2cc=0`, `0x3823a168=0`, `FDWATCH after=0x75414f18`, `944cb8a1`, `evidence/nav-astra-fdwatch-2026-12-12-slot8/`); NavKit still exits before bus ownership. See [current board](notes/STATUS-2026-12-12.md). |
 | G3 | Status line: real HH:MM clock + temperature rendered by the shipped UI | **90%** | Stock-lane PNG with real clock/temp text read from group data; no fake text | 🟢 **ACCEPTED 2026-12-06** (`53be85c8`): real shared-window 1920×720 frame shows clock and temperature text; 0 failed units/crashes. Sidebar right-bar gear placement fix merged (`6243983f`, pending 1 gated check); mock outside-temp sensor path open. |
 | G4 | Climate/AC: real climate UI driven by mock CAN/sensor data through real service paths | **60%** | Climate screen frame from shipped QML fed by mock sensor providers | 🟡 **Real frame + `ClimateService` ownership + mock signal consumption + `ST_CLIM_TYPE_CFG=1`/`ST_CLIM_TYPING_CFG=1`/`ST_CLIM_AC_MAX_CFG=1` verified via real PCL** (`evidence/climate-g4-rct-2026-12-11-slot3/`). Full interactive controls acceptance remains open. |
 | G5 | Media: mock song/library data through real persistence (RCT/PCL); real Media app browses and plays | **50%** | Media app browsing mock library + playback state via real audio service | 🟡 Media app opens, stock writer produces a valid 31.7 KB SQLite DB (`evidence/media-quiescent-stock-db-2026-12-10-slot7/`), and shipped `/usr/bin/mms` now starts and owns `com.contiautomotive.Multimedia` in 4 s (`NAC_RT_MMS_SERVICE=1`, `evidence/mms-service-optin-2026-12-11-slot8/`); browsing/playback next. |
@@ -74,18 +74,18 @@ core emulator milestones (P1, P2) are green, because it depends on them
 
 A single command boots the real firmware in QEMU and, without manual guest
 commands, reaches a usable full HMI. Acceptance wording derives from the 2026-11-27
-snapshot; current evidence and limitations are on `notes/STATUS-2026-12-10.md`.
+snapshot; current evidence and limitations are on `notes/STATUS-2026-12-12.md`.
 
 | # | Criterion | Current scope and historical evidence |
 |---|---|---|
-| D0 | **Engineering budget (added 2026-11-27; tightened 2026-11-28):** cold boot → carousel **stage 1 ≤ 45 s, stretch ≤ 30 s** on the owner Mac, measured by `tools/bench_boot.py`; no manual guest commands. The original ≤ 90 s number is a floor | 🟢 Historical 90 s floor met, 65.5/78.1 s. **≤45 s unmet**: settled default-pace baseline 63.5/63.0 s; experimental faster entry pace 45.8/47.4 s, all 7 markers, zero gate wait (`zeron/orch-boot45-entrypace` `b8c503a`). The experiment is not a released default or a stock-lane reliability verdict. See [current board](notes/STATUS-2026-12-07.md). |
+| D0 | **Engineering budget (added 2026-11-27; tightened 2026-11-28):** cold boot → carousel **stage 1 ≤ 45 s, stretch ≤ 30 s** on the owner Mac, measured by `tools/bench_boot.py`; no manual guest commands. The original ≤ 90 s number is a floor | 🟢 Historical 90 s floor met, 65.5/78.1 s. **≤45 s unmet**: settled default-pace baseline 63.5/63.0 s; experimental faster entry pace 45.8/47.4 s, all 7 markers, zero gate wait (`zeron/orch-boot45-entrypace` `b8c503a`). The experiment is not a released default or a stock-lane reliability verdict. See [current board](notes/STATUS-2026-12-12.md). |
 | D1 | Real WHD carousel + both status bars, real clock/date and temperature text | 🟡 Real carousel and both status bars; G3 verified visible clock and temperature in a shared-window capture. A visible date and the mock-sensor temperature path remain unproven. |
-| D2 | All six tiles open their **shipped** binaries and show a real app screen: Media, Phone, Navigation, Applications/Internet, Settings, Drive | 🟡 Several tiles have real open-frame evidence, including recent Media/Settings and Apps runs; Nav still aborts. An all-six pass is unmet. |
-| D3 | Sidebar HOME returns to the carousel; app switching and relaunch work | 🔴 Unmet under the current counted stock-HOME rule; earlier tile HOME claims are stale and recent Media/Settings host-focus-only results were rejected. |
+| D2 | All six tiles open their **shipped** binaries and show a real app screen: Media, Phone, Navigation, Applications/Internet, Settings, Drive | 🟢 5 of 6 tiles pass counted stock HOME with real open + HOME-return frames (Media/Drive/Apps/Settings/Phone, see G2 evidence); Navigation still exits before bus ownership. An all-six pass is unmet. |
+| D3 | Sidebar HOME returns to the carousel; app switching and relaunch work | 🟢 Met on 5 of 6 tiles under the counted stock-HOME rule (`open=true`, `home=true`, `show_delta=1`, `home_proof=counted-requestShow-1`); Navigation remains the exception. |
 | D4 | Vehicle-dependent screens show **mock data** through the same service interfaces as the car (speed, gear, fuel/range, odometer, temperatures, doors, climate, drive/eco) | 🔴 partial: sensor/vehicle mocks exist, not wired to screens |
 | D5 | Radio/media mock tuner, station list, source list, playback state; null audio sink | 🔴 mocks exist, walled off in radio/audio hooks |
 | D6 | Phone shows real "no phone connected"/paired states from a mock telephony/BT stack; CarPlay service state visible, real iPhone session out of scope | 🟡 phone tile renders; mock stack minimal |
-| D7 | Navigation reaches its real map/guidance screen with mock GPS + local map dataset; Internet reaches its real primary panel with mock connection | 🔴 Navcore provider calls were observed. The owner map archive has been delivered and data staged read-only, but NavKit still exited 139; the exact cause and `ROOT.NDS` layout remain unproven. No map frame. Internet has a real open frame; connectivity content is pending. |
+| D7 | Navigation reaches its real map/guidance screen with mock GPS + local map dataset; Internet reaches its real primary panel with mock connection | 🟡 NavKit crash counters cleared to 0 (`944cb8a1`), but NavKit still exits before bus ownership; no map frame. Internet has a real open frame; connectivity content is pending. |
 | D8 | **No fake renders:** all UI pixels from shipped binaries/QML; mocks only provide data/services, never draw or replace a screen | ✅ enforced; the only host stand-ins are the missing compositor placement and input mapping, both documented |
 | D9 | Machine-checkable acceptance run (`tools/full_os_witness.py`) captures PNG + marker per screen and exits 0 only when all above pass | 🟡 `tools/six_tile_witness.py` is the current harness; `tools/full_os_witness.py` exists but acceptance is not green |
 | D10 | Snapshot-only boot (read-only rootfs, `snapshot=on`), writes no NAND/eMMC/SWL; reboot restores stock behaviour | ✅ for the normal snapshot lane; instant boot is a separate scoped disposable-overlay exception, not evidence that resume works. |
@@ -119,11 +119,14 @@ The owner accepts roughly 46–47 s for now and has de-prioritized further speed
 optimization in favor of end-to-end UI functionality; the formally stated
 ≤45 s goal above remains unmet unless explicitly revised.
 
-**Current focus (2026-12-06):** P3 real-UI breadth (HOME dispatch, status-line
-pixels, navigation and realistic app data) and reliable startup are the critical
-path; the boot stage-1 ≤45 s / stretch ≤30 s lane runs in parallel. P0's historic
-floor and P1's historical milestone remain evidenced, not the current boot target. The CarPlay track
-(P4/P5) resumes once P3 capability evidence lands.
+**Current focus (2026-12-12):** P3 real-UI breadth is mostly delivered — five
+of six tiles pass counted stock HOME, NavKit's crash counters are cleared to 0
+and its clean-exit cause is the last G2/D3 open item, and CarPlay S3 has the
+shipped service active (`pid=1490`). Realistic app data (Media browsing/playback,
+Climate interactive controls, Internet connectivity content), reliable startup,
+the boot stage-1 ≤45 s / stretch ≤30 s lane and Navigation's map screen are the
+remaining critical path. The CarPlay track (P4/P5) continues as service-state
+evidence lands.
 **CarPlay (goal 7) status:** feasibility researched 2026-11-27 and turned into
 the reviewed note `notes/CARPLAY-FEASIBILITY-2026-11-27.md` (wired NCM
 `g_ffs` gadget path + MFi-coprocessor iAP2 + fixed 7SD/7HD screen types all
@@ -230,7 +233,7 @@ that will become its future repo. If unsure, ask/record in
 ## 7. Where to start
 
 1. This file.
-2. `notes/STATUS-2026-12-08.md` — current verified state and priorities.
+2. `notes/STATUS-2026-12-12.md` — current verified state and priorities.
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — gate and evidence discipline.
 5. `notes/UPSTREAM-WATCH-2026-11-27.md` — external context (what exists publicly).
