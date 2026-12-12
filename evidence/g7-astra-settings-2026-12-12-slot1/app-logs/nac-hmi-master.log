@@ -1,0 +1,2 @@
+NAC_FAKE_UNIT_START unit=ovip-sys-hmi-uifwkmasterprocess.service pid=1322 t=1795513267 argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_FAKE_UNIT ok unit=ovip-sys-hmi-uifwkmasterprocess.service pid=1322 path=/system/ovip-sys-hmi-uifwkmasterprocess.service

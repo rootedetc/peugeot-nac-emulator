@@ -1,0 +1,2 @@
+NAC_FAKE_UNIT_START unit=node-state-manager.service pid=558 t=1207 argv=/usr/bin/NodeStateManager
+NAC_FAKE_UNIT ok unit=node-state-manager.service pid=558 path=/system/node-state-manager.service
