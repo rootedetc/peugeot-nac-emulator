@@ -253,7 +253,8 @@ class TestSpySourceContract(unittest.TestCase):
                          "nav spy guard/append + holder guard/append + "
                          "crash compose + four launch words")
         self.assertIn("NAC_RT_NAV_OPEN_SPY", self.hmi)
-        self.assertIn("NAC_RT_TILE_DIAG_WRITE", self.hmi)
+        self.assertIn("NAC_RT_TILE_DIAG_ENV_WRITTEN", self.hmi)
+        self.assertIn("NAC_RT_TILE_DIAG_ENV_WRITE_FAILED", self.hmi)
 
     def test_evidence_prints_the_spy_log(self):
         self.assertIn("SIX_NAV_SPY", self.evidence)

@@ -119,6 +119,9 @@ class FixtureHarnessTest(unittest.TestCase):
         self.assertIn("PASS second_roundtrip rc=0", txt)
         self.assertIn("PASS word_v34_is_zero w=0x0", txt)
         self.assertIn("fails=0", txt)
+        self.assertIn("match_location34=1", txt)
+        self.assertIn("match_location34=0", txt)
+        self.assertEqual(txt.count("refused=not_our_block"), 5)
         # the markers the console must carry in run4
         shape = [l for l in txt.splitlines() if "NAC_NAV_HOLDER SHAPE " in l]
         guess = [l for l in txt.splitlines()
@@ -135,7 +138,7 @@ class FixtureHarnessTest(unittest.TestCase):
         self.assertEqual(gk["vptr_off"], "0x38")
         self.assertEqual(gk["mutex"], "0x38")
         self.assertEqual(gk["vptr_word"], "0xe5843038")
-        self.assertEqual(gk["dtor_thunk"], "0xe5843014")
+        self.assertEqual(gk["zeroes_mutex"], "0")
         fk = dict(t.split("=", 1) for t in fix[0].split() if "=" in t)
         self.assertEqual(fk["mutex_roundtrip"], "0")
         self.assertEqual(fk["errno_name"], "0")
@@ -179,9 +182,7 @@ class SourceShapeTest(unittest.TestCase):
         for write in ("(volatile u32 *)(o + FX_VPTR) =",
                       "(volatile u32 *)(o + FX_V34W)"):
             self.assertLess(body.index(write), probe, write)
-        self.assertIn("g_obs_frozen_v34 = *(volatile u32 *)(o + FX_V34W);",
-                      body)
-        self.assertLess(body.index("g_obs_frozen_v34"), probe)
+        self.assertNotIn("g_self_observer", self.src)
 
     def test_the_conflict_is_named_in_the_source(self):
         self.assertIn("0x38f8b2c8", self.src)
@@ -191,12 +192,12 @@ class SourceShapeTest(unittest.TestCase):
         self.assertIn("NAC_NAV_HOLDER CONSUMER va=", self.src)
 
     def test_observer_slot_stores_into_the_object(self):
-        slot = self.src[self.src.index("static void slot_register(void)"):]
-        slot = slot[:slot.index("static void slot_registration(void)")]
-        self.assertIn("top = self & ~0x7fUL", slot)
+        slot = self.src[self.src.index("static ulong slot_register(ulong self, ulong obs)"):]
+        slot = slot[:slot.index("static ulong slot_base(")]
+        self.assertIn("self != top", slot)
         self.assertIn("*(volatile u32 *)(top + FX_REG) = (u32)obs;", slot)
         self.assertIn("refused=not_our_block", slot)
-        self.assertIn("mov r0, #0", slot)
+        self.assertNotIn("bx lr", slot)
 
     def test_mutex_errors_are_named_not_guessed(self):
         self.assertIn('case 22: return "EINVAL";', self.src)

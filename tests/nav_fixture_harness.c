@@ -139,9 +139,40 @@ int main(int argc, char **argv)
     if (*(volatile u32 *)(o + FX_V34W) != 0) fails++;
 
     /* --- 3. the slot the shipped consumer would call -------------------- */
-#if !ARM_CALLS
-    printf("NOTE slot_entries are asm-only (ARM_CALLS=0): not exercised here\n");
-#endif
+    {
+        ulong (*reg)(ulong, ulong) = (ulong (*)(ulong, ulong))g_fixture_vt[SLOT_REG/4];
+        ulong top = (ulong)o;
+        u32 observer = 0x38f8b2acU + 8 + img(0x38f8b324UL) + 0x44;
+        u32 *stored = (u32 *)(o + FX_REG);
+        u8 before[FX_SIZE];
+        want(0x38f8b3c4, img(0x38f8b3c4), 0xe3a00048, "location_size");
+        want(0x38f8b3c8, img(0x38f8b3c8), 0xebb07f30, "operator_new");
+        want(0x38f8b3d0, img(0x38f8b3d0), 0xebffffd6, "location_factory");
+        want(0x38f8b2a4, img(0x38f8b2a4), 0xe1a00005, "manager_in_r0");
+        want(0x38f8b2b0, img(0x38f8b2b0), 0xe2841034, "observer_in_r1");
+        want(0x38f8b2d0, img(0x38f8b2d0), 0xe59ec008, "manager_slot8");
+        g_nmaps = 2;
+        g_maps[0].start = top;
+        g_maps[0].end = top + FX_SIZE;
+        strcpy(g_maps[0].perms, "rw");
+        g_maps[1].start = (ulong)&observer;
+        g_maps[1].end = (ulong)&observer + 4;
+        strcpy(g_maps[1].perms, "r");
+        memcpy(before, o, FX_SIZE);
+        if (reg(0, 1) || reg(top + 0x34, 2) || reg(top + 4, 3)) fails++;
+        g_maps[0].perms[1] = '-';
+        if (reg(top, 4)) fails++;
+        g_maps[0].perms[1] = 'w';
+        *(u32 *)o ^= 1;
+        if (reg(top, 5)) fails++;
+        *(u32 *)o ^= 1;
+        if (memcmp(o, before, FX_SIZE)) fails++;
+        if (reg(top, (ulong)&observer) || *stored != (u32)(ulong)&observer) fails++;
+        observer = 0;
+        if (reg(top, (ulong)&observer) || reg(top, 7) || *stored != 7) fails++;
+        *stored = 0;
+        if (memcmp(o, before, FX_SIZE)) fails++;
+    }
     printf("fails=%d\n", fails);
     return fails ? 1 : 0;
 }

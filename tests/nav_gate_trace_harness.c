@@ -15,9 +15,7 @@
  *     what the note says it means;
  *   - the fixture shape must put its `pthread_mutex_t` at the SAME offset the
  *     shipped body locks (this+0x38), and leave the register-observer slots
- *     and the polling flag outside it.  The +0x3c/+0x40/+0x44 secondary vptr
- *     words DO land inside those 24 bytes: that is the shipped ctor's own
- *     order (vptrs first, member ctor second), which build_fixture() copies.
+ *     and the polling flag outside it.
  *   - the site redirection must be encodable from a SIMULATED preload mapping
  *     to a SIMULATED library mapping, and the retired private-copy retarget
  *     must be shown NOT encodable from a realistic layout -- the run2
@@ -204,17 +202,12 @@ int main(int argc, char **argv)
 
     /* 4. the fixture shape.  The mutex MUST be at the offset the shipped body
      *    locks (this+0x38, 0x3823a150 `add r6,r0,#56`), the same offset the
-     *    ctor builds its member at (0x3819d574).  The +0x3c/+0x40/+0x44
-     *    secondary vptr words fall inside the 24-byte mutex: the shipped ctor
-     *    writes them BEFORE the member ctor, and build_fixture() copies that
-     *    order, so this is required rather than forbidden. */
+     *    ctor builds its member at (0x3819d574). */
     printf("fixture size=0x%x mutex=[0x%x,0x%x) ctor_mutex=0x%x abi_mutex=0x%x\n",
            (unsigned)FX_SIZE, (unsigned)FX_MUTEX, (unsigned)FX_MUTEX_END,
            (unsigned)NAVKIT_CTOR_MUTEX_OFF, (unsigned)NAVKIT_GATE_MUTEX_OFF);
-    printf("fixture vptr_words=0x%x,0x%x,0x%x,0x%x,0x%x reg=0x%x/0x%x\n",
-           (unsigned)FX_VPTR, (unsigned)FX_VPTR2, (unsigned)FX_V34W,
-           (unsigned)FX_V3CW, (unsigned)FX_V44W,
-           (unsigned)FX_REG, (unsigned)FX_REG_OBS);
+    printf("fixture vptr_words=0x%x,0x%x reg=0x%x\n",
+           (unsigned)FX_VPTR, (unsigned)FX_VPTR2, (unsigned)FX_REG);
     if ((unsigned)FX_MUTEX != (unsigned)NAVKIT_GATE_MUTEX_OFF) {
         printf("mutex offset differs from the gate body's this+0x38\n");
         bad = 1;
