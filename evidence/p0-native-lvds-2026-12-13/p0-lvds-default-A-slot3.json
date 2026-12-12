@@ -1,0 +1,344 @@
+{
+  "schema": "p0-lvds-evidence-summary/1",
+  "run": "p0-lvds-default-A-slot3",
+  "description": "A/B run A: NAC_STOCK_LVDS default (on, via gal_shim); Slot-3 preference, gate assigned Slot 3",
+  "source_dir": "/tmp/w61-lvds-default-slot3 (unsanitized original; raw console deliberately NOT committed)",
+  "commit_under_test": "c5cf0eca",
+  "provenance": {
+    "witness_sha256": "f1d8d36105c628f447ce7a9afb514c852c74705fb2061afe31b90e9fff676bbe",
+    "run_native_qemu_sh_sha256": "08feaa35825ce77abdbd15f9ebb7a544ff3bde073d6b71ee38b22dcdf695df5d",
+    "run_native_qemu_sha_matches_commit": true,
+    "witness_tool": "tools/native_p0_witness.py"
+  },
+  "mode": "stock-os-p0",
+  "display": "none",
+  "slot": "gate-assigned Slot 3 for both A/B runs (Slot-4 preference clamped; orchestrator-reported, gate keeps no persistent log)",
+  "qemu": {
+    "pid": 24645,
+    "snapshot_on": true,
+    "argv_summary": "qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -display none -serial stdio -nic none -qmp unix:<run>/q.sock -kernel zImage -dtb board.dtb -initrd boot.img -append systemd.unit=nac-full-os.target -drive rootfs-sd.img,snapshot=on -device sd-card -device usb-tablet (paths stripped; full argv only in the uncommitted /tmp original)",
+    "argv_sha256": "12bb9bd509398732c33316db7c639c84e667aa8ab2562594ca9ec9d5e9b9d7f5"
+  },
+  "flags": {
+    "NAC_STOCK_GAL_SHIM": "1",
+    "NAC_STOCK_LVDS": "default-on (NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay)",
+    "native_fb_bridge": "excluded"
+  },
+  "gal_shim": {
+    "gal_shim_sha256": "04c23440dc62cf0ba3893da02fb5c279be3c02b376080d1219d8f000e4a9e1ed",
+    "gal_shim_bytes": 68284,
+    "gal_core_stub": "created c 1:3 mode=0660",
+    "gal_bind": "bound /tmp/nac/libGAL.so over /usr/lib/libGAL.so"
+  },
+  "verdict": {
+    "pass": false,
+    "rendering": "no-report",
+    "report_timeout": true,
+    "last_confirmed_stage": "NAC_FULLOS_HMI_ASSETS_DONE",
+    "wall_s": 110.8,
+    "input_phase_started": "report-timeout"
+  },
+  "readiness_times_guest_s": {
+    "mxsfb_lcdif": 4.208034,
+    "initrd_entry": 4.598737,
+    "rootfs_mounted": 5.0237,
+    "stage_done": 5.025086,
+    "bus_ready": 19.937549,
+    "prepare_done": 19.937549,
+    "galcore_stub_created": 22.014882,
+    "gal_bind_bound": 23.047343,
+    "usb_tablet_enumerated": 23.239349,
+    "hid_generic_bound": 23.266317,
+    "dlt_booted": 20.84061,
+    "hmi_assets_done": 25.671938,
+    "broker_master_owned": 25.671938,
+    "_method": "guest kernel seconds of the last kernel-timestamped console line before the marker (lower bound; the kernel goes quiet after ~25 s, so late markers are unbounded above in this console)"
+  },
+  "display_stack_observer": {
+    "observer_samples_uptime_s": [
+      17.27,
+      20.85,
+      28.54,
+      38.17,
+      49.4
+    ],
+    "dispmgr_watchdog_pings_monotonic_s": [
+      22.74877,
+      28.756432,
+      37.835705,
+      47.127645
+    ],
+    "dispmgr_unit_failed": false,
+    "lvds_module": [
+      "absent",
+      "present"
+    ],
+    "dev_lvds_ts": "present",
+    "bus_owner_states": {
+      "DisplayConfigurationService": [
+        "0"
+      ],
+      "DisplayManager": [
+        "0",
+        "1"
+      ],
+      "sensor": [
+        "0",
+        "1"
+      ],
+      "sensorserver": [
+        "0",
+        "1"
+      ]
+    },
+    "note": "early passive DispMgr observer lines (NAC_DISPMGR_*); the late ~90-110 s witness readback found no live winston/DispMgr/SurfaceManager processes (all pid=0) \u2014 exit times/causes are not in the console"
+  },
+  "white_fill": {
+    "observed": true,
+    "detail": "all post-boot 1920x720 frames are a uniform #ffffff fill (1382400/1382400 px non-black, 1 distinct colour); sequence: 640x480 boot splash (#aaaaaa text on black) -> 2x uniform #000000 -> uniform #ffffff for every pre/control/post frame; identical with LVDS on and off",
+    "cause": "UNRESOLVED (the fill source is unbound; traced further in c5cf0eca, no UI content)"
+  },
+  "input": {
+    "zero_delta": {
+      "post_click_min_px": 0,
+      "anim_floor_px": 0,
+      "causal": false,
+      "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+      "fact": "the QMP click at (960,360) produced a ZERO-pixel frame delta"
+    },
+    "delivery": {
+      "qmp_errors": [],
+      "kernel_bind_input0": false,
+      "hid_generic": true,
+      "verdict": "no-claim",
+      "fact": "QMP accepted the event (no errors) but whether it reached the guest HID stack is unproven",
+      "guest_input_devices": "LVDS on: Continental Local Gestures/Global Gestures/Handwriting take input0/input1/input2, QEMU USB Tablet = input3 (kernel_bind_input0=false); LVDS off: no Continental virtual input devices, QEMU USB Tablet = input0 (kernel_bind_input0=true)"
+    },
+    "distinct": true,
+    "note": "zero frame delta and delivery are recorded as SEPARATE facts: a zero delta is not evidence of failed delivery (the splash/fill frames are static) and delivery remains no-claim either way"
+  },
+  "frames": [
+    {
+      "tag": "pre-1",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": false
+    },
+    {
+      "tag": "pre-2",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": false
+    },
+    {
+      "tag": "pre-3",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": false
+    },
+    {
+      "tag": "control-1",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "control-2",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "control-3",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "post-1",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "post-2",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "post-3",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "diag-01",
+      "w": 640,
+      "h": 480,
+      "nonblack_px": 1044,
+      "colors": [
+        [
+          "#000000",
+          306156
+        ],
+        [
+          "#aaaaaa",
+          1044
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "diag-02",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 0,
+      "colors": [
+        [
+          "#000000",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "diag-03",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 0,
+      "colors": [
+        [
+          "#000000",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "diag-04",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "diag-05",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "diag-06",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    },
+    {
+      "tag": "diag-07",
+      "w": 1920,
+      "h": 720,
+      "nonblack_px": 1382400,
+      "colors": [
+        [
+          "#ffffff",
+          1382400
+        ]
+      ],
+      "pre_report": true
+    }
+  ],
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "observed only when verified below"
+  },
+  "honesty": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  }
+}
