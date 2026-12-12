@@ -1,0 +1,27 @@
+# nac-galcore-stub.service --- opt-in /dev/galcore stub (QEMU RAM-only).
+#
+# Creates the /dev/galcore device node the stock wayland.service ExecStartPre
+# (poll-for-path) and the shipped libwlxs-viv-output.so both require to exist
+# (null-device clone c 1:3; notes/re/winston-fbdev-design-2026-12-12.md §4.3).
+# QEMU-lane-only: never on real hardware, no firmware byte is touched.
+#
+# Opt-in: this unit is NOT part of the default packed image. It is added to
+# the RAM overlay only by run-native-qemu.sh with NAC_STOCK_GALCORE_STUB=1
+# (or NAC_STOCK_GAL_SHIM=1, which includes the stub) and does nothing unless
+# the image carries /run/nac-full/with-galcore-stub.
+[Unit]
+Description=NAC /dev/galcore stub device (QEMU-only RAM overlay)
+ConditionPathExists=/run/nac-full/with-galcore-stub
+Before=wayland.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+ExecStart=/bin/sh /run/nac-full/galcore-stub.sh
+TimeoutStartSec=60
+
+[Install]
+WantedBy=nac-full-os.target

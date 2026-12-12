@@ -1,0 +1,28 @@
+# nac-gal-bind.service --- opt-in software libGAL bind (QEMU RAM-only).
+#
+# Bind-mounts the software libGAL shim (staged at /tmp/nac/libGAL.so by the
+# RAM overlay) over the stock /usr/lib/libGAL.so so the shipped winston +
+# libwlxs-viv-output.so run unmodified against the separately delivered
+# nac_gal_soft2d.c implementation. Reversible with umount; no firmware byte
+# is touched; QEMU-lane-only.
+#
+# Opt-in: NOT part of the default packed image. Added only by
+# run-native-qemu.sh with NAC_STOCK_GAL_SHIM=1 and inert unless the image
+# carries /run/nac-full/with-gal-shim.
+[Unit]
+Description=NAC software libGAL bind over /usr/lib/libGAL.so (QEMU-only)
+ConditionPathExists=/run/nac-full/with-gal-shim
+After=nac-galcore-stub.service
+Before=wayland.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+ExecStart=/bin/sh /run/nac-full/gal-bind.sh
+TimeoutStartSec=60
+
+[Install]
+WantedBy=nac-full-os.target

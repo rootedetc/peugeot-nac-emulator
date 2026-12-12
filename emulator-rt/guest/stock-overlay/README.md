@@ -22,6 +22,17 @@ systemd sees:
 
 `mask.list` is the authoritative mask list. `variants/hmi-app-*.conf` holds the
 two HMI ExecStart variants (offscreen default, Xvfb with `--with-display`).
+
+## gal-shim/ (opt-in, not packed by default)
+
+`gal-shim/` holds the opt-in `/dev/galcore` stub + software libGAL overlay
+units for the stock wayland lane (`run-native-qemu.sh --stock-os` with
+`NAC_STOCK_GALCORE_STUB=1` or `NAC_STOCK_GAL_SHIM=1`; option B of
+`notes/re/winston-fbdev-design-2026-12-12.md`). The directory is not walked
+by `tools/stock_full_boot.py`, so the default packed image stays
+byte-identical; the units are appended by an extra RAM cpio built by
+`tools/build_gal_shim_overlay.py`. Flags, rollback and opt-out are documented
+in `gal-shim/README.md`.
 `scripts/startup-order.list` is the guest-visible ordering contract: report.sh
 checks every edge against the effective `systemctl show -p After`/`-p Before`
 state and emits `NAC_FULLOS_ORDER` markers; `tools/stock_full_boot.py --check`
