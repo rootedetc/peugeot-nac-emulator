@@ -19,8 +19,11 @@ def owned(text):
     return bool(
         re.fullmatch(
             r'CPS3_BEGIN\nCPS3_PID main=([1-9]\d*) owner=\1 mapped=1 iface=1\n'
-            r'CPS3_BUS first=(:\d+\.\d+) last=\2\nCPS3_DONE',
-            '\n'.join(probe))
+            r'CPS3_BUS first=(:\d+\.\d+) last=\2\nCPS3_DONE\n'
+            r'(CPS3_JOURNAL_LINES n=\d+\n)?'
+            r'(CPS3_JOURNAL .*\n)*'
+            r'(CPS3_PROC state=\S* wchan=\S* bus_fd=[01]\n)?',
+            '\n'.join(probe) + '\n')
         and f'NAC_FULLOS_UNIT unit={UNIT} active=active sub=running' in lines
         and f'NAC_FULLOS_NAME name={BUS_NAME} owner=1' in lines
         and 'NAC_FULLOS_CARPLAY_DIRECT' not in text)

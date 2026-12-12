@@ -34,6 +34,37 @@ grep -Fq '/libCarPlayDBusSvcAdaptorPlugin.so' "/proc/$main/maps" 2>/dev/null && 
 echo "CPS3_PID main=$main owner=$pid mapped=$mapped iface=$iface"
 echo "CPS3_BUS first=$unique last=$(owner)"
 echo CPS3_DONE
+# Raw unit journal tail (bounded to the last 400 lines): a count marker
+# plus the first 10 lines when the unit logged anything at all. Separates
+# "app logged a plugin failure" from "journal is empty".
+jout=$(journalctl --no-pager -b -u "$unit" -n 400 -o cat 2>/dev/null)
+jn=0
+[ -n "$jout" ] && jn=$(printf '%s' "$jout" | grep -c '')
+echo "CPS3_JOURNAL_LINES n=$jn"
+[ "$jn" -gt 0 ] && printf '%s\n' "$jout" | head -10 | sed 's/^/CPS3_JOURNAL /'
+# Lifecycle diagnostics: process state and wchan distinguish "blocked
+# before registration" from "never opened the bus" (bus_fd resolves each
+# socket fd's inode against /proc/net/unix for system_bus_socket).
+state=$(sed -n 's/^State:[[:space:]]*//p' "/proc/$main/status" 2>/dev/null | cut -d ' ' -f1)
+wchan=$(cat "/proc/$main/wchan" 2>/dev/null)
+bus_fd=0
+if [ -n "$main" ] && [ -d "/proc/$main/fd" ]; then
+    for fd in "/proc/$main"/fd/*; do
+        link=$(readlink "$fd" 2>/dev/null) || continue
+        case $link in
+            'socket:['*']')
+                inode=${link#socket:[}
+                inode=${inode%]}
+                if grep -F " $inode " /proc/net/unix 2>/dev/null |
+                    grep -Fq 'system_bus_socket'; then
+                    bus_fd=1
+                    break
+                fi
+                ;;
+        esac
+    done
+fi
+echo "CPS3_PROC state=$state wchan=$wchan bus_fd=$bus_fd"
 # Optional diagnostics only. DLT-only messages may never reach the journal.
 journalctl --no-pager -b -u "$unit" -n 300 -o cat 2>/dev/null |
     grep -Ei 'CarPlay session|loadAdaptor|CarPlayDBusSvcAdaptorPlugin|registerService|DIPO_ON_OFF|appFwk_scGetFeature' |

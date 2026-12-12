@@ -17,6 +17,15 @@ NAC_FULLOS_UNIT unit=ovip-sys-conn-carplayapplication.service active=active sub=
 NAC_FULLOS_NAME name=com.ovip.carplay.CarPlayQtService owner=1
 """
 
+DIAG_JOURNAL = ('CPS3_JOURNAL_LINES n=3\n'
+                'CPS3_JOURNAL systemd[1]: Started ovip-sys-conn-carplayapplication.service.\n'
+                'CPS3_JOURNAL CarPlayApplication: QtService starting\n'
+                'CPS3_JOURNAL CarPlayApplication: appFwk_scGetFeature DIPO_ON_OFF=0\n')
+DIAG_PROC = 'CPS3_PROC state=S wchan=do_select bus_fd=0\n'
+DIAG = DIAG_JOURNAL + DIAG_PROC
+
+OVERLAY = Path(__file__).resolve().parents[1] / 'emulator-rt/guest/stock-overlay/carplay-s3.sh'
+
 
 class S3(unittest.TestCase):
     def test_owner(self):
@@ -30,6 +39,21 @@ class S3(unittest.TestCase):
         self.assertFalse(owned(GOOD + GOOD))
         self.assertFalse(owned(GOOD + 'NAC_FULLOS_CARPLAY_DIRECT state=alive'))
 
+    def test_owner_diag_markers(self):
+        # The new read-only markers sit between CPS3_DONE and the NAC lines.
+        self.assertTrue(owned(GOOD.replace('CPS3_DONE\n', 'CPS3_DONE\n' + DIAG)))
+        # An empty journal still parses: count marker with no CPS3_JOURNAL lines.
+        self.assertTrue(owned(GOOD.replace(
+            'CPS3_DONE\n', 'CPS3_DONE\nCPS3_JOURNAL_LINES n=0\n' + DIAG_PROC)))
+        for old, new in [('n=3', 'n='), ('bus_fd=0', 'bus_fd=2'),
+                         ('state=S', 'state=S (sleeping)'),
+                         ('CPS3_JOURNAL ', 'CPS3_JOURNAL')]:
+            with self.subTest(old=old):
+                self.assertFalse(owned(
+                    GOOD.replace('CPS3_DONE\n', 'CPS3_DONE\n' + DIAG).replace(old, new)))
+        # Duplicated markers fail the strict single-block parse.
+        self.assertFalse(owned(GOOD.replace('CPS3_DONE\n', 'CPS3_DONE\n' + DIAG + DIAG)))
+
     def test_overlay(self):
         builder = Mock()
         env = {'NAC_FULLOS_CARPLAY_S3': '1'}
@@ -42,6 +66,18 @@ class S3(unittest.TestCase):
         self.assertIn(b'/usr/lib/ovip/AppFwk/Domains:', conf)
         self.assertIn(b'QML2_IMPORT_PATH=', conf)
         subprocess.run(['sh', '-n'], input=files['nac-full/scripts/carplay-s3.sh'], check=True)
+        # The shipped overlay probe on disk: syntax-check it directly and
+        # require the new read-only markers, with no write verbs anywhere.
+        overlay = OVERLAY.read_bytes()
+        subprocess.run(['sh', '-n', str(OVERLAY)], check=True)
+        self.assertEqual(files['nac-full/scripts/carplay-s3.sh'], overlay)
+        self.assertIn(b'CPS3_JOURNAL_LINES n=$jn', overlay)
+        self.assertIn(b'CPS3_PROC state=$state wchan=$wchan bus_fd=$bus_fd', overlay)
+        self.assertIn(b'journalctl --no-pager -b -u "$unit" -n 400 -o cat', overlay)
+        self.assertIn(b'/proc/$main/wchan', overlay)
+        self.assertIn(b'/proc/net/unix', overlay)
+        for banned in (b'> /usr/', b'>/usr/', b'tee ', b'mkdir', b'rm ', b'mv '):
+            self.assertNotIn(banned, overlay)
         builder.reset_mock()
         stock.add_carplay_unit(builder, {'NAC_FULLOS_CARPLAY_UNIT': '1'})
         self.assertEqual(builder.add_file.call_count, 1)
