@@ -1169,21 +1169,21 @@ gceSTATUS gcoSURF_CopyPixels(gcoSURF Src, gcoSURF Dst,
 
 /* --- gco2D (11) ------------------------------------------------------------ */
 
-/* SetTarget @0x50fc: (engine, [buf+0x1c], [buf+0x2c], 0, 0) — the target is
- * identified by its GPU/bus address.  We resolve the address against the
- * surfaces' recorded physical/logical ranges; if nothing matches yet (the
- * fb surface may be SetBuffer'd after this call), the address is remembered
- * and re-checked at the next SetBuffer.  Rotations 1..3 are recorded-but-
- * not-applied is NOT done here (rotation arg observed as 0; omitted list). */
-gceSTATUS gco2D_SetTarget(gco2D Engine, gctUINT32 Address, gctUINT32 AddressHigh,
-                          gctUINT32 Rotation, gctUINT32 X, gctUINT32 Y, ...) {
+/* SetTarget @0x50fc passes (engine, address, byteStride, rotation, width).
+ * The registry already has the stride from SetBuffer. If the address is
+ * not registered yet, SetBuffer can resolve the deferred binding.
+ */
+gceSTATUS gco2D_SetTarget(gco2D Engine, gctUINT32 Address, gctUINT32 Stride,
+                          gctUINT32 Rotation, gctUINT32 Width) {
     struct shim_surf *t;
-    (void)Engine; (void)X; (void)Y;
+    (void)Engine; (void)Stride; (void)Rotation; (void)Width;
     eng_lock();
-    if (AddressHigh == 0) {
-        t = resolve_surface(Address);
-        if (t) { g_2d.target = t; g_2d.pending_target_addr = 0; }
-        else    g_2d.pending_target_addr = Address;
+    t = resolve_surface(Address);
+    if (t) {
+        g_2d.target = t;
+        g_2d.pending_target_addr = 0;
+    } else {
+        g_2d.pending_target_addr = Address;
     }
     eng_unlock();
     if (g_trace == -1)

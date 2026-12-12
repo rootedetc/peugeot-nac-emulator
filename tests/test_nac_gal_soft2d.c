@@ -397,33 +397,33 @@ static void test_filter_blit_scaled(void) {
 /* ------------------------------------------------------------------ */
 /* 10. SetTarget address binding — @0x50fc passes the fb's GPU address */
 /* ------------------------------------------------------------------ */
-static void test_set_target_binding(void) {
+static void test_set_target_binding(int deferred) {
     gcoSURF fb = 0, client = 0, other = 0;
     gco2D eng = 0;
     unsigned char *fbmem, *srcmem;
-    gctUINT32 fbaddr = 0x40000000u;
+    unsigned char fallback[8 * 8 * 4] = {0};
+    const gctUINT32 fbaddr = 0x40000000u, fb_stride = 1920 * 4;
+    const unsigned char untouched[sizeof(fallback)] = {0};
     struct gcsRECT rect = { 0, 0, 4, 4 };
     nac_gal_soft2d_test_reset();
     CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
 
-    /* SetTarget arrives BEFORE the fb surface is SetBuffer'd (plugin order):
-     * the address must be remembered and resolved by the later SetBuffer. */
-    CHECK(gco2D_SetTarget(eng, fbaddr, 0, 0, 0, 0) == 0);
-
-    /* a CPU-only surface with no physical address must NOT hijack the
-     * pending target binding */
+    /* Bind a different surface first so automatic target selection
+     * cannot mask a failed SetTarget. The stock call uses byte stride. */
     CHECK(gcoSURF_ConstructWrapper(0, &other) == 0);
-    { unsigned char *m = calloc((size_t)8 * 4, 8);
-      CHECK(m != 0);
-      CHECK(gcoSURF_SetBuffer(other, 6, 212, 32, m, 0) == 0); }
+    CHECK(gcoSURF_SetBuffer(other, 6, 212, 32, fallback, 0) == 0);
+    if (deferred)
+        CHECK(gco2D_SetTarget(eng, fbaddr, fb_stride, 0, 0) == 0);
 
-    /* fb surface now: SetBuffer with the smem physical resolves the pending
-     * SetTarget address and binds the fb as the blit target */
+    /* Cover both an already registered address and a deferred binding
+     * completed by SetBuffer. */
     CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &fb) == 0);
     fbmem = calloc((size_t)1920 * 4, 1440);
     CHECK(fbmem != 0);
     memset(fbmem, 0, (size_t)1920 * 4 * 1440);
-    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 1920 * 4, fbmem, fbaddr) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, fb_stride, fbmem, fbaddr) == 0);
+    if (!deferred)
+        CHECK(gco2D_SetTarget(eng, fbaddr, fb_stride, 0, 0) == 0);
 
     /* client buffer (physical + CPU pointer); the plugin's SetGenericSource
      * address-cell binding must select IT as the blit source */
@@ -437,12 +437,13 @@ static void test_set_target_binding(void) {
       CHECK(gco2D_SetGenericSource(eng, &srcaddr, 1, &src_stride, 1,
                                    0, 212, 0, 4, 4) == 0); }
 
-    /* blit lands in the FB (bound by the deferred SetTarget), not the client */
+    /* The selected framebuffer receives the blit, preserving both inputs. */
     CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
     { int hit = 0; size_t i;
       for (i = 0; i < (size_t)4 * 4 * 4; i++) if (srcmem[i] != 0x77) hit = 1;
       CHECK(hit == 0);                              /* client untouched */
       CHECK(fbmem[(size_t)3 * 1920 * 4 + 3 * 4] == 0x77); }  /* fb got pixels */
+    CHECK(memcmp(fallback, untouched, sizeof(fallback)) == 0);
     free(fbmem);
     free(srcmem);
 }
@@ -589,7 +590,8 @@ int main(void) {
     test_alpha_blend();
     test_clipping();
     test_filter_blit_scaled();
-    test_set_target_binding();
+    test_set_target_binding(0);
+    test_set_target_binding(1);
     test_global_color_fill();
     test_copy_pixels_and_map_user();
     test_16bpp_source();
