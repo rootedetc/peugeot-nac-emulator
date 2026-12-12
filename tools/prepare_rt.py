@@ -1309,6 +1309,26 @@ def build_stat_spy():
     print((r.stdout.strip().splitlines() or ["libNacStatSpy built"])[-1])
 
 
+def build_ckey_guard():
+    """Opt-in CPersistence::CKey::getFilePath output-clearing preload.
+
+    Builds libNacCkeyGuard.so via guest-src/build_ckey_guard.sh. Zeroes the
+    shipped getFilePath out-slots (*path, *size, *handle) before
+    forwarding to RTLD_NEXT, so the trap in
+    notes/UPSTREAM-WATCH-2026-12-12.md §1.2 (uninitialised char* output
+    buffers crashing Settings) degrades to a deterministic empty answer.
+    Observe-and-forward only; nothing preloads it unless
+    NAC_RT_CKEY_GUARD=1, and the shim itself is a pure pass-through when the
+    gate is off.
+    """
+    script = EMU / "guest-src/build_ckey_guard.sh"
+    r = subprocess.run(["sh", str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        print(r.stdout); print(r.stderr)
+        raise SystemExit("ckey guard build failed")
+    print((r.stdout.strip().splitlines() or ["libNacCkeyGuard built"])[-1])
+
+
 def build_cas_seed():
     """Opt-in Media CAS open observer (the open-trigger discriminator).
 
@@ -1572,6 +1592,7 @@ def run_all():
     build_luc_seed()
     build_dbus_watch()
     build_stat_spy()
+    build_ckey_guard()
     build_cas_seed()
     stage_media_cas_fixture()
     build_mms_index()
