@@ -1,0 +1,21 @@
+{
+  "port": 5955,
+  "connected": true,
+  "frames": 6,
+  "bytes": 24885956,
+  "first_seq": 0,
+  "last_seq": 5,
+  "first_ppm": "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-last-1920x720-seq5.ppm",
+  "nonblack_1920x720_ppm": "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.ppm",
+  "nonblack_1920x720_png": "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.png",
+  "nonblack_frames": [
+    "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.ppm",
+    "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-1920x720-seq3-seq3.ppm",
+    "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.ppm",
+    "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-1920x720-seq5-seq5.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-1920x720-seq5-seq5.ppm",
+  "last_nonblack_1920x720_png": "/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-2026-12-12-slot5/boot/frame-1920x720-seq5-seq5.png",
+  "error": null
+}

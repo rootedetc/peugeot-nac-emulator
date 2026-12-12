@@ -67,6 +67,12 @@ if [ -n "$main" ] && [ -d "/proc/$main/fd" ]; then
     done
 fi
 echo "CPS3_PROC state=$state wchan=$wchan bus_fd=$bus_fd"
+if [ -n "$main" ] && [ -d "/proc/$main/fd" ]; then
+    for fd in "/proc/$main"/fd/*; do
+        link=$(readlink "$fd" 2>/dev/null) || continue
+        echo "CPS3_FD fd=${fd##*/} target=$link"
+    done
+fi
 # Optional diagnostics only. DLT-only messages may never reach the journal.
 journalctl --no-pager -b -u "$unit" -n 300 -o cat 2>/dev/null |
     grep -Ei 'CarPlay session|loadAdaptor|CarPlayDBusSvcAdaptorPlugin|registerService|DIPO_ON_OFF|appFwk_scGetFeature' |
