@@ -35,6 +35,61 @@ MARKERS = {
 FAILURES = ('NAC_NATIVE_FB_UNAVAILABLE', 'NAC_NATIVE_FB_MMAP_FAILED',
             'lcd pixel rate set failed',
             'Kernel panic', 'unable to open an initial console')
+STOCK_MARKERS = {
+    'kernel': 'Booting Linux',
+    'mxsfb': 'mxsfb 2400000.lcdif: initialized',
+    'initrd': 'NAC_FULLOS_INITRD_ENTRY',
+    'rootfs': 'NAC_FULLOS_INITRD_ROOTFS mounted=1',
+    'switch_root': 'Switching root (init:/sbin/init)',
+    'prepare': 'NAC_FULLOS_PREPARE_DONE',
+    'dbus': 'NAC_FULLOS_BUS_READY',
+    'report': 'NAC_FULLOS_REPORT_DONE',
+}
+STOCK_FAILURES = ('NAC_FULLOS_RESCUE_SHELL', 'NAC_FULLOS_STAGE_FAIL',
+                  'lcd pixel rate set failed',
+                  'Kernel panic', 'unable to open an initial console')
+
+
+def parse_stock_console(text):
+    """Extract systemd units, failed units, D-Bus names, and procs from stock console."""
+    units, failed, names, procs = [], [], {}, {}
+    system_state, multi_user, failed_count = None, None, None
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith('NAC_FULLOS_UNIT '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            units.append((kv.get('unit', '?'), kv.get('active', '?'), kv.get('sub', '?')))
+        elif s.startswith('NAC_FULLOS_FAILED '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            failed.append(f"{kv.get('unit', '?')} load={kv.get('load', '?')} "
+                          f"active={kv.get('active', '?')} sub={kv.get('sub', '?')}")
+        elif s.startswith('NAC_FULLOS_FAILED_COUNT '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            if kv.get('n', '').isdigit():
+                failed_count = int(kv['n'])
+        elif s.startswith('NAC_FULLOS_SYSTEM '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            system_state = kv.get('state')
+        elif s.startswith('NAC_FULLOS_MULTIUSER '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            multi_user = kv.get('active')
+        elif s.startswith('NAC_FULLOS_NAME '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            if 'name' in kv:
+                names[kv['name']] = kv.get('owner') == '1'
+        elif s.startswith('NAC_FULLOS_PROC '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            if 'pattern' in kv:
+                procs[kv['pattern']] = {'pid': kv.get('pid', '0'), 'comm': kv.get('comm', '-')}
+    return {
+        'units': units,
+        'failed': failed,
+        'failed_count': failed_count if failed_count is not None else len(failed),
+        'systemd_state': system_state,
+        'multi_user_active': multi_user,
+        'dbus_names': names,
+        'procs': procs,
+    }
 
 
 def ppm_stats(data):
@@ -97,6 +152,8 @@ def main():
     ap.add_argument('--deadline', type=float, default=180.0)
     ap.add_argument('--poll', type=float, default=10.0,
                     help='screendump interval after NAC_NATIVE_FB_FRAME until pixels are lit')
+    ap.add_argument('--stock-os', action='store_true',
+                    help='boot unmodified stock /sbin/init (systemd) via run-native-qemu.sh --stock-os')
     args = ap.parse_args()
     if os.environ.get('NAC_QEMU_GATE_HELD') != '1':
         sys.exit('run through sh tools/qemu_gate.sh')
@@ -107,9 +164,12 @@ def main():
     qmp = Path(tempfile.mkdtemp(prefix='nacq')) / 'q.sock'  # short AF_UNIX path
     env = dict(os.environ, NAC_NATIVE_DISPLAY='none', NAC_NATIVE_QMP=str(qmp))
     console = (out / 'console.log').open('wb')
+    markers = STOCK_MARKERS if args.stock_os else MARKERS
+    failures = STOCK_FAILURES if args.stock_os else FAILURES
+    qemu_cmd = ['sh', str(ROOT / 'run-native-qemu.sh')] + (['--stock-os'] if args.stock_os else [])
     seen, lines = {}, []
     t0 = time.monotonic()
-    proc = subprocess.Popen(['sh', str(ROOT / 'run-native-qemu.sh')], cwd=ROOT, env=env,
+    proc = subprocess.Popen(qemu_cmd, cwd=ROOT, env=env,
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, start_new_session=True)
 
@@ -119,22 +179,37 @@ def main():
             console.flush()
             text = raw.decode('utf-8', 'replace')
             lines.append(text)
-            for key, token in MARKERS.items():
+            for key, token in markers.items():
                 if key not in seen and token in text:
                     seen[key] = round(time.monotonic() - t0, 1)
                     print(f'[{seen[key]:6.1f}s] {key}: {text.strip()[:160]}', flush=True)
 
     thread = threading.Thread(target=reader, daemon=True)
     thread.start()
-    result = {'deadline_s': args.deadline, 'snapshot_on': True, 'display': 'none',
+    result = {'mode': 'stock-os' if args.stock_os else 'diag',
+              'deadline_s': args.deadline, 'snapshot_on': True, 'display': 'none',
               'vehicle_tested': False, 'installable': False}
     try:
         next_shot = None
         shot = out / 'screendump.ppm'
         while time.monotonic() - t0 < args.deadline and proc.poll() is None:
-            if any(f in ''.join(lines[-50:]) for f in FAILURES):
+            if any(f in ''.join(lines[-50:]) for f in failures):
                 break
-            if 'fb_frame' in seen and qmp.exists():
+            if args.stock_os:
+                if 'report' in seen:
+                    if qmp.exists():
+                        try:
+                            qmp_screendump(qmp, shot)
+                            w, h, lit = ppm_stats(shot.read_bytes())
+                            at = round(time.monotonic() - t0, 1)
+                            print(f'[{at:6.1f}s] screendump {w}x{h} nonblack={lit}', flush=True)
+                            result.update(screen_w=w, screen_h=h, nonblack_pixels=lit,
+                                          screendump_s=at)
+                            result.pop('screendump_error', None)
+                        except Exception as exc:
+                            result['screendump_error'] = repr(exc)
+                    break
+            elif 'fb_frame' in seen and qmp.exists():
                 # The first composed frames are legitimately black (no real
                 # HMI surface yet); poll the LCDIF scanout until it is lit.
                 if next_shot is None:
@@ -154,6 +229,14 @@ def main():
                     except Exception as exc:  # recorded, never faked
                         result['screendump_error'] = repr(exc)
             time.sleep(0.5)
+        if args.stock_os and 'screendump_s' not in result and qmp.exists() and proc.poll() is None:
+            try:
+                qmp_screendump(qmp, shot)
+                w, h, lit = ppm_stats(shot.read_bytes())
+                at = round(time.monotonic() - t0, 1)
+                result.update(screen_w=w, screen_h=h, nonblack_pixels=lit, screendump_s=at)
+            except Exception as exc:
+                result['screendump_error'] = repr(exc)
     finally:
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGTERM)
@@ -166,15 +249,35 @@ def main():
         console.close()
     text = ''.join(lines)
     result.update(markers_s=seen, wall_s=round(time.monotonic() - t0, 1),
-                  failures=[f for f in FAILURES if f in text],
+                  failures=[f for f in failures if f in text],
                   fb_lines=[l.strip() for l in text.splitlines() if 'fb' in l.lower()][:40])
-    result['pass'] = bool('fb_frame' in seen and result.get('nonblack_pixels', 0) > 0
-                          and result.get('screen_w') == 1920 and result.get('screen_h') == 720
-                          and not result['failures'])
+    if args.stock_os:
+        stock = parse_stock_console(text)
+        (out / 'units.tsv').write_text(
+            ''.join(f'{u}\t{a}\t{s}\n' for u, a, s in stock['units']))
+        (out / 'failed-units.txt').write_text(
+            ''.join(f'{line}\n' for line in stock['failed']))
+        result.update(systemd_state=stock['systemd_state'],
+                      multi_user_active=stock['multi_user_active'],
+                      watched_units=len(stock['units']),
+                      failed_units=stock['failed_count'],
+                      failed_unit_names=stock['failed'],
+                      dbus_names=stock['dbus_names'],
+                      procs=stock['procs'],
+                      fb0_lit=result.get('nonblack_pixels', 0) > 0)
+        result['pass'] = bool('report' in seen and not result['failures']
+                              and result.get('screen_w') == 1920
+                              and result.get('screen_h') == 720)
+    else:
+        result['pass'] = bool('fb_frame' in seen and result.get('nonblack_pixels', 0) > 0
+                              and result.get('screen_w') == 1920 and result.get('screen_h') == 720
+                              and not result['failures'])
     shot = out / 'screendump.ppm'
     if shot.exists():
         try:
             ppm_to_png(shot.read_bytes(), out / 'screendump.png')
+            if args.stock_os:
+                shot.unlink()
         except ValueError:
             pass
     result['qemu_left_running'] = subprocess.run(

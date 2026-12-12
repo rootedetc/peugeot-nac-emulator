@@ -152,6 +152,42 @@ class NativeQemu(unittest.TestCase):
             for token in tokens:
                 self.assertIn(token, patch.read_text())
 
+    def test_stock_os_mode_and_smoke(self):
+        script = (ROOT / 'run-native-qemu.sh').read_text()
+        for token in ('--stock-os', 'rt-stock-full.cpio.gz',
+                      'NAC_NATIVE_STOCK_UNIT:-nac-full-os.target',
+                      'systemd.log_target=console'):
+            self.assertIn(token, script)
+        env = dict(os.environ)
+        env.pop('NAC_QEMU_GATE_HELD', None)
+        res = subprocess.run([ROOT / 'run-native-qemu.sh', '--stock-os'],
+                             env=env, capture_output=True)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn(b'qemu_gate.sh', res.stderr)
+
+        import sys
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import native_qemu_smoke
+        sample = '\n'.join([
+            'NAC_FULLOS_SYSTEM state=degraded waited=5s',
+            'NAC_FULLOS_MULTIUSER active=active',
+            'NAC_FULLOS_UNIT unit=dbus.service active=active sub=running',
+            'NAC_FULLOS_FAILED unit=bluetooth.service load=loaded active=failed sub=failed',
+            'NAC_FULLOS_FAILED_COUNT n=1',
+            'NAC_FULLOS_NAME name=org.ovip.uifwk owner=1',
+            'NAC_FULLOS_PROC pattern=HMIInternalApplication pid=412 comm=HMIInternalApp',
+        ])
+        parsed = native_qemu_smoke.parse_stock_console(sample)
+        self.assertEqual(parsed['systemd_state'], 'degraded')
+        self.assertEqual(parsed['multi_user_active'], 'active')
+        self.assertEqual(parsed['failed_count'], 1)
+        self.assertEqual(parsed['units'], [('dbus.service', 'active', 'running')])
+        self.assertTrue(parsed['dbus_names']['org.ovip.uifwk'])
+        self.assertEqual(parsed['procs']['HMIInternalApplication']['pid'], '412')
+        smoke = (ROOT / 'tools/native_qemu_smoke.py').read_text()
+        self.assertIn('--stock-os', smoke)
+        self.assertIn('STOCK_MARKERS', smoke)
+
 
 if __name__ == '__main__':
     unittest.main()
