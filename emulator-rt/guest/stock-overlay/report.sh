@@ -105,7 +105,9 @@ ovip-sys-conn-carplayapplication.service"
 # SHIPPED binary directly instead: this is observation of the real artifact,
 # with the same offscreen QPA substitution the master/app use. No phone is
 # simulated and no UI is drawn.
-if [ "${NAC_FULLOS_CARPLAY:-1}" = "1" ] && [ -x /usr/share/ovip/CarPlayApplication/CarPlayApplication ]; then
+if [ -x /run/nac-full/carplay-s3.sh ]; then
+    sh /run/nac-full/carplay-s3.sh
+elif [ "${NAC_FULLOS_CARPLAY:-1}" = "1" ] && [ -x /usr/share/ovip/CarPlayApplication/CarPlayApplication ]; then
     # T-CARPLAY-7: opt-in display profile. When NAC_CARPLAY_PROFILE (or an
     # explicit NAC_CARPLAY_W/H/PHYS_W/PHYS_H) is set and the shim was staged
     # at /tmp/nac/libNacCarPlayProfile.so, preload it into the SHIPPED binary.

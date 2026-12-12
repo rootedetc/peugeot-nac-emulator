@@ -1,0 +1,40 @@
+#!/bin/sh
+# A read-only probe. Address the unique owner so introspection cannot
+# auto-start another provider or switch targets mid-sample.
+unit=ovip-sys-conn-carplayapplication.service
+name=com.ovip.carplay.CarPlayQtService
+bus() {
+    /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        "org.freedesktop.DBus.$1" "string:$2" 2>/dev/null
+}
+owner() {
+    bus GetNameOwner "$name" | sed -n 's/.*string "\(:[0-9.]*\)".*/\1/p'
+}
+echo CPS3_BEGIN
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    unique=$(owner)
+    [ -n "$unique" ] && break
+    sleep 5
+done
+main=$(systemctl show -p MainPID "$unit" | sed -n 's/^MainPID=//p')
+pid=0
+iface=0
+mapped=0
+if [ -n "$unique" ]; then
+    pid=$(bus GetConnectionUnixProcessID "$unique" | sed -n 's/.*uint32 //p')
+    if /usr/bin/dbus-send --system --print-reply --reply-timeout=5000 \
+        --dest="$unique" /com/ovip/carplay/CarPlayQtService \
+        org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null |
+        grep -Fq "interface name=\"$name.CarPlayQtServiceInterface\""; then
+        iface=1
+    fi
+fi
+grep -Fq '/libCarPlayDBusSvcAdaptorPlugin.so' "/proc/$main/maps" 2>/dev/null && mapped=1
+echo "CPS3_PID main=$main owner=$pid mapped=$mapped iface=$iface"
+echo "CPS3_BUS first=$unique last=$(owner)"
+echo CPS3_DONE
+# Optional diagnostics only. DLT-only messages may never reach the journal.
+journalctl --no-pager -b -u "$unit" -n 300 -o cat 2>/dev/null |
+    grep -Ei 'CarPlay session|loadAdaptor|CarPlayDBusSvcAdaptorPlugin|registerService|DIPO_ON_OFF|appFwk_scGetFeature' |
+    tail -20 | sed 's/^/CARPLAY_JOURNAL /'

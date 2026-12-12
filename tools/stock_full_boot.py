@@ -464,7 +464,11 @@ def add_carplay_unit(builder: Builder, env: dict = None):
     — refuse the build instead of shipping a masked "included" unit. No
     shipped byte is touched; the knob off keeps the image byte-identical.
     """
+    env = os.environ if env is None else env
+    s3 = env.get('NAC_FULLOS_CARPLAY_S3') == '1'
     if not carplay_unit_armed(env):
+        if s3:
+            raise SystemExit('CarPlay S3 requires NAC_FULLOS_CARPLAY_UNIT=1')
         return
     if CARPLAY_UNIT in mask_list():
         raise SystemExit(f'{CARPLAY_UNIT} is in the mask list; a mask would '
@@ -473,6 +477,17 @@ def add_carplay_unit(builder: Builder, env: dict = None):
     unit = OVERLAY / 'run/systemd/system' / CARPLAY_UNIT
     if not unit.is_file():
         raise SystemExit(f'{unit} is missing (the opt-in CarPlay unit copy)')
+    if s3:
+        # Match the shipped unit's Qt search roots for ServiceManager::loadAdaptor.
+        builder.add_file(
+            f'nac-full/run/systemd/system/{CARPLAY_UNIT}.d/zz-s3.conf',
+            b'[Service]\nEnvironment=QT_DEBUG_PLUGINS=1\n'
+            b'Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1\n'
+            b'Environment=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:'
+            b'/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework:'
+            b'/usr/lib/ovip/AppFwk/Domains/HLS\n', 0o644)
+        builder.add_file('nac-full/scripts/carplay-s3.sh',
+                         (OVERLAY / 'carplay-s3.sh').read_bytes(), 0o755)
     builder.add_file(CARPLAY_UNIT_TARGET_DROPIN,
                      b'[Unit]\nWants=' + CARPLAY_UNIT.encode() + b'\n', 0o644)
     print(f'  + {CARPLAY_UNIT} (opt-in, RAM-only overlay, '
@@ -2108,7 +2123,7 @@ def main() -> int:
                  'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_TEMPGROUP_PROBE',
                  'NAC_RT_DATETIME_DISP', 'NAC_RT_AFW_NATIVE',
                  'NAC_RT_GRAB_STATUSLINE', 'NAC_FULLOS_CPS1_SWEEP',
-                 'NAC_FULLOS_CARPLAY_UNIT'):
+                 'NAC_FULLOS_CARPLAY_UNIT', 'NAC_FULLOS_CARPLAY_S3'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 
