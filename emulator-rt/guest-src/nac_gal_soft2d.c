@@ -231,6 +231,37 @@ static int fmt_bpp_of(int format) {
 }
 
 /* ------------------------------------------------------------------------ */
+/* Synthetic GPU address space.  Stock galcore gives every surface a bus     */
+/* address at allocation (gcoSURF_Construct) or user-memory mapping          */
+/* (gcoSURF_MapUserSurface); the plugin's buffer-resolve helper @0x44c8      */
+/* caches gcoSURF_Lock's PHYSICAL output into its address cell obj+0x1c      */
+/* (0x460c: str r0,[r4,#0x1c], locked flag obj+0x20=1) and the whole 2D      */
+/* pipeline — SetTarget, SetGenericSource, FilterBlitEx2 — addresses         */
+/* surfaces through that cell.  A surface without an address therefore loses */
+/* every composite (slot 3 white-producer root cause: Lock reported 0, the   */
+/* plugin cached 0, Addresses[0]=0, source unmatched).  The shim models that */
+/* space with a 1 MiB-per-surface bump allocator at 0x60000000 — away from   */
+/* the real fb bus address observed at runtime (mxsfb CMA at 0x45700000).    */
+/* ------------------------------------------------------------------------ */
+#define GAL_PHYS_BASE 0x60000000u
+#define GAL_PHYS_STEP 0x00100000u
+static gctUINT32 gal_phys_next = GAL_PHYS_BASE;
+
+static gctUINT32 gal_phys_alloc(void) {
+    gctUINT32 a = gal_phys_next;
+    if (gal_phys_next <= 0xFFFFFFFFu - GAL_PHYS_STEP)
+        gal_phys_next += GAL_PHYS_STEP;
+    return a;
+}
+/* Give the surface a resolvable address exactly when stock would have one:
+ * a real bus address handed in wins, otherwise a synthetic one is assigned
+ * once (stable across re-buffers so a cached plugin cell stays valid). */
+static void surf_bind_address(struct shim_surf *s, gctUINT32 physical) {
+    if (physical && physical != 0xFFFFFFFFu) s->physical = physical;
+    else if (!s->physical)                   s->physical = gal_phys_alloc();
+}
+
+/* ------------------------------------------------------------------------ */
 /* 2D engine state — winston acquires exactly one engine via                 */
 /* gcoHAL_Get2DEngine; the plugin drives it from the wayland event loop      */
 /* (the vsync worker only ioctls).  A tiny spinlock still guards the         */
@@ -529,51 +560,14 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
     }
 }
 
-static void fill_region(struct shim_surf *dst, const struct gcsRECT *dr_in,
-                        gctUINT32 color) {
-    struct gcsRECT dr = *dr_in;
-    struct rgba c;
-    int x, y;
-    gctUINT32 before = 0;
-    const unsigned char *sample = 0;
-    if (!dst || !dst->logical) return;
-    if (g_2d.has_clip) {
-        if (dr.left   < g_2d.clip.left)   dr.left   = g_2d.clip.left;
-        if (dr.top    < g_2d.clip.top)    dr.top    = g_2d.clip.top;
-        if (dr.right  > g_2d.clip.right)  dr.right  = g_2d.clip.right;
-        if (dr.bottom > g_2d.clip.bottom) dr.bottom = g_2d.clip.bottom;
-        if (!rect_ok(&dr)) return;
-    }
-    int trace_fill = g_trace == 1 && rect_ok(&dr);
-    if (trace_fill && dst->bpp == 32 && dr.left < dst->w &&
-        dr.top < dst->h && dr.left < dst->stride / 4) {
-        sample = dst->logical + (gctSIZE_T)dr.top * dst->stride +
-                 (gctSIZE_T)dr.left * 4;
-        memcpy(&before, sample, sizeof(before));
-    }
-    c.r = (int)((color >> 16) & 0xff);
-    c.g = (int)((color >> 8) & 0xff);
-    c.b = (int)(color & 0xff);
-    c.a = 255;
-    for (y = dr.top; y < dr.bottom; y++)
-        for (x = dr.left; x < dr.right; x++)
-            store_px(dst, x, y, &c);
-    if (trace_fill) {
-        trace_once("gal: fill no-bound-source\n");
-        trace_hex("gal:   color=", color);
-        trace_hex("gal:   dst-phys=", dst->physical);
-        trace_hex("gal:   left=", (gctUINT32)dr.left);
-        trace_hex("gal:   top=", (gctUINT32)dr.top);
-        trace_hex("gal:   right=", (gctUINT32)dr.right);
-        trace_hex("gal:   bottom=", (gctUINT32)dr.bottom);
-        if (sample) {
-            gctUINT32 after;
-            memcpy(&after, sample, sizeof(after));
-            trace_hex("gal:   before=", before);
-            trace_hex("gal:   after=", after);
-        }
-    }
-}
+/* fill_region was REMOVED 2026-12-13 (white-producer fix, slot 3
+ * /tmp/w61-lvds-default-slot3): a Blit with no bound source is NOT a stock
+ * pattern — both of the plugin's SetSourceGlobalColorAdvanced call sites
+ * (@0x11ff4, @0x12a1c, colour 0xffffffff = mvn r1,#0) sit inside composite
+ * passes that always bind a real source via SetGenericSource (the white
+ * global colour multiplies the source = identity).  The shim must never
+ * fabricate pixels (GOALS.md D8): a no-source Blit now no-ops with a trace
+ * line instead of filling. */
 
 /* ------------------------------------------------------------------------
  * gceSURF_FORMAT descriptor table — CLEAN DOCUMENTED REPRESENTATION.
@@ -967,18 +961,23 @@ gceSTATUS gcoSURF_Construct(gcoHAL Hal, gctUINT32 Width, gctUINT32 Height,
     s->stride = (int)((gctUINT32)Width * ((gctUINT32)s->bpp / 8u));
     s->aligned_w = s->w; s->aligned_h = s->h; s->aligned_stride = s->stride;
     /* Allocate a CPU backing so the plugin's own Lock+memcpy path and any
-     * blit touching this surface has real bytes.  The fb surface overrides
-     * logical via SetBuffer. */
+     * blit touching this surface has real bytes, and give the surface its
+     * stock bus address (the plugin caches Lock's physical output into its
+     * address cell obj+0x1c — helper @0x44c8 — and addresses every 2D call
+     * through it; without it the composite loses its source).  The fb
+     * surface overrides both via SetBuffer. */
     if ((gctUINT32)s->stride * (gctUINT32)s->h <= MAX_ALLOC && s->w && s->h) {
         s->logical = (unsigned char *)calloc((gctSIZE_T)s->stride, (gctSIZE_T)s->h);
         s->owned = s->logical ? 1 : 0;
     }
+    if (s->logical) surf_bind_address(s, 0);
     *Surf = (gcoSURF)s;
     if (g_trace == -1)
         g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
     trace_once("gal: construct\n");
     trace_hex("gal:   w=", (gctUINT32)s->w);
     trace_hex("gal:   h=", (gctUINT32)s->h);
+    trace_hex("gal:   phys=", s->physical);
     return GCVSTATUS_OK;
 }
 
@@ -1007,9 +1006,14 @@ gceSTATUS gcoSURF_SetBuffer(gcoSURF Surf, gctUINT32 Type, gctUINT32 Format,
     s->format = (int)Format;
     s->bpp = fmt_bpp_of((int)Format);
     s->stride = (int)Stride;
-    s->physical = Physical;
     if (s->owned && s->logical) { free(s->logical); s->owned = 0; }
     s->logical = (unsigned char *)Logical;
+    /* Stock invariant: every surface with pixels has a bus address (real
+     * smem_start/GPU handle when the caller supplies one, synthetic
+     * otherwise) so Lock can report it and the plugin's address cell stays
+     * resolvable.  A previously assigned synthetic address is kept stable
+     * when the caller passes 0 again. */
+    surf_bind_address(s, Physical);
     if (!s->w && Stride) {
         s->w = (int)softdiv((gctUINT32)Stride * 8u, (gctUINT32)(s->bpp ? s->bpp : 32u));
     }
@@ -1032,7 +1036,10 @@ gceSTATUS gcoSURF_SetBuffer(gcoSURF Surf, gctUINT32 Type, gctUINT32 Format,
     return GCVSTATUS_OK;
 }
 
-/* MapUserSurface @0xd2f8: (surf, ?, userPtr, -1, ...) — wrap caller memory. */
+/* MapUserSurface @0xd2f8: (surf, ?, userPtr, -1, ...) — wrap caller memory.
+ * Stock galcore maps the user memory and gives the surface its bus address;
+ * Physical == -1 (0xFFFFFFFF) means "map it" — the shim assigns a synthetic
+ * address (kept stable if the surface already has one). */
 gceSTATUS gcoSURF_MapUserSurface(gcoSURF Surf, gctUINT32 Assembler,
                                  gctPOINTER Memory, gctUINT32 Physical) {
     struct shim_surf *s = (struct shim_surf *)Surf;
@@ -1040,7 +1047,7 @@ gceSTATUS gcoSURF_MapUserSurface(gcoSURF Surf, gctUINT32 Assembler,
     if (!surf_valid(Surf)) return GCVSTATUS_OK;
     if (s->owned && s->logical) { free(s->logical); s->owned = 0; }
     s->logical = (unsigned char *)Memory;
-    s->physical = Physical;
+    surf_bind_address(s, Physical);
     eng_lock();
     if (Physical != 0xFFFFFFFFu && resolve_surface(Physical) == s) {
         g_2d.target = s;
@@ -1048,6 +1055,10 @@ gceSTATUS gcoSURF_MapUserSurface(gcoSURF Surf, gctUINT32 Assembler,
         g_2d.source = s;
     }
     eng_unlock();
+    if (g_trace == -1)
+        g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
+    trace_once("gal: mapusersurface\n");
+    trace_hex("gal:   phys=", s->physical);
     return GCVSTATUS_OK;
 }
 
@@ -1340,17 +1351,18 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
     eng_lock();
     dst = g_2d.target;
     src = g_2d.source;
-    if (dst && !src && g_2d.src_global_color_set) {
-        for (i = 0; i < NumRects && Rects; i++) fill_region(dst, &Rects[i], g_2d.src_global_color);
-        eng_unlock();
-        return GCVSTATUS_OK;
-    }
     if (dst && src) {
         for (i = 0; i < NumRects && Rects; i++) {
             if (!rect_ok(&Rects[i])) continue;
             if (!rect_ok(&g_2d.src_rect)) blit_region(src, dst, &Rects[i], &Rects[i]);
             else                           blit_region(src, dst, &g_2d.src_rect, &Rects[i]);
         }
+    } else if (dst && !src) {
+        /* unbound source: no pixels, no fill — visible failure only
+         * (white-producer fix; a fabricated fill is a D8 violation) */
+        trace_once("gal: blit skipped no-source\n");
+        eng_unlock();
+        return GCVSTATUS_OK;
     }
     eng_unlock();
     trace_once("gal: blit\n");
