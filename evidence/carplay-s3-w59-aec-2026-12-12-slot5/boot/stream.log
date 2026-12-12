@@ -1,0 +1,33 @@
+listen 127.0.0.1:5955
+connected peer=127.0.0.1:52518
+disconnected
+connected peer=127.0.0.1:52536
+disconnected
+connected peer=127.0.0.1:52570
+disconnected
+connected peer=127.0.0.1:52577
+disconnected
+connected peer=127.0.0.1:52578
+disconnected
+connected peer=127.0.0.1:52579
+disconnected
+connected peer=127.0.0.1:52580
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=851921
+selected seq=2 dims=1920x720 nonzero_bytes=851921 frame=/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-aec-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.ppm png=/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-aec-2026-12-12-slot5/boot/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=3 dims=1920x720 nonzero_bytes=1126472 frame=/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-aec-2026-12-12-slot5/boot/frame-1920x720-seq3-seq3.ppm png=/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-aec-2026-12-12-slot5/boot/frame-1920x720-seq3-seq3.png
+frame seq=4 dims=1920x720 bytes=4147200 nonzero_bytes=1129549
+selected seq=4 dims=1920x720 nonzero_bytes=1129549 frame=/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-aec-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.ppm png=/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-aec-2026-12-12-slot5/boot/frame-1920x720-seq4-seq4.png
+frame seq=5 dims=1920x720 bytes=4147200 nonzero_bytes=1129549
+selected seq=5 dims=1920x720 nonzero_bytes=1129549 frame=/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-aec-2026-12-12-slot5/boot/frame-1920x720-seq5-seq5.ppm png=/private/tmp/nac-w59/carplay-s3/evidence/carplay-s3-w59-aec-2026-12-12-slot5/boot/frame-1920x720-seq5-seq5.png
+disconnected
+connected peer=127.0.0.1:52595
+disconnected
+connected peer=127.0.0.1:52601
+disconnected
+connected peer=127.0.0.1:52775
+disconnected
+connected peer=127.0.0.1:52952
+disconnected

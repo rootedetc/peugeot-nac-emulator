@@ -12,6 +12,25 @@ owner() {
     bus GetNameOwner "$name" | sed -n 's/.*string "\(:[0-9.]*\)".*/\1/p'
 }
 echo CPS3_BEGIN
+if [ -z "$(owner)" ]; then
+    mgt() {
+        method=$1; shift
+        /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+            --dest=com.ovip.afw.ApplicationExecutionControl \
+            /com/ovip/afw/ApplicationExecutionControl/ManagementService \
+            "com.ovip.afw.ManagementService.ManagementServiceInterface.$method" "$@" 2>/dev/null
+    }
+    ids=$(mgt onRequestApplicationList boolean:true | sed -n 's/.*uint64 \([0-9]*\).*/\1/p')
+    echo "CPS3_AEC_IDS ids=$(echo $ids)"
+    for app_id in $ids; do
+        if mgt onRequestApplicationDetails "array:uint64:$app_id" "array:int32:0,1,2,3,4,5" |
+            tr -s ' \n' ' ' | grep -Fq '43 61 72 50 6c 61 79'; then
+            mgt onLaunchApplication "uint64:$app_id" "array:byte:" >/dev/null
+            echo "CPS3_AEC_LAUNCH app_id=$app_id rc=$?"
+            break
+        fi
+    done
+fi
 for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
     unique=$(owner)
     [ -n "$unique" ] && break
@@ -50,6 +69,11 @@ echo "CARPLAY_CFG main=$main mapped=$cfg"
 state=$(sed -n 's/^State:[[:space:]]*//p' "/proc/$main/status" 2>/dev/null | cut -d ' ' -f1)
 wchan=$(cat "/proc/$main/wchan" 2>/dev/null)
 bus_fd=0
+/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+    --dest=com.ovip.afw.ApplicationExecutionControl \
+    /com/ovip/afw/ApplicationExecutionControl/ManagementService \
+    org.freedesktop.DBus.Introspectable.Introspect 2>&1 |
+    grep -E 'method name=|arg ' | sed 's/^/CPS3_AEC_MGT /'
 if [ -n "$main" ] && [ -d "/proc/$main/fd" ]; then
     for fd in "/proc/$main"/fd/*; do
         link=$(readlink "$fd" 2>/dev/null) || continue
@@ -67,6 +91,21 @@ if [ -n "$main" ] && [ -d "/proc/$main/fd" ]; then
     done
 fi
 echo "CPS3_PROC state=$state wchan=$wchan bus_fd=$bus_fd"
+/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+    --dest=com.ovip.afw.ApplicationExecutionControl \
+    /com/ovip/afw/ApplicationExecutionControl/ControlService \
+    com.ovip.afw.ControlService.ControlServiceInterface.getRegisteredApplications 2>&1 |
+    sed 's/^/CPS3_AEC_APPS /'
+/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+    --dest=com.ovip.afw.ApplicationExecutionControl \
+    /com/ovip/afw/ApplicationExecutionControl/ControlService \
+    org.freedesktop.DBus.Introspectable.Introspect 2>&1 |
+    grep -E 'method name=|arg ' | sed 's/^/CPS3_AEC_IFACE /'
+/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+    --dest=com.ovip.afw.ApplicationExecutionControl \
+    /com/ovip/afw/ApplicationExecutionControl/ManagementService \
+    org.freedesktop.DBus.Introspectable.Introspect 2>&1 |
+    grep -E 'method name=|arg ' | sed 's/^/CPS3_AEC_MGT /'
 if [ -n "$main" ] && [ -d "/proc/$main/fd" ]; then
     for fd in "/proc/$main"/fd/*; do
         link=$(readlink "$fd" 2>/dev/null) || continue
