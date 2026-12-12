@@ -43,6 +43,8 @@ at nac-exploit-lab.
 | `notes/re/carplay-emulator-plan-2026-12-10.md` | **CarPlay:** macOS QEMU USB probe, staged S1–S3 shim boundary, and real-iPhone passthrough verdict. |
 | `notes/re/nac-w4-hardware-boundary-inventory-2026-12-12.md` | **Native Stock-OS / Hardware boundary:** Wave 4 inventory mapping display/GPU, touch, VUC/CAN, storage, audio/USB UDC, and stock systemd unit gaps to QEMU/kernel drivers. |
 | `notes/re/native-stock-os-gaps-2026-12-12.md` | **Native Stock-OS `--stock-os` gaps:** live Slot 2 systemd-on-LCDIF boot findings and ranked P0–P5 hardware/kernel/compositor roadmap. |
+| `notes/re/winston-fbdev-design-2026-12-12.md` | **Winston / Wayland fbdev design:** `libwlxs-viv-output.so` 32-symbol `libGAL` surface + Option B software `libGAL` shim & `/dev/galcore` plan for unmodified `wayland.service`. |
+| `notes/re/vuc-sim-emmc-storage-2026-12-12.md` | **VUC / eMMC storage design:** `ntw.ko` `vuc_sim` + `rtpreg:/dev/vuc_can` + `Data-mnt-wt.mount` (`/dev/persist`) native QEMU boundary spec. |
 | `notes/STATUS-2026-12-09.md` | **Prior board:** wave-5 results and the December 9 wrap-up. |
 | `notes/STATUS-2026-12-08.md` | **Historical board:** full 2026-12-08 wave-4 investigation (kept, evidence intact). |
 | `notes/b8-det-2026-12-08.md` | Opt-in deterministic single-client startup stub: offline evidence and gated A/B recipe. |
