@@ -230,6 +230,8 @@ stage_aa_candidate_env() {
 # One supervised HMI launch. Used for the first start and for the single
 # payload-lane relaunch, so both get the identical environment.
 launch_hmi() {
+    hmi_stream=NAC_RT_STREAM=10.0.2.2:${NAC_RT_PORT:-5555}
+    [ "${NAC_NATIVE_FB:-0}" != 1 ] || hmi_stream=
     # The launch line is echoed explicitly (instead of using the function's
     # status, which the fallbacks below overwrite) so `NAC_RT_HMI_EXIT` appears
     # exactly once per launch: the default lane logs it once, and every witness
@@ -240,7 +242,7 @@ launch_hmi() {
     # address the loop instead of guessing the HMI's pid.
     if [ -n "$supervis" ]; then echo $$ > /tmp/nac-rt-hmi.pid; fi
     software_display /bin/busybox env QT_QPA_PLATFORM=${NAC_RT_QPA_PLATFORM:-minimalegl} QSG_RENDER_LOOP=basic OVIP_UIFWK_WELCOME_ANIMATION=1 OVIP_UIFWK_DUMP_QML_TREE=1 \
-        NAC_RT_STREAM=10.0.2.2:${NAC_RT_PORT:-5555} NAC_RT_W=$NAC_RT_W NAC_RT_H=$NAC_RT_H NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
+        $hmi_stream NAC_RT_W=$NAC_RT_W NAC_RT_H=$NAC_RT_H NAC_QT_NATIVE_INTERFACE_FALLBACK=1 \
         NAC_RT_SCREEN=${NAC_RT_SCREEN:-all} \
         NAC_RT_SCREEN_DEBUG=${NAC_RT_SCREEN_DEBUG:-1} \
         NAC_RT_PAYLOAD_MENU=${NAC_RT_PAYLOAD_MENU:-0} \
@@ -829,6 +831,9 @@ fi
 # Status-line group plugins are filtered with a RAM-only tmpfs bind in
 # hmi-start.sh (no /usr write). See NAC_RT_GROUP_PLUGINS.
 
+if [ "${NAC_NATIVE_FB:-0}" = 1 ]; then
+    . /tmp/nac/native-tablet.sh
+else
 # slirp network: guest 10.0.2.15, host 10.0.2.2 (the frame/input channel)
 insmod /lib/modules/*/kernel/drivers/net/ethernet/freescale/fec.ko 2>/dev/null
 ip link set eth0 up 2>/dev/null
@@ -849,6 +854,7 @@ while [ "$(cat /sys/class/net/eth0/carrier 2>/dev/null)" != "1" ] && [ $i -lt 90
 done
 echo "NAC_RT_NET_CARRIER=$(cat /sys/class/net/eth0/carrier 2>/dev/null) after ${i} polls"
 echo NAC_RT_NET_READY
+fi
 /tmp/nac/hello; echo "HELLO_RC=$?"
 /lib/ld-linux-armhf.so.3 /tmp/nac/hello; echo "HELLO_LDSO_RC=$?"
 /lib/ld-linux-armhf.so.3 --list /tmp/nac/libMinTest.so; echo "LIST_RC=$?"

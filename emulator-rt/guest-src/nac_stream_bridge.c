@@ -499,8 +499,16 @@ static void stream_lock(void) {
 }
 static void stream_unlock(void) { __sync_lock_release(&stream_spin); }
 
+#ifdef NAC_NATIVE_FB
+#include "nac_native_fb.h"
+#endif
+
 /* Caller holds stream_lock. */
 static void send_frame_packet(const unsigned char *rgb, int w, int h) {
+#ifdef NAC_NATIVE_FB
+    native_present(rgb, w, h);
+    return;
+#endif
     if (stream_parked) return;  /* capture barrier: never revive the socket */
     if (rgb && w > 0 && h > 0) { stream_w = w; stream_h = h; }
     if (stream_sock < 0) stream_sock = stream_connect();
@@ -3032,6 +3040,9 @@ static void *ping_thread(void *arg) {
 }
 
 static void *input_thread(void *arg) {
+#ifdef NAC_NATIVE_FB
+    return native_tablet();
+#endif
     (void)arg;
     unsigned char buf[16];
     __SIZE_TYPE__ have = 0;

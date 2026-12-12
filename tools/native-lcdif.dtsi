@@ -1,0 +1,38 @@
+/* Included after decompiling board-rt.dtb. 2096 x 768 totals at 60 Hz. */
+&{/clocks} {
+    panel_clk: lcdif-clock {
+        compatible = "fixed-clock";
+        #clock-cells = <0>;
+        clock-frequency = <96583680>;
+    };
+};
+&{/soc} {
+    lcdif@02400000 {
+        compatible = "fsl,imx28-lcdif";
+        reg = <0x02400000 0x4000>;
+        interrupts = <0 6 4>;
+        clocks = <&panel_clk>, <&panel_clk>, <&panel_clk>;
+        clock-names = "pix", "axi", "disp_axi";
+        pinctrl-names = "default";
+        pinctrl-0;
+        display = <&panel>;
+        panel: panel {
+            bits-per-pixel = <32>;
+            bus-width = <24>;
+            display-timings {
+                native-mode = <&whd>;
+                whd: timing0 {
+                    clock-frequency = <96583680>;
+                    hactive = <1920>;
+                    vactive = <720>;
+                    hfront-porch = <40>;
+                    hback-porch = <88>;
+                    hsync-len = <48>;
+                    vfront-porch = <13>;
+                    vback-porch = <32>;
+                    vsync-len = <3>;
+                };
+            };
+        };
+    };
+};
