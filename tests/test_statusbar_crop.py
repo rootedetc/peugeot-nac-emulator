@@ -241,53 +241,85 @@ class BridgeSyntaxTest(unittest.TestCase):
 
 
 class StatusbarRwPosTest(unittest.TestCase):
-    """Wave 19 slot 6: both STATUSBAR_ATTACH roots attached on the shared
-    1920x720 surface, yet the RW gear rendered at x=0 — the placement hook
-    must pin the RW root to the right 320 px strip before the frame paints.
+    def test_real_attach_precedes_placement_without_shared_mode(self):
+        code = (GUEST_SRC / "nac_hmi_trace.h").read_text()
+        attach = code.split("unsigned WINDOW_ATTACH(")[1].split("#undef HMI_STR")[0]
+        self.assertEqual(attach.count("hmi_statusbar_rw_pos("), 1)
+        hook = attach.index("hmi_statusbar_rw_pos(item, window, hmi_item_class_name(item))")
+        self.assertLess(attach.index("result = real("), hook)
+        self.assertLess(hook, attach.index("hmi_reparent_statusbar("))
+        self.assertNotIn("hmi_shared_statusbar_mode", attach[:hook])
 
-    Source pins (the attach code is in nac_hmi_trace.h, included by
-    nac_stream_bridge.c):
+    def test_both_arm_payloads_have_placement_and_readback(self):
+        guest = GUEST_SRC.parent / "guest"
+        lib = "libNacStreamBridge.so"
+        data = (guest / lib).read_bytes()
+        self.assertEqual(data, (guest / "stock-overlay/helpers" / lib).read_bytes())
+        self.assertTrue(b"NAC_RT_STATUSBAR_RW_POS item=%p x=%.0f before=%.0f observed=" in data)
 
-    - the helper resolves QQuickItem::setX(qreal) by dlsym and calls it with
-      the attach item, so the shared-surface lane needs no reparent;
-    - the marker is NAC_RT_STATUSBAR_RW_POS item=%p x=1600, emitted only on
-      the RW path; LW is never touched;
-    - a missing symbol fails closed: nothing is called, the miss is logged;
-    - the hook runs inside WINDOW_ATTACH (the class-detected RW branch and
-      the hmi_attach_sidebar fallback branch), so both attach paths place
-      the bar.
-    """
-
-    def setUp(self):
-        text = (GUEST_SRC / "nac_hmi_trace.h").read_text()
-        self.code = C_COMMENT.sub("", text)
-
-    def test_rw_pos_calls_setx_on_attach(self):
-        self.assertIn('dlsym((void *)0, "_ZN10QQuickItem4setXEd")', self.code)
-        self.assertIn("set_x(item, 1600.0);", self.code)
-
-    def test_rw_pos_marker_is_emitted(self):
-        self.assertIn('"NAC_RT_STATUSBAR_RW_POS item=%p x=1600\\n"', self.code)
-
-    def test_rw_pos_is_fail_closed(self):
-        # No setX call when the symbol is missing; the miss is logged instead.
-        body = self.code.index("NAC_RT_STATUSBAR_RW_POS_MISSING")
-        calls = self.code.count("set_x(item, 1600.0);")
-        self.assertEqual(calls, 1)
-
-    def test_rw_pos_guards_only_on_item(self):
-        # Wave 23: the shared-statusbar-mode guard is gone — it was FALSE in
-        # six_tile_witness, so setX never fired there and the double gear
-        # survived. The hook is placement-only on every side=RW attach.
-        self.assertIn("if (!item) return;", self.code)
-        self.assertNotIn("!hmi_shared_statusbar_mode()) return;",
-                         self.code)
-
-    def test_attach_path_wires_the_hook(self):
-        # The class-detected RW branch and the fallback branch both place
-        # the bar before the frame is painted.
-        self.assertIn("hmi_statusbar_rw_pos(item);", self.code)
-        self.assertEqual(self.code.count("hmi_statusbar_rw_pos("), 3)
+    def test_live_attach_geometry(self):
+        # Compile the actual placement routine with stand-ins for Qt's ABI.
+        code = BRIDGE.read_text()
+        start = code.index("static void hmi_statusbar_rw_pos(", code.index("static int rt_height("))
+        body = code[start:code.index("\n}", start) + 2]
+        harness = r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "nac_rt_resolution.h"
+static int calls, missing, ok = 1;
+static int hmi_window_rect(void *win, int *out) {
+    memcpy(out, win, 4*sizeof(int));
+    return ok;
+}
+static void set(void *item, double x) { calls++; *(double *)item = x; }
+static double get(const void *item) { return *(const double *)item; }
+static void *dlsym(void *handle, const char *name) {
+    if (!strcmp(name, "_ZN10QQuickItem4setXEd")) return missing == 1 ? NULL : set;
+    if (!strcmp(name, "_ZNK10QQuickItem1xEv")) return missing == 2 ? NULL : get;
+    return NULL;
+}
+""" + body + r"""
+int main(void) {
+    double x = 0;
+    int full[] = {0,0,1920,720}, local[] = {0,0,320,720};
+    const char *rw = "RWHDScreenUILogicZ5_QMLTYPE_26";
+    hmi_statusbar_rw_pos(NULL, full, rw);
+    hmi_statusbar_rw_pos(&x, NULL, rw);
+    hmi_statusbar_rw_pos(&x, full, NULL);
+    hmi_statusbar_rw_pos(&x, full, "LWHDScreenUILogicZ5_QMLTYPE_7");
+    hmi_statusbar_rw_pos(&x, full, "RWHDScreenUILogicZ50");
+    hmi_statusbar_rw_pos(&x, local, rw);
+    full[0] = 1600;
+    hmi_statusbar_rw_pos(&x, full, rw);
+    full[0] = 0;
+    ok = 0;
+    hmi_statusbar_rw_pos(&x, full, rw);
+    ok = 1;
+    missing = 1;
+    hmi_statusbar_rw_pos(&x, full, rw);
+    assert(!calls && x == 0);
+    missing = 0;
+    hmi_statusbar_rw_pos(&x, full, rw);
+    assert(calls == 1 && x == 1600 && x+184 == 1784 && x+235 == 1835);
+    hmi_statusbar_rw_pos(&x, full, rw);
+    assert(calls == 1);
+    x = 0;
+    hmi_statusbar_rw_pos(&x, full, "RWHDScreenUILogicZ5");
+    assert(calls == 2 && x == 1600);
+    missing = 2;
+    x = 0;
+    hmi_statusbar_rw_pos(&x, full, rw);
+    assert(calls == 3 && x == 1600);
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "placement"
+            subprocess.run(["cc", "-I", str(GUEST_SRC), "-x", "c", "-", "-o", str(exe)],
+                           input=harness, text=True, check=True)
+            result = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
+            self.assertIn("before=0 observed=1600", result.stderr)
+            self.assertIn("RW_POS_MISSING", result.stderr)
 
 
 if __name__ == "__main__":

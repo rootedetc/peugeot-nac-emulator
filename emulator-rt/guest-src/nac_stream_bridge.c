@@ -117,6 +117,8 @@ __attribute__((constructor)) static void init_crash_handler(void) {
 #endif
 
 #define NEXT ((void *)-1)
+static int env_flag(const char *name);
+static void hmi_statusbar_rw_pos(void *item, void *window, const char *cls);
 #include "nac_hmi_trace.h"
 #include "nac_rt_resolution.h"
 #include "nac_menu_font.h"
@@ -198,6 +200,32 @@ unsigned eglChooseConfig(void *display, const int *attributes, void **configs,
  * nac_rt_resolution.h (shared with the menu renderer below). */
 static int rt_width(void) { return rt_primary_width(); }
 static int rt_height(void) { return rt_primary_height(); }
+
+/* A shared minimalegl pbuffer need not have a distinct role-4 swap.
+ * Restore the shipped RW root's WHD coordinate in Qt before rendering.
+ * A separate 320-wide window uses local coordinates and must stay local.
+ * Use only live attach arguments, never the cached sidebar pointers. */
+static void hmi_statusbar_rw_pos(void *item, void *window, const char *cls)
+{
+    static const char root[] = "RWHDScreenUILogicZ5";
+    int rect[4];
+    if (!item || !window || !cls || strncmp(cls, root, sizeof(root) - 1)) return;
+    const char *suffix = cls + sizeof(root) - 1;
+    if (*suffix && strncmp(suffix, "_QML", 4)) return;
+    if (!hmi_window_rect(window, rect) || rect[0] || rect[1] ||
+        rect[2] != NAC_RT_WHD_W || rect[3] != NAC_RT_WHD_H) return;
+    void (*set_x)(void *, double) = dlsym((void *)0, "_ZN10QQuickItem4setXEd");
+    if (!set_x) {
+        fprintf(stderr, "NAC_RT_STATUSBAR_RW_POS_MISSING item=%p\n", item);
+        return;
+    }
+    double (*get_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+    const double x = NAC_RT_WHD_W - NAC_RT_WHD_SIDEBAR;
+    double before = get_x ? get_x(item) : -1.0;
+    if (before != x) set_x(item, x);
+    fprintf(stderr, "NAC_RT_STATUSBAR_RW_POS item=%p x=%.0f before=%.0f observed=%.0f window=%p\n",
+            item, x, before, get_x ? get_x(item) : -1.0, window);
+}
 
 static int surface_created;      /* surfaces created so far (ordinal source) */
 static int last_swap_geometry;   /* w<<16|h of the geometry NAC_RT_SCREEN_INFO described */
