@@ -1,0 +1,44 @@
+{
+  "label": "gpt3mhz-det-w51",
+  "rc": 130,
+  "deadline": 300.0,
+  "gate_wait_seconds": 0.0,
+  "env": {
+    "NAC_RT_APPS": "0",
+    "NAC_RT_CAROUSEL_KEEP_OPEN": "1",
+    "NAC_RT_CAROUSEL_TEST": "1",
+    "NAC_RT_COMPOSE": "1",
+    "NAC_RT_DBUS_TRACE": "0",
+    "NAC_RT_DLT": "0",
+    "NAC_RT_H": "720",
+    "NAC_RT_HMI_TAIL": "0",
+    "NAC_RT_PEUGEOT_WELCOME": "1",
+    "NAC_RT_SMP": "4",
+    "NAC_RT_STATUSBAR_SHOW": "1",
+    "NAC_RT_SUPPRESS_ONOFF": "1",
+    "NAC_RT_W": "1920"
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "27.2.0",
+    "ncpu": 10,
+    "qemu": "qemu-system-arm",
+    "qemu_version": "QEMU emulator version 11.1.4 (v11.1.4-dirty)"
+  },
+  "markers": {
+    "NAC_RT_NET_READY": 27.2,
+    "NAC_HMI_START_BEGIN": 27.2,
+    "NAC_RT_MASTER_READY_FOR_COMBINED": 184.9,
+    "NAC_RT_COMBINED_PORTS": 185.9,
+    "NAC_RT_COMBINED_HMI_PID": 186.9,
+    "NAC_RT_COMBINED_HMI_READY": 196.5,
+    "NAC_RT_COMBINED_CAROUSEL_READY": 204.1
+  },
+  "phase_markers": {},
+  "all_markers_seen": true,
+  "wall_seconds": 209.1,
+  "witness_log": "/private/tmp/nac-dec12-gpt3mhz-bench/evidence/boot-bench/gpt3mhz-det-w51.witness.log",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-12T19:57:33"
+}
