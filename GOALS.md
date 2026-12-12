@@ -110,6 +110,8 @@ continuous RE, which runs in parallel).
 | **P4** | **Injection-surface milestone**: a guest-visible notification/menu surface is delivered through the shipped service and UI paths and is observable | Stock popup (proven), guest-script page, AA-fullscreen apply/revert all reproducible from a documented command. Details: nac-exploit-lab repo (private) | 2 |
 | **P5** | CarPlay track (goals 4, 5, 7) + systematic hidden/debug audit. Split: P5a wired/wireless CarPlay service+UI state; P5b widescreen/ultrawide layouts; P5c "newer CarPlay" feasibility + efficiency (protocol version, newer iPhones, latency); P5d hidden/debug inventory | goals 4–5 proven as scoped (phone/car test required); P5c produces a reviewed feasibility note (what is achievable without Apple licensing) plus any enabled improvements; goal-6 inventory in `notes/` | 4, 5, 6, 7 |
 
+**Boot measurement update (2026-12-12):** with the GPT 3 MHz 1.0x real-time clock fix and `NAC_RT_FAST_BOOT=1`, carousel time went from 204.1 s to **64.9 s** (3.1x faster; `evidence/boot-bench/gpt3mhz-astra-fast-1.json`; promoted to the `run-real.sh` default). The ≤45 s goal is still unmet. A native QEMU 11.1.4 LCDIF Cocoa build (`run-native-qemu.sh`) exists; runtime verification is in progress and nothing is claimed yet.
+
 **Boot measurement update (2026-12-06, board §7.18):** on the
 `zeron/orch-boot45-entrypace` experimental branch, two settled baseline boots
 reached carousel at 63.5/63.0 s and two with faster UART entry pacing at

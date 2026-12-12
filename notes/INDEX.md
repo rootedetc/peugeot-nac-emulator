@@ -74,6 +74,7 @@ at nac-exploit-lab.
 | `notes/HANDOVER-DELTA-2026-11-27.md` | Session handoff log; **the "HANDOFF TO A LOCAL AI" block at the top is the newest session summary** (env recipes, next commands, traps), continuation blocks 4–5 below it |
 | `notes/HANDOVER-DELTA-2026-11-28.md` | Sandbox bring-up + lane-health session (2026-11-28): QEMU/Zig without root, sbx boot bench 107.9 s, the 4-vCPU MTTCG RCU-stall/app-abort reproduction on Debian QEMU 10 and 7.2, and the patient SMP=1 recipe |
 | `notes/MISTRAL-PROJECT-INSTRUCTIONS.md` | Standing project instructions for Mistral (put in project settings, applies every session) |
+| `notes/UPSTREAM-WATCH-2026-12-12.md` | Latest ecosystem scan: `open-my-nac` (ESP32-S3 USB jailbreak, two descriptor geometries) and `psa_NAC-emulator` (GPT 3 MHz). Read-only; not emulator evidence |
 | `notes/UPSTREAM-WATCH-2026-11-27.md` | Public ecosystem / upstream dependency scan; targeted benign commits-and-issues refresh dated 2026-12-06 at the top, with coverage limits |
 | `notes/PROJECT-GOALS-2026-11-24.md` | Source-of-record: owner goals verbatim (§0), per-goal status history |
 | `notes/END-TO-END-GOAL-2026-11-24.md` | Source-of-record: Definition of Done D1–D10 used by `GOALS.md` |
