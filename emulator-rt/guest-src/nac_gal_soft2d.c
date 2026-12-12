@@ -191,6 +191,7 @@ struct shim_surf {
     gctUINT32 magic;
     unsigned char *logical;    /* CPU pointer (wl_shm data / fb map / ours) */
     gctUINT32 physical;        /* GPU/bus address as handed in; NEVER deref */
+    gctUINT32 phys_size;       /* reserved synthetic range (0 = real memory) */
     int w, h, stride;          /* stride in BYTES */
     int format;                /* gceSURF_FORMAT id */
     int bpp;                   /* bits per pixel (from the format table) */
@@ -240,25 +241,105 @@ static int fmt_bpp_of(int format) {
 /* surfaces through that cell.  A surface without an address therefore loses */
 /* every composite (slot 3 white-producer root cause: Lock reported 0, the   */
 /* plugin cached 0, Addresses[0]=0, source unmatched).  The shim models that */
-/* space with a 1 MiB-per-surface bump allocator at 0x60000000 — away from   */
-/* the real fb bus address observed at runtime (mxsfb CMA at 0x45700000).    */
+/* space with a size-adaptive bump allocator at 0x60000000 — away from the   */
+/* real fb bus address observed at runtime (mxsfb CMA at 0x45700000).        */
+/* Each allocation reserves the surface's full addressing range (double-     */
+/* buffered span + slack), so live ranges NEVER overlap: a 1920x720x4        */
+/* surface spans ~5.3 MiB per page (11 MiB double-buffered) and the earlier  */
+/* fixed 1 MiB step made the sixth-and-later surfaces' addresses resolve to  */
+/* the wrong (earlier, range-covering) surface.  Freed blocks are reused     */
+/* first-fit; exhaustion (bump past the ceiling) returns 0 = an address-less */
+/* surface, which degrades gracefully to unbound-source no-op blits and      */
+/* logical-range resolution — never to a wraparound alias.                   */
 /* ------------------------------------------------------------------------ */
 #define GAL_PHYS_BASE 0x60000000u
-#define GAL_PHYS_STEP 0x00100000u
-static gctUINT32 gal_phys_next = GAL_PHYS_BASE;
+#define GAL_PHYS_CEIL 0xF0000000u   /* synthetic ceiling: 2.25 GiB of space */
+#define GAL_PHYS_MIN  0x1000u       /* minimum block (page-sized) */
 
-static gctUINT32 gal_phys_alloc(void) {
-    gctUINT32 a = gal_phys_next;
-    if (gal_phys_next <= 0xFFFFFFFFu - GAL_PHYS_STEP)
-        gal_phys_next += GAL_PHYS_STEP;
-    return a;
+static struct gal_phys_block {
+    gctUINT32 base, size;      /* reserved range, disjoint while used */
+    int used;
+} g_phys_map[MAX_SURFS];
+static gctUINT32 g_phys_bump = GAL_PHYS_BASE;
+
+/* Addressing range a surface needs: its double-buffered byte span plus
+ * slack (the plugin pans the fb between two pages and may offset planes).
+ * h can legitimately still be 0 right after SetBuffer — fall back to three
+ * 720-line pages then, matching resolve_surface's h==0 view. */
+static gctUINT32 gal_phys_range_size(const struct shim_surf *s) {
+    gctUINT32 rows = (gctUINT32)(s->h > 0 ? s->h + s->h : 3 * 720);
+    gctUINT32 size = (gctUINT32)s->stride * rows + 64u;
+    return size > GAL_PHYS_MIN ? size : GAL_PHYS_MIN;
+}
+
+static gctUINT32 gal_phys_alloc(gctUINT32 size) {
+    int i;
+    if (!size || size > GAL_PHYS_CEIL - GAL_PHYS_BASE) return 0;
+    /* reuse a freed block first-fit (whole block; freed blocks keep a
+     * disjoint base by construction) */
+    for (i = 0; i < MAX_SURFS; i++) {
+        if (!g_phys_map[i].used && g_phys_map[i].size >= size) {
+            g_phys_map[i].used = 1;
+            return g_phys_map[i].base;
+        }
+    }
+    /* bump a fresh 4 KiB-aligned block.  Skip past ANY recorded block that
+     * would overlap (stale entries from a reset must not alias), refuse
+     * (never wrap) on exhaustion. */
+    {
+        gctUINT32 base = (g_phys_bump + 0xFFFu) & ~0xFFFu;
+        int moved = 1;
+        while (moved) {
+            moved = 0;
+            if (base < GAL_PHYS_BASE || base > GAL_PHYS_CEIL ||
+                size > GAL_PHYS_CEIL - base)
+                return 0;
+            for (i = 0; i < MAX_SURFS; i++) {
+                gctUINT32 b = g_phys_map[i].base, e;
+                if (!b || !g_phys_map[i].size) continue;
+                e = b + g_phys_map[i].size;
+                if (base < e && b < base + size) {
+                    base = (e + 0xFFFu) & ~0xFFFu;   /* skip past it */
+                    moved = 1;
+                }
+            }
+        }
+        for (i = 0; i < MAX_SURFS; i++) {
+            if (!g_phys_map[i].used && !g_phys_map[i].base) {
+                g_phys_map[i].base = base;
+                g_phys_map[i].size = size;
+                g_phys_map[i].used = 1;
+                g_phys_bump = base + size;
+                return base;
+            }
+        }
+    }
+    return 0;                              /* block table full */
+}
+static void gal_phys_free(gctUINT32 base) {
+    int i;
+    if (!base) return;
+    for (i = 0; i < MAX_SURFS; i++) {
+        if (g_phys_map[i].used && g_phys_map[i].base == base) {
+            g_phys_map[i].used = 0;
+            return;
+        }
+    }
 }
 /* Give the surface a resolvable address exactly when stock would have one:
- * a real bus address handed in wins, otherwise a synthetic one is assigned
- * once (stable across re-buffers so a cached plugin cell stays valid). */
+ * a real bus address handed in wins (and releases any synthetic block),
+ * otherwise a synthetic range is assigned once (stable across re-buffers so
+ * a cached plugin cell stays valid). */
 static void surf_bind_address(struct shim_surf *s, gctUINT32 physical) {
-    if (physical && physical != 0xFFFFFFFFu) s->physical = physical;
-    else if (!s->physical)                   s->physical = gal_phys_alloc();
+    if (physical && physical != 0xFFFFFFFFu) {
+        if (s->physical && s->phys_size) gal_phys_free(s->physical);
+        s->physical = physical;
+        s->phys_size = 0;                  /* real memory: computed range */
+    } else if (!s->physical) {
+        s->phys_size = gal_phys_range_size(s);
+        s->physical = gal_phys_alloc(s->phys_size);
+        if (!s->physical) s->phys_size = 0; /* exhausted: address-less */
+    }
 }
 
 /* ------------------------------------------------------------------------ */
@@ -293,21 +374,36 @@ static void eng_lock(void)   { while (__sync_lock_test_and_set(&g_lock, 1)) { } 
 static void eng_unlock(void) { __sync_lock_release(&g_lock); }
 
 /* ---- address → surface resolution (see header comment, runtime-verify) --- */
+/* Two passes: an exact physical match first (the plugin's cached address
+ * cells hold surface bases — this must win even if another surface's range
+ * covers the same value), then offset addressing (fb page pans, plane
+ * offsets) bounded by each surface's reserved range.  Synthetic ranges are
+ * disjoint by construction; real addresses (phys_size == 0, e.g. the fb's
+ * smem_start) use their computed double-buffer span. */
 static struct shim_surf *resolve_surface(gctUINT32 addr) {
     int i;
     if (!addr) return 0;
     for (i = 0; i < s_count; i++) {
         struct shim_surf *s = s_tab[i];
+        if (!s || s->magic != SURF_MAGIC) continue;
+        if (s->physical == addr) return s;
+    }
+    for (i = 0; i < s_count; i++) {
+        struct shim_surf *s = s_tab[i];
         gctUINT32 lo, hi, rows;
         if (!s || s->magic != SURF_MAGIC) continue;
         if (s->physical) {
-            /* GPU/bus address: cover the fb's double-buffer range (the
-             * plugin pans between page 0 and page 1).  h can legitimately
-             * still be 0 right after SetBuffer — assume 720 then. */
-            rows = (gctUINT32)(s->h > 0 ? s->h + s->h : 3 * 720);
+            if (s->phys_size) {
+                hi = s->physical + s->phys_size;   /* reserved block */
+            } else {
+                /* real memory: cover the fb's double-buffer range (the
+                 * plugin pans between page 0 and page 1).  h can
+                 * legitimately still be 0 right after SetBuffer. */
+                rows = (gctUINT32)(s->h > 0 ? s->h + s->h : 3 * 720);
+                hi = s->physical + (gctUINT32)s->stride * rows + 64u;
+            }
             lo = s->physical;
-            hi = lo + (gctUINT32)s->stride * rows + 64u;
-            if (addr >= lo && addr < hi) return s;
+            if (addr > lo && addr < hi) return s;
         }
         if (s->logical) {
             /* CPU pointer: in-bounds only, no slack (wl_shm pool buffers are
@@ -1178,6 +1274,7 @@ gceSTATUS gcoSURF_Destroy(gcoSURF Surf, ...) {
     eng_unlock();
     for (i = 0; i < s_count; i++)
         if (s_tab[i] == s) { s_tab[i] = 0; break; }
+    if (s->phys_size) gal_phys_free(s->physical);   /* recycle the range */
     if (s->owned && s->logical) free(s->logical);
     s->magic = 0;
     free(s);
@@ -1442,6 +1539,12 @@ void nac_gal_soft2d_test_reset(void) {
         s_tab[i] = 0;
     }
     s_count = 0;
+    for (i = 0; i < MAX_SURFS; i++) {
+        g_phys_map[i].base = 0;
+        g_phys_map[i].size = 0;
+        g_phys_map[i].used = 0;
+    }
+    g_phys_bump = GAL_PHYS_BASE;
     memset(&g_2d, 0, sizeof(g_2d));
     eng_unlock();
 }
