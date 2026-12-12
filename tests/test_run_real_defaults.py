@@ -37,6 +37,7 @@ VERIFIED_DEFAULTS = {
     'NAC_RT_COMPOSE': '1',                  # astra-sidebar-rw-2026-12-12-slot6
     'NAC_RT_STATUSBAR_SHOW': '1',           # astra-sidebar-rw-2026-12-12-slot6
     'NAC_MOCK_VEHICLE_CLOCK': '1',          # G3 clock+temp in the status bar
+    'NAC_RT_DATETIME_DISP': '1',            # G3 DateTimeDisp PCL fixture gate
     'NAC_RT_VEHICLE_KIND': 'ice',           # astra-ice-drive-2026-12-12-slot2
     'NAC_RT_DRIVE_OBC': '1',                # astra-ice-drive-2026-12-12-slot2
     'NAC_RT_MMS_SERVICE': '1',              # mms-service-optin-2026-12-11-slot8

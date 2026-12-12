@@ -1690,7 +1690,12 @@ def main():
                  'TEMPGROUP_PROBE',
                  'COMPOSE', 'WM_PLACE', 'DBUS_TRACE', 'SIDEBAR_SETTINGS_APP',
                  'HMI_TAIL', 'DLT', 'STATUSLINE_FORCE', 'DISPMGR_EARLY', 'MASTER_EARLY',
-                 'DATETIME_DAEMON', 'STREAM_PARK',
+                 'DATETIME_DAEMON',
+                 # 2026-12-12 visual parity: hmi-start.sh gates the
+                 # DateTimeDisp PCL fixture (clock + temperature key seed,
+                 # datetimedisp-seed.sh) on NAC_RT_DATETIME_DISP=1; without
+                 # the forward the status line stays dark.
+                 'DATETIME_DISP', 'STREAM_PARK',
                  'VERBOSE', 'EV_ENABLED', 'DRIVE_OBC',
                  # 2026-12-11 mms-closure: the hook compares exactly '1', so a
                  # typo (e.g. 'true') fails here, not silently in the guest.

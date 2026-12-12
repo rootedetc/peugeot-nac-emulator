@@ -192,6 +192,21 @@ if [ "$RESUME" = 1 ]; then
     echo "run-real.sh --resume: probe forward host tcp::$NAC_RT_STREAM_PARK_PORT -> guest 10.0.2.15:$NAC_RT_STREAM_PARK_PORT" >&2
 fi
 
+# ---- image freshness (2026-12-12 visual-parity wave) ------------------------
+# The default lane reuses emulator-rt/images/rt.cpio.gz, so guest edits (e.g.
+# the 2c3e1ece hmi_statusbar_rw_pos() sidebar fix) silently boot stale pixels.
+# If any packed guest payload is newer than the image, repack it once here;
+# an explicit --build or a caller-set NAC_RT_SKIP_FRESHNESS=1 skips the check.
+if [ "$BUILD" = 0 ] && [ -f emulator-rt/images/rt.cpio.gz ] \
+   && [ "${NAC_RT_SKIP_FRESHNESS:-0}" != 1 ]; then
+    NEWEST_SRC=$(find emulator-rt/guest-src emulator-rt/build emulator-rt/guest \
+                      -type f -newer emulator-rt/images/rt.cpio.gz -print -quit 2>/dev/null || true)
+    if [ -n "$NEWEST_SRC" ]; then
+        echo "run-real.sh: guest payload newer than rt.cpio.gz ($NEWEST_SRC); repacking" >&2
+        BUILD=1
+    fi
+fi
+
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------
 export NAC_RT_W=1920 NAC_RT_H=720
 # ---- verified defaults (owner-tested wins, wired as defaults) ----------------
@@ -206,6 +221,16 @@ export NAC_RT_W=1920 NAC_RT_H=720
 #                                  host-composited sidebars: Sidebar RW at
 #                                  x=1600, gear icon on the RIGHT bar
 #   NAC_MOCK_VEHICLE_CLOCK=1       G3 clock + temperature in the status bar
+#   NAC_RT_DATETIME_DISP=1         G3 gate the clock/temp display needs:
+#                                  hmi-start.sh seeds ERG_DSN_BTEL_DATE_TIME_DISP_000=01
+#                                  through the real PCL client (plus the
+#                                  ERG_OVIP_AD4_BTEL_T_EXT_000 temperature key,
+#                                  NAC_DATETIMEDISP_TEMP=1) BEFORE the master
+#                                  starts, so the status line renders the clock
+#                                  and the outside temperature at all. Without
+#                                  it the owner's console showed clock:.../
+#                                  ext_temp:raw(...) published but the top
+#                                  bar stayed black.
 #   NAC_RT_VEHICLE_KIND=ice        the verified ICE Drive OBC mode (pinned
 #                                  directly, as evidence/astra-ice-drive-*)
 #   NAC_RT_DRIVE_OBC=1             Drive tile OBC content (with kind=ice)
@@ -220,12 +245,13 @@ export NAC_RT_W=1920 NAC_RT_H=720
 : "${NAC_RT_COMPOSE:=1}"
 : "${NAC_RT_STATUSBAR_SHOW:=1}"
 : "${NAC_MOCK_VEHICLE_CLOCK:=1}"
+: "${NAC_RT_DATETIME_DISP:=1}"
 : "${NAC_RT_VEHICLE_KIND:=ice}"
 : "${NAC_RT_DRIVE_OBC:=1}"
 : "${NAC_RT_MMS_SERVICE:=1}"
 : "${NAC_TILE_MMS_MODE:=jukebox}"
 export NAC_RT_SMP NAC_RT_MEM NAC_PROFILE_DET NAC_RT_COMPOSE NAC_RT_STATUSBAR_SHOW \
-       NAC_MOCK_VEHICLE_CLOCK NAC_RT_VEHICLE_KIND NAC_RT_DRIVE_OBC \
+       NAC_MOCK_VEHICLE_CLOCK NAC_RT_DATETIME_DISP NAC_RT_VEHICLE_KIND NAC_RT_DRIVE_OBC \
        NAC_RT_MMS_SERVICE NAC_TILE_MMS_MODE
 # ---- end verified defaults ---------------------------------------------------
 
