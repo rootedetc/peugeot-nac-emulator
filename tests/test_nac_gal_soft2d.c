@@ -1,0 +1,585 @@
+/*
+ * test_nac_gal_soft2d.c — offline host behaviour tests for
+ * emulator-rt/guest-src/nac_gal_soft2d.c (the 32-symbol software libGAL).
+ *
+ * The shim source is #included directly (it has no header by design — the
+ * ABI is the 32 exported gco* symbols).  Compiled NATIVELY by
+ * tests/test_nac_gal_soft2d.py; the same source is separately cross-built
+ * for ARM by emulator-rt/guest-src/build_gal_soft2d.sh and ABI-checked
+ * from its ELF.  No QEMU, no firmware bytes, no device access.
+ *
+ * The plugin call sequences below replicate the verified stock call sites in
+ * decomp/viv-shim/gco_callsites_full.txt (create_buffer @0xff20, blit
+ * @0x58fc, scaled blit @0x6a60, version query @0x3ed0).
+ *
+ * vehicle_tested=false · installable=false · installability_verified=false
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../emulator-rt/guest-src/nac_gal_soft2d.c"
+
+static int failures;
+static int checks;
+
+#define CHECK(cond) do { \
+    checks++; \
+    if (!(cond)) { \
+        failures++; \
+        printf("FAIL %s:%d %s\n", __func__, __LINE__, #cond); \
+    } \
+} while (0)
+
+/* ------------------------------------------------------------------ */
+/* 1. HAL version query — plugin check_version @0x3e90..0x3ed0         */
+/* ------------------------------------------------------------------ */
+static void test_version_query(void) {
+    unsigned char buf[320];
+    gceSTATUS rc;
+    nac_gal_soft2d_test_reset();
+    memset(buf, 0, sizeof(buf));
+    ((gctUINT32 *)(void *)buf)[0] = 38;                 /* HAL version info */
+    rc = gcoOS_DeviceControl(0, 0x7530, buf, 320, buf, 320);
+    CHECK(rc == 0);
+    CHECK(((gctUINT32 *)(void *)buf)[0x20 / 4] == 5);   /* plugin compares == 5 */
+    CHECK(((gctUINT32 *)(void *)buf)[0x24 / 4] == 0);
+    CHECK(((gctUINT32 *)(void *)buf)[0x28 / 4] == 11);
+    CHECK(((gctUINT32 *)(void *)buf)[0x2c / 4] == 41671);
+
+    /* a different HAL sub-command: success, zeroed status word */
+    memset(buf, 0xAA, sizeof(buf));
+    ((gctUINT32 *)(void *)buf)[0] = 7;
+    rc = gcoOS_DeviceControl(0, 0x7530, buf, 320, buf, 320);
+    CHECK(rc == 0);
+    CHECK(((gctUINT32 *)(void *)buf)[0x20 / 4] == 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. InitLocalDisplayInfo — plugin @0x160c4 preloads the 0x31415926   */
+/*    cookie; the shim must keep it and fill geometry.                 */
+/* ------------------------------------------------------------------ */
+static void test_init_local_display_info(void) {
+    gctUINT32 display[4], info[8];
+    nac_gal_soft2d_test_reset();
+    display[0] = 0x31415926u;
+    memset(info, 0, sizeof(info));
+    CHECK(gcoOS_InitLocalDisplayInfo(display, info) == 0);
+    CHECK(display[0] == 0x31415926u);
+    CHECK(info[0] == 1920 && info[1] == 720);
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Engine acquisition — gcoHAL_Get2DEngine @0x16160                 */
+/* ------------------------------------------------------------------ */
+static void test_get_2d_engine(void) {
+    gco2D e1 = 0, e2 = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &e1) == 0);
+    CHECK(e1 != 0);
+    CHECK(gcoHAL_Get2DEngine(0, &e2) == 0);
+    CHECK(e1 == e2);                                    /* singleton */
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. QueryFormat — returns a POINTER to the static descriptor;        */
+/*    descriptor +0x04 = format id, +0x10 = bits per pixel (values     */
+/*    recovered from libGAL's own table); -13 for unsupported.         */
+/* ------------------------------------------------------------------ */
+static void test_query_format(void) {
+    const unsigned char *d = 0;
+    gctUINT32 id = 0, bits = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoSURF_QueryFormat(212, &d, 0, 0) == 0);
+    CHECK(d != 0);
+    memcpy(&id, d + 4, 4);   CHECK(id == 212);
+    memcpy(&bits, d + 0x10, 4); CHECK(bits == 32);
+    /* ARM descriptors carry 32-bit pointers, even on a 64-bit test host. */
+    for (unsigned i = 0; i < GAL_FMT_DESC_COUNT; i++) {
+        const unsigned offsets[] = {0, 0x50, 0x5c};
+        const void *ptrs[] = {
+            g_fmtmeta[i].name, g_fmtsub_A, g_fmtmeta[i].sub_b,
+        };
+        CHECK(gcoSURF_QueryFormat(g_fmtmeta[i].format, &d, 0, 0) == 0);
+        CHECK(d == g_fmtdesc[i]);
+        for (unsigned j = 0; j < sizeof(offsets) / sizeof(offsets[0]); j++) {
+            gctUINT32 stored;
+            memcpy(&stored, d + offsets[j], 4);
+            CHECK(stored == (gctUINT32)(gal_uintptr)ptrs[j]);
+        }
+    }
+
+    CHECK(gcoSURF_QueryFormat(211, &d, 0, 0) == 0);
+    memcpy(&bits, d + 0x10, 4); CHECK(bits == 32);       /* X8R8G8B8 */
+    CHECK(gcoSURF_QueryFormat(210, &d, 0, 0) == 0);
+    memcpy(&bits, d + 0x10, 4); CHECK(bits == 24);       /* R8G8B8 */
+    CHECK(gcoSURF_QueryFormat(300, &d, 0, 0) == 0);
+    memcpy(&bits, d + 0x10, 4); CHECK(bits == 16);       /* A4B4G4R4 */
+    CHECK(gcoSURF_QueryFormat(313, &d, 0, 0) == 0);
+    memcpy(&bits, d + 0x10, 4); CHECK(bits == 16);       /* B4G4R4A4 */
+    CHECK(gcoSURF_QueryFormat(102, &d, 0, 0) == 0);
+    memcpy(&bits, d + 0x10, 4); CHECK(bits == 8);        /* INDEX8 */
+    CHECK(gcoSURF_QueryFormat(316, &d, 0, 0) == 0);
+    memcpy(&bits, d + 0x10, 4); CHECK(bits == 32);       /* B8G8R8A8 */
+    CHECK(gcoSURF_QueryFormat(9999, &d, 0, 0) == -13);   /* mvn r0,#12 */
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. SurfaceConstruct + metadata round-trip (Construct @0xd24c shape) */
+/* ------------------------------------------------------------------ */
+static void test_surface_metadata(void) {
+    gcoSURF s = 0;
+    gctUINT32 w = 0, h = 0, dep = 0, fmt = 0, stride = 0, tiling = 0, ct = 77;
+    gctPOINTER logical = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoSURF_Construct(0, 100, 50, 1, 6, 212, 8, &s) == 0);
+    CHECK(s != 0);
+    CHECK(gcoSURF_GetSize(s, &w, &h, &dep) == 0);
+    CHECK(w == 100 && h == 50 && dep == 1);
+    CHECK(gcoSURF_GetAlignedSize(s, &w, &h, &stride) == 0);
+    CHECK(w == 100 && h == 50 && stride == 400);         /* 100px * 4B */
+    CHECK(gcoSURF_GetFormat(s, &fmt, 0) == 0);
+    CHECK(fmt == 212);
+    CHECK(gcoSURF_GetTiling(s, &tiling) == 0);
+    CHECK(tiling == 0);
+    CHECK(gcoSURF_SetColorType(s, 5) == 0);
+    CHECK(gcoSURF_GetColorType(s, &ct) == 0);
+    CHECK(ct == 5);
+    /* Lock returns the CPU pointer (plugin's memcpy fallback relies on it) */
+    { gctUINT32 phys = 1; gctUINT32 st = 0;
+      CHECK(gcoSURF_Lock(s, &phys, &logical, &st, 0, 0, 0) == 0);
+      CHECK(logical != 0);
+      CHECK(phys == 0);
+      CHECK(st == 400); }
+    CHECK(gcoSURF_Unlock(s, 0) == 0);
+    CHECK(gcoSURF_Destroy(s) == 0);
+    /* double destroy of the same handle: refcount already freed — the shim
+     * must NOT crash (plugin fini order tolerance) */
+    CHECK(gcoSURF_Destroy(s) == 0);
+}
+
+/* Reference/destroy refcounting */
+static void test_reference_surface(void) {
+    gcoSURF s = 0;
+    gctUINT32 w = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoSURF_Construct(0, 8, 8, 1, 6, 211, 1, &s) == 0);
+    CHECK(gcoSURF_ReferenceSurface(s, 0) == 0);
+    CHECK(gcoSURF_Destroy(s) == 0);          /* refcount 2 -> 1, still alive */
+    CHECK(gcoSURF_GetSize(s, &w, 0, 0) == 0);
+    CHECK(w == 8);
+    CHECK(gcoSURF_Destroy(s) == 0);          /* 1 -> 0, freed */
+}
+
+/* ConstructWrapper (create_buffer @0xff80 shape) + SetWindow */
+static void test_construct_wrapper(void) {
+    gcoSURF s = 0;
+    gctUINT32 w = 0, h = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoSURF_ConstructWrapper(0, &s) == 0);
+    CHECK(s != 0);
+    CHECK(gcoSURF_SetWindow(s, 4, 6, 100, 50, 0, 0, 0) == 0);
+    CHECK(gcoSURF_GetSize(s, &w, &h, 0) == 0);
+    CHECK(w == 100 && h == 50);              /* SetWindow seeds geometry */
+    CHECK(gcoSURF_Destroy(s) == 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* 6. THE pixel path — replicate the plugin's create_buffer + blit:    */
+/*    target fb surface via SetBuffer(physical=smem), client source    */
+/*    via ConstructWrapper+SetBuffer(CPU pointer), opaque copy.        */
+/* ------------------------------------------------------------------ */
+static void test_opaque_blit_to_fb(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *fbmem, *srcmem;
+    gctUINT32 i;
+    struct gcsRECT src_rect = { 0, 0, 64, 32 };
+    struct gcsRECT dst_rect = { 8, 4, 72, 36 };
+    const int FBS = 1920 * 4;                /* fb stride, plugin's fbdev init */
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+
+    /* fb: Construct(0,1920,720,1,6,211,8,&fb) then SetBuffer wraps the mmap */
+    CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc((size_t)FBS, 1440);
+    CHECK(fbmem != 0);
+    memset(fbmem, 0x11, (size_t)FBS * 1440);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, FBS, fbmem, 0x40000000u) == 0);
+
+    /* client: ConstructWrapper + SetBuffer with the wl_shm CPU pointer */
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    srcmem = calloc((size_t)64 * 4, 32);
+    CHECK(srcmem != 0);
+    for (i = 0; i < 64u * 32u; i++) {
+        unsigned char *px = srcmem + i * 4;
+        px[0] = (unsigned char)i;            /* B */
+        px[1] = (unsigned char)(i * 3);      /* G */
+        px[2] = (unsigned char)(i * 7);      /* R */
+        px[3] = 0xff;                        /* A — 212 is A8R8G8B8 */
+    }
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 64 * 4, srcmem, 0) == 0);
+
+    /* plugin blit sequence: SetSource(@0x5804) then Blit(@0x58fc, ROP 0xCC) */
+    CHECK(gco2D_SetSource(eng, &src_rect) == 0);
+    CHECK(gco2D_Blit(eng, 1, &dst_rect, 204, 204, 212, 0, 0) == 0);
+
+    /* dest pixels at (8..71, 4..35) equal source pixels; fb base untouched */
+    { int x, y;
+      for (y = 0; y < 32; y++) {
+          for (x = 0; x < 64; x++) {
+              unsigned char *d = fbmem + (size_t)(4 + y) * FBS + (size_t)(8 + x) * 4;
+              unsigned char *s = srcmem + (size_t)y * 64 * 4 + (size_t)x * 4;
+              if (memcmp(d, s, 4) != 0) {
+                  printf("FAIL pixel (%d,%d): dst=%02x%02x%02x%02x src=%02x%02x%02x%02x\n",
+                         x, y, d[0], d[1], d[2], d[3], s[0], s[1], s[2], s[3]);
+                  failures++; checks++;
+                  return;
+              }
+          }
+      }
+      checks++;
+    }
+    /* outside the dest rect the fb keeps its 0x11 fill */
+    CHECK((unsigned char)fbmem[0] == 0x11);
+    CHECK((unsigned char)fbmem[(size_t)3 * FBS + 100] == 0x11);
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 7. Alpha blend — EnableAlphaBlendAdvanced(@0x120b8, 7 args) then    */
+/*    Blit; straight mode (the plugin's declared mode per the design   */
+/*    note) must compute out = (s*a + d*(255-a))/255.                  */
+/* ------------------------------------------------------------------ */
+static void test_alpha_blend(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *fbmem, *srcmem;
+    struct gcsRECT rect = { 0, 0, 4, 1 };
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, 64, 8, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc((size_t)64 * 4, 8);
+    CHECK(fbmem != 0);
+    /* dest = pure red */
+    { gctUINT32 i; for (i = 0; i < 64u * 8u; i++) {
+          unsigned char *px = fbmem + i * 4;
+          px[0] = 0; px[1] = 0; px[2] = 0xff; px[3] = 0xff; } }
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 64 * 4, fbmem, 0x50000000u) == 0);
+
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    srcmem = calloc((size_t)4 * 4, 1);
+    CHECK(srcmem != 0);
+    { /* source: blue with alpha 128 (straight semantics) */
+      unsigned char *px = srcmem;
+      px[0] = 0xff; px[1] = 0; px[2] = 0; px[3] = 128; }
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 4 * 4, srcmem, 0) == 0);
+
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    CHECK(gco2D_EnableAlphaBlendAdvanced(eng, 1, 0, 0, 0, 255, 255) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);
+
+    { unsigned char *d = fbmem;
+      int er = (0 * 128 + 255 * 127) / 255;   /* 127 */
+      int eg = 0;
+      int eb = (255 * 128 + 0 * 127) / 255;   /* 128 */
+      CHECK(d[0] == (unsigned char)eb);
+      CHECK(d[1] == (unsigned char)eg);
+      CHECK(d[2] == (unsigned char)er);
+      CHECK(d[3] == 0xff); }
+
+    /* DisableAlphaBlend → plain copy again */
+    CHECK(gco2D_DisableAlphaBlend(eng, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);
+    CHECK(fbmem[0] == 0xff && fbmem[2] == 0x00);
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 8. Clipping — gco2D_SetClipping(@0x5718) restricts the DEST area.   */
+/* ------------------------------------------------------------------ */
+static void test_clipping(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *fbmem, *srcmem;
+    struct gcsRECT rect = { 0, 0, 8, 8 };
+    struct gcsRECT clip = { 2, 2, 6, 6 };
+    int x, y;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, 32, 32, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc((size_t)32 * 4, 32);
+    CHECK(fbmem != 0);
+    memset(fbmem, 0, (size_t)32 * 4 * 32);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 32 * 4, fbmem, 0x60000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    srcmem = calloc((size_t)8 * 4, 8);
+    CHECK(srcmem != 0);
+    memset(srcmem, 0xAB, (size_t)8 * 4 * 8);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 8 * 4, srcmem, 0) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    CHECK(gco2D_SetClipping(eng, &clip) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);
+    /* inside the clip: blitted */
+    CHECK(fbmem[(size_t)2 * 32 * 4 + 2 * 4] == 0xAB);
+    CHECK(fbmem[(size_t)5 * 32 * 4 + 5 * 4] == 0xAB);
+    /* outside the clip: untouched */
+    CHECK(fbmem[1 * 32 * 4 + 1 * 4] == 0x00);
+    CHECK(fbmem[6 * 32 * 4 + 6 * 4] == 0x00);
+    CHECK(fbmem[0] == 0x00);
+    (void)x; (void)y;
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 9. Scaled blit — gco2D_FilterBlitEx2(@0x6a60) with the verified     */
+/*    anchored positions: arg2 = &src address cell, arg7 = src format, */
+/*    arg9/10 = src w/h, arg11 = src rect*, arg12 = &dst address cell, */
+/*    arg17 = dst format, arg21 = dst rect*.  Nearest-neighbour.       */
+/* ------------------------------------------------------------------ */
+static void test_filter_blit_scaled(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *fbmem, *srcmem;
+    gctUINT32 srcaddr = 0x70001000u, dstaddr = 0x70010000u;
+    struct gcsRECT src_rect = { 0, 0, 10, 10 };
+    struct gcsRECT dst_rect = { 0, 0, 20, 20 };
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, 64, 64, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc((size_t)64 * 4, 64);
+    CHECK(fbmem != 0);
+    memset(fbmem, 0, (size_t)64 * 4 * 64);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 64 * 4, fbmem, dstaddr) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    srcmem = calloc((size_t)10 * 4, 10);
+    CHECK(srcmem != 0);
+    { int x, y;
+      for (y = 0; y < 10; y++)
+          for (x = 0; x < 10; x++) {
+              unsigned char *px = srcmem + (size_t)y * 40 + (size_t)x * 4;
+              px[0] = 0; px[1] = 0; px[2] = (unsigned char)(x * 25); px[3] = 0xff; } }
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 40, srcmem, srcaddr) == 0);
+
+    /* the 22-argument call shape of the plugin @0x6a60; the address cells
+     * are the plugin's object fields (arg2 = &src->addr, arg12 = &dst->addr) */
+    CHECK(gco2D_FilterBlitEx2(eng,
+                              0, (gal_uintptr)(void *)&srcaddr, 1, 0, 0, 0,  /* a1..a6 */
+                              212, 0, 10, 10,                                /* a7 fmt, a8, a9 w, a10 h */
+                              &src_rect,                                     /* a11 src rect* */
+                              (gal_uintptr)(void *)&dstaddr,                 /* a12 dst addr cell */
+                              1, 0, 0, 1,                                    /* a13..a16 */
+                              211, 0, 64, 64,                                /* a17 dst fmt, a18, a19 w, a20 h */
+                              &dst_rect, 0) == 0);                           /* a21 dst rect*, a22 */
+
+    /* dst(15,15) ← src(7,7); dst(0,0) ← src(0,0) */
+    { unsigned char *d = fbmem + (size_t)15 * 64 * 4 + 15 * 4;
+      unsigned char *s = srcmem + (size_t)7 * 40 + 7 * 4;
+      CHECK(d[2] == s[2]); }
+    { unsigned char *d = fbmem;
+      unsigned char *s = srcmem;
+      CHECK(d[2] == s[2]); }
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 10. SetTarget address binding — @0x50fc passes the fb's GPU address */
+/* ------------------------------------------------------------------ */
+static void test_set_target_binding(void) {
+    gcoSURF fb = 0, client = 0, other = 0;
+    gco2D eng = 0;
+    unsigned char *fbmem, *srcmem;
+    gctUINT32 fbaddr = 0x40000000u;
+    struct gcsRECT rect = { 0, 0, 4, 4 };
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+
+    /* SetTarget arrives BEFORE the fb surface is SetBuffer'd (plugin order):
+     * the address must be remembered and resolved by the later SetBuffer. */
+    CHECK(gco2D_SetTarget(eng, fbaddr, 0, 0, 0, 0) == 0);
+
+    /* a CPU-only surface with no physical address must NOT hijack the
+     * pending target binding */
+    CHECK(gcoSURF_ConstructWrapper(0, &other) == 0);
+    { unsigned char *m = calloc((size_t)8 * 4, 8);
+      CHECK(m != 0);
+      CHECK(gcoSURF_SetBuffer(other, 6, 212, 32, m, 0) == 0); }
+
+    /* fb surface now: SetBuffer with the smem physical resolves the pending
+     * SetTarget address and binds the fb as the blit target */
+    CHECK(gcoSURF_Construct(0, 1920, 720, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc((size_t)1920 * 4, 1440);
+    CHECK(fbmem != 0);
+    memset(fbmem, 0, (size_t)1920 * 4 * 1440);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 1920 * 4, fbmem, fbaddr) == 0);
+
+    /* client buffer (physical + CPU pointer); the plugin's SetGenericSource
+     * address-cell binding must select IT as the blit source */
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    srcmem = calloc((size_t)4 * 4, 4);
+    CHECK(srcmem != 0);
+    memset(srcmem, 0x77, (size_t)4 * 4 * 4);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 16, srcmem, 0x70001000u) == 0);
+    { gctUINT32 srcaddr = 0x70001000u;
+      CHECK(gco2D_SetGenericSource(eng, 0, (gal_uintptr)(void *)&srcaddr, 0, 0,
+                                   0, 0, 212, 0, 4, 4, 0, 0, 0, 0, 0, 0, 0,
+                                   0) == 0); }
+
+    /* blit lands in the FB (bound by the deferred SetTarget), not the client */
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);
+    { int hit = 0; size_t i;
+      for (i = 0; i < (size_t)4 * 4 * 4; i++) if (srcmem[i] != 0x77) hit = 1;
+      CHECK(hit == 0);                              /* client untouched */
+      CHECK(fbmem[(size_t)3 * 1920 * 4 + 3 * 4] == 0x77); }  /* fb got pixels */
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 11. Fill — Blit with no source but SetSourceGlobalColorAdvanced.    */
+/* ------------------------------------------------------------------ */
+static void test_global_color_fill(void) {
+    gcoSURF fb = 0;
+    gco2D eng = 0;
+    unsigned char *fbmem;
+    struct gcsRECT rect = { 1, 1, 5, 3 };
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, 16, 16, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc((size_t)16 * 4, 16);
+    CHECK(fbmem != 0);
+    memset(fbmem, 0, (size_t)16 * 4 * 16);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 64, fbmem, 0) == 0);
+    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng, 0x0000FF00u, 0, 0, 0, 0) == 0);  /* green */
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 0, 0, 0) == 0);
+    /* green pixels in the rect (X8R8G8B8: byte1 = G) */
+    CHECK(fbmem[(size_t)1 * 64 + 1 * 4 + 1] == 0xff);
+    CHECK(fbmem[(size_t)2 * 64 + 4 * 4 + 1] == 0xff);
+    /* outside stays black */
+    CHECK(fbmem[1] == 0x00);
+    CHECK(fbmem[(size_t)3 * 64] == 0x00);
+    free(fbmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 12. CopyPixels @0xd4d0 and MapUserSurface @0xd2f8                   */
+/* ------------------------------------------------------------------ */
+static void test_copy_pixels_and_map_user(void) {
+    gcoSURF a = 0, b = 0;
+    unsigned char *amem, *bmem;
+    gctPOINTER locked = 0;
+    gctUINT32 i, stride = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoSURF_Construct(0, 16, 16, 1, 6, 212, 1, &a) == 0);
+    CHECK(gcoSURF_Construct(0, 16, 16, 1, 6, 212, 1, &b) == 0);
+    amem = calloc((size_t)16 * 4, 16);
+    bmem = calloc((size_t)16 * 4, 16);
+    CHECK(amem != 0 && bmem != 0);
+    for (i = 0; i < 16u * 16u * 4u; i += 4) {
+        amem[i] = (unsigned char)i; amem[i + 1] = (unsigned char)(i >> 3);
+        amem[i + 2] = (unsigned char)(i >> 5); amem[i + 3] = 0xff;
+    }
+    CHECK(gcoSURF_SetBuffer(a, 6, 212, 64, amem, 0) == 0);
+    CHECK(gcoSURF_SetBuffer(b, 6, 212, 64, bmem, 0) == 0);
+    CHECK(gcoSURF_CopyPixels(b, a, 0, 0, 0, 0, 0, 0) == 0);
+    CHECK(memcmp(amem, bmem, (size_t)16 * 4 * 16) == 0);
+
+    /* MapUserSurface wraps caller memory */
+    CHECK(gcoSURF_MapUserSurface(b, 0, amem, 0xFFFFFFFFu, 0, 0) == 0);
+    CHECK(gcoSURF_Lock(b, 0, &locked, &stride, 0, 0, 0) == 0);
+    CHECK(locked == (gctPOINTER)amem);
+    CHECK(stride == 64);
+    free(amem);
+    free(bmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 13. RGB565-class sources — the plugin's 16bpp paths (300/209/302)   */
+/* ------------------------------------------------------------------ */
+static void test_16bpp_source(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *fbmem;
+    unsigned short *srcmem;
+    struct gcsRECT rect = { 0, 0, 2, 1 };
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, 4, 4, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc((size_t)16, 4);
+    CHECK(fbmem != 0);
+    memset(fbmem, 0, 16);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 16, fbmem, 0) == 0);
+
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    srcmem = calloc((size_t)4, 2);
+    CHECK(srcmem != 0);
+    /* format 300 = A4B4G4R4: pixel {A=15,B=4,G=8,R=12} = 0xF48C */
+    srcmem[0] = 0xF48Cu;
+    srcmem[1] = 0x0000u;
+    CHECK(gcoSURF_SetBuffer(client, 6, 300, 4, srcmem, 0) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 300, 0, 0) == 0);
+    /* r = 12*17 = 204, g = 8*17 = 136, b = 4*17 = 68, a ignored (X8R8G8B8) */
+    CHECK(fbmem[0] == 68);
+    CHECK(fbmem[1] == 136);
+    CHECK(fbmem[2] == 204);
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 14. NOBLIT kill switch (runtime crash-isolation aid)                */
+/* ------------------------------------------------------------------ */
+static void test_noblit_switch(void) {
+    gcoSURF fb = 0;
+    gco2D eng = 0;
+    unsigned char *fbmem;
+    struct gcsRECT rect = { 0, 0, 2, 2 };
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, 8, 8, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc((size_t)32, 8);
+    CHECK(fbmem != 0);
+    memset(fbmem, 0x42, (size_t)32 * 8);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 32, fbmem, 0) == 0);
+    if (putenv("NAC_GAL_SOFT2D_NOBLIT=1") != 0) { CHECK(0); }
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 0, 0, 0) == 0);
+    CHECK((unsigned char)fbmem[0] == 0x42);      /* untouched */
+    if (putenv("NAC_GAL_SOFT2D_NOBLIT=") != 0) { CHECK(0); }
+    g_noblit = -1;                                /* re-arm detection */
+    free(fbmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 15. gco2D_Flush is a no-op returning success (stock @0x36256720)    */
+/* ------------------------------------------------------------------ */
+static void test_flush_noop(void) {
+    CHECK(gco2D_Flush((gco2D)&g_2d) == 0);
+}
+
+int main(void) {
+    test_version_query();
+    test_init_local_display_info();
+    test_get_2d_engine();
+    test_query_format();
+    test_surface_metadata();
+    test_reference_surface();
+    test_construct_wrapper();
+    test_opaque_blit_to_fb();
+    test_alpha_blend();
+    test_clipping();
+    test_filter_blit_scaled();
+    test_set_target_binding();
+    test_global_color_fill();
+    test_copy_pixels_and_map_user();
+    test_16bpp_source();
+    test_noblit_switch();
+    test_flush_noop();
+
+    printf("nac_gal_soft2d: %d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

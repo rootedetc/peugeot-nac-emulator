@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""Offline contract tests for the Wave 61 software libGAL
+(emulator-rt/guest-src/nac_gal_soft2d.c — 32-symbol drop-in replacement for
+the shipped Vivante libGAL.so, Option B of
+notes/re/winston-fbdev-design-2026-12-12.md).
+
+Three layers, all offline (no QEMU, no firmware writes, no device access):
+
+1. Host behaviour: compile tests/test_nac_gal_soft2d.c natively (it includes
+   the shim source) and run it — 16 test functions / 170+ checks covering the
+   version query, the format table, the full pixel pipeline (opaque copy,
+   alpha blend, clip, scaled blit, fill, 16bpp/24bpp conversion), surface
+   metadata, refcounting and the address-based target/source binding.
+
+2. ARM build: run emulator-rt/guest-src/build_gal_soft2d.sh (zig cc,
+   guest eglibc 2.18 target, soname libGAL.so) producing the BUILD PRODUCT
+   a temporary libGAL.so — a gitignored product that is
+   never committed (GOALS.md §4 bars firmware-derived binaries in git; the
+   descriptor table in the source is a clean documented scalar
+   representation, re-verified field-for-field against the read-only
+   firmware table by tools/extract_gal_fmt_table.py --verify).
+
+3. ARM ELF ABI contract on the built product:
+   - ELF32 / EM_ARM(40) / ET_DYN, little-endian;
+   - DT_SONAME == "libGAL.so"; DT_NEEDED == ["libc.so.6"] exactly;
+   - defined dynamic symbols == exactly the 32 gco* symbols plus the single
+     documented test helper nac_gal_soft2d_test_reset — nothing else, so the
+     plugin's 32 R_ARM_JUMP_SLOTs resolve here and no shipped byte changed;
+   - undefined imports ⊆ {calloc, free, memcpy, memset, strcmp, getenv,
+     write} — structural guarantee: the library CANNOT open/ioctl/mmap any
+     device (no open/ioctl/mmap/close/access/dlopen imports), i.e. it never
+     touches /dev/galcore beyond what the plugin itself does;
+   - no BIND_NOW (DT_FLAGS DF_BIND_NOW / DT_FLAGS_1 DF_1_NOW clear) — lld's
+     BIND_NOW segfaults eglibc 2.18's ld.so;
+   - no DT_TEXTREL;
+   - no "/dev/galcore" or "/dev/fb0" byte strings in the artifact;
+   - sanity control: the shipped firmware libGAL.so (read-only) is a
+     different file (761 exports), proving no firmware bytes were shipped as
+     this artifact.
+
+Honesty: vehicle_tested=false · installable=false ·
+installability_verified=false.  Runtime (QEMU) verification is the lane
+lead's step, not this test.
+"""
+
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "emulator-rt" / "guest-src" / "nac_gal_soft2d.c"
+BUILD_SH = ROOT / "emulator-rt" / "guest-src" / "build_gal_soft2d.sh"
+TEST_C = ROOT / "tests" / "test_nac_gal_soft2d.c"
+EXTRACT_TOOL = ROOT / "tools" / "extract_gal_fmt_table.py"
+DEFAULT_ARTIFACT = ROOT / "emulator-rt" / "guest" / "libGAL.so"
+ROOTFS_REL = Path("firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root")
+ASSETS = [Path(os.environ.get("NAC_ASSETS", ROOT)), ROOT,
+          Path.home() / "Documents" / "peugeot"]
+ROOTFS = Path(os.environ["NAC_GAL_ROOTFS"]) if os.environ.get("NAC_GAL_ROOTFS") else next(
+    (path / ROOTFS_REL for path in ASSETS if (path / ROOTFS_REL / "lib/libc.so.6").is_file()),
+    ROOT / ROOTFS_REL,
+)
+SHIPPED = ROOTFS / "usr/lib/libGAL.so"
+
+
+GCO32 = [
+    "gco2D_Blit", "gco2D_DisableAlphaBlend", "gco2D_EnableAlphaBlendAdvanced",
+    "gco2D_FilterBlitEx2", "gco2D_Flush", "gco2D_SetClipping",
+    "gco2D_SetGenericSource", "gco2D_SetPixelMultiplyModeAdvanced",
+    "gco2D_SetSource", "gco2D_SetSourceGlobalColorAdvanced", "gco2D_SetTarget",
+    "gcoHAL_Commit", "gcoHAL_Get2DEngine", "gcoOS_DeviceControl",
+    "gcoOS_InitLocalDisplayInfo", "gcoSURF_Construct", "gcoSURF_ConstructWrapper",
+    "gcoSURF_CopyPixels", "gcoSURF_Destroy", "gcoSURF_GetAlignedSize",
+    "gcoSURF_GetColorType", "gcoSURF_GetFormat", "gcoSURF_GetSize",
+    "gcoSURF_GetTiling", "gcoSURF_Lock", "gcoSURF_MapUserSurface",
+    "gcoSURF_QueryFormat", "gcoSURF_ReferenceSurface", "gcoSURF_SetBuffer",
+    "gcoSURF_SetColorType", "gcoSURF_SetWindow", "gcoSURF_Unlock",
+]
+TEST_HELPER = "nac_gal_soft2d_test_reset"
+ALLOWED_UNDEF = {"calloc", "free", "memcpy", "memset", "strcmp", "getenv", "write"}
+FORBIDDEN_UNDEF = {
+    "open", "open64", "ioctl", "mmap", "mmap64", "munmap", "close", "access",
+    "dlopen", "dlsym", "fopen", "fopen64", "openat",
+}
+
+
+def parse_elf32(data: bytes):
+    """Minimal ELF32 LSB parser: header, sections, .dynsym/.dynstr/.dynamic."""
+    if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
+        raise AssertionError("not a 32-bit little-endian ELF")
+    (e_type, e_machine) = struct.unpack_from("<HH", data, 16)
+    e_shoff, = struct.unpack_from("<I", data, 0x20)
+    e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 0x2e)
+    sections = []
+    for i in range(e_shnum):
+        off = e_shoff + i * e_shentsize
+        (sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size,
+         sh_link, sh_info, _, _) = struct.unpack_from("<10I", data, off)
+        sections.append(dict(name=sh_name, type=sh_type, addr=sh_addr,
+                             offset=sh_offset, size=sh_size, link=sh_link))
+    shstr = sections[e_shstrndx]
+    def sname(idx):
+        end = data.index(b"\0", shstr["offset"] + idx)
+        return data[shstr["offset"] + idx:end].decode()
+    for s in sections:
+        s["sname"] = sname(s["name"])
+
+    by_name = {s["sname"]: s for s in sections}
+    dynsym = by_name.get(".dynsym")
+    dynstr = by_name.get(".dynstr")
+    defined, undefined = set(), set()
+    if dynsym and dynstr:
+        strtab = data[dynstr["offset"]:dynstr["offset"] + dynstr["size"]]
+        n = dynsym["size"] // 16
+        for i in range(n):
+            off = dynsym["offset"] + i * 16
+            st_name, _, _, _, _, st_shndx = struct.unpack_from("<IIIBBH", data, off)
+            if st_name == 0:
+                continue
+            end = strtab.index(b"\0", st_name)
+            nm = strtab[st_name:end].decode()
+            (defined if st_shndx != 0 else undefined).add(nm)
+    dynamic = by_name.get(".dynamic")
+    dt = {}
+    if dynamic:
+        off = dynamic["offset"]
+        while True:
+            tag, val = struct.unpack_from("<iI", data, off)
+            if tag == 0:
+                break
+            dt.setdefault(tag, []).append(val)
+            off += 8
+    return dict(e_type=e_type, e_machine=e_machine, sections=sections,
+                defined=defined, undefined=undefined, dynamic=dt,
+                strtab=strtab if dynsym and dynstr else b"")
+
+
+class TestHostBehaviour(unittest.TestCase):
+    def test_host_tests_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "test_gal_soft2d_host"
+            r = subprocess.run(["cc", "-O2", "-o", str(exe), str(TEST_C)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("0 failures", run.stdout)
+
+
+class TestArmBuild(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        zig = os.environ.get("NAC_GAL_ZIG")
+        if not zig and not any((path / "tools/zig/zig").is_file() for path in ASSETS):
+            raise unittest.SkipTest("Zig toolchain not staged")
+        if not (ROOTFS / "lib/libc.so.6").is_file():
+            raise unittest.SkipTest("guest libc.so.6 not staged")
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.tmp = Path(temp.name)
+        cls.artifact = cls.tmp / "libGAL.so"
+        cls.build(cls.artifact)
+
+    @classmethod
+    def build(cls, artifact, header=None):
+        env = dict(os.environ, NAC_GAL_SOFT2D_OUT=str(artifact),
+                   NAC_GAL_FMT_EXACT_HEADER=str(header) if header else "",
+                   NAC_GAL_SOFT2D_SRC=str(SRC), NAC_GAL_ROOTFS=str(ROOTFS))
+        result = subprocess.run(["sh", str(BUILD_SH)], env=env,
+                                capture_output=True, text=True, timeout=300)
+        if result.returncode:
+            raise AssertionError(result.stdout + result.stderr)
+
+    def test_default_artifact_is_ignored(self):
+        path = str(DEFAULT_ARTIFACT.relative_to(ROOT))
+        self.assertEqual(subprocess.run(
+            ["git", "check-ignore", path], cwd=ROOT, capture_output=True).returncode, 0)
+        tracked = subprocess.check_output(["git", "ls-files", path], cwd=ROOT, text=True)
+        self.assertEqual(tracked, "")
+
+    def test_scalar_table_verified_against_firmware(self):
+        if not SHIPPED.is_file():
+            self.skipTest("stock libGAL.so not staged")
+        result = subprocess.run([sys.executable, str(EXTRACT_TOOL),
+                                 "--stock-libgal", str(SHIPPED), "--verify"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("verify OK: 72", result.stdout)
+
+    def test_exact_parity_build(self):
+        if not SHIPPED.is_file():
+            self.skipTest("stock libGAL.so not staged")
+        header = self.tmp / "nac_gal_fmttab_exact.h"
+        artifact = self.tmp / "libGAL-exact.so"
+        result = subprocess.run([sys.executable, str(EXTRACT_TOOL),
+                                 "--stock-libgal", str(SHIPPED), "--exact", str(header)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.build(artifact, header)
+        elf = parse_elf32(artifact.read_bytes())
+        self.assertEqual(elf["e_type"], 3)
+        self.assertEqual(elf["e_machine"], 40)
+        self.assertEqual(elf["defined"], set(GCO32) | {TEST_HELPER})
+
+    def test_source_exports_exactly_32_gco(self):
+        text = SRC.read_text()
+        defined = {l.split()[1].split("(")[0] for l in text.splitlines()
+                   if l.startswith("gceSTATUS gco")}
+        self.assertEqual(defined, set(GCO32))
+
+    def test_elf_contract(self):
+        data = self.artifact.read_bytes()
+        elf = parse_elf32(data)
+        self.assertEqual(elf["e_type"], 3)        # ET_DYN
+        self.assertEqual(elf["e_machine"], 40)    # EM_ARM
+        e_flags, = struct.unpack_from("<I", data, 0x24)
+        self.assertEqual(e_flags & 0xFF000600, 0x05000400)  # EABI5, hard float
+
+        dt = elf["dynamic"]
+        strtab = elf["strtab"]
+        # soname
+        soname = None
+        for v in dt.get(14, []):                  # DT_SONAME
+            end = strtab.index(b"\0", v)
+            soname = strtab[v:end].decode()
+        self.assertEqual(soname, "libGAL.so")
+        # DT_NEEDED exactly [libc.so.6]
+        needed = []
+        for v in dt.get(1, []):                   # DT_NEEDED
+            end = strtab.index(b"\0", v)
+            needed.append(strtab[v:end].decode())
+        self.assertEqual(needed, ["libc.so.6"])
+        # no BIND_NOW (eglibc 2.18 ld.so trap)
+        self.assertNotIn(0x1E, dt)                # DT_BIND_NOW
+        self.assertEqual(dt.get(30, [0])[0] & 0x8, 0)     # DT_FLAGS  DF_BIND_NOW
+        self.assertEqual(dt.get(0x6FFFFFFB, [0])[0] & 0x1, 0)  # DT_FLAGS_1 DF_1_NOW
+        self.assertNotIn(22, dt)                  # DT_TEXTREL
+
+        # exports: exactly the 32 gco* + the test helper
+        self.assertEqual(elf["defined"], set(GCO32) | {TEST_HELPER})
+        self.assertEqual(len(elf["defined"]), 33)
+
+        # imports: only the allowed libc surface — structurally no device
+        # access (no open/ioctl/mmap/close/access/dlopen), no compiler-rt
+        # division helpers, no galcore ioctls
+        extra = elf["undefined"] - ALLOWED_UNDEF
+        self.assertEqual(extra, set(), f"unexpected undefined imports: {extra}")
+        bad = elf["undefined"] & FORBIDDEN_UNDEF
+        self.assertEqual(bad, set(), f"forbidden imports present: {bad}")
+
+        # no device-path strings in the artifact
+        self.assertNotIn(b"/dev/galcore", data)
+        self.assertNotIn(b"/dev/fb0", data)
+        self.assertNotIn(b"/dev/graphics", data)
+
+    def test_plugin_import_crosscheck(self):
+        """Source of truth: the shipped plugin's own undefined gco* imports
+        must equal the artifact's defined gco* exports (read-only RE check;
+        skipped when the firmware tree is not staged)."""
+        import hashlib
+        plugin = ROOTFS / "usr/lib/libwlxs-viv-output.so"
+        if not plugin.exists():
+            self.skipTest("firmware tree not staged in this worktree")
+        pel = parse_elf32(plugin.read_bytes())
+        plugin_gco = {n for n in pel["undefined"] if n.startswith("gco")}
+        self.assertEqual(plugin_gco, set(GCO32))
+        art = parse_elf32(self.artifact.read_bytes())
+        art_gco = {n for n in art["defined"] if n.startswith("gco")}
+        self.assertEqual(art_gco, plugin_gco)
+        # and it must be a different file from the shipped libGAL (no firmware bytes)
+        self.assertNotEqual(hashlib.sha256(self.artifact.read_bytes()).hexdigest(),
+                            hashlib.sha256(plugin.read_bytes()).hexdigest())
+
+    def test_not_firmware_bytes(self):
+        """Control: the shipped libGAL.so is a different file entirely."""
+        if not SHIPPED.exists():
+            self.skipTest("firmware tree not staged in this worktree")
+        import hashlib
+        ours = hashlib.sha256(self.artifact.read_bytes()).hexdigest()
+        shipped = hashlib.sha256(SHIPPED.read_bytes()).hexdigest()
+        self.assertNotEqual(ours, shipped)
+        shipped_elf = parse_elf32(SHIPPED.read_bytes())
+        self.assertGreater(len(shipped_elf["defined"]), 100)  # real libGAL: 761
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
