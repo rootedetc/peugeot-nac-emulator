@@ -46,3 +46,6 @@ Wants=dlt.service
 Wants=nac-mocks.target
 # Opt-in B3 data fixture (condition-gated, see nac-datetimedisp.service).
 Wants=nac-datetimedisp.service
+# Opt-in CarPlay S3 DIPO data fixture (condition-gated, see
+# nac-carplay-dipo.service; ordered Before= the CarPlayApplication unit).
+Wants=nac-carplay-dipo.service

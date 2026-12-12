@@ -1,0 +1,43 @@
+# nac-carplay-dipo.service --- opt-in CarPlay S3 DIPO PCL data fixture.
+#
+# Runs one oneshot before the stock CarPlayApplication unit: it declares
+# ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 in the CarPlay app's per-app RCT
+# (PCL namespace ovip-sys-conn-carplay, the shipped pclInitLibrary argument)
+# and writes one byte (01 = feature enabled) through the shipped persistence
+# client (pclKeyWriteData), which is the same interface the car's
+# factory/dealer telecoding data materialises through.  The shipped
+# CCarPlayDiagnosis::readCarPlayAvailabilityKeyFromPersistency() then reads 01
+# and the app proceeds past the availability gate toward
+# HMIAdaptor::startDBusServer() (notes/re/carplay-s3-next-2026-12-12.md).
+#
+# Opt-in only: the target pulls this unit, but it does nothing unless the
+# image carries /run/nac-full/with-carplay-dipo and the diagnostic payload
+# (/tmp/nac/carplay-dipo-seed.sh).  Tools/stock_full_boot.py writes the marker
+# only for NAC_FULLOS_CARPLAY_DIPO=1.  No stock unit or firmware byte is
+# modified; every file this unit writes lives in the disposable /Data tmpfs.
+[Unit]
+Description=NAC CarPlay DIPO PCL fixture (data only)
+ConditionPathExists=/run/nac-full/with-carplay-dipo
+ConditionPathExists=/tmp/nac/carplay-dipo-seed.sh
+DefaultDependencies=no
+After=nac-prepare.service dbus.service
+Before=ovip-sys-conn-carplayapplication.service
+Wants=pas-daemon.service
+After=pas-daemon.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=HOME=/home/root
+Environment=XDG_RUNTIME_DIR=/tmp
+Environment=NAC_CARPLAY_DIPO_START_PAS=1
+ExecStart=/bin/sh /tmp/nac/carplay-dipo-seed.sh
+TimeoutStartSec=300
+
+[Install]
+WantedBy=nac-full-os.target

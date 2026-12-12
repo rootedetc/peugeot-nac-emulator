@@ -414,6 +414,15 @@ def add_cps1_sweep(builder: Builder, env: dict = None):
 # section 2). Absent from the stock lane's staged unit tree (the S1 sweep read
 # CPS1_UNIT=unknown); the opt-in below restores it from our own overlay copy.
 CARPLAY_UNIT = 'ovip-sys-conn-carplayapplication.service'
+# Opt-in CarPlay S3 DIPO PCL fixture (notes/re/carplay-s3-next-2026-12-12.md):
+# the shipped app gates HMIAdaptor::startDBusServer() on the PCL key
+# ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 in its own namespace
+# (ovip-sys-conn-carplay, decomp/libCarPlayAL.c:42113); the fixture seeds 01
+# through the real persistence client before the unit starts.
+CARPLAY_DIPO_UNIT = 'nac-carplay-dipo.service'
+CARPLAY_DIPO_MARKER = 'nac-full/scripts/with-carplay-dipo'
+CARPLAY_DIPO_KEY = 'ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000'
+CARPLAY_DIPO_APP = 'ovip-sys-conn-carplay'
 CARPLAY_UNIT_TARGET_DROPIN = \
     'nac-full/run/systemd/system/nac-full-os.target.d/zz-carplay-unit.conf'
 
@@ -494,6 +503,59 @@ def add_carplay_unit(builder: Builder, env: dict = None):
           'nac-full-os.target Wants=)')
 
 
+def carplay_dipo_armed(env: dict = None) -> bool:
+    """The opt-in CarPlay S3 DIPO seed switch (NAC_FULLOS_CARPLAY_DIPO).
+
+    Strictly 0/1 like NAC_FULLOS_CARPLAY_UNIT: unset, empty and '0' mean off
+    (byte-identical default image); '1' arms the fixture; anything else is a
+    build failure, not a silently ignored typo.
+    """
+    env = os.environ if env is None else env
+    value = env.get('NAC_FULLOS_CARPLAY_DIPO')
+    if value in (None, '', '0'):
+        return False
+    if value != '1':
+        raise SystemExit(f'NAC_FULLOS_CARPLAY_DIPO must be 0 or 1 '
+                         f'(got {value!r})')
+    return True
+
+
+def add_carplay_dipo(builder: Builder, env: dict = None,
+                     with_display: bool = False):
+    """Pack the CarPlay DIPO seed marker into the RAM-only overlay (opt-in).
+
+    W-CARPLAY-S3 follow-up (notes/re/carplay-s3-next-2026-12-12.md "next
+    lever"): seed ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000=01 through the real PCL
+    client before CarPlayApplication starts, so the shipped availability gate
+    opens and the app can reach HMIAdaptor::startDBusServer().  The unit
+    (nac-carplay-dipo.service) and the seed script + RCT asset (the
+    diagnostic /nac payload: /tmp/nac/carplay-dipo-seed.sh +
+    /tmp/nac/assets/rct-factory-carplay-dipo.itz + libNacPclSeed.so) live in
+    the overlay/guest trees; this only adds the /run/nac-full marker the
+    unit's ConditionPathExists gates on.  Requires the CarPlay service unit
+    (there is nothing to seed for) and --with-display (the payload carrier).
+    No shipped byte is touched; knob off keeps the image byte-identical.
+    """
+    if not carplay_dipo_armed(env):
+        return
+    if not carplay_unit_armed(env):
+        raise SystemExit('CarPlay DIPO seed requires '
+                         'NAC_FULLOS_CARPLAY_UNIT=1 (there is no '
+                         'CarPlayApplication to seed for otherwise)')
+    if not with_display:
+        raise SystemExit('CarPlay DIPO seed requires --with-display '
+                         '(the diagnostic /nac payload carries the seeder, '
+                         'the RCT asset and the seed script)')
+    for path in (ROOT / 'emulator-rt/guest/carplay-dipo-seed.sh',
+                 ROOT / 'emulator-rt/guest/assets/'
+                 'rct-factory-carplay-dipo.itz'):
+        if not path.is_file():
+            raise SystemExit(f'{path} is missing (the DIPO seed payload)')
+    builder.add_file(CARPLAY_DIPO_MARKER, b'1\n', 0o644)
+    print(f'  + {CARPLAY_DIPO_UNIT} (opt-in, {CARPLAY_DIPO_KEY}=01 '
+          'through the real PCL client, RAM-only overlay)')
+
+
 def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     """firmware initramfs + /nac (optional) + /nac-full/* + /init last."""
     if not FW_INITRD.is_file():
@@ -516,6 +578,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         builder.add_file('nac-full/scripts/with-datetimedisp',
                          datetimedisp, 0o644)
         print('  + B3 DateTimeDisp PCL fixture marker')
+    add_carplay_dipo(builder, os.environ, with_display=with_display)
     add_cps1_sweep(builder)
 
     # Guest scripts and unit tree. The opt-in app-watch diagnostic
@@ -2123,7 +2186,8 @@ def main() -> int:
                  'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_TEMPGROUP_PROBE',
                  'NAC_RT_DATETIME_DISP', 'NAC_RT_AFW_NATIVE',
                  'NAC_RT_GRAB_STATUSLINE', 'NAC_FULLOS_CPS1_SWEEP',
-                 'NAC_FULLOS_CARPLAY_UNIT', 'NAC_FULLOS_CARPLAY_S3'):
+                 'NAC_FULLOS_CARPLAY_UNIT', 'NAC_FULLOS_CARPLAY_S3',
+                 'NAC_FULLOS_CARPLAY_DIPO'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 

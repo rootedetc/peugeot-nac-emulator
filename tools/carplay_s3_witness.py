@@ -29,6 +29,56 @@ def owned(text):
         and 'NAC_FULLOS_CARPLAY_DIRECT' not in text)
 
 
+# NAC_CARPLAY_DIPO_* markers from the opt-in seed (nac-carplay-dipo.service,
+# emulator-rt/guest/carplay-dipo-seed.sh). Evidence only: they never change
+# the owned() verdict, they record whether the availability-gate seed ran and
+# what it reported, so an owned/unowned result stays attributable.
+DIPO_KEY = 'ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000'
+DIPO_APP = 'ovip-sys-conn-carplay'
+DIPO_OK_RE = re.compile(
+    r'^NAC_CARPLAY_DIPO_DONE ok=1 app=(\S+) key=(\S+) value=(\S+)$')
+DIPO_STOP_RE = re.compile(r'^NAC_CARPLAY_DIPO_STOP reason=(\S+)')
+DIPO_STAGE_RE = re.compile(r'^NAC_CARPLAY_DIPO_RCT_STAGE app=(\S+) .*copies=(\d+)')
+DIPO_PAS_RE = re.compile(r'^NAC_CARPLAY_DIPO_PAS .*owned=([01])$')
+
+
+def dipo_view(console_text: str) -> dict:
+    """Parse the NAC_CARPLAY_DIPO_* markers out of the console (or {})."""
+    out = {'begin_seen': False, 'ok': None, 'stop_reason': None,
+           'rct_copies': None, 'pas_owned': None, 'key': None,
+           'value': None, 'app': None}
+    for raw in console_text.splitlines():
+        line = raw.strip()
+        if line == 'NAC_CARPLAY_DIPO_BEGIN' or line.startswith(
+                'NAC_CARPLAY_DIPO_BEGIN '):
+            out['begin_seen'] = True
+            continue
+        m = DIPO_OK_RE.match(line)
+        if m:
+            out.update(app=m.group(1), key=m.group(2), value=m.group(3),
+                       ok=True)
+            continue
+        m = DIPO_STOP_RE.match(line)
+        if m:
+            out['stop_reason'] = m.group(1)
+            continue
+        m = DIPO_STAGE_RE.match(line)
+        if m:
+            out['app'] = out['app'] or m.group(1)
+            out['rct_copies'] = int(m.group(2))
+            continue
+        m = DIPO_PAS_RE.match(line)
+        if m:
+            out['pas_owned'] = m.group(1) == '1'
+    return out
+
+
+def dipo_armed(env: dict = None) -> bool:
+    """Whether this run armed the opt-in DIPO seed (NAC_FULLOS_CARPLAY_DIPO)."""
+    return (os.environ if env is None else env).get(
+        'NAC_FULLOS_CARPLAY_DIPO') == '1'
+
+
 def rootfs_hash():
     digest = hashlib.sha256()
     with (FW / 'emulator/images/rootfs-sd.img').open('rb') as image:
@@ -47,6 +97,10 @@ def main():
     before = rootfs_hash()
     out.mkdir(parents=True, exist_ok=False)
     (out / 'rootfs-before.txt').write_text(before + '\n')
+    print('CPS3_DIPO armed=%s key=%s (opt-in via NAC_FULLOS_CARPLAY_DIPO=1; '
+          'seeds %s=01 through the real PCL client before '
+          '%s starts)' % (dipo_armed(), DIPO_KEY, DIPO_KEY, UNIT),
+          flush=True)
     try:
         boot = subprocess.run(
             [sys.executable, 'tools/stock_full_boot.py', '--with-display',
@@ -59,10 +113,14 @@ def main():
         (out / 'rootfs-after.txt').write_text(after + '\n')
     console = out / 'boot/console.txt'
     verified = console.is_file() and owned(console.read_text(errors='replace'))
+    dipo = dipo_view(console.read_text(errors='replace')) if console.is_file() \
+        else dipo_view('')
     passed = verified and before == after and boot.returncode == 0
     summary = {'pass': passed, 'owned_interface': verified, 'boot_rc': boot.returncode,
                'rootfs_sha_match': before == after, 'vehicle_tested': False,
-               'installable': False, 'installability_verified': False}
+               'installable': False, 'installability_verified': False,
+               'dipo_seed': dict(dipo, armed=dipo_armed(),
+                                 key=dipo['key'] or DIPO_KEY)}
     report = json.dumps(summary, indent=2)
     (out / 'summary.json').write_text(report + '\n')
     print(report)
