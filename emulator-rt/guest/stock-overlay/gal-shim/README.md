@@ -30,6 +30,23 @@
 #                              report.sh proves the absence with
 #                              NAC_FULLOS_DISPLAY_MODE mode=stock-wayland and
 #                              NAC_FULLOS_FB_BRIDGE bridge_pids=none.
+#   NAC_STOCK_GAL_DIAG=1       (with GAL_SHIM=1) HMI loader-error diagnostic:
+#                              mirrors the HMI unit's stderr to the serial
+#                              console so the glibc fatal line
+#                              "symbol lookup error: <lib>: undefined
+#                              symbol: <name>" names the first loader error
+#                              under the global libGAL bind; LD_DEBUG=bindings
+#                              traces go to /tmp/nac/gal-diag-ld.<pid> files.
+#                              Env/stdio only — no ExecStart/timeout/shipped
+#                              -byte changes. Offline prediction:
+#                              tools/check_gal_client_closure.py (the HMI's
+#                              EGL/GLES closure imports 319 distinct gco*
+#                              symbols; 297 are absent from the 32-symbol
+#                              shim; first-call candidates gcoSURF_ResolveRect,
+#                              gcoOS_GetDisplayByIndex, gcoOS_WaitSignal —
+#                              the observed status=127 is the glibc fatal
+#                              exit of exactly such a first unresolved lazy
+#                              call).
 #
 # Build: `sh emulator-rt/guest-src/build_gal_soft2d.sh` compiles the delivered
 # `nac_gal_soft2d.c` (path via `NAC_GAL_SOFT2D_SRC`) into `libGAL.so`; the

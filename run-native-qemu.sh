@@ -33,6 +33,14 @@ if [ "$lvds" = 1 ] && [ "$mode" != stock ]; then
 fi
 # The shim lane includes the stub (the bind unit orders After= the stub unit).
 if [ "$gal_shim" = 1 ]; then gal_stub=1; fi
+# Opt-in loader-error diagnostic (exposes the stock HMI's first missing gco*
+# symbol on the console); strictly 0/1 and only with the shim lane.
+gal_diag=${NAC_STOCK_GAL_DIAG:-0}
+case $gal_diag in 0|1) ;; *) echo "NAC_STOCK_GAL_DIAG must be 0 or 1 (got $gal_diag)" >&2; exit 2 ;; esac
+if [ "$gal_diag" = 1 ]; then
+    if [ "$mode" != stock ]; then echo "NAC_STOCK_GAL_DIAG=1 requires --stock-os" >&2; exit 2; fi
+    if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_GAL_DIAG=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
+fi
 if [ "$prepare_only" = 0 ]; then
     [ "${NAC_QEMU_GATE_HELD:-}" = 1 ] || {
         echo 'Use sh tools/qemu_gate.sh ./run-native-qemu.sh' >&2; exit 2; }
@@ -77,7 +85,7 @@ if [ "$mode" = stock ]; then
     # bridge_pids=none.
     native_cpio=""
     if [ "$gal_shim" = 1 ]; then
-        echo "NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display"
+        echo "NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display diag=$gal_diag"
     else
         native_cpio="$tmp/native.cpio.gz"
         mkdir -p "$tmp/fb0/nac-full/helpers"
@@ -137,10 +145,12 @@ EOF
         fi
         listing=""
         if [ "$prepare_only" = 1 ]; then listing="--print-listing"; fi
+        diag=""
+        if [ "$gal_diag" = 1 ]; then diag="--diag"; fi
         # shellcheck disable=SC2086
         python3 tools/build_gal_shim_overlay.py \
             --mode "$gal_mode" --base "$base" $libgal_arg \
-            --out "$tmp/gal.cpio.gz" $listing
+            --out "$tmp/gal.cpio.gz" $diag $listing
         gal_cpio="$tmp/gal.cpio.gz"
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \

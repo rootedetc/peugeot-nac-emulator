@@ -78,6 +78,34 @@ SHIM_DROPIN = (
     b'wayland.service\n',
 )
 
+# Opt-in loader-error diagnostic (NAC_STOCK_GAL_DIAG=1): the stock HMI dies
+# with status=127 under the global libGAL bind (first unresolved lazy gco*
+# call in its EGL/GLES stack -> glibc fatal exit 127), but its stderr goes to
+# the journal, so the console never shows WHICH symbol. This drop-in is
+# env/stdio ONLY (no ExecStart, no timeout, no shipped bytes): it mirrors the
+# unit's stderr to the serial console — the fatal
+# "symbol lookup error: <lib>: undefined symbol: <name>" line names the first
+# loader error — and sends LD_DEBUG=bindings traces to per-pid FILES under
+# /tmp/nac (not the console). Offline prediction:
+# tools/check_gal_client_closure.py (297 gco* imports of the HMI's EGL/GLES
+# closure are absent from the shim; first-call candidates gcoSURF_ResolveRect,
+# gcoOS_GetDisplayByIndex, gcoOS_WaitSignal).
+GAL_DIAG_DROPIN = (
+    'nac-full/run/systemd/system/'
+    'ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-gal-diag.conf',
+    b'# NAC_STOCK_GAL_DIAG=1 (opt-in, RAM-only): mirror the HMI unit stderr\n'
+    b'# to the serial console so the first loader error under the software\n'
+    b'# libGAL bind is captured; LD_DEBUG traces go to /tmp/nac files.\n'
+    b'# Env/stdio only: no ExecStart/timeout/shipped-byte changes.\n'
+    b'[Service]\n'
+    b'Environment=LD_DEBUG=bindings\n'
+    b'Environment=LD_DEBUG_OUTPUT=/tmp/nac/gal-diag-ld\n'
+    b'Environment=QT_DEBUG_PLUGINS=1\n'
+    b'StandardOutput=tty\n'
+    b'StandardError=tty\n'
+    b'TTYPath=/dev/console\n',
+)
+
 
 def extract_member(base: Path, name: str) -> bytes | None:
     """One member body from the (gzipped, concatenated) base initramfs."""
@@ -109,7 +137,7 @@ def load_mask_text(base: Path) -> tuple[str, str]:
 
 
 def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
-                       out: Path) -> dict:
+                       out: Path, diag: bool = False) -> dict:
     builder = Builder()
     members: list[tuple[str, bytes, int]] = []
 
@@ -186,6 +214,9 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         members.append((MASK_MEMBER, filtered.encode(), 0o644))
         summary['mask_src'] = mask_src
         summary['mask_removed'] = [line.strip() for line in removed]
+        if diag:
+            members.append((GAL_DIAG_DROPIN[0], GAL_DIAG_DROPIN[1], 0o644))
+            summary['diag'] = 'gal-diag drop-in packed (HMI stderr to console)'
 
     for name, data, mode_bits in members:
         builder.add_file(name, data, mode_bits)
@@ -210,14 +241,20 @@ def main() -> int:
                     help='built software libGAL.so (shim mode, required)')
     ap.add_argument('--out', required=True, type=Path,
                     help='output cpio.gz path')
+    ap.add_argument('--diag', action='store_true',
+                    help='pack the NAC_STOCK_GAL_DIAG HMI stderr->console '
+                         'drop-in (shim mode only)')
     ap.add_argument('--print-listing', action='store_true',
                     help='print the member list for --prepare-only runs')
     args = ap.parse_args()
 
     if not args.base.is_file():
         raise SystemExit(f'base image missing: {args.base}')
+    if args.diag and args.mode != 'shim':
+        raise SystemExit('--diag requires --mode shim')
 
-    summary = build_overlay_cpio(args.mode, args.base, args.libgal, args.out)
+    summary = build_overlay_cpio(args.mode, args.base, args.libgal, args.out,
+                                 diag=args.diag)
     line = (f'NAC_GAL_SHIM_CPIO mode={summary["mode"]} out={summary["out"]} '
             f'members={len(summary["members"])} '
             f'mask_src={summary["mask_src"]} '

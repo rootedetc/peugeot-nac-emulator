@@ -130,6 +130,25 @@ class LauncherFlagValidation(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn('requires --stock-os', r.stderr)
 
+    def test_diag_flag_grammar(self):
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_STOCK_GAL_DIAG': '2'})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('NAC_STOCK_GAL_DIAG must be 0 or 1', r.stderr)
+
+    def test_diag_requires_shim(self):
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_STOCK_GAL_DIAG': '1'})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('NAC_STOCK_GAL_DIAG=1 requires NAC_STOCK_GAL_SHIM=1',
+                      r.stderr)
+
+    def test_diag_requires_stock_os(self):
+        r = sh(str(LAUNCHER), '--prepare-only',
+               env={'NAC_STOCK_GAL_SHIM': '1', 'NAC_STOCK_GAL_DIAG': '1'})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('requires --stock-os', r.stderr)
+
     def test_stub_flag_requires_stock_os(self):
         r = sh(str(LAUNCHER), '--prepare-only',
                env={'NAC_STOCK_GALCORE_STUB': '1'})
@@ -484,6 +503,28 @@ class LauncherAssembly(unittest.TestCase):
         # option A); only the shim mode is the genuine stock display.
         self.assertNotIn('native_fb_bridge=excluded', r.stdout)
 
+    def test_diag_assembly_packs_hmi_console_dropin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / 'nac_gal_soft2d_fixture.c'
+            fixture.write_text(FIXTURE_C)
+            common = {'NAC_ASSETS': str(self.assets),
+                      'NAC_STOCK_GAL_SHIM': '1',
+                      'NAC_GAL_SOFT2D_SRC': str(fixture)}
+            with_diag = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+                           env={**common, 'NAC_STOCK_GAL_DIAG': '1'})
+            self.assertEqual(with_diag.returncode, 0,
+                             with_diag.stdout + with_diag.stderr)
+            self.assertIn('diag=1', with_diag.stdout)
+            dropin = ('nac-full/run/systemd/system/'
+                      'ovip-sys-hmi-uifwkappprocess.service.d/'
+                      'zz-nac-gal-diag.conf')
+            self.assertIn(f'NAC_GAL_SHIM_MEMBER {dropin}', with_diag.stdout)
+            without = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+                         env=common)
+            self.assertEqual(without.returncode, 0, without.stderr)
+            self.assertIn('diag=0', without.stdout)
+            self.assertNotIn('zz-nac-gal-diag.conf', without.stdout)
+
     def test_undelivered_source_fails_cleanly(self):
         r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
                env={'NAC_ASSETS': str(self.assets),
@@ -565,6 +606,41 @@ class ReportDisplayWatch(unittest.TestCase):
     def test_launcher_excludes_bridge_in_shim_mode(self):
         text = (ROOT / 'run-native-qemu.sh').read_text()
         self.assertIn('native_fb_bridge=excluded', text)
+
+
+class ClosureChecker(unittest.TestCase):
+    """The closure checker isolates the HMI 127 offline (rootfs required)."""
+
+    ROOTFS = (Path.home() / 'Documents/peugeot/firmware/w4-44.07.33.32/'
+              'unpacked/rootfs-nand/ubifs-root')
+
+    def _run(self, *args):
+        return subprocess.run(
+            [sys.executable, str(ROOT / 'tools/check_gal_client_closure.py'),
+             *args], capture_output=True, text=True, timeout=300)
+
+    def test_shim_missing_vs_vendor_complete(self):
+        if not self.ROOTFS.is_dir():
+            self.skipTest('firmware rootfs not present')
+        vendor = self.ROOTFS / 'usr/lib/libGAL.so'
+        # Vendor libGAL in scope: the closure resolves completely.
+        r = self._run('--libgal', str(vendor))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('verdict=complete', r.stdout)
+        self.assertIn('gco_imports=319', r.stdout)
+
+    def test_shim_reports_missing_and_first_candidates(self):
+        if not self.ROOTFS.is_dir():
+            self.skipTest('firmware rootfs not present')
+        # Any non-libGAL ELF as the "shim" must leave the EGL/GLES closure
+        # unsatisfied; the checker names the first-call candidates.
+        r = self._run('--libgal', str(ROOT / 'emulator-rt/guest/libEmpty.so'),
+                      '--strict')
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('verdict=missing', r.stdout)
+        for candidate in ('gcoSURF_ResolveRect', 'gcoOS_GetDisplayByIndex',
+                          'gcoOS_WaitSignal'):
+            self.assertIn(f'first-call candidate: {candidate}', r.stdout)
 
 
 if __name__ == '__main__':
