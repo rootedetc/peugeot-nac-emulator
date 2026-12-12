@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Pack the opt-in gal-shim / galcore-stub RAM overlay cpio (offline, no QEMU).
+
+Used by `run-native-qemu.sh --stock-os` when NAC_STOCK_GALCORE_STUB=1 (stub
+only) or NAC_STOCK_GAL_SHIM=1 (full option-B lane: stub + software libGAL +
+unmasked stock wayland.service). The produced cpio.gz is APPENDED after the
+packed stock overlay image: Linux unpacks concatenated initramfs archives in
+order and later members overwrite earlier ones by name, which is how the
+existing fb0 lane replaces helpers. Members (all under /nac-full, RAM-only,
+disappear with the QEMU snapshot):
+
+  both modes:
+    nac-full/scripts/with-galcore-stub            condition marker
+    nac-full/scripts/galcore-stub.sh              mknod /dev/galcore c 1 3
+    nac-full/run/systemd/system/nac-galcore-stub.service
+    nac-full/run/systemd/system/nac-full-os.target.d/zz-galcore-stub.conf
+
+  shim mode only:
+    nac-full/scripts/with-gal-shim                condition marker
+    nac-full/scripts/gal-bind.sh                  bind-mount /tmp/nac/libGAL.so
+    nac-full/run/systemd/system/nac-gal-bind.service
+    nac-full/run/systemd/system/nac-full-os.target.d/zz-gal-shim.conf
+    nac-full/helpers/libGAL.so                    the built shim (stage.sh
+                                                  copies helpers to /tmp/nac)
+    nac-full/mask.list  — the packed mask.list with the wayland.service line
+                          REMOVED (stage.sh applies masks AFTER the overlay
+                          copy, so the only way to unmask is to replace the
+                          packed mask.list)
+
+The mask.list is extracted from the BASE image when the base carries it (the
+authoritative packed copy, including the NAC_RT_DATETIME_DAEMON conditional);
+otherwise it falls back to the stock-overlay source with an explicit
+mask_src=overlay-source marker (a stale base — the lead should rebuild it).
+
+Usage:
+  python3 tools/build_gal_shim_overlay.py --mode stub --base BASE --out OUT.cpio.gz
+  python3 tools/build_gal_shim_overlay.py --mode shim --base BASE \
+      --libgal LIBGAL.so --out OUT.cpio.gz [--print-listing]
+
+Offline only: reads the base image, writes one cpio.gz. No QEMU, no firmware
+bytes touched. vehicle_tested=false, installable=false.
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+from stock_full_boot import Builder, cpio_parse, OVERLAY  # noqa: E402
+
+SHIM_DIR = OVERLAY / 'gal-shim'
+MASK_MEMBER = 'nac-full/mask.list'
+WAYLAND_UNIT = 'wayland.service'
+
+# Target drop-ins (same pattern as stock_full_boot.CARPLAY_UNIT_TARGET_DROPIN):
+# the pull-in that puts the units into the boot transaction. The stub drop-in
+# wants only the stub; the shim drop-in additionally wants the unmasked stock
+# wayland.service (ordering: both units carry Before=wayland.service).
+STUB_DROPIN = (
+    'nac-full/run/systemd/system/nac-full-os.target.d/zz-galcore-stub.conf',
+    b'[Unit]\nWants=nac-galcore-stub.service\n',
+)
+SHIM_DROPIN = (
+    'nac-full/run/systemd/system/nac-full-os.target.d/zz-gal-shim.conf',
+    b'[Unit]\nWants=nac-galcore-stub.service nac-gal-bind.service '
+    b'wayland.service\n',
+)
+
+
+def extract_member(base: Path, name: str) -> bytes | None:
+    """One member body from the (gzipped, concatenated) base initramfs."""
+    data = gzip.decompress(base.read_bytes())
+    for rec in cpio_parse(data):
+        if rec['name'] == name:
+            return rec['body']
+    return None
+
+
+def filter_mask(text: str) -> tuple[str, list[str]]:
+    """Drop exactly the wayland.service unit line; keep every other byte."""
+    kept, removed = [], []
+    for line in text.splitlines(keepends=True):
+        if line.strip() == WAYLAND_UNIT:
+            removed.append(line)
+        else:
+            kept.append(line)
+    return ''.join(kept), removed
+
+
+def load_mask_text(base: Path) -> tuple[str, str]:
+    """Packed mask.list from the base image, else the overlay source copy."""
+    packed = extract_member(base, MASK_MEMBER)
+    if packed is not None:
+        return packed.decode('utf-8', 'replace'), 'base'
+    fallback = (OVERLAY / 'mask.list').read_text()
+    return fallback, 'overlay-source'
+
+
+def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
+                       out: Path) -> dict:
+    builder = Builder()
+    members: list[tuple[str, bytes, int]] = []
+
+    marker = b'1\n'
+    members.append(('nac-full/scripts/with-galcore-stub', marker, 0o644))
+    members.append(('nac-full/scripts/galcore-stub.sh',
+                    (SHIM_DIR / 'galcore-stub.sh').read_bytes(), 0o755))
+    members.append(('nac-full/run/systemd/system/nac-galcore-stub.service',
+                    (SHIM_DIR / 'nac-galcore-stub.service').read_bytes(), 0o644))
+    members.append((STUB_DROPIN[0], STUB_DROPIN[1], 0o644))
+
+    summary = {'mode': mode, 'mask_src': None, 'mask_removed': [],
+               'members': [], 'libgal_sha256': None}
+    if mode == 'shim':
+        if libgal is None or not libgal.is_file():
+            raise SystemExit('shim mode requires --libgal pointing at the '
+                             'built libGAL.so '
+                             '(emulator-rt/guest-src/build_gal_soft2d.sh)')
+        lib_bytes = libgal.read_bytes()
+        members.append(('nac-full/scripts/with-gal-shim', marker, 0o644))
+        members.append(('nac-full/scripts/gal-bind.sh',
+                        (SHIM_DIR / 'gal-bind.sh').read_bytes(), 0o755))
+        members.append(('nac-full/run/systemd/system/nac-gal-bind.service',
+                        (SHIM_DIR / 'nac-gal-bind.service').read_bytes(), 0o644))
+        members.append((SHIM_DROPIN[0], SHIM_DROPIN[1], 0o644))
+        members.append(('nac-full/helpers/libGAL.so', lib_bytes, 0o755))
+        summary['libgal_sha256'] = hashlib.sha256(lib_bytes).hexdigest()
+        mask_text, mask_src = load_mask_text(base)
+        filtered, removed = filter_mask(mask_text)
+        if not removed:
+            print(f'warning: packed mask.list has no {WAYLAND_UNIT} line; '
+                  'the stock compositor unit is already unmasked', file=sys.stderr)
+        members.append((MASK_MEMBER, filtered.encode(), 0o644))
+        summary['mask_src'] = mask_src
+        summary['mask_removed'] = [line.strip() for line in removed]
+
+    for name, data, mode_bits in members:
+        builder.add_file(name, data, mode_bits)
+        summary['members'].append(name)
+
+    payload = gzip.compress(builder.finish(), mtime=0)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    staged = out.with_suffix(out.suffix + '.building')
+    staged.write_bytes(payload)
+    staged.replace(out)
+    summary['out'] = str(out)
+    summary['bytes'] = len(payload)
+    return summary
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument('--mode', choices=('stub', 'shim'), required=True)
+    ap.add_argument('--base', required=True, type=Path,
+                    help='the packed stock overlay image (rt-stock-full.cpio.gz)')
+    ap.add_argument('--libgal', type=Path,
+                    help='built software libGAL.so (shim mode, required)')
+    ap.add_argument('--out', required=True, type=Path,
+                    help='output cpio.gz path')
+    ap.add_argument('--print-listing', action='store_true',
+                    help='print the member list for --prepare-only runs')
+    args = ap.parse_args()
+
+    if not args.base.is_file():
+        raise SystemExit(f'base image missing: {args.base}')
+
+    summary = build_overlay_cpio(args.mode, args.base, args.libgal, args.out)
+    line = (f'NAC_GAL_SHIM_CPIO mode={summary["mode"]} out={summary["out"]} '
+            f'members={len(summary["members"])} '
+            f'mask_src={summary["mask_src"]} '
+            f'mask_removed={",".join(summary["mask_removed"]) or "none"} '
+            f'bytes={summary["bytes"]}')
+    if summary['libgal_sha256']:
+        line += f' libgal_sha256={summary["libgal_sha256"]}'
+    print(line)
+    if args.print_listing:
+        for name in summary['members']:
+            print(f'NAC_GAL_SHIM_MEMBER {name}')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

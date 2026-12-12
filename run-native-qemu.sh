@@ -12,6 +12,21 @@ for arg in "$@"; do
         *) exit 2 ;;
     esac
 done
+# Opt-in gal-shim lane (winston-fbdev-design-2026-12-12 option B). Strict 0/1:
+# unset/0 = byte-identical default assembly, 1 = arm the lane, anything else
+# fails here instead of silently booting something else.
+gal_stub=${NAC_STOCK_GALCORE_STUB:-0}
+gal_shim=${NAC_STOCK_GAL_SHIM:-0}
+case $gal_stub in 0|1) ;; *) echo "NAC_STOCK_GALCORE_STUB must be 0 or 1 (got $gal_stub)" >&2; exit 2 ;; esac
+case $gal_shim in 0|1) ;; *) echo "NAC_STOCK_GAL_SHIM must be 0 or 1 (got $gal_shim)" >&2; exit 2 ;; esac
+if [ "$gal_shim" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_GAL_SHIM=1 requires --stock-os" >&2; exit 2
+fi
+if [ "$gal_stub" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_GALCORE_STUB=1 requires --stock-os" >&2; exit 2
+fi
+# The shim lane includes the stub (the bind unit orders After= the stub unit).
+if [ "$gal_shim" = 1 ]; then gal_stub=1; fi
 if [ "$prepare_only" = 0 ]; then
     [ "${NAC_QEMU_GATE_HELD:-}" = 1 ] || {
         echo 'Use sh tools/qemu_gate.sh ./run-native-qemu.sh' >&2; exit 2; }
@@ -43,20 +58,32 @@ if [ "$mode" = stock ]; then
     # fb0 build as the diag lane replaces the packed overlay's copy (stage.sh
     # copies /nac-full/helpers into /tmp/nac), so the real HMI presents frames
     # straight to /dev/fb0 instead of a TCP viewer this lane never had.
-    mkdir -p "$tmp/fb0/nac-full/helpers"
-    [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }
-    mkdir "$tmp/nac"
-    "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
-        -fno-stack-protector -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables \
-        -fPIC -DNAC_NATIVE_FB -c emulator-rt/guest-src/nac_stream_bridge.c -o "$tmp/fb.o"
-    "$zig" ld.lld -m armelf_linux_eabi -shared --hash-style=both --allow-shlib-undefined \
-        -o "$tmp/nac/libNacStreamBridge.so" "$tmp/fb.o"
-    cp "$tmp/nac/libNacStreamBridge.so" "$tmp/fb0/nac-full/helpers/libNacStreamBridge.so"
-    # HMI unit drop-in: env for the fb0 lane. The unit tree already carries the
-    # composition/status-line env; this adds the tablet + trace keys the boot
-    # needs so the lane is explicit about what it launches.
-    mkdir -p "$tmp/fb0/nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d"
-    cat > "$tmp/fb0/nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf" <<'EOF'
+    # GENUINE STOCK DISPLAY (NAC_STOCK_GAL_SHIM=1): stage NO native-fb bridge
+    # — neither the libNacStreamBridge.so helper nor the zz-nac-native-fb.conf
+    # HMI drop-in. The unmasked stock wayland.service (winston) + the software
+    # libGAL own /dev/fb0; bridge staging here would fight the stock display
+    # stack and fake lit-fb0 evidence. report.sh proves the absence with
+    # NAC_FULLOS_DISPLAY_MODE mode=stock-wayland + NAC_FULLOS_FB_BRIDGE
+    # bridge_pids=none.
+    native_cpio=""
+    if [ "$gal_shim" = 1 ]; then
+        echo "NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display"
+    else
+        native_cpio="$tmp/native.cpio.gz"
+        mkdir -p "$tmp/fb0/nac-full/helpers"
+        [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }
+        mkdir "$tmp/nac"
+        "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
+            -fno-stack-protector -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables \
+            -fPIC -DNAC_NATIVE_FB -c emulator-rt/guest-src/nac_stream_bridge.c -o "$tmp/fb.o"
+        "$zig" ld.lld -m armelf_linux_eabi -shared --hash-style=both --allow-shlib-undefined \
+            -o "$tmp/nac/libNacStreamBridge.so" "$tmp/fb.o"
+        cp "$tmp/nac/libNacStreamBridge.so" "$tmp/fb0/nac-full/helpers/libNacStreamBridge.so"
+        # HMI unit drop-in: env for the fb0 lane. The unit tree already carries the
+        # composition/status-line env; this adds the tablet + trace keys the boot
+        # needs so the lane is explicit about what it launches.
+        mkdir -p "$tmp/fb0/nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d"
+        cat > "$tmp/fb0/nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf" <<'EOF'
 # run-native-qemu.sh --stock-os fb0 lane: the HMI presents through the same
 # libNacStreamBridge.so build the diag lane uses; no shipped byte changes.
 [Service]
@@ -65,18 +92,49 @@ Environment=NAC_RT_TRACE_HMI=1
 Environment=NAC_RT_STATUSBAR_REPARENT=1
 Environment=NAC_RT_STATUSBAR_SHARED_LAYOUT=1
 EOF
-    (cd "$tmp/fb0" && printf '%s\n' \
-         nac-full \
-         nac-full/helpers \
-         nac-full/helpers/libNacStreamBridge.so \
-         nac-full/run \
-         nac-full/run/systemd \
-         nac-full/run/systemd/system \
-         nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d \
-         nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf \
-         | cpio -o -H newc > "$tmp/native.cpio")
-    gzip -c "$tmp/native.cpio" > "$tmp/native.cpio.gz"
-    cat "$base" "$tmp/native.cpio.gz" > "$tmp/boot.img"
+        (cd "$tmp/fb0" && printf '%s\n' \
+             nac-full \
+             nac-full/helpers \
+             nac-full/helpers/libNacStreamBridge.so \
+             nac-full/run \
+             nac-full/run/systemd \
+             nac-full/run/systemd/system \
+             nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d \
+             nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf \
+             | cpio -o -H newc > "$tmp/native.cpio")
+        gzip -c "$tmp/native.cpio" > "$native_cpio"
+    fi
+    gal_cpio=""
+    if [ "$gal_stub" = 1 ]; then
+        # Opt-in galcore-stub / gal-shim RAM overlay (option B of
+        # notes/re/winston-fbdev-design-2026-12-12.md). The extra cpio is
+        # appended AFTER the packed overlay: later initramfs members win, so
+        # it carries the units/markers, the built software libGAL and — shim
+        # mode only — a mask.list copy without the wayland.service line
+        # (stage.sh applies masks after the overlay copy, so replacing the
+        # packed list is the only unmask path). Everything is RAM-only;
+        # unset the flags and this block is skipped entirely (byte-identical
+        # default assembly). Opt-out inside a live guest: umount
+        # /usr/lib/libGAL.so, rm /dev/galcore, or just power off (snapshot).
+        gal_mode=stub
+        if [ "$gal_shim" = 1 ]; then gal_mode=shim; fi
+        mkdir -p "$tmp/gal"
+        libgal_arg=""
+        if [ "$gal_shim" = 1 ]; then
+            NAC_GAL_SOFT2D_OUT="$tmp/gal/libGAL.so" \
+                sh emulator-rt/guest-src/build_gal_soft2d.sh
+            libgal_arg="--libgal $tmp/gal/libGAL.so"
+        fi
+        listing=""
+        if [ "$prepare_only" = 1 ]; then listing="--print-listing"; fi
+        # shellcheck disable=SC2086
+        python3 tools/build_gal_shim_overlay.py \
+            --mode "$gal_mode" --base "$base" $libgal_arg \
+            --out "$tmp/gal.cpio.gz" $listing
+        gal_cpio="$tmp/gal.cpio.gz"
+    fi
+    cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
+        > "$tmp/boot.img"
     boot_initrd=$tmp/boot.img
 else
     [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }

@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+"""Offline checks for the opt-in galcore-stub / gal-shim lane.
+
+The lane (Winston fbdev option B, notes/re/winston-fbdev-design-2026-12-12.md)
+adds a `/dev/galcore` stub unit and a reversible build/launch integration of
+the separately delivered software libGAL shim (`nac_gal_soft2d.c`) to the
+stock-only RAM overlay of `run-native-qemu.sh --stock-os`:
+
+  NAC_STOCK_GALCORE_STUB=1   stub only (device node; wayland.service stays
+                             masked — for the option-A plugin lane)
+  NAC_STOCK_GAL_SHIM=1       full option B: stub + software libGAL bind +
+                             unmasked stock wayland.service
+
+These tests pin: strict flag validation, the default (flag off) assembly has
+NO gal members, the appended overlay cpio carries exactly the expected
+members with the wayland.service mask line removed, the guest units are
+well-formed and condition-gated, the stub/bind scripts only touch RAM
+paths, and the build helper fails cleanly while the shim source is not yet
+delivered. The build-pipeline test uses a clearly labeled FIXTURE C file
+(one symbol) purely to exercise zig/cc/cpio plumbing — it is NOT the
+delivered shim and asserts an ABI-check FAIL, never a pass.
+
+Offline: no QEMU, no firmware bytes touched. vehicle_tested=false,
+installable=false, installability_verified=false.
+"""
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import stock_full_boot  # noqa: E402  (Builder + cpio_parse for verification)
+import build_gal_shim_overlay  # noqa: E402
+
+LAUNCHER = ROOT / 'run-native-qemu.sh'
+BUILDER = ROOT / 'emulator-rt/guest-src/build_gal_soft2d.sh'
+SHIM_DIR = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim'
+
+# Fixture used ONLY to test the build/assemble plumbing. One symbol, clearly
+# labeled; NOT the delivered nac_gal_soft2d.c and NOT a functional libGAL.
+FIXTURE_C = """/* TEST FIXTURE - pipeline probe only, NOT the delivered
+ * nac_gal_soft2d.c and NOT a functional libGAL implementation. */
+int gcoHAL_Get2DEngine(void) { return 0; }
+"""
+
+
+def sh(script, *args, env=None, cwd=ROOT):
+    e = dict(os.environ)
+    e.pop('NAC_STOCK_GAL_SHIM', None)
+    e.pop('NAC_STOCK_GALCORE_STUB', None)
+    e.pop('NAC_GAL_SOFT2D_SRC', None)
+    if env:
+        e.update(env)
+    return subprocess.run([script, *args], env=e, cwd=cwd,
+                          capture_output=True, text=True, timeout=600)
+
+
+def zig_path():
+    for cand in (ROOT / 'tools/zig/zig',
+                 Path.home() / 'Documents/peugeot/tools/zig/zig'):
+        if cand.is_file():
+            return cand
+    return None
+
+
+def default_assets():
+    """The asset dir run-native-qemu.sh falls back to (firmware + images)."""
+    cand = Path.home() / 'Documents/peugeot'
+    base = cand / 'emulator-rt/images/rt-stock-full.cpio.gz'
+    dtb = cand / 'firmware/w4-44.07.33.32/emulator/images/board-rt.dtb'
+    rootfs = cand / 'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img'
+    if base.is_file() and dtb.is_file() and rootfs.is_file():
+        return cand
+    return None
+
+
+class LauncherFlagValidation(unittest.TestCase):
+    """Strict 0/1 flag grammar; wrong lane combination rejected."""
+
+    def test_bad_shim_value(self):
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_STOCK_GAL_SHIM': '2'})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('NAC_STOCK_GAL_SHIM must be 0 or 1', r.stderr)
+
+    def test_bad_stub_value(self):
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_STOCK_GALCORE_STUB': 'yes'})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('NAC_STOCK_GALCORE_STUB must be 0 or 1', r.stderr)
+
+    def test_shim_flag_requires_stock_os(self):
+        r = sh(str(LAUNCHER), '--prepare-only',
+               env={'NAC_STOCK_GAL_SHIM': '1'})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('requires --stock-os', r.stderr)
+
+    def test_stub_flag_requires_stock_os(self):
+        r = sh(str(LAUNCHER), '--prepare-only',
+               env={'NAC_STOCK_GALCORE_STUB': '1'})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('requires --stock-os', r.stderr)
+
+
+class GuestUnitsStatic(unittest.TestCase):
+    """The overlay units are well-formed, condition-gated and RAM-only."""
+
+    @staticmethod
+    def parse_unit(path):
+        data = {}
+        section = None
+        for raw in path.read_text().splitlines():
+            line = raw.strip()
+            if line.startswith('[') and line.endswith(']'):
+                section = line[1:-1]
+            elif '=' in line and section:
+                key, value = line.split('=', 1)
+                data.setdefault(f'{section}.{key.strip()}', []).append(
+                    value.strip())
+        return data
+
+    def test_stub_unit_is_gated_and_ordered(self):
+        data = self.parse_unit(SHIM_DIR / 'nac-galcore-stub.service')
+        self.assertIn('/run/nac-full/with-galcore-stub',
+                      data['Unit.ConditionPathExists'])
+        self.assertIn('wayland.service', data['Unit.Before'])
+        self.assertEqual(['/bin/sh /run/nac-full/galcore-stub.sh'],
+                         data['Service.ExecStart'])
+
+    def test_bind_unit_is_gated_and_ordered(self):
+        data = self.parse_unit(SHIM_DIR / 'nac-gal-bind.service')
+        self.assertIn('/run/nac-full/with-gal-shim',
+                      data['Unit.ConditionPathExists'])
+        self.assertIn('wayland.service', data['Unit.Before'])
+        self.assertIn('nac-galcore-stub.service', data['Unit.After'])
+        self.assertEqual(['/bin/sh /run/nac-full/gal-bind.sh'],
+                         data['Service.ExecStart'])
+
+    def test_guest_scripts_parse(self):
+        for script in ('galcore-stub.sh', 'gal-bind.sh'):
+            r = subprocess.run(['/bin/sh', '-n', str(SHIM_DIR / script)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_stub_uses_null_clone_and_only_ram_paths(self):
+        text = (SHIM_DIR / 'galcore-stub.sh').read_text()
+        self.assertIn('mknod /dev/galcore c 1 3', text)
+        # No writes outside /dev, /tmp, /run (RAM/devtmpfs only).
+        for line in text.splitlines():
+            if '#' in line:
+                line = line.split('#', 1)[0]
+            for target in re.findall(r'>\s*(/[\w./-]+)', line):
+                self.assertTrue(target.startswith(('/dev', '/tmp', '/run')),
+                                f'stub writes to {target!r}')
+
+    def test_bind_script_mounts_over_stock_lib_only(self):
+        text = (SHIM_DIR / 'gal-bind.sh').read_text()
+        self.assertIn('mount --bind /tmp/nac/libGAL.so /usr/lib/libGAL.so',
+                      text)
+        # Skip path when the shim is not staged (stub-only boots stay clean).
+        self.assertIn('reason=shim-absent', text)
+
+
+class MaskFilterAndCpioAssembly(unittest.TestCase):
+    """Pure-python: mask filtering + member set, on synthetic inputs."""
+
+    def _write_synthetic_base(self, tmp, mask_body: bytes) -> Path:
+        import gzip
+        builder = stock_full_boot.Builder()
+        builder.add_file('nac-full/mask.list', mask_body)
+        path = Path(tmp) / 'base.cpio.gz'
+        path.write_bytes(gzip.compress(builder.finish(), mtime=0))
+        return path
+
+    def _libgal(self, tmp):
+        lib = Path(tmp) / 'libGAL.so'
+        lib.write_bytes(b'\x7fELF-fake-shim-bytes-for-member-packing')
+        return lib
+
+    def test_filter_removes_only_wayland_line(self):
+        mask = ('# comment\n'
+                'wayland.service\n'
+                'ovip-core-ssw-window-manager.service\n'
+                'recovery@.service\n'
+                'date-and-time.service\n')
+        filtered, removed = build_gal_shim_overlay.filter_mask(mask)
+        self.assertEqual(removed, ['wayland.service\n'])
+        self.assertNotIn('wayland.service', filtered)
+        # Every other unit survives, byte-identical, comments intact.
+        for token in ('ovip-core-ssw-window-manager.service',
+                      'recovery@.service', 'date-and-time.service',
+                      '# comment'):
+            self.assertIn(token, filtered)
+
+    def test_shim_cpio_members_and_mask(self):
+        import gzip
+        mask_body = (b'# comment\nwayland.service\n'
+                     b'ovip-core-ssw-window-manager.service\n'
+                     b'recovery@.service\ndate-and-time.service\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, mask_body)
+            out = Path(tmp) / 'gal.cpio.gz'
+            summary = build_gal_shim_overlay.build_overlay_cpio(
+                'shim', base, self._libgal(tmp), out)
+            self.assertEqual(summary['mask_src'], 'base')
+            self.assertEqual(summary['mask_removed'], ['wayland.service'])
+            records = stock_full_boot.cpio_parse(
+                gzip.decompress(out.read_bytes()))
+            members = {rec['name']: rec for rec in records
+                       if rec['name'] != 'TRAILER!!!'
+                       and stat.S_ISREG(rec['mode'])}
+            expected = {
+                'nac-full/scripts/with-galcore-stub',
+                'nac-full/scripts/galcore-stub.sh',
+                'nac-full/run/systemd/system/nac-galcore-stub.service',
+                'nac-full/run/systemd/system/nac-full-os.target.d/'
+                'zz-galcore-stub.conf',
+                'nac-full/scripts/with-gal-shim',
+                'nac-full/scripts/gal-bind.sh',
+                'nac-full/run/systemd/system/nac-gal-bind.service',
+                'nac-full/run/systemd/system/nac-full-os.target.d/'
+                'zz-gal-shim.conf',
+                'nac-full/helpers/libGAL.so',
+                'nac-full/mask.list',
+            }
+            self.assertEqual(set(members), expected)
+            packed_mask = members['nac-full/mask.list']['body'].decode()
+            self.assertNotIn('wayland.service', packed_mask)
+            self.assertIn('ovip-core-ssw-window-manager.service', packed_mask)
+            self.assertTrue(
+                members['nac-full/helpers/libGAL.so']['body'].startswith(
+                    b'\x7fELF'))
+            # Exec bits on the staged scripts.
+            self.assertEqual(members['nac-full/scripts/galcore-stub.sh']['mode']
+                             & 0o111, 0o111)
+
+    def test_stub_cpio_has_no_mask_and_no_shim(self):
+        import gzip
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            out = Path(tmp) / 'gal.cpio.gz'
+            summary = build_gal_shim_overlay.build_overlay_cpio(
+                'stub', base, None, out)
+            self.assertIsNone(summary['mask_src'])
+            records = stock_full_boot.cpio_parse(
+                gzip.decompress(out.read_bytes()))
+            members = {rec['name'] for rec in records
+                       if rec['name'] != 'TRAILER!!!'
+                       and stat.S_ISREG(rec['mode'])}
+            self.assertNotIn('nac-full/mask.list', members)
+            self.assertNotIn('nac-full/helpers/libGAL.so', members)
+            self.assertIn('nac-full/run/systemd/system/'
+                          'nac-galcore-stub.service', members)
+            self.assertNotIn('nac-full/run/systemd/system/'
+                             'nac-gal-bind.service', members)
+
+    def test_fallback_mask_source_when_base_lacks_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            import gzip
+            builder = stock_full_boot.Builder()
+            base = Path(tmp) / 'stale-base.cpio.gz'
+            base.write_bytes(gzip.compress(builder.finish(), mtime=0))
+            out = Path(tmp) / 'gal.cpio.gz'
+            summary = build_gal_shim_overlay.build_overlay_cpio(
+                'shim', base, self._libgal(tmp), out)
+            self.assertEqual(summary['mask_src'], 'overlay-source')
+            self.assertEqual(summary['mask_removed'], ['wayland.service'])
+
+
+class LauncherAssembly(unittest.TestCase):
+    """End-to-end --prepare-only runs (zig + dtc + assets required)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zig = zig_path()
+        cls.assets = default_assets()
+        if not (cls.zig and shutil.which('dtc') and cls.assets):
+            raise unittest.SkipTest('zig/dtc/base image not available on '
+                                    'this host')
+
+    def test_default_assembly_has_no_gal_members(self):
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_ASSETS': str(self.assets)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('NAC_GAL_SHIM_CPIO', r.stdout)
+        self.assertNotIn('NAC_GALCORE_STUB', r.stdout)
+        # Default (non-shim) lane keeps the fb0 bridge staging.
+        self.assertNotIn('native_fb_bridge=excluded', r.stdout)
+
+    def test_shim_assembly_with_pipeline_fixture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / 'nac_gal_soft2d_fixture.c'
+            fixture.write_text(FIXTURE_C)
+            r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+                   env={'NAC_ASSETS': str(self.assets),
+                        'NAC_STOCK_GAL_SHIM': '1',
+                        'NAC_GAL_SOFT2D_SRC': str(fixture)})
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn('NAC_STOCK_GAL_SHIM native_fb_bridge=excluded', r.stdout)
+            self.assertIn('NAC_GAL_SOFT2D_BUILD', r.stdout)
+            self.assertIn('NAC_GAL_SHIM_CPIO mode=shim', r.stdout)
+            self.assertIn('mask_removed=wayland.service', r.stdout)
+            for member in ('nac-full/helpers/libGAL.so',
+                           'nac-full/scripts/galcore-stub.sh',
+                           'nac-full/run/systemd/system/nac-galcore-stub.service',
+                           'nac-full/run/systemd/system/nac-gal-bind.service',
+                           'nac-full/mask.list'):
+                self.assertIn(f'NAC_GAL_SHIM_MEMBER {member}', r.stdout)
+
+    def test_stub_assembly(self):
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_ASSETS': str(self.assets),
+                    'NAC_STOCK_GALCORE_STUB': '1'})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('NAC_GAL_SHIM_CPIO mode=stub', r.stdout)
+        self.assertIn('NAC_GAL_SHIM_MEMBER nac-full/scripts/with-galcore-stub',
+                      r.stdout)
+        self.assertNotIn('nac-full/helpers/libGAL.so', r.stdout)
+        # Stub-only keeps the fb0 bridge (it is the observation/prep lane for
+        # option A); only the shim mode is the genuine stock display.
+        self.assertNotIn('native_fb_bridge=excluded', r.stdout)
+
+    def test_undelivered_source_fails_cleanly(self):
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_ASSETS': str(self.assets),
+                    'NAC_STOCK_GAL_SHIM': '1',
+                    'NAC_GAL_SOFT2D_SRC': str(
+                        Path(tempfile.gettempdir()) / 'not-delivered.c')})
+        self.assertEqual(r.returncode, 3)
+        self.assertIn('nac_gal_soft2d.c not delivered yet', r.stderr)
+
+
+class AbiChecker(unittest.TestCase):
+    """The checker rejects a non-conforming shim and reads real ELFs."""
+
+    def _build_fixture(self, tmp):
+        zig = zig_path()
+        if not zig:
+            self.skipTest('zig not available')
+        src = Path(tmp) / 'fixture.c'
+        src.write_text(FIXTURE_C)
+        out = Path(tmp) / 'libGAL.so'
+        r = subprocess.run(
+            [str(zig), 'cc', '-target', 'arm-linux.3.10.0-gnueabihf.2.18',
+             '-mcpu=cortex_a9', '-Os', '-fno-stack-protector', '-fPIC',
+             '-shared', '-Wl,-soname,libGAL.so', '-o', str(out), str(src)],
+            capture_output=True, text=True, timeout=300,
+            env={**os.environ,
+                 'ZIG_CACHE_DIR': '/tmp/zig-cache',
+                 'ZIG_GLOBAL_CACHE_DIR': '/tmp/zig-global-cache'})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return out
+
+    def test_fixture_fails_with_missing_symbols(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._build_fixture(tmp)
+            r = subprocess.run(
+                [sys.executable, str(ROOT / 'tools/check_gal_shim_abi.py'),
+                 str(out)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn('verdict=fail', r.stdout)
+            self.assertIn('gco2D_Blit', r.stdout)
+
+    def test_missing_file_errors(self):
+        r = subprocess.run(
+            [sys.executable, str(ROOT / 'tools/check_gal_shim_abi.py'),
+             str(ROOT / 'emulator-rt/guest/does-not-exist.so')],
+            capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_shipped_libgal_passes(self):
+        """Sanity: the shipped Vivante libGAL.so exports the full surface.
+
+        Read-only firmware inspection; skipped when the tree is absent.
+        """
+        shipped = (Path.home() / 'Documents/peugeot/firmware/w4-44.07.33.32/'
+                   'unpacked/rootfs-nand/ubifs-root/usr/lib/libGAL.so')
+        if not shipped.is_file():
+            self.skipTest('firmware tree not present')
+        r = subprocess.run(
+            [sys.executable, str(ROOT / 'tools/check_gal_shim_abi.py'),
+             str(shipped)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('verdict=pass', r.stdout)
+
+
+class ReportDisplayWatch(unittest.TestCase):
+    """report.sh exposes the display-stack owners and the no-bridge fact."""
+
+    def test_watch_rows_and_bridge_probe(self):
+        text = (ROOT / 'emulator-rt/guest/stock-overlay/report.sh').read_text()
+        # Wayland compositor + every display-stack owner is watched.
+        for token in ('wayland.service', 'DispMgrDaemon', 'SurfaceManager',
+                      'DisplayConfigurationService', 'wayland-viv-compositor',
+                      'winston'):
+            self.assertIn(token, text)
+        # Provenance markers: display mode + native-fb bridge absence.
+        self.assertIn('NAC_FULLOS_DISPLAY_MODE', text)
+        self.assertIn('NAC_FULLOS_FB_BRIDGE', text)
+
+    def test_launcher_excludes_bridge_in_shim_mode(self):
+        text = (ROOT / 'run-native-qemu.sh').read_text()
+        self.assertIn('native_fb_bridge=excluded', text)
+
+
+if __name__ == '__main__':
+    unittest.main()
