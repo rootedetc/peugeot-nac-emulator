@@ -69,7 +69,7 @@ class Parse(unittest.TestCase):
         self.assertEqual(f['procs'].get('DispMgrDaemon'), 300)
         self.assertTrue(f['names'].get('com.contiautomotive.DisplayManager'))
         self.assertFalse(f['bridge_frame'])
-        self.assertTrue(f['tablet_kernel_bind'])
+        self.assertEqual(f['tablet_device_index'], 0)
         self.assertTrue(f['tablet_hid'])
 
     def test_bridge_marker_detected(self):
@@ -82,7 +82,6 @@ class Parse(unittest.TestCase):
 
     def test_tablet_delivery_evidence_parsed(self):
         f = w.parse_p0_console(console(tablet_bind=False))
-        self.assertFalse(f['tablet_kernel_bind'])
         self.assertFalse(f['tablet_hid'])
 
 
@@ -343,6 +342,81 @@ class DiagSchedule(unittest.TestCase):
                          100.0 + 5 * w.DIAG_POLL_S)
         self.assertIsNone(w.next_diag_time(w.DIAG_MAX_FRAMES, 100.0))
         self.assertIsNone(w.next_diag_time(w.DIAG_MAX_FRAMES + 4, 100.0))
+
+
+class TabletIndex(unittest.TestCase):
+    """The A/B flips the tablet's evdev index: input0 without LVDS,
+    input3 with LVDS (gesture devices take input0/1/2). Bind alone is
+    capability evidence, distinct from event delivery."""
+
+    def test_input0_without_lvds(self):
+        f = w.parse_p0_console(
+            'input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips'
+            '-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0')
+        self.assertEqual(f['tablet_device_index'], 0)
+
+    def test_input3_with_lvds(self):
+        f = w.parse_p0_console(
+            'input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips'
+            '-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input3')
+        self.assertEqual(f['tablet_device_index'], 3)
+
+    def test_unbound_is_none(self):
+        self.assertIsNone(
+            w.parse_p0_console('no tablet here')['tablet_device_index'])
+
+    def test_delivery_kept_distinct_from_bind(self):
+        f = w.parse_p0_console(
+            'input: QEMU QEMU USB Tablet as /x/input/input3\n'
+            'hid-generic 0003:0627:0001: USB HID v0.01 Mouse '
+            '[QEMU QEMU USB Tablet]')
+        i = w.classify_input(f, measured=True, causal=False, qmp_errors=[])
+        self.assertTrue(i['delivery_evidence']['kernel_bind'])
+        self.assertEqual(i['delivery_evidence']['tablet_device_index'], 3)
+        # measured but zero-delta: causal=false stays no-claim — bind is
+        # NOT delivery
+        self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+        i = w.classify_input(f, measured=True, causal=True, qmp_errors=[])
+        self.assertEqual(i['verdict'], w.I_CAUSAL)
+
+    def test_actual_lvds_console_uses_input3(self):
+        ev = Path('/tmp/w61-native-lvds-slot3/console.log')
+        if not ev.exists():
+            self.skipTest('actual run console not present on this host')
+        f = w.parse_p0_console(ev.read_text(errors='replace'))
+        self.assertEqual(f['tablet_device_index'], 3)
+
+    def test_actual_lvds_off_console_uses_input0(self):
+        ev = Path('/tmp/w61-lvds-off-slot4/console.log')
+        if not ev.exists():
+            self.skipTest('actual run console not present on this host')
+        f = w.parse_p0_console(ev.read_text(errors='replace'))
+        self.assertEqual(f['tablet_device_index'], 0)
+
+
+class HmiBlockerObservation(unittest.TestCase):
+    """The HMI app unit dies with status=127 after its wayland client
+    disconnects; the broker then never leaves its HMI wait loop, which
+    blocks nac-report.service (After=nac-broker.service). Observation
+    only — the loader diagnosis is the runtime worker's."""
+
+    def test_status_127_lines_recorded(self):
+        text = ('[FAILED] Failed to start NAC HMI application.\n'
+                "ovip-sys-hmi-uifwkappprocess.service: main process exited, "
+                "code=exited, status=127/NOTFOUND\n")
+        f = w.parse_p0_console(text)
+        self.assertEqual(len(f['hmi_status_127']), 1)
+        self.assertIn('status=127', f['hmi_status_127'][0])
+
+    def test_broker_hmi_wait_line_recorded_when_printed(self):
+        f = w.parse_p0_console(
+            'NAC_FULLOS_BROKER_HMI hmi=0 internal_service=0 wait=240s\n')
+        self.assertIn('wait=240s', f['broker_hmi_wait'])
+
+    def test_no_blocker_evidence_is_explicit(self):
+        f = w.parse_p0_console('nothing here\n')
+        self.assertEqual(f['hmi_status_127'], [])
+        self.assertIsNone(f['broker_hmi_wait'])
 
 
 class LastConfirmedStage(unittest.TestCase):

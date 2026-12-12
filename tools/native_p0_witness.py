@@ -170,9 +170,14 @@ def parse_p0_console(text):
         'units': {}, 'procs': {}, 'names': {},
         'bridge_frame': 'NAC_NATIVE_FB_FRAME' in text,
         'failed_units': [],
-        'tablet_kernel_bind': bool(re.search(
-            r'input: QEMU QEMU USB Tablet as \S*input/input0', text)),
+        # LVDS flips the tablet's evdev index (input0 without LVDS, input3
+        # with LVDS on — the Continental gesture devices take input0/1/2);
+        # record the ACTUAL index instead of requiring a fixed one. The bind
+        # alone is capability evidence, distinct from event delivery.
+        'tablet_device_index': _tablet_index(text),
         'tablet_hid': 'hid-generic' in text and 'QEMU USB Tablet' in text,
+        'hmi_status_127': _hmi_status_127(text),
+        'broker_hmi_wait': _broker_hmi_wait(text),
     }
     for line in text.splitlines():
         s = line.strip()
@@ -194,6 +199,31 @@ def parse_p0_console(text):
             kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
             facts['failed_units'].append(kv.get('unit', '?'))
     return facts
+
+
+def _tablet_index(text):
+    """Pure: the evdev index the QEMU USB Tablet actually bound as, or None."""
+    m = re.search(r'input: QEMU QEMU USB Tablet as \S*input/input(\d+)', text)
+    return int(m.group(1)) if m else None
+
+
+def _hmi_status_127(text):
+    """Pure: the HMI app unit's status=127 failure lines (exit code evidence).
+
+    This is the report-ordering blocker observation (the broker's HMI wait
+    never resolves); the loader diagnosis is owned by the runtime worker.
+    """
+    return [line.strip()[:200] for line in text.splitlines()
+            if 'status=127' in line]
+
+
+def _broker_hmi_wait(text):
+    """Pure: the broker's own HMI-wait outcome line, when it ever printed."""
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith('NAC_FULLOS_BROKER_HMI '):
+            return s[:200]
+    return None
 
 
 def parse_dispmgr(text):
@@ -527,15 +557,22 @@ def classify_rendering(facts, frames, snapshot_observed, dispmgr=None):
 
 
 def classify_input(facts, measured, causal, qmp_errors):
-    """Pure input verdict, independent of rendering."""
+    """Pure input verdict, independent of rendering.
+
+    Delivery evidence is the kernel bind (actual evdev index, any N) + the
+    hid-generic probe line: CAPABILITY evidence that the tablet reached the
+    guest input stack. QMP accepting an event is not delivery, so a measured
+    but non-causal (e.g. zero-delta) response stays no-claim.
+    """
     delivery = {
-        'kernel_bind_input0': facts['tablet_kernel_bind'],
-        'hid_generic': facts['tablet_hid'],
+        'tablet_device_index': facts.get('tablet_device_index'),
+        'kernel_bind': facts.get('tablet_device_index') is not None,
+        'hid_generic': bool(facts.get('tablet_hid')),
     }
     i = {'delivery_evidence': delivery, 'qmp_errors': list(qmp_errors)}
     if not measured:
         i['verdict'] = I_NOT_MEASURED
-    elif not (delivery['kernel_bind_input0'] and delivery['hid_generic']):
+    elif not (delivery['kernel_bind'] and delivery['hid_generic']):
         i['verdict'] = I_NO_CLAIM
     elif causal is True:
         i['verdict'] = I_CAUSAL
@@ -874,6 +911,10 @@ def main():
         report_stall=parse_report_waits(text),
         last_confirmed_stage=result.get('last_confirmed_stage'),
         multi_user_active=facts['multi_user_active'],
+        hmi_unit_failure={   # observation: report-ordering blocker evidence;
+                             # the loader diagnosis is the runtime worker's
+            'status_127_lines': facts['hmi_status_127'],
+            'broker_hmi_wait_line': facts['broker_hmi_wait']},
         units=facts['units'], procs=facts['procs'], names=facts['names'],
         failed_units=facts['failed_units'],
         bridge_frame_marker=facts['bridge_frame'],
