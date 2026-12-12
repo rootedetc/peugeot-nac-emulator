@@ -184,7 +184,50 @@ If only `lit-not-causal`-class rendering states are reached, the wording is:
 causality / full display-stack not yet proven — bridge stand-in retired /
 still in place (`bridge_frame=<0|1>`), next discriminator `<...>`."
 
-## 6. Blockers / open questions for the runtime run
+## 6. Follow-up (lead `9f08daec` Slot 3 audit — implemented 2026-12-12)
+
+Lead's first gated witness run on the gal-shim lane (`swift-maple` worktree,
+result.json witness sha matches this tool) passed the two Winston crashes
+after the GAL ABI fixes (`0ab26d11` three-arg `gcoSURF_Lock`, `f8ec47e3`
+plane/pointer outputs, `9b1fd882` readback order, `9f08daec` SetTarget stock
+stride; console shows `NAC_GAL_SHIM_CPIO … mask_removed=wayland.service`,
+`NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1`, and winston (pid 1496)
+dynamically loading its full plugin set `ivi, viv-output, xkb, screenshooter,
+notify`). But the report stalled mid-`report.sh` (last console marker
+`NAC_FULLOS_HMIAFKW_STATE`; the lead's staged report prints its unit matrix
+after that section) and the witness deadline cut the boot wait with **no
+frame captured** because the QMP phase was keyed on `NAC_FULLOS_REPORT_DONE`.
+Changes, all fail-closed for acceptance:
+
+- **Periodic raw framebuffer snapshots** (`diag-NN`, first immediate once QMP
+  is reachable, then every 10 s, bounded 12): pre-report diagnostic frames are
+  recorded evidence. The rendering ladder keeps the report gate FIRST, so a
+  stalled report with lit diagnostic frames still classifies `no-report` —
+  never a pass ("fail closed unless the existing gates pass").
+- **Report timeouts:** `report_timeout=true`, `last_confirmed_stage` =
+  latest known stage marker **by position** in the console (the staged
+  report's section order differs between lanes), and the click/causality
+  phase still runs, labelled `input_phase_started=report-timeout` — more
+  evidence, same gates (`report done` still required for a rendering pass).
+- **Durable partial results (exec session can disappear):** `result.json` is
+  written atomically (tmp+rename) at start, after every phase step, and on
+  every catchable early exit (SIGTERM/SIGINT are converted so the durable
+  partial + own-descendant cleanup still run; a SIGKILL cannot be caught,
+  which is exactly why partials are written per step). Partial states carry
+  `finalized=false`, `pass=false` and **explicit** `not-measured` rendering/
+  input verdicts unless that phase actually measured; interrupted runs exit
+  130 and claim no runtime verdict.
+- **Cleanup observed only when verified:** `cleanup.verified_no_descendants`
+  stays `None` until the post-stop `ps` ancestry check returns; it is never
+  preset or inferred.
+- **Locking discipline:** the witness kills only its own spawned process
+  group and verifies only its own `qemu-system-arm` descendants (ancestry
+  walk from its child pid); it never removes or signals
+  `/tmp/nac-qemu-gate.lock*` holders — gate locks belong to gate ownership.
+  Recovery of a dead gate's stale lock is the lead's separate manual
+  operation (see `notes/re/native-p0-witness-interrupt-2026-12-12.md`).
+
+## 7. Blockers / open questions for the runtime run
 
 1. QMP `input-send-event` routing with `-display none`: the usb-tablet binds
    to the default console; if QMP events do not reach it, the fallback is
