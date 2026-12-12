@@ -253,7 +253,7 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
                 --dest=com.contiautomotive.Multimedia \
                 /com/contiautomotive/Multimedia \
                 com.contiautomotive.Multimedia.Manager.CreateCustomDevice \
-                int32:2050 string:jukebox \
+                int32:2050 string:jukebox string:"" \
                 >"$nac_mms_c_out" 2>"$nac_mms_c_err"
             rc=$?
             echo "NAC_RT_MMS_CREATE_CALL rc=$rc"
