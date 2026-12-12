@@ -1,0 +1,66 @@
+{
+  "mode": "stock-os-p0",
+  "display": "none",
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "witness": "f222764013f8e0f3ff0fe2ef735d03129283ab67ccbfc2ec4b1b99ea9afcc36c",
+  "run_native_qemu_sh": "b47361c192c3d75a3c0eebeb39f41b332e106f1c04be2ebf7b4b7098637bad31",
+  "click": {
+    "x": 960,
+    "y": 360,
+    "rationale": "QMP input-send-event abs+btn on the emulated usb-tablet (kernel-bound /dev/input/event0); carousel centre; no host-side input shortcut"
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true
+  },
+  "qemu_observed": {
+    "pid": 9941,
+    "argv": "/Users/marko/nac-qemu-native/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -serial stdio -nic none -qmp unix:/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nacp0zfe6fbik/q.sock,server=on,wait=off -kernel /Users/marko/.zeron/worktrees/peugeot/swift-maple/firmware/w4-44.07.33.32/emulator/images/zImage -dtb /tmp/nac-native.zsNRB4Qc/board.dtb -initrd /tmp/nac-native.zsNRB4Qc/boot.img -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=/Users/marko/.zeron/worktrees/peugeot/swift-maple/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3",
+    "snapshot_on": true
+  },
+  "markers": {
+    "report_done": false
+  },
+  "multi_user_active": null,
+  "units": {},
+  "procs": {},
+  "names": {},
+  "failed_units": [],
+  "bridge_frame_marker": false,
+  "frames": [],
+  "wall_s": 300.8,
+  "rendering": {
+    "wayland_active": false,
+    "winston_pid": 0,
+    "dispmgr_pid": 0,
+    "surfacemgr_pid": 0,
+    "names_owned": {
+      "com.contiautomotive.DisplayManager": false,
+      "com.contiautomotive.DisplayConfigurationService": false
+    },
+    "bridge_frame": false,
+    "multi_user_active": null,
+    "snapshot_observed": true,
+    "unexpected_failed_units": [],
+    "missing_evidence": [
+      "wayland.service unit row",
+      "winston proc row",
+      "DispMgrDaemon proc row",
+      "SurfaceManager proc row"
+    ],
+    "frames_exact_dims": false,
+    "frames_lit": false,
+    "verdict": "no-report"
+  },
+  "input": {
+    "delivery_evidence": {
+      "kernel_bind_input0": true,
+      "hid_generic": true
+    },
+    "qmp_errors": [],
+    "verdict": "not-measured"
+  },
+  "pass": false
+}
