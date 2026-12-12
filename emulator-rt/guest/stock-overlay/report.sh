@@ -101,7 +101,7 @@ watched="multi-user.target nac-prepare.service nac-xvfb.service
 dbus.service node-state-manager.service node-startup-controller.service
 ovip-sys-hmi-start-luc.service ovip-core-ssw-application-framework.service
 ovip-core-ssw-display-config.service ovip-core-ssw-display-manager.service
-ovip-sys-hmi-uifwksurfacemanager.service
+ovip-sys-hmi-uifwksurfacemanager.service wayland.service
 ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service
 ovip-sys-hmi-systemapp.service ovip-core-ssw-carinfo.service
 date-and-time.service dlt.service nac-hmi-assets.service nac-broker.service
@@ -362,6 +362,7 @@ proc_pid() {
 for pat in NodeStateManager node-startup-controller ApplicationFwkCore \
            UIFwkMasterProcess HMIInternalApplication HMISystemApplication \
            CarInfo date-and-time DispMgrDaemon DisplayConfigurationService \
+           SurfaceManager wayland-viv-compositor winston \
            dbus-daemon; do
     pid=$(proc_pid "$pat")
     if [ -n "$pid" ]; then
@@ -371,6 +372,37 @@ for pat in NodeStateManager node-startup-controller ApplicationFwkCore \
         echo "NAC_FULLOS_PROC pattern=${pat} pid=0 comm=-"
     fi
 done
+
+# Display-stack provenance (witness review 2026-12-12): which display path is
+# live, and whether the native-fb bridge is mapped anywhere. Exact owners:
+#   wayland.service                          /usr/bin/wayland-viv-compositor
+#                                            (winston; SyslogIdentifier=WESTON)
+#   ovip-core-ssw-display-manager.service    /usr/bin/DispMgrDaemon
+#   ovip-core-ssw-display-config.service     /usr/bin/DisplayConfigurationService
+#   ovip-sys-hmi-uifwksurfacemanager.service SurfaceManager
+# The genuine stock display option (gal-shim lane, /run/nac-full/with-gal-shim)
+# must show mode=stock-wayland with the native-fb bridge ABSENT: no process
+# maps libNacStreamBridge.so and the HMI journal carries no NAC_NATIVE_FB
+# marker. In the other modes the same rows are still factual (the xvfb variant
+# preloads the bridge, the offscreen default has neither).
+display_mode=offscreen
+[ -e /run/nac-software-compose ] && display_mode=software-compose
+[ -e /run/nac-full/with-gal-shim ] && display_mode=stock-wayland
+echo "NAC_FULLOS_DISPLAY_MODE mode=${display_mode}"
+bridge_pids=none
+for d in /proc/[0-9]*; do
+    [ -r "$d/maps" ] || continue
+    grep -aq 'libNacStreamBridge.so' "$d/maps" 2>/dev/null || continue
+    case "$bridge_pids" in none) bridge_pids="" ;; esac
+    bridge_pids="${bridge_pids}${d#/proc/},"
+done
+fb_journal=unknown
+if [ -x /usr/bin/journalctl ]; then
+    fb_journal=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 500 2>/dev/null | grep -ac 'NAC_NATIVE_FB')
+fi
+echo "NAC_FULLOS_FB_BRIDGE mode=${display_mode} bridge_pids=${bridge_pids%,}" \
+     "native_fb_journal=${fb_journal}"
 
 # The W5 mock interfaces W2-W4 plug into. Only presence/state is reported; the
 # mock processes own their own NAC_MOCK_* markers.
