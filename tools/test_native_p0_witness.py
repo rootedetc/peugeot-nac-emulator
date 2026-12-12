@@ -1,0 +1,281 @@
+"""Offline checks for tools/native_p0_witness.py. Never invokes QEMU.
+
+Every fixture here is a SYNTHETIC console string. A classification computed
+from a fixture is logic coverage only; the witness tool itself computes pass
+solely from its own gated QEMU run's captures (observed argv, screendumps,
+console markers), so offline fixtures can never produce pass=true.
+"""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import native_p0_witness as w  # noqa: E402
+
+
+def console(**kw):
+    """Build a synthetic stock-lane console with P0-relevant markers."""
+    parts = [
+        'NAC_FULLOS_MULTIUSER active=%s' % kw.get('multi', 'active'),
+        'NAC_FULLOS_UNIT unit=multi-user.target active=active sub=dead',
+    ]
+    for unit, active in kw.get('units', {}).items():
+        parts.append(f'NAC_FULLOS_UNIT unit={unit} active={active} sub=?')
+    for name, pid in kw.get('procs', {}).items():
+        parts.append(f'NAC_FULLOS_PROC pattern={name} pid={pid} comm=?')
+    for name, owner in kw.get('names', {}).items():
+        parts.append(f'NAC_FULLOS_NAME name={name} owner=%d' % (1 if owner else 0))
+    for unit in kw.get('failed', []):
+        parts.append(f'NAC_FULLOS_FAILED unit={unit} load=loaded active=failed sub=failed')
+    if kw.get('bridge_frame'):
+        parts.append('NAC_NATIVE_FB_FRAME 1920x720')
+    if kw.get('tablet_bind', True):
+        parts.append('[   21.175233] input: QEMU QEMU USB Tablet as '
+                     '/devices/soc0/soc.1/2100000.aips-bus/2184600.usb/'
+                     'ci_hdrc.2/usb3/3-1/3-1:1.0/input/input0')
+        parts.append('[   21.188306] hid-generic 0003:0627:0001.0001: '
+                     'input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet]')
+    if kw.get('report_done', True):
+        parts.append('NAC_FULLOS_REPORT_DONE')
+    return '\n'.join(parts) + '\n'
+
+
+GOOD = dict(
+    units={'wayland.service': 'active',
+           'ovip-sys-hmi-uifwkmasterprocess.service': 'active'},
+    procs={'wayland-viv-compositor': 210, 'DispMgrDaemon': 300,
+           'SurfaceManager': 310},
+    names={'com.contiautomotive.DisplayManager': True,
+           'com.contiautomotive.DisplayConfigurationService': True},
+)
+
+
+def frames_ok(n=3, w_=1920, h=720, lit=100000):
+    return [{'tag': f'f{i}', 'path': f'f{i}.ppm', 'w': w_, 'h': h,
+             'nonblack': lit} for i in range(n)]
+
+
+class Parse(unittest.TestCase):
+    def test_good_console_facts(self):
+        f = w.parse_p0_console(console(**GOOD))
+        self.assertTrue(f['report_done'])
+        self.assertEqual(f['multi_user_active'], 'active')
+        self.assertEqual(f['units'].get('wayland.service'), 'active')
+        self.assertEqual(f['procs'].get('wayland-viv-compositor'), 210)
+        self.assertEqual(f['procs'].get('DispMgrDaemon'), 300)
+        self.assertTrue(f['names'].get('com.contiautomotive.DisplayManager'))
+        self.assertFalse(f['bridge_frame'])
+        self.assertTrue(f['tablet_kernel_bind'])
+        self.assertTrue(f['tablet_hid'])
+
+    def test_bridge_marker_detected(self):
+        f = w.parse_p0_console(console(bridge_frame=True, **GOOD))
+        self.assertTrue(f['bridge_frame'])
+
+    def test_zero_pid_proc_is_not_alive(self):
+        f = w.parse_p0_console(console(procs={'DispMgrDaemon': 0}))
+        self.assertEqual(f['procs'].get('DispMgrDaemon', 0), 0)
+
+    def test_tablet_delivery_evidence_parsed(self):
+        f = w.parse_p0_console(console(tablet_bind=False))
+        self.assertFalse(f['tablet_kernel_bind'])
+        self.assertFalse(f['tablet_hid'])
+
+
+class AbsScaling(unittest.TestCase):
+    def test_range_and_corners(self):
+        self.assertEqual(w.to_abs(0, 1920), 0)
+        self.assertEqual(w.to_abs(1919, 1920), 0x7FFF)
+        self.assertEqual(w.to_abs(960, 1920), int(960 * 0x7FFF / 1919))
+        self.assertEqual(w.to_abs(0, 720), 0)
+        self.assertEqual(w.to_abs(719, 720), 0x7FFF)
+        self.assertEqual(w.to_abs(-5, 1920), 0)
+        self.assertEqual(w.to_abs(99999, 1920), 0x7FFF)
+
+    def test_click_batches(self):
+        batches = w.build_click(960, 360, 1920, 720)
+        self.assertEqual(len(batches), 3)
+        move, down, up = batches
+        self.assertEqual(move[0]['type'], 'abs')
+        self.assertEqual(move[0]['data']['axis'], 'x')
+        self.assertEqual(down[0]['data'], {'down': True, 'button': 'left'})
+        self.assertEqual(up[0]['data'], {'down': False, 'button': 'left'})
+
+
+class RenderLadder(unittest.TestCase):
+    """Rendering verdict ladder over fixture consoles (logic coverage only)."""
+
+    def render(self, **kw):
+        kw = {**GOOD, **kw}
+        facts = w.parse_p0_console(console(**kw))
+        return facts, w.classify_rendering(
+            facts, kw.get('frames', frames_ok()),
+            kw.get('snapshot', True))
+
+    def test_genuine(self):
+        _, v = self.render(**GOOD)
+        self.assertEqual(v['verdict'], w.R_OK)
+        self.assertEqual(v['missing_evidence'], [])
+
+    def test_snapshot_not_observed_blocks_pass(self):
+        _, v = self.render(snapshot=False, **GOOD)
+        self.assertEqual(v['verdict'], w.R_NO_SNAPSHOT)
+
+    def test_bridge_output_fails_even_when_everything_else_is_green(self):
+        _, v = self.render(bridge_frame=True, **GOOD)
+        self.assertEqual(v['verdict'], w.R_BRIDGE)
+
+    def test_masked_wayland_is_no_compositor(self):
+        _, v = self.render(
+            units={},
+            procs={'wayland-viv-compositor': 0, 'DispMgrDaemon': 0,
+                   'SurfaceManager': 0},
+            names={'com.contiautomotive.DisplayManager': False,
+                   'com.contiautomotive.DisplayConfigurationService': False})
+        self.assertEqual(v['verdict'], w.R_NO_COMPOSITOR)
+
+    def test_no_multiuser(self):
+        _, v = self.render(multi='unknown', **GOOD)
+        self.assertEqual(v['verdict'], w.R_NO_MULTIUSER)
+
+    def test_partial_stack(self):
+        _, v = self.render(
+            units={'wayland.service': 'active'},
+            procs={'wayland-viv-compositor': 210, 'DispMgrDaemon': 300,
+                   'SurfaceManager': 0},
+            names={'com.contiautomotive.DisplayManager': True})
+        self.assertEqual(v['verdict'], w.R_PARTIAL)
+
+    def test_unowned_display_names_block(self):
+        _, v = self.render(
+            names={'com.contiautomotive.DisplayManager': False,
+                   'com.contiautomotive.DisplayConfigurationService': True})
+        self.assertEqual(v['verdict'], w.R_NAMES)
+
+    def test_known_failed_units_do_not_gate(self):
+        _, v = self.render(
+            failed=['bluetooth.service', 'conn_recovery@bluetooth.service'])
+        self.assertEqual(v['verdict'], w.R_OK)
+        self.assertEqual(v['unexpected_failed_units'], [])
+
+    def test_unexpected_failed_units_block(self):
+        _, v = self.render(failed=['wayland.service'])
+        self.assertEqual(v['verdict'], w.R_FAILED_UNITS)
+
+    def test_dark_scanout_is_not_a_pass(self):
+        _, v = self.render(frames=frames_ok(lit=0))
+        self.assertEqual(v['verdict'], w.R_DIMENSIONS)
+
+    def test_wrong_dimensions_block(self):
+        _, v = self.render(frames=frames_ok(w_=1280, h=480))
+        self.assertEqual(v['verdict'], w.R_DIMENSIONS)
+
+    def test_no_frames_block(self):
+        _, v = self.render(frames=[])
+        self.assertEqual(v['verdict'], w.R_DIMENSIONS)
+
+    def test_no_report(self):
+        _, v = self.render(report_done=False)
+        self.assertEqual(v['verdict'], w.R_NO_REPORT)
+
+    def test_missing_wayland_row_is_recorded(self):
+        facts = w.parse_p0_console(console(
+            procs={'DispMgrDaemon': 300, 'SurfaceManager': 310},
+            names={'com.contiautomotive.DisplayManager': True}))
+        v = w.classify_rendering(facts, frames_ok(), True)
+        self.assertIn('wayland.service unit row', v['missing_evidence'])
+
+
+class InputVerdict(unittest.TestCase):
+    def test_causal_with_delivery(self):
+        f = w.parse_p0_console(console(**GOOD))
+        i = w.classify_input(f, measured=True, causal=True, qmp_errors=[])
+        self.assertEqual(i['verdict'], w.I_CAUSAL)
+
+    def test_causal_without_tablet_delivery_is_no_claim(self):
+        f = w.parse_p0_console(console(tablet_bind=False, **GOOD))
+        i = w.classify_input(f, measured=True, causal=True, qmp_errors=[])
+        self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+
+    def test_not_causal_is_no_claim(self):
+        f = w.parse_p0_console(console(**GOOD))
+        i = w.classify_input(f, measured=True, causal=False, qmp_errors=[])
+        self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+
+    def test_unmeasured_is_not_measured(self):
+        f = w.parse_p0_console(console(**GOOD))
+        i = w.classify_input(f, measured=False, causal=None,
+                             qmp_errors=['boom'])
+        self.assertEqual(i['verdict'], w.I_NOT_MEASURED)
+        self.assertEqual(i['qmp_errors'], ['boom'])
+
+
+class DiffPixels(unittest.TestCase):
+    def test_identical_and_different(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / 'a.ppm', Path(tmp) / 'b.ppm'
+            a.write_bytes(b'P6\n2 1\n255\n' + b'\x00\x00\x00' * 2)
+            b.write_bytes(b'P6\n2 1\n255\n' + b'\x00\x00\x00' + b'\xff\x00\x00')
+            self.assertEqual(w.diff_pixels(a, a), 0)
+            self.assertEqual(w.diff_pixels(a, b), 1)
+            c = Path(tmp) / 'c.ppm'
+            c.write_bytes(b'P6\n1 1\n255\n\x00\x00\x00')
+            self.assertEqual(w.diff_pixels(a, c), -1)
+
+
+class GateRefusal(unittest.TestCase):
+    def test_refuses_without_gate_env(self):
+        env = dict(os.environ)
+        env.pop('NAC_QEMU_GATE_HELD', None)
+        r = subprocess.run(
+            [sys.executable, str(ROOT / 'tools/native_p0_witness.py'),
+             '--out', '/tmp/nac-p0-must-not-exist'],
+            env=env, capture_output=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn(b'qemu_gate.sh', r.stdout + r.stderr)
+        self.assertFalse(Path('/tmp/nac-p0-must-not-exist').exists())
+
+
+class RunScriptContract(unittest.TestCase):
+    def test_snapshot_on_preserved(self):
+        script = (ROOT / 'run-native-qemu.sh').read_text()
+        self.assertIn('format=raw,snapshot=on', script)
+
+    def test_qmp_passthrough_supported(self):
+        script = (ROOT / 'run-native-qemu.sh').read_text()
+        self.assertIn('NAC_NATIVE_QMP', script)
+
+    def test_native_qemu_binary_has_input_send_event(self):
+        """The lead's QEMU must accept input-send-event (offline string check)."""
+        exe = Path.home() / 'nac-qemu-native' / 'qemu-system-arm'
+        if not exe.exists():
+            self.skipTest('native QEMU not present on this host')
+        self.assertIn(b'input-send-event', exe.read_bytes())
+
+    def test_baseline_fb0_evidence_classifies_not_pass(self):
+        """Regression against the REAL committed Slot 2 console (45ec615e).
+
+        The fb0-lit baseline boots the HMI through the fb0
+        libNacStreamBridge.so build with wayland.service masked and no
+        NAC_FULLOS_REPORT_DONE inside its 180 s deadline; the witness must
+        classify it as NOT a genuine-compositing pass. This proves the
+        classification against real evidence bytes, not only fixtures.
+        """
+        ev = ROOT / 'evidence/native-stock-os-fb0-2026-12-12-slot2/console.log'
+        if not ev.exists():
+            self.skipTest('baseline evidence not present in this worktree')
+        f = w.parse_p0_console(ev.read_text(errors='replace'))
+        self.assertTrue(f['bridge_frame'])
+        self.assertNotEqual(f['units'].get('wayland.service'), 'active')
+        v = w.classify_rendering(f, frames_ok(), snapshot_observed=True)
+        self.assertIn(v['verdict'], (w.R_NO_REPORT, w.R_BRIDGE))
+        self.assertNotEqual(v['verdict'], w.R_OK)
+
+
+if __name__ == '__main__':
+    unittest.main()
