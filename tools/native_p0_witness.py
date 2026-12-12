@@ -31,8 +31,10 @@ Diagnostics independent of the report (fail-closed for acceptance):
     captured while waiting for the report, at least one pre-report frame, so a
     stalled report still yields scanout evidence;
   - on report timeout the run records `report_timeout`, the LAST CONFIRMED
-    stage (latest known marker BY POSITION in the console) and still runs the
-    click phase (labelled phase=report-timeout) for evidence;
+    stage (latest known marker BY POSITION in the console) and the report
+    stall trigger evidence (`report_stall`: the serially stacked bounded
+    report.sh waits), and still runs the click phase (labelled
+    phase=report-timeout) for evidence;
   - the rendering ladder keeps the report gate first: diagnostic frames can
     never produce a pass.
 
@@ -278,6 +280,32 @@ def next_diag_time(count, since_t):
     if count >= DIAG_MAX_FRAMES:
         return None
     return since_t + (0 if count == 0 else count * DIAG_POLL_S)
+
+
+def parse_report_waits(text):
+    """Pure: the guest report-stall trigger evidence — bounded report.sh waits.
+
+    The report can never print NAC_FULLOS_REPORT_DONE inside any witness
+    deadline when its serially stacked bounded waits (mock-net 240 s, broker
+    master 240 s, master/NSM name wait up to 300 s) all run to their bound;
+    every one of them shows as a console 'wait=<n>s' line. Returns the wait
+    lines and the max bounded wait seen, so a timeout names its trigger.
+    """
+    waits = []
+    for line in text.splitlines():
+        s = line.strip()
+        if 'wait=' in s and (s.startswith('NAC_FULLOS_BROKER') or
+                             s.startswith('NAC_FULLOS_MOCK') or
+                             s.startswith('NAC_FULLOS_REPORT_WAIT') or
+                             s.startswith('NAC_MOCK_')):
+            waits.append(s[:200])
+    max_wait = None
+    for line in waits:
+        m = re.search(r'wait=(\d+)s', line)
+        if m:
+            v = int(m.group(1))
+            max_wait = v if max_wait is None else max(max_wait, v)
+    return {'lines': waits, 'max_wait_s': max_wait, 'n_waits': len(waits)}
 
 
 def shoot(qmp, out, tag, pre_report=None):
@@ -564,6 +592,8 @@ def main():
             # record the timeout, and still gather evidence (labelled)
             report_timeout = True
             result['report_timeout'] = True
+            result['report_stall'] = parse_report_waits(
+                follow_text(console_path))
             result['phase'] = 'report-timeout'
             flush_partial()
         else:
@@ -711,6 +741,7 @@ def main():
         qemu_observed=observed,
         markers={'report_done': facts['report_done']},
         report_timeout=report_timeout,
+        report_stall=parse_report_waits(text),
         last_confirmed_stage=result.get('last_confirmed_stage'),
         multi_user_active=facts['multi_user_active'],
         units=facts['units'], procs=facts['procs'], names=facts['names'],

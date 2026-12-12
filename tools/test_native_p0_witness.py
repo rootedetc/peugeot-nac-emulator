@@ -259,6 +259,34 @@ class LastConfirmedStage(unittest.TestCase):
         self.assertEqual(s['marker'], 'NAC_FULLOS_NET_READY')
 
 
+class ReportStall(unittest.TestCase):
+    """Guest report-stall trigger evidence (isolated from the bus-name
+    correction): bounded report.sh waits name WHY the report is missing."""
+
+    def test_serially_stacked_waits_are_parsed(self):
+        text = ('NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s\n'
+                'NAC_FULLOS_BROKER_MASTER owner=0 wait=240s\n'
+                'NAC_FULLOS_REPORT_WAIT master_nsm_attempts=12 waited=60s\n')
+        r = w.parse_report_waits(text)
+        self.assertEqual(r['n_waits'], 3)
+        self.assertEqual(r['max_wait_s'], 240)
+        self.assertTrue(all(l.startswith('NAC_') for l in r['lines']))
+
+    def test_no_waits(self):
+        r = w.parse_report_waits('NAC_FULLOS_REPORT_DONE\n')
+        self.assertEqual(r, {'lines': [], 'max_wait_s': None, 'n_waits': 0})
+
+    def test_trigger_shape_matches_committed_slot2_evidence(self):
+        ev = (ROOT / 'evidence/p0-native-w61-slot2/console.log')
+        if not ev.exists():
+            self.skipTest('slot2 audit evidence not in this worktree')
+        r = w.parse_report_waits(ev.read_text(errors='replace'))
+        # the committed 300 s run stalled with the broker master wait bound
+        # recorded: owner=0 wait=240s — the trigger report.sh never passed
+        self.assertGreaterEqual(r['n_waits'], 1)
+        self.assertIsNotNone(r['max_wait_s'])
+
+
 class InterruptedDurability(unittest.TestCase):
     """Durable partial JSON keeps explicit unmeasured verdicts (exec
     session disappeared / SIGTERM)."""
