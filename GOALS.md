@@ -110,7 +110,7 @@ continuous RE, which runs in parallel).
 | **P4** | **Injection-surface milestone**: a guest-visible notification/menu surface is delivered through the shipped service and UI paths and is observable | Stock popup (proven), guest-script page, AA-fullscreen apply/revert all reproducible from a documented command. Details: nac-exploit-lab repo (private) | 2 |
 | **P5** | CarPlay track (goals 4, 5, 7) + systematic hidden/debug audit. Split: P5a wired/wireless CarPlay service+UI state; P5b widescreen/ultrawide layouts; P5c "newer CarPlay" feasibility + efficiency (protocol version, newer iPhones, latency); P5d hidden/debug inventory | goals 4–5 proven as scoped (phone/car test required); P5c produces a reviewed feasibility note (what is achievable without Apple licensing) plus any enabled improvements; goal-6 inventory in `notes/` | 4, 5, 6, 7 |
 
-**Boot measurement update (2026-12-12):** with the GPT 3 MHz 1.0x real-time clock fix and `NAC_RT_FAST_BOOT=1`, carousel time went from 204.1 s to **64.9 s** (3.1x faster; `evidence/boot-bench/gpt3mhz-astra-fast-1.json`; promoted to the `run-real.sh` default). The ≤45 s goal is still unmet. A native QEMU 11.1.4 LCDIF Cocoa build (`run-native-qemu.sh`) exists; runtime verification is in progress and nothing is claimed yet.
+**Boot measurement update (2026-12-12):** with the GPT 3 MHz 1.0x real-time clock fix and `NAC_RT_FAST_BOOT=1`, carousel time went from 204.1 s to **64.9 s** (3.1x faster; `evidence/boot-bench/gpt3mhz-astra-fast-1.json`; promoted to the `run-real.sh` default). The ≤45 s goal is still unmet. The native QEMU 11.1.4 LCDIF Cocoa build (`run-native-qemu.sh`) is verified live (`ef943b82`/`ed22bd8a`, `evidence/native-qemu-2026-12-12-slot2/`: 1920×720, 335,891 non-black pixels, first `fb_frame=56.9 s`, `NAC_NATIVE_TABLET=/dev/input/event0`); the capture shows the left/right sidebars while the centre UI remains black — the stock Wayland/Vivante stack does not yet render onto the native `/dev/fb0`.
 
 **Boot measurement update (2026-12-06, board §7.18):** on the
 `zeron/orch-boot45-entrypace` experimental branch, two settled baseline boots
@@ -126,7 +126,9 @@ of six tiles pass counted stock HOME, the sidebar gear fix and Drive's ICE OBC
 panel selection are verified at runtime, the shipped media daemon answers with
 a real jukebox device, Navigation runs both of its processes crash-free against
 the MapUpdate mock (frame swap pending), and CarPlay S3 has the shipped service
-active with its DIPO availability gate seeded through the real PCL. Realistic
+active with its DIPO availability gate seeded through the real PCL, and the
+AEC `ManagementService` answers the `onLaunchApplication(app_id=5)` launch
+probe with `rc=0` (`ce7d7b08`). Realistic
 app data (Media browsing/playback, Climate interactive controls, Internet
 connectivity content), reliable startup, the boot stage-1 ≤45 s / stretch ≤30 s
 lane and Navigation's map frame are the remaining critical path. The CarPlay
@@ -151,6 +153,23 @@ USB/iAP2/NCM/AirPlay receive path and measure latency without Apple keys,
 separable, and (d) efficiency work in our emulator/host layer. CarPlay Ultra is
 wireless-only, automaker-integration, HEVC-based and has no demonstrated public
 real-phone implementation — out of scope for NAC (i.MX6/Qt 5.5).
+
+**Architectural pivot (Wave 59/60, 2026-12-12):** the remaining stock-OS work
+moves away from 1-by-1 per-app manual patches toward genuine
+hardware/kernel/bus virtualization, planned in
+`notes/re/native-stock-os-gaps-2026-12-12.md` (ranked P0–P5 gaps),
+`notes/re/nac-w4-hardware-boundary-inventory-2026-12-12.md` (verified
+hardware-boundary map), `notes/re/winston-fbdev-design-2026-12-12.md`
+(Option B: a 32-symbol software `libGAL` + `/dev/galcore` shim so unmodified
+`wayland.service` + `winston` render onto `/dev/fb0`) and
+`notes/re/vuc-sim-emmc-storage-2026-12-12.md` (`ntw.ko` `vuc_sim` devices, a
+`Data-mnt-wt` `/dev/persist` storage image kept `snapshot=on`). P0 also fixes
+the `21a4000.i2c` DTB timeout storm; P3 covers USB OTG gadget role switching.
+The `run-native-qemu.sh --stock-os` lane already boots the unmodified stock
+`/sbin/init` (`systemd`, `rt-stock-full.cpio.gz`) on the patched QEMU
+(`mxsfb` at 3.5 s, 3 MHz GPT; `udevd` auto-binds the `usb-tablet` on `input0`;
+17/20 watched units active; `fb0_lit=false`,
+`evidence/native-stock-os-2026-12-12-slot2/`).
 
 ---
 

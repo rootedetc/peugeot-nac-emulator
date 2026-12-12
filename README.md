@@ -29,7 +29,7 @@ In plain English: **the real car OS boots on a Mac, shows the real home screen, 
 | **Apps / Internet (G6)** | **30%** | App opens and D-Bus tracing works, but mock internet connectivity/content isn't driving rendered pages yet. |
 | **Settings & ICE Mode (G7)** | **50%** | Settings opens, receives clicks, and passes the full counted stock-HOME journey; the Drive ICE OBC panel (`Drive3515PanelID`, `purpose=1`, 8,305 px different from the hybrid frame) is verified. Sub-screen navigation and profile names are still open. |
 | **Zero Fake UI & Safety (G8)** | **100%** | Every pixel comes from the shipped binaries/QML (`snapshot=on`, never writes firmware). |
-| **Apple CarPlay (P5)** | **45%** | Feasibility, Mac USB probe, full S1 ownership sweep, and S3: the shipped `ovip-sys-conn-carplayapplication.service` is **active** (`pid=1490`) with a counted boot witness, and the DIPO availability gate is seeded live through the real PCL (`ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000=01`). `CARPLAY_CFG mapped=1` is read back. Interface ownership (`owner=0`) and a phone session remain unproven. |
+| **Apple CarPlay (P5)** | **45%** | Feasibility, Mac USB probe, full S1 ownership sweep, and S3: the shipped `ovip-sys-conn-carplayapplication.service` is **active** (`pid=1490`) with a counted boot witness, the DIPO availability gate is seeded live through the real PCL (`ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000=01`), and the AEC `ManagementService` launch probe answers `onLaunchApplication(app_id=5)` with `rc=0` (`ce7d7b08`, `evidence/carplay-s3-w59-aec-2026-12-12-slot5/`). `CARPLAY_CFG mapped=1` is read back. Interface ownership (`owner=0`) and a phone session remain unproven. |
 
 ## At a glance (technical summary)
 
@@ -37,7 +37,7 @@ In plain English: **the real car OS boots on a Mac, shows the real home screen, 
 |---|---|---|
 | Real firmware boot | **Partial** | Real carousel and sidebars render on healthy boots; intermittent master startup failures remain. A stock-lane zero-failed-unit run is documented, not guaranteed every boot. |
 | Boot budget | **≤45 s unmet** | The GPT 3 MHz clock fix gives a true 1.0x real-time guest clock; `NAC_RT_FAST_BOOT=1` cut carousel time from 204.1 s to **64.9 s** (3.1x; `evidence/boot-bench/gpt3mhz-astra-fast-1.json`). Still above the 45 s goal. |
-| Native QEMU (Cocoa display) | **Built; runtime check in progress** | `run-native-qemu.sh` uses a QEMU 11.1.4 build with a LCDIF Cocoa display so the HMI draws in a native Mac window. No verified runtime result yet. |
+| Native QEMU (Cocoa display) | **Verified live (sidebars only)** | `run-native-qemu.sh` uses a QEMU 11.1.4 build with a LCDIF Cocoa display (`ef943b82`/`ed22bd8a`, `evidence/native-qemu-2026-12-12-slot2/`): 1920×720, 335,891 non-black pixels at `fb_frame=56.9s`, native `usb-tablet` touch on `/dev/input/event0`. Honest limit: the capture shows the left/right sidebars while the centre UI remains black — the stock Wayland/Vivante stack does not yet render on the native `/dev/fb0`. `--stock-os` also boots the unmodified stock `/sbin/init` (`systemd`, 17/20 watched units active, `fb0_lit=false`; `evidence/native-stock-os-2026-12-12-slot2/`). |
 | CarPlay S3 | **Service active, DIPO seeded** | S3 variants + DIPO are seeded (`CARPLAY_CFG main=2002 mapped=1`). Interface ownership is still unproven. |
 | Upstream watch | **Read-only scan** | [`notes/UPSTREAM-WATCH-2026-12-12.md`](notes/UPSTREAM-WATCH-2026-12-12.md): `open-my-nac` (ESP32-S3 USB jailbreak, new geometries) and `psa_NAC-emulator` (also uses a GPT 3 MHz clock). Not evidence that anything works here. |
 | Shipped apps and HOME | **5 of 6 tiles pass counted stock HOME** | Media, Drive, Apps, Settings and Phone each pass the counted stock-HOME proof (`open=true`, `home=true`, `show_delta=1`, `verdict=pass`, `ROOTFS_SHA_MATCH=YES`). Navigation is the only uncounted tile. |
@@ -83,6 +83,9 @@ GPU/IPU, and still 2–4× slower than native.
 
 - Boot the real OS and interact with the carousel on a healthy run; both
   sidebar surfaces can render.
+- Run the same real OS in a native Mac Cocoa window (`run-native-qemu.sh`,
+  LCDIF framebuffer verified live — sidebars only; centre UI still black), and
+  boot the unmodified stock `/sbin/init` (systemd) with `--stock-os`.
 - Open the shipped Media, Phone, Settings, Drive and Apps binaries and see
   their real first frames, and complete the full open-use-return journey: the
   stock HOME path counts a new carousel `requestShow` on all five (5/6 tiles;
@@ -102,8 +105,15 @@ the stream.
 
 The primary goal is a functional one-to-one VM: 6/6 tiles through counted
 stock HOME (5/6 done), realistic app data through stock interfaces, a real
-navigation map, and reliable startup. Boot speed is a parallel goal. The
-[current board](notes/STATUS-2026-12-12.md) owns the live queue and evidence.
+navigation map, and reliable startup. Boot speed is a parallel goal. The next
+architectural step (Wave 60) pivots away from 1-by-1 per-app manual patches
+toward genuine hardware/kernel/bus virtualization: a software `libGAL` +
+`/dev/galcore` shim for the stock Wayland compositor (`winston`), `ntw.ko`
+`vuc_sim` VUC devices, a `Data-mnt-wt` `/dev/persist` storage image, and USB
+OTG — the P0–P5 roadmap lives in
+[`notes/re/native-stock-os-gaps-2026-12-12.md`](notes/re/native-stock-os-gaps-2026-12-12.md).
+The [current board](notes/STATUS-2026-12-12.md) owns the live queue and
+evidence.
 
 ## Blockers that need data or a decision
 
