@@ -844,6 +844,11 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
     """
     if proc.stdin is None:
         return True
+    # Only the acknowledged combined entry gets faster UART pacing.
+    pace = ENTRY_PACE
+    if (assignments.get('NAC_RT_MODE') == 'combined' and
+            assignments.get('NAC_RT_FAST_BOOT') == '1'):
+        pace = min(pace, 0.005)
     preamble, inline = split_diag_env(assignments)
     command = guest_entry_command(inline)
     payload = command.encode('ascii')
@@ -891,7 +896,7 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
             exp_sent = 0
             for start in range(0, len(exp_payload), ENTRY_CHUNK):
                 chunk = exp_payload[start:start + ENTRY_CHUNK]
-                send_bytes(proc, chunk)
+                send_bytes(proc, chunk, pace)
                 exp_sent = start + len(chunk)
                 if not _entry_wait_growth(serial_log, exp_mark, 1,
                                           ENTRY_ECHO_TIMEOUT, proc):
@@ -927,7 +932,7 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
                 # Mark BEFORE sending: the prompt this probe produces must be
                 # searched after the token, never from a mark taken later.
                 token_mark = serial_log.received
-                send_bytes(proc, probe.encode('ascii') + b'\n')
+                send_bytes(proc, probe.encode('ascii') + b'\n', pace)
                 deadline = time.monotonic() + ENTRY_PROMPT_TIMEOUT
                 # The value matters: an empty value is exactly what a swallowed
                 # export produces. The shell does NOT keep our quotes: busybox
@@ -976,7 +981,7 @@ def send_guest_entry(proc, assignments, serial_log=None, out=None):
         stalled = False
         for start in range(0, total, ENTRY_CHUNK):
             chunk = payload[start:start + ENTRY_CHUNK]
-            send_bytes(proc, chunk)
+            send_bytes(proc, chunk, pace)
             sent = start + len(chunk)
             if not _entry_wait_growth(serial_log, mark, 1, ENTRY_ECHO_TIMEOUT, proc):
                 stalled = True
@@ -1449,7 +1454,7 @@ def main():
                  'PROFILE_PROVIDER_SOCK',
                  'TILE_MAX_APPS', 'TILE_WAIT_SECS', 'TILE_FAIL_FAST_SECS', 'TILE_CLIMATE_PORT',
                  'TILE_PORT_BASE',
-                 'CLUSTER_W', 'CLUSTER_H', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
+                 'CLUSTER_W', 'CLUSTER_H', 'FAST_BOOT', 'DISPCFG', 'DISPMGR_WAIT', 'DISPMGR_EARLY',
                  'MASTER_EARLY', 'VERBOSE', 'VEHICLE', 'NO_EV', 'VEHICLE_KIND',
                  'MASTER_FAULT', 'MASTER_OWN_WAIT_SECS', 'MASTER_DUMP_EARLY_SECS',
                  # 2026-12-07 lead: B8 root-cause shims (fleet-b8-rootcause).
@@ -1487,6 +1492,7 @@ def main():
                  # 2026-12-07 lead: hmi-start.sh reads the BARE name, so the
                  # NAC_RT_-prefixed forward never reached it (inert >60s guard).
                  'NAC_MASTER_OWN_WAIT_SECS', 'NAC_MASTER_PRELOAD',
+                 'NAC_MASTER_MOCK_WAIT_SECS', 'NAC_MASTER_LIVENESS_WATCH',
                  'NAC_MOCK_VEHICLE_ECHO_EVERY_MS', 'NAC_MOCK_VEHICLE_GETS',
                  # 2026-12-07 ext-temp run7 (zeron/fleet-exttemp-run7): the
                  # sensor-rename / peer-relisten knobs must reach the guest or

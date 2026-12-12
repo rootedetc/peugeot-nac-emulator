@@ -278,11 +278,14 @@ def main() -> int:
             ap.error(f'bad --env {kv!r}')
         env[key] = value
 
-    # One QEMU globally. The bench owns the gate itself (unless the caller
+    # Use the gate's actual slot, even if it differs from the preference.
+    from qemu_slots import port_for, slot_from_env
+    hmi = str(port_for('hmi', slot_from_env(env)))
+    # The bench owns the gate itself (unless the caller
     # already holds it), so the queue wait is NOT part of the measured boot.
     inner = [sys.executable, '-u', str(ROOT / 'tools/run_visible_emu.py'),
              '--mode', 'combined', '--skip-build', '--console-commands', '--headless',
-             '--ports', '5555', '--stream-names', '5555=hmi', '--scale', '1']
+             '--ports', hmi, '--stream-names', f'{hmi}=hmi', '--scale', '1']
     gate = None
     gate_wait = 0.0
     cmd = inner

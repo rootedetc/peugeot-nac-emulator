@@ -121,6 +121,20 @@ class TestGuestEntryHandshake(unittest.TestCase):
          qemu_rt3.ENTRY_PROMPT_TIMEOUT, qemu_rt3.ENTRY_MARKER_TIMEOUT,
          qemu_rt3.ENTRY_CANCEL_TIMEOUT) = self.saved
 
+    def test_fast_entry_requires_combined_opt_in(self):
+        from unittest.mock import patch
+        qemu_rt3.ENTRY_PACE = 0.03
+        for mode, fast, expected in [('combined', '1', 0.005),
+                                     ('combined', '0', 0.03), ('app', '1', 0.03)]:
+            con = FakeConsole()
+            args = dict(self.ASSIGNMENTS, NAC_RT_MODE=mode, NAC_RT_FAST_BOOT=fast)
+            with patch.object(qemu_rt3.time, 'sleep') as sleep:
+                self.assertTrue(qemu_rt3.send_guest_entry(con, args, con.log))
+                sleep.assert_any_call(expected)
+                self.assertEqual(len(con.lines), 1)
+                if expected == 0.03:
+                    self.assertFalse(any(c.args == (0.005,) for c in sleep.call_args_list))
+
     def test_entry_lands_once_and_is_confirmed_by_marker(self):
         con = FakeConsole()
         ok = qemu_rt3.send_guest_entry(con, self.ASSIGNMENTS, con.log)

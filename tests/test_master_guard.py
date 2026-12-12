@@ -135,7 +135,7 @@ class MasterServiceWaitTest(unittest.TestCase):
                         self.src.index('echo "NAC_MASTER_START attempt=$attempt'))
 
     def test_it_only_waits_never_fakes(self):
-        start = self.src.index("svc_limit=${NAC_MASTER_SVC_WAIT_SECS")
+        start = self.src.index("svc_limit=$(( ${NAC_MASTER_SVC_WAIT_SECS")
         body = self.src[start:self.src.index('echo "NAC_MASTER_SVC_WAIT')]
         # NameHasOwner probes are read-only; nothing owns or answers a name
         self.assertIn("NameHasOwner", body)

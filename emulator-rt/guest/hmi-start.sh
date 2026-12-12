@@ -715,7 +715,7 @@ if [ "${NAC_RT_STATUSBAR_SHOW:-0}" = "1" ]; then
         DBUS_SESSION_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
         XDG_RUNTIME_DIR=/run/user/0 HOME=/home/root \
         /bin/systemd --user
-    if wait_for_name org.freedesktop.systemd1 15; then
+    if wait_for_name org.freedesktop.systemd1 "${nac_systemd_wait:-15}"; then
         echo NAC_RT_SYSTEMD_USER_READY
     else
         echo NAC_RT_SYSTEMD_USER_TIMEOUT

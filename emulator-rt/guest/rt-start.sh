@@ -138,6 +138,23 @@ hmi_trace_preload() {
     fi
 }
 
+# W51 timed out on all three optional names. Keep the probes and failure
+# markers, but bound their grace period in the experimental combined lane.
+configure_boot_waits() {
+    nac_systemd_wait=15
+    nac_dispcfg_wait=20
+    nac_dispmgr_wait=45
+    if [ "${NAC_RT_MODE:-}:${NAC_RT_FAST_BOOT:-0}" = combined:1 ]; then
+        nac_systemd_wait=2
+        nac_dispcfg_wait=2
+        nac_dispmgr_wait=2
+        : "${NAC_MASTER_MOCK_WAIT_SECS:=1}"
+        : "${NAC_MASTER_LIVENESS_WATCH:=0}"
+        echo NAC_RT_FAST_BOOT_ACTIVE
+    fi
+}
+configure_boot_waits
+
 start_display_stack() {
     # NAC_RT_DISPMGR_EARLY=1 already started it in hmi-start.sh (right after
     # the bus) to overlap its TCG init with the rest of the staging. Measured
@@ -153,7 +170,7 @@ start_display_stack() {
     # absent, exactly like the stock unit's ConditionPathExists.
     if [ "${NAC_RT_DISPCFG:-1}" != 0 ] && [ ! -e /run/prohibit_service_start ]; then
         start_native dispcfg /usr/bin/DisplayConfigurationService
-        if wait_for_name com.contiautomotive.DisplayConfigurationService 20; then
+        if wait_for_name com.contiautomotive.DisplayConfigurationService "$nac_dispcfg_wait"; then
             echo NAC_RT_DISPCFG_READY
         else
             echo NAC_RT_DISPCFG_FAIL
@@ -162,7 +179,7 @@ start_display_stack() {
         echo NAC_RT_DISPCFG_SKIPPED
     fi
     if [ "${NAC_RT_DISPMGR_WAIT:-1}" != 0 ]; then
-        if wait_for_name com.contiautomotive.DisplayManager 45; then
+        if wait_for_name com.contiautomotive.DisplayManager "$nac_dispmgr_wait"; then
             echo NAC_RT_DISPMGR_READY
         else
             echo NAC_RT_DISPMGR_TIMEOUT
@@ -536,12 +553,24 @@ case "${NAC_RT_MODE:-hmi}" in
         # under the real service stack started by hmi-start.sh.
         start_stream_network || exit 1
         . /tmp/nac/hmi-start.sh
-        start_display_stack
+        # Xvfb uses its own libraries and socket. Join the service launch
+        # before querying the master or starting any display client.
+        display_job=
+        if [ "${NAC_RT_FAST_BOOT:-0}" = 1 ]; then
+            start_display_stack &
+            display_job=$!
+        else
+            start_display_stack
+        fi
         . /tmp/nac/software-display.sh
         if ! start_software_display; then
             echo NAC_RT_XVFB_FAILED
             cat /tmp/nac-xvfb.log
             exit 1
+        fi
+        if [ -n "$display_job" ]; then
+            wait "$display_job" || exit 1
+            echo NAC_RT_DISPLAY_JOINED
         fi
         nac_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}}
         # Apps register through the master's ClientBroker; wait for the real
