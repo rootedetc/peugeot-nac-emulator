@@ -9,33 +9,55 @@ refuses to start without NAC_QEMU_GATE_HELD=1):
 
 It boots the stock-OS lane headless and verifies, from runtime artifacts only:
 
-  1. the OBSERVED QEMU command line carries snapshot=on (read back from the
-     spawned descendant's argv, not assumed);
-  2. stock /sbin/init (systemd) reached multi-user and printed the
-     NAC_FULLOS_REPORT_* table (unmodified report.sh, stock unit tree);
+  1. the OBSERVED qemu command line carries snapshot=on (read back from the
+     spawned descendant's argv, never assumed);
+  2. stock /sbin/init (systemd) reached multi-user and printed the unmodified
+     report.sh table (NAC_FULLOS_REPORT_* markers);
   3. wayland.service is active with a live wayland-viv-compositor process
-     (NOT a masked unit and NOT the fb0 libNacStreamBridge.so stand-in: a
+     (NOT masked, and NOT the fb0 libNacStreamBridge.so stand-in: a
      NAC_NATIVE_FB_FRAME line classifies the run as bridge-output = fail);
   4. DispMgrDaemon and SurfaceManager processes are alive;
-  5. com.contiautomotive.DisplayManager / DisplayConfigurationService are owned;
+  5. com.contiautomotive.DisplayManager / DisplayConfigurationService owned;
   6. every captured screendump is exactly 1920x720 and lit;
   7. no unexpected failed units (bluetooth-class hardware-absence failures are
      recorded but known on this lane);
   8. the guest kernel bound the emulated usb-tablet (hid/evdev delivery
-     evidence in the console), and a QMP-injected usb-tablet click changed
-     the scanout by more than a CONTROLLED NO-CLICK comparison window
-     (animation floor measured from pre-click AND no-click control dumps).
+     evidence in the console) and a QMP-injected usb-tablet click changed the
+     scanout beyond a CONTROLLED NO-CLICK comparison window (animation floor
+     from pre-click AND no-click control dumps).
 
-Result shape: result['rendering'] and result['input'] carry SEPARATE verdicts,
-so a run whose input response stays no-claim still records the full rendering
-evidence and completes (the first gated smoke stays runnable). Overall pass
-(exit 0) requires rendering ok AND input verdict 'causal'.
+Diagnostics independent of the report (fail-closed for acceptance):
+  - periodic RAW FRAMEBUFFER snapshots (QMP screendumps, tags diag-NN) are
+    captured while waiting for the report, at least one pre-report frame, so a
+    stalled report still yields scanout evidence;
+  - on report timeout the run records `report_timeout`, the LAST CONFIRMED
+    stage (latest known marker BY POSITION in the console) and still runs the
+    click phase (labelled phase=report-timeout) for evidence;
+  - the rendering ladder keeps the report gate first: diagnostic frames can
+    never produce a pass.
 
-Every pixel fact is a QEMU screendump of the real scanout; every process/name
-fact is an unmodified report.sh console marker. Offline fixtures can never
-produce pass=true: pass is computed in-process from this run's own captures.
-Cleanup is an enforced postcondition: the tool verifies its spawned QEMU
-descendant is gone after the stop and fails the run if it is not.
+Durability (hard executor kill can prevent finalization):
+  - result.json is written ATOMICALLY (tmp+rename) at start, after every phase
+    step, and on catchable early exits, so the last durable partial state
+    always exists;
+  - partial states carry finalized=false, pass=false and EXPLICIT unmeasured
+    verdicts (rendering/input 'not-measured' unless that phase actually
+    measured); cleanup is recorded as observed ONLY with its real verification
+    outcome (verified_no_descendants=None until checked);
+  - interrupted runs keep their durable partial result and never claim a
+    runtime verdict.
+
+Cleanup and locking discipline:
+  - the witness kills ONLY its own spawned process group and verifies only its
+    own qemu-system-arm descendants (ps ancestry walk from its child pid);
+  - it NEVER touches gate locks (/tmp/nac-qemu-gate.lock*) and NEVER signals
+    gate-holder pids: locking belongs to gate ownership; recovering a dead
+    gate's stale lock is the lead's separate manual operation, not cleanup.
+
+Overall pass (exit 0) = rendering p0-genuine-compositing AND input causal AND
+verified cleanup AND finalized. Every pixel fact is a QEMU screendump of the
+real scanout; every process/name fact is an unmodified report.sh marker.
+Offline fixtures can never produce pass=true.
 """
 import argparse
 import hashlib
@@ -56,27 +78,49 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from native_qemu_smoke import ppm_stats, ppm_to_png  # noqa: E402
 
 QMP_SETTLE_S = 20.0         # after NAC_FULLOS_REPORT_DONE before baseline dumps
+QMP_SETTLE_TIMEOUT_S = 10.0  # reduced settle on a report-timeout phase
 FRAME_GAP_S = 2.0           # spacing of the dump triples
 CLICK_SETTLE_S = 3.0        # between click batches
 CAUSAL_MIN_PX = 20000       # absolute floor for a visible input-caused change
 CAUSAL_ANIM_FACTOR = 3      # post-click change must exceed factor * anim floor
+DIAG_POLL_S = 10.0          # periodic raw framebuffer snapshot cadence
+DIAG_MAX_FRAMES = 12        # bounded number of pre-report diagnostic frames
 
 STOCK_FAILURES = ('NAC_FULLOS_RESCUE_SHELL', 'Kernel panic',
                   'unable to open an initial console')
 
+# Known console markers for last-confirmed-stage reporting. Ordering is BY
+# POSITION in the console text (the staged report.sh section order has changed
+# between lanes); the latest marker line seen is the honest "last confirmed
+# stage". A marker split across two UART-wrapped console lines is not counted.
+STAGE_MARKERS = (
+    'Booting Linux',
+    'mxsfb 2400000.lcdif: initialized',
+    'NAC_FULLOS_INITRD_ENTRY',
+    'NAC_FULLOS_INITRD_ROOT',
+    'NAC_FULLOS_STAGE_DONE',
+    'NAC_FULLOS_PREPARE_DONE',
+    'NAC_FULLOS_BUS_READY',
+    'NAC_FULLOS_HMI_ASSETS_DONE',
+    'NAC_FULLOS_NET_READY',
+    'NAC_FULLOS_REPORT_BEGIN',
+    'NAC_FULLOS_MULTIUSER',
+    'NAC_FULLOS_REPORT_DONE',
+)
+
 # Failed-unit policy: bluetooth-class units fail for hardware absence on this
-# lane (CSR8811 SDIO/UART, notes/re/native-stock-os-gaps P4); they are recorded
-# but do not gate the P0 rendering verdict. Any OTHER failed unit does.
+# lane (gaps note P4) and are recorded but do not gate; any OTHER failed unit
+# blocks the rendering pass.
 KNOWN_FAILED_UNITS = {'bluetooth.service', 'conn_recovery@bluetooth.service'}
 
-# report.sh markers the P0 verdict keys on (report.sh extension is the lead's
-# integration step; a missing marker is recorded as missing-evidence)
-WANT_UNITS = {'wayland.service': 'active'}
+# report.sh markers the P0 verdict keys on (the report.sh extension is the
+# lead's integration step; a missing marker is recorded as missing-evidence)
 WANT_PROCS = ('wayland-viv-compositor', 'DispMgrDaemon', 'SurfaceManager')
 WANT_NAMES = ('com.contiautomotive.DisplayManager',
               'com.contiautomotive.DisplayConfigurationService')
 
 # rendering verdict ladder (checked in order)
+R_NOT_MEASURED = 'not-measured'   # partial/durable state only, never a pass
 R_NO_SNAPSHOT = 'snapshot-not-observed'
 R_NO_REPORT = 'no-report'
 R_BRIDGE = 'bridge-output'
@@ -88,7 +132,7 @@ R_FAILED_UNITS = 'unexpected-failed-units'
 R_DIMENSIONS = 'frame-dimensions'
 R_OK = 'p0-genuine-compositing'
 
-# input verdicts (separate from rendering per Luna review)
+# input verdicts (independent of rendering)
 I_NOT_MEASURED = 'not-measured'
 I_NO_CLAIM = 'no-claim'
 I_CAUSAL = 'causal'
@@ -102,14 +146,19 @@ def sha256(path):
     return h.hexdigest()
 
 
+def atomic_write_json(path, obj):
+    """Durable write: tmp file + atomic rename on the same filesystem."""
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(obj, indent=2) + '\n')
+    tmp.replace(path)
+
+
 def parse_p0_console(text):
     """Pure parser: the P0 facts a stock-lane console carries."""
     facts = {
         'report_done': 'NAC_FULLOS_REPORT_DONE' in text,
         'multi_user_active': None,
-        'units': {},
-        'procs': {},
-        'names': {},
+        'units': {}, 'procs': {}, 'names': {},
         'bridge_frame': 'NAC_NATIVE_FB_FRAME' in text,
         'failed_units': [],
         'tablet_kernel_bind': bool(re.search(
@@ -189,7 +238,7 @@ class Qmp:
 
 
 def diff_pixels(a_path, b_path):
-    """Count differing RGB pixels; -1 if the frames are not comparable."""
+    """Count differing RGB pixels; -1 if frames are not comparable."""
     a, b = Path(a_path).read_bytes(), Path(b_path).read_bytes()
     if len(a) != len(b) or len(a) == 0:
         return -1
@@ -197,26 +246,60 @@ def diff_pixels(a_path, b_path):
 
 
 def follow_text(console_path):
-    """Full console text so far (parse pass over everything printed)."""
+    """Full console text so far."""
     return open(console_path, 'rb').read().decode('utf-8', 'replace')
 
 
-def shoot(qmp, out, tag):
+def last_confirmed_stage(text):
+    """Pure: the latest known stage marker BY POSITION in the console.
+
+    Returns {'marker', 'line'} or None. A marker split across two UART-wrapped
+    console lines is not counted (honest miss).
+    """
+    best = None
+    for marker in STAGE_MARKERS:
+        pos = text.rfind(marker)
+        if pos < 0:
+            continue
+        line_start = text.rfind('\n', 0, pos) + 1
+        line = text[line_start:].split('\n', 1)[0].strip()
+        if best is None or pos > best[0]:
+            best = (pos, marker, line)
+    return None if best is None else {
+        'marker': best[1], 'line': best[2][:200]}
+
+
+def next_diag_time(count, since_t):
+    """Pure schedule: when the next pre-report diagnostic frame is due.
+
+    First snapshot immediate once QMP is reachable, then every DIAG_POLL_S,
+    bounded by DIAG_MAX_FRAMES (None = never again).
+    """
+    if count >= DIAG_MAX_FRAMES:
+        return None
+    return since_t + (0 if count == 0 else count * DIAG_POLL_S)
+
+
+def shoot(qmp, out, tag, pre_report=None):
     p = out / f'{tag}.ppm'
     reply = qmp.screendump(p)
     if 'error' in reply:
         return None
     w, h, lit = ppm_stats(p.read_bytes())
-    return {'tag': tag, 'path': str(p), 'w': w, 'h': h, 'nonblack': lit}
+    return {'tag': tag, 'path': str(p), 'w': w, 'h': h, 'nonblack': lit,
+            'pre_report': pre_report}
 
 
 def qemu_descendants(root_pid):
-    """Live qemu-system-arm descendants of root_pid: [(pid, argv)]."""
+    """Live qemu-system-arm descendants of root_pid only: [(pid, argv)].
+
+    Ancestry-scoped: another lane's QEMU can never appear here, whatever its
+    state, because its chain does not lead to this run's child pid.
+    """
     out = subprocess.run(['ps', '-Ao', 'pid=,ppid=,command='],
                          stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL).stdout.decode()
-    rows = {}
-    order = []
+    rows, order = {}, []
     for line in out.splitlines():
         parts = line.strip().split(None, 2)
         if len(parts) < 3:
@@ -228,20 +311,21 @@ def qemu_descendants(root_pid):
     for pid in order:
         if 'qemu-system-arm' not in rows[pid][1]:
             continue
-        walk, ppid, depth = pid, rows[pid][0], 0
-        while ppid in rows and depth < 64:
-            if ppid == root_pid:
+        walk_ppid, depth = rows[pid][0], 0
+        while walk_ppid in rows and depth < 64:
+            if walk_ppid == root_pid:
                 found.append((pid, rows[pid][1]))
                 break
-            walk, ppid = ppid, rows[ppid][0]
+            walk_ppid = rows[walk_ppid][0]
             depth += 1
     return found
 
 
 def classify_rendering(facts, frames, snapshot_observed):
-    """Pure rendering verdict ladder; no side effects, no pass fabricating.
+    """Pure rendering verdict ladder; no side effects, no pass fabrication.
 
-    frames: list of screendump records from THIS run (empty -> not lit).
+    The report gate is FIRST after snapshot: pre-report diagnostic frames are
+    recorded evidence but can never produce a pass (fail closed).
     """
     c = {
         'wayland_active': facts['units'].get('wayland.service') == 'active',
@@ -262,20 +346,19 @@ def classify_rendering(facts, frames, snapshot_observed):
         ('DispMgrDaemon proc row', 'DispMgrDaemon' in facts['procs']),
         ('SurfaceManager proc row', 'SurfaceManager' in facts['procs']),
     ) if not v]
-    lit_dims = bool(frames) and all(
-        f['w'] == 1920 and f['h'] == 720 for f in frames)
+    lit_dims = bool(frames) and all(f['w'] == 1920 and f['h'] == 720
+                                    for f in frames)
     c['frames_exact_dims'] = lit_dims
     c['frames_lit'] = bool(frames) and all(f['nonblack'] > 0 for f in frames)
 
     if not c['snapshot_observed']:
         verdict = R_NO_SNAPSHOT
     elif not facts['report_done']:
+        # fail closed: diagnostic/pre-report frames do not substitute
         verdict = R_NO_REPORT
     elif facts['bridge_frame']:
-        # the fb0 libNacStreamBridge.so stand-in drew the pixels: that is the
-        # documented bridge path, never winston compositing
         verdict = R_BRIDGE
-    elif facts['multi_user_active'] != 'active':
+    elif c['multi_user_active'] != 'active':
         verdict = R_NO_MULTIUSER
     elif not c['wayland_active'] and not c['winston_pid']:
         verdict = R_NO_COMPOSITOR
@@ -294,7 +377,7 @@ def classify_rendering(facts, frames, snapshot_observed):
 
 
 def classify_input(facts, measured, causal, qmp_errors):
-    """Pure input verdict, separate from rendering (Luna review)."""
+    """Pure input verdict, independent of rendering."""
     delivery = {
         'kernel_bind_input0': facts['tablet_kernel_bind'],
         'hid_generic': facts['tablet_hid'],
@@ -303,13 +386,40 @@ def classify_input(facts, measured, causal, qmp_errors):
     if not measured:
         i['verdict'] = I_NOT_MEASURED
     elif not (delivery['kernel_bind_input0'] and delivery['hid_generic']):
-        # no guest-side evidence the tablet reached the kernel input stack
         i['verdict'] = I_NO_CLAIM
     elif causal is True:
         i['verdict'] = I_CAUSAL
     else:
         i['verdict'] = I_NO_CLAIM
     return i
+
+
+def mark_interrupted(result, exc):
+    """Pure: durable interrupted state; explicit unmeasured verdicts.
+
+    Keeps already-measured phase results; anything not measured is marked
+    'not-measured' explicitly. Never sets cleanup facts: cleanup is recorded
+    only with its real verification outcome.
+    """
+    result['finalized'] = False
+    result['pass'] = False
+    result['interrupted'] = {'type': type(exc).__name__,
+                             'detail': repr(exc)[:200]}
+    for section in ('rendering', 'input'):
+        entry = result.get(section)
+        if not isinstance(entry, dict):
+            result[section] = {'verdict': R_NOT_MEASURED if section ==
+                               'rendering' else I_NOT_MEASURED,
+                               'detail': 'run interrupted before this '
+                                         'phase measured'}
+    cleanup = result.get('cleanup')
+    if not isinstance(cleanup, dict):
+        cleanup = {}
+        result['cleanup'] = cleanup
+    # cleanup facts are only ever observed (verified) by a real check; an
+    # interrupted run leaves the verification explicitly unknown
+    cleanup.setdefault('verified_no_descendants', None)
+    return result
 
 
 def main():
@@ -329,6 +439,7 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=False)
     qmp_path = Path(tempfile.mkdtemp(prefix='nacp0')) / 'q.sock'
+    result_path = out / 'result.json'
 
     result = {
         'mode': 'stock-os-p0',
@@ -336,13 +447,23 @@ def main():
         'vehicle_tested': False,
         'installable': False,
         'installability_verified': False,
+        'phase': 'starting',
+        'finalized': False,
+        'interrupted': None,
         'witness': sha256(Path(__file__)),
         'run_native_qemu_sh': sha256(ROOT / 'run-native-qemu.sh'),
         'click': {'x': args.click_x, 'y': args.click_y,
                   'rationale': 'QMP input-send-event abs+btn on the emulated '
                                'usb-tablet (kernel-bound /dev/input/event0); '
                                'carousel centre; no host-side input shortcut'},
+        'rendering': {'verdict': R_NOT_MEASURED,
+                      'detail': 'durable partial; not classified yet'},
+        'input': {'verdict': I_NOT_MEASURED,
+                  'detail': 'durable partial; not classified yet'},
+        'cleanup': {'sigterm_sent': None, 'verified_no_descendants': None,
+                    'detail': 'observed only when verified below'},
     }
+    atomic_write_json(result_path, result)  # durable from the very start
 
     env = dict(os.environ, NAC_NATIVE_DISPLAY='none',
                NAC_NATIVE_QMP=str(qmp_path))
@@ -350,9 +471,9 @@ def main():
     console_path = out / 'console.log'
     frames, qmp_errors = [], []
     t0 = time.monotonic()
-    proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                            start_new_session=True)
+    proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, start_new_session=True)
 
     def pump():
         """Pipe QEMU output into console.log (run-native-qemu uses stdio)."""
@@ -373,93 +494,174 @@ def main():
                     'snapshot_on': 'snapshot=on' in argv}
         return None
 
+    def flush_partial():
+        atomic_write_json(result_path, result)
+
     observed = None
     report_ok = False
+    report_timeout = False
+    interrupted = None
     causal = None
     input_measured = False
+    diag_count = 0
+
+    def _term_to_interrupt(signum, _frame):
+        # SIGTERM/SIGINT become catchable so the durable partial state and the
+        # own-descendant cleanup still run; a SIGKILL cannot be caught, which
+        # is exactly why partial state is written after every step.
+        raise KeyboardInterrupt(f'terminated by signal {signum}')
+
+    signal.signal(signal.SIGTERM, _term_to_interrupt)
     try:
-        deadline = t0 + args.deadline
-        while time.monotonic() < deadline and proc.poll() is None:
+        result['phase'] = 'boot-wait'
+        deadline_t = t0 + args.deadline
+        diag_since = None
+        qmp_client = None
+        while time.monotonic() < deadline_t and proc.poll() is None:
             if observed is None:
                 observed = observe_qemu()
+                if observed:
+                    result['qemu_observed'] = observed
+                    flush_partial()
             text = follow_text(console_path)
             if 'NAC_FULLOS_REPORT_DONE' in text:
                 report_ok = True
                 break
             if any(f in text for f in STOCK_FAILURES):
                 break
+            # periodic RAW FRAMEBUFFER snapshots while the report may stall
+            if qmp_client is None and qmp_path.exists() and \
+                    qmp_client is not False:
+                try:
+                    qmp_client = Qmp(qmp_path)
+                    diag_since = time.monotonic()
+                except (OSError, ValueError, json.JSONDecodeError) as exc:
+                    qmp_errors.append(repr(exc))
+                    qmp_client = False  # stop retrying this boot
+            if isinstance(qmp_client, Qmp):
+                due = next_diag_time(diag_count, diag_since)
+                if due is not None and time.monotonic() >= due:
+                    f = shoot(qmp_client, out, f'diag-{diag_count + 1:02d}',
+                              pre_report=True)
+                    if f:
+                        frames.append(f)
+                        diag_count += 1
+                        result['frames'] = frames
+                        result['phase'] = 'boot-wait+diag'
+                        flush_partial()
             time.sleep(2.0)
         if observed is None:
             observed = observe_qemu()
-        if report_ok and proc.poll() is None and qmp_path.exists():
-            time.sleep(QMP_SETTLE_S)
+            if observed:
+                result['qemu_observed'] = observed
+        result['last_confirmed_stage'] = last_confirmed_stage(
+            follow_text(console_path))
+
+        if not report_ok and proc.poll() is None and \
+                not any(f in follow_text(console_path)
+                        for f in STOCK_FAILURES):
+            # report stalled while the guest is alive: keep the report gate,
+            # record the timeout, and still gather evidence (labelled)
+            report_timeout = True
+            result['report_timeout'] = True
+            result['phase'] = 'report-timeout'
+            flush_partial()
+        else:
+            result['report_timeout'] = False
+
+        run_input_phase = (proc.poll() is None and qmp_path.exists()
+                           and isinstance(qmp_client, Qmp)
+                           and not any(f in follow_text(console_path)
+                                       for f in STOCK_FAILURES))
+        if run_input_phase:
+            settle = QMP_SETTLE_S if report_ok else QMP_SETTLE_TIMEOUT_S
+            result['input_phase_started'] = ('report-done' if report_ok
+                                             else 'report-timeout')
+            result['settle_s'] = settle
+            flush_partial()
+            time.sleep(settle)
+            # baseline triple + CONTROLLED NO-CLICK comparison triple
+            base, control = [], []
+            for i in range(3):
+                f = shoot(qmp_client, out, f'pre-{i + 1}', pre_report=False)
+                if f:
+                    base.append(f)
+                time.sleep(FRAME_GAP_S)
+            for i in range(3):
+                f = shoot(qmp_client, out, f'control-{i + 1}',
+                          pre_report=report_timeout)
+                if f:
+                    control.append(f)
+                time.sleep(FRAME_GAP_S)
+            click_sent = True
+            for batch in build_click(args.click_x, args.click_y, 1920, 720):
+                reply = qmp_client.send(batch)
+                if 'error' in reply:
+                    qmp_errors.append(reply['error'])
+                    click_sent = False
+                    break
+                time.sleep(CLICK_SETTLE_S)
+            post = []
+            for i in range(3):
+                f = shoot(qmp_client, out, f'post-{i + 1}',
+                          pre_report=report_timeout)
+                if f:
+                    post.append(f)
+                time.sleep(FRAME_GAP_S)
+            qmp_client.close()
+            frames = base + control + post + frames  # diag frames first
+            result['frames'] = frames
+            if not click_sent:
+                causal = None
+                input_measured = False
+            elif len(base) >= 2 and post:
+                pairs = [(base[i], base[j])
+                         for i in range(len(base))
+                         for j in range(i + 1, len(base))]
+                pairs += [(control[i], control[j])
+                          for i in range(len(control))
+                          for j in range(i + 1, len(control))]
+                anim_floor = max(diff_pixels(a['path'], b['path'])
+                                 for a, b in pairs) if pairs else 0
+                post_px = min(diff_pixels(a['path'], b['path'])
+                              for a in base + control for b in post)
+                causal = bool(post_px > max(CAUSAL_MIN_PX,
+                                            CAUSAL_ANIM_FACTOR *
+                                            max(0, anim_floor)))
+                input_measured = True
+                result['input_causality'] = {
+                    'anim_floor_px': anim_floor,
+                    'post_click_min_px': post_px,
+                    'causal': causal,
+                    'rule': (f'post-click min diff > max({CAUSAL_MIN_PX}, '
+                             f'{CAUSAL_ANIM_FACTOR}x no-click animation '
+                             'floor over pre+control windows)'),
+                    'comparison': 'controlled no-click window (pre + '
+                                  'control triples) vs post-click triple'}
+            result['phase'] = 'input-done'
+            flush_partial()
+        elif qmp_client is not None and qmp_client is not False:
+            # failure token or dead guest: one final diagnostic frame only
             try:
-                qmp = Qmp(qmp_path)
-                # baseline triple + CONTROLLED NO-CLICK comparison triple:
-                # together they bound the no-input animation floor at the same
-                # dump cadence the click arm uses
-                base, control = [], []
-                for i in range(3):
-                    f = shoot(qmp, out, f'pre-{i + 1}')
-                    if f:
-                        base.append(f)
-                    time.sleep(FRAME_GAP_S)
-                for i in range(3):
-                    f = shoot(qmp, out, f'control-{i + 1}')
-                    if f:
-                        control.append(f)
-                    time.sleep(FRAME_GAP_S)
-                # causal click through the emulated usb-tablet
-                click_sent = True
-                for batch in build_click(args.click_x, args.click_y, 1920, 720):
-                    reply = qmp.send(batch)
-                    if 'error' in reply:
-                        qmp_errors.append(reply['error'])
-                        click_sent = False
-                        break
-                    time.sleep(CLICK_SETTLE_S)
-                post = []
-                for i in range(3):
-                    f = shoot(qmp, out, f'post-{i + 1}')
-                    if f:
-                        post.append(f)
-                    time.sleep(FRAME_GAP_S)
-                qmp.close()
-                frames = base + control + post
-                if not click_sent:
-                    causal = None  # half-injected click proves nothing
-                    input_measured = False
-                elif len(base) >= 2 and post:
-                    pairs = [(base[i], base[j])
-                             for i in range(len(base))
-                             for j in range(i + 1, len(base))]
-                    pairs += [(control[i], control[j])
-                              for i in range(len(control))
-                              for j in range(i + 1, len(control))]
-                    anim_floor = max(diff_pixels(a['path'], b['path'])
-                                     for a, b in pairs) if pairs else 0
-                    post_px = min(diff_pixels(a['path'], b['path'])
-                                  for a in base + control for b in post)
-                    causal = bool(post_px > max(CAUSAL_MIN_PX,
-                                                CAUSAL_ANIM_FACTOR *
-                                                max(0, anim_floor)))
-                    input_measured = True
-                    result['input_causality'] = {
-                        'anim_floor_px': anim_floor,
-                        'post_click_min_px': post_px,
-                        'causal': causal,
-                        'rule': (f'post-click min diff > max({CAUSAL_MIN_PX}, '
-                                 f'{CAUSAL_ANIM_FACTOR}x no-click animation '
-                                 'floor over pre+control windows)'),
-                        'comparison': 'controlled no-click window (pre + '
-                                      'control triples) vs post-click triple'}
-            except (OSError, ValueError, json.JSONDecodeError) as exc:
-                qmp_errors.append(repr(exc))
+                f = shoot(qmp_client, out, 'diag-final', pre_report=True)
+                if f:
+                    frames.append(f)
+                    result['frames'] = frames
+            except (OSError, ValueError, json.JSONDecodeError):
+                pass
+            qmp_client.close()
+            flush_partial()
+    except BaseException as exc:  # catchable early exits keep durable state
+        mark_interrupted(result, exc)
+        flush_partial()
+        interrupted = result['interrupted']
     finally:
-        # Enforced cleanup postcondition: stop the guest, then VERIFY no
-        # qemu-system-arm descendant of this run survives.
+        # Enforced cleanup of OUR OWN process group only. Never gate locks,
+        # never other lanes' QEMUs (qemu_descendants is ancestry-scoped).
         try:
             if proc.poll() is None:
+                result['cleanup']['sigterm_sent'] = True
+                flush_partial()
                 os.killpg(proc.pid, signal.SIGTERM)
                 try:
                     proc.wait(30)
@@ -469,16 +671,26 @@ def main():
         except ProcessLookupError:
             pass
         th.join(10)
-        cleanup = {'sigterm_sent': True}
-        for attempt in range(3):
+        cleanup = result['cleanup']
+        for _ in range(3):
             left = qemu_descendants(proc.pid)
             if not left:
                 break
-            cleanup['left_after_sigterm'] = [pid for pid, _ in left]
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait(10)
+            cleanup['left_descendants'] = [pid for pid, _ in left]
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait(10)
+            except ProcessLookupError:
+                break
         cleanup['verified_no_descendants'] = not qemu_descendants(proc.pid)
         result['cleanup'] = cleanup
+        result['wall_s'] = round(time.monotonic() - t0, 1)
+        flush_partial()
+
+    if interrupted is not None:
+        # durable interrupted state only: no runtime verdict is claimed
+        print(json.dumps(result, indent=2))
+        return 130
 
     text = follow_text(console_path)
     facts = parse_p0_console(text)
@@ -498,6 +710,8 @@ def main():
     result.update(
         qemu_observed=observed,
         markers={'report_done': facts['report_done']},
+        report_timeout=report_timeout,
+        last_confirmed_stage=result.get('last_confirmed_stage'),
         multi_user_active=facts['multi_user_active'],
         units=facts['units'], procs=facts['procs'], names=facts['names'],
         failed_units=facts['failed_units'],
@@ -505,10 +719,13 @@ def main():
         frames=frames,
         wall_s=round(time.monotonic() - t0, 1),
         rendering=rendering, input=inp)
+    result['finalized'] = True
     result['pass'] = bool(rendering['verdict'] == R_OK
                           and inp['verdict'] == I_CAUSAL
-                          and result['cleanup']['verified_no_descendants'])
-    (out / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+                          and result['cleanup']['verified_no_descendants']
+                          and not result['interrupted'])
+    result['phase'] = 'done'
+    atomic_write_json(result_path, result)
     print(json.dumps(result, indent=2))
     return 0 if result['pass'] else 1
 

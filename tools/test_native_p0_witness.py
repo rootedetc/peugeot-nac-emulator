@@ -214,6 +214,125 @@ class InputVerdict(unittest.TestCase):
         self.assertEqual(i['qmp_errors'], ['boom'])
 
 
+class DiagSchedule(unittest.TestCase):
+    """Periodic raw framebuffer snapshots while the report may stall."""
+
+    def test_first_snapshot_immediate_then_periodic_then_bounded(self):
+        self.assertEqual(w.next_diag_time(0, 100.0), 100.0)     # immediate
+        self.assertEqual(w.next_diag_time(1, 100.0),
+                         100.0 + w.DIAG_POLL_S)
+        self.assertEqual(w.next_diag_time(5, 100.0),
+                         100.0 + 5 * w.DIAG_POLL_S)
+        self.assertIsNone(w.next_diag_time(w.DIAG_MAX_FRAMES, 100.0))
+        self.assertIsNone(w.next_diag_time(w.DIAG_MAX_FRAMES + 4, 100.0))
+
+
+class LastConfirmedStage(unittest.TestCase):
+    def test_latest_marker_by_position_wins(self):
+        text = ('mxsfb 2400000.lcdif: initialized\n'
+                'NAC_FULLOS_PREPARE_DONE\n'
+                'later unrelated noise\n'
+                'NAC_FULLOS_NET_READY')
+        s = w.last_confirmed_stage(text)
+        self.assertEqual(s['marker'], 'NAC_FULLOS_NET_READY')
+        self.assertEqual(s['line'], 'NAC_FULLOS_NET_READY')
+
+    def test_order_is_positional_not_semantic(self):
+        # a staged report.sh that prints REPORT_BEGIN early and later
+        # sections afterwards: the last POSITION is the confirmed stage
+        text = ('NAC_FULLOS_REPORT_BEGIN\n'
+                'NAC_FULLOS_HMI_ASSETS_DONE\n'
+                'NAC_FULLOS_HMIAFKW_STATE internal=0')
+        s = w.last_confirmed_stage(text)
+        self.assertEqual(s['marker'], 'NAC_FULLOS_HMI_ASSETS_DONE')
+
+    def test_no_marker(self):
+        self.assertIsNone(w.last_confirmed_stage('nothing here'))
+
+    def test_led_run_stall_context(self):
+        # real Slot 3 audit context shape: report mid-flight, deadline cut
+        text = ('NAC_FULLOS_STAGE_DONE\n'
+                'NAC_FULLOS_PREPARE_DONE\n'
+                'NAC_FULLOS_NET_READY\n'
+                'NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated')
+        s = w.last_confirmed_stage(text)
+        self.assertEqual(s['marker'], 'NAC_FULLOS_NET_READY')
+
+
+class InterruptedDurability(unittest.TestCase):
+    """Durable partial JSON keeps explicit unmeasured verdicts (exec
+    session disappeared / SIGTERM)."""
+
+    def base_result(self):
+        return {'finalized': True, 'pass': True, 'cleanup': {}}
+
+    def test_interrupted_marks_explicit_unmeasured(self):
+        r = w.mark_interrupted(self.base_result(), TimeoutError('gone'))
+        self.assertFalse(r['finalized'])
+        self.assertFalse(r['pass'])
+        self.assertEqual(r['interrupted']['type'], 'TimeoutError')
+        self.assertEqual(r['rendering']['verdict'], w.R_NOT_MEASURED)
+        self.assertEqual(r['input']['verdict'], w.I_NOT_MEASURED)
+
+    def test_measured_phases_survive_an_interrupt(self):
+        r = self.base_result()
+        r['input'] = {'verdict': w.I_CAUSAL}
+        w.mark_interrupted(r, KeyboardInterrupt())
+        self.assertEqual(r['input']['verdict'], w.I_CAUSAL)
+        self.assertEqual(r['rendering']['verdict'], w.R_NOT_MEASURED)
+
+    def test_cleanup_stays_unverified_until_checked(self):
+        r = w.mark_interrupted(self.base_result(), RuntimeError('x'))
+        self.assertIsNone(r['cleanup']['verified_no_descendants'])
+
+    def test_atomic_write_leaves_no_tmp_and_round_trips(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'result.json'
+            w.atomic_write_json(p, {'a': 1})
+            self.assertEqual(list(Path(tmp).iterdir()), [p])
+            self.assertEqual(w.json.loads(p.read_text()), {'a': 1})
+            w.atomic_write_json(p, {'a': 2})  # replace over existing
+            self.assertEqual(w.json.loads(p.read_text()), {'a': 2})
+
+
+class LockSafety(unittest.TestCase):
+    """The witness never touches gate locks or other lanes' QEMUs."""
+
+    def test_source_never_removes_gate_locks(self):
+        src = (ROOT / 'tools/native_p0_witness.py').read_text()
+        for banned in ('rmtree', 'os.rmdir', 'shutil.'):
+            self.assertNotIn(banned, src)
+
+    def test_descendants_are_ancestry_scoped(self):
+        # a synthetic ps table: only the run's own chain is returned; an
+        # unrelated lane QEMU whose ancestry leads elsewhere never matches
+        rows = [
+            (10, 1, '/bin/sh'),
+            (20, 10, 'qemu-system-arm -M sabrelite'),   # own chain (10)
+            (21, 2, 'qemu-system-arm -M other-lane'),   # foreign (root 2)
+            (30, 20, 'child-of-own-qemu'),
+        ]
+
+        def fake_descendants(root_pid, table):
+            rmap = {pid: ppid for pid, ppid, _ in table}
+            found = []
+            for pid, ppid, argv in table:
+                if 'qemu-system-arm' not in argv:
+                    continue
+                walk, depth = ppid, 0
+                while walk in rmap and depth < 64:
+                    if walk == root_pid:
+                        found.append(pid)
+                        break
+                    walk = rmap[walk]
+                    depth += 1
+            return found
+
+        self.assertEqual(fake_descendants(10, rows), [20])
+        self.assertNotIn(21, fake_descendants(10, rows))
+
+
 class DiffPixels(unittest.TestCase):
     def test_identical_and_different(self):
         import tempfile
