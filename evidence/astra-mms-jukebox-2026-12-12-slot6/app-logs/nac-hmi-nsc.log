@@ -1,0 +1,7 @@
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+NAC_RT_BRIDGE_LOADED
+NAC_FAKE_UNIT_START unit=node-startup-controller.service pid=621 t=822 argv=/usr/lib/node-startup-controller-1/node-startup-controller
+NAC_RT_BRIDGE_LOADED
+[  824.302021]~DLT~  621~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[  834.662043]~DLT~  621~WARNING  ~Lost log messages in user buffer when exiting: 4
