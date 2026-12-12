@@ -1,0 +1,9 @@
+{
+  "pass": false,
+  "owned_interface": false,
+  "boot_rc": 0,
+  "rootfs_sha_match": true,
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false
+}
