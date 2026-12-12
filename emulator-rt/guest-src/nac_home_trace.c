@@ -64,6 +64,9 @@
  * Markers (master stderr -> /tmp/nac-hmi-master.log):
  *   NAC_HOME_TRACE loaded=1
  *   NAC_HOME_TRACE broker_entry self=0x.. cid=0x.. cmd=32 real=1
+ *   NAC_HOME_TRACE broker_drop cmd=%d master=%p (the shipped slot returned
+ *                  before force_input - the wave-37 veto signature; the armed
+ *                  VUC driver then dispatches from the captured master)
  *   NAC_HOME_TRACE force_input self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE trigger_keyboard self=0x.. cmd=32 real=1
  *   NAC_HOME_TRACE trigger_filters self=0x.. cmd=32 flag=0 real=1
@@ -154,7 +157,26 @@ static int filter_log_env(void);
 static void filter_state_log(const char *where, const void *self);
 static void emit_shim(void *cm, int cmd);
 static void ssw_auto(const void *self, const void *line);
+static int vuc_inject(void *self, int cmd);
 static int filter_lines;
+
+/* The master singleton, captured from every hook that receives HMIMaster::this
+ * (force_input, notify_alive, runup_done, set_main_screen, start_luc), and
+ * whether force_input already ran for the broker dispatch in progress.
+ *
+ * Wave-37 gap: the vehicle-frame ingress (vuc_inject) used to be reachable
+ * ONLY from HMIMaster::forceInputNotification, but the shipped
+ * ClientBroker::sltForceInputNotification can return before calling it (the
+ * BrokerDescriptor+0x20 precondition). That run measured exactly
+ * `broker_entry cmd=36` with no force_input, no NAC_HOME_VUC line and
+ * show_delta=0. When the stock slot drops the command, nac_home_broker now
+ * dispatches the armed VUC frame itself, from the captured master pointer. */
+static void *master_self;
+static int force_ran;
+static void note_master(void *self)
+{
+    if (self) master_self = self;
+}
 
 /* ---- ClientBroker::sltForceInputNotification(QDBusVariant, int) ---------- */
 static void *real_broker;
@@ -166,6 +188,7 @@ void nac_home_broker(void *self, void *cid, int cmd)
     int n;
     void *real = resolve(&real_broker,
                          "_ZN12ClientBroker25sltForceInputNotificationE12QDBusVarianti");
+    force_ran = 0;
     if (trace_on()) {
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE broker_entry self=%p cid=%p cmd=%d real=%d\n",
@@ -174,6 +197,22 @@ void nac_home_broker(void *self, void *cid, int cmd)
     }
     if (real)
         ((void (*)(void *, void *, int))real)(self, cid, cmd);
+    /* Wave-37 gap: the shipped slot can return before ever calling
+     * HMIMaster::forceInputNotification (BrokerDescriptor+0x20 state), which
+     * left the vehicle-frame ingress one rung below the observed evidence
+     * (broker_entry cmd=36, no force_input, no NAC_HOME_VUC line, show_delta
+     * 0). Give the armed ingress the same dispatch from here, from the
+     * captured master pointer; vuc_inject is inert unless NAC_HOME_VUC=1 and
+     * cmd is 0x24, so the non-vetoed path is byte-identical to before. */
+    if (!force_ran) {
+        if (trace_on()) {
+            n = snprintf(b, sizeof b,
+                         "NAC_HOME_TRACE broker_drop cmd=%d master=%p\n",
+                         cmd, master_self);
+            emit(b, n);
+        }
+        (void)vuc_inject(master_self, cmd);
+    }
 }
 
 /* ---- word dumps for the registered line and the dispatch ---------------- */
@@ -285,6 +324,14 @@ static void maybe_enable_hks(void *self)
  * runs, no output line is emitted here, and the HMI must still produce its
  * own counted carousel requestShow. Logged as a labelled shim on every use.
  * Returns 1 when it handled the command (so the 4-byte path is not also run).
+ *
+ * Call sites: HMIMaster::forceInputNotification (the original rung), AND
+ * ClientBroker::sltForceInputNotification when the stock slot returned before
+ * force_input (wave-37: broker_entry cmd=36 with the veto left the armed
+ * driver unreached and show_delta at 0). The broker call uses the master
+ * pointer captured at master_self; if no HMIMaster hook has run yet it fails
+ * closed with no dispatch (the veto is exactly what the broker would have
+ * done anyway, and broker_drop master=(nil) names the condition).
  */
 static int vuc_inject(void *self, int cmd)
 {
@@ -325,6 +372,8 @@ void nac_home_force(void *self, int cmd)
     char b[BUF];
     int n;
     void *real = resolve(&real_force, "_ZN9HMIMaster22forceInputNotificationEi");
+    note_master(self);
+    force_ran = 1;
     if (trace_on()) {
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE force_input self=%p cmd=%d real=%d\n",
@@ -955,6 +1004,7 @@ void nac_home_runup(void *self, void *cid)
     int n;
     void *real = resolve(&real_runup,
                          "_ZN9HMIMaster26sltSetFirstTimeRunupIsDoneEN20ClientIdentification8ClientIdE");
+    note_master(self);
     if (real)
         ((void (*)(void *, void *))real)(self, cid);
     if (trace_on()) {
@@ -1040,6 +1090,7 @@ void nac_home_setmsa(void *self, void *str)
     int n;
     void *real = resolve(&real_setmsa,
                          "_ZN9HMIMaster19setMainScreenActiveE7QString");
+    note_master(self);
     sb[0] = 0;
     if (trace_on()) {
         qstr_preview(sb, sizeof sb, str);
@@ -1189,6 +1240,7 @@ void nac_home_alive(void *self, void *cid, void *name)
     int n;
     void *real = resolve(&real_alive,
                          "_ZN9HMIMaster11notifyAliveEN20ClientIdentification8ClientIdE7QString");
+    note_master(self);
     if (trace_on()) {
         char cidbuf[130], namebuf[130];
         cidbuf[0] = 0;
@@ -1233,6 +1285,7 @@ void nac_home_start(void *self)
     char b[BUF];
     int n;
     void *real = resolve(&real_start, "_ZN9HMIMaster11startLUCAppEv");
+    note_master(self);
     if (trace_on()) {
         n = snprintf(b, sizeof b,
                      "NAC_HOME_TRACE start_luc self=%p real=%d\n",

@@ -160,7 +160,10 @@ class TraceSourceTest(unittest.TestCase):
         the stock commandReceived with exactly that frame, log the labelled
         shim, and NOT also run the 4-byte path.
         """
-        start = self.src.index("static int vuc_inject(")
+        # rindex: a forward declaration of vuc_inject precedes the definition
+        # (the broker hook calls the ingress from above it); the driver body
+        # under contract is the definition itself.
+        start = self.src.rindex("static int vuc_inject(")
         body = self.src[start:self.src.index("void nac_home_force", start)]
         self.assertIn('getenv("NAC_HOME_VUC")', body)
         self.assertIn("frame[0] = 0x0f", body)
@@ -178,6 +181,28 @@ class TraceSourceTest(unittest.TestCase):
                          self.src.index("/* ---- CommandManager::triggerKeyboardCommand")]
         self.assertIn("if (vuc_inject(self, cmd))\n        return;", force)
         self.assertNotIn("sgnInputCmdReceived", body)
+
+    def test_broker_drop_dispatches_the_armed_ingress(self):
+        """Wave-37: broker_entry cmd=36 fired with ZERO NAC_HOME_VUC lines and
+        show_delta=0. The vehicle-frame ingress was reachable only from
+        HMIMaster::forceInputNotification, but the shipped broker slot can
+        return before calling it (the BrokerDescriptor+0x20 precondition), so
+        the armed driver never ran. The broker hook must dispatch the armed
+        ingress itself when the stock slot dropped the command, from a
+        captured HMIMaster pointer."""
+        broker = self.src[self.src.index(
+            "void nac_home_broker(void *self, void *cid, int cmd)\n{"):
+            self.src.index("/* ---- word dumps")]
+        self.assertIn("force_ran = 0;", broker)
+        self.assertIn("if (!force_ran) {", broker)
+        self.assertIn("NAC_HOME_TRACE broker_drop cmd=%d master=%p", broker)
+        self.assertIn("(void)vuc_inject(master_self, cmd);", broker)
+        # force_input never runs on the vetoed path, so the master pointer
+        # must be captured upstream, by every hook that receives HMIMaster:
+        # force_input, notify_alive, runup_done, set_main_screen, start_luc.
+        self.assertEqual(self.src.count("note_master(self);"), 5)
+        self.assertIn("static void *master_self;", self.src)
+        self.assertIn("static int force_ran;", self.src)
 
     def test_ssw_configuration_is_independent_of_the_probe(self):
         """The steering-wheel values are vehicle data, not a probe side effect.
