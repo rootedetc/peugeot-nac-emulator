@@ -65,12 +65,16 @@ class EntryLineBudget(unittest.TestCase):
     def test_cap_is_the_documented_1015(self):
         self.assertEqual(qemu_rt3.ENTRY_LINE_LIMIT, 1015)
 
-    def test_r3_switch_rides_the_inline_line(self):
+    def test_r3_switch_reaches_the_guest_via_the_preamble(self):
         # NAC_MOCK_VEHICLE_TAGIDS is what makes the id->signal map measurable;
-        # it must reach the guest, so it must be an inline key (not silently
-        # moved to a preamble that a different lane's shell never sources).
-        _, inline = qemu_rt3.split_diag_env(WITNESS_ENV)
-        self.assertEqual(inline.get('NAC_MOCK_VEHICLE_TAGIDS'), '1')
+        # it must reach the guest. Since drive run3 (2026-12-09) the whole
+        # NAC_MOCK_VEHICLE_* family rides the short export preamble: the
+        # signals fixture alone is ~140 bytes and the drive card entry line
+        # hit 1244 bytes against the 1015-byte cap. The preamble is typed
+        # before the entry line into the same shell, so the mock sees it.
+        pre, inline = qemu_rt3.split_diag_env(WITNESS_ENV)
+        self.assertEqual(pre.get('NAC_MOCK_VEHICLE_TAGIDS'), '1')
+        self.assertNotIn('NAC_MOCK_VEHICLE_TAGIDS', inline)
 
     def test_slot_ports_stay_inside_the_cap(self):
         # Slot 10 shifts every port by 900; the longest window must still fit.

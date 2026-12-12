@@ -107,10 +107,11 @@ while [ "$#" -gt 0 ]; do
 done
 
 # ---- vehicle profile (owner's car is ICE) -----------------------------------
-# Unset keeps the historical neutral mock (auto). NAC_RT_VEHICLE=ice (or
-# NAC_RT_NO_EV=1) exports the resolved kind/EV flag for the guest, which skips
-# EV-only service hooks and tells the mock vehicle helper to report an ICE
-# powertrain. No shipped QML or binary is touched.
+# The ICE kind is the default now (pinned directly in the verified-defaults
+# block, exactly as the evidence/astra-ice-drive-* runs did: NAC_RT_VEHICLE_KIND
+# is forwarded verbatim and hooks gate on it). An explicit NAC_RT_VEHICLE /
+# NAC_RT_NO_EV still resolves the full profile through tools/vehicle_profile.py
+# and overrides the pin.
 if [ -n "${NAC_RT_VEHICLE:-}" ] || [ -n "${NAC_RT_NO_EV:-}" ]; then
     vehicle_env=$(/usr/bin/python3 tools/vehicle_profile.py --sh) || exit 2
     eval "$vehicle_env"
@@ -193,11 +194,41 @@ fi
 
 # ---- shared real-HMI environment (stock binaries, real WHD geometry) --------
 export NAC_RT_W=1920 NAC_RT_H=720
-# Default CPU count for the interactive combined lane. Keep 1 for reliability:
-# SMP=2 boots faster (54.7/58.9 s measured) but an SMP=2 media-tile test timed
-# out before the app swapped, so it is not the interactive default until the
-# tile launch is proven at SMP=2. Override with NAC_RT_SMP=2/4 for benchmarks.
-export NAC_RT_SMP="${NAC_RT_SMP:-1}"
+# ---- verified defaults (owner-tested wins, wired as defaults) ----------------
+# The verified opt-in evidence lanes are the default experience now.
+# `: "${VAR:=value}"` fills only an UNSET slot, so every default below stays
+# caller-overridable: an exported NAC_RT_SMP=2 (or any other value) wins.
+#   NAC_RT_SMP=4 + NAC_RT_MEM=1G   multi-core TCG: fast boot + fast tile launch
+#                                  (the old SMP=1 default cost ~3 min boots)
+#   NAC_PROFILE_DET=1              deterministic ProfileManagement stub, no
+#                                  intermittent master-ownership stall
+#   NAC_RT_COMPOSE=1 + NAC_RT_STATUSBAR_SHOW=1
+#                                  host-composited sidebars: Sidebar RW at
+#                                  x=1600, gear icon on the RIGHT bar
+#   NAC_MOCK_VEHICLE_CLOCK=1       G3 clock + temperature in the status bar
+#   NAC_RT_VEHICLE_KIND=ice        the verified ICE Drive OBC mode (pinned
+#                                  directly, as evidence/astra-ice-drive-*)
+#   NAC_RT_DRIVE_OBC=1             Drive tile OBC content (with kind=ice)
+#   NAC_RT_MMS_SERVICE=1 + NAC_TILE_MMS_MODE=jukebox
+#                                  verified live MMS jukebox
+# NAC_HOME_HKS / NAC_HOME_SSW / NAC_HOME_VUC stay opt-in: they are HOME-
+# delivery diagnostics with no verified default value, and as NAC_HOME_* they
+# ride the short export preamble anyway (never the 1015-byte entry line).
+: "${NAC_RT_SMP:=4}"
+: "${NAC_RT_MEM:=1G}"
+: "${NAC_PROFILE_DET:=1}"
+: "${NAC_RT_COMPOSE:=1}"
+: "${NAC_RT_STATUSBAR_SHOW:=1}"
+: "${NAC_MOCK_VEHICLE_CLOCK:=1}"
+: "${NAC_RT_VEHICLE_KIND:=ice}"
+: "${NAC_RT_DRIVE_OBC:=1}"
+: "${NAC_RT_MMS_SERVICE:=1}"
+: "${NAC_TILE_MMS_MODE:=jukebox}"
+export NAC_RT_SMP NAC_RT_MEM NAC_PROFILE_DET NAC_RT_COMPOSE NAC_RT_STATUSBAR_SHOW \
+       NAC_MOCK_VEHICLE_CLOCK NAC_RT_VEHICLE_KIND NAC_RT_DRIVE_OBC \
+       NAC_RT_MMS_SERVICE NAC_TILE_MMS_MODE
+# ---- end verified defaults ---------------------------------------------------
+
 export NAC_RT_AEC_DEBUG=1
 dbus_trace_explicit=${NAC_RT_DBUS_TRACE:+1}
 dlt_explicit=${NAC_RT_DLT:+1}
@@ -235,8 +266,8 @@ fi
 
 # ---- combined lane: real HMI + on-demand real apps --------------------------
 export NAC_RT_MODE=combined
-export NAC_RT_COMPOSE=1
-export NAC_RT_STATUSBAR_SHOW=1
+# COMPOSE / STATUSBAR_SHOW (Sidebar RW x=1600, gear on the right bar) are wired
+# in the verified-defaults block above and stay overridable there.
 export NAC_RT_CAROUSEL_TEST=1
 export NAC_RT_CAROUSEL_KEEP_OPEN=1
 export NAC_RT_PEUGEOT_WELCOME=1
