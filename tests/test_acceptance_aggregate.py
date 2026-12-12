@@ -91,7 +91,8 @@ def boot_json(path: Path, stage1=40.0, all_markers=True, extra_markers=None):
 
 
 def witness_dir(path: Path, tiles=TILES6, open_map=None, home_map=None,
-                frame=True, drawn_page=False, home_witness=True):
+                frame=True, drawn_page=False, home_witness=True,
+                finished='2026-12-07T12:00:00'):
     """A six_tile_witness evidence dir: summary.json + PNGs + home verdicts."""
     path.mkdir(parents=True, exist_ok=True)
     detail = {}
@@ -126,7 +127,7 @@ def witness_dir(path: Path, tiles=TILES6, open_map=None, home_map=None,
                'smp': '1', 'tcg_thread': 'multi', 'detail': detail,
                'evidence': str(path), 'vehicle_tested': False,
                'installable': False, 'tag': 'final',
-               'finished': '2026-12-07T12:00:00'}
+               'finished': finished}
     if home_witness:
         per = {}
         for i, tt in enumerate(tiles):
@@ -468,6 +469,72 @@ class TestTiles(unittest.TestCase):
         self.assertNotEqual(row.verdict, A.PASS, row.reason)
 
 
+class TestG2Recency(unittest.TestCase):
+    """G2 run selection: recency decides between pictures.
+
+    The real 2026-12-12 tree carries five per-tile g2-home-w3x/w4x journeys
+    plus a legacy 2026-11-28 whole-six-tile run whose open schema predates
+    the frame hash; the per-tile picture must win, never the stale whole run
+    (which reported last month's schema failure as today's G2 verdict).
+    """
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='agg-g2-rec-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_newer_per_tile_runs_beat_a_stale_whole_run(self):
+        old = self.tmp / 'history-six-tile'
+        witness_dir(old, open_map={'nav': False},
+                    finished='2026-11-28T16:09:59')
+        # the legacy shape: open recorded without a frame hash
+        s = json.loads((old / 'summary.json').read_text())
+        for tt in A.G2_TILES:
+            s['detail'][tt]['frame'] = None
+        (old / 'summary.json').write_text(json.dumps(s))
+        stamps = (('media', '2026-12-12T17:53:35'),
+                  ('drive', '2026-12-12T18:03:15'),
+                  ('apps', '2026-12-12T18:03:23'),
+                  ('settings', '2026-12-12T18:08:21'),
+                  ('phone', '2026-12-12T18:08:36'))
+        days = []
+        for tt, stamp in stamps:
+            d = self.tmp / ('g2-home-%s-2026-12-12' % tt)
+            witness_dir(d, tiles=(tt,), finished=stamp)
+            days.append(d)
+        row = A.g2_tiles([old] + days)
+        self.assertEqual(row.detail['selection']['picture'], 'newest-per-tile')
+        for tt in ('media', 'drive', 'apps', 'settings', 'phone'):
+            self.assertEqual(A.verdict_for_tile(row.detail['tiles'][tt]),
+                             A.PASS, (tt, row.detail['tiles'][tt]))
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)   # nav unproven
+        self.assertIn('nav', row.reason)
+
+    def test_newer_whole_run_still_decides(self):
+        old_tile = self.tmp / 'per-tile-media'
+        witness_dir(old_tile, tiles=('media',), finished='2026-12-07T12:00:00')
+        whole = self.tmp / 'fresh-six-tile'
+        witness_dir(whole, finished='2026-12-12T18:00:00')
+        row = A.g2_tiles([old_tile, whole])
+        self.assertEqual(row.detail['selection']['picture'], 'single-run')
+        self.assertEqual(row.verdict, A.PASS, row.reason)
+
+    def test_embedded_finished_beats_a_flattened_checkout_mtime(self):
+        """A summary with no `finished` must not win just because a fresh
+        checkout gave it the newest mtime (apps-smp1-e vs the 12-12 runs)."""
+        stamped = self.tmp / 'stamped-apps'
+        witness_dir(stamped, tiles=('apps',), finished='2026-12-12T18:03:23')
+        nostamp = self.tmp / 'nostamp-apps'
+        witness_dir(nostamp, tiles=('apps',), open_map={'apps': False})
+        s = json.loads((nostamp / 'summary.json').read_text())
+        del s['finished']
+        (nostamp / 'summary.json').write_text(json.dumps(s))
+        row = A.g2_tiles([stamped, nostamp], tiles=('apps',))
+        rec = row.detail['tiles']['apps']
+        self.assertTrue(str(rec['evidence_dir']).endswith('stamped-apps'),
+                        rec['evidence_dir'])
+        self.assertEqual(row.verdict, A.PASS, row.reason)
+
+
 class TestStatusline(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='agg-g3-'))
@@ -608,6 +675,95 @@ class TestClimate(unittest.TestCase):
         row = A.g4_climate([], [d])
         # owned, but no witness summary with climate.open -> no frame proof
         self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+
+class TestG3Selection(unittest.TestCase):
+    """G3 discovery-mode selection: newest decided run, but a fresh checkout
+    (every mtime flattened to the same instant) must not invent recency."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='agg-g3-sel-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def row(self, readout_map):
+        orig = A._statusline_readout
+        A._statusline_readout = lambda d: readout_map[d]
+        try:
+            return A.g3_statusline([self.tmp], [])
+        finally:
+            A._statusline_readout = orig
+
+    @staticmethod
+    def _accepted():
+        return ({'accepted': True, 'verdict': 'ACCEPT',
+                 'labels': {'clock': {}}}, None)
+
+    @staticmethod
+    def _blocked():
+        return ({'accepted': False, 'verdict': 'NO_CLAIM',
+                 'labels': {'clock': {'blocked_by': 'seeded'}}}, None)
+
+    def test_accepted_run_survives_an_exact_recency_tie(self):
+        older = statusline_run(self.tmp / 'a-accepted-run')
+        blocked = statusline_run(self.tmp / 'b-blocked-run')
+        for d in (older, blocked):
+            for f in d.iterdir():
+                os.utime(f, (1_700_000_000, 1_700_000_000))
+        row = self.row({older: self._accepted(), blocked: self._blocked()})
+        self.assertIn('a-accepted-run', row.reason, row.reason)
+
+    def test_a_genuinely_newer_blocked_run_still_decides(self):
+        old = statusline_run(self.tmp / 'old-accepted-run')
+        new = statusline_run(self.tmp / 'new-blocked-run')
+        for f in old.iterdir():
+            os.utime(f, (1_600_000_000, 1_600_000_000))
+        for f in new.iterdir():
+            os.utime(f, (1_700_000_000, 1_700_000_000))
+        row = self.row({old: self._accepted(), new: self._blocked()})
+        self.assertIn('new-blocked-run', row.reason, row.reason)
+
+
+class TestD10(unittest.TestCase):
+    """D10: the 2026-12-11/12 waves wrote rootfs-before/after.txt (no
+    'sha256' in the name) carrying '<sha>  <path>'; the hash token decides."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='agg-d10-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.root = self.tmp / 'evidence'
+        self.root.mkdir()
+        A._CURRENT_ROOTS = [self.root]
+        self.addCleanup(setattr, A, '_CURRENT_ROOTS', [])
+
+    def test_rootfs_before_after_txt_pair_passes(self):
+        d = self.root / 'g2-home-w39-media-2026-12-12-slot3'
+        d.mkdir()
+        line = '6c83c8b1ca8d  /host/firmware/rootfs-sd.img\n'
+        (d / 'rootfs-before.txt').write_text(line)
+        (d / 'rootfs-after.txt').write_text(line)
+        row = A.d10_snapshot([self.root])
+        self.assertEqual(row.verdict, A.PASS, row.reason)
+
+    def test_changed_hash_fails_even_when_paths_differ(self):
+        d = self.root / 'run1'
+        d.mkdir()
+        (d / 'rootfs-before.txt').write_text(
+            'aaaa  /host/firmware/rootfs-sd.img\n')
+        (d / 'rootfs-after.txt').write_text(
+            'bbbb  /host/firmware/rootfs-sd.img\n')
+        row = A.d10_snapshot([self.root])
+        self.assertEqual(row.verdict, A.FAIL, row.reason)
+
+    def test_missing_after_file_is_never_a_pass(self):
+        d = self.root / 'run1'
+        d.mkdir()
+        (d / 'rootfs-before.txt').write_text('aaaa  /host/x\n')
+        row = A.d10_snapshot([self.root])
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+    def test_no_pairs_is_not_run(self):
+        row = A.d10_snapshot([self.root])
+        self.assertEqual(row.verdict, A.NOT_RUN, row.reason)
 
 
 class TestLaneVerdicts(unittest.TestCase):

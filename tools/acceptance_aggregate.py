@@ -39,9 +39,10 @@ Usage
   --root  an evidence ROOT (a directory whose children are evidence dirs).
           The fleet keeps one per worktree, so pass one --root per worktree
           (`<worktree>/evidence`). Repeatable. Where a criterion must pick ONE
-          run among several, the rule is stated on that criterion (coherent
-          run for G2, newest for G3); roots are not ordered by priority - use
-          --gN to pin when it matters.
+          run among several, the rule is stated on that criterion (recency
+          decides for G2 - one coherent run, or the newest run per tile when
+          those are strictly newer - and newest for G3); roots are not ordered
+          by priority - use --gN to pin when it matters.
 
   --pair  G1=<boot-bench JSON or dir>   explicit evidence for one criterion
           (repeatable; same KEY=PATH form). Optional G6=..., G5=..., ...
@@ -517,6 +518,68 @@ def _witness_dirs(roots) -> list[Path]:
 _SUMMARY_CACHE: dict = {}
 
 
+_COMMIT_TIME_CACHE: dict = {}
+
+
+def _commit_ts(commit_sha: str | None, cwd: str | None) -> float | None:
+    """The commit's own time (committer date), cached."""
+    if not commit_sha:
+        return None
+    key = (commit_sha, cwd)
+    if key not in _COMMIT_TIME_CACHE:
+        base = Path(cwd) if cwd else ROOT
+        out = _git(['log', '-1', '--format=%cI', commit_sha], base)
+        ts = None
+        if out:
+            try:
+                ts = _dt.datetime.fromisoformat(out).timestamp()
+            except ValueError:
+                ts = None
+        _COMMIT_TIME_CACHE[key] = ts
+    return _COMMIT_TIME_CACHE[key]
+
+
+def _run_dir_recency(d: Path) -> tuple[int, float]:
+    """(class, ts) recency for a run directory.
+
+    Committed evidence orders by the last commit that touched it - a real
+    chronology that survives a fresh checkout, where every file mtime is
+    flattened to the checkout instant and ordering by mtime would just read
+    back the checkout's write order. mtime is only the fallback (a live
+    uncommitted run's own mtime, which is real and current).
+    """
+    info = evidence_commit(d)
+    ts = _commit_ts(info.get('commit'), info.get('commit_cwd'))
+    if ts is not None:
+        return (1, ts)
+    try:
+        return (0, max((f.stat().st_mtime for f in d.iterdir()
+                        if f.is_file()), default=0.0))
+    except OSError:
+        return (0, 0.0)
+
+
+def _run_recency(d: Path, s: dict) -> tuple[int, float]:
+    """When a witness run happened, from the run's own record.
+
+    The summary's `finished` timestamp is the evidence's own clock and
+    survives a fresh checkout; file mtimes do not (a clone flattens every
+    file to the checkout instant, which would beat every real timestamp).
+    So a run WITH an embedded timestamp always outranks one without (the
+    leading 1 vs 0), and within each class the time decides.
+    """
+    fin = s.get('finished')
+    if isinstance(fin, str) and fin.strip():
+        try:
+            return (1, _dt.datetime.fromisoformat(fin.strip()).timestamp())
+        except ValueError:
+            pass
+    try:
+        return (0, (Path(d) / 'summary.json').stat().st_mtime)
+    except OSError:
+        return (0, 0.0)
+
+
 def _six_tile_summary(ev: Path) -> dict | None:
     """summary.json if it is a six_tile_witness summary, else None.
 
@@ -827,6 +890,12 @@ def g2_tiles(dirs, tiles=G2_TILES) -> Row:
     #      never a frankenstein of unrelated boots);
     #   3. else (no run carries two tiles) the newest run per tile, which is
     #      the full_os_witness layout (<ev>/<tile>/summary.json).
+    # But recency outranks coherence when the tiles' newest runs are strictly
+    # newer than the single-run picture: since 2026-12-12 the G2 evidence is
+    # one per-tile journey per run (g2-home-w3x/w4x-*), and letting a stale
+    # whole run outvote them would report last month's schema failure, not
+    # today's lane (the same rule G3 applies). Equal recency keeps the
+    # coherent single run.
     whole = [r for r in runs if set(tiles) <= set(r[1].get('tiles') or [])]
     coverage = [len(set(tiles) & set(r[1].get('tiles') or [])) for r in runs]
     chosen = None
@@ -834,8 +903,19 @@ def g2_tiles(dirs, tiles=G2_TILES) -> Row:
         chosen = whole[-1]
     elif coverage and max(coverage) > 1:
         chosen = runs[coverage.index(max(coverage))]
+    # The newest run per tile, always computed (it is also the fallback).
+    newest: dict[str, tuple[Path, dict] | None] = {}
+    for tt in tiles:
+        cands = [(d, s) for d, s in runs if tt in (s.get('tiles') or [])]
+        newest[tt] = (max(cands, key=lambda ds: _run_recency(*ds))
+                      if cands else None)
+    per_tile_newer = any(newest.values()) and (
+        max((_run_recency(*newest[tt]) for tt in tiles if newest[tt]),
+            default=(0, 0.0))
+        > (_run_recency(*chosen) if chosen is not None else (0, 0.0)))
+    use_per_tile = chosen is None or per_tile_newer
     per: dict[str, dict] = {}
-    if chosen is not None:
+    if not use_per_tile:
         d, s = chosen
         for tt in tiles:
             if tt in (s.get('tiles') or []):
@@ -848,10 +928,7 @@ def g2_tiles(dirs, tiles=G2_TILES) -> Row:
                            run_pass=s.get('pass'))
     else:
         for tt in tiles:
-            best = None
-            for d, s in runs:
-                if tt in (s.get('tiles') or []):
-                    best = (d, s)
+            best = newest[tt]
             if best is None:
                 per[tt] = {'tile': tt, 'evidence_dir': None,
                            'no_claim': ['tile never attempted in any witness '
@@ -864,9 +941,23 @@ def g2_tiles(dirs, tiles=G2_TILES) -> Row:
     verdicts = [verdict_for_tile(v) for v in per.values()]
     detail = {'tiles': per,
               'home_rule_sha256': _home_subsystem_version(),
+              'selection': {
+                  'picture': ('newest-per-tile' if use_per_tile
+                              else 'single-run'),
+                  'single_run': rel(chosen[0]) if chosen is not None else None,
+                  'per_tile': {tt: (rel(newest[tt][0]) if newest[tt] else None)
+                               for tt in tiles},
+              },
               'witness_dirs': [rel(d) for d, _ in runs]}
     cited = [d / 'summary.json' for d, _ in runs if (d / 'summary.json').is_file()]
-    ev_path = cited[0] if cited else None
+    # The cited artifact is the run the selection actually used, not the
+    # first summary in the walk: in per-tile mode that is the newest run of
+    # the first tile that has one.
+    if use_per_tile:
+        sel = [newest[tt][0] / 'summary.json' for tt in tiles if newest[tt]]
+    else:
+        sel = [chosen[0] / 'summary.json'] if chosen is not None else []
+    ev_path = (sel or cited or [None])[0]
     paths = {'summaries': [rel(d / 'summary.json') for d, _ in runs]}
     missing = [tt for tt, v in per.items() if v.get('evidence_dir') is None]
     worse = _worst(verdicts)
@@ -1045,7 +1136,10 @@ def g3_statusline(roots: list[Path], extra: list[Path]) -> Row:
       the NEWEST run decides (an old run's FAIL is history, not a verdict on
       today's lane: that is what the 24 rejected layout experiments are). The
       older runs are still listed with their verdicts and their blocking
-      stage, so nothing is hidden.
+      stage, so nothing is hidden. "Newest" is commit chronology
+      (_run_dir_recency): a fresh checkout flattens every mtime, so file
+      times cannot order history. When recency ties exactly (one batch
+      commit), an accepted run is kept ahead of a blocked one.
 
     A run the readout cannot decide (no status-line data path at all) is a
     NO-CLAIM for a pinned run; in discovery mode it simply cannot win against
@@ -1057,8 +1151,7 @@ def g3_statusline(roots: list[Path], extra: list[Path]) -> Row:
         cands = pinned
     else:
         cands = _statusline_run_dirs(roots)
-        cands.sort(key=lambda d: max((f.stat().st_mtime for f in d.iterdir()
-                                      if f.is_file()), default=0.0))
+        cands.sort(key=_run_dir_recency)
     if not cands:
         return _row('g3', title, NOT_RUN,
                     'no status-line run dir (console + NAC_RT_STATUSBAR* / '
@@ -1079,7 +1172,17 @@ def g3_statusline(roots: list[Path], extra: list[Path]) -> Row:
         decide = results
     else:
         decided = [x for x in results if x[1]]
-        decide = decided[-1:] or results[-1:]
+        if decided:
+            # Recency is commit chronology (_run_dir_recency); a tie inside
+            # one commit carries no ordering information, so an accepted run
+            # is kept ahead of a blocked one instead of letting the file-walk
+            # order decide.
+            newest = max(_run_dir_recency(d) for d, _, _ in decided)
+            tied = [x for x in decided if _run_dir_recency(x[0]) == newest]
+            decide = ([x for x in tied if (x[1] or {}).get('accepted')]
+                      or tied)[-1:]
+        else:
+            decide = results[-1:]
     ok = [(d, r) for d, r, _ in decide if r and r.get('accepted')]
     if ok:
         d, r = ok[0]
@@ -1169,7 +1272,12 @@ def g4_climate(roots: list[Path], extra: list[Path]) -> Row:
         for d in sorted(root.iterdir()):
             if not d.is_dir():
                 continue
-            if any(d.glob('console-*.log')) or (d / 'summary.json').is_file():
+            # A run's climate console may sit at the top level (console-*.log,
+            # a witness summary.json) or under the per-app log dir the
+            # 2026-12-11 RCT lane wrote (app-logs/climate.log).
+            has_console = any(d.glob('console-*.log')) or \
+                (d / 'app-logs' / 'climate.log').is_file()
+            if has_console or (d / 'summary.json').is_file():
                 if _looks_climate(d):
                     cands.append(d)
     if not cands:
@@ -1245,7 +1353,9 @@ def g4_climate(roots: list[Path], extra: list[Path]) -> Row:
 
 def _looks_climate(d: Path) -> bool:
     text = ''
-    for cand in sorted(d.glob('console-*.log')) + sorted(d.glob('console*.log')):
+    for cand in sorted(d.glob('console-*.log')) + sorted(d.glob('console*.log')) \
+            + sorted((d / 'app-logs').glob('climate*.log')
+                     if (d / 'app-logs').is_dir() else []):
         t = read_text(cand)
         if t:
             text += t
@@ -1293,8 +1403,15 @@ def _png_pixels(path: Path | None):
 # criteria: G5 media (stock writer)
 # ---------------------------------------------------------------------------
 def _media_stockwriter_console(d: Path) -> Path | None:
-    return first_existing(d, ('console-final-end.log', 'console-final.log',
-                              'console.log', 'runner.log'))
+    console = first_existing(d, ('console-final-end.log', 'console-final.log',
+                                 'console.log', 'runner.log'))
+    if console is not None:
+        return console
+    # The 2026-12-11 MMS opt-in lane wrote its console under a phase name
+    # (console-timeout.log). Any console-*.log is admissible; the marker
+    # filter in g5_media still decides whether the run says anything.
+    snaps = sorted(d.glob('console-*.log'))
+    return snaps[0] if snaps else None
 
 
 def g5_media(roots, extra) -> Row:
@@ -1737,14 +1854,23 @@ def d10_snapshot(roots) -> Row:
         root = Path(root)
         if not root.is_dir():
             continue
-        for before in sorted(root.rglob('rootfs-sha256-before.txt')):
-            after = before.with_name('rootfs-sha256-after.txt')
-            hit = {'before': rel(before), 'after': rel(after) if after.is_file()
-                   else None, 'same': None}
-            if after.is_file():
-                hit['same'] = (read_text(before) or '').strip() == \
-                              (read_text(after) or '').strip()
-            hits.append(hit)
+        # Two on-disk namings: the bench's rootfs-sha256-before.txt and the
+        # per-run rootfs-before.txt the 2026-12-11/12 waves wrote. Both carry
+        # "<sha256>  <path>"; the hash token is what is compared, never the
+        # path (which names the host image and may legitimately differ).
+        for before_name, after_name in (('rootfs-sha256-before.txt',
+                                         'rootfs-sha256-after.txt'),
+                                        ('rootfs-before.txt',
+                                         'rootfs-after.txt')):
+            for before in sorted(root.rglob(before_name)):
+                after = before.with_name(after_name)
+                hit = {'before': rel(before),
+                       'after': rel(after) if after.is_file() else None,
+                       'same': None}
+                if after.is_file():
+                    hit['same'] = _hash_token(read_text(before)) == \
+                        _hash_token(read_text(after))
+                hits.append(hit)
     if not hits:
         return _row('d10', title, NOT_RUN,
                     'no rootfs-sha256 before/after pair in the roots',
@@ -1756,10 +1882,26 @@ def d10_snapshot(roots) -> Row:
                     'rootfs sha256 CHANGED in: ' + ', '.join(bad),
                     _evidence(Root_abs(bad[0]), 'rootfs-sha256 before/after'),
                     required=False, detail={'pairs': hits})
+    if not all(h['same'] is True for h in hits):
+        # a "before" without its "after" proves nothing: fail closed
+        missing = [h['before'] for h in hits if h['same'] is not True]
+        return _row('d10', title, NO_CLAIM,
+                    'before/after pair incomplete (no after file): '
+                    + ', '.join(missing),
+                    _evidence(Root_abs(missing[0]), 'rootfs-sha256 before/after'),
+                    required=False, detail={'pairs': hits})
     return _row('d10', title, PASS,
                 '%d runs show an unchanged rootfs sha256' % len(hits),
                 _evidence(Root_abs(hits[0]['before']), 'rootfs-sha256 before/after'),
                 required=False, detail={'pairs': hits})
+
+
+def _hash_token(text: str | None) -> str | None:
+    """The first whitespace token of a sha256sum line (the hash itself)."""
+    if not text:
+        return None
+    token = text.split()
+    return token[0] if token else None
 
 
 def Root_abs(relpath):
