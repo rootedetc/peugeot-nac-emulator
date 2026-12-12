@@ -1,7 +1,7 @@
 """Offline tests for the opt-in CarPlay S3 DIPO PCL fixture.
 
 The fixture is data only: an RCT declaration for the shipped CarPlay PCL
-namespace plus one byte (01) written through the real persistence client
+namespace plus the 10-byte DIPO capability and one byte (01) written through the real persistence client
 before CarPlayApplication starts, so the shipped availability gate
 (readSingleByteKeyFromPCL on ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000,
 decomp/libCarPlayAL.c:38310) can open and the app can reach
@@ -29,6 +29,8 @@ from carplay_s3_witness import dipo_armed, dipo_view, owned  # noqa: E402
 
 APP = 'ovip-sys-conn-carplay'
 KEY = 'ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000'
+CAP = 'ERG_OVIP_LOADING_SETUP_VARIANTS'
+VARIANTS = bytes.fromhex('00001000000000000000')
 FIXTURE = (REPO / 'emulator-rt' / 'guest' / 'assets' /
            'rct-factory-carplay-dipo.itz')
 SCRIPT = REPO / 'emulator-rt' / 'guest' / 'carplay-dipo-seed.sh'
@@ -50,9 +52,13 @@ def rows_of(path):
 
 
 class DipoRctFixture(unittest.TestCase):
-    def test_committed_fixture_declares_only_the_carplay_key(self):
+    def test_committed_fixture_declares_both_carplay_keys(self):
         rows = rows_of(FIXTURE)
-        self.assertEqual(sorted(rows), [KEY])
+        self.assertEqual(set(rows), {KEY, CAP})
+        self.assertEqual(struct.unpack_from('<5i', rows[CAP]), (1, 0, 0, 0, 10))
+        self.assertEqual(VARIANTS, bytes([0, 0, 1 << 4] + [0] * 7))
+        self.assertIn(f'CAP_KEY={CAP}', SCRIPT.read_text())
+        self.assertIn(f'CAP_VALUE={VARIANTS.hex()}', SCRIPT.read_text())
         self.assertEqual(len(rows[KEY]), 212)
 
     def test_row_is_a_local_one_byte_carplay_resource(self):
@@ -69,7 +75,7 @@ class DipoRctFixture(unittest.TestCase):
     def test_fixture_matches_the_reproducible_builder(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / 'rebuilt.itz'
-            mrf.build(str(out), APP, (), {KEY: b'\x01'})
+            mrf.build(str(out), APP, (), {KEY: b'\x01', CAP: VARIANTS})
             rebuilt = rows_of(out)
         committed = rows_of(FIXTURE)
         self.assertEqual(sorted(rebuilt), sorted(committed))
@@ -117,6 +123,24 @@ class SeedScriptContract(unittest.TestCase):
         for reason in ('reason=rct_not_staged', 'reason=pas_missing',
                        'reason=seed_readback'):
             self.assertIn(reason, text)
+
+    def test_both_exact_readbacks_required(self):
+        # Exercise only the actual shell verdict, with a temporary seeder log.
+        script = SCRIPT.read_text()
+        verdict = script[script.index('if [ "$rc" = 0 ] &&'):]
+        cap = f'NAC_PCL_SEED_READ key={CAP} len=10 hex={VARIANTS.hex()}'
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'seed.log'
+            for line, expected in [(cap, 1), ('', 0), (cap[:-2], 0),
+                                   (cap.replace('len=10', 'len=9'), 0)]:
+                path.write_text(f'{line}\nNAC_PCL_SEED_READ key={KEY} len=1 hex=01\n'
+                                f'NAC_PCL_SEED_DONE app={APP} ok=2 fail=0\n')
+                output = subprocess.check_output(
+                    ['sh', '-c', 'log() { echo "$*"; }\n' + verdict],
+                    env=dict(KEY=KEY, VALUE='01', APP=APP, CAP_KEY=CAP,
+                             CAP_VALUE=VARIANTS.hex(), SEED_LOG=str(path), rc='0'),
+                    text=True)
+                self.assertIn(f'DONE ok={expected} ', output)
 
     def test_seed_is_valid_shell_and_fail_closed(self):
         subprocess.run(['sh', '-n', str(SCRIPT)], check=True)
@@ -206,11 +230,15 @@ class StockFullBootWiring(unittest.TestCase):
             sfb.add_carplay_dipo(builder, env, with_display=False)
         builder.add_file.assert_not_called()
 
-    def test_packing_writes_only_the_marker(self):
+    def test_packing_refreshes_both_inputs_before_marker(self):
         builder = Mock()
         env = {'NAC_FULLOS_CARPLAY_DIPO': '1', 'NAC_FULLOS_CARPLAY_UNIT': '1'}
         sfb.add_carplay_dipo(builder, env, with_display=True)
-        self.assertEqual(builder.add_file.call_count, 1)
+        self.assertEqual(builder.add_file.call_count, 3)
+        self.assertEqual(builder.add_file.call_args_list[0][0],
+                         ('nac/' + SCRIPT.name, SCRIPT.read_bytes(), 0o755))
+        self.assertEqual(builder.add_file.call_args_list[1][0],
+                         ('nac/assets/' + FIXTURE.name, FIXTURE.read_bytes(), 0o644))
         name, data, mode = builder.add_file.call_args[0]
         self.assertEqual(name, sfb.CARPLAY_DIPO_MARKER)
         self.assertEqual(data, b'1\n')

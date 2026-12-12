@@ -524,16 +524,9 @@ def add_carplay_dipo(builder: Builder, env: dict = None,
                      with_display: bool = False):
     """Pack the CarPlay DIPO seed marker into the RAM-only overlay (opt-in).
 
-    W-CARPLAY-S3 follow-up (notes/re/carplay-s3-next-2026-12-12.md "next
-    lever"): seed ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000=01 through the real PCL
-    client before CarPlayApplication starts, so the shipped availability gate
-    opens and the app can reach HMIAdaptor::startDBusServer().  The unit
-    (nac-carplay-dipo.service) and the seed script + RCT asset (the
-    diagnostic /nac payload: /tmp/nac/carplay-dipo-seed.sh +
-    /tmp/nac/assets/rct-factory-carplay-dipo.itz + libNacPclSeed.so) live in
-    the overlay/guest trees; this only adds the /run/nac-full marker the
-    unit's ConditionPathExists gates on.  Requires the CarPlay service unit
-    (there is nothing to seed for) and --with-display (the payload carrier).
+    Seed both the VARIANTS capability and the DIPO switch through PCL
+    before CarPlay starts. Refresh the script and RCT from this checkout.
+    The diagnostic initramfs supplies libNacPclSeed.so (--with-display).
     No shipped byte is touched; knob off keeps the image byte-identical.
     """
     if not carplay_dipo_armed(env):
@@ -551,6 +544,10 @@ def add_carplay_dipo(builder: Builder, env: dict = None,
                  'rct-factory-carplay-dipo.itz'):
         if not path.is_file():
             raise SystemExit(f'{path} is missing (the DIPO seed payload)')
+        # Override stale copies from the cached diagnostic initramfs.
+        name = path.relative_to(ROOT / 'emulator-rt/guest')
+        builder.add_file(f'nac/{name}', path.read_bytes(),
+                         0o755 if path.suffix == '.sh' else 0o644)
     builder.add_file(CARPLAY_DIPO_MARKER, b'1\n', 0o644)
     print(f'  + {CARPLAY_DIPO_UNIT} (opt-in, {CARPLAY_DIPO_KEY}=01 '
           'through the real PCL client, RAM-only overlay)')

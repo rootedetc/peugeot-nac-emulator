@@ -3,29 +3,10 @@
 # availability key through the real PCL client before CarPlayApplication
 # starts.
 #
-# Why this file exists (notes/re/carplay-s3-next-2026-12-12.md): the shipped
-# CarPlayApplication gates its D-Bus server on
-#
-#   CCarPlayDiagnosis::readCarPlayAvailabilityKeyFromPersistency()
-#     -> readSingleByteKeyFromPCL(this,0,"ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000",..)
-#     (decomp/libCarPlayAL.c:38310; init chain pclInitLibrary at :42113
-#      uses the app namespace "ovip-sys-conn-carplay")
-#
-# and only a successful read of 01 proceeds to HMIAdaptor::startDBusServer()
-# -> ServiceManager::loadAdaptor(libCarPlayDBusSvcAdaptorPlugin.so); with the
-# key absent the wave-45 run showed the app asleep before that
-# (CPS3_PROC state=S wchan=poll_schedule_timeout bus_fd=0, owner=0 mapped=0).
-# On the car the byte originates in the SSW telecoding/Coding registry; the
-# shipped registry row
-#   OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv:214
-#   1;ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000;0x010088b4;1;1;;ovip-sys-conn-carplay;...
-# declares it with size 1 and shipped default 00 (feature off); no factory
-# /Data persistency partition exists in the emulator artifacts.  This script
-# is the DATA FIXTURE: a valid RCT declaration for the CarPlay PCL namespace
-# plus one 1-byte value (01 = feature enabled) written with the shipped
-# pclKeyWriteData(), exactly the way the factory/dealer telecoding path would
-# materialise it.
-#
+# libSystemConfiguration.so scGetFeatureCapValue("DIPO", 0) first reads
+# exactly ten bytes from VARIANTS and extracts byte 2 bit 4. Only then
+# does libCarPlayAL.so read the one-byte DIPO switch in the same namespace.
+# Set only that capability in the disposable CarPlay data fixture.
 # It draws nothing, replaces no stock file and changes no shipped byte.  Every
 # failure is fail-closed (exit 0, explicit NAC_CARPLAY_DIPO_* marker) so a
 # missing fixture cannot block the boot; CarPlayApplication then behaves
@@ -126,9 +107,10 @@ if [ "$pas_up" != "1" ]; then
     exit 0
 fi
 
-# 3. Write the one-byte key with the real PCL API (libNacPclSeed constructor:
-#    pclInitLibrary(app,0) -> pclKeyWriteData(0,key,0,0,buf,1)).
-printf '%s\t%s\n' "$KEY" "$VALUE" >"$SEED_FILE" 2>/dev/null || {
+# 3. Supply both inputs in one PCL session.
+CAP_KEY=ERG_OVIP_LOADING_SETUP_VARIANTS
+CAP_VALUE=00001000000000000000
+printf '%s\t%s\n' "$CAP_KEY" "$CAP_VALUE" "$KEY" "$VALUE" >"$SEED_FILE" 2>/dev/null || {
     log "STOP reason=seed_file path=$SEED_FILE"
     exit 0
 }
@@ -142,8 +124,10 @@ rc=$?
 cat "$SEED_LOG"
 log "SEED_RC rc=$rc"
 
-if grep -q "NAC_PCL_SEED_READ key=$KEY .*hex=$VALUE" "$SEED_LOG" &&
-   grep -Eq "NAC_PCL_SEED_DONE app=$APP ok=[1-9][0-9]* fail=0" "$SEED_LOG"; then
+if [ "$rc" = 0 ] &&
+   grep -Fxq "NAC_PCL_SEED_READ key=$CAP_KEY len=10 hex=$CAP_VALUE" "$SEED_LOG" &&
+   grep -Fxq "NAC_PCL_SEED_READ key=$KEY len=1 hex=$VALUE" "$SEED_LOG" &&
+   grep -Fxq "NAC_PCL_SEED_DONE app=$APP ok=2 fail=0" "$SEED_LOG"; then
     log "DONE ok=1 app=$APP key=$KEY value=$VALUE"
 else
     log "DONE ok=0 app=$APP reason=seed_readback"

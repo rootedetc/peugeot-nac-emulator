@@ -42,9 +42,11 @@ jn=0
 [ -n "$jout" ] && jn=$(printf '%s' "$jout" | grep -c '')
 echo "CPS3_JOURNAL_LINES n=$jn"
 [ "$jn" -gt 0 ] && printf '%s\n' "$jout" | head -10 | sed 's/^/CPS3_JOURNAL /'
-# Lifecycle diagnostics: process state and wchan distinguish "blocked
-# before registration" from "never opened the bus" (bus_fd resolves each
-# socket fd's inode against /proc/net/unix for system_bus_socket).
+# A connected UNIX client may have no local pathname. bus_fd=0 cannot
+# exclude a connection. Check the local QSF provider separately.
+cfg=0
+grep -Fq '/libSystemConfigurationService.so' "/proc/$main/maps" 2>/dev/null && cfg=1
+echo "CARPLAY_CFG main=$main mapped=$cfg"
 state=$(sed -n 's/^State:[[:space:]]*//p' "/proc/$main/status" 2>/dev/null | cut -d ' ' -f1)
 wchan=$(cat "/proc/$main/wchan" 2>/dev/null)
 bus_fd=0
