@@ -474,6 +474,37 @@ static void test_global_color_fill(void) {
     free(fbmem);
 }
 
+/* Replay the stock opaque source setup with a Construct'd buffer whose
+ * address cell is zero. The unresolved source takes the untraced fill
+ * path in the baseline, so a missing "blit" marker cannot rule it out. */
+static void test_unresolved_source_white_fill(void) {
+    const gctUINT32 fb_phys = 0x45700000u, stride = 16;
+    gctUINT32 source_phys = 1, frame[16] = {0};
+    gcoSURF fb = 0, source = 0;
+    gco2D engine = 0;
+    gctPOINTER cpu = 0;
+    struct gcsRECT rect = {0, 0, 4, 4};
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &engine) == 0);
+    CHECK(gcoSURF_Construct(0, 4, 4, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, stride, frame, fb_phys) == 0);
+    CHECK(gcoSURF_Construct(0, 4, 4, 1, 6, 211, 1, &source) == 0);
+    CHECK(gcoSURF_Lock(source, &source_phys, &cpu) == 0);
+    CHECK(source_phys == 0);
+    CHECK(gco2D_SetTarget(engine, fb_phys, stride, 0, 0) == 0);
+    CHECK(gco2D_SetSourceGlobalColorAdvanced(engine, 0xffffffffu) == 0);
+    CHECK(gco2D_EnableAlphaBlendAdvanced(engine, 0, 0, 1, 0, 1, 0) == 0);
+    CHECK(gco2D_SetGenericSource(engine, &source_phys, 1, &stride, 1,
+                                 0, 211, 0, 4, 4) == 0);
+    CHECK(gco2D_SetClipping(engine, &rect) == 0);
+    CHECK(gco2D_SetSource(engine, &rect) == 0);
+    CHECK(gcoSURF_Lock(fb, 0, &cpu) == 0);
+    CHECK(gco2D_Blit(engine, 1, &rect, 204, 204, 212) == 0);
+    CHECK(gcoSURF_Unlock(fb, 0) == 0);
+    for (unsigned i = 0; i < sizeof(frame) / sizeof(frame[0]); i++)
+        CHECK(frame[i] == 0xffffffffu);
+}
+
 /* ------------------------------------------------------------------ */
 /* 12. CopyPixels @0xd4d0 and MapUserSurface @0xd2f8                   */
 /* ------------------------------------------------------------------ */
@@ -593,6 +624,7 @@ int main(void) {
     test_set_target_binding(0);
     test_set_target_binding(1);
     test_global_color_fill();
+    test_unresolved_source_white_fill();
     test_copy_pixels_and_map_user();
     test_16bpp_source();
     test_noblit_switch();

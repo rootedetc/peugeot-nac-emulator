@@ -534,6 +534,8 @@ static void fill_region(struct shim_surf *dst, const struct gcsRECT *dr_in,
     struct gcsRECT dr = *dr_in;
     struct rgba c;
     int x, y;
+    gctUINT32 before = 0;
+    const unsigned char *sample = 0;
     if (!dst || !dst->logical) return;
     if (g_2d.has_clip) {
         if (dr.left   < g_2d.clip.left)   dr.left   = g_2d.clip.left;
@@ -542,6 +544,13 @@ static void fill_region(struct shim_surf *dst, const struct gcsRECT *dr_in,
         if (dr.bottom > g_2d.clip.bottom) dr.bottom = g_2d.clip.bottom;
         if (!rect_ok(&dr)) return;
     }
+    int trace_fill = g_trace == 1 && rect_ok(&dr);
+    if (trace_fill && dst->bpp == 32 && dr.left < dst->w &&
+        dr.top < dst->h && dr.left < dst->stride / 4) {
+        sample = dst->logical + (gctSIZE_T)dr.top * dst->stride +
+                 (gctSIZE_T)dr.left * 4;
+        memcpy(&before, sample, sizeof(before));
+    }
     c.r = (int)((color >> 16) & 0xff);
     c.g = (int)((color >> 8) & 0xff);
     c.b = (int)(color & 0xff);
@@ -549,6 +558,21 @@ static void fill_region(struct shim_surf *dst, const struct gcsRECT *dr_in,
     for (y = dr.top; y < dr.bottom; y++)
         for (x = dr.left; x < dr.right; x++)
             store_px(dst, x, y, &c);
+    if (trace_fill) {
+        trace_once("gal: fill no-bound-source\n");
+        trace_hex("gal:   color=", color);
+        trace_hex("gal:   dst-phys=", dst->physical);
+        trace_hex("gal:   left=", (gctUINT32)dr.left);
+        trace_hex("gal:   top=", (gctUINT32)dr.top);
+        trace_hex("gal:   right=", (gctUINT32)dr.right);
+        trace_hex("gal:   bottom=", (gctUINT32)dr.bottom);
+        if (sample) {
+            gctUINT32 after;
+            memcpy(&after, sample, sizeof(after));
+            trace_hex("gal:   before=", before);
+            trace_hex("gal:   after=", after);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------------
@@ -1041,16 +1065,32 @@ gceSTATUS gcoSURF_SetWindow(gcoSURF Surf, gctUINT32 X, gctUINT32 Y,
 /* The shipped Lock clears r3 before tail-calling LockEx. Only r0-r2
  * are arguments. At viv-output +0x104f8, r3 is scratch, never an output
  * pointer. The CPU memcpy fallback obtains its logical address via r2. */
+/* Sample the mapped 32-bit surface at the CPU access boundary. A change
+ * between Lock and Unlock can expose a stock direct write outside the shim. */
+static void trace_cpu_surface(const char *event, gcoSURF Surf) {
+    struct shim_surf *s = (struct shim_surf *)Surf;
+    gctUINT32 pixel;
+    if (g_trace != 1 || !surf_valid(Surf) || !s->physical ||
+        s->physical == 0xffffffffu || !s->logical || s->stride < 4 || s->bpp != 32)
+        return;
+    memcpy(&pixel, s->logical, sizeof(pixel));
+    trace_once(event);
+    trace_hex("gal:   dst-phys=", s->physical);
+    trace_hex("gal:   pixel0=", pixel);
+}
+
 gceSTATUS gcoSURF_Lock(gcoSURF Surf, gctUINT32 *Physical, gctPOINTER *Logical) {
     struct shim_surf *s = (struct shim_surf *)Surf;
     if (!surf_valid(Surf)) return GCVSTATUS_OK;
     if (Logical) *Logical = (gctPOINTER)s->logical;
     if (Physical) *Physical = s->physical;
+    if (Logical) trace_cpu_surface("gal: cpu-lock\n", Surf);
     return GCVSTATUS_OK;
 }
 
 gceSTATUS gcoSURF_Unlock(gcoSURF Surf, gctUINT32 a1, ...) {
-    (void)Surf; (void)a1;
+    (void)a1;
+    trace_cpu_surface("gal: cpu-unlock\n", Surf);
     return GCVSTATUS_OK;
 }
 
@@ -1218,19 +1258,22 @@ gceSTATUS gco2D_SetGenericSource(gco2D Engine,
                                 gctUINT32 Rotation, gctUINT32 Width,
                                 gctUINT32 Height) {
     struct shim_surf *s;
+    gctUINT32 address = Addresses && Count ? Addresses[0] : 0;
     (void)Engine; (void)Strides; (void)StrideCount; (void)Tiling; (void)Rotation;
     eng_lock();
     g_2d.generic_source = 1;
     g_2d.gen_src_format = (int)Format;
     g_2d.gen_src_w = (int)Width;
     g_2d.gen_src_h = (int)Height;
-    s = Addresses && Count ? resolve_surface(Addresses[0]) : 0;
+    s = resolve_surface(address);
     if (s) g_2d.source = s;
     eng_unlock();
     if (g_trace == -1)
         g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
     trace_once("gal: setgenericsource\n");
     trace_hex("gal:   fmt=", Format);
+    trace_hex("gal:   src-addr=", address);
+    trace_once(s ? "gal:   source matched\n" : "gal:   source unmatched\n");
     return GCVSTATUS_OK;
 }
 

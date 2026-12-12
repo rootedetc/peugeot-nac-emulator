@@ -146,9 +146,32 @@ class TestHostBehaviour(unittest.TestCase):
             r = subprocess.run(["cc", "-O2", "-o", str(exe), str(TEST_C)],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            run = subprocess.run([str(exe)], capture_output=True, text=True)
-            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertIn("0 failures", run.stdout)
+            for trace in ("", "1"):
+                env = dict(os.environ, NAC_GAL_SOFT2D_TRACE=trace)
+                if not trace:
+                    env.pop("NAC_GAL_SOFT2D_TRACE")
+                run = subprocess.run([str(exe)], env=env, capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn("0 failures", run.stdout)
+                if not trace:
+                    self.assertEqual(run.stderr, "")
+                    continue
+                self.assertIn("gal:   source unmatched", run.stderr)
+                self.assertIn(
+                    "gal: fill no-bound-source\n"
+                    "gal:   color=0xffffffff\n"
+                    "gal:   dst-phys=0x45700000\n"
+                    "gal:   left=0x00000000\n"
+                    "gal:   top=0x00000000\n"
+                    "gal:   right=0x00000004\n"
+                    "gal:   bottom=0x00000004\n"
+                    "gal:   before=0x00000000\n"
+                    "gal:   after=0xffffffff\n",
+                    run.stderr,
+                )
+                for event, pixel in (("cpu-lock", "00000000"), ("cpu-unlock", "ffffffff")):
+                    self.assertIn(f"gal: {event}\ngal:   dst-phys=0x45700000\n"
+                                  f"gal:   pixel0=0x{pixel}\n", run.stderr)
 
 
 class TestArmBuild(unittest.TestCase):
