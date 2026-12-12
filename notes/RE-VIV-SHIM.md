@@ -102,31 +102,33 @@ prologues were disassembled to recover the ABI (`decomp/viv-shim/galabi_surf.txt
 `galabi_2d.txt`). On ARM AAPCS r0..r3 hold args 1..4; the rest are on the stack.
 `gceSTATUS` is a 32-bit `int`, `gcvSTATUS_OK = 0` — every shim function returns 0.
 
-Key signatures (the shim's prototypes use a safe **superset** where arity is
-uncertain, since reading extra stack args is harmless):
+Key signatures from the stock call sites and callee bodies. Stack slots beyond the established ABI may contain scratch values.
 
 | function | observed args | representative plugin call site |
 |---|---|---|
 | `gcoSURF_Construct(Hal,W,H,Depth,Type,Format,Pool,gcoSURF**)` | **8 args**, r0=0, r1/r2=W/H, r3=1, stack `{6, 211-or-212, 1-or-8, &surf}` | `0xd24c`: `(0, w, h, 1, 6, 211, 8, &surf)`; `0xe8e8`: `(0, w, h, 1, 6, 211/212, 1, &surf)`. libGAL prologue `@0x362665d4` reads r0..r3 + stack args 5/6/8 at `[sp,#0x40/0x44/0x4c]` (64-byte frame) → confirms 8 args. |
 | `gcoSURF_ConstructWrapper(Hal, gcoSURF**)` | **2 args** | `0xff80`: `(0, &wrapper->surf@r4+0x18)`. libGAL `@0x36261e18` allocates a **920-byte** surface object. |
 | `gcoSURF_SetBuffer(surf, type, format, stride, logical, physical)` | **6 args** | `0x10068`: `(surf, 6, r6=fmt, [r5+0x2c]=stride, [sp]=lr=[r5+0xe8]=**logical CPU ptr**, [sp+4]=r12=[r5+0x10]=**GPU physical**)`. libGAL `@0x36261f60` reads r0..r3 + 2 stack args. |
-| `gcoSURF_MapUserSurface(surf, ?, userPtr, ...)` | ≥4 | `0xd2f8`: `r0=[sp+0x1c]`, `r3=-1`, `r2=[sp+0x40]`. libGAL `@0x3625c2a0` reads r0..r3 + 2 stack args. |
-| `gcoSURF_SetWindow(surf,x,y,w,h,...)` | ≥5 | `0x10284`: `(surf, [r5+0x50], [r5+0x4c], ..., [sp]=lr=[r5+0x50])`. libGAL `@0x3626233c` reads r0..r3 + `[sp,#0x30]`. |
-| `gcoSURF_Lock(surf, phys?, logical?)` | 3 | Stock Lock @0x3625eb24 clears r3 before branching to LockEx. At plugin +0x104f8 r3 is scratch. |
+| `gcoSURF_MapUserSurface(surf, alignment, logical, physical)` | 4 | `0xd2f8`: temporary destination surface, caller memory in r2, physical=-1. Stock `0x3625c2a0` keeps r0–r3. |
+| `gcoSURF_SetWindow(surf,x,y,w,h)` | 5 | `0x10284`: r3=[buf+0x4c], [sp]=[buf+0x50]. Stock `0x36262384–90` stores the dimensions. |
+| `gcoSURF_Lock(surf, physical[], logical[])` | 3 | At `0x104f8` r3 is scratch. The stock entry `0x3625eb24` clears it before calling LockEx. |
 | `gcoSURF_Unlock(surf, ?)` | 2 | `0x32e0`: `(surf, 0)`. |
 | `gcoSURF_GetSize(surf, *w, *h, *depth)` | 4 | `0xb14c`: `(surf, r4+36, r4+40, ...)`. libGAL `@0x3625c7e8` reads r0..r3. |
-| `gcoSURF_GetAlignedSize/GetFormat/GetTiling/GetColorType` | 2–4 out-pointers | libGAL `@0x3625c86c / c9e4 / cdc4 / 6198c`. |
-| `gcoSURF_QueryFormat`, `gcoSURF_CopyPixels` | large static helpers | libGAL `@0x36260034` (frame 0x3b0) and `@0x36264544` (frame 0x9c). |
+| `gcoSURF_GetAlignedSize(surf,*w,*h,*stride)`, `GetTiling(surf,*tiling)`, `GetColorType(surf,*colorType)` | 4, 2, 2 | Stock `0x3625c86c / 0x3625cdc4 / 0x3626198c`. |
+| `gcoSURF_GetFormat(surf,*type,*format)` | 3 | Stock `0x3625c9fc–0x3625ca10` writes type via r1 and format via r2. Plugin `0xb530` passes its format field in r2. |
+| `gcoSURF_QueryFormat(format, **descriptor)` | 2 | Stock `0x36260034` calls the lookup helper at `0x362aa898`, which writes one descriptor pointer via r1. |
+| `gcoSURF_CopyPixels(src,dst,sx,sy,dx,dy,w,h)` | 8 | Plugin `0xd4d0` puts its existing surface in r0 and the temporary mapped readback surface in r1. Stock `0x362647e4–0x36264804` builds the CPU descriptor with those origins. |
 | `gco2D_SetSource(engine, &gcsRECT)` | 2 | `0x5804`: `(r5=engine, &sp+24)`. libGAL `@0x362545ec`: `ldm`-validates 4 coords vs 65536. |
-| `gco2D_SetTarget(engine, ...)` | ≥5 | `0x50fc`: `(engine, [buf+0x1c], [buf+0x2c], 0, 0)`. libGAL `@0x362548f0` → `gco2D_SetTargetEx`. |
+| `gco2D_SetTarget(engine,address,stride,rotation,width)` | 5 | `0x50fc` passes [buf+0x1c] and [buf+0x2c] by value, rotation=width=0. Stock `0x36254914–24` forwards those five arguments to SetTargetEx with height=0. At lead `0ab26d11` the shim gates address resolution on stride=0. |
 | `gco2D_SetClipping(engine, &gcsRECT)` | 2 | `0x5718`, `0x771c`. libGAL `@0x36254760`: `ldm r1,{r0-r3}`. |
-| `gco2D_Blit(engine, numRects, &rects, rop, ...)` | ≥6 | `0x58fc`: `(r5=engine, 1, r7=&rect, 204(0xCC), 204, surfaceVal)`. `0x78f0` similar. libGAL `@0x36255080`. |
-| `gco2D_FilterBlitEx2(engine, ...)` | ≥14 | `0x6a60` sets a large parameter block (`[sp+0x30..0x6c]`). libGAL `@0x36255c90` frame `0x2c`, reads stack args to `[sp,#0x90]`. |
+| `gco2D_Blit(engine,count,rects,fgRop,bgRop,format)` | 6 | `0x58fc` and `0x78f0` use two stack arguments. Stock `0x362550ac` and `0x362550fc` read them. |
+| `gco2D_SetGenericSource` | 10 | Plugin `0x121bc`: address array in r1, count in r2, stride array in r3. Stock `0x362570e0` loads the first address through the saved r1. |
+| `gco2D_FilterBlitEx2` | 22 | `0x6a60`: source addresses in r1; destination addresses at [sp+0x1c], rectangles at [sp+0x18/0x40], destination subrect at [sp+0x44]. Stock `0x36255c90` uses an 0x50-byte total frame and reads the subrect at [sp+0x94]. |
 | `gco2D_Flush(engine)` | 1 | `0x2760`. **Real libGAL `@0x36256720` is literally `mov r0,#0; bx lr`** — a no-op. |
 | `gcoHAL_Commit(Hal, async)` | 2 | `0x4b20`: `(0, 1)`. |
 | `gcoHAL_Get2DEngine(Hal, &engine)` | 2 | libGAL `@0x36251628` does `str r4,[r5]` (writes engine handle to arg2). |
 | `gcoOS_DeviceControl(Os, cmd, inBuf, inSize, outBuf, outSize)` | **6** | `0x3ed0`: `(0, 0x7530, buf320, 320, buf320, 320)`, `buf[0]=38`. libGAL `@0x362f7fa4` saves arg2 in r6, builds a **32-byte wrapper**, and calls `ioctl(fd, r6, &wrapper)` at `@0x362f8064` with a 10000× EINTR retry (`movw r4,#0x2710`). |
-| `gcoOS_InitLocalDisplayInfo(&display, &info)` | 2 | `0x160c4`: `(sp+32, sp+28)`. The plugin preloads `*(u32*)(sp+0x20) = 0x31415926` (π); libGAL `@0x362fc74c` checks `[r0] == 0x31415926`. |
+| `gcoOS_InitLocalDisplayInfo(&display, &info)` | 2 | `0x160c4`: (sp+32, sp+28). Stock `0x362fc818` writes one Wayland-global pointer at sp+28. The stock plugin discards the cell after this call. |
 
 Also relevant: the plugin imports `wl_shm_buffer_get{,_data,_width,_height,_stride}`
 (libwayland-server), `wlxs_buffer_{load,read_pixels,width,height,free,init}`,

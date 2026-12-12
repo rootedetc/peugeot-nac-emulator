@@ -90,7 +90,7 @@ static void test_query_format(void) {
     const unsigned char *d = 0;
     gctUINT32 id = 0, bits = 0;
     nac_gal_soft2d_test_reset();
-    CHECK(gcoSURF_QueryFormat(212, &d, 0, 0) == 0);
+    CHECK(gcoSURF_QueryFormat(212, &d) == 0);
     CHECK(d != 0);
     memcpy(&id, d + 4, 4);   CHECK(id == 212);
     memcpy(&bits, d + 0x10, 4); CHECK(bits == 32);
@@ -100,7 +100,7 @@ static void test_query_format(void) {
         const void *ptrs[] = {
             g_fmtmeta[i].name, g_fmtsub_A, g_fmtmeta[i].sub_b,
         };
-        CHECK(gcoSURF_QueryFormat(g_fmtmeta[i].format, &d, 0, 0) == 0);
+        CHECK(gcoSURF_QueryFormat(g_fmtmeta[i].format, &d) == 0);
         CHECK(d == g_fmtdesc[i]);
         for (unsigned j = 0; j < sizeof(offsets) / sizeof(offsets[0]); j++) {
             gctUINT32 stored;
@@ -109,19 +109,19 @@ static void test_query_format(void) {
         }
     }
 
-    CHECK(gcoSURF_QueryFormat(211, &d, 0, 0) == 0);
+    CHECK(gcoSURF_QueryFormat(211, &d) == 0);
     memcpy(&bits, d + 0x10, 4); CHECK(bits == 32);       /* X8R8G8B8 */
-    CHECK(gcoSURF_QueryFormat(210, &d, 0, 0) == 0);
+    CHECK(gcoSURF_QueryFormat(210, &d) == 0);
     memcpy(&bits, d + 0x10, 4); CHECK(bits == 24);       /* R8G8B8 */
-    CHECK(gcoSURF_QueryFormat(300, &d, 0, 0) == 0);
+    CHECK(gcoSURF_QueryFormat(300, &d) == 0);
     memcpy(&bits, d + 0x10, 4); CHECK(bits == 16);       /* A4B4G4R4 */
-    CHECK(gcoSURF_QueryFormat(313, &d, 0, 0) == 0);
+    CHECK(gcoSURF_QueryFormat(313, &d) == 0);
     memcpy(&bits, d + 0x10, 4); CHECK(bits == 16);       /* B4G4R4A4 */
-    CHECK(gcoSURF_QueryFormat(102, &d, 0, 0) == 0);
+    CHECK(gcoSURF_QueryFormat(102, &d) == 0);
     memcpy(&bits, d + 0x10, 4); CHECK(bits == 8);        /* INDEX8 */
-    CHECK(gcoSURF_QueryFormat(316, &d, 0, 0) == 0);
+    CHECK(gcoSURF_QueryFormat(316, &d) == 0);
     memcpy(&bits, d + 0x10, 4); CHECK(bits == 32);       /* B8G8R8A8 */
-    CHECK(gcoSURF_QueryFormat(9999, &d, 0, 0) == -13);   /* mvn r0,#12 */
+    CHECK(gcoSURF_QueryFormat(9999, &d) == -13);   /* mvn r0,#12 */
 }
 
 /* ------------------------------------------------------------------ */
@@ -167,7 +167,7 @@ static void test_reference_surface(void) {
     gctUINT32 w = 0;
     nac_gal_soft2d_test_reset();
     CHECK(gcoSURF_Construct(0, 8, 8, 1, 6, 211, 1, &s) == 0);
-    CHECK(gcoSURF_ReferenceSurface(s, 0) == 0);
+    CHECK(gcoSURF_ReferenceSurface(s) == 0);
     CHECK(gcoSURF_Destroy(s) == 0);          /* refcount 2 -> 1, still alive */
     CHECK(gcoSURF_GetSize(s, &w, 0, 0) == 0);
     CHECK(w == 8);
@@ -181,7 +181,7 @@ static void test_construct_wrapper(void) {
     nac_gal_soft2d_test_reset();
     CHECK(gcoSURF_ConstructWrapper(0, &s) == 0);
     CHECK(s != 0);
-    CHECK(gcoSURF_SetWindow(s, 4, 6, 100, 50, 0, 0, 0) == 0);
+    CHECK(gcoSURF_SetWindow(s, 4, 6, 100, 50) == 0);
     CHECK(gcoSURF_GetSize(s, &w, &h, 0) == 0);
     CHECK(w == 100 && h == 50);              /* SetWindow seeds geometry */
     CHECK(gcoSURF_Destroy(s) == 0);
@@ -231,7 +231,7 @@ static void test_opaque_blit_to_fb(void) {
 
     /* plugin blit sequence: SetSource(@0x5804) then Blit(@0x58fc, ROP 0xCC) */
     CHECK(gco2D_SetSource(eng, &src_rect) == 0);
-    CHECK(gco2D_Blit(eng, 1, &dst_rect, 204, 204, 212, 0, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &dst_rect, 204, 204, 212) == 0);
 
     /* dest pixels at (8..71, 4..35) equal source pixels; fb base untouched */
     { int x, y;
@@ -287,7 +287,7 @@ static void test_alpha_blend(void) {
 
     CHECK(gco2D_SetSource(eng, &rect) == 0);
     CHECK(gco2D_EnableAlphaBlendAdvanced(eng, 1, 0, 0, 0, 255, 255) == 0);
-    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
 
     { unsigned char *d = fbmem;
       int er = (0 * 128 + 255 * 127) / 255;   /* 127 */
@@ -299,8 +299,8 @@ static void test_alpha_blend(void) {
       CHECK(d[3] == 0xff); }
 
     /* DisableAlphaBlend → plain copy again */
-    CHECK(gco2D_DisableAlphaBlend(eng, 0) == 0);
-    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
     CHECK(fbmem[0] == 0xff && fbmem[2] == 0x00);
     free(fbmem);
     free(srcmem);
@@ -330,7 +330,7 @@ static void test_clipping(void) {
     CHECK(gcoSURF_SetBuffer(client, 6, 212, 8 * 4, srcmem, 0) == 0);
     CHECK(gco2D_SetSource(eng, &rect) == 0);
     CHECK(gco2D_SetClipping(eng, &clip) == 0);
-    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
     /* inside the clip: blitted */
     CHECK(fbmem[(size_t)2 * 32 * 4 + 2 * 4] == 0xAB);
     CHECK(fbmem[(size_t)5 * 32 * 4 + 5 * 4] == 0xAB);
@@ -438,7 +438,7 @@ static void test_set_target_binding(void) {
                                    0, 212, 0, 4, 4) == 0); }
 
     /* blit lands in the FB (bound by the deferred SetTarget), not the client */
-    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212, 0, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
     { int hit = 0; size_t i;
       for (i = 0; i < (size_t)4 * 4 * 4; i++) if (srcmem[i] != 0x77) hit = 1;
       CHECK(hit == 0);                              /* client untouched */
@@ -462,8 +462,8 @@ static void test_global_color_fill(void) {
     CHECK(fbmem != 0);
     memset(fbmem, 0, (size_t)16 * 4 * 16);
     CHECK(gcoSURF_SetBuffer(fb, 6, 211, 64, fbmem, 0) == 0);
-    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng, 0x0000FF00u, 0, 0, 0, 0) == 0);  /* green */
-    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 0, 0, 0) == 0);
+    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng, 0x0000FF00u) == 0);  /* green */
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 0) == 0);
     /* green pixels in the rect (X8R8G8B8: byte1 = G) */
     CHECK(fbmem[(size_t)1 * 64 + 1 * 4 + 1] == 0xff);
     CHECK(fbmem[(size_t)2 * 64 + 4 * 4 + 1] == 0xff);
@@ -493,11 +493,18 @@ static void test_copy_pixels_and_map_user(void) {
     }
     CHECK(gcoSURF_SetBuffer(a, 6, 212, 64, amem, 0) == 0);
     CHECK(gcoSURF_SetBuffer(b, 6, 212, 64, bmem, 0) == 0);
-    CHECK(gcoSURF_CopyPixels(b, a, 0, 0, 0, 0, 0, 0) == 0);
-    CHECK(memcmp(amem, bmem, (size_t)16 * 4 * 16) == 0);
+    CHECK(gcoSURF_MapUserSurface(b, 0, bmem, 0xFFFFFFFFu) == 0);
+    CHECK(gcoSURF_CopyPixels(a, b, 2, 1, 0, 0, 5, 2) == 0);
+    CHECK(memcmp(amem + 64 + 8, bmem, 20) == 0);
+    CHECK(memcmp(amem + 128 + 8, bmem + 64, 20) == 0);
+    CHECK(bmem[20] == 0);
+    CHECK(bmem[128] == 0);
+    CHECK(gcoSURF_CopyPixels(a, b, 2, 1, 0, 3, 5, -2) == 0);
+    CHECK(memcmp(amem + 128 + 8, bmem + 192, 20) == 0);
+    CHECK(memcmp(amem + 64 + 8, bmem + 256, 20) == 0);
 
     /* MapUserSurface wraps caller memory */
-    CHECK(gcoSURF_MapUserSurface(b, 0, amem, 0xFFFFFFFFu, 0, 0) == 0);
+    CHECK(gcoSURF_MapUserSurface(b, 0, amem, 0xFFFFFFFFu) == 0);
     CHECK(gcoSURF_Lock(b, 0, &locked) == 0);
     CHECK(locked == (gctPOINTER)amem);
     CHECK(gcoSURF_GetAlignedSize(b, 0, 0, &stride) == 0);
@@ -531,7 +538,7 @@ static void test_16bpp_source(void) {
     srcmem[1] = 0x0000u;
     CHECK(gcoSURF_SetBuffer(client, 6, 300, 4, srcmem, 0) == 0);
     CHECK(gco2D_SetSource(eng, &rect) == 0);
-    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 300, 0, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 300) == 0);
     /* r = 12*17 = 204, g = 8*17 = 136, b = 4*17 = 68, a ignored (X8R8G8B8) */
     CHECK(fbmem[0] == 68);
     CHECK(fbmem[1] == 136);
@@ -556,7 +563,7 @@ static void test_noblit_switch(void) {
     memset(fbmem, 0x42, (size_t)32 * 8);
     CHECK(gcoSURF_SetBuffer(fb, 6, 211, 32, fbmem, 0) == 0);
     if (putenv("NAC_GAL_SOFT2D_NOBLIT=1") != 0) { CHECK(0); }
-    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 0, 0, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 0) == 0);
     CHECK((unsigned char)fbmem[0] == 0x42);      /* untouched */
     if (putenv("NAC_GAL_SOFT2D_NOBLIT=") != 0) { CHECK(0); }
     g_noblit = -1;                                /* re-arm detection */

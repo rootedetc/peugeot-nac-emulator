@@ -1010,10 +1010,9 @@ gceSTATUS gcoSURF_SetBuffer(gcoSURF Surf, gctUINT32 Type, gctUINT32 Format,
 
 /* MapUserSurface @0xd2f8: (surf, ?, userPtr, -1, ...) — wrap caller memory. */
 gceSTATUS gcoSURF_MapUserSurface(gcoSURF Surf, gctUINT32 Assembler,
-                                 gctPOINTER Memory, gctUINT32 Physical,
-                                 gctUINT32 a4, gctUINT32 a5, ...) {
+                                 gctPOINTER Memory, gctUINT32 Physical) {
     struct shim_surf *s = (struct shim_surf *)Surf;
-    (void)Assembler; (void)a4; (void)a5;
+    (void)Assembler;
     if (!surf_valid(Surf)) return GCVSTATUS_OK;
     if (s->owned && s->logical) { free(s->logical); s->owned = 0; }
     s->logical = (unsigned char *)Memory;
@@ -1030,10 +1029,8 @@ gceSTATUS gcoSURF_MapUserSurface(gcoSURF Surf, gctUINT32 Assembler,
 
 /* SetWindow @0x10284: (surf, x, y, w, h, ...) */
 gceSTATUS gcoSURF_SetWindow(gcoSURF Surf, gctUINT32 X, gctUINT32 Y,
-                            gctUINT32 W, gctUINT32 H,
-                            gctUINT32 a5, gctUINT32 a6, gctUINT32 a7, ...) {
+                            gctUINT32 W, gctUINT32 H) {
     struct shim_surf *s = (struct shim_surf *)Surf;
-    (void)a5; (void)a6; (void)a7;
     if (!surf_valid(Surf)) return GCVSTATUS_OK;
     s->window.left = (int)X; s->window.top = (int)Y;
     s->window.right = (int)(X + W); s->window.bottom = (int)(Y + H);
@@ -1089,13 +1086,11 @@ gceSTATUS gcoSURF_GetFormat(gcoSURF Surf, gctUINT32 *Type, gctUINT32 *Format) {
  * (reconstructed from the clean scalar table — layout-identical to the
  * shipped libGAL's entries; pointer words rewritten to local copies).
  * Unsupported formats return -13 like libGAL. */
-gceSTATUS gcoSURF_QueryFormat(gctUINT32 Format, gctPOINTER Info,
-                              gctUINT32 a2, gctUINT32 a3, ...) {
+gceSTATUS gcoSURF_QueryFormat(gctUINT32 Format, const unsigned char **Info) {
     const unsigned char *d;
-    (void)a2; (void)a3;
     d = fmt_desc_lookup(Format);
     if (!d) return GCVSTATUS_NOTSUPPORTED;
-    if (Info) memcpy(Info, &d, sizeof(d));
+    if (Info) *Info = d;
     return GCVSTATUS_OK;
 }
 
@@ -1116,8 +1111,7 @@ gceSTATUS gcoSURF_GetTiling(gcoSURF Surf, gctUINT32 *Tiling, ...) {
     return GCVSTATUS_OK;
 }
 
-gceSTATUS gcoSURF_ReferenceSurface(gcoSURF Surf, gctUINT32 a1, ...) {
-    (void)a1;
+gceSTATUS gcoSURF_ReferenceSurface(gcoSURF Surf) {
     if (surf_valid(Surf)) ((struct shim_surf *)Surf)->refcount++;
     return GCVSTATUS_OK;
 }
@@ -1139,31 +1133,37 @@ gceSTATUS gcoSURF_Destroy(gcoSURF Surf, ...) {
     return GCVSTATUS_OK;
 }
 
-/* CopyPixels @0xd4d0: CPU fallback surface→surface copy (argument order
- * Dst,Src per RE-VIV-SHIM §4.4; single callsite).  Rect arguments beyond
- * r0..r3 could not be pinned offline — the copy covers the overlapping
- * 1:1 extent of both surfaces, intersected with the destination window. */
-gceSTATUS gcoSURF_CopyPixels(gcoSURF Dst, gcoSURF Src, gctUINT32 a2,
-                             gctUINT32 a3, gctUINT32 a4, gctUINT32 a5,
-                             gctUINT32 a6, gctUINT32 a7, ...) {
-    struct shim_surf *d = (struct shim_surf *)Dst;
+/* Plugin @0xd4d0 copies from the existing surface (r0) to a temporary
+ * surface (r1) wrapping the readback buffer. Stock libGAL @0x362647e4
+ * and @0x36264804 place the source and destination origins in its CPU
+ * blit descriptor. A negative height selects vertically flipped output.
+ */
+gceSTATUS gcoSURF_CopyPixels(gcoSURF Src, gcoSURF Dst,
+                             gctINT32 SrcX, gctINT32 SrcY,
+                             gctINT32 DstX, gctINT32 DstY,
+                             gctINT32 Width, gctINT32 Height) {
     struct shim_surf *s = (struct shim_surf *)Src;
-    int w, h;
-    struct gcsRECT full;
-    (void)a2; (void)a3; (void)a4; (void)a5; (void)a6; (void)a7;
-    if (!surf_valid(Dst) || !surf_valid(Src)) return GCVSTATUS_OK;
-    if (!d->logical || !s->logical) return GCVSTATUS_OK;
-    w = s->w < d->w ? s->w : d->w;
-    h = s->h < d->h ? s->h : d->h;
-    if (d->window.right && d->window.bottom) {
-        if (w > d->window.right - d->window.left) w = d->window.right - d->window.left;
-        if (h > d->window.bottom - d->window.top) h = d->window.bottom - d->window.top;
+    struct shim_surf *d = (struct shim_surf *)Dst;
+    int x, y, h;
+    if (!surf_valid(Src) || !surf_valid(Dst) || !s->logical || !d->logical)
+        return GCVSTATUS_OK;
+    if (SrcX < 0 || SrcY < 0 || DstX < 0 || DstY < 0 ||
+        SrcX >= s->w || SrcY >= s->h || DstX >= d->w || DstY >= d->h ||
+        Width <= 0 || Height == (-2147483647 - 1))
+        return GCVSTATUS_OK;
+    h = Height < 0 ? -Height : Height;
+    if (Width > s->w - SrcX) Width = s->w - SrcX;
+    if (Width > d->w - DstX) Width = d->w - DstX;
+    if (h > s->h - SrcY) h = s->h - SrcY;
+    if (h > d->h - DstY) h = d->h - DstY;
+    for (y = 0; y < h; y++) {
+        int dy = DstY + (Height < 0 ? h - 1 - y : y);
+        for (x = 0; x < Width; x++) {
+            struct rgba px;
+            if (fetch_px(s, SrcX + x, SrcY + y, &px))
+                store_px(d, DstX + x, dy, &px);
+        }
     }
-    if (w <= 0 || h <= 0) return GCVSTATUS_OK;
-    full.left = 0; full.top = 0; full.right = w; full.bottom = h;
-    eng_lock();
-    blit_region(s, d, &full, &full);
-    eng_unlock();
     return GCVSTATUS_OK;
 }
 
@@ -1253,8 +1253,8 @@ gceSTATUS gco2D_EnableAlphaBlendAdvanced(gco2D Engine, gctUINT32 SrcPixelAlpha,
     return GCVSTATUS_OK;
 }
 
-gceSTATUS gco2D_DisableAlphaBlend(gco2D Engine, gctUINT32 a1, ...) {
-    (void)Engine; (void)a1;
+gceSTATUS gco2D_DisableAlphaBlend(gco2D Engine) {
+    (void)Engine;
     g_2d.alpha_enable = 0;
     return GCVSTATUS_OK;
 }
@@ -1272,10 +1272,8 @@ gceSTATUS gco2D_SetPixelMultiplyModeAdvanced(gco2D Engine, gctUINT32 Mode,
     return GCVSTATUS_OK;
 }
 
-gceSTATUS gco2D_SetSourceGlobalColorAdvanced(gco2D Engine, gctUINT32 Color,
-                                             gctUINT32 a2, gctUINT32 a3,
-                                             gctUINT32 a4, gctUINT32 a5, ...) {
-    (void)Engine; (void)a2; (void)a3; (void)a4; (void)a5;
+gceSTATUS gco2D_SetSourceGlobalColorAdvanced(gco2D Engine, gctUINT32 Color) {
+    (void)Engine;
     g_2d.src_global_color = Color;
     g_2d.src_global_color_set = 1;
     return GCVSTATUS_OK;
@@ -1287,11 +1285,10 @@ gceSTATUS gco2D_SetSourceGlobalColorAdvanced(gco2D Engine, gctUINT32 Color,
  * (Vivante's clear pattern).  Only ROP 0xCC is honoured (the only value the
  * plugin passes — anything else is on the omitted list). */
 gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rects,
-                     gctUINT32 Rop, gctUINT32 a4, gctUINT32 a5,
-                     gctUINT32 a6, gctUINT32 a7, ...) {
+                     gctUINT32 Rop, gctUINT32 a4, gctUINT32 a5) {
     struct shim_surf *src, *dst;
     gctUINT32 i;
-    (void)Engine; (void)Rop; (void)a4; (void)a5; (void)a6; (void)a7;
+    (void)Engine; (void)Rop; (void)a4; (void)a5;
     if (g_noblit == -1) {
         g_noblit = getenv("NAC_GAL_SOFT2D_NOBLIT") ? 1 : 0;
         if (g_trace == -1) g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
