@@ -43,9 +43,17 @@ if [ "${1:-}" = --prepare-only ]; then
     cpio -it < "$tmp/native.cpio"
     exit 0
 fi
+# Headless smoke runs (tools/native_qemu_smoke.py) use NAC_NATIVE_DISPLAY=none
+# plus a QMP socket for screendump; the owner's default stays the Cocoa window.
+display=${NAC_NATIVE_DISPLAY:-cocoa}
+case $display in cocoa|none) ;; *) echo "Bad NAC_NATIVE_DISPLAY=$display" >&2; exit 2 ;; esac
+set --
+if [ -n "${NAC_NATIVE_QMP:-}" ]; then
+    set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off"
+fi
 "$qemu" -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \
-    -display cocoa -monitor none -serial stdio -nic none \
+    -display "$display" -monitor none -serial stdio -nic none "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$tmp/boot.img" \
     -append 'console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/nac/native-init.sh' \
     -drive "file=$img/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on" \

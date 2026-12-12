@@ -1,9 +1,18 @@
 /* Included after decompiling board-rt.dtb. 2096 x 768 totals at 60 Hz. */
+/*
+ * The panel clock is a fixed-clock with no set_rate/round_rate op, so Linux
+ * 3.10 clk_set_rate() returns -EINVAL unless the request equals the current
+ * rate exactly. mxsfb_enable_controller() requests
+ * PICOS2KHZ(KHZ2PICOS(96583680 / 1000)) * 1000 = 1e9 / 10353 kHz = 96590000 Hz
+ * and, on failure ("lcd pixel rate set failed: -22"), returns BEFORE setting
+ * CTRL.RUN: the LCDIF never scans out and the display stays 640x480 black.
+ * Keep this value equal to that round-tripped rate.
+ */
 &{/clocks} {
     panel_clk: lcdif-clock {
         compatible = "fixed-clock";
         #clock-cells = <0>;
-        clock-frequency = <96583680>;
+        clock-frequency = <96590000>;
     };
 };
 &{/soc} {

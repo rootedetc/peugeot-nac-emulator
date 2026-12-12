@@ -144,7 +144,11 @@ configure_boot_waits() {
     nac_systemd_wait=15
     nac_dispcfg_wait=20
     nac_dispmgr_wait=45
-    if [ "${NAC_RT_MODE:-}:${NAC_RT_FAST_BOOT:-0}" = combined:1 ]; then
+    # The native framebuffer lane (run-native-qemu.sh, NAC_NATIVE_FB=1) runs
+    # mode=hmi; without it here NAC_RT_FAST_BOOT=1 was a silent no-op there
+    # and the boot sat ~80 s in these optional-name probes.
+    if [ "${NAC_RT_MODE:-}:${NAC_RT_FAST_BOOT:-0}" = combined:1 ] ||
+       [ "${NAC_RT_MODE:-}:${NAC_RT_FAST_BOOT:-0}:${NAC_NATIVE_FB:-0}" = hmi:1:1 ]; then
         nac_systemd_wait=2
         nac_dispcfg_wait=2
         nac_dispmgr_wait=2
