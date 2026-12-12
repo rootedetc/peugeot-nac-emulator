@@ -41,6 +41,8 @@ at nac-exploit-lab.
 | `notes/re/media-mms-launch-2026-12-10.md` | **Media:** `mms.service` multi-user closure gap and Slot 8 `ListDevices`/ownership analysis. |
 | `notes/re/sidebar-double-gear-2026-12-10.md` | **Sidebar visual bug:** root cause of double-gear Settings icon on left bar (role-4 compositor placement). |
 | `notes/re/carplay-emulator-plan-2026-12-10.md` | **CarPlay:** macOS QEMU USB probe, staged S1–S3 shim boundary, and real-iPhone passthrough verdict. |
+| `notes/re/nac-w4-hardware-boundary-inventory-2026-12-12.md` | **Native Stock-OS / Hardware boundary:** Wave 4 inventory mapping display/GPU, touch, VUC/CAN, storage, audio/USB UDC, and stock systemd unit gaps to QEMU/kernel drivers. |
+| `notes/re/native-stock-os-gaps-2026-12-12.md` | **Native Stock-OS `--stock-os` gaps:** live Slot 2 systemd-on-LCDIF boot findings and ranked P0–P5 hardware/kernel/compositor roadmap. |
 | `notes/STATUS-2026-12-09.md` | **Prior board:** wave-5 results and the December 9 wrap-up. |
 | `notes/STATUS-2026-12-08.md` | **Historical board:** full 2026-12-08 wave-4 investigation (kept, evidence intact). |
 | `notes/b8-det-2026-12-08.md` | Opt-in deterministic single-client startup stub: offline evidence and gated A/B recipe. |
