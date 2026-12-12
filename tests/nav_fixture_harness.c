@@ -91,6 +91,12 @@ int main(int argc, char **argv)
     }
     g_code_map = buf;
     g_code_len = (ulong)n;
+    if (!fdwatch_image(0)) fails++;
+    /* Reject a mismatched singleton literal in our private test buffer. */
+    buf[0x381ac344UL - NAVKIT_IMAGE_VA] ^= 1;
+    if (fdwatch_image(0)) fails++;
+    buf[0x381ac344UL - NAVKIT_IMAGE_VA] ^= 1;
+    if (g_fdwatch) fails++;
 
     /* --- 1. the words the analysis rests on, read from the pinned image - */
     want(NAVKIT_OBS_CONSUMER_VA + 0x54, img(NAVKIT_OBS_CONSUMER_VA + 0x54),

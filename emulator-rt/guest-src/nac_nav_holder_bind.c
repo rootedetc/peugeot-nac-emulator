@@ -634,6 +634,8 @@ static int navkit_bias(ulong *out)
  * 38f8b2a4..d4: r0 = manager from holder+4, r1 = CLocationStorage+0x34.
  * The latter vptr is (38f8b2ac + 8) + literal at 38f8b324 + 0x44. */
 #define LOCATION_OBSERVER_VPTR 0x3a474454UL
+static int g_fdwatch;
+static void ensure_fdwatch(void);
 static ulong slot_register(ulong self, ulong obs)
 {
     const ulong top = (ulong)g_fixture;
@@ -647,6 +649,7 @@ static ulong slot_register(ulong self, ulong obs)
     *(volatile u32 *)(top + FX_REG) = (u32)obs;
     emitf("NAC_NAV_HOLDER SLOT8 self=0x%lx r1=0x%lx stored=0x%lx n=%d\n",
           self, obs, (ulong)*(volatile u32 *)(top + FX_REG), n);
+    if (g_fdwatch && n == 1 && obs && !(obs & 3)) ensure_fdwatch();
     if (obs && !(obs & 3) && in_map(obs, 4, 0, 0)) {
         ulong vt = *(volatile u32 *)obs;
         emitf("NAC_NAV_HOLDER OBSERVER_PROBE obs=0x%lx w0=0x%lx mapped=1 "
@@ -840,6 +843,49 @@ static int image_read(ulong va, u32 *out, int n)
     if (!in_map(va, (ulong)n * 4, 1, 0)) return -1;
     for (i = 0; i < n; i++) out[i] = ((const u32 *)va)[i];
     return 0;
+}
+
+/* W4: stop (381ab2f0) unconditionally passes the singleton to
+ * 381ab24c. NULL + thread(18) + mutex(38) + kind(c) faults at 5c.
+ * Use the same idempotent factory as 37c8e3cc, never a synthetic lock.
+ * fdwatch is independent of the text tracing switches. */
+#define FDWATCH_INIT 0x381ac2d8UL
+#define FDWATCH_SLOT 0x3ab6997cUL
+static int fdwatch_image(ulong bias)
+{
+    static const u32 pins[][2] = {
+        {FDWATCH_INIT, 0xe92d4038}, {0x381ac2e4, 0xe5904010},
+        {0x381ac2f0, 0xe3a00f4e}, /* new(312) */
+        {0x381ac300, 0xebffff2e}, /* ctor */
+        {0x381ac30c, 0xe5845010}, {0x381ac334, 0xeafffb9e},
+        {0x381ac344, FDWATCH_SLOT - 0x10 - 0x381ac2e8},
+        {0x381ac348, FDWATCH_SLOT - 0x10 - 0x381ac310},
+        {0x381ab33c, FDWATCH_SLOT - 0x10 - 0x381ab2f4},
+        {0x381ab250, 0xe2800018}, {0x381ab258, 0xeb023bb7},
+        {0x3823a150, 0xe2806038}, {0x3823a164, 0xebe5c396}
+    };
+    unsigned i;
+    u32 w;
+    for (i = 0; i < sizeof pins / sizeof pins[0]; ++i)
+        if (image_read(bias + pins[i][0], &w, 1) || w != pins[i][1])
+            return 0;
+    return 1;
+}
+
+static void ensure_fdwatch(void)
+{
+    ulong slot = g_bias + FDWATCH_SLOT;
+    if (!in_map(slot, 4, 0, 1) || !fdwatch_image(g_bias)) {
+        emitf("NAC_NAV_HOLDER FDWATCH refused=map_or_image\n");
+        return;
+    }
+    if (rd(slot)) {
+        emitf("NAC_NAV_HOLDER FDWATCH existing=0x%lx\n", (ulong)rd(slot));
+        return;
+    }
+    emitf("NAC_NAV_HOLDER FDWATCH init slot=0x%lx\n", slot);
+    ((void (*)(void))(g_bias + FDWATCH_INIT))();
+    emitf("NAC_NAV_HOLDER FDWATCH after=0x%lx\n", (ulong)rd(slot));
 }
 
 /* b/bl from `at` to `target`, or 0 when the displacement does not fit. */
@@ -1402,6 +1448,7 @@ __attribute__((constructor)) static void init(void)
     if (env_on("NAC_NAV_HOLDER_TRACE_PERS")) g_trace_pers = 1;
     if (env_on("NAC_NAV_HOLDER_TRACE_FD04")) g_trace_fd04 = 1;
     read_comm(comm, sizeof comm);
+    g_fdwatch = sel && streq(sel, "fdwatch") && streq(comm, "NavKitApp");
     comms = getenv("NAC_NAV_HOLDER_COMMS");
     if (!comms || !*comms) comms = "NavKitApp";
     if (!comm_listed(comms, comm)) {

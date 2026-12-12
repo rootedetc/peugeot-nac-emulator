@@ -624,6 +624,7 @@ start_nav_stack() {
             # (0x3824fd04): a first-word redirection restored on unload, so
             # the run's evidence must say so (see the nav-holder plan note).
             case "${NAC_RT_NAV_HOLDER_TRACE:-0}" in
+                fdwatch) nac_holder_env="$nac_holder_env NAC_RT_NAV_HOLDER_TRACE=fdwatch" ;;
                 pers|fd04|both)
                     nac_holder_env="$nac_holder_env NAC_RT_NAV_HOLDER_TRACE=${NAC_RT_NAV_HOLDER_TRACE}" ;;
             esac
