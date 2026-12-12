@@ -228,9 +228,9 @@ class GuestWiring(unittest.TestCase):
         src = LAUNCHER.read_text()
         self.assertIn("stage_media_cas()", src)
         self.assertIn("NAC_MEDIA_CAS_FIXTURE_READY path=", src)
-        self.assertIn("media) stage_media_cas", src)
+        self.assertIn("                stage_media_cas\n", src)
         # ordering: staging must be its own case block ahead of the provider
-        stage_at = src.index("media) stage_media_cas")
+        stage_at = src.index("                stage_media_cas\n")
         provider_at = src.index("                start_media_provider\n")
         self.assertLess(stage_at, provider_at)
 

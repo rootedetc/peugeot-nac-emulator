@@ -252,7 +252,7 @@ class MediaModeIsForwardedToTheGuest(unittest.TestCase):
 
     def test_verbatim_passthrough_forwards_the_media_mode(self):
         import re
-        m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", self.src, re.S)
+        m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?'\):\n", self.src, re.S)
         self.assertIsNotNone(m, "the verbatim passthrough list moved; update this test")
         self.assertIn("'NAC_TILE_MMS_MODE'", m.group(0))
 
@@ -265,7 +265,7 @@ class MediaModeIsForwardedToTheGuest(unittest.TestCase):
         # Names the guest reads that a host knob sets.
         for knob in ("NAC_TILE_MMS_MODE",):
             self.assertIn(knob, guest, f"{knob} is not read by the guest scripts")
-            m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?\):", self.src, re.S)
+            m = re.search(r"for name in \('NAC_MOCK_BROKER'.*?'\):\n", self.src, re.S)
             self.assertIn(f"'{knob}'", m.group(0),
                           f"{knob} is read in the guest but not forwarded by qemu_rt3")
 

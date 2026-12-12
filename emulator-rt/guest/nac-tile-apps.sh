@@ -1426,6 +1426,54 @@ stage_media_jukebox() {
     return 0
 }
 
+# The manager watches Plugin.Instance%d names via NameOwnerChanged. The
+# player selects jukebox mode from argv[0]. Keep it alive while Media runs.
+start_live_jukebox() (
+    owned com.contiautomotive.Multimedia || {
+        echo "NAC_MMS_JUKEBOX_SKIP reason=no_owner"
+        return 1
+    }
+    NAC_TILE_MMS_INDEX=1
+    NAC_TILE_MEDIA_JBX_ROOT=/media/datastore_rw/jukebox
+    stage_media_jukebox || return 1
+    nac_ensure_dbdir "$(nac_mms_rw_dir)" || return 1
+    player=$NAC_DIR/jukebox-player
+    pidfile=$work/jukebox.pid
+    pid=$(cat "$pidfile" 2>/dev/null)
+    if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+        /bin/ln -sf /usr/bin/media-player "$player" || return 1
+        /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" PULSE_RUNTIME_PATH=/var/run/pulse \
+            "$player" -u jukebox \
+            >"$work/jukebox.log" 2>&1 &
+        pid=$!
+        echo "$pid" >"$pidfile"
+        echo "NAC_MMS_JUKEBOX_START pid=$pid"
+    fi
+    attempt=0
+    while [ "$attempt" -lt 20 ]; do
+        attempt=$((attempt + 1))
+        reply=$(dbus-send --system --print-reply --reply-timeout=2000 \
+            --dest=com.contiautomotive.Multimedia /com/contiautomotive/Multimedia \
+            com.contiautomotive.Multimedia.Manager.ListDevices int32:0 2>&1)
+        rc=$?
+        kill -0 "$pid" 2>/dev/null || break
+        if [ "$rc" = 0 ] && printf '%s\n' "$reply" | awk '
+            /struct \{/ { inside=1 }
+            inside && $1=="string" && $2=="\"jukebox\"" { matched=1 }
+            /\}/ { if (inside && matched) found=1; inside=matched=0 }
+            END { exit !found }'; then
+            echo "NAC_MMS_JUKEBOX_LISTED pid=$pid attempt=$attempt"
+            printf '%s\n' "$reply" | sed 's/^/NAC_MMS_JUKEBOX_REPLY /'
+            return 0
+        fi
+        sleep 1
+    done
+    echo "NAC_MMS_JUKEBOX_UNCONFIRMED pid=$pid rc=$rc reply=$reply"
+    tail -12 "$work/jukebox.log" 2>/dev/null
+    return 1
+)
+
 start_media_indexer() {
     [ "${NAC_TILE_MMS_INDEX:-0}" = 1 ] || {
         echo "NAC_MMS_INDEX_OFF switch=${NAC_TILE_MMS_INDEX:-unset}"
@@ -1638,7 +1686,14 @@ start_one() {   # tile
     # The Media CAS fixture must be on disk BEFORE the app opens the DB, so it
     # is staged ahead of the provider/launch sequence, not inside it.
     case "$t" in
-        media) stage_media_cas; stage_media_jukebox ;;
+        media)
+            if [ "${NAC_TILE_MMS_MODE:-off}" = jukebox ]; then
+                start_live_jukebox || echo "NAC_MMS_JUKEBOX_FAILED"
+            else
+                stage_media_cas
+                stage_media_jukebox
+            fi
+            ;;
     esac
     case "$t" in
         nav) start_nav_stack ;;
@@ -1661,7 +1716,9 @@ start_one() {   # tile
             # therefore skipped unless the run explicitly asks for both
             # (NAC_TILE_MMS_MODE=mock + NAC_MMS_MOCK_WITH_INDEX=1) - and even
             # then the run logs which one owned the bus.
-            start_media_indexer
+            if [ "${NAC_TILE_MMS_MODE:-off}" != jukebox ]; then
+                start_media_indexer
+            fi
             if [ "${NAC_TILE_MMS_MODE:-${NAC_MMS_MODE:-off}}" = mock ] && \
                [ "${NAC_TILE_MMS_INDEX:-0}" = 1 ] && \
                [ "${NAC_MMS_MOCK_WITH_INDEX:-0}" != 1 ]; then

@@ -42,18 +42,10 @@
 #                                its D-Bus signature is instead captured
 #                                read-only from the Introspect reply as
 #                                NAC_RT_MMS_CREATE_SIG.
-#   NAC_RT_MMS_CREATE_JUKEBOX=1  after owned=1, make one read-write
-#                                Manager.CreateCustomDevice call against the
-#                                running mms - the shipped unit's own jukebox
-#                                fork path (int32:2050 = device type 0x802,
-#                                notes/re/media-stockwriter-2026-12-07.md 2.3;
-#                                D-Bus signature (is) confirmed read-only by
-#                                the Wave 27 Slot 8 Introspect capture). The
-#                                call is followed by one read-only
-#                                Manager.ListDevices so the run logs what the
-#                                fork changed (default 0: no call at all).
-#                                NAC_RT_MMS_JUKEBOX_REG stays strictly
-#                                read-only unless THIS knob is set.
+#   NAC_RT_MMS_CREATE_JUKEBOX=1  historical negative probe only. Type 2050
+#                                selects ipod-player and empty args have
+#                                caused loss of service. Disabled in live
+#                                NAC_TILE_MMS_MODE=jukebox mode.
 #
 # Markers:
 #   NAC_RT_MMS_SERVICE_SKIPPED        knob off (the default boot)
@@ -231,14 +223,9 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
             echo "NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=read_only_probe"
         fi
     fi
-    # Opt-in read-write probe (NAC_RT_MMS_CREATE_JUKEBOX=1, default 0): one
-    # Manager.CreateCustomDevice call - the shipped unit's own jukebox fork
-    # path (int32:2050 = device type 0x802 per the stockwriter note 2.3;
-    # string:jukebox = the device name). Its D-Bus signature (is) was
-    # confirmed read-only by the Wave 27 Slot 8 Introspect capture, so the
-    # call is no longer signature-blind. Followed by one read-only
-    # Manager.ListDevices so the run logs what the fork changed.
-    if [ "${NAC_RT_MMS_CREATE_JUKEBOX:-0}" = "1" ]; then
+    # Keep the historical (iss) probe out of real player registration.
+    if [ "${NAC_RT_MMS_CREATE_JUKEBOX:-0}" = "1" ] && \
+       [ "${NAC_TILE_MMS_MODE:-off}" != jukebox ]; then
         nac_mms_owned=$(dbus-send --system --print-reply --reply-timeout=1000 \
             --dest=org.freedesktop.DBus /org/freedesktop/DBus \
             org.freedesktop.DBus.NameHasOwner \
