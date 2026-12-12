@@ -172,7 +172,8 @@ class GuestUnitsStatic(unittest.TestCase):
                          data['Service.ExecStart'])
 
     def test_guest_scripts_parse(self):
-        for script in ('galcore-stub.sh', 'gal-bind.sh'):
+        for script in ('galcore-stub.sh', 'gal-bind.sh', 'dispmgr-watch.sh',
+                       'report-watch.sh'):
             r = subprocess.run(['/bin/sh', '-n', str(SHIM_DIR / script)],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -198,6 +199,39 @@ class GuestUnitsStatic(unittest.TestCase):
 
 class MaskFilterAndCpioAssembly(unittest.TestCase):
     """Pure-python: mask filtering + member set, on synthetic inputs."""
+
+    def test_report_observer(self):
+        import gzip
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            out = Path(tmp) / 'gal.cpio.gz'
+            for flag in ('0', '1'):
+                with patch.dict(os.environ, NAC_STOCK_REPORT_TRACE=flag):
+                    build_gal_shim_overlay.build_overlay_cpio(
+                        'shim', base, self._libgal(tmp), out)
+                files = {r['name']: r['body'] for r in
+                         stock_full_boot.cpio_parse(
+                             gzip.decompress(out.read_bytes()))}
+                self.assertEqual(sum('report-watch' in k for k in files),
+                                 3 if flag == '1' else 0)
+            script = files['nac-full/scripts/report-watch.sh'].decode()
+            self.assertNotIn('systemctl start', script)
+            self.assertNotIn('systemctl restart', script)
+            commands = '''sleep() { :; }
+systemctl() { echo ActiveState=active; }
+journalctl() { echo "main process exited, status=127/NOTFOUND"; }
+'''
+            result = subprocess.check_output(
+                ['sh', '-c', commands + script.replace(
+                    'read -r up rest < /proc/uptime',
+                    'read -r up rest < /dev/null')],
+                text=True)
+            self.assertEqual(result.count('NAC_REPORTWATCH_SAMPLE'), 5)
+            self.assertIn('NAC_REPORTWATCH_REPORT ActiveState=active', result)
+            self.assertIn('NAC_REPORTWATCH_JOURNAL', result)
+            self.assertIn('status=127', result)
+            self.assertIn('NAC_REPORTWATCH_DONE', result)
 
     def _write_synthetic_base(self, tmp, mask_body: bytes) -> Path:
         import gzip

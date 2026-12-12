@@ -27,6 +27,12 @@ disappear with the QEMU snapshot):
                           copy, so the only way to unmask is to replace the
                           packed mask.list)
 
+  NAC_STOCK_DISPMGR_TRACE=1 adds the passive dispmgr-watch observer;
+  NAC_STOCK_REPORT_TRACE=1 adds the passive report-watch observer
+  (report unit/timer/broker/HMI status — why the stock report has not
+  started). Both observers are RAM-only, observation-only, and reversible
+  by unsetting the flag (byte-identical default assembly).
+
 The mask.list is extracted from the BASE image when the base carries it (the
 authoritative packed copy, including the NAC_RT_DATETIME_DAEMON conditional);
 otherwise it falls back to the stock-overlay source with an explicit
@@ -147,6 +153,21 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                  b'[Unit]\nDefaultDependencies=no\nAfter=nac-prepare.service\n'
                  b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
                  b'ExecStart=/bin/sh /run/nac-full/dispmgr-watch.sh\n', 0o644),
+            ])
+        # Minimal reversible report-unit/timer observer: records WHY the
+        # report has not started (ordering/broker/HMI status) while the
+        # boot is still young. Opt-in, RAM-only, observation only.
+        if os.environ.get('NAC_STOCK_REPORT_TRACE') == '1':
+            units = 'nac-full/run/systemd/system/'
+            members.extend([
+                ('nac-full/scripts/report-watch.sh',
+                 (SHIM_DIR / 'report-watch.sh').read_bytes(), 0o755),
+                (units + 'nac-full-os.target.d/zz-report-watch.conf',
+                 b'[Unit]\nWants=nac-report-watch.service\n', 0o644),
+                (units + 'nac-report-watch.service',
+                 b'[Unit]\nDefaultDependencies=no\nAfter=nac-prepare.service\n'
+                 b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
+                 b'ExecStart=/bin/sh /run/nac-full/report-watch.sh\n', 0o644),
             ])
         lib_bytes = libgal.read_bytes()
         members.append(('nac-full/scripts/with-gal-shim', marker, 0o644))
