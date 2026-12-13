@@ -1,0 +1,405 @@
+{
+  "schema": "p0-lvds-evidence-summary/1",
+  "run": "p0-vsync-carousel-slot3",
+  "description": "Wave 63 Slot 3: with QEMU modelling the LCDIF VSYNC-edge interrupt (aa7fd015), the stock-OS boot carries ZERO \"mxs wait for vsync timeout\" lines (down from the 303/boot the patch header records for Slot 3 and 318/boot for Slot 4), and the W63 stock-Wayland carousel lane keeps putting real chrome on /dev/fb0 (frames_lit=true, 1920x720 nonblack=335891, verdict=p0-genuine-compositing) while the stock report completes (NAC_FULLOS_REPORT_DONE, report_timeout=false, 0 tracked failed units). The stock DateTimeDisp PCL is fully seeded (NAC_DATETIMEDISP_DONE ok=1, SettingsSharedMemory::getDateTimeDisp : TRUE) and the stock vehicle HOME command is wired (NAC_STOCK_WAYLAND_LUC_ENABLE=1, NAC_STOCK_WAYLAND_HOME_CMD=0x20). Input stays no-claim: the click target (960,360) is black empty field in this lane's frame and the tablet is not seat-bound in this run.",
+  "source_dir": "/tmp/w63-p0-carousel-vsync-slot3 (unsanitized original; console.log and the 21 PNG frames are deliberately NOT committed)",
+  "commit_under_test": "e8c8b3d8",
+  "provenance": {
+    "witness_sha256": "0d36c8190a6112c3d1ed1879e2e50a43f5c168a5aeaf57cc02430381745d95db",
+    "run_native_qemu_sh_sha256": "1c7e968af45afe8a11505b00ad8d2f53927c394817c775dc8632e298febd3896",
+    "witness_tool": "tools/native_p0_witness.py",
+    "launcher_sha256_recorded_by_run": "1c7e968af45afe8a11505b00ad8d2f53927c394817c775dc8632e298febd3896",
+    "commit_boundary_note": "The run dir records no git SHA. Verifiable anchors: the two blobs the witness pins (witness 0d36c819..., launcher 1c7e968a...) are byte-identical from aa7fd015 to ccf25998 and at e8c8b3d8, and the console carries exactly the e8c8b3d8 guest markers (NAC_STOCK_WAYLAND_LUC_ENABLE=1, NAC_STOCK_WAYLAND_HOME_CMD=0x20, NAC_DATETIMEDISP_DONE ok=1) together with a gal-shim cpio built by the pre-refactor builder (mask_src=overlay-source, members=26, no refreshed= counter), with no NAC_FULLOS_REPORT_SPAN line (added by 18ad492e) and no NAC_INPUT_SEAT line (added by 9dbf1388); the libGAL shim the run built is 7949d644..., i.e. the nac_gal_soft2d.c that predates caa61162. The commit is therefore identified from the guest markers, not from a SHA the run wrote.",
+    "libgal_shim_sha256": "7949d644ac21eb66bb30d6b2fe848bde89a8bff030d2793ad2d36dbc7c1d653b",
+    "nac_wayland_egl_so_sha256": "a71f20321a55f264da1b69121db46881cf18d926f369d441750e32717fd4bb89",
+    "worktree_observed_in_console": "/Users/marko/.zeron/worktrees/peugeot/swift-maple (the guest-src paths the launcher printed; the worktree copy today is at caa61162, i.e. NEWER than the content under test - this run does not describe that tree)"
+  },
+  "honesty_invariants": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  },
+  "mode": "stock-os-p0",
+  "display": "none",
+  "slot": "Slot 3",
+  "qemu": {
+    "pid": 81891,
+    "snapshot_on": true,
+    "gate": {
+      "held": true,
+      "slot": "3",
+      "slot_pref": "3",
+      "slots": "10"
+    },
+    "argv_summary": "<host>/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -serial stdio -nic none -qmp unix:<gate-run>/q.sock,server=on,wait=off -kernel <firmware>/images/zImage -dtb <run-tmp>/nac-native/board.dtb -initrd <run-tmp>/nac-native/boot.img -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=<firmware>/images/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3",
+    "argv_sha256": "e1927605dc6cb7ed24a86b35909179a6ea77070bd12f4ff4fbf0b0eb94aca757",
+    "note": "argv_sha256 is over the tokenized argv (host/firmware/gate/run-tmp paths replaced by <host>/<firmware>/<gate-run>/<run-tmp>); the untokenized string exists only in the uncommitted /tmp original"
+  },
+  "flags": {
+    "NAC_STOCK_LVDS": "1 (platform=conti,lvds_display_driver status=okay)",
+    "NAC_STOCK_GAL_SHIM": "1 (native_fb_bridge=excluded mode=genuine-stock-display diag=0)",
+    "NAC_STOCK_INPUT": "absent in this run (the seat-bound input overlay is 9dbf1388, later than this content)",
+    "qemu_lcdif_vsync_model": "on (tools/patches/qemu-11.1.4-lcdif-vsync.patch, aa7fd015)",
+    "NAC_STOCK_WAYLAND_LUC_ENABLE": "1",
+    "NAC_STOCK_WAYLAND_HOME_CMD": "0x20",
+    "mesa_wayland_clients": "on, unchanged from the W62 lane (Mesa 13.0.6 softpipe + libNacWaylandEgl drop-in for the three HMI client units; wayland.service keeps the stock compositor + scoped 32-symbol libGAL shim)"
+  },
+  "vsync": {
+    "qemu_patch": "tools/patches/qemu-11.1.4-lcdif-vsync.patch (aa7fd015 \"lcdif: model the LCDIF VSYNC-edge interrupt mxsfb waits on\")",
+    "what_it_models": "upstream imx6ul-lcdif only raised CTRL1.CUR_FRAME_DONE_IRQ while the stock mxsfb driver arms CTRL1.VSYNC_EDGE_IRQ_EN and waits on CTRL1.VSYNC_EDGE_IRQ, so every MXCFB_WAIT_FOR_VSYNC burned the 500-jiffy (HZ=500 -> 1 s) timeout and returned -ETIME at a 1.003 s cadence",
+    "mxs_wait_for_vsync_timeout_lines": 0,
+    "mxcfb_wait_for_vsync_timer_expired_lines": 0,
+    "baseline_before_patch_per_slot": "318x slot 4 / 303x slot 3 (patch header); the W62 Mesa run recorded in this directory still shows 7",
+    "lcdif_init_lines": [
+      "[    3.257239] mxsfb 2400000.lcdif: failed to find mxc display driver",
+      "[    3.259682] mxsfb 2400000.lcdif: initialized"
+    ],
+    "detail": "Zero vsync timeouts in a 346.1 s wall / full-report boot, i.e. the mxsfb wait path that throttled winston's vsync-worker/barrier repaint loop to ~1 fps is gone on this lane. This run does not by itself show a higher repaint rate: all nine pre/control/post frames are still byte-identical (see frames), so the cadence improvement is not measurable from this console - only the absence of the 1 s timeouts is."
+  },
+  "stock_wayland_hmi": {
+    "markers": [
+      "NAC_STOCK_WAYLAND_LUC_ENABLE=1",
+      "NAC_STOCK_WAYLAND_HOME_CMD=0x20",
+      "NAC_DATETIMEDISP_BEGIN app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 temp=1 rct=/tmp/nac/assets/rct-master-datetimedisp.itz",
+      "NAC_DATETIMEDISP_RCT_STAGE app=ovip-sys-hmi-uifwkmasterprocess rct=/tmp/nac/assets/rct-master-datetimedisp.itz copies=15",
+      "NAC_DATETIMEDISP_SEED_RC rc=0",
+      "NAC_DATETIMEDISP_DONE ok=1 app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 temp=1"
+    ],
+    "datetimedisp_done_ok1": true,
+    "settings_shared_memory_getdatetimedisp_true_lines": 28,
+    "detail": "The stock DateTimeDisp PCL is seeded before the HMI starts and the shipped client reads it back (SettingsSharedMemory::getDateTimeDisp : TRUE, 28 shm log rows), and the vehicle HOME command is the stock 0x20 on the LUC lane. The HOME 0x20 path itself is not exercised in this run: no counted requestShow / home proof is recorded here."
+  },
+  "mesa_wayland_client_stack": {
+    "same_as": "p0-mesa-wayland-slot3.json#mesa_wayland_client_stack - unchanged on this lane: the staged client dir and the libNacWaylandEgl shim bytes are identical to that run, and the full Mesa/EGL ABI, symbol-closure and struct-layout audit lives there",
+    "mesa_version": "13.0.6 (libegl1-mesa / libgles2-mesa / libgl1-mesa-dri 13.0.6-1~bpo8+1 armhf, emulator-rt/debs)",
+    "client_library_dir": "/tmp/nac-mesa-client",
+    "client_hook": "LD_LIBRARY_PATH=/tmp/nac-mesa-client + LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so + EGL_PLATFORM=wayland + GALLIUM_DRIVER=softpipe on the three HMI client units ONLY; wayland.service keeps the stock compositor + scoped libGAL shim",
+    "compositor_side": "stock wayland-viv-compositor (libwlxs-viv-output.so + scoped /tmp/nac/gal-shim/libGAL.so) -> /dev/fb0; no Mesa in the compositor",
+    "dropin_units": [
+      "ovip-sys-hmi-uifwkappprocess.service",
+      "ovip-sys-hmi-systemapp.service",
+      "ovip-sys-hmi-uifwkmasterprocess.service"
+    ],
+    "wayland_egl_shim_sha256": "a71f20321a55f264da1b69121db46881cf18d926f369d441750e32717fd4bb89",
+    "console_marker": "NAC_GAL_BIND mesa_client=/tmp/nac-mesa-client wayland_egl=staged",
+    "caveat": "no LD_DEBUG in this run and the HMI units inherit stderr, so the clean console is not proof of a clean client bind"
+  },
+  "gal_shim": {
+    "scoped_bind": "LD_LIBRARY_PATH=/tmp/nac/gal-shim on wayland.service only (no global /usr/lib/libGAL.so bind)",
+    "cpio_members": 26,
+    "cpio_bytes": 52910,
+    "mask_src": "overlay-source",
+    "mask_removed": [
+      "wayland.service"
+    ],
+    "libgal_sha256": "7949d644ac21eb66bb30d6b2fe848bde89a8bff030d2793ad2d36dbc7c1d653b",
+    "markers": [
+      "NAC_GAL_BIND_BEGIN pid=1810",
+      "NAC_GAL_BIND state=scoped shim=/tmp/nac/libGAL.so dir=/tmp/nac/gal-shim",
+      "NAC_GAL_BIND mesa_client=/tmp/nac-mesa-client wayland_egl=staged",
+      "NAC_GAL_BIND_DONE"
+    ],
+    "note": "nac-xvfb.service is condition-skipped in this lane (ConditionPathExists=!/run/nac-full/with-gal-shim): the stock wayland.service compositor owns the display and /tmp/.X11-unix/X0 is never created."
+  },
+  "verdict": {
+    "pass": false,
+    "rendering": "p0-genuine-compositing",
+    "input": "no-claim",
+    "report_timeout": false,
+    "last_confirmed_stage": "NAC_FULLOS_REPORT_DONE",
+    "wall_s": 346.1,
+    "input_phase_started": "report-done",
+    "detail": "rendering=p0-genuine-compositing: the nine pre/control/post frames are exact-dims 1920x720 with nonblack=335891 and identical bytes (stock left/right sidebars). pass stays false because the witness gate also needs a causal input response, which this lane does not have: the click at (960,360) lands on the black centre field and no frame changes."
+  },
+  "report_stack": {
+    "markers": [
+      "NAC_FULLOS_REPORT_BEGIN pid=4223 uptime=121.06",
+      "NAC_FULLOS_REPORT_DONE"
+    ],
+    "stage_timeline": [
+      {
+        "marker": "NAC_FULLOS_INITRD_ROOT",
+        "at_s": 6.1,
+        "line": "NAC_FULLOS_INITRD_ROOTFS mounted=1"
+      },
+      {
+        "marker": "NAC_FULLOS_STAGE_DONE",
+        "at_s": 10.1,
+        "line": "NAC_FULLOS_STAGE_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_NET_READY",
+        "at_s": 20.2,
+        "line": "NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s"
+      },
+      {
+        "marker": "NAC_FULLOS_HMI_ASSETS_DONE",
+        "at_s": 28.3,
+        "line": "NAC_FULLOS_HMI_ASSETS_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_MULTIUSER",
+        "at_s": 125.1,
+        "line": "NAC_FULLOS_MULTIUSER active=active"
+      },
+      {
+        "marker": "NAC_FULLOS_REPORT_DONE",
+        "at_s": 295.5,
+        "line": "NAC_FULLOS_REPORT_DONE"
+      }
+    ],
+    "report_window_guest_s": {
+      "begin_uptime_s": 121.06,
+      "done_last_kernel_ts_s": 295.5,
+      "derived_s": 174.4,
+      "note": "derived, not printed: this run has no NAC_FULLOS_REPORT_SPAN line (added by 18ad492e). Kernel timestamps go quiet on this lane, so the derived span is a lower bound."
+    },
+    "failed_units": [],
+    "failed_unit_count": 0,
+    "failed_units_caveat": "failed_units is the witness's watched set only; bluetooth.service does enter failed state 6x in this run and is in KNOWN_FAILED_UNITS, so \"0 failed units\" is not a claim that nothing failed",
+    "multi_user_active": "active",
+    "report_state_latest_sample": {
+      "ActiveState": "activating",
+      "SubState": "start",
+      "Result": "success"
+    },
+    "report_timer_latest_sample": {
+      "ActiveState": "active",
+      "SubState": "waiting",
+      "Result": "success"
+    },
+    "broker_latest_sample": {
+      "ActiveState": "active",
+      "SubState": "exited",
+      "Result": "success"
+    },
+    "hmi_unit_latest_sample": {
+      "ActiveState": "active",
+      "SubState": "running",
+      "Result": "success"
+    },
+    "report_watch_uptime_s": 147.08,
+    "report_stall_lines": [
+      "NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s",
+      "NAC_FULLOS_BROKER_MASTER owner=1 wait=26s",
+      "NAC_FULLOS_BROKER_HMI hmi=3069 internal_service=1 wait=0s",
+      "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s",
+      "NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s",
+      "NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s"
+    ],
+    "report_stall_max_wait_s": 240
+  },
+  "hmi_status_127_resolved": {
+    "status_127_lines": [],
+    "broker_hmi_wait_line": "NAC_FULLOS_BROKER_HMI hmi=3069 internal_service=1 wait=0s",
+    "hmi_unit_state": {
+      "ActiveState": "active",
+      "SubState": "running",
+      "Result": "success"
+    },
+    "detail": "No status=127 line and no failed HMI unit: the broker reaches its internal service in 0 s (hmi=3069) instead of the 240 s HMI wait of the pre-scoped-GAL runs."
+  },
+  "display_stack_observer": {
+    "wayland_active": true,
+    "winston_pid": 2234,
+    "surfacemgr_pid": 3060,
+    "dispmgr_pid": 1391,
+    "dispmgr_samples": 5,
+    "dispmgr_active_states": [
+      "inactive",
+      "active",
+      "active",
+      "active",
+      "active"
+    ],
+    "dispmgr_sustained": true,
+    "dispmgr_device_opens": [
+      "/dev/lvds_ts",
+      "/dev/ttymxc4"
+    ],
+    "dispmgr_done": true,
+    "names_owned": {
+      "com.contiautomotive.DisplayManager": true
+    },
+    "procs": {
+      "NodeStateManager": 1437,
+      "node-startup-controller": 1435,
+      "ApplicationFwkCore": 1871,
+      "UIFwkMasterProcess": 2257,
+      "HMIInternalApplication": 3069,
+      "HMISystemApplication": 3061,
+      "CarInfo": 1867,
+      "date-and-time": 1870,
+      "DispMgrDaemon": 1391,
+      "DisplayConfigurationService": 1385,
+      "SurfaceManager": 3060,
+      "wayland-viv-compositor": 2234,
+      "winston": 0,
+      "dbus-daemon": 1316
+    },
+    "units": {
+      "multi-user.target": "active",
+      "nac-prepare.service": "active",
+      "nac-xvfb.service": "inactive",
+      "dbus.service": "active",
+      "node-state-manager.service": "active",
+      "node-startup-controller.service": "active",
+      "ovip-sys-hmi-start-luc.service": "active",
+      "ovip-core-ssw-application-framework.service": "active",
+      "ovip-core-ssw-display-config.service": "active",
+      "ovip-core-ssw-display-manager.service": "active",
+      "ovip-sys-hmi-uifwksurfacemanager.service": "active",
+      "wayland.service": "active",
+      "ovip-sys-hmi-uifwkmasterprocess.service": "active",
+      "ovip-sys-hmi-uifwkappprocess.service": "active",
+      "ovip-sys-hmi-systemapp.service": "active",
+      "ovip-core-ssw-carinfo.service": "active",
+      "date-and-time.service": "active",
+      "dlt.service": "active",
+      "nac-hmi-assets.service": "active",
+      "nac-broker.service": "active",
+      "ovip-sys-conn-carplayapplication.service": "inactive"
+    },
+    "bus_names": {
+      "org.freedesktop.DBus": true,
+      "org.ovip.uifwk": true,
+      "org.ovip.uifwk.hmilc": true,
+      "com.ovip.uifwk.internalApplicationService": true,
+      "org.genivi.NodeStateManager": true,
+      "org.freedesktop.systemd1": true,
+      "com.contiautomotive.InfrastructureServices.DateAndTime": true,
+      "com.contiautomotive.carinfo": true,
+      "com.ovip.carplay.CarPlayQtService": false,
+      "com.contiautomotive.DisplayConfigurationService": false,
+      "com.contiautomotive.DisplayManager": true,
+      "com.ovip.afw.ApplicationExecutionControl": true,
+      "com.contiautomotive.sensor": true,
+      "com.contiautomotive.sensorserver": true
+    }
+  },
+  "frames": {
+    "n_frames": 21,
+    "frames_exact_dims": true,
+    "frames_lit": true,
+    "frames_uniform_white": [],
+    "by_tag_geometry_nonblack": [
+      {
+        "tag": "control",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 335891,
+        "count": 3
+      },
+      {
+        "tag": "diag",
+        "w": 640,
+        "h": 480,
+        "nonblack": 1044,
+        "count": 1
+      },
+      {
+        "tag": "diag",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 0,
+        "count": 10
+      },
+      {
+        "tag": "diag",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 335891,
+        "count": 1
+      },
+      {
+        "tag": "post",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 335891,
+        "count": 3
+      },
+      {
+        "tag": "pre",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 335891,
+        "count": 3
+      }
+    ],
+    "detail": "All 9 pre/control/post frames are exact-dims 1920x720 with nonblack=335891 and are byte-identical (sha256 5d6a6b5d...) to the frame already committed as p0-mesa-wayland-slot3-pre1.png: stock left/right sidebars, black centre. The 10 diag-02..11 frames are exact-dims dark and diag-01 is the 640x480 boot splash (1044 px); diag-12 carries the same lit composite. Because every pre/control/post frame is byte-identical the click produces no observable frame delta (see input)."
+  },
+  "committed_frame": {
+    "path": "p0-mesa-wayland-slot3-pre1.png (reused, not re-committed)",
+    "note": "pre-1.png in this run dir hashes to 5d6a6b5da00ab5208b8144db334ce6c53ae211834634123b5b7d80a4e433d086, i.e. byte-identical to the PNG already committed with the W62 Mesa summary, so no new PNG is committed for this run",
+    "sha256": "5d6a6b5da00ab5208b8144db334ce6c53ae211834634123b5b7d80a4e433d086",
+    "w": 1920,
+    "h": 720,
+    "bytes": 304984,
+    "nonblack": 335891
+  },
+  "input": {
+    "click": {
+      "x": 960,
+      "y": 360,
+      "rationale": "QMP input-send-event abs+btn on the emulated usb-tablet (kernel-bound /dev/input/event0); carousel centre; no host-side input shortcut"
+    },
+    "delivery_evidence": {
+      "tablet_device_index": 3,
+      "kernel_bind": true,
+      "hid_generic": true
+    },
+    "seat_binding": "not in this run: NAC_STOCK_INPUT / the seat-1 compositor.conf overlay is 9dbf1388, later than this content; /dev/input/event3 was in no input[N] key of /etc/wayland/compositor.conf",
+    "qmp_errors": [],
+    "causality": {
+      "anim_floor_px": 0,
+      "post_click_min_px": 0,
+      "causal": false,
+      "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+      "comparison": "controlled no-click window (pre + control triples) vs post-click triple"
+    },
+    "click_target": "not measured in this run (click_target pixel evidence was added by 9dbf1388); the (960,360) target is black empty field in this frame, which is why a zero delta was uninformative",
+    "verdict": "no-claim",
+    "detail": "QMP accepted the click with no error and every pre/control/post frame is byte-identical (anim_floor_px=0, post_click_min_px=0): a zero delta is NOT delivery evidence, and delivery is still unproven on this run."
+  },
+  "console_diagnostics": {
+    "console_bytes": 168192,
+    "console_lines": 2247,
+    "mxsfb_wait_for_vsync_timeout": 0,
+    "mxcfb_wait_for_vsync_timer_expired": 0,
+    "undefined_symbol": 0,
+    "symbol_lookup_error": 0,
+    "dlopen": 0,
+    "libegl_mentions": 0,
+    "gles_mentions": 0,
+    "wl_shm_mentions": 0,
+    "qwayland_mentions": 0,
+    "bluetooth_failed_state_lines": 6,
+    "status_127_lines": 0,
+    "note": "case-insensitive counts over the whole 168192-byte console; every libEGL/GLES/wl_shm/qwayland hit is a launcher/staging/marker row, so there is no Mesa/EGL diagnostic at all - weak evidence, not proof of a clean client stack"
+  },
+  "rootfs_integrity": {
+    "path": "<firmware>/images/rootfs-sd.img",
+    "sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha_match": true,
+    "snapshot_on": true
+  },
+  "residual_240s_mock_net_env_stall": {
+    "observed_marker": "NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s",
+    "count_in_run": 2,
+    "source": "emulator-rt/guest/stock-overlay/scripts/mocks/40-nav-internet.sh (nac-mock-net + nac-mock-nav both source it), stale hook cached inside gal.cpio.gz",
+    "state": "still present in this run even though 87599a35 (skip the Xvfb half) is an ancestor of the tested content: the cpio came from the cached mock hooks (mask_src=overlay-source), and the cache refresh is 18ad492e, which is after this content. The later fast-report run in this directory shows xvfb=n/a wait=0s."
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "observed only when verified below"
+  },
+  "open_items": [
+    "the centre carousel / centre UI is still black in every frame - only the left/right sidebars composite",
+    "click causality: post-click frames are byte-identical to pre/control (no repaint), and the click target is not a rendered pixel in this lane, so input delivery stays no-claim",
+    "per-client surface lifecycle is not observable in this console (no UISM Surf / zones.uifwk lines), so \"3 concurrent clients all rendering\" is NOT proven",
+    "no repaint-rate measurement: 0 vsync timeouts is proven, but the frames are static in this window, so the fps effect of aa7fd015 is not measurable here",
+    "the 240 s mock net/nav X-wait is still in this run (stale cached mock hooks, refreshed only by 18ad492e)"
+  ]
+}

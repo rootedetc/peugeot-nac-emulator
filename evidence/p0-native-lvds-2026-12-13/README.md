@@ -1,6 +1,6 @@
 # P0 native stock LVDS runs — sanitized evidence summaries (2026-12-13)
 
-Six P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
+Ten P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
 `stock-os-p0`, headless QMP + `snapshot=on`), preserved here as SANITIZED
 SUMMARIES ONLY — the raw consoles/PNGs stay in `/tmp` (not committed; no raw
 logs in the repo). Every summary carries the witness + launcher SHA-256 the
@@ -22,6 +22,8 @@ of every run.
 | `p0-scoped-gal-diag-slot4.json` | /tmp/w61-p0-diag-slot4 | 9306d6a4 | `9d8db6f0…` (yes) | frame-dimensions / input no-claim (diag lane) |
 | `p0-mesa-wayland-slot3.json` | /tmp/w62-p0-mesa-slot3 | 5cbadd51 | `1c7e968a…` (yes) | **p0-genuine-compositing** (sidebars lit) / input no-claim |
 | `p0-mesa-wayland-diag-slot4.json` | /tmp/w62-p0-mesa-diag-slot4 | 5cbadd51 | `1c7e968a…` (yes) | **p0-genuine-compositing** (replicate, same frame) / input no-claim |
+| `p0-vsync-carousel-slot3.json` | /tmp/w63-p0-carousel-vsync-slot3 | e8c8b3d8 | `1c7e968a…` (yes) | **p0-genuine-compositing** / input no-claim · **0** vsync timeouts · DateTimeDisp ok=1 · HOME 0x20 |
+| `p0-input-fast-slot3.json` | /tmp/w63-p0-input-fast-slot3 | 9dbf1388 | `e8e06762…` (yes) | **p0-genuine-compositing** / input no-claim (seat-bound, content target) · 58.3 s report · 0 vsync timeouts |
 
 Runs 1–2 are the native stock LVDS boots at fe7105cb; runs A/B are the
 NAC_STOCK_LVDS default-vs-opt-out pair at c5cf0eca (A: LVDS platform match
@@ -189,3 +191,75 @@ same image, i.e. the display is a **static** composite in this window.
   three HMI clients goes to per-pid `/tmp/nac/gal-diag-ld.*` files that the
   run dir does not capture; the clean console is therefore not proof of a
   clean client bind. See `notes/re/w63-mesa-client-audit-2026-12-13.md`.
+
+## W63 wave — LCDIF VSYNC model, fast report, seat-bound input (e8c8b3d8 / 9dbf1388)
+
+Two further Slot-3 runs, both `snapshot=on`, both
+`verdict=p0-genuine-compositing`. The frame they produce is still the W62
+image (byte-identical to `p0-mesa-wayland-slot3-pre1.png`, nonblack=335891,
+black centre), so no new PNG is committed; what is new is the vsync wait path,
+the timing, and the input path.
+
+vehicle_tested=false · installable=false · installability_verified=false ·
+rootfs `sha_match=true` (`6c83c8b1…`), 0 tracked failed units
+(`bluetooth.service` still fails 6x and is in `KNOWN_FAILED_UNITS`), QEMU
+SIGTERMed and verified child-free in both runs.
+
+### What each run adds
+
+- **`p0-vsync-carousel-slot3.json`** (e8c8b3d8, wall 346.1 s) — QEMU now
+  models the LCDIF VSYNC-edge interrupt mxsfb waits on (`aa7fd015`,
+  `tools/patches/qemu-11.1.4-lcdif-vsync.patch`): **0**
+  `mxsfb 2400000.lcdif: mxs wait for vsync timeout` lines in the whole boot,
+  down from the patch header's **303x slot 3 / 318x slot 4** (the W62 Mesa run
+  in this directory still shows 7). The stock DateTimeDisp PCL is fully seeded
+  (`NAC_DATETIMEDISP_DONE ok=1`, `SettingsSharedMemory::getDateTimeDisp : TRUE`
+  in 28 shm rows) and the stock LUC/HOME wiring is present
+  (`NAC_STOCK_WAYLAND_LUC_ENABLE=1`, `NAC_STOCK_WAYLAND_HOME_CMD=0x20`) —
+  presence only: this run does not exercise the 0x20 HOME path. 0 failed units,
+  `NAC_FULLOS_REPORT_DONE`, derived ~174 s report window (no
+  `NAC_FULLOS_REPORT_SPAN` line existed yet).
+- **`p0-input-fast-slot3.json`** (9dbf1388, wall 236.2 s) — three changes with
+  numbers behind them. **Fast report:** `NAC_FULLOS_REPORT_SPAN begin=121.95
+  end=180.29 mode=shim` = **58.3 s** guest seconds (vs the derived ~174 s
+  above and ~180 s on the W62 lane), with every remaining wait bounded
+  (`max_wait_s=26`, broker master owner; the rest 0 s). **Mock net/nav:**
+  `NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s` twice, i.e. the **240 s**
+  X-wait is gone. **Input:** seat 1 is bound to the emulated tablet
+  (`NAC_INPUT_SEAT seat=1 device=/dev/input/nac-tablet0 state=bound`, sysfs
+  `devnode=/dev/input/event3`, `NAC_STOCK_INPUT seat=1 … members=3`), the click
+  target is rendered content (pixel RGB 1,28,46 at 120,150,
+  `click_target.on_content=true`), `client_seat_filter_ignored=[]`, and 0 vsync
+  timeouts.
+
+### Still no-claim — do not over-read
+
+- **Input delivery is not proven.** The abs-move pointer probe changed nothing
+  (`delta_px=0`, "no compositor-owned pointer yet") and every
+  pre/control/probe/post frame is byte-identical (`anim_floor_px=0`,
+  `post_click_min_px=0`), so `input.verdict=no-claim` stands in both runs even
+  though seat binding and a content click target are now measured facts.
+- **The centre carousel is still black** in both runs (left/right sidebars
+  only), and the frames are static, so the **fps effect of the VSYNC model is
+  not measurable here** — only the absence of the 1 s waits is.
+- The carousel run still spends the old `wait=240s` twice: its `gal.cpio.gz`
+  came from the cached mock hooks (`mask_src=overlay-source`, stale
+  `40-nav-internet.sh`), and the refresh is `18ad492e`, after that content. The
+  fast run rebuilds the cpio (`mask_src=base`, `refreshed=6`) and shows
+  `xvfb=n/a wait=0s`.
+- Per-client surface lifecycle is still not observable (no `UISM Surf` /
+  `zones.uifwk` lines).
+
+### Provenance of these two runs
+
+The run dirs record no git SHA, so `commit_under_test` is derived from the two
+blobs the witness pins plus the guest markers; each summary's
+`provenance.commit_boundary_note` states exactly how. Carousel = `e8c8b3d8`
+(witness `0d36c819…`, launcher `1c7e968a…`, pre-refactor cpio builder
+`mask_src=overlay-source members=26`, no `NAC_FULLOS_REPORT_SPAN` and no
+`NAC_INPUT_SEAT` markers). Fast = `9dbf1388` (witness `0a0be87a…`, launcher
+`e8e06762…` — identical at 9dbf1388/f934016e/590f06d4/caa61162, narrowed by
+the refactored builder output `mask_src=base members=29 refreshed=6`, the
+pre-`caa61162` libGAL `7949d644…`, and the absence of any `590f06d4`
+stock-home marker; f934016e is docs-only). Both shims the runs built match the
+W62 values (`libGAL` `7949d644…`, `libNacWaylandEgl` `a71f2032…`).
