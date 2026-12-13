@@ -428,6 +428,41 @@ journalctl() { echo "ioctl failed"; }
             self.assertEqual(members['nac-full/scripts/galcore-stub.sh']['mode']
                              & 0o111, 0o111)
 
+    def test_settings_path_preserves_success_and_guards_failed_output(self):
+        src = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/settings-path.c'
+        harness = r'''
+#define dlsym lookup
+#include "settings-path.c"
+#include <assert.h>
+#include <string.h>
+static int fixture(unsigned db, const char *key, unsigned user, unsigned seat,
+                   char **path, unsigned *size) {
+    assert(db == 4 && user == 2 && seat == 3);
+    if (!key) return -32;
+    *path = "real";
+    *size = 4;
+    return 17;
+}
+void *lookup(void *scope, const char *name) {
+    assert(scope == (void *)-1L && !strcmp(name, "pclFileCreatePath"));
+    return fixture;
+}
+int main(void) {
+    char *path = (char *)1;
+    unsigned size = 99;
+    assert(pclFileCreatePath(4, NULL, 2, 3, &path, &size) == -32);
+    assert(path && !strlen(path) && !size);
+    assert(pclFileCreatePath(4, "key", 2, 3, &path, &size) == 17);
+    assert(!strcmp(path, "real") && size == 4);
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / 'settings-path'
+            subprocess.run(['cc', '-I', str(src.parent), '-x', 'c', '-',
+                            '-o', str(exe)], input=harness, text=True, check=True)
+            result = subprocess.run([str(exe)], capture_output=True, check=True)
+            self.assertEqual(result.stderr.count(b'NAC_SETTINGS_PCL_PATH'), 1)
+
     def test_shim_cpio_packs_wayland_egl_and_mesa_dropins(self):
         import gzip
         with tempfile.TemporaryDirectory() as tmp:
@@ -456,9 +491,16 @@ journalctl() { echo "ioctl failed"; }
                         b'wl_egl_window_resize',
                         b'wl_egl_window_get_attached_size'):
                 self.assertIn(sym, elf)
+            guard = members['nac-full/helpers/libNacSettingsPath.so']['body']
+            self.assertEqual(guard[18:20], b'\x28\x00')  # EM_ARM
+            self.assertIn(b'pclFileCreatePath', guard)
+            self.assertIn('ovip-sys-hmi-settings.service',
+                          build_gal_shim_overlay.MESA_WAYLAND_CLIENT_UNITS)
             for unit in build_gal_shim_overlay.MESA_WAYLAND_CLIENT_UNITS:
                 key = f'nac-full/run/systemd/system/{unit}.d/zz-mesa-wayland.conf'
                 body = members[key]['body'].decode()
+                self.assertEqual('/tmp/nac/libNacSettingsPath.so' in body,
+                                 unit == 'ovip-sys-hmi-settings.service')
                 self.assertIn('EGL_PLATFORM=wayland', body)
                 self.assertIn('LIBGL_ALWAYS_SOFTWARE=1', body)
                 self.assertIn('GALLIUM_DRIVER=softpipe', body)

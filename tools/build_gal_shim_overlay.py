@@ -66,7 +66,9 @@ import argparse
 import gzip
 import hashlib
 import os
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,7 +153,9 @@ GAL_DIAG_DROPIN = (
 # tight loop without committing buffers to Winston. Mesa softpipe renders to
 # wl_shm buffers which Winston's libwlxs-viv-output.so + nac_gal_soft2d.c blit
 # to /dev/fb0. Env-only: no ExecStart, timeout, or shipped-byte changes.
+SETTINGS_UNIT = 'ovip-sys-hmi-settings.service'
 MESA_WAYLAND_CLIENT_UNITS_DEFAULT = (
+    SETTINGS_UNIT,
     'ovip-sys-hmi-uifwkappprocess.service',
     'ovip-sys-hmi-systemapp.service',
     'ovip-sys-hmi-uifwkmasterprocess.service',
@@ -213,6 +217,27 @@ MESA_WAYLAND_DROPIN_BODY = (
     b'Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so\n'
     b'Environment=QSG_RENDER_LOOP=basic\n'
 )
+
+
+def build_settings_path_guard() -> bytes:
+    """Resolve dlsym and write from SettingsApp's existing libdl and libc."""
+    candidates = (Path(os.environ.get('NAC_ASSETS', ROOT)), ROOT,
+                  Path.home() / 'Documents/peugeot')
+    zig = os.environ.get('NAC_GAL_ZIG') or next(
+        (str(base / 'tools/zig/zig') for base in candidates
+         if (base / 'tools/zig/zig').is_file()), 'zig')
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / 'libNacSettingsPath.so'
+        obj = Path(tmp) / 'settings-path.o'
+        subprocess.run([zig, 'cc', '-target', 'arm-linux.3.10.0-gnueabihf.2.18',
+                        '-mcpu=cortex_a9', '-O2', '-fPIC', '-nostdlib',
+                        '-fno-stack-protector', '-c', '-o', str(obj),
+                        str(SHIM_DIR / 'settings-path.c')], check=True)
+        # Avoid exporting Zig's compiler runtime into the preloaded process.
+        subprocess.run([zig, 'ld.lld', '-m', 'armelf_linux_eabi', '-shared',
+                        '--hash-style=both', '-soname', out.name,
+                        '-o', str(out), str(obj)], check=True)
+        return out.read_bytes()
 
 
 def iter_all_members(data: bytes):
@@ -411,10 +436,16 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             summary['wayland_egl_sha256'] = hashlib.sha256(
                 wlegl_bytes).hexdigest()
         mesa_wayland_units = discover_mesa_wayland_client_units()
+        members.append(('nac-full/helpers/libNacSettingsPath.so',
+                        build_settings_path_guard(), 0o755))
         for unit in mesa_wayland_units:
+            body = MESA_WAYLAND_DROPIN_BODY
+            if unit == SETTINGS_UNIT:
+                body = body.replace(b'libNacWaylandEgl.so\n',
+                                    b'libNacWaylandEgl.so:/tmp/nac/libNacSettingsPath.so\n')
             members.append((
                 f'nac-full/run/systemd/system/{unit}.d/zz-mesa-wayland.conf',
-                MESA_WAYLAND_DROPIN_BODY, 0o644))
+                body, 0o644))
         summary['mesa_wayland_client_units'] = list(mesa_wayland_units)
         mask_text, mask_src = load_mask_text(base)
         filtered, removed = filter_mask(mask_text)
