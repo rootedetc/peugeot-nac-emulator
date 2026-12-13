@@ -1,0 +1,11 @@
+[Unit]
+Description=NAC disposable VUC and persist device setup
+DefaultDependencies=no
+Wants=systemd-udevd.service
+After=systemd-udevd.service
+Before=local-fs-pre.target Data-mnt\x2dwt.mount
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /run/nac-full/nac-vuc-persist.sh
+RemainAfterExit=yes

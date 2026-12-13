@@ -16,6 +16,9 @@ Persist lane (``Data-mnt-wt.mount`` / ``Data-mnt-wt.service``):
                    in QEMU (the rootfs card is ``ATTRS{type}=="SD"`` and the
                    usb-storage medium does not match ``mmcblk[0-9]p4``), so
                    the alias must be created explicitly.
+* ``stage``     -- build the opt-in RAM cpio, copy the verified stock
+                   ``ntw.ko`` into it unchanged, and create a blank disposable
+                   persist backing image for a snapshot-only QEMU drive.
 * ``report``    -- print the verified framing/unit facts this module relies
                    on (single source for the honesty boundary).
 
@@ -23,24 +26,31 @@ VUC lane (``rtpreg:/dev/vuc_can``): ``frame`` encodes one RTP-framed payload
 for the write-only ``vuc_sim`` char devices. The encoder refuses to guess the
 unverified SOF/FC constants -- callers must pass them explicitly.
 
-Guest overlay usage (documented, opt-in)::
+Guest overlay helpers::
 
     python3 tools/stock_persist_vuc.py image --out emulator-rt/storage/mnt-wt.img
     python3 tools/stock_persist_vuc.py udev-rule --device mmcblk3
+    python3 tools/stock_persist_vuc.py stage --out-dir /tmp/vuc-persist \
+        --mask-list emulator-rt/guest/stock-overlay/mask.list --ntw-ko /path/to/ntw.ko
 
-The generated rule plus the QEMU drive args below are the whole guest-side
-contract: ``Data-mnt-wt.service`` creates ``/run/data_mnt_wt_mounted`` once
-early-init sees the mount, exactly as on shipped units.
+The stock hook returns the appended cpio path and
+``-drive ...,snapshot=on -device usb-storage,...`` arguments separately.
+The stock mount units remain unchanged; their two masks are removed only in
+the appended RAM overlay. The shipped service owns creation of
+``/run/data_mnt_wt_mounted`` once the mount succeeds.
 """
 from __future__ import annotations
 
 import argparse
+import gzip
 import os
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
+from pathlib import Path
 
 
 class FrameFormatError(ValueError):
@@ -242,11 +252,17 @@ def build_persist_image(path, size_mib=8, fs='raw', formatter=None,
 
 def _format_ext4(path):
     """Format ``path`` as ext4 (the shipped mount unit's filesystem)."""
-    if not shutil.which('mkfs.ext4'):
-        raise RuntimeError('mkfs.ext4 not found; cannot format the persist '
-                           'image (install e2fsprogs or use fs=raw)')
-    subprocess.run(['mkfs.ext4', '-F', '-q', '-L', 'persist', str(path)],
-                   check=True)
+    mkfs = shutil.which('mkfs.ext4')
+    if mkfs:
+        command = [mkfs, '-F', '-q', '-L', 'persist', str(path)]
+    else:
+        mke2fs = shutil.which('mke2fs')
+        if not mke2fs:
+            raise RuntimeError('mkfs.ext4 or mke2fs not found; cannot format '
+                               'the disposable persist image')
+        command = [mke2fs, '-F', '-t', 'ext4', '-q', '-L', 'persist',
+                   str(path)]
+    subprocess.run(command, check=True)
 
 
 def qemu_drive_args(image, snapshot=True, drive_id='datamount'):
@@ -258,6 +274,12 @@ def qemu_drive_args(image, snapshot=True, drive_id='datamount'):
     """
     return ['-drive', 'file=%s,if=none,id=%s,format=raw,snapshot=%s'
             % (image, drive_id, 'on' if snapshot else 'off')]
+
+
+def qemu_usb_storage_args(image, snapshot=True, drive_id='nacpersist'):
+    """Return QEMU args attaching a disposable persist disk over USB."""
+    return qemu_drive_args(image, snapshot=snapshot, drive_id=drive_id) + [
+        '-device', 'usb-storage,drive=%s' % drive_id]
 
 
 def udev_rule_text(device, link='persist'):
@@ -281,6 +303,91 @@ def udev_rule_text(device, link='persist'):
         'SYMLINK+="%s", ENV{PROVIDES_PERSIST_LINK}="true"\n' % (device, link))
 
 
+def _newc_archive(entries):
+    """Build a deterministic newc archive from {name: (mode, content)}."""
+    output = bytearray()
+    ino = 1
+    for name in sorted(entries):
+        mode, content = entries[name]
+        name_bytes = name.encode('utf-8') + b'\0'
+        content = bytes(content)
+        fields = (ino, mode, 0, 0, 2 if stat.S_ISDIR(mode) else 1, 0,
+                  len(content), 0, 0, 0, 0, len(name_bytes), 0)
+        output.extend(b'070701')
+        output.extend(''.join('%08x' % value for value in fields).encode('ascii'))
+        output.extend(name_bytes)
+        output.extend(b'\0' * (-len(output) % 4))
+        output.extend(content)
+        output.extend(b'\0' * (-len(output) % 4))
+        ino += 1
+    trailer = b'TRAILER!!!\0'
+    fields = (ino, stat.S_IFREG | 0o644, 0, 0, 1, 0, 0,
+              0, 0, 0, 0, len(trailer), 0)
+    output.extend(b'070701')
+    output.extend(''.join('%08x' % value for value in fields).encode('ascii'))
+    output.extend(trailer)
+    output.extend(b'\0' * (-len(output) % 4))
+    return bytes(output)
+
+
+def build_stock_overlay(out_dir, mask_list, ntw_ko, device='sda', size_mib=8):
+    """Stage a stock-OS VUC/persist overlay and disposable backing image.
+
+    ``ntw.ko`` is copied byte-for-byte from the read-only stock rootfs into
+    the temporary initramfs as a fallback module source. The ext4 backing
+    image is disposable and QEMU writes only to its snapshot overlay.
+    """
+    out_dir = Path(out_dir)
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise FileExistsError('refusing to overwrite staged output in %s' % out_dir)
+    removed = {'Data-mnt\\x2dwt.mount', 'Data-mnt-wt.service'}
+    mask_lines = Path(mask_list).read_text().splitlines()
+    effective_mask = ''.join(line + '\n' for line in mask_lines
+                             if line not in removed)
+    if not removed.issubset(set(mask_lines)):
+        raise ValueError('mask list does not contain both persist unit masks')
+    ntw_bytes = Path(ntw_ko).read_bytes()
+    if not ntw_bytes:
+        raise ValueError('ntw.ko is empty: %s' % ntw_ko)
+    persist_rule = udev_rule_text(device)
+    overlay = Path(__file__).resolve().parents[1] / 'emulator-rt' / 'guest' / \
+        'stock-overlay' / 'vuc-persist'
+    helper = (overlay / 'nac-vuc-persist.sh').read_bytes()
+    unit = (overlay / 'nac-vuc-persist.service').read_bytes()
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    image = out_dir / 'mnt-wt.img'
+    build_persist_image(image, size_mib=size_mib, fs='ext4')
+
+    entries = {
+        'nac-full': (stat.S_IFDIR | 0o755, b''),
+        'nac-full/mask.list': (stat.S_IFREG | 0o644,
+                               effective_mask.encode('utf-8')),
+        'nac-full/scripts': (stat.S_IFDIR | 0o755, b''),
+        'nac-full/scripts/nac-vuc-persist.sh': (
+            stat.S_IFREG | 0o755, helper),
+        'nac-full/scripts/nac-vuc-persist.rules': (
+            stat.S_IFREG | 0o644, persist_rule.encode('utf-8')),
+        'nac-full/scripts/modules': (stat.S_IFDIR | 0o755, b''),
+        'nac-full/scripts/modules/ntw.ko': (stat.S_IFREG | 0o644, ntw_bytes),
+        'nac-full/run': (stat.S_IFDIR | 0o755, b''),
+        'nac-full/run/systemd': (stat.S_IFDIR | 0o755, b''),
+        'nac-full/run/systemd/system': (stat.S_IFDIR | 0o755, b''),
+        'nac-full/run/systemd/system/nac-vuc-persist.service': (
+            stat.S_IFREG | 0o644, unit),
+        'nac-full/run/systemd/system/sysinit.target.wants': (
+            stat.S_IFDIR | 0o755, b''),
+        'nac-full/run/systemd/system/sysinit.target.wants/'
+        'nac-vuc-persist.service': (
+            stat.S_IFLNK | 0o777, b'../nac-vuc-persist.service'),
+    }
+    archive_path = out_dir / 'vuc-persist.cpio.gz'
+    with archive_path.open('wb') as raw:
+        with gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as zipped:
+            zipped.write(_newc_archive(entries))
+    return {'image': str(image), 'cpio': str(archive_path), 'device': device}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description='Persist-image / VUC frame helpers for the stock-OS lane.')
@@ -292,6 +399,12 @@ def main(argv=None):
     p_image.add_argument('--fs', choices=('raw', 'ext4'), default='raw')
     p_rule = sub.add_parser('udev-rule', help='print the guest udev shim')
     p_rule.add_argument('--device', default='mmcblk3')
+    p_stage = sub.add_parser('stage', help='build the stock-OS RAM overlay')
+    p_stage.add_argument('--out-dir', required=True)
+    p_stage.add_argument('--mask-list', required=True)
+    p_stage.add_argument('--ntw-ko', required=True)
+    p_stage.add_argument('--device', default='sda')
+    p_stage.add_argument('--size-mib', type=int, default=8)
     p_frame = sub.add_parser('frame', help='encode one frame and print its hex')
     p_frame.add_argument('--payload-hex', required=True)
     p_frame.add_argument('--sof', required=True)
@@ -306,6 +419,13 @@ def main(argv=None):
         print(args.out)
     elif args.cmd == 'udev-rule':
         print(udev_rule_text(args.device), end='')
+    elif args.cmd == 'stage':
+        staged = build_stock_overlay(args.out_dir, args.mask_list, args.ntw_ko,
+                                     device=args.device,
+                                     size_mib=args.size_mib)
+        print('NAC_VUC_PERSIST_IMAGE=%s' % staged['image'])
+        print('NAC_VUC_PERSIST_CPIO=%s' % staged['cpio'])
+        print('NAC_VUC_PERSIST_DEVICE=%s' % staged['device'])
     elif args.cmd == 'frame':
         frame = encode_frame(bytes.fromhex(args.payload_hex), sof=int(args.sof, 0),
                              fc=int(args.fc, 0), length_bytes=args.length_bytes)

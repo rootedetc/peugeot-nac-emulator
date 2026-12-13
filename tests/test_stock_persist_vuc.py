@@ -11,7 +11,11 @@ writes, nothing touches a vehicle. The tests pin three things:
   explicitly and are never guessed.
 """
 import contextlib
+import gzip
+import hashlib
 import io
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -20,6 +24,38 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
 
 import stock_persist_vuc as spv  # noqa: E402
+
+MASK_LIST = REPO / 'emulator-rt/guest/stock-overlay/mask.list'
+HOOK = REPO / 'tools/native_vuc_persist_hook.sh'
+OVERLAY = REPO / 'emulator-rt/guest/stock-overlay/vuc-persist'
+NTW_KO = (Path.home() / 'Documents/peugeot/firmware/w4-44.07.33.32/'
+          'unpacked/rootfs-nand/ubifs-root/lib/modules/'
+          '3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/'
+          'kernel/oip/ntw.ko')
+
+
+def newc_members(compressed):
+    """Read member names and data from a gzip-compressed newc cpio archive."""
+    data = gzip.decompress(compressed)
+    members = {}
+    offset = 0
+    while True:
+        header = data[offset:offset + 110]
+        if len(header) != 110 or header[:6] != b'070701':
+            raise AssertionError('invalid newc header at offset %d' % offset)
+        fields = [int(header[6 + index * 8:14 + index * 8], 16)
+                  for index in range(13)]
+        file_size = fields[6]
+        name_size = fields[11]
+        offset += 110
+        name = data[offset:offset + name_size - 1].decode('utf-8')
+        offset = (offset + name_size + 3) & ~3
+        content = data[offset:offset + file_size]
+        offset = (offset + file_size + 3) & ~3
+        if name == 'TRAILER!!!':
+            break
+        members[name] = content
+    return members
 
 
 class PersistImageTests(unittest.TestCase):
@@ -98,6 +134,136 @@ class UdevRuleTests(unittest.TestCase):
             with self.subTest(device=bad):
                 with self.assertRaises(ValueError):
                     spv.udev_rule_text(bad)
+
+
+class StockOverlayTests(unittest.TestCase):
+    """The appended RAM cpio and its separate snapshot-backed disk."""
+
+    def stage(self, out):
+        return spv.build_stock_overlay(out, MASK_LIST, NTW_KO)
+
+    def test_stages_mount_and_vuc_files_without_touching_source_artifacts(self):
+        import tempfile
+        before = hashlib.sha256(NTW_KO.read_bytes()).hexdigest()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'stage'
+            staged = self.stage(out)
+            members = newc_members(Path(staged['cpio']).read_bytes())
+            self.assertEqual(before, hashlib.sha256(NTW_KO.read_bytes()).hexdigest())
+            self.assertTrue(set((
+                'nac-full/mask.list',
+                'nac-full/scripts/nac-vuc-persist.sh',
+                'nac-full/scripts/nac-vuc-persist.rules',
+                'nac-full/scripts/modules/ntw.ko',
+                'nac-full/run/systemd/system/nac-vuc-persist.service',
+                'nac-full/run/systemd/system/sysinit.target.wants/'
+                'nac-vuc-persist.service',
+            )).issubset(members))
+            self.assertEqual(NTW_KO.read_bytes(),
+                             members['nac-full/scripts/modules/ntw.ko'])
+            self.assertEqual(before, hashlib.sha256(
+                members['nac-full/scripts/modules/ntw.ko']).hexdigest())
+            self.assertNotIn('Data-mnt\\x2dwt.mount',
+                             members['nac-full/mask.list'].decode())
+            self.assertNotIn('Data-mnt-wt.service',
+                             members['nac-full/mask.list'].decode())
+            self.assertIn('Data-mnt\\x2dwt-public-efs.mount',
+                          members['nac-full/mask.list'].decode())
+            rule = members['nac-full/scripts/nac-vuc-persist.rules'].decode()
+            self.assertIn('KERNEL=="sda"', rule)
+            self.assertIn('SYMLINK+="persist"', rule)
+
+            image = Path(staged['image'])
+            self.assertEqual(8 * 1024 * 1024, image.stat().st_size)
+            with image.open('rb') as handle:
+                handle.seek(1024 + 56)
+                self.assertEqual(b'\x53\xef', handle.read(2))
+
+    def test_staged_module_helper_and_mount_order_are_explicit(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = self.stage(Path(tmp) / 'stage')
+            members = newc_members(Path(staged['cpio']).read_bytes())
+        helper = members['nac-full/scripts/nac-vuc-persist.sh'].decode()
+        unit = members[
+            'nac-full/run/systemd/system/nac-vuc-persist.service'].decode()
+        self.assertIn('/run/nac-full/modules/ntw.ko', helper)
+        self.assertIn('/sys/module/ntw', helper)
+        self.assertIn('/dev/vuc_key', helper)
+        self.assertIn('/dev/vuc_can', helper)
+        self.assertIn('Before=local-fs-pre.target Data-mnt\\x2dwt.mount', unit)
+
+    def test_stage_refuses_to_overwrite_a_preexisting_persist_backing(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'stage'
+            out.mkdir()
+            backing = out / 'mnt-wt.img'
+            backing.write_bytes(b'pre-existing persist data')
+            before = hashlib.sha256(backing.read_bytes()).digest()
+            with self.assertRaises(FileExistsError):
+                self.stage(out)
+            self.assertEqual(before, hashlib.sha256(backing.read_bytes()).digest())
+
+    def test_cpio_is_readable_by_the_system_cpio_tool(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = self.stage(Path(tmp) / 'stage')
+            archive = gzip.decompress(Path(staged['cpio']).read_bytes())
+            result = subprocess.run(
+                ['cpio', '-it'], input=archive, capture_output=True,
+                check=True)
+            self.assertIn(b'nac-full/scripts/modules/ntw.ko', result.stdout)
+            self.assertIn(b'nac-full/mask.list', result.stdout)
+
+    def test_hook_default_is_noop_and_optin_is_snapshot_safe(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            env = os.environ.copy()
+            env.update({'NAC_STOCK_VUC_PERSIST': '0'})
+            command = (
+                'set -e; mode=stock; tmp="$2"; assets="$3"; '
+                '. "$1"; printf "ARGS=%s\\nCPIO=%s\\n" '
+                '"$NAC_VUC_PERSIST_QEMU_ARGS" "$NAC_VUC_PERSIST_CPIO"')
+            result = subprocess.run(
+                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
+                env=env, text=True, capture_output=True, check=True)
+            self.assertIn('ARGS=\nCPIO=\n', result.stdout)
+            self.assertEqual([], list(Path(tmp).iterdir()))
+
+            env['NAC_STOCK_VUC_PERSIST'] = '1'
+            result = subprocess.run(
+                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
+                env=env, text=True, capture_output=True, check=True)
+            self.assertIn('snapshot=on', result.stdout)
+            self.assertIn('-device usb-storage,drive=nacvucpersist',
+                          result.stdout)
+            lines = dict(line.split('=', 1) for line in result.stdout.splitlines()
+                         if line.startswith(('ARGS=', 'CPIO=')))
+            self.assertTrue(Path(lines['CPIO']).is_file())
+            image = Path(tmp) / 'vuc-persist/mnt-wt.img'
+            with image.open('rb') as handle:
+                handle.seek(1024 + 56)
+                self.assertEqual(b'\x53\xef', handle.read(2))
+
+    def test_hook_rejects_invalid_flag_and_non_stock_mode(self):
+        for flag, mode, expected in (('2', 'stock', 'must be 0 or 1'),
+                                     ('1', 'diag', 'requires --stock-os')):
+            with self.subTest(flag=flag, mode=mode):
+                result = subprocess.run(
+                    ['sh', '-c', 'set -e; mode=$2; tmp=$3; assets=$4; . "$1"',
+                     'sh', str(HOOK), mode, '/tmp', str(REPO)],
+                    env=dict(os.environ, NAC_STOCK_VUC_PERSIST=flag),
+                    text=True, capture_output=True)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(expected, result.stderr)
+
+    def test_shell_syntax_for_hook_and_guest_helpers(self):
+        scripts = [HOOK] + sorted(OVERLAY.glob('*.sh'))
+        self.assertTrue(scripts)
+        for script in scripts:
+            with self.subTest(script=script.name):
+                subprocess.run(['sh', '-n', str(script)], check=True)
 
 
 class FrameEncodingTests(unittest.TestCase):
