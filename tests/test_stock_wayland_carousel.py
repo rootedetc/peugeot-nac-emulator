@@ -87,7 +87,8 @@ class StockWaylandCarouselStaging(unittest.TestCase):
 
     def test_build_gal_shim_overlay_already_refreshes_stage_sh(self) -> None:
         text = BUILD_GAL_SHIM.read_text(encoding='utf-8')
-        self.assertIn("for script in ('stage.sh', 'prepare.sh', 'report.sh'):", text)
+        self.assertIn("('nac-full/stage.sh', 'stage.sh')", text)
+        self.assertIn('def refreshed_script_members()', text)
 
 
 if __name__ == '__main__':
