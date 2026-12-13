@@ -3,7 +3,7 @@ Description=NAC disposable VUC and persist device setup
 DefaultDependencies=no
 Wants=systemd-udevd.service
 After=systemd-udevd.service
-Before=local-fs-pre.target Data-mnt\x2dwt.mount
+Before=local-fs-pre.target Data-mnt\x2dwt.mount nac-vuc-key.service
 
 [Service]
 Type=oneshot

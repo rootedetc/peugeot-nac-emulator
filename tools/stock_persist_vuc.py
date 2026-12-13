@@ -68,6 +68,7 @@ PARSER_BUF_BYTES = 0x100
 KFIFO_PULL_CLAMP_BYTES = 512
 # The RTP channel the write-only vuc_sim char devices sit behind.
 RTP_CHANNEL = 'rtpreg:/dev/vuc_can'
+PERSIST_USB_BUS = 'usb-bus.0'
 # Shipped mount-unit facts the helper relies on (Data-mnt-wt.* in the NAND
 # rootfs). Kept as data so tests pin what the lane actually depends on.
 PERSIST_MOUNT_POINT = '/Data/mnt-wt'
@@ -277,9 +278,13 @@ def qemu_drive_args(image, snapshot=True, drive_id='datamount'):
 
 
 def qemu_usb_storage_args(image, snapshot=True, drive_id='nacpersist'):
-    """Return QEMU args attaching a disposable persist disk over USB."""
+    """Return QEMU args attaching persist storage on free USB bus 0.
+
+    The native stock lane reserves ``usb-bus.3`` for its USB tablet.
+    """
     return qemu_drive_args(image, snapshot=snapshot, drive_id=drive_id) + [
-        '-device', 'usb-storage,drive=%s' % drive_id]
+        '-device', 'usb-storage,drive=%s,bus=%s'
+        % (drive_id, PERSIST_USB_BUS)]
 
 
 def udev_rule_text(device, link='persist'):

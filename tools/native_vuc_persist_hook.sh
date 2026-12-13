@@ -37,7 +37,9 @@ case $nac_vuc_persist in
             --ntw-ko "$ntw_ko" \
             --device sda || return $?
         NAC_VUC_PERSIST_CPIO=$persist_dir/vuc-persist.cpio.gz
-        NAC_VUC_PERSIST_QEMU_ARGS="-drive file=$persist_dir/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist"
+        # Bus 3 is reserved by run-native-qemu.sh for usb-tablet; bus 0 is
+        # free in the sabrelite machine's native stock argv.
+        NAC_VUC_PERSIST_QEMU_ARGS="-drive file=$persist_dir/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.0"
         ;;
     *)
         echo "NAC_STOCK_VUC_PERSIST must be 0 or 1 (got $nac_vuc_persist)" >&2

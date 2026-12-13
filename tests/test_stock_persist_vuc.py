@@ -111,6 +111,12 @@ class QemuDriveArgsTests(unittest.TestCase):
         args = spv.qemu_drive_args('x.img', snapshot=True)
         self.assertIn('snapshot=on', args[1])
 
+    def test_usb_storage_uses_bus_other_than_tablet_bus(self):
+        args = spv.qemu_usb_storage_args('persist.img')
+        self.assertEqual(
+            'usb-storage,drive=nacpersist,bus=usb-bus.0', args[3])
+        self.assertNotIn('bus=usb-bus.3', args[3])
+
 
 class UdevRuleTests(unittest.TestCase):
     """The guest overlay that maps the persist medium to /dev/persist."""
@@ -187,11 +193,24 @@ class StockOverlayTests(unittest.TestCase):
         helper = members['nac-full/scripts/nac-vuc-persist.sh'].decode()
         unit = members[
             'nac-full/run/systemd/system/nac-vuc-persist.service'].decode()
+        key_service = (REPO / 'emulator-rt/guest/stock-overlay/stage.sh'
+                       ).read_text()
+        stock_home = (REPO / 'emulator-rt/guest/stock-overlay/stock-home.sh'
+                      ).read_text()
         self.assertIn('/run/nac-full/modules/ntw.ko', helper)
         self.assertIn('/sys/module/ntw', helper)
         self.assertIn('/dev/vuc_key', helper)
         self.assertIn('/dev/vuc_can', helper)
         self.assertIn('Before=local-fs-pre.target Data-mnt\\x2dwt.mount', unit)
+        self.assertIn('Before=local-fs-pre.target Data-mnt\\x2dwt.mount '
+                      'nac-vuc-key.service', unit)
+        self.assertLess(helper.index('modprobe ntw'),
+                        helper.index('while [ ! -c /dev/vuc_key ]'))
+        self.assertIn('ConditionPathExists=!/dev/vuc_key', key_service)
+        self.assertIn('ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key',
+                      key_service)
+        self.assertIn('exec 9<>/dev/vuc_key', key_service)
+        self.assertIn('node=/dev/vuc_key', stock_home)
 
     def test_stage_refuses_to_overwrite_a_preexisting_persist_backing(self):
         import tempfile
@@ -237,7 +256,7 @@ class StockOverlayTests(unittest.TestCase):
                 ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
                 env=env, text=True, capture_output=True, check=True)
             self.assertIn('snapshot=on', result.stdout)
-            self.assertIn('-device usb-storage,drive=nacvucpersist',
+            self.assertIn('-device usb-storage,drive=nacvucpersist,bus=usb-bus.0',
                           result.stdout)
             lines = dict(line.split('=', 1) for line in result.stdout.splitlines()
                          if line.startswith(('ARGS=', 'CPIO=', 'VARGS=', 'VCPIO=')))
@@ -271,7 +290,8 @@ class StockOverlayTests(unittest.TestCase):
             self.assertIn('mnt-wt.img', tokens[1])
             self.assertIn('snapshot=on', tokens[1])
             self.assertEqual('-device', tokens[2])
-            self.assertEqual('usb-storage,drive=nacvucpersist', tokens[3])
+            self.assertEqual('usb-storage,drive=nacvucpersist,bus=usb-bus.0',
+                             tokens[3])
 
     def test_run_native_prepare_only_uses_real_hook_and_default_stays_inert(self):
         # End-to-end seam check (no boot): NAC_STOCK_VUC_PERSIST=1 must make
@@ -306,7 +326,7 @@ class StockOverlayTests(unittest.TestCase):
             self.assertNotIn('args=none', res.stdout)
             self.assertIn('-drive file=', res.stdout)
             self.assertIn('snapshot=on', res.stdout)
-            self.assertIn('-device usb-storage,drive=nacvucpersist',
+            self.assertIn('-device usb-storage,drive=nacvucpersist,bus=usb-bus.0',
                           res.stdout)
 
             res = subprocess.run(

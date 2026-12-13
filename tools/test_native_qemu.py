@@ -35,6 +35,11 @@ class NativeQemu(unittest.TestCase):
                     'usb-tablet,bus=usb-bus.3', '-nic none',
                     'format=raw,snapshot=on', '-DNAC_NATIVE_FB', 'rdinit=/nac/native-init.sh'):
             self.assertIn(arg, script)
+        persist_hook = (ROOT / 'tools/native_vuc_persist_hook.sh').read_text()
+        self.assertIn('usb-storage,drive=nacvucpersist,bus=usb-bus.0',
+                      persist_hook)
+        self.assertNotIn('usb-storage,drive=nacvucpersist,bus=usb-bus.3',
+                         persist_hook)
         self.assertEqual(script.count('-drive '), 1)
         self.assertNotIn('hostfwd', script)
         tree = (ROOT / 'tools/native-lcdif.dtsi').read_text()
