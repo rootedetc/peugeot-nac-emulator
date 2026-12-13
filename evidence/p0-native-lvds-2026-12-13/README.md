@@ -1,6 +1,6 @@
 # P0 native stock LVDS runs — sanitized evidence summaries (2026-12-13)
 
-Four P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
+Six P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
 `stock-os-p0`, headless QMP + `snapshot=on`), preserved here as SANITIZED
 SUMMARIES ONLY — the raw consoles/PNGs stay in `/tmp` (not committed; no raw
 logs in the repo). Every summary carries the witness + launcher SHA-256 the
@@ -18,6 +18,8 @@ of every run.
 | `p0-lvds-repeat-slot3.json` | /tmp/w61-native-lvds-repeat-slot3 | fe7105cb | `28d8f237…` (yes) | no-report (reproduces run 1) |
 | `p0-lvds-default-A-slot3.json` | /tmp/w61-lvds-default-slot3 | c5cf0eca | `08feaa35…` (yes) | no-report |
 | `p0-lvds-off-B-slot4.json` | /tmp/w61-lvds-off-slot4 | c5cf0eca | `08feaa35…` (yes) | no-report |
+| `p0-scoped-gal-slot3.json` | /tmp/w61-p0-verify-slot3 | 9306d6a4 | `9d8db6f0…` (yes) | frame-dimensions / input no-claim |
+| `p0-scoped-gal-diag-slot4.json` | /tmp/w61-p0-diag-slot4 | 9306d6a4 | `9d8db6f0…` (yes) | frame-dimensions / input no-claim (diag lane) |
 
 Runs 1–2 are the native stock LVDS boots at fe7105cb; runs A/B are the
 NAC_STOCK_LVDS default-vs-opt-out pair at c5cf0eca (A: LVDS platform match
@@ -96,3 +98,36 @@ within ~1–2 s per stage; the A/B pair likewise.
    `nac-report.timer` fallback exceeds the witness budget, so the report
    could not have run inside these budgets even without the broker block.
    No fix applied here (review only).
+
+## W62 follow-up — scoped libGAL bind runs (9306d6a4)
+
+`p0-scoped-gal-slot3.json` (/tmp/w61-p0-verify-slot3) and
+`p0-scoped-gal-diag-slot4.json` (/tmp/w61-p0-diag-slot4) are the first runs in
+this directory whose stock report stack completes: `NAC_FULLOS_REPORT_BEGIN`
+at ~62–65 s, `NAC_FULLOS_REPORT_DONE` at ~304 s (slot 3) / ~320 s (slot 4),
+`report_timeout=false`, **0 failed units**. The status=127 defect documented
+above is gone because `build_gal_shim_overlay.py` now scopes the software
+libGAL only to `wayland.service`
+(`LD_LIBRARY_PATH=/tmp/nac/gal-shim`) instead of bind-mounting it over
+`/usr/lib/libGAL.so` for every process, so the HMI keeps resolving the real
+symbols and `ovip-sys-hmi-uifwkappprocess.service` stays active/running.
+
+Rendering is unchanged in kind: every 1920x720 pre/control/post frame is
+exact-dims and uniformly dark (`frames_lit=false`, `nonblack=0`), so the
+witness stops at `verdict="frame-dimensions"` and `pass=false`; the only lit
+frame is the 640x480 boot splash. Input stays `no-claim` (zero-delta click).
+`rootfs_integrity.sha_match=true` in both runs (`snapshot=on`).
+
+Both runs also carry the pre-fix stall this branch fixes: the mock
+net/nav hook waited `240 s` for `/tmp/.X11-unix/X0` even though this lane
+condition-skips `nac-xvfb.service` on purpose
+(`NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s`, twice per boot because
+`nac-mock-net.service` and `nac-mock-nav.service` both source
+`40-nav-internet.sh`). `nac_mock_w4_env_wait` now skips the X half when the
+`/run/nac-full/with-gal-shim` marker is present (marker `xvfb=n/a`) and the
+legacy Xvfb lane keeps the exact original contract; offline coverage is in
+`tests/test_native_gal_shim.py::MockNetEnvWaitShimAware`.
+The separate `NAC_MOCK_NAV_NET_HMI_WAIT` loop in the same worker (it looks for
+`NAC_RT_HOOK_eglSwapBuffers` in `/tmp/nac-combined-hmi.log`, which this lane
+never writes) is unchanged: nothing is ordered on it and it only bounds how
+late the optional app autostart/nav staging runs.
