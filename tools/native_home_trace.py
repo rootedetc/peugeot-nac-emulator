@@ -11,6 +11,8 @@ PINS = {
     'qemu': 'b26357050cc1934e221c417086518ce48971bce317e365cc61efa77e64aae78c',
     'header': '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9',
     'kernel': '6b20aa706a3d155c95b538c8e9d58c6b178ff6819c8b7db995c706612648c852',
+    'usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1':
+        '2bc00a67463cad20bdf6024cbd5638ed434c7a8a3d29a45d999b5d4a0639f8a8',
     'lib/libc.so.6': 'dfe6371966bc0cb94fdf1531943e423279235743aa670bba7fbfc41a661316cc',
     'lib/libpthread.so.0': '8060ea8b9872da8d16eb306d0e390811d75596dd1b8bc5ed6e364e1bb82dec32',
     'usr/lib/ovip/UIFramework/HMIMasterLib/libHMIMasterLib.so.1.0.0':
@@ -37,6 +39,25 @@ def build(qemu, firmware, output):
     if not required or not required <= set(re.findall(r'_qemu_plugin_\w+', symbols)):
         raise SystemExit('HOME trace QEMU API mismatch')
     print('NAC_HOME_TRACE_BUILD pinned=1 api=7')
+
+
+def parse_scan(line, seq, accepted):
+    match = re.fullmatch(rf'scan seq={seq} rows=([0-9]{{1,3}})((?: [0-9]{{1,3}}){{12}})', line)
+    if not match:
+        return None
+    count = int(match[1])
+    values = list(map(int, match[2].split()))
+    matches = sum(values)
+    sent = values[5] + values[11]
+    if count > 512 or matches > count or (sent and not accepted) or (
+            accepted and count == matches and not sent):
+        return None
+    labels = ('faceplate', 'ssw', 'audio', 'display-context', 'steering-wheel-type', 'emitted')
+    state = ('empty-list' if not count else 'no-matching-row' if not matches else
+             'matched-emission' if sent else 'matched-predicate-veto')
+    return {'rows': count, 'matches': matches, 'state': state,
+            'outputs': {name: dict(zip(labels, values[i:i+6]))
+                        for name, i in [('32/0/178', 0), ('2/0/9773', 6)]}}
 
 
 def summarize(trace, console, observed):
@@ -69,6 +90,9 @@ def summarize(trace, console, observed):
         rows = [s for s in trace.splitlines() if s.split()[1:2] == ['seq=' + seq]]
         if rows[:2] != [f'begin seq={seq} fd={fd}', line]:
             return unknown('sequence-mismatch')
+        if len(events) >= 2:
+            return unknown('home-limit')
+        scan = None
         disposition = 'undetermined'
         if len(rows) >= 4 and rows[2] == f'consumer seq={seq}' and rows[-1] == f'done seq={seq}':
             path = rows[3:-1]
@@ -79,9 +103,14 @@ def summarize(trace, console, observed):
                 disposition = 'event-guard-blocked'
             elif path[:2] == [f'hotkey seq={seq} disabled=0', f'guard seq={seq} allowed=1']:
                 for value, label in enumerate(('filter-rejected', 'filter-emitted')):
-                    if path[2:] == [f'filter seq={seq} accepted={value}']:
-                        disposition = label
-        events.append({'sequence': int(seq), 'disposition': disposition})
+                    if len(path) == 4 and path[3] == f'filter seq={seq} accepted={value}':
+                        scan = parse_scan(path[2], seq, value)
+                        if scan is not None:
+                            disposition = label
+        event = {'sequence': int(seq), 'disposition': disposition}
+        if scan is not None:
+            event['scan'] = scan
+        events.append(event)
     if not events:
         return unknown('no-verified-home-return')
     return {'attributed': True, 'events': events}

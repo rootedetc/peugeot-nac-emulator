@@ -8,6 +8,9 @@ static uint32_t regs[NREG];
 static uint32_t saved[] = {22, STACK+36, 5, 0, 0x3776e980};
 static uint32_t ids[] = {92, 91};
 static uint8_t bytes[] = {15, 1, 36, 5, 1};
+#define LINE 0x70500100
+static uint32_t input[7]={15,0,36,5,0,123,1}, output[3]={32,0,178};
+static bool bad_opcode;
 static uint32_t mrc = 0xee1d2f70;
 
 bool qemu_plugin_read_register(struct qemu_plugin_register *h, GByteArray *buf)
@@ -22,7 +25,16 @@ bool qemu_plugin_translate_vaddr(uint64_t a, uint64_t *p)
 }
 bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
 {
-    if (a==STACK-24 && n==sizeof saved) g_byte_array_append(buf,(void *)saved,n);
+    for (unsigned i=0;i<5;i++) {
+        if (a==predicates[i].pc && n==4) {
+            uint32_t word=predicates[i].word+bad_opcode;
+            g_byte_array_append(buf,(void *)&word,n);
+            return true;
+        }
+    }
+    if (a==LINE && n==sizeof input) g_byte_array_append(buf,(void *)input,n);
+    else if (a==LINE+28 && n==sizeof output) g_byte_array_append(buf,(void *)output,n);
+    else if (a==STACK-24 && n==sizeof saved) g_byte_array_append(buf,(void *)saved,n);
     else if (a==THREAD-0x458 && n==8) g_byte_array_append(buf,(void *)ids,n);
     else if ((a==STACK+36 || a==STACK+16) && n==5) g_byte_array_append(buf,bytes,n);
     else if ((a==0x3504abb4 || a==0x350ee75c) && n==4) g_byte_array_append(buf,(void *)&mrc,n);
@@ -47,6 +59,7 @@ int main(int argc, char **argv)
     regs[R6]=22;
     regs[R1]=STACK+36;
     regs[R2]=5;
+    if (mode==27) homes=2;
     if (mode==9) deadline=0;
     if (mode==10) sequence=8;
     step(BEFORE,0,22);
@@ -66,7 +79,36 @@ int main(int argc, char **argv)
     if (mode!=2 && mode!=3) {
         regs[R1]=5; regs[R2]=1; regs[R6]=STACK+16;
         step(FILTER,88,0);
-        if (mode==1) step(EMIT,232,0);
+        regs[R8]=mode==12 ? 0 : mode==14 ? 513 : mode==15 ? 2 : 1;
+        step(LIST,232,0);
+        bad_opcode=mode==16;
+        if (mode==13) output[2]++;
+        if (mode==21) input[2]++;
+        if (mode==22) input[6]=0;
+        for (unsigned row=0; row<(mode==12 ? 0u : mode==15 ? 2u : 1u); row++) {
+            regs[R5]=row;
+            if (row) { input[6]=0; output[0]=2; output[2]=9773; }
+            for (unsigned k=0;k<5;k++) {
+                regs[R7]=k+1;
+                regs[R8]=predicates[k].pc;
+                regs[R1]=LINE;
+                regs[R2]=LINE+28;
+                if (mode==17 && k==1) input[1]++;
+                if (mode==18) regs[R7]++;
+                if (mode==23) regs[R2]++;
+                step(PRED,232,0);
+                if (mode==19) regs[R8]++;
+                bool pass=mode==1 || k<(row ? 1u : mode>=30 ? (unsigned)mode-30 : 3u);
+                if (mode!=20) step(RET,232,pass);
+                if (!pass) break;
+            }
+            if (mode==1) step(EMIT,232,0);
+            if (mode!=24) step(NEXT,232,0);
+            regs[R5]++;
+            regs[R8]=(mode==15 || mode==26) ? 2 : 1;
+            step(LENGTH,232,0);
+        }
+        if (mode!=25) step(FINISH,232,0);
         step(RESULT,88,mode==1 || mode==8);
     }
     step(DONE,0,0);

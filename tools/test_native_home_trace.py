@@ -68,6 +68,29 @@ class Plugin(unittest.TestCase):
                                              'hotkeys-disabled','event-guard-blocked')):
                 result = h.summarize(run(mode), CONSOLE, OBSERVED)
                 self.assertEqual(result['events'][0]['disposition'], expected)
+            self.assertEqual(run(27), 'armed api=7\n')
+            for damaged in (run(0).replace('rows=1', 'rows=0'),
+                            run(0).replace('rows=1', 'rows=513'),
+                            run(0).replace('done seq=1', '')):
+                self.assertNotIn('scan', h.summarize(damaged, CONSOLE, OBSERVED)['events'][0])
+            def event(mode):
+                return h.summarize(run(mode), CONSOLE, OBSERVED)['events'][0]
+            self.assertEqual(event(12)['scan']['state'], 'empty-list')
+            self.assertEqual(event(1)['scan']['state'], 'matched-emission')
+            for mode in (13, 21, 22):
+                self.assertEqual(event(mode)['scan']['state'], 'no-matching-row')
+            for mode in (14, 16, 17, 18, 19, 20, 23, 24, 25, 26):
+                self.assertEqual(event(mode)['disposition'], 'undetermined')
+                self.assertNotIn('scan', event(mode))
+            for mode, name in enumerate(('faceplate', 'ssw', 'audio', 'display-context',
+                                         'steering-wheel-type'), 30):
+                scan = event(mode)['scan']
+                self.assertEqual(scan['state'], 'matched-predicate-veto')
+                self.assertEqual(scan['outputs']['32/0/178'][name], 1)
+            both = event(15)['scan']
+            self.assertEqual((both['rows'], both['matches']), (2, 2))
+            self.assertEqual(both['outputs']['2/0/9773']['ssw'], 1)
+            self.assertEqual(both['outputs']['32/0/178']['display-context'], 1)
             for mode, reason in enumerate(('deadline', 'limit', 'overlap'), 9):
                 trace = run(mode)
                 self.assertIn('stop reason=' + reason, trace)
@@ -98,7 +121,7 @@ class Plugin(unittest.TestCase):
         root = firmware / 'unpacked/rootfs-nand/ubifs-root'
         images = [(root / name).read_bytes() for name in h.PINS if '/' in name]
         sites = re.findall(r'\{(0x[\da-f]+),(0x[\da-f]+)\}', h.SOURCE.read_text())
-        self.assertEqual(len(sites), 11)
+        self.assertEqual(len(sites), 22)
         for pc, word in sites:
             matches = []
             for data in images:

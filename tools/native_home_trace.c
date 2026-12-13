@@ -10,7 +10,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 _Static_assert(QEMU_PLUGIN_VERSION == 7, "requires QEMU plugin API 7");
 
 enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
-            FILTER, EMIT, RESULT, DONE, COUNT };
+            FILTER, LIST, PRED, RET, EMIT, NEXT, LENGTH, FINISH, RESULT, DONE, COUNT };
 static const struct { uint32_t pc, word; } sites[COUNT] = {
     [BEFORE]      = {0x3776e97c,0xebffba09}, /* bl read@plt */
     [LIBC_TLS]    = {0x3504abb8,0xe242cd13}, /* after mrc TPIDRURO -> r2 */
@@ -20,11 +20,17 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     [HOTKEY]      = {0x377711ac,0xe3500000},
     [GUARD]       = {0x37771544,0xe3500000},
     [FILTER]      = {0x3777170c,0xebffa6f8},
+    [LIST]        = {0x37770b64,0xe3580000},
+    [PRED]        = {0x37770fbc,0xe12fff38},
+    [RET]         = {0x37770fc0,0xe3500000},
+    [NEXT]        = {0x37770e80,0xe594700c},
+    [LENGTH]      = {0x37770e94,0xe1550008},
+    [FINISH]      = {0x37771100,0xe59d502c},
     [EMIT]        = {0x37770e58,0xebffac28},
     [RESULT]      = {0x37771710,0xe5948010},
     [DONE]        = {0x3776e9d8,0xe5940008}
 };
-enum reg { R0, R1, R2, R6, SP, LR, NREG };
+enum reg { R0, R1, R2, R6, R5, R7, R8, SP, LR, NREG };
 typedef struct {
     struct qemu_plugin_register *reg[NREG];
     GByteArray *buf;
@@ -34,12 +40,25 @@ static GMutex lock;
 static FILE *logfile;
 static gint active, stopped;
 static gint64 deadline;
-static unsigned sequence;
+static unsigned sequence, homes;
+/* Pinned acceptInput entries. Identify the virtual target, never infer it
+ * from the iteration order. Index order also defines the summary columns. */
+static const struct { uint32_t pc, word; } predicates[] = {
+    {0x3776e5c0,0xe59f3064}, {0x3776e1d0,0xe59f311c},
+    {0x37773780,0xe59f304c}, {0x3777ded0,0xe59f3334},
+    {0x377862dc,0xe59f305c}
+};
+typedef struct {
+    bool started, pending, ended, veto, sent, check_length;
+    unsigned count, row, ordinal, target, seen, kind, totals[2][6];
+    uint32_t ptr, input[7], output[3];
+} Scan;
 static struct {
     uint32_t sp, fd, pid, tid;
     uint64_t physical;
     enum site phase;
     int disabled, guard, emitted;
+    Scan scan;
     gint64 expires;
 } call;
 
@@ -60,7 +79,7 @@ static bool ram(uint32_t addr, uint64_t *pa)
            *pa >= 0x10000000 && *pa < 0x50000000;
 }
 
-static bool load(Cpu *cpu, uint32_t addr, void *dest, unsigned n)
+static bool load_page(Cpu *cpu, uint32_t addr, void *dest, unsigned n)
 {
     uint64_t pa;
     if (!ram(addr,&pa) || (addr & 4095) + n > 4096) return false;
@@ -68,6 +87,89 @@ static bool load(Cpu *cpu, uint32_t addr, void *dest, unsigned n)
     if (!qemu_plugin_read_memory_vaddr(addr,cpu->buf,n) || cpu->buf->len != n)
         return false;
     memcpy(dest,cpu->buf->data,n);
+    return true;
+}
+
+/* Heap objects may straddle pages. Validate each mapping separately. */
+static bool load(Cpu *cpu, uint32_t addr, void *dest, unsigned n)
+{
+    unsigned left=4096-(addr&4095);
+    if (n<=left) return load_page(cpu,addr,dest,n);
+    return load_page(cpu,addr,dest,left) &&
+           load_page(cpu,addr+left,(unsigned char *)dest+left,n-left);
+}
+
+/* Each registered row must end in exactly one veto or one emission.
+ * A truncated, changing or unsupported walk cannot establish absence. */
+static bool observe_row(Cpu *cpu, enum site site, uint32_t result)
+{
+    Scan *s=&call.scan;
+    uint32_t index, ordinal, target, a, b, word, in[7], out[3];
+    if (site==LIST) {
+        if (s->started || !reg(cpu,R8,&s->count) || s->count>512) return false;
+        s->started=true;
+        return true;
+    }
+    if (!s->started || s->ended) return false;
+    if (s->check_length) {
+        if (site!=LENGTH || !reg(cpu,R5,&index) || index!=s->row ||
+            !reg(cpu,R8,&word) || word!=s->count) return false;
+        s->check_length=false;
+        return true;
+    }
+    if (site==FINISH) {
+        s->ended=true;
+        return !s->pending && s->row==s->count;
+    }
+    if (s->row>=s->count || !reg(cpu,R5,&index) || index!=s->row) return false;
+    if (site==NEXT) {
+        if (s->pending || (!s->veto && !s->sent)) return false;
+        if (s->kind) s->totals[s->kind-1][s->sent ? 5 : s->target]++;
+        s->row++;
+        s->check_length=true;
+        s->ordinal=s->seen=s->kind=0;
+        s->veto=s->sent=false;
+        return true;
+    }
+    if (s->veto || s->sent) return false;
+    if (site==EMIT) {
+        if (s->pending || s->seen!=31 || !reg(cpu,R2,&b) || b!=s->ptr+28)
+            return false;
+        s->sent=true;
+        call.emitted=1;
+        return true;
+    }
+    if (!reg(cpu,R7,&ordinal) || !reg(cpu,R8,&target)) return false;
+    if (site==RET) {
+        if (!s->pending || ordinal!=s->ordinal || target!=predicates[s->target].pc ||
+            result>1) return false;
+        s->pending=false;
+        s->veto=!result;
+        return true;
+    }
+    if (site!=PRED || s->pending || ordinal!=s->ordinal+1 || ordinal>5 ||
+        !reg(cpu,R1,&a) || !reg(cpu,R2,&b) || (a&3) || b!=a+28 ||
+        !load(cpu,a,in,sizeof in) || !load(cpu,b,out,sizeof out)) return false;
+    unsigned k=0;
+    while (k<5 && predicates[k].pc!=target) k++;
+    if (k==5 || (s->seen & (1u<<k)) || !load(cpu,target,&word,4) ||
+        word!=predicates[k].word) return false;
+    if (!s->ordinal) {
+        memcpy(s->input,in,sizeof in);
+        memcpy(s->output,out,sizeof out);
+        s->ptr=a;
+        /* Match both numeric carousel signatures from stock registration.
+         * The display-context list pointer is compared, never followed. */
+        if (in[0]==15 && !in[1] && in[2]==36 && in[3]==5 && !in[4] && !out[1]) {
+            if (in[6]==1 && out[0]==32 && out[2]==178) s->kind=1;
+            if (!in[6] && out[0]==2 && out[2]==9773) s->kind=2;
+        }
+    } else if (a!=s->ptr || memcmp(s->input,in,sizeof in) ||
+               memcmp(s->output,out,sizeof out)) return false;
+    s->target=k;
+    s->seen |= 1u<<k;
+    s->ordinal=ordinal;
+    s->pending=true;
     return true;
 }
 
@@ -94,6 +196,7 @@ static void execute(unsigned cpu_id, void *data)
     if (now >= deadline) { stop("deadline"); goto out; }
     if (!reg(cpu,SP,&sp)) { stop("sp"); goto out; }
     if (site == BEFORE) {
+        if (homes>=2) goto out;
         if (sequence >= 8) { stop("limit"); goto out; }
         if (g_atomic_int_get(&active) && now < call.expires) {
             stop("overlap"); goto out;
@@ -131,7 +234,7 @@ static void execute(unsigned cpu_id, void *data)
     /* The wrapper tail-calls triggerCommand. Its frame is 36+52 bytes,
      * triggerFilters adds 36+108. Match the same stack across migration. */
     unsigned depth = (site==HOTKEY || site==GUARD || site==FILTER || site==RESULT) ? 88 :
-                     site==EMIT ? 232 : 0;
+                     (site>=LIST && site<=FINISH) ? 232 : 0;
     if (sp+depth != call.sp || !ram(call.sp,&physical) || physical!=call.physical)
         goto out;
     if (!reg(cpu,R0,&r0)) goto incomplete;
@@ -140,6 +243,7 @@ static void execute(unsigned cpu_id, void *data)
         if ((call.phase!=LIBC_TLS && call.phase!=PTHREAD_TLS) || r0!=5 ||
             !reg(cpu,R6,&fd) || fd!=call.fd || !load(cpu,sp+36,frame,5) ||
             memcmp(frame,expected,5)) goto incomplete;
+        homes++;
         call.expires=now+10000000;
         fprintf(logfile,"home seq=%u pid=%u tid=%u fd=%u count=5\n",
                 sequence,call.pid,call.tid,fd);
@@ -165,12 +269,15 @@ static void execute(unsigned cpu_id, void *data)
             !reg(cpu,R2,&r2) || r2!=1 || !reg(cpu,R6,&fd) || fd!=call.sp+16)
             goto incomplete;
         break;
-    case EMIT:
-        if (call.phase!=FILTER) goto incomplete;
-        call.emitted=1;
+    case LIST: case PRED: case RET: case EMIT: case NEXT: case LENGTH: case FINISH:
+        if (call.phase!=FILTER || !observe_row(cpu,site,r0)) goto incomplete;
         goto out;
     case RESULT:
-        if (call.phase!=FILTER || r0>1 || r0!=(unsigned)call.emitted) goto incomplete;
+        if (call.phase!=FILTER || !call.scan.ended || r0>1 || r0!=(unsigned)call.emitted) goto incomplete;
+        fprintf(logfile,"scan seq=%u rows=%u",sequence,call.scan.count);
+        for (unsigned i=0;i<2;i++)
+            for (unsigned j=0;j<6;j++) fprintf(logfile," %u",call.scan.totals[i][j]);
+        fputc('\n',logfile);
         fprintf(logfile,"filter seq=%u accepted=%u\n",sequence,r0);
         break;
     case DONE:
@@ -225,7 +332,7 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
 static void init_cpu(unsigned id, void *unused)
 {
     (void)unused;
-    static const char *names[NREG]={"r0","r1","r2","r6","sp","lr"};
+    static const char *names[NREG]={"r0","r1","r2","r6","r5","r7","r8","sp","lr"};
     if (id >= G_N_ELEMENTS(cpus)) return;
     GArray *list=qemu_plugin_get_registers();
     Cpu *cpu=&cpus[id];
