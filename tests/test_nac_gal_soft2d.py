@@ -156,6 +156,9 @@ class TestHostBehaviour(unittest.TestCase):
                 if not trace:
                     self.assertEqual(run.stderr, "")
                     continue
+                self.assertIn("gal: whd-rgb=0x00000004\ngal: centre-rgb=0x00000002\n"
+                              "gal: centre-alpha-rgb=0x00000002\n", run.stderr)
+                self.assertIn("gal: centre-alpha-rgb=0x00000001\n", run.stderr)
                 # White-producer regression (slot 3): the replayed stock
                 # composite must bind its Construct'd source (resolvable
                 # Lock address in the synthetic 0x60000000 space) and

@@ -660,6 +660,15 @@ static void test_phys_nonoverlap_regression(void) {
     CHECK(gcoSURF_Lock(b, &pb, &cpu) == 0);
     CHECK(gcoSURF_Lock(c, &pc, &cpu) == 0);
     CHECK(pa && pb && pc);
+    { gctUINT32 *pixels = cpu;
+      pixels[319] = 1;
+      pixels[320] = 1;
+      pixels[1599] = 0xff000001u;
+      pixels[1600] = 1;
+      trace_whd_input((struct shim_surf *)c);
+      ((struct shim_surf *)c)->format = GAL_FMT_A8R8G8B8;
+      trace_whd_input((struct shim_surf *)c);
+      CHECK(pixels[320] == 1); }
     /* the regression: with the old 1 MiB step, b's and c's addresses sat
      * inside a's double-buffer range and resolved to a */
     { gctUINT32 span = 1920u * 4u * 720u;      /* one page */

@@ -644,6 +644,31 @@ static void blend_px(struct shim_surf *dst, int x, int y, const struct rgba *s) 
     store_px(dst, x, y, &d);
 }
 
+/* Trace only shim-owned, tightly packed WHD inputs. Count RGB before
+ * clipping/blending, including transparent colour separately from visible
+ * colour. Never scan externally mapped framebuffer or wrapper memory. */
+static void trace_whd_input(const struct shim_surf *s) {
+    gctUINT32 rgb = 0, centre = 0, visible = 0, pixel;
+    int x, y;
+    if (g_trace != 1 || !s->owned || !s->logical ||
+        s->w != 1920 || s->h != 720 || s->stride != 7680 ||
+        (s->format != GAL_FMT_X8R8G8B8 && s->format != GAL_FMT_A8R8G8B8)) return;
+    for (y = 0; y < 720; ++y) {
+        for (x = 0; x < 1920; ++x) {
+            memcpy(&pixel, s->logical + y * 7680 + x * 4, 4);
+            if (!(pixel & 0xffffffu)) continue;
+            ++rgb;
+            if (x < 320 || x >= 1600) continue;
+            ++centre;
+            if (s->format == GAL_FMT_X8R8G8B8 || (pixel >> 24)) ++visible;
+        }
+    }
+    trace_hex("gal: whd-source=", s->physical);
+    trace_hex("gal: whd-rgb=", rgb);
+    trace_hex("gal: centre-rgb=", centre);
+    trace_hex("gal: centre-alpha-rgb=", visible);
+}
+
 /* Blit one source rect into one destination rect (scaled, clipped, blended).
  * This is the whole 2D pipeline: the plugin records state with the setters
  * and executes with Blit/FilterBlitEx2, then presents with its own
@@ -654,6 +679,7 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
     int sw, sh, orig_dw, orig_dh, dw, dh, x, y;
     if (!src || !dst || !src->logical || !dst->logical) return;
     if (!rect_ok(&sr) || !rect_ok(&dr)) return;
+    trace_whd_input(src);
     orig_dw = dr.right - dr.left; orig_dh = dr.bottom - dr.top;
     if (g_2d.has_clip) {
         if (dr.left   < g_2d.clip.left)   dr.left   = g_2d.clip.left;
