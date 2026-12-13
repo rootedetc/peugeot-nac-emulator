@@ -1,0 +1,411 @@
+{
+  "schema": "p0-lvds-evidence-summary/1",
+  "run": "p0-mesa-wayland-diag-slot4",
+  "description": "Milestone #3 replicate + loader-diagnostic lane (NAC_STOCK_GAL_DIAG=1) on Slot 4 at 5cbadd51: identical verdict (p0-genuine-compositing, 1920x720, nonblack=335891, byte-identical frame), 0 tracked failed units, report done; HMI unit stderr mirrored to serial and LD_DEBUG=bindings sent to per-pid /tmp/nac files.",
+  "source_dir": "/tmp/w62-p0-mesa-diag-slot4 (unsanitized original; the raw console and the other 20 PNG frames are deliberately NOT committed)",
+  "commit_under_test": "5cbadd51",
+  "provenance": {
+    "witness_sha256": "0d36c8190a6112c3d1ed1879e2e50a43f5c168a5aeaf57cc02430381745d95db",
+    "run_native_qemu_sh_sha256": "1c7e968af45afe8a11505b00ad8d2f53927c394817c775dc8632e298febd3896",
+    "witness_tool": "tools/native_p0_witness.py",
+    "launcher_sha256_recorded_by_run": "1c7e968af45afe8a11505b00ad8d2f53927c394817c775dc8632e298febd3896",
+    "commit_boundary_note": "The run window (wall 294-296 s, run dir mtimes 10:15 local) starts before aa7fd015 (10:12:13) and the two blobs the witness pins are byte-identical at 5cbadd51 and aa7fd015 (aa7fd015 touches tools/build_qemu_native.sh, a QEMU patch, test_native_qemu.py and a note only), so the tested inputs are unambiguous.",
+    "libgal_shim_sha256": "7949d644ac21eb66bb30d6b2fe848bde89a8bff030d2793ad2d36dbc7c1d653b",
+    "nac_wayland_egl_so_sha256": "a71f20321a55f264da1b69121db46881cf18d926f369d441750e32717fd4bb89"
+  },
+  "honesty_invariants": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  },
+  "mode": "stock-os-p0",
+  "display": "none",
+  "slot": "Slot 4",
+  "qemu": {
+    "pid": 73553,
+    "snapshot_on": true,
+    "gate": {
+      "held": true,
+      "slot": "4",
+      "slot_pref": "4",
+      "slots": "10"
+    },
+    "argv_summary": "<host>/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -serial stdio -nic none -qmp unix:<gate-run>/q.sock,server=on,wait=off -kernel <firmware>/images/zImage -dtb <run-tmp>/nac-native/board.dtb -initrd <run-tmp>/nac-native/boot.img -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=<firmware>/images/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3",
+    "argv_sha256": "b87054636cfae3b0532c7ccec0ab87e315264483607140b2a07c8b3190ffd146",
+    "note": "argv_sha256 is over the exact argv the witness recorded (host paths replaced by tokens in argv_summary; the full string exists only in the uncommitted /tmp original)"
+  },
+  "flags": {
+    "NAC_STOCK_GAL_SHIM": "1",
+    "NAC_STOCK_LVDS": "1 (platform=conti,lvds_display_driver status=okay)",
+    "NAC_STOCK_GAL_DIAG": "1",
+    "native_fb_bridge": "excluded (mode=genuine-stock-display)",
+    "mesa_wayland_clients": "on (Mesa 13.0.6 softpipe drop-in for the three HMI client units)"
+  },
+  "gal_shim": {
+    "scoped_bind": "LD_LIBRARY_PATH=/tmp/nac/gal-shim on wayland.service only (no global /usr/lib/libGAL.so bind)",
+    "cpio_members": 28,
+    "cpio_bytes": 52413,
+    "mask_src": "overlay-source",
+    "mask_removed": [
+      "wayland.service"
+    ],
+    "libgal_sha256": "7949d644ac21eb66bb30d6b2fe848bde89a8bff030d2793ad2d36dbc7c1d653b",
+    "markers": [
+      "NAC_GAL_BIND state=scoped shim=/tmp/nac/libGAL.so dir=/tmp/nac/gal-shim",
+      "NAC_GAL_BIND mesa_client=/tmp/nac-mesa-client wayland_egl=staged",
+      "NAC_GAL_BIND_DONE"
+    ],
+    "note": "nac-xvfb.service is condition-skipped in this lane (ConditionPathExists=!/run/nac-full/with-gal-shim): the stock wayland.service compositor owns the display and /tmp/.X11-unix/X0 is never created."
+  },
+  "mesa_wayland_client_stack": {
+    "mesa_version": "13.0.6 (libegl1-mesa / libgles2-mesa / libgl1-mesa-dri 13.0.6-1~bpo8+1 armhf, emulator-rt/debs)",
+    "client_library_dir": "/tmp/nac-mesa-client",
+    "client_hook": "LD_LIBRARY_PATH=/tmp/nac-mesa-client + LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so on the HMI client units ONLY (wayland.service keeps the stock stack)",
+    "compositor_side": "stock wayland-viv-compositor (libwlxs-viv-output.so + scoped /tmp/nac/gal-shim/libGAL.so) -> /dev/fb0; no Mesa in the compositor",
+    "staged_entries": 106,
+    "staged_note": "106 symlinks of the 112-file Mesa lib dir; the 6 excluded names are libfreetype.so.6{,.11.1} and libwayland-client/server.so.0* so the stock (Winston/Qt-ABI-matched) copies stay authoritative",
+    "kept_from_stock": {
+      "libwayland-client.so.0": "stock 0.3.0",
+      "libwayland-server.so.0": "stock 0.1.0",
+      "libfreetype.so.6": "stock"
+    },
+    "dropin_units": [
+      "ovip-sys-hmi-uifwkappprocess.service",
+      "ovip-sys-hmi-systemapp.service",
+      "ovip-sys-hmi-uifwkmasterprocess.service"
+    ],
+    "dropin_env": {
+      "EGL_PLATFORM": "wayland",
+      "LIBGL_ALWAYS_SOFTWARE": "1",
+      "GALLIUM_DRIVER": "softpipe",
+      "LIBGL_DRIVERS_PATH": "/tmp/nac/mesa/dri",
+      "LD_LIBRARY_PATH": "/tmp/nac-mesa-client",
+      "LD_PRELOAD": "/tmp/nac/libNacWaylandEgl.so",
+      "QSG_RENDER_LOOP": "basic"
+    },
+    "dri_drivers": [
+      "swrast_dri.so"
+    ],
+    "verification": {
+      "wayland_symbol_closure": "Mesa libEGL.so.1.0.0 imports 29 wl_* symbols; ALL 29 are defined by the stock libwayland-client.so.0/libwayland-server.so.0 the lane keeps (0 missing) \u2014 parsed from the shipped ELF dynsym tables, not assumed",
+      "mesa_libegl_needed": "no DT_NEEDED libwayland-egl.so.1 and no wl_egl_window_* dynsym at all: Mesa 13.0.6 takes the window struct from the caller, which is exactly why libNacWaylandEgl.so exists",
+      "stock_client_premise": "stock Qt5 plugins wayland-graphics-integration-client/libwayland-egl.so and platforms/libqwayland-egl.so import wl_egl_window_create/destroy/resize/get_attached_size UNVERSIONED with DT_NEEDED=libEGL.so.1 only (stock Vivante libEGL.so.1 exports all four) \u2014 the Mesa lane must supply them, and the shim does",
+      "libstdcxx_direction": "staged libstdc++.so.6 exposes GLIBCXX_3.4.20 vs stock 3.4.19, i.e. an upgrade for those three units, not a downgrade"
+    },
+    "wayland_egl_shim": {
+      "source": "emulator-rt/guest-src/nac_wayland_egl.c",
+      "source_sha256": "71d5c9c399150b3ff323e51d82472f7dd39a49dd5668d199c62f267b193bda84",
+      "builder": "emulator-rt/guest-src/build_wayland_egl.sh (zig cc, arm-linux.3.10.0-gnueabihf.2.18, cortex_a9, -nostdlib, --no-undefined)",
+      "built_sha256": "a71f20321a55f264da1b69121db46881cf18d926f369d441750e32717fd4bb89",
+      "built_bytes": 5244,
+      "build_reproduced_here": "rebuilt offline from the same source with the same script: bytes=5244 and sha256 identical to the value the run recorded \u2014 the shim binary is unambiguous and reproducible",
+      "exports": [
+        "wl_egl_window_create",
+        "wl_egl_window_destroy",
+        "wl_egl_window_resize",
+        "wl_egl_window_get_attached_size"
+      ],
+      "imports": [
+        "calloc",
+        "free"
+      ],
+      "dt_needed": [
+        "libc.so.6"
+      ],
+      "soname": "libNacWaylandEgl.so",
+      "symbol_versioning": "exports are UNVERSIONED (matches the unversioned imports of both stock Qt plugins)",
+      "writable_globals": "none \u2014 the object has .rel.plt only and no .rel.dyn, so every instance is stateless; concurrent clients cannot interfere through it",
+      "struct_layout": {
+        "note": "read back from the compiled ARM assembly of the shipped source (calloc #40 + stmib/ldr offsets), not copied from a comment",
+        "sizeof": 40,
+        "offset_surface": 0,
+        "offset_width": 4,
+        "offset_height": 8,
+        "offset_dx": 12,
+        "offset_dy": 16,
+        "offset_attached_width": 20,
+        "offset_attached_height": 24,
+        "offset_private": 28,
+        "offset_resize_callback": 32,
+        "offset_destroy_window_callback": 36
+      }
+    }
+  },
+  "verdict": {
+    "pass": false,
+    "rendering": "p0-genuine-compositing",
+    "input": "no-claim",
+    "report_timeout": false,
+    "last_confirmed_stage": "NAC_FULLOS_REPORT_DONE",
+    "wall_s": 296.3,
+    "input_phase_started": "report-done",
+    "detail": "Reproduces the Slot 3 outcome frame-for-frame (same PNG sha256), so the compositing result is not slot- or run-specific. pass=false for the same reason as Slot 3: no causal input response."
+  },
+  "report_stack": {
+    "markers": [
+      "NAC_FULLOS_REPORT_BEGIN pid=3577 uptime=61.55",
+      "NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s (x2, pre-87599a35)",
+      "NAC_FULLOS_REPORT_DONE"
+    ],
+    "stage_timeline": [
+      {
+        "marker": "Booting Linux",
+        "at_s": 4.1,
+        "line": "[    0.000000] Booting Linux on physical CPU 0x0"
+      },
+      {
+        "marker": "NAC_FULLOS_INITRD_ROOT",
+        "at_s": 6.1,
+        "line": "NAC_FULLOS_INITRD_ROOTFS mounted=1"
+      },
+      {
+        "marker": "NAC_FULLOS_STAGE_DONE",
+        "at_s": 12.1,
+        "line": "NAC_FULLOS_STAGE_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_NET_READY",
+        "at_s": 24.3,
+        "line": "NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s"
+      },
+      {
+        "marker": "NAC_FULLOS_HMI_ASSETS_DONE",
+        "at_s": 34.4,
+        "line": "NAC_FULLOS_HMI_ASSETS_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_MULTIUSER",
+        "at_s": 64.7,
+        "line": "NAC_FULLOS_MULTIUSER active=active"
+      },
+      {
+        "marker": "NAC_FULLOS_REPORT_DONE",
+        "at_s": 245.5,
+        "line": "NAC_FULLOS_REPORT_DONE"
+      }
+    ],
+    "failed_units": [],
+    "failed_unit_count": 0,
+    "failed_units_caveat": "failed_units is the witness's watched set only; bluetooth.service does enter failed state 7x in this run and is in KNOWN_FAILED_UNITS, so \"0 failed units\" is not a claim that nothing failed",
+    "multi_user_active": "active",
+    "report_state_latest_sample": {
+      "ActiveState": "activating",
+      "SubState": "start",
+      "Result": "success"
+    },
+    "report_timer_latest_sample": {
+      "ActiveState": "active",
+      "SubState": "waiting",
+      "Result": "success"
+    },
+    "broker_latest_sample": {
+      "ActiveState": "active",
+      "SubState": "exited",
+      "Result": "success"
+    },
+    "hmi_unit_latest_sample": {
+      "ActiveState": "active",
+      "SubState": "running",
+      "Result": "success"
+    }
+  },
+  "hmi_status_127_resolved": {
+    "status_127_lines": [],
+    "broker_hmi_wait_line": "NAC_FULLOS_BROKER_HMI hmi=2209 internal_service=1 wait=3s",
+    "hmi_unit_state": {
+      "ActiveState": "active",
+      "SubState": "running",
+      "Result": "success"
+    },
+    "detail": "No status=127 line and no failed unit: with the scoped libGAL bind plus the Mesa client stack, ovip-sys-hmi-uifwkappprocess.service stays active/running and the broker reaches its internal service (no 240 s HMI wait)."
+  },
+  "display_stack_observer": {
+    "dispmgr_samples": 5,
+    "dispmgr_active_states": [
+      "activating",
+      "active",
+      "active",
+      "active",
+      "active"
+    ],
+    "dispmgr_sustained": true,
+    "dispmgr_device_opens": [
+      "/dev/lvds_ts",
+      "/dev/ttymxc4"
+    ],
+    "dispmgr_done": true,
+    "wayland_active": true,
+    "winston_pid": 2194,
+    "surfacemgr_pid": 2206,
+    "names_owned": {
+      "com.contiautomotive.DisplayManager": true
+    },
+    "procs": {
+      "NodeStateManager": 1387,
+      "node-startup-controller": 1377,
+      "ApplicationFwkCore": 1874,
+      "UIFwkMasterProcess": 2210,
+      "HMIInternalApplication": 2209,
+      "HMISystemApplication": 2348,
+      "CarInfo": 1876,
+      "date-and-time": 1879,
+      "DispMgrDaemon": 1349,
+      "DisplayConfigurationService": 1348,
+      "SurfaceManager": 2206,
+      "wayland-viv-compositor": 2194,
+      "winston": 0,
+      "dbus-daemon": 1309
+    },
+    "units": {
+      "multi-user.target": "active",
+      "nac-prepare.service": "active",
+      "nac-xvfb.service": "inactive",
+      "dbus.service": "active",
+      "node-state-manager.service": "active",
+      "node-startup-controller.service": "active",
+      "ovip-sys-hmi-start-luc.service": "active",
+      "ovip-core-ssw-application-framework.service": "active",
+      "ovip-core-ssw-display-config.service": "active",
+      "ovip-core-ssw-display-manager.service": "active",
+      "ovip-sys-hmi-uifwksurfacemanager.service": "active",
+      "wayland.service": "active",
+      "ovip-sys-hmi-uifwkmasterprocess.service": "active",
+      "ovip-sys-hmi-uifwkappprocess.service": "active",
+      "ovip-sys-hmi-systemapp.service": "active",
+      "ovip-core-ssw-carinfo.service": "active",
+      "date-and-time.service": "active",
+      "dlt.service": "active",
+      "nac-hmi-assets.service": "active",
+      "nac-broker.service": "active",
+      "ovip-sys-conn-carplayapplication.service": "inactive"
+    },
+    "bus_names": {
+      "org.freedesktop.DBus": true,
+      "org.ovip.uifwk": true,
+      "org.ovip.uifwk.hmilc": true,
+      "com.ovip.uifwk.internalApplicationService": true,
+      "org.genivi.NodeStateManager": true,
+      "org.freedesktop.systemd1": true,
+      "com.contiautomotive.InfrastructureServices.DateAndTime": true,
+      "com.contiautomotive.carinfo": true,
+      "com.ovip.carplay.CarPlayQtService": false,
+      "com.contiautomotive.DisplayConfigurationService": false,
+      "com.contiautomotive.DisplayManager": true,
+      "com.ovip.afw.ApplicationExecutionControl": true,
+      "com.contiautomotive.sensor": true,
+      "com.contiautomotive.sensorserver": true
+    }
+  },
+  "frames": {
+    "n_frames": 21,
+    "frames_exact_dims": true,
+    "frames_lit": true,
+    "frames_uniform_white": [],
+    "by_tag_geometry_nonblack": [
+      {
+        "tag": "control",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 335891,
+        "count": 3
+      },
+      {
+        "tag": "diag",
+        "w": 640,
+        "h": 480,
+        "nonblack": 1044,
+        "count": 1
+      },
+      {
+        "tag": "diag",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 0,
+        "count": 5
+      },
+      {
+        "tag": "diag",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 335891,
+        "count": 6
+      },
+      {
+        "tag": "post",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 335891,
+        "count": 3
+      },
+      {
+        "tag": "pre",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 335891,
+        "count": 3
+      }
+    ],
+    "detail": "First genuine stock-Wayland compositing frames of this lane: all 12 full-size pre/control/diag(07-12)/post frames are exact-dims 1920x720 and carry the SAME image (nonblack=335891, sha256 5d6a6b5d...: dark-blue sidebars left/right, pure black centre), and the 5 diag-02..06 frames are exact-dims dark. The only other lit frame is the 640x480 boot splash (1044 px). Because every pre/control/post frame is byte-identical, the click produced no observable frame delta (see input)."
+  },
+  "input": {
+    "click": {
+      "x": 960,
+      "y": 360,
+      "rationale": "QMP input-send-event abs+btn on the emulated usb-tablet (kernel-bound /dev/input/event0); carousel centre; no host-side input shortcut"
+    },
+    "delivery_evidence": {
+      "tablet_device_index": 3,
+      "kernel_bind": true,
+      "hid_generic": true
+    },
+    "qmp_errors": [],
+    "causality": {
+      "anim_floor_px": 0,
+      "post_click_min_px": 0,
+      "causal": false,
+      "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+      "comparison": "controlled no-click window (pre + control triples) vs post-click triple"
+    },
+    "verdict": "no-claim",
+    "detail": "QMP accepted the click with no error, but every pre/control/post frame is byte-identical (anim_floor_px=0, post_click_min_px=0): a zero delta is NOT delivery evidence, and delivery is still unproven on this lane."
+  },
+  "console_diagnostics": {
+    "mesa_egl_softpipe_shim_warnings": 0,
+    "loader_errors": 0,
+    "note": "No \"symbol lookup error\", \"undefined symbol\", dlopen failure, EGL/GL/softpipe warning, or Mesa error anywhere in the 179756-byte console, for the compositor or for the HMI clients.",
+    "ld_debug_coverage": {
+      "customer_traces_on_serial": "only pid 2194 (wayland-viv-compositor) and small helpers (/bin/sh, ls, chown, chmod, pidof, poll-for-path)",
+      "hmi_client_traces": "NOT on the console: LD_DEBUG_OUTPUT=/tmp/nac/gal-diag-ld sends the three HMI clients' binding traces to per-pid files inside the guest that the run dir does not capture",
+      "consequence": "the clean console does NOT prove the HMI clients resolved every symbol lazily; a later lazy bind failure would only show up in those uncollected files or through DLT"
+    },
+    "hmi_clients_log_via_dlt": "HMI/Afwk output goes through DLT (~DLT~ lines are the dlt daemon); the diag run only dumps display-related contexts, so absent Qt/QWayland stderr lines are not evidence of silence",
+    "witness_quirk": "NAC_FULLOS_HMI_UNIT dropin_present=0 while dropin_paths lists zz-mesa-wayland.conf + zz-nac-gal-diag.conf \u2014 a witness reporting bug, not a staging failure (the env row proves the drop-in was applied)",
+    "mxcfb_vsync_kernel_timeouts": 7,
+    "mxcfb_vsync_userspace_echoes": 7,
+    "bluetooth_failed_state_lines": 7
+  },
+  "rootfs_integrity": {
+    "path": "<firmware>/emulator/images/rootfs-sd.img",
+    "sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha_match": true,
+    "snapshot_on": true
+  },
+  "residual_240s_mock_net_env_stall": {
+    "observed_marker": "NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=240s",
+    "count_in_run": 2,
+    "source": "emulator-rt/guest/stock-overlay/scripts/mocks/40-nav-internet.sh (nac-mock-net + nac-mock-nav both source it), pre-87599a35 behaviour",
+    "state": "fixed on this branch by 87599a35 (X half skipped when /run/nac-full/with-gal-shim exists); these two runs predate it because they were made at 5cbadd51"
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "observed only when verified below"
+  },
+  "open_items": [
+    "centre carousel still black; only the sidebars composite",
+    "click causality still zero-delta (identical frames), so input stays no-claim",
+    "HMI client LD_DEBUG traces are not collected \u2014 collect /tmp/nac/gal-diag-ld.* next time the diag lane runs",
+    "only the three HMI units carry the Mesa drop-in; future stock apps started by other units (mms/nav/settings/phone) would still get the stock EGL stack"
+  ]
+}

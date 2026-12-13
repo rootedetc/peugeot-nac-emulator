@@ -20,6 +20,8 @@ of every run.
 | `p0-lvds-off-B-slot4.json` | /tmp/w61-lvds-off-slot4 | c5cf0eca | `08feaa35…` (yes) | no-report |
 | `p0-scoped-gal-slot3.json` | /tmp/w61-p0-verify-slot3 | 9306d6a4 | `9d8db6f0…` (yes) | frame-dimensions / input no-claim |
 | `p0-scoped-gal-diag-slot4.json` | /tmp/w61-p0-diag-slot4 | 9306d6a4 | `9d8db6f0…` (yes) | frame-dimensions / input no-claim (diag lane) |
+| `p0-mesa-wayland-slot3.json` | /tmp/w62-p0-mesa-slot3 | 5cbadd51 | `1c7e968a…` (yes) | **p0-genuine-compositing** (sidebars lit) / input no-claim |
+| `p0-mesa-wayland-diag-slot4.json` | /tmp/w62-p0-mesa-diag-slot4 | 5cbadd51 | `1c7e968a…` (yes) | **p0-genuine-compositing** (replicate, same frame) / input no-claim |
 
 Runs 1–2 are the native stock LVDS boots at fe7105cb; runs A/B are the
 NAC_STOCK_LVDS default-vs-opt-out pair at c5cf0eca (A: LVDS platform match
@@ -131,3 +133,59 @@ The separate `NAC_MOCK_NAV_NET_HMI_WAIT` loop in the same worker (it looks for
 `NAC_RT_HOOK_eglSwapBuffers` in `/tmp/nac-combined-hmi.log`, which this lane
 never writes) is unchanged: nothing is ordered on it and it only bounds how
 late the optional app autostart/nav staging runs.
+
+## Milestone #3 — Mesa Wayland client stack renders stock chrome (5cbadd51)
+
+`p0-mesa-wayland-slot3.json` (/tmp/w62-p0-mesa-slot3) and
+`p0-mesa-wayland-diag-slot4.json` (/tmp/w62-p0-mesa-diag-slot4) are the first
+runs in this directory that put **real UI pixels** on `/dev/fb0` from the
+unmodified stock stack: the witness reports
+`rendering.verdict=p0-genuine-compositing`, `frames_lit=true`: 15 of the 21
+frames are exact-dims 1920x720 with `nonblack=335891`, 5 more full-size frames
+are dark (the pre-report window) and the last one is the 640x480 boot splash.
+
+vehicle_tested=false · installable=false · installability_verified=false ·
+`snapshot=on`, rootfs `sha_match=true` (`6c83c8b1…`), 0 tracked failed units
+(`bluetooth.service` still fails 7x and is in `KNOWN_FAILED_UNITS`), QEMU
+SIGTERMed and verified child-free. Note the witness keeps `pass=false`: its
+gate also needs a causal input response, which this lane does not have.
+
+What changed vs the `p0-scoped-gal-*` runs (9306d6a4): the HMI client units
+(`uifwkappprocess`, `systemapp`, `uifwkmasterprocess`) now get a Mesa 13.0.6
+softpipe client stack (`LD_LIBRARY_PATH=/tmp/nac-mesa-client`,
+`LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so`, `EGL_PLATFORM=wayland`,
+`GALLIUM_DRIVER=softpipe`, `LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri`) while
+`wayland.service` keeps the stock compositor plus the scoped 32-symbol libGAL
+shim. Buffer path is Mesa softpipe → `wl_shm` → Winston
+(`libwlxs-viv-output.so`) → `/dev/fb0`. Neither run created `winston`.
+
+### Committed frame
+
+| File | Source frame | Size | SHA-256 | Content |
+|---|---|---|---|---|
+| `p0-mesa-wayland-slot3-pre1.png` | `/tmp/w62-p0-mesa-slot3/pre-1.png` (byte-identical to pre-2/3, control-1/2/3, post-1/2/3 and diag-07..12, and to the Slot 4 run's frames) | 1920x720, 304 984 B | `5d6a6b5da00ab5208b8144db334ce6c53ae211834634123b5b7d80a4e433d086` | left + right stock sidebars (dark-blue gradient panels with accent separator lines and small icon marks), centre black |
+
+It is an in-emulator QMP screendump of `/dev/fb0` (no host-side drawing, no
+pre-rendered asset). Independently recounted here: 335 891 non-black px —
+168 178 in x≤318 (left sidebar), 167 526 in x≥1602 (right sidebar), 187 px in
+the centre strip (edge anti-aliasing of the separators); 320 px brighter than
+RGB-sum 300, peak pixel RGB(4,142,229). All 9 pre/control/post frames are the
+same image, i.e. the display is a **static** composite in this window.
+
+### Still open (do not over-read this evidence)
+
+- **Left/right sidebars render; the centre carousel / centre UI is black.**
+  Nothing in these runs shows a centre surface being committed.
+- **Input causality is open.** The QMP click at (960,360) changed no pixel
+  (`anim_floor_px=0`, `post_click_min_px=0`), so `input.verdict=no-claim`
+  stands; delivery to the guest HID stack is still unproven.
+- **Per-client surface lifecycle is not observable here** — these consoles
+  carry no `UISM Surf` / `zones.uifwk` records, so three live client processes
+  plus one static composite is what is proven, not three clients each
+  presenting.
+- The two runs predate `87599a35`, so they still show the `240 s`
+  mock net/nav `xvfb=0` X-wait twice per boot.
+- Client-side loader detail: the diag lane's `LD_DEBUG=bindings` output for the
+  three HMI clients goes to per-pid `/tmp/nac/gal-diag-ld.*` files that the
+  run dir does not capture; the clean console is therefore not proof of a
+  clean client bind. See `notes/re/w63-mesa-client-audit-2026-12-13.md`.
