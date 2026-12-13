@@ -747,6 +747,84 @@ static void test_resolve_exact_beats_range(void) {
       free(mem); }
 }
 
+/* ------------------------------------------------------------------ */
+/* 17. Surface registry slot reuse beyond MAX_SURFS (256)              */
+/* ------------------------------------------------------------------ */
+static void test_surf_table_reuse_beyond_max(void) {
+    int i;
+    nac_gal_soft2d_test_reset();
+    for (i = 0; i < MAX_SURFS + 32; i++) {
+        gcoSURF s = 0;
+        gctUINT32 phys = 0;
+        gctPOINTER cpu = 0;
+        CHECK(gcoSURF_Construct(0, 8, 8, 1, 6, 212, 1, &s) == 0);
+        CHECK(s != 0);
+        CHECK(gcoSURF_Lock(s, &phys, &cpu) == 0);
+        CHECK(phys != 0);
+        CHECK(gcoSURF_Destroy(s) == 0);
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* 18. Clipped blit preserves unclipped source-to-dest mapping         */
+/* ------------------------------------------------------------------ */
+static void test_clip_preserves_src_mapping(void) {
+    gcoSURF fb = 0, src = 0;
+    gco2D eng = 0;
+    gctUINT32 fbmem[16], srcmem[16];
+    struct gcsRECT full = { 0, 0, 4, 4 };
+    struct gcsRECT clip = { 2, 2, 4, 4 };
+    int x, y;
+    nac_gal_soft2d_test_reset();
+    memset(fbmem, 0, sizeof(fbmem));
+    for (y = 0; y < 4; y++)
+        for (x = 0; x < 4; x++)
+            srcmem[y * 4 + x] = 0xFF000000u | ((gctUINT32)y << 16) | ((gctUINT32)x << 8) | 0x55u;
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, 16, fbmem, 0x45700000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &src) == 0);
+    CHECK(gcoSURF_SetBuffer(src, 6, 212, 16, srcmem, 0) == 0);
+    CHECK(gco2D_SetClipping(eng, &clip) == 0);
+    CHECK(gco2D_SetSource(eng, &full) == 0);
+    CHECK(gco2D_Blit(eng, 1, &full, 204, 204, 212) == 0);
+    /* Outside clip must stay 0; inside clip must match src(x,y), not src(0,0) */
+    CHECK(fbmem[0] == 0u);
+    CHECK(fbmem[2 * 4 + 2] == srcmem[2 * 4 + 2]);
+    CHECK(fbmem[3 * 4 + 3] == srcmem[3 * 4 + 3]);
+    /* Repeat with alpha blend enabled (general path) */
+    memset(fbmem, 0, sizeof(fbmem));
+    CHECK(gco2D_EnableAlphaBlendAdvanced(eng, 0, 0, 0, 0, 0, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &full, 204, 204, 212) == 0);
+    CHECK(fbmem[0] == 0u);
+    CHECK(fbmem[2 * 4 + 2] == srcmem[2 * 4 + 2]);
+    CHECK(fbmem[3 * 4 + 3] == srcmem[3 * 4 + 3]);
+}
+
+/* ------------------------------------------------------------------ */
+/* 19. SetWindow populates h and aligned_* after SetBuffer sets w      */
+/* ------------------------------------------------------------------ */
+static void test_setwindow_sets_height_after_setbuffer(void) {
+    gcoSURF s = 0, dst = 0;
+    gctUINT32 smem[32], dmem[32];
+    gctUINT32 w = 0, h = 0, aw = 0, ah = 0, astride = 0;
+    nac_gal_soft2d_test_reset();
+    memset(smem, 0xAB, sizeof(smem));
+    memset(dmem, 0, sizeof(dmem));
+    CHECK(gcoSURF_ConstructWrapper(0, &s) == 0);
+    CHECK(gcoSURF_SetBuffer(s, 6, 212, 16, smem, 0) == 0);
+    CHECK(gcoSURF_SetWindow(s, 0, 0, 4, 8) == 0);
+    CHECK(gcoSURF_GetSize(s, &w, &h, 0) == 0);
+    CHECK(w == 4u && h == 8u);
+    CHECK(gcoSURF_GetAlignedSize(s, &aw, &ah, &astride) == 0);
+    CHECK(aw == 4u && ah == 8u && astride == 16u);
+    CHECK(gcoSURF_ConstructWrapper(0, &dst) == 0);
+    CHECK(gcoSURF_SetBuffer(dst, 6, 212, 16, dmem, 0) == 0);
+    CHECK(gcoSURF_SetWindow(dst, 0, 0, 4, 8) == 0);
+    CHECK(gcoSURF_CopyPixels(s, dst, 0, 0, 0, 0, 4, 2) == 0);
+    CHECK(dmem[0] == 0xABABABABu && dmem[7] == 0xABABABABu && dmem[8] == 0u);
+}
+
 int main(void) {
     test_version_query();
     test_init_local_display_info();
@@ -771,6 +849,9 @@ int main(void) {
     test_phys_reuse_after_destroy();
     test_phys_exhaustion_no_wrap();
     test_resolve_exact_beats_range();
+    test_surf_table_reuse_beyond_max();
+    test_clip_preserves_src_mapping();
+    test_setwindow_sets_height_after_setbuffer();
 
     printf("nac_gal_soft2d: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

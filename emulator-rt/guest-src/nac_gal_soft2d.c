@@ -205,16 +205,45 @@ struct shim_surf {
 static struct shim_surf *s_tab[MAX_SURFS];
 static int s_count;
 
+static void eng_lock(void);
+static void eng_unlock(void);
+
 static struct shim_surf *surf_alloc(void) {
     struct shim_surf *s;
-    if (s_count >= MAX_SURFS) return 0;
+    int i, slot = -1;
+    eng_lock();
+    for (i = 0; i < s_count; i++) {
+        if (!s_tab[i]) { slot = i; break; }
+    }
+    if (slot < 0 && s_count >= MAX_SURFS) {
+        eng_unlock();
+        return 0;
+    }
+    eng_unlock();
     s = (struct shim_surf *)calloc(1, sizeof(*s));
     if (!s) return 0;
     s->magic = SURF_MAGIC;
     s->refcount = 1;
     s->format = GAL_FMT_A8R8G8B8;
     s->bpp = 32;
-    s_tab[s_count++] = s;
+    eng_lock();
+    if (slot < 0 || s_tab[slot]) {
+        slot = -1;
+        for (i = 0; i < s_count; i++) {
+            if (!s_tab[i]) { slot = i; break; }
+        }
+        if (slot < 0) {
+            if (s_count >= MAX_SURFS) {
+                eng_unlock();
+                s->magic = 0;
+                free(s);
+                return 0;
+            }
+            slot = s_count++;
+        }
+    }
+    s_tab[slot] = s;
+    eng_unlock();
     return s;
 }
 static int surf_valid(gcoSURF h) {
@@ -622,9 +651,10 @@ static void blend_px(struct shim_surf *dst, int x, int y, const struct rgba *s) 
 static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                         const struct gcsRECT *sr_in, const struct gcsRECT *dr_in) {
     struct gcsRECT sr = *sr_in, dr = *dr_in;
-    int sw, sh, dw, dh, x, y;
+    int sw, sh, orig_dw, orig_dh, dw, dh, x, y;
     if (!src || !dst || !src->logical || !dst->logical) return;
     if (!rect_ok(&sr) || !rect_ok(&dr)) return;
+    orig_dw = dr.right - dr.left; orig_dh = dr.bottom - dr.top;
     if (g_2d.has_clip) {
         if (dr.left   < g_2d.clip.left)   dr.left   = g_2d.clip.left;
         if (dr.top    < g_2d.clip.top)    dr.top    = g_2d.clip.top;
@@ -635,20 +665,23 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
     sw = sr.right - sr.left; sh = sr.bottom - sr.top;
     dw = dr.right - dr.left; dh = dr.bottom - dr.top;
     /* fast path: 1:1, same format, no alpha, no scaling → row memcpy */
-    if (sw == dw && sh == dh && !g_2d.alpha_enable &&
+    if (sw == orig_dw && sh == orig_dh && !g_2d.alpha_enable &&
         src->format == dst->format && src->bpp == dst->bpp && src->bpp % 8 == 0) {
-        int rowb = dw * (src->bpp / 8);
+        int bpp_bytes = src->bpp / 8;
+        int rowb = dw * bpp_bytes;
+        int sx0 = sr.left + (dr.left - dr_in->left);
+        int sy0 = sr.top  + (dr.top  - dr_in->top);
         for (y = 0; y < dh; y++) {
-            memcpy(dst->logical + (gctSIZE_T)(dr.top + y) * dst->stride + (gctSIZE_T)dr.left * (src->bpp / 8),
-                   src->logical + (gctSIZE_T)(sr.top + y) * src->stride + (gctSIZE_T)sr.left * (src->bpp / 8),
+            memcpy(dst->logical + (gctSIZE_T)(dr.top + y) * dst->stride + (gctSIZE_T)dr.left * bpp_bytes,
+                   src->logical + (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * bpp_bytes,
                    (gctSIZE_T)rowb);
         }
         return;
     }
     for (y = 0; y < dh; y++) {
-        int sy = sr.top + (int)softdiv((gctUINT32)(y * sh), (gctUINT32)dh);
+        int sy = sr.top + (int)softdiv((gctUINT32)((dr.top + y - dr_in->top) * sh), (gctUINT32)orig_dh);
         for (x = 0; x < dw; x++) {
-            int sx = sr.left + (int)softdiv((gctUINT32)(x * sw), (gctUINT32)dw);
+            int sx = sr.left + (int)softdiv((gctUINT32)((dr.left + x - dr_in->left) * sw), (gctUINT32)orig_dw);
             struct rgba px;
             if (!fetch_px(src, sx, sy, &px)) return;   /* unsupported format */
             blend_px(dst, dr.left + x, dr.top + y, &px);
@@ -1113,6 +1146,8 @@ gceSTATUS gcoSURF_SetBuffer(gcoSURF Surf, gctUINT32 Type, gctUINT32 Format,
     if (!s->w && Stride) {
         s->w = (int)softdiv((gctUINT32)Stride * 8u, (gctUINT32)(s->bpp ? s->bpp : 32u));
     }
+    if (s->w && !s->aligned_w) s->aligned_w = s->w;
+    if (s->stride && !s->aligned_stride) s->aligned_stride = s->stride;
     eng_lock();
     if (g_2d.pending_target_addr && Physical &&
         resolve_surface(g_2d.pending_target_addr) == s) {
@@ -1165,7 +1200,11 @@ gceSTATUS gcoSURF_SetWindow(gcoSURF Surf, gctUINT32 X, gctUINT32 Y,
     if (!surf_valid(Surf)) return GCVSTATUS_OK;
     s->window.left = (int)X; s->window.top = (int)Y;
     s->window.right = (int)(X + W); s->window.bottom = (int)(Y + H);
-    if (W && H && !s->w) { s->w = (int)W; s->h = (int)H; }
+    if (W && !s->w) s->w = (int)W;
+    if (H && !s->h) s->h = (int)H;
+    if (s->w && !s->aligned_w) s->aligned_w = s->w;
+    if (s->h && !s->aligned_h) s->aligned_h = s->h;
+    if (s->stride && !s->aligned_stride) s->aligned_stride = s->stride;
     return GCVSTATUS_OK;
 }
 
@@ -1271,10 +1310,10 @@ gceSTATUS gcoSURF_Destroy(gcoSURF Surf, ...) {
     eng_lock();
     if (g_2d.target == s) g_2d.target = 0;
     if (g_2d.source == s) g_2d.source = 0;
-    eng_unlock();
     for (i = 0; i < s_count; i++)
         if (s_tab[i] == s) { s_tab[i] = 0; break; }
     if (s->phys_size) gal_phys_free(s->physical);   /* recycle the range */
+    eng_unlock();
     if (s->owned && s->logical) free(s->logical);
     s->magic = 0;
     free(s);
@@ -1432,9 +1471,9 @@ gceSTATUS gco2D_SetSourceGlobalColorAdvanced(gco2D Engine, gctUINT32 Color) {
 
 /* Blit @0x58fc/0x78f0: (engine, 1, &destRects, 204=SRCCOPY, 204, srcFmt).
  * Dest rects in dest space; the source rect comes from gco2D_SetSource.
- * With no source surface but a global color set, this becomes a fill
- * (Vivante's clear pattern).  Only ROP 0xCC is honoured (the only value the
- * plugin passes — anything else is on the omitted list). */
+ * With no bound source, Blit is a traced no-op (never a fabricated fill).
+ * Only ROP 0xCC is honoured (the only value the plugin passes — anything
+ * else is on the omitted list). */
 gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rects,
                      gctUINT32 Rop, gctUINT32 a4, gctUINT32 a5) {
     struct shim_surf *src, *dst;
