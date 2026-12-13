@@ -107,6 +107,29 @@ GAL_DIAG_DROPIN = (
 )
 
 
+# Software EGL/GLES (Mesa 13.0.6 softpipe over wl_shm) drop-in for unmodified
+# stock Qt5 Wayland/EGL HMI clients. Stock libEGL.so.1/libGAL.so fail on
+# /dev/galcore (ENOTTY), causing clients to unregister their wl_surface in a
+# tight loop without committing buffers to Winston. Mesa softpipe renders to
+# wl_shm buffers which Winston's libwlxs-viv-output.so + nac_gal_soft2d.c blit
+# to /dev/fb0. Env-only: no ExecStart, timeout, or shipped-byte changes.
+MESA_WAYLAND_CLIENT_UNITS = (
+    'ovip-sys-hmi-uifwkappprocess.service',
+    'ovip-sys-hmi-systemapp.service',
+    'ovip-sys-hmi-uifwkmasterprocess.service',
+)
+MESA_WAYLAND_DROPIN_BODY = (
+    b'[Service]\n'
+    b'Environment=EGL_PLATFORM=wayland\n'
+    b'Environment=LIBGL_ALWAYS_SOFTWARE=1\n'
+    b'Environment=GALLIUM_DRIVER=softpipe\n'
+    b'Environment=LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri\n'
+    b'Environment=LD_LIBRARY_PATH=/tmp/nac-mesa-client\n'
+    b'Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so\n'
+    b'Environment=QSG_RENDER_LOOP=basic\n'
+)
+
+
 def extract_member(base: Path, name: str) -> bytes | None:
     """One member body from the (gzipped, concatenated) base initramfs."""
     data = gzip.decompress(base.read_bytes())
@@ -137,7 +160,8 @@ def load_mask_text(base: Path) -> tuple[str, str]:
 
 
 def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
-                       out: Path, diag: bool = False) -> dict:
+                       out: Path, diag: bool = False,
+                       wayland_egl: Path | None = None) -> dict:
     builder = Builder()
     members: list[tuple[str, bytes, int]] = []
 
@@ -150,7 +174,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
     members.append((STUB_DROPIN[0], STUB_DROPIN[1], 0o644))
 
     summary = {'mode': mode, 'mask_src': None, 'mask_removed': [],
-               'members': [], 'libgal_sha256': None}
+               'members': [], 'libgal_sha256': None,
+               'wayland_egl_sha256': None}
     if mode == 'shim':
         if libgal is None or not libgal.is_file():
             raise SystemExit('shim mode requires --libgal pointing at the '
@@ -223,6 +248,18 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         members.append((SHIM_DROPIN[0], SHIM_DROPIN[1], 0o644))
         members.append(('nac-full/helpers/libGAL.so', lib_bytes, 0o755))
         summary['libgal_sha256'] = hashlib.sha256(lib_bytes).hexdigest()
+        if wayland_egl is not None:
+            if not wayland_egl.is_file():
+                raise SystemExit(f'--wayland-egl missing: {wayland_egl}')
+            wlegl_bytes = wayland_egl.read_bytes()
+            members.append(('nac-full/helpers/libNacWaylandEgl.so',
+                            wlegl_bytes, 0o755))
+            summary['wayland_egl_sha256'] = hashlib.sha256(
+                wlegl_bytes).hexdigest()
+        for unit in MESA_WAYLAND_CLIENT_UNITS:
+            members.append((
+                f'nac-full/run/systemd/system/{unit}.d/zz-mesa-wayland.conf',
+                MESA_WAYLAND_DROPIN_BODY, 0o644))
         mask_text, mask_src = load_mask_text(base)
         filtered, removed = filter_mask(mask_text)
         if not removed:
@@ -256,6 +293,8 @@ def main() -> int:
                     help='the packed stock overlay image (rt-stock-full.cpio.gz)')
     ap.add_argument('--libgal', type=Path,
                     help='built software libGAL.so (shim mode, required)')
+    ap.add_argument('--wayland-egl', type=Path,
+                    help='built libNacWaylandEgl.so (shim mode, optional)')
     ap.add_argument('--out', required=True, type=Path,
                     help='output cpio.gz path')
     ap.add_argument('--diag', action='store_true',
@@ -271,7 +310,7 @@ def main() -> int:
         raise SystemExit('--diag requires --mode shim')
 
     summary = build_overlay_cpio(args.mode, args.base, args.libgal, args.out,
-                                 diag=args.diag)
+                                 diag=args.diag, wayland_egl=args.wayland_egl)
     line = (f'NAC_GAL_SHIM_CPIO mode={summary["mode"]} out={summary["out"]} '
             f'members={len(summary["members"])} '
             f'mask_src={summary["mask_src"]} '
@@ -279,6 +318,8 @@ def main() -> int:
             f'bytes={summary["bytes"]}')
     if summary['libgal_sha256']:
         line += f' libgal_sha256={summary["libgal_sha256"]}'
+    if summary['wayland_egl_sha256']:
+        line += f' wayland_egl_sha256={summary["wayland_egl_sha256"]}'
     print(line)
     if args.print_listing:
         for name in summary['members']:

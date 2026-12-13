@@ -377,6 +377,13 @@ journalctl() { echo "ioctl failed"; }
                 'zz-gal-shim.conf',
                 'nac-full/helpers/libGAL.so',
                 'nac-full/mask.list',
+                'nac-full/run/systemd/system/'
+                'ovip-sys-hmi-uifwkappprocess.service.d/zz-mesa-wayland.conf',
+                'nac-full/run/systemd/system/'
+                'ovip-sys-hmi-systemapp.service.d/zz-mesa-wayland.conf',
+                'nac-full/run/systemd/system/'
+                'ovip-sys-hmi-uifwkmasterprocess.service.d/'
+                'zz-mesa-wayland.conf',
             }
             self.assertEqual(set(members), expected)
             stage = members['nac-full/stage.sh']['body'].decode()
@@ -404,6 +411,50 @@ journalctl() { echo "ioctl failed"; }
             # Exec bits on the staged scripts.
             self.assertEqual(members['nac-full/scripts/galcore-stub.sh']['mode']
                              & 0o111, 0o111)
+
+    def test_shim_cpio_packs_wayland_egl_and_mesa_dropins(self):
+        import gzip
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            wlegl = Path(tmp) / 'libNacWaylandEgl.so'
+            subprocess.run(
+                ['sh', str(ROOT / 'emulator-rt/guest-src/build_wayland_egl.sh')],
+                env={**os.environ, 'NAC_WAYLAND_EGL_OUT': str(wlegl)},
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            out = Path(tmp) / 'gal.cpio.gz'
+            summary = build_gal_shim_overlay.build_overlay_cpio(
+                'shim', base, self._libgal(tmp), out, wayland_egl=wlegl)
+            self.assertIsNotNone(summary['wayland_egl_sha256'])
+            records = stock_full_boot.cpio_parse(
+                gzip.decompress(out.read_bytes()))
+            members = {rec['name']: rec for rec in records
+                       if rec['name'] != 'TRAILER!!!'
+                       and stat.S_ISREG(rec['mode'])}
+            self.assertIn('nac-full/helpers/libNacWaylandEgl.so', members)
+            elf = members['nac-full/helpers/libNacWaylandEgl.so']['body']
+            self.assertTrue(elf.startswith(b'\x7fELF'))
+            for sym in (b'wl_egl_window_create', b'wl_egl_window_destroy',
+                        b'wl_egl_window_resize',
+                        b'wl_egl_window_get_attached_size'):
+                self.assertIn(sym, elf)
+            for unit in build_gal_shim_overlay.MESA_WAYLAND_CLIENT_UNITS:
+                key = f'nac-full/run/systemd/system/{unit}.d/zz-mesa-wayland.conf'
+                body = members[key]['body'].decode()
+                self.assertIn('EGL_PLATFORM=wayland', body)
+                self.assertIn('LIBGL_ALWAYS_SOFTWARE=1', body)
+                self.assertIn('GALLIUM_DRIVER=softpipe', body)
+                self.assertIn('LD_LIBRARY_PATH=/tmp/nac-mesa-client', body)
+                self.assertIn('LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so', body)
+            wl_dropin = members[
+                'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf'
+            ]['body'].decode()
+            self.assertEqual(
+                wl_dropin.strip(),
+                '[Service]\nEnvironment=LD_LIBRARY_PATH=/tmp/nac/gal-shim',
+            )
 
     def test_stub_cpio_has_no_mask_and_no_shim(self):
         import gzip

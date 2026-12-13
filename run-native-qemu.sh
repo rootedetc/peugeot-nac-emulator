@@ -138,10 +138,14 @@ EOF
         if [ "$gal_shim" = 1 ]; then gal_mode=shim; fi
         mkdir -p "$tmp/gal"
         libgal_arg=""
+        wlegl_arg=""
         if [ "$gal_shim" = 1 ]; then
             NAC_GAL_SOFT2D_OUT="$tmp/gal/libGAL.so" \
                 sh emulator-rt/guest-src/build_gal_soft2d.sh
             libgal_arg="--libgal $tmp/gal/libGAL.so"
+            NAC_WAYLAND_EGL_OUT="$tmp/gal/libNacWaylandEgl.so" \
+                sh emulator-rt/guest-src/build_wayland_egl.sh
+            wlegl_arg="--wayland-egl $tmp/gal/libNacWaylandEgl.so"
         fi
         listing=""
         if [ "$prepare_only" = 1 ]; then listing="--print-listing"; fi
@@ -149,7 +153,7 @@ EOF
         if [ "$gal_diag" = 1 ]; then diag="--diag"; fi
         # shellcheck disable=SC2086
         python3 tools/build_gal_shim_overlay.py \
-            --mode "$gal_mode" --base "$base" $libgal_arg \
+            --mode "$gal_mode" --base "$base" $libgal_arg $wlegl_arg \
             --out "$tmp/gal.cpio.gz" $diag $listing
         gal_cpio="$tmp/gal.cpio.gz"
     fi
