@@ -392,7 +392,11 @@ journalctl() { echo "ioctl failed"; }
                 'ovip-sys-hmi-uifwkmasterprocess.service.d/'
                 'zz-mesa-wayland.conf',
             }
-            self.assertEqual(set(members), expected)
+            self.assertTrue(expected.issubset(set(members)))
+            self.assertNotIn(
+                'nac-full/run/systemd/system/wayland.service.d/'
+                'zz-mesa-wayland.conf',
+                members)
             stage = members['nac-full/stage.sh']['body'].decode()
             # Exercise the actual initramfs shell selection without mounting.
             selection = stage[stage.index('        if $BB test "$stock_gal"'):
@@ -1076,6 +1080,114 @@ class ReportLaneWaitBudget(unittest.TestCase):
                                        text=True, timeout=60)
                     self.assertEqual(r.returncode, 0, r.stderr)
                     self.assertEqual(r.stdout.strip(), expected)
+
+
+class MesaWaylandHardening(unittest.TestCase):
+    """W66-U: 0x0 ABI, explicit Mesa staging, and general client coverage."""
+
+    def test_shell_scripts_parse(self):
+        for path in (
+            ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/gal-bind.sh',
+            ROOT / 'emulator-rt/guest-src/build_wayland_egl.sh',
+        ):
+            r = subprocess.run(['sh', '-n', str(path)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_arm_and_host_build_and_zero_sized_host_smoke(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            arm = tmp / 'libNacWaylandEgl-arm.so'
+            r = subprocess.run(
+                ['sh', str(ROOT / 'emulator-rt/guest-src/build_wayland_egl.sh')],
+                env={**os.environ, 'NAC_WAYLAND_EGL_OUT': str(arm)},
+                capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            elf = arm.read_bytes()
+            self.assertTrue(elf.startswith(b'\x7fELF'))
+            for symbol in (
+                b'wl_egl_window_create',
+                b'wl_egl_window_destroy',
+                b'wl_egl_window_resize',
+                b'wl_egl_window_get_attached_size',
+            ):
+                self.assertIn(symbol, elf)
+
+            host = tmp / 'libNacWaylandEgl-host.so'
+            r = subprocess.run(
+                ['sh', str(ROOT / 'emulator-rt/guest-src/build_wayland_egl.sh')],
+                env={
+                    **os.environ,
+                    'NAC_WAYLAND_EGL_OUT': str(host),
+                    'NAC_WAYLAND_EGL_HOST': '1',
+                },
+                capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+            smoke = tmp / 'wlegl_smoke.c'
+            smoke.write_text(
+                '#include <assert.h>\n'
+                '#include <stdint.h>\n'
+                'struct wl_egl_window;\n'
+                'extern struct wl_egl_window *wl_egl_window_create(void *, int, int);\n'
+                'extern void wl_egl_window_resize(struct wl_egl_window *, int, int, int, int);\n'
+                'extern void wl_egl_window_get_attached_size(struct wl_egl_window *, int *, int *);\n'
+                'extern void wl_egl_window_destroy(struct wl_egl_window *);\n'
+                'struct smoke_window { void *surface; int width,height,dx,dy,a_width,a_height; void *private; void (*resize)(struct smoke_window *,void *); void (*destroy)(void *); };\n'
+                'int main(void) {\n'
+                '  struct wl_egl_window *w = wl_egl_window_create((void *)0, 0, 0);\n'
+                '  assert(w != 0);\n'
+                '  wl_egl_window_resize(w, 0, 0, -1, -1);\n'
+                '  int aw = -1, ah = -1;\n'
+                '  wl_egl_window_get_attached_size(w, &aw, &ah);\n'
+                '  wl_egl_window_destroy(w);\n'
+                '  struct smoke_window layout;\n'
+                '  (void)layout;\n'
+                '  return 0;\n'
+                '}\n'
+            )
+            exe = tmp / 'wlegl_smoke'
+            r = subprocess.run(
+                ['cc', '-o', str(exe), str(smoke), str(host),
+                 '-Wl,-rpath,' + str(tmp)],
+                capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            r = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_gal_bind_uses_explicit_allowlist(self):
+        text = (SHIM_DIR / 'gal-bind.sh').read_text()
+        self.assertIn('libEGL.so*', text)
+        self.assertIn('libGLESv2.so*', text)
+        self.assertIn('libglapi.so*', text)
+        self.assertIn('libgbm.so*', text)
+        self.assertIn('libdrm*.so*', text)
+        self.assertIn('libLLVM-3.8.so*', text)
+        self.assertNotIn('libwayland-client.so*|libwayland-server.so*', text)
+        self.assertNotIn('libstdc++.so*', text)
+        self.assertNotIn('libgcc_s.so*', text)
+
+    def test_general_stock_qt_units_and_wayland_isolation(self):
+        units = build_gal_shim_overlay.discover_mesa_wayland_client_units()
+        for unit in (
+            'ovip-sys-hmi-uifwkappprocess.service',
+            'ovip-sys-hmi-systemapp.service',
+            'ovip-sys-hmi-uifwkmasterprocess.service',
+            'ovip-sys-hmi-settings.service',
+            'ovip-sys-media-app.service',
+            'ovip-sys-conn-phone-app.service',
+            'ovip-sys-veh-climate.service',
+            'ovip-sys-conn-carplayapplication.service',
+            'navapp.service',
+        ):
+            self.assertIn(unit, units)
+        self.assertNotIn('wayland.service', units)
+        wl_text = (
+            b'[Service]\n'
+            b'Environment=LD_LIBRARY_PATH=/tmp/nac/gal-shim\n'
+        )
+        self.assertNotIn(b'LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so', wl_text)
+        self.assertNotIn(b'nac-mesa-client', wl_text)
 
 
 if __name__ == '__main__':

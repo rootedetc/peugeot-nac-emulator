@@ -150,11 +150,52 @@ GAL_DIAG_DROPIN = (
 # tight loop without committing buffers to Winston. Mesa softpipe renders to
 # wl_shm buffers which Winston's libwlxs-viv-output.so + nac_gal_soft2d.c blit
 # to /dev/fb0. Env-only: no ExecStart, timeout, or shipped-byte changes.
-MESA_WAYLAND_CLIENT_UNITS = (
+MESA_WAYLAND_CLIENT_UNITS_DEFAULT = (
     'ovip-sys-hmi-uifwkappprocess.service',
     'ovip-sys-hmi-systemapp.service',
     'ovip-sys-hmi-uifwkmasterprocess.service',
 )
+
+
+def discover_mesa_wayland_client_units() -> tuple[str, ...]:
+    """Discover stock systemd units that launch Qt5/Wayland app processes.
+
+    Unit drop-ins are used instead of a manager-wide DefaultEnvironment:
+    system.conf.d is absent from the shipped v219 rootfs, while systemd v219
+    is already proven to load per-unit *.d/*.conf files by the stock units.
+    """
+    rootfs = os.environ.get('NAC_GAL_ROOTFS')
+    if not rootfs:
+        rootfs = str(ROOT / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
+    root = Path(rootfs)
+    found = set(MESA_WAYLAND_CLIENT_UNITS_DEFAULT)
+    markers = (
+        b'-platform wayland',
+        b'QT_PLUGIN_PATH',
+        b'QML2_IMPORT_PATH',
+        b'libQt5Wayland',
+    )
+    for directory in (
+        root / 'etc/systemd/system',
+        root / 'lib/systemd/system',
+        root / 'usr/lib/systemd/system',
+    ):
+        if not directory.is_dir():
+            continue
+        for path in directory.glob('*.service'):
+            name = path.name
+            if name == WAYLAND_UNIT:
+                continue
+            try:
+                body = path.read_bytes()
+            except OSError:
+                continue
+            if any(marker in body for marker in markers):
+                found.add(name)
+    return tuple(sorted(found))
+
+
+MESA_WAYLAND_CLIENT_UNITS = discover_mesa_wayland_client_units()
 MESA_WAYLAND_DROPIN_BODY = (
     b'[Service]\n'
     b'Environment=EGL_PLATFORM=wayland\n'
@@ -362,10 +403,12 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                             wlegl_bytes, 0o755))
             summary['wayland_egl_sha256'] = hashlib.sha256(
                 wlegl_bytes).hexdigest()
-        for unit in MESA_WAYLAND_CLIENT_UNITS:
+        mesa_wayland_units = discover_mesa_wayland_client_units()
+        for unit in mesa_wayland_units:
             members.append((
                 f'nac-full/run/systemd/system/{unit}.d/zz-mesa-wayland.conf',
                 MESA_WAYLAND_DROPIN_BODY, 0o644))
+        summary['mesa_wayland_client_units'] = list(mesa_wayland_units)
         mask_text, mask_src = load_mask_text(base)
         filtered, removed = filter_mask(mask_text)
         if not removed:

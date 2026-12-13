@@ -32,18 +32,18 @@ else
     echo "NAC_GAL_BIND state=FAILED reason=stage rc=$?"
 fi
 
-# Stage Mesa softpipe client libraries for unmodified stock Wayland/Qt5/EGL
-# clients (HMIInternalApplication, HMISystemApplication, UIFwkMasterProcess).
-# Keep stock libwayland-client/server and libfreetype from /usr/lib so ABI
-# matches Winston and Qt5; provide Mesa libEGL/libGLESv2/libglapi/libdrm and
-# libNacWaylandEgl.so (wl_egl_window_*).
+# Stage only the Mesa runtime libraries needed by softpipe/swrast over wl_shm.
+# This is intentionally not a copy of /usr/lib/arm-linux-gnueabihf: stock
+# libwayland-client/server, libstdc++, libgcc_s, and libfreetype remain
+# unshadowed, matching Winston and stock Qt5.
 if [ -d /tmp/nac/mesa/lib ] && mkdir -p /tmp/nac-mesa-client; then
     for library in /tmp/nac/mesa/lib/*; do
         [ -e "$library" ] || continue
         case "${library##*/}" in
-            libfreetype.so*|libwayland-client.so*|libwayland-server.so*) continue ;;
+            libEGL.so*|libGLESv2.so*|libglapi.so*|libgbm.so*|libdrm*.so*|libLLVM-3.8.so*)
+                ln -sf "$library" /tmp/nac-mesa-client/ 2>/dev/null
+                ;;
         esac
-        ln -sf "$library" /tmp/nac-mesa-client/ 2>/dev/null
     done
     wlegl_state=absent
     if [ -e /tmp/nac/libNacWaylandEgl.so ]; then
