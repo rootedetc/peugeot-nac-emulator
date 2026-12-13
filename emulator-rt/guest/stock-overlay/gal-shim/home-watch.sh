@@ -1,6 +1,7 @@
 #!/bin/sh
 # Post-report only. Read retained stock DLT without subscribing to any
 # device input. A missing log record cannot establish a rejected command.
+# Guest BusyBox 1.21.1 requires -t (see stock dlt.service.d/sem-dlt.conf).
 observe_dlt() {
     count=0
     for f in /tmp/dltoffline/*.dlt; do
@@ -8,7 +9,7 @@ observe_dlt() {
         count=$((count+1))
         echo "NAC_HOME_DLT_BEGIN file=$f"
         {
-            /usr/bin/timeout 15 /usr/bin/dlt-convert -a "$f" 2>/dev/null
+            /usr/bin/timeout -t 15 /usr/bin/dlt-convert -a "$f" 2>/dev/null
             echo "decoder_rc=$?"
         } | awk '
             /^decoder_rc=/ { print "NAC_HOME_DLT_END", $0, "matches=" total+0; next }
@@ -20,8 +21,10 @@ observe_dlt() {
                 else if (line ~ /hmi_2115|carousel|requestshow/) kind="screen"
                 else next
                 total++
-                if (++seen[kind] <= 16)
+                if (++seen[kind] <= 16) {
                     print "NAC_HOME_DLT", kind, substr($0,1,280)
+                    fflush()
+                }
             }'
         [ "$count" -lt 2 ] || break
     done
@@ -37,9 +40,10 @@ sample() {
 # Sample the same horizontal band on each page. Verify byte count so an
 # unsupported fb read never produces a plausible checksum of empty data.
 band() {
-    set -- $(dd if=/dev/fb0 bs="$stride" skip="$1" count=4 2>/dev/null | cksum)
-    if [ "$#" = 2 ] && [ "$2" = "$((stride*4))" ]; then
-        printf '%s' "$1"
+    if dd if=/dev/fb0 bs="$stride" skip="$1" count=4 2>/dev/null > "$scratch" &&
+       [ "$(wc -c < "$scratch")" -eq "$((stride*4))" ] &&
+       digest=$(sha256sum < "$scratch"); then
+        printf '%s' "${digest%% *}"
     else
         printf unknown
     fi
@@ -55,7 +59,11 @@ observe_pages() {
         1920,1440:7680:32|1920,1440:3840:16) ;;
         *) echo NAC_HOME_FB_SKIP=layout; return ;;
     esac
-    command -v cksum >/dev/null || { echo NAC_HOME_FB_SKIP=cksum; return; }
+    # The guest has sha256sum but no cksum. Reuse one private tmpfs band.
+    command -v sha256sum >/dev/null || { echo NAC_HOME_FB_SKIP=sha256sum; return; }
+    scratch=$(mktemp /run/nac-home-band.XXXXXX) || { echo NAC_HOME_FB_SKIP=tmpfs; return; }
+    trap 'rm -f "$scratch"' EXIT
+    trap 'exit 0' TERM INT
     i=0
     while [ "$i" -lt 30 ]; do
         read -r t rest < /proc/uptime
@@ -63,7 +71,7 @@ observe_pages() {
         a=$(band 360)
         b=$(band 1080)
         after=$(sample "$fb/pan")
-        echo "NAC_HOME_FB t=$t before=$before after=$after rows=360-363 crc0=$a crc1=$b"
+        echo "NAC_HOME_FB t=$t before=$before after=$after rows=360-363 sha256_0=$a sha256_1=$b"
         i=$((i+1))
         sleep 2
     done

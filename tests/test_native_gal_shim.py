@@ -678,7 +678,7 @@ int main(void) {
                       members[units + 'nac-full-os.target.d/zz-home-watch.conf'])
         unit = members[units + 'nac-home-watch.service']
         self.assertIn(b'After=nac-report.service', unit)
-        self.assertIn(b'/usr/bin/timeout 65 ', unit)
+        self.assertIn(b'/usr/bin/timeout -t 65 ', unit)
         script = members['nac-full/scripts/home-watch.sh']
         self.assertNotIn(b'/dev/vuc_key', script)
         self.assertNotIn(b'of=/dev/', script)

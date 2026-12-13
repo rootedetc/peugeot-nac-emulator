@@ -410,7 +410,7 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 (units + 'nac-home-watch.service',
                  b'[Unit]\nDefaultDependencies=no\nAfter=nac-report.service\n'
                  b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
-                 b'ExecStart=/usr/bin/timeout 65 /bin/sh /run/nac-full/home-watch.sh\n', 0o644),
+                 b'ExecStart=/usr/bin/timeout -t 65 /bin/sh /run/nac-full/home-watch.sh\n', 0o644),
             ])
         if os.environ.get('NAC_STOCK_DISPMGR_TRACE') == '1':
             units = 'nac-full/run/systemd/system/'

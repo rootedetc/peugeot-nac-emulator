@@ -1,4 +1,5 @@
 """Offline stock HOME observer fixtures. No guest or real devices."""
+import hashlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -41,12 +42,24 @@ class HomeWatch(unittest.TestCase):
             script = (WATCH.read_text().replace('/tmp/dltoffline', tmp)
                       .replace('/sys/class/graphics/fb0', tmp)
                       .replace('/dev/fb0', str(device))
+                      .replace('/run/nac-home-band.', tmp + '/nac-home-band.')
                       .replace('/proc/uptime', str(root / 'pan'))
                       .replace('sleep 2', 'break')
-                      .replace('/usr/bin/timeout 15 /usr/bin/dlt-convert -a', 'cat'))
+                      .replace('/usr/bin/timeout', 'guest_timeout')
+                      .replace('/usr/bin/dlt-convert -a', 'cat'))
+            # Reject the numeric-first syntax that guest BusyBox treats as
+            # an executable name, even on hosts with GNU timeout.
+            script = '''guest_timeout() {
+                [ "$1" = -t ] && [ "$2" = 15 ] || return 127
+                shift 2
+                "$@"
+            }
+            ''' + script
 
             def run(body):
-                return subprocess.check_output(['sh', '-c', body], text=True, timeout=5)
+                result = subprocess.check_output(['sh', '-c', body], text=True, timeout=5)
+                self.assertFalse(list(root.glob('nac-home-band.*')))
+                return result
 
             out = run(script)
             self.assertEqual(out.count('NAC_HOME_DLT input '), 32)
@@ -55,13 +68,13 @@ class HomeWatch(unittest.TestCase):
                 self.assertIn('NAC_HOME_DLT ' + kind, out)
             self.assertNotIn('clock noise', out)
             self.assertIn('before=0,720 after=0,720', out)
-            crc = out.split('crc0=')[1].splitlines()[0].split(' crc1=')
-            self.assertTrue(all(x.isdigit() for x in crc))
-            self.assertNotEqual(*crc)
+            for i, byte in enumerate((b'\0', b'a')):
+                expected = hashlib.sha256(byte * (4 * 7680)).hexdigest()
+                self.assertIn(f'sha256_{i}={expected}', out)
             device.write_bytes(b'')
             out = run(script.replace('cat "$f"', 'false'))
             self.assertIn('decoder_rc=1 matches=0', out)
-            self.assertIn('crc0=unknown crc1=unknown', out)
+            self.assertIn('sha256_0=unknown sha256_1=unknown', out)
             self.assertEqual(device.stat().st_size, 0)
             (root / 'stride').unlink()
             self.assertIn('NAC_HOME_FB_SKIP=layout', run(script))
