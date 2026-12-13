@@ -12,6 +12,12 @@
 #     panel proxy nodes /dev/input/localgestures0 and handwriting0. Those
 #     kernel devices exist under QEMU (lvds_ts.ko registers them) but carry no
 #     events, so nothing is ever forwarded to the clients.
+# W64 addition: when the uinput multitouch bridge (nac-mt-touch.sh, own drop-in
+# zz-nac-0mt-touch.conf, opt-in NAC_STOCK_MT_TOUCH=1) has already created
+# /dev/input/nac-touch0, THIS script binds that protocol-B touchscreen instead
+# of the tablet node - because Winston never classifies an absolute-position
+# device as a pointer. Default behaviour without that node is unchanged.
+#
 #   * every stock client inherits WL_SEAT_FILTER=1 from
 #     /etc/systemd/system.conf DefaultEnvironment and therefore binds seat #1
 #     only ("seat #2 not in filter, ignoring" in the client log).
@@ -43,6 +49,13 @@ SRC=${NAC_INPUT_SRC:-/etc/wayland/compositor.conf}
 DIR=${NAC_INPUT_DIR:-/run/nac-input}
 DST=$DIR/compositor.conf
 ROLE=${NAC_INPUT_ROLE:-/dev/input/nac-tablet0}
+# W64 (notes/re/w64-winston-input-caps-2026-12-13.md): Winston never makes a
+# wl_pointer out of an absolute-position device - EV_ABS is classified as TOUCH
+# and then filtered through mtdev, which for QEMU's usb-tablet (no ABS_MT_*)
+# emits nothing at all. When the W64 bridge has already created the protocol-B
+# touchscreen node (nac-mt-touch.sh, which runs before this script), that node
+# is the device to bind: it is the shape the LVDS panel has on real hardware.
+ROLE_MT=${NAC_INPUT_MT_ROLE:-/dev/input/nac-touch0}
 SEATS=${NAC_INPUT_SEATS:-1}
 
 # ---------------------------------------------------------------- udev role
@@ -80,6 +93,9 @@ NODE=""
 if [ -n "${NAC_INPUT_NODE:-}" ] && [ -e "$NAC_INPUT_NODE" ]; then
     NODE=$NAC_INPUT_NODE
     echo "NAC_INPUT_SEAT node=$NODE source=env"
+elif [ -e "$ROLE_MT" ]; then
+    NODE=$ROLE_MT
+    echo "NAC_INPUT_SEAT node=$NODE source=mt-bridge role=$ROLE_MT"
 elif [ -e "$ROLE" ]; then
     NODE=$ROLE
     echo "NAC_INPUT_SEAT node=$NODE source=udev"

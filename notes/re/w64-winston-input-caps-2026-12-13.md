@@ -298,10 +298,15 @@ kernel.config:948   CONFIG_DEVTMPFS=y
 kernel.config:949   CONFIG_DEVTMPFS_MOUNT=y
 ```
 
-A QEMU `usb-tablet`-style digitizer patch would enumerate through `hid-generic`,
-which never exposes `ABS_MT_*` — Winston would still classify it `EV_ABS` and
-the MT slot machine would still starve. Building a new QEMU device model would
-therefore *not* fix the click, only add an unverifiable rebuild to the lane.
+A QEMU `usb-tablet`-style digitizer patch would enumerate through `hid-generic`
+(`CONFIG_HID_GENERIC=m`, line 2315), which never exposes `ABS_MT_*` — Winston
+would still classify it `EV_ABS` and the MT slot machine would still starve.
+The other device-model route a QEMU patch could take, `virtio-input`, is not
+built at all (`CONFIG_VIRTIO_INPUT` is absent from the config, so
+`virtio_input.ko` cannot provide `ABS_MT_*` either), and it would in any case
+need the events to come from the host, which this lane forbids. Building a new
+QEMU device model would therefore *not* fix the click, only add an unverifiable
+rebuild to the lane.
 `CONFIG_INPUT_UINPUT=m` with a shipped `uinput.ko` (`modules.dep`:
 `kernel/drivers/input/misc/uinput.ko: kernel/drivers/input/input-core.ko`) and
 `DEVTMPFS_MOUNT=y` (so `/dev/uinput` appears by itself) is the input device

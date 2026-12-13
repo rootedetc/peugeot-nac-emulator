@@ -44,6 +44,23 @@ case $input_fix in 0|1) ;; *) echo "NAC_STOCK_INPUT must be 0 or 1 (got $input_f
 if [ "$input_fix" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_INPUT=1 requires --stock-os" >&2; exit 2
 fi
+# Multitouch touchscreen lane (W64, notes/re/w64-winston-input-caps-2026-12-13.md):
+# 1 = additionally create the protocol-B touchscreen the LVDS panel provides on
+# real hardware (shipped uinput.ko + a tiny evdev->uinput bridge) and bind seat 1
+# to it. Needed because Winston classifies every EV_ABS device as TOUCH and then
+# only forwards ABS_MT_* traffic - QEMU's usb-tablet has none, so it produced no
+# wl_touch events at all (delta_px=0). Opt-in, strict 0/1, --stock-os only,
+# requires NAC_STOCK_INPUT=1 (the seat/config machinery it plugs into), RAM-only.
+mt_touch=${NAC_STOCK_MT_TOUCH:-0}
+case $mt_touch in 0|1) ;; *) echo "NAC_STOCK_MT_TOUCH must be 0 or 1 (got $mt_touch)" >&2; exit 2 ;; esac
+if [ "$mt_touch" = 1 ]; then
+    if [ "$mode" != stock ]; then
+        echo "NAC_STOCK_MT_TOUCH=1 requires --stock-os" >&2; exit 2
+    fi
+    if [ "$input_fix" != 1 ]; then
+        echo "NAC_STOCK_MT_TOUCH=1 requires NAC_STOCK_INPUT=1" >&2; exit 2
+    fi
+fi
 # Opt-in loader-error diagnostic (exposes the stock HMI's first missing gco*
 # symbol on the console); strictly 0/1 and only with the shim lane.
 gal_diag=${NAC_STOCK_GAL_DIAG:-0}
@@ -192,6 +209,25 @@ EOF
         cp emulator-rt/guest/stock-overlay/gal-shim/wayland-input.conf \
            "$tmp/input/nac-full/run/systemd/system/wayland.service.d/zz-nac-input.conf"
         chmod 0755 "$tmp/input/nac-full/scripts/nac-input-seat.sh"
+        mt_members=""
+        if [ "$mt_touch" = 1 ]; then
+            # W64: the bridge binary is built here (never committed) and packed
+            # with its helper script, udev rule and its own drop-in, which sorts
+            # before zz-nac-input.conf so the seat script sees the node.
+            NAC_MT_OUT="$tmp/input/nac-full/scripts/nac-mt-touch-bridge" \
+                sh emulator-rt/guest-src/build_nac_mt_touch_bridge.sh
+            cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.sh \
+               "$tmp/input/nac-full/scripts/nac-mt-touch.sh"
+            cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.rules \
+               "$tmp/input/nac-full/scripts/nac-mt-touch.rules"
+            cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.conf \
+               "$tmp/input/nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
+            chmod 0755 "$tmp/input/nac-full/scripts/nac-mt-touch.sh"
+            mt_members="nac-full/scripts/nac-mt-touch.sh
+nac-full/scripts/nac-mt-touch.rules
+nac-full/scripts/nac-mt-touch-bridge
+nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
+        fi
         (cd "$tmp/input" && printf '%s\n' \
              nac-full \
              nac-full/scripts \
@@ -202,6 +238,7 @@ EOF
              nac-full/run/systemd/system \
              nac-full/run/systemd/system/wayland.service.d \
              nac-full/run/systemd/system/wayland.service.d/zz-nac-input.conf \
+             $mt_members \
              | cpio -o -H newc > "$tmp/input.cpio")
         gzip -c "$tmp/input.cpio" > "$tmp/input.cpio.gz"
         input_cpio="$tmp/input.cpio.gz"
@@ -211,7 +248,11 @@ EOF
                 echo "NAC_STOCK_INPUT_MEMBER $member"
             done
         fi
-        echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=3"
+        if [ "$mt_touch" = 1 ]; then
+            echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-touch0 role-fallback=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=7 mt_touch=1"
+        else
+            echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=3"
+        fi
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} > "$tmp/boot.img"

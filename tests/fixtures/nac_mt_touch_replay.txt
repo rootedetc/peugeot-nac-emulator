@@ -1,0 +1,18 @@
+# W64 offline replay fixture: one QEMU usb-tablet click at the frame centre.
+# Shape of the real /dev/input/nac-tablet0 stream: absolute ABS_X/ABS_Y
+# samples, EV_KEY BTN_LEFT press/release, one SYN_REPORT per report. No
+# BTN_TOUCH and no ABS_MT_* axis - the capability set that makes Winston
+# classify the device as TOUCH yet never emit a wl_touch event.
+EV_ABS ABS_X 16384
+EV_ABS ABS_Y 16384
+EV_SYN SYN_REPORT 0
+EV_KEY BTN_LEFT 1
+EV_SYN SYN_REPORT 0
+EV_ABS ABS_X 16384
+EV_ABS ABS_Y 16384
+EV_SYN SYN_REPORT 0
+EV_ABS ABS_X 8192
+EV_ABS ABS_Y 8192
+EV_SYN SYN_REPORT 0
+EV_KEY BTN_LEFT 0
+EV_SYN SYN_REPORT 0

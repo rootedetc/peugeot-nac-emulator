@@ -7,7 +7,8 @@
 # |---|---|
 # | `galcore-stub.sh` + `nac-galcore-stub.service` | `/dev/galcore` stub: mknod `c 1 3` (null clone) so the stock `wayland-patch.conf` ExecStartPre poll and the shipped plugin's own `open("/dev/galcore")` succeed |
 # | `gal-bind.sh` + `nac-gal-bind.service` | bind-mounts the separately delivered software shim (staged at `/tmp/nac/libGAL.so`) over `/usr/lib/libGAL.so` |
-# | `nac-input-seat.sh` + `nac-input-tablet.rules` + `wayland-input.conf` | W63 seat-bound input (`notes/re/w63-wayland-input-2026-12-13.md`): a tmpfs udev role rule (`/dev/input/nac-tablet0`) plus a **generated** copy of the shipped `compositor.conf` whose seat-1 `input[1]` names that node, selected through winston's own `WL_COMPOSITOR_CONFIG` knob. Packed by `run-native-qemu.sh` (its own third cpio, `NAC_STOCK_INPUT`, default = the gal-shim lane), not by `tools/build_gal_shim_overlay.py` |
+# | `nac-mt-touch.sh` + `nac-mt-touch.rules` + `nac-mt-touch.conf` + the `nac-mt-touch-bridge` binary | W64 multitouch touchscreen (`notes/re/w64-winston-input-caps-2026-12-13.md`): Winston classifies any `EV_ABS` device as `WL_SEAT_CAPABILITY_TOUCH` and then only forwards `ABS_MT_*` traffic, so QEMU's `usb-tablet` (no `ABS_MT_*`) delivers nothing at all. This helper `modprobe uinput`s the **shipped** `uinput.ko`, creates the protocol-B touchscreen the LVDS panel provides on real hardware, and udev names it `/dev/input/nac-touch0`; `nac-input-seat.sh` then binds seat 1 to that node. Packed by `run-native-qemu.sh` only with `NAC_STOCK_MT_TOUCH=1` (needs `NAC_STOCK_INPUT=1`), built on the fly by `emulator-rt/guest-src/build_nac_mt_touch_bridge.sh` |
+| `nac-input-seat.sh` + `nac-input-tablet.rules` + `wayland-input.conf` | W63 seat-bound input (`notes/re/w63-wayland-input-2026-12-13.md`): a tmpfs udev role rule (`/dev/input/nac-tablet0`) plus a **generated** copy of the shipped `compositor.conf` whose seat-1 `input[1]` names that node, selected through winston's own `WL_COMPOSITOR_CONFIG` knob. Packed by `run-native-qemu.sh` (its own third cpio, `NAC_STOCK_INPUT`, default = the gal-shim lane), not by `tools/build_gal_shim_overlay.py` |
 #
 # This subdirectory is deliberately NOT walked by `tools/stock_full_boot.py`
 # (`run/`, `scripts/`, `helpers/` only), so the default packed image stays
@@ -31,6 +32,10 @@
 #                              report.sh proves the absence with
 #                              NAC_FULLOS_DISPLAY_MODE mode=stock-wayland and
 #                              NAC_FULLOS_FB_BRIDGE bridge_pids=none.
+#   NAC_STOCK_MT_TOUCH=1       (with NAC_STOCK_INPUT=1, --stock-os) uinput
+#                              protocol-B multitouch touchscreen bound to seat 1
+#                              instead of the tablet node — see the row above and
+#                              notes/re/w64-winston-input-caps-2026-12-13.md.
 #   NAC_STOCK_GAL_DIAG=1       (with GAL_SHIM=1) HMI loader-error diagnostic:
 #                              mirrors the HMI unit's stderr to the serial
 #                              console so the glibc fatal line
