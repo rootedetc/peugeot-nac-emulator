@@ -256,6 +256,35 @@ class BridgeReplay(unittest.TestCase):
         self.assertEqual(proc.returncode, 3)
         self.assertIn('source=open-failed', proc.stderr)
 
+    def test_guest_emit_logging_is_bounded_and_console_mirrored(self):
+        """W68: Wave 67 could not prove any emit reached uinput, because the
+        bridge logged nothing per press/release and its log file is never
+        dumped. The guest path now traces the first 5 presses/releases
+        (NAC_MT_TOUCH_EMIT) to stderr (-> mt-bridge.log) and mirrors them
+        plus the setup lines to /dev/console; stdout is line-buffered so
+        mt-bridge.log is a live trace, not a flush-at-exit buffer."""
+        text = BRIDGE_SRC.read_text()
+        self.assertIn('NAC_MT_TOUCH_EMIT press', text)
+        self.assertIn('NAC_MT_TOUCH_EMIT release', text)
+        self.assertIn('#define NAC_MT_EMIT_LOG_MAX 5', text)
+        self.assertIn('setvbuf(stdout, NULL, _IOLBF, 0)', text)
+        self.assertIn('open("/dev/console", O_WRONLY)', text)
+        self.assertIn('bridge_console_write', text)
+
+    def test_replay_stays_silent_on_the_guest_emit_channel(self):
+        """Replay mode's EMIT stdout lines are the observable stream; the
+        guest-only NAC_MT_TOUCH_EMIT mirroring must not leak into the
+        replay stderr (sink->fd < 0 guard)."""
+        path = Path(self.tmp) / 'replay2.txt'
+        path.write_text(FIXTURE.read_text())
+        proc = subprocess.run([str(self.bin), '--replay', str(path)],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn('NAC_MT_TOUCH_EMIT', proc.stderr)
+        self.assertIn('EMIT EV_KEY BTN_TOUCH 1',
+                      [ln for ln in proc.stdout.splitlines()
+                       if ln.startswith('EMIT')])
+
 
 class GuestScripts(unittest.TestCase):
     """Executes the delivered shell helpers against a throwaway tree."""
@@ -540,6 +569,50 @@ class GuestScripts(unittest.TestCase):
         self.assertIn('waited=0s', out)
         self.assertEqual(os.readlink(role), str(tree / 'dev/input/event7'))
         self.assertIn('NAC_MT_TOUCH state=ready', out)
+
+    def test_bridge_log_is_dumped_bounded_on_bridge_exit(self):
+        """W68: when the bridge exits, the script surfaces the first 30
+        mt-bridge.log lines on the console as NAC_MT_TOUCH_LOG (the witness
+        has no guest shell access, so this dump is the only path by which
+        setup/emit proof reaches a preserved console.log)."""
+        tree = self._tree()
+        log = self.tmp / 'console.log'
+        (tree / 'dev/uinput').write_text('')
+        (tree / 'dev/input/nac-tablet0').write_text('')
+        role = tree / 'dev/input/nac-touch0'
+        bridge = self.tmp / 'bridge-stub'
+        bridge.write_text(
+            '#!/bin/sh\n'
+            'echo "NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=1861 src_y=6471 '
+            'mt_x=1861 mt_y=6471"\n'
+            'i=0\n'
+            'while [ $i -lt 39 ]; do echo "stub-line-$i"; i=$((i + 1)); done\n'
+            'touch "%s"\n'
+            'sleep 1\n' % role)
+        bridge.chmod(0o755)
+        subprocess.run(
+            ['sh', str(MT_SCRIPT)],
+            env={**os.environ,
+                 'NAC_MT_LOG': str(log),
+                 'NAC_MT_RULES_SRC': str(MT_RULES),
+                 'NAC_MT_RULES_DIR': str(tree / 'run/udev/rules.d'),
+                 'NAC_MT_UINPUT': str(tree / 'dev/uinput'),
+                 'NAC_MT_SOURCE': str(tree / 'dev/input/nac-tablet0'),
+                 'NAC_MT_ROLE': str(role),
+                 'NAC_MT_BRIDGE': str(bridge),
+                 'NAC_MT_BRIDGE_LOG': str(self.tmp / 'bridge.log'),
+                 'NAC_MT_WAIT': '5',
+                 'NAC_MT_DIR': str(tree / 'run/nac-input'),
+                 'PATH': '/bin:/usr/bin'},
+            capture_output=True, text=True, timeout=60)
+        out = log.read_text()
+        self.assertIn('NAC_MT_TOUCH bridge=exited', out)
+        dumped = [ln for ln in out.splitlines()
+                  if ln.startswith('NAC_MT_TOUCH_LOG ')]
+        # bounded: exactly the first 30 bridge-log lines, first = emit proof
+        self.assertEqual(len(dumped), 30, out)
+        self.assertIn('NAC_MT_TOUCH_EMIT press n=1', dumped[0])
+        self.assertNotIn('stub-line-38', out)
 
     def test_seat_script_prefers_the_mt_node_when_it_exists(self):
         tree = self._tree()

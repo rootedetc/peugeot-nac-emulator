@@ -627,6 +627,19 @@ class PointerProbe(unittest.TestCase):
             self.assertEqual(got['from_px'], [960, 360])
             self.assertEqual(got['to_px'], [w.POINTER_PROBE_X, w.POINTER_PROBE_Y])
 
+    def test_probe_no_change_does_not_claim_non_delivery_on_touch(self):
+        """W68: hover emits nothing on a wl_touch-only seat (the MT bridge
+        emits only on press), so 'no-change' + the old wording ('no
+        compositor-owned pointer yet') falsely read as non-delivery. The
+        detail must name the touch-seat expectation instead."""
+        with tempfile.TemporaryDirectory() as tmp:
+            ctl3 = self._frame(tmp, 'control-3', 0)
+            probe = self._frame(tmp, 'probe-1', 0)
+            got = w.build_pointer_probe(ctl3, probe, 109, 142)
+            self.assertEqual(got['verdict'], 'no-change')
+            self.assertIn('wl_touch', got['detail'])
+            self.assertIn('does not prove', got['detail'])
+
     def test_probe_wiring_uses_the_preceding_frame(self):
         src = (ROOT / 'tools/native_p0_witness.py').read_text()
         self.assertIn('preceding_frame(base, control)', src)
@@ -992,6 +1005,30 @@ class ClickTargetEvidence(unittest.TestCase):
         ev = w.click_target_evidence(b'not a ppm', 0, 0)
         self.assertEqual(ev['pixel'], None)
 
+    def _gradient_ppm(self, wdt=65, hgt=65):
+        # Smooth blue gradient like the Wave 67 Slot 4 sidebar: every
+        # adjacent step is 1/765 summed-channel --- no widget edge at all.
+        pixels = []
+        for yy in range(hgt):
+            for xx in range(wdt):
+                pixels.append((xx // 8, 20 + xx // 16, 40 + xx // 8))
+        return ppm(wdt, hgt, pixels)
+
+    def test_smooth_gradient_window_is_edge_free(self):
+        """W68 Slot 4: (109,142) is lit gradient, not a widget. The window
+        stats must say so: mostly non-black, zero sharp edges."""
+        ev = w.click_target_evidence(self._gradient_ppm(), 32, 32)
+        self.assertIs(ev['on_content'], True)
+        self.assertEqual(ev['window_nonblack_frac'], 1.0)
+        self.assertEqual(ev['window_edge_frac'], 0.0)
+
+    def test_sharp_boundary_window_has_edges(self):
+        pixels = [((255, 255, 255) if xx >= 32 else (0, 0, 0))
+                  for yy in range(65) for xx in range(65)]
+        ev = w.click_target_evidence(ppm(65, 65, pixels), 32, 32)
+        self.assertGreater(ev['window_edge_frac'], 0.001)
+        self.assertGreater(ev['window_nonblack_frac'], 0.4)
+
 
 # The console shape of the 2026-12-12 slot3/slot4 stock runs (verbatim lines,
 # truncated) plus the W63 lane markers.
@@ -1058,6 +1095,19 @@ class SeatBoundInputVerdict(unittest.TestCase):
                              target={'on_content': True})
         self.assertEqual(i['verdict'], w.I_NO_CLAIM)
         self.assertIn('no wl_pointer', i['reason'])
+
+    def test_zero_delta_on_smooth_background_names_the_background(self):
+        """W68 Slot 4: lit target pixel on the edge-free sidebar gradient
+        must not be read as 'seat-bound but the client did not react' ---
+        there is no widget to react to, and delivery stays unproven."""
+        path = w.parse_input_path(CONSOLE)
+        pixels = [((xx // 8, 20 + xx // 16, 40 + xx // 8))
+                  for yy in range(65) for xx in range(65)]
+        i = w.classify_input(
+            self.FACTS, True, False, [], path=path,
+            target=w.click_target_evidence(ppm(65, 65, pixels), 32, 32))
+        self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+        self.assertIn('smooth rendered background', i['reason'])
 
     def test_unbound_tablet_is_called_out(self):
         i = w.classify_input(self.FACTS, True, False, [], path={

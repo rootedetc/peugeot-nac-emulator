@@ -72,6 +72,14 @@
 #      looked, so a single check failed open with state=no-source. The
 #      source lookup below now polls for up to $WAIT seconds.
 #
+# W68 observability: the bridge's stdio goes to $BRIDGE_LOG
+# (/run/nac-input/mt-bridge.log), which the P0 witness cannot dump (it has
+# no guest shell access during QMP) --- so the first NAC_MT_TOUCH_EMIT
+# press/release lines are mirrored by the bridge itself to /dev/console
+# (bounded: 5 each), stdout is line-buffered in the bridge, and this
+# script dumps the first 30 bridge-log lines to the console when the
+# bridge exits (or on the fail-open path) as NAC_MT_TOUCH_LOG lines.
+#
 # Everything is RAM-only (/run, /dev); fail-open: on any failure the script
 # removes its active marker and exits 0 without creating a node, and
 # nac-input-seat.sh then falls back to the W63 tablet role node exactly as
@@ -104,11 +112,22 @@ UINPUT_SYSFS=${NAC_MT_UINPUT_SYSFS:-/sys/class/misc/uinput/dev}
 ACTIVE_MARKER=$DIR/mt-touch-active
 BRIDGE_LOG=${NAC_MT_BRIDGE_LOG:-$DIR/mt-bridge.log}
 
+# Surface the bridge's own log on the console, bounded to the first 30
+# lines (W68): setup proof + first NAC_MT_TOUCH_EMIT press/release lines.
+# The witness has no guest shell access, so this dump is the only way the
+# bridge log reaches a preserved console.log at bridge exit.
+dump_bridge_log() {
+    if [ -r "$BRIDGE_LOG" ]; then
+        head -n 30 "$BRIDGE_LOG" 2>/dev/null | sed 's/^/NAC_MT_TOUCH_LOG /' || true
+    fi
+}
+
 # Fail-open exit: drop the active marker first (so nac-input-seat.sh takes
 # the tablet fallback immediately instead of polling for a node that will
 # never come), then exit 0.
 finish_fail() {
     rm -f "$ACTIVE_MARKER" 2>/dev/null
+    dump_bridge_log
     echo "NAC_MT_TOUCH_DONE"
     exit 0
 }
@@ -396,4 +415,5 @@ echo "NAC_MT_TOUCH_DONE"
 wait "$BRIDGE_PID"
 BRIDGE_RC=$?
 echo "NAC_MT_TOUCH bridge=exited pid=$BRIDGE_PID err=$BRIDGE_RC"
+dump_bridge_log
 exit "$BRIDGE_RC"

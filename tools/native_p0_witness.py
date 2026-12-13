@@ -34,7 +34,11 @@ Input evidence is layered, and only the last layer passes (W63):
     baseline frame — diffing against pre-1 once reported a phantom
     pointer-visible delta after the scanout had gone black) — the
     discriminator between "the compositor never owned the device" and
-    "the device is delivered but the shipped client did not react";
+    "the device is delivered but the shipped client did not react".
+    W68 caveat: on a wl_touch-only (MT bridge) seat hover carries no
+    touch point and the bridge emits nothing until a press, so a silent
+    probe is expected there even when delivery works — it must not be
+    read as non-delivery (the old detail text claimed exactly that);
   * `input.path_evidence`: the lane's seat-binding markers plus the patched
     libwayland-client `seat #N not in filter, ignoring` lines and the
     compositor's own `ignore-evdev:` config warnings;
@@ -409,6 +413,40 @@ def ppm_pixel(data, x, y):
     return [body[0], body[1], body[2]]
 
 
+def _ppm_window_stats(data, x, y, radius=32):
+    """Pure: non-black fraction and sharp-edge density around (x, y).
+
+    W68 (Wave 67 Slot 4): the click target (109,142) sampled a non-black
+    pixel --- `on_content=true` --- yet the frame there is only the smooth
+    blue gradient sidebar: no icon, button, clock or text anywhere in the
+    window (measured: 65x65 window non-black fraction 1.0, largest
+    adjacent-pixel step 4/765). A single pixel cannot distinguish that
+    background from a widget, so the window is measured too: adjacent
+    pixels whose summed channel jump exceeds 60 count as edges. An
+    edge-free, mostly-lit window is smooth background, not a control.
+    Returns None when the frame cannot be read.
+    """
+    if ppm_pixel(data, x, y) is None:
+        return None
+    m = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', data)
+    w, h = int(m.group(1)), int(m.group(2))
+    nb = tot = edges = etot = 0
+    for wy in range(max(0, y - radius), min(h, y + radius + 1)):
+        prev = None
+        for wx in range(max(0, x - radius), min(w, x + radius + 1)):
+            p = ppm_pixel(data, wx, wy)
+            tot += 1
+            if sum(p) > CONTENT_MIN_SUM:
+                nb += 1
+            if prev is not None:
+                etot += 1
+                if sum(abs(a - b) for a, b in zip(p, prev)) > 60:
+                    edges += 1
+            prev = p
+    return {'window_nonblack_frac': round(nb / tot, 4) if tot else 0.0,
+            'window_edge_frac': round(edges / etot, 4) if etot else 0.0}
+
+
 def click_target_evidence(data, x, y, min_sum=CONTENT_MIN_SUM):
     """Pure: is the QMP click target on rendered content or on empty field?
 
@@ -418,16 +456,24 @@ def click_target_evidence(data, x, y, min_sum=CONTENT_MIN_SUM):
     sidebars (columns 0-251 and 1665-1919 at 1920x720), so the default centre
     target (960,360) sits on empty black field. Recording the sampled pixel
     keeps the input verdict honest without changing the pass rule.
+
+    W68: the window statistics (_ppm_window_stats) separate a third case the
+    single pixel conflates --- a lit but smooth, widget-free background
+    (the Slot 4 sidebar gradient at (109,142)).
     """
     rgb = ppm_pixel(data, x, y)
     if rgb is None:
         return {'x': x, 'y': y, 'pixel': None, 'on_content': None,
                 'detail': 'target outside the frame'}
-    return {'x': x, 'y': y, 'pixel': rgb,
-            'on_content': sum(rgb) > min_sum,
-            'detail': ('target pixel is rendered content'
-                       if sum(rgb) > min_sum else
-                       'target pixel is empty (black) field')}
+    ev = {'x': x, 'y': y, 'pixel': rgb,
+          'on_content': sum(rgb) > min_sum,
+          'detail': ('target pixel is rendered content'
+                     if sum(rgb) > min_sum else
+                     'target pixel is empty (black) field')}
+    stats = _ppm_window_stats(data, x, y)
+    if stats:
+        ev.update(stats)
+    return ev
 
 
 def build_pointer_move(x_px, y_px, w, h):
@@ -525,10 +571,12 @@ def build_pointer_probe(baseline, probe, click_x, click_y):
         'delta_px': delta,
         'verdict': ('pointer-visible' if visible else 'no-change'),
         'detail': ('abs-move alone changed the scanout: the '
-                   'compositor owns the device and drew/moved '
-                   'its cursor' if visible else
-                   'abs-move alone changed nothing: no '
-                   'compositor-owned pointer yet'),
+                   'compositor drew/moved its cursor (a pointer '
+                   'seat owns the hover position)' if visible else
+                   'abs-move alone changed nothing: expected on a '
+                   'wl_touch-only seat, where hover carries no touch '
+                   'point and the MT bridge emits nothing until a '
+                   'press; this does not prove non-delivery'),
     }
 
 
@@ -829,6 +877,18 @@ def classify_input(facts, measured, causal, qmp_errors, path=None, target=None,
         elif not delivery['seat_bound']:
             i['reason'] = ('tablet is not a device of the client-visible seat '
                            '(no seat-bound device in the compositor config)')
+        elif (target.get('window_nonblack_frac') or 0) > 0.5 and \
+                target.get('window_edge_frac') is not None and \
+                target.get('window_edge_frac') < 0.001:
+            # W68 Slot 4: the target pixel is lit, but only by the smooth
+            # sidebar gradient --- no widget edges in the window, so there
+            # is nothing interactive to activate and a zero delta cannot
+            # distinguish non-delivery from nothing-to-activate.
+            i['reason'] = ('click target sits on a smooth rendered '
+                           'background (mostly-lit window with no widget '
+                           'edges): no interactive surface evidenced under '
+                           'the pointer, so delivery cannot be '
+                           'distinguished from no reaction')
         else:
             i['reason'] = ('seat-bound but no scanout change: no wl_pointer/'
                            'wl_touch reaction from the shipped client')

@@ -269,6 +269,34 @@ static void emit_slot_pos(struct emit_sink *sink, struct mt_state *st)
     out_event(sink, EV_ABS, ABS_MT_POSITION_Y, map_y(st->last_y));
 }
 
+/* Bounded guest observability (W68): the bridge's stdout/stderr land in
+ * /run/nac-input/mt-bridge.log (nac-mt-touch.sh redirects both there),
+ * which the P0 witness cannot dump --- the guest serial console is the
+ * only channel a gated run preserves. So the first few press/release
+ * emits are mirrored to /dev/console as well (5 each, then silence:
+ * zero ongoing spam), and every mirrored line also traces to stderr ->
+ * mt-bridge.log. Replay mode (sink->fd < 0) stays silent here: its EMIT
+ * lines already are the observable stream the offline tests assert on. */
+static int bridge_console_fd = -1;
+static int emit_press_logged, emit_release_logged;
+#define NAC_MT_EMIT_LOG_MAX 5
+
+static void bridge_console_write(const char *line)
+{
+    ssize_t ignored;
+    if (bridge_console_fd >= 0) {
+        ignored = write(bridge_console_fd, line, strlen(line));
+        ignored = write(bridge_console_fd, "\n", 1);
+        (void)ignored;
+    }
+}
+
+static void bridge_log_emit(const char *line)
+{
+    fprintf(stderr, "%s\n", line);
+    bridge_console_write(line);
+}
+
 static void emit_down(struct emit_sink *sink, struct mt_state *st)
 {
     if (st->down)
@@ -282,6 +310,16 @@ static void emit_down(struct emit_sink *sink, struct mt_state *st)
     out_event(sink, EV_KEY, BTN_TOOL_FINGER, 1);
     out_event(sink, EV_SYN, SYN_REPORT, 0);
     st->have_pos = 0;
+    if (sink->fd >= 0 && emit_press_logged < NAC_MT_EMIT_LOG_MAX) {
+        char line[128];
+        emit_press_logged++;
+        snprintf(line, sizeof(line),
+                 "NAC_MT_TOUCH_EMIT press n=%d tid=%d src_x=%d src_y=%d "
+                 "mt_x=%d mt_y=%d",
+                 emit_press_logged, st->tracking_id, st->last_x, st->last_y,
+                 map_x(st->last_x), map_y(st->last_y));
+        bridge_log_emit(line);
+    }
     st->tracking_id = (st->tracking_id + 1) & 0x7fff;
 }
 
@@ -296,6 +334,16 @@ static void emit_up(struct emit_sink *sink, struct mt_state *st)
     out_event(sink, EV_KEY, BTN_TOOL_FINGER, 0);
     out_event(sink, EV_SYN, SYN_REPORT, 0);
     st->have_pos = 0;
+    if (sink->fd >= 0 && emit_release_logged < NAC_MT_EMIT_LOG_MAX) {
+        char line[128];
+        emit_release_logged++;
+        snprintf(line, sizeof(line),
+                 "NAC_MT_TOUCH_EMIT release n=%d src_x=%d src_y=%d "
+                 "mt_x=%d mt_y=%d",
+                 emit_release_logged, st->last_x, st->last_y,
+                 map_x(st->last_x), map_y(st->last_y));
+        bridge_log_emit(line);
+    }
 }
 
 /* One source event in, zero or more MT-protocol-B events out. */
@@ -514,6 +562,13 @@ static int run_guest(const char *source, const char *uinput_path)
     struct input_event ev[64];
     struct emit_sink sink;
     struct mt_state st;
+    char line[256];
+
+    /* Stdout is redirected to mt-bridge.log in the guest (a file), where
+     * the C library default is full buffering: without this the setup
+     * lines below would sit in the buffer until exit. Line-buffered
+     * stdout (W68) makes mt-bridge.log a faithful live trace. */
+    setvbuf(stdout, NULL, _IOLBF, 0);
 
     src = open(source, O_RDONLY | O_NONBLOCK);
     if (src < 0) {
@@ -535,10 +590,21 @@ static int run_guest(const char *source, const char *uinput_path)
         close(src);
         return 4;
     }
-    printf("NAC_MT_TOUCH device=created name=%s uinput=%s source=%s\n",
-           bridge_name, uinput_path, source);
-    printf("NAC_MT_TOUCH map src_x=%d,%d src_y=%d,%d dst_x=%d dst_y=%d\n",
-           src_min_x, src_max_x, src_min_y, src_max_y, dst_max_x, dst_max_y);
+    /* Mirror the setup proof to the serial console too (W68): the same
+     * two lines in mt-bridge.log plus /dev/console, so a gated run's
+     * preserved console.log shows the bridge created its uinput device
+     * and the exact source/destination ranges it maps between. */
+    bridge_console_fd = open("/dev/console", O_WRONLY);
+    snprintf(line, sizeof(line),
+             "NAC_MT_TOUCH device=created name=%s uinput=%s source=%s",
+             bridge_name, uinput_path, source);
+    printf("%s\n", line);
+    bridge_console_write(line);
+    snprintf(line, sizeof(line),
+             "NAC_MT_TOUCH map src_x=%d,%d src_y=%d,%d dst_x=%d dst_y=%d",
+             src_min_x, src_max_x, src_min_y, src_max_y, dst_max_x, dst_max_y);
+    printf("%s\n", line);
+    bridge_console_write(line);
     fflush(stdout);
 
     memset(&st, 0, sizeof(st));
@@ -568,6 +634,8 @@ static int run_guest(const char *source, const char *uinput_path)
     ioctl(ufd, UI_DEV_DESTROY);
     close(ufd);
     close(src);
+    if (bridge_console_fd >= 0)
+        close(bridge_console_fd);
     printf("NAC_MT_TOUCH device=destroyed\n");
     return 0;
 }
