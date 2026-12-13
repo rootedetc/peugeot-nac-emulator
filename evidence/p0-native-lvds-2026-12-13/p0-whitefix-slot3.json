@@ -1,0 +1,78 @@
+{
+  "schema": "p0-lvds-evidence-summary/1",
+  "run": "p0-whitefix-slot3",
+  "description": "Wave 61 white-producer fix verification run on Slot 3 (NAC_STOCK_GAL_SHIM=1, NAC_STOCK_LVDS=1, NAC_STOCK_DISPMGR_TRACE=1, NAC_STOCK_REPORT_TRACE=1)",
+  "source_dir": "/tmp/w61-whitefix-slot3 (unsanitized original; raw console and PPM frames deliberately NOT committed)",
+  "commit_under_test": "ccb6b172",
+  "provenance": {
+    "witness_sha256": "8101757ce6a66ebfa631626bdfbc1447d2799f2f270138ed08580ebe92988b4b",
+    "run_native_qemu_sh_sha256": "08feaa35825ce77abdbd15f9ebb7a544ff3bde073d6b71ee38b22dcdf695df5d",
+    "witness_tool": "tools/native_p0_witness.py"
+  },
+  "honesty_invariants": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  },
+  "mode": "stock-os-p0",
+  "display": "none",
+  "slot": "Slot 3",
+  "qemu": {
+    "pid": 37620,
+    "snapshot_on": true,
+    "argv_summary": "qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -display none -serial stdio -nic none -qmp unix:<run>/q.sock -kernel zImage -dtb board.dtb -initrd boot.img -append systemd.unit=nac-full-os.target -drive rootfs-sd.img,snapshot=on -device sd-card -device usb-tablet (paths stripped; full argv only in the uncommitted /tmp original)",
+    "argv_sha256": "be229c4ade1d493f8baea719d9e97b207cbbfbdc04caa72c4516ed4d8a3cb451"
+  },
+  "flags": {
+    "NAC_STOCK_GAL_SHIM": "1",
+    "NAC_STOCK_LVDS": "1 (platform=conti,lvds_display_driver status=okay)",
+    "NAC_STOCK_DISPMGR_TRACE": "1",
+    "NAC_STOCK_REPORT_TRACE": "1",
+    "native_fb_bridge": "excluded"
+  },
+  "gal_shim": {
+    "gal_shim_sha256": "53bc963506b612a45121d29ed4f1fa49067c6a1bde807c36df0b1e2dbbed1505"
+  },
+  "verdict": {
+    "pass": false,
+    "rendering": "no-report",
+    "input": "no-claim",
+    "report_timeout": true,
+    "last_confirmed_stage": "NAC_FULLOS_HMI_ASSETS_DONE",
+    "wall_s": 96.5,
+    "input_phase_started": "report-timeout"
+  },
+  "report_timeout_root_cause": {
+    "summary": "nac-report.service stayed inactive/dead because it is ordered After=nac-broker.service, and nac-broker.service remained stuck in activating/start waiting for HMI after ovip-sys-hmi-uifwkappprocess.service exited with status=127/n/a.",
+    "multi_user_target": "active (observed from uptime 15.23s through 85.12s)",
+    "nac_report_timer": "active (waiting) — 240s fallback timer did not fire before the witness boot deadline",
+    "nac_broker_service": "entered activating/start (NAC_FULLOS_BROKER_BEGIN pid=2175, NAC_FULLOS_BROKER_MASTER owner=1 wait=1s) and stayed activating/start at uptime 44.93s and 85.12s",
+    "hmi_unit": "ovip-sys-hmi-uifwkappprocess.service transitioned inactive -> activating (24.26s) -> failed (exit-code, status=127/n/a, observed at 44.93s and 85.12s)",
+    "report_watch_samples_uptime_s": [15.23, 24.26, 44.93, 85.12]
+  },
+  "display_stack_observer": {
+    "observer_samples_uptime_s": [15.21, 18.62, 26.84, 36.39, 47.13],
+    "dispmgr_active_states": ["activating", "activating", "active", "active", "active"],
+    "dispmgr_sustained": true,
+    "dispmgr_device_opens": ["/dev/lvds_ts", "/dev/ttymxc4"],
+    "dispmgr_done": true
+  },
+  "white_fill": {
+    "observed": false,
+    "detail": "Uniform white fill is gone: diag-01 is 640x480 boot text (1044 non-black px); diag-02..diag-06 and all 9 pre/control/post 1920x720 frames have nonblack=0 and uniform_white=false."
+  },
+  "input": {
+    "tablet_device_index": 3,
+    "kernel_bind": true,
+    "hid_generic": true,
+    "qmp_errors": [],
+    "anim_floor_px": 0,
+    "post_click_min_px": 0,
+    "causal": false,
+    "verdict": "no-claim"
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true
+  }
+}
