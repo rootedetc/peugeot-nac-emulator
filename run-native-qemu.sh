@@ -1,17 +1,130 @@
 #!/bin/sh
+# run-native-qemu.sh — native (TCG) QEMU lane for the shipped NAC WHD OS.
+#
+# Two lanes: the default diag lane (small initramfs + framebuffer bridge) and
+# --stock-os (shipped rootfs, shipped HMI, optional RAM-only overlays). Every
+# lane is RAM/disposable: QEMU snapshot=on, nothing written to NAND/eMMC/SWL,
+# no firmware, QML or binary edits. vehicle_tested=false, installable=false.
+#
+# One clean command for the interactive Stock UI on macOS (Cocoa window):
+#
+#   sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui
+#
+# Usage:
+#   ./run-native-qemu.sh --stock-ui                  Stock OS UI, interactive
+#   ./run-native-qemu.sh --stock-ui --scale 2        same, frame fitted to screen
+#   ./run-native-qemu.sh --stock-ui --headless       same lane, no window
+#   ./run-native-qemu.sh --stock-os --prepare-only   assemble/print, never boot
+#   ./run-native-qemu.sh --stock-os                  stock lane, plain defaults
+#   ./run-native-qemu.sh                             diag lane (fb0 probe)
+#   ./run-native-qemu.sh --help                      this text
+#
+# --stock-ui (alias --interactive) = --stock-os plus the proven Stock-UI lanes,
+# each still overridable by an explicit env value (an explicit 0 wins):
+#   NAC_STOCK_GAL_SHIM=1  NAC_STOCK_GALCORE_STUB=1  NAC_STOCK_LVDS=1
+#   NAC_STOCK_INPUT=1     NAC_STOCK_MT_TOUCH=1
+# and the interactive Cocoa window (-display cocoa on Darwin). --headless,
+# --display none or NAC_NATIVE_DISPLAY keep the clean fallback (serial console
+# only, which is what tools/native_qemu_smoke.py wants).
+#
+# --scale <n> mirrors run-real.sh's window scale (2 = half size). The LCDIF
+# panel is a fixed 1920x720 device (tools/native-lcdif.dtsi) and QEMU's Cocoa
+# backend has no numeric scale, so n=1 keeps 1:1 pixels (plain "-display
+# cocoa", byte-identical argv to the earlier lanes) and n>1 turns on the
+# backend's zoom-to-fit (frame fitted to the screen). --zoom-to-fit and
+# --no-zoom-to-fit set that suboption explicitly.
+#
+# --print-config resolves every flag/env default, prints one line and exits:
+# no gate, no asset scan, no boot (used by tools/test_native_qemu.py).
+#
+# Lane 3 VUC/persist hook (NAC_STOCK_VUC_PERSIST, strict 0|1, --stock-os only):
+# 1 sources tools/native_vuc_persist_hook.sh, which may set vuc_cpio (an extra
+# initramfs archive, appended last) and vuc_qemu_args (extra QEMU argv, e.g. a
+# disposable snapshot=on drive — never a writable firmware image). The default
+# 0 sources nothing and changes no argv; 1 with the hook missing fails here,
+# before any build. NAC_STOCK_VUC_HOOK overrides the hook path (offline tests).
+#
 # Requires the standard prepare_rt.py assets. NAC_ASSETS may point to a
 # populated main checkout when launching from an isolated worktree.
 set -eu
 cd "$(dirname "$0")"
 mode=diag
 prepare_only=0
-for arg in "$@"; do
-    case $arg in
-        --stock-os) mode=stock ;;
-        --prepare-only) prepare_only=1 ;;
-        *) exit 2 ;;
+stock_ui=0
+display_flag=
+scale=1
+zoom_to_fit=
+print_config=0
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --stock-os) mode=stock; shift ;;
+        --stock-ui|--interactive) stock_ui=1; shift ;;
+        --prepare-only) prepare_only=1; shift ;;
+        --headless) display_flag=none; shift ;;
+        --display)
+            [ "$#" -ge 2 ] || { echo "run-native-qemu.sh: --display needs a value" >&2; exit 2; }
+            display_flag=$2; shift 2 ;;
+        --display=*) display_flag=${1#--display=}; shift ;;
+        --scale)
+            [ "$#" -ge 2 ] || { echo "run-native-qemu.sh: --scale needs a value" >&2; exit 2; }
+            scale=$2; shift 2 ;;
+        --scale=*) scale=${1#--scale=}; shift ;;
+        --zoom-to-fit) zoom_to_fit=on; shift ;;
+        --no-zoom-to-fit) zoom_to_fit=off; shift ;;
+        --print-config) print_config=1; shift ;;
+        -h|--help) sed -n '2,/^set -eu$/p' "$0" | sed '$d'; exit 0 ;;
+        *) echo "run-native-qemu.sh: unknown argument: $1" >&2
+           echo "run-native-qemu.sh: see $0 --help" >&2; exit 2 ;;
     esac
 done
+case $scale in
+    ''|*[!0-9]*) echo "run-native-qemu.sh: --scale needs a positive integer (got '$scale')" >&2; exit 2 ;;
+esac
+if [ "$scale" -lt 1 ]; then
+    echo "run-native-qemu.sh: --scale must be >= 1 (got $scale)" >&2; exit 2
+fi
+case $display_flag in
+    ''|cocoa|none) ;;
+    *) echo "run-native-qemu.sh: --display must be cocoa or none (got $display_flag)" >&2; exit 2 ;;
+esac
+# ---- --stock-ui defaults (P3 ergonomics) ------------------------------------
+# One command for the interactive Stock UI. Only unset/empty env values take the
+# default: an explicit NAC_STOCK_*=0 is honoured, and every strict 0/1 check
+# below still runs on the resolved value (a rejected value never boots).
+if [ "$stock_ui" = 1 ]; then
+    mode=stock
+    NAC_STOCK_GAL_SHIM=${NAC_STOCK_GAL_SHIM:-1}
+    NAC_STOCK_GALCORE_STUB=${NAC_STOCK_GALCORE_STUB:-1}
+    NAC_STOCK_LVDS=${NAC_STOCK_LVDS:-1}
+    NAC_STOCK_INPUT=${NAC_STOCK_INPUT:-1}
+    NAC_STOCK_MT_TOUCH=${NAC_STOCK_MT_TOUCH:-1}
+    export NAC_STOCK_GAL_SHIM NAC_STOCK_GALCORE_STUB NAC_STOCK_LVDS \
+           NAC_STOCK_INPUT NAC_STOCK_MT_TOUCH
+fi
+# ---- display / window (resolved early so --print-config can report it) ------
+# Precedence: explicit flag (--headless/--display) > NAC_NATIVE_DISPLAY >
+# default. The default stays the owner's Cocoa window and the exact same argv
+# as before; only --stock-ui on a non-Darwin host falls back to no window.
+display=${NAC_NATIVE_DISPLAY:-cocoa}
+if [ -n "$display_flag" ]; then
+    display=$display_flag
+elif [ "$stock_ui" = 1 ] && [ -z "${NAC_NATIVE_DISPLAY:-}" ]; then
+    if [ "$(uname -s)" != Darwin ]; then display=none; fi
+fi
+case $display in
+    cocoa|cocoa,*) ;;
+    none) ;;
+    *) echo "Bad NAC_NATIVE_DISPLAY=$display" >&2; exit 2 ;;
+esac
+# The macOS Cocoa window has no numeric scale: keep the plain "-display cocoa"
+# argv at the default 1:1 pixels (byte-identical to every earlier lane) and
+# translate an explicit --scale/--zoom-to-fit into the backend's zoom-to-fit
+# suboption. Headless (none) has no window, so both are inert there.
+if [ "$display" = cocoa ]; then
+    want_zoom=$zoom_to_fit
+    if [ -z "$want_zoom" ] && [ "$scale" -gt 1 ]; then want_zoom=on; fi
+    if [ -n "$want_zoom" ]; then display="cocoa,zoom-to-fit=$want_zoom"; fi
+fi
 # Opt-in gal-shim lane (winston-fbdev-design-2026-12-12 option B). Strict 0/1:
 # unset/0 = byte-identical default assembly, 1 = arm the lane, anything else
 # fails here instead of silently booting something else.
@@ -69,9 +182,45 @@ if [ "$gal_diag" = 1 ]; then
     if [ "$mode" != stock ]; then echo "NAC_STOCK_GAL_DIAG=1 requires --stock-os" >&2; exit 2; fi
     if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_GAL_DIAG=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
 fi
+# ---- Lane 3 VUC/persist hook (opt-in, --stock-os only) ----------------------
+# Strict 0|1 and inert by default: 0 (or unset) sources nothing, adds no cpio
+# member and no QEMU argv, so the default assembly stays byte-identical. 1 with
+# the hook missing fails here, before any build work. The hook is a plain shell
+# fragment sourced into this shell; it may set two values:
+#   vuc_cpio       extra initramfs archive, concatenated AFTER every other cpio
+#                  (later initramfs members win, so it can only add files)
+#   vuc_qemu_args  extra QEMU argv, prepended to the command line (any drive it
+#                  adds must be a disposable snapshot=on overlay - never the
+#                  firmware image - so the snapshot-only rule still holds)
+vuc_persist=${NAC_STOCK_VUC_PERSIST:-0}
+case $vuc_persist in 0|1) ;; *) echo "NAC_STOCK_VUC_PERSIST must be 0 or 1 (got $vuc_persist)" >&2; exit 2 ;; esac
+if [ "$vuc_persist" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_VUC_PERSIST=1 requires --stock-os" >&2; exit 2
+fi
+vuc_hook=${NAC_STOCK_VUC_HOOK:-tools/native_vuc_persist_hook.sh}
+if [ "$vuc_persist" = 1 ] && [ ! -f "$vuc_hook" ]; then
+    echo "NAC_STOCK_VUC_PERSIST=1 requires $vuc_hook (Lane 3 VUC/persist hook)" >&2
+    echo "  expected contract: vuc_cpio=<extra initramfs archive>, vuc_qemu_args=<extra QEMU argv>" >&2
+    exit 2
+fi
+# ---- resolved lane (P3 ergonomics) -----------------------------------------
+# One line for --stock-ui (stderr, so the guest serial console on stdout stays
+# clean) and for --print-config, which prints it and exits without the gate,
+# the asset scan or a boot.
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale vuc_persist=$vuc_persist"
+if [ "$print_config" = 1 ]; then
+    echo "NAC_NATIVE_CONFIG $lane"
+    exit 0
+fi
+if [ "$stock_ui" = 1 ]; then
+    echo "run-native-qemu.sh: --stock-ui $lane" >&2
+    echo "run-native-qemu.sh: gate it: sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui" >&2
+fi
 if [ "$prepare_only" = 0 ]; then
     [ "${NAC_QEMU_GATE_HELD:-}" = 1 ] || {
-        echo 'Use sh tools/qemu_gate.sh ./run-native-qemu.sh' >&2; exit 2; }
+        echo 'Use sh tools/qemu_gate.sh ./run-native-qemu.sh' >&2
+        echo '  one command for the interactive Stock UI: sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui' >&2
+        exit 2; }
 fi
 assets=${NAC_ASSETS:-$PWD}
 if [ -z "${NAC_ASSETS:-}" ] && [ ! -d firmware ]; then
@@ -260,8 +409,25 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
             echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=3"
         fi
     fi
+    # Lane 3 VUC/persist hook: sourced only when NAC_STOCK_VUC_PERSIST=1, after
+    # every other cpio exists so it can inspect "$tmp"/"$base" if it wants to.
+    vuc_cpio=""
+    vuc_qemu_args=""
+    if [ "$vuc_persist" = 1 ]; then
+        # shellcheck disable=SC1090
+        . "$vuc_hook"
+        echo "NAC_STOCK_VUC_PERSIST hook=$vuc_hook cpio=${vuc_cpio:-none} args=${vuc_qemu_args:-none}"
+    fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
-        ${input_cpio:+"$input_cpio"} > "$tmp/boot.img"
+        ${input_cpio:+"$input_cpio"} > "$tmp/overlay.img"
+    if [ -n "$vuc_cpio" ]; then
+        # Appended LAST so the hook's own files win over every earlier member;
+        # with NAC_STOCK_VUC_PERSIST=0 this branch is never taken and the two
+        # concatenations produce the same bytes as the single cat above.
+        cat "$tmp/overlay.img" "$vuc_cpio" > "$tmp/boot.img"
+    else
+        mv "$tmp/overlay.img" "$tmp/boot.img"
+    fi
     boot_initrd=$tmp/boot.img
 else
     [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }
@@ -293,11 +459,18 @@ if [ "$prepare_only" = 1 ]; then
 fi
 # Headless smoke runs (tools/native_qemu_smoke.py) use NAC_NATIVE_DISPLAY=none
 # plus a QMP socket for screendump; the owner's default stays the Cocoa window.
-display=${NAC_NATIVE_DISPLAY:-cocoa}
-case $display in cocoa|none) ;; *) echo "Bad NAC_NATIVE_DISPLAY=$display" >&2; exit 2 ;; esac
+# The display was resolved from the same variable at the top of this script
+# (so --headless/--display/--scale/--zoom-to-fit all apply here).
 set --
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off"
+fi
+# Lane 3 VUC/persist argv: empty unless NAC_STOCK_VUC_PERSIST=1 sourced a hook
+# that set it, so the default command line is exactly the one every earlier
+# lane used.
+if [ -n "${vuc_qemu_args:-}" ]; then
+    # shellcheck disable=SC2086
+    set -- $vuc_qemu_args "$@"
 fi
 "$qemu" -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \

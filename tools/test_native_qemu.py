@@ -227,5 +227,241 @@ class NativeQemu(unittest.TestCase):
         self.assertIn('clock-frequency = <96590000>', tree)
 
 
+LAUNCHER_SCRIPT = ROOT / 'run-native-qemu.sh'
+
+
+def clean_env(**extra):
+    """No inherited NAC_* lane flags: the launcher must resolve alone."""
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(('NAC_STOCK_', 'NAC_NATIVE_', 'NAC_INPUT_'))}
+    env.pop('NAC_QEMU_GATE_HELD', None)
+    env.pop('NAC_ASSETS', None)
+    env.update(extra)
+    return env
+
+
+def resolve_config(*args, **extra_env):
+    """`--print-config` (no gate, no asset scan, no boot) as a dict."""
+    res = subprocess.run([str(LAUNCHER_SCRIPT), '--print-config', *args],
+                         env=clean_env(**extra_env), capture_output=True,
+                         text=True, timeout=120)
+    if res.returncode != 0:
+        raise AssertionError('rc=%s stderr=%s' % (res.returncode, res.stderr))
+    line = [l for l in res.stdout.splitlines()
+            if l.startswith('NAC_NATIVE_CONFIG ')]
+    assert len(line) == 1, res.stdout
+    return dict(part.split('=', 1) for part in line[0].split()[1:])
+
+
+class StockUiErgonomics(unittest.TestCase):
+    """W69 P3: the one-command Stock UI (`--stock-ui`) plus --scale/--headless.
+
+    Every check here is offline: `--print-config` resolves the flags and env
+    defaults and exits before the gate, the asset scan or any boot. The lane
+    invariants that matter are (a) `--stock-ui` = --stock-os with the proven
+    Stock-UI lanes armed, (b) an explicit value always wins, (c) a plain
+    `--stock-os` run keeps the exact earlier assembly and argv.
+    """
+
+    LAUNCHER = ROOT / 'run-native-qemu.sh'
+    clean_env = staticmethod(clean_env)
+    config = staticmethod(resolve_config)
+
+    def test_stock_ui_arms_the_proven_lanes(self):
+        cfg = self.config('--stock-ui')
+        self.assertEqual(cfg['mode'], 'stock')
+        self.assertEqual(cfg['gal_shim'], '1')
+        self.assertEqual(cfg['galcore_stub'], '1')
+        self.assertEqual(cfg['lvds'], '1')
+        self.assertEqual(cfg['input'], '1')
+        self.assertEqual(cfg['mt_touch'], '1')
+        # and the interactive window, unless the host has no Cocoa backend
+        if os.uname().sysname == 'Darwin':
+            self.assertEqual(cfg['display'], 'cocoa')
+        # the alias resolves identically
+        self.assertEqual(self.config('--interactive'), cfg)
+
+    def test_explicit_zero_wins_over_stock_ui(self):
+        cfg = self.config('--stock-ui', **{'NAC_STOCK_GAL_SHIM': '0',
+                                           'NAC_STOCK_LVDS': '0',
+                                           'NAC_STOCK_MT_TOUCH': '0'})
+        self.assertEqual(cfg['gal_shim'], '0')
+        self.assertEqual(cfg['galcore_stub'], '1')
+        self.assertEqual(cfg['lvds'], '0')
+        self.assertEqual(cfg['input'], '1')
+        self.assertEqual(cfg['mt_touch'], '0')
+
+    def test_stock_ui_rejects_rejected_values_like_stock_os(self):
+        res = subprocess.run([str(self.LAUNCHER), '--stock-ui', '--print-config'],
+                             env=self.clean_env(NAC_STOCK_GAL_SHIM='2'),
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('NAC_STOCK_GAL_SHIM must be 0 or 1', res.stderr)
+        res = subprocess.run([str(self.LAUNCHER), '--stock-ui', '--print-config'],
+                             env=self.clean_env(NAC_STOCK_MT_TOUCH='1',
+                                                NAC_STOCK_INPUT='0'),
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('requires NAC_STOCK_INPUT=1', res.stderr)
+
+    def test_headless_and_display_none_keep_the_clean_fallback(self):
+        for args, env in ((('--stock-ui', '--headless'), {}),
+                          (('--stock-ui', '--display', 'none'), {}),
+                          (('--stock-ui', '--display=none'), {}),
+                          (('--stock-ui',), {'NAC_NATIVE_DISPLAY': 'none'})):
+            cfg = self.config(*args, **env)
+            self.assertEqual(cfg['display'], 'none', (args, env))
+            self.assertEqual(cfg['gal_shim'], '1', (args, env))
+        # an explicit --display wins over the env var
+        cfg = self.config('--stock-ui', '--display', 'cocoa',
+                          **{'NAC_NATIVE_DISPLAY': 'none'})
+        self.assertTrue(cfg['display'].startswith('cocoa'), cfg)
+
+    def test_scale_and_zoom_to_fit(self):
+        """1:1 pixels keep the plain `-display cocoa` argv (no regression)."""
+        if os.uname().sysname != 'Darwin':
+            self.skipTest('Cocoa backend is macOS-only')
+        self.assertEqual(self.config('--stock-ui')['display'], 'cocoa')
+        self.assertEqual(self.config('--stock-ui', '--scale', '1')['display'],
+                         'cocoa')
+        cfg = self.config('--stock-ui', '--scale', '2')
+        self.assertEqual(cfg['display'], 'cocoa,zoom-to-fit=on')
+        self.assertEqual(cfg['scale'], '2')
+        self.assertEqual(self.config('--stock-ui', '--scale=2')['display'],
+                         'cocoa,zoom-to-fit=on')
+        # explicit zoom control, including turning it back off
+        self.assertEqual(self.config('--stock-ui', '--zoom-to-fit')['display'],
+                         'cocoa,zoom-to-fit=on')
+        # an explicit request is spelled out, even when it turns it back off
+        self.assertEqual(self.config('--stock-ui', '--scale', '2',
+                                     '--no-zoom-to-fit')['display'],
+                         'cocoa,zoom-to-fit=off')
+        self.assertEqual(self.config('--stock-ui',
+                                     '--no-zoom-to-fit')['display'],
+                         'cocoa,zoom-to-fit=off')
+        # headless: nothing to scale, no suboption is invented
+        self.assertEqual(self.config('--stock-ui', '--scale', '2',
+                                     '--headless')['display'], 'none')
+
+    def test_bad_scale_is_rejected(self):
+        for value in ('0', 'x', '', '-1'):
+            res = subprocess.run([str(self.LAUNCHER), '--scale', value,
+                                  '--print-config'],
+                                 env=self.clean_env(),
+                                 capture_output=True, text=True, timeout=120)
+            self.assertEqual(res.returncode, 2, (value, res.stdout, res.stderr))
+            self.assertIn('--scale', res.stderr)
+
+    def test_help_documents_the_one_command(self):
+        res = subprocess.run([str(self.LAUNCHER), '--help'],
+                             env=self.clean_env(), capture_output=True,
+                             text=True, timeout=120)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        for token in ('sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui',
+                      '--stock-ui', '--scale', '--headless', '--print-config',
+                      'NAC_STOCK_VUC_PERSIST', 'vehicle_tested=false',
+                      'installable=false'):
+            self.assertIn(token, res.stdout)
+
+    def test_unknown_argument_still_fails_closed(self):
+        res = subprocess.run([str(self.LAUNCHER), '--stock-ui', '--bogus'],
+                             env=self.clean_env(), capture_output=True,
+                             text=True, timeout=120)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('unknown argument', res.stderr)
+
+
+class VucPersistHook(unittest.TestCase):
+    """Lane 3 seam: NAC_STOCK_VUC_PERSIST is inert by default and fails closed.
+
+    The launcher owns the seam only (tools/native_vuc_persist_hook.sh belongs to
+    Lane 3), so these tests use NAC_STOCK_VUC_HOOK to exercise the contract
+    without shipping anyone else's file.
+    """
+
+    LAUNCHER = LAUNCHER_SCRIPT
+    HOOK_LINE = 'NAC_STOCK_VUC_PERSIST hook='
+    clean_env = staticmethod(clean_env)
+    resolve_config = staticmethod(resolve_config)
+
+    def run_launcher(self, *args, **extra_env):
+        return subprocess.run([str(self.LAUNCHER), *args],
+                              env=self.clean_env(**extra_env),
+                              capture_output=True, text=True, timeout=300)
+
+    def test_default_is_inert(self):
+        cfg = resolve_config('--stock-ui')
+        self.assertEqual(cfg['vuc_persist'], '0')
+        script = self.LAUNCHER.read_text()
+        self.assertIn('vuc_persist=${NAC_STOCK_VUC_PERSIST:-0}', script)
+        # nothing is sourced and no argv is invented on the default path
+        self.assertIn('if [ "$vuc_persist" = 1 ]; then', script)
+        self.assertIn('if [ -n "${vuc_qemu_args:-}" ]; then', script)
+        self.assertEqual(script.count('-drive '), 1)
+
+    def test_strict_grammar(self):
+        res = self.run_launcher('--stock-ui', '--print-config',
+                                NAC_STOCK_VUC_PERSIST='2')
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('NAC_STOCK_VUC_PERSIST must be 0 or 1', res.stderr)
+        res = self.run_launcher('--print-config', NAC_STOCK_VUC_PERSIST='1')
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('NAC_STOCK_VUC_PERSIST=1 requires --stock-os', res.stderr)
+
+    def test_missing_hook_fails_clearly(self):
+        missing = Path(tempfile.mkdtemp()) / 'no-such-hook.sh'
+        res = self.run_launcher('--stock-os', '--print-config',
+                                NAC_STOCK_VUC_PERSIST='1',
+                                NAC_STOCK_VUC_HOOK=str(missing))
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('NAC_STOCK_VUC_PERSIST=1 requires', res.stderr)
+        self.assertIn('no-such-hook.sh', res.stderr)
+        self.assertIn('vuc_cpio', res.stderr)
+        shutil.rmtree(missing.parent, ignore_errors=True)
+
+    def test_hook_is_sourced_only_in_the_stock_lane(self):
+        assets = self._assets()
+        if not assets or not shutil.which('dtc') or not shutil.which('cpio'):
+            self.skipTest('requires local board assets, dtc and cpio')
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            # A hook that hands the launcher an extra initramfs member: the
+            # printed line proves the value came from the sourced hook.
+            member = tmp / 'vuc.cpio.gz'
+            src = tmp / 'member.txt'
+            src.write_text('nac-vuc-hook-probe\n')
+            subprocess.run(['/bin/sh', '-c',
+                            'printf "member.txt\\n" | cpio -o -H newc --quiet '
+                            '| gzip -c > "$1"', 'sh', str(member)],
+                           cwd=tmp, check=True, capture_output=True)
+            hook = tmp / 'hook.sh'
+            hook.write_text('vuc_cpio=%s\nvuc_qemu_args=""\n' % member)
+            res = self.run_launcher('--stock-os', '--prepare-only',
+                                    NAC_ASSETS=str(assets),
+                                    NAC_STOCK_VUC_PERSIST='1',
+                                    NAC_STOCK_VUC_HOOK=str(hook))
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn(self.HOOK_LINE, res.stdout)
+            self.assertIn(str(hook), res.stdout)
+            self.assertIn(str(member), res.stdout)
+            # and the default lane prints none of it
+            res = self.run_launcher('--stock-os', '--prepare-only',
+                                    NAC_ASSETS=str(assets))
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertNotIn(self.HOOK_LINE, res.stdout)
+            self.assertNotIn('--stock-ui', res.stderr)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def _assets(self):
+        for cand in (Path.cwd(), Path.home() / 'Documents/peugeot'):
+            if ((cand / 'emulator-rt/images/rt-stock-full.cpio.gz').is_file()
+                    and (cand / 'firmware/w4-44.07.33.32/emulator/images/'
+                         'board-rt.dtb').is_file()
+                    and (cand / 'tools/zig/zig').is_file()):
+                return cand
+        return None
+
+
 if __name__ == '__main__':
     unittest.main()
