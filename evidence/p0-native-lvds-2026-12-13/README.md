@@ -1,6 +1,6 @@
 # P0 native stock LVDS runs — sanitized evidence summaries (2026-12-13)
 
-Fourteen P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
+Seventeen P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
 `stock-os-p0`, headless QMP + `snapshot=on`), preserved here as SANITIZED
 SUMMARIES ONLY — the raw consoles/PNGs stay in `/tmp` (not committed; no raw
 logs in the repo). Every summary carries the witness + launcher SHA-256 the
@@ -28,6 +28,9 @@ of every run.
 | `p0-homefifo-diag-slot4.json` | /tmp/w64-p0-homefifo-diag-slot4 | caa61162 | `e8e06762…` (yes) | **p0-genuine-compositing** (diag lane: 1280×720 centre surfaces blitted but black; nonblack=4256) / input no-claim · HOME FIFO reply type=2 · 0 vsync timeouts |
 | `p0-touch-slot3.json` | /tmp/w68-p0-touch-slot3 | d1b14a05 | `46f508ee…` (yes) | **p0-genuine-compositing** / input no-claim · MT press+release reached seat 1 · 1 978 px change, all in the left status line, none at the click target · 0 failed units · 0 vsync timeouts |
 | `p0-touch-diag-slot4.json` | /tmp/w68-p0-touch-diag-slot4 | d1b14a05 | `46f508ee…` (yes) | **p0-genuine-compositing** / input no-claim · MT press+release reached seat 1 · **50 900 px one-frame stock UI response** (apps-bar highlight + `LOADING…` dialog), gone by post-2 · 0 failed units · 0 vsync timeouts |
+| `p0-w70-slot4-apps.json` | /tmp/w70-p0-slot4-apps | 121f658a | `b34df4d5…` (yes) | **p0-genuine-compositing** / input no-claim · MT press+release reached seat 1 · **sustained stock Notification Center** in post-1..3 (`24/11/2026` + blue divider + `Empty list`, 19 °C + apps icon) · `post_click_max_px=46 218` / `post_click_min_px=12 615` → `reaction_class=transient-reaction`, `causal=false`, `pass=false` · 0 failed units · 0 vsync timeouts |
+| `p0-w70-slot3-settings.json` | /tmp/w70-p0-slot3-settings | 121f658a | `b34df4d5…` (yes) | **p0-genuine-compositing** / input no-claim · MT press+release reached seat 1 · localized **2 213 px** (witness) / 1 978 px (PIL) left status-line de-render, centre 0, click target unchanged → `localized-reaction`, `causal=false`, `pass=false` · `NAC_SHMSHOW_NO_MATCH name=HMI_2115 slots=0` · run-up marker absent both phases · 0 failed units · 0 vsync timeouts |
+| `p0-w70-slot5-vuc.json` | /tmp/w70-p0-slot5-vuc | 121f658a | `b34df4d5…` (yes) | **no-report** (`report_timeout=true`, `frames_lit=false`) · persist lane: `sda` attached on usb-bus.0 + `ntw.ko` init, but **no `/dev/persist`** (`vuc_persist.ready=false`) · HMI clients failed (`uifwksurfacemanager` 11/SEGV), `NAC_FULLOS_BROKER_MASTER owner=0 wait=45s` · `pass=false` |
 
 Runs 1–2 are the native stock LVDS boots at fe7105cb; runs A/B are the
 NAC_STOCK_LVDS default-vs-opt-out pair at c5cf0eca (A: LVDS platform match
@@ -448,3 +451,128 @@ to each other and are **not** committed (only the response frame is).
   `zones.uifwk` lines), and no frame cadence is measurable from 3 post
   frames, so "the touch reached seat 1 and the stock UI answered once" is the
   strongest claim this evidence supports.
+
+## Wave 70 — a sustained stock Notification Center frame (121f658a)
+
+Three runs (Slot 4 apps, Slot 3 settings, Slot 5 VUC persist), all `snapshot=on`, all
+`commit_under_test=121f658a`, all `vehicle_tested=false · installable=false ·
+installability_verified=false`, rootfs `sha_match=true` (`6c83c8b1…`), **0** `mxs wait for
+vsync timeout` lines in every console, QEMU SIGTERMed and verified child-free. Slots 3 and 4
+run the same lane flags (`NAC_STOCK_LVDS=1`, scoped libGAL shim, `diag=0`, seat-1 `mt_touch=1`
+bridge) and the byte-identical sanitized QEMU argv; Slot 5 is that argv plus the persist drive
+(`NAC_STOCK_VUC_PERSIST=1`). Both pinned blobs (`ac80fc35…` witness, `b34df4d5…` launcher) are
+the HEAD blobs, and each result.json carries the `input_causality.reaction_class` field that
+121f658a adds — that field is what pins these runs to the commit (see each summary's
+`provenance.commit_boundary_note`).
+
+### Slot 4 — the stock UI answers, and stays answered
+
+Click at `(109, 142)` (left apps bar; target pixel RGB 1,29,48, `on_content=true`), pressed and
+released by the bridge at abs `1861,6471`. Unlike the W68 diag run, the response is **not** one
+frame: `post-1`, `post-2` and `post-3` all carry the stock Notification Center — `19 °C`
+top-left, `24/11/2026` centred with the blue divider under it, `Empty list` in the middle of the
+panel, the apps/cards icon in the left status line — and `post-2`/`post-3` are byte-identical to
+each other (`0592fcd0…`). The panel's date matches the seeded stock `DateTimeDisp` value
+(`2026/11/24 12:14` rows in the same console), so it is reading the guest's own time source.
+
+| Frame | SHA-256 (16) | nonblack | left / centre / right |
+|---|---|---:|---|
+| baseline (pre-1..3, control-1..3, probe-1) | `2b316a4a739a88d4` | 337 163 | 168 267 / 0 / 168 896 |
+| post-1 | `b8743404aa06260f` | 344 010 | 169 211 / 7 175 / 167 624 |
+| post-2 = post-3 | `0592fcd05d210061` | 344 001 | 169 202 / 7 175 / 167 624 |
+
+The witness still answers honestly: `post_click_max_px=46 218`, `post_click_min_px=12 615`,
+`reaction_class=transient-reaction`, `causal=false`, **`pass=false`** — the sustained state
+measures 12 615 px on its metric, under the 20 000 px floor the rule requires, and 12 615 is
+below 46 218 because `post-1` is the larger transitional repaint. In `post-1` the left apps-bar
+band x 0–317, y 86–199 is highlighted (mean RGB (0.5,29.4,47.9) vs the baseline's
+(0.5,21.6,35.2)); by `post-2`/`post-3` it is back to baseline colour and the apps/cards icon is
+drawn instead. A PIL pixel-wise recount of `post-3` against the byte-identical baseline gives
+**11 375** changed px = 1 978 left (**935 added**: the icon) + 7 175 centre (**all added**: the
+panel text and divider) + 2 222 right (**1 272 cleared**: the clock and Settings gears).
+
+### Committed frame
+
+| File | Source frame | Size | SHA-256 | Content |
+|---|---|---|---|---|
+| `p0-w70-slot4-apps-post3.png` | `/tmp/w70-p0-slot4-apps/post-3.png` (byte-identical to `post-2.png`) | 1920×720, 314 271 B | `0592fcd05d210061fe34d89cd6d519d537b07ea2631cab0fd71aea91795b9c6c` | sustained stock Notification Center: `19 °C`, `24/11/2026` + blue divider, `Empty list`, apps/cards icon; right status line cleared |
+
+`nonblack=344 001`, recounted here independently with PIL: **169 202** px in x 0–319,
+**7 175** px in x 320–1599, **167 624** px in x 1600–1919. It is an in-emulator QMP screendump
+of `/dev/fb0` (no host-side drawing, no pre-rendered asset, no host compositing). `post-1`
+(the transitional highlight frame) stays in `/tmp`; no other PNG from any of the three runs is
+committed.
+
+### Slot 3 — delivered touch, unrelated 2 213 px de-render
+
+Click at `(1809, 141)` (right Settings sidebar; target pixel RGB 237,237,255,
+`on_content=true`), press+release at abs `30889,6426`. The only pixel change is
+**2 213 px** on the witness's raw-byte-triplet metric (**1 978** px pixel-wise, **935** of them
+net-cleared) confined to bounding box x 60–150, y 25–162 — the **left** status line, where the
+`19 °C` text and the apps/cards icon de-render. The clicked right sidebar is byte-identical, the
+**centre is 0 px**, and the clock/gears survive. So the change is spatially unrelated to the
+click *and* two orders of magnitude under the floor: `reaction_class=localized-reaction`,
+`causal=false`, `pass=false`, `input.verdict=no-claim`. No PNG is committed — the 7 baseline
+frames are byte-identical to the already-committed `p0-homefifo-slot3-pre1.png` (`599233fc…`)
+and all 3 post frames to the already-committed `p0-touch-slot3-post1.png` (`2b316a4a…`).
+
+The rest of the run is healthy and is recorded as measured: report completed
+(`NAC_FULLOS_REPORT_SPAN begin=153.41 end=219.34` = **65.93 s**, `report_timeout=false`),
+`multi-user.target` active, 0 tracked failed units, `sltAlive` and `sltMainScreenActive` replied
+`ok type=2`, NSM `GetSessionState('HmiSessionState',1)` returned `int32 3` (and
+`GetNodeState` `int32 2`, `ForegroundLUCRegisterSession` `int32 1`),
+`NAC_SHMSHOW_NO_MATCH name=HMI_2115 slots=0`, and `NAC_STOCK_HOME_RUNUP_MARKER=absent` in both
+the `phase=before` and `phase=after` probe (i.e. run-up never completed, `runup_complete=0`).
+There is **no `HmiSessionState=<n>` literal** anywhere in this console, so no session number
+beyond the NSM reply is asserted.
+
+### Slot 5 — the persist medium attaches, the userspace publish does not
+
+`NAC_STOCK_VUC_PERSIST=1` stages the disposable 8 MB `mnt-wt.img` and exports it as
+`usb-storage,drive=nacvucpersist,bus=usb-bus.0` (bus 0, because `usb-tablet` owns bus 3 —
+`c9273ad6` is that collision fix), with `snapshot=on` on **both** the persist image and the
+rootfs. The guest side works as far as the kernel: `usb-storage 1-1:1.0: USB Mass Storage device
+detected`, `scsi0 : usb-storage 1-1:1.0`, `[sda] 16384 512-byte logical blocks (8.38 MB)`,
+`sda: unknown partition table`, `sd 0:0:0:0: [sda] Attached SCSI disk` at +39.55 s — and
+`ntw.ko` loads and initialises (`ntw: pers_vuc_init`, `ntw: amp_vuc_init`, `ntw: done init`;
+`ntw(O+)` in the kernel "Modules linked in" list).
+
+What is missing is the userspace step: **`/dev/persist` is never created** (0 occurrences of the
+string in the whole console, and no `NAC_VUC_PERSIST_DEVICE path=/dev/persist …` line from
+`emulator-rt/guest/stock-overlay/vuc-persist/nac-vuc-persist.sh`), so `vuc_persist.ready=false`
+(`vuc_persist.failed=false` — it did not fail, it never reported). `nac-vuc-persist.service`
+announces itself (`Starting NAC disposable VUC and persist device setup...`) and never prints a
+completion or a failure line in this window. `/dev/vuc_pers` (absent in the first observer
+sample, `type=char` from the second on) is the VUC **disposable** device, not the persist medium,
+and is not counted as readiness.
+
+The UI never came up at all: `ovip-sys-hmi-uifwkmasterprocess.service` (`status=1/FAILURE`),
+`ovip-sys-hmi-uifwksurfacemanager.service` (`status=11/SEGV`), `ovip-sys-hmi-uifwkappprocess.service`
+(`status=1/FAILURE`) and `nac-broker.service` (crashDump timeout) all failed, so
+`NAC_FULLOS_BROKER_MASTER owner=0 wait=45s`, `report_timeout=true`, last confirmed stage
+`NAC_FULLOS_REPORT_BEGIN`. Every pre/control/probe/post frame is 1920×720 with **nonblack=0**
+(`frames_lit=false`, `verdict=no-report`, `first_genuine_ui_frame=null`), the click target
+`(960,360)` samples a black field, `reaction_class=none`, and there are **0** MT markers because
+the input phase never ran. `pass=false`.
+
+### Still open — do not over-read
+
+- **The Notification Center frame is a replace, not an additive repaint.** It gains 7 175 centre
+  px and 935 left px but *loses* the right status line (1 272 px: clock 12:14 + Settings gears),
+  which the single "46 218 px" number hides. Only `post-1` clears the 20 000 px floor; the
+  sustained state does not.
+- **Which client opened the panel is not proven.** The console carries the broker method
+  inventory (`sltAddNotificationPanelGroup`, `sltAddNotificationListItem`) but no per-call
+  marker, and per-client surface lifecycle is still not observable (no `UISM Surf` /
+  `zones.uifwk` lines).
+- **The two runs start from different baselines with identical lane flags**: Slot 3's pre frames
+  (`599233fc…`) carry `19 °C` + the apps icon, Slot 4's (`2b316a4a…`) do not. Which stock
+  status-line state you get at click time is not deterministic in this evidence — the same
+  baseline difference the W68 pair showed.
+- **Slot 5 does not separate the persist gap from the HMI failures.** `/dev/persist` is missing
+  *and* the clients die in the same window, and nothing in the console ties the two; Slots 3/4
+  (same lane minus the persist drive) do not fail that way. Also, that run's late unit/proc/bus
+  probe never ran (`units`/`procs`/`names` are all empty), so its display-stack state at the end
+  is unknown rather than proven down.
+- **Frame cadence is not measurable** from 3 post frames: "sustained" here means "present in all
+  three consecutive post frames", not a measured repaint rate.

@@ -1,0 +1,445 @@
+{
+  "schema": "p0-lvds-evidence-summary/1",
+  "run": "p0-w70-slot4-apps",
+  "description": "Wave 70 Slot 4 (apps lane, NAC_STOCK_GAL_SHIM diag=0): the QMP click at pixel (109,142) - the left apps bar - is forwarded by the MT bridge as /dev/input/nac-touch0 press AND release, and the shipped stock UI answers with a SUSTAINED Notification Center frame: post-1, post-2 and post-3 all carry the stock panel ('19 degC' top-left, '24/11/2026' with the blue divider under it, 'Empty list' in the centre) plus the apps/cards icon in the left status line. post-2 and post-3 are byte-identical to each other. The witness's own metric still reports post_click_max_px=46218 and post_click_min_px=12615, so reaction_class=transient-reaction and causal=false: it honestly fails the >20000 px sustained floor because post-1 is a much larger repaint (highlighted apps bar) than the sustained post-2/post-3 state. pass=false. 0 tracked failed units, 0 vsync timeouts, sha_match=true, report_done true (65.55 s report span), 0 'gal:' trace lines.",
+  "source_dir": "/tmp/w70-p0-slot4-apps (unsanitized original; console.log and the 21 other PNG frames are deliberately NOT committed; post-3.png is copied to p0-w70-slot4-apps-post3.png)",
+  "commit_under_test": "121f658a",
+  "provenance": {
+    "witness_sha256": "ac80fc35308be38289b2e44c6741cd29702303cf023d34712e0476ea30fea494",
+    "run_native_qemu_sh_sha256": "b34df4d5f7d2f06ee7e26d0f719469bc5cb4c9d26db1a9956b898c2b6a7ea2c4",
+    "witness_tool": "tools/native_p0_witness.py",
+    "launcher_sha256_recorded_by_run": "b34df4d5f7d2f06ee7e26d0f719469bc5cb4c9d26db1a9956b898c2b6a7ea2c4",
+    "launcher_file": "run-native-qemu.sh (guest-src worktree)",
+    "commit_boundary_note": "The run dir records no git SHA. Both blobs the witness pins are byte-identical at the commit under test (121f658a): tools/native_p0_witness.py hashes to ac80fc35... and run-native-qemu.sh to b34df4d5... when hashed at HEAD in the guest-src worktree (/Users/marko/.zeron/worktrees/peugeot/swift-maple), which is exactly what result.json records for witness and run_native_qemu_sh. The pair alone is not unique across history, so the commit is also pinned by content: 121f658a ('W70-AI: witness reaction_class + mt_emits/vuc_persist reporting') is the change that makes the witness write input_causality.reaction_class and the mt_emit/vuc_persist report fields, and this result.json carries reaction_class plus those fields, so it was produced by the 121f658a witness. result.json also carries no argv_sha256 field for this run; the argv_sha256 recorded here is computed by the summariser over the sanitized argv_summary with whitespace normalised, so it identifies this lane and these flags only."
+  },
+  "honesty_invariants": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  },
+  "mode": "stock-os-p0",
+  "display": "none",
+  "slot": "Slot 4",
+  "qemu": {
+    "pid": 69845,
+    "snapshot_on": true,
+    "gate": {
+      "held": true,
+      "slot": "4",
+      "slot_pref": "4",
+      "slots": "10"
+    },
+    "argv_summary": "<host>/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -serial stdio -nic none -qmp unix:<host-tmp>/q.sock,server=on,wait=off -kernel <firmware>/zImage -dtb <run-tmp>/board.dtb -initrd <run-tmp>/boot.img -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=<firmware>/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3",
+    "argv_sha256": "2abb1727e66d75eca0b031c18f5a24bf93c60a94ff48423f39aeb1fa456d077c",
+    "note": "rootfs-sd.img is opened with snapshot=on, so the firmware image stays read-only; the sha256 of the summary string is computed by the summariser over the sanitized argv (<host>/<host-tmp>/<run-tmp>/<firmware> substituted, whitespace normalised), so it identifies this lane and flags only."
+  },
+  "lane_flags": {
+    "NAC_STOCK_LVDS": "1 (NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay; /dev/lvds_ts char device appeared once the driver probed)",
+    "NAC_STOCK_GAL_SHIM": "1 (NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display diag=0 - so this is NOT a diag lane and there are 0 'gal:' trace lines)",
+    "NAC_STOCK_INPUT": "1 (NAC_STOCK_INPUT seat=1 role=/dev/input/nac-touch0 role-fallback=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=8 mt_touch=1)",
+    "mt_touch_bridge": "on (RAM-only static bridge: /dev/input/event3 'NAC MT Touch' -> uinput node /dev/input/nac-touch0, identity 0..32767 map, no rescaling)",
+    "stock_home_fifo": "on (NAC_STOCK_HOME_HK REPLY ok type=2, NAC_STOCK_HOME_WRITE=0f01240501, NAC_STOCK_HOME_RUNUP_MARKER=absent phase=before and phase=after)",
+    "stock_carousel_show": "on (NAC_STOCK_CAROUSEL_SHOW NAC_SHMSHOW_SHM shmid=131076 bytes=838560 slots=1000 stride=728)",
+    "NAC_STOCK_WAYLAND_LUC_ENABLE": "1",
+    "qemu_lcdif_vsync_model": "on (tools/patches/qemu-11.1.4-lcdif-vsync.patch, aa7fd015) - 0 mxsfb wait-for-vsync timeouts in the whole console",
+    "mesa_wayland_clients": "on (NAC_GAL_BIND mesa_client=/tmp/nac-mesa-client wayland_egl=staged, unchanged from the W62 lane)",
+    "NAC_STOCK_VUC_PERSIST": "0 (not selected on this lane: no usb-storage device on the QEMU command line, result.json vuc_persist.present=false)"
+  },
+  "fast_report": {
+    "span_marker": "NAC_FULLOS_REPORT_SPAN begin=157.21 end=222.76 mode=shim journal_budget=4s crash_budget=2s",
+    "span_guest_s": 65.55,
+    "baseline": "58.3 s on the W63 fast lane (p0-input-fast-slot3); the W64 HOME-FIFO lanes measured 69.42 s / 69.56 s",
+    "max_wait_s": 65,
+    "mock_net_env_wait": "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s, twice (nac-mock-net + nac-mock-nav) - no 240 s X-wait",
+    "detail": "guest seconds between the begin and end stamps of NAC_FULLOS_REPORT_SPAN; wall_s is host seconds for the whole witness run and is not comparable to the guest span"
+  },
+  "vsync": {
+    "qemu_patch": "tools/patches/qemu-11.1.4-lcdif-vsync.patch (aa7fd015)",
+    "mxs_wait_for_vsync_timeout_lines": 0,
+    "mxcfb_wait_for_vsync_timer_expired_lines": 0,
+    "baseline_before_patch_per_slot": "303x slot 3 / 318x slot 4 recorded in the patch header",
+    "detail": "case-insensitive counts over the whole uncommitted console"
+  },
+  "stock_wayland_hmi": {
+    "markers": [
+      "NAC_STOCK_WAYLAND_LUC_ENABLE=1",
+      "NAC_DATETIMEDISP_DONE ok=1 app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 temp=1",
+      "NAC_FULLOS_BROKER_CALL method=sltAlive args=V:s:HMIInternalApplication s:HmiSessionState reply=REPLY ok type=2",
+      "NAC_FULLOS_BROKER_CALL method=sltMainScreenActive args=V:s:HMIInternalApplication s:HmiSessionState reply=REPLY ok type=2",
+      "NAC_STOCK_NSM method=GetSessionState args=string:HmiSessionState int32:1 reply=... int32 3    int32 1",
+      "NAC_SHMSHOW_NO_MATCH name=HMI_2115 slots=0"
+    ],
+    "datetimedisp_done_ok1": true,
+    "hmi_session_state_readback": "the console proves the NSM session readback only through the D-Bus reply values: GetSessionState('HmiSessionState',1) returns int32 3, GetSessionState('ForegroundLUCRegisterSession',1) returns int32 1, GetNodeState returns int32 2 int32 1. There is no 'HmiSessionState=<n>' literal anywhere in this console, so no such number is asserted here.",
+    "hmi_2115_show": "NAC_SHMSHOW_NO_MATCH name=HMI_2115 slots=0 - the stock carousel/notification SHM had no matching slot row for the HMI_2115 surface at that probe",
+    "detail": "presence only: the W64 status-line ingress is still there; what this run adds is the delivered touch and the frame it produced"
+  },
+  "touch_bridge": {
+    "source_device": "/dev/input/event3 name=\"NAC MT Touch\" (the kernel-bound QEMU usb-tablet node; tablet_device_index=3)",
+    "uinput_device": "/dev/input/nac-touch0 (created through /dev/uinput by the RAM-only static bridge)",
+    "markers": [
+      "NAC_MT_TOUCH_BEGIN pid=<bridge>",
+      "NAC_MT_TOUCH rules=installed path=/run/udev/rules.d/62-nac-mt-touch.rules",
+      "NAC_MT_TOUCH uinput=loaded loader=/sbin/insmod",
+      "NAC_MT_TOUCH source-resolved devnode=/dev/input/event3 via=sysfs waited=1s",
+      "NAC_MT_TOUCH device=created name=NAC MT Touch uinput=/dev/uinput source=/dev/input/event3",
+      "NAC_MT_TOUCH map src_x=0,32767 src_y=0,32767 dst_x=32767 dst_y=32767",
+      "NAC_MT_TOUCH node=/dev/input/nac-touch0 source=udev waited=1s",
+      "NAC_MT_TOUCH state=ready node=/dev/input/nac-touch0 bridge_pid=<bridge>",
+      "NAC_MT_TOUCH_DONE"
+    ],
+    "seat1_device": "/dev/input/nac-touch0",
+    "seat_bound": true,
+    "client_seat_filter_ignored": [],
+    "detail": "the seat the shipped compositor reads is the bridged MT node, not the raw usb-tablet node (compositor line 'input[1] = /dev/input/nac-touch0'); the identity map means the 0..32767 QMP abs coordinates are not rescaled before the client sees them"
+  },
+  "mt_emit": {
+    "press_marker": "NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471",
+    "release_marker": "NAC_MT_TOUCH_EMIT release n=1 tid=0 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471",
+    "press_and_release_observed": true,
+    "src_x": 1861,
+    "src_y": 6471,
+    "tid": 0,
+    "coords_match_qmp_abs": true,
+    "detail": "the QMP click sent abs (1861,6471) for pixel (109,142); the bridge printed the same values for press and release, so the click reached the guest input stack and was translated into one MT point that went down and up"
+  },
+  "ui_response": {
+    "baseline_frames": [
+      "pre-1",
+      "pre-2",
+      "pre-3",
+      "control-1",
+      "control-2",
+      "control-3",
+      "probe-1"
+    ],
+    "baseline_frames_byte_identical": true,
+    "baseline_sha256": "2b316a4a739a88d4cd10ec2748c05a913be72c00059d3ebcfead9185cf59c692",
+    "baseline_note": "the 7 baseline frames are byte-identical to each other AND to the already-committed p0-touch-slot3-post1.png (same sha256), i.e. this run's pre-click state is the 'left status line empty' composite",
+    "post_frames": {
+      "post-1_sha256": "b8743404aa06260fccc493885e25645cbeb66598d17c3bd53dc30db4b0fa272f",
+      "post-2_sha256": "0592fcd05d210061fe34d89cd6d519d537b07ea2631cab0fd71aea91795b9c6c",
+      "post-3_sha256": "0592fcd05d210061fe34d89cd6d519d537b07ea2631cab0fd71aea91795b9c6c",
+      "post_2_post_3_byte_identical": true
+    },
+    "no_click_animation_floor_px": 0,
+    "post_click_per_frame_px": [
+      46218,
+      12615,
+      12615
+    ],
+    "post_click_min_px": 12615,
+    "post_click_max_px": 46218,
+    "reaction_class": "transient-reaction",
+    "threshold_px": 20000,
+    "causal": false,
+    "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+    "pil_recount_post3_vs_control3": {
+      "changed_px": 11375,
+      "changed_left_x0_319": 1978,
+      "changed_centre_x320_1599": 7175,
+      "changed_right_x1600_1919": 2222,
+      "added_px_left": 935,
+      "added_px_centre": 7175,
+      "cleared_px_right": 1272,
+      "bbox": [
+        60,
+        22,
+        1880,
+        421
+      ],
+      "note": "the witness counts raw PNG-byte triplets (12615) and a PIL pixel-wise diff counts 11375 for the same pair; both numbers are recorded and neither reaches the 20000 px floor"
+    },
+    "pil_recount_post1_vs_control3": {
+      "changed_px": 44963,
+      "changed_left_x0_319": 35566,
+      "changed_centre_x320_1599": 7175,
+      "changed_right_x1600_1919": 2222,
+      "bbox": [
+        0,
+        22,
+        1880,
+        421
+      ],
+      "note": "post-1 carries the same centre panel plus a brighter (highlighted) left apps-bar band: mean RGB of the band x0..317,y86..199 is (0.5,29.4,47.9) in post-1 vs (0.5,21.6,35.2) in the baseline; by post-2/post-3 the band is back to baseline colour and the apps/cards icon is drawn instead"
+    },
+    "sustained_content": "post-1, post-2 and post-3 all show the stock Notification Center: '19 degC' top-left, '24/11/2026' centred with the blue divider line under it, and 'Empty list' in the centre of the panel; the left status line carries the apps/cards icon and the right status line (clock 12:14 + Settings gears) is cleared and not redrawn",
+    "date_cross_check": "the panel date 24/11/2026 matches the seeded stock DateTimeDisp value (2026/11/24 12:14 rows in the same console), so the panel is reading the guest's own time source rather than drawing a constant",
+    "panel_provenance_caveat": "the broker method inventory in this console lists sltAddNotificationPanelGroup / sltAddNotificationListItem, but there is no per-call marker, so WHICH client opened the panel is not proven by this evidence - only that the shipped stack rendered it",
+    "detail": "the response is spatially consistent (the click is inside the left apps bar, which highlights in post-1 and draws its icon in post-2/post-3, and the same click window opens the stock Notification Center in the centre). It still fails the witness gate for a reason in the data: the witness takes the MINIMUM diff over baseline x post pairs, which is 12615 px for post-2/post-3, below the 20000 px sustained floor. So the sustained frame is real and measured, but causal=false / pass=false stand."
+  },
+  "input": {
+    "click": {
+      "x": 109,
+      "y": 142,
+      "abs": [
+        1861,
+        6471
+      ],
+      "rationale": "QMP input-send-event abs+btn on the emulated usb-tablet only (kernel-bound evdev node; tablet_device_index=3). No host-side input shortcut, no GUI, no guest script."
+    },
+    "delivery_evidence": {
+      "tablet_device_index": 3,
+      "kernel_bind": true,
+      "hid_generic": true,
+      "seat_bound": true,
+      "seat1_device": "/dev/input/nac-touch0",
+      "compositor_config": "/run/nac-input/compositor.conf"
+    },
+    "click_target": {
+      "x": 109,
+      "y": 142,
+      "pixel": [
+        1,
+        29,
+        48
+      ],
+      "on_content": true,
+      "detail": "target pixel is rendered content (left apps bar); window_nonblack_frac=1.0, window_edge_frac=0.0"
+    },
+    "pointer_probe": {
+      "from_px": [
+        109,
+        142
+      ],
+      "to_px": [
+        96,
+        96
+      ],
+      "to_abs": [
+        1639,
+        4375
+      ],
+      "baseline_tag": "control-3",
+      "delta_px": 0,
+      "verdict": "no-change",
+      "detail": "abs-move alone changed nothing: expected on a wl_touch-only seat, where hover carries no touch point and the MT bridge emits nothing until a press; this does not prove non-delivery"
+    },
+    "qmp_errors": [],
+    "verdict": "press+release delivered to seat 1 with the exact QMP abs coordinates; whether any client surface consumed it is answered only by ui_response"
+  },
+  "verdict": {
+    "pass": false,
+    "rendering": "p0-genuine-compositing",
+    "input": "no-claim",
+    "reaction_class": "transient-reaction",
+    "causal": false,
+    "report_timeout": false,
+    "last_confirmed_stage": "NAC_FULLOS_REPORT_DONE",
+    "wall_s": 280.8,
+    "input_phase_started": "report-done",
+    "detail": "pass=false because the sustained post-click floor (20000 px) is not met: post_click_min_px=12615. The Notification Center frame is real and sustained across all three post frames; the witness rule is what keeps this a non-claim."
+  },
+  "report_stack": {
+    "failed_units": [],
+    "failed_unit_count": 0,
+    "failed_units_caveat": "bluetooth.service still enters failed state (6 'entered failed state' lines) and is in KNOWN_FAILED_UNITS; 'NAC_FULLOS_FAILED_COUNT n=0' and 'NAC_FULLOS_READY verdict=no-systemd failed_units=0' agree with the empty tracked list",
+    "multi_user_active": "active",
+    "report_done": true,
+    "report_watch_uptime_s": 166.61,
+    "report_watch_latest_units": {
+      "report": "activating/start (success)",
+      "timer": "active/waiting (success)",
+      "broker": "active/exited (success)",
+      "hmiunit": "active/running (success)"
+    },
+    "report_stall_lines": [
+      "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s",
+      "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s",
+      "NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s",
+      "NAC_MOCK_NET_KEY_FOUND wait=65s source=screen_key",
+      "NAC_MOCK_NET_KEY_FOUND wait=65s source=screen_key",
+      "NAC_FULLOS_BROKER_MASTER owner=1 wait=26s",
+      "NAC_FULLOS_BROKER_HMI hmi=3169 internal_service=1 wait=0s",
+      "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s"
+    ],
+    "report_stall_max_wait_s": 65,
+    "report_stall_n_waits": 8,
+    "stage_timeline": [
+      {
+        "marker": "NAC_FULLOS_INITRD_ROOT",
+        "at_s": 6.1,
+        "line": "NAC_FULLOS_INITRD_ROOTFS mounted=1"
+      },
+      {
+        "marker": "NAC_FULLOS_STAGE_DONE",
+        "at_s": 18.2,
+        "line": "NAC_FULLOS_STAGE_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_NET_READY",
+        "at_s": 38.5,
+        "line": "NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s"
+      },
+      {
+        "marker": "NAC_FULLOS_HMI_ASSETS_DONE",
+        "at_s": 50.6,
+        "line": "NAC_FULLOS_HMI_ASSETS_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_MULTIUSER",
+        "at_s": 161.5,
+        "line": "NAC_FULLOS_MULTIUSER active=active"
+      },
+      {
+        "marker": "NAC_FULLOS_REPORT_DONE",
+        "at_s": 227.7,
+        "line": "NAC_FULLOS_REPORT_DONE"
+      }
+    ]
+  },
+  "hmi_status_127_resolved": {
+    "status_127_lines": 0,
+    "broker_hmi_wait_line": "NAC_FULLOS_BROKER_HMI hmi=3169 internal_service=1 wait=0s",
+    "hmi_unit_state": "active/running",
+    "detail": "the W61 status=127 defect stays absent: the HMI unit is alive and owns its internal service, which is why the broker master is owned (owner=1)"
+  },
+  "display_stack_observer": {
+    "wayland_active": true,
+    "winston_pid": 2543,
+    "surfacemgr_pid": 3152,
+    "dispmgr_pid": 1657,
+    "dispmgr_samples": 5,
+    "dispmgr_active_states": [
+      "activating",
+      "active",
+      "active",
+      "active",
+      "active"
+    ],
+    "dispmgr_sustained": true,
+    "dispmgr_device_opens": [
+      "/dev/lvds_ts",
+      "/dev/ttymxc4"
+    ],
+    "dispmgr_done": true,
+    "names_owned": {
+      "com.contiautomotive.DisplayManager": true
+    },
+    "multi_user_active": "active",
+    "procs": {
+      "NodeStateManager": 1696,
+      "node-startup-controller": 1689,
+      "ApplicationFwkCore": 2226,
+      "UIFwkMasterProcess": 2590,
+      "HMIInternalApplication": 3169,
+      "HMISystemApplication": 3153,
+      "CarInfo": 2223,
+      "date-and-time": 2224,
+      "DispMgrDaemon": 1657,
+      "DisplayConfigurationService": 1646,
+      "SurfaceManager": 3152,
+      "wayland-viv-compositor": 2543,
+      "winston": 0,
+      "dbus-daemon": 1580
+    },
+    "detail": "the shipped stock stack (compositor + DisplayManager + SurfaceManager + HMI clients) is up; winston is still not created on this lane"
+  },
+  "frames": {
+    "n_frames": 22,
+    "frames_exact_dims": true,
+    "frames_lit": true,
+    "frames_uniform_white": [],
+    "by_tag_geometry_nonblack": [
+      {
+        "tag": "pre",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 337163,
+        "count": 3
+      },
+      {
+        "tag": "control",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 337163,
+        "count": 3
+      },
+      {
+        "tag": "probe",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 337163,
+        "count": 1
+      },
+      {
+        "tag": "post",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 344010,
+        "count": 1
+      },
+      {
+        "tag": "post",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 344001,
+        "count": 2
+      },
+      {
+        "tag": "diag",
+        "w": 640,
+        "h": 480,
+        "nonblack": 1044,
+        "count": 1
+      },
+      {
+        "tag": "diag",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 0,
+        "count": 11
+      }
+    ],
+    "detail": "22 frames. The 7 baseline frames are byte-identical 1920x720 composites with nonblack=337163; post-1 is 344010 and post-2/post-3 are byte-identical to each other at 344001 (the 9 px delta between post-1 and post-2 is the cleared apps-bar highlight edge). diag-01 is the 640x480 boot splash (nonblack=1044) and diag-02..12 are dark 1920x720 frames (nonblack=0) taken before the composite. No frame is uniform white."
+  },
+  "committed_frame": {
+    "path": "p0-w70-slot4-apps-post3.png",
+    "source_frame": "/tmp/w70-p0-slot4-apps/post-3.png (byte-identical to post-2.png; post-1.png is NOT committed because it is the larger transitional repaint with the highlighted apps bar)",
+    "sha256": "0592fcd05d210061fe34d89cd6d519d537b07ea2631cab0fd71aea91795b9c6c",
+    "bytes": 314271,
+    "w": 1920,
+    "h": 720,
+    "nonblack": 344001,
+    "content": "the sustained stock Notification Center frame: '19 degC' top-left, '24/11/2026' centred with the blue divider line under it, 'Empty list' in the centre of the panel, the apps/cards icon in the left status line; both blue-gradient sidebars lit, the right status line (clock 12:14 + Settings gears) cleared",
+    "independent_recount": "non-black recount done here with PIL: 169202 px in x 0..319, 7175 px in x 320..1599, 167624 px in x 1600..1919 (sum 344001, matching the witness). Pixel-wise diff against the byte-identical baseline (control-3): 11375 px changed = 1978 left (935 added: the apps/cards icon) + 7175 centre (all added: the panel text and divider) + 2222 right (1272 of them cleared: the clock/gears glyphs).",
+    "note": "In-emulator QMP screendump of /dev/fb0 (no host-side drawing, no pre-rendered asset, no host compositing). Committed because it is the sustained post-click frame the Wave 70 claim rests on; post-1 (the transitional frame with the highlighted apps bar) stays in /tmp."
+  },
+  "console_diagnostics": {
+    "console_bytes": 160548,
+    "console_lines": 2111,
+    "mxsfb_wait_for_vsync_timeout": 0,
+    "mxcfb_wait_for_vsync_timer_expired": 0,
+    "undefined_symbol": 0,
+    "symbol_lookup_error": 0,
+    "dlopen": 0,
+    "libegl_mentions": 0,
+    "libgles_mentions": 0,
+    "wl_shm_mentions": 0,
+    "qwayland_mentions": 0,
+    "gal_trace_lines": 0,
+    "mt_touch_marker_lines": 25,
+    "bluetooth_failed_state_lines": 6,
+    "status_127_lines": 0,
+    "note": "case-insensitive counts over the whole uncommitted console; 25 MT markers (18 NAC_MT_TOUCH + 2 NAC_MT_TOUCH_EMIT + 5 related) prove the bridge path. diag=0 on this lane so there are 0 'gal:' trace lines, and no symbol/EGL/dlopen diagnostic at all - weak evidence rather than proof of a clean client bind"
+  },
+  "rootfs_integrity": {
+    "path": "<firmware>/images/rootfs-sd.img",
+    "sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha_match": true,
+    "snapshot_on": true
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "QEMU SIGTERMed at the end of the witness run and no descendant was left running"
+  },
+  "open_items": [
+    "the sustained Notification Center frame is real (post-1..3) but the witness gate needs post_click_min_px > 20000 and the sustained state measures 12615, so causal=false / pass=false stand - the rule is not being reinterpreted here",
+    "post-1 is a larger, different repaint than post-2/post-3 (highlighted apps-bar band, no apps icon yet); the two states differ by 34631 px, all inside x 0..317, y 86..199, so 'the panel appeared' and 'the highlight cleared' are two separate observable events",
+    "this run's baseline (7 byte-identical frames, sha 2b316a4a...) is the 'left status line empty' composite, while the Slot 3 run's baseline in the same wave (sha 599233fc...) shows 19 degC + the apps icon: the two runs start from different status-line states, which is not explained by the lane flags (both are LVDS + scoped GAL + mt_touch with diag=0)",
+    "which client opened the panel is not proven: the console has the broker method inventory (sltAddNotificationPanelGroup / sltAddNotificationListItem) but no per-call marker, and per-client surface lifecycle is still not observable (no UISM Surf / zones.uifwk lines)",
+    "the frame cadence is not measurable from 3 post frames, so 'sustained' here means 'present in all three consecutive post frames', not a measured repaint rate"
+  ]
+}

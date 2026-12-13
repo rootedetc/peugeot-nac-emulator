@@ -1,0 +1,347 @@
+{
+  "schema": "p0-lvds-evidence-summary/1",
+  "run": "p0-w70-slot5-vuc",
+  "description": "Wave 70 Slot 5 (NAC_STOCK_VUC_PERSIST=1 persist lane): the staged disposable persist image mnt-wt.img is exported to the guest as usb-storage on usb-bus.0 and the guest kernel attaches it as sda (16384 x 512-byte blocks = 8.38 MB, 'sda: unknown partition table', 'Attached SCSI disk' at +39.55 s), and ntw.ko loads and initialises (ntw: pers_vuc_init / amp_vuc_init / done init). No /dev/persist node is ever created (0 occurrences of the string in the whole console) and no NAC_VUC_PERSIST_DEVICE line is printed, so vuc_persist.ready=false. The run then fails to bring the shipped UI up at all: uifwkmasterprocess exits status=1, uifwksurfacemanager dumps core (status=11/SEGV), uifwkappprocess exits status=1, the broker hits its crashDump timeout, so NAC_FULLOS_BROKER_MASTER owner=0 wait=45s and report_timeout=true. Every pre/control/probe/post frame is 1920x720 with nonblack=0 (frames_lit=false, verdict=no-report), there is no first genuine UI frame, pass=false, 0 vsync timeouts, sha_match=true.",
+  "source_dir": "/tmp/w70-p0-slot5-vuc (unsanitized original; console.log and all 22 PNG frames are deliberately NOT committed - every frame except the 640x480 boot splash is black)",
+  "commit_under_test": "121f658a",
+  "provenance": {
+    "witness_sha256": "ac80fc35308be38289b2e44c6741cd29702303cf023d34712e0476ea30fea494",
+    "run_native_qemu_sh_sha256": "b34df4d5f7d2f06ee7e26d0f719469bc5cb4c9d26db1a9956b898c2b6a7ea2c4",
+    "witness_tool": "tools/native_p0_witness.py",
+    "launcher_sha256_recorded_by_run": "b34df4d5f7d2f06ee7e26d0f719469bc5cb4c9d26db1a9956b898c2b6a7ea2c4",
+    "launcher_file": "run-native-qemu.sh (guest-src worktree)",
+    "commit_boundary_note": "The run dir records no git SHA. Both blobs the witness pins are byte-identical at the commit under test (121f658a): tools/native_p0_witness.py hashes to ac80fc35... and run-native-qemu.sh to b34df4d5... when hashed at HEAD in the guest-src worktree (/Users/marko/.zeron/worktrees/peugeot/swift-maple), which is exactly what result.json records for witness and run_native_qemu_sh. The pair alone is not unique across history, so the commit is also pinned by content: 121f658a ('W70-AI: witness reaction_class + mt_emits/vuc_persist reporting') is the change that makes the witness write input_causality.reaction_class and the mt_emit/vuc_persist report fields, and this result.json carries reaction_class plus those fields, so it was produced by the 121f658a witness. result.json also carries no argv_sha256 field for this run; the argv_sha256 recorded here is computed by the summariser over the sanitized argv_summary with whitespace normalised, so it identifies this lane and these flags only."
+  },
+  "honesty_invariants": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  },
+  "mode": "stock-os-p0",
+  "display": "none",
+  "slot": "Slot 5",
+  "qemu": {
+    "pid": 69848,
+    "snapshot_on": true,
+    "gate": {
+      "held": true,
+      "slot": "5",
+      "slot_pref": "5",
+      "slots": "10"
+    },
+    "argv_summary": "<host>/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -serial stdio -nic none -drive file=<run-tmp>/vuc-persist/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.0 -qmp unix:<host-tmp>/q.sock,server=on,wait=off -kernel <firmware>/zImage -dtb <run-tmp>/board.dtb -initrd <run-tmp>/boot.img -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=<firmware>/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3",
+    "argv_sha256": "824511938a2f142f29e9f95830411992a191e8f837adbedd6155089a5ae44f9d",
+    "note": "the only argv difference from the other two Wave 70 runs is the persist drive: -drive file=<run-tmp>/vuc-persist/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.0 (bus 0 is free in the sabrelite stock argv because usb-tablet takes bus 3; c9273ad6 is the bus-collision fix). Both the rootfs and the persist image are opened with snapshot=on, so neither the firmware image nor the host-side persist image can be written by the run. The sha256 is computed by the summariser over the sanitized argv with whitespace normalised."
+  },
+  "lane_flags": {
+    "NAC_STOCK_LVDS": "1 (NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay; /dev/lvds_ts char device appeared once the driver probed)",
+    "NAC_STOCK_GAL_SHIM": "1 (NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display diag=0 - so this is NOT a diag lane and there are 0 'gal:' trace lines)",
+    "NAC_STOCK_INPUT": "1 (the seat overlay installed: NAC_STOCK_INPUT seat=1 role=/dev/input/nac-touch0 ... members=8 mt_touch=1), but the run never reached an input phase (report-timeout)",
+    "mt_touch_bridge": "staged with the lane but never exercised: 0 NAC_MT_* lines in the console, because the witness aborted in its report wait before the click phase",
+    "stock_home_fifo": "absent from this console (0 NAC_STOCK_HOME_* lines) - the run never got that far",
+    "stock_carousel_show": "absent from this console (0 NAC_STOCK_CAROUSEL_SHOW lines)",
+    "NAC_STOCK_WAYLAND_LUC_ENABLE": "present (NAC_STOCK_WAYLAND_LUC_ENABLE=1) but no HOME/LUC interaction followed",
+    "NAC_STOCK_VUC_PERSIST": "1 (NAC_STOCK_VUC_PERSIST hook=tools/native_vuc_persist_hook.sh cpio=<run-tmp>/vuc-persist/vuc-persist.cpio.gz args=-drive file=<run-tmp>/vuc-persist/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.0)",
+    "mesa_wayland_clients": "staged (NAC_GAL_BIND mesa_client=/tmp/nac-mesa-client wayland_egl=staged, NAC_GAL_BIND_DONE) - the client stack was in place and the clients still died"
+  },
+  "vuc_persist": {
+    "selected": true,
+    "stage_lines": [
+      "NAC_VUC_PERSIST_IMAGE=<run-tmp>/vuc-persist/mnt-wt.img",
+      "NAC_VUC_PERSIST_CPIO=<run-tmp>/vuc-persist/vuc-persist.cpio.gz",
+      "NAC_VUC_PERSIST_DEVICE=sda",
+      "NAC_STOCK_VUC_PERSIST hook=tools/native_vuc_persist_hook.sh cpio=<run-tmp>/vuc-persist/vuc-persist.cpio.gz args=-drive file=<run-tmp>/vuc-persist/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.0"
+    ],
+    "qemu_device": "usb-storage,drive=nacvucpersist,bus=usb-bus.0 (drive nacvucpersist = format=raw,snapshot=on on the staged 8 MB mnt-wt.img)",
+    "guest_usb_storage_lines": [
+      "usb-storage 1-1:1.0: USB Mass Storage device detected",
+      "scsi0 : usb-storage 1-1:1.0",
+      "usbcore: registered new interface driver usb-storage",
+      "sd 0:0:0:0: [sda] 16384 512-byte logical blocks: (8.38 MB/8.00 MiB)",
+      "[sda] Write Protect is off / Write cache: enabled, read cache: enabled, supports DPO and FUA",
+      " sda: unknown partition table",
+      "sd 0:0:0:0: [sda] Attached SCSI disk"
+    ],
+    "sda_attached": true,
+    "usb_bus": "usb-bus.0",
+    "persist_node": "/dev/persist absent: 0 occurrences of '/dev/persist' in the whole console, and no 'NAC_VUC_PERSIST_DEVICE path=/dev/persist ...' line from the guest shim (emulator-rt/guest/stock-overlay/vuc-persist/nac-vuc-persist.sh) - so the udev shim that would map sda to /dev/persist never reported success",
+    "persist_slave_service": "systemd printed 'Starting NAC disposable VUC and persist device setup...' (nac-vuc-persist.service) but never printed a completion or a failure line for it in this window",
+    "vuc_pers_char_device": "/dev/vuc_pers is a different node: NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=absent in the first observer sample and type=char from the second on - it is the VUC disposable device, not the persist medium, and is not counted as persist readiness",
+    "ready": false,
+    "failed": false,
+    "detail": "the host side did its job (an 8 MB raw image on usb-storage, bus 0, snapshot=on) and the guest kernel did its job (usb-storage registered, sda attached) - what is missing is the userspace step that publishes the medium as /dev/persist"
+  },
+  "ntw_module": {
+    "loaded": true,
+    "init_lines": [
+      "[33.826970] ntw: rtp version: 1.1.16 ... Latency ringbuffer activated",
+      "[34.382819] ntw: pers_vuc_init",
+      "[35.317974] ntw: amp_vuc_init",
+      "[35.440863] ntw: done init"
+    ],
+    "modules_linked_in": "ntw appears in the kernel 'Modules linked in:' list as ntw(O+) (out-of-tree), next to lvds_ts(O+) and pps_gpio_irq(O+)",
+    "detail": "ntw.ko is loaded and initialised its pers_vuc and amp_vuc parts; loading it is proven, publishing a persist medium is not"
+  },
+  "hmi_failures": {
+    "failed_units": [
+      "ovip-sys-hmi-uifwkmasterprocess.service (main process exited, code=exited, status=1/FAILURE)",
+      "ovip-sys-hmi-uifwksurfacemanager.service (main process exited, code=dumped, status=11/SEGV)",
+      "ovip-sys-hmi-uifwkappprocess.service (main process exited, code=exited, status=1/FAILURE)",
+      "nac-broker.service (operation timed out, aborting with crashDump)"
+    ],
+    "failed_unit_count": 4,
+    "broker_master": "NAC_FULLOS_BROKER_MASTER owner=0 wait=45s - the broker never got a master owner",
+    "report_watch_hmiunit": "failed/failed (exit-code) at the last observer sample",
+    "report_watch_report": "inactive/dead at the last observer sample",
+    "detail": "the surface manager SEGV is the earliest hard failure; the HMI clients never owned the internal service, which is exactly the condition the broker waits on, so the report could not start"
+  },
+  "input": {
+    "click": {
+      "x": 960,
+      "y": 360,
+      "abs": [
+        16392,
+        16406
+      ],
+      "rationale": "QMP input-send-event abs+btn on the emulated usb-tablet only; recorded here because the witness always issues its configured click, but it fired after the report-timeout fallback, i.e. on a dead screen"
+    },
+    "click_target": {
+      "x": 960,
+      "y": 360,
+      "pixel": [
+        0,
+        0,
+        0
+      ],
+      "on_content": false,
+      "detail": "target pixel is an empty (black) field: the whole frame is black, so there is no interactive surface to hit"
+    },
+    "pointer_probe": {
+      "from_px": [
+        960,
+        360
+      ],
+      "to_px": [
+        96,
+        96
+      ],
+      "to_abs": [
+        1639,
+        4375
+      ],
+      "baseline_tag": "control-3",
+      "delta_px": 0,
+      "verdict": "no-change",
+      "detail": "abs-move alone changed nothing; with every frame black this is not evidence about the input path either way"
+    },
+    "qmp_errors": [],
+    "delivery_evidence": {
+      "tablet_device_index": 3,
+      "kernel_bind": true,
+      "hid_generic": true,
+      "seat_bound": true,
+      "seat1_device": "/dev/input/nac-touch0"
+    },
+    "ui_response": {
+      "post_click_per_frame_px": [
+        0,
+        0,
+        0
+      ],
+      "post_click_min_px": 0,
+      "post_click_max_px": 0,
+      "reaction_class": "none",
+      "causal": false,
+      "detail": "0 px change in every post pair because the display never lit; reaction_class=none is the honest classification of a black screen, not a measurement of the touch path"
+    },
+    "verdict": "no-claim, and weaker than the other two Wave 70 runs: no MT emit line was ever printed, so delivery was not exercised"
+  },
+  "verdict": {
+    "pass": false,
+    "rendering": "no-report",
+    "input": "no-claim",
+    "reaction_class": "none",
+    "causal": false,
+    "report_timeout": true,
+    "last_confirmed_stage": "NAC_FULLOS_REPORT_BEGIN",
+    "wall_s": 343.0,
+    "input_phase_started": "report-timeout",
+    "frames_lit": false,
+    "detail": "report_timeout=true and frames_lit=false: the run stopped in the report wait after the HMI clients died, so this lane produced no rendering evidence and no input evidence. Its only positive results are the persist medium attaching (sda) and ntw.ko initialising."
+  },
+  "report_stack": {
+    "failed_units": [],
+    "failed_unit_count": 0,
+    "failed_units_caveat": "the tracked list is empty because the late unit/proc/name probe never ran (units/procs/names are all empty in result.json); the four units above failed earlier in the boot and are recorded under hmi_failures from the console. No NAC_FULLOS_FAILED_COUNT / NAC_FULLOS_READY line exists in this console",
+    "multi_user_active": null,
+    "report_done": false,
+    "report_watch_uptime_s": 162.75,
+    "report_timeout": true,
+    "report_stall_lines": [
+      "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s",
+      "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s",
+      "NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s",
+      "NAC_FULLOS_BROKER_MASTER owner=0 wait=45s",
+      "NAC_MOCK_NET_HMI_TIMEOUT wait=240s source=screen_key",
+      "NAC_MOCK_NET_HMI_TIMEOUT wait=240s source=screen_key"
+    ],
+    "report_stall_max_wait_s": 240,
+    "report_stall_n_waits": 6,
+    "stage_timeline": [
+      {
+        "marker": "NAC_FULLOS_INITRD_ROOT",
+        "at_s": 6.1,
+        "line": "NAC_FULLOS_INITRD_ROOTFS mounted=1"
+      },
+      {
+        "marker": "NAC_FULLOS_STAGE_DONE",
+        "at_s": 18.2,
+        "line": "NAC_FULLOS_STAGE_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_PREPARE_DONE",
+        "at_s": 34.4,
+        "line": "NAC_FULLOS_PREPARE_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_NET_READY",
+        "at_s": 36.4,
+        "line": "NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s"
+      },
+      {
+        "marker": "NAC_FULLOS_HMI_ASSETS_DONE",
+        "at_s": 46.6,
+        "line": "NAC_FULLOS_HMI_ASSETS_DONE"
+      },
+      {
+        "marker": "NAC_FULLOS_REPORT_BEGIN",
+        "at_s": 175.5,
+        "line": "NAC_FULLOS_REPORT_BEGIN pid=8456 uptime=172.13"
+      }
+    ],
+    "last_confirmed_stage": {
+      "marker": "NAC_FULLOS_REPORT_BEGIN",
+      "line": "NAC_FULLOS_REPORT_BEGIN pid=8456 uptime=172.13"
+    }
+  },
+  "display_stack_observer": {
+    "wayland_active": false,
+    "winston_pid": 0,
+    "surfacemgr_pid": 0,
+    "dispmgr_pid": 0,
+    "dispmgr_samples": 5,
+    "dispmgr_active_states": [
+      "activating",
+      "active",
+      "active",
+      "active",
+      "active"
+    ],
+    "dispmgr_sustained": true,
+    "dispmgr_device_opens": [
+      "/dev/lvds_ts",
+      "/dev/ttymxc4"
+    ],
+    "dispmgr_done": true,
+    "names_owned": {
+      "com.contiautomotive.DisplayManager": false
+    },
+    "missing_evidence": [
+      "wayland.service unit row",
+      "winston proc row",
+      "DispMgrDaemon proc row",
+      "SurfaceManager proc row",
+      "DisplayManager name row"
+    ],
+    "detail": "DispMgrDaemon answered its passive observer pings but the unit/proc/name probe for the whole stack never ran (report timeout), so 'wayland_active=false' here means 'no live evidence was read', not 'the compositor was proven dead'"
+  },
+  "frames": {
+    "n_frames": 22,
+    "frames_exact_dims": false,
+    "frames_lit": false,
+    "frames_uniform_white": [],
+    "by_tag_geometry_nonblack": [
+      {
+        "tag": "pre",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 0,
+        "count": 3
+      },
+      {
+        "tag": "control",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 0,
+        "count": 3
+      },
+      {
+        "tag": "probe",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 0,
+        "count": 1
+      },
+      {
+        "tag": "post",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 0,
+        "count": 3
+      },
+      {
+        "tag": "diag",
+        "w": 640,
+        "h": 480,
+        "nonblack": 1044,
+        "count": 1
+      },
+      {
+        "tag": "diag",
+        "w": 1920,
+        "h": 720,
+        "nonblack": 0,
+        "count": 11
+      }
+    ],
+    "detail": "22 frames, all exact 1920x720 except the 640x480 boot splash; every pre/control/probe/post frame is nonblack=0 (uniform black) with pre_report=true, i.e. they were all taken before any UI frame existed. diag-01 is the boot splash (nonblack=1044). frames_exact_dims=false in result.json because the splash is 640x480. No frame is uniform white, and there is no first_genuine_ui_frame (null)."
+  },
+  "committed_frame_note": "No PNG is committed for this run: every frame but the boot splash is uniform black and carries no evidence beyond 'the display never lit', which the numbers above record.",
+  "console_diagnostics": {
+    "console_bytes": 119882,
+    "console_lines": 1753,
+    "mxsfb_wait_for_vsync_timeout": 0,
+    "mxcfb_wait_for_vsync_timer_expired": 0,
+    "undefined_symbol": 0,
+    "symbol_lookup_error": 0,
+    "dlopen": 0,
+    "libegl_mentions": 0,
+    "libgles_mentions": 0,
+    "wl_shm_mentions": 0,
+    "qwayland_mentions": 0,
+    "gal_trace_lines": 0,
+    "mt_touch_marker_lines": 0,
+    "bluetooth_failed_state_lines": 0,
+    "status_127_lines": 0,
+    "note": "case-insensitive counts over the whole uncommitted console; 0 MT markers because the input phase never ran, 0 bluetooth failures because the boot did not get that far, and no symbol/EGL/dlopen diagnostic. The absence of these lines must not be read as a clean bind"
+  },
+  "rootfs_integrity": {
+    "path": "<firmware>/images/rootfs-sd.img",
+    "sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha_match": true,
+    "snapshot_on": true
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "QEMU SIGTERMed at the end of the witness run and no descendant was left running"
+  },
+  "open_items": [
+    "the persist medium attaches (sda, 16384 blocks) and ntw.ko initialises, but /dev/persist is never created and nac-vuc-persist.service prints neither success nor failure in this window, so vuc_persist.ready=false - the userspace publish step is the open defect this lane exists to find",
+    "the run cannot say whether the persist hook would have worked on a healthy UI: it died before the report, so the persist gap and the HMI failures are observed together but not causally separated by this evidence",
+    "the HMI failures (masterprocess status=1, surfacemanager SEGV 11, appprocess status=1) appear on this lane and not on the otherwise identical Slot 3 / Slot 4 runs of the same wave; nothing in this console isolates whether the persist cpio overlay, the extra usb-storage device, or the Slot-5 gate assignment is responsible",
+    "/dev/vuc_pers is the VUC disposable device (char node from the second observer sample on), not the persist medium; it must not be counted as persist readiness",
+    "the late unit/proc/bus-name probe never ran (units/procs/names empty), so the display stack state at the end of this run is unknown rather than proven down"
+  ]
+}
