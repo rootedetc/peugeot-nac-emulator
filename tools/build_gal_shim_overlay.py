@@ -94,6 +94,7 @@ WAYLAND_UNIT = 'wayland.service'
 # appearing after its shim-aware fix (87599a35) had landed.
 REFRESHED_SCRIPTS = (
     ('nac-full/stage.sh', 'stage.sh'),
+    ('nac-full/scripts/broker.sh', 'broker.sh'),
     ('nac-full/scripts/prepare.sh', 'prepare.sh'),
     ('nac-full/scripts/report.sh', 'report.sh'),
     ('nac-full/scripts/stock-home.sh', 'stock-home.sh'),

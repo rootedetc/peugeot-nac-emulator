@@ -114,6 +114,7 @@ else
             /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d \
+            /run/nac-etc-systemd/nac-mock-vehicle.service.d \
             /run/nac-etc-systemd/nac-broker.service.d 2>/dev/null
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-stock-wayland.conf
 [Unit]
@@ -168,7 +169,14 @@ TimeoutStartSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/nac-broker.service.d/zz-nac-stock-carousel.conf
 [Service]
+Environment=NAC_STOCK_HMI_OWNS_SESSION=1
 ExecStartPost=/bin/sh /run/nac-full/stock-home.sh
+EOF
+        # Keep vehicle signals without replaying a session with HmiSessionState
+        # as its base service (W68, either side of HOME).
+        $BB cat <<'EOF' > /run/nac-etc-systemd/nac-mock-vehicle.service.d/zz-nac-stock-carousel.conf
+[Service]
+Environment=NAC_MOCK_BROKER=0
 EOF
         # Sample scanout metadata only after the report. Never hold its
         # completion marker or inject input into the no-click controls.

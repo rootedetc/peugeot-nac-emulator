@@ -92,6 +92,27 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         self.assertIn('NAC_SHMSHOW_NAME=HMI_2115', home)
         self.assertIn('NAC_SHMSHOW_ACTION=show', home)
 
+    def test_native_session_has_no_helper_registration(self):
+        for unit, setting in [('nac-mock-vehicle', 'NAC_MOCK_BROKER=0'),
+                              ('nac-broker', 'NAC_STOCK_HMI_OWNS_SESSION=1')]:
+            body = self.stage_text.split(
+                unit + '.service.d/zz-nac-stock-carousel.conf\n')[1].split('\nEOF')[0]
+            self.assertIn('Environment=' + setting, body)
+        self.assertIn("('nac-full/scripts/broker.sh', 'broker.sh')",
+                      BUILD_GAL_SHIM.read_text())
+        broker = (STAGE_SH.parent / 'broker.sh').read_text()
+        script = broker[broker.index('broker_call()'):broker.index('internal_add()')]
+        script = script.replace('/usr/bin/timeout 30 /bin/busybox true', 'true')
+        methods = ['allocateBroker', 'sltStartSession', 'sltInitializationDone',
+                   'setHMIInternalAppId', 'sltAddStatusLineGroup']
+        script += ''.join('broker_call ' + name + '\n' for name in methods)
+        for native in ('1', '0'):
+            output = subprocess.check_output(
+                ['sh', '-c', script], text=True, timeout=3,
+                env={'NAC_STOCK_HMI_OWNS_SESSION': native})
+            self.assertEqual(re.findall(r'BROKER_CALL method=(\w+)', output),
+                             methods[-1:] if native == '1' else methods)
+
     def test_vehicle_frame_requires_master_and_positive_reply(self):
         home = (STAGE_SH.parent / 'stock-home.sh').read_text()
         subprocess.run(['sh', '-n'], input=home, text=True, check=True)
