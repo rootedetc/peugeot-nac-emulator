@@ -212,8 +212,11 @@ EOF
         mt_members=""
         if [ "$mt_touch" = 1 ]; then
             # W64: the bridge binary is built here (never committed) and packed
-            # with its helper script, udev rule and its own drop-in, which sorts
-            # before zz-nac-input.conf so the seat script sees the node.
+            # with its helper script, udev rule, its own drop-in, and the
+            # dedicated nac-mt-touch.service unit (W66: module loading needs
+            # CAP_SYS_MODULE, which wayland.service's restrict.conf drops;
+            # the unit's READY edge guarantees the node before the seat
+            # script runs).
             NAC_MT_OUT="$tmp/input/nac-full/scripts/nac-mt-touch-bridge" \
                 sh emulator-rt/guest-src/build_nac_mt_touch_bridge.sh
             cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.sh \
@@ -222,10 +225,13 @@ EOF
                "$tmp/input/nac-full/scripts/nac-mt-touch.rules"
             cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.conf \
                "$tmp/input/nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
+            cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.service \
+               "$tmp/input/nac-full/run/systemd/system/nac-mt-touch.service"
             chmod 0755 "$tmp/input/nac-full/scripts/nac-mt-touch.sh"
             mt_members="nac-full/scripts/nac-mt-touch.sh
 nac-full/scripts/nac-mt-touch.rules
 nac-full/scripts/nac-mt-touch-bridge
+nac-full/run/systemd/system/nac-mt-touch.service
 nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         fi
         (cd "$tmp/input" && printf '%s\n' \
@@ -249,7 +255,7 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
             done
         fi
         if [ "$mt_touch" = 1 ]; then
-            echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-touch0 role-fallback=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=7 mt_touch=1"
+            echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-touch0 role-fallback=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=8 mt_touch=1"
         else
             echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=3"
         fi

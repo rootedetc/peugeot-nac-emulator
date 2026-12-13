@@ -29,9 +29,12 @@ It boots the stock-OS lane headless and verifies, from runtime artifacts only:
 Input evidence is layered, and only the last layer passes (W63):
   * `click_target`: the sampled pixel under the click target, so an empty
     (black) target is recorded instead of being silently read as "no input";
-  * `pointer_probe`: an abs-move alone (no button) sampled against the same
-    baseline — the discriminator between "the compositor never owned the
-    device" and "the device is delivered but the shipped client did not react";
+  * `pointer_probe`: an abs-move alone (no button) sampled against the
+    immediately preceding captured frame (control-3; never the first
+    baseline frame — diffing against pre-1 once reported a phantom
+    pointer-visible delta after the scanout had gone black) — the
+    discriminator between "the compositor never owned the device" and
+    "the device is delivered but the shipped client did not react";
   * `input.path_evidence`: the lane's seat-binding markers plus the patched
     libwayland-client `seat #N not in filter, ignoring` lines and the
     compositor's own `ignore-evdev:` config warnings;
@@ -484,6 +487,49 @@ def diff_pixels(a_path, b_path):
     if len(a) != len(b) or len(a) == 0:
         return -1
     return sum(1 for i in range(0, len(a), 3) if a[i:i + 3] != b[i:i + 3])
+
+
+def preceding_frame(base, control):
+    """Pure: the frame captured immediately before probe-1.
+
+    Capture order is pre-1..3, control-1..3, probe-1, so the honest
+    baseline is control-3 (the last control frame), falling back to the
+    last captured baseline frame when no control frame landed. Diffing
+    against the FIRST baseline frame (pre-1) is a false positive factory:
+    in the W65 runs the scanout went black between pre-2 and pre-3, so
+    pre-1 vs the (black) probe frame reported delta_px=338600 and
+    verdict=pointer-visible although nothing moved at all.
+    """
+    if control:
+        return control[-1]
+    if base:
+        return base[-1]
+    return None
+
+
+def build_pointer_probe(baseline, probe, click_x, click_y):
+    """Pure: pointer-probe evidence for one probe frame vs its baseline.
+
+    The delta is computed STRICTLY against `baseline` (the immediately
+    preceding captured frame, see preceding_frame); the baseline tag is
+    recorded so the comparison is auditable from result.json alone.
+    """
+    delta = diff_pixels(baseline['path'], probe['path'])
+    visible = bool(delta and delta > 0)
+    return {
+        'from_px': [click_x, click_y],
+        'to_px': [POINTER_PROBE_X, POINTER_PROBE_Y],
+        'to_abs': [to_abs(POINTER_PROBE_X, 1920),
+                   to_abs(POINTER_PROBE_Y, 720)],
+        'baseline_tag': baseline.get('tag'),
+        'delta_px': delta,
+        'verdict': ('pointer-visible' if visible else 'no-change'),
+        'detail': ('abs-move alone changed the scanout: the '
+                   'compositor owns the device and drew/moved '
+                   'its cursor' if visible else
+                   'abs-move alone changed nothing: no '
+                   'compositor-owned pointer yet'),
+    }
 
 
 def follow_text(console_path):
@@ -1055,22 +1101,14 @@ def main():
                     time.sleep(POINTER_SETTLE_S)
                     probe_frame = shoot(qmp_client, out, 'probe-1',
                                         pre_report=report_timeout)
-                if probe_frame and base:
-                    delta = diff_pixels(base[0]['path'], probe_frame['path'])
-                    pointer_probe = {
-                        'from_px': [args.click_x, args.click_y],
-                        'to_px': [POINTER_PROBE_X, POINTER_PROBE_Y],
-                        'to_abs': [to_abs(POINTER_PROBE_X, 1920),
-                                   to_abs(POINTER_PROBE_Y, 720)],
-                        'delta_px': delta,
-                        'verdict': ('pointer-visible' if delta and delta > 0
-                                    else 'no-change'),
-                        'detail': ('abs-move alone changed the scanout: the '
-                                   'compositor owns the device and drew/moved '
-                                   'its cursor' if delta and delta > 0 else
-                                   'abs-move alone changed nothing: no '
-                                   'compositor-owned pointer yet'),
-                    }
+                # STRICTLY the immediately preceding captured frame
+                # (control-3): diffing against base[0] (pre-1) reported a
+                # phantom pointer-visible delta in the W65 runs once the
+                # scanout had gone black after pre-2.
+                baseline = preceding_frame(base, control)
+                if probe_frame and baseline is not None:
+                    pointer_probe = build_pointer_probe(
+                        baseline, probe_frame, args.click_x, args.click_y)
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 qmp_errors.append(repr(exc))
             if pointer_probe:

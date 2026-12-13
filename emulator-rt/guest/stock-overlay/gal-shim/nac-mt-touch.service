@@ -1,0 +1,39 @@
+# nac-mt-touch.service --- W64/W66 dedicated unit for the uinput multitouch
+# touchscreen (QEMU stock lane only; staged by run-native-qemu.sh --stock-os
+# when NAC_STOCK_MT_TOUCH=1, pulled in by the zz-nac-0mt-touch.conf drop-in's
+# Wants=/After= on wayland.service).
+#
+# Why a dedicated unit and not wayland.service ExecStartPre (W66, from the
+# Wave 65 gated runs where the bridge never started):
+#
+#   * Capabilities: the shipped wayland.service.d/restrict.conf bounds
+#     wayland.service to CapabilityBoundingSet=CAP_SYS_RAWIO, so loading
+#     uinput.ko (finit_module, needs CAP_SYS_MODULE) from any ExecStartPre
+#     child fails with EPERM regardless of loader. This unit runs as root
+#     with the default capability set, so the shipped module loads.
+#   * Lifecycle: the bridge is a long-running process. As this unit's
+#     foreground-tracked child (the ExecStart script waits on it) it lives
+#     exactly as long as the unit, with stdio redirected to a tmpfs log -
+#     no ExecStartPre background-child or inherited-pipe-fd hazards, and
+#     Restart=on-failure re-creates the device if the bridge ever dies.
+#   * Ordering: Type=notify + the script's systemd-notify --ready (sent
+#     only after /dev/input/nac-touch0 exists, and also on the fail-open
+#     path) releases wayland.service's After= edge with the node ready;
+#     nac-input-seat.sh's marker-gated poll is the fallback.
+#
+# Fail-open by construction: nac-mt-touch.sh exits 0 without a node when
+# anything is unavailable, and the seat script then binds the W63 tablet.
+# QEMU-lane-only; RAM-only (vehicle_tested=false, installable=false).
+[Unit]
+Description=NAC MT Touch uinput bridge (QEMU stock lane only)
+DefaultDependencies=no
+After=nac-prepare.service
+Before=wayland.service
+
+[Service]
+Type=notify
+ExecStart=/bin/sh /run/nac-full/nac-mt-touch.sh
+TimeoutStartSec=60s
+Restart=on-failure
+RestartSec=2s
+KillMode=control-group

@@ -18,6 +18,15 @@
 # of the tablet node - because Winston never classifies an absolute-position
 # device as a pointer. Default behaviour without that node is unchanged.
 #
+# W66 additions: the bridge now runs in its own nac-mt-touch.service
+# (Type=notify; READY only after the role node exists, and the script drops
+# its $DIR/mt-touch-active marker on the fail-open path). If the marker is
+# present but the node is not yet linked, this script polls (bounded,
+# marker-gated - non-MT runs pay nothing) and resolves the bridge device by
+# sysfs name, linking the role node itself; udevadm is addressed by absolute
+# path because `command -v` cannot see external commands in the shipped
+# BusyBox v1.21.1 ash (the Wave 65 udevadm=absent root cause).
+#
 #   * every stock client inherits WL_SEAT_FILTER=1 from
 #     /etc/systemd/system.conf DefaultEnvironment and therefore binds seat #1
 #     only ("seat #2 not in filter, ignoring" in the client log).
@@ -57,6 +66,14 @@ ROLE=${NAC_INPUT_ROLE:-/dev/input/nac-tablet0}
 # is the device to bind: it is the shape the LVDS panel has on real hardware.
 ROLE_MT=${NAC_INPUT_MT_ROLE:-/dev/input/nac-touch0}
 SEATS=${NAC_INPUT_SEATS:-1}
+# W66: the dedicated bridge unit writes this marker before loading uinput
+# and removes it on its fail-open path; presence means "MT mode attempted,
+# the node may still be coming - poll briefly instead of falling back".
+MT_MARKER=${NAC_INPUT_MT_MARKER:-$DIR/mt-touch-active}
+MT_WAIT=${NAC_INPUT_MT_WAIT:-15}
+MT_NAME=${NAC_INPUT_MT_NAME:-NAC MT Touch}
+SYSFS_INPUT=${NAC_INPUT_SYSFS_INPUT:-/sys/class/input}
+DEV_INPUT=${NAC_INPUT_DEV_INPUT:-/dev/input}
 
 # ---------------------------------------------------------------- udev role
 # /run/udev/rules.d is one of systemd-udevd's three rule directories
@@ -73,15 +90,71 @@ else
     echo "NAC_INPUT_SEAT rules=missing path=$RULES_SRC"
 fi
 
-if command -v udevadm >/dev/null 2>&1; then
-    udevadm control --reload >/dev/null 2>&1 ||
+# Absolute candidates only: `command -v udevadm` reports absent for the
+# shipped /usr/bin/udevadm under this BusyBox ash (W66 root cause, see
+# nac-mt-touch.sh header note 1). Direct execution via PATH works fine.
+UDEVDAM=""
+for _cand in /usr/bin/udevadm /bin/udevadm /sbin/udevadm; do
+    if [ -x "$_cand" ]; then
+        UDEVDAM=$_cand
+        break
+    fi
+done
+if [ -n "$UDEVDAM" ]; then
+    echo "NAC_INPUT_SEAT udevadm=present path=$UDEVDAM"
+    "$UDEVDAM" control --reload >/dev/null 2>&1 ||
         echo "NAC_INPUT_SEAT udevadm=reload-failed"
-    udevadm trigger --subsystem-match=input >/dev/null 2>&1 ||
+    "$UDEVDAM" trigger --subsystem-match=input >/dev/null 2>&1 ||
         echo "NAC_INPUT_SEAT udevadm=trigger-failed"
-    udevadm settle --timeout=10 >/dev/null 2>&1 ||
+    "$UDEVDAM" settle --timeout=10 >/dev/null 2>&1 ||
         echo "NAC_INPUT_SEAT udevadm=settle-timeout"
 else
     echo "NAC_INPUT_SEAT udevadm=absent"
+fi
+
+# resolve_mt_sysfs: scan sysfs for the W64 bridge device by name; on a hit,
+# link the role node. Sets MT_RESOLVED (the role path on link success, else
+# the raw devnode) and MT_DEVNODE. Returns 0 on a hit, 1 otherwise.
+resolve_mt_sysfs() {
+    MT_RESOLVED=""
+    MT_DEVNODE=""
+    for sysfs in "$SYSFS_INPUT"/event*; do
+        [ -r "$sysfs/device/name" ] || continue
+        [ "$(cat "$sysfs/device/name" 2>/dev/null)" = "$MT_NAME" ] || continue
+        MT_DEVNODE=$DEV_INPUT/${sysfs##*/}
+        [ -e "$MT_DEVNODE" ] || continue
+        mkdir -p "$DIR" 2>/dev/null
+        if ln -sf "$MT_DEVNODE" "$ROLE_MT" 2>/dev/null; then
+            MT_RESOLVED=$ROLE_MT
+        else
+            MT_RESOLVED=$MT_DEVNODE
+        fi
+        return 0
+    done
+    return 1
+}
+
+# ------------------------------------------------------------- mt wait
+# The dedicated nac-mt-touch.service signals READY only after the role
+# node exists, so in the happy path this poll never waits. If the marker
+# is present but the node is not yet linked (READY edge raced), poll
+# bounded for it - marker-gated, so non-MT runs pay nothing.
+if [ ! -e "$ROLE_MT" ] && [ -e "$MT_MARKER" ]; then
+    echo "NAC_INPUT_SEAT mt-wait marker=$MT_MARKER timeout=${MT_WAIT}s"
+    n=0
+    while [ ! -e "$ROLE_MT" ] && [ "$n" -lt "$MT_WAIT" ]; do
+        if resolve_mt_sysfs && [ -e "$ROLE_MT" ]; then
+            echo "NAC_INPUT_SEAT mt-wait=node=$MT_RESOLVED source=sysfs waited=${n}s"
+            break
+        fi
+        sleep 1
+        n=$((n + 1))
+    done
+    if [ -e "$ROLE_MT" ]; then
+        echo "NAC_INPUT_SEAT mt-wait=ready waited=${n}s"
+    else
+        echo "NAC_INPUT_SEAT mt-wait=timeout waited=${n}s"
+    fi
 fi
 
 # ------------------------------------------------------------- resolve node
@@ -96,15 +169,18 @@ if [ -n "${NAC_INPUT_NODE:-}" ] && [ -e "$NAC_INPUT_NODE" ]; then
 elif [ -e "$ROLE_MT" ]; then
     NODE=$ROLE_MT
     echo "NAC_INPUT_SEAT node=$NODE source=mt-bridge role=$ROLE_MT"
+elif resolve_mt_sysfs; then
+    NODE=$MT_RESOLVED
+    echo "NAC_INPUT_SEAT node=$NODE source=sysfs-mt devnode=$MT_DEVNODE"
 elif [ -e "$ROLE" ]; then
     NODE=$ROLE
     echo "NAC_INPUT_SEAT node=$NODE source=udev"
 else
-    for sysfs in /sys/class/input/event*; do
+    for sysfs in "$SYSFS_INPUT"/event*; do
         [ -r "$sysfs/device/name" ] || continue
         case "$(cat "$sysfs/device/name" 2>/dev/null)" in
             *Tablet*|*tablet*)
-                devnode=/dev/input/${sysfs##*/}
+                devnode=$DEV_INPUT/${sysfs##*/}
                 mkdir -p "$DIR" 2>/dev/null
                 if [ -e "$devnode" ] && ln -sf "$devnode" "$ROLE" 2>/dev/null; then
                     NODE=$ROLE

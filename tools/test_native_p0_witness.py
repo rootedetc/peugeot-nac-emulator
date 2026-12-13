@@ -578,6 +578,63 @@ class DiffPixels(unittest.TestCase):
             self.assertEqual(w.diff_pixels(a, c), -1)
 
 
+class PointerProbe(unittest.TestCase):
+    """W66 regression: probe-1 diffs against control-3, never pre-1.
+
+    W65 false positive (slot 3): pre-1/pre-2 were lit (nonblack=338224),
+    pre-3, control-1..3, probe-1 and post-1..3 were ALL black, yet the
+    witness reported pointer_probe delta_px=338600 / pointer-visible
+    because the probe was diffed against the first baseline frame.
+    """
+
+    def _frame(self, tmp, tag, lit):
+        # 16-px-wide frames: the 12-byte header keeps diff_pixels' 3-byte
+        # stride pixel-aligned for every pixel.
+        p = Path(tmp) / f'{tag}.ppm'
+        p.write_bytes(b'P6\n16 1\n255\n' + b'\xff\xff\xff' * lit +
+                      b'\x00\x00\x00' * (16 - lit))
+        return {'tag': tag, 'path': str(p)}
+
+    def test_preceding_frame_prefers_the_last_control_frame(self):
+        pre1, pre3 = {'tag': 'pre-1'}, {'tag': 'pre-3'}
+        ctl1, ctl3 = {'tag': 'control-1'}, {'tag': 'control-3'}
+        self.assertIs(w.preceding_frame([pre1, pre3], [ctl1, ctl3]), ctl3)
+        # no control frames landed: the LAST baseline frame, never pre-1
+        self.assertIs(w.preceding_frame([pre1, pre3], []), pre3)
+        self.assertIsNone(w.preceding_frame([], []))
+        self.assertIsNone(w.preceding_frame(None, None))
+
+    def test_black_probe_after_black_control_is_no_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pre1 = self._frame(tmp, 'pre-1', 16)    # lit, like W65 pre-1
+            ctl3 = self._frame(tmp, 'control-3', 0)  # black, like W65
+            probe = self._frame(tmp, 'probe-1', 0)   # black, like W65
+            # the old buggy comparison WOULD have claimed a visible move
+            self.assertGreater(w.diff_pixels(pre1['path'], probe['path']), 0)
+            got = w.build_pointer_probe(ctl3, probe, 1809, 141)
+            self.assertEqual(got['baseline_tag'], 'control-3')
+            self.assertEqual(got['delta_px'], 0)
+            self.assertEqual(got['verdict'], 'no-change')
+
+    def test_visible_probe_diffs_strictly_against_control(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctl3 = self._frame(tmp, 'control-3', 0)
+            probe = self._frame(tmp, 'probe-1', 1)  # one pixel moved on
+            got = w.build_pointer_probe(ctl3, probe, 960, 360)
+            self.assertEqual(got['baseline_tag'], 'control-3')
+            self.assertEqual(got['delta_px'], 1)
+            self.assertEqual(got['verdict'], 'pointer-visible')
+            self.assertEqual(got['from_px'], [960, 360])
+            self.assertEqual(got['to_px'], [w.POINTER_PROBE_X, w.POINTER_PROBE_Y])
+
+    def test_probe_wiring_uses_the_preceding_frame(self):
+        src = (ROOT / 'tools/native_p0_witness.py').read_text()
+        self.assertIn('preceding_frame(base, control)', src)
+        self.assertIn('build_pointer_probe(', src)
+        self.assertNotIn("diff_pixels(base[0]['path'], probe_frame['path'])",
+                         src)
+
+
 class GateRefusal(unittest.TestCase):
     def test_refuses_without_gate_env(self):
         env = dict(os.environ)

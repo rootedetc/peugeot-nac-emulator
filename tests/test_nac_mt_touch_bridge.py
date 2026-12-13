@@ -30,9 +30,16 @@ These tests pin, offline and without QEMU:
   * that `nac-input-seat.sh` prefers the MT node when it exists and is
     byte-for-byte unchanged in behaviour when it does not;
   * the launcher wiring: strict flags, `--stock-os`/`NAC_STOCK_INPUT=1`
-    prerequisites, unchanged default assembly, exactly seven extra cpio
-    members, and the drop-in order that makes the node exist before the seat
-    script runs.
+    prerequisites, unchanged default assembly, exactly eight extra cpio
+    members, and the dedicated-unit ordering that makes the node exist
+    before the seat script runs.
+
+W66 additions pin the Wave 65 failures: absolute-path module loaders with
+per-attempt stderr logging (BusyBox ash `command -v` cannot see external
+commands), the /sys/class/misc/uinput/dev mknod fallback, the in-loop sysfs
+role link, the dedicated nac-mt-touch.service (wayland.service's shipped
+restrict.conf drops CAP_SYS_MODULE), and the seat script's marker-gated
+MT poll.
 
 Offline only: no QEMU run, no firmware byte read or written beyond the
 read-only shipped tree, no host-side input injection. `vehicle_tested=false`,
@@ -52,6 +59,7 @@ BRIDGE_BUILD = ROOT / 'emulator-rt/guest-src/build_nac_mt_touch_bridge.sh'
 MT_SCRIPT = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.sh'
 MT_RULES = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.rules'
 MT_CONF = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.conf'
+MT_UNIT = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.service'
 SEAT_SCRIPT = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-input-seat.sh'
 INPUT_CONF = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/wayland-input.conf'
 LAUNCHER = ROOT / 'run-native-qemu.sh'
@@ -309,15 +317,24 @@ class GuestScripts(unittest.TestCase):
         self.assertIn('NAC_MT_TOUCH_DONE', out)
 
     def test_helper_wires_the_bridge_and_resolves_the_role_node(self):
-        """Bridge stub creates the role node, like uinput+udev would."""
+        """Bridge stub creates the role node, like uinput+udev would.
+
+        W66: the script now waits on the bridge (dedicated-unit foreground
+        model), so the stub sleeps briefly; READY must be signalled via the
+        notify stub and the active marker must survive the ready path.
+        """
         tree = self._tree()
         log = self.tmp / 'console.log'
         (tree / 'dev/uinput').write_text('')
         (tree / 'dev/input/nac-tablet0').write_text('')
         role = tree / 'dev/input/nac-touch0'
         bridge = self.tmp / 'bridge-stub'
-        bridge.write_text('#!/bin/sh\nsleep 0.3\ntouch "%s"\nsleep 30\n' % role)
+        bridge.write_text('#!/bin/sh\nsleep 0.3\ntouch "%s"\nsleep 2\n' % role)
         bridge.chmod(0o755)
+        notify_args = self.tmp / 'notify.args'
+        notify = self.tmp / 'notify-stub'
+        notify.write_text('#!/bin/sh\nprintf \'%%s\' "$*" > "%s"\n' % notify_args)
+        notify.chmod(0o755)
         subprocess.run(
             ['sh', str(MT_SCRIPT)],
             env={**os.environ,
@@ -329,6 +346,7 @@ class GuestScripts(unittest.TestCase):
                  'NAC_MT_ROLE': str(role),
                  'NAC_MT_BRIDGE': str(bridge),
                  'NAC_MT_BRIDGE_LOG': str(self.tmp / 'bridge.log'),
+                 'NAC_MT_NOTIFY': str(notify),
                  'NAC_MT_WAIT': '5',
                  'NAC_MT_DIR': str(tree / 'run/nac-input'),
                  'PATH': '/bin:/usr/bin'},
@@ -339,6 +357,125 @@ class GuestScripts(unittest.TestCase):
         self.assertIn('NAC_MT_TOUCH state=ready', out)
         self.assertIn(f'NAC_MT_TOUCH node={role} source=udev', out)
         self.assertIn('NAC_MT_TOUCH_DONE', out)
+        self.assertIn('NAC_MT_TOUCH notify=ready', out)
+        self.assertIn('--ready', notify_args.read_text())
+        self.assertTrue((tree / 'run/nac-input/mt-touch-active').exists())
+
+    def test_helper_loads_uinput_via_absolute_loader_chain(self):
+        """W66: stubbed bare `insmod` (PATH) loads the shipped .ko path.
+
+        /sbin/insmod is absent on the host tree and must be skipped by the
+        [ -x ] guard; the bare-insmod attempt logs the exact loader and the
+        loader's first stderr line, then the flow reaches the no-bridge
+        fail-open exit (marker removed, DONE printed).
+        """
+        tree = self._tree()
+        log = self.tmp / 'console.log'
+        ko = (tree / 'mods/3.10.53/kernel/drivers/input/misc/uinput.ko')
+        ko.parent.mkdir(parents=True, exist_ok=True)
+        ko.write_text('')
+        stubbin = self.tmp / 'stubbin'
+        stubbin.mkdir()
+        insmod = stubbin / 'insmod'
+        insmod.write_text(
+            '#!/bin/sh\necho "stub-insmod loaded $@" >&2\ntouch "%s"\n'
+            % (tree / 'dev/uinput'))
+        insmod.chmod(0o755)
+        subprocess.run(
+            ['sh', str(MT_SCRIPT)],
+            env={**os.environ,
+                 'NAC_MT_LOG': str(log),
+                 'NAC_MT_RULES_SRC': str(MT_RULES),
+                 'NAC_MT_RULES_DIR': str(tree / 'run/udev/rules.d'),
+                 'NAC_MT_MODULES': str(tree / 'mods'),
+                 'NAC_MT_UINPUT': str(tree / 'dev/uinput'),
+                 'NAC_MT_SOURCE': str(tree / 'dev/input/absent'),
+                 'NAC_MT_BRIDGE': str(self.tmp / 'no-bridge'),
+                 'NAC_MT_WAIT': '1',
+                 'NAC_MT_DIR': str(tree / 'run/nac-input'),
+                 'NAC_MT_PATH': f'{stubbin}:/bin:/usr/bin'},
+            capture_output=True, text=True, timeout=60)
+        out = log.read_text()
+        self.assertIn(f'NAC_MT_TOUCH uinput-ko path={ko}', out)
+        self.assertIn('NAC_MT_TOUCH uinput=try loader=insmod', out)
+        self.assertIn('NAC_MT_TOUCH uinput=loaded loader=insmod', out)
+        self.assertIn('stub-insmod loaded', out)
+        self.assertIn('NAC_MT_TOUCH state=no-source', out)
+        self.assertIn('NAC_MT_TOUCH_DONE', out)
+        self.assertFalse((tree / 'run/nac-input/mt-touch-active').exists())
+
+    def test_helper_mknods_uinput_from_sysfs_when_devtmpfs_is_silent(self):
+        """W66: module present in sysfs, /dev/uinput absent -> mknod c maj min
+        read from the fake /sys/class/misc/uinput/dev (5:99, not the default)."""
+        tree = self._tree()
+        log = self.tmp / 'console.log'
+        (tree / 'sys/module/uinput').mkdir(parents=True)
+        (tree / 'uinput-dev').write_text('5:99\n')
+        stubbin = self.tmp / 'stubbin'
+        stubbin.mkdir()
+        mknod_args = self.tmp / 'mknod.args'
+        mknod = stubbin / 'mknod'
+        mknod.write_text(
+            '#!/bin/sh\nprintf \'%%s\' "$*" > "%s"\ntouch "$1"\n' % mknod_args)
+        mknod.chmod(0o755)
+        subprocess.run(
+            ['sh', str(MT_SCRIPT)],
+            env={**os.environ,
+                 'NAC_MT_LOG': str(log),
+                 'NAC_MT_RULES_SRC': str(MT_RULES),
+                 'NAC_MT_RULES_DIR': str(tree / 'run/udev/rules.d'),
+                 'NAC_MT_MODULES': str(tree / 'no-modules'),
+                 'NAC_MT_MODULE_SYSFS': str(tree / 'sys/module'),
+                 'NAC_MT_UINPUT_SYSFS': str(tree / 'uinput-dev'),
+                 'NAC_MT_UINPUT': str(tree / 'dev/uinput'),
+                 'NAC_MT_SOURCE': str(tree / 'dev/input/absent'),
+                 'NAC_MT_BRIDGE': str(self.tmp / 'no-bridge'),
+                 'NAC_MT_WAIT': '1',
+                 'NAC_MT_DIR': str(tree / 'run/nac-input'),
+                 'NAC_MT_PATH': f'{stubbin}:/bin:/usr/bin'},
+            capture_output=True, text=True, timeout=60)
+        out = log.read_text()
+        self.assertIn('NAC_MT_TOUCH uinput=mknod ', out)
+        self.assertIn('dev=5:99', out)
+        self.assertIn('c 5 99', mknod_args.read_text())
+        self.assertTrue((tree / 'dev/uinput').exists())
+        self.assertIn('NAC_MT_TOUCH state=no-source', out)
+
+    def test_helper_links_the_role_node_from_sysfs_inside_the_wait(self):
+        """W66: no udev role node; the in-loop sysfs scan links it at once."""
+        tree = self._tree()
+        log = self.tmp / 'console.log'
+        (tree / 'dev/uinput').write_text('')
+        (tree / 'dev/input/nac-tablet0').write_text('')
+        (tree / 'dev/input/event7').write_text('')
+        name_file = tree / 'sys/input/event7/device/name'
+        name_file.parent.mkdir(parents=True, exist_ok=True)
+        name_file.write_text('NAC MT Touch\n')
+        bridge = self.tmp / 'bridge-stub'
+        bridge.write_text('#!/bin/sh\nsleep 2\n')
+        bridge.chmod(0o755)
+        role = tree / 'dev/input/nac-touch0'
+        subprocess.run(
+            ['sh', str(MT_SCRIPT)],
+            env={**os.environ,
+                 'NAC_MT_LOG': str(log),
+                 'NAC_MT_RULES_SRC': str(MT_RULES),
+                 'NAC_MT_RULES_DIR': str(tree / 'run/udev/rules.d'),
+                 'NAC_MT_UINPUT': str(tree / 'dev/uinput'),
+                 'NAC_MT_SOURCE': str(tree / 'dev/input/nac-tablet0'),
+                 'NAC_MT_ROLE': str(role),
+                 'NAC_MT_BRIDGE': str(bridge),
+                 'NAC_MT_SYSFS_INPUT': str(tree / 'sys/input'),
+                 'NAC_MT_DEV_INPUT': str(tree / 'dev/input'),
+                 'NAC_MT_WAIT': '5',
+                 'NAC_MT_DIR': str(tree / 'run/nac-input'),
+                 'PATH': '/bin:/usr/bin'},
+            capture_output=True, text=True, timeout=60)
+        out = log.read_text()
+        self.assertIn(f'NAC_MT_TOUCH node={role} source=sysfs', out)
+        self.assertIn('waited=0s', out)
+        self.assertEqual(os.readlink(role), str(tree / 'dev/input/event7'))
+        self.assertIn('NAC_MT_TOUCH state=ready', out)
 
     def test_seat_script_prefers_the_mt_node_when_it_exists(self):
         tree = self._tree()
@@ -391,18 +528,93 @@ class GuestScripts(unittest.TestCase):
         generated = (tree / 'run/nac-input/compositor.conf').read_text()
         self.assertIn('input[1] = %s' % (tree / 'dev/input/nac-tablet0'), generated)
 
-    def test_mt_drop_in_sorts_before_the_seat_drop_in(self):
-        """systemd runs drop-ins in file-name order: the node must exist first."""
-        mt_name = 'zz-nac-0mt-touch.conf'
-        seat_name = 'zz-nac-input.conf'
-        self.assertLess(mt_name, seat_name)
-        self.assertIn('ExecStartPre=/bin/sh /run/nac-full/nac-mt-touch.sh',
-                      MT_CONF.read_text())
+    def test_seat_script_polls_for_the_mt_node_behind_the_marker(self):
+        """W66: marker present, node not yet linked -> bounded poll links it
+        via the sysfs name scan and binds seat 1 to the MT node."""
+        tree = self._tree()
+        (tree / 'dev/input/nac-tablet0').write_text('')
+        (tree / 'dev/input/event9').write_text('')
+        name_file = tree / 'sys/input/event9/device/name'
+        name_file.parent.mkdir(parents=True, exist_ok=True)
+        name_file.write_text('NAC MT Touch\n')
+        (tree / 'run/nac-input').mkdir(parents=True, exist_ok=True)
+        (tree / 'run/nac-input/mt-touch-active').write_text('')
+        log = self.tmp / 'seat.log'
+        role_mt = tree / 'dev/input/nac-touch0'
+        subprocess.run(
+            ['sh', str(SEAT_SCRIPT)],
+            env={**os.environ,
+                 'NAC_INPUT_LOG': str(log),
+                 'NAC_INPUT_RULES_SRC': str(
+                     ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-input-tablet.rules'),
+                 'NAC_INPUT_RULES_DIR': str(tree / 'run/udev/rules.d'),
+                 'NAC_INPUT_SRC': str(tree / 'etc/wayland/compositor.conf'),
+                 'NAC_INPUT_DIR': str(tree / 'run/nac-input'),
+                 'NAC_INPUT_ROLE': str(tree / 'dev/input/nac-tablet0'),
+                 'NAC_INPUT_MT_ROLE': str(role_mt),
+                 'NAC_INPUT_SYSFS_INPUT': str(tree / 'sys/input'),
+                 'NAC_INPUT_DEV_INPUT': str(tree / 'dev/input'),
+                 'PATH': '/bin:/usr/bin'},
+            capture_output=True, text=True, timeout=60)
+        out = log.read_text()
+        self.assertIn('NAC_INPUT_SEAT mt-wait=ready', out)
+        self.assertIn('NAC_INPUT_SEAT node=%s source=mt-bridge' % role_mt, out)
+        self.assertEqual(os.readlink(role_mt), str(tree / 'dev/input/event9'))
+        generated = (tree / 'run/nac-input/compositor.conf').read_text()
+        self.assertIn('input[1] = %s' % role_mt, generated)
+
+    def test_seat_script_mt_wait_times_out_to_the_tablet_node(self):
+        """W66: marker present but no MT device ever appears -> bounded wait,
+        then the unchanged W63 tablet behaviour."""
+        tree = self._tree()
+        (tree / 'dev/input/nac-tablet0').write_text('')
+        (tree / 'run/nac-input').mkdir(parents=True, exist_ok=True)
+        (tree / 'run/nac-input/mt-touch-active').write_text('')
+        log = self.tmp / 'seat.log'
+        subprocess.run(
+            ['sh', str(SEAT_SCRIPT)],
+            env={**os.environ,
+                 'NAC_INPUT_LOG': str(log),
+                 'NAC_INPUT_RULES_SRC': str(
+                     ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-input-tablet.rules'),
+                 'NAC_INPUT_RULES_DIR': str(tree / 'run/udev/rules.d'),
+                 'NAC_INPUT_SRC': str(tree / 'etc/wayland/compositor.conf'),
+                 'NAC_INPUT_DIR': str(tree / 'run/nac-input'),
+                 'NAC_INPUT_ROLE': str(tree / 'dev/input/nac-tablet0'),
+                 'NAC_INPUT_MT_ROLE': str(tree / 'dev/input/nac-touch0'),
+                 'NAC_INPUT_SYSFS_INPUT': str(tree / 'sys/input'),
+                 'NAC_INPUT_MT_WAIT': '1',
+                 'PATH': '/bin:/usr/bin'},
+            capture_output=True, text=True, timeout=60)
+        out = log.read_text()
+        self.assertIn('NAC_INPUT_SEAT mt-wait=timeout', out)
+        self.assertIn('NAC_INPUT_SEAT node=%s source=udev' %
+                      (tree / 'dev/input/nac-tablet0'), out)
+        generated = (tree / 'run/nac-input/compositor.conf').read_text()
+        self.assertIn('input[1] = %s' % (tree / 'dev/input/nac-tablet0'),
+                      generated)
+
+    def test_mt_dedicated_unit_orders_before_wayland(self):
+        """W66: bridge in its own Type=notify unit (CAP_SYS_MODULE); the
+        wayland drop-in only pulls+orders it, no ExecStartPre anywhere."""
+        conf = MT_CONF.read_text()
+        self.assertIn('Wants=nac-mt-touch.service', conf)
+        self.assertIn('After=nac-mt-touch.service', conf)
+        self.assertNotIn('ExecStartPre=', conf)
+        unit = MT_UNIT.read_text()
+        self.assertIn('Type=notify', unit)
+        self.assertIn('Before=wayland.service', unit)
+        self.assertIn('ExecStart=/bin/sh /run/nac-full/nac-mt-touch.sh', unit)
+        self.assertIn('KillMode=control-group', unit)
+        self.assertIn('Restart=on-failure', unit)
+        # the seat binding stays wayland.service's ExecStartPre
         self.assertIn('ExecStartPre=/bin/sh /run/nac-full/nac-input-seat.sh',
                       INPUT_CONF.read_text())
-        # the staging name is fixed by the launcher
+        # staging names are fixed by the launcher
         launcher = LAUNCHER.read_text()
         self.assertIn('zz-nac-0mt-touch.conf', launcher)
+        self.assertIn('nac-full/run/systemd/system/nac-mt-touch.service',
+                      launcher)
 
 
 class LauncherWiring(unittest.TestCase):
@@ -441,7 +653,9 @@ class LauncherWiring(unittest.TestCase):
             'nac-full/scripts/nac-mt-touch-bridge',
             'nac-full/scripts/nac-mt-touch.sh',
             'nac-full/scripts/nac-mt-touch.rules',
+            'nac-full/run/systemd/system/nac-mt-touch.service',
             'nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf',
+            'members=8 mt_touch=1',
         ):
             self.assertIn(needle, text)
 

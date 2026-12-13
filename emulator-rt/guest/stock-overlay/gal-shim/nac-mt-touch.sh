@@ -1,10 +1,10 @@
 #!/bin/sh
-# nac-mt-touch.sh --- W64 multitouch touchscreen for the stock Wayland lane.
+# nac-mt-touch.sh --- W64/W66 multitouch touchscreen for the stock Wayland lane.
 #
-# Runs as wayland.service's ExecStartPre (drop-in
-# wayland.service.d/zz-nac-0mt-touch.conf, staged by run-native-qemu.sh
-# --stock-os when NAC_STOCK_MT_TOUCH=1), BEFORE nac-input-seat.sh
-# (zz-nac-input.conf sorts after this file). It closes the last input gap
+# Runs as the MAIN process of the dedicated nac-mt-touch.service (staged by
+# run-native-qemu.sh --stock-os when NAC_STOCK_MT_TOUCH=1;
+# Type=notify, Before=wayland.service, pulled in by the
+# zz-nac-0mt-touch.conf drop-in's Wants=/After=). It closes the last input gap
 # proven in notes/re/w64-winston-input-caps-2026-12-13.md:
 #
 #   * Winston never creates a wl_pointer for an absolute-position device:
@@ -23,22 +23,50 @@
 #     / input_mt_sync_frame).
 #
 # So this script gives the emulated pointer the shape the panel has on real
-# hardware: `modprobe uinput`, create a protocol-B MT touchscreen
+# hardware: load the shipped uinput.ko, create a protocol-B MT touchscreen
 # (/run/nac-full/nac-mt-touch-bridge), let udev name it
 # /dev/input/nac-touch0, and let nac-input-seat.sh bind seat 1 to that node.
 # Events still travel the real kernel input layer (HID -> evdev -> uinput ->
 # evdev -> winston -> wl_touch -> Qt5); nothing is injected host-side and no
 # shipped byte is replaced.
 #
+# W66 corrections (Wave 65 gated runs showed uinput=modprobe-failed err=127
+# and udevadm=absent inside wayland.service's ExecStartPre, leaving the
+# tablet fallback bound and delta_px at 0):
+#
+#   1. `command -v` cannot be trusted in the shipped BusyBox v1.21.1 ash:
+#      it does not resolve external commands via PATH (verified against the
+#      shipped bytes: /sbin/modprobe -> /bin/kmod and /usr/bin/udevadm exist
+#      and are executable in the SD rootfs, yet `command -v` reported both
+#      absent; report.sh's `command -v dbus-send` likewise comes up empty
+#      while a bare `systemctl` runs fine). The `&&` short-circuit meant the
+#      loader was never even attempted. Every helper here is therefore
+#      addressed by absolute path + `[ -x ... ]`, and each module-load
+#      attempt logs the exact loader used and its first stderr line.
+#   2. Module loading must not run inside wayland.service: the shipped
+#      restrict.conf drop-in bounds its capabilities to CAP_SYS_RAWIO only,
+#      so finit_module(2) would fail with EPERM (no CAP_SYS_MODULE) even for
+#      root ExecStartPre children. The dedicated unit runs as root with the
+#      default capability set, and as a long-running main process it also
+#      removes the ExecStartPre background-child / inherited-fd lifecycle
+#      hazard: this script stays foreground (`wait`) for the unit's whole
+#      life, the bridge's stdio goes to a tmpfs log, and READY is signalled
+#      with systemd-notify only after the role node exists, so
+#      wayland.service's After= edge starts the compositor with the node
+#      already bound (nac-input-seat.sh additionally polls, marker-gated).
+#
 # Everything is RAM-only (/run, /dev); fail-open: on any failure the script
-# exits 0 without creating a node, and nac-input-seat.sh then falls back to the
-# W63 tablet role node exactly as before. QEMU-lane-only
+# removes its active marker, signals READY (so wayland.service is never
+# held) and exits 0 without creating a node, and nac-input-seat.sh then
+# falls back to the W63 tablet role node exactly as before. QEMU-lane-only
 # (vehicle_tested=false, installable=false).
 set -u
-export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+# NAC_MT_PATH overridable only so the offline tests can stub loaders (e.g. a
+# fake `insmod`) ahead of the guest dirs; the guest lane runs the default.
+export PATH=${NAC_MT_PATH:-/bin:/sbin:/usr/bin:/usr/sbin}
 exec >"${NAC_MT_LOG:-/dev/console}" 2>&1
 
-echo "NAC_MT_TOUCH_BEGIN pid=$$"
+echo "NAC_MT_TOUCH_BEGIN pid=$$ path=$PATH"
 
 # Overridable only so tests/test_nac_mt_touch_bridge.py can execute this
 # script against a throwaway tree; the guest lane runs the defaults unchanged.
@@ -52,6 +80,49 @@ UINPUT=${NAC_MT_UINPUT:-/dev/uinput}
 NAME=${NAC_MT_NAME:-NAC MT Touch}
 WAIT=${NAC_MT_WAIT:-15}
 DIR=${NAC_MT_DIR:-/run/nac-input}
+MODULES_DIR=${NAC_MT_MODULES:-/lib/modules}
+SYSFS_INPUT=${NAC_MT_SYSFS_INPUT:-/sys/class/input}
+DEV_INPUT=${NAC_MT_DEV_INPUT:-/dev/input}
+MODULE_SYSFS=${NAC_MT_MODULE_SYSFS:-/sys/module}
+UINPUT_SYSFS=${NAC_MT_UINPUT_SYSFS:-/sys/class/misc/uinput/dev}
+NOTIFY=${NAC_MT_NOTIFY:-/usr/bin/systemd-notify}
+ACTIVE_MARKER=$DIR/mt-touch-active
+BRIDGE_LOG=${NAC_MT_BRIDGE_LOG:-$DIR/mt-bridge.log}
+
+# systemd-notify is best-effort: present in the shipped rootfs
+# (/usr/bin/systemd-notify), absent on the host-side test tree. READY must
+# be signalled on BOTH the ready and the fail-open exit paths, otherwise a
+# Type=notify unit holds wayland.service until TimeoutStartSec.
+notify_ready() {
+    if [ -x "$NOTIFY" ]; then
+        if "$NOTIFY" --ready >/dev/null 2>&1; then
+            echo "NAC_MT_TOUCH notify=ready"
+        else
+            echo "NAC_MT_TOUCH notify=failed"
+        fi
+    fi
+}
+
+# Fail-open exit: drop the active marker first (so nac-input-seat.sh takes
+# the tablet fallback immediately instead of polling for a node that will
+# never come), then release wayland.service via READY.
+finish_fail() {
+    rm -f "$ACTIVE_MARKER" 2>/dev/null
+    notify_ready
+    echo "NAC_MT_TOUCH_DONE"
+    exit 0
+}
+
+# The active marker is written before any wait: nac-input-seat.sh keys its
+# bounded MT-node poll off it, and by the time the seat script runs its own
+# udev steps the marker is long written. The dedicated unit's READY edge
+# makes the poll a belt-and-braces fallback, not the primary ordering.
+mkdir -p "$DIR" 2>/dev/null
+if : > "$ACTIVE_MARKER" 2>/dev/null; then
+    echo "NAC_MT_TOUCH active-marker path=$ACTIVE_MARKER"
+else
+    echo "NAC_MT_TOUCH active-marker=FAILED path=$ACTIVE_MARKER"
+fi
 
 # ---------------------------------------------------------------- udev role
 # Installed before the device exists so udev applies it on the device's own
@@ -66,8 +137,18 @@ if [ -r "$RULES_SRC" ]; then
 else
     echo "NAC_MT_TOUCH rules=missing path=$RULES_SRC"
 fi
-if command -v udevadm >/dev/null 2>&1; then
-    udevadm control --reload >/dev/null 2>&1 ||
+# Absolute candidates only: `command -v udevadm` reports absent for the
+# shipped /usr/bin/udevadm under this BusyBox ash (see header note 1).
+UDEVDAM=""
+for _cand in /usr/bin/udevadm /bin/udevadm /sbin/udevadm; do
+    if [ -x "$_cand" ]; then
+        UDEVDAM=$_cand
+        break
+    fi
+done
+if [ -n "$UDEVDAM" ]; then
+    echo "NAC_MT_TOUCH udevadm=present path=$UDEVDAM"
+    "$UDEVDAM" control --reload >/dev/null 2>&1 ||
         echo "NAC_MT_TOUCH udevadm=reload-failed"
 else
     echo "NAC_MT_TOUCH udevadm=absent"
@@ -75,111 +156,229 @@ fi
 
 # ------------------------------------------------------------------- uinput
 # CONFIG_INPUT_UINPUT=m; the shipped modules.dep lists
-# kernel/drivers/input/misc/uinput.ko (input-core.ko is its only dependency).
+# kernel/drivers/input/misc/uinput.ko (input-core.ko is its only dependency,
+# already loaded by evdev/hid - the guard below only insmods it if its
+# /sys/module entry is missing). Loaders are tried in a fixed order with
+# absolute paths first; the exact loader and its first stderr line are
+# logged per attempt. Direct insmod of the .ko comes first because it needs
+# neither modules.dep nor a working kmod configuration.
+UINPUT_KO=""
+for _ko in "$MODULES_DIR"/*/kernel/drivers/input/misc/uinput.ko; do
+    [ -r "$_ko" ] && { UINPUT_KO=$_ko; break; }
+done
+if [ -n "$UINPUT_KO" ]; then
+    echo "NAC_MT_TOUCH uinput-ko path=$UINPUT_KO"
+else
+    echo "NAC_MT_TOUCH uinput-ko=missing dir=$MODULES_DIR"
+fi
+
+# try_loader <label> <cmd...> --- logs the attempt and its first stderr
+# line, returns the command's exit status.
+try_loader() {
+    echo "NAC_MT_TOUCH uinput=try loader=$1"
+    _lbl=$1
+    shift
+    _out=$("$@" 2>&1)
+    _rc=$?
+    _line1=$(printf '%s' "$_out" | head -n 1)
+    if [ "$_rc" -eq 0 ]; then
+        echo "NAC_MT_TOUCH uinput=loaded loader=$_lbl${_line1:+ detail=$_line1}"
+        return 0
+    fi
+    echo "NAC_MT_TOUCH uinput=loader-failed loader=$_lbl err=$_rc${_line1:+ detail=$_line1}"
+    return 1
+}
+
+UINPUT_LOADED=0
 if [ -e "$UINPUT" ]; then
     echo "NAC_MT_TOUCH uinput=present path=$UINPUT"
 else
-    if command -v modprobe >/dev/null 2>&1 && modprobe uinput >/dev/null 2>&1; then
-        echo "NAC_MT_TOUCH uinput=modprobe-ok"
-    else
-        echo "NAC_MT_TOUCH uinput=modprobe-failed err=$?"
+    # input-core.ko guard: only needed if evdev/hid have not loaded it yet.
+    if [ ! -d "$MODULE_SYSFS/input_core" ]; then
+        CORE_KO=""
+        for _ko in "$MODULES_DIR"/*/kernel/drivers/input/input-core.ko; do
+            [ -r "$_ko" ] && { CORE_KO=$_ko; break; }
+        done
+        if [ -n "$CORE_KO" ]; then
+            echo "NAC_MT_TOUCH input-core=insmod path=$CORE_KO"
+            if [ -x /sbin/insmod ]; then
+                try_loader input-core:/sbin/insmod /sbin/insmod "$CORE_KO" || true
+            fi
+            if [ ! -d "$MODULE_SYSFS/input_core" ] && [ -x /bin/busybox ]; then
+                try_loader input-core:/bin/busybox /bin/busybox insmod "$CORE_KO" || true
+            fi
+        fi
+    fi
+    # Direct insmod of the shipped .ko, then modprobe by name.
+    if [ -n "$UINPUT_KO" ]; then
+        if [ "$UINPUT_LOADED" -eq 0 ] && [ -x /sbin/insmod ]; then
+            try_loader /sbin/insmod /sbin/insmod "$UINPUT_KO" && UINPUT_LOADED=1
+        fi
+        if [ "$UINPUT_LOADED" -eq 0 ]; then
+            try_loader insmod insmod "$UINPUT_KO" && UINPUT_LOADED=1
+        fi
+        if [ "$UINPUT_LOADED" -eq 0 ] && [ -x /bin/busybox ]; then
+            try_loader /bin/busybox-insmod /bin/busybox insmod "$UINPUT_KO" && UINPUT_LOADED=1
+        fi
+    fi
+    if [ "$UINPUT_LOADED" -eq 0 ] && [ -x /sbin/modprobe ]; then
+        try_loader /sbin/modprobe /sbin/modprobe uinput && UINPUT_LOADED=1
+    fi
+    if [ "$UINPUT_LOADED" -eq 0 ] && [ -x /bin/kmod ]; then
+        try_loader /bin/kmod-modprobe /bin/kmod modprobe uinput && UINPUT_LOADED=1
+    fi
+    if [ "$UINPUT_LOADED" -eq 0 ] && [ -x /bin/busybox ]; then
+        try_loader /bin/busybox-modprobe /bin/busybox modprobe uinput && UINPUT_LOADED=1
     fi
     n=0
     while [ ! -e "$UINPUT" ] && [ "$n" -lt "$WAIT" ]; do
         sleep 1
         n=$((n + 1))
     done
-    [ -e "$UINPUT" ] && echo "NAC_MT_TOUCH uinput=present path=$UINPUT waited=${n}s" ||
+    if [ -e "$UINPUT" ]; then
+        echo "NAC_MT_TOUCH uinput=present path=$UINPUT waited=${n}s"
+    else
         echo "NAC_MT_TOUCH uinput=absent path=$UINPUT waited=${n}s"
+    fi
 fi
+
+# devtmpfs fallback: the module may be loaded while /dev/uinput never
+# appeared (e.g. devtmpfs not mounted on /dev in this namespace). The
+# authoritative major:minor is /sys/class/misc/uinput/dev; the shipped
+# miscdevice registers minor 223, so 10:223 is the documented default when
+# the sysfs file is unreadable but the module is known loaded.
+if [ ! -e "$UINPUT" ]; then
+    if [ "$UINPUT_LOADED" -eq 1 ] || [ -d "$MODULE_SYSFS/uinput" ]; then
+        _uv=$(cat "$UINPUT_SYSFS" 2>/dev/null)
+        case $_uv in
+            *:*)
+                _maj=${_uv%%:*}
+                _min=${_uv##*:}
+                ;;
+            *)
+                _maj=10
+                _min=223
+                ;;
+        esac
+        case $_maj in ''|*[!0-9]*) _maj=10 ;; esac
+        case $_min in ''|*[!0-9]*) _min=223 ;; esac
+        _out=$(mknod "$UINPUT" c "$_maj" "$_min" 2>&1)
+        _rc=$?
+        _line1=$(printf '%s' "$_out" | head -n 1)
+        if [ "$_rc" -eq 0 ] && [ -e "$UINPUT" ]; then
+            echo "NAC_MT_TOUCH uinput=mknod path=$UINPUT dev=$_maj:$_min"
+        else
+            echo "NAC_MT_TOUCH uinput=mknod-failed err=$_rc dev=$_maj:$_min${_line1:+ detail=$_line1}"
+        fi
+    fi
+fi
+
 if [ ! -e "$UINPUT" ]; then
     echo "NAC_MT_TOUCH state=no-uinput role=$ROLE"
-    echo "NAC_MT_TOUCH_DONE"
-    exit 0
+    finish_fail
 fi
 
 # ------------------------------------------------------------------ source
-# This runs BEFORE nac-input-seat.sh, so the W63 role node
-# /dev/input/nac-tablet0 may not exist yet: fall back to the same sysfs name
+# The seat script has not run yet, so the W63 role node
+# /dev/input/nac-tablet0 may not exist: fall back to the same sysfs name
 # scan that script uses (QEMU usb-tablet -> hid-generic -> evdev).
 if [ ! -e "$SOURCE" ]; then
-    for sysfs in /sys/class/input/event*; do
+    for sysfs in "$SYSFS_INPUT"/event*; do
         [ -r "$sysfs/device/name" ] || continue
         case "$(cat "$sysfs/device/name" 2>/dev/null)" in
             *Tablet*|*tablet*)
-                echo "NAC_MT_TOUCH source-resolved devnode=/dev/input/${sysfs##*/} via=sysfs"
-                SOURCE=/dev/input/${sysfs##*/}
+                echo "NAC_MT_TOUCH source-resolved devnode=$DEV_INPUT/${sysfs##*/} via=sysfs"
+                SOURCE=$DEV_INPUT/${sysfs##*/}
                 break ;;
         esac
     done
 fi
 if [ ! -e "$SOURCE" ]; then
     echo "NAC_MT_TOUCH state=no-source path=$SOURCE"
-    echo "NAC_MT_TOUCH_DONE"
-    exit 0
+    finish_fail
 fi
 
 if [ ! -x "$BRIDGE" ]; then
     echo "NAC_MT_TOUCH state=no-bridge path=$BRIDGE"
-    echo "NAC_MT_TOUCH_DONE"
-    exit 0
+    finish_fail
 fi
 
 # ------------------------------------------------------------------ bridge
-# Long-running; systemd keeps ExecStartPre children in the unit's cgroup, so it
-# is stopped together with wayland.service. Its own stdout goes to the same
-# console stream for the first lines, then to a tmpfs log.
+# Long-running MAIN-CGROUP child of the dedicated unit: stdio goes to the
+# tmpfs log + /dev/null (never the unit's console/journal pipes, which a
+# leftover fd could block), and this script `wait`s below so systemd sees
+# the bridge for the unit's whole lifetime and stops it with the unit.
 "$BRIDGE" --source "$SOURCE" --uinput "$UINPUT" --name "$NAME" \
-    > "${NAC_MT_BRIDGE_LOG:-/dev/console}" 2>&1 &
+    > "$BRIDGE_LOG" 2>&1 </dev/null &
 BRIDGE_PID=$!
 echo "NAC_MT_TOUCH bridge=started pid=$BRIDGE_PID source=$SOURCE name=$NAME"
 
 # --------------------------------------------------------------- role node
+# Poll BOTH the udev role node and the sysfs name inside the wait loop and
+# link the role symlink the moment the evdev node appears (no dead wait
+# behind a missing udevadm, and no post-loop-only scan).
+RESOLVED=""
+RESOLVED_SRC=""
 n=0
-while [ ! -e "$ROLE" ] && [ "$n" -lt "$WAIT" ]; do
+while [ "$n" -lt "$WAIT" ] && [ -z "$RESOLVED" ]; do
+    if [ -e "$ROLE" ]; then
+        RESOLVED=$ROLE
+        RESOLVED_SRC=udev
+        break
+    fi
+    for sysfs in "$SYSFS_INPUT"/event*; do
+        [ -r "$sysfs/device/name" ] || continue
+        [ "$(cat "$sysfs/device/name" 2>/dev/null)" = "$NAME" ] || continue
+        devnode=$DEV_INPUT/${sysfs##*/}
+        [ -e "$devnode" ] || continue
+        mkdir -p "${ROLE%/*}" 2>/dev/null
+        if ln -sf "$devnode" "$ROLE" 2>/dev/null; then
+            RESOLVED=$ROLE
+        else
+            RESOLVED=$devnode
+        fi
+        RESOLVED_SRC=sysfs
+        break
+    done
+    [ -n "$RESOLVED" ] && break
     sleep 1
     n=$((n + 1))
 done
-if command -v udevadm >/dev/null 2>&1; then
-    udevadm trigger --subsystem-match=input >/dev/null 2>&1 ||
-        echo "NAC_MT_TOUCH udevadm=trigger-failed"
-    udevadm settle --timeout=5 >/dev/null 2>&1 ||
-        echo "NAC_MT_TOUCH udevadm=settle-timeout"
-fi
 
-RESOLVED=""
-if [ -e "$ROLE" ]; then
-    RESOLVED=$ROLE
-    echo "NAC_MT_TOUCH node=$RESOLVED source=udev waited=${n}s"
-else
-    for sysfs in /sys/class/input/event*; do
-        [ -r "$sysfs/device/name" ] || continue
-        [ "$(cat "$sysfs/device/name" 2>/dev/null)" = "$NAME" ] || continue
-        devnode=/dev/input/${sysfs##*/}
-        mkdir -p "$DIR" 2>/dev/null
-        if [ -e "$devnode" ] && ln -sf "$devnode" "$ROLE" 2>/dev/null; then
-            RESOLVED=$ROLE
-            echo "NAC_MT_TOUCH node=$RESOLVED source=sysfs devnode=$devnode"
-        elif [ -e "$devnode" ]; then
-            RESOLVED=$devnode
-            echo "NAC_MT_TOUCH node=$RESOLVED source=sysfs devnode=$devnode link=failed"
-        fi
-        break
-    done
+if [ -z "$RESOLVED" ] && [ -n "$UDEVDAM" ]; then
+    # Belt-and-braces: one trigger+settle round, then a final role check.
+    "$UDEVDAM" trigger --subsystem-match=input >/dev/null 2>&1 ||
+        echo "NAC_MT_TOUCH udevadm=trigger-failed"
+    "$UDEVDAM" settle --timeout=5 >/dev/null 2>&1 ||
+        echo "NAC_MT_TOUCH udevadm=settle-timeout"
+    [ -e "$ROLE" ] && { RESOLVED=$ROLE; RESOLVED_SRC=udev; }
 fi
 
 if [ -z "$RESOLVED" ]; then
     echo "NAC_MT_TOUCH state=no-node role=$ROLE waited=${n}s"
-else
-    # Proof the node really advertises what the classification needs, read
-    # straight from the kernel (this is the capability set Winston tests).
-    if command -v udevadm >/dev/null 2>&1; then
-        udevadm info --query=property --name "$RESOLVED" 2>/dev/null |
-            grep -E '^(ID_INPUT|ID_INPUT_TOUCHSCREEN|ID_INPUT_ABS|DEVNAME)=' |
-            sed 's/^/NAC_MT_TOUCH_PROP /'
-    fi
-    echo "NAC_MT_TOUCH state=ready node=$RESOLVED bridge_pid=$BRIDGE_PID"
+    kill "$BRIDGE_PID" 2>/dev/null
+    wait "$BRIDGE_PID" 2>/dev/null
+    finish_fail
 fi
+echo "NAC_MT_TOUCH node=$RESOLVED source=$RESOLVED_SRC waited=${n}s"
+
+# Proof the node really advertises what the classification needs, read
+# straight from the kernel (this is the capability set Winston tests).
+if [ -n "$UDEVDAM" ]; then
+    "$UDEVDAM" info --query=property --name "$RESOLVED" 2>/dev/null |
+        grep -E '^(ID_INPUT|ID_INPUT_TOUCHSCREEN|ID_INPUT_ABS|DEVNAME)=' |
+        sed 's/^/NAC_MT_TOUCH_PROP /'
+fi
+echo "NAC_MT_TOUCH state=ready node=$RESOLVED bridge_pid=$BRIDGE_PID"
 echo "NAC_MT_TOUCH_SOURCE $SOURCE"
 echo "NAC_MT_TOUCH_DONE"
-exit 0
+notify_ready
+
+# Stay foreground for the unit's lifetime: the bridge is the long-running
+# process, this shell is its tracked parent. A bridge exit propagates its
+# status (Restart=on-failure in the unit then re-runs setup); a unit stop
+# SIGTERMs this shell and the cgroup teardown takes the bridge with it.
+wait "$BRIDGE_PID"
+BRIDGE_RC=$?
+echo "NAC_MT_TOUCH bridge=exited pid=$BRIDGE_PID err=$BRIDGE_RC"
+exit "$BRIDGE_RC"
