@@ -729,7 +729,42 @@ def build_pointer_probe(baseline, probe, click_x, click_y):
 
 def follow_text(console_path):
     """Full console text so far."""
-    return open(console_path, 'rb').read().decode('utf-8', 'replace')
+    return Path(console_path).read_bytes().decode('utf-8', 'replace')
+
+
+def wait_home_bus(console_path, proc, budget=65):
+    """Diagnostic only, after screenshots. Never extend a failed boot."""
+    start = time.monotonic()
+    while True:
+        text = follow_text(console_path)
+        end = re.search(r'^NAC_HOME_BUS_END t_ms=(\d+) closed=([01]) signals=(\d+) '
+                        r'ignored=(\d+) changes=(\d+) overflow=(\d+)\r?$', text, re.M)
+        armed = re.search(r'^NAC_HOME_BUS_ARMED t_ms=(\d+) deadline_ms=(\d+)', text, re.M)
+        failure = re.search(r'^NAC_HOME_BUS_ERROR=(\w+)', text, re.M)
+        elapsed = time.monotonic() - start
+        result = {'end_seen': bool(end), 'wait_s': round(elapsed, 2)}
+        if end:
+            result.update(zip(('end_ms', 'closed', 'signals', 'ignored', 'changes', 'overflow'),
+                              map(int, end.groups())))
+            return result
+        if failure:
+            reason = 'listener-' + failure[1]
+        elif 'nac-home-bus.service: main process exited' in text or (
+                'Unit nac-home-bus.service entered failed state' in text):
+            reason = 'listener-service-exited'
+        elif proc.poll() is not None:
+            reason = 'launcher-exited'
+        elif not armed:
+            reason = 'no-armed-marker-after-captures'
+        elif elapsed >= budget:
+            reason = 'host-wait-limit'
+        else:
+            time.sleep(min(0.5, budget - elapsed))
+            continue
+        result['missing_reason'] = reason
+        if armed:
+            result['listener_deadline_ms'] = int(armed[2])
+        return result
 
 
 def last_confirmed_stage(text):
@@ -1174,6 +1209,11 @@ def main():
     atomic_write_json(result_path, result)  # durable from the very start
 
     env = build_spawn_env(os.environ, qmp_path)
+    trace_path = out.resolve() / 'home-trace.local'
+    if env.get('NAC_STOCK_HOME_PLUGIN') == '1':
+        env['NAC_HOME_PLUGIN_OUT'] = str(trace_path)
+    if env.get('NAC_STOCK_HOME_BUS') == '1':
+        result['home_bus'] = {'end_seen': False, 'missing_reason': 'capture-not-complete'}
     result['spawn_dispmgr_trace'] = env['NAC_STOCK_DISPMGR_TRACE']
     cmd = ['sh', str(ROOT / 'run-native-qemu.sh'), '--stock-os']
     console_path = out / 'console.log'
@@ -1439,6 +1479,9 @@ def main():
                 pass
             qmp_client.close()
             flush_partial()
+        if 'home_bus' in result:
+            result['home_bus'] = wait_home_bus(console_path, proc, 65 if report_ok else 0)
+            flush_partial()
     except BaseException as exc:  # catchable early exits keep durable state
         mark_interrupted(result, exc)
         flush_partial()
@@ -1481,6 +1524,19 @@ def main():
         return 130
 
     text = follow_text(console_path)
+    if env.get('NAC_STOCK_HOME_PLUGIN') == '1':
+        from native_home_trace import summarize
+        try:
+            trace = trace_path.read_text(encoding='ascii')
+        except (OSError, UnicodeError):
+            trace = ''
+        result['home_trace'] = summarize(trace, text, observed)
+    if 'home_bus' in result and not result['home_bus']['end_seen']:
+        # A terminal line may have arrived between the poll and pump shutdown.
+        final_bus = wait_home_bus(console_path, proc, 0)
+        if final_bus['end_seen']:
+            final_bus['wait_s'] = result['home_bus']['wait_s']
+            result['home_bus'] = final_bus
     facts = parse_p0_console(text)
     if observed is None:
         observed = {'pid': None, 'argv': None, 'snapshot_on': False}

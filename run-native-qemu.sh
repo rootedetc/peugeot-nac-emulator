@@ -217,6 +217,19 @@ if [ "$home_bus" = 1 ] && [ "$gal_shim" != 1 ]; then
     exit 2
 fi
 export NAC_STOCK_HOME_BUS="$home_bus"
+home_trace_plugin=${NAC_STOCK_HOME_PLUGIN:-0}
+case $home_trace_plugin in 0|1) ;; *) echo "NAC_STOCK_HOME_PLUGIN must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$home_trace_plugin" = 1 ]; then
+    if [ "$gal_shim" != 1 ] || [ "${NAC_STOCK_HOME_TRACE:-0}" != 1 ]; then
+        echo 'NAC_STOCK_HOME_PLUGIN=1 requires stock GAL and NAC_STOCK_HOME_TRACE=1' >&2
+        exit 2
+    fi
+    if [ "$prepare_only" = 0 ]; then
+        case "${NAC_HOME_PLUGIN_OUT:-}" in
+            ''|*,*) echo 'Use native_p0_witness.py with a comma-free output path' >&2; exit 2 ;;
+        esac
+    fi
+fi
 nsm_advance=${NAC_STOCK_NSM_ADVANCE:-0}
 case $nsm_advance in 0|1) ;; *) echo "NAC_STOCK_NSM_ADVANCE must be 0 or 1 (got $nsm_advance)" >&2; exit 2 ;; esac
 if [ "$nsm_advance" = 1 ]; then
@@ -281,6 +294,9 @@ for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qem
 done
 tmp=$(mktemp -d /tmp/nac-native.XXXXXXXX)
 trap 'rm -rf "$tmp"' EXIT
+if [ "$home_trace_plugin" = 1 ]; then
+    python3 tools/native_home_trace.py "$assets/firmware/w4-44.07.33.32" "$tmp/home-trace.so"
+fi
 dtc -qqq -I dtb -O dts -o "$tmp/board.dts" "$img/board-rt.dtb"
 cat tools/native-lcdif.dtsi >> "$tmp/board.dts"
 if [ "$lvds" = 1 ]; then
@@ -516,6 +532,9 @@ fi
 # The display was resolved from the same variable at the top of this script
 # (so --headless/--display/--scale/--zoom-to-fit all apply here).
 set --
+if [ "$home_trace_plugin" = 1 ]; then
+    set -- -plugin "file=$tmp/home-trace.so,out=$NAC_HOME_PLUGIN_OUT" "$@"
+fi
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off"
 fi
