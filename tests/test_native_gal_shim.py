@@ -656,6 +656,31 @@ int main(void) {
                 gzip.decompress(out_stub.read_bytes()))}
             self.assertFalse(any('mocks/' in name for name in stub_names))
 
+    def test_vuc_watch_only_inherits_keeper_fd_when_requested(self):
+        import gzip
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_concatenated_base(tmp, b'wayland.service\n')
+            out = Path(tmp) / 'gal.cpio.gz'
+            lib = self._libgal(tmp)
+            def packed(flag):
+                with mock.patch.dict(os.environ, {'NAC_STOCK_VUC_WATCH': flag}):
+                    build_gal_shim_overlay.build_overlay_cpio('shim', base, lib, out)
+                return {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                    gzip.decompress(out.read_bytes())) if 'nac-vuc-watch' in r['name']
+                        or 'nac-vuc-key.service.d/zz-watch.conf' in r['name']}
+
+            self.assertEqual(packed('0'), {})
+            with self.assertRaisesRegex(SystemExit, 'requires nac-vuc-watch'):
+                packed('1')
+            lib.with_name('nac-vuc-watch').write_bytes(b'fixture')
+            members = packed('1')
+            self.assertEqual(members['nac-full/scripts/nac-vuc-watch'], b'fixture')
+            unit = members['nac-full/run/systemd/system/nac-vuc-key.service.d/zz-watch.conf']
+            self.assertEqual(unit.count(b'/dev/vuc_key'), 1)
+            self.assertIn(b'exec 9<>/dev/vuc_key; /run/nac-full/nac-vuc-watch; '
+                          b'while :; do /bin/sleep 3600; done', unit)
+
     def test_home_watch_is_independent_and_opt_in(self):
         import gzip
         from unittest import mock
@@ -847,7 +872,8 @@ class LauncherAssembly(unittest.TestCase):
 
     def test_broker_lifecycle_opt_in_validation(self):
         for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
-                    'NAC_STOCK_HOME_TRACE', 'NAC_STOCK_HOME_RETRY'):
+                    'NAC_STOCK_HOME_TRACE', 'NAC_STOCK_HOME_RETRY',
+                    'NAC_STOCK_VUC_WATCH'):
             with self.subTest(var=var):
                 bad = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
                          env={'NAC_ASSETS': str(self.assets),

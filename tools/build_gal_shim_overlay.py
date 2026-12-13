@@ -401,6 +401,20 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 b'[Service]\nEnvironment=LD_DEBUG=files\n'
                 b'Environment=NAC_GAL_SOFT2D_TRACE=1\n'
                 b'StandardError=tty\nTTYPath=/dev/console\n', 0o644))
+        if os.environ.get('NAC_STOCK_VUC_WATCH') == '1':
+            # Keep the original shell's O_RDWR keeper across helper exit.
+            # The child inherits fd 9, adding no FIFO open or read.
+            watch = libgal.with_name('nac-vuc-watch')
+            if not watch.is_file():
+                raise SystemExit('NAC_STOCK_VUC_WATCH=1 requires nac-vuc-watch alongside libGAL')
+            members.extend([
+                ('nac-full/scripts/nac-vuc-watch', watch.read_bytes(), 0o755),
+                ('nac-full/run/systemd/system/nac-vuc-key.service.d/zz-watch.conf',
+                 b'[Service]\nStandardOutput=tty\nTTYPath=/dev/console\n'
+                 b'ExecStart=\nExecStart=/bin/sh -c "exec 9<>/dev/vuc_key; '
+                 b'/run/nac-full/nac-vuc-watch; while :; do /bin/sleep 3600; done"\n',
+                 0o644),
+            ])
         if os.environ.get('NAC_STOCK_HOME_RETRY') == '1':
             # Run alongside the report so waiting cannot defer its start.
             units = 'nac-full/run/systemd/system/'
